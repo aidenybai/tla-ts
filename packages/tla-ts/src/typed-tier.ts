@@ -1292,7 +1292,7 @@ interface Program {
   bitmaps: Uint8Array[];
   comparers: {
     names: Map<Type, string>;
-    sets: Map<SetHelper, Map<Type, string>>;
+    helpers: Map<ComparerHelper, Map<Type, string>>;
     functions: string[];
   };
   permuters: Map<Type, string>;
@@ -1409,22 +1409,6 @@ const once = <Built>(build: () => Built) => {
     return built[0];
   };
 };
-
-type Comparer = (left: Plain, right: Plain) => number;
-
-const findKey = (compare: Comparer, keys: Plain[], key: Plain) => {
-  for (let low = 0, high = keys.length - 1; low <= high;) {
-    const middle = (low + high) >>> 1;
-    const comparison = compare(keys[middle], key);
-    if (comparison === 0) return middle;
-    if (comparison < 0) low = middle + 1;
-    else high = middle - 1;
-  }
-  return -1;
-};
-
-const findScannedKey = (compare: Comparer, keys: Plain[], key: Plain) =>
-  keys.length <= MAXIMUM_SCANNED_KEYS ? keys.indexOf(key) : findKey(compare, keys, key);
 
 const findMaskKey = (mask: number, key: number) =>
   key >= 0 && key < MASK_BITS && ((mask >>> key) & 1) !== 0
@@ -1576,10 +1560,13 @@ const UNION: Kept = { isCommonKept: true, isLeftKept: true, isRightKept: true };
 const INTERSECTION: Kept = { isCommonKept: true, isLeftKept: false, isRightKept: false };
 const DIFFERENCE: Kept = { isCommonKept: false, isLeftKept: true, isRightKept: false };
 
+const getKeySearchCode = (compare: CompareCode) =>
+  `for (let low = 0, high = keys.length - 1; low <= high;) { const middle = (low + high) >>> 1; const comparison = ${compare("keys[middle]", "key")}; if (comparison === 0) return middle; if (comparison < 0) low = middle + 1; else high = middle - 1; } return -1;`;
+
 const getMergeCode = (compare: CompareCode, kept: Kept) =>
   `const result = []; let leftIndex = 0; let rightIndex = 0; while (leftIndex < left.length && rightIndex < right.length) { const comparison = ${compare("left[leftIndex]", "right[rightIndex]")}; if (comparison === 0) { ${kept.isCommonKept ? "result.push(left[leftIndex]); " : ""}leftIndex++; rightIndex++; continue; } if (comparison < 0) { ${kept.isLeftKept ? "result.push(left[leftIndex]); " : ""}leftIndex++; continue; } ${kept.isRightKept ? "result.push(right[rightIndex]); " : ""}rightIndex++; } ${kept.isLeftKept ? "for (; leftIndex < left.length; leftIndex++) result.push(left[leftIndex]); " : ""}${kept.isRightKept ? "for (; rightIndex < right.length; rightIndex++) result.push(right[rightIndex]); " : ""}return result;`;
 
-const SET_HELPERS = {
+const COMPARER_HELPERS = {
   member: (name: string, compare: CompareCode) =>
     `const ${name} = (items, item) => { for (let low = 0, high = items.length - 1; low <= high;) { const middle = (low + high) >>> 1; const comparison = ${compare("items[middle]", "item")}; if (comparison === 0) return true; if (comparison < 0) low = middle + 1; else high = middle - 1; } return false; };`,
   subset: (name: string, compare: CompareCode) =>
@@ -1592,20 +1579,42 @@ const SET_HELPERS = {
     `const ${name}Remove = (set, element) => { ${getRemoveCode(compare)} }; const ${name} = (left, right) => { if (right.length === 1) return ${name}Remove(left, right[0]); ${getMergeCode(compare, DIFFERENCE)} };`,
   exclude: (name: string, compare: CompareCode) =>
     `const ${name} = (set, element) => { ${getRemoveCode(compare)} };`,
+  pair: (name: string, compare: CompareCode) =>
+    `const ${name} = (left, right) => { const comparison = ${compare("right", "left")}; return comparison === 0 ? [left] : comparison > 0 ? [left, right] : [right, left]; };`,
+  normalize: (name: string, compare: CompareCode, getComparer: () => string) =>
+    `const ${name} = (items) => { if (items.length > H.maximumSetSize()) H.deopt(); if (items.length > ${MAXIMUM_INSERTION_SORT}) { let ascending = 1; while (ascending < items.length && ${compare("items[ascending - 1]", "items[ascending]")} < 0) ascending++; if (ascending === items.length) return items; items.sort(${getComparer()}); let kept = 1; for (let index = 1; index < items.length; index++) { if (${compare("items[index - 1]", "items[index]")} !== 0) items[kept++] = items[index]; } items.length = kept; return items; } let size = 0; for (let index = 0; index < items.length; index++) { const item = items[index]; let position = size; let comparison = 1; for (; position > 0; position--) { comparison = ${compare("item", "items[position - 1]")}; if (comparison >= 0) break; } if (comparison === 0) continue; for (let moved = size; moved > position; moved--) items[moved] = items[moved - 1]; items[position] = item; size++; } items.length = size; return items; };`,
+  sortImage: (name: string, compare: CompareCode, getComparer: () => string) =>
+    `const ${name} = (set) => { let moves = 0; for (let index = 1; index < set.length; index++) { if (moves > set.length * ${MAXIMUM_MOVES_PER_ELEMENT}) return set.sort(${getComparer()}); const element = set[index]; let position = index; for (; position > 0 && ${compare("element", "set[position - 1]")} < 0; position--) set[position] = set[position - 1]; set[position] = element; moves += index - position; } return set; };`,
+  sortMap: (name: string, compare: CompareCode) =>
+    `const ${name} = (keys, values) => { if (keys.length > ${MAXIMUM_INSERTION_SORT}) { const order = keys.map((_value, index) => index).sort((left, right) => ${compare("keys[left]", "keys[right]")}); return [order.map((index) => keys[index]), order.map((index) => values[index])]; } const sorted = values.slice(); for (let index = 1; index < keys.length; index++) { const key = keys[index]; const value = sorted[index]; let position = index; for (; position > 0 && ${compare("key", "keys[position - 1]")} < 0; position--) { keys[position] = keys[position - 1]; sorted[position] = sorted[position - 1]; } keys[position] = key; sorted[position] = value; } return [keys, sorted]; };`,
+  findKey: (name: string, compare: CompareCode) =>
+    `const ${name} = (keys, key) => { ${getKeySearchCode(compare)} };`,
+  findScannedKey: (name: string, compare: CompareCode) =>
+    `const ${name} = (keys, key) => { if (keys.length <= ${MAXIMUM_SCANNED_KEYS}) return keys.indexOf(key); ${getKeySearchCode(compare)} };`,
+  lookup: (name: string, compare: CompareCode) =>
+    `const ${name}Find = (keys, key) => { ${getKeySearchCode(compare)} }; const ${name} = (map, key) => { const index = ${name}Find(map[0], key); if (index === -1) H.deopt(); return map[1][index]; };`,
+  lookupScanned: (name: string, compare: CompareCode) =>
+    `const ${name}Find = (keys, key) => { if (keys.length <= ${MAXIMUM_SCANNED_KEYS}) return keys.indexOf(key); ${getKeySearchCode(compare)} }; const ${name} = (map, key) => { const index = ${name}Find(map[0], key); if (index === -1) H.deopt(); return map[1][index]; };`,
+  combine: (name: string, compare: CompareCode) =>
+    `const ${name} = (left, right) => { const keys = []; const values = []; let leftIndex = 0; let rightIndex = 0; while (leftIndex < left[0].length || rightIndex < right[0].length) { const comparison = leftIndex === left[0].length ? 1 : rightIndex === right[0].length ? -1 : ${compare("left[0][leftIndex]", "right[0][rightIndex]")}; if (comparison <= 0) { keys.push(left[0][leftIndex]); values.push(left[1][leftIndex++]); if (comparison === 0) rightIndex++; } else { keys.push(right[0][rightIndex]); values.push(right[1][rightIndex++]); } } if (keys.length > H.maximumSetSize()) H.deopt(); return [keys, values]; };`,
 };
 
-type SetHelper = keyof typeof SET_HELPERS;
+type ComparerHelper = keyof typeof COMPARER_HELPERS;
 
-// Each element type gets its own set functions, so V8 sees one comparator at each call.
-const getSetHelperCode = (program: Program, type: Type, helper: SetHelper) => {
+// Each type gets its own functions that compare its values, so V8 sees one comparator at each call.
+const getComparerHelperCode = (program: Program, type: Type, helper: ComparerHelper) => {
   const resolved = closeType(type);
-  const names = program.comparers.sets.get(helper) ?? new Map<Type, string>();
+  const names = program.comparers.helpers.get(helper) ?? new Map<Type, string>();
   const known = names.get(resolved);
   if (known) return known;
   const name = `${helper}${names.size}`;
-  program.comparers.sets.set(helper, names.set(resolved, name));
+  program.comparers.helpers.set(helper, names.set(resolved, name));
   program.comparers.functions.push(
-    SET_HELPERS[helper](name, (left, right) => getCompareCode(program, resolved, left, right)),
+    COMPARER_HELPERS[helper](
+      name,
+      (left, right) => getCompareCode(program, resolved, left, right),
+      () => getComparerCode(program, resolved),
+    ),
   );
   return name;
 };
@@ -4056,7 +4065,7 @@ const compileSetMembership = (program: Program, element: Compiled, set: Compiled
     emit: () =>
       isMask(set.type, program.plains)
         ? `H.has(${set.emit()}, ${element.emit()})`
-        : `${getSetHelperCode(program, element.type, "member")}(${set.emit()}, ${element.emit()})`,
+        : `${getComparerHelperCode(program, element.type, "member")}(${set.emit()}, ${element.emit()})`,
     isInfallible: () => isInfallible(element) && isInfallible(set),
   };
 };
@@ -4066,7 +4075,7 @@ const compileSubset = (program: Program, left: Compiled, right: Compiled): Compi
   emit: () =>
     isMask(left.type, program.plains)
       ? `((${left.emit()}) & ~(${right.emit()})) === 0`
-      : `${getSetHelperCode(program, getSetElement(left), "subset")}(${left.emit()}, ${right.emit()})`,
+      : `${getComparerHelperCode(program, getSetElement(left), "subset")}(${left.emit()}, ${right.emit()})`,
 });
 
 const MAXIMUM_BITMAP = 1 << 20;
@@ -4121,8 +4130,8 @@ const isPrimitive = (type: Type) =>
 
 const getLookupCode = (program: Program, map: MapType, code: string, key: string) => {
   if (isMask(map.keys, program.plains)) return `H.lookupMask(${code}, ${key})`;
-  const scan = isPrimitive(map.keys.element) ? "Scanned" : "";
-  return `H.lookup${scan}(${getComparerCode(program, map.keys.element)}, ${code}, ${key})`;
+  const helper = isPrimitive(map.keys.element) ? "lookupScanned" : "lookup";
+  return `${getComparerHelperCode(program, map.keys.element, helper)}(${code}, ${key})`;
 };
 
 const readSequence = (program: Program, type: Type, code: string) => {
@@ -4139,8 +4148,8 @@ const writeSequence = (program: Program, type: Type, code: string) => {
 
 const getFindCode = (program: Program, map: MapType, keys: string, key: string) => {
   if (isMask(map.keys, program.plains)) return `H.findMaskKey(${keys}, ${key})`;
-  const scan = isPrimitive(map.keys.element) ? "Scanned" : "";
-  return `H.find${scan}Key(${getComparerCode(program, map.keys.element)}, ${keys}, ${key})`;
+  const helper = isPrimitive(map.keys.element) ? "findScannedKey" : "findKey";
+  return `${getComparerHelperCode(program, map.keys.element, helper)}(${keys}, ${key})`;
 };
 
 const compileField = (program: Program, record: Compiled, field: string): Compiled => {
@@ -4483,7 +4492,7 @@ const COMPARISONS = new Map([
   ["\\geq", ">="],
 ]);
 
-const SET_OPERATIONS = new Map<string, { mask: string; helper: SetHelper }>([
+const SET_OPERATIONS = new Map<string, { mask: string; helper: ComparerHelper }>([
   ["\\cup", { mask: "|", helper: "union" }],
   ["\\union", { mask: "|", helper: "union" }],
   ["\\cap", { mask: "&", helper: "intersect" }],
@@ -4631,7 +4640,7 @@ const compileBuiltin = (
       emit: () =>
         isMask(type.keys, program.plains)
           ? `H.combineMasks(${left.emit()}, ${right.emit()})`
-          : `H.combine(${getComparerCode(program, type.keys.element)}, ${left.emit()}, ${right.emit()})`,
+          : `${getComparerHelperCode(program, type.keys.element, "combine")}(${left.emit()}, ${right.emit()})`,
     };
   }
   // TLC fails when the condition of an Assert is false, and only then evaluates its message.
@@ -4747,7 +4756,7 @@ const compileBuiltin = (
     return binary(left, right, left.type, (leftCode, rightCode) =>
       isMask(left.type, program.plains)
         ? `((${leftCode}) & ~H.bit(${rightCode}))`
-        : `${getSetHelperCode(program, element, "exclude")}(${leftCode}, ${rightCode})`,
+        : `${getComparerHelperCode(program, element, "exclude")}(${leftCode}, ${rightCode})`,
     );
   }
   const interval = args[1];
@@ -4932,7 +4941,7 @@ const compileBuiltin = (
       return binary(left, right, left.type, (leftCode, rightCode) =>
         isMask(left.type, program.plains)
           ? `((${leftCode}) ${setOperation.mask} (${rightCode}))`
-          : `${getSetHelperCode(program, element, setOperation.helper)}(${leftCode}, ${rightCode})`,
+          : `${getComparerHelperCode(program, element, setOperation.helper)}(${leftCode}, ${rightCode})`,
       );
     }
     if (operator === "\\subseteq") {
@@ -5023,7 +5032,7 @@ const compileBuiltin = (
         emit: () =>
           isMask(innerSet, program.plains)
             ? `(${operand.emit()}).reduce((union, mask) => union | mask, 0)`
-            : `H.normalize(${getComparerCode(program, element)}, (${operand.emit()}).flat())`,
+            : `${getComparerHelperCode(program, element, "normalize")}((${operand.emit()}).flat())`,
       };
     }
     if (operator === "Cardinality") {
@@ -5213,10 +5222,9 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           }
           const items = elements.map((inner) => inner.emit()).join(", ");
           if (elements.length < 2) return `[${items}]`;
-          const comparer = getComparerCode(program, element);
           return elements.length === 2
-            ? `H.pair(${comparer}, ${items})`
-            : `H.normalize(${comparer}, [${items}])`;
+            ? `${getComparerHelperCode(program, element, "pair")}(${items})`
+            : `${getComparerHelperCode(program, element, "normalize")}([${items}])`;
         },
       };
     }
@@ -5251,7 +5259,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         type,
         emit: () => {
           if (!isMask(type, program.plains)) {
-            return `(() => { const ${result} = []; ${bounds.getHeaders()} { ${isBounded ? `${result}.push(${element.emit()})` : getBoundedPush(result, element.emit())}; } return H.normalize(${getComparerCode(program, element.type)}, ${result}); })()`;
+            return `(() => { const ${result} = []; ${bounds.getHeaders()} { ${isBounded ? `${result}.push(${element.emit()})` : getBoundedPush(result, element.emit())}; } return ${getComparerHelperCode(program, element.type, "normalize")}(${result}); })()`;
           }
           if (isBounded) {
             return `(() => { let ${result} = 0; ${bounds.getHeaders()} { ${result} |= H.bit(${element.emit()}); } return ${result}; })()`;
@@ -5282,7 +5290,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
             tuple,
             `[${loops.map((loop) => loop.name).join(", ")}]`,
           );
-          return `(() => { const ${result} = []; ${headers} { ${getBoundedPush(result, code)}; } return H.normalize(${getComparerCode(program, tuple)}, ${result}); })()`;
+          return `(() => { const ${result} = []; ${headers} { ${getBoundedPush(result, code)}; } return ${getComparerHelperCode(program, tuple, "normalize")}(${result}); })()`;
         },
       };
     }
@@ -5545,7 +5553,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         emit: () =>
           isMask(type, program.plains)
             ? `(() => { let ${result} = 0; ${loop.header(element)} { ${result} |= H.bit(${element}); } return ${result}; })()`
-            : `(() => { const ${result} = []; ${loop.header(element)} { ${loop.isBounded ? `${result}.push(${element})` : getBoundedPush(result, element)}; } return H.normalize(${getComparerCode(program, loop.element)}, ${result}); })()`,
+            : `(() => { const ${result} = []; ${loop.header(element)} { ${loop.isBounded ? `${result}.push(${element})` : getBoundedPush(result, element)}; } return ${getComparerHelperCode(program, loop.element, "normalize")}(${result}); })()`,
       };
     }
     default:
@@ -6997,20 +7005,6 @@ const HELPERS = {
     }
     return 0;
   },
-  sortImage: (set: Plain[], compare: Comparer) => {
-    let moves = 0;
-    for (let index = 1; index < set.length; index++) {
-      if (moves > set.length * MAXIMUM_MOVES_PER_ELEMENT) return set.sort(compare);
-      const element = set[index];
-      let position = index;
-      for (; position > 0 && compare(element, set[position - 1]) < 0; position--) {
-        set[position] = set[position - 1];
-      }
-      set[position] = element;
-      moves += index - position;
-    }
-    return set;
-  },
   compareAtomImage: (
     ranks: Int32Array,
     image: Int32Array,
@@ -7040,27 +7034,6 @@ const HELPERS = {
       if (difference !== 0) return difference;
     }
     return 0;
-  },
-  sortMap: (compare: Comparer, keys: Plain[], values: Plain[]) => {
-    if (keys.length > MAXIMUM_INSERTION_SORT) {
-      const order = keys
-        .map((_value, index) => index)
-        .sort((left, right) => compare(keys[left], keys[right]));
-      return [order.map((index) => keys[index]), order.map((index) => values[index])];
-    }
-    const sorted = values.slice();
-    for (let index = 1; index < keys.length; index++) {
-      const key = keys[index];
-      const value = sorted[index];
-      let position = index;
-      for (; position > 0 && compare(key, keys[position - 1]) < 0; position--) {
-        keys[position] = keys[position - 1];
-        sorted[position] = sorted[position - 1];
-      }
-      keys[position] = key;
-      sorted[position] = value;
-    }
-    return [keys, sorted];
   },
   sortSeq: (sequence: Plain[], isBefore: (left: Plain, right: Plain) => boolean) => {
     const sorted = sequence.slice();
@@ -7221,45 +7194,6 @@ const HELPERS = {
     if (right !== 0) return checkInteger(Math.floor(left / right));
     throw DEOPT;
   },
-  pair: (compare: Comparer, left: Plain, right: Plain) => {
-    const comparison = compare(right, left);
-    return comparison === 0 ? [left] : comparison > 0 ? [left, right] : [right, left];
-  },
-  normalize: (compare: Comparer, items: Plain[]) => {
-    if (items.length > getMaximumSetSize()) throw DEOPT;
-    if (items.length > MAXIMUM_INSERTION_SORT) {
-      let ascending = 1;
-      while (ascending < items.length && compare(items[ascending - 1], items[ascending]) < 0) {
-        ascending++;
-      }
-      if (ascending === items.length) return items;
-      items.sort(compare);
-      let kept = 1;
-      for (let index = 1; index < items.length; index++) {
-        if (compare(items[index - 1], items[index]) !== 0) items[kept++] = items[index];
-      }
-      items.length = kept;
-      return items;
-    }
-    let size = 0;
-    for (let index = 0; index < items.length; index++) {
-      const item = items[index];
-      let position = size;
-      let comparison = 1;
-      for (; position > 0; position--) {
-        comparison = compare(item, items[position - 1]);
-        if (comparison >= 0) break;
-      }
-      if (comparison === 0) continue;
-      for (let moved = size; moved > position; moved--) items[moved] = items[moved - 1];
-      items[position] = item;
-      size++;
-    }
-    items.length = size;
-    return items;
-  },
-  findKey,
-  findScannedKey,
   findMaskKey,
   // TLC takes a function for a sequence when its domain is 1..n.
   toSequence: (map: Plain[][]) => {
@@ -7287,44 +7221,10 @@ const HELPERS = {
     HELPERS.sequences(elements, 1, typeof keys === "number" ? countBits(keys) : keys.length).map(
       (values) => [keys, values],
     ),
-  lookupScanned: (compare: Comparer, map: Plain[][], key: Plain) => {
-    const index = findScannedKey(compare, map[0], key);
-    if (index === -1) throw DEOPT;
-    return map[1][index];
-  },
-  lookup: (compare: Comparer, map: Plain[][], key: Plain) => {
-    const index = findKey(compare, map[0], key);
-    if (index === -1) throw DEOPT;
-    return map[1][index];
-  },
   lookupMask: (map: [number, Plain[]], key: number) => {
     const index = findMaskKey(map[0], key);
     if (index === -1) throw DEOPT;
     return map[1][index];
-  },
-  combine: (compare: Comparer, left: Plain[][], right: Plain[][]) => {
-    const keys: Plain[] = [];
-    const values: Plain[] = [];
-    let leftIndex = 0;
-    let rightIndex = 0;
-    while (leftIndex < left[0].length || rightIndex < right[0].length) {
-      const comparison =
-        leftIndex === left[0].length
-          ? 1
-          : rightIndex === right[0].length
-            ? -1
-            : compare(left[0][leftIndex], right[0][rightIndex]);
-      if (comparison <= 0) {
-        keys.push(left[0][leftIndex]);
-        values.push(left[1][leftIndex++]);
-        if (comparison === 0) rightIndex++;
-      } else {
-        keys.push(right[0][rightIndex]);
-        values.push(right[1][rightIndex++]);
-      }
-    }
-    if (keys.length > getMaximumSetSize()) throw DEOPT;
-    return [keys, values];
   },
   combineMasks: (left: [number, Plain[]], right: [number, Plain[]]) => {
     const keys = left[0] | right[0];
@@ -7717,7 +7617,7 @@ const getPermuteCode = (
       return getElementCode(
         resolved.element,
         (name, inner) =>
-          `H.sortImage((${code}).map((${name}) => ${inner}), ${getComparerCode(program, resolved.element)})`,
+          `${getComparerHelperCode(program, resolved.element, "sortImage")}((${code}).map((${name}) => ${inner}))`,
       );
     case "Rec": {
       if (isRecursive(resolved)) {
@@ -7793,7 +7693,7 @@ const getPermuteCode = (
       );
       if (keys === undefined) return values && map.wrap(`[${map.name}[0], ${values}]`);
       return map.wrap(
-        `H.sortMap(${getComparerCode(program, resolved.keys.element)}, ${keys}, ${values ?? `${map.name}[1]`})`,
+        `${getComparerHelperCode(program, resolved.keys.element, "sortMap")}(${keys}, ${values ?? `${map.name}[1]`})`,
       );
     }
     default:
@@ -9103,7 +9003,7 @@ const createProgram = (
     constants: [],
     constantSets: [],
     bitmaps: [],
-    comparers: { names: new Map(), sets: new Map(), functions: [] },
+    comparers: { names: new Map(), helpers: new Map(), functions: [] },
     permuters: new Map(),
     indexes: [],
     lookups: [],
