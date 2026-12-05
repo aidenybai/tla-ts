@@ -152,6 +152,22 @@
     "source": "https://github.com/epoberezkin/fast-json-stable-stringify/blob/b3ab8bdfb91cb182c93475c2c3518d6224672bb4/example/value_cmp.js"
   },
   {
+    "package": "keyv",
+    "commit": "8d62094c2ffc5038d2a5acf7535355e2ace51f6e",
+    "file": "core/keyv/test/test-utils.ts",
+    "kind": "incomplete",
+    "note": "The helper returns test adapters. The standalone check does not run the tests that call their methods.",
+    "source": "https://github.com/jaredwray/keyv/blob/8d62094c2ffc5038d2a5acf7535355e2ace51f6e/core/keyv/test/keyv.test.ts#L284"
+  },
+  {
+    "package": "keyv",
+    "commit": "8d62094c2ffc5038d2a5acf7535355e2ace51f6e",
+    "file": "website/site/public/v5/css/highlight/highlight.min.js",
+    "kind": "incomplete",
+    "note": "The documentation page calls highlightAll on its DOM. The standalone check does not load the page or check the highlighting.",
+    "source": "https://github.com/jaredwray/keyv/blob/8d62094c2ffc5038d2a5acf7535355e2ace51f6e/website/site/public/v5/docs/caching/caching-node/index.html#L489-L493"
+  },
+  {
     "package": "immer",
     "commit": "b80ac34777bbab332d0aa3ded8dc81dc246c1eb9",
     "file": "src/immer.ts",
