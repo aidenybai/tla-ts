@@ -660,7 +660,13 @@ const visitFramed = (
               context,
               replay.isEnabled
                 ? undefined
-                : { impure: new Set(), streamed: new Set(), isFunctionRebuilt: true },
+                : {
+                    impure: new Set(
+                      definitions.filter((definition) => definition.kind === "Operator"),
+                    ),
+                    streamed: new Set(),
+                    isFunctionRebuilt: true,
+                  },
             );
         return visit(replay, expression.body, items, bound, partial, node);
       }
