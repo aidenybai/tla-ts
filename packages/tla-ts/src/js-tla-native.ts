@@ -15,7 +15,9 @@ import {
   combineFunctions,
   compareValues,
   createFunction,
+  createRecord,
   createSortedRecord,
+  createSortedSet,
   createTuple,
   findDomainPosition,
   getDomain,
@@ -1029,6 +1031,139 @@ const getBucket = (units: number[]) =>
       ? 0
       : units.slice(0, -2).reduce((value, unit) => value * 10 + unit - 48, 0);
 
+const PLAIN_CLOCK_CLASSES = new Set([
+  "ordinary",
+  "array",
+  "error",
+  "boolean",
+  "number",
+  "string",
+  "date",
+  "bigint",
+  "symbol",
+  "namespace",
+  "regexp",
+  "arrayBuffer",
+]);
+
+interface ClockScan {
+  live: Set<number>;
+  isHolding: boolean;
+}
+
+const addClockNodes = (value: Value | undefined, scan: ClockScan) => {
+  if (getField(value, "host") !== "clock") return;
+  const positive = getField(value, "p");
+  const negative = getField(value, "n");
+  if (typeof positive === "number" && positive !== 0) scan.live.add(positive);
+  if (typeof negative === "number" && negative !== 0) scan.live.add(negative);
+  scan.isHolding = true;
+};
+
+const addListClocks = (list: Value | undefined, scan: ClockScan) => {
+  const items = getTuple(list);
+  if (items === undefined) return;
+  for (let index = 0; index < items.length; index++) addClockNodes(items[index], scan);
+};
+
+const addElementClocks = (element: Value | undefined, scan: ClockScan) => {
+  addClockNodes(getField(element, "value"), scan);
+  addClockNodes(getField(element, "get"), scan);
+  addClockNodes(getField(element, "set"), scan);
+  if (getField(element, "init") === undefined) return;
+  addClockNodes(getField(element, "init"), scan);
+  addListClocks(getField(element, "initializers"), scan);
+};
+
+const addElementListClocks = (list: Value | undefined, scan: ClockScan) => {
+  const items = getTuple(list);
+  if (items === undefined) return;
+  for (let index = 0; index < items.length; index++) addElementClocks(items[index], scan);
+};
+
+const addClassClocks = (slots: Value | undefined, scan: ClockScan) => {
+  addElementListClocks(getField(slots, "fields"), scan);
+  addElementListClocks(getField(slots, "privateMethods"), scan);
+  addListClocks(getField(slots, "initializers"), scan);
+};
+
+const addSlotClocks = (
+  objectClass: Value | undefined,
+  slots: Value | undefined,
+  scan: ClockScan,
+) => {
+  if (typeof objectClass !== "string") return;
+  if (PLAIN_CLOCK_CLASSES.has(objectClass)) {
+    if (objectClass === "number" || objectClass === "date")
+      addClockNodes(getField(slots, "data"), scan);
+    addListClocks(getField(slots, "initializers"), scan);
+  } else if (objectClass === "function") {
+    addClassClocks(slots, scan);
+  } else if (objectClass === "bound") {
+    addClockNodes(getField(slots, "this"), scan);
+    addListClocks(getField(slots, "args"), scan);
+  } else if (objectClass === "map") {
+    const entries = getTuple(getField(slots, "mapData")) ?? [];
+    for (let index = 0; index < entries.length; index++) {
+      addClockNodes(getField(entries[index], "key"), scan);
+      addClockNodes(getField(entries[index], "value"), scan);
+    }
+  } else if (objectClass === "set") {
+    addListClocks(getField(slots, "setData"), scan);
+  } else if (objectClass === "promise") {
+    addClockNodes(getField(slots, "result"), scan);
+  } else if (objectClass === "cell") {
+    addClockNodes(getField(slots, "value"), scan);
+  } else if (objectClass === "builtin" && getField(slots, "fields") !== undefined) {
+    addClassClocks(slots, scan);
+  }
+};
+
+const addObjectClocks = (object: Value | undefined, scan: ClockScan) => {
+  const props = getField(object, "props");
+  if (isFunction(props)) {
+    for (let bucket = 0; bucket < props.range.length; bucket++) {
+      const keyed = props.range[bucket];
+      if (!isFunction(keyed)) continue;
+      for (let key = 0; key < keyed.range.length; key++) {
+        addClockNodes(getField(keyed.range[key], "value"), scan);
+      }
+    }
+  }
+  addElementListClocks(getField(object, "privs"), scan);
+  addSlotClocks(getField(object, "class"), getField(object, "slots"), scan);
+};
+
+const addEnvironmentClocks = (environment: Value | undefined, scan: ClockScan) => {
+  const kind = getField(environment, "kind");
+  if (kind === "declarative" || kind === "catch" || kind === "function" || kind === "module") {
+    const bindings = getField(environment, "b");
+    if (isFunction(bindings)) {
+      for (let index = 0; index < bindings.range.length; index++) {
+        addClockNodes(getField(bindings.range[index], "value"), scan);
+      }
+    }
+  }
+  if (kind === "function" || kind === "global") addClockNodes(getField(environment, "this"), scan);
+};
+
+const getHeapHolders = (
+  heap: Value | undefined,
+  scan: ClockScan,
+  add: (record: Value | undefined, scan: ClockScan) => void,
+) => {
+  const size = getField(heap, "size");
+  if (typeof size !== "number") return undefined;
+  const pages = getField(heap, "pages");
+  const holders: number[] = [];
+  for (let index = 1; index <= size; index++) {
+    scan.isHolding = false;
+    add(getHeapEntry(pages, index), scan);
+    if (scan.isHolding) holders.push(index);
+  }
+  return holders;
+};
+
 const getConstant = (context: Context | undefined, name: string) =>
   context?.environment.constants.get(`${name}@ESRuntime`);
 
@@ -1745,6 +1880,27 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
         }
       }
       return createOk(shapes, state, shapes.type(["undefined"]), empty);
+    }),
+    define("ClockHolders", 1, (args) => {
+      const state = getValue(args[0]);
+      const scan: ClockScan = { live: new Set(), isHolding: false };
+      const objects = getHeapHolders(getField(state, "objs"), scan, addObjectClocks);
+      const environments = getHeapHolders(getField(state, "envs"), scan, addEnvironmentClocks);
+      if (objects === undefined || environments === undefined) return undefined;
+      const modules = getTuple(getField(state, "modules")) ?? [];
+      const moduleHolders: number[] = [];
+      for (let index = 0; index < modules.length; index++) {
+        scan.isHolding = false;
+        addClockNodes(getField(modules[index], "value"), scan);
+        addClockNodes(getField(modules[index], "error"), scan);
+        if (scan.isHolding) moduleHolders.push(index + 1);
+      }
+      return createRecord([
+        ["envs", createSortedSet(environments)],
+        ["modules", createSortedSet(moduleHolders)],
+        ["nodes", createSortedSet([...scan.live].sort((left, right) => left - right))],
+        ["objects", createSortedSet(objects)],
+      ]);
     }),
     define("HostValueIn", 1, (args) => {
       const values = getTuple(getValue(args[0]));

@@ -4243,14 +4243,35 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
     it.each([
       ["a comparison", "Date.now() > 0"],
       ["arithmetic", "Date.now() + 1 === 0"],
+      ["an equality", "Date.now() === Date.now()"],
+      ["a Date's time value", "new Date(Date.now()).getTime() === 0"],
+    ])("throws in a run where %s of the time Date.now gives holds", async (_value, condition) => {
+      const result = await checkScript(`if (${condition}) throw new Error("read");`);
+      expect(result.message).toContain(THREW);
+    });
+
+    it.each([
+      ["a comparison", "time > time"],
+      ["arithmetic", "time + 1 === time"],
+      ["an equality", "time !== time"],
+      ["a Date's time value", "new Date(time).getTime() !== time"],
+    ])(
+      "runs a program where %s of the time Date.now gives never holds",
+      async (_value, condition) => {
+        const result = await checkScript(
+          `const time = Date.now();\nif (${condition}) throw new Error("read");`,
+        );
+        expect(result.message).toBeUndefined();
+      },
+    );
+
+    it.each([
       ["an increment", "(() => { let time = Date.now(); time++; return time === 0; })()"],
       ["a string", '`${Date.now()}` === ""'],
       ["a branch", "Date.now() ? false : true"],
-      ["an equality", "Date.now() === Date.now()"],
       ["JSON", 'JSON.stringify([Date.now()]) === "[0]"'],
       ["a property key", '({ [Date.now()]: 1 }).hasOwnProperty("0")'],
       ["Number.isInteger", "!Number.isInteger(Date.now())"],
-      ["a Date's time value", "new Date(Date.now()).getTime() === 0"],
     ])("stops where %s reads the time Date.now gives", async (_value, condition) => {
       const result = await checkScript(`if (${condition}) throw new Error("read");`);
       expect(result.message).toContain(CLOCK);
