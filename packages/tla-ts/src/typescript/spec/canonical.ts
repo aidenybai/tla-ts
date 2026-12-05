@@ -247,9 +247,10 @@ RenameObjectsIn(h, ids, number, r) ==
 RECURSIVE RenameEnvironmentsIn(_, _, _, _)
 RenameEnvironmentsIn(h, ids, number, r) ==
   IF ids = <<>> THEN h ELSE RenameEnvironmentsIn(HeapSet(h, Head(ids), RenameEnvironmentRecord(HeapGet(h, Head(ids)), number, r)), Tail(ids), number, r)
-\* The canonical form of the state s that a step ends in, whose jobs, tasks, and calls all ended,
-\* of a realm whose start is the state initial.
-CanonicalStateOf(s, initial) ==
+\* The canonical forms of the state s that a step ends in, whose jobs, tasks, and calls all ended,
+\* of a realm whose start is the state initial, and of the values vs, which s holds beyond its roots:
+\* the walk reaches what they refer to after all that the state's roots reach.
+CanonicalFormOf(s, initial, vs) ==
   IF s.jobs # <<>> \/ s.tasks # <<>> \/ s.callers # Null \/ Len(s.realms) > 1 \/ s.waiters # <<>> \/ s.disposables # <<>>
   THEN ModelStop("pending work")
   ELSE IF \E k \in DOMAIN s.required : ~s.required[k].loaded THEN ModelStop("a module that require is loading")
@@ -262,14 +263,15 @@ CanonicalStateOf(s, initial) ==
                \o ConcatMap(s.modules, LAMBDA m : ModuleRefs(m, r))
                \o ConcatMap(SortInts(DOMAIN s.required), LAMBDA k : ObjectRef(s.required[k].module, r))
                \o MaybeRef(s.hostHandler, r) \o MaybeRef(s.hostImport, r)
-      walk == CanonicalClosure(s, CanonicalWalk(s, roots, [number |-> <<>>, order |-> <<>>, objects |-> 0, environments |-> 0], r), r)
+      held == CanonicalClosure(s, CanonicalWalk(s, roots, [number |-> <<>>, order |-> <<>>, objects |-> 0, environments |-> 0], r), r)
+      walk == IF vs = <<>> THEN held ELSE CanonicalClosure(s, CanonicalWalk(s, ValueRefs(vs, r), held, r), r)
       number == walk.number
       objects == SelectSeq(walk.order, LAMBDA n : n > 0)
       environments == SelectSeq(walk.order, LAMBDA n : n < 0)
       realmObjects == RenameObjectsIn(HeapTruncate(s.objs, r.objects), changed, number, r)
       realmEnvironments == RenameEnvironmentsIn(HeapTruncate(s.envs, r.environments), [e \in 1..r.environments |-> e], number, r)
       envs == HeapAppendFrom(realmEnvironments, [i \in DOMAIN environments |-> RenameEnvironmentRecord(HeapGet(s.envs, -environments[i]), number, r)], 1)
-  IN [s EXCEPT
+  IN [s |-> [s EXCEPT
         !.objs = HeapAppendFrom(realmObjects, [i \in DOMAIN objects |-> RenameObject(HeapGet(s.objs, objects[i]), number, r)], 1),
         !.envs = envs,
         !.envsHeld = envs.size,
@@ -279,6 +281,8 @@ CanonicalStateOf(s, initial) ==
         !.hostHandler = RenameMaybe(@, number, r),
         !.hostImport = RenameMaybe(@, number, r),
         !.hoisted = {<<RenameEnvironment(pair[1], number, r), pair[2]>> : pair \in {p \in @ : p[1] <= r.environments \/ -p[1] \in DOMAIN number}},
-        !.out = <<>>]
+        !.out = <<>>],
+      vs |-> RenameValues(vs, number, r)]
+CanonicalStateOf(s, initial) == CanonicalFormOf(s, initial, <<>>).s
 ====
 `;
