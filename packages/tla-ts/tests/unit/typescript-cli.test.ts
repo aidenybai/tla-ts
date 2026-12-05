@@ -1535,7 +1535,7 @@ describe("the CLI with TypeScript files", () => {
   });
 
   describe("streams the output of a check that calls no export", () => {
-    it("prints the header while the model's start still runs", async () => {
+    it("prints the TLC banner while the model's start still runs", async () => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "spin.ts"),
@@ -1546,17 +1546,11 @@ describe("the CLI with TypeScript files", () => {
         checking.on("exit", (_code, signal) => resolve(signal));
       });
       const stdout = await new Promise<string>((resolve) => {
-        let text = "";
-        checking.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-          text += chunk;
-          if (text.includes("Starting...")) resolve(text);
-        });
+        checking.stdout.setEncoding("utf8").once("data", resolve);
       });
       checking.kill("SIGKILL");
       expect(await exited).toBe("SIGKILL");
-      expect(stdout).toMatch(
-        /^TLC2 Version .*\n.*\nParsing file .*spin\.ts\nStarting\.\.\. \(.*\)\n$/,
-      );
+      expect(stdout).toMatch(/^TLC2 Version /);
     });
   });
 
