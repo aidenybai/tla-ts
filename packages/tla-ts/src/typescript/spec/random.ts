@@ -60,13 +60,13 @@ const DEFINITIONS = [
       wy == "host" \\notin DOMAIN y
   IN UnitsDiffer(LeadUnits(x), LeadUnits(y), wx, wy) \\/ UnitsDiffer(TrailUnits(x), TrailUnits(y), wx, wy)`,
   `RandomEqual(x, y) ==
-  CASE x = HostTime \\/ y = HostTime -> HostValueStop(<<x, y>>)
+  CASE ClockIn(<<x, y>>) -> HostValueStop(<<x, y>>)
     [] x.type # y.type -> FALSE
     [] x = y -> TRUE
     [] x.type = "string" /\\ RandomDistinct(x, y) -> FALSE
     [] OTHER -> ${EQUAL_STOP}`,
   `RandomLooseEqual(x, y) ==
-  CASE x = HostTime \\/ y = HostTime -> HostValueStop(<<x, y>>)
+  CASE ClockIn(<<x, y>>) -> HostValueStop(<<x, y>>)
     [] x.type = y.type -> RandomEqual(x, y)
     [] IsNullish(x) \\/ IsNullish(y) -> FALSE
     [] OTHER -> HostValueStop(<<x, y>>)`,
@@ -87,7 +87,8 @@ const DEFINITIONS = [
   `RandomFetched(r) == IF ~IsAbrupt(r) /\\ IsRandomValue(Val(r)) THEN RandomReadStop ELSE r`,
   `RandomBuiltins ==
   {<<"Number", "toString">>, <<"String", "slice">>, <<"String", "toString">>, <<"String", "valueOf">>,
-   <<"Function", "call">>, <<"Function", "apply">>, <<"Function", "bind">>, <<"Object", "hasOwnProperty">>}`,
+   <<"Function", "call">>, <<"Function", "apply">>, <<"Function", "bind">>, <<"Object", "hasOwnProperty">>,
+   <<"Module", "domGet">>, <<"Module", "domSet">>, <<"Module", "domHas">>}`,
   `RandomBuiltinAllowed(id, this, args) ==
   id \\in RandomBuiltins \\/ ~(IsRandomValue(this) \\/ \\E i \\in DOMAIN args : IsRandomValue(args[i]))`,
 ];
@@ -132,19 +133,17 @@ const PATCHES: { name: string; from: string; to: string }[] = [
   },
   {
     name: "GetValue",
-    from: `  ELSE IF IsPropertyReference(v) THEN
-    LET base == ToObject(s, v.base) IN`,
+    from: `  ELSE IF IsPropertyReference(v) /\\ ~IsObject(v.base)`,
     to: `  ELSE IF IsPropertyReference(v) /\\ IsRandomString(v.base) /\\ v.name.type # "private" THEN
     LET k == IF IsPropertyKey(v.name) THEN Ok(s, v.name) ELSE ToPropertyKey(s, v.name) IN
     IF IsAbrupt(k) THEN k ELSE RandomStringGet(k.s, v.base, Val(k))
-  ELSE IF IsPropertyReference(v) THEN
-    LET base == ToObject(s, v.base) IN`,
+  ELSE IF IsPropertyReference(v) /\\ ~IsObject(v.base)`,
   },
   {
     name: "GetValueProperty",
-    from: `  ELSE LET o == ToObject(s, v) IN`,
+    from: `  ELSE PrimitiveGet(s, v, k, v)`,
     to: `  ELSE IF IsRandomString(v) THEN RandomStringGet(s, v, k)
-  ELSE LET o == ToObject(s, v) IN`,
+  ELSE PrimitiveGet(s, v, k, v)`,
   },
   {
     name: "ApplyStringOrNumericBinaryOperator",
@@ -168,8 +167,8 @@ const PATCHES: { name: string; from: string; to: string }[] = [
   },
   {
     name: "RelationalRightThen",
-    from: `IF HostValueIn(<<lv, Val(r)>>) THEN`,
-    to: `IF HostValueIn(<<lv, Val(r)>>) /\\ ~(op = "in" /\\ IsRandomString(lv)) THEN`,
+    from: `IF HostValueIn(<<lv, Val(r)>>) /\\ ~ClockIn(<<lv, Val(r)>>) THEN`,
+    to: `IF HostValueIn(<<lv, Val(r)>>) /\\ ~ClockIn(<<lv, Val(r)>>) /\\ ~(op = "in" /\\ IsRandomString(lv)) THEN`,
   },
   {
     name: "IsStrictlyEqual",

@@ -135,6 +135,7 @@ RECURSIVE ArraySetLength(_, _, _)
 RECURSIVE ArrayDeleteDown(_, _, _)
 RECURSIVE StringGetOwnProperty(_, _)
 RECURSIVE StringGetOwnIndex(_, _)
+RECURSIVE StringUnitsIndex(_, _)
 RECURSIVE IsCanonicalIntegerUnits(_)
 RECURSIVE StringDefineOwnProperty(_, _, _, _)
 RECURSIVE StringOwnPropertyKeys(_)
@@ -179,6 +180,8 @@ RECURSIVE IsLessThan(_, _, _, _)
 RECURSIVE CodeUnitLess(_, _)
 RECURSIVE Get(_, _, _)
 RECURSIVE GetValueProperty(_, _, _)
+RECURSIVE PrimitiveGet(_, _, _, _)
+RECURSIVE PrimitivePrototype(_)
 RECURSIVE GetMethod(_, _, _)
 RECURSIVE Set(_, _, _, _, _)
 RECURSIVE CreateDataProperty(_, _, _, _)
@@ -6149,12 +6152,13 @@ ArrayDeleteDown(o, indices, i) ==
 StringGetOwnProperty(o, k) ==
   LET own == OrdinaryGetOwnProperty(o, k) IN
   IF own # Absent THEN own ELSE StringGetOwnIndex(o, k)
-StringGetOwnIndex(o, k) ==
+StringGetOwnIndex(o, k) == StringUnitsIndex(o.slots.data, k)
+StringUnitsIndex(units, k) ==
   IF ~IsString(k) \/ ~IsCanonicalIntegerUnits(k.value) THEN Absent
   ELSE LET index == StrToNum(k.value) IN
-       IF NumLess(index, NumFromInt(Len(o.slots.data))) /\ ~NumLess(index, NumFromInt(0)) /\
+       IF NumLess(index, NumFromInt(Len(units))) /\ ~NumLess(index, NumFromInt(0)) /\
           index # NegZero
-       THEN DataDesc(Str(<<o.slots.data[NumToSmallInt(index) + 1]>>), FALSE, TRUE, FALSE)
+       THEN DataDesc(Str(<<units[NumToSmallInt(index) + 1]>>), FALSE, TRUE, FALSE)
        ELSE Absent
 \* CanonicalNumericIndexString for the integers a string index can be.
 IsCanonicalIntegerUnits(units) ==
@@ -6386,8 +6390,19 @@ Get(s, v, k) == GetV(s, v, k, v)
 \* GetV (§7.3.3) on any value, which reads a primitive's property from its prototype.
 GetValueProperty(s, v, k) ==
   IF IsObject(v) THEN GetV(s, v, k, v)
-  ELSE LET o == ToObject(s, v) IN
-       IF IsAbrupt(o) THEN o ELSE GetV(o.s, Val(o), k, v)
+  ELSE IF IsNullish(v) THEN ToObject(s, v)
+  ELSE PrimitiveGet(s, v, k, v)
+\* GetV on a primitive, which reads what its wrapper object would hold without allocating it.
+PrimitiveGet(s, v, k, receiver) ==
+  IF v.type = "string" /\ k = SV("length") THEN Ok(s, IntV(Len(v.value)))
+  ELSE LET d == IF v.type = "string" THEN StringUnitsIndex(v.value, k) ELSE Absent IN
+       IF d # Absent THEN Ok(s, d.value) ELSE GetV(s, Intrinsic(s, PrimitivePrototype(v)), k, receiver)
+PrimitivePrototype(v) ==
+  CASE v.type = "string" -> "StringPrototype"
+    [] v.type = "boolean" -> "BooleanPrototype"
+    [] v.type = "number" -> "NumberPrototype"
+    [] v.type = "bigint" -> "BigIntPrototype"
+    [] v.type = "symbol" -> "SymbolPrototype"
 GetMethod(s, v, k) ==
   LET f == GetValueProperty(s, v, k) IN
   IF IsAbrupt(f) THEN f
@@ -6847,6 +6862,9 @@ GetThisValue(ref) == IF ref.this = Empty THEN ref.base ELSE ref.this
 GetValue(s, v) ==
   IF v.type # "reference" THEN Ok(s, v)
   ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")
+  ELSE IF IsPropertyReference(v) /\ ~IsObject(v.base) /\ ~IsNullish(v.base) /\ v.name.type # "private" THEN
+    LET k == IF IsPropertyKey(v.name) THEN Ok(s, v.name) ELSE ToPropertyKey(s, v.name) IN
+    IF IsAbrupt(k) THEN k ELSE PrimitiveGet(k.s, v.base, Val(k), GetThisValue(v))
   ELSE IF IsPropertyReference(v) THEN
     LET base == ToObject(s, v.base) IN
     IF IsAbrupt(base) THEN base
@@ -8542,7 +8560,7 @@ CreateIterResultObject(s, value, done) ==
 \* CreateForInIterator (§14.7.5.10.1).
 CreateForInIterator(s, obj) ==
   LET a == Alloc(s, MakeObject(Intrinsic(s, "ForInIteratorPrototype"), "forInIterator",
-                               [object |-> obj, visited |-> FALSE, visitedKeys |-> <<>>, remaining |-> <<>>]))
+                               [object |-> obj, visited |-> FALSE, visitedKeys |-> {}, remaining |-> <<>>]))
   IN Ok(a.s, JsIterator(a.v, Intrinsic(a.s, "ForInIteratorPrototype_next")))
 \* InitializeBoundName (§8.6.3): initializes the binding in env, or assigns it when env is
 \* NoEnv.
@@ -9564,12 +9582,12 @@ ForInRemaining(s, this, object, remaining, visitedKeys) ==
                                                    !.slots.remaining = <<>>, !.slots.visitedKeys = visitedKeys])
     IN ForInIteratorNext(s1, this)
   ELSE LET r == Head(remaining) IN
-  IF r \in Range(visitedKeys) THEN ForInRemaining(s, this, object, Tail(remaining), visitedKeys)
+  IF r \in visitedKeys THEN ForInRemaining(s, this, object, Tail(remaining), visitedKeys)
   ELSE LET d == GetOwnProperty(s, object, r) IN IF IsAbrupt(d) THEN d
   ELSE IF Val(d) = Absent THEN ForInRemaining(d.s, this, object, Tail(remaining), visitedKeys)
-  ELSE IF Val(d).enumerable # True THEN ForInRemaining(d.s, this, object, Tail(remaining), Append(visitedKeys, r))
+  ELSE IF Val(d).enumerable # True THEN ForInRemaining(d.s, this, object, Tail(remaining), visitedKeys \cup {r})
   ELSE CreateIterResultObject(SetO(d.s, this, [O(d.s, this) EXCEPT !.slots.visited = TRUE, !.slots.remaining = Tail(remaining),
-                                                                   !.slots.visitedKeys = Append(visitedKeys, r)]), r, FALSE)
+                                                                   !.slots.visitedKeys = visitedKeys \cup {r}]), r, FALSE)
 \* Functions of the global object and the test262 host.
 GlobalBuiltin(s, f, m, this, args, nt) ==
   CASE m = "print" ->
@@ -13669,7 +13687,7 @@ DateBuiltin(s, f, m, this, args, nt) ==
     [] m = "UTC" ->
          LET v == DateToNumbers(s, DateArgs(args, 7), <<>>) IN
          IF IsAbrupt(v) THEN v ELSE Ok(v.s, Num(TimeClip(DateFromComponents(Val(v)))))
-    [] m \in DOMAIN DateGetters \cup DOMAIN DateUTCGetters ->
+    [] m \in DOMAIN DateGetters \/ m \in DOMAIN DateUTCGetters ->
          LET t == ThisTimeValue(s, this) IN
          IF IsAbrupt(t) \/ NumIsNaN(Val(t).value) THEN t
          ELSE Ok(t.s, IntV(IF m \in DOMAIN DateGetters THEN DateFields(LocalTime(Val(t).value))[DateGetters[m]]

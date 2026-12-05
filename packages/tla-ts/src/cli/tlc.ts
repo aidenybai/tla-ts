@@ -370,20 +370,16 @@ const checkSpec = async (
     printFinished();
     return nodeExit.code;
   };
-  const exportCounts = compiled?.exportCounts;
   const checkedName = compiled === undefined ? "" : basename(compiled.path);
-  const uncalledLine =
-    exportCounts?.called !== 0
+  const exportLines =
+    compiled?.exportCounts === undefined
       ? undefined
-      : exportCounts.functions === 0
-        ? `tla-ts can't check any export of ${checkedName}: it calls only the functions that a module exports by name, and ${checkedName} exports none`
-        : `tla-ts can't check any export of ${checkedName}: it calls no function that it exports, for the reasons above`;
-  const skippedLine =
-    exportCounts !== undefined &&
-    exportCounts.called > 0 &&
-    exportCounts.called < exportCounts.functions
-      ? `tla-ts checks ${exportCounts.called} of the ${exportCounts.functions} functions that ${checkedName} exports: the lines above say why it calls none of the others`
-      : undefined;
+      : (await import("../typescript/spec/frame")).getExportLines(
+          compiled.exportCounts,
+          checkedName,
+        );
+  const uncalledLine = exportLines?.uncalled;
+  const skippedLine = exportLines?.skipped;
   const printFailure = (failure: TlaError) => {
     const error =
       compiled !== undefined && failure instanceof TlaStackOverflowError

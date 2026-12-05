@@ -20,6 +20,7 @@ import {
 } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames } from "../names";
+import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, type Library } from "../program";
 import { getHostSystem } from "../system";
 import { createComponentReader, type ReactProject } from "./react";
@@ -31,7 +32,42 @@ export interface StateVariable {
 export interface ExportCounts {
   called: number;
   functions: number;
+  calledOnLiterals: number;
 }
+
+export const getExportCounts = (
+  sourceFile: ts.SourceFile,
+  model: { exportCounts: ExportCounts | undefined } | undefined,
+) =>
+  model === undefined
+    ? hasExports(sourceFile)
+      ? { called: 0, functions: 0, calledOnLiterals: 0 }
+      : undefined
+    : model.exportCounts;
+
+export const getExportLines = (counts: ExportCounts, name: string) => {
+  const reasons =
+    counts.called === 0
+      ? []
+      : [
+          ...(counts.called < counts.functions ? ["why it calls none of the others"] : []),
+          ...(counts.calledOnLiterals > 0
+            ? [`which ${counts.calledOnLiterals} it calls only on the program's own literal calls`]
+            : []),
+        ];
+  return {
+    uncalled:
+      counts.called !== 0
+        ? undefined
+        : counts.functions === 0
+          ? `tla-ts can't check any export of ${name}: it calls only the functions that a module exports by name, and ${name} exports none`
+          : `tla-ts can't check any export of ${name}: it calls no function that it exports, for the reasons above`,
+    skipped:
+      reasons.length === 0
+        ? undefined
+        : `tla-ts checks ${counts.called} of the ${counts.functions} functions that ${name} exports: the lines above say ${reasons.join(", and ")}`,
+  };
+};
 
 type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
 
@@ -70,6 +106,13 @@ interface Domain {
   isTagged?: boolean;
 }
 
+interface ExportFacts {
+  parameters: Parameter[];
+  domains: (Domain | Infinite)[];
+  assumed: string[];
+  guarded: ReadonlyMap<Parameter, boolean>;
+}
+
 interface ReachedModule {
   binding: string;
   specifier: string;
@@ -90,6 +133,7 @@ interface Constructor {
   }[];
   returned: ts.Type;
   typeParameters: readonly ts.Type[];
+  runner: readonly string[] | undefined;
 }
 
 interface WrittenMember {
@@ -98,7 +142,8 @@ interface WrittenMember {
 }
 
 interface Infinite {
-  message: string;
+  type: ts.Type | undefined;
+  reason: string;
   // Whether TLC can't compare the values, which tla-ts could list.
   isIncomparable?: boolean;
 }
@@ -219,8 +264,10 @@ const INTRINSICS = [
 
 const FIRST_LITERALS = ["Undefined", "Null", "FALSE", "TRUE"];
 
+const UNTYPED_KIND = "any, as an untyped parameter is";
+
 const UNLISTED_KINDS = [
-  "any, as an untyped parameter is",
+  UNTYPED_KIND,
   "unknown",
   "a function",
   "an instance of a class",
@@ -384,7 +431,7 @@ const isFieldName = (key: string) => /^\w*[A-Za-z]\w*$/.test(key) && !KEYWORDS.h
 
 const isInfinite = (domain: string | Infinite): domain is Infinite => typeof domain !== "string";
 
-const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "message" in domain;
+const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "reason" in domain;
 
 const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.ClassOrInterface) !== 0;
@@ -747,6 +794,23 @@ export const frameModel = (
       ? [{ name: declared.name, node: found }]
       : [];
   });
+  const getCalleeNames = (definition: Exported) => [
+    ...(ts.isIdentifier(definition.identifier) ? [definition.identifier.text] : []),
+    ...(definition.node.name !== undefined && ts.isIdentifier(definition.node.name)
+      ? [definition.node.name.text]
+      : []),
+  ];
+  const calleeNames = new Map(
+    exported.map((definition) => [definition, new Set(getCalleeNames(definition))]),
+  );
+  const findCallSites = createCallSiteFinder(
+    program,
+    source,
+    program.sourceFile.fileName,
+    new Set(exported.flatMap(getCalleeNames)),
+    library,
+    system,
+  );
   const getExportName = (base: string): string => {
     const name = names.getFresh(base);
     return localNames.has(name) ? getExportName(base) : name;
@@ -917,8 +981,14 @@ export const frameModel = (
     const visit = (node: ts.Node): ts.Node => {
       const visited = ts.visitEachChild(node, visit, context);
       if (!ts.isUnionTypeNode(visited)) return visited;
-      const members = visited.types
-        .map((member) => ({ member, rank: getMemberRank(member), text: printNode(member) }))
+      const ranked = visited.types.map((member) => ({ member, rank: getMemberRank(member) }));
+      const members = ranked
+        .map((inner) => ({
+          ...inner,
+          text: ranked.some((other) => other !== inner && other.rank === inner.rank)
+            ? printNode(inner.member)
+            : "",
+        }))
         .toSorted((left, right) => left.rank - right.rank || compareNames(left.text, right.text));
       return context.factory.updateUnionTypeNode(
         visited,
@@ -943,9 +1013,15 @@ export const frameModel = (
       : `${text.slice(0, MOST_TYPE_CHARACTERS - 3)}...`;
   };
   const getInfinite = (type: ts.Type, reason: string): Infinite => ({
-    message: `${printType(type)} isn't finite: ${reason}`,
+    type,
+    reason: `isn't finite: ${reason}`,
   });
+  const getMessage = (infinite: Infinite) =>
+    infinite.type === undefined
+      ? infinite.reason
+      : `${printType(infinite.type)} ${infinite.reason}`;
   let rung = RUNGS[0];
+  let isSampling = true;
   const getArrayDomain = (element: Domain, shortest: number): Domain => {
     const length = names.getFresh("length");
     return {
@@ -1080,6 +1156,7 @@ export const frameModel = (
       }),
       returned: signature.getReturnType(),
       typeParameters: signature.getTypeParameters() ?? [],
+      runner: undefined,
     });
     const constructSignatures = type.getConstructSignatures();
     return [
@@ -1114,6 +1191,7 @@ export const frameModel = (
                 })),
                 returned,
                 typeParameters: signature?.getTypeParameters() ?? [],
+                runner: undefined,
               },
             ];
       }),
@@ -1204,7 +1282,37 @@ export const frameModel = (
           getCandidates([member.name], member).map((constructor) => ({ ...constructor, module })),
         );
     });
-    return [own, ...imported, ...modules];
+    const groups = [own, ...imported, ...modules];
+    const runners = [own, ...imported].flat().filter((constructor) => {
+      const parameter = constructor.parameters.at(0);
+      return (
+        !constructor.isNew &&
+        constructor.parameters.length === 1 &&
+        parameter !== undefined &&
+        !parameter.isRest &&
+        constructor.typeParameters.includes(constructor.returned) &&
+        getTypeArguments(parameter.type).at(0) === constructor.returned
+      );
+    });
+    const getRun = (constructor: Constructor): Constructor[] => {
+      const given = getTypeArguments(constructor.returned);
+      const runner = runners.find((candidate) => {
+        const taken = candidate.parameters[0].type;
+        return (
+          getTarget(taken) === getTarget(constructor.returned) &&
+          getTypeArguments(taken).length === given.length &&
+          getTypeArguments(taken).every(
+            (argument, position) =>
+              candidate.typeParameters.includes(argument) ||
+              checker.isTypeAssignableTo(given[position], argument),
+          )
+        );
+      });
+      return runner === undefined || given.length === 0
+        ? []
+        : [{ ...constructor, returned: given[0], runner: runner.path }];
+    };
+    return groups.map((group) => [...group, ...group.flatMap(getRun)]);
   };
   const getPosition = (symbol: ts.Symbol) => {
     const declaration = (
@@ -1256,20 +1364,28 @@ export const frameModel = (
   const constructing: ts.Type[] = [];
   const substitutions = new Map<ts.Type, ts.Type>();
   const constructors = new Map<string, Constructor>();
-  const getField = (constructor: Constructor) => {
-    const base = `${constructor.isNew ? "new_" : ""}${constructor.path.join("_")}`;
+  const constructedTypes = new Map<string, ts.Type>();
+  const getField = (constructor: Constructor, type: ts.Type) => {
+    const base = `${constructor.isNew ? "new_" : ""}${[...(constructor.runner ?? []), ...constructor.path].join("_")}`;
     const getFree = (count: number): string => {
       const field = count === 0 ? base : `${base}_${count}`;
       const known = constructors.get(field);
       return known === undefined ||
-        (known.isNew === constructor.isNew &&
+        (constructedTypes.get(field) === type &&
+          known.parameters.length === constructor.parameters.length &&
+          known.parameters.every(
+            (parameter, index) => parameter.type === constructor.parameters[index].type,
+          ) &&
+          known.isNew === constructor.isNew &&
           known.module?.binding === constructor.module?.binding &&
-          known.path.join(".") === constructor.path.join("."))
+          known.path.join(".") === constructor.path.join(".") &&
+          known.runner?.join(".") === constructor.runner?.join("."))
         ? field
         : getFree(count + 1);
     };
     const field = getFree(0);
     constructors.set(field, constructor);
+    constructedTypes.set(field, type);
     return field;
   };
   const getConstructedDomain = (type: ts.Type, outer: readonly ts.Type[]): Domain | undefined => {
@@ -1335,19 +1451,31 @@ export const frameModel = (
         }
         return called;
       });
-    const parts = constructorGroups.reduce<ReturnType<typeof getParts>>(
-      (found, group) => (found.length > 0 ? found : getParts(group.get(symbol) ?? [])),
-      [],
-    );
+    const getGroupParts = (isRun: boolean) =>
+      constructorGroups.reduce<ReturnType<typeof getParts>>(
+        (found, group) =>
+          found.length > 0
+            ? found
+            : getParts(
+                (group.get(symbol) ?? []).filter(
+                  (constructor) => (constructor.runner !== undefined) === isRun,
+                ),
+              ),
+        [],
+      );
+    const direct = getGroupParts(false);
+    const parts = direct.length > 0 ? direct : getGroupParts(true);
     if (parts.length === 0) return undefined;
-    const getLabel = (constructor: Constructor) =>
-      `${constructor.isNew ? "new " : ""}${constructor.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
+    const getLabel = (constructor: Constructor) => {
+      const call = `${constructor.isNew ? "new " : ""}${constructor.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
+      return constructor.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`;
+    };
     assumed.add(
       `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`,
     );
     const texts = parts.map((part) => {
       const bound = part.domains.map(() => names.getFresh("argument"));
-      const record = `[constructed |-> [${getField(part.constructor)} |-> <<${bound.join(", ")}>>]]`;
+      const record = `[constructed |-> [${getField(part.constructor, type)} |-> <<${bound.join(", ")}>>]]`;
       return bound.length === 0
         ? `{${record}}`
         : `{${record} : ${bound.map((name, index) => `${name} \\in (${part.domains[index].text})`).join(", ")}}`;
@@ -1393,7 +1521,7 @@ export const frameModel = (
       ],
       returned: type,
       typeParameters: [],
-    });
+    }, type);
     assumed.add(
       `Date := ${DATE_VALUES.map((value) => `new Date(${JSON.stringify(value)})`).join(", ")}`,
     );
@@ -1411,12 +1539,29 @@ export const frameModel = (
     isHeldOptional = false,
     isMethod = false,
   ): Domain | Infinite => {
-    if (isDateType(type)) return getDateDomain(type);
-    const constructed = hasMethods(type) ? getConstructedDomain(type, outer) : undefined;
+    if (isDateType(type) && isSampling) return getDateDomain(type);
+    const constructed =
+      hasMethods(type) && isSampling ? getConstructedDomain(type, outer) : undefined;
     if (constructed !== undefined) return constructed;
     const domain = findListedDomain(type, outer, node, isHeldOptional, isMethod);
-    return isUnlisted(domain) ? (getConstructedDomain(type, outer) ?? domain) : domain;
+    return isUnlisted(domain) && isSampling
+      ? (getConstructedDomain(type, outer) ?? domain)
+      : domain;
   };
+  const isSampled = (type: ts.Type) =>
+    (type.flags &
+      (ts.TypeFlags.Any |
+        ts.TypeFlags.Unknown |
+        ts.TypeFlags.Number |
+        ts.TypeFlags.BigInt |
+        ts.TypeFlags.String)) !==
+      0 ||
+    ((type.flags & ts.TypeFlags.TypeParameter) !== 0 && getConstraint(type) === undefined) ||
+    checker.isArrayType(type) ||
+    getTypeName(type) === "Iterable" ||
+    (isTypeReference(type) &&
+      isTupleTarget(type.target) &&
+      type.target.elementFlags.some((flag) => (flag & ts.ElementFlags.Required) === 0));
   const findListedDomain = (
     type: ts.Type,
     outer: readonly ts.Type[],
@@ -1425,15 +1570,18 @@ export const frameModel = (
     isMethod = false,
   ): Domain | Infinite => {
     if (outer.some((outerType) => isSameExpansion(outerType, type))) {
-      return { message: `${printType(type)} holds itself, so it has no end` };
+      return { type, reason: "holds itself, so it has no end" };
     }
     if (outer.length >= MOST_NESTED_TYPES) {
-      return { message: `its type nests more than ${MOST_NESTED_TYPES} types` };
+      return { type: undefined, reason: `its type nests more than ${MOST_NESTED_TYPES} types` };
     }
     const path = [...outer, type];
     const substituted = substitutions.get(type);
     if (substituted !== undefined && substituted !== type) {
       return findSizedDomain(substituted, path, undefined, isHeldOptional, isMethod);
+    }
+    if (!isSampling && isSampled(type)) {
+      return getInfinite(type, "tla-ts can choose only some of its values");
     }
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
@@ -1475,7 +1623,7 @@ export const frameModel = (
               : getPlace(written, left) - getPlace(written, right) ||
                 compareNames(getLiteral(left) ?? "", getLiteral(right) ?? "")),
         );
-      const otherTypes = members
+      const placedTypes = members
         .filter((member) => !literalTypes.includes(member))
         .map((member) => {
           const innerNode = written.flat().find((inner) => inner.type === member)?.node;
@@ -1484,9 +1632,17 @@ export const frameModel = (
             member,
             node: innerNode,
             place: rank === -1 ? INTRINSICS.length + getPlace(written, member) : rank,
-            text: innerNode === undefined ? printType(member) : "",
           };
-        })
+        });
+      const otherTypes = placedTypes
+        .map((placed) => ({
+          ...placed,
+          text:
+            placed.node === undefined &&
+            placedTypes.some((other) => other !== placed && other.place === placed.place)
+              ? printType(placed.member)
+              : "",
+        }))
         .toSorted((left, right) => left.place - right.place || compareNames(left.text, right.text));
       const others = findDomains(
         otherTypes.map((inner) => inner.member),
@@ -1526,7 +1682,8 @@ export const frameModel = (
       );
       if (shape === undefined) {
         return {
-          message: `${printType(type)} mixes values that TLC can't compare, such as a string and a number`,
+          type,
+          reason: "mixes values that TLC can't compare, such as a string and a number",
           isIncomparable: true,
         };
       }
@@ -1674,16 +1831,21 @@ export const frameModel = (
               getKeyPlace(left.name) - getKeyPlace(right.name) ||
               compareNames(left.name, right.name),
           );
+    const objectTypes = type.isIntersection() ? type.types : [type];
     const isRecord =
-      type.flags & ts.TypeFlags.Object &&
+      objectTypes.every((member) => (member.flags & ts.TypeFlags.Object) !== 0) &&
       type.getCallSignatures().length === 0 &&
       checker.getIndexInfosOfType(type).length === 0 &&
       properties.length > 0;
     if (!isRecord) {
       return getInfinite(type, "use a union of literals, or records, tuples, and sets of them");
     }
-    const declaration = type.getSymbol()?.valueDeclaration;
-    if (declaration !== undefined && ts.isClassLike(declaration)) {
+    if (
+      objectTypes.some((member) => {
+        const declaration = member.getSymbol()?.valueDeclaration;
+        return declaration !== undefined && ts.isClassLike(declaration);
+      })
+    ) {
       return getInfinite(type, "tla-ts can't list the instances of a class");
     }
     const fieldTypes = properties.map((property) => checker.getTypeOfSymbol(property));
@@ -1758,7 +1920,8 @@ export const frameModel = (
     }
     if (!keys.every(isNumericKey) || fieldTypes.some((fieldType) => fieldType !== fieldTypes[0])) {
       return {
-        message: `${printType(type)} has numeric keys, so every key must be a number with the same value type`,
+        type,
+        reason: "has numeric keys, so every key must be a number with the same value type",
       };
     }
     return {
@@ -1769,13 +1932,14 @@ export const frameModel = (
       size,
     };
   };
-  const findDomain = (type: ts.Type, node: ts.TypeNode | undefined): string | Infinite => {
-    const domain = findSizedDomain(type, [], node);
+  const getListedText = (type: ts.Type, domain: Domain | Infinite): string | Infinite => {
     if (isUnlisted(domain)) return domain;
     return domain.size > setBound
       ? getInfinite(type, `it has more than ${setBound} values, which TLC lists at most`)
       : domain.text;
   };
+  const findDomain = (type: ts.Type, node: ts.TypeNode | undefined) =>
+    getListedText(type, findSizedDomain(type, [], node));
   const getType = (node: ts.ParameterDeclaration | ts.VariableDeclaration) =>
     checker.getTypeAtLocation(node.name);
   // The values that a parameter of an exported function ranges over, which TLC lists.
@@ -1784,9 +1948,9 @@ export const frameModel = (
     const domain = findDomain(parameter.type, node.type);
     if (!isInfinite(domain)) return domain;
     const name = ts.isIdentifier(node.name) ? node.name.text : undefined;
-    if (name === undefined) throw new TlaTypeScriptError(domain.message, node);
+    if (name === undefined) throw new TlaTypeScriptError(getMessage(domain), node);
     throw new TlaTypeScriptError(
-      `tla-ts can't choose every value of the parameter ${name}: ${domain.message}. Give ${name} a finite type, such as a union of literals, or records and tuples of them, or call the function from a script instead`,
+      `tla-ts can't choose every value of the parameter ${name}: ${getMessage(domain)}. Give ${name} a finite type, such as a union of literals, or records and tuples of them, or call the function from a script instead`,
       node,
     );
   };
@@ -1920,7 +2084,7 @@ export const frameModel = (
     );
   };
   const getUnlistedKind = (type: ts.Type): string | undefined => {
-    if (type.flags & ts.TypeFlags.Any) return "any, as an untyped parameter is";
+    if (type.flags & ts.TypeFlags.Any) return UNTYPED_KIND;
     if (type.flags & ts.TypeFlags.Unknown) return "unknown";
     if (type.isUnion()) {
       const kinds = type.types.map(getUnlistedKind);
@@ -1958,39 +2122,38 @@ export const frameModel = (
     );
     return VALUE_KINDS.filter((kind) => kinds.has(kind));
   };
-  const getListCount = (definition: Exported, isStep: boolean) => {
-    const parameters = getParameters(definition);
-    const guarded = isStep ? readGuards(definition, parameters) : new Map();
-    return parameters
-      .filter((parameter) => !guarded.has(parameter))
-      .reduce((product, parameter) => {
-        const domain = findSizedDomain(parameter.type, [], parameter.node.type);
-        return isUnlisted(domain) ? product : product * BigInt(domain.size);
-      }, 1n);
+  const getListCount = (facts: ExportFacts) =>
+    facts.parameters.reduce((product, parameter, index) => {
+      const domain = facts.domains[index];
+      return facts.guarded.has(parameter) || isUnlisted(domain) ? product : product * domain.size;
+    }, 1);
+  const findUnlisted = (facts: ExportFacts) => {
+    const index = facts.parameters.findIndex(
+      (parameter, position) =>
+        !facts.guarded.has(parameter) &&
+        isInfinite(getListedText(parameter.type, facts.domains[position])),
+    );
+    return index === -1 ? undefined : { parameter: facts.parameters[index], index };
   };
-  const getUncalledReason = (definition: Exported, isStep: boolean) => {
+  const getUncalledReason = (definition: Exported, facts: ExportFacts) => {
     if (getTag(definition) !== undefined) return undefined;
-    const parameters = getParameters(definition);
-    const guarded = isStep ? readGuards(definition, parameters) : new Map();
-    const unlisted = parameters.find((parameter) => {
-      const domain = findDomain(parameter.type, parameter.node.type);
-      return !guarded.has(parameter) && isInfinite(domain);
-    });
-    const count = getListCount(definition, isStep);
-    if (unlisted === undefined && count > BigInt(setBound)) {
+    const found = findUnlisted(facts);
+    const count = getListCount(facts);
+    if (found === undefined && count > setBound) {
       return `its parameters make ${count.toLocaleString("en-US")} argument lists, more than the ${setBound.toLocaleString("en-US")} it lists`;
     }
-    if (unlisted !== undefined) {
+    if (found !== undefined) {
+      const unlisted = found.parameter;
       const type = unlisted.type;
       const kind = getUnlistedKind(type);
-      const domain = findDomain(type, unlisted.node.type);
+      const domain = getListedText(type, facts.domains[found.index]);
       const kinds = getMixedKinds(type);
       if (kind !== undefined) {
         return `its parameter ${unlisted.name} is ${kind}, whose values tla-ts can't list`;
       }
       return isInfinite(domain) && domain.isIncomparable === true && kinds.length > 1
         ? `its parameter ${unlisted.name} is a union of ${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}, whose values TLC can't compare`
-        : `its parameter ${unlisted.name} takes values it can't list: ${isInfinite(domain) ? domain.message : ""}`;
+        : `its parameter ${unlisted.name} takes values it can't list: ${isInfinite(domain) ? getMessage(domain) : ""}`;
     }
     return definition.node.parameters.length === 0 &&
       (ts.isFunctionDeclaration(definition.node) ||
@@ -2000,19 +2163,40 @@ export const frameModel = (
       ? "every call of it throws"
       : undefined;
   };
+  const getUnlistedPropReason = (definition: Exported) => {
+    const props = getParameters(definition).at(0)?.type;
+    if (props === undefined) return undefined;
+    isSampling = false;
+    const unlisted = props
+      .getProperties()
+      .find((property) => isUnlisted(findSizedDomain(checker.getTypeOfSymbol(property), [])));
+    isSampling = true;
+    return unlisted === undefined
+      ? undefined
+      : `its prop ${unlisted.name} is ${printType(checker.getTypeOfSymbol(unlisted))}, whose values tla-ts can't list`;
+  };
   const notes: string[] = [];
-  const getAssumed = (definition: Exported) => {
+  const getFacts = (definition: Exported, isStep: boolean): ExportFacts => {
+    const parameters = getParameters(definition);
     assumed.clear();
-    for (const parameter of getParameters(definition))
-      findSizedDomain(parameter.type, [], parameter.node.type);
-    return [...assumed].toSorted(
+    const domains = parameters.map((parameter) =>
+      findSizedDomain(parameter.type, [], parameter.node.type),
+    );
+    const taken = [...assumed].toSorted(
       (left, right) => Number(right.includes(" := ")) - Number(left.includes(" := ")),
     );
+    return {
+      parameters,
+      domains,
+      assumed: taken,
+      guarded: isStep ? readGuards(definition, parameters) : new Map(),
+    };
   };
   const isInstantiated = (taken: readonly string[]) =>
     taken.some((entry) => !entry.startsWith("arrays up to length"));
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
+  const callSites = new Map<string, CallSite[]>();
   const isExiting = !isProcessDeclared(sourceFile);
   const exits = exported.filter((definition) => {
     const body = definition.body;
@@ -2060,19 +2244,22 @@ export const frameModel = (
     const isStep = isStepExport(definition);
     const isComponent = components.has(definition);
     const isHook = hooks.has(definition);
-    const fitting = RUNGS.find((candidate) => {
-      rung = candidate;
-      return (
-        !isInstantiated(getAssumed(definition)) ||
-        getListCount(definition, isStep) <= BigInt(INSTANTIATED_LISTS)
-      );
+    rung = RUNGS[0];
+    let facts = getFacts(definition, isStep);
+    const fitting = RUNGS.find((candidate, index) => {
+      if (index > 0) {
+        rung = candidate;
+        facts = getFacts(definition, isStep);
+      }
+      return !isInstantiated(facts.assumed) || getListCount(facts) <= INSTANTIATED_LISTS;
     });
     rung = fitting ?? RUNGS[RUNGS.length - 1];
     rungs.set(definition, rung);
-    const taken = getAssumed(definition);
-    const count = getListCount(definition, isStep);
+    const taken = facts.assumed;
+    const count = getListCount(facts);
     const reason =
-      getUncalledReason(definition, isStep) ??
+      (isComponent ? getUnlistedPropReason(definition) : undefined) ??
+      getUncalledReason(definition, facts) ??
       (fitting === undefined
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
         : undefined) ??
@@ -2086,6 +2273,21 @@ export const frameModel = (
       : "";
     const props = getParameters(definition).at(0);
     const shownName = bindings.get(definition.name) ?? definition.name;
+    const untyped =
+      reason === undefined || isStep || getTag(definition) !== undefined
+        ? undefined
+        : findUnlisted(facts)?.parameter;
+    const sites =
+      untyped === undefined || getUnlistedKind(untyped.type) !== UNTYPED_KIND
+        ? []
+        : findCallSites(definition.node, calleeNames.get(definition) ?? new Set());
+    if (untyped !== undefined && sites.length > 0) {
+      callSites.set(definition.name, sites);
+      notes.push(
+        `tla-ts calls ${definition.name}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${UNTYPED_KIND}: ${sites.map((site) => site.origin).join(", ")}`,
+      );
+      return true;
+    }
     if (reason !== undefined)
       notes.push(
         `tla-ts ${isComponent || isHook ? `renders no ${shownName}` : `calls no ${definition.name}`}${signatureText}: ${reason}`,
@@ -2158,7 +2360,7 @@ export const frameModel = (
       const taken = [...assumed];
       if (isInfinite(domain)) {
         notes.push(
-          `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${domain.message}`,
+          `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
         );
       } else if (isInstantiated(taken)) {
         notes.push(
@@ -2232,11 +2434,15 @@ export const frameModel = (
     );
   };
   const translateCall = (definition: Exported) => {
-    const parameters = declareParameters(definition);
+    const sites = callSites.get(definition.name);
     predicates.push(
       `${definition.name} == ${quantify(
         "\\A",
-        parameters.map((parameter) => `${parameter.tla} \\in ${getDomain(parameter)}`),
+        sites === undefined
+          ? declareParameters(definition).map(
+              (parameter) => `${parameter.tla} \\in ${getDomain(parameter)}`,
+            )
+          : [`${names.getFresh("call")} \\in 1..${sites.length}`],
         "LET result == TRUE IN result = result",
       )}`,
     );
@@ -2395,7 +2601,11 @@ export const frameModel = (
   return {
     isScript: called.length === 0,
     exportCounts: hasExports(sourceFile)
-      ? { called: called.length, functions: exported.length + unplainExported.length }
+      ? {
+          called: called.length,
+          functions: exported.length + unplainExported.length,
+          calledOnLiterals: callSites.size,
+        }
       : undefined,
     isAugmented: program.isAugmented,
     text,
@@ -2417,6 +2627,7 @@ export const frameModel = (
     ),
     symmetric,
     unsettled,
+    callSites,
     endlessCount: endless?.getText(),
     components: new Set(
       called.flatMap((definition) => (components.has(definition) ? [definition.name] : [])),

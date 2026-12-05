@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { resolveImport } from "../common-js";
 import { isTypeReference, skipCasts } from "../context";
 import type { ProgramSystem } from "../system";
+import { getUnitsOf } from "./runtime";
 
 export interface ReactProject {
   isReactJsx: boolean;
@@ -20,15 +21,155 @@ export const DRIVER = {
   timed: "$tlaTsTimed",
 };
 
-export const DOM_MODEL = `class Node {
+const NAMESPACES = [
+  {
+    uri: "http://www.w3.org/1999/xhtml",
+    element: "HTMLElement",
+    tagMaps: ["HTMLElementTagNameMap", "HTMLElementDeprecatedTagNameMap"],
+  },
+  { uri: "http://www.w3.org/2000/svg", element: "SVGElement", tagMaps: ["SVGElementTagNameMap"] },
+  {
+    uri: "http://www.w3.org/1998/Math/MathML",
+    element: "MathMLElement",
+    tagMaps: ["MathMLElementTagNameMap"],
+  },
+];
+
+export const getDomDefinitions = (declarations: ts.SourceFile) => {
+  const interfaces = new Map<string, ts.InterfaceDeclaration[]>();
+  const globals = new Set<string>();
+  for (const statement of declarations.statements) {
+    if (ts.isInterfaceDeclaration(statement)) {
+      interfaces.set(statement.name.text, [
+        ...(interfaces.get(statement.name.text) ?? []),
+        statement,
+      ]);
+    } else if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name)) globals.add(declaration.name.text);
+      }
+    } else if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
+      globals.add(statement.name.text);
+    }
+  }
+  const getMembers = (name: string) =>
+    (interfaces.get(name) ?? []).flatMap((declaration) => [...declaration.members]);
+  const getMemberNames = (name: string) =>
+    new Set(
+      getMembers(name).flatMap((member) =>
+        member.name !== undefined &&
+        (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
+          ? [member.name.text]
+          : [],
+      ),
+    );
+  const getAncestors = (name: string) => {
+    const found = new Set<string>();
+    const pending = [name];
+    for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+      if (found.has(next)) continue;
+      found.add(next);
+      for (const declaration of interfaces.get(next) ?? []) {
+        for (const clause of declaration.heritageClauses ?? []) {
+          for (const type of clause.types) {
+            if (ts.isIdentifier(type.expression)) pending.push(type.expression.text);
+          }
+        }
+      }
+    }
+    return found;
+  };
+  const getTags = (tagMap: string) =>
+    getMembers(tagMap).flatMap((member) =>
+      ts.isPropertySignature(member) &&
+      ts.isStringLiteral(member.name) &&
+      member.type !== undefined &&
+      ts.isTypeReferenceNode(member.type) &&
+      ts.isIdentifier(member.type.typeName)
+        ? [[member.name.text, member.type.typeName.text] as const]
+        : [],
+    );
+  const nodeKinds = new Map<string, Set<string>>([
+    ["#text", getAncestors("Text")],
+    ["#comment", getAncestors("Comment")],
+    ["#document", getAncestors("Document")],
+    ["", getAncestors("Element")],
+    ...NAMESPACES.flatMap((namespace) => [
+      [namespace.uri, getAncestors(namespace.element)] as const,
+      ...namespace.tagMaps.flatMap((tagMap) =>
+        getTags(tagMap).map((tag) => [`${namespace.uri} ${tag[0]}`, getAncestors(tag[1])] as const),
+      ),
+    ]),
+  ]);
+  const kinds = new Map([
+    ...nodeKinds,
+    ["#node", new Set([...nodeKinds.values()].flatMap((names) => [...names]))],
+    ["window", new Set([...getAncestors("Window"), "window"])],
+  ]);
+  const members = new Map(
+    [...new Set([...kinds.values()].flatMap((names) => [...names]))].map((owner) => [
+      owner,
+      owner === "window" ? globals : getMemberNames(owner),
+    ]),
+  );
+  const optional = new Set(
+    [...members.keys()].flatMap((owner) =>
+      getMembers(owner).flatMap((member) =>
+        member.questionToken !== undefined &&
+        member.name !== undefined &&
+        (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
+          ? [member.name.text]
+          : [],
+      ),
+    ),
+  );
+  return [
+    {
+      name: "HostDomMembers",
+      arity: 0,
+      text: `HostDomMembers == [${[...members].map((entry) => `${entry[0]} |-> {${[...entry[1]].map(getUnitsOf).join(", ")}}`).join(",\n  ")}]`,
+    },
+    {
+      name: "HostDomKinds",
+      arity: 0,
+      text: `HostDomKinds == ${[...kinds].map((kind) => `(${getUnitsOf(kind[0])} :> {${[...kind[1]].map((name) => JSON.stringify(name)).join(", ")}})`).join("\n  @@ ")}`,
+    },
+    {
+      name: "HostDomInitials",
+      arity: 0,
+      text: `HostDomInitials == {${[...new Set([...members.values()].flatMap((names) => [...names].map((name) => name.charCodeAt(0))))].join(", ")}}`,
+    },
+    {
+      name: "HostDomOptional",
+      arity: 0,
+      text: `HostDomOptional == {${[...optional].map(getUnitsOf).join(", ")}}`,
+    },
+    {
+      name: "HostDomOwners",
+      arity: 3,
+      text: `HostDomOwners(kind, fallback, key) ==
+  LET owners == IF kind \\in DOMAIN HostDomKinds THEN HostDomKinds[kind]
+                ELSE IF fallback \\in DOMAIN HostDomKinds THEN HostDomKinds[fallback]
+                ELSE HostDomKinds[<<>>]
+      found == {owner \\in owners :
+                  IF IsRandomString(key)
+                  THEN (LeadUnits(key) = <<>> \\/ Head(LeadUnits(key)) \\in HostDomInitials) /\\
+                       \\E member \\in HostDomMembers[owner] : ~RandomKeyDistinct(Str(member), key)
+                  ELSE key.value \\in HostDomMembers[owner]}
+  IN {[name |-> owner, isOptional |-> key.value \\in HostDomOptional] : owner \\in found}`,
+    },
+  ];
+};
+
+export const DOM_MODEL = `const setOwn = (object, fields) => {
+  for (const key of Object.keys(fields)) {
+    Reflect.defineProperty(object, key, { value: fields[key], writable: true, enumerable: true, configurable: true });
+  }
+};
+
+class Node {
   constructor(nodeType, nodeName, ownerDocument, nodeValue) {
-    this.nodeType = nodeType;
-    this.nodeName = nodeName;
-    this.ownerDocument = ownerDocument;
-    this.nodeValue = nodeValue;
-    this.childNodes = [];
-    this.parentNode = null;
-    this.listeners = [];
+    setOwn(this, { nodeType, nodeName, ownerDocument, nodeValue, childNodes: [], parentNode: null, listeners: [] });
   }
   get firstChild() {
     return this.childNodes[0] ?? null;
@@ -59,6 +200,10 @@ export const DOM_MODEL = `class Node {
   set data(text) {
     this.nodeValue = text;
   }
+  getRootNode(options) {
+    if (options !== undefined) return getMissing(this, "getRootNode");
+    return this.parentNode === null ? this : this.parentNode.getRootNode();
+  }
   appendChild(child) {
     return this.insertBefore(child, null);
   }
@@ -86,51 +231,129 @@ export const DOM_MODEL = `class Node {
   }
 }
 
+const nodeMissing = process.getBuiltinModule("tla-ts:dom", "node") ?? Object.prototype;
+Object.setPrototypeOf(Node.prototype, nodeMissing);
+const getMissing = (node, key) => Reflect.get(nodeMissing, key, node);
+const setMissing = (node, key, value) => Reflect.set(nodeMissing, key, value, node);
+
+const HTML = "http://www.w3.org/1999/xhtml";
+
+const getAttributeName = (element, name) =>
+  element.namespaceURI === HTML ? name.replace(/[A-Z]/g, (letter) => letter.toLowerCase()) : name;
+
 class Element extends Node {
   constructor(tagName, ownerDocument, namespaceURI) {
     super(1, tagName.toUpperCase(), ownerDocument, null);
-    this.tagName = tagName.toUpperCase();
-    this.namespaceURI = namespaceURI;
-    this.attributes = new Map();
-    this.style = {};
-    if (this.tagName === "INPUT") Object.assign(this, { type: "text", value: "", checked: false });
-    if (this.tagName === "TEXTAREA" || this.tagName === "SELECT") this.value = "";
+    setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: {} });
+    if (this.tagName === "INPUT") setOwn(this, { type: "text", value: "", checked: false });
+    if (this.tagName === "TEXTAREA" || this.tagName === "SELECT") setOwn(this, { value: "" });
   }
   setAttribute(name, value) {
-    this.attributes.set(name, String(value));
+    this.attributes.set(getAttributeName(this, name), String(value));
   }
   removeAttribute(name) {
-    this.attributes.delete(name);
+    this.attributes.delete(getAttributeName(this, name));
   }
   getAttribute(name) {
-    return this.attributes.get(name) ?? null;
+    return this.attributes.get(getAttributeName(this, name)) ?? null;
   }
   hasAttribute(name) {
-    return this.attributes.has(name);
+    return this.attributes.has(getAttributeName(this, name));
+  }
+  get contentEditable() {
+    if (this.namespaceURI !== HTML) return getMissing(this, "contentEditable");
+    const value = this.getAttribute("contenteditable")?.toLowerCase();
+    return value === "" || value === "true" ? "true" : value === "false" || value === "plaintext-only" ? value : "inherit";
+  }
+  set contentEditable(value) {
+    setMissing(this, "contentEditable", value);
+  }
+  get defaultValue() {
+    return this.tagName === "INPUT"
+      ? (this.getAttribute("value") ?? "")
+      : this.tagName === "TEXTAREA"
+        ? this.textContent
+        : getMissing(this, "defaultValue");
+  }
+  set defaultValue(value) {
+    if ((this.tagName !== "INPUT" && this.tagName !== "TEXTAREA") || String(value) !== this.value)
+      setMissing(this, "defaultValue", value);
+    else if (this.tagName === "INPUT") this.setAttribute("value", value);
+    else this.textContent = String(value);
+  }
+  get defaultChecked() {
+    return this.tagName === "INPUT" ? this.hasAttribute("checked") : getMissing(this, "defaultChecked");
+  }
+  set defaultChecked(value) {
+    if (this.tagName !== "INPUT" || Boolean(value) !== this.checked) setMissing(this, "defaultChecked", value);
+    else if (value) this.setAttribute("checked", "");
+    else this.removeAttribute("checked");
+  }
+  get name() {
+    return this.tagName === "INPUT" ? (this.getAttribute("name") ?? "") : getMissing(this, "name");
+  }
+  set name(value) {
+    if (this.tagName === "INPUT") this.setAttribute("name", value);
+    else setMissing(this, "name", value);
+  }
+  get onclick() {
+    return this.listeners.find((entry) => "handler" in entry)?.handler ?? null;
+  }
+  set onclick(value) {
+    const entry = this.listeners.find((other) => "handler" in other);
+    if (value === null || (typeof value !== "object" && typeof value !== "function")) {
+      this.listeners = this.listeners.filter((other) => other !== entry);
+    } else if (entry !== undefined) entry.handler = value;
+    else {
+      const added = {
+        type: "click",
+        capture: false,
+        handler: value,
+        listener: (event) => {
+          if (typeof added.handler === "function" && added.handler.call(this, event) === false) event.preventDefault();
+        },
+      };
+      this.listeners.push(added);
+    }
   }
 }
+
+const windowMissing = process.getBuiltinModule("tla-ts:dom", "window") ?? Object.prototype;
+const frames = {
+  requestAnimationFrame(_callback) {
+    return windowMissing.requestAnimationFrame;
+  },
+  cancelAnimationFrame(_handle) {
+    return windowMissing.cancelAnimationFrame;
+  },
+};
 
 class Document extends Node {
   constructor() {
     super(9, "#document", null, null);
-    this.oninput = null;
-    this.defaultView = {
+    const view = {
       document: this,
       event: undefined,
       HTMLIFrameElement: class HTMLIFrameElement {},
       addEventListener() {},
       removeEventListener() {},
+      ...frames,
     };
-    this.documentElement = this.createElement("html");
+    Object.setPrototypeOf(view, windowMissing);
+    setOwn(this, {
+      oninput: null,
+      defaultView: view,
+      documentElement: this.createElement("html"),
+      body: this.createElement("body"),
+    });
     this.appendChild(this.documentElement);
-    this.body = this.createElement("body");
     this.documentElement.appendChild(this.body);
   }
   get activeElement() {
     return this.body;
   }
   createElement(tagName) {
-    return new Element(tagName, this, "http://www.w3.org/1999/xhtml");
+    return new Element(tagName.toLowerCase(), this, HTML);
   }
   createElementNS(namespaceURI, tagName) {
     return new Element(tagName, this, namespaceURI);
@@ -147,12 +370,14 @@ const document = new Document();
 const window = document.defaultView;
 const reported = [];
 Object.assign(globalThis, {
+  ...frames,
   window,
   document,
   reportError: (error) => {
     reported.push(error);
   },
 });
+Object.setPrototypeOf(globalThis, windowMissing);
 
 let isTimed = false;
 for (const name of ["setTimeout", "setInterval"]) {
@@ -198,7 +423,9 @@ export const getEvents = () =>
     const values =
       element.tagName === "SELECT"
         ? getElements(element).flatMap((option) =>
-            option.tagName === "OPTION" ? [option.value ?? option.getAttribute("value") ?? option.textContent] : [],
+            option.tagName === "OPTION"
+              ? [option.getAttribute("value") ?? option.textContent.replace(/[\\t\\n\\f\\r ]+/g, " ").replace(/^ | $/g, "")]
+              : [],
           )
         : isTyped
           ? CHANGED
@@ -252,13 +479,12 @@ const dispatch = (target, type) => {
 
 export const fire = (kind, label, value) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
-  const type = element.type;
   if (kind === "change") {
     element.value = value;
     dispatch(element, element.tagName === "SELECT" ? "change" : "input");
-  } else if (kind === "click" && element.tagName === "INPUT" && (type === "checkbox" || type === "radio")) {
+  } else if (kind === "click" && element.tagName === "INPUT" && (element.type === "checkbox" || element.type === "radio")) {
     const wasChecked = element.checked === true;
-    element.checked = type === "radio" || !wasChecked;
+    element.checked = element.type === "radio" || !wasChecked;
     if (dispatch(element, "click").defaultPrevented) element.checked = wasChecked;
   } else dispatch(element, kind);
 };
@@ -410,7 +636,7 @@ export const createComponentReader = (checker: ts.TypeChecker, sourceFile: ts.So
           element: checker.getDeclaredTypeOfSymbol(element),
         };
   const isProps = (type: ts.Type): boolean =>
-    type.isUnion()
+    type.isUnion() || type.isIntersection()
       ? type.types.every(isProps)
       : (type.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) !== 0 ||
         ((type.flags & ts.TypeFlags.Object) !== 0 &&

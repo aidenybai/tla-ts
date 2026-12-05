@@ -10,6 +10,9 @@ import { runStepsInNode } from "./node-steps";
 
 interface ModelResult {
   status: string;
+  /** How many canonical forms reused the walk of their step's start, and why the others didn't. */
+  reused: number;
+  fallbacks: [string, number][];
   distinct: number;
   generated: number;
   message: string | undefined;
@@ -31,7 +34,7 @@ const worker = new Worker(
     import(workerData.source + "/js-tla-canonical.ts"),
   ]).then(([parallel, values, model, prepare, canonical]) => ({
     check: parallel.check,
-    setCanonicalDifferential: canonical.setCanonicalDifferential,
+    canonicalCounts: canonical.canonicalCounts,
     formatValue: values.formatValue,
     compileModelToJsTla: model.compileModelToJsTla,
     runtime: prepare.prepareRuntime(workerData.directory),
@@ -47,7 +50,7 @@ const worker = new Worker(
       const isCompared = spec.mode === "compared";
       // A compared model also checks that each canonical form that keeps records as they are is
       // the one that renames every record anew.
-      loaded.setCanonicalDifferential(isCompared);
+      loaded.canonicalCounts.isDifferential = isCompared;
       const isOperators = spec.mode === "operators";
       const mutate = (text, isMutated) =>
         isMutated ? text.replace(spec.mutation?.[0] ?? "", spec.mutation?.[1] ?? "") : text;
@@ -79,11 +82,13 @@ const worker = new Worker(
         .replace("MODULE ESCanonical", "MODULE ESCanonicalPlain")
         .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1")
         .replace(isCompared ? (spec.mutation?.[0] ?? "") : "", isCompared ? (spec.mutation?.[1] ?? "") : "");
-      const changed = code.replace(/^StepEnd\\(s\\) == CanonicalState\\((.*)\\)$/m, (line, state) =>
+      const stepEnd = /^StepEnd\\(s\\) == ClockStepEnd\\(CanonicalState\\((.*)\\)\\)$/m;
+      if (isHeap && !stepEnd.test(code)) throw new Error("the model's StepEnd has no canonical form to replace");
+      const changed = code.replace(stepEnd, (line, state) =>
         spec.mode === "raw"
-          ? "StepEnd(s) == " + state
+          ? "StepEnd(s) == ClockStepEnd(" + state + ")"
           : spec.mode === "compared"
-            ? "StepEnd(s) == LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\")"
+            ? "StepEnd(s) == ClockStepEnd(LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\"))"
             : line,
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't
@@ -122,6 +127,9 @@ const worker = new Worker(
           (!isChanged || prepared.name !== "ProgramCode") &&
           (spec.mode !== "unprepared" || (prepared.name !== "ESCanonical" && prepared.name !== "ESNative")),
       );
+      loaded.canonicalCounts.reused = 0;
+      loaded.canonicalCounts.full = 0;
+      loaded.canonicalCounts.fallbacks.clear();
       const result = await loaded.check({
         ...compiled,
         preparedModules,
@@ -144,6 +152,8 @@ const worker = new Worker(
         distinct: result.distinctStates,
         generated: result.generatedStates,
         message: result.failure?.message ?? result.violation?.message,
+        reused: loaded.canonicalCounts.reused,
+        fallbacks: [...loaded.canonicalCounts.fallbacks],
         trace: result.violation?.trace.map((step) =>
           Object.fromEntries(Object.entries(step.state).map((entry) => [entry[0], loaded.formatValue(entry[1])])),
         ),
@@ -382,6 +392,28 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         3,
         4,
       ]);
+    });
+  });
+
+  describe("walks only from the weak collections where a step adds cache entries", () => {
+    const getSource = (operator: string) =>
+      `const keys = [{ name: "a" }, { name: "b" }, { name: "c" }];\nconst cache = new WeakMap<object, { index: number; key: object }>();\nconst state = { count: 0 };\nconst getReader = () => () => state.count;\nexport const tick = () => {\n  cache.set({}, { index: -1, key: getReader() });\n  if (state.count < 3) {\n    cache.set(keys[state.count], { index: state.count, key: keys[(state.count + 1) % 3] });\n    state.count += 1;\n  }\n};\nexport const peek = () => {\n  cache.set({}, { index: -1, key: getReader() });\n  return state.count;\n};\nexport const isCached = () =>\n  state.count ${operator} 3 && keys.slice(0, state.count).every((key, index) => cache.get(key)?.index === index);\n`;
+
+    it("agrees with Node", async () => {
+      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["success", 4, 5]);
+    });
+
+    it("rejects another result", async () => {
+      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 4, 4]);
+    });
+
+    it("numbers the state as a full walk and ESCanonical do", async () => {
+      const result = await checkModel(getSource("<="), "spec.ts", "compared");
+      expect(getCounts(result)).toEqual(["success", 4, 5]);
+      expect(result.fallbacks.map((fallback) => fallback[0])).toEqual([
+        "the start has no walk log",
+      ]);
+      expect(result.reused).toBeGreaterThan(0);
     });
   });
 

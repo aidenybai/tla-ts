@@ -112,12 +112,12 @@ ForInRemaining(s, this, object, remaining, visitedKeys) ==
                                                    !.slots.remaining = <<>>, !.slots.visitedKeys = visitedKeys])
     IN ForInIteratorNext(s1, this)
   ELSE LET r == Head(remaining) IN
-  IF r \in Range(visitedKeys) THEN ForInRemaining(s, this, object, Tail(remaining), visitedKeys)
+  IF r \in visitedKeys THEN ForInRemaining(s, this, object, Tail(remaining), visitedKeys)
   ELSE LET d == GetOwnProperty(s, object, r) IN IF IsAbrupt(d) THEN d
   ELSE IF Val(d) = Absent THEN ForInRemaining(d.s, this, object, Tail(remaining), visitedKeys)
-  ELSE IF Val(d).enumerable # True THEN ForInRemaining(d.s, this, object, Tail(remaining), Append(visitedKeys, r))
+  ELSE IF Val(d).enumerable # True THEN ForInRemaining(d.s, this, object, Tail(remaining), visitedKeys \cup {r})
   ELSE CreateIterResultObject(SetO(d.s, this, [O(d.s, this) EXCEPT !.slots.visited = TRUE, !.slots.remaining = Tail(remaining),
-                                                                   !.slots.visitedKeys = Append(visitedKeys, r)]), r, FALSE)
+                                                                   !.slots.visitedKeys = visitedKeys \cup {r}]), r, FALSE)
 
 
 \* Functions of the global object and the test262 host.

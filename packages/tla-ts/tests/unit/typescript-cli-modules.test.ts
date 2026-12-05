@@ -82,6 +82,8 @@ describe("the CLI with TypeScript files", () => {
         '{ "compilerOptions": { "module": "preserve", "moduleResolution": "bundler", "allowImportingTsExtensions": true, "noEmit": true } }\n',
       "bundler/other.js": "export const two = 2;\n",
       "bundler/dir/index.js": "export const two = 2;\n",
+      "flow.mjs": 'import typeof * as API from "./other.js";\n',
+      "bad.mjs": "export const three = 1 +* 2;\n",
     };
     const write = (file: string, source: string) => {
       const directory = copyFixtures("passing");
@@ -153,18 +155,51 @@ describe("the CLI with TypeScript files", () => {
     it.each([
       [
         "a require of a TypeScript file without its extension",
-        "main.cjs",
         'const two = require("./dep");\nif (two !== 2) throw new Error("two");\n',
-        1,
-        "tla-ts can't print what Node prints for this uncaught exception",
       ],
+      ["a require of a file that isn't there", 'const missing = require("./missing.cjs");\n'],
       [
-        "a require of a file that isn't there",
-        "main.cjs",
-        'const missing = require("./missing.cjs");\n',
-        1,
-        "tla-ts can't print what Node prints for this uncaught exception",
+        "a rethrow of a missing module error",
+        'try { require("./missing.cjs"); } catch (error) { throw error; }\n',
       ],
+    ])("prints Node's error for %s", (_value, source) => {
+      const directory = write("main.cjs", source);
+      const node = runNode(directory, "main.cjs");
+      const result = runCli(directory, ["main.cjs"]);
+      expect(node.status).toBe(1);
+      expect(result.status).toBe(node.status);
+      expect(result.stderr).toBe(node.stderr);
+    });
+
+    it("prints the nested require stack for the request that actually fails", () => {
+      const directory = write("main.cjs", 'require("./child.cjs");\n');
+      for (const request of ["./missing.cjs", "./another.cjs"]) {
+        writeFileSync(join(directory, "child.cjs"), `require(${JSON.stringify(request)});\n`);
+        const node = runNode(directory, "main.cjs");
+        const result = runCli(directory, ["main.cjs"]);
+        expect(node.status).toBe(1);
+        expect(result.status).toBe(node.status);
+        expect(result.stderr).toBe(node.stderr);
+        expect(result.stderr).toContain(`Cannot find module '${request}'`);
+      }
+    });
+
+    it("does not print the original module error after its code changes", () => {
+      const directory = write(
+        "main.cjs",
+        'try { require("./missing.cjs"); } catch (error) { error.code = "changed"; throw error; }\n',
+      );
+      const node = runNode(directory, "main.cjs");
+      const result = runCli(directory, ["main.cjs"]);
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain("code: 'changed'");
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't print what Node prints for this uncaught exception",
+      );
+    });
+
+    it.each([
       [
         "a function's require of a file that isn't there, which it runs",
         "main.cjs",
@@ -245,6 +280,18 @@ describe("the CLI with TypeScript files", () => {
         "bundler/main.ts",
         'import { two } from "./dir";\nconsole.log(two);\n',
         'import { two } from "../dir";\nconsole.log(two);\n',
+      ],
+      [
+        "a module whose syntax TypeScript and Node reject",
+        "main.mjs",
+        'import "./flow.mjs";\nimport "./missing.mjs";\n',
+        'import "./bad.mjs";\nimport "./missing.mjs";\n',
+      ],
+      [
+        "a file that isn't there, before a module whose syntax TypeScript and Node reject",
+        "main.mjs",
+        'import "./missing.mjs";\nimport "./flow.mjs";\n',
+        'import "./absent.mjs";\nimport "./flow.mjs";\n',
       ],
       [
         "a package's subpath that its exports don't name",
@@ -1040,6 +1087,35 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  describe("fails as Node does at an import of an extensionless name from main.ts, whose package.json names no type", () => {
+    const getRun = (specifier: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), "{}\n");
+      writeFileSync(join(directory, "other.ts"), "export const two = 2;\n");
+      writeFileSync(
+        join(directory, "main.ts"),
+        `import { two } from "${specifier}";\nexport const isTwo = () => two === 2;\n`,
+      );
+      return [
+        getWarnedExit(runNode(directory, "main.ts")),
+        getWarnedExit(runCli(directory, ["main.ts"])),
+      ];
+    };
+
+    it("agrees with Node", () => {
+      const [node, cli] = getRun("./other");
+      expect(node[0]).toBe(1);
+      expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\][^]*ERR_MODULE_NOT_FOUND/);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = getRun("./another");
+      expect(cli).toEqual(node);
+      expect(cli).not.toEqual(getRun("./other")[1]);
+    });
+  });
+
   describe.each([
     [
       "the entry's own package.json",
@@ -1340,11 +1416,21 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(runCli(directory, ["deep.ts"]))).toEqual([0, ""]);
   });
 
-  it("tells a program whose check overflows its stack, though Node runs it", () => {
+  it("checks a recursion 3,000 calls deep as Node runs it", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
       join(directory, "deep.ts"),
       'const depth = (n: number): number => (n === 0 ? 0 : 1 + depth(n - 1));\nif (depth(3000) !== 3000) throw new Error("wrong depth");\n',
+    );
+    expect(getExit(runNode(directory, "deep.ts"))).toEqual([0, ""]);
+    expect(getExit(runCli(directory, ["deep.ts"]))).toEqual([0, ""]);
+  });
+
+  it("tells a program whose check overflows its stack, though Node runs it", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "deep.ts"),
+      'const depth = (n: number): number => (n === 0 ? 0 : 1 + depth(n - 1));\nif (depth(4000) !== 4000) throw new Error("wrong depth");\n',
     );
     expect(getExit(runNode(directory, "deep.ts"))).toEqual([0, ""]);
     expect(getExit(runCli(directory, ["deep.ts"]))).toEqual([

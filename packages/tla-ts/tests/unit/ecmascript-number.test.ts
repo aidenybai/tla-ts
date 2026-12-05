@@ -549,6 +549,48 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
     expect(await getPrintedResults("ESNumber", results)).toEqual(expected);
   });
 
+  it("computes the 32-bit integer operators and integer strings natively as its TLA+ does", async () => {
+    const operands = [
+      0,
+      -0,
+      1,
+      -1,
+      31,
+      2 ** 30,
+      -(2 ** 31),
+      2 ** 31 - 1,
+      2 ** 31,
+      2 ** 32 - 1,
+      2166136261,
+      16777619,
+      -1.5,
+      1e21,
+      Number.NaN,
+      -Infinity,
+    ];
+    const results = [
+      ...[
+        "NumBitwiseAND",
+        "NumBitwiseOR",
+        "NumBitwiseXOR",
+        "NumLeftShift",
+        "NumSignedRightShift",
+        "NumUnsignedRightShift",
+        "MathImul",
+      ].flatMap((operator) =>
+        operands.flatMap((left) =>
+          operands.map(
+            (right) => `ToString(${operator}(${encodeNumber(left)}, ${encodeNumber(right)}))`,
+          ),
+        ),
+      ),
+      ...[...operands, ...VALUES].map((value) => `NumToString(${encodeNumber(value)})`),
+    ];
+    const expected = await getPrintedResults("ESNumberPlain", results);
+    expect(expected[0]).toBe("success");
+    expect(await getPrintedResults("ESNumber", results)).toEqual(expected);
+  });
+
   it("runs ESBigNat's operators natively as its TLA+ does", async () => {
     const bigNats = [
       "<<>>",
@@ -592,6 +634,16 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
         ["NumAdd", -0, -0],
         ["NumAdd", 2.5, -2.5],
         ["NumSubtract", -0, 0],
+        ["NumSubtract", 5, 5],
+        ["NumSubtract", 0, 2 ** 40],
+        ["NumAdd", 0, -0],
+        ["NumAdd", -0, 1.5],
+        ["NumMultiply", 0, -3],
+        ["NumMultiply", -0, -0],
+        ["NumDivide", -0, 60000],
+        ["NumDivide", 0, -2.5],
+        ["NumRemainder", 0, -1],
+        ["NumRemainder", -0, -0.5],
       ] as const
     ).map((entry) => `ToString(${entry[0]}(${encodeNumber(entry[1])}, ${encodeNumber(entry[2])}))`);
     const floors = [-0.5, -0.25, 0.25, -0, -Number.MIN_VALUE].map(
