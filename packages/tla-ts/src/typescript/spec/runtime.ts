@@ -17,6 +17,7 @@ import {
 import type { CodeDefinition } from "./code-tree";
 import type { GeneratedDefinition, Library } from "./library";
 import type { HostRealm, RuntimeRealm } from "./realm";
+import { DIAGNOSTICS_DEFINITIONS, DIAGNOSTICS_DISPATCH } from "./diagnostics-channel";
 import { CALENDAR_TABLES } from "../calendars";
 import { DATE_FORMATS } from "../date-formats";
 import { REJECTED_TIME_ZONES, TIME_ZONE_DATA, TIME_ZONES } from "../time-zones";
@@ -665,6 +666,7 @@ const DEFINITIONS = [
   ConsoleMethods(CreateDataProperty(f.s, o, Str(Head(names)), Val(f)).s, o, Tail(names))`,
   `Require(s, referrer, id) ==
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
+  ELSE IF id \\in {SV("node:diagnostics_channel"), SV("diagnostics_channel")} THEN DiagnosticsModule(s)
   ELSE IF id \\in {SV("node:util"), SV("util")} THEN BuiltinModule(s, -1, N("util"), <<[trap |-> SV("get"), method |-> "utilGet"]>>, FALSE)
   ELSE IF id \\in {SV("node:crypto"), SV("crypto")} THEN BuiltinModule(s, -2, N("crypto"), <<>>, FALSE)
   ELSE IF id \\in {SV("node:stream"), SV("stream")} THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
@@ -689,7 +691,8 @@ const DEFINITIONS = [
   `RequireStackText(files) == IF files = <<>> THEN <<>> ELSE <<10>> \\o N("- ") \\o Head(files) \\o RequireStackText(Tail(files))`,
   `Unsupported(s, what) ==
   Assert(FALSE, IF Len(what) <= 13 THEN "tla-ts can't run a part of ECMAScript that JS.tla leaves out"
-                ELSE "tla-ts can't model " \\o UnitsText(SubSeq(what, 14, Len(what))))`,
+                 ELSE "tla-ts can't model " \\o UnitsText(SubSeq(what, 14, Len(what))))`,
+  ...DIAGNOSTICS_DEFINITIONS,
 ];
 
 const STACK_DEFINITIONS = [
@@ -1513,6 +1516,7 @@ const HOST_PATCHES = [
              specifier == Arg(args, 2).value
              name == SubSeq(specifier, 3, Len(specifier))
          IN IF specifier \\in {N("async_hooks"), N("node:async_hooks")} THEN HostStop(N("async_hooks namespace"))
+         ELSE IF specifier \\in {N("diagnostics_channel"), N("node:diagnostics_channel")} THEN HostStop(N("diagnostics_channel namespace"))
          ELSE IF specifier \\notin DOMAIN referrer.targets /\\
                ~(/\\ referrer.names # {} /\\ Len(specifier) > 2 /\\ specifier[1] = 46 /\\ specifier[2] = 47
                  /\\ name \\notin referrer.names \\cup {<<46>>, <<46, 46>>}
@@ -1568,6 +1572,7 @@ const HOST_PATCHES = [
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
          ELSE IF Arg(Val(list), 1) \\in {SV("node:process"), SV("process")} THEN Ok(list.s, data)
+         ELSE IF Arg(Val(list), 1) \\in {SV("node:diagnostics_channel"), SV("diagnostics_channel")} THEN DiagnosticsModule(list.s)
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:stop")
          THEN Assert(FALSE, "tla-ts can't run a function of Node's built-in module on an argument that Node rejects, as it formats the error with util.inspect")
          ELSE IF Arg(Val(list), 1) \\notin {SV("node:async_hooks"), SV("async_hooks")} THEN HostStop(N("getBuiltinModule")) ELSE AsyncHooksModule(list.s)
@@ -1585,6 +1590,7 @@ const HOST_PATCHES = [
            [] Arg(args, 2) = SV("rows") /\\ stream.rows >= 0 -> Ok(s, IntV(stream.rows))
            [] OTHER -> HostStop(N("process.") \\o data)
     [] m = "processCwd" -> Ok(s, Str(HostProcess("cwd")))
+${DIAGNOSTICS_DISPATCH}
     [] m = "asyncHooksGet" ->
          IF Arg(args, 2) \\notin {SV("AsyncResource"), SV("AsyncLocalStorage")} THEN HostStop(N("async_hooks")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "asyncLocalStorageConstruct" ->

@@ -3,6 +3,7 @@ import { TlaEvaluationError, TlaModuleError } from "./errors";
 import { EXIT_STATUS } from "./exit-codes";
 import { prettyPrint } from "./pretty-print";
 import { writeStateFingerprint } from "./fingerprints";
+import { DIAGNOSTICS_OBJECT_METHODS } from "./typescript/spec/diagnostics-channel";
 import {
   applyFunction,
   CanonicalPage,
@@ -515,6 +516,7 @@ const OBJECT_DATA_BUILTINS = new Set([
   "Intl NumberFormat.boundFormat",
   "Intl Collator.boundCompare",
   "Module getBuiltinModule",
+  ...DIAGNOSTICS_OBJECT_METHODS.map((method) => `Module ${method}`),
 ]);
 
 const BUILTIN_SLOTS = ["constructor", "data", "id", "initialName", "realm"];

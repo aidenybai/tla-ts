@@ -26,6 +26,7 @@ import {
   readJsTlaTexts,
 } from "./library";
 import { CANONICAL_MODULE } from "./canonical";
+import { DIAGNOSTICS_TRACE_EVENTS } from "./diagnostics-channel";
 import { NATIVE_MODULE } from "./native-module";
 import { getRandomDefinitions } from "./random";
 import {
@@ -551,7 +552,7 @@ const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime
       ),
     ),
     families: parts.families,
-    internalKeys: new Set(parts.internalKeys),
+    internalKeys: new Set([...parts.internalKeys, ...DIAGNOSTICS_TRACE_EVENTS]),
     resumableSteps: new Set(parts.resumableSteps),
     gates: parts.gates,
     realm,
