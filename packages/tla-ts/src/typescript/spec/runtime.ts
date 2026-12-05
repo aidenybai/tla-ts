@@ -417,7 +417,7 @@ const DEFINITIONS = [
       trap == CreateBuiltinFunction(handler.s, <<"Module", "hostTrap">>, 0, <<>>, Empty)
       construct == CreateBuiltinFunction(trap.s, <<"Module", "hostConstruct">>, 0, <<>>, Empty)
       traps == AllowTraps(DefineTraps(construct.s, Val(handler), Val(trap), CommonJsTraps), Val(handler),
-                          <<[trap |-> SV("construct"), method |-> "hostConstruct"]>>)
+                          <<[trap |-> SV("construct"), method |-> "hostConstruct"], [trap |-> SV("get"), method |-> "hostGet"]>>)
   IN DefineHostWith([traps EXCEPT !.hostHandler = Val(handler)], Val(handler), properties)`,
   `DefineHostWith(s, handler, properties) ==
   IF properties = <<>> THEN Ok(s, Empty) ELSE
@@ -426,7 +426,8 @@ const DEFINITIONS = [
                                               <<"Module", IF p.isQuiet THEN "hostQuietConstructor" ELSE "hostStop">>, 0, <<>>,
                                               p.isConstructor, p.name, s.realmId))
               IN Ok(a.s, a.v)
-      target == CASE p.kind = "function" -> stop
+      target == CASE p.kind = "function" /\\ p.isConstructor -> HostPrototype(stop.s, Val(stop), p.name)
+                  [] p.kind = "function" -> stop
                   [] p.kind = "console" -> ConsoleObject(stop.s)
                   [] p.kind = "process" -> ProcessObject(stop.s)
                   [] p.kind = "performance" -> PerformanceObject(stop.s)
@@ -496,6 +497,8 @@ const DEFINITIONS = [
   LET r == Get(s, options, Head(keys)) IN IF IsAbrupt(r) THEN r ELSE ReadOptions(r.s, options, Tail(keys))`,
   `ExitCodeStop(s) == Assert(FALSE, "the program exits with code " \\o ToString(s.exitCode))`,
   `ProgramEnd(r) == IF ~IsExiting(r.s) THEN r ELSE IF r.s.exitCode # 0 THEN ExitCodeStop(r.s) ELSE Ok(r.s, Undefined)`,
+  `HostTargetStop(s, target) ==
+  HostStop(IF "hostName" \\in DOMAIN O(s, target).slots THEN O(s, target).slots.hostName ELSE O(s, target).slots.data)`,
   `HostStop(name) == Assert(FALSE, "tla-ts can't run the host's " \\o UnitsText(name) \\o ", which JS.tla leaves out")`,
   `UnitsText(units) ==
   IF units = <<>> THEN "" ELSE (CHOOSE c \\in DOMAIN CharacterUnits : CharacterUnits[c] = Head(units)) \\o UnitsText(Tail(units))`,
@@ -650,6 +653,11 @@ const DEFINITIONS = [
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       now == HostMethod(o.s, N("now"), 0, FALSE, N("performance.now"), "performanceNow", Val(o))
   IN Ok(CreateDataProperty(now.s, Val(o), SV("now"), Val(now)).s, Val(o))`,
+  `HostPrototype(s, f, name) ==
+  LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
+      prototype == StoppingProxy(o.s, Val(o), name, <<>>)
+      d == DefinePropertyOrThrow(prototype.s, f, SV("prototype"), DataDesc(Val(prototype), FALSE, FALSE, FALSE))
+  IN Ok(d.s, f)`,
   `HostMethod(s, name, length, isConstructor, stopName, method, data) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, length, name, isConstructor, stopName, s.realmId))
   IN StoppingProxy(f.s, f.v, stopName, <<[trap |-> SV("get"), method |-> "hostMethodGet", data |-> stopName],
@@ -1682,8 +1690,10 @@ const HOST_PATCHES = [
                       StoppingProxy(encode.s, instance.v, name, <<[trap |-> SV("get"), method |-> "textEncoderGet", data |-> Val(encode)]>>)
                  [] name = N("AbortController") -> AbortControllerObject(instance.s, instance.v)
                  [] OTHER -> ProxyCreate(instance.s, instance.v, s.hostHandler)
-    [] m = "hostTrap" ->
-         HostStop(IF "hostName" \\in DOMAIN O(s, Arg(args, 1)).slots THEN O(s, Arg(args, 1)).slots.hostName ELSE O(s, Arg(args, 1)).slots.data)
+    [] m = "hostTrap" -> HostTargetStop(s, Arg(args, 1))
+    [] m = "hostGet" ->
+         LET prototype == IF Arg(args, 2) = SV("prototype") THEN OwnDataValue(O(s, Arg(args, 1)), SV("prototype")) ELSE Absent
+         IN IF prototype = Absent THEN HostTargetStop(s, Arg(args, 1)) ELSE Ok(s, prototype)
     [] m = "hrtimeGet" -> IF Arg(args, 2) # SV("bigint") THEN HostStop(N("process.hrtime")) ELSE Ok(s, data)`,
   },
   {

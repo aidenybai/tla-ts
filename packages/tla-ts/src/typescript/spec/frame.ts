@@ -1689,16 +1689,21 @@ export const frameModel = (
               getKeyPlace(left.name) - getKeyPlace(right.name) ||
               compareNames(left.name, right.name),
           );
+    const objectTypes = type.isIntersection() ? type.types : [type];
     const isRecord =
-      type.flags & ts.TypeFlags.Object &&
+      objectTypes.every((member) => (member.flags & ts.TypeFlags.Object) !== 0) &&
       type.getCallSignatures().length === 0 &&
       checker.getIndexInfosOfType(type).length === 0 &&
       properties.length > 0;
     if (!isRecord) {
       return getInfinite(type, "use a union of literals, or records, tuples, and sets of them");
     }
-    const declaration = type.getSymbol()?.valueDeclaration;
-    if (declaration !== undefined && ts.isClassLike(declaration)) {
+    if (
+      objectTypes.some((member) => {
+        const declaration = member.getSymbol()?.valueDeclaration;
+        return declaration !== undefined && ts.isClassLike(declaration);
+      })
+    ) {
       return getInfinite(type, "tla-ts can't list the instances of a class");
     }
     const fieldTypes = properties.map((property) => checker.getTypeOfSymbol(property));
