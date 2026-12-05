@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
@@ -179,6 +179,117 @@ describe("npm repository files", () => {
     await expect(getNpmFiles({ ...repository, directory: join(root, "missing") })).rejects.toThrow(
       TlaConfigError,
     );
+  });
+});
+
+describe("npm sampled domains", () => {
+  const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-sampled-"));
+  afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
+
+  it.each([
+    ["number.mts", "number", "value"],
+    ["tuple.mts", "[number, boolean]", "value[0]"],
+    ["record.mts", "{ amount: number }", "value.amount"],
+  ])("keeps a successful sample check incomplete for %s", async (file, type, expression) => {
+    fileSystem.writeFileSync(
+      join(root, file),
+      `export const check = (value: ${type}) => {
+  if (${expression} === 5) throw new Error("outside the sample");
+  return 1;
+};`,
+    );
+    const result = await checkNpmFile(root, file);
+    expect(result.exit).toBe(0);
+    expect(result.kind).toBe("incomplete");
+    expect(result.note).toContain("tla-ts samples the domain of parameter value");
+  });
+
+  it("keeps a finite literal domain eligible for a pass", async () => {
+    const file = "literals.mts";
+    fileSystem.writeFileSync(join(root, file), "export const check = (value: 1 | 2) => value;");
+    const result = await checkNpmFile(root, file);
+    expect(result.exit).toBe(0);
+    expect(result.kind).toBe("pass");
+  });
+
+  it.each([
+    {
+      file: "callback.mts",
+      source: "export const check = (callback: (value: boolean) => boolean) => callback(false);",
+      call: 'check(() => { throw new Error("outside the sample"); });',
+      note: "tla-ts samples the domain of parameter callback",
+    },
+    {
+      file: "constructed.mts",
+      source: `export interface Valve { open: boolean; read(): boolean }
+export const make = (open: boolean): Valve => ({ open, read: () => open });
+export const check = (valve: Valve) => {
+  if (valve.read() !== valve.open) throw new Error("outside the sample");
+  return valve.open;
+};`,
+      call: "check({ open: false, read: () => true });",
+      note: "tla-ts samples the domain of parameter valve",
+    },
+  ])("reports representative values with finite types in $file", async (fixture) => {
+    fileSystem.writeFileSync(join(root, fixture.file), fixture.source);
+    const native = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `import { check } from "./${fixture.file}"; ${fixture.call}`,
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
+    expect(native.status).toBe(1);
+    expect(native.stderr).toContain("Error: outside the sample");
+    const result = await checkNpmFile(root, fixture.file);
+    expect(result.exit).toBe(0);
+    expect(result.kind).toBe("incomplete");
+    expect(result.note).toContain(fixture.note);
+  });
+
+  it("preserves a failure found within a sampled domain", async () => {
+    const file = "failure.mts";
+    fileSystem.writeFileSync(
+      join(root, file),
+      `export const check = (value: number) => {
+  if (value === 0) throw new Error("inside the sample");
+  return 1;
+};`,
+    );
+    const result = await checkNpmFile(root, file);
+    expect(result.exit).not.toBe(0);
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("inside the sample");
+  });
+
+  it("reports sampling and the unverified browser harness for a WPT file", async () => {
+    const file = "test/web-platform-tests/wpt/sample.mts";
+    fileSystem.mkdirSync(dirname(join(root, file)), { recursive: true });
+    fileSystem.writeFileSync(join(root, file), "export const check = (value: number) => value;");
+    const result = await checkNpmFile(root, file);
+    expect(result.exit).toBe(0);
+    expect(result.kind).toBe("incomplete");
+    expect(result.note).toContain("tla-ts samples the domain of parameter value");
+    expect(result.note).toContain(
+      "Standalone Node model result: pass. WPT browser harness and environment remain unverified.",
+    );
+  });
+
+  it("keeps every sampled domain alongside the unchecked-export diagnostic", async () => {
+    const file = "partially-checked.mts";
+    fileSystem.writeFileSync(
+      join(root, file),
+      `export const measure = (count: number, key: string) => count + key.length;
+export const skip = (value: symbol) => value;`,
+    );
+    const result = await checkNpmFile(root, file);
+    expect(result.exit).toBe(0);
+    expect(result.kind).toBe("incomplete");
+    expect(result.note).toContain("tla-ts checks 1 of the 2 functions");
+    expect(result.note).toContain("tla-ts samples the domain of parameter count");
+    expect(result.note).toContain("tla-ts samples the domain of parameter key");
   });
 });
 
