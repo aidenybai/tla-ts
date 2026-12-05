@@ -466,7 +466,8 @@ const compileJsTlaEntry = async (
 ): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla } = await import("../typescript/spec/compile");
-  const { hasExports, isScript } = await import("../typescript/context");
+  const { isScript } = await import("../typescript/context");
+  const { getExportCounts } = await import("../typescript/spec/frame");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
   const { getCompiledText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
@@ -592,12 +593,7 @@ const compileJsTlaEntry = async (
     isScript: isScriptFile,
     notes: model?.notes ?? [],
     warnings: await getTypelessWarnings(path, text, spec.typelessModules),
-    exportCounts:
-      model === undefined
-        ? hasExports(sourceFile)
-          ? { called: 0, functions: 0, calledOnLiterals: 0 }
-          : undefined
-        : model.exportCounts,
+    exportCounts: getExportCounts(sourceFile, model),
     frame: model?.isScript === false ? model.frame : undefined,
   };
 };
