@@ -63,6 +63,7 @@ const RECORDED_LOCALE_TAGS = [
 const HOST_TIMERS = ["setInterval", "setImmediate", "queueMicrotask"];
 
 const MODELED_GLOBALS = new Set([
+  "global",
   "console",
   "process",
   "performance",
