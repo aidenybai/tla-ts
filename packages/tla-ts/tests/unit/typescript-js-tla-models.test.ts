@@ -14,6 +14,7 @@ interface ModelResult {
   generated: number;
   message: string | undefined;
   trace: Record<string, string>[] | undefined;
+  code: string | undefined;
 }
 
 const worker = new Worker(
@@ -146,6 +147,7 @@ const worker = new Worker(
         trace: result.violation?.trace.map((step) =>
           Object.fromEntries(Object.entries(step.state).map((entry) => [entry[0], loaded.formatValue(entry[1])])),
         ),
+        code,
       });
     } catch (error) {
       parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message });
@@ -1241,6 +1243,36 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("fails in the initial state where they don't", async () => {
       expect(getCounts(await checkModel(getSource(0)))).toEqual(["invariant-violation", 1, 1]);
+    });
+  });
+
+  describe("quantifies each call's step over the argument domain that startup evaluates", () => {
+    const source = `
+      export class Counter {
+        readonly count: 0 | 1;
+        constructor(count: 0 | 1) {
+          this.count = count;
+        }
+        next() {
+          return this.count + 1;
+        }
+      }
+      export const read = (counter: Counter) => counter.count;
+      export const bump = (counter: Counter) => counter.next();
+    `;
+
+    it("constructs the counters that both calls take once", async () => {
+      const result = await checkModel(source);
+      expect(result.status).toBe("success");
+      const code = result.code ?? "";
+      const next = code.slice(code.indexOf("\nNext == "));
+      const domains = [...next.matchAll(/\\E \w+ \\in (\w+) : (?:read|bump)\(/g)].map(
+        (match) => match[1],
+      );
+      expect(domains).toHaveLength(2);
+      expect(new Set(domains).size).toBe(1);
+      expect(code).toMatch(new RegExp(`^${domains[0]} == \\{constructed `, "m"));
+      expect(code.match(/^Constructs\d+\(x\) ==/gm)).toHaveLength(1);
     });
   });
 
