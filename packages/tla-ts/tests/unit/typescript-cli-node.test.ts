@@ -443,6 +443,56 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("measures and clears a span of Node's performance timeline as Node does", () => {
+    const getScript = (order: string) =>
+      `const reads = [];\nconst options = {\n  get start() {\n    reads.push("start");\n    return 1;\n  },\n  get end() {\n    reads.push("end");\n    return 2;\n  },\n  get duration() {\n    reads.push("duration");\n    return undefined;\n  },\n  get detail() {\n    reads.push("detail");\n    return { devtools: { track: "Components", properties: [["count", "1"]] } };\n  },\n};\nconst measure = performance.measure.bind(performance, "Render", options);\nif (typeof measure() !== "object") throw new Error("entry");\nperformance.clearMeasures("Render");\nif (reads.join() !== "${order}") throw new Error(reads.join());\n`;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "measure.cjs"), getScript("start,end,duration,detail"));
+      expect(runNode(directory, "measure.cjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["measure.cjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another order of reads", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "measure.cjs"), getScript("start,end,detail"));
+      const result = runCli(directory, ["measure.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "measure.cjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("stops at a detail that structuredClone can't copy, where Node throws", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "measure.cjs"),
+        'performance.measure("Render", { start: 1, end: 2, detail: { run() {} } });\n',
+      );
+      expect(runNode(directory, "measure.cjs").stderr).toContain("DataCloneError");
+      const result = runCli(directory, ["measure.cjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout).toContain(
+        "tla-ts can't run the host's performance.measure other than with a name, a start and an end, which no program reads back",
+      );
+    });
+  });
+
+  describe("reads Node's navigator.userAgent as Node does", () => {
+    const getScript = (check: string) => `const facts = navigator.userAgent;\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("agent.cjs", getScript, false);
+      expect(getExit(runCli(directory, ["agent.cjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another user agent", () => {
+      const directory = writeFacts("agent.cjs", getScript, true);
+      const result = runCli(directory, ["agent.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "agent.cjs")));
+      expect(result.status).toBe(1);
+    });
+  });
+
   describe("checks each file's model from the state that importing the files in order leaves", () => {
     const writeModules = (directory: string) => {
       writeFileSync(join(directory, "package.json"), '{"type":"module"}');

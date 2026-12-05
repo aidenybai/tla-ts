@@ -19,6 +19,7 @@ export interface HostRealm {
   locale: string;
   timeZone: string;
   zoneName: string;
+  userAgent: string;
   parseDate?: (text: string) => number;
   isRejectedZone?: (name: string) => boolean;
   getLocale?: (tag: string) => HostLocale | undefined;
@@ -66,6 +67,7 @@ const MODELED_GLOBALS = new Set([
   "console",
   "process",
   "performance",
+  "navigator",
   "queueMicrotask",
   "setImmediate",
   "clearImmediate",
@@ -310,6 +312,7 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
     locale: defaults.locale,
     timeZone: defaults.timeZone,
     zoneName: / \(.*\)$/.exec(new Date(0).toString())?.[0] ?? "",
+    userAgent: String(Reflect.get(Object(Reflect.get(globalThis, "navigator")), "userAgent") ?? ""),
     parseDate: (text) => Date.parse(text),
     isRejectedZone: (name) => {
       const temporal: unknown = Reflect.get(scriptGlobal, "Temporal");
