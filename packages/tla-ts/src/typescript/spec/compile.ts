@@ -1330,16 +1330,24 @@ ${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typ
   };
 };
 
+const ASSERT_MODULES = new Set(["node:assert", "node:assert/strict"]);
+
 const getBuiltinFacade = (name: string, system: ProgramSystem) => {
   if (name === "node:util") return getUtilFacade(system);
+  if (ASSERT_MODULES.has(name)) {
+    return {
+      kind: "commonjs" as const,
+      names: ASSERT_NAMES,
+      isComplete: false,
+      text: `module.exports = require(${JSON.stringify(name)});\n`,
+    };
+  }
   const names =
-    name === "node:assert" || name === "node:assert/strict"
-      ? ASSERT_NAMES
-      : name === "node:async_hooks"
-        ? ["AsyncLocalStorage", "AsyncResource"]
-        : name === "node:process"
-          ? PROCESS_EXPORTS
-          : undefined;
+    name === "node:async_hooks"
+      ? ["AsyncLocalStorage", "AsyncResource"]
+      : name === "node:process"
+        ? PROCESS_EXPORTS
+        : undefined;
   const library = getLibrary(name)?.(system);
   return names !== undefined
     ? {
@@ -1363,7 +1371,10 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
   const statement = literal.parent;
   const name = ts.isCallExpression(statement) && LIBRARIES.has(named) ? `${named}:commonjs` : named;
   const facade = getBuiltinFacade(name, system);
-  if (facade === undefined || (ts.isCallExpression(statement) && facade.kind === "module")) {
+  if (
+    facade === undefined ||
+    (ts.isCallExpression(statement) && (facade.kind === "module" || ASSERT_MODULES.has(named)))
+  ) {
     return undefined;
   }
   const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
