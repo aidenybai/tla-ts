@@ -203,6 +203,38 @@ describe("the CLI with TypeScript files", () => {
         );
       },
     );
+
+    describe("reads undefined from a key that Node's process lacks, as Effect's pretty logger reads isBun", () => {
+      const getText = (check: string) =>
+        `Object.prototype.marked = 1;\nconst facts = [globalThis.process?.isBun, process.marked].map(String).join("|");\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("absent.mjs", getText, false);
+        expect(runNode(directory, "absent.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["absent.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("absent.mjs", getText, true);
+        const result = runCli(directory, ["absent.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "absent.mjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("stops at process.mainModule, which Node defines where a CommonJS module is the entry", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "main.cjs"),
+        'if (process.mainModule === undefined) throw new Error("mainModule");\n',
+      );
+      expect(runNode(directory, "main.cjs").status).toBe(0);
+      const result = runCli(directory, ["main.cjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run the host's process, which JS.tla leaves out",
+      );
+    });
   });
 
   describe("runs Node's own path module", () => {
@@ -229,7 +261,6 @@ describe("the CLI with TypeScript files", () => {
         expect(result.status).toBe(1);
       });
     });
-
     it("imports node:path/posix and node:path/win32 as Node does", () => {
       const getPaths = (check: string) =>
         `import posix, { join } from "node:path/posix";\nimport win32 from "path/win32";\nimport path from "node:path";\nconst facts = [posix === path.posix, win32 === path.win32, join === path.join, win32.join("a", "b"), posix.sep].join();\n${check}\n`;
@@ -241,6 +272,7 @@ describe("the CLI with TypeScript files", () => {
       expect(getExit(result)).toEqual(getExit(runNode(wrong, "paths.mjs")));
       expect(result.status).toBe(1);
     });
+
 
     it("stops at an argument that Node rejects", () => {
       const directory = copyFixtures("passing");
@@ -256,6 +288,7 @@ describe("the CLI with TypeScript files", () => {
       );
     });
   });
+
 
   describe("runs Node's own url and querystring modules", () => {
     const FACTS = `[
@@ -632,7 +665,6 @@ describe("the CLI with TypeScript files", () => {
       });
     });
   });
-
   describe("runs Node's own events module", () => {
     const FACTS = `(() => {
   const seen = [];
@@ -684,10 +716,11 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["error.mjs"]);
       expect([0, 1]).not.toContain(result.status);
       expect(result.stdout + result.stderr).toContain(
-        "tla-ts can't capture a stack as V8's Error.captureStackTrace does for this object",
+        "tla-ts can't run this part of Node's built-in module, which reads Node's internals",
       );
     });
   });
+
 
   describe("imports the exports that Node's modules define by getters, with the values the getters give at import, as Node does", () => {
     const getModule = (check: string) =>
@@ -782,7 +815,6 @@ describe("the CLI with TypeScript files", () => {
       "tla-ts can't tell the location Node gives this file",
     );
   });
-
   describe("requires Node's async_hooks as Node does", () => {
     const getScript = (operator: string) =>
       `const first = require("node:async_hooks");\nconst second = process.getBuiltinModule("async_hooks");\nif ((first === second && first === require("async_hooks")) ${operator} true) throw new Error("hooks");\n`;
@@ -857,13 +889,13 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "types.mjs"),
-        'import { parseArgs } from "node:util";\nconsole.log(typeof parseArgs({ args: [] }));\n',
+        'import { types } from "node:util";\nconsole.log(types.isDate(1));\n',
       );
       expect(runNode(directory, "types.mjs").status).toBe(0);
       const result = runCli(directory, ["types.mjs"]);
       expect([0, 1]).not.toContain(result.status);
       expect(result.stdout + result.stderr).toContain(
-        "tla-ts can't run Node's parseArgs, which it doesn't model yet",
+        "tla-ts can't run Node's util.types, which it doesn't model yet",
       );
     });
   });
@@ -951,7 +983,6 @@ describe("the CLI with TypeScript files", () => {
       expect(getExit(result)).toEqual(getExit(runNode(wrong, "modules.mjs")));
       expect(result.status).toBe(1);
     });
-
     it("imports the values of node:worker_threads that Node gives its main thread", () => {
       const getThread = (check: string) =>
         `import { parentPort, isMainThread, isInternalThread, threadId, threadName, workerData, resourceLimits, SHARE_ENV } from "node:worker_threads";\nimport * as threads from "node:worker_threads";\nconst facts = [parentPort, isMainThread, isInternalThread, threadId, JSON.stringify(threadName), workerData, JSON.stringify(resourceLimits), resourceLimits === threads.resourceLimits, SHARE_ENV === Symbol.for("nodejs.worker_threads.SHARE_ENV"), threads.parentPort].join();\n${check}\n`;
@@ -1002,6 +1033,7 @@ describe("the CLI with TypeScript files", () => {
       );
     });
 
+
     it("stops where a program reads the host", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -1016,6 +1048,7 @@ describe("the CLI with TypeScript files", () => {
       );
     });
   });
+
 
   describe("imports every other module of Node that reads the host, with the data that each run shares", () => {
     const FACTS = `[fs.constants === fsp.constants, fs.constants.O_RDONLY, Object.getOwnPropertyDescriptor(fs.constants, "O_RDONLY").writable, Object.getPrototypeOf(fs.constants), http.STATUS_CODES[418], http.METHODS.join(" "), Object.isFrozen(http.METHODS), agent.Agent === http.Agent, server.STATUS_CODES === http.STATUS_CODES, test.it === test, test.test === test, test.describe === test.suite, typeof test, typeof test.mock, dns.promises === dnsPromises, typeof vm.Script, typeof cluster.fork, cluster.isPrimary, sqlite.constants.SQLITE_CHANGESET_ABORT, sqlite.DatabaseSync === sqlite.Database, http2.constants.HTTP2_HEADER_STATUS, typeof tls.connect, typeof domain.create, typeof repl.start, typeof inspector.open, typeof dgram.createSocket, typeof sea.isSea, typeof reporters.spec, typeof traceEvents.createTracing, typeof https.request, typeof childProcess.spawn].join()`;
@@ -1122,7 +1155,6 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout + result.stderr).toContain(message);
     });
   });
-
   describe("requires Node's crypto and stream as Node does", () => {
     const getScript = (type: string) =>
       `const crypto = require("crypto");\nconst stream = require("stream");\nif (crypto !== require("node:crypto") || stream !== require("node:stream")) throw new Error("same");\nif (typeof crypto !== "object" || typeof stream !== "${type}") throw new Error("type");\n`;
