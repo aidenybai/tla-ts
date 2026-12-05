@@ -64,6 +64,7 @@ const HOST_TIMERS = ["setInterval", "setImmediate", "queueMicrotask"];
 
 const MODELED_GLOBALS = new Set([
   "global",
+  "navigator",
   "console",
   "process",
   "performance",
@@ -113,19 +114,21 @@ const getHostProperty = (
     : host === undefined
       ? undefined
       : Reflect.get(host, name);
+  const recorded: unknown =
+    name === "navigator" && host !== undefined ? Reflect.get(Object(value), "userAgent") : value;
   const primitive =
-    value === undefined
+    recorded === undefined
       ? "Undefined"
-      : value === null
+      : recorded === null
         ? "Null"
-        : typeof value === "boolean"
-          ? value
+        : typeof recorded === "boolean"
+          ? recorded
             ? "True"
             : "False"
-          : typeof value === "number"
-            ? `Num(${printCode(getNumber(value))})`
-            : typeof value === "string"
-              ? `Str(N(${JSON.stringify(value)}))`
+          : typeof recorded === "number"
+            ? `Num(${printCode(getNumber(recorded))})`
+            : typeof recorded === "string"
+              ? `Str(N(${JSON.stringify(recorded)}))`
               : undefined;
   const kind =
     MODELED_GLOBALS.has(name) && host !== undefined

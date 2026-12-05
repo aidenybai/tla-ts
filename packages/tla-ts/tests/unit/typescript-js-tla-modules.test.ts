@@ -813,6 +813,43 @@ describe("gives a module Node's global, the global object that tslib exports its
   });
 });
 
+describe("gives a module the part of Node's performance and navigator that React DOM's development build loads with", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      `const log = [];
+      log.push(typeof performance.measure, performance.measure.length, performance.measure.name, typeof performance.clearMeasures, performance.clearMeasures.length, performance.clearMeasures.name, navigator === navigator, navigator.userAgent);`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    expect(
+      (
+        await checkModules(
+          getFiles(`function,1,measure,function,0,clearMeasures,true,${navigator.userAgent}`),
+        )
+      ).message,
+    ).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      (await checkModules(getFiles("function,1,measure,function,0,clearMeasures,true,Node.js/0")))
+        .message,
+    ).toContain(THREW);
+  });
+
+  it.each([
+    ['performance.measure("a")', "performance.measure"],
+    ["performance.clearMeasures()", "performance.clearMeasures"],
+    ["navigator.language", "navigator"],
+  ])("stops at %s", async (use, name) => {
+    expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+      `tla-ts can't run the host's ${name},`,
+    );
+  });
+});
+
 describe("gives a module the part of Node's process and TextEncoder that Effect loads with", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(

@@ -431,10 +431,12 @@ const DEFINITIONS = [
                   [] p.kind = "process" -> ProcessObject(stop.s)
                   [] p.kind = "performance" -> PerformanceObject(stop.s)
                   [] p.kind = "global" -> Ok(stop.s, Intrinsic(s, "GlobalObject"))
+                  [] p.kind = "navigator" -> LET o == OrdinaryObjectCreate(stop.s, Intrinsic(s, "ObjectPrototype")) IN Ok(CreateDataProperty(o.s, Val(o), SV("userAgent"), p.value).s, Val(o))
                   [] OTHER -> LET a == Alloc(stop.s, MakeObject(Null, "ordinary", [hostName |-> p.name])) IN Ok(a.s, a.v)
       value == CASE p.kind = "value" -> Ok(target.s, p.value)
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
+                 [] p.kind = "navigator" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "navigatorGet"]>>)
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
                  [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
@@ -648,7 +650,9 @@ const DEFINITIONS = [
   `PerformanceObject(s) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       now == HostMethod(o.s, N("now"), 0, FALSE, N("performance.now"), "performanceNow", Val(o))
-  IN Ok(CreateDataProperty(now.s, Val(o), SV("now"), Val(now)).s, Val(o))`,
+      measure == HostMethod(now.s, N("measure"), 1, FALSE, N("performance.measure"), "hostStop", N("performance.measure"))
+      clear == HostMethod(measure.s, N("clearMeasures"), 0, FALSE, N("performance.clearMeasures"), "hostStop", N("performance.clearMeasures"))
+  IN Ok(DefineDataProperties(clear.s, Val(o), <<<<N("now"), Val(now)>>, <<N("measure"), Val(measure)>>, <<N("clearMeasures"), Val(clear)>>>>).s, Val(o))`,
   `HostMethod(s, name, length, isConstructor, stopName, method, data) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, length, name, isConstructor, stopName, s.realmId))
   IN StoppingProxy(f.s, f.v, stopName, <<[trap |-> SV("get"), method |-> "hostMethodGet", data |-> stopName],
@@ -1428,7 +1432,8 @@ const HOST_PATCHES = [
          IF IsAbrupt(list) THEN list ELSE Call(list.s, Arg(args, 1), Arg(args, 2), Val(list))
     [] m = "hostGlobal" -> Ok(s, data)
     [] m = "performanceGet" ->
-         IF Arg(args, 2) # SV("now") THEN HostStop(N("performance")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
+         IF Arg(args, 2) \\notin {SV("now"), SV("measure"), SV("clearMeasures")} THEN HostStop(N("performance")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
+    [] m = "navigatorGet" -> IF Arg(args, 2) # SV("userAgent") THEN HostStop(N("navigator")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "performanceSet" ->
          IF Arg(args, 2) # SV("now") \\/ ~IsObject(Arg(args, 4)) \\/ O(s, Arg(args, 4)).class # "proxy" \\/ O(s, Arg(args, 4)).slots.target # Arg(args, 1)
          THEN HostStop(N("performance"))

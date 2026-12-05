@@ -668,10 +668,10 @@ for (const step of ${JSON.stringify(steps)}) {
     expect(outcome.verdict).toBe(PASSING);
   });
 
-  it("stops at the performance API that React DOM's development build reads", () => {
+  it("stops at the clock that React DOM's development build compares", () => {
     const outcome = checkComponents("counter.tsx", COUNTER, [], "development");
     expect(outcome.node).toEqual([]);
-    expect(outcome.stop).toBe("tla-ts can't run the host's performance, which JS.tla leaves out");
+    expect(outcome.stop).toBe("tla-ts can't read the host's clock, whose time each run reads anew");
   });
 
   const MARK = ["red", "blue"].flatMap((tone) =>
