@@ -46,6 +46,13 @@ import {
 } from "../../src/successor-workers";
 import { createStateDecoder, createStateEncoder } from "../../src/transfer";
 import type { PreparedModule } from "../../src/tlc/order";
+import { createEnvironment } from "../../src/environment";
+import type { OperatorLevels } from "../../src/levels";
+import type { PlainRecord } from "../../src/plain-module";
+import type { LocalFacts } from "../../src/dependencies";
+import type { Environment } from "../../src/evaluate";
+import type { Expression } from "../../src/ast";
+import { forEachChild } from "../../src/instances";
 import { DIST_CLI } from "./cli-harness";
 import {
   CanonicalPage,
@@ -583,6 +590,91 @@ describe("a worker's program", () => {
     ).toBe(true);
     const read = createStateDecoder(1)(encoder.finish(), createObjectTable(0, seeds).objects)[0];
     expect([workerValue !== undefined, read[0] === workerValue]).toEqual([true, true]);
+  });
+
+  it("replays the check's plain check of its program, with the names and levels it found", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "walk.ts"));
+    const config = parseConfig(compiled.config);
+    const written = encodeWorkerModules(compiled.preparedModules);
+    const link = (preparedModules: readonly PreparedModule[]) => {
+      const code = preparedModules.find((module) => module.name === "ProgramCode")?.module;
+      const levels: (OperatorLevels | undefined)[][] = [];
+      const records: PlainRecord[] = [];
+      createEnvironment(config, {
+        source: compiled.source,
+        loadModule: compiled.loadModule,
+        preparedModules,
+        onModuleLevels: (module, moduleLevels) => {
+          if (module.name === "ProgramCode") levels.push(moduleLevels);
+        },
+        onPlainModule: (module, record) => {
+          if (module === code) records.push(record());
+        },
+        print: () => {},
+        files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+      });
+      return { code, levels, records };
+    };
+    const checked = link(compiled.preparedModules);
+    const record = checked.records[0];
+    const replayed = link(
+      readWorkerProgram({ ...structuredClone(written), plain: record }, await getJsTlaRuntime()),
+    );
+    expect([checked.records.length, record.count > 0, checked.levels.length]).toEqual([1, true, 1]);
+    expect(record.names.buffer).toBeInstanceOf(SharedArrayBuffer);
+    expect(replayed.records).toEqual([]);
+    expect(replayed.code).toEqual(checked.code);
+    expect(replayed.levels).toEqual(checked.levels);
+  });
+
+  it("gives a worker the local facts the check found, so it reads the facts the check read", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "walk.ts"));
+    const config = parseConfig(compiled.config);
+    const written = encodeWorkerModules(compiled.preparedModules);
+    const found: LocalFacts[] = [];
+    const records: PlainRecord[] = [];
+    const link = (preparedModules: readonly PreparedModule[], localFacts?: LocalFacts) => {
+      const code = preparedModules.find((module) => module.name === "ProgramCode")?.module;
+      return createEnvironment(config, {
+        source: compiled.source,
+        loadModule: compiled.loadModule,
+        preparedModules,
+        onPlainModule: (module, record) => {
+          if (module === code) records.push(record());
+        },
+        localFacts,
+        onLocalFacts: (local) => {
+          found.push(local);
+        },
+        print: () => {},
+        files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+      }).environment;
+    };
+    const getLetEffects = (environment: Environment) => {
+      const effects: (number | undefined)[] = [];
+      const visit = (expression: Expression) => {
+        if (expression.kind === "Let") {
+          for (const definition of expression.definitions) {
+            effects.push(environment.facts.getLetEffects(definition));
+          }
+        }
+        forEachChild(expression, visit);
+      };
+      for (const definition of environment.facts.ids.keys()) {
+        if (definition.kind === "Operator") visit(definition.body);
+      }
+      return effects;
+    };
+    const checked = link(compiled.preparedModules);
+    const replayed = link(
+      readWorkerProgram({ ...structuredClone(written), plain: records[0] }, await getJsTlaRuntime()),
+      found[0],
+    );
+    const checkedEffects = getLetEffects(checked);
+    expect([found.length, found[0].rows.buffer instanceof SharedArrayBuffer]).toEqual([1, true]);
+    expect(checkedEffects.some((effects) => effects !== undefined)).toBe(true);
+    expect(Array.from(replayed.facts.rows)).toEqual(Array.from(checked.facts.rows));
+    expect(getLetEffects(replayed)).toEqual(checkedEffects);
   });
 });
 

@@ -5,8 +5,10 @@ import {
   type Assumption,
   type Definition,
   type Expression,
+  type Module,
   type SourceLocation,
 } from "./ast";
+import type { PlainRecord } from "./plain-module";
 import { getKeyName } from "./resolve";
 import type {
   CheckOptions,
@@ -37,6 +39,7 @@ import {
   isDeserializer,
   isWideDefinition,
   isWideString,
+  type LocalFacts,
 } from "./dependencies";
 import {
   createEnvironment,
@@ -224,7 +227,11 @@ interface EnvironmentSettings
       | "isViewPrinted"
       | "coverage"
     >,
-    CliSettings {}
+    CliSettings {
+  onPlainModule?: (module: Module, record: () => PlainRecord) => void;
+  localFacts?: LocalFacts;
+  onLocalFacts?: (local: LocalFacts) => void;
+}
 
 interface NamedExpression {
   name: string;
@@ -1169,6 +1176,9 @@ export const createCheckEnvironment = (
     isSanyReported: options.isSanyReported,
     isSanyAccepted: options.isSanyAccepted,
     onFrontEnd: options.onFrontEnd,
+    onPlainModule: options.onPlainModule,
+    localFacts: options.localFacts,
+    onLocalFacts: options.onLocalFacts,
     isWarningEnabled: options.isWarningEnabled,
     version: options.version,
     moduleOperators: options.moduleOperators,
