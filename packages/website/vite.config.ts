@@ -257,29 +257,33 @@ const hostFile = (): Plugin => ({
 
 const COMPILATIONS = "virtual:compilations";
 const COMPILATION = "virtual:compilation/";
+const INITIAL_COMPILATION = "virtual:initial-compilation";
 const INITIAL_FILE_NAME = "likes.ts";
+
+const getCompilationId = (fileName: string) =>
+  fileName === INITIAL_FILE_NAME ? INITIAL_COMPILATION : COMPILATION + fileName;
 
 const compilations = (): Plugin => ({
   name: "compilations",
-  resolveId: (id) => (id === COMPILATIONS || id.startsWith(COMPILATION) ? `\0${id}` : undefined),
+  resolveId: (id) =>
+    id === COMPILATIONS || id === INITIAL_COMPILATION || id.startsWith(COMPILATION)
+      ? `\0${id}`
+      : undefined,
   async load(id) {
-    if (!id.startsWith("\0virtual:compilation")) return undefined;
+    if (!id.startsWith("\0virtual:compilation") && id !== `\0${INITIAL_COMPILATION}`) {
+      return undefined;
+    }
     const paths = getProgramPaths();
     if (id === `\0${COMPILATIONS}`) {
-      return [
-        `import initial from ${JSON.stringify(COMPILATION + INITIAL_FILE_NAME)};`,
-        "export { initial };",
-        `export const compilations = {${paths
-          .map(getFileName)
-          .map((fileName) =>
-            fileName === INITIAL_FILE_NAME
-              ? `${JSON.stringify(fileName)}: () => Promise.resolve(initial)`
-              : `${JSON.stringify(fileName)}: () => import(${JSON.stringify(COMPILATION + fileName)}).then((loaded) => loaded.default)`,
-          )
-          .join(",")}};`,
-      ].join("\n");
+      return `export const compilations = {${paths
+        .map(getFileName)
+        .map(
+          (fileName) =>
+            `${JSON.stringify(fileName)}: () => import(${JSON.stringify(getCompilationId(fileName))}).then((loaded) => loaded.default)`,
+        )
+        .join(",")}};`;
     }
-    const path = paths.find((found) => getFileName(found) === id.slice(COMPILATION.length + 1));
+    const path = paths.find((found) => `\0${getCompilationId(getFileName(found))}` === id);
     if (path === undefined) return undefined;
     this.addWatchFile(path);
     const highlight = await createHighlighter();

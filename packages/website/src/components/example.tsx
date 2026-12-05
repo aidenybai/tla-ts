@@ -1,5 +1,7 @@
 import { IconArrowsExpand, IconMinus } from "@pierre/icons";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -20,7 +22,6 @@ import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-worker";
 import type { SearchState } from "@/lib/search";
-import type { Search } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useRun } from "@/hooks/use-run";
@@ -28,11 +29,9 @@ import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
 import { Maze } from "./maze";
-import { useMazeCard } from "./maze-card";
 import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
 import { Code } from "./code";
-import { Statechart } from "./statechart";
-import { Tour, type TourStep } from "./tour";
+import type { TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -191,9 +190,10 @@ const ExampleRoot = (props: RootProps) => {
   const result = isBusy || isResultHeld ? undefined : runner.result;
   const [hoveredStateId, setHoveredStateId] = useState<string>();
   const path = useSearchPath(result?.search, hoveredStateId);
+  const isCompileNeeded = view !== "typescript" || isRunWaiting || tourStep !== undefined;
   useEffect(() => {
-    void compilations[example.fileName]?.().then(setCompiled);
-  }, [example.fileName]);
+    if (isCompileNeeded) void compilations[example.fileName]?.().then(setCompiled);
+  }, [example.fileName, isCompileNeeded]);
   useEffect(() => {
     if (!isRunWaiting || compiled === undefined) return;
     setIsRunWaiting(false);
@@ -383,41 +383,9 @@ const ExampleHint = () => {
   );
 };
 
-interface ChartProps {
-  search: Search;
-  colors: Record<string, string>;
-  shownCount: number;
-}
-
-const ExampleChart = (props: ChartProps) => {
-  const state = exampleContext.useParts();
-  const search = props.search;
-  const explored = useMemo(
-    () => ({
-      ...search,
-      listedStates: search.checkedStates,
-      edges: search.edges.filter((edge) =>
-        search.checkedStates.some(
-          (found) => found.id === edge.toId && found.parentId === edge.fromId,
-        ),
-      ),
-    }),
-    [search],
-  );
-  const mazeCard = useMazeCard(search);
-  return (
-    <Statechart.Root
-      search={explored}
-      colors={props.colors}
-      onHover={state.hoverState}
-      card={mazeCard}
-      isBugFramed={(state.tourStep ?? 0) >= BUG_STEP}
-    >
-      <Statechart.Canvas shownCount={props.shownCount} />
-      <Statechart.Controls />
-    </Statechart.Root>
-  );
-};
+const ExampleChart = lazy(() =>
+  import("./example-chart").then((loaded) => ({ default: loaded.ExampleChart })),
+);
 
 interface SourceProps {
   children?: ReactNode;
@@ -572,11 +540,15 @@ const ExampleSource = (props: SourceProps) => {
               state.isFull && "sm:pr-80",
             )}
           >
-            {search ? (
-              <ExampleChart search={search} colors={colors} shownCount={growth.count} />
-            ) : (
-              <Statechart.Loading />
-            )}
+            <Suspense>
+              <ExampleChart
+                search={search}
+                colors={colors}
+                shownCount={growth.count}
+                isBugFramed={(state.tourStep ?? 0) >= BUG_STEP}
+                onHover={state.hoverState}
+              />
+            </Suspense>
           </div>
         ) : (
           <div
@@ -656,6 +628,8 @@ const ExamplePreview = () => {
     </div>
   );
 };
+
+const Tour = lazy(() => import("./tour").then((loaded) => ({ default: loaded.Tour })));
 
 const ExampleTour = () => {
   const state = exampleContext.useParts();
@@ -785,20 +759,22 @@ const ExampleTour = () => {
   }, [tourStep, start]);
   if (state.tourStep === undefined) return null;
   return (
-    <Tour
-      steps={steps}
-      step={state.tourStep}
-      watch={watch}
-      voiceRef={state.voiceRef}
-      isPaused={state.isTourPaused}
-      onPausedChange={state.setIsTourPaused}
-      onStepChange={state.setTourStep}
-      onClose={() => state.setTourStep(undefined)}
-      onAction={() => {
-        state.setTourStep(undefined);
-        document.getElementById("install")?.scrollIntoView({ behavior: "smooth" });
-      }}
-    />
+    <Suspense>
+      <Tour
+        steps={steps}
+        step={state.tourStep}
+        watch={watch}
+        voiceRef={state.voiceRef}
+        isPaused={state.isTourPaused}
+        onPausedChange={state.setIsTourPaused}
+        onStepChange={state.setTourStep}
+        onClose={() => state.setTourStep(undefined)}
+        onAction={() => {
+          state.setTourStep(undefined);
+          document.getElementById("install")?.scrollIntoView({ behavior: "smooth" });
+        }}
+      />
+    </Suspense>
   );
 };
 
