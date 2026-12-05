@@ -293,6 +293,35 @@ for (const step of ${JSON.stringify(steps)}) {
     expect(outcome.verdict).toBeUndefined();
   });
 
+  const BUTTON = [{}, { disabled: false }, { disabled: true }].map((props): ComponentStep => ({
+    kind: "render",
+    name: "Button",
+    props,
+  }));
+
+  it("renders a component whose props React's own types declare", () => {
+    expect(checkComponents("button.tsx", BUTTON)).toEqual({
+      node: [],
+      notes: [
+        `tla-ts renders Button as a React component with react-dom/server's renderToString, for each props value of Pick<DetailedHTMLProps<ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>, "disabled">, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it`,
+      ],
+      thrown: [],
+      events: [],
+      verdict: PASSING,
+    });
+  });
+
+  it("rejects the component where its render reads a field of a prop that React's types leave optional", () => {
+    const outcome = checkComponents("button.tsx", BUTTON, [
+      ['disabled === true ? "off" : "on"', "(disabled as boolean).toString()"],
+    ]);
+    const thrown =
+      "Button throws: TypeError: Cannot read properties of undefined (reading 'toString')";
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
   const BADGE: ComponentStep[] = [
     { kind: "render", name: "Badge" },
     ...[0, 1, 2].map((count): ComponentStep => ({ kind: "call", name: "plural", args: [count] })),
