@@ -1247,6 +1247,38 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("tla-ts can't check any export of a.cts: ");
   });
 
+  describe("rejects an entry's syntax error before it plans the checks of its exports", () => {
+    const DIGIT = "0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9";
+    const getCode = (comment: string, object: string) =>
+      `/** ${comment} */\nexport const pick = (a: { x: ${DIGIT}; y: ${DIGIT} }, b: { x: ${DIGIT}; y: ${DIGIT} }) => [a, b];\nconst object = ${object};\n`;
+    const DUPLICATE = '{ __proto__: null, "__proto__": null }';
+
+    it.each([
+      ["many arguments", "Picks two points."],
+      ["a tag that tla-ts doesn't know", "@constrain"],
+    ])("gives Node's error for an export with %s", (_value, comment) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "early.ts"), getCode(comment, DUPLICATE));
+      expect(runNode(directory, "early.ts").stderr).toContain(
+        `${join(realpathSync(directory), "early.ts")}:3\nconst object = ${DUPLICATE};\n`,
+      );
+      expect(getExit(runCli(directory, ["early.ts"]))).toEqual([
+        255,
+        "TlaTypeScriptError: early.ts:3:1 SyntaxError: Duplicate __proto__ fields are not allowed in object literals\n",
+      ]);
+    });
+
+    it("reads the tags of an export where the entry parses", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "early.ts"), getCode("@constrain", "{ __proto__: null }"));
+      expect(runNode(directory, "early.ts").status).toBe(0);
+      expect(getExit(runCli(directory, ["early.ts"]))).toEqual([
+        255,
+        "TlaTypeScriptError: early.ts:1:5 Unknown tag: @constrain\n",
+      ]);
+    });
+  });
+
   it("names an import of TypeScript by its own path where it stops in its code", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
