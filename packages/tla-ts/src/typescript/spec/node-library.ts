@@ -251,6 +251,14 @@ const STUBS = new Map([
   ],
   ["internal/events/abort_listener", "{ addAbortListener: leave }"],
   [
+    "internal/abort_controller",
+    `{
+  aborted: unmodeled("aborted", function aborted() {}),
+  transferableAbortSignal: unmodeled("transferableAbortSignal", function transferableAbortSignal() {}),
+  transferableAbortController: unmodeled("transferableAbortController", function transferableAbortController() {}),
+}`,
+  ],
+  [
     "internal/event_target",
     `{
   isEventTarget: (obj) => obj?.constructor?.[Symbol.for("nodejs.event_target")],
@@ -472,6 +480,14 @@ const getBufferBinding = () => {
 };
 
 const BODIES = new Map([
+  [
+    "internal/util/debounce",
+    () => 'module.exports = unmodeled("debounce", function debounce() {});\n',
+  ],
+  [
+    "internal/util/throttle",
+    () => 'module.exports = unmodeled("throttle", function throttle() {});\n',
+  ],
   ["binding/url", () => URL_BINDING],
   ["binding/os", getOsBinding],
   [
@@ -676,17 +692,13 @@ export const isInternalSpecifier = (text: string) => text.startsWith(INTERNAL);
 
 const getPublicSource = (id: string) => (system: ProgramSystem) => {
   const text = getSourceText(id, system);
-  const host: object = Object(process.getBuiltinModule(`node:${id}`));
-  const keys = Object.keys(host);
-  const names = keys.filter(
-    (key) => !("get" in Object(Reflect.getOwnPropertyDescriptor(host, key))),
-  );
+  const names = Object.keys(Object(process.getBuiltinModule(`node:${id}`)));
   return text === undefined
     ? undefined
     : {
         kind: "commonjs" as const,
         names,
-        isComplete: names.length === keys.length,
+        isComplete: true,
         text: `${text}0 && (${names.map((name) => `exports.${name} = 0`).join(", ")});\n`,
       };
 };

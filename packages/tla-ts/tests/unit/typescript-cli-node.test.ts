@@ -689,6 +689,38 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("imports the exports that Node's modules define by getters, with the values the getters give at import, as Node does", () => {
+    const getModule = (check: string) =>
+      `import buffer, { INSPECT_MAX_BYTES } from "node:buffer";\nimport * as events from "events";\nimport { captureRejections, defaultMaxListeners } from "node:events";\nimport util, { debounce } from "node:util";\nimport * as named from "util";\nevents.default.defaultMaxListeners = 3;\nbuffer.INSPECT_MAX_BYTES = 7;\nconst facts = [INSPECT_MAX_BYTES, buffer.INSPECT_MAX_BYTES, captureRejections, defaultMaxListeners, events.defaultMaxListeners, events.default.defaultMaxListeners, typeof events.EventEmitterAsyncResource, typeof debounce, debounce === util.debounce, typeof named.aborted, named.aborted === util.aborted, typeof named.throttle].join();\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("getters.mjs", getModule, false);
+      expect(runNode(directory, "getters.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["getters.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("getters.mjs", getModule, true);
+      const result = runCli(directory, ["getters.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "getters.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("stops at a call of a getter's function that it doesn't model", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "aborted.mjs"),
+        'import { aborted } from "node:util";\naborted(new AbortController().signal, {});\n',
+      );
+      expect(runNode(directory, "aborted.mjs").status).toBe(0);
+      const result = runCli(directory, ["aborted.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run Node's aborted, which it doesn't model yet",
+      );
+    });
+  });
+
   it("stops at the stack of an error that a listener of Node's events module throws", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
