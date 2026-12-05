@@ -9,11 +9,11 @@ export const UNRESOLVABLE: unique symbol = Symbol("Unresolvable");
 
 export class NObj {
   readonly id: number;
-  readonly tla: Value;
+  tla: Value | undefined;
 
-  constructor(id: number, tla: Value) {
+  constructor(id: number) {
     this.id = id;
-    this.tla = tla;
+    this.tla = undefined;
   }
 }
 
@@ -286,7 +286,8 @@ export const toTla = (value: NativeValue): Value => {
     default:
   }
   if (value === null) return constants.nullValue;
-  if (value instanceof NObj || value instanceof NSym) return value.tla;
+  if (value instanceof NObj) return value.tla ?? registers.nativeHeap.makeRefTla(value);
+  if (value instanceof NSym) return value.tla;
   if (value instanceof Raw) return value.value;
   if (value instanceof NRef) {
     return constants.makeReference([
