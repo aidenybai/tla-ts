@@ -159,6 +159,18 @@ const isHostValue = (value: NativeValue) =>
   "kind" in value &&
   getField(value, "host") !== undefined;
 
+const checkFetched = (value: Result): Result => {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    getField(value, "host") === "random"
+  ) {
+    throw new TlaStepEngineFallback("a built-in's read of a value made from Math.random");
+  }
+  return value;
+};
+
 const LOCALE_METHODS = new Set([
   "toLocaleString",
   "toLocaleDateString",
@@ -336,7 +348,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const get = (target: NativeValue, key: NativeValue): Result =>
     target instanceof NObj
-      ? getV(target, key, target)
+      ? checkFetched(getV(target, key, target))
       : crossing("Get", ["state", "n", "n"], [STATE, target, key]);
   define(
     "Get",
@@ -2210,9 +2222,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     const newLength = length.value + items.length;
     if (newLength > Number.MAX_SAFE_INTEGER) return NONE;
     for (let index = 0; index < items.length; index++) {
-      const written = setV(target, String(length.value + index), items[index], target);
+      const key = String(length.value + index);
+      const written = setV(target, key, items[index], target);
       if (written === ABRUPT) return ABRUPT;
-      if (written === false) return crossing("ThrowTypeError", ["state"], [STATE]);
+      if (written === false)
+        return crossing("SetFailure", ["state", "n", "n"], [STATE, target, key]);
     }
     const after = heap().getOwn(target.id, "length");
     if (
@@ -2225,7 +2239,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const written = setV(target, "length", newLength, target);
     if (written === ABRUPT) return ABRUPT;
-    if (written === false) return crossing("ThrowTypeError", ["state"], [STATE]);
+    if (written === false) {
+      return crossing("SetFailure", ["state", "n", "n"], [STATE, target, "length"]);
+    }
     return newLength;
   };
   const runBuiltin = (
@@ -2429,7 +2445,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       for (const key of ordered) {
         const descriptor = heap().getOwn(from.id, key);
         if (descriptor === undefined || descriptor.enumerable !== true) continue;
-        const value = isData(descriptor) ? descriptor.value : getV(from, key, from);
+        const value = checkFetched(isData(descriptor) ? descriptor.value : getV(from, key, from));
         if (value === ABRUPT) return ABRUPT;
         const written = setV(target, key, value, target);
         if (written === ABRUPT) return ABRUPT;
@@ -2458,7 +2474,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     for (const key of ordered) {
       const descriptor = heap().getOwn(source.id, key);
       if (descriptor === undefined || descriptor.enumerable !== true) continue;
-      const value = isData(descriptor) ? descriptor.value : getV(source, key, source);
+      const value = checkFetched(isData(descriptor) ? descriptor.value : getV(source, key, source));
       if (value === ABRUPT) return ABRUPT;
       if (createDataPropertyOrThrow(target, key, value) === ABRUPT) return ABRUPT;
     }
@@ -2711,7 +2727,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     for (let index = 0; index < length.value; index++) {
       const key = String(index);
       if (hasOrdinaryProperty(target, key) !== true) continue;
-      const value = getV(target, key, target);
+      const value = checkFetched(getV(target, key, target));
       if (value === ABRUPT) return ABRUPT;
       const result = callFunction(callback, thisArg, [value, index, target]);
       if (result === ABRUPT) return ABRUPT;
@@ -2747,7 +2763,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       updateFunction(slots, ["next"], 0, () => getFieldOf(numberToTla(next + 1), "value")),
     );
     if (kind === "key") return { value: next, isDone: false };
-    const found = getV(iterated, String(next), iterated);
+    const found = checkFetched(getV(iterated, String(next), iterated));
     return found === ABRUPT ? ABRUPT : { value: found, isDone: false };
   };
   const arrayIteratorNext = (target: NativeValue): Result | typeof NONE => {
@@ -2861,7 +2877,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     for (let index = 0; index < length; index++) {
       const key = String(index);
       if (hasOrdinaryProperty(toObject(target), key) !== true) continue;
-      const value = getV(toObject(target), key, target);
+      const value = checkFetched(getV(toObject(target), key, target));
       if (value === ABRUPT) return ABRUPT;
       const result = callFunction(callback, thisArg, [value, index, target]);
       if (result === ABRUPT) return ABRUPT;
@@ -2890,7 +2906,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     for (let index = first; index < final; index++) {
       const key = String(index);
       if (hasOrdinaryProperty(toObject(target), key) !== true) continue;
-      const value = getV(toObject(target), key, target);
+      const value = checkFetched(getV(toObject(target), key, target));
       if (value === ABRUPT) return ABRUPT;
       if (createDataPropertyOrThrow(made, String(index - first), value) === ABRUPT) {
         return ABRUPT;
