@@ -1218,3 +1218,28 @@ describe("runs compound assignments natively", () => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(22, true), "off")));
   });
 });
+
+describe("starts each of a library's checked calls from the loaded heap", () => {
+  const getSource = (most: number) =>
+    `const marked = new WeakSet<object>();
+export const mark = (a: 0 | 1 | 2) => {
+  const box = { a };
+  if (marked.has(box)) throw new Error("marked before: " + a);
+  marked.add(box);
+  if (a > ${most}) throw new Error("too much: " + a);
+  return a;
+};
+`;
+
+  it("agrees with JS.tla without seeing an earlier call's writes", async () => {
+    const native = await checkModel(getSource(2), "differential");
+    expect(getEntries(native, "AssumedOf compared")).toBeGreaterThan(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(1), "differential");
+    expect(native.message).toContain("too much: 2");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
+  });
+});
