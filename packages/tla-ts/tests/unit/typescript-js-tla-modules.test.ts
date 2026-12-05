@@ -1481,34 +1481,52 @@ describe("compiles CommonJS modules as Node loads them", () => {
     );
   });
 
-  describe("requires Node's util, which stops where the code uses more of it", () => {
+  describe("requires Node's own util, which stops where the code uses a part that it doesn't model", () => {
     const main = `const util = require("util");
-      log.push(util === require("node:util"), util.TextEncoder === TextEncoder, new util.TextEncoder().encode("é").length);`;
+      log.push(util === require("node:util"), util.TextEncoder === TextEncoder, new util.TextEncoder().encode("é").length, util.inspect({ a: [1] }), "TextEncoder" in util, Object.keys(util).length, Reflect.ownKeys(util).length, Object.getPrototypeOf(util) === Object.prototype, Object.keys({ ...util }).length);
+      const Original = TextEncoder;
+      globalThis.TextEncoder = class {};
+      log.push(util.TextEncoder === Original);
+      globalThis.TextEncoder = Original;
+      log.push(Object.defineProperty(util, "x", { value: 1 }).x, (util.y = 2), delete util.TextEncoder, "TextEncoder" in util);`;
 
     it("agrees with Node", async () => {
-      expect((await checkModules(getFiles(main, "true,true,2"))).message).toBeUndefined();
+      expect(
+        (
+          await checkModules(
+            getFiles(main, "true,true,2,{ a: [ 1 ] },true,38,38,true,38,true,1,2,true,false"),
+          )
+        ).message,
+      ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
-      expect((await checkModules(getFiles(main, "true,true,1"))).message).toContain(THREW);
+      expect(
+        (
+          await checkModules(
+            getFiles(main, "true,true,1,{ a: [ 1 ] },true,38,38,true,38,true,1,2,true,false"),
+          )
+        ).message,
+      ).toContain(THREW);
     });
 
     it.each([
-      "util.inspect",
-      '"TextEncoder" in util',
-      "Object.keys(util)",
-      "Reflect.ownKeys(util)",
-      "Object.getPrototypeOf(util)",
-      'Object.defineProperty(util, "x", { value: 1 })',
-      "util.x = 1",
-      "delete util.TextEncoder",
-      "({ ...util })",
-      "JSON.stringify(util)",
-      "globalThis.TextEncoder = class {}; util.TextEncoder",
-    ])("stops at %s", async (use) => {
+      [
+        "util.parseArgs({ args: [] })",
+        "tla-ts can't run Node's parseArgs, which it doesn't model yet",
+      ],
+      [
+        'new util.MIMEType("text/plain")',
+        "tla-ts can't run Node's MIMEType, which it doesn't model yet",
+      ],
+      [
+        "JSON.stringify(util)",
+        "tla-ts can't run Node's transferableAbortSignal, which it doesn't model yet",
+      ],
+    ])("stops at %s", async (use, message) => {
       expect(
         (await checkModules(getFiles(`const util = require("util"); ${use};`, ""))).message,
-      ).toContain("tla-ts can't run the host's util");
+      ).toContain(message);
     });
   });
 
