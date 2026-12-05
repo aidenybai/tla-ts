@@ -1399,3 +1399,55 @@ export const rank = (n: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2616), "off")));
   });
 });
+
+describe("destructures an array natively", () => {
+  const getSource = (expected: number) =>
+    `const pairs: [string, number][] = [["a", 1], ["bb", 2], ["ccc", 3]];
+export const unpack = (n: 0 | 1 | 2) => {
+  let closed = 0;
+  const counted: Iterable<number> = {
+    [Symbol.iterator]() {
+      let index = 0;
+      return {
+        next: () => ({ value: index++, done: index > 3 }) as IteratorResult<number>,
+        return: () => {
+          closed += 1;
+          return { value: undefined, done: true } as IteratorResult<number>;
+        },
+      };
+    },
+  };
+  const [name, size] = pairs[n];
+  const triple: number[] = [n, n + 1, n + 2];
+  const [first, , third, fourth = 10 * n] = triple;
+  const [[inner]] = [[size]];
+  const [left, right] = counted;
+  const [, , , beyond = 7] = counted;
+  const total =
+    name.length + size + first + third + fourth + inner + left + right + beyond + closed;
+  if (n === 2 && total !== ${expected}) throw new Error("wrong: " + total);
+  return total;
+};
+`;
+  const PORTED = [
+    "Pattern",
+    "GetIterator",
+    "ResolveBindingIn",
+    "IteratorNextForBinding",
+    "IteratorBindThen",
+    "WithIt",
+  ];
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(44), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, PORTED)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(44), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(45), "differential");
+    expect(native.message).toContain("wrong: 44");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(45), "off")));
+  });
+});
