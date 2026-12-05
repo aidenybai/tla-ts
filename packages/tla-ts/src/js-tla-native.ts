@@ -1736,7 +1736,37 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       }
       return 0;
     }),
+    define("CodeUnitsOfRuns", 2, (args) => {
+      const starts = getTuple(getValue(args[0]));
+      const ends = getTuple(getValue(args[1]));
+      return starts === undefined || ends === undefined
+        ? undefined
+        : getCodeUnitsOfRuns(starts, ends);
+    }),
   ];
+};
+
+const getCodeUnitsOfRuns = (starts: Value[], ends: Value[]) => {
+  if (ends.length === 0 || starts.length < ends.length) return undefined;
+  if (!isIntegers(starts) || !isIntegers(ends)) return undefined;
+  const units = Array.from<number>({ length: ends[ends.length - 1] });
+  let first = 0;
+  for (let run = 0; run < ends.length; run++) {
+    const end = ends[run];
+    const start = starts[run];
+    if (end <= first) return undefined;
+    for (let offset = 0; offset < end - first; offset++) {
+      const codePoint = start + Math.floor(offset / 2) - 65536;
+      units[first + offset] =
+        start < 65536
+          ? start + offset
+          : offset % 2 === 0
+            ? 55296 + Math.floor(codePoint / 1024)
+            : 56320 + (codePoint % 1024);
+    }
+    first = end;
+  }
+  return createTuple(units);
 };
 
 const COMPARED_TYPES = new Set([
