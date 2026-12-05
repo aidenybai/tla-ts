@@ -1811,6 +1811,8 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
 
 const PROCESS_WORD = /\bprocess\b/;
 
+const REACT_PATH = /\/node_modules\/react(?:-dom)?\//;
+
 const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
   const host = files.some((file) => PROCESS_WORD.test(file.sourceFile.text))
     ? system.getProcess()
@@ -2131,6 +2133,11 @@ export const compileToJsTla = (
       name: "HostFilePath",
       arity: 1,
       text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
+    },
+    {
+      name: "HostReactFile",
+      arity: 1,
+      text: `HostReactFile(file) == file \\in {${files.flatMap((file, index) => (REACT_PATH.test(system.resolvePath(file.path)) ? [index + 1] : [])).join(", ")}}`,
     },
     {
       name: "HostDefaultStackTraceLimit",
