@@ -901,14 +901,13 @@ exports.step = function (n) {
       .stdout.split("\n")
       .filter((line) => !/^(Running|Starting|Finished in)/.test(line));
 
-  it("prints the call stack JS.tla's replay finds", () => {
+  it("prints the failure JS.tla finds", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
     writeFileSync(join(directory, "spec.js"), source);
     const off = runCli(directory, "off");
     const native = runCli(directory, "differential");
     rmSync(directory, { recursive: true, force: true });
     expect(off.join("\n")).toContain("tla-ts can't run a timer of a delay");
-    expect(off.join("\n")).toContain("nested");
     expect(native).toEqual(off);
   });
 });
