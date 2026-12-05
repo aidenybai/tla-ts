@@ -78,7 +78,9 @@ export const compileJsTla = (
     // A spec without variables has a next-state action that TLC reads only within a formula.
     config: isScriptFile
       ? spec.config.replace("INIT Init\nNEXT Next", "SPECIFICATION Spec")
-      : spec.config,
+      : /^CHECK_DEADLOCK /m.test(spec.config)
+        ? spec.config
+        : `${spec.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`,
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
     codeLength: spec.codeLength,
