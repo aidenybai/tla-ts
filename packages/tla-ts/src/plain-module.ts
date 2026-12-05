@@ -39,6 +39,7 @@ import {
 } from "./levels";
 import { isDeserializer, isWideString } from "./dependencies";
 import { CORE_SYMBOLS, LOCAL_RESOLUTION, type Symbols } from "./resolve";
+import { shareNumbers } from "./transfer";
 
 export interface PlainContext {
   imported: Symbols;
@@ -596,12 +597,6 @@ const forEachName = (
   }
 };
 
-const shareNumbers = (numbers: readonly number[]) => {
-  const shared = new Int32Array(new SharedArrayBuffer(numbers.length * 4));
-  shared.set(numbers);
-  return shared;
-};
-
 export const recordPlainModule = (
   checked: Module,
   plain: PlainModule,
@@ -652,8 +647,8 @@ export const recordPlainModule = (
     isPrefix,
     count: plain.levels.length,
     strings,
-    names: shareNumbers(names),
-    levels: shareNumbers(levels),
+    names: shareNumbers(Int32Array, names),
+    levels: shareNumbers(Int32Array, levels),
     isWide: plain.isWide,
     hasQualifiedKey: plain.hasQualifiedKey,
   };
