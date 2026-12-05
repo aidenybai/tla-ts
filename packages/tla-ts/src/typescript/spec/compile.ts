@@ -7,7 +7,7 @@ import {
   type TypelessModule,
 } from "../../errors";
 import { createModulesParser, getNodeParses, rejectEarlyErrors } from "../early-errors";
-import { isDeadCode } from "../common-js";
+import { isDeadCode, isJavaScriptFile } from "../common-js";
 import { getCompiledText, getRunSourceFile, getTypedFile, parseFile } from "../program";
 import {
   createModuleResolver,
@@ -628,8 +628,11 @@ const parseCode = (code: string, fileName: string, isModule: boolean) => {
       : undefined;
   const sourceFile = run?.file ?? program?.getSourceFile(fileName);
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${fileName}`);
+  // why: TypeScript rejects legacy number literals even in sloppy JavaScript; Node checks strictness later.
   const error = (run?.errors ?? program?.getSyntacticDiagnostics(sourceFile))?.find(
-    (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
+    (diagnostic) =>
+      diagnostic.category === ts.DiagnosticCategory.Error &&
+      !((diagnostic.code === 1121 || diagnostic.code === 1489) && isJavaScriptFile(fileName)),
   );
   if (error !== undefined) {
     throw new TlaTypeScriptError(
