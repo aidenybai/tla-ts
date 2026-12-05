@@ -1552,6 +1552,19 @@ describe("compiles CommonJS modules as Node loads them", () => {
     );
   });
 
+  describe("requires Node's util, which stops where the code uses more of it", () => {
+    const main = `const util = require("util");
+      log.push(util === require("node:util"), util.TextEncoder === TextEncoder, new util.TextEncoder().encode("é").length);`;
+
+    it("agrees with Node", async () => {
+      expect((await checkModules(getFiles(main, "true,true,2"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkModules(getFiles(main, "true,true,1"))).message).toContain(THREW);
+    });
+  });
+
   describe("requires Node's own util, which stops where the code uses a part that it doesn't model", () => {
     const main = `const util = require("util");
       log.push(util === require("node:util"), util.TextEncoder === TextEncoder, new util.TextEncoder().encode("é").length, util.inspect({ a: [1] }), "TextEncoder" in util, Object.keys(util).length, Reflect.ownKeys(util).length, Object.getPrototypeOf(util) === Object.prototype, Object.keys({ ...util }).length);
