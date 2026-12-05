@@ -17,6 +17,7 @@ import {
 } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames } from "../names";
+import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, type Library } from "../program";
 import { getHostSystem } from "../system";
 
@@ -27,6 +28,7 @@ export interface StateVariable {
 export interface ExportCounts {
   called: number;
   functions: number;
+  calledOnLiterals: number;
 }
 
 type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
@@ -200,8 +202,10 @@ const INTRINSICS = [
 
 const FIRST_LITERALS = ["Undefined", "Null", "FALSE", "TRUE"];
 
+const UNTYPED_KIND = "any, as an untyped parameter is";
+
 const UNLISTED_KINDS = [
-  "any, as an untyped parameter is",
+  UNTYPED_KIND,
   "unknown",
   "a function",
   "an instance of a class",
@@ -720,6 +724,23 @@ export const frameModel = (
       : [];
   });
   const exported = [...boundExported, ...getCommonJsFunctions(sourceFile).map(getPropertyExport)];
+  const getCalleeNames = (definition: Exported) => [
+    ...(ts.isIdentifier(definition.identifier) ? [definition.identifier.text] : []),
+    ...(definition.node.name !== undefined && ts.isIdentifier(definition.node.name)
+      ? [definition.node.name.text]
+      : []),
+  ];
+  const calleeNames = new Map(
+    exported.map((definition) => [definition, new Set(getCalleeNames(definition))]),
+  );
+  const findCallSites = createCallSiteFinder(
+    program,
+    source,
+    program.sourceFile.fileName,
+    new Set(exported.flatMap(getCalleeNames)),
+    library,
+    system,
+  );
   const getExportName = (base: string): string => {
     const name = names.getFresh(base);
     return localNames.has(name) ? getExportName(base) : name;
@@ -1833,7 +1854,7 @@ export const frameModel = (
     );
   };
   const getUnlistedKind = (type: ts.Type): string | undefined => {
-    if (type.flags & ts.TypeFlags.Any) return "any, as an untyped parameter is";
+    if (type.flags & ts.TypeFlags.Any) return UNTYPED_KIND;
     if (type.flags & ts.TypeFlags.Unknown) return "unknown";
     if (type.isUnion()) {
       const kinds = type.types.map(getUnlistedKind);
@@ -1881,14 +1902,17 @@ export const frameModel = (
         return isUnlisted(domain) ? product : product * BigInt(domain.size);
       }, 1n);
   };
-  const getUncalledReason = (definition: Exported, isStep: boolean) => {
-    if (getTag(definition) !== undefined) return undefined;
+  const findUnlisted = (definition: Exported, isStep: boolean) => {
     const parameters = getParameters(definition);
     const guarded = isStep ? readGuards(definition, parameters) : new Map();
-    const unlisted = parameters.find((parameter) => {
+    return parameters.find((parameter) => {
       const domain = findDomain(parameter.type, parameter.node.type);
       return !guarded.has(parameter) && isInfinite(domain);
     });
+  };
+  const getUncalledReason = (definition: Exported, isStep: boolean) => {
+    if (getTag(definition) !== undefined) return undefined;
+    const unlisted = findUnlisted(definition, isStep);
     const count = getListCount(definition, isStep);
     if (unlisted === undefined && count > BigInt(setBound)) {
       return `its parameters make ${count.toLocaleString("en-US")} argument lists, more than the ${setBound.toLocaleString("en-US")} it lists`;
@@ -1926,6 +1950,7 @@ export const frameModel = (
     taken.some((entry) => !entry.startsWith("arrays up to length"));
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
+  const callSites = new Map<string, CallSite[]>();
   const isExiting = !isProcessDeclared(sourceFile);
   const exits = exported.filter((definition) => {
     const body = definition.body;
@@ -1961,6 +1986,21 @@ export const frameModel = (
     const taking = isInstantiated(taken)
       ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
       : "";
+    const untyped =
+      reason === undefined || isStep || getTag(definition) !== undefined
+        ? undefined
+        : findUnlisted(definition, isStep);
+    const sites =
+      untyped === undefined || getUnlistedKind(untyped.type) !== UNTYPED_KIND
+        ? []
+        : findCallSites(definition.node, calleeNames.get(definition) ?? new Set());
+    if (untyped !== undefined && sites.length > 0) {
+      callSites.set(definition.name, sites);
+      notes.push(
+        `tla-ts calls ${definition.name}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${UNTYPED_KIND}: ${sites.map((site) => site.origin).join(", ")}`,
+      );
+      return true;
+    }
     if (reason !== undefined)
       notes.push(`tla-ts calls no ${definition.name}${signatureText}: ${reason}`);
     else if (signatureText !== "" || taking !== "")
@@ -2085,11 +2125,15 @@ export const frameModel = (
     );
   };
   const translateCall = (definition: Exported) => {
-    const parameters = declareParameters(definition);
+    const sites = callSites.get(definition.name);
     predicates.push(
       `${definition.name} == ${quantify(
         "\\A",
-        parameters.map((parameter) => `${parameter.tla} \\in ${getDomain(parameter)}`),
+        sites === undefined
+          ? declareParameters(definition).map(
+              (parameter) => `${parameter.tla} \\in ${getDomain(parameter)}`,
+            )
+          : [`${names.getFresh("call")} \\in 1..${sites.length}`],
         "LET result == TRUE IN result = result",
       )}`,
     );
@@ -2242,7 +2286,7 @@ export const frameModel = (
   return {
     isScript: called.length === 0,
     exportCounts: hasExports(sourceFile)
-      ? { called: called.length, functions: exported.length }
+      ? { called: called.length, functions: exported.length, calledOnLiterals: callSites.size }
       : undefined,
     isAugmented: program.isAugmented,
     text,
@@ -2264,6 +2308,7 @@ export const frameModel = (
     ),
     symmetric,
     unsettled,
+    callSites,
     endlessCount: endless?.getText(),
   };
 };
