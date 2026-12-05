@@ -7,6 +7,7 @@ import { fileSystem } from "../../tla-ts/src/file-system";
 import {
   checkNpmFile,
   fetchNpmRepository,
+  getNpmCoverageNotes,
   getNpmFiles,
   getNpmRepositories,
   type NpmRepository,
@@ -178,6 +179,49 @@ describe("npm repository files", () => {
     await expect(getNpmFiles({ ...repository, directory: join(root, "missing") })).rejects.toThrow(
       TlaConfigError,
     );
+  });
+});
+
+describe("npm pinned coverage notes", () => {
+  const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-coverage-"));
+  afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
+
+  it("keeps an initialization-only success incomplete for the pinned file", async () => {
+    const repository = getNpmRepositories("fast-deep-equal")[0];
+    const getNotes = getNpmCoverageNotes();
+    const file = "spec/tests.js";
+    const note = getNotes(repository).get(file);
+    expect(note?.kind).toBe("incomplete");
+    expect(getNotes({ ...repository, commit: "0".repeat(40) }).has(file)).toBe(false);
+    expect(getNotes({ ...repository, packages: ["another-package"] }).has(file)).toBe(false);
+    fileSystem.mkdirSync(join(root, "spec"));
+    fileSystem.writeFileSync(join(root, file), "module.exports = [1, 2, 3];\n");
+    const result = await checkNpmFile(root, file, note);
+    expect(result.kind).toBe("incomplete");
+    expect(result.exit).toBe(0);
+    expect(result.note).toContain("Standalone Node model result: pass.");
+    expect(result.source).toBe(note?.source);
+    fileSystem.writeFileSync(join(root, file), 'throw new Error("broken fixtures");\n');
+    const failure = await checkNpmFile(root, file, note);
+    expect(failure.kind).toBe("failure");
+    expect(failure.stderr).toContain("Error: broken fixtures");
+  });
+
+  it("records a documented intractable file without running the checker", async () => {
+    const repository = getNpmRepositories("minimatch")[0];
+    const file = "benchmark/files.js";
+    const note = getNpmCoverageNotes()(repository).get(file);
+    const result = await checkNpmFile(join(root, "absent-directory"), file, note);
+    expect(result).toEqual({
+      file,
+      kind: "intractable",
+      exit: null,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      note: note?.note,
+      source: note?.source,
+    });
   });
 });
 

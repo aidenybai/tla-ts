@@ -20,18 +20,70 @@ export interface NpmRepository {
 
 interface FileResult {
   file: string;
-  kind: "pass" | "incomplete" | "unsupported" | "setup-failure" | "failure" | "crash";
+  kind:
+    | "pass"
+    | "incomplete"
+    | "unsupported"
+    | "setup-failure"
+    | "failure"
+    | "crash"
+    | "intractable";
   exit: number | null;
   signal: string | null;
   stdout: string;
   stderr: string;
   note: string | undefined;
+  source?: string;
+}
+
+interface CoverageNote {
+  package: string;
+  commit: string;
+  file: string;
+  kind: "incomplete" | "intractable";
+  note: string;
+  source: string;
 }
 
 const executeFile = promisify(execFile);
 
 const NPM_MANIFEST = join(import.meta.dirname, "../npm-repositories.json");
+const NPM_NOTES = join(import.meta.dirname, "../npm-notes.json");
 const NPM_DIRECTORY = join(import.meta.dirname, "../.oracles/npm");
+
+export const getNpmCoverageNotes = () => {
+  const notes: unknown = JSON.parse(fileSystem.readFileSync(NPM_NOTES, "utf8"));
+  if (!Array.isArray(notes)) throw new TlaConfigError(`Invalid npm coverage notes: ${NPM_NOTES}`);
+  const byCommit = Map.groupBy(
+    notes.filter((entry: unknown): entry is CoverageNote => {
+      if (
+        typeof entry !== "object" ||
+        entry === null ||
+        !("kind" in entry) ||
+        !("package" in entry) ||
+        typeof entry.package !== "string" ||
+        !("commit" in entry) ||
+        typeof entry.commit !== "string" ||
+        !("file" in entry) ||
+        typeof entry.file !== "string" ||
+        !("note" in entry) ||
+        typeof entry.note !== "string" ||
+        !("source" in entry) ||
+        typeof entry.source !== "string"
+      ) {
+        throw new TlaConfigError(`Invalid npm coverage note: ${NPM_NOTES}`);
+      }
+      return entry.kind === "incomplete" || entry.kind === "intractable";
+    }),
+    (entry) => entry.commit,
+  );
+  return (repository: NpmRepository) =>
+    new Map(
+      (byCommit.get(repository.commit) ?? [])
+        .filter((entry) => repository.packages.includes(entry.package))
+        .map((entry) => [entry.file, entry]),
+    );
+};
 
 const isNpmPackage = (value: unknown): value is NpmPackage =>
   typeof value === "object" &&
@@ -131,7 +183,18 @@ export const getNpmFiles = async (repository: NpmRepository): Promise<string[]> 
     .sort();
 };
 
-export const checkNpmFile = (directory: string, file: string) => {
+export const checkNpmFile = (directory: string, file: string, coverage?: CoverageNote) => {
+  if (coverage?.kind === "intractable")
+    return Promise.resolve<FileResult>({
+      file,
+      kind: coverage.kind,
+      exit: null,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      note: coverage.note,
+      source: coverage.source,
+    });
   const isWpt = file.startsWith("test/web-platform-tests/wpt/");
   if (/\.d\.[cm]?ts$/.test(file))
     return Promise.resolve<FileResult>({
@@ -188,16 +251,20 @@ export const checkNpmFile = (directory: string, file: string) => {
         signal !== null
           ? `The checker exited on ${signal}.`
           : (diagnostic ?? (exit === 0 ? undefined : `The checker exited with code ${exit}.`));
+      const coverageGap = kind === "pass" && coverage?.kind === "incomplete" ? coverage : undefined;
       resolve({
         file,
-        kind: isWpt && kind === "pass" ? "incomplete" : kind,
+        kind: kind === "pass" && (isWpt || coverageGap !== undefined) ? "incomplete" : kind,
         exit,
         signal,
         stdout: text,
         stderr: error,
         note: isWpt
           ? `${note === undefined ? "" : `${note} `}Standalone Node model result: ${kind}. WPT browser harness and environment remain unverified.`
-          : note,
+          : coverageGap === undefined
+            ? note
+            : `Standalone Node model result: pass. ${coverageGap.note}`,
+        ...(coverageGap === undefined ? {} : { source: coverageGap.source }),
       });
     });
   });
