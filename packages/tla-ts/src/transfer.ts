@@ -40,6 +40,20 @@ const FUNCTION_FIELD_COUNT = 9;
 
 const PENDING = {};
 
+interface NumbersType<Numbers> {
+  new (buffer: SharedArrayBuffer): Numbers;
+  readonly BYTES_PER_ELEMENT: number;
+}
+
+export const shareNumbers = <Numbers extends Uint8Array | Uint16Array | Int32Array | Uint32Array>(
+  ArrayType: NumbersType<Numbers>,
+  numbers: ArrayLike<number>,
+) => {
+  const shared = new ArrayType(new SharedArrayBuffer(numbers.length * ArrayType.BYTES_PER_ELEMENT));
+  shared.set(numbers);
+  return shared;
+};
+
 export interface EncodedStates {
   words: Int32Array;
   strings: string[];
