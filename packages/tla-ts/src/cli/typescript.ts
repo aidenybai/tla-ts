@@ -2,7 +2,7 @@ import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import type { PreparedModule } from "../tlc/order";
 import { fileSystem } from "../file-system";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
@@ -704,19 +704,23 @@ export const compileTypeScriptFile = (
   setBound?: number,
   isStrictThrows = false,
 ): Promise<CompiledInput> =>
-  import("../typescript/program")
-    .then((program) =>
-      program.shareParsedFiles([path], () => compileJsTlaEntry(path, setBound, isStrictThrows)),
-    )
-    .catch((error: unknown) =>
-      error instanceof TlaStrippingError
-        ? compileRejection(path, error)
-        : error instanceof TlaLinkError && isNodeText(error.stderr)
-          ? compileLinkFailure(path, error)
-          : error instanceof TlaCommonJsLoadError
-            ? compileCommonJsLoadFailure(path, error)
-            : Promise.reject(error),
-    );
+  import("../typescript/program").then((program) => {
+    const realPath = fileSystem.realpathSync(path);
+    const resolvedPath = realPath === resolve(path) ? path : realPath;
+    return program
+      .shareParsedFiles([resolvedPath], () =>
+        compileJsTlaEntry(resolvedPath, setBound, isStrictThrows),
+      )
+      .catch((error: unknown) =>
+        error instanceof TlaStrippingError
+          ? compileRejection(resolvedPath, error)
+          : error instanceof TlaLinkError && isNodeText(error.stderr)
+            ? compileLinkFailure(resolvedPath, error)
+            : error instanceof TlaCommonJsLoadError
+              ? compileCommonJsLoadFailure(resolvedPath, error)
+              : Promise.reject(error),
+      );
+  });
 
 const SHARED_STEPS = `SharedRun == ApplyTo(RunProgram, InitialState)
 SharedThrew == SharedRun.c.type = "throw"`;
