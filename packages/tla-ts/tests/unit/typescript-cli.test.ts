@@ -320,6 +320,32 @@ describe("the CLI with TypeScript files", () => {
       );
     });
 
+    it("names the async export of a module that exports no other function", () => {
+      const result = check(
+        "wait.ts",
+        "export const wait = async (ms: number) =>\n  new Promise((resolve) => setTimeout(resolve, ms));\n",
+      );
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain("tla-ts calls no wait: it is async\n");
+      expect(result.stdout).toContain(
+        "\ntla-ts can't check any export of wait.ts: it calls no function that it exports, for the reasons above\nFinished in ",
+      );
+    });
+
+    it("counts the async and generator exports among those it calls none of", () => {
+      const result = check(
+        "mixed.ts",
+        "export const flip = (flag: boolean) => !flag;\nexport function* count(limit: 0 | 1) {\n  yield limit;\n}\nexport async function* stream(limit: 0 | 1) {\n  yield limit;\n}\n",
+      );
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).toContain(
+        "tla-ts calls no count: it is a generator\ntla-ts calls no stream: it is an async generator\n",
+      );
+      expect(result.stdout).toContain(
+        "\ntla-ts checks 1 of the 3 functions that mixed.ts exports: the lines above say why it calls none of the others\nFinished in ",
+      );
+    });
+
     it("counts nothing where it calls every export", () => {
       const result = check(
         "whole.ts",
