@@ -2249,6 +2249,19 @@ export const frameModel = (
     source: parseModule(text),
     config,
     variables: stateNames.map((name): StateVariable => ({ name })),
+    hasCallableInitializers: (bindingNames: readonly string[]) =>
+      declarations.some((declared) => {
+        const declaration = declared.declaration;
+        if (
+          !bindingNames.includes(declared.name) ||
+          !ts.isVariableDeclaration(declaration) ||
+          declaration.initializer === undefined
+        ) {
+          return false;
+        }
+        const type = checker.getTypeAtLocation(declaration.initializer);
+        return type.getCallSignatures().length > 0 || type.getConstructSignatures().length > 0;
+      }),
     notes,
     bindings,
     constructors,

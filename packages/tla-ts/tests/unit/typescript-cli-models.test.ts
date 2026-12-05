@@ -6,6 +6,35 @@ import { describe, expect, it } from "vite-plus/test";
 import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  it.each([
+    ["Number.isNaN", 2],
+    ["Number.isNaN || ((value: unknown) => value !== value)", 1],
+  ])("checks a function called through %s", (initializer, thrown) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "alias.ts"),
+      `const isNotANumber = ${initializer};
+export const checkValue = (value: 0 | 1) => {
+  if (isNotANumber(value) || value === ${thrown}) throw "checked " + value;
+  return value;
+};`,
+    );
+    writeFileSync(
+      join(directory, "native.mts"),
+      `import { checkValue } from "./alias.ts";
+if (checkValue(0) !== 0) throw "unexpected return";
+checkValue(1);`,
+    );
+    const native = runNode(directory, "native.mts");
+    const checked = runCli(directory, ["-strictThrows", "alias.ts"]);
+    expect(native.status).toBe(thrown === 1 ? 1 : 0);
+    expect(checked.status).toBe(thrown === 1 ? 10 : 0);
+    if (thrown === 1) expect(native.stderr).toContain("checked 1");
+    expect(checked.stdout).toContain(
+      thrown === 1 ? "checkValue throws: checked 1" : "No error has been found",
+    );
+  });
+
   describe.each([
     ["a declaration", "export default function(value: 0 | 1) { BODY }"],
     ["an arrow", "export default (value: 0 | 1) => { BODY };"],
