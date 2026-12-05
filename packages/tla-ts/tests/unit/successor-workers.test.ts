@@ -667,7 +667,10 @@ describe("a worker's program", () => {
     };
     const checked = link(compiled.preparedModules);
     const replayed = link(
-      readWorkerProgram({ ...structuredClone(written), plain: records[0] }, await getJsTlaRuntime()),
+      readWorkerProgram(
+        { ...structuredClone(written), plain: records[0] },
+        await getJsTlaRuntime(),
+      ),
       found[0],
     );
     const checkedEffects = getLetEffects(checked);
