@@ -88,6 +88,7 @@ import {
 import { stripTypes } from "./strip-types";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
+import { ASSERT_NAMES } from "./assert";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
 const pathToFileURL = (path: string) =>
@@ -1332,11 +1333,13 @@ ${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typ
 const getBuiltinFacade = (name: string, system: ProgramSystem) => {
   if (name === "node:util") return getUtilFacade(system);
   const names =
-    name === "node:async_hooks"
-      ? ["AsyncLocalStorage", "AsyncResource"]
-      : name === "node:process"
-        ? PROCESS_EXPORTS
-        : undefined;
+    name === "node:assert" || name === "node:assert/strict"
+      ? ASSERT_NAMES
+      : name === "node:async_hooks"
+        ? ["AsyncLocalStorage", "AsyncResource"]
+        : name === "node:process"
+          ? PROCESS_EXPORTS
+          : undefined;
   const library = getLibrary(name)?.(system);
   return names !== undefined
     ? {
