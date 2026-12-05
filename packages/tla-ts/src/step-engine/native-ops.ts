@@ -88,6 +88,8 @@ const isWrapped = (value: NativeValue) =>
   typeof value === "boolean" ||
   value instanceof NSym;
 
+const INDEX_KEY = /^(?:0|[1-9]\d*)$/;
+
 const NONE: unique symbol = Symbol("none");
 
 const isPrimitive = (value: NativeValue) =>
@@ -330,34 +332,29 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
   };
   const getStringIndex = (id: number, key: NKey) => {
-    if (typeof key !== "string" || !/^(?:0|[1-9]\d*)$/.test(key)) return undefined;
+    if (typeof key !== "string" || !INDEX_KEY.test(key)) return undefined;
     const units = getList(getFieldOf(heap().getSlots(id), "data"));
     const index = Number(key);
     return index < units.length
       ? dataDesc(String.fromCharCode(getNumber(units[index])), false, true, false)
       : undefined;
   };
-  const toWrapper = (value: NativeValue): NObj | undefined => {
+  const getPrimitive = (value: NativeValue, key: NativeValue, receiver: NativeValue): Result => {
     if (typeof value === "string") {
-      const id = heap().allocObject(
-        intrinsic("StringPrototype"),
-        "string",
-        createRecord([["data", stringToUnits(value)]]),
-      );
-      heap().putOwn(id, "length", dataDesc(value.length, false, false, false));
-      return heap().getRef(id);
+      if (key === "length") return value.length;
+      if (typeof key === "string" && INDEX_KEY.test(key) && Number(key) < value.length) {
+        return value[Number(key)];
+      }
     }
-    const objectClass =
-      typeof value === "number" || typeof value === "boolean"
-        ? typeof value
-        : value instanceof NSym
-          ? "symbol"
-          : undefined;
-    if (objectClass === undefined) return undefined;
-    const proto = `${objectClass[0].toUpperCase()}${objectClass.slice(1)}Prototype`;
-    return heap().getRef(
-      heap().allocObject(intrinsic(proto), objectClass, createRecord([["data", toTla(value)]])),
-    );
+    const prototype =
+      typeof value === "string"
+        ? "StringPrototype"
+        : typeof value === "number"
+          ? "NumberPrototype"
+          : typeof value === "boolean"
+            ? "BooleanPrototype"
+            : "SymbolPrototype";
+    return getV(intrinsic(prototype), key, receiver);
   };
   const get = (target: NativeValue, key: NativeValue): Result =>
     target instanceof NObj
@@ -539,7 +536,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (descriptor !== undefined) return descriptor.value;
         if (isKey(key)) return getV(value, key, value);
       }
-      if (isWrapped(value) && isKey(key)) return getV(toObject(toWrapper(value)), key, value);
+      if (isWrapped(value) && isKey(key)) return getPrimitive(value, key, value);
       return crossing("PropertyValue", ["state", "n", "n"], [STATE, value, key]);
     },
   );
@@ -859,7 +856,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       const key = toKey(reference.name);
       if (key !== undefined) return getV(base, key, getThisValue(reference));
     } else if (isWrapped(base) && toKey(reference.name) !== undefined) {
-      return getV(toObject(toWrapper(base)), toKey(reference.name), getThisValue(reference));
+      return getPrimitive(base, toKey(reference.name), getThisValue(reference));
     } else if (base instanceof NEnvBase && typeof reference.name === "string") {
       const kind = heap().getKind(base.env);
       if (DECLARATIVE.has(kind)) {
