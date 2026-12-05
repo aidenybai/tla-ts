@@ -37,7 +37,6 @@ export interface HostProcess {
   stderr: HostStream;
 }
 
-// The runner whose loading of modules a check follows: Node's own, or tsx's.
 export type Runner = "node" | "tsx";
 
 export interface ProgramSystem {

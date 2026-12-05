@@ -21,7 +21,6 @@ interface SourceMapping {
   sourceColumn: number | undefined;
 }
 
-// The positions that Node gives a file's frames: those of its own source, by tsx's map, or others.
 export type SourcePositions =
   | { kind: "mapped"; mappings: readonly SourceMapping[] }
   | { kind: "unread" };
