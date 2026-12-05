@@ -14,6 +14,9 @@ import {
 import { getJsTlaRuntime } from "../../src/compile";
 import { parseConfig } from "../../src/config";
 import {
+  CanonicalOut,
+  createCanonicalOut,
+  getCanonicalOutNumbers,
   createPlanLevels,
   createSlotPlan,
   getMadeKey,
@@ -321,6 +324,29 @@ describe("a worker's states", () => {
     ]);
   });
 
+  it("keep the walk log of a canonical state, for the canonical forms of its steps", () => {
+    const out = createCanonicalOut(
+      Int32Array.of(5, 3, 20, 7),
+      Int32Array.of(9),
+      Int32Array.of(9, 12),
+    );
+    const state = createRecord([
+      ["objs", createRecord([["size", 25]])],
+      ["out", out],
+    ]);
+    const read = getRoundTrip([[state]]).states[0][0];
+    const readOut =
+      typeof read === "object" && read.kind === "Function" ? read.range[1] : undefined;
+    expect(
+      readOut instanceof CanonicalOut && [
+        [...getCanonicalOutNumbers(readOut)],
+        [...readOut.log.weakMaps],
+        [...readOut.log.weakNodes],
+        readOut.log.state === read,
+      ],
+    ).toEqual([[5, 3, 20, 7], [9], [9, 12], true]);
+  });
+
   it("written one by one keep the values that can be written, and what they share", () => {
     const shared = createTuple([1, 2]);
     const later = createTuple([5, 6]);
@@ -445,10 +471,10 @@ describe("the states a search lets its workers claim", () => {
 
 const WORKERS = join(import.meta.dirname, "../fixtures/typescript/workers");
 
-const checkGrid = (args: string[], variables?: NodeJS.ProcessEnv) =>
+const checkWorkers = (file: string, args: string[], variables?: NodeJS.ProcessEnv) =>
   spawnSync(
     process.execPath,
-    [DIST_CLI, "grid.ts", "-fp", "1", "-seed", "1", "-noGenerateSpecTE", ...args],
+    [DIST_CLI, file, "-fp", "1", "-seed", "1", "-noGenerateSpecTE", ...args],
     { cwd: WORKERS, encoding: "utf8", env: { ...process.env, ...variables } },
   );
 
@@ -562,8 +588,8 @@ describe("a worker's program", () => {
 
 describe("a check on several workers", () => {
   it("reports the states, the violation and its trace that one worker does", () => {
-    const one = checkGrid(["-workers", "1"]);
-    const several = checkGrid(["-workers", "2"]);
+    const one = checkWorkers("grid.ts", ["-workers", "1"]);
+    const several = checkWorkers("grid.ts", ["-workers", "2"]);
     expect([several.status, getShown(several.stdout)]).toEqual([one.status, getShown(one.stdout)]);
     expect(getShown(one.stdout)).toEqual(
       expect.arrayContaining([
@@ -573,9 +599,18 @@ describe("a check on several workers", () => {
     );
   });
 
+  it("reports the states that one worker does where each state has one path to it", () => {
+    const one = checkWorkers("tree.ts", ["-workers", "1"]);
+    const several = checkWorkers("tree.ts", ["-workers", "2"]);
+    expect([several.status, getShown(several.stdout)]).toEqual([one.status, getShown(one.stdout)]);
+    expect(getShown(one.stdout)).toContain(
+      "1093 states generated, 1093 distinct states found, 0 states left on queue.",
+    );
+  });
+
   it("start once a state waits behind the one the search expands, however many there are", () => {
-    const one = checkGrid(["-workers", "1"]);
-    const several = checkGrid(["-workers", "8"], { NODE_DEBUG: "worker" });
+    const one = checkWorkers("grid.ts", ["-workers", "1"]);
+    const several = checkWorkers("grid.ts", ["-workers", "8"], { NODE_DEBUG: "worker" });
     expect([
       several.status,
       getShown(several.stdout),
@@ -619,6 +654,6 @@ describe("a check on several workers", () => {
   });
 
   it("is the default only for a large program, whose workers start before its search ends", () => {
-    expect(checkGrid([]).stdout).toContain(" with 1 worker on ");
+    expect(checkWorkers("grid.ts", []).stdout).toContain(" with 1 worker on ");
   });
 });

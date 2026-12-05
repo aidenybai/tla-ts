@@ -960,6 +960,7 @@ export interface Search {
   getTypedChecks: (liveness: Solution[] | undefined) =>
     | {
         init: Expression;
+        initPredicates: ReadonlyMap<Expression, Expression>;
         next: Expression;
         scope: Scope | undefined;
         invariants: Expression[];
@@ -1965,6 +1966,7 @@ export const createSearch = (
         ? undefined
         : {
             init: spec.init,
+            initPredicates: spec.initPredicates,
             next: spec.next,
             scope: spec.scope,
             invariants: invariantExpressions,

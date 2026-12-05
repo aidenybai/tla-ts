@@ -14,12 +14,14 @@ import {
   isStackOverflow,
   isVirtualMachineError,
   TlaBoundValueError,
+  TlaError,
   TlaEvaluationError,
   TlaHeadedError,
   TlaIllegalStateError,
   TlaIncompleteSuccessorError,
   TlaModuleError,
   TlaOutOfMemoryError,
+  TlaSetBoundError,
   TlaStackOverflowError,
   TlaStoreLimitError,
   UNEXPECTED_EVAL_EXCEPTION,
@@ -920,9 +922,15 @@ const searchStates = (
         } catch (error) {
           const isFingerprintFailure =
             error instanceof TlaEvaluationError && tracing.callStack?.fingerprint !== undefined;
-          if (!isFingerprintFailure && !isStackOverflow(error)) throw error;
+          if (
+            !isFingerprintFailure &&
+            !isStackOverflow(error) &&
+            !(error instanceof TlaSetBoundError)
+          ) {
+            throw error;
+          }
           deferred.push(error);
-          frozenDepth = tracing.callStack?.expressions.length ?? 0;
+          frozenDepth = tracing.callStack?.isFrozen ? tracing.callStack.expressions.length : 0;
         }
       });
       if (deferred.length === 0) return;
@@ -1780,7 +1788,7 @@ const searchStates = (
     !getDescription().isNextOverlapping
       ? search.getTypedChecks(liveness?.solutions)
       : undefined;
-  const typed =
+  const typedSearch =
     typedChecks &&
     runTypedSearch(environment, {
       ...typedChecks,
@@ -1818,6 +1826,7 @@ const searchStates = (
         typedPeriodic.at = clock.now() + PROGRESS_INTERVAL;
       },
     });
+  const typed = typedSearch instanceof TlaError ? undefined : typedSearch;
   const parallel = typed === undefined ? checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
     options.onLongSearch?.();
@@ -1914,6 +1923,7 @@ const searchStates = (
         }
         return outcome !== undefined;
       };
+      if (typedSearch instanceof TlaError) throw typedSearch;
       if (coverage) {
         try {
           replayCoveredInitialStates((state) => {

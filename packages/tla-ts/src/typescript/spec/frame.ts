@@ -35,6 +35,40 @@ export interface ExportCounts {
   calledOnLiterals: number;
 }
 
+export const getExportCounts = (
+  sourceFile: ts.SourceFile,
+  model: { exportCounts: ExportCounts | undefined } | undefined,
+) =>
+  model === undefined
+    ? hasExports(sourceFile)
+      ? { called: 0, functions: 0, calledOnLiterals: 0 }
+      : undefined
+    : model.exportCounts;
+
+export const getExportLines = (counts: ExportCounts, name: string) => {
+  const reasons =
+    counts.called === 0
+      ? []
+      : [
+          ...(counts.called < counts.functions ? ["why it calls none of the others"] : []),
+          ...(counts.calledOnLiterals > 0
+            ? [`which ${counts.calledOnLiterals} it calls only on the program's own literal calls`]
+            : []),
+        ];
+  return {
+    uncalled:
+      counts.called !== 0
+        ? undefined
+        : counts.functions === 0
+          ? `tla-ts can't check any export of ${name}: it calls only the functions that a module exports by name, and ${name} exports none`
+          : `tla-ts can't check any export of ${name}: it calls no function that it exports, for the reasons above`,
+    skipped:
+      reasons.length === 0
+        ? undefined
+        : `tla-ts checks ${counts.called} of the ${counts.functions} functions that ${name} exports: the lines above say ${reasons.join(", and ")}`,
+  };
+};
+
 type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
 
 interface Declared {
@@ -952,6 +986,7 @@ export const frameModel = (
     message: `${printType(type)} isn't finite: ${reason}`,
   });
   let rung = RUNGS[0];
+  let isSampling = true;
   const getArrayDomain = (element: Domain, shortest: number): Domain => {
     const length = names.getFresh("length");
     return {
@@ -1429,11 +1464,28 @@ export const frameModel = (
     isHeldOptional = false,
     isMethod = false,
   ): Domain | Infinite => {
-    const constructed = hasMethods(type) ? getConstructedDomain(type, outer) : undefined;
+    const constructed =
+      hasMethods(type) && isSampling ? getConstructedDomain(type, outer) : undefined;
     if (constructed !== undefined) return constructed;
     const domain = findListedDomain(type, outer, node, isHeldOptional, isMethod);
-    return isUnlisted(domain) ? (getConstructedDomain(type, outer) ?? domain) : domain;
+    return isUnlisted(domain) && isSampling
+      ? (getConstructedDomain(type, outer) ?? domain)
+      : domain;
   };
+  const requiresSampling = (type: ts.Type) =>
+    (type.flags &
+      (ts.TypeFlags.Any |
+        ts.TypeFlags.Unknown |
+        ts.TypeFlags.Number |
+        ts.TypeFlags.BigInt |
+        ts.TypeFlags.String)) !==
+      0 ||
+    ((type.flags & ts.TypeFlags.TypeParameter) !== 0 && getConstraint(type) === undefined) ||
+    checker.isArrayType(type) ||
+    getTypeName(type) === "Iterable" ||
+    (isTypeReference(type) &&
+      isTupleTarget(type.target) &&
+      type.target.elementFlags.some((flag) => (flag & ts.ElementFlags.Required) === 0));
   const findListedDomain = (
     type: ts.Type,
     outer: readonly ts.Type[],
@@ -1451,6 +1503,9 @@ export const frameModel = (
     const substituted = substitutions.get(type);
     if (substituted !== undefined && substituted !== type) {
       return findSizedDomain(substituted, path, undefined, isHeldOptional, isMethod);
+    }
+    if (!isSampling && requiresSampling(type)) {
+      return getInfinite(type, "tla-ts can choose only some of its values");
     }
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
@@ -1992,8 +2047,8 @@ export const frameModel = (
       .filter((parameter) => !guarded.has(parameter))
       .reduce((product, parameter) => {
         const domain = findSizedDomain(parameter.type, [], parameter.node.type);
-        return isUnlisted(domain) ? product : product * BigInt(domain.size);
-      }, 1n);
+        return isUnlisted(domain) ? product : product * domain.size;
+      }, 1);
   };
   const findUnlisted = (definition: Exported, isStep: boolean) => {
     const parameters = getParameters(definition);
@@ -2007,7 +2062,7 @@ export const frameModel = (
     if (getTag(definition) !== undefined) return undefined;
     const unlisted = findUnlisted(definition, isStep);
     const count = getListCount(definition, isStep);
-    if (unlisted === undefined && count > BigInt(setBound)) {
+    if (unlisted === undefined && count > setBound) {
       return `its parameters make ${count.toLocaleString("en-US")} argument lists, more than the ${setBound.toLocaleString("en-US")} it lists`;
     }
     if (unlisted !== undefined) {
@@ -2029,6 +2084,18 @@ export const frameModel = (
       isAlwaysThrowing(definition.node)
       ? "every call of it throws"
       : undefined;
+  };
+  const getUnlistedPropReason = (definition: Exported) => {
+    const props = getParameters(definition).at(0)?.type;
+    if (props === undefined) return undefined;
+    isSampling = false;
+    const unlisted = props
+      .getProperties()
+      .find((property) => isUnlisted(findSizedDomain(checker.getTypeOfSymbol(property), [])));
+    isSampling = true;
+    return unlisted === undefined
+      ? undefined
+      : `its prop ${unlisted.name} is ${printType(checker.getTypeOfSymbol(unlisted))}, whose values tla-ts can't list`;
   };
   const notes: string[] = [];
   const getAssumed = (definition: Exported) => {
@@ -2095,7 +2162,7 @@ export const frameModel = (
       rung = candidate;
       return (
         !isInstantiated(getAssumed(definition)) ||
-        getListCount(definition, isStep) <= BigInt(INSTANTIATED_LISTS)
+        getListCount(definition, isStep) <= INSTANTIATED_LISTS
       );
     });
     rung = fitting ?? RUNGS[RUNGS.length - 1];
@@ -2103,6 +2170,7 @@ export const frameModel = (
     const taken = getAssumed(definition);
     const count = getListCount(definition, isStep);
     const reason =
+      (isComponent ? getUnlistedPropReason(definition) : undefined) ??
       getUncalledReason(definition, isStep) ??
       (fitting === undefined
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`

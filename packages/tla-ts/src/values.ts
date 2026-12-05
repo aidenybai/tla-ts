@@ -360,11 +360,18 @@ export const getPageHash = (page: CanonicalPage) => {
 const isPageHashReady = (page: CanonicalPage) =>
   page.hash !== UNREADY_HASH && page.hash !== UNFINGERPRINTABLE_HASH;
 
-const writePageRecord = (page: CanonicalPage, slot: number, record: Value) => {
+const writePageRecord = (page: CanonicalPage, slot: number, record: Value) =>
+  writePageRecords(page, [slot], [record]);
+
+/** A page with records written at slots, as EXCEPTs that write one at a time leave it. */
+export const writePageRecords = (page: CanonicalPage, slots: number[], values: Value[]) => {
   const writtenSlots = page.writtenSlots?.slice() ?? new Int32Array(PAGE_SIZE / 32);
-  writtenSlots[slot >> 5] |= 1 << (slot & 31);
   const records = page.records.slice();
-  records[slot] = record;
+  for (let index = 0; index < slots.length; index++) {
+    const slot = slots[index];
+    writtenSlots[slot >> 5] |= 1 << (slot & 31);
+    records[slot] = values[index];
+  }
   const written = new CanonicalPage(
     page.edges,
     page.locations,
@@ -2417,15 +2424,12 @@ const mergeSorted = (
   const longValues = isOtherShorter ? range : otherRange;
   const shortKeys = isOtherShorter ? otherDomain : domain;
   const shortValues = isOtherShorter ? otherRange : range;
-  const mergedKeys: Value[] = [];
-  const mergedValues: Value[] = [];
+  // eslint-disable-next-line unicorn/no-new-array
+  const mergedKeys = new Array<Value>(longKeys.length + shortKeys.length);
+  // eslint-disable-next-line unicorn/no-new-array
+  const mergedValues = new Array<Value>(mergedKeys.length);
   let taken = 0;
-  const takeUntil = (position: number) => {
-    for (; taken < position; taken++) {
-      mergedKeys.push(longKeys[taken]);
-      mergedValues.push(longValues[taken]);
-    }
-  };
+  let written = 0;
   for (let index = 0; index < shortKeys.length; index++) {
     const key = shortKeys[index];
     let low = taken;
@@ -2437,11 +2441,17 @@ const mergeSorted = (
       if (comparison < 0) low = middle + 1;
       else high = middle;
     }
-    takeUntil(low);
-    mergedKeys.push(key);
-    mergedValues.push(shortValues[index]);
+    for (; taken < low; taken++, written++) {
+      mergedKeys[written] = longKeys[taken];
+      mergedValues[written] = longValues[taken];
+    }
+    mergedKeys[written] = key;
+    mergedValues[written++] = shortValues[index];
   }
-  takeUntil(longKeys.length);
+  for (; taken < longKeys.length; taken++, written++) {
+    mergedKeys[written] = longKeys[taken];
+    mergedValues[written] = longValues[taken];
+  }
   return [mergedKeys, mergedValues];
 };
 
@@ -2462,7 +2472,9 @@ export const combineFunctions = (left: FunctionValue, right: FunctionValue): Fun
   const dropped =
     findDroppedKeys(left, right) ??
     new Set(rightKeys.filter((key) => leftKeys.some((leftKey) => isEqualLikeTlc(key, leftKey))));
-  const keys = [...leftKeys, ...rightKeys.filter((key) => !dropped.has(key))];
+  const keys = leftKeys.concat(
+    dropped.size === 0 ? rightKeys : rightKeys.filter((key) => !dropped.has(key)),
+  );
   const merged = mergeCombined(left, right, dropped);
   if (!merged) {
     const leftPairs = getWrittenPairs(left);
@@ -2471,9 +2483,10 @@ export const combineFunctions = (left: FunctionValue, right: FunctionValue): Fun
   }
   const combined = createSortedFunction(merged[0], merged[1]);
   combined.flags |= VALUE_KEYS_ORDERLESS;
-  return keys.every((key, index) => key === combined.domain[index])
-    ? combined
-    : setWrittenOrder(combined, keys);
+  for (let index = 0; index < keys.length; index++) {
+    if (keys[index] !== combined.domain[index]) return setWrittenOrder(combined, keys);
+  }
+  return combined;
 };
 
 const findDroppedKeys = (left: FunctionValue, right: FunctionValue) => {
@@ -5814,6 +5827,10 @@ export const findDomainPosition = (functionValue: FunctionValue, key: Value) => 
       )
     : undefined;
 };
+
+/** The position of a key in a function's domain, or -1 where the domain lacks it. */
+export const findKeyPosition = (functionValue: FunctionValue, argument: Value) =>
+  findKeyIndexLikeTlc(functionValue, argument, describeMissingArgument);
 
 export const getKeyPosition = (functionValue: FunctionValue, argument: Value) => {
   const position = findKeyIndexLikeTlc(functionValue, argument, describeMissingArgument);

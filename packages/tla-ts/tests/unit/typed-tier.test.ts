@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { Session } from "node:inspector/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { check, type CheckProgress, formatValue } from "../../src";
@@ -673,6 +674,28 @@ describe("typed tier matches TLC", () => {
     expect(result.failure?.message).toBe(
       "In applying the function\n(0 :> 0 @@ 1 :> 2 @@ 2 :> 4 @@ 3 :> 6),\nthe first argument is:\n5\nwhich is not in its domain.\n",
     );
+  });
+
+  it("enumerates an Init that fails before its first state once, as TLC evaluates Init once", async () => {
+    const session = new Session();
+    session.connect();
+    await session.post("Profiler.enable");
+    await session.post("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS TLC\nVARIABLE x\nInit == x = 0 /\\ Assert(FALSE, "stop")\nNext == x\' = x\n====',
+      config: "INIT Init\nNEXT Next",
+    });
+    const coverage = await session.post("Profiler.takePreciseCoverage");
+    session.disconnect();
+    const enumerations = coverage.result
+      .flatMap((script) => script.functions)
+      .filter((block) => block.functionName === "forEachInitialState")
+      .reduce((count, block) => count + block.ranges[0].count, 0);
+    expect(result.failure?.message).toBe(
+      'The first argument of Assert evaluated to FALSE; the second argument was:\n"stop"',
+    );
+    expect(enumerations).toBe(1);
   });
 
   it.each([
