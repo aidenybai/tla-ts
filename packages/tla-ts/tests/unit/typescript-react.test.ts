@@ -793,6 +793,40 @@ for (const step of ${JSON.stringify(steps)}) {
     );
   });
 
+  const MENU: ComponentStep[] = [
+    { kind: "mount", name: "Menu" },
+    { kind: "fire", event: "click button 2" },
+  ];
+
+  it("stops at a method of a browser's element that the DOM model leaves out", () => {
+    const outcome = checkComponents("menu.tsx", MENU);
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's Element.closest, which its DOM model leaves out",
+    );
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("stops at a function of a browser's window that the DOM model leaves out", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [
+      [
+        'event.currentTarget.closest("nav") !== null',
+        'getComputedStyle(event.currentTarget).display === "block"',
+      ],
+    ]);
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's window.getComputedStyle, which its DOM model leaves out",
+    );
+  });
+
+  it("rejects a handler that calls a method no browser's element has", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [["closest(", "closets("]]);
+    const thrown =
+      "click button 2 throws: TypeError: event.currentTarget.closets is not a function";
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.stop).toBeUndefined();
+  });
+
   const MARK = ["red", "blue"].flatMap((tone) =>
     [{ tone }, { key: "a", tone }].map((props): ComponentStep => ({
       kind: "render",
