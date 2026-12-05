@@ -152,18 +152,51 @@ describe("the CLI with TypeScript files", () => {
     it.each([
       [
         "a require of a TypeScript file without its extension",
-        "main.cjs",
         'const two = require("./dep");\nif (two !== 2) throw new Error("two");\n',
-        1,
-        "tla-ts can't print what Node prints for this uncaught exception",
       ],
+      ["a require of a file that isn't there", 'const missing = require("./missing.cjs");\n'],
       [
-        "a require of a file that isn't there",
-        "main.cjs",
-        'const missing = require("./missing.cjs");\n',
-        1,
-        "tla-ts can't print what Node prints for this uncaught exception",
+        "a rethrow of a missing module error",
+        'try { require("./missing.cjs"); } catch (error) { throw error; }\n',
       ],
+    ])("prints Node's error for %s", (_value, source) => {
+      const directory = write("main.cjs", source);
+      const node = runNode(directory, "main.cjs");
+      const result = runCli(directory, ["main.cjs"]);
+      expect(node.status).toBe(1);
+      expect(result.status).toBe(node.status);
+      expect(result.stderr).toBe(node.stderr);
+    });
+
+    it("prints the nested require stack for the request that actually fails", () => {
+      const directory = write("main.cjs", 'require("./child.cjs");\n');
+      for (const request of ["./missing.cjs", "./another.cjs"]) {
+        writeFileSync(join(directory, "child.cjs"), `require(${JSON.stringify(request)});\n`);
+        const node = runNode(directory, "main.cjs");
+        const result = runCli(directory, ["main.cjs"]);
+        expect(node.status).toBe(1);
+        expect(result.status).toBe(node.status);
+        expect(result.stderr).toBe(node.stderr);
+        expect(result.stderr).toContain(`Cannot find module '${request}'`);
+      }
+    });
+
+    it("does not print the original module error after its code changes", () => {
+      const directory = write(
+        "main.cjs",
+        'try { require("./missing.cjs"); } catch (error) { error.code = "changed"; throw error; }\n',
+      );
+      const node = runNode(directory, "main.cjs");
+      const result = runCli(directory, ["main.cjs"]);
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain("code: 'changed'");
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't print what Node prints for this uncaught exception",
+      );
+    });
+
+    it.each([
       [
         "a function's require of a file that isn't there, which it runs",
         "main.cjs",
