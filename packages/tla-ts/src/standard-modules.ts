@@ -646,7 +646,9 @@ export const getJavaOverrides = (
   if (name === "ESBigNat") return createEsBigNatOperators(evaluateReplaced);
   if (name === "ESNumber") return createEsNumberOperators(evaluateReplaced);
   if (name === "ESRuntime") return createEsRuntimeOperators(evaluateReplaced);
-  if (name === "ProgramCode") return createJsTlaProgramOperators(evaluateReplaced, definitionNames);
+  if (name === "ProgramCode" || name === "ProgramModel") {
+    return createJsTlaProgramOperators(evaluateReplaced, definitionNames, name);
+  }
   if (name === "AnySet") {
     return [
       overrideWithJava(

@@ -57,7 +57,11 @@ const worker = new Worker(
       // A mutation runs ESNative's TLA+, which tla-ts otherwise runs natively where it can, as the
       // module ESNativeTla.
       const nativeName = spec.mutation !== undefined && !isCompared && !isOperators ? "ESNativeTla" : "ESNative";
-      const code = mutate(compiled.loadModule("ProgramCode"), !isCompared && !isOperators).replace(
+      // A model that Node's run of the module alone can share lives in ProgramModel, and the
+      // mutation changes the module whose text holds it.
+      const model = compiled.loadModule("ProgramModel");
+      const isModelMutated = model !== undefined && model.includes(spec.mutation?.[0] ?? "");
+      const code = mutate(compiled.loadModule("ProgramCode"), !isCompared && !isOperators && !isModelMutated).replace(
         /^(EXTENDS .*)ESNative$/m,
         "$1" + nativeName,
       );
@@ -83,8 +87,8 @@ const worker = new Worker(
         .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1")
         .replace(isCompared ? (spec.mutation?.[0] ?? "") : "", isCompared ? (spec.mutation?.[1] ?? "") : "");
       const stepEnd = /^StepEnd\\(s\\) == ClockStepEnd\\(CanonicalState\\((.*)\\)\\)$/m;
-      if (isHeap && !stepEnd.test(code)) throw new Error("the model's StepEnd has no canonical form to replace");
-      const changed = code.replace(stepEnd, (line, state) =>
+      if (isHeap && !stepEnd.test(code + (model ?? ""))) throw new Error("the model's StepEnd has no canonical form to replace");
+      const transform = (text) => text.replace(stepEnd, (line, state) =>
         spec.mode === "raw"
           ? "StepEnd(s) == ClockStepEnd(" + state + ")"
           : spec.mode === "compared"
@@ -116,9 +120,11 @@ const worker = new Worker(
         spec.mode === "lowered"
           ? "LowerConvert" + number + "(x) == LET d == (" + body + ") IN LET c == Convert" + number + "(ModelBase, x) IN IF d = LowerValue(c.s, c.v, 0).v THEN d ELSE Assert(FALSE, \\"the lowered converter differs\\")"
           : line,
-      ).replace("\\nEXTENDS ESRuntime, ESCanonical", spec.mode === "compared" ? "\\nEXTENDS ESRuntime, ESCanonical, ESCanonicalPlain" : "\\nEXTENDS ESRuntime, ESCanonical")
+      ).replace(/^(EXTENDS .*\\bESCanonical)\\b/m, spec.mode === "compared" ? "$1, ESCanonicalPlain" : "$1");
+      const changed = transform(code)
         .replace(/^(EXTENDS .*)$/m, (line) => (isOperators ? line + ", ESNativePlain" : line))
         .replace(/\\n====\\n$/, isOperators ? "\\n" + spec.operators + "\\n====\\n" : "\\n====\\n");
+      const changedModel = model === undefined ? undefined : transform(mutate(model, !isCompared && !isOperators && isModelMutated));
       // The code's text where the test changes it, in place of its tree. The unprepared mode reads
       // ESCanonical and ESNative as the spec's texts rather than as the runtime prepared them.
       const isChanged = changed !== compiled.loadModule("ProgramCode");
@@ -136,13 +142,15 @@ const worker = new Worker(
         loadModule: (name) =>
           name === "ProgramCode"
             ? changed
-            : name === "ESCanonicalPlain"
-              ? plain
-              : name === nativeName
-                ? nativeTla
-                : name === "ESNativePlain"
-                  ? nativePlain
-                  : compiled.loadModule(name),
+            : name === "ProgramModel"
+              ? changedModel
+              : name === "ESCanonicalPlain"
+                ? plain
+                : name === nativeName
+                  ? nativeTla
+                  : name === "ESNativePlain"
+                    ? nativePlain
+                    : compiled.loadModule(name),
         workers: 1,
         onPrint: () => {},
       });

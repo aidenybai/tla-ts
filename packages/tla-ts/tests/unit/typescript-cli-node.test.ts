@@ -758,7 +758,7 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
-  describe("checks each file's model from the state that importing the files in order leaves", () => {
+  describe("checks each file of a shared run as a run of that file alone", () => {
     const writeModules = (directory: string) => {
       writeFileSync(join(directory, "package.json"), '{"type":"module"}');
       writeFileSync(
@@ -772,10 +772,6 @@ describe("the CLI with TypeScript files", () => {
       writeFileSync(
         join(directory, "second.ts"),
         'import { bump } from "./counter.ts";\nconst seen = bump();\nexport const isSecond = () => seen === 2;\n',
-      );
-      writeFileSync(
-        join(directory, "replay.mjs"),
-        'await import("./first.ts");\nconst second = await import("./second.ts");\nif (!second.isSecond()) throw new Error("isSecond");\n',
       );
       writeFileSync(
         join(directory, "alone.mjs"),
@@ -794,35 +790,48 @@ describe("the CLI with TypeScript files", () => {
               ? "uncalled"
               : (/^Error: .*$/m.exec(check)?.[0] ?? check),
         );
+    const getShown = (output: string) =>
+      output
+        .replace(/fp \d+ and seed -?\d+/g, "")
+        .replace(/\[pid: \d+\]/g, "")
+        .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, "")
+        .replace(/Finished in \S+/g, "")
+        .replace(/^Progress\(.*\n/gm, "");
 
     it("agrees with Node", () => {
       const directory = writeModules(copyFixtures("passing"));
-      expect(runNode(directory, "replay.mjs").status).toBe(0);
-      const result = runCli(directory, ["-shared", "first.ts", "second.ts"]);
-      expect(getChecks(result.stdout)).toEqual(["pass", "pass"]);
-      expect(result.status).toBe(0);
+      expect(runNode(directory, "alone.mjs").status).toBe(0);
+      const alone = runCli(directory, ["first.ts", "second.ts"]);
+      const shared = runCli(directory, ["-shared", "first.ts", "second.ts"]);
+      expect(getChecks(shared.stdout)).toEqual([
+        "pass",
+        expect.stringMatching(
+          /^Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramModel is false\.$/,
+        ),
+      ]);
+      expect([shared.status, getShown(shared.stdout)]).toEqual([
+        alone.status,
+        getShown(alone.stdout),
+      ]);
     });
 
-    it.each([
-      ["runs", "", ["pass", "pass", "uncalled"]],
-      ["throws", 'if (seen === 3) throw new Error("shared");\n', ["pass", "fail", "uncalled"]],
-    ])(
-      "checks a module without calls where the shared program %s",
-      (_kind, line, expected) => {
-        const directory = writeModules(copyFixtures("passing"));
-        writeFileSync(
-          join(directory, "third.ts"),
-          `import { bump } from "./counter.ts";\nconst seen = bump();\n${line}export const apply = (f: (n: number) => number) => f(seen);\n`,
-        );
-        const result = runCli(directory, ["-shared", "first.ts", "second.ts", "third.ts"]);
-        expect(
-          getChecks(result.stdout).map((check) =>
-            check === "pass" || check === "uncalled" ? check : "fail",
-          ),
-        ).toEqual(expected);
-      },
-      120_000,
-    );
+    it("checks a file that throws as it loads as a run of it alone does", () => {
+      const directory = writeModules(copyFixtures("passing"));
+      writeFileSync(
+        join(directory, "third.ts"),
+        'import { bump } from "./counter.ts";\nconst seen = bump();\nif (seen === 1) throw new Error("third");\nexport const apply = (f: (n: number) => number) => f(seen);\n',
+      );
+      expect(runNode(directory, "third.ts").status).toBe(1);
+      const files = ["first.ts", "second.ts", "third.ts"];
+      const alone = runCli(directory, files);
+      const shared = runCli(directory, ["-shared", ...files]);
+      expect(getChecks(shared.stdout)[0]).toBe("pass");
+      expect([shared.status, getShown(shared.stdout), shared.stderr]).toEqual([
+        alone.status,
+        getShown(alone.stdout),
+        alone.stderr,
+      ]);
+    });
 
     it("shows each file's check with the heap of a run of one file", () => {
       const directory = writeModules(copyFixtures("passing"));
@@ -842,20 +851,13 @@ describe("the CLI with TypeScript files", () => {
         join(directory, "thrower.ts"),
         'import { bump } from "./counter.ts";\nconst seen = bump();\nexport const check = (n: 0 | 1) => {\n  if (n === 1) throw new Error(`seen ${seen}`);\n  return true;\n};\n',
       );
+      writeFileSync(
+        join(directory, "throws.mjs"),
+        'const { check } = await import("./thrower.ts");\ntry {\n  check(1);\n} catch (error) {\n  if (error.message !== "seen 1") throw error;\n}\n',
+      );
+      expect(runNode(directory, "throws.mjs").status).toBe(0);
       const result = runCli(directory, ["-shared", "-strictThrows", "first.ts", "thrower.ts"]);
-      expect(result.stdout).toContain('"check throws: seen 2"');
-    });
-
-    it("checks each file alone without it, as Node runs it alone", () => {
-      const directory = writeModules(copyFixtures("passing"));
-      expect(runNode(directory, "alone.mjs").status).toBe(0);
-      const result = runCli(directory, ["first.ts", "second.ts"]);
-      expect(getChecks(result.stdout)).toEqual([
-        "pass",
-        expect.stringMatching(
-          /^Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramCode is false\.$/,
-        ),
-      ]);
+      expect(result.stdout).toContain('"check throws: seen 1"');
     });
   });
 

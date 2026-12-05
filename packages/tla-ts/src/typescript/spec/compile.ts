@@ -127,6 +127,7 @@ export interface JsTlaSpec {
   codeLength: number;
   typelessModules: readonly TypelessModule[];
   learnEvalSource: (key: Value | undefined) => JsTlaSpec;
+  countGraphFunctions: (file: number) => number;
 }
 
 interface JsTlaSteps {
@@ -134,6 +135,7 @@ interface JsTlaSteps {
   entries: readonly string[];
   reads?: string;
   isTest262Host?: boolean;
+  isShared?: boolean;
   // Defines Node's process where a script reads it, as a model that runs as a script needs.
   hasProcess?: boolean;
   candidates?: readonly string[];
@@ -143,6 +145,31 @@ interface JsTlaSteps {
 }
 
 const MOST_CODE_CHARACTERS = 55_000_000;
+
+export const getReachedFiles = (files: readonly ProgramFile[], file: number) => {
+  const reached = new Set([file]);
+  for (const number of reached) {
+    for (const target of files[number - 1].targets.values()) reached.add(target);
+  }
+  return reached;
+};
+
+const countFunctions = (sourceFile: ts.SourceFile) => {
+  let count = 0;
+  const pending: ts.Node[] = [sourceFile];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    if (
+      (ts.isFunctionLike(node) && "body" in node && node.body !== undefined) ||
+      ts.isClassLike(node)
+    ) {
+      count++;
+    }
+    ts.forEachChild(node, (child) => {
+      pending.push(child);
+    });
+  }
+  return count;
+};
 
 const getStringUnits = (units: readonly number[]) => {
   const text = units.map((unit) => String.fromCharCode(unit)).join("");
@@ -2408,6 +2435,17 @@ export const compileToJsTla = (
     ...(model.domDefinitions ?? [
       { name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" },
     ]),
+    ...(model.isShared === true
+      ? [
+          {
+            name: "RunMember",
+            arity: 2,
+            text: runProgram
+              .replace(/^RunProgram\((\w+)\) ==/, "RunMember($1, file) ==")
+              .replace("Program(h.s)", "RunModuleNode(h.s, ModuleNode(file))"),
+          },
+        ]
+      : []),
     {
       name: "SettleJobs",
       arity: 1,
@@ -2564,5 +2602,10 @@ export const compileToJsTla = (
         ...learned,
         getLearnedSource(key),
       ]),
+    countGraphFunctions: (file) =>
+      [...getReachedFiles(files, file)].reduce(
+        (count, number) => count + countFunctions(files[number - 1].sourceFile),
+        0,
+      ),
   };
 };

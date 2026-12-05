@@ -563,12 +563,13 @@ interface ModelPlan {
   isModule: boolean;
   entries: ReadonlySet<string>;
   reads: string;
+  hasOwnModel: boolean;
   isShareable: boolean;
   domDefinitions: readonly CodeDefinition[] | undefined;
   getSteps: (file: number) => string;
   extensions: readonly string[];
   assumptions: readonly string[];
-  finish: (compiled: JsTlaSpec, shared?: number) => JsTlaModel;
+  finish: (compiled: JsTlaSpec, member?: number) => JsTlaModel;
 }
 
 export const planModel = (
@@ -2383,7 +2384,9 @@ export const planModel = (
       : []),
   ];
   const assumed = `${assumptions.join("\n")}${assumptions.length === 0 ? "" : "\n"}====\n`;
-  const finish = (compiled: JsTlaSpec, shared?: number): JsTlaModel => {
+  const hasOwnModel = isModule && lowered === undefined && choose.length === 0;
+  const isShareable = hasOwnModel && appended.length === 0;
+  const finish = (compiled: JsTlaSpec, member?: number): JsTlaModel => {
     const configLines = [
       ...getModelConstants(compiled.config),
       config.specification === undefined
@@ -2409,14 +2412,13 @@ export const planModel = (
       "ALIAS ModelAlias",
       "",
     ];
-    const modelCode =
-      shared === undefined
-        ? undefined
-        : `---- MODULE ProgramModel ----\nEXTENDS ProgramCode, ESCanonical\n${getModelSteps(shared, "Completed(SharedRun).s").replace(SHARED_MODEL_DEFINITIONS, "")}\n${assumed}`;
+    const modelCode = hasOwnModel
+      ? `---- MODULE ProgramModel ----\nEXTENDS ProgramCode, ESCanonical\n${getModelSteps(member ?? 1, member === undefined ? "Completed(ApplyTo(RunProgram, s)).s" : `Completed(RunMember(s, ${member})).s`).replace(SHARED_MODEL_DEFINITIONS, "")}\n${assumed}`
+      : undefined;
     return {
       ...compiled,
       source:
-        shared === undefined
+        modelCode === undefined
           ? compiled.source
           : compiled.source.replace(
               ", ProgramCode\n",
@@ -2438,7 +2440,7 @@ export const planModel = (
               ? NATIVE_MODULE
               : compiled.loadModule(name),
       isScript: false,
-      learnEvalSource: (key) => finish(compiled.learnEvalSource(key), shared),
+      learnEvalSource: (key) => finish(compiled.learnEvalSource(key), member),
       variables: today.variables,
       notes,
       exportCounts: today.exportCounts,
@@ -2456,7 +2458,8 @@ export const planModel = (
     isModule: isModule || isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
-    isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
+    hasOwnModel,
+    isShareable,
     domDefinitions: isDriven ? getDomDefinitions(getDomDeclarations(library)) : undefined,
     getSteps: (innerFile: number) =>
       getModelSteps(innerFile, "Completed(ApplyTo(RunProgram, s)).s"),
@@ -2466,7 +2469,7 @@ export const planModel = (
   };
 };
 
-export const getModelConstants = (config: string) => [
+const getModelConstants = (config: string) => [
   ...config
     .trimEnd()
     .split("\n")
@@ -2508,15 +2511,21 @@ export const compileModelToJsTla = (
       fileName,
       runtime,
       plan.isModule,
-      {
-        steps: plan.getSteps(1),
-        entries: [...plan.entries],
-        hasProcess: true,
-        reads: plan.reads,
-        extensions: plan.extensions,
-        assumptions: plan.assumptions,
-        domDefinitions: plan.domDefinitions,
-      },
+      plan.hasOwnModel
+        ? {
+            steps: SHARED_MODEL_DEFINITIONS,
+            entries: [...plan.entries],
+            reads: `${plan.reads}\n${plan.getSteps(1)}`,
+          }
+        : {
+            steps: plan.getSteps(1),
+            entries: [...plan.entries],
+            hasProcess: true,
+            reads: plan.reads,
+            extensions: plan.extensions,
+            assumptions: plan.assumptions,
+            domDefinitions: plan.domDefinitions,
+          },
       system,
     ),
   );

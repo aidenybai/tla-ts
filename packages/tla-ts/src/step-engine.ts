@@ -24,6 +24,7 @@ import {
   registers,
   STATE,
   type Constants,
+  type ModelKeys,
 } from "./step-engine/engine";
 import {
   createField,
@@ -74,6 +75,7 @@ interface EngineProgram {
   constants: Constants;
   natives: NativePorts | undefined;
   heap: NativeHeap | undefined;
+  modelKeys: ModelKeys;
 }
 
 interface StepEngine {
@@ -98,11 +100,19 @@ const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => 
     if (value === undefined) throw new TlaStepEngineFallback(`no startup value of ${key}`);
     return value;
   };
+  const model = context.environment.definitions.has("ModelContext@ProgramModel")
+    ? "ProgramModel"
+    : "ProgramCode";
   const made: EngineProgram = {
     program,
     constants: createConstants(context.environment, getValue),
     natives: undefined,
     heap: undefined,
+    modelKeys: {
+      calledValue: `CalledValue@${model}`,
+      context: `ModelContext@${model}`,
+      actionHelper: `ActionHelper@${model}`,
+    },
   };
   stepEngine.programs.set(context.environment, made);
   return made;
@@ -124,7 +134,7 @@ const runNative = (
       engine.heap = engine.heap?.restart(state) ?? new NativeHeap(state);
       registers.nativeHeap = engine.heap;
     } else saved.nativeHeap.rebase(state);
-    engine.natives ??= createNativePorts(engine.program);
+    engine.natives ??= createNativePorts(engine.program, engine.modelKeys);
     const result = run(engine.natives);
     return result === NOT_COMPILED ? undefined : finish(result);
   } catch (error) {
@@ -161,7 +171,7 @@ const EXPORTS_PREFIX = "module.exports.";
 const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram) => {
   const name = unitsToString(args[1]);
   const called = name.startsWith(EXPORTS_PREFIX)
-    ? callTla(engine.program, "CalledValue@ProgramCode", [args[0], args[1]])
+    ? callTla(engine.program, engine.modelKeys.calledValue, [args[0], args[1]])
     : undefined;
   if (called !== undefined && getFieldOf(getFieldOf(called, FIELDS.c), FIELDS.type) !== "normal") {
     return undefined;
@@ -183,7 +193,7 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
       const readBinding = (bound: string) => {
         const reference = resolve.run(
           STATE,
-          fromTla(callTla(engine.program, "ModelContext@ProgramCode", [args[0]])),
+          fromTla(callTla(engine.program, engine.modelKeys.context, [args[0]])),
           bound,
           true,
         );
@@ -193,7 +203,7 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
         called === undefined
           ? readBinding(name)
           : fromTla(getFieldOf(getFieldOf(called, FIELDS.c), FIELDS.value));
-      const helper = callTla(engine.program, "ActionHelper@ProgramCode", [args[1]]);
+      const helper = callTla(engine.program, engine.modelKeys.actionHelper, [args[1]]);
       const isPlainCall = getList(helper).length === 0;
       const target = func === ABRUPT || isPlainCall ? func : readBinding(unitsToString(helper));
       const result =
@@ -231,9 +241,14 @@ const getConverted = (result: Slot): Value => {
 const isNativeConverter = (fragment: Fragment | null): fragment is Fragment =>
   fragment !== null && fragment.rep === "record" && !fragment.isCrossing;
 
-const runConverter = (stepEngine: StepEngine, name: string, args: Value[], context: Context) => {
+const runConverter = (
+  stepEngine: StepEngine,
+  key: string,
+  name: string,
+  args: Value[],
+  context: Context,
+) => {
   const engine = getProgram(stepEngine, context);
-  const key = `${name}@ProgramCode`;
   const known = engine.natives?.fragments.get(key);
   if (known !== undefined && !isNativeConverter(known)) return undefined;
   return runNative(
@@ -369,6 +384,7 @@ const isConverter = (name: string) => CONVERTER.test(name);
 export const createStepEngineOperators = (
   replaced: (name: string, args: Value[], context: Context | undefined) => Value,
   definitionNames: readonly string[],
+  module: string,
 ): Builtin[] => {
   const stepEngine: StepEngine = {
     programs: new WeakMap(),
@@ -377,7 +393,7 @@ export const createStepEngineOperators = (
     nativeDepth: 0,
   };
   const callConverter = (name: string, args: Value[], context: Context | undefined) => {
-    const definition = context?.environment.replacedDefinitions.get(`${name}@ProgramCode`);
+    const definition = context?.environment.replacedDefinitions.get(`${name}@${module}`);
     return context === undefined || definition?.kind !== "Operator"
       ? replaced(name, args, context)
       : getOperatorCode(getDefinitionClosure(definition), context.environment).call(
@@ -411,7 +427,7 @@ export const createStepEngineOperators = (
       let native: Value | undefined;
       try {
         native = isConverter(name)
-          ? runConverter(stepEngine, name, args, context)
+          ? runConverter(stepEngine, `${name}@${module}`, name, args, context)
           : runNativeHook(stepEngine, name, args, context);
       } finally {
         stepEngine.hookDepth--;

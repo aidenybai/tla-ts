@@ -285,10 +285,11 @@ const throwEvalGroup = (message: string) => () => {
 export const createJsTlaProgramOperators = (
   callReplaced: CallReplaced,
   definitionNames: readonly string[],
+  module: string,
 ): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
-    ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced, definitionNames) : []),
+    ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced, definitionNames, module) : []),
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;

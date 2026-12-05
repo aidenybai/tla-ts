@@ -127,6 +127,12 @@ export const createConstants = (environment: Environment, getValue: (name: strin
   } satisfies Constants;
 };
 
+export interface ModelKeys {
+  calledValue: string;
+  context: string;
+  actionHelper: string;
+}
+
 export interface Counts {
   entries: Map<string, number>;
   fallbacks: Map<string, number>;

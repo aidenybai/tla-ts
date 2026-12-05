@@ -10,7 +10,7 @@ import {
   type Value,
 } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
-import { registers, STATE } from "./engine";
+import { type ModelKeys, registers, STATE } from "./engine";
 import {
   FIELDS,
   getField,
@@ -218,7 +218,7 @@ const LOCALE_METHODS = new Set([
   "localeCompare",
 ]);
 
-export const createNativePorts = (program: Program): NativePorts => {
+export const createNativePorts = (program: Program, modelKeys: ModelKeys): NativePorts => {
   const ports = new Map<string, Port>();
   const natives: NativePorts = {
     program,
@@ -3812,7 +3812,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     return port;
   };
   const readModelBinding = (name: string): Result => {
-    const context = getFragment(natives, "ModelContext@ProgramCode");
+    const context = getFragment(natives, modelKeys.context);
     if (context === null) throw new TlaStepEngineFallback("a model context that doesn't compile");
     const reference = getModelPort("ResolveBinding").run(
       STATE,
@@ -3841,7 +3841,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         throw new TlaStepEngineFallback("a model call of module.exports");
       }
       const func = readModelBinding(text);
-      const helper = callTla(program, "ActionHelper@ProgramCode", [name]);
+      const helper = callTla(program, modelKeys.actionHelper, [name]);
       const isPlainCall = getList(helper).length === 0;
       const target =
         func === ABRUPT || isPlainCall ? func : readModelBinding(unitsToString(helper));

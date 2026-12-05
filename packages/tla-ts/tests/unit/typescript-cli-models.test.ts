@@ -380,7 +380,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["kinds.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stdout).toMatch(
-        /Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramCode is false/,
+        /Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramModel is false/,
       );
       expect(result.stdout).not.toContain("The invariant of isSmall is equal to FALSE");
     });

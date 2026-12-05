@@ -34,8 +34,8 @@ const writeModules = () => {
       'import { bump } from "./counter.ts";\nconst seen = bump();\nexport const isFirst = () => seen === 1;\n',
     "counted.ts":
       'import { state } from "./counter.ts";\nexport const read = () => state.count;\nexport const reset = (count: 0 | 1) => {\n  state.count = count;\n};\n',
-    "replay.mjs":
-      'await import("./first.ts");\nconst second = await import("./second.ts");\nconst late = await import("./late.ts");\nconsole.log(second.isSecond(), late.isFirst());\n',
+    "second.mjs": 'const second = await import("./second.ts");\nconsole.log(second.isSecond());\n',
+    "late.mjs": 'const late = await import("./late.ts");\nconsole.log(late.isFirst());\n',
   };
   for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
   return directory;
@@ -77,11 +77,13 @@ const getBaseState = (base: CheckBase) => {
 };
 
 describe("checks of the files of a group from its base", () => {
-  it("check each file as its spec checks without the base, as Node runs the files in order, and leave the base as it was", async () => {
+  it("check each file as its spec checks without the base, as Node runs each file alone, and leave the base as it was", async () => {
     const directory = writeModules();
     expect(
-      spawnSync(process.execPath, ["replay.mjs"], { cwd: directory, encoding: "utf8" }).stdout,
-    ).toBe("true false\n");
+      ["second.mjs", "late.mjs"].map(
+        (file) => spawnSync(process.execPath, [file], { cwd: directory, encoding: "utf8" }).stdout,
+      ),
+    ).toEqual(["false\n", "true\n"]);
     const program = await compileSharedProgram(
       ["first.ts", "second.ts", "late.ts", "counted.ts"].map((file) => join(directory, file)),
       undefined,
@@ -105,7 +107,7 @@ describe("checks of the files of a group from its base", () => {
       expect(shared).toEqual(await checkInput(input));
       results.push(typeof shared === "string" ? shared : shared.status);
     }
-    expect(results).toEqual(["success", "success", "assumption-violation", "success"]);
+    expect(results).toEqual(["success", "assumption-violation", "success", "success"]);
     expect(getBaseState(base)).toEqual(before);
   });
 });

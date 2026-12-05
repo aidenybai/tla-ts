@@ -51,13 +51,14 @@ const createWorker = (mode: Mode) => {
     counts.crossings.clear();
     try {
       const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, true, undefined, undefined, true);
-      const code = compiled.loadModule("ProgramCode");
+      const changedName = spec.change === undefined ? "ProgramCode" : ["ProgramCode", "ProgramModel"].find((name) => (compiled.loadModule(name) ?? "").includes(spec.change[0]));
+      if (changedName === undefined) throw new Error("ProgramCode and ProgramModel have no " + spec.change[0]);
+      const code = compiled.loadModule(changedName);
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
-      if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
       const result = await loaded.check({
         ...compiled,
-        preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== "ProgramCode"),
-        loadModule: (name) => (name === "ProgramCode" ? changed : compiled.loadModule(name)),
+        preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== changedName),
+        loadModule: (name) => (name === changedName ? changed : compiled.loadModule(name)),
         workers: 1,
         onPrint: () => {},
       });
@@ -601,6 +602,34 @@ describe("compares a run with JS.tla once, where nothing nests it", () => {
       getEntries(native, "ProgramCallCode"),
     );
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
+describe("runs a model's assumptions natively", () => {
+  it("finds the model's operators in its own module", async () => {
+    const native = await checkModel(
+      "export const step = (n: 0 | 1) => [1, 2, 3].filter((value) => value * 2 > n).length;\nexport default step;\n",
+      "on",
+    );
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(native.fallbacks.filter((entry) => entry[0].includes("no definition"))).toEqual([]);
+  });
+
+  it("converts a check's arguments with the converters of its own module", async () => {
+    const source = `export interface Box {
+  readonly value: number;
+  get(): number;
+}
+export const make = (value: 0 | 1): Box => ({ value, get: () => value });
+export const add = (first: Box, second: Box) => first.get() + second.get();
+`;
+    const native = await checkModel(`${source}export default add;\n`, "on");
+    const code = await checkModel(source, "on");
+    const hooks = ["Convert", "ProgramCallCode", "AssumedOf"];
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(hooks.map((hook) => getEntries(native, hook))).toEqual(
+      hooks.map((hook) => getEntries(code, hook)),
+    );
   });
 });
 

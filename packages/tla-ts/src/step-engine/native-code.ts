@@ -1338,7 +1338,10 @@ const compileApply = (
     return { rep: port.ret, js: `${addReference(unit, port.run)}(${values.join(", ")})` };
   }
   const definition = getTlaDefinition(unit.program, key);
-  if (key.endsWith("@ProgramCode") && definition?.kind === "Operator") {
+  if (
+    (key.endsWith("@ProgramCode") || key.endsWith("@ProgramModel")) &&
+    definition?.kind === "Operator"
+  ) {
     const fragment = getFragment(unit.natives, key);
     if (fragment !== null) return compileFragmentCall(unit, scope, args, fragment);
   }
@@ -1349,6 +1352,9 @@ const MODEL_PORTS = new Set([
   "ModelCall@ProgramCode",
   "PathCall@ProgramCode",
   "Completed@ProgramCode",
+  "ModelCall@ProgramModel",
+  "PathCall@ProgramModel",
+  "Completed@ProgramModel",
 ]);
 
 const compileFragmentCall = (
