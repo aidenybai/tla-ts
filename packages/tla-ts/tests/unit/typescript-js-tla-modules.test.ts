@@ -775,10 +775,38 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
   });
 
-  it("stops at a class that extends a global of the host", async () => {
-    expect(
-      (await checkModules({ "main.js": "class Target extends EventTarget {}" })).message,
-    ).toContain("tla-ts can't run the host's EventTarget");
+  describe("defines a class that extends a global of the host, as the AI SDK extends TransformStream, and stops where the class uses the host's", () => {
+    const getTargetFiles = (expected: string) => ({
+      "main.js": getMain(
+        `class Target extends EventTarget { ping() { return 1; } }
+      const log = [];
+      log.push(typeof Target, Target.name, Object.getPrototypeOf(Target) === EventTarget, Object.getPrototypeOf(Target.prototype) === EventTarget.prototype, typeof EventTarget.prototype, Target.prototype.ping());`,
+        expected,
+      ),
+    });
+
+    it("agrees with Node", async () => {
+      expect(
+        (await checkModules(getTargetFiles("function,Target,true,true,object,1"))).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkModules(getTargetFiles("function,Target,true,false,object,1"))).message,
+      ).toContain(THREW);
+    });
+
+    it.each([
+      "new Target();",
+      "Target.prototype.addEventListener;",
+      "Object.getPrototypeOf(EventTarget.prototype);",
+      "Target.from;",
+    ])("stops at %s", async (use) => {
+      expect(
+        (await checkModules({ "main.js": `class Target extends EventTarget {}\n${use}` })).message,
+      ).toContain("tla-ts can't run the host's EventTarget");
+    });
   });
 
   it("stops at a call of a built-in's method that only the host has", async () => {
