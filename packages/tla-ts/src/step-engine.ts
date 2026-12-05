@@ -224,6 +224,7 @@ const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], cont
       });
 
 const describeDifference = (native: Value, tla: Value): string => {
+  if (getField(native, "s") === undefined) return findDifference(native, tla, "result");
   const nativeState = getFieldOf(native, "s");
   const tlaState = getFieldOf(tla, "s");
   const parts: string[] = [];
