@@ -1,7 +1,7 @@
 import type { LoadFnOutput, RegisterHooksOptions, ResolveFnOutput } from "node:module";
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
-import { containsModuleSyntax } from "../early-errors";
+import { containsModuleSyntax, getCommonJsErrorSource } from "../early-errors";
 import type { ProgramSystem } from "../system";
 
 type TsxApiName = "tsx/esm/api" | "tsx/cjs/api";
@@ -360,4 +360,10 @@ export const getTsxBindings = (path: string, code: string) => {
           : [],
     ),
   );
+};
+
+export const getTsxSyntaxError = (fileName: string, path: string, code: string) => {
+  const source = getCommonJsErrorSource(path, code) ?? "";
+  const line = /^.*:(\d+)\n/.exec(source)?.[1];
+  return `tla-ts can't print the SyntaxError that Node throws${line === undefined ? "" : ` at line ${line}`} of the code that tsx compiles ${fileName} to: ${source.slice(source.lastIndexOf("\n") + 1).replace(/^SyntaxError: /, "")}`;
 };

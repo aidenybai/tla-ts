@@ -128,6 +128,15 @@ describe("the CLI with -runtime tsx", () => {
       "can't print what Node prints for this uncaught exception",
       { "package.json": "{}\n", "main.ts": 'const total: number = 2;\nthrow "total " + total;\n' },
     ],
+    [
+      "a SyntaxError in the code that tsx compiles a file to",
+      1,
+      "can't print the SyntaxError that Node throws at line 2 of the code that tsx compiles main.ts to: Unexpected strict mode reserved word",
+      {
+        "package.json": "{}\n",
+        "main.ts": '"use strict";\nconst let_ = 1;\nexport { let_ as let };\n',
+      },
+    ],
   ])("stops at %s, which it can't print as tsx does", (_value, status, stop, files) => {
     const directory = writeProject(files);
     expect(runTsx(directory, "main.ts").status).toBe(status);

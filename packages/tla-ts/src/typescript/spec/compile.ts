@@ -31,7 +31,7 @@ import {
 import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
-import { getSourcePositions } from "./tsx";
+import { getSourcePositions, getTsxSyntaxError } from "./tsx";
 import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
 import type { HostRealm } from "./realm";
 import {
@@ -1596,6 +1596,9 @@ const loadFiles = (
       const message = `tla-ts can't print the warning, with Node's process id, that Node prints where it fails to load the ES module ${path} as CommonJS`;
       if (path === entry) throw new TlaCommonJsLoadError(message);
       warn(path, { kind: "commonjs", stop: new TlaTypeScriptError(message) });
+    }
+    if (path === entry && system.runner === "tsx" && hasEarlyError(sourceFile, nodeParse)) {
+      throw new TlaTypeScriptError(getTsxSyntaxError(fileName, path, text));
     }
     if (path === entry) rejectEarlyErrors(sourceFile, nodeParse);
     const isRejected = path !== entry && kind !== "script" && hasEarlyError(sourceFile, nodeParse);
