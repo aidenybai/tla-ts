@@ -91,6 +91,7 @@ import {
   toFiniteFunction,
   toFiniteSet,
   type FunctionValue,
+  type LazyFunctionValue,
   type ModelValue,
   type SetValue,
   type UnionValue,
@@ -248,6 +249,7 @@ interface TypedCheck {
   holdsInitialPredicates: ((state: Value[]) => boolean) | undefined;
   actionProperties: TypedActionProperty[];
   init: Expression;
+  initPredicates: ReadonlyMap<Expression, Expression>;
   next: Expression;
   scope: Scope | undefined;
   isDeadlockChecked: boolean;
@@ -9084,7 +9086,7 @@ const runPasses = <Result>(
 export const runTypedSearch = (
   environment: Environment,
   check: TypedCheck,
-): TypedResult | undefined => {
+): TypedResult | TlaError | undefined => {
   const lazyFunctions = environment.startupValues.flatMap((value) =>
     typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
   );
@@ -9093,7 +9095,9 @@ export const runTypedSearch = (
       ? createTypedWorkers(check.workers)
       : undefined;
   try {
-    const result = runPasses(environment, (plains) => search(environment, check, plains, workers));
+    const result = runPasses(environment, (plains) =>
+      search(environment, check, plains, workers, lazyFunctions),
+    );
     if (result !== undefined) return result;
   } finally {
     workers?.stop();
@@ -9276,7 +9280,8 @@ const search = (
   check: TypedCheck,
   plains: Plains,
   workers: TypedWorkers | undefined,
-): TypedResult => {
+  lazyFunctions: LazyFunctionValue[],
+): TypedResult | TlaError => {
   const program = createProgram(
     environment,
     plains,
@@ -9292,22 +9297,38 @@ const search = (
   const initialBytes: Bytes = { data: new Uint8Array(1 << 16), size: 0 };
   const initialStarts = { data: new Int32Array(1 << 10), size: 0 };
   if (!plains.isInitCompiled) {
-    forEachInitialState(
-      check.init,
-      environment,
-      (state) => {
-        if (check.holdsInitialPredicates?.(state) === false) throw DEOPT;
-        pushWord(initialStarts, initialBytes.size);
-        for (let index = 0; index < state.length; index++) {
-          const value = state[index];
+    const isInterpreterStart = lazyFunctions.every((value) => value.enumerated === undefined);
+    let isStateVisited = false;
+    try {
+      forEachInitialState(
+        check.init,
+        environment,
+        (state) => {
+          isStateVisited = true;
+          if (check.holdsInitialPredicates?.(state) === false) throw DEOPT;
+          pushWord(initialStarts, initialBytes.size);
+          for (let index = 0; index < state.length; index++) {
+            const value = state[index];
 
-          unifyValue(program.variableTypes[index], value, program.plains);
-          writeValue(initialBytes, value, program.plains);
-        }
-        return false;
-      },
-      check.scope,
-    );
+            unifyValue(program.variableTypes[index], value, program.plains);
+            writeValue(initialBytes, value, program.plains);
+          }
+          return false;
+        },
+        check.scope,
+        check.initPredicates,
+      );
+    } catch (error) {
+      if (
+        isStateVisited ||
+        !isInterpreterStart ||
+        !(error instanceof TlaError) ||
+        error instanceof TlaStoreLimitError
+      ) {
+        throw error;
+      }
+      return error;
+    }
   }
   const images = check.symmetry ?? [];
   for (const table of images) {
