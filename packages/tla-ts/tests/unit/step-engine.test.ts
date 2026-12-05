@@ -679,6 +679,63 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("makes and sets dates natively", () => {
+  const getSource = (expected: number) =>
+    `const times = [
+  0, -0, 1.5, -0.5, 2 ** 40 + 0.25, 1710054000000, 1730613600000.5, 8.64e15, 8.64e15 + 1,
+  -8.64e15, -8.64e15 - 1, NaN, Infinity, -Infinity,
+];
+let index = 0;
+let shown = "";
+export const step = (n: 0 | 1) => {
+  if (new Date(-0.5).getTime() !== ${expected}) throw new Error("wrong: " + n);
+  const date = new Date(NaN);
+  const set = date.setTime(times[index] - n);
+  const copy = new Date(date);
+  const made = new Date(times[index]);
+  const fields = [made.getUTCFullYear(), made.getUTCMonth(), made.getUTCDate(), made.getUTCDay(),
+    made.getUTCHours(), made.getUTCMinutes(), made.getUTCSeconds(), made.getUTCMilliseconds()];
+  shown = \`\${set} \${copy.valueOf()} \${made.getTime()} \${fields}\`;
+  index = (index + 1) % times.length;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(0), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["DateBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(0), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(-1), "differential");
+    expect(native.message).toContain("wrong: 0");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(-1), "off")));
+  });
+});
+
+describe("reads a date's local time as JS.tla does in the host's time zone", () => {
+  const getSource = (read: string) =>
+    `const times = [0, 1710054000000, 1730613600000, 8.64e15, -8.64e15, NaN];
+let index = 0;
+let shown = "";
+export const step = () => {
+  const date = new Date(times[index]);
+  shown = \`\${${read}}\`;
+  index = (index + 1) % times.length;
+};
+`;
+
+  it.each([
+    "[date.getFullYear(), date.getMonth(), date.getDate(), date.getDay(), date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds()]",
+    "date.getTimezoneOffset()",
+  ])("agrees with JS.tla on %s", async (read) => {
+    const off = getCounts(await checkModel(getSource(read), "off"));
+    expect(getCounts(await checkModel(getSource(read), "on"))).toEqual(off);
+    expect(getCounts(await checkModel(getSource(read), "differential"))).toEqual(off);
+  });
+});
+
 describe("defines classes natively", () => {
   const getSource = (expected: number) =>
     `class Base {
