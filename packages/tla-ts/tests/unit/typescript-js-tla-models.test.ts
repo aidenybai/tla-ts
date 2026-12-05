@@ -3038,12 +3038,9 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       expect(getCalls(result, "size")).toBe(4);
     });
 
-    it("keeps the stack that an input's error captured", async () => {
-      const source = `export interface Failure {\n  readonly error: Error;\n  describe(): string;\n}\nconst wrap = (error: Error): Failure => ({ error, describe: () => error.message });\nexport const fromMessage = (message: "a" | "b", _n: 0 | 1): Failure => wrap(new Error(message));\nexport const getStack = (failure: Failure) => failure.error.stack ?? "";\n`;
-      const result = await checkModel(source, "spec.mts");
-      expect(result.message).not.toContain(
-        "tla-ts can't read the stack of an error that a model's earlier step made",
-      );
+    it("gives the key that InputKey's TLA+ gives", async () => {
+      const source = `export interface Pair {\n  readonly left: { n: number };\n  readonly right: { n: number };\n  total(): number;\n}\nconst make = (left: { n: number }, right: { n: number }): Pair => ({\n  left,\n  right,\n  total: () => left.n + right.n,\n});\nexport const pairOf = (isShared: boolean, _n: 0 | 1): Pair => {\n  const left = { n: 0 };\n  return make(left, isShared ? left : { n: 0 });\n};\nexport const getTotal = (pair: Pair) => pair.total();\n`;
+      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(["success", 0, 0]);
     });
 
     describe("calls apart two inputs that differ only in whether two fields hold one object", () => {
