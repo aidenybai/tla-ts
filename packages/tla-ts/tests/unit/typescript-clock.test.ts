@@ -253,3 +253,74 @@ describe("forks a check where Node rounds a sum of the host's clock's times", ()
     },
   );
 });
+
+const FRACTIONS: Program[] = [
+  {
+    clock: "perf",
+    reads: 2,
+    constants: [0.5, 0.25],
+    source:
+      'let o = "";\nconst t0 = performance.now();\nconst t1 = performance.now();\no += (t1 - t0 < 0.5) ? "1" : "0";\no += (0.25 >= t1 - t0) ? "1" : "0";\nthrow o;',
+  },
+];
+
+describe("forks a check where the host's clock's times meet a fraction of a millisecond", () => {
+  it.each(FRACTIONS.map((program, index) => [index + 1, program] as const))(
+    "explores each outcome Node reaches in program %i",
+    async (_index, program) => {
+      const result = await checkProgram(1, program);
+      expect(result).toEqual({ ...result, unexplored: [], unwitnessed: [] });
+    },
+  );
+});
+
+const getSumProgram = (reads: number, body: string): Program => ({
+  clock: "perf",
+  reads,
+  constants: [],
+  source: [
+    'let o = "";',
+    ...Array.from({ length: reads }, (_value, index) => `const t${index} = performance.now();`),
+    body,
+    "throw o;",
+  ].join("\n"),
+});
+
+const SUMS = [
+  getSumProgram(
+    4,
+    'let total = -0;\ntotal += t1 - t0;\ntotal += t3 - t2;\no += (0 !== total) ? "1" : "0";\no += (t1 - t0 > 0) ? "1" : "0";\no += (t3 === t2) ? "1" : "0";',
+  ),
+  getSumProgram(
+    4,
+    'const inner = (t1 - t0) + (t2 - t1);\nconst outer = inner + (t3 - t2);\no += (0 < outer) ? "1" : "0";\no += (inner === 0) ? "1" : "0";\no += (t3 > t2) ? "1" : "0";',
+  ),
+];
+
+describe("forks a check where a sum of elapsed times of the host's clock meets zero", () => {
+  it.each(SUMS.map((program, index) => [index + 1, program] as const))(
+    "explores each outcome Node reaches in program %i",
+    async (_index, program) => {
+      const result = await checkProgram(1, program);
+      expect(result).toEqual({ ...result, unexplored: [], unwitnessed: [] });
+    },
+  );
+
+  it("takes each way where a sum of elapsed times meets a time other than zero and the outcome changes nothing", async () => {
+    const result = await checkProgram(
+      1,
+      getSumProgram(
+        4,
+        'let color = ((t1 - t0) + (t3 - t2) < 5) ? "light" : "dark";\ncolor = "";\no += (t1 > t0) ? "1" : "0";',
+      ),
+    );
+    expect(result).toEqual({ ...result, unexplored: [], unwitnessed: [] });
+  });
+
+  it("stops where a sum of elapsed times meets a time other than zero", async () => {
+    const outcome = await checkBranches(
+      getSumProgram(4, 'o += ((t1 - t0) + (t3 - t2) < 5) ? "1" : "0";').source,
+    );
+    expect(outcome.message).toContain("can't relate a sum of times the host's clock gives");
+  });
+});

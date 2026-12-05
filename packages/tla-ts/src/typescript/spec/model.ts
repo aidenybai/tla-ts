@@ -115,7 +115,7 @@ DriverCall(s, helper, args) ==
 \* A mount of the React component that name names with the props args, as react-dom/client mounts it.
 MountCall(s, name, args) ==
   LET f == CalledValue(s, name) IN IF IsAbrupt(f) THEN f ELSE NotExited(DriverCall(f.s, N("${DRIVER.mount}"), <<Val(f)>> \o args))
-${getClockRuns("ActionCall(t, call.name, call.args)")}
+${getClockRuns("ActionCall(t, call.name, call.args)", "[c |-> r.c, s |-> CanonicalState([r.s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])]")}
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots

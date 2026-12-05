@@ -7,6 +7,7 @@ const DEFINITIONS = String.raw`ClockStop == ${CLOCK_STOP}
 ClockForkStop == Assert(FALSE, "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step, which alone takes each way")
 ClockRangeStop == Assert(FALSE, "tla-ts can't bound how Node rounds a sum of a time the host's clock gives beyond 2^45 ms")
 ClockLostStop == Assert(FALSE, "tla-ts can't relate a sum of times the host's clock gives to the times it adds")
+ClockBlindStop == Assert(FALSE, "tla-ts can't relate a sum of times the host's clock gives to a time other than 0 where the comparison changes what the step does")
 ClockInf == [inf |-> TRUE]
 ClockZero == [c |-> [neg |-> FALSE, mag |-> <<>>], ns |-> TRUE]
 ClockStart == [nodes |-> <<>>, bounds |-> [i \in 0..0 |-> [j \in 0..0 |-> ClockZero]], last |-> 0, forced |-> Empty, taken |-> <<>>]
@@ -92,12 +93,37 @@ ClockRound(s, f) ==
   IN IF found # {} THEN Ok(s, ClockValue("perf", CHOOSE i \in found : TRUE, 0, BigIntZero))
      ELSE IF ClockTighter(limit, ClockHigh(t, f)) \/ ClockTighter(limit, ClockLow(t, f)) THEN ClockRangeStop
      ELSE Ok(a.s, a.v)
-ClockInteger(v) ==
-  IF "host" \in DOMAIN v \/ ~NumIsFinite(v.value) \/ ~NumIsIntegral(v.value) THEN Empty
-  ELSE LET k == IntegralNumberToBigInt(v.value) IN IF BNCompare(k.mag, BNPow2(53)) > 0 THEN Empty ELSE BigIntShift(k, 9)
+ClockIsSumNode(t, x) == x # 0 /\ t.nodes[x].kind = "sum"
+ClockIsSum(t, v) == IsClock(v) /\ ClockIsSumNode(t, v.p)
+ClockTermsOf(t, v) ==
+  CASE ClockIsSum(t, v) -> t.nodes[v.p].terms
+    [] IsClock(v) /\ ClockIsRound(t, v.p) /\ v.n = 0 /\ v.c = BigIntZero -> <<ClockFormulaOf(t, v.p)>>
+    [] OTHER -> <<ClockTermOf(v)>>
+ClockNegated(f) == [p |-> f.n, n |-> f.p, c |-> BigIntNeg(f.c)]
+ClockSumFrom(t, fs, i, acc, isUp) ==
+  IF i > Len(fs) THEN acc ELSE ClockSumFrom(t, fs, i + 1, ClockSum(acc, IF isUp THEN ClockHigh(t, fs[i]) ELSE ClockLow(t, fs[i])), isUp)
+ClockSumOf(s, a, op, b) ==
+  LET t == s.time
+      right == ClockTermsOf(t, b)
+      all == SelectSeq(ClockTermsOf(t, a) \o (IF op = "+" THEN right ELSE [i \in DOMAIN right |-> ClockNegated(right[i])]),
+                       LAMBDA f : f # [p |-> 0, n |-> 0, c |-> BigIntZero])
+      found == {i \in DOMAIN t.nodes : ClockIsSumNode(t, i) /\ t.nodes[i].terms = all}
+      slack == BigIntMul(ClockUnit, BigIntFromInt(Len(all)))
+      high == ClockSumFrom(t, all, 1, ClockZero, TRUE)
+      low == ClockSumFrom(t, all, 1, ClockZero, FALSE)
+      limit == ClockBound(BigIntOf(FALSE, BNPow2(54)), TRUE)
+      added == ClockAdded(s, [clock |-> "perf", kind |-> "sum", p |-> 0, n |-> 0, c |-> BigIntZero, terms |-> all],
+                          [w \in DOMAIN t.bounds |-> IF w # 0 \/ ClockTighter(limit, high) THEN ClockInf ELSE ClockAtMost(high, slack)],
+                          [w \in DOMAIN t.bounds |-> IF w # 0 \/ ClockTighter(limit, low) THEN ClockInf ELSE ClockAtMost(low, slack)])
+  IN IF found # {} THEN Ok(s, ClockValue("perf", CHOOSE i \in found : TRUE, 0, BigIntZero))
+     ELSE Ok(added.s, added.v)
+ClockUnits(v) ==
+  LET w == NumMultiply(v.value, NumIntNum(512)) IN
+  IF "host" \in DOMAIN v \/ ~NumIsFinite(w) \/ ~NumIsIntegral(w) THEN Empty
+  ELSE LET k == IntegralNumberToBigInt(w) IN IF BNCompare(k.mag, BNPow2(62)) > 0 THEN Empty ELSE k
 ClockTermOf(v) ==
   IF IsClock(v) THEN [p |-> v.p, n |-> v.n, c |-> v.c]
-  ELSE LET k == ClockInteger(v) IN IF k = Empty THEN Empty ELSE [p |-> 0, n |-> 0, c |-> k]
+  ELSE LET k == ClockUnits(v) IN IF k = Empty THEN Empty ELSE [p |-> 0, n |-> 0, c |-> k]
 ClockNumberOf(v) ==
   CASE IsClock(v) -> v
     [] "host" \in DOMAIN v -> RandomReadStop
@@ -136,6 +162,22 @@ ClockGroups(order, truth) ==
        IF rest # <<>> /\ truth[Head(order)] = truth[CHOOSE o \in Head(rest) : TRUE]
        THEN <<{Head(order)} \cup Head(rest)>> \o Tail(rest)
        ELSE <<{Head(order)}>> \o rest
+ClockTermFix(t, f, run) ==
+  IF t = Empty THEN Empty
+  ELSE LET syncs == ClockSyncs(t, f.p, f.n, f.c) IN
+       IF run \subseteq ClockOutcomes(t, f.p, f.n, f.c, BigIntZero) \cap ClockFeasible(t, syncs)
+       THEN ClockApplyAll(ClockApply(t, f.p, f.n, f.c, run, BigIntZero), syncs, run) ELSE Empty
+ClockFirstPositive(t, fs, i, k) ==
+  IF t = Empty \/ i > Len(fs) \/ i > k THEN t ELSE ClockFirstPositive(ClockTermFix(t, fs[i], IF i = k THEN {"gt"} ELSE {"eq"}), fs, i + 1, k)
+ClockSplits(t, x, positive) ==
+  LET fs == t.nodes[x].terms
+      split(k) == [order |-> IF k > Len(fs) THEN "eq" ELSE positive,
+                   t |-> ClockFirstPositive(ClockTermFix(t, [p |-> x, n |-> 0, c |-> BigIntZero], IF k > Len(fs) THEN {"eq"} ELSE {"gt"}), fs, 1, k)]
+  IN SelectSeq([k \in 1..(Len(fs) + 1) |-> split(k)], LAMBDA r : r.t # Empty)
+ClockIsZeroTest(t, u, v, c) ==
+  LET x == IF ClockIsSumNode(t, u) THEN u ELSE v IN
+  c = BigIntZero /\ ((ClockIsSumNode(t, u) /\ v = 0) \/ (ClockIsSumNode(t, v) /\ u = 0))
+  /\ \A i \in DOMAIN t.nodes[x].terms : ~ClockTighter(ClockZero, ClockLow(t, t.nodes[x].terms[i]))
 ClockDecide(s, u, v, c, truth) ==
   LET t == s.time
       syncs == ClockSyncs(t, u, v, c)
@@ -145,9 +187,19 @@ ClockDecide(s, u, v, c, truth) ==
       choice == IF t.forced = Empty THEN ClockForkStop ELSE IF j <= Len(t.forced) THEN t.forced[j] ELSE 1
       run == runs[choice]
       applied == ClockApplyAll(ClockApply(t, u, v, c, run, BigIntZero), syncs, run)
+      splits == ClockSplits(t, IF u = 0 THEN v ELSE u, IF u = 0 THEN "lt" ELSE "gt")
+      split == splits[choice]
   IN IF runs = <<>> THEN ClockLostStop
      ELSE IF Len(runs) = 1 THEN [s |-> s, b |-> truth[CHOOSE o \in runs[1] : TRUE]]
-     ELSE [s |-> [s EXCEPT !.time = [applied EXCEPT !.taken = Append(@, [choice |-> choice, count |-> Len(runs),
+     ELSE IF ClockIsSumNode(t, u) \/ ClockIsSumNode(t, v) THEN
+       IF ~ClockIsZeroTest(t, u, v, c)
+       THEN [s |-> [s EXCEPT !.time.taken = Append(@, [choice |-> choice, count |-> Len(runs), isBlind |-> TRUE,
+                                                       fact |-> [u |-> u, v |-> v, c |-> c, run |-> run]])],
+             b |-> truth[CHOOSE o \in run : TRUE]]
+       ELSE [s |-> [s EXCEPT !.time = [split.t EXCEPT !.taken = Append(@, [choice |-> choice, count |-> Len(splits), isBlind |-> FALSE,
+                                                                         fact |-> [u |-> u, v |-> v, c |-> c, run |-> {split.order}]])]],
+             b |-> truth[split.order]]
+     ELSE [s |-> [s EXCEPT !.time = [applied EXCEPT !.taken = Append(@, [choice |-> choice, count |-> Len(runs), isBlind |-> FALSE,
                                                                        fact |-> [u |-> u, v |-> v, c |-> c, run |-> run]])]],
            b |-> truth[CHOOSE o \in run : TRUE]]
 ClockCompare(s, x, y, truth, unordered) ==
@@ -203,10 +255,13 @@ ClockArith(s, x, op, y) ==
        [] ClockIsNaN(a) \/ ClockIsNaN(b) -> Ok(s, Num(NaN))
        [] ~IsClock(a) /\ a.value \in {PosInf, NegInf} -> Ok(s, a)
        [] ~IsClock(b) /\ b.value \in {PosInf, NegInf} -> Ok(s, IF op = "+" THEN b ELSE Num(NumNeg(b.value)))
-       [] (IsClock(a) /\ IsClock(b) /\ a.clock # b.clock) \/ ta = Empty \/ tb = Empty \/ delta = Empty -> ClockStop
-       [] delta.p = 0 /\ delta.n = 0 -> Ok(s, Num(BigIntToNumber(BigIntShift(delta.c, -9))))
+       [] (IsClock(a) /\ IsClock(b) /\ a.clock # b.clock) \/ ta = Empty \/ tb = Empty -> ClockStop
+       [] (~IsClock(a) /\ ~NumIsIntegral(a.value)) \/ (~IsClock(b) /\ ~NumIsIntegral(b.value)) -> ClockStop
+       [] delta # Empty /\ delta.p = 0 /\ delta.n = 0 -> Ok(s, Num(BigIntToNumber(BigIntShift(delta.c, -9))))
+       [] delta # Empty /\ clock = "perf" /\ delta.n = 0 /\ delta.c = BigIntZero -> Ok(s, ClockValue("perf", delta.p, 0, BigIntZero))
+       [] clock = "perf" /\ (delta = Empty \/ ClockIsSum(s.time, a) \/ ClockIsSum(s.time, b)) -> ClockSumOf(s, a, op, b)
+       [] delta = Empty -> ClockStop
        [] clock = "date" -> IF BNCompare(delta.c.mag, BNPow2(62)) > 0 THEN ClockStop ELSE Ok(s, ClockValue("date", delta.p, delta.n, delta.c))
-       [] delta.n = 0 /\ delta.c = BigIntZero -> Ok(s, ClockValue("perf", delta.p, 0, BigIntZero))
        [] OTHER -> ClockRound(s, delta)
 ClockThisTime(s, v) ==
   IF IsObject(v) /\ O(s, v).class = "date" THEN Ok(s, O(s, v).slots.data) ELSE ThrowTypeError(s)
@@ -284,12 +339,14 @@ ClockRenamedHeap(h, ids, names, isObject) ==
 ClockCanon(s) ==
   LET t == s.time
       holders == ClockHolders(s)
-      kept == holders.nodes \cup (IF t.last = 0 THEN {} ELSE {t.last})
+      held == holders.nodes \cup (IF t.last = 0 THEN {} ELSE {t.last})
+      kept == held \cup UNION {UNION {{f.p, f.n} \ {0} : f \in Range(t.nodes[x].terms)} : x \in {y \in held : ClockIsSumNode(t, y)}}
       order == SortInts(kept)
       names == [x \in kept \cup {0} |-> IF x = 0 THEN 0 ELSE CHOOSE i \in DOMAIN order : order[i] = x]
       old == [i \in 0..Len(order) |-> IF i = 0 THEN 0 ELSE order[i]]
       node(x) ==
-        CASE x.kind # "round" -> x
+        CASE x.kind = "sum" -> [x EXCEPT !.terms = [i \in DOMAIN @ |-> [@[i] EXCEPT !.p = names[@], !.n = names[@]]]]
+          [] x.kind # "round" -> x
           [] ({x.p, x.n} \ {0}) \subseteq kept -> [x EXCEPT !.p = names[@], !.n = names[@]]
           [] OTHER -> [x EXCEPT !.kind = "value", !.p = 0, !.n = 0, !.c = BigIntZero]
   IN [s EXCEPT !.objs = ClockRenamedHeap(@, SortInts(holders.objects), names, TRUE),
@@ -303,14 +360,16 @@ ClockStepEnd(s) ==
   ELSE LET c == ClockCanon(s) IN [c EXCEPT !.time = [ClockStart EXCEPT !.nodes = c.time.nodes, !.bounds = c.time.bounds, !.last = c.time.last]]
 ClockJoin(texts) == IF texts = <<>> THEN "" ELSE Head(texts) \o ClockJoin(Tail(texts))
 ClockIntText(c) ==
-  LET units == BigIntToString(BigIntShift(c, -9), 10) IN
-  ClockJoin([i \in DOMAIN units |-> IF units[i] = 45 THEN "-" ELSE ClockDigits[units[i] - 47]])
+  LET units == NumToString(NumFromBigNat(c.neg, c.mag, -9)) IN
+  ClockJoin([i \in DOMAIN units |-> CASE units[i] = 45 -> "-" [] units[i] = 46 -> "." [] OTHER -> ClockDigits[units[i] - 47]])
 ClockNodeText(t, i) ==
   LET node == t.nodes[i] IN
   IF node.kind = "read"
   THEN (IF node.clock = "perf" THEN "performance.now() read " ELSE "Date.now() read ")
        \o ToString(Cardinality({j \in DOMAIN t.nodes : j <= i /\ t.nodes[j].kind = "read" /\ t.nodes[j].clock = node.clock}))
   ELSE IF node.kind = "value" THEN "a time of an earlier step"
+  ELSE IF node.kind = "sum" THEN "(" \o ClockJoin([k \in DOMAIN node.terms |-> (IF k = 1 THEN "" ELSE " + ")
+                                                      \o ClockTermText(t, node.terms[k].p, node.terms[k].n, node.terms[k].c)]) \o ")"
   ELSE "(" \o ClockTermText(t, node.p, node.n, node.c) \o ")"
 ClockTermText(t, p, n, c) ==
   (CASE p # 0 /\ n # 0 -> ClockNodeText(t, p) \o " - " \o ClockNodeText(t, n)
@@ -412,7 +471,7 @@ export const getClockDefinitions = (
   return [...DEFINITIONS.split(/\n(?=[A-Z])/).map(getHeader), ...changed.values()];
 };
 
-export const getClockRuns = (run: string) => String.raw`RECURSIVE ClockForks(_, _, _)
+export const getClockRuns = (run: string, end = "r") => String.raw`RECURSIVE ClockForks(_, _, _)
 ClockForks(call, s, forced) ==
   LET t == [s EXCEPT !.time.forced = forced, !.time.taken = <<>>]
       r == ${run}
@@ -420,4 +479,16 @@ ClockForks(call, s, forced) ==
   IN {[r EXCEPT !.s.time.forced = s.time.forced]}
      \cup UNION {UNION {ClockForks(call, s, [i \in 1..(j - 1) |-> taken[i].choice] \o <<b>>) : b \in 2..taken[j].count} :
                  j \in (Len(forced) + 1)..Len(taken)}
-ClockRuns(call, s) == ClockForks(call, s, <<>>)`;
+ClockRunEnd(r) == ${end}
+ClockHasTwin(runs, ends, r, j, b) ==
+  \E w \in runs : /\ Len(w.s.time.taken) = Len(r.s.time.taken)
+                 /\ w.s.time.taken[j].choice = b
+                 /\ \A i \in DOMAIN r.s.time.taken : (i = j \/ w.s.time.taken[i] = r.s.time.taken[i])
+                 /\ ends[w] = ends[r]
+ClockRuns(call, s) ==
+  LET runs == ClockForks(call, s, <<>>)
+      blind == {r \in runs : \E j \in DOMAIN r.s.time.taken : r.s.time.taken[j].isBlind}
+      ends == [r \in blind |-> ClockRunEnd([r EXCEPT !.s.time.taken = <<>>])]
+  IN IF \A r \in blind : \A j \in DOMAIN r.s.time.taken :
+          (~r.s.time.taken[j].isBlind \/ \A b \in 1..r.s.time.taken[j].count : ClockHasTwin(blind, ends, r, j, b))
+     THEN runs ELSE ClockBlindStop`;
