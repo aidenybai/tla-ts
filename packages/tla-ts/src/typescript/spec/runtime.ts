@@ -795,7 +795,9 @@ const STACK_DEFINITIONS = [
       trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId]
   IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> newTarget] ELSE [trace |-> trace]) @@ @])`,
   `CaptureStackTo(s, o, f) ==
-  IF ~IsObject(o) \\/ O(s, o).class # "error" \\/ ~IsCallable(s, f)
+  IF ~IsObject(o) \\/ O(s, o).class # "error"
+  THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
+  ELSE IF ~IsCallable(s, f)
   THEN Assert(FALSE, "tla-ts can't capture a stack as V8's Error.captureStackTrace does for this object") ELSE
   LET trace == [callers |-> s.callers, target |-> f, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId]
       slots == [i \\in DOMAIN O(s, o).slots \\ {"stack"} |-> O(s, o).slots[i]]
