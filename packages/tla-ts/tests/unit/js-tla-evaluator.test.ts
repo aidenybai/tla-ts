@@ -26,6 +26,7 @@ Count(n, acc) == IF n = 0 THEN acc ELSE Count(n - 1, acc + 1)
 RECURSIVE Sum(_)
 Sum(s) == IF s = <<>> THEN 0 ELSE Head(s) + Sum(Tail(s))
 Squares(n) == [i \\in 1..n |-> i * i]
+Printed(n) == [i \\in 1..n |-> PrintT(i)]
 Evens(S) == {x \\in S : x % 2 = 0}
 Doubled(S) == {2 * x : x \\in S}
 Least(S) == CHOOSE x \\in S : \\A y \\in S : x <= y
@@ -66,7 +67,7 @@ const PREPARED_RUNTIME = {
   levels: undefined,
 };
 
-const checkCall = async (expression: string) => {
+const checkCall = async (expression: string, maxSetSize?: number) => {
   const prints: string[] = [];
   const result = await source.check({
     source: `---- MODULE Spec ----
@@ -78,6 +79,7 @@ Next == UNCHANGED v
     config: "INIT Init\nNEXT Next\nCONSTANT Empty = Empty",
     preparedModules: [{ ...PREPARED_RUNTIME, module: source.parseModule(RUNTIME) }],
     onPrint: (text) => prints.push(text),
+    maxSetSize,
   });
   return [result.status, result.failure?.message, ...prints];
 };
@@ -119,6 +121,15 @@ describe("JS.tla's operators evaluated natively", () => {
     ["OnlyOther(2)", "3"],
   ])("gives %s as TLC does", async (expression, printed) => {
     expect(await checkCall(expression)).toEqual(["success", undefined, printed]);
+  });
+
+  it("builds a function past -maxSetSize natively", async () => {
+    const outcome = await checkCall("Printed(12)[12]", 10);
+    expect(outcome.slice(0, 14)).toEqual([
+      "success",
+      undefined,
+      ...Array.from({ length: 12 }, (_value, index) => String(index + 1)),
+    ]);
   });
 
   it("fails as TLC does where the TLA+ fails", async () => {
