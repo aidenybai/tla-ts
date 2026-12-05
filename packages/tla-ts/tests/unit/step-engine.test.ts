@@ -1243,3 +1243,31 @@ export const mark = (a: 0 | 1 | 2) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
   });
 });
+
+describe("reads what a crossing into JS.tla changed in an object it read before", () => {
+  const getSource = (most: number) =>
+    `export const step = (n: 0 | 1 | 2) => {
+  const items = [n, n + 1, n + 2];
+  const boxes = [{ value: n }, { value: n + 1 }];
+  const first = items[0] + boxes[0].value;
+  items.splice(0, 1);
+  boxes.reverse();
+  const total = first + items[0] + items.length + boxes[0].value;
+  if (total > ${most}) throw new Error("too much: " + total);
+  return total;
+};
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(getSource(12), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["ArrayBuiltin"])).not.toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(12), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(11), "differential");
+    expect(native.message).toContain("too much: 12");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(11), "off")));
+  });
+});
