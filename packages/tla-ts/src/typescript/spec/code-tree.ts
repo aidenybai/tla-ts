@@ -2147,10 +2147,10 @@ export const layOutStoredModule = (name: string, parts: readonly (string | CodeN
     parts,
     new TokenWalk(name),
     (node, walk) => walkStoredModuleDefinition(store, node, name, walk, bodies),
-    (node, laidOut) => {
-      const layout = new Layout(name, false, laidOut.end - laidOut.start);
-      writeStoredModuleDefinition(store, node, laidOut.line, layout);
-      return layout.print(0, layout.getCount(), laidOut.line);
+    (node, part) => {
+      const layout = new Layout(name, false, part.end - part.start);
+      writeStoredModuleDefinition(store, node, part.line, layout);
+      return layout.print(0, layout.getCount(), part.line);
     },
   );
   return { ...laidOut, bodies };

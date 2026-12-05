@@ -490,7 +490,6 @@ export const checkPlainModule = (
     keyNumbers.set(key, keyTexts.length);
     return keyTexts.length;
   };
-  // A node that two scopes share resolves in neither, so its definitions walk their trees.
   const keepKey = (node: CodeNode, key: number) => {
     if (keys === undefined || (keys[node] !== 0 && keys[node] !== key)) return false;
     keys[node] = key;
