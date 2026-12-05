@@ -331,19 +331,14 @@ const getTypesBinding = () => {
     Object(Reflect.get(Object(process.getBuiltinModule("node:util")), "types")),
   );
   const checks = keys.slice(0, keys.indexOf("isArrayBufferView"));
-  return `const native = (check) => {
-  const bound = Function.prototype.bind.call(check, undefined);
-  Reflect.defineProperty(bound, "name", { value: "" });
-  return bound;
-};
-const getCode = (value) => process.getBuiltinModule("tla-ts:type", value);
-module.exports = { ${checks.map((name) => `${name}: native((...values) => { const code = getCode(values[0]); return ${TYPE_CHECKS.get(name) ?? "leave()"}; })`).join(", ")} };
+  return `const getCode = (value) => process.getBuiltinModule("tla-ts:type", value);
+module.exports = { ${checks.map((name) => `${name}: native("", (...values) => { const code = getCode(values[0]); return ${TYPE_CHECKS.get(name) ?? "leave()"}; })`).join(", ")} };
 `;
 };
 
 const getHostData = (value: unknown) => JSON.stringify(value);
 
-const getUtilBinding = () => {
+const getLazyPropertiesText = () => {
   const functions = [...PUBLIC_SOURCES].flatMap((id) => {
     const host: object = Object(process.getBuiltinModule(`node:${id}`));
     return Object.keys(host).filter((key) => typeof Reflect.get(host, key) === "function");
@@ -356,9 +351,23 @@ const getUtilBinding = () => {
         Reflect.get(host, key) === Reflect.get(globalThis, key),
     );
   });
-  return `const lazyFunctions = new Set(${getHostData([...new Set(functions)])});
-const globals = new Set(${getHostData([...new Set(globals)])});
-module.exports = new Proxy({
+  return `const lazyFunctions = { __proto__: null, ${[...new Set(functions)].map((name) => `${JSON.stringify(name)}: true`).join(", ")} };
+const originalGlobals = { __proto__: null, ${[...new Set(globals)].map((name) => `${JSON.stringify(name)}: ReflectGetOwnPropertyDescriptor(globalThis, ${JSON.stringify(name)}).value`).join(", ")} };
+const defineLazyProperties = (target, id, keys, enumerable = true) => {
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index];
+    ReflectDefineProperty(target, key, {
+      __proto__: null,
+      value: key in originalGlobals ? originalGlobals[key] : unmodeled(key, key in lazyFunctions ? function () {} : {}),
+      writable: true,
+      enumerable,
+      configurable: true,
+    });
+  }
+};`;
+};
+
+const getUtilBinding = () => `module.exports = stopAtMissing({
   constants: { ALL_PROPERTIES: 0, ONLY_ENUMERABLE: 2, SKIP_SYMBOLS: 16, kPending: 0, kFulfilled: 1, kRejected: 2 },
   getOwnNonIndexProperties: (object, filter) =>
     Reflect.ownKeys(object).filter(
@@ -377,24 +386,14 @@ module.exports = new Proxy({
   guessHandleType: leave,
   isInsideNodeModules: leave,
   sleep: leave,
-  defineLazyProperties: (target, id, keys, enumerable = true) => {
-    for (const key of keys) {
-      Reflect.defineProperty(target, key, {
-        value: globals.has(key) ? globalThis[key] : unmodeled(key, lazyFunctions.has(key) ? function () {} : {}),
-        writable: true,
-        enumerable,
-        configurable: true,
-      });
-    }
-  },
+  defineLazyProperties,
   privateSymbols: {
     arrow_message_private_symbol: Symbol("arrow_message_private_symbol"),
     decorated_private_symbol: Symbol("decorated_private_symbol"),
     untransferable_object_private_symbol: Symbol("untransferable_object_private_symbol"),
   },
-}, { get: (target, key) => (Object.hasOwn(target, key) ? target[key] : leave()) });
+});
 `;
-};
 
 const getNullPrototypeText = (value: unknown): string =>
   typeof value === "object" && value !== null
@@ -461,12 +460,7 @@ const getOsBinding = () => {
       ? key
       : String(Reflect.get(Object(Reflect.get(host, exposed)), "name"));
   };
-  return `const native = (name, call) => {
-  const bound = Function.prototype.bind.call(call, undefined);
-  Reflect.defineProperty(bound, "name", { value: name });
-  return bound;
-};
-module.exports = {
+  return `module.exports = {
   isBigEndian: ${call("endianness") === "BE"},
   ${[...shared].map((entry) => `${entry[0]}: native(${JSON.stringify(getName(entry[0]))}, () => ${JSON.stringify(entry[1])})`).join(",\n  ")},
   ${[...OS_VARYING].map((entry) => `${entry[0]}: native(${JSON.stringify(getName(entry[0]))}, () => process.getBuiltinModule(${JSON.stringify(`tla-ts:can't:read ${entry[1]}, whose value differs from run to run`)}))`).join(",\n  ")},
@@ -476,7 +470,7 @@ module.exports = {
 
 const getBufferBinding = () => {
   const host: object = Object(Reflect.apply(Reflect.get(process, "binding"), process, ["buffer"]));
-  return `${BUFFER_BINDING}module.exports = new Proxy({ ...binding, kMaxLength: ${Reflect.get(host, "kMaxLength")}, kStringMaxLength: ${Reflect.get(host, "kStringMaxLength")} }, { get: (target, key) => (Object.hasOwn(target, key) ? target[key] : leave()) });\n`;
+  return `${BUFFER_BINDING}module.exports = stopAtMissing({ ...binding, kMaxLength: ${Reflect.get(host, "kMaxLength")}, kStringMaxLength: ${Reflect.get(host, "kStringMaxLength")} });\n`;
 };
 
 const BODIES = new Map([
@@ -551,10 +545,19 @@ interface NodeFacade {
   text: string;
 }
 
+export const PRIMORDIALS = `${INTERNAL}primordials`;
+
 const HELPERS = `const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
 const applyBind = Function.prototype.bind.bind(Function.prototype.apply);
-function stop() { process.getBuiltinModule("tla-ts:stop"); }
-function leave() { process.getBuiltinModule("tla-ts:leave"); }
+const callHost = uncurryThis(process.getBuiltinModule);
+const hostProcess = process;
+const OriginalProxy = Proxy;
+const ObjectHasOwn = Object.hasOwn;
+const FunctionPrototypeBind = uncurryThis(Function.prototype.bind);
+const ReflectDefineProperty = Reflect.defineProperty;
+const ReflectGetOwnPropertyDescriptor = Reflect.getOwnPropertyDescriptor;
+function stop() { callHost(hostProcess, "tla-ts:stop"); }
+function leave() { callHost(hostProcess, "tla-ts:leave"); }
 const present = (value) => (value === undefined ? leave() : value);
 const createSafeIterator = (factory, next) => {
   class SafeIterator {
@@ -606,14 +609,24 @@ const makeSafe = (unsafe, safe, next) => {
   return safe;
 };
 const captureStackTrace = (error, constructorOpt) => {
-  process.getBuiltinModule("tla-ts:captureStackTrace", error, constructorOpt);
+  callHost(hostProcess, "tla-ts:captureStackTrace", error, constructorOpt);
 };
 const failure = function () { stop(); };
 failure.HideStackFramesError = failure;
 function unmodeled(name, target) {
-  const stop = () => process.getBuiltinModule("tla-ts:unmodeled:" + name);
-  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
-}`;
+  const stop = () => callHost(hostProcess, "tla-ts:unmodeled:" + name);
+  return new OriginalProxy(target, { __proto__: null, ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+}
+const native = (name, call) => {
+  const bound = FunctionPrototypeBind(call, undefined);
+  ReflectDefineProperty(bound, "name", { __proto__: null, value: name });
+  return bound;
+};
+const stopAtMissing = (target) =>
+  new OriginalProxy(target, { __proto__: null, get: (inner, key) => (ObjectHasOwn(inner, key) ? inner[key] : leave()) });`;
+
+const IMPORTED = `"use strict";
+const { primordials, stop, leave, failure, unmodeled, native, stopAtMissing, defineLazyProperties } = require(${JSON.stringify(PRIMORDIALS)});`;
 
 const getRequired = (name: string) =>
   STUBS.has(name) || SOURCES.has(name) || BODIES.has(name)
@@ -639,12 +652,23 @@ const getRoots = (id: string, system: ProgramSystem) => [
   ]),
 ];
 
-const getSourceText = (id: string, system: ProgramSystem) => {
+const getPortedSource = (id: string, system: ProgramSystem) => {
   const original = getNodeSource(id, system);
-  if (original === undefined) return undefined;
-  const source = SHAKEN.has(id) ? getShakenSource(original, getRoots(id, system)) : original;
-  const primordials = getDestructured(source, "primordials").map(getPrimordial);
-  if (primordials.some((primordial) => primordial === undefined)) return undefined;
+  return original === undefined || !SHAKEN.has(id)
+    ? original
+    : getShakenSource(original, getRoots(id, system));
+};
+
+const getPrimordialNames = (source: string) => getDestructured(source, "primordials");
+
+const getSourceText = (id: string, system: ProgramSystem) => {
+  const source = getPortedSource(id, system);
+  if (
+    source === undefined ||
+    getPrimordialNames(source).some((name) => getPrimordial(name) === undefined)
+  ) {
+    return undefined;
+  }
   const getTable = (pattern: RegExp, prefix: string) =>
     [...new Set([...source.matchAll(pattern)].map((match) => match[1]))].flatMap((name) => {
       const target = getRequired(`${prefix}${name}`);
@@ -654,18 +678,31 @@ const getSourceText = (id: string, system: ProgramSystem) => {
     });
   const modules = getTable(/require\('([^']+)'\)/g, "");
   const bindings = getTable(/internalBinding\('([^']+)'\)/g, "binding/");
-  return `"use strict";
-${HELPERS}
-const primordials = { ${primordials.join(", ")} };
-const modules = { ${modules.join(", ")} };
-const bindings = { ${bindings.join(", ")} };
+  return `${IMPORTED}
+const modules = { __proto__: null, ${modules.join(", ")} };
+const bindings = { __proto__: null, ${bindings.join(", ")} };
 ((require, internalBinding) => {
 ${source}
 })(
-  (name) => (Object.hasOwn(modules, name) ? modules[name]() : leave()),
-  (name) => (Object.hasOwn(bindings, name) ? bindings[name]() : leave()),
+  (name) => (name in modules ? modules[name]() : leave()),
+  (name) => (name in bindings ? bindings[name]() : leave()),
 );
 ${SETUPS.get(id) ?? ""}`;
+};
+
+const getPrimordialsText = (system: ProgramSystem) => {
+  const names = new Set(
+    [...SOURCES, ...PUBLIC_SOURCES].flatMap((id) =>
+      getPrimordialNames(getPortedSource(id, system) ?? ""),
+    ),
+  );
+  return `"use strict";
+${HELPERS}
+${getLazyPropertiesText()}
+const primordials = { __proto__: null, ${[...names].flatMap((name) => getPrimordial(name) ?? []).join(", ")} };
+Object.freeze(primordials);
+module.exports = { __proto__: null, primordials, stop, leave, failure, unmodeled, native, stopAtMissing, defineLazyProperties };
+`;
 };
 
 export const getInternalFacade = (path: string, system: ProgramSystem) => {
@@ -675,16 +712,15 @@ export const getInternalFacade = (path: string, system: ProgramSystem) => {
   const text =
     !path.startsWith(INTERNAL) || !system.isHost
       ? undefined
-      : stub !== undefined
-        ? `"use strict";
-${HELPERS}
-module.exports = new Proxy(${stub}, { get: (target, key) => (Object.hasOwn(target, key) ? target[key] : leave()) });
-`
-        : body !== undefined
-          ? `"use strict";\n${HELPERS}\n${body}`
-          : SOURCES.has(id)
-            ? getSourceText(id, system)
-            : undefined;
+      : path === PRIMORDIALS
+        ? getPrimordialsText(system)
+        : stub !== undefined
+          ? `${IMPORTED}\nmodule.exports = stopAtMissing(${stub});\n`
+          : body !== undefined
+            ? `${IMPORTED}\n${body}`
+            : SOURCES.has(id)
+              ? getSourceText(id, system)
+              : undefined;
   return text === undefined ? undefined : { kind: "commonjs" as const, text };
 };
 

@@ -721,6 +721,36 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs Node's own modules on the globals that Node copies before the program replaces them", () => {
+    describe.each([
+      [
+        "String.prototype.slice before a require of path",
+        "slice.cjs",
+        (check: string) =>
+          `const original = String.prototype.slice;\nString.prototype.slice = function () { return "x"; };\nconst path = require("path");\nconst facts = [path.basename("/a/b.txt", ".txt"), path.extname("c.md")].join();\nString.prototype.slice = original;\n${check}\n`,
+      ],
+      [
+        "TextEncoder before a require of util",
+        "encoder.cjs",
+        (check: string) =>
+          `const Original = TextEncoder;\nglobalThis.TextEncoder = class {};\nconst util = require("util");\nconst facts = [util.TextEncoder === Original, util.TextEncoder === TextEncoder].join();\nglobalThis.TextEncoder = Original;\n${check}\n`,
+      ],
+    ])("of %s", (_name, file, getText) => {
+      it("agrees with Node", () => {
+        const directory = writeFacts(file, getText, false);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts(file, getText, true);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    });
+  });
+
   it("stops at the stack of an error that a listener of Node's events module throws", () => {
     const directory = copyFixtures("passing");
     writeFileSync(

@@ -521,5 +521,5 @@ const pathToFileURL = (input, isWindows) => {
   for (let index = 0; index < 9; index++) urlComponents[index] = result.components[index];
   return result.href;
 };
-module.exports = new Proxy({ parse, canParse, pathToFileURL, urlComponents }, { get: (target, key) => (Object.hasOwn(target, key) ? target[key] : leave()) });
+module.exports = stopAtMissing({ parse, canParse, pathToFileURL, urlComponents });
 `;

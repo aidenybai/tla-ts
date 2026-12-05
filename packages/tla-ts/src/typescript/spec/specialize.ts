@@ -37,6 +37,7 @@ import {
   withInnerLines,
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
+import { PRIMORDIALS } from "./node-library";
 import { getPatches, getSourceString } from "./units";
 
 interface Code {
@@ -5391,12 +5392,14 @@ export const specialize = (
             ? jsonCode(file, index + 1)
             : undefined,
   );
+  const primordials = files.findIndex((file) => file.path === PRIMORDIALS);
+  const start = primordials < 0 ? "s" : apply("CopyPrimordials", ["s", numeral(primordials + 1)]);
   const program =
     entry.kind === "module"
-      ? apply("RunModuleNode", ["s", apply("ModuleNode", [numeral(1)])])
+      ? apply("RunModuleNode", [start, apply("ModuleNode", [numeral(1)])])
       : entry.kind === "commonjs"
-        ? apply("RequireFile", ["s", numeral(1), numeral(0)])
-        : apply(script(entry.sourceFile), ["s"]);
+        ? apply("RequireFile", [start, numeral(1), numeral(0)])
+        : apply(script(entry.sourceFile), [start]);
   const defineDispatch = (
     name: string,
     params: string[],

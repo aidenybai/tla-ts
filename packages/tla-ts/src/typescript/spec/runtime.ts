@@ -324,6 +324,9 @@ const DEFINITIONS = [
                 <<Val(exports), Val(requireProxy), Val(moduleProxy), Str(node.filename), Str(node.dirname)>>)
   IN IF IsAbrupt(r) THEN Abrupt([r.s EXCEPT !.required = [i \\in DOMAIN @ \\ {id} |-> @[i]]], r.c)
      ELSE Get([r.s EXCEPT !.required[id].loaded = TRUE], Val(module), SV("exports"))`,
+  `CopyPrimordials(s, id) ==
+  LET r == RequireFile(s, id, 0) IN
+  IF IsAbrupt(r) THEN Assert(FALSE, "tla-ts can't copy Node's primordials from this realm's globals") ELSE r.s`,
   `RequireEsm(s, node) ==
   LET loaded == LoadModuleNode(s, node) IN
   IF IsAbrupt(loaded) THEN loaded ELSE

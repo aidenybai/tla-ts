@@ -5,6 +5,7 @@ import {
   getBuiltinFacade,
   getInternalFacade,
   LIBRARIES,
+  PRIMORDIALS,
 } from "../../src/typescript/spec/node-library";
 import { HOST_MODULES } from "../../src/typescript/spec/node-host";
 
@@ -31,22 +32,28 @@ const getModules = () => {
   return texts;
 };
 
-const getExports = (text: string): object => {
+const getExports = (text: string, prelude: object): object => {
   const module = { exports: {} };
   const run: unknown = runInThisContext(`(function (exports, require, module) {${text}\n})`);
-  if (typeof run === "function")
-    Reflect.apply(run, undefined, [module.exports, () => ({}), module]);
+  if (typeof run === "function") {
+    Reflect.apply(run, undefined, [
+      module.exports,
+      (name: string) => (name === PRIMORDIALS ? prelude : {}),
+      module,
+    ]);
+  }
   return module.exports;
 };
 
 describe("the modules that run Node's own source", () => {
   it("model each function of a binding of Node that the running Node's source destructures", () => {
     const modules = getModules();
+    const prelude = getExports(modules.get(PRIMORDIALS) ?? "", {});
     const missing = [...modules].flatMap((entry) =>
       [...entry[1].matchAll(/const \{([^;]*?)\} = internalBinding\('([^']+)'\);/g)].flatMap(
         (match) => {
           const binding = modules.get(`node:tla-ts/binding/${match[2]}`);
-          const keys = binding === undefined ? [] : Reflect.ownKeys(getExports(binding));
+          const keys = binding === undefined ? [] : Reflect.ownKeys(getExports(binding, prelude));
           return match[1]
             .replace(/\{[^}]*\}/g, "")
             .split(",")
