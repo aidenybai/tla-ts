@@ -33,13 +33,14 @@ import {
   getHookFragment,
   runCode,
   runFragment,
+  toNative,
   toResultTla,
   type NativePorts,
   type Slot,
 } from "./step-engine/native-code";
 import { NativeHeap } from "./step-engine/native-heap";
 import { createNativePorts } from "./step-engine/native-ops";
-import { fromTla, isEmptyModel, unitsToString } from "./step-engine/native-values";
+import { fromTla, isEmptyModel, toList, unitsToString } from "./step-engine/native-values";
 
 type Mode = "off" | "on" | "differential" | "differential-nested";
 
@@ -161,25 +162,31 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
         return NOT_COMPILED;
       }
       addCount(counts.entries, "AssumedOf");
-      const reference =
-        called === undefined
-          ? resolve.run(
-              STATE,
-              fromTla(callTla(engine.program, "ModelContext@ProgramCode", [args[0]])),
-              name,
-              true,
-            )
-          : undefined;
+      const readBinding = (bound: string) => {
+        const reference = resolve.run(
+          STATE,
+          fromTla(callTla(engine.program, "ModelContext@ProgramCode", [args[0]])),
+          bound,
+          true,
+        );
+        return reference === ABRUPT ? ABRUPT : read.run(STATE, reference);
+      };
       const func =
         called === undefined
-          ? reference === ABRUPT
-            ? ABRUPT
-            : read.run(STATE, reference)
+          ? readBinding(name)
           : fromTla(getFieldOf(getFieldOf(called, "c"), "value"));
+      const helper = callTla(engine.program, "ActionHelper@ProgramCode", [args[1]]);
+      const isPlainCall = getList(helper).length === 0;
+      const target = func === ABRUPT || isPlainCall ? func : readBinding(unitsToString(helper));
       const result =
-        func === ABRUPT
+        target === ABRUPT
           ? ABRUPT
-          : call.run(STATE, func, fromTla(registers.constants.undefinedValue), fromTla(args[2]));
+          : call.run(
+              STATE,
+              target,
+              fromTla(registers.constants.undefinedValue),
+              isPlainCall ? fromTla(args[2]) : [toNative(func), ...toList(fromTla(args[2]))],
+            );
       const settled = result === ABRUPT ? ABRUPT : runFragment(settle, []);
       if (!isEmptyModel(registers.nativeHeap.getField("exitCode"))) {
         throw new TlaStepEngineFallback("a checked call that exits");
