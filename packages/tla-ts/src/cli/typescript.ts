@@ -462,7 +462,7 @@ const compileJsTlaEntry = async (
     exportCounts:
       model === undefined
         ? hasExports(sourceFile)
-          ? { called: 0, functions: 0 }
+          ? { called: 0, functions: 0, calledOnLiterals: 0 }
           : undefined
         : model.exportCounts,
     frame: model?.isScript === false ? model.frame : undefined,
