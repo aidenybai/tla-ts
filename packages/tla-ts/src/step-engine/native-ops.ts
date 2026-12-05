@@ -2524,24 +2524,45 @@ export const createNativePorts = (program: Program): NativePorts => {
     heap().setCallers(callers);
     return result;
   };
+  const getRealmIntrinsic = (func: NObj, name: string) => {
+    const objectClass = heap().getClass(func.id);
+    if (objectClass !== "builtin" && objectClass !== "function" && objectClass !== "wrapped") {
+      throw new TlaStepEngineFallback("the realm of a bound function or a proxy");
+    }
+    const realms = heap().getField("realms");
+    const id = getFieldOf(heap().getSlots(func.id), "realm");
+    const realm =
+      typeof realms === "object" && realms.kind === "Function" && typeof id === "number"
+        ? realms.range[id - 1]
+        : undefined;
+    if (realm === undefined) throw new TlaStepEngineFallback("a realm beyond the state's");
+    return heap().getRef(getNumber(lookup(getFieldOf(realm, "intrinsics"), name)));
+  };
   const ordinaryConstruct = (func: NObj, args: NativeValue[], newTarget: NativeValue): Result => {
     const slots = heap().getSlots(func.id);
     const isBase = getField(slots, "ctorKind") === "base";
     let thisValue: NativeValue = EMPTY;
     if (isBase) {
-      const proto = newTarget instanceof NObj ? get(newTarget, "prototype") : NONE;
-      if (!(proto instanceof NObj)) {
+      if (!(newTarget instanceof NObj)) {
         return crossing(
           "OrdinaryConstruct",
           ["state", "n", "n", "n"],
           [STATE, func, args, newTarget],
         );
       }
+      const proto = get(newTarget, "prototype");
+      if (proto === ABRUPT) return ABRUPT;
       const none =
         newTarget === func
           ? registers.constants.makeMadeBy([true, toTla(func)])
           : registers.constants.makeNone([true]);
-      thisValue = heap().getRef(heap().allocObject(proto, "ordinary", none));
+      thisValue = heap().getRef(
+        heap().allocObject(
+          proto instanceof NObj ? proto : getRealmIntrinsic(newTarget, "ObjectPrototype"),
+          "ordinary",
+          none,
+        ),
+      );
     }
     const callerRealm = heap().getField("realmId");
     const callers = heap().getCallers();

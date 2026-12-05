@@ -992,3 +992,36 @@ export const step = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 });
+
+describe("constructs with a prototype that isn't an object", () => {
+  const isObjectPrototype: unknown = runInNewContext(`function make(value) {
+  this.value = value;
+}
+make.prototype = 5;
+Object.getPrototypeOf(new make(1)) === Object.prototype;`);
+  const source = `function make(this: { value: number }, value: number) {
+  this.value = value;
+}
+make.prototype = 5;
+const Make = make as unknown as new (value: number) => { value: number };
+let count = 0;
+export const step = (n: 0 | 1) => {
+  const made = new Make(n);
+  if ((Object.getPrototypeOf(made) === Object.prototype) !== ${String(isObjectPrototype)}) {
+    throw new Error("another prototype");
+  }
+  count = (count + made.value + 1) % 3;
+  return count;
+};
+`;
+
+  it("agrees with Node", async () => {
+    expect(isObjectPrototype).toBe(true);
+    const native = await checkModel(source, "differential");
+    expect(native.crossings.some((entry) => entry[0] === "OrdinaryConstruct@ESRuntime")).toBe(
+      false,
+    );
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
