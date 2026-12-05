@@ -882,6 +882,53 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("keeps objects with keys made from Math.random in the step engine", () => {
+  const getSource = (body: string, key = `"__reactFiber$" + Math.random().toString(36).slice(2)`) =>
+    `const fiberKey = ${key};
+const nodes: Record<string, unknown>[] = [{ text: "a" }, { text: "b" }];
+for (const node of nodes) node[fiberKey] = { count: 0 };
+export const click = (n: 0 | 1) => {
+  const node = nodes[n];
+  const fiber = node[fiberKey] as { count: number };
+  fiber.count = (fiber.count + 1) % 3;
+  ${body}
+  return fiber.count;
+};
+`;
+  const readMissing = "node.label = String(fiber.count) + String(node.missing);";
+  const readMaybeEqual = 'node.label = String(fiber.count) + String(node["__reactFiber$x"]);';
+
+  it("agrees with JS.tla without falling back to it", async () => {
+    const native = await checkModel(getSource(readMissing), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.fallbacks.filter((entry) => entry[0].includes("Math.random"))).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(readMissing), "off")));
+  });
+
+  it("tells a key apart by the units that end a key made from Math.random", async () => {
+    const source = getSource(readMissing, `Math.random().toString(36).slice(2) + "$fiber"`);
+    const native = await checkModel(source, "differential");
+    expect(native.fallbacks.filter((entry) => entry[0].includes("Math.random"))).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it.each([
+    ["before", readMaybeEqual],
+    ["after", `node.text = "c";\n  ${readMaybeEqual}`],
+  ])(
+    "stops where a key may equal one made from Math.random %s a write, as JS.tla does",
+    async (_name, body) => {
+      const native = await checkModel(getSource(body), "on");
+      expect(native.message).toContain(
+        "tla-ts can't tell whether a value made from Math.random equals another",
+      );
+      expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(body), "off")));
+    },
+  );
+});
+
 describe("replays a failure in JS.tla", () => {
   const source = `"use strict";
 function make() {
