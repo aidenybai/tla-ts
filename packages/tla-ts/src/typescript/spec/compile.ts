@@ -1526,7 +1526,8 @@ const getHostProcess = (files: readonly ProgramFile[], entry: string, system: Pr
     [] key = "versions" -> ${getPairs(host.versions)}
     [] key = "env" -> ${getPairs(host.env)}
     [] key = "stdout" -> ${getStream(host.stdout)}
-    [] key = "stderr" -> ${getStream(host.stderr)}`;
+    [] key = "stderr" -> ${getStream(host.stderr)}
+    [] key = "keys" -> {${host.keys.map(getUnitsOf).join(", ")}}`;
 };
 
 const getHostParseDate = (

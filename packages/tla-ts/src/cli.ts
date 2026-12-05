@@ -4,6 +4,7 @@ import { enableCompileCache } from "node:module";
 import { join } from "node:path";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { getErrorCode, getErrorExitCode, TlaHeapLimitError } from "./errors";
+import { listProcessKeys } from "./process-keys";
 import { CHECK_STACK_MB } from "./worker";
 
 const JAVA_TMPDIR_PROPERTY = "-Djava.io.tmpdir=";
@@ -23,7 +24,10 @@ const runOnWorker = () => {
   const threads = process.getBuiltinModule("node:worker_threads");
   new threads.Worker(new URL(import.meta.url), {
     argv: process.argv.slice(2),
-    workerData: { mainGlobals: Object.getOwnPropertyNames(globalThis) },
+    workerData: {
+      mainGlobals: Object.getOwnPropertyNames(globalThis),
+      mainProcessKeys: listProcessKeys(),
+    },
     resourceLimits: { stackSizeMb: CHECK_STACK_MB, maxOldGenerationSizeMb: heapMb },
   })
     .on("error", (error: Error & { code?: string }) => {

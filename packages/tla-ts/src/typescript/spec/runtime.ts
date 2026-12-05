@@ -1557,6 +1557,8 @@ const HOST_PATCHES = [
          THEN Get(s, Arg(args, 1), Arg(args, 2))
          ELSE IF Arg(args, 2) \\in VaryingProcessKeys
          THEN Assert(FALSE, "tla-ts can't read process." \\o UnitsText(Arg(args, 2).value) \\o ", whose value differs from run to run")
+         ELSE IF HostProcess("known") /\\ IsString(Arg(args, 2)) /\\ Arg(args, 2).value \\notin HostProcess("keys")
+         THEN Get(s, Arg(args, 1), Arg(args, 2))
          ELSE HostStop(N("process"))
     [] m = "processExit" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")

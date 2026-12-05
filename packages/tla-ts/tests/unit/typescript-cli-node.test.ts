@@ -203,6 +203,38 @@ describe("the CLI with TypeScript files", () => {
         );
       },
     );
+
+    describe("reads undefined from a key that Node's process lacks, as Effect's pretty logger reads isBun", () => {
+      const getText = (check: string) =>
+        `Object.prototype.marked = 1;\nconst facts = [globalThis.process?.isBun, process.marked].map(String).join("|");\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("absent.mjs", getText, false);
+        expect(runNode(directory, "absent.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["absent.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("absent.mjs", getText, true);
+        const result = runCli(directory, ["absent.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "absent.mjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("stops at process.mainModule, which Node defines where a CommonJS module is the entry", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "main.cjs"),
+        'if (process.mainModule === undefined) throw new Error("mainModule");\n',
+      );
+      expect(runNode(directory, "main.cjs").status).toBe(0);
+      const result = runCli(directory, ["main.cjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run the host's process, which JS.tla leaves out",
+      );
+    });
   });
 
   describe("runs Node's own path module", () => {
