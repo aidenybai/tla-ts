@@ -821,9 +821,20 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
     programPaths.length > 1
       ? (await import("../typescript/program")).shareParsedFiles(programPaths, run)
       : run();
+  const runners = paths.some(isProgramPath)
+    ? await import("./typescript").then(
+        (typescript) =>
+          new Map(
+            paths
+              .filter(isProgramPath)
+              .map((path) => [path, typescript.getRunner(path, parsed.runtime)]),
+          ),
+      )
+    : new Map();
   const isShared =
     parsed.isShared &&
     paths.filter(isProgramPath).length > 1 &&
+    [...runners.values()].every((found) => found.runner === "node") &&
     (parsed.workers ?? 1) === 1 &&
     parsed.moduleOperators.length + parsed.invariants.length === 0;
   const group = isShared ? getSharedGroup() : undefined;
@@ -887,11 +898,18 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               );
             }
             try {
+              const found = runners.get(path);
+              if (found?.note !== undefined) console.log(found.note);
               const compiled = isTypeScript
                 ? (innerInputs[programPaths.indexOf(path)] ??
                   (await (
                     await import("./typescript")
-                  ).compileTypeScriptFile(path, parsed.maxSetSize, parsed.isStrictThrows)))
+                  ).compileTypeScriptFile(
+                    path,
+                    parsed.maxSetSize,
+                    parsed.isStrictThrows,
+                    found?.runner ?? "node",
+                  )))
                 : undefined;
               for (const note of compiled?.notes ?? []) console.log(note);
               for (const warning of compiled?.warnings ?? []) {

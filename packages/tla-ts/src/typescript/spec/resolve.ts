@@ -5,6 +5,7 @@ import { isNodeModule } from "../common-js";
 import { getProjectCompilerOptions } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { stripTypes } from "./strip-types";
+import { loadWithTsx, runWithTsx } from "./tsx";
 
 // The options that a program's modules resolve by where no project holds its entry: Node's.
 const NODE_OPTIONS: ts.CompilerOptions = {
@@ -237,18 +238,23 @@ const resolveWithNode = (
   specifier: string,
   containingFile: string,
   isRequire: boolean,
+  system: ProgramSystem,
 ) => {
   const url = process.getBuiltinModule("node:url");
+  const resolve = <Result>(run: () => Result) =>
+    system.runner === "tsx"
+      ? runWithTsx(system, isRequire ? "tsx/cjs/api" : "tsx/esm/api", run)
+      : run();
   try {
     if (isRequire) {
-      const found = module.createRequire(containingFile).resolve(specifier);
+      const found = resolve(() => module.createRequire(containingFile).resolve(specifier));
       return {
         file: process.getBuiltinModule("node:path").isAbsolute(found) ? found : undefined,
         isMissing: false,
         failure: undefined,
       };
     }
-    const found = resolveImport(module, specifier, containingFile);
+    const found = resolve(() => resolveImport(module, specifier, containingFile));
     return {
       file: found?.startsWith("file:") === true ? url.fileURLToPath(found) : undefined,
       isMissing: false,
@@ -616,6 +622,15 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
   return (literal: ts.StringLiteralLike, isRequire: boolean) => {
     const specifier = literal.text;
     const containingFile = literal.getSourceFile().fileName;
+    if (system.runner === "tsx") {
+      if (module === undefined) {
+        throw new TlaTypeScriptError(
+          "tla-ts can't resolve a module as tsx does without Node",
+          literal,
+        );
+      }
+      return resolveWithNode(module, specifier, containingFile, isRequire, system);
+    }
     const manifest = specifier.startsWith("#")
       ? getPackageManifest(system.resolvePath(containingFile), system)
       : undefined;
@@ -649,7 +664,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
     const withNode =
       module === undefined
         ? undefined
-        : resolveWithNode(module, specifier, containingFile, isRequire);
+        : resolveWithNode(module, specifier, containingFile, isRequire, system);
     if (
       !isRequire &&
       options.moduleResolution === ts.ModuleResolutionKind.Bundler &&
@@ -730,6 +745,9 @@ export const getModuleFormat = (
   system = getHostSystem(),
 ): "module" | "commonjs" => {
   const absolute = system.resolvePath(path);
+  // Node gives tsx the file's own text, where a caller passes the code that tsx gave of it.
+  if (system.runner === "tsx")
+    return loadWithTsx(absolute, system.readFile(absolute) ?? text, system).kind;
   return ts.getImpliedNodeFormatForFile(absolute, undefined, system, NODE_OPTIONS) ===
     ts.ModuleKind.ESNext
     ? "module"
@@ -742,7 +760,9 @@ export const getModuleFormat = (
 
 export const getTypelessManifest = (path: string, text: string, system: ProgramSystem) => {
   const absolute = system.resolvePath(path);
-  return /\.[jt]s$/.test(absolute) &&
+  // tsx gives Node each module's format, so Node detects none of them by its syntax.
+  return system.runner === "node" &&
+    /\.[jt]s$/.test(absolute) &&
     isTypelessModule(absolute, system) &&
     hasModuleSyntax(absolute, text)
     ? getPackageManifest(absolute, system)

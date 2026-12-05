@@ -2,7 +2,7 @@ import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import type { PreparedModule } from "../tlc/order";
 import { fileSystem } from "../file-system";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
@@ -34,6 +34,7 @@ import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { ExportCounts } from "../typescript/spec/frame";
+import type { ProgramSystem, Runner } from "../typescript/system";
 
 interface NodeWarning {
   message: string;
@@ -197,6 +198,7 @@ const WELL_KNOWN_PROTOTYPES = [
 interface NodeFile {
   number: number;
   url: string;
+  isMapped: boolean;
   lines: ReadonlyMap<number, string>;
   sites: ReadonlyMap<number, string>;
 }
@@ -279,12 +281,12 @@ NodeErrorText(s, v) ==
       start == StringIndexOf(improved, N("\n    at"), pos)
   IN IF start = -1 THEN <<91>> \o improved \o <<93>> ELSE SubSeq(improved, 1, start)
 \* Where Node says an error that a promise rejected with, or that an ES module threw, was made: the
-\* first frame of its stack, in a line of a file's code that FileLines holds, or Empty.
-NodeErrorSource(s, v) ==
+\* first frame of its stack, in a line that FileLines holds of one of the files shown, or Empty.
+NodeErrorSource(s, v, shown) ==
   LET o == O(s, v) IN
   IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN Empty ELSE
   LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, <<>>, [NoFrames EXCEPT !.isText = FALSE]) IN
-  IF w.count # 1 \/ w.positions[1] = <<>> \/ w.positions[1][1] \notin DOMAIN FileLines
+  IF w.count # 1 \/ w.positions[1] = <<>> \/ w.positions[1][1] \notin DOMAIN FileLines \/ w.positions[1][1] \notin shown
      \/ FileLines[w.positions[1][1]] = Empty \/ w.positions[1][2] \notin DOMAIN FileLines[w.positions[1][1]]
      \/ FileLines[w.positions[1][1]][w.positions[1][2]] = Empty THEN Empty ELSE
   LET f == w.positions[1][1]
@@ -349,6 +351,7 @@ const getJsTlaScriptSteps = (
 ThrowSiteLocation(site) ==
   CASE ${files.flatMap((file) => [...file.sites].map((entry) => `site = <<${file.number}, ${entry[0]}>> -> ${getTlaString(entry[1])}\n    [] `)).join("")}OTHER -> Empty
 FileUrls == ${getByFile((file) => getUnits(file.url))}
+MappedFiles == {${files.flatMap((file) => (file.isMapped ? [file.number] : [])).join(", ")}}
 FileLines == ${getByFile((file) => getByLine(file, getLineUnits))}
 FilePads == ${getByFile((file) => getByLine(file, getPad))}
 UnitCharacters == ${getFunction(characters.filter((character) => character.length === 1).map((character) => `${character.charCodeAt(0)} :> ${getTlaString(character)}`))}
@@ -416,7 +419,11 @@ NodeUncaughtText(r) ==
       v == r.c.value
       text == IF IsObject(v) \\/ IsSymbol(v) THEN Empty ELSE NodeText(PrimitiveToUnits(v))
       errorText == IF IsObject(v) THEN NodeText(NodeErrorText(r.s, v)) ELSE Empty
-      source == IF IsObject(v) /\\ where # Empty /\\ where.kind \\in {"module", "rejection"} THEN NodeText(NodeErrorSource(r.s, v)) ELSE Empty
+      source == CASE ~IsObject(v) \\/ where = Empty -> Empty
+                  [] where.kind \\in {"module", "rejection"} -> NodeText(NodeErrorSource(r.s, v, DOMAIN FileLines))
+                  \\* Node shows where an error that a file of a source map throws was made.
+                  [] where.kind = "throw" /\\ where.site[1] \\in MappedFiles -> NodeText(NodeErrorSource(r.s, v, MappedFiles))
+                  [] OTHER -> Empty
   IN CASE ${
     hasMissingRequires
       ? `where # Empty /\\ where.kind = "requireNotFound" -> NodeMissingRequireText(r.s, v, where, Empty)
@@ -427,7 +434,7 @@ NodeUncaughtText(r) ==
       : ""
   }where # Empty /\\ where.kind = "unsettled" -> ${unsettledText === undefined ? stop : getTlaString(unsettledText)}
        [] where = Empty \\/ (IsObject(v) /\\ errorText = Empty) \\/ (~IsObject(v) /\\ text = Empty) -> ${stop}
-       [] IsObject(v) /\\ where.kind \\in {"module", "rejection"} /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
+       [] IsObject(v) /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
        [] IsObject(v) /\\ where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> ThrowSiteLocation(where.site) \\o "\\n\\n" \\o errorText
        [] IsObject(v) -> ${stop}
        [] where.kind = "module" -> ${getTlaString(`\n${MODULE_UNCAUGHT_LOCATION}\n`)} \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
@@ -446,11 +453,11 @@ const getTypelessWarnings = async (
   path: string,
   text: string,
   modules: readonly TypelessModule[],
+  system: ProgramSystem,
 ): Promise<NodeWarning[]> => {
   const { getTypelessManifest } = await import("../typescript/spec/resolve");
-  const { getHostSystem } = await import("../typescript/system");
   const realPath = fileSystem.realpathSync(path);
-  const manifest = getTypelessManifest(realPath, text, getHostSystem());
+  const manifest = getTypelessManifest(realPath, text, system);
   return [...(manifest === undefined ? [] : [{ path: realPath, manifest }]), ...modules].map(
     (module) => ({
       message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${module.manifest}.`,
@@ -461,22 +468,31 @@ const getTypelessWarnings = async (
 
 const compileJsTlaEntry = async (
   path: string,
-  setBound?: number,
-  isStrictThrows = false,
+  setBound: number | undefined,
+  isStrictThrows: boolean,
+  runner: Runner,
 ): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla } = await import("../typescript/spec/compile");
   const { hasExports, isScript } = await import("../typescript/context");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
-  const { getCompiledText, parseFile } = await import("../typescript/program");
+  const { getHostSystem } = await import("../typescript/system");
+  const { getCompiledText, isStrippedTypeScript, parseFile } =
+    await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
+  const system = getHostSystem(runner);
   const source = fileSystem.readFileSync(path, "utf8");
-  const text = getCompiledText(path, source);
-  const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
-  const code = /\.[cm]?ts$/.test(path) ? stripTypes(sourceFile) : text;
+  const text = getCompiledText(path, source, system);
+  const sourceFile = ts.createSourceFile(
+    path,
+    runner === "tsx" ? source : text,
+    ts.ScriptTarget.ESNext,
+    true,
+  );
+  const code = isStrippedTypeScript(path, system) ? stripTypes(sourceFile) : text;
   const lines = code.split(/\r\n|[\n\r\u2028\u2029]/);
-  const isModule = getModuleFormat(path, text) === "module";
+  const isModule = getModuleFormat(path, text, system) === "module";
   const url =
     isModule || /\.[cm]?ts$/.test(path)
       ? pathToFileURL(fileSystem.realpathSync(path)).href
@@ -500,13 +516,37 @@ const compileJsTlaEntry = async (
     ) {
       return [];
     }
+    if (file.positions !== undefined) {
+      const original = fileSystem.readFileSync(file.path, "utf8");
+      // Node's source map shows a line of the file's source, which it splits at \r?\n alone.
+      const isSplit = !/\r(?!\n)|[\u2028\u2029]/.test(original);
+      return [
+        {
+          number: index + 1,
+          url: fileSystem.realpathSync(file.path),
+          isMapped: file.positions.kind === "mapped",
+          lines: new Map(
+            file.positions.kind === "mapped" && isSplit
+              ? original
+                  .split(/\r?\n/)
+                  .flatMap((line, position) =>
+                    /^[\t\x20-\x7e]*$/.test(line) && (isEntry || line.includes("Error"))
+                      ? [[position + 1, line] as const]
+                      : [],
+                  )
+              : [],
+          ),
+          sites: new Map(),
+        },
+      ];
+    }
     const fileText = isEntry
       ? text
-      : getCompiledText(file.path, fileSystem.readFileSync(file.path, "utf8"));
+      : getCompiledText(file.path, fileSystem.readFileSync(file.path, "utf8"), system);
     const parsed = isEntry ? sourceFile : parseFile(file.path, fileText);
     const fileLines = isEntry
       ? lines
-      : (/\.[cm]?ts$/.test(file.path) ? stripTypes(parsed) : fileText).split(
+      : (isStrippedTypeScript(file.path, system) ? stripTypes(parsed) : fileText).split(
           /\r\n|[\n\r\u2028\u2029]/,
         );
     const fileUrl = isEntry
@@ -525,6 +565,7 @@ const compileJsTlaEntry = async (
       {
         number: index + 1,
         url: fileUrl,
+        isMapped: false,
         lines: new Map(
           fileLines.flatMap((line, position) =>
             isEntry || line.includes("Error") ? [[position + 1, line] as const] : [],
@@ -555,7 +596,7 @@ const compileJsTlaEntry = async (
     ts.forEachChild(node, collectAwaits);
   };
   collectAwaits(sourceFile);
-  const awaited = awaits.length === 1 ? getLocation(awaits[0]) : undefined;
+  const awaited = awaits.length === 1 && runner === "node" ? getLocation(awaits[0]) : undefined;
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
   const model = isScript(sourceFile)
     ? undefined
@@ -566,22 +607,29 @@ const compileJsTlaEntry = async (
         undefined,
         true,
         setBound,
-        undefined,
+        system,
         isStrictThrows,
       );
   const isScriptFile = model === undefined || model.isScript;
   const spec =
     model !== undefined && !model.isScript
       ? model
-      : compileToJsTla(source, path, runtime, true, {
-          steps: (files) =>
-            getJsTlaScriptSteps(
-              files.flatMap(getNodeFile),
-              unsettledText,
-              files.some((file) => (file.missingRequires?.size ?? 0) > 0),
-            ),
-          entries: [],
-        });
+      : compileToJsTla(
+          source,
+          path,
+          runtime,
+          true,
+          {
+            steps: (files) =>
+              getJsTlaScriptSteps(
+                files.flatMap(getNodeFile),
+                unsettledText,
+                files.some((file) => (file.missingRequires?.size ?? 0) > 0),
+              ),
+            entries: [],
+          },
+          system,
+        );
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
@@ -591,7 +639,7 @@ const compileJsTlaEntry = async (
     preparedModules: spec.preparedModules,
     isScript: isScriptFile,
     notes: model?.notes ?? [],
-    warnings: await getTypelessWarnings(path, text, spec.typelessModules),
+    warnings: await getTypelessWarnings(path, text, spec.typelessModules, system),
     exportCounts:
       model === undefined
         ? hasExports(sourceFile)
@@ -664,12 +712,15 @@ export const getProgramWorkers = (compiled: CompiledInput) => {
     : 1;
 };
 
-const compileLinkFailure = async (path: string, error: TlaLinkError) => {
+const compileLinkFailure = async (path: string, error: TlaLinkError, runner: Runner) => {
   const { getCompiledText } = await import("../typescript/program");
+  const { getHostSystem } = await import("../typescript/system");
+  const system = getHostSystem(runner);
   const warnings = await getTypelessWarnings(
     path,
-    getCompiledText(path, fileSystem.readFileSync(path, "utf8")),
+    getCompiledText(path, fileSystem.readFileSync(path, "utf8"), system),
     error.typelessModules,
+    system,
   );
   return { ...(await compileNodeExit(path, error.stderr)), warnings };
 };
@@ -699,20 +750,86 @@ const compileCommonJsLoadFailure = async (path: string, error: TlaCommonJsLoadEr
   };
 };
 
+const TSX_SCRIPT = /(?:^|[\s;&|(])(?:tsx|--import[= ]tsx(?:\/esm)?)(?=[\s;&|)]|$)/;
+
+const readManifest = (path: string) => {
+  try {
+    const parsed: unknown = JSON.parse(fileSystem.readFileSync(path, "utf8"));
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? new Map(Object.entries(parsed))
+      : undefined;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return undefined;
+  }
+};
+
+const getEntries = (value: unknown) =>
+  typeof value === "object" && value !== null ? Object.entries(value) : [];
+
+const isTsxManifest = (path: string) => {
+  const manifest = readManifest(path);
+  return (
+    manifest !== undefined &&
+    ["dependencies", "devDependencies"].some((field) =>
+      getEntries(manifest.get(field)).some((entry) => entry[0] === "tsx"),
+    ) &&
+    getEntries(manifest.get("scripts")).some(
+      (entry) => typeof entry[1] === "string" && TSX_SCRIPT.test(entry[1]),
+    )
+  );
+};
+
+const getManifests = (directory: string): string[] => {
+  const manifest = join(directory, "package.json");
+  const parent = dirname(directory);
+  const found = fileSystem.existsSync(manifest) ? [manifest] : [];
+  return parent === directory ? found : [...found, ...getManifests(parent)];
+};
+
+const isWorkspaceRoot = (manifest: string) =>
+  fileSystem.existsSync(join(dirname(manifest), "pnpm-workspace.yaml")) ||
+  readManifest(manifest)?.has("workspaces") === true;
+
+export const getRunner = (path: string, runtime: Runner | undefined) => {
+  if (runtime !== undefined) {
+    return {
+      runner: runtime,
+      note:
+        runtime === "tsx" ? `tla-ts runs ${path} as tsx runs it, as -runtime tsx asks` : undefined,
+    };
+  }
+  const manifests = getManifests(
+    dirname(fileSystem.existsSync(path) ? fileSystem.realpathSync(path) : resolve(path)),
+  );
+  const manifest = [manifests.at(0), manifests.find(isWorkspaceRoot)]
+    .flatMap((found) => found ?? [])
+    .find(isTsxManifest);
+  return manifest === undefined
+    ? { runner: "node" as const, note: undefined }
+    : {
+        runner: "tsx" as const,
+        note: `tla-ts runs ${path} as tsx runs it, which ${manifest} uses`,
+      };
+};
+
 export const compileTypeScriptFile = (
   path: string,
   setBound?: number,
   isStrictThrows = false,
+  runner: Runner = "node",
 ): Promise<CompiledInput> =>
   import("../typescript/program")
     .then((program) =>
-      program.shareParsedFiles([path], () => compileJsTlaEntry(path, setBound, isStrictThrows)),
+      program.shareParsedFiles([path], () =>
+        compileJsTlaEntry(path, setBound, isStrictThrows, runner),
+      ),
     )
     .catch((error: unknown) =>
       error instanceof TlaStrippingError
         ? compileRejection(path, error)
         : error instanceof TlaLinkError && isNodeText(error.stderr)
-          ? compileLinkFailure(path, error)
+          ? compileLinkFailure(path, error, runner)
           : error instanceof TlaCommonJsLoadError
             ? compileCommonJsLoadFailure(path, error)
             : Promise.reject(error),
