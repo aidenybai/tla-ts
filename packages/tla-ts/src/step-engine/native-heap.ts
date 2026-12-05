@@ -247,11 +247,11 @@ export class NativeHeap {
       const slot = (id - 1) & (PAGE_SIZE - 1);
       if (
         this.objectClass[id] !== undefined &&
+        this.isObjectDirty[id] !== true &&
         (id > this.objectSize ||
-          (id <= this.baseObjectSize &&
-            (current === undefined ||
-              slot >= getPageLength(current) ||
-              getRecordAt(current, slot) !== this.objectSource[id])))
+          current === undefined ||
+          slot >= getPageLength(current) ||
+          getRecordAt(current, slot) !== this.objectSource[id])
       ) {
         this.objectClass[id] = undefined;
       }
@@ -276,11 +276,11 @@ export class NativeHeap {
       const slot = (id - 1) & (PAGE_SIZE - 1);
       if (
         this.kind[id] !== undefined &&
+        this.isEnvironmentDirty[id] !== true &&
         (id > this.environmentSize ||
-          (id <= this.baseEnvironmentSize &&
-            (current === undefined ||
-              slot >= getPageLength(current) ||
-              getRecordAt(current, slot) !== this.environmentSource[id])))
+          current === undefined ||
+          slot >= getPageLength(current) ||
+          getRecordAt(current, slot) !== this.environmentSource[id])
       ) {
         this.kind[id] = undefined;
       }
