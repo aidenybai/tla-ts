@@ -142,6 +142,7 @@ describe("checks the React components a file exports as React renders them in No
     steps: ComponentStep[],
     replaced: [string, string][] = [],
     nodeEnv = "production",
+    stepEngine?: string,
   ) => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-components-"));
     try {
@@ -194,7 +195,10 @@ for (const step of ${JSON.stringify(steps)}) {
       });
       const cli = spawnSync(process.execPath, [DIST_CLI, join(directory, file)], {
         encoding: "utf8",
-        env: environment,
+        env:
+          stepEngine === undefined
+            ? environment
+            : { ...environment, TLA_TS_STEP_ENGINE: stepEngine },
       });
       const output = cli.stdout + cli.stderr;
       return {
@@ -202,6 +206,7 @@ for (const step of ${JSON.stringify(steps)}) {
         notes: output.split("\n").filter((line) => line.startsWith("tla-ts ")),
         thrown: [...output.matchAll(/^"([\w ]+ (?:throws|leaves).*)"$/gm)].map((match) => match[1]),
         stop: /^"(tla-ts can't[^"]*)"$/m.exec(output)?.[1],
+        difference: /^.*differs from JS\.tla's:\n.*$/m.exec(output)?.[0],
         events: [...output.matchAll(/^\/\\ event = "((?:[^"\\]|\\.)*)"$/gm)].map((match) =>
           JSON.parse(`"${match[1]}"`),
         ),
@@ -231,6 +236,14 @@ for (const step of ${JSON.stringify(steps)}) {
       ],
       thrown: [],
       events: [],
+      verdict: PASSING,
+    });
+  });
+
+  it("renders a component's checked call in the step engine as JS.tla renders it", () => {
+    const outcome = checkComponents("counter.tsx", COUNTER, [], "production", "differential");
+    expect({ difference: outcome.difference, verdict: outcome.verdict }).toEqual({
+      difference: undefined,
       verdict: PASSING,
     });
   });

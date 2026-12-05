@@ -94,11 +94,12 @@ HelperCall(s, name, helper, args) ==
   IN IF IsAbrupt(g) THEN g ELSE
   LET r == Call(g.s, Val(g), Undefined, IF helper = <<>> THEN args ELSE <<Val(f)>> \o args) IN
   IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
-\* A call of the function that name names, or, where it names a React component, a render of it
-\* with the props args, as react-dom/server's renderToString renders it, or, where it names a React
-\* hook, a render of a component that calls it with args.
-ActionCall(s, name, args) ==
-  HelperCall(s, name, CASE name \in RenderedComponents -> N("${DRIVER.render}") [] name \in RenderedHooks -> N("${DRIVER.renderHook}") [] OTHER -> <<>>, args)
+\* The driver's function that a call of name goes through: where name names a React component, a
+\* render of it with the props args, as react-dom/server's renderToString renders it, or, where it
+\* names a React hook, a render of a component that calls it with args, and <<>> for a plain call.
+ActionHelper(name) ==
+  CASE name \in RenderedComponents -> N("${DRIVER.render}") [] name \in RenderedHooks -> N("${DRIVER.renderHook}") [] OTHER -> <<>>
+ActionCall(s, name, args) == HelperCall(s, name, ActionHelper(name), args)
 ModelCall(s, name, args) == NotExited(ActionCall(s, name, args))
 TimerStop == Assert(FALSE, "tla-ts can't fire a user's next event after a timer starts: the user may act before it fires or after")
 \* A call of the driver's function that helper names with args, which stops where the call, or the
