@@ -413,7 +413,7 @@ const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "message" 
 const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.ClassOrInterface) !== 0;
 
-const isTupleTarget = (type: ts.GenericType): type is ts.TupleType =>
+export const isTupleTarget = (type: ts.GenericType): type is ts.TupleType =>
   (type.objectFlags & ts.ObjectFlags.Tuple) !== 0;
 
 interface NodePrinter {
@@ -2490,6 +2490,8 @@ export const frameModel = (
         }
       : undefined,
     isAugmented: program.isAugmented,
+    getSourceFile: program.getSourceFile,
+    checker,
     text,
     source: parseModule(text),
     config,
