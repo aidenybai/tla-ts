@@ -1720,7 +1720,11 @@ const loadFiles = (
       targets,
       failures,
       missingRequires,
-      exportNames: kind === "commonjs" ? getWrapperNames(preparse(path, text)) : [],
+      exportNames: ASSERT_MODULES.has(path)
+        ? ["default", ...ASSERT_NAMES]
+        : kind === "commonjs"
+          ? getWrapperNames(preparse(path, text))
+          : [],
       isRejected,
       names:
         candidates.length === 0 ? [] : process.getBuiltinModule("node:fs").readdirSync(directory),
