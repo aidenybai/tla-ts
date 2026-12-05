@@ -1061,3 +1061,26 @@ describe("runs a library's checked calls natively", () => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
   });
 });
+
+describe("finds a rejection that nothing handles after a library's checked call", () => {
+  const getSource = (isHandled: boolean) =>
+    `export const settle = (a: 0 | 1, b: 0 | 1) => {
+  const rejected = Promise.reject(new Error("unhandled: " + (a + b)));
+  ${isHandled ? 'rejected.catch(() => "handled");' : ""}
+  return a + b;
+};
+`;
+
+  it("stops with the rejection's reason, as JS.tla does", async () => {
+    const native = await checkModel(getSource(false), "differential");
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(native.message).toContain("unhandled: 0");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(false), "off")));
+  });
+
+  it("passes where a handler catches it, as JS.tla does", async () => {
+    const native = await checkModel(getSource(true), "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(true), "off")));
+  });
+});

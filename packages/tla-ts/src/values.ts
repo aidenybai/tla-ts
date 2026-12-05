@@ -294,7 +294,6 @@ export class CanonicalPage implements FunctionValue {
   makeRecord: (page: CanonicalPage, slot: number) => Value;
   writtenSlots: Int32Array | undefined;
   made: Value[] | undefined = undefined;
-  hasUnhandledRejection: boolean | undefined = undefined;
 
   constructor(
     edges: Int32Array,

@@ -6,6 +6,7 @@ import {
   createTuple,
   getPageRecord,
   isCanonicalPage,
+  PROMISE_BITS,
   truncatePage,
   updateFunction,
   writePageRecords,
@@ -153,13 +154,6 @@ const isRejection = (slots: Value) =>
 
 const isRejectedPromise = (record: Value) =>
   getFieldOf(record, "class") === "promise" && isRejection(getFieldOf(record, "slots"));
-
-const hasPageRejection = (page: CanonicalPage) => {
-  for (let slot = 0; slot < page.records.length; slot++) {
-    if (isRejectedPromise(getPageRecord(page, slot))) return true;
-  }
-  return false;
-};
 
 const appendRecords = (page: CanonicalPage, records: Value[]) =>
   records.reduce<Value>(
@@ -389,35 +383,25 @@ export class NativeHeap {
   }
 
   hasUnhandledRejection() {
-    const pageCount = (this.objectSize + PAGE_SIZE - 1) >> PAGE_BITS;
-    // eslint-disable-next-line unicorn/no-new-array
-    const isDirtyPage = new Array<boolean>(pageCount).fill(false);
     for (let index = 0; index < this.dirtyObjects.length; index++) {
-      isDirtyPage[(this.dirtyObjects[index] - 1) >> PAGE_BITS] = true;
+      const id = this.dirtyObjects[index];
+      if (this.objectClass[id] === "promise" && isRejection(this.slots[id])) return true;
     }
-    for (let page = 0; page < pageCount; page++) {
-      const source = this.objectPages[page];
-      if (
-        !isDirtyPage[page] &&
-        isCanonicalPage(source) &&
-        source.records.length <= this.objectSize - (page << PAGE_BITS)
-      ) {
-        source.hasUnhandledRejection ??= hasPageRejection(source);
-        if (source.hasUnhandledRejection) return true;
-        continue;
-      }
-      const end = Math.min(this.objectSize, (page + 1) << PAGE_BITS);
-      for (let id = (page << PAGE_BITS) + 1; id <= end; id++) {
-        const isDirty = this.isObjectDirty[id] === true;
-        const record = isDirty ? undefined : getRecordAt(source, (id - 1) & (PAGE_SIZE - 1));
-        if (
-          record === undefined
-            ? this.objectClass[id] === "promise" && isRejection(this.slots[id])
-            : isRejectedPromise(record)
-        ) {
-          return true;
+    for (let id = 1; id <= this.objectSize; id++) {
+      if (this.isObjectDirty[id] === true) continue;
+      const source = this.objectPages[(id - 1) >> PAGE_BITS];
+      const slot = (id - 1) & (PAGE_SIZE - 1);
+      if (isCanonicalPage(source)) {
+        const bits =
+          (source.edges[PROMISE_BITS + (slot >> 5)] | (source.writtenSlots?.[slot >> 5] ?? 0)) >>>
+          (slot & 31);
+        if (bits === 0) {
+          id = ((id - 1) | 31) + 1;
+          continue;
         }
+        if ((bits & 1) === 0) continue;
       }
+      if (isRejectedPromise(getRecordAt(source, slot))) return true;
     }
     return false;
   }
