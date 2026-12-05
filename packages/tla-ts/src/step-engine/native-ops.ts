@@ -2079,6 +2079,16 @@ export const createNativePorts = (program: Program): NativePorts => {
     newTarget: NativeValue,
   ): Result | typeof NONE => {
     const first = args.length > 0 ? args[0] : undefined;
+    if (builtin === "String" && newTarget === undefined) {
+      if (args.length === 0) return "";
+      return typeof first === "string" ||
+        typeof first === "number" ||
+        typeof first === "boolean" ||
+        first === undefined ||
+        first === null
+        ? String(first)
+        : NONE;
+    }
     if (builtin === "BigInt") {
       return newTarget === undefined &&
         args.every((argument) => isPlain(argument)) &&
@@ -2150,6 +2160,74 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     return target;
   };
+  const createArrayFromList = (values: NativeValue[]) => {
+    const realm = heap().getField("realm");
+    const id = heap().allocObject(
+      heap().getRef(getNumber(lookup(realm, "ArrayPrototype"))),
+      "array",
+      registers.constants.makeNone([true]),
+    );
+    heap().putOwn(id, "length", dataDesc(0, true, false, false));
+    for (let index = 0; index < values.length; index++) {
+      heap().putOwn(id, String(index), dataDesc(values[index], true, true, true));
+    }
+    heap().putOwn(id, "length", dataDesc(values.length, true, false, false));
+    return heap().getRef(id);
+  };
+  const getEnumerableKeys = (target: NativeValue): Result | typeof NONE => {
+    if (!(target instanceof NObj)) return NONE;
+    const objectClass = heap().getClass(target.id);
+    const isArray = objectClass === "array";
+    if (
+      GET_EXOTIC.has(objectClass) ||
+      objectClass === "error" ||
+      (!isArray && getFieldOfProps(target.id) === undefined)
+    ) {
+      return NONE;
+    }
+    const enumerable: NativeValue[] = [];
+    if (isArray) {
+      const length = heap().getOwn(target.id, "length");
+      if (length === undefined || !isData(length) || typeof length.value !== "number") return NONE;
+      for (let index = 0; index < length.value; index++) {
+        const key = String(index);
+        if (heap().getOwn(target.id, key)?.enumerable === true) enumerable.push(key);
+      }
+    }
+    const keys = heap().getKeys(target.id);
+    for (let index = 0; index < keys.length; index++) {
+      const key = keys[index];
+      if (typeof key === "string" && heap().getOwn(target.id, key)?.enumerable === true) {
+        enumerable.push(key);
+      }
+    }
+    return createArrayFromList(enumerable);
+  };
+  const pushArray = (target: NativeValue, items: NativeValue[]): Result | typeof NONE => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return NONE;
+    const length = heap().getOwn(target.id, "length");
+    if (length === undefined || !isData(length) || typeof length.value !== "number") return NONE;
+    const newLength = length.value + items.length;
+    if (newLength > Number.MAX_SAFE_INTEGER) return NONE;
+    for (let index = 0; index < items.length; index++) {
+      const written = setV(target, String(length.value + index), items[index], target);
+      if (written === ABRUPT) return ABRUPT;
+      if (written === false) return crossing("ThrowTypeError", ["state"], [STATE]);
+    }
+    const after = heap().getOwn(target.id, "length");
+    if (
+      after !== undefined &&
+      isData(after) &&
+      after.value === newLength &&
+      after.writable === true
+    ) {
+      return newLength;
+    }
+    const written = setV(target, "length", newLength, target);
+    if (written === ABRUPT) return ABRUPT;
+    if (written === false) return crossing("ThrowTypeError", ["state"], [STATE]);
+    return newLength;
+  };
   const runBuiltin = (
     builtin: string,
     method: string,
@@ -2164,6 +2242,11 @@ export const createNativePorts = (program: Program): NativePorts => {
       return symbolFor(first);
     }
     if (builtin === "Set" && method === "add") return addToSet(thisValue, first);
+    if (builtin === "Function" && method === "call") {
+      return isCallable(thisValue) ? callFunction(thisValue, first, args.slice(1)) : NONE;
+    }
+    if (builtin === "Array" && method === "push") return pushArray(thisValue, args);
+    if (builtin === "Object" && method === "keys") return getEnumerableKeys(first);
     const primitive = runPrimitiveMethod(builtin, method, thisValue, args);
     if (primitive !== NONE) return primitive;
     if (builtin === "Object") {
@@ -2229,19 +2312,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         ...keys.filter((key) => typeof key === "string"),
         ...keys.filter((key) => key instanceof NSym),
       ];
-      const realm = heap().getField("realm");
-      const id = heap().allocObject(
-        heap().getRef(getNumber(lookup(realm, "ArrayPrototype"))),
-        "array",
-        registers.constants.makeNone([true]),
-      );
-      heap().putOwn(id, "length", dataDesc(0, true, false, false));
-      for (let index = 0; index < ordered.length; index++) {
-        const key = ordered[index];
-        heap().putOwn(id, String(index), dataDesc(key, true, true, true));
-      }
-      heap().putOwn(id, "length", dataDesc(ordered.length, true, false, false));
-      return heap().getRef(id);
+      return createArrayFromList(ordered);
     }
     if (builtin !== "WeakMap" && builtin !== "WeakSet") return NONE;
     if (!(thisValue instanceof NObj) || !(first instanceof NObj)) return NONE;

@@ -428,8 +428,15 @@ export const step = (n: 0 | 1) => {
 describe("runs a script's builtins natively", () => {
   const getSource = (expected: number) =>
     `const seen = new Set();
-for (const value of [1, 2, 2, 3]) seen.add(value);
-if (seen.size !== ${expected}) throw new Error("size " + seen.size);
+const list = [];
+let length = 0;
+const add = function (value) {
+  length = list.push(String(value), value);
+  seen.add(this.prefix + value);
+};
+for (const value of [1, 2, 2, 3]) add.call({ prefix: "n" }, value);
+const total = length + seen.size + Object.keys(list).length + Object.keys({ a: 1, b: list }).length;
+if (total !== ${expected}) throw new Error("total " + total);
 `;
   const runCli = (source: string, modes: string[]) => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
@@ -452,18 +459,18 @@ if (seen.size !== ${expected}) throw new Error("size " + seen.size);
   };
 
   it("agrees with Node and JS.tla", () => {
-    expect(spawnSync(process.execPath, ["-e", getSource(3)]).status).toBe(0);
-    const [native, off] = runCli(getSource(3), ["differential", "off"]);
+    expect(spawnSync(process.execPath, ["-e", getSource(21)]).status).toBe(0);
+    const [native, off] = runCli(getSource(21), ["differential", "off"]);
     expect(native.status).toBe(0);
     expect(native).toEqual(off);
   });
 
   it("throws where Node throws", () => {
     expect(
-      spawnSync(process.execPath, ["-e", getSource(4)], { encoding: "utf8" }).stderr,
-    ).toContain("Error: size 3");
-    const [native, off] = runCli(getSource(4), ["differential", "off"]);
-    expect(native.output).toContain("Error: size 3");
+      spawnSync(process.execPath, ["-e", getSource(22)], { encoding: "utf8" }).stderr,
+    ).toContain("Error: total 21");
+    const [native, off] = runCli(getSource(22), ["differential", "off"]);
+    expect(native.output).toContain("Error: total 21");
     expect(native).toEqual(off);
   });
 });
