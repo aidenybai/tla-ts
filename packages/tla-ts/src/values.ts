@@ -2905,18 +2905,28 @@ const describeUnenumerableComponent = (value: RecordSetValue | ProductSetValue, 
 const getComponentElements = (
   value: RecordSetValue | ProductSetValue,
   getElements: (set: Value) => Value[] | LazySubsets,
+  isBounded: boolean,
 ) => {
   const sets = value.kind === "RecordSet" ? value.sets : value.factors;
   const lists: (Value[] | LazySubsets)[] = [];
+  let isPastBound = false;
   for (let index = 0; index < sets.length; index++) {
     const set = sets[index];
     if (isOverriddenSet(set)) {
       throw createAttemptError(describeUnenumerableComponent, value, index);
     }
     markSortedSet(set);
+    if (isBounded && isStreamedPastBound(set)) {
+      isPastBound = true;
+      continue;
+    }
     const elements = getElements(set);
     if (getListLength(elements) === 0) return [[]];
     lists.push(elements);
+  }
+  if (isPastBound) {
+    setTrace.sets?.pop();
+    throw new TlaSetBoundError(getSetBoundMessage());
   }
   return lists;
 };
@@ -3119,6 +3129,41 @@ const collectUnboundedSet = (
   return set.elements;
 };
 
+const getStreamedSize = (set: Value): number | undefined => {
+  if (typeof set !== "object") return undefined;
+  switch (set.kind) {
+    case "Set":
+      return set.elements.length;
+    case "Interval":
+      return Math.max(0, set.high - set.low + 1);
+    case "Subset": {
+      const base = getStreamedSize(set.base);
+      return base === undefined ? undefined : 2 ** base;
+    }
+    case "FunctionSet": {
+      const domain = getStreamedSize(set.domain);
+      const range = getStreamedSize(set.range);
+      return domain === undefined || range === undefined ? undefined : range ** domain;
+    }
+    case "RecordSet":
+    case "ProductSet": {
+      const components = set.kind === "RecordSet" ? set.sets : set.factors;
+      let size = 1;
+      for (let index = 0; index < components.length; index++) {
+        const componentSize = getStreamedSize(components[index]);
+        if (componentSize === undefined) return undefined;
+        size *= componentSize;
+      }
+      return size;
+    }
+    default:
+      return undefined;
+  }
+};
+
+// TLC streams a component into the product it collects, so the product fails past -maxSetSize before the component is built.
+const isStreamedPastBound = (set: Value) => (getStreamedSize(set) ?? 0) > getMaximumSetSize();
+
 // TLC streams SUBSET S into a product it collects, so the product fails past -maxSetSize before SUBSET S overflows.
 const getCollectedComponent = (set: Value) => {
   const subsets = getLazySubsets(set);
@@ -3174,6 +3219,10 @@ const enumerateSet = (
         throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
       }
       if (domain.length > 0) markSortedSet(value.range);
+      if (isBounded && domain.length > 0 && isStreamedPastBound(value.range)) {
+        setTrace.sets?.pop();
+        throw new TlaSetBoundError(getSetBoundMessage());
+      }
       const range = domain.length === 0 ? [] : getElements(value.range);
       return setCostModels(
         getCartesianProduct(
@@ -3185,7 +3234,7 @@ const enumerateSet = (
     }
     case "RecordSet": {
       if (!isVersion174 && isEmptySet(value)) return [];
-      const fields = getComponentElements(value, getElements);
+      const fields = getComponentElements(value, getElements, isBounded);
       return setCostModels(
         getCartesianProduct(fields, isBounded).map((combination) =>
           createSortedRecord(value.names, combination),
@@ -3195,7 +3244,7 @@ const enumerateSet = (
     }
     case "ProductSet": {
       if (!isVersion174 && isEmptySet(value)) return [];
-      const factors = getComponentElements(value, getElements);
+      const factors = getComponentElements(value, getElements, isBounded);
       return setCostModels(getCartesianProduct(factors, isBounded).map(createTuple), value.cost);
     }
     case "FilteredSet": {
