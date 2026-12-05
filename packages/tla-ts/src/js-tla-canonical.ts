@@ -1463,16 +1463,22 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         return except(slots, {
           weakMapData: (inner) => {
             const data = toFiniteFunction(inner);
-            const domain: Value[] = [];
-            const range: Value[] = [];
+            let size = 0;
+            for (let position = 0; position < data.domain.length; position++) {
+              if (getWeakKeyNumber(data.domain[position]) !== undefined) size++;
+            }
+            const domain: Value[] = new Array(size);
+            const range: Value[] = new Array(size);
             let isOrderKept = true;
+            let written = 0;
             for (let position = 0; position < data.domain.length; position++) {
               const key = data.domain[position];
               const keyNumber = getWeakKeyNumber(key);
               if (keyNumber === undefined) continue;
               if (keyNumber !== getNumber(key, "id")) isOrderKept = false;
-              domain.push(renameValue(key));
-              range.push(renameMaybe(data.range[position]));
+              domain[written] = renameValue(key);
+              range[written] = renameMaybe(data.range[position]);
+              written++;
             }
             return isOrderKept
               ? createSortedFunction(domain, range)
@@ -1544,12 +1550,18 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     }
     isEveryPositionKept = false;
     const renamedBuckets = range ?? buckets.range;
-    const keys: Value[] = [];
-    const kept: Value[] = [];
+    let size = 0;
+    for (let position = 0; position < renamedBuckets.length; position++) {
+      if (toFiniteFunction(renamedBuckets[position]).domain.length > 0) size++;
+    }
+    const keys: Value[] = new Array(size);
+    const kept: Value[] = new Array(size);
+    let written = 0;
     for (let position = 0; position < renamedBuckets.length; position++) {
       if (toFiniteFunction(renamedBuckets[position]).domain.length === 0) continue;
-      keys.push(buckets.domain[position]);
-      kept.push(renamedBuckets[position]);
+      keys[written] = buckets.domain[position];
+      kept[written] = renamedBuckets[position];
+      written++;
     }
     return setFunctionClass(createSortedFunction(keys, kept), buckets.functionClass);
   };

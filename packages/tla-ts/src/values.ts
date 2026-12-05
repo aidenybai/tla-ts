@@ -2385,14 +2385,20 @@ export const getSortedUnion = (left: SetValue, right: SetValue): SetValue => {
 export const createFunction = (pairs: [Value, Value][]): FunctionValue => {
   const sorted =
     pairs.length < 2 ? pairs : [...pairs].sort((left, right) => compareValues(left[0], right[0]));
-  const domain: Value[] = [];
-  const range: Value[] = [];
-  for (const pair of sorted) {
-    if (domain.length > 0 && compareValues(domain[domain.length - 1], pair[0]) === 0) continue;
-    domain.push(pair[0]);
-    range.push(pair[1]);
+  let isUnique = true;
+  for (let index = 1; index < sorted.length && isUnique; index++) {
+    isUnique = compareValues(sorted[index - 1][0], sorted[index][0]) !== 0;
   }
-  return createSortedFunction(domain, range);
+  const kept = isUnique
+    ? sorted
+    : sorted.filter(
+        (pair, index) => index === 0 || compareValues(sorted[index - 1][0], pair[0]) !== 0,
+      );
+  // V8 keeps an array from `new Array(length)` holey for good, and `map` builds it packed at its final size.
+  return createSortedFunction(
+    kept.map((pair) => pair[0]),
+    kept.map((pair) => pair[1]),
+  );
 };
 
 const isOrderless = (value: Value): boolean =>

@@ -3310,15 +3310,13 @@ const compileTable = (
     return undefined;
   }
   const keys = getElements(binding.domain);
-  const values: Value[] = [];
-  for (const key of keys) {
+  const values: Value[] = new Array(keys.length);
+  for (let index = 0; index < keys.length; index++) {
     try {
-      values.push(
-        evaluateConstant(
-          program,
-          expression,
-          withBinding(new Map(), argument.name, { ...binding, constant: key }),
-        ),
+      values[index] = evaluateConstant(
+        program,
+        expression,
+        withBinding(new Map(), argument.name, { ...binding, constant: keys[index] }),
       );
     } catch (error) {
       if (error instanceof TlaError) return undefined;
