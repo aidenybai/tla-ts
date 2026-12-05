@@ -227,9 +227,20 @@ export const checkNpmFile = (directory: string, file: string, coverage?: Coverag
       const text = Buffer.concat(stdout).toString();
       const error = Buffer.concat(stderr).toString();
       const lines = `${text}\n${error}`.split("\n");
+      const nativeStripDiagnostic =
+        /^(SyntaxError \[ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX\]: [^\n]+) \{\n  code: 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX'\n\}$/m.exec(
+          error,
+        )?.[1];
       const diagnostic =
         lines.find((line) => /tla-ts can't|tla-ts checks \d+ of/.test(line)) ??
-        lines.find((line) => /^(?:Error\b|Tla\w*Error:)/.test(line));
+        lines.find((line) => /^(?:Error\b|Tla\w*Error:)/.test(line)) ??
+        nativeStripDiagnostic;
+      const isUnsupportedTypeScript =
+        nativeStripDiagnostic !== undefined ||
+        /^TlaStrippingError: [^\n]*SyntaxError \[ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX\]:/m.test(
+          error,
+        ) ||
+        /^TlaTypeScriptError: [^\n]* not supported in strip-only mode\b/m.test(error);
       const kind =
         exit === null
           ? "crash"
@@ -242,7 +253,7 @@ export const checkNpmFile = (directory: string, file: string, coverage?: Coverag
                   error,
                 )
               ? "setup-failure"
-              : /tla-ts can't/.test(`${text}\n${error}`)
+              : isUnsupportedTypeScript || /tla-ts can't/.test(`${text}\n${error}`)
                 ? "unsupported"
                 : exit !== 0
                   ? "failure"

@@ -182,6 +182,34 @@ describe("npm repository files", () => {
   });
 });
 
+describe("npm TypeScript syntax", () => {
+  const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-syntax-"));
+  afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
+
+  it.each([
+    ["enum.ts", "enum State { Ready }", 1],
+    ["enum.mts", "enum State { Ready }", 255],
+    ["import-equals.ts", 'import fs = require("node:fs");', 255],
+  ])("reports %s as unsupported by the strip-only checker", async (file, source, exit) => {
+    fileSystem.writeFileSync(join(root, file), source);
+    const result = await checkNpmFile(root, file);
+    expect(result.kind).toBe("unsupported");
+    expect(result.exit).toBe(exit);
+    expect(result.note).toContain("not supported in strip-only mode");
+  });
+
+  it("preserves an uncaught program error with a strip-only message", async () => {
+    const file = "throw.ts";
+    fileSystem.writeFileSync(
+      join(root, file),
+      'throw new SyntaxError("TypeScript enum is not supported in strip-only mode");\n',
+    );
+    const result = await checkNpmFile(root, file);
+    expect(result.kind).toBe("failure");
+    expect(result.exit).toBe(1);
+  });
+});
+
 describe("npm pinned coverage notes", () => {
   const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-coverage-"));
   afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
