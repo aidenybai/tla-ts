@@ -1332,13 +1332,19 @@ export const frameModel = (
   const constructing: ts.Type[] = [];
   const substitutions = new Map<ts.Type, ts.Type>();
   const constructors = new Map<string, Constructor>();
-  const getField = (constructor: Constructor) => {
+  const constructedTypes = new Map<string, ts.Type>();
+  const getField = (constructor: Constructor, type: ts.Type) => {
     const base = `${constructor.isNew ? "new_" : ""}${[...(constructor.runner ?? []), ...constructor.path].join("_")}`;
     const getFree = (count: number): string => {
       const field = count === 0 ? base : `${base}_${count}`;
       const known = constructors.get(field);
       return known === undefined ||
-        (known.isNew === constructor.isNew &&
+        (constructedTypes.get(field) === type &&
+          known.parameters.length === constructor.parameters.length &&
+          known.parameters.every(
+            (parameter, index) => parameter.type === constructor.parameters[index].type,
+          ) &&
+          known.isNew === constructor.isNew &&
           known.module?.binding === constructor.module?.binding &&
           known.path.join(".") === constructor.path.join(".") &&
           known.runner?.join(".") === constructor.runner?.join("."))
@@ -1347,6 +1353,7 @@ export const frameModel = (
     };
     const field = getFree(0);
     constructors.set(field, constructor);
+    constructedTypes.set(field, type);
     return field;
   };
   const getConstructedDomain = (type: ts.Type, outer: readonly ts.Type[]): Domain | undefined => {
@@ -1436,7 +1443,7 @@ export const frameModel = (
     );
     const texts = parts.map((part) => {
       const bound = part.domains.map(() => names.getFresh("argument"));
-      const record = `[constructed |-> [${getField(part.constructor)} |-> <<${bound.join(", ")}>>]]`;
+      const record = `[constructed |-> [${getField(part.constructor, type)} |-> <<${bound.join(", ")}>>]]`;
       return bound.length === 0
         ? `{${record}}`
         : `{${record} : ${bound.map((name, index) => `${name} \\in (${part.domains[index].text})`).join(", ")}}`;

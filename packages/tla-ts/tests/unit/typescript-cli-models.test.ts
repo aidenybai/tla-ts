@@ -211,6 +211,86 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe.each([
+    ["a pair", "[number, number]", "Array.isArray(box.value)", "[1, 2]"],
+    ["a boolean", "boolean", 'typeof box.value === "boolean"', "true"],
+  ])(
+    "tells apart the values that one constructor builds for a number and %s",
+    (_name, other, test, argument) => {
+      const getRun = (body: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "model.ts"),
+          `export class Box<A> {\n  readonly value: A;\n  constructor(value: A) {\n    this.value = value;\n  }\n}\nexport const count = (box: Box<number> | Box<${other}>) => {\n  ${body.replace("TEST", test)}\n};\n`,
+        );
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); console.log(JSON.stringify([1, ${argument}].map((value) => { try { return model.count(new model.Box(value)); } catch (error) { return error.message; } })));`,
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        return { node: node.stdout.trim(), cli: runCli(directory, ["-strictThrows", "model.ts"]) };
+      };
+
+      it("agrees with Node", () => {
+        const result = getRun("return TEST ? 2 : 1;");
+        expect(result.node).toBe("[1,2]");
+        expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+        expect(result.cli.status).toBe(0);
+      });
+
+      it("stops where a call on the other type throws", () => {
+        const result = getRun('if (TEST) throw new Error("other");\n  return 1;');
+        expect(result.node).toBe('[1,"other"]');
+        expect(result.cli.stdout).toContain('"count throws: other"');
+        expect(result.cli.status).toBe(10);
+      });
+    },
+  );
+
+  describe("tells apart the values that two signatures of one constructor build for one type", () => {
+    const HOLDER =
+      "export interface Holder<A> {\n  readonly value: A;\n  read(): A;\n}\nexport const lift: {\n  <A, B extends A>(self: A, refinement: (a: A) => a is B): Holder<B>;\n  <B extends A, A = B>(self: B, predicate: (a: A) => boolean): Holder<B>;\n} = (self: any, _predicate: any) => ({ value: self, read: () => self });\n";
+    const getRun = (body: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "holder.ts"), HOLDER);
+      writeFileSync(
+        join(directory, "model.ts"),
+        `import { type Holder, lift } from "./holder.ts";\nexport const first = (holder: Holder<[number, number]>) => {\n  ${body}\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const Holder = await import(${JSON.stringify(pathToFileURL(join(directory, "holder.ts")).href)}); const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); console.log(JSON.stringify([[0, 0], [1, 0]].map((pair) => { try { return model.first(Holder.lift(pair, () => true)); } catch (error) { return error.message; } })));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      return { node: node.stdout.trim(), cli: runCli(directory, ["-strictThrows", "model.ts"]) };
+    };
+
+    it("agrees with Node", () => {
+      const result = getRun("return holder.read()[0];");
+      expect(result.node).toBe("[0,1]");
+      expect(result.cli.stdout).toContain(
+        "Holder<[number, number]> := lift(self, refinement), lift(self, predicate)",
+      );
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.cli.status).toBe(0);
+    });
+
+    it("stops where a call on one of them throws", () => {
+      const result = getRun('if (holder.read()[0] === 0) throw new Error("zero");\n  return 1;');
+      expect(result.node).toBe('["zero",1]');
+      expect(result.cli.stdout).toContain('"first throws: zero"');
+      expect(result.cli.status).toBe(10);
+    });
+  });
+
   describe("names the kind of each parameter that it can't list the values of", () => {
     const getModel = (check: string) =>
       `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): object;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\nexport const settle = <T,>(thenable: PromiseLike<T>) => thenable;\n`;
