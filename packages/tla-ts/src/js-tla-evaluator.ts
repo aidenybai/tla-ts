@@ -1454,7 +1454,9 @@ const createNativeOperatorCode = (
       }
     },
     strict: (context, ...args) => {
-      if (native === undefined || native === null) return generated.strict(context, ...args);
+      if (native === undefined ? !(isActive() && getNative() !== null) : native === null) {
+        return generated.strict(context, ...args);
+      }
       const reads = generated.head?.reads ?? [];
       const bindings: ArgumentBinding[] = [];
       const getBinding = (argument: StrictArgument): ArgumentBinding =>
