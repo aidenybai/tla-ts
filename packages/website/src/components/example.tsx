@@ -698,21 +698,21 @@ const ExampleTour = () => {
       },
       {
         note: "TLA-ts maps out every single state, unlike a normal test",
-        startsAt: 9.96,
+        startsAt: 9.78,
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
       },
       {
         note: "a bug! the robot can reach the heart",
-        startsAt: 20.89,
+        startsAt: 16.57,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
       },
       {
         note: "TLA-ts compiles my code to TLA+, a formal verification language",
-        startsAt: 23.91,
+        startsAt: 19.62,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
@@ -740,7 +740,7 @@ const ExampleTour = () => {
             </AgentSession.Reply>
           </AgentSession.Root>
         ),
-        startsAt: 29.53,
+        startsAt: 24.96,
         place: "center",
         isZoomed: false,
         getTargets: (root) => [root],
@@ -754,7 +754,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 34.47,
+        startsAt: 29.86,
         place: "center",
         action: "Get started",
         isZoomed: false,
