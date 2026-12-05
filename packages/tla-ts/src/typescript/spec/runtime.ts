@@ -991,8 +991,71 @@ const STACK_DEFINITIONS = [
        KeysHolding(s, O(s, o).proto, f)`,
 ];
 
+const TYPE_DEFINITIONS = [
+  `TypeLookup(s, v, k) ==
+  LET o == O(s, v) IN
+  IF o.class \\in {"proxy", "string", "arguments", "typedArray", "namespace"} THEN Empty ELSE
+  LET d == OrdinaryGetOwnProperty(o, k) IN
+  IF d # Absent THEN (IF IsDataDescriptor(d) THEN d.value ELSE Empty)
+  ELSE IF o.proto = Null THEN Absent ELSE TypeLookup(s, o.proto, k)`,
+  `TypeValueText(s, v) ==
+  CASE IsCallable(s, v) -> "a function"
+    [] IsObject(v) /\\ O(s, v).class = "array" -> "an array"
+    [] IsObject(v) -> "an object"
+    [] v = True -> "true"
+    [] v = False -> "false"
+    [] v.type \\in {"undefined", "null"} -> v.type
+    [] v.type = "string" -> "a string"
+    [] v.type = "number" -> "a number"
+    [] v.type = "bigint" -> "a bigint"
+    [] OTHER -> "a symbol"`,
+  `TypeBreak(s, v, t, i, seen) ==
+  LET d == t[i]
+      no == " is " \\o TypeValueText(s, v) \\o ", not " \\o d.text
+  IN CASE d.kind = "any" -> ""
+       [] d.kind = "primitive" ->
+            IF v.type \\in d.types \\/ v \\in d.values \\/ (IsNumber(v) /\\ \\E n \\in d.numbers : NumEqual(v.value, n)) THEN "" ELSE no
+       [] d.kind = "union" ->
+            LET objects == {m \\in d.members : t[m].kind # "primitive"} IN
+            IF \\E m \\in d.members : TypeBreak(s, v, t, m, seen) = "" THEN ""
+            ELSE IF IsObject(v) /\\ Cardinality(objects) = 1 THEN TypeBreak(s, v, t, CHOOSE m \\in objects : TRUE, seen)
+            ELSE no
+       [] d.kind = "all" -> IF \\A m \\in d.members : TypeBreak(s, v, t, m, seen) = "" THEN "" ELSE no
+       [] IsNullish(v) -> no
+       [] ~IsObject(v) -> IF d.kind = "object" /\\ ~d.isObjectOnly THEN "" ELSE no
+       [] <<v.id, i>> \\in seen \\/ O(s, v).class = "proxy" -> ""
+       [] d.kind = "object" ->
+            IF d.isCallable /\\ ~IsCallable(s, v) THEN no
+            ELSE TypeBreakProperties(s, v, t, d.properties, seen \\cup {<<v.id, i>>})
+       [] O(s, v).class # "array" -> IF TypeLookup(s, v, SV("length")) = Absent THEN no ELSE ""
+       [] OTHER ->
+            LET length == NumToInt(OrdinaryGetOwnProperty(O(s, v), SV("length")).value.value)
+                last == IF d.rest = 0 /\\ Len(d.elements) < length THEN Len(d.elements) ELSE length
+            IN IF length < d.required THEN no
+               ELSE TypeBreakElements(s, v, t, d, 0, last, seen \\cup {<<v.id, i>>})`,
+  `TypeBreakProperties(s, v, t, ps, seen) ==
+  IF ps = <<>> THEN "" ELSE
+  LET p == Head(ps)
+      x == TypeLookup(s, v, p.key)
+      r == CASE x = Empty -> ""
+             [] x = Absent -> IF p.isOptional THEN "" ELSE TypeBreak(s, Undefined, t, p.type, seen)
+             [] OTHER -> TypeBreak(s, x, t, p.type, seen)
+  IN IF r # "" THEN p.path \\o r ELSE TypeBreakProperties(s, v, t, Tail(ps), seen)`,
+  `TypeBreakElements(s, v, t, d, k, last, seen) ==
+  IF k >= last THEN "" ELSE
+  LET x == OrdinaryGetOwnProperty(O(s, v), Str(NumToString(NumFromInt(k))))
+      m == IF k < Len(d.elements) THEN d.elements[k + 1] ELSE d.rest
+      r == IF x = Absent \\/ ~IsDataDescriptor(x) \\/ m = 0 THEN "" ELSE TypeBreak(s, x.value, t, m, seen)
+  IN IF r # "" THEN "[" \\o ToString(k) \\o "]" \\o r ELSE TypeBreakElements(s, v, t, d, k + 1, last, seen)`,
+  `TypeHeldThen(r, t, i, subject, place) ==
+  IF IsAbrupt(r) THEN r ELSE
+  LET b == TypeBreak(r.s, Val(r), t, i, {}) IN
+  IF b = "" THEN r ELSE Assert(FALSE, subject \\o b \\o place)`,
+];
+
 export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   ...DEFINITIONS,
+  ...TYPE_DEFINITIONS,
   ...STACK_DEFINITIONS,
   `StringUnits(t) == [i \\in 1..Len(t) |-> CharacterUnits[SubSeq(t, i, i)]]`,
   `CodeUnitsOfRuns(starts, ends) ==
