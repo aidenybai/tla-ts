@@ -9,16 +9,20 @@ import {
   type FunctionNode,
   getCommonJsExports,
   getCommonJsFunctions,
+  getAnyFunction,
   getFunction,
   hasExports,
   isCast,
+  isObjectType,
   isPlain,
+  isTypeReference,
   skipCasts,
 } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames } from "../names";
 import { createProgram, type Library } from "../program";
 import { getHostSystem } from "../system";
+import { createComponentReader, type ReactProject } from "./react";
 
 export interface StateVariable {
   name: string;
@@ -367,14 +371,8 @@ const isInfinite = (domain: string | Infinite): domain is Infinite => typeof dom
 
 const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "message" in domain;
 
-const isObjectType = (type: ts.Type): type is ts.ObjectType =>
-  (type.flags & ts.TypeFlags.Object) !== 0;
-
 const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.ClassOrInterface) !== 0;
-
-const isTypeReference = (type: ts.Type): type is ts.TypeReference =>
-  isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Reference) !== 0;
 
 const isTupleTarget = (type: ts.GenericType): type is ts.TupleType =>
   (type.objectFlags & ts.ObjectFlags.Tuple) !== 0;
@@ -417,6 +415,7 @@ export const frameModel = (
   setBound = getSetBound(),
   localNames: ReadonlySet<string> = new Set(),
   system = getHostSystem(),
+  react?: ReactProject,
 ) => {
   const program = createProgram(source, fileName.replaceAll("\\", "/"), library, system);
   const sourceFile = program.sourceFile;
@@ -681,18 +680,21 @@ export const frameModel = (
     tags: getTags(exported.tagged),
     label: exported.label,
   });
+  const isExportedDeclared = (declared: Declared) => {
+    const symbol = getSymbol(declared.identifier);
+    return (
+      ts.isExportAssignment(declared.declaration) ||
+      (ts.getCombinedModifierFlags(declared.declaration) & ts.ModifierFlags.Export) !== 0 ||
+      (symbol !== undefined && listed.has(symbol))
+    );
+  };
   const boundExported = helpers.flatMap((declared): Exported[] => {
     const declaration = declared.declaration;
     const node = getFunction(declaration);
-    const symbol = getSymbol(declared.identifier);
     const statement = ts.isVariableDeclaration(declaration)
       ? declaration.parent.parent
       : declaration;
-    const isExported =
-      ts.isExportAssignment(declaration) ||
-      (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0 ||
-      (symbol !== undefined && listed.has(symbol));
-    if (!isExported) return [];
+    if (!isExportedDeclared(declared)) return [];
     const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
     const type = ts.isVariableDeclaration(declaration) ? declaration.type : undefined;
     const isHidden = initializer !== undefined && type !== undefined && isCast(initializer);
@@ -720,6 +722,16 @@ export const frameModel = (
       : [];
   });
   const exported = [...boundExported, ...getCommonJsFunctions(sourceFile).map(getPropertyExport)];
+  const boundDeclarations = new Set(boundExported.map((definition) => definition.declaration));
+  const unplainExported = helpers.flatMap((declared) => {
+    const found = getAnyFunction(declared.declaration);
+    return found?.body !== undefined &&
+      !isPlain(found) &&
+      !boundDeclarations.has(declared.declaration) &&
+      isExportedDeclared(declared)
+      ? [{ name: declared.name, node: found }]
+      : [];
+  });
   const getExportName = (base: string): string => {
     const name = names.getFresh(base);
     return localNames.has(name) ? getExportName(base) : name;
@@ -1824,7 +1836,7 @@ export const frameModel = (
       }),
     );
   const isStepExport = (definition: Exported) => {
-    if (variables.length === 0) return false;
+    if (variables.length === 0 || components.has(definition) || hooks.has(definition)) return false;
     if (writesState(definition.body, new Set())) return true;
     const returnType = getReturnType(definition);
     return (
@@ -1937,9 +1949,42 @@ export const frameModel = (
         : isProcessExit(body))
     );
   });
+  const readComponent =
+    react?.isReactJsx === true ? createComponentReader(checker, sourceFile) : undefined;
+  const components = new Set(
+    exported.filter((definition) => {
+      const returned = getReturnType(definition);
+      return (
+        readComponent !== undefined &&
+        returned !== undefined &&
+        definition.node.parameters.every((parameter) => parameter.dotDotDotToken === undefined) &&
+        readComponent(
+          getParameters(definition).map((parameter) => parameter.type),
+          returned,
+          definition.body,
+        )
+      );
+    }),
+  );
+  const importsReact = sourceFile.statements.some(
+    (statement) =>
+      ts.isImportDeclaration(statement) &&
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      statement.moduleSpecifier.text === "react",
+  );
+  const hooks = new Set(
+    exported.filter(
+      (definition) =>
+        importsReact &&
+        !components.has(definition) &&
+        /^use[A-Z0-9]/.test(bindings.get(definition.name) ?? definition.name),
+    ),
+  );
   const called = exported.filter((definition) => {
     if (exits.includes(definition)) return false;
     const isStep = isStepExport(definition);
+    const isComponent = components.has(definition);
+    const isHook = hooks.has(definition);
     const fitting = RUNGS.find((candidate) => {
       rung = candidate;
       return (
@@ -1955,19 +2000,46 @@ export const frameModel = (
       getUncalledReason(definition, isStep) ??
       (fitting === undefined
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
+        : undefined) ??
+      ((isComponent || isHook) && react?.isMountable !== true
+        ? `it's a React ${isComponent ? "component" : "hook, which only a component's render calls"}, and tla-ts renders one only in an ES module that resolves react, react-dom, react-dom/client and react-dom/server`
         : undefined);
     const signatureText =
       definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
     const taking = isInstantiated(taken)
       ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
       : "";
+    const props = getParameters(definition).at(0);
+    const shownName = bindings.get(definition.name) ?? definition.name;
     if (reason !== undefined)
-      notes.push(`tla-ts calls no ${definition.name}${signatureText}: ${reason}`);
+      notes.push(
+        `tla-ts ${isComponent || isHook ? `renders no ${shownName}` : `calls no ${definition.name}`}${signatureText}: ${reason}`,
+      );
+    else if (isComponent)
+      notes.push(
+        `tla-ts renders ${shownName} as a React component with react-dom/server's renderToString, ${props === undefined ? "with no props" : `for each props value of ${printType(props.type)}`}${taking}, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it`,
+      );
+    else if (isHook)
+      notes.push(
+        `tla-ts renders ${shownName} as a React hook, in a component that calls it${definition.node.parameters.length === 0 ? "" : " with each argument list"}, with react-dom/server's renderToString${signatureText}${taking}`,
+      );
     else if (signatureText !== "" || taking !== "")
       notes.push(`tla-ts calls ${definition.name}${signatureText}${taking}`);
     if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
   });
+  for (const unplain of unplainExported) {
+    const isAsync = (unplain.node.modifiers ?? []).some(
+      (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword,
+    );
+    const kind =
+      unplain.node.asteriskToken === undefined
+        ? "async"
+        : isAsync
+          ? "an async generator"
+          : "a generator";
+    notes.push(`tla-ts calls no ${unplain.name}: it is ${kind}`);
+  }
   for (const definition of called) {
     const findThis = (node: ts.Node): ts.Node | undefined =>
       node.kind === ts.SyntaxKind.ThisKeyword
@@ -2094,7 +2166,9 @@ export const frameModel = (
       )}`,
     );
     list(
-      readsState(definition.declaration, new Set([definition.declaration]))
+      !components.has(definition) &&
+        !hooks.has(definition) &&
+        readsState(definition.declaration, new Set([definition.declaration]))
         ? "INVARIANTS"
         : "ASSUME",
       definition.name,
@@ -2162,6 +2236,10 @@ export const frameModel = (
     }
     if (steps.includes(definition)) {
       translateStep(definition);
+      continue;
+    }
+    if (hooks.has(definition)) {
+      translateCall(definition);
       continue;
     }
     const returnType = getReturnType(definition);
@@ -2242,7 +2320,7 @@ export const frameModel = (
   return {
     isScript: called.length === 0,
     exportCounts: hasExports(sourceFile)
-      ? { called: called.length, functions: exported.length }
+      ? { called: called.length, functions: exported.length + unplainExported.length }
       : undefined,
     isAugmented: program.isAugmented,
     text,
@@ -2281,6 +2359,12 @@ export const frameModel = (
     symmetric,
     unsettled,
     endlessCount: endless?.getText(),
+    components: new Set(
+      called.flatMap((definition) => (components.has(definition) ? [definition.name] : [])),
+    ),
+    hooks: new Set(
+      called.flatMap((definition) => (hooks.has(definition) ? [definition.name] : [])),
+    ),
   };
 };
 

@@ -883,10 +883,10 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                   ).compileTypeScriptFile(path, parsed.maxSetSize, parsed.isStrictThrows)))
                 : undefined;
               for (const note of compiled?.notes ?? []) console.log(note);
-              if (compiled?.typelessWarning !== undefined) {
-                process.emitWarning(compiled.typelessWarning, {
-                  code: "MODULE_TYPELESS_PACKAGE_JSON",
-                });
+              for (const warning of compiled?.warnings ?? []) {
+                process.emitWarning(warning.message, { code: warning.code });
+              }
+              if ((compiled?.warnings ?? []).length > 0) {
                 // HACK: Node prints a warning on its next tick, before the program's own output.
                 await new Promise((onTick) => process.nextTick(onTick));
               }

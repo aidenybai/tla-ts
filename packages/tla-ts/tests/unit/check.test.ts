@@ -1160,6 +1160,61 @@ IsTwo == x \\in {2, 3}
     },
   );
 
+  it.each([
+    [
+      "x = 0",
+      "x = 0 /\\ (\\E s \\in {3} : LET t == s IN IF t < 3 THEN TRUE ELSE t) /\\ x' = 1",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 3.\nline 5, col 43 to line 5, col 43 of module M`,
+      "5:43-5:43",
+    ],
+    [
+      "x = 0",
+      "x = 0 /\\ (LET t == x + 3 IN t # 5 /\\ t) /\\ x' = 1",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 3.\nline 5, col 28 to line 5, col 32 of module M`,
+      "5:28-5:32",
+    ],
+    [
+      "LET t == 3 + 0 IN t # 5 /\\ t",
+      "UNCHANGED x",
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found 3.\nline 4, col 18 to line 4, col 22 of module M",
+      "4:18-4:22",
+    ],
+  ])(
+    "enters a LET definition again at each use in Init %s and Next %s, as TLC's getInitStates and getNextStates do",
+    async (init, next, message, innermost) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == ${init}\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      const range = result.failure?.callStack?.at(-1)?.location.range;
+      expect([
+        result.status,
+        result.failure?.message,
+        range && `${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`,
+      ]).toEqual(["error", message, innermost]);
+    },
+  );
+
+  it.each([
+    ["by default", undefined],
+    ["on the interpreter", 1000000],
+  ])(
+    "checks an action's \\A over 20,000 elements %s, where TLC's ActionItemList overflows its stack",
+    async (_tier, maxSetSize) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ (\\A i \\in 1 .. 20000 : i > 0) /\\ x' = 1\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        maxSetSize,
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        2,
+        2,
+      ]);
+    },
+  );
+
   it("runs every disjunct of an action before a label that doesn't match like TLC", async () => {
     const result = await check({
       source: [
