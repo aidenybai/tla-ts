@@ -1,8 +1,18 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it } from "vite-plus/test";
+import { fileSystem } from "../../src/file-system";
+import type { ExportCounts } from "../../src/typescript/spec/frame";
+
+interface InputMetadata {
+  path: string;
+  isScript: boolean;
+  exportCounts: ExportCounts | undefined;
+}
 
 const SOURCE = join(import.meta.dirname, "../../src");
 
@@ -12,14 +22,17 @@ const worker = new Worker(
   // HACK: Node strips the types of tla-ts's sources, whose imports leave out the extension.
   register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
     next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context) : Promise.reject(error)));\`));
-  parentPort.on("message", async (path) => {
+  parentPort.on("message", async (request) => {
+    const path = typeof request === "string" ? request : request.path;
     const ts = (await import("@typescript/typescript6")).default;
     const { compileTypeScriptFile } = await import(workerData.source + "/cli/typescript.ts");
     ts.performance.enable();
-    await compileTypeScriptFile(path);
+    const compiled = await compileTypeScriptFile(path);
     const parses = ts.performance.getCount("beforeParse");
     ts.performance.disable();
-    parentPort.postMessage(parses);
+    parentPort.postMessage(typeof request === "string" ? parses : {
+      path: compiled.path, isScript: compiled.isScript, exportCounts: compiled.exportCounts,
+    });
   });`,
   { eval: true, workerData: { source: SOURCE }, resourceLimits: { stackSizeMb: 256 } },
 );
@@ -36,6 +49,13 @@ const getParses = (path: string) =>
     worker.once("message", resolve);
     worker.once("error", reject);
     worker.postMessage(path);
+  });
+
+const getMetadata = (path: string) =>
+  new Promise<InputMetadata>((resolve, reject) => {
+    worker.once("message", resolve);
+    worker.once("error", reject);
+    worker.postMessage({ kind: "metadata", path });
   });
 
 const writeModel = (count: number) => {
@@ -62,5 +82,45 @@ describe("a TypeScript file's compile", () => {
     const one = await getParses(writeModel(1));
     const three = await getParses(writeModel(3));
     expect((three - one) / 2).toBe(2);
+  });
+
+  it("shares parsed modules through a directory symlink", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-parse-links-"));
+    directories.push(directory);
+    const onePath = join(directory, "one");
+    const threePath = join(directory, "three");
+    fileSystem.symlinkSync(dirname(writeModel(1)), onePath, "dir");
+    fileSystem.symlinkSync(dirname(writeModel(3)), threePath, "dir");
+    await getParses(join(onePath, "main.ts"));
+    const one = await getParses(join(onePath, "main.ts"));
+    const three = await getParses(join(threePath, "main.ts"));
+    expect((three - one) / 2).toBe(2);
+  });
+
+  it("preserves a relative entry path without symlinks", async () => {
+    const path = relative(process.cwd(), fileSystem.realpathSync(writeModel(1)));
+    expect(await getMetadata(path)).toEqual({
+      path,
+      isScript: false,
+      exportCounts: { called: 1, functions: 1, calledOnLiterals: 0 },
+    });
+  });
+
+  it("uses the target path and extension of a file symlink like Node", async () => {
+    const main = writeModel(1);
+    fileSystem.appendFileSync(main, "console.log(import.meta.url);\n");
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-parse-entry-"));
+    directories.push(directory);
+    const entry = join(directory, "entry.mjs");
+    fileSystem.symlinkSync(main, entry);
+    const native = spawnSync(process.execPath, [entry], { encoding: "utf8" });
+    const path = fileSystem.realpathSync(main);
+    expect(native.status).toBe(0);
+    expect(native.stdout).toBe(`${pathToFileURL(path).href}\n`);
+    expect(await getMetadata(entry)).toEqual({
+      path,
+      isScript: false,
+      exportCounts: { called: 1, functions: 1, calledOnLiterals: 0 },
+    });
   });
 });
