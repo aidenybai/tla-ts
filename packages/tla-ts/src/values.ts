@@ -290,6 +290,7 @@ export class CanonicalPage implements FunctionValue {
   sources: Value[];
   records: (Value | undefined)[];
   hashes: Int32Array;
+  fingerprints: Int32Array;
   makeRecord: (page: CanonicalPage, slot: number) => Value;
   writtenSlots: Int32Array | undefined;
   made: Value[] | undefined = undefined;
@@ -301,6 +302,7 @@ export class CanonicalPage implements FunctionValue {
     sources: Value[],
     records: (Value | undefined)[],
     hashes: Int32Array,
+    fingerprints: Int32Array,
     hash: number,
     makeRecord: (page: CanonicalPage, slot: number) => Value,
     writtenSlots: Int32Array | undefined,
@@ -313,6 +315,7 @@ export class CanonicalPage implements FunctionValue {
     this.sources = sources;
     this.records = records;
     this.hashes = hashes;
+    this.fingerprints = fingerprints;
     this.makeRecord = makeRecord;
     this.writtenSlots = writtenSlots;
   }
@@ -369,6 +372,7 @@ const writePageRecord = (page: CanonicalPage, slot: number, record: Value) => {
     page.sources,
     records,
     page.hashes,
+    page.fingerprints,
     UNREADY_HASH,
     page.makeRecord,
     writtenSlots,
@@ -395,6 +399,7 @@ export const truncatePage = (page: CanonicalPage, count: number) => {
     page.sources,
     page.records.slice(0, count),
     page.hashes,
+    page.fingerprints,
     UNREADY_HASH,
     page.makeRecord,
     isWritten ? writtenSlots : undefined,
@@ -6375,14 +6380,32 @@ const fingerprintString = (value: string) => {
 const getElementFingerprint = (element: Value) =>
   finalizeFingerprint((getValueFingerprint(element) + 0x7f4a7c15) | 0);
 
+export const getEntryFingerprintOf = (keyFingerprint: number, valueFingerprint: number) =>
+  finalizeFingerprint((Math.imul(keyFingerprint, 0x165667b1) + valueFingerprint) | 0);
+
 const getEntryFingerprint = (key: Value, value: Value) =>
-  finalizeFingerprint(
-    (Math.imul(getValueFingerprint(key), 0x165667b1) + getValueFingerprint(value)) | 0,
-  );
+  getEntryFingerprintOf(getValueFingerprint(key), getValueFingerprint(value));
 
 const SET_FINGERPRINT_SEED = 0x1b873593;
+const FUNCTION_FINGERPRINT_SEED = 0x4cf5ad43;
+
+const getPageFingerprint = (page: CanonicalPage) => {
+  let fingerprint = FUNCTION_FINGERPRINT_SEED;
+  for (let slot = 0; slot < page.records.length; slot++) {
+    const record = page.records[slot];
+    const recordFingerprint =
+      (record !== undefined && isWrittenSlot(page, slot)) ||
+      page.hashes[slot] === UNFINGERPRINTABLE_HASH
+        ? getValueFingerprint(getPageRecord(page, slot))
+        : page.fingerprints[slot];
+    fingerprint =
+      (fingerprint + getEntryFingerprintOf(getValueFingerprint(slot + 1), recordFingerprint)) | 0;
+  }
+  return fingerprint;
+};
 
 const computeValueFingerprint = (value: SetValue | FunctionValue) => {
+  if (value instanceof CanonicalPage) return getPageFingerprint(value);
   if (value.kind === "Set") {
     const elements = value.elements;
     let fingerprint = SET_FINGERPRINT_SEED;
@@ -6391,7 +6414,7 @@ const computeValueFingerprint = (value: SetValue | FunctionValue) => {
     }
     return fingerprint;
   }
-  let fingerprint = 0x4cf5ad43;
+  let fingerprint = FUNCTION_FINGERPRINT_SEED;
   for (let index = 0; index < value.domain.length; index++) {
     fingerprint = (fingerprint + getEntryFingerprint(value.domain[index], value.range[index])) | 0;
   }

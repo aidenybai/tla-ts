@@ -141,8 +141,12 @@ import {
 } from "./tlc/tlcext-operators";
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
-import { startSuccessorWorkers, type SuccessorWorkers } from "./successor-workers";
-import { createWorkerProgram, encodeWorkerModules } from "./typescript/spec/worker-program";
+import {
+  launchSuccessorWorkers,
+  type SuccessorLaunch,
+  type SuccessorWorkers,
+} from "./successor-workers";
+import { encodeWorkerModules, encodeWorkerValues } from "./typescript/spec/worker-program";
 import {
   enumerateTypedFilter,
   holdsTypedAssumption,
@@ -454,9 +458,11 @@ export const checkSequentially = (
   const livenessDump = options.dump?.dot
     ? createLivenessDump(options.dump, options.writeFile, options.version)
     : undefined;
+  const launched: LaunchedWorkers = {};
   try {
     return searchStates(
       options,
+      launched,
       stateWriter,
       livenessDump,
       checkInParallel,
@@ -470,11 +476,11 @@ export const checkSequentially = (
     // Deviation from TLC: it returns without closing the writers after a failed assumption or initial state, which loses what they buffered.
     livenessDump?.close();
     stateWriter?.close();
+    launched.workers?.stop();
   }
 };
 
 export const PERIODIC_START = 3000;
-const WORKER_START_STATES = 64;
 const LONG_SEARCH_STATES = 50_000;
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
@@ -487,8 +493,13 @@ interface PeriodicWork {
   coverageCount: number;
 }
 
+interface LaunchedWorkers {
+  workers?: SuccessorLaunch;
+}
+
 const searchStates = (
   options: CheckOptions & CliSettings,
+  launched: LaunchedWorkers,
   stateWriter: StateWriter | undefined,
   livenessDump: LivenessDump | undefined,
   checkInParallel: ParallelCheck | undefined,
@@ -526,6 +537,40 @@ const searchStates = (
         },
     output.print,
   );
+  launched.workers =
+    workerModules !== undefined &&
+    typeof options.source === "string" &&
+    options.maxStoredValues === undefined &&
+    options.coverage === undefined &&
+    options.dump === undefined &&
+    !options.isContinued
+      ? launchSuccessorWorkers(
+          {
+            source: options.source,
+            program: workerModules,
+            config,
+            settings: {
+              seed: options.seed,
+              fingerprintPolynomial: options.fingerprintPolynomial,
+              isLazyValueExpanded: options.isLazyValueExpanded,
+              isViewPrinted: options.isViewPrinted,
+              maxSetSize: options.maxSetSize,
+              isTool: options.isTool,
+              traceSpec: options.traceSpec,
+              isSanyReported: options.isSanyReported,
+              isWarningEnabled: options.isWarningEnabled,
+              version: options.version,
+              moduleOperators: options.moduleOperators,
+              runtimeInvariants: options.runtimeInvariants,
+              hasUserFile: options.hasUserFile,
+              errorCodes: options.errorCodes,
+            },
+            modules: [...loadedModules],
+            classes: [...loadedClasses],
+          },
+          options.workers ?? 1,
+        )
+      : undefined;
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
   const isTierBounded = options.maxSetSize === undefined;
@@ -1307,6 +1352,11 @@ const searchStates = (
     } else {
       writeStateFingerprint(fingerprintState, storedFingerprints.subarray(2 * position));
     }
+    successorWorkers?.addSeen(
+      getStateHash(fingerprintState),
+      storedFingerprints[2 * position],
+      storedFingerprints[2 * position + 1],
+    );
   };
   const addState = (
     state: Value[],
@@ -1941,47 +1991,24 @@ const searchStates = (
     liveness?.isTakingSteps === true ||
     getDescription().isNextOverlapping;
   let isWorkerStartDue =
-    programPath !== undefined &&
-    options.maxStoredValues === undefined &&
-    coverage === undefined &&
-    options.dump === undefined &&
-    !options.isContinued &&
+    launched.workers !== undefined &&
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
+  if (!isWorkerStartDue) launched.workers?.stop();
   let successorWorkers: SuccessorWorkers | undefined;
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
-    const source = options.source;
-    if (workerModules === undefined || typeof source !== "string") return undefined;
-    return startSuccessorWorkers(
-      {
-        source,
-        program: createWorkerProgram(workerModules, options.preparedModules ?? [], environment),
-        config,
-        settings: {
-          seed: options.seed,
-          fingerprintPolynomial: options.fingerprintPolynomial,
-          isLazyValueExpanded: options.isLazyValueExpanded,
-          isViewPrinted: options.isViewPrinted,
-          maxSetSize: options.maxSetSize,
-          isTool: options.isTool,
-          traceSpec: options.traceSpec,
-          isSanyReported: options.isSanyReported,
-          isWarningEnabled: options.isWarningEnabled,
-          version: options.version,
-          moduleOperators: options.moduleOperators,
-          runtimeInvariants: options.runtimeInvariants,
-          hasUserFile: options.hasUserFile,
-          errorCodes: options.errorCodes,
-        },
-        modules: [...loadedModules],
-        classes: [...loadedClasses],
-      },
-      options.workers ?? 1,
-      states,
-      depths,
-      index,
+    const values = encodeWorkerValues(options.preparedModules ?? [], environment);
+    return (
+      workerModules &&
+      launched.workers?.start(
+        { values: values.values, modules: [...loadedModules], classes: [...loadedClasses] },
+        values.objects,
+        states,
+        depths,
+        index,
+      )
     );
   };
   const addGenerated = (count: number) => {
@@ -2238,6 +2265,10 @@ const searchStates = (
         return { kind: "failed", callStack: getLiveCallStack(index, liveSuccessors) };
       }
     });
+  const isSeenFingerprint = (hash: number, first: number, second: number) =>
+    exploredTable === undefined &&
+    storedFingerprints !== undefined &&
+    findFingerprintIndex(seenStates, hash, storedFingerprints, first, second) !== -1;
   const expandState = (index: number, liveSuccessors: LiveSuccessor[]) => {
     // Deviation from TLC: DiskStateQueue reads the states it spills to disk back without their values' cost models, so TLC charges nothing to those values.
     const state = states[index];
@@ -2252,7 +2283,10 @@ const searchStates = (
               describeRange(conjunct),
             )
         : undefined;
-    const visitTaken = successorWorkers?.take(index);
+    const visitTaken = successorWorkers?.take(
+      index,
+      isLookupByFingerprint ? isSeenFingerprint : undefined,
+    );
     const onSuccessor = (successor: Successor, action: SpecAction | undefined) => {
       try {
         outcome = visitSuccessor(index, successor, liveSuccessors, source, action);
@@ -2283,22 +2317,13 @@ const searchStates = (
       }
       return outcome !== undefined;
     };
-    const isSeenTaken = (hash: number, first: number, second: number) => {
-      if (
-        exploredTable !== undefined ||
-        storedFingerprints === undefined ||
-        findFingerprintIndex(seenStates, hash, storedFingerprints, first, second) === -1
-      ) {
-        return false;
-      }
-      runtime.generatedStates++;
-      current.candidateLevel = depths[index] + 1;
-      return true;
-    };
     const successorCount = visitTaken
       ? visitTaken(
           (successor) => onSuccessor(successor, undefined),
-          isLookupByFingerprint ? isSeenTaken : undefined,
+          () => {
+            runtime.generatedStates++;
+            current.candidateLevel = depths[index] + 1;
+          },
         )
       : forEachActionSuccessor(state, writeUnsatisfied, onSuccessor);
     current.isExpanding = false;
@@ -2566,11 +2591,7 @@ const searchStates = (
       index < states.length && !runtime.isStopped;
       index++
     ) {
-      if (
-        isWorkerStartDue &&
-        index >= WORKER_START_STATES * (options.workers ?? 1) &&
-        states.length - index > 1
-      ) {
+      if (isWorkerStartDue && states.length - index > 1) {
         successorWorkers = startWorkers(index);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
           storedFingerprints = new Int32Array(2 * states.length + 2);
