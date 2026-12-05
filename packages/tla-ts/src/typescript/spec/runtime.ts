@@ -682,7 +682,12 @@ const DEFINITIONS = [
       coded == CreateDataProperty(m.s, a.v, SV("code"), SV("MODULE_NOT_FOUND"))
       listed == CreateArrayFromList(coded.s, MapSeq(stackFiles, LAMBDA u : Str(u)))
       withStack == CreateDataProperty(listed.s, a.v, SV("requireStack"), Val(listed))
-  IN ThrowValue(withStack.s, a.v)`,
+      wrapper == IF s.callers = Null \\/ s.callers.next = Null THEN Null ELSE s.callers.next.next
+      topLevel == IF wrapper = Null \\/ s.task.kind # "main" THEN FALSE ELSE
+        LET f == O(s, wrapper.f) IN f.class = "function" /\\ f.slots.body = ModuleNode(referrer).code
+  IN IF ~topLevel \\/ StackTraceLimit(s) # 10 THEN ThrowValue(withStack.s, a.v)
+     ELSE Abrupt(withStack.s, Completion("throw", a.v,
+       [kind |-> "requireNotFound", site |-> <<>>, referrer |-> referrer, paths |-> stackFiles, request |-> request]))`,
   `RequireStack(s, id) ==
   IF id = 0 \\/ id \\notin DOMAIN s.required THEN <<>>
   ELSE <<ModuleNode(id).filename>> \\o RequireStack(s, s.required[id].parent)`,
@@ -722,10 +727,20 @@ const STACK_DEFINITIONS = [
   `CallObjectAt(s, f, this, args, site) ==
   LET o == O(s, f) IN
   CASE IsExiting(s) -> Exited(s)
-    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, o.slots.id, this, args, Undefined))
-    [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
-    [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
-    [] OTHER -> CallObject(s, f, this, args)`,
+     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, o.slots.id, this, args, Undefined))
+     [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
+     [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
+     [] o.class = "proxy" /\\ site # <<>> ->
+          LET r == CallObject(s, f, this, args) IN
+          IF r.c.type # "throw" \\/ r.c.target = Empty \\/ r.c.target.kind # "requireNotFound"
+             \\/ r.c.target.site # <<>> \\/ r.c.target.referrer # site[1] \\/ o.slots.target = Null THEN r ELSE
+          LET target == O(s, o.slots.target) IN
+          IF target.class # "builtin" \\/ target.slots.id # <<"Module", "require">> THEN r ELSE
+          LET failure == [r.c.target EXCEPT !.site = site]
+              error == r.c.value
+              stamped == SetO(r.s, error, [O(r.s, error) EXCEPT !.slots = [requireFailure |-> failure] @@ @])
+          IN Abrupt(stamped, [r.c EXCEPT !.target = failure])
+     [] OTHER -> CallObject(s, f, this, args)`,
   `ConstructObjectAt(s, f, args, newTarget, site) ==
   LET o == O(s, f) IN
   CASE IsExiting(s) -> Exited(s)
