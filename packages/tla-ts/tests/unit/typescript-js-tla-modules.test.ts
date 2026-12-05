@@ -788,6 +788,31 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
   });
 });
 
+describe("gives a module Node's global, the global object that tslib exports its helpers onto", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      `const log = [];
+      const root = typeof global === "object" ? global : {};
+      root.__tslibProbe = 2;
+      const descriptor = Object.getOwnPropertyDescriptor(globalThis, "global");
+      log.push(global === globalThis, __tslibProbe, descriptor.writable, descriptor.enumerable, descriptor.configurable, delete globalThis.global, typeof global);`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    expect(
+      (await checkModules(getFiles("true,2,true,true,true,true,undefined"))).message,
+    ).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      (await checkModules(getFiles("false,2,true,true,true,true,undefined"))).message,
+    ).toContain(THREW);
+  });
+});
+
 describe("gives a module the part of Node's process and TextEncoder that Effect loads with", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(
