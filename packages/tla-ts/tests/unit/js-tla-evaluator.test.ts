@@ -21,6 +21,7 @@ Sign(n) == <<IF n > 0 THEN "positive" ELSE "other", n>>
 Cases(n) == CASE n = 0 -> "zero" [] n < 0 -> "negative" [] OTHER -> "positive"
 Late(a, b) == LET c == a + 1 d == b * 2 IN IF a > 10 THEN c ELSE d
 Lazy(a, b) == IF a THEN 1 ELSE b
+Then(a, b) == IF a THEN b ELSE 0
 RECURSIVE Count(_, _)
 Count(n, acc) == IF n = 0 THEN acc ELSE Count(n - 1, acc + 1)
 RECURSIVE Sum(_)
@@ -58,6 +59,16 @@ D0 == 1
 ${Array.from({ length: 40 }, (_value, index) => `D${index + 1} == IF D${index} = D${index} THEN 1 ELSE 0`).join("\n")}
 Deep(x) == x + D40
 OnlyOther(n) == CASE OTHER -> n + 1
+\\* Operators nested in ELSE branches that can't make a parameter strict, which an analysis that
+\\* reads every branch reads 2^30 times.
+Nested(x0, y0) == IF x0 THEN x0 ELSE ${Array.from(
+  { length: 30 },
+  (_value, index) => 30 - index,
+).reduce(
+  (inner, level) =>
+    `LET L${level}(x${level}, y${level}) == IF x${level} THEN x${level} ELSE ${inner} IN L${level}(x${level - 1}, y${level - 1})`,
+  "y30",
+)}
 ====`;
 
 const PREPARED_RUNTIME = {
@@ -92,6 +103,7 @@ describe("JS.tla's operators evaluated natively", () => {
     ["<<Cases(0), Cases(0 - 3), Cases(4)>>", '<<"zero", "negative", "positive">>'],
     ["<<Late(11, 1), Late(1, 4)>>", "<<12, 8>>"],
     ["Lazy(TRUE, 1 \\div 0)", "1"],
+    ["Then(FALSE, 1 \\div 0)", "0"],
     ["Count(100000, 0)", "100000"],
     ["Sum(<<1, 2, 3, 4>>)", "10"],
     ["Squares(4)", "<<1, 4, 9, 16>>"],
@@ -119,6 +131,7 @@ describe("JS.tla's operators evaluated natively", () => {
     ["Large", '{[a |-> 2, b |-> "y"], [a |-> 3, b |-> "z"]}'],
     ["Deep(1)", "2"],
     ["OnlyOther(2)", "3"],
+    ["Nested(TRUE, 1 \\div 0)", "TRUE"],
   ])("gives %s as TLC does", async (expression, printed) => {
     expect(await checkCall(expression)).toEqual(["success", undefined, printed]);
   });
