@@ -858,6 +858,20 @@ export const createNativePorts = (program: Program): NativePorts => {
         ) {
           return found.value;
         }
+      } else if (kind === "global") {
+        const declared = heap().getBinding(
+          getNumber(heap().getEnvironmentField(base.env, "declRec")),
+          reference.name,
+        );
+        if (declared !== undefined) {
+          if (declared.init) return declared.value;
+        } else {
+          const objectEnv = getNumber(heap().getEnvironmentField(base.env, "objRec"));
+          const global = fromTla(heap().getEnvironmentField(objectEnv, "obj"));
+          if (global instanceof NObj && hasOrdinaryProperty(global, reference.name) === true) {
+            return getV(global, reference.name, global);
+          }
+        }
       }
     }
     return crossing("GetValue", ["state", "n"], [STATE, reference]);
