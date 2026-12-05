@@ -93,12 +93,13 @@ const getCallerFile = (file: ts.SourceFile): CallerFile => {
   return { file, calls, imported };
 };
 
-const isCalling = (file: ts.SourceFile, names: ReadonlySet<string>) => {
+const isCalling = (file: ts.SourceFile, names: ReadonlySet<string>, isDefaultExported: boolean) => {
   const callees = new Set(names);
   const calls: ts.CallExpression[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node)) calls.push(node);
-    if (ts.isImportClause(node) && node.name !== undefined) callees.add(node.name.text);
+    if (ts.isImportClause(node) && node.name !== undefined && isDefaultExported)
+      callees.add(node.name.text);
     if (ts.isImportEqualsDeclaration(node)) callees.add(node.name.text);
     if (ts.isImportSpecifier(node) && names.has((node.propertyName ?? node.name).text))
       callees.add(node.name.text);
@@ -201,6 +202,11 @@ export const createCallSiteFinder = (
   const realPath = system.realpath(path);
   let found: CallerProgram | undefined;
   const load = (): CallerProgram => {
+    const exports = checked.checker.getSymbolAtLocation(checked.sourceFile)?.exports;
+    const isDefaultExported =
+      exports === undefined ||
+      exports.has(ts.InternalSymbolName.Default) ||
+      exports.has(ts.InternalSymbolName.ExportEquals);
     const root = findPackageDirectory(system, path);
     const packageName = root === undefined ? undefined : readPackage(system, root)?.name;
     const base = path.slice(path.lastIndexOf("/") + 1).replace(/\.[cm]?[jt]sx?$/, "");
@@ -213,7 +219,11 @@ export const createCallSiteFinder = (
       return (
         [...names].some((name) => text.includes(name)) &&
         (text.includes(base) || (typeof packageName === "string" && text.includes(packageName))) &&
-        isCalling(ts.createSourceFile(caller, text, ts.ScriptTarget.Latest), names)
+        isCalling(
+          ts.createSourceFile(caller, text, ts.ScriptTarget.Latest),
+          names,
+          isDefaultExported,
+        )
       );
     });
     if (callers.length === 0)
