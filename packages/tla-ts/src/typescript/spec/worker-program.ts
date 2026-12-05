@@ -1,3 +1,4 @@
+import { afterBodyBuilt } from "../../ast";
 import { type LetOwners, type LocalFacts, noteLetOwners } from "../../dependencies";
 import { TlaError, TlaGraphError } from "../../errors";
 import type { Environment } from "../../evaluate";
@@ -109,7 +110,7 @@ export const readWorkerProgram = (
       const code = layOutCode(workerModule.parts);
       const letOwners: LetOwners = new WeakMap();
       for (const definition of code.laidOut.module.definitions) {
-        noteLetOwners(definition, letOwners);
+        afterBodyBuilt(definition, () => noteLetOwners(definition, letOwners));
       }
       return withoutText({
         name: "ProgramCode",

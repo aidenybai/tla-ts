@@ -582,6 +582,31 @@ export interface Module {
 
 const functionConstructions = new WeakMap<FunctionDefinition, Expression>();
 
+export const afterBodyBuilt = (definition: Definition, visit: (body: Expression) => void) => {
+  const build = Object.getOwnPropertyDescriptor(definition, "body")?.get;
+  if (build === undefined) {
+    visit(definition.body);
+    return;
+  }
+  Object.defineProperty(definition, "body", {
+    get: () => {
+      const body: Expression = build.call(definition);
+      visit(body);
+      return body;
+    },
+    set: (body: Expression) => {
+      Object.defineProperty(definition, "body", {
+        value: body,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    },
+    enumerable: true,
+    configurable: true,
+  });
+};
+
 export const getFunctionConstruction = (definition: FunctionDefinition) => {
   const known = functionConstructions.get(definition);
   if (known) return known;
