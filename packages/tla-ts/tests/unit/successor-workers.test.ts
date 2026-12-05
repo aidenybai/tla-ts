@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { join } from "node:path";
+import { MessageChannel, Worker } from "node:worker_threads";
 import { describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
 import {
@@ -32,6 +34,12 @@ import {
   createObjectTable,
   extendStringOrder,
   getClaimLimit,
+  getClaimWord,
+  getStatusWord,
+  STARTED,
+  STOPPED,
+  WORKER_GONE,
+  type WorkerStart,
 } from "../../src/successor-workers";
 import { createStateDecoder, createStateEncoder } from "../../src/transfer";
 import type { PreparedModule } from "../../src/tlc/order";
@@ -422,7 +430,7 @@ describe("the strings a worker ranks once its search has started", () => {
 });
 
 describe("the states a search lets its workers claim", () => {
-  it("are the search's and the one after it, for the first worker, until it has expanded a state", () => {
+  it("are the search's and the one after it until a worker has expanded a state", () => {
     expect(getClaimLimit(getCosts([900, 1100], []), 10, 64)).toBe(12);
   });
 
@@ -573,6 +581,41 @@ describe("a check on several workers", () => {
       getShown(several.stdout),
       several.stderr.match(/created Worker/g)?.length ?? 0,
     ]).toEqual([one.status, getShown(one.stdout), 2]);
+  });
+
+  it("all start when the check launches them, before a worker has paid for its states", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const count = 4;
+    const control = new Int32Array(new SharedArrayBuffer(4 * (getClaimWord(count - 1) + 1)));
+    control[STOPPED] = 1;
+    control[STARTED] = 1;
+    const channels = Array.from({ length: count }, () => new MessageChannel());
+    const supervisor = new Worker(join(DIST_CLI, "../successor-worker.js"), {
+      workerData: {
+        start: {
+          source: compiled.source,
+          program: encodeWorkerModules(compiled.preparedModules),
+          config: parseConfig(compiled.config),
+          settings: {},
+          modules: [],
+          classes: [],
+          strings: getRankedStrings(),
+          control,
+          window: 16 * count,
+          seen: createSeenFingerprints().slots.buffer,
+        } satisfies WorkerStart,
+        ports: channels.map((channel) => channel.port2),
+        heapLimitMb: 4096,
+      },
+      transferList: channels.map((channel) => channel.port2),
+    });
+    await once(supervisor, "exit");
+    for (const channel of channels) channel.port1.close();
+    expect(
+      Array.from({ length: count }, (_value, worker) =>
+        Atomics.load(control, getStatusWord(worker)),
+      ),
+    ).toEqual(Array(count).fill(WORKER_GONE));
   });
 
   it("is the default only for a large program, whose workers start before its search ends", () => {

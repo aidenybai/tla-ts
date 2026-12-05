@@ -11,7 +11,6 @@ import {
   PUBLISHED,
   RESULTS,
   SIGNAL,
-  SPREAD,
   STARTED,
   STOPPED,
   WORKER_GONE,
@@ -78,13 +77,7 @@ const supervise = (data: SupervisorData) => {
     thread.on("error", end);
     thread.on("exit", end);
   };
-  spawn(0, data.ports[0]);
-  const spread = () => {
-    for (let worker = 1; worker < data.ports.length; worker++) spawn(worker, data.ports[worker]);
-  };
-  const waited = Atomics.waitAsync(control, SPREAD, 0);
-  if (waited.async) void waited.value.then(spread);
-  else spread();
+  for (let worker = 0; worker < data.ports.length; worker++) spawn(worker, data.ports[worker]);
 };
 
 const work = async (data: WorkerData) => {
