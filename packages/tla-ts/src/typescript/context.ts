@@ -44,7 +44,7 @@ export const isPlain = (node: FunctionNode) =>
   node.asteriskToken === undefined &&
   !(node.modifiers ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
 
-const getAnyFunction = (node: ts.Node | undefined): FunctionNode | undefined =>
+export const getAnyFunction = (node: ts.Node | undefined): FunctionNode | undefined =>
   node !== undefined &&
   (ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node))
     ? node
@@ -271,7 +271,7 @@ export const isScript = (sourceFile: ts.SourceFile) =>
         !(ts.isVariableStatement(statement)
           ? statement.declarationList.declarations.some(
               (declaration) =>
-                getFunction(declaration)?.body !== undefined || isTypedCallable(declaration),
+                getAnyFunction(declaration)?.body !== undefined || isTypedCallable(declaration),
             )
-          : getFunction(statement)?.body !== undefined)),
+          : getAnyFunction(statement)?.body !== undefined)),
   );

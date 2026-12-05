@@ -9,6 +9,7 @@ import {
   type FunctionNode,
   getCommonJsExports,
   getCommonJsFunctions,
+  getAnyFunction,
   getFunction,
   hasExports,
   isCast,
@@ -681,18 +682,21 @@ export const frameModel = (
     tags: getTags(exported.tagged),
     label: exported.label,
   });
+  const isExportedDeclared = (declared: Declared) => {
+    const symbol = getSymbol(declared.identifier);
+    return (
+      ts.isExportAssignment(declared.declaration) ||
+      (ts.getCombinedModifierFlags(declared.declaration) & ts.ModifierFlags.Export) !== 0 ||
+      (symbol !== undefined && listed.has(symbol))
+    );
+  };
   const boundExported = helpers.flatMap((declared): Exported[] => {
     const declaration = declared.declaration;
     const node = getFunction(declaration);
-    const symbol = getSymbol(declared.identifier);
     const statement = ts.isVariableDeclaration(declaration)
       ? declaration.parent.parent
       : declaration;
-    const isExported =
-      ts.isExportAssignment(declaration) ||
-      (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0 ||
-      (symbol !== undefined && listed.has(symbol));
-    if (!isExported) return [];
+    if (!isExportedDeclared(declared)) return [];
     const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
     const type = ts.isVariableDeclaration(declaration) ? declaration.type : undefined;
     const isHidden = initializer !== undefined && type !== undefined && isCast(initializer);
@@ -720,6 +724,16 @@ export const frameModel = (
       : [];
   });
   const exported = [...boundExported, ...getCommonJsFunctions(sourceFile).map(getPropertyExport)];
+  const boundDeclarations = new Set(boundExported.map((definition) => definition.declaration));
+  const unplainExported = helpers.flatMap((declared) => {
+    const found = getAnyFunction(declared.declaration);
+    return found?.body !== undefined &&
+      !isPlain(found) &&
+      !boundDeclarations.has(declared.declaration) &&
+      isExportedDeclared(declared)
+      ? [{ name: declared.name, node: found }]
+      : [];
+  });
   const getExportName = (base: string): string => {
     const name = names.getFresh(base);
     return localNames.has(name) ? getExportName(base) : name;
@@ -1968,6 +1982,18 @@ export const frameModel = (
     if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
   });
+  for (const unplain of unplainExported) {
+    const isAsync = (unplain.node.modifiers ?? []).some(
+      (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword,
+    );
+    const kind =
+      unplain.node.asteriskToken === undefined
+        ? "async"
+        : isAsync
+          ? "an async generator"
+          : "a generator";
+    notes.push(`tla-ts calls no ${unplain.name}: it is ${kind}`);
+  }
   for (const definition of called) {
     const findThis = (node: ts.Node): ts.Node | undefined =>
       node.kind === ts.SyntaxKind.ThisKeyword
@@ -2242,7 +2268,7 @@ export const frameModel = (
   return {
     isScript: called.length === 0,
     exportCounts: hasExports(sourceFile)
-      ? { called: called.length, functions: exported.length }
+      ? { called: called.length, functions: exported.length + unplainExported.length }
       : undefined,
     isAugmented: program.isAugmented,
     text,
