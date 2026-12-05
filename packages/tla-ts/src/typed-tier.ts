@@ -1892,6 +1892,7 @@ interface SetLoop {
   header: (name: string) => string;
   isBounded: boolean;
   domain?: Value;
+  getSizeCode?: () => string;
 }
 
 interface StateFunctionBindings {
@@ -2664,18 +2665,23 @@ const getFunctionSetBound = (
   range: Compiled,
   type: SeqType | FnType,
   getLimits: () => string,
-): SetLoop => ({
-  element: type,
-  header: (name: string) => {
-    const elements = isMask(range.type, program.plains) ? `H.bits(${range.emit()})` : range.emit();
-    const map = getMap(type);
-    if (map && type.kind === "Fn") throw UNSUPPORTED;
-    if (!map) return getSequenceLoop(program, name, elements, getLimits());
-    const functions = isMask(map.keys, program.plains) ? "functionsMask" : "functions";
-    return getIndexedLoop(program, name, `H.${functions}(${elements}, ${getLimits()})`);
-  },
-  isBounded: true,
-});
+): SetLoop => {
+  const getRangeCode = () =>
+    isMask(range.type, program.plains) ? `H.bits(${range.emit()})` : range.emit();
+  return {
+    element: type,
+    header: (name: string) => {
+      const elements = getRangeCode();
+      const map = getMap(type);
+      if (map && type.kind === "Fn") throw UNSUPPORTED;
+      if (!map) return getSequenceLoop(program, name, elements, getLimits());
+      const functions = isMask(map.keys, program.plains) ? "functionsMask" : "functions";
+      return getIndexedLoop(program, name, `H.${functions}(${elements}, ${getLimits()})`);
+    },
+    isBounded: true,
+    getSizeCode: () => `H.countFunctions(${getRangeCode()}, ${getLimits()})`,
+  };
+};
 
 const getSequenceLoop = (program: Program, name: string, elements: string, limits: string) => {
   const items = getName(program, "a");
@@ -2761,6 +2767,7 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
         const counted = getName(program, "o");
         const sizes = loops.map((loop) => {
           if (loop.domain !== undefined) return String(getSize(loop.domain));
+          if (loop.getSizeCode) return loop.getSizeCode();
           const count = getName(program, "j");
           return `(() => { let ${count} = 0; ${loop.header(getName(program, "e"))} ${count}++; return ${count}; })()`;
         });
@@ -6881,7 +6888,7 @@ const getBits = (mask: number) => {
   return bits;
 };
 
-const advanceOdometer = (positions: number[], base: number) => {
+const advanceOdometer = (positions: Int32Array, base: number) => {
   for (let index = positions.length - 1; index >= 0; index--) {
     positions[index]++;
     if (positions[index] < base) return true;
@@ -7057,13 +7064,15 @@ const HELPERS = {
     if (elements.every((element, index) => element === index + 1)) return elements.length;
     throw SPARSE;
   },
+  countFunctions: (elements: Plain[], low: number, high: number) =>
+    elements.length ** Math.max(0, high - low + 1),
   odometer: (elements: Plain[], low: number, high: number) => {
     const length = Math.max(0, high - low + 1);
     if (length > 0 && low !== 1) throw DEOPT;
     if (elements.length ** length > Math.min(MAXIMUM_SEQUENCES, getMaximumSetSize())) throw DEOPT;
-    return length > 0 && elements.length === 0 ? undefined : Array.from({ length }, () => 0);
+    return length > 0 && elements.length === 0 ? undefined : new Int32Array(length);
   },
-  pick: (elements: Plain[], positions: number[]) => {
+  pick: (elements: Plain[], positions: Int32Array) => {
     // eslint-disable-next-line unicorn/no-new-array
     const sequence = new Array<Plain>(positions.length);
     for (let index = 0; index < positions.length; index++) {
@@ -7071,7 +7080,7 @@ const HELPERS = {
     }
     return sequence;
   },
-  advance: (positions: number[], base: number) =>
+  advance: (positions: Int32Array<ArrayBuffer>, base: number) =>
     advanceOdometer(positions, base) ? positions : undefined,
   sequences: (elements: Plain[], low: number, high: number) => {
     const sequences: Plain[][] = [];

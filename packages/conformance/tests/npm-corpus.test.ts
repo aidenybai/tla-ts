@@ -282,7 +282,7 @@ export const check = (valve: Valve) => {
     fileSystem.writeFileSync(
       join(root, file),
       `export const measure = (count: number, key: string) => count + key.length;
-export const skip = (value: any) => value;`,
+export const skip = (value: symbol) => value;`,
     );
     const result = await checkNpmFile(root, file);
     expect(result.exit).toBe(0);

@@ -2213,16 +2213,44 @@ const isAscendingIntegers = (elements: Value[]) => {
   return true;
 };
 
+const MAXIMUM_INSERTION_SORT_LENGTH = 32;
+
 export const createSet = (elements: Value[]): SetValue => {
   if (elements.length < 2 || isStrictlySorted(elements)) return createSortedSet(elements);
-  const sorted = [...elements].sort(compareValues);
-  // TLC makes each element after the first a compareTo receiver, which keeps a set it converts.
-  for (let index = 1; index < elements.length; index++) cacheSet(elements[index]);
-  const unique = [sorted[0]];
-  for (let index = 1; index < sorted.length; index++) {
-    if (compareValues(unique[unique.length - 1], sorted[index]) !== 0) unique.push(sorted[index]);
+  if (elements.length > MAXIMUM_INSERTION_SORT_LENGTH) {
+    const sorted = [...elements].sort(compareValues);
+    // TLC makes each element after the first a compareTo receiver, which keeps a set it converts.
+    for (let index = 1; index < elements.length; index++) cacheSet(elements[index]);
+    const unique = [sorted[0]];
+    for (let index = 1; index < sorted.length; index++) {
+      if (compareValues(unique[unique.length - 1], sorted[index]) !== 0) unique.push(sorted[index]);
+    }
+    return createSortedSet(unique);
   }
-  return createSortedSet(unique);
+  const sorted = [elements[0]];
+  for (let index = 1; index < elements.length; index++) {
+    const element = elements[index];
+    let low = 0;
+    let high = sorted.length;
+    let middle = 0;
+    let comparison = 0;
+    while (low < high) {
+      middle = (low + high) >>> 1;
+      comparison = compareValues(element, sorted[middle]);
+      if (comparison === 0) break;
+      if (comparison < 0) high = middle;
+      else low = middle + 1;
+    }
+    if (comparison === 0) continue;
+    const insertion = comparison < 0 ? middle : middle + 1;
+    sorted.push(element);
+    for (let position = sorted.length - 1; position > insertion; position--) {
+      sorted[position] = sorted[position - 1];
+    }
+    sorted[insertion] = element;
+  }
+  for (let index = 1; index < elements.length; index++) cacheSet(elements[index]);
+  return createSortedSet(sorted);
 };
 
 // TLC sorts a set literal only once an operation needs it sorted, so a lazy function or a filter the sort would evaluate keeps the literal unsorted.
@@ -2864,7 +2892,9 @@ export const someSubset = (
   costNode: number | undefined,
 ) => {
   for (let size = 0; size <= base.length; size++) {
-    const indices = Array.from({ length: size }, (_value, index) => index);
+    // eslint-disable-next-line unicorn/no-new-array
+    const indices = new Array<number>(size);
+    for (let index = 0; index < size; index++) indices[index] = index;
     do {
       // eslint-disable-next-line unicorn/no-new-array
       const elements = new Array<Value>(size);
@@ -2910,18 +2940,28 @@ const describeUnenumerableComponent = (value: RecordSetValue | ProductSetValue, 
 const getComponentElements = (
   value: RecordSetValue | ProductSetValue,
   getElements: (set: Value) => Value[] | LazySubsets,
+  isBounded: boolean,
 ) => {
   const sets = value.kind === "RecordSet" ? value.sets : value.factors;
   const lists: (Value[] | LazySubsets)[] = [];
+  let isPastBound = false;
   for (let index = 0; index < sets.length; index++) {
     const set = sets[index];
     if (isOverriddenSet(set)) {
       throw createAttemptError(describeUnenumerableComponent, value, index);
     }
     markSortedSet(set);
+    if (isBounded && isStreamedPastBound(set)) {
+      isPastBound = true;
+      continue;
+    }
     const elements = getElements(set);
     if (getListLength(elements) === 0) return [[]];
     lists.push(elements);
+  }
+  if (isPastBound) {
+    setTrace.sets?.pop();
+    throw new TlaSetBoundError(getSetBoundMessage());
   }
   return lists;
 };
@@ -3124,6 +3164,41 @@ const collectUnboundedSet = (
   return set.elements;
 };
 
+const getStreamedSize = (set: Value): number | undefined => {
+  if (typeof set !== "object") return undefined;
+  switch (set.kind) {
+    case "Set":
+      return set.elements.length;
+    case "Interval":
+      return Math.max(0, set.high - set.low + 1);
+    case "Subset": {
+      const base = getStreamedSize(set.base);
+      return base === undefined ? undefined : 2 ** base;
+    }
+    case "FunctionSet": {
+      const domain = getStreamedSize(set.domain);
+      const range = getStreamedSize(set.range);
+      return domain === undefined || range === undefined ? undefined : range ** domain;
+    }
+    case "RecordSet":
+    case "ProductSet": {
+      const components = set.kind === "RecordSet" ? set.sets : set.factors;
+      let size = 1;
+      for (let index = 0; index < components.length; index++) {
+        const componentSize = getStreamedSize(components[index]);
+        if (componentSize === undefined) return undefined;
+        size *= componentSize;
+      }
+      return size;
+    }
+    default:
+      return undefined;
+  }
+};
+
+// TLC streams a component into the product it collects, so the product fails past -maxSetSize before the component is built.
+const isStreamedPastBound = (set: Value) => (getStreamedSize(set) ?? 0) > getMaximumSetSize();
+
 // TLC streams SUBSET S into a product it collects, so the product fails past -maxSetSize before SUBSET S overflows.
 const getCollectedComponent = (set: Value) => {
   const subsets = getLazySubsets(set);
@@ -3179,6 +3254,10 @@ const enumerateSet = (
         throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
       }
       if (domain.length > 0) markSortedSet(value.range);
+      if (isBounded && domain.length > 0 && isStreamedPastBound(value.range)) {
+        setTrace.sets?.pop();
+        throw new TlaSetBoundError(getSetBoundMessage());
+      }
       const range = domain.length === 0 ? [] : getElements(value.range);
       return setCostModels(
         getCartesianProduct(
@@ -3190,7 +3269,7 @@ const enumerateSet = (
     }
     case "RecordSet": {
       if (!isVersion174 && isEmptySet(value)) return [];
-      const fields = getComponentElements(value, getElements);
+      const fields = getComponentElements(value, getElements, isBounded);
       return setCostModels(
         getCartesianProduct(fields, isBounded).map((combination) =>
           createSortedRecord(value.names, combination),
@@ -3200,7 +3279,7 @@ const enumerateSet = (
     }
     case "ProductSet": {
       if (!isVersion174 && isEmptySet(value)) return [];
-      const factors = getComponentElements(value, getElements);
+      const factors = getComponentElements(value, getElements, isBounded);
       return setCostModels(getCartesianProduct(factors, isBounded).map(createTuple), value.cost);
     }
     case "FilteredSet": {
@@ -4915,7 +4994,30 @@ export const isFiniteSet = (value: Value): boolean => {
   }
 };
 
+const findStringIndex = (sortedValues: Value[], target: string, targetRank: number) => {
+  const ranks = stringOrder.ranks;
+  let low = 0;
+  let high = sortedValues.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const element = sortedValues[middle];
+    const rank = typeof element === "string" ? ranks[element] : undefined;
+    const comparison = rank === undefined ? compareValues(element, target) : rank - targetRank;
+    if (comparison === 0) return middle;
+    if (comparison < 0) low = middle + 1;
+    else high = middle - 1;
+  }
+  return -1;
+};
+
 export const findSortedIndex = (sortedValues: Value[], target: Value, compare = compareValues) => {
+  if (compare === compareValues && typeof target === "string") {
+    const targetRank = stringOrder.ranks[target];
+    const searchRank = stringOrder.searchRank;
+    if (targetRank !== undefined && (searchRank === undefined || targetRank < searchRank)) {
+      return findStringIndex(sortedValues, target, targetRank);
+    }
+  }
   let low = 0;
   let high = sortedValues.length - 1;
   while (low <= high) {
@@ -4935,11 +5037,11 @@ const compareDistinct = (left: Value, right: Value) =>
 export const createUnsortedCopy = (set: SetValue, added: Value[]): SetValue => {
   const elements = set.elements;
   if (elements.length > getMaximumSetSize()) throw new TlaSetBoundError(getSetBoundMessage());
-  const isAdded = Array.from({ length: elements.length }, () => false);
+  const isAdded = new Uint8Array(elements.length);
   const written = added.filter((element) => {
     const index = findSortedIndex(elements, element, compareDistinct);
-    if (isAdded[index]) return false;
-    isAdded[index] = true;
+    if (isAdded[index] === 1) return false;
+    isAdded[index] = 1;
     return true;
   });
   const copy = createSortedSet(elements);

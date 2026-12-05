@@ -63,7 +63,6 @@ import {
   getRecordShape,
   getValueHash,
   hasShapedNames,
-  isBeyondSetBound,
   isElementOf,
   isInterchangeableValue,
   isReducibleSet,
@@ -1039,7 +1038,7 @@ const compileExpression = (
       inner.set(name, { kind: "Value", code: key });
       const bodyBlock: Block = { locals: [] };
       const value = compileExpression(unit, bodyBlock, inner, expression.body);
-      return `(() => { const ${domain} = ${compile(bound.set)}; if (!isReducible(${domain}) || isBeyondBound(${domain})) bail(); const ${keys} = functionDomain(${domain}, false); return sortedFunction(${keys}, ${keys}.map((${key}) => {${declare(bodyBlock)} return ${value}; })); })()`;
+      return `(() => { const ${domain} = ${compile(bound.set)}; if (!isReducible(${domain})) bail(); const ${keys} = functionDomain(${domain}, false); return sortedFunction(${keys}, ${keys}.map((${key}) => {${declare(bodyBlock)} return ${value}; })); })()`;
     }
     case "Record": {
       const fields = getSortedFields(expression.fields);
@@ -1235,7 +1234,6 @@ const createHelpers = () => ({
   finiteElements: (set: Value) => toFiniteSet(set).elements,
   addBounded: addBoundedElement,
   normalizedSet: createNormalizedSet,
-  isBeyondBound: isBeyondSetBound,
   functionDomain: getFunctionDomain,
   sortedFunction: createSortedFunction,
   exceptUpdate: (current: Value, keys: Value[], getValue: (previous: Value) => Value) => {
@@ -1456,7 +1454,9 @@ const createNativeOperatorCode = (
       }
     },
     strict: (context, ...args) => {
-      if (native === undefined || native === null) return generated.strict(context, ...args);
+      if (native === undefined ? !(isActive() && getNative() !== null) : native === null) {
+        return generated.strict(context, ...args);
+      }
       const reads = generated.head?.reads ?? [];
       const bindings: ArgumentBinding[] = [];
       const getBinding = (argument: StrictArgument): ArgumentBinding =>
