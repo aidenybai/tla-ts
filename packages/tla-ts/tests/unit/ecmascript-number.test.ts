@@ -549,6 +549,48 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
     expect(await getPrintedResults("ESNumber", results)).toEqual(expected);
   });
 
+  it("computes the 32-bit integer operators and integer strings natively as its TLA+ does", async () => {
+    const operands = [
+      0,
+      -0,
+      1,
+      -1,
+      31,
+      2 ** 30,
+      -(2 ** 31),
+      2 ** 31 - 1,
+      2 ** 31,
+      2 ** 32 - 1,
+      2166136261,
+      16777619,
+      -1.5,
+      1e21,
+      Number.NaN,
+      -Infinity,
+    ];
+    const results = [
+      ...[
+        "NumBitwiseAND",
+        "NumBitwiseOR",
+        "NumBitwiseXOR",
+        "NumLeftShift",
+        "NumSignedRightShift",
+        "NumUnsignedRightShift",
+        "MathImul",
+      ].flatMap((operator) =>
+        operands.flatMap((left) =>
+          operands.map(
+            (right) => `ToString(${operator}(${encodeNumber(left)}, ${encodeNumber(right)}))`,
+          ),
+        ),
+      ),
+      ...[...operands, ...VALUES].map((value) => `NumToString(${encodeNumber(value)})`),
+    ];
+    const expected = await getPrintedResults("ESNumberPlain", results);
+    expect(expected[0]).toBe("success");
+    expect(await getPrintedResults("ESNumber", results)).toEqual(expected);
+  });
+
   it("runs ESBigNat's operators natively as its TLA+ does", async () => {
     const bigNats = [
       "<<>>",
