@@ -934,9 +934,11 @@ describe("replays a failure in JS.tla", () => {
 function make() {
   return setTimeout(function () {}, 5);
 }
-var timer = make();
+var count = 0;
+/** @param {0 | 1} n */
 exports.step = function (n) {
-  return n + timer;
+  count += n;
+  return count > 1 ? make() : count;
 };
 `;
   const runCli = (directory: string, mode: string) =>
@@ -946,7 +948,7 @@ exports.step = function (n) {
       env: { ...process.env, TLA_TS_STEP_ENGINE: mode },
     })
       .stdout.split("\n")
-      .filter((line) => !/^(Running|Starting|Finished in)/.test(line));
+      .filter((line) => !/^(Running|Starting|Finished)/.test(line));
 
   it("prints the call stack JS.tla's replay finds", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));

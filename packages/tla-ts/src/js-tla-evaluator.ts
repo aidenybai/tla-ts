@@ -252,6 +252,20 @@ const getLetNames = (strictness: Strictness, definitions: Definition[]) => {
   return scope;
 };
 
+const getBranchReads = (
+  strictness: Strictness,
+  condition: Set<string>,
+  branches: Expression[],
+): Set<string> => {
+  let common: Set<string> | undefined;
+  for (const branch of branches) {
+    if (common !== undefined && common.isSubsetOf(condition)) return condition;
+    const branchReads = getReads(strictness, branch);
+    common = common === undefined ? branchReads : intersect([common, branchReads]);
+  }
+  return union([condition, common ?? new Set()]);
+};
+
 const getReads = (strictness: Strictness, expression: Expression): Set<string> => {
   const budget = strictness.budget;
   if (budget !== undefined && --budget.remaining < 0) return new Set();
@@ -298,17 +312,19 @@ const getReads = (strictness: Strictness, expression: Expression): Set<string> =
     case "Or":
       return reads(expression.operands[0]);
     case "If":
-      return union([
-        reads(expression.condition),
-        intersect([reads(expression.consequent), reads(expression.alternative)]),
+      return getBranchReads(strictness, reads(expression.condition), [
+        expression.consequent,
+        expression.alternative,
       ]);
     case "Case": {
-      const bodies = expression.arms.map((arm) => reads(arm.body));
-      if (expression.other !== undefined) bodies.push(reads(expression.other));
       const first = expression.arms[0];
-      return first === undefined
-        ? intersect(bodies)
-        : union([reads(first.condition), intersect(bodies)]);
+      const bodies = expression.arms.map((arm) => arm.body);
+      if (expression.other !== undefined) bodies.push(expression.other);
+      return getBranchReads(
+        strictness,
+        first === undefined ? new Set() : reads(first.condition),
+        bodies,
+      );
     }
     case "Let":
       return getReads(getLetNames(strictness, expression.definitions), expression.body);
@@ -1145,9 +1161,20 @@ const compileTail = (
         ? undefined
         : resolveGlobalOperator(expression.operator, environment);
       if (callee?.kind !== "Closure" || callee.body !== self.closure.body) break;
-      const values = compileArguments(unit, block, scope, expression.args, self.strict);
+      const isForced = expression.args.map(
+        (argument, index) =>
+          !self.strict[index] &&
+          argument.kind !== "Identifier" &&
+          argument.kind !== "String" &&
+          argument.kind !== "Number",
+      );
+      const values = expression.args.map((argument, index) =>
+        self.strict[index] || isForced[index]
+          ? compileExpression(unit, block, scope, argument)
+          : compileThunk(unit, scope, argument),
+      );
       const temporaries = values.map(() => createName(unit));
-      return `{ ${values.map((value, index) => `const ${temporaries[index]} = ${value};`).join(" ")} ${self.carriers.map((carrier, index) => `${carrier} = ${temporaries[index]};`).join(" ")} continue; }`;
+      return `{ ${values.map((value, index) => `const ${temporaries[index]} = ${value};`).join(" ")} ${self.carriers.map((carrier, index) => `${carrier} = ${isForced[index] ? `() => ${temporaries[index]}` : temporaries[index]};`).join(" ")} continue; }`;
     }
     default:
       break;

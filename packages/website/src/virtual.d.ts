@@ -6,8 +6,12 @@ declare module "virtual:site-data" {
   export const reference: import("@/lib/site-data").ContentSection[];
 }
 
+declare module "virtual:initial-compilation" {
+  const compilation: import("@/lib/compilation").Precompiled;
+  export default compilation;
+}
+
 declare module "virtual:compilations" {
-  export const initial: import("@/lib/compilation").Precompiled;
   export const compilations: Record<string, () => Promise<import("@/lib/compilation").Precompiled>>;
 }
 
