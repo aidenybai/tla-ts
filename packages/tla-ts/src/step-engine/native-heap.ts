@@ -148,6 +148,19 @@ const getPageLength = (page: Value) =>
 const getRecordAt = (page: Value, slot: number) =>
   isCanonicalPage(page) ? getPageRecord(page, slot) : getList(page)[slot];
 
+const isRejection = (slots: Value) =>
+  getFieldOf(slots, "state") === "rejected" && getFieldOf(slots, "isHandled") !== true;
+
+const isRejectedPromise = (record: Value) =>
+  getFieldOf(record, "class") === "promise" && isRejection(getFieldOf(record, "slots"));
+
+const hasPageRejection = (page: CanonicalPage) => {
+  for (let slot = 0; slot < page.records.length; slot++) {
+    if (isRejectedPromise(getPageRecord(page, slot))) return true;
+  }
+  return false;
+};
+
 const appendRecords = (page: CanonicalPage, records: Value[]) =>
   records.reduce<Value>(
     (appended, record) =>
@@ -373,6 +386,40 @@ export class NativeHeap {
     this.buckets[id] = undefined;
     this.reads[id] = undefined;
     this.keys[id] = undefined;
+  }
+
+  hasUnhandledRejection() {
+    const pageCount = (this.objectSize + PAGE_SIZE - 1) >> PAGE_BITS;
+    // eslint-disable-next-line unicorn/no-new-array
+    const isDirtyPage = new Array<boolean>(pageCount).fill(false);
+    for (let index = 0; index < this.dirtyObjects.length; index++) {
+      isDirtyPage[(this.dirtyObjects[index] - 1) >> PAGE_BITS] = true;
+    }
+    for (let page = 0; page < pageCount; page++) {
+      const source = this.objectPages[page];
+      if (
+        !isDirtyPage[page] &&
+        isCanonicalPage(source) &&
+        source.records.length <= this.objectSize - (page << PAGE_BITS)
+      ) {
+        source.hasUnhandledRejection ??= hasPageRejection(source);
+        if (source.hasUnhandledRejection) return true;
+        continue;
+      }
+      const end = Math.min(this.objectSize, (page + 1) << PAGE_BITS);
+      for (let id = (page << PAGE_BITS) + 1; id <= end; id++) {
+        const isDirty = this.isObjectDirty[id] === true;
+        const record = isDirty ? undefined : getRecordAt(source, (id - 1) & (PAGE_SIZE - 1));
+        if (
+          record === undefined
+            ? this.objectClass[id] === "promise" && isRejection(this.slots[id])
+            : isRejectedPromise(record)
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   getObjectRecord(id: number): Value {

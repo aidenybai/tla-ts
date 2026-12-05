@@ -1034,3 +1034,30 @@ export const step = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 });
+
+describe("runs a library's checked calls natively", () => {
+  const getSource = (most: number) =>
+    `export const sum = (a: 0 | 1 | 2, b: 0 | 1 | 2) => {
+  const items = [a, b];
+  let total = 0;
+  for (const item of items) total += item;
+  if (total > ${most}) throw new Error("too much: " + total);
+  return total;
+};
+`;
+  const SETTLING = ["RunJobs", "RunTasks", "UnhandledRejection", "BlockBindNames"];
+
+  it("agrees with JS.tla without crossing into it to settle", async () => {
+    const native = await checkModel(getSource(4), "differential");
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getCrossed(native, SETTLING)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(4), "off")));
+  });
+
+  it("stops where a call throws, as JS.tla does", async () => {
+    const native = await checkModel(getSource(3), "differential");
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(native.message).toContain("too much: 4");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
+  });
+});

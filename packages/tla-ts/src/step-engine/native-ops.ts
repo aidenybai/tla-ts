@@ -1415,6 +1415,32 @@ export const createNativePorts = (program: Program): NativePorts => {
     },
   );
   define(
+    "BlockBindNames",
+    ["state", "raw", "raw", "raw"],
+    "state",
+    (_state: unknown, environment: Value, names: Value, isConst: Value) => {
+      const id = getNumber(environment);
+      if (!isDeclarative(id)) {
+        return crossingState(
+          "BlockBindNames",
+          ["state", "raw", "raw", "raw"],
+          [STATE, environment, names, isConst],
+        );
+      }
+      const current = heap();
+      const list = getList(names);
+      for (let index = 0; index < list.length; index++) {
+        const name = unitsToString(list[index]);
+        if (isConst === true) {
+          current.setBinding(id, name, new NBinding(undefined, false, false, true, false));
+        } else if (current.getBinding(id, name) === undefined) {
+          current.setBinding(id, name, new NBinding(undefined, true, false, false, false));
+        }
+      }
+      return STATE;
+    },
+  );
+  define(
     "InitializeBinding",
     ["state", "raw", "units", "n"],
     "result",
@@ -1508,6 +1534,24 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       return callObjectAt(toObject(func), thisValue, result, site);
     },
+  );
+  define("RunJobs", ["state"], "result", () => {
+    const current = heap();
+    const isSettled =
+      isEmptyModel(current.getField("exitCode")) &&
+      getList(current.getField("jobs")).length === 0 &&
+      getList(current.getField("waiters")).every((waiter) =>
+        isEmptyModel(getFieldOf(waiter, "deadline")),
+      );
+    return isSettled ? undefined : crossing("RunJobs", ["state"], [STATE]);
+  });
+  define("RunTasks", ["state"], "result", () =>
+    getList(heap().getField("tasks")).length === 0
+      ? undefined
+      : crossing("RunTasks", ["state"], [STATE]),
+  );
+  define("UnhandledRejection", ["state"], "result", () =>
+    heap().hasUnhandledRejection() ? crossing("UnhandledRejection", ["state"], [STATE]) : undefined,
   );
   define(
     "Call",
