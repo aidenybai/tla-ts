@@ -199,7 +199,7 @@ const checkModel = (
     | "native"
     | "operators"
     | "unprepared" = "canonical",
-  mutation?: [string, string],
+  mutation?: [string | RegExp, string],
   operators?: string,
   isStrict = true,
 ) =>
@@ -3048,9 +3048,9 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
   });
 
   describe("calls a check once for each input that its argument lists make", () => {
-    const COUNTED: [string, string] = [
-      "AssumedOf(s, name, args) ==\n  LET r == ModelCall(s, name, args) IN",
-      "AssumedOf(s, name, args) ==\n  LET r == IF PrintT(UnitsToString(name)) THEN ModelCall(s, name, args) ELSE FALSE IN",
+    const COUNTED: [RegExp, string] = [
+      /(IN|==) AssumedOf\(([\w[\]]+\.s), (<<[\d, ]*>>|name), (.*?)\)( IN)?$/gm,
+      "$1 IF PrintT(UnitsToString($3)) THEN AssumedOf($2, $3, $4) ELSE FALSE$5",
     ];
     const getCalls = (result: ModelResult, name: string) =>
       result.prints.filter((text) => text === JSON.stringify(name)).length;
@@ -3061,6 +3061,14 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       expect(getCounts(result)).toEqual(["success", 0, 0]);
       expect(getCalls(result, "fromList")).toBe(15);
       expect(getCalls(result, "size")).toBe(4);
+    });
+
+    it("keeps the stack that an input's error captured", async () => {
+      const source = `export interface Failure {\n  readonly error: Error;\n  describe(): string;\n}\nconst wrap = (error: Error): Failure => ({ error, describe: () => error.message });\nexport const fromMessage = (message: "a" | "b", _n: 0 | 1): Failure => wrap(new Error(message));\nexport const getStack = (failure: Failure) => failure.error.stack ?? "";\n`;
+      const result = await checkModel(source, "spec.mts");
+      expect(result.message).not.toContain(
+        "tla-ts can't read the stack of an error that a model's earlier step made",
+      );
     });
 
     describe("calls apart two inputs that differ only in whether two fields hold one object", () => {
