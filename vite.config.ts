@@ -113,6 +113,7 @@ export default defineConfig({
           "tla-ts/no-joined-keys": "warn",
           "tla-ts/no-json-clones": "warn",
           "tla-ts/no-property-deletes": "warn",
+          "tla-ts/no-pushed-functions": "warn",
           "tla-ts/no-queue-shifts": "warn",
           "tla-ts/no-reduce-spreads": "warn",
           "tla-ts/prefer-bitsets": "warn",

@@ -26,6 +26,7 @@ import { noNestedTypes } from "./no-nested-types";
 import { noNondeterministicTests } from "./no-nondeterministic-tests";
 import { noPassthroughFunctions } from "./no-passthrough-functions";
 import { noPropertyDeletes } from "./no-property-deletes";
+import { noPushedFunctions } from "./no-pushed-functions";
 import { noQueueShifts } from "./no-queue-shifts";
 import { noReduceSpreads } from "./no-reduce-spreads";
 import { noSingleUseVariables } from "./no-single-use-variables";
@@ -70,6 +71,7 @@ export default definePlugin({
     "no-nondeterministic-tests": noNondeterministicTests,
     "no-passthrough-functions": noPassthroughFunctions,
     "no-property-deletes": noPropertyDeletes,
+    "no-pushed-functions": noPushedFunctions,
     "no-queue-shifts": noQueueShifts,
     "no-reduce-spreads": noReduceSpreads,
     "no-single-use-variables": noSingleUseVariables,

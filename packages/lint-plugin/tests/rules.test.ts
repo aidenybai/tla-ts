@@ -412,6 +412,21 @@ runRule("no-property-deletes", ["table.delete(key);", "record.field = undefined;
   "delete table[key];": ["delete"],
 });
 
+runRule(
+  "no-pushed-functions",
+  [
+    "const domain = new Array(size); domain[0] = key; createSortedFunction(domain, range);",
+    "const items = []; items.push(item); createTuple(items);",
+    "const domain = []; createSortedFunction(domain, range);",
+    "const names = []; names.push(name); use(names);",
+  ],
+  {
+    "const domain = []; domain.push(key); createSortedFunction(domain, range);": ["pushed"],
+    "const names = []; for (const name of fields) names.push(name); createSortedRecord(names, values);":
+      ["pushed"],
+  },
+);
+
 runRule("no-queue-shifts", ["const first = queue[head++];", "const shifted = bits.shift(2);"], {
   "const first = queue.shift();": ["shift"],
 });
