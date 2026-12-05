@@ -1290,7 +1290,11 @@ interface Program {
   constants: Plain[];
   constantSets: Map<number, Plain[]>[];
   bitmaps: Uint8Array[];
-  comparers: { names: Map<Type, string>; functions: string[] };
+  comparers: {
+    names: Map<Type, string>;
+    sets: Map<SetHelper, Map<Type, string>>;
+    functions: string[];
+  };
   permuters: Map<Type, string>;
   indexes: Int32Array[];
   lookups: Map<number, { key: Plain; position: number }[]>[];
@@ -1547,6 +1551,61 @@ const getComparerCode = (program: Program, type: Type): string => {
   };
   program.comparers.functions.push(
     `const ${name} = (l, r) => { let c; ${isScalarType(resolved, program.plains) ? "" : "if (l === r) return 0; "}${getBody()} };`,
+  );
+  return name;
+};
+
+type CompareCode = (left: string, right: string) => string;
+
+const getPositionCode = (compare: CompareCode) =>
+  `let low = 0; for (let high = set.length; low < high;) { const middle = (low + high) >>> 1; if (${compare("set[middle]", "element")} < 0) low = middle + 1; else high = middle; }`;
+
+const getAddCode = (compare: CompareCode) =>
+  `${getPositionCode(compare)} if (low < set.length && ${compare("set[low]", "element")} === 0) return set; const result = set.slice(0, low); result.push(element); for (let index = low; index < set.length; index++) result.push(set[index]); return result;`;
+
+const getRemoveCode = (compare: CompareCode) =>
+  `${getPositionCode(compare)} if (low === set.length || ${compare("set[low]", "element")} !== 0) return set; const result = new Array(set.length - 1); for (let index = 0; index < low; index++) result[index] = set[index]; for (let index = low + 1; index < set.length; index++) result[index - 1] = set[index]; return result;`;
+
+interface Kept {
+  isCommonKept: boolean;
+  isLeftKept: boolean;
+  isRightKept: boolean;
+}
+
+const UNION: Kept = { isCommonKept: true, isLeftKept: true, isRightKept: true };
+const INTERSECTION: Kept = { isCommonKept: true, isLeftKept: false, isRightKept: false };
+const DIFFERENCE: Kept = { isCommonKept: false, isLeftKept: true, isRightKept: false };
+
+const getMergeCode = (compare: CompareCode, kept: Kept) =>
+  `const result = []; let leftIndex = 0; let rightIndex = 0; while (leftIndex < left.length && rightIndex < right.length) { const comparison = ${compare("left[leftIndex]", "right[rightIndex]")}; if (comparison === 0) { ${kept.isCommonKept ? "result.push(left[leftIndex]); " : ""}leftIndex++; rightIndex++; continue; } if (comparison < 0) { ${kept.isLeftKept ? "result.push(left[leftIndex]); " : ""}leftIndex++; continue; } ${kept.isRightKept ? "result.push(right[rightIndex]); " : ""}rightIndex++; } ${kept.isLeftKept ? "for (; leftIndex < left.length; leftIndex++) result.push(left[leftIndex]); " : ""}${kept.isRightKept ? "for (; rightIndex < right.length; rightIndex++) result.push(right[rightIndex]); " : ""}return result;`;
+
+const SET_HELPERS = {
+  member: (name: string, compare: CompareCode) =>
+    `const ${name} = (items, item) => { for (let low = 0, high = items.length - 1; low <= high;) { const middle = (low + high) >>> 1; const comparison = ${compare("items[middle]", "item")}; if (comparison === 0) return true; if (comparison < 0) low = middle + 1; else high = middle - 1; } return false; };`,
+  subset: (name: string, compare: CompareCode) =>
+    `const ${name} = (left, right) => { let position = 0; for (let index = 0; index < left.length; index++) { const item = left[index]; while (position < right.length && ${compare("right[position]", "item")} < 0) position++; if (position === right.length || ${compare("right[position]", "item")} !== 0) return false; position++; } return true; };`,
+  union: (name: string, compare: CompareCode) =>
+    `const ${name}Add = (set, element) => { ${getAddCode(compare)} }; const ${name} = (left, right) => { if (left.length + right.length > H.maximumSetSize()) H.deopt(); if (right.length === 1) return ${name}Add(left, right[0]); if (left.length === 1) return ${name}Add(right, left[0]); ${getMergeCode(compare, UNION)} };`,
+  intersect: (name: string, compare: CompareCode) =>
+    `const ${name} = (left, right) => { ${getMergeCode(compare, INTERSECTION)} };`,
+  difference: (name: string, compare: CompareCode) =>
+    `const ${name}Remove = (set, element) => { ${getRemoveCode(compare)} }; const ${name} = (left, right) => { if (right.length === 1) return ${name}Remove(left, right[0]); ${getMergeCode(compare, DIFFERENCE)} };`,
+  exclude: (name: string, compare: CompareCode) =>
+    `const ${name} = (set, element) => { ${getRemoveCode(compare)} };`,
+};
+
+type SetHelper = keyof typeof SET_HELPERS;
+
+// Each element type gets its own set functions, so V8 sees one comparator at each call.
+const getSetHelperCode = (program: Program, type: Type, helper: SetHelper) => {
+  const resolved = closeType(type);
+  const names = program.comparers.sets.get(helper) ?? new Map<Type, string>();
+  const known = names.get(resolved);
+  if (known) return known;
+  const name = `${helper}${names.size}`;
+  program.comparers.sets.set(helper, names.set(resolved, name));
+  program.comparers.functions.push(
+    SET_HELPERS[helper](name, (left, right) => getCompareCode(program, resolved, left, right)),
   );
   return name;
 };
@@ -3997,7 +4056,7 @@ const compileSetMembership = (program: Program, element: Compiled, set: Compiled
     emit: () =>
       isMask(set.type, program.plains)
         ? `H.has(${set.emit()}, ${element.emit()})`
-        : `H.isMember(${getComparerCode(program, element.type)}, ${set.emit()}, ${element.emit()})`,
+        : `${getSetHelperCode(program, element.type, "member")}(${set.emit()}, ${element.emit()})`,
     isInfallible: () => isInfallible(element) && isInfallible(set),
   };
 };
@@ -4007,7 +4066,7 @@ const compileSubset = (program: Program, left: Compiled, right: Compiled): Compi
   emit: () =>
     isMask(left.type, program.plains)
       ? `((${left.emit()}) & ~(${right.emit()})) === 0`
-      : `H.isSubset(${getComparerCode(program, getSetElement(left))}, ${left.emit()}, ${right.emit()})`,
+      : `${getSetHelperCode(program, getSetElement(left), "subset")}(${left.emit()}, ${right.emit()})`,
 });
 
 const MAXIMUM_BITMAP = 1 << 20;
@@ -4424,7 +4483,7 @@ const COMPARISONS = new Map([
   ["\\geq", ">="],
 ]);
 
-const SET_OPERATIONS = new Map([
+const SET_OPERATIONS = new Map<string, { mask: string; helper: SetHelper }>([
   ["\\cup", { mask: "|", helper: "union" }],
   ["\\union", { mask: "|", helper: "union" }],
   ["\\cap", { mask: "&", helper: "intersect" }],
@@ -4688,7 +4747,7 @@ const compileBuiltin = (
     return binary(left, right, left.type, (leftCode, rightCode) =>
       isMask(left.type, program.plains)
         ? `((${leftCode}) & ~H.bit(${rightCode}))`
-        : `H.exclude(${getComparerCode(program, element)}, ${leftCode}, ${rightCode})`,
+        : `${getSetHelperCode(program, element, "exclude")}(${leftCode}, ${rightCode})`,
     );
   }
   const interval = args[1];
@@ -4873,7 +4932,7 @@ const compileBuiltin = (
       return binary(left, right, left.type, (leftCode, rightCode) =>
         isMask(left.type, program.plains)
           ? `((${leftCode}) ${setOperation.mask} (${rightCode}))`
-          : `H.${setOperation.helper}(${getComparerCode(program, element)}, ${leftCode}, ${rightCode})`,
+          : `${getSetHelperCode(program, element, setOperation.helper)}(${leftCode}, ${rightCode})`,
       );
     }
     if (operator === "\\subseteq") {
@@ -6765,71 +6824,6 @@ const pushWord = (words: Words, word: number) => {
   words.data[words.size++] = word;
 };
 
-interface Kept {
-  isCommonKept: boolean;
-  isLeftKept: boolean;
-  isRightKept: boolean;
-}
-
-const mergeSets = (compare: Comparer, left: Plain[], right: Plain[], kept: Kept) => {
-  const result: Plain[] = [];
-  let leftIndex = 0;
-  let rightIndex = 0;
-  while (leftIndex < left.length && rightIndex < right.length) {
-    const comparison = compare(left[leftIndex], right[rightIndex]);
-    if (comparison === 0) {
-      if (kept.isCommonKept) result.push(left[leftIndex]);
-      leftIndex++;
-      rightIndex++;
-      continue;
-    }
-    if (comparison < 0) {
-      if (kept.isLeftKept) result.push(left[leftIndex]);
-      leftIndex++;
-      continue;
-    }
-    if (kept.isRightKept) result.push(right[rightIndex]);
-    rightIndex++;
-  }
-  if (kept.isLeftKept) for (; leftIndex < left.length; leftIndex++) result.push(left[leftIndex]);
-  if (kept.isRightKept)
-    for (; rightIndex < right.length; rightIndex++) result.push(right[rightIndex]);
-  return result;
-};
-
-const findPosition = (compare: Comparer, set: Plain[], element: Plain) => {
-  let low = 0;
-  for (let high = set.length; low < high;) {
-    const middle = (low + high) >>> 1;
-    if (compare(set[middle], element) < 0) low = middle + 1;
-    else high = middle;
-  }
-  return low;
-};
-
-const addElement = (compare: Comparer, set: Plain[], element: Plain) => {
-  const position = findPosition(compare, set, element);
-  if (position < set.length && compare(set[position], element) === 0) return set;
-  const result = set.slice(0, position);
-  result.push(element);
-  for (let index = position; index < set.length; index++) result.push(set[index]);
-  return result;
-};
-
-const removeElement = (compare: Comparer, set: Plain[], element: Plain) => {
-  const position = findPosition(compare, set, element);
-  if (position === set.length || compare(set[position], element) !== 0) return set;
-  // eslint-disable-next-line unicorn/no-new-array
-  const result = new Array<Plain>(set.length - 1);
-  for (let index = 0; index < position; index++) result[index] = set[index];
-  for (let index = position + 1; index < set.length; index++) result[index - 1] = set[index];
-  return result;
-};
-
-const UNION: Kept = { isCommonKept: true, isLeftKept: true, isRightKept: true };
-const INTERSECTION: Kept = { isCommonKept: true, isLeftKept: false, isRightKept: false };
-const DIFFERENCE: Kept = { isCommonKept: false, isLeftKept: true, isRightKept: false };
-
 const getNextSelection = (selection: number, all: number) => {
   const rest = ~selection & all;
   const lowest = rest & -rest;
@@ -7345,39 +7339,7 @@ const HELPERS = {
     }
     return [keys, values];
   },
-  isMember: (compare: Comparer, items: Plain[], item: Plain) => {
-    for (let low = 0, high = items.length - 1; low <= high;) {
-      const middle = (low + high) >>> 1;
-      const comparison = compare(items[middle], item);
-      if (comparison === 0) return true;
-      if (comparison < 0) low = middle + 1;
-      else high = middle - 1;
-    }
-    return false;
-  },
-  isSubset: (compare: Comparer, left: Plain[], right: Plain[]) => {
-    let position = 0;
-    for (const item of left) {
-      while (position < right.length && compare(right[position], item) < 0) position++;
-      if (position === right.length || compare(right[position], item) !== 0) return false;
-      position++;
-    }
-    return true;
-  },
-  union: (compare: Comparer, left: Plain[], right: Plain[]) => {
-    if (left.length + right.length > getMaximumSetSize()) throw DEOPT;
-    if (right.length === 1) return addElement(compare, left, right[0]);
-    return left.length === 1
-      ? addElement(compare, right, left[0])
-      : mergeSets(compare, left, right, UNION);
-  },
-  intersect: (compare: Comparer, left: Plain[], right: Plain[]) =>
-    mergeSets(compare, left, right, INTERSECTION),
-  difference: (compare: Comparer, left: Plain[], right: Plain[]) =>
-    right.length === 1
-      ? removeElement(compare, left, right[0])
-      : mergeSets(compare, left, right, DIFFERENCE),
-  exclude: removeElement,
+  maximumSetSize: getMaximumSetSize,
   position: (lookup: Map<number, { key: Plain; position: number }[]>, key: Plain) =>
     lookup.get(hashPlain(key))?.find((entry) => isSame(entry.key, key))?.position ?? -1,
   isIn: (buckets: Map<number, Plain[]>, plain: Plain) =>
@@ -9141,7 +9103,7 @@ const createProgram = (
     constants: [],
     constantSets: [],
     bitmaps: [],
-    comparers: { names: new Map(), functions: [] },
+    comparers: { names: new Map(), sets: new Map(), functions: [] },
     permuters: new Map(),
     indexes: [],
     lookups: [],

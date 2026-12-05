@@ -1057,6 +1057,13 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it("compiles membership, \\subseteq, \\cup, \\cap and \\ on sets of tuples, records and integers past a mask", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "SetOperations"))).toEqual({
+      isTierDeclined: false,
+      counts: [107, 38, 7],
+    });
+  });
+
   it("compiles RECURSIVE operators that read only their parameters once, and the others where they're applied", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "SharedRecursions"))).toEqual({
       isTierDeclined: false,
