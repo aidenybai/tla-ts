@@ -137,6 +137,20 @@ IsEngineError(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ 
 \* of the names in documented, doesn't say it throws.
 IsFault(r, documented) ==
   IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented
+\* Whether a step threw an error that React or React DOM made, as they do where a component loops on
+\* its updates or changes its hooks, which the top frame of the error's stack shows.
+IsReactError(r) ==
+  /\ IsObject(r.c.value)
+  /\ O(r.s, r.c.value).class = "error"
+  /\ "trace" \in DOMAIN O(r.s, r.c.value).slots
+  /\ "callers" \in DOMAIN O(r.s, r.c.value).slots.trace
+  /\ O(r.s, r.c.value).slots.trace.callers.site # <<>>
+  /\ HostReactFile(O(r.s, r.c.value).slots.trace.callers.site[1])
+\* Whether a component whose render with react-dom/server threw thrown is still mounted: where the
+\* render returned, or threw an error that React made, as a component that loops on its updates
+\* makes, and that react-dom/server makes too where a component suspends without a Suspense boundary,
+\* which only the mount tells apart.
+IsMountable(thrown) == thrown = <<>> \/ IsReactError(thrown[1])
 \* The text of an engine's error, as Node prints it: the error's name, then its message.
 EngineText(r) == IF IsHostMessage(r) THEN CheckText(r) ELSE ThrownErrorName(r) \o ": " \o ThrownText(r)
 \* The text of what a check's call threw, as a violation or a note shows it.
@@ -1944,7 +1958,7 @@ export const planModel = (
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${calls}[v].thrown # <<>>}\n      f == ${faults}\n  IN IF f # {} THEN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[CHOOSE v \\in f : TRUE].thrown[1]), TRUE>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
+          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[CHOOSE v \\in f : TRUE].thrown[1]), TRUE>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
       );
       thrown.push(outcome);
       const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
@@ -2102,12 +2116,12 @@ export const planModel = (
     const mount = define(
       "Mount",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN {StepEnd(r.s)}\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)})`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE {}\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN {} ELSE {}`,
+        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN {StepEnd(r.s)}\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)}) \\/ IsReactError(r)`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE {}\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN {} ELSE {}`,
     );
     const calls = callTables.get(name);
     return bounds.length === 0
-      ? `(IF ${calls}[<<>>].thrown = <<>> THEN UNION {ApplyTo(${mount}, <<s>>) : s \\in InitialSet} ELSE {})`
-      : `UNION {ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${calls}[x].thrown = <<>>}}`;
+      ? `(IF ${isStrict ? `${calls}[<<>>].thrown = <<>>` : `IsMountable(${calls}[<<>>].thrown)`} THEN UNION {ApplyTo(${mount}, <<s>>) : s \\in InitialSet} ELSE {})`
+      : `UNION {ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${isStrict ? `${calls}[x].thrown = <<>>` : `IsMountable(${calls}[x].thrown)`}}}`;
   });
   if (isMounting) {
     const events = define(
