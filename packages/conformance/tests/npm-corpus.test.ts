@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
@@ -209,6 +209,43 @@ describe("npm sampled domains", () => {
     const result = await checkNpmFile(root, file);
     expect(result.exit).toBe(0);
     expect(result.kind).toBe("pass");
+  });
+
+  it.each([
+    {
+      file: "callback.mts",
+      source: "export const check = (callback: (value: boolean) => boolean) => callback(false);",
+      call: 'check(() => { throw new Error("outside the sample"); });',
+      note: "tla-ts samples the domain of parameter callback",
+    },
+    {
+      file: "constructed.mts",
+      source: `export interface Valve { open: boolean; read(): boolean }
+export const make = (open: boolean): Valve => ({ open, read: () => open });
+export const check = (valve: Valve) => {
+  if (valve.read() !== valve.open) throw new Error("outside the sample");
+  return valve.open;
+};`,
+      call: "check({ open: false, read: () => true });",
+      note: "tla-ts samples the domain of parameter valve",
+    },
+  ])("reports representative values with finite types in $file", async (fixture) => {
+    fileSystem.writeFileSync(join(root, fixture.file), fixture.source);
+    const native = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `import { check } from "./${fixture.file}"; ${fixture.call}`,
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
+    expect(native.status).toBe(1);
+    expect(native.stderr).toContain("Error: outside the sample");
+    const result = await checkNpmFile(root, fixture.file);
+    expect(result.exit).toBe(0);
+    expect(result.kind).toBe("incomplete");
+    expect(result.note).toContain(fixture.note);
   });
 
   it("preserves a failure found within a sampled domain", async () => {
