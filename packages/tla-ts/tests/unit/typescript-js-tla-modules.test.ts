@@ -2004,6 +2004,26 @@ describe("compiles CommonJS modules as Node loads them", () => {
   });
 });
 
+describe("names a function that a CommonJS module assigns to exports as V8 infers it", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      'import state from "./state.cjs";\nconst log = [state.useState(0)];',
+      expected,
+    ),
+    "state.cjs": `exports.useState = function (initial) {
+      return new Error("x").stack.split("\\n")[1].trim().split(" (")[0];
+    };`,
+  });
+
+  it("agrees with Node", async () => {
+    expect((await checkModules(getFiles("at exports.useState"))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect((await checkModules(getFiles("at useState"))).message).toContain(THREW);
+  });
+});
+
 describe("loads each kind of file as Node does", () => {
   const LIBRARIES = ["ts", "mts", "cts", "js", "mjs", "cjs"];
   const isModuleKind = (extension: string, type: string) =>

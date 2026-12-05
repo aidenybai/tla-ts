@@ -814,7 +814,7 @@ const getTargetNames = (node: ts.Expression): string[] | undefined => {
   return undefined;
 };
 
-const getInferredName = (node: ts.Node): string | undefined => {
+const getInferredName = (node: ts.Node, wrappers: ReadonlySet<ts.Node>): string | undefined => {
   const value =
     ts.findAncestor(node, (ancestor) => !ts.isParenthesizedExpression(ancestor.parent)) ?? node;
   const outer = value.parent;
@@ -837,7 +837,9 @@ const getInferredName = (node: ts.Node): string | undefined => {
   }
   const enclosing = ts.findAncestor(
     outer.parent,
-    (ancestor) => ts.isFunctionLike(ancestor) || ts.isClassStaticBlockDeclaration(ancestor),
+    (ancestor) =>
+      (ts.isFunctionLike(ancestor) && !wrappers.has(ancestor)) ||
+      ts.isClassStaticBlockDeclaration(ancestor),
   );
   if (
     enclosing !== undefined &&
@@ -956,6 +958,7 @@ export const specialize = (
 ): SpecializedProgram => {
   installCodeStore();
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
+  const commonJsWrappers = new Set<ts.Node>();
   const occurrences = new Map<string, number>();
   const countNames = (node: ts.Node): void => {
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
@@ -1128,7 +1131,7 @@ export const specialize = (
         ["inferred", "Empty"],
       ]);
     }
-    const inferred = getInferredName(node);
+    const inferred = getInferredName(node, commonJsWrappers);
     return recordOf([
       ["naming", string("anonymous")],
       ["sfi", tuple([])],
@@ -5304,6 +5307,7 @@ export const specialize = (
       );
     }
     if (number === 1) keptByWrapper.set(wrapper, internalKeys);
+    commonJsWrappers.add(wrapper);
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
       { isStrict: false, isClassBody: false, isAsyncGenerator: false },
