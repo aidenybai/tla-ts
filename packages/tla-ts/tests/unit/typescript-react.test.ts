@@ -741,6 +741,13 @@ for (const step of ${JSON.stringify(steps)}) {
     expect(outcome.verdict).toBeUndefined();
   });
 
+  it("renders no component whose props take values it can't list", () => {
+    const outcome = checkComponents("tags.tsx", [], [['start?: "one" | "two"', "start?: string"]]);
+    expect(outcome.notes).toContain(
+      "tla-ts renders no Tags: its prop start is string | undefined, whose values tla-ts can't list",
+    );
+  });
+
   const MARK = ["red", "blue"].flatMap((tone) =>
     [{ tone }, { key: "a", tone }].map((props): ComponentStep => ({
       kind: "render",

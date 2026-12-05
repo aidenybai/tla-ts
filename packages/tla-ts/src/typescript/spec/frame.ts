@@ -931,6 +931,7 @@ export const frameModel = (
     message: `${printType(type)} isn't finite: ${reason}`,
   });
   let rung = RUNGS[0];
+  let isSampling = true;
   const getArrayDomain = (element: Domain, shortest: number): Domain => {
     const length = names.getFresh("length");
     return {
@@ -1361,11 +1362,28 @@ export const frameModel = (
     isHeldOptional = false,
     isMethod = false,
   ): Domain | Infinite => {
-    const constructed = hasMethods(type) ? getConstructedDomain(type, outer) : undefined;
+    const constructed =
+      hasMethods(type) && isSampling ? getConstructedDomain(type, outer) : undefined;
     if (constructed !== undefined) return constructed;
     const domain = findListedDomain(type, outer, node, isHeldOptional, isMethod);
-    return isUnlisted(domain) ? (getConstructedDomain(type, outer) ?? domain) : domain;
+    return isUnlisted(domain) && isSampling
+      ? (getConstructedDomain(type, outer) ?? domain)
+      : domain;
   };
+  const isSampled = (type: ts.Type) =>
+    (type.flags &
+      (ts.TypeFlags.Any |
+        ts.TypeFlags.Unknown |
+        ts.TypeFlags.Number |
+        ts.TypeFlags.BigInt |
+        ts.TypeFlags.String)) !==
+      0 ||
+    ((type.flags & ts.TypeFlags.TypeParameter) !== 0 && getConstraint(type) === undefined) ||
+    checker.isArrayType(type) ||
+    getTypeName(type) === "Iterable" ||
+    (isTypeReference(type) &&
+      isTupleTarget(type.target) &&
+      type.target.elementFlags.some((flag) => (flag & ts.ElementFlags.Required) === 0));
   const findListedDomain = (
     type: ts.Type,
     outer: readonly ts.Type[],
@@ -1383,6 +1401,9 @@ export const frameModel = (
     const substituted = substitutions.get(type);
     if (substituted !== undefined && substituted !== type) {
       return findSizedDomain(substituted, path, undefined, isHeldOptional, isMethod);
+    }
+    if (!isSampling && isSampled(type)) {
+      return getInfinite(type, "tla-ts can choose only some of its values");
     }
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
@@ -1925,6 +1946,18 @@ export const frameModel = (
       ? "every call of it throws"
       : undefined;
   };
+  const getUnlistedPropReason = (definition: Exported) => {
+    const props = getParameters(definition).at(0)?.type;
+    if (props === undefined) return undefined;
+    isSampling = false;
+    const unlisted = props
+      .getProperties()
+      .find((property) => isUnlisted(findSizedDomain(checker.getTypeOfSymbol(property), [])));
+    isSampling = true;
+    return unlisted === undefined
+      ? undefined
+      : `its prop ${unlisted.name} is ${printType(checker.getTypeOfSymbol(unlisted))}, whose values tla-ts can't list`;
+  };
   const notes: string[] = [];
   const getAssumed = (definition: Exported) => {
     assumed.clear();
@@ -1997,6 +2030,7 @@ export const frameModel = (
     const taken = getAssumed(definition);
     const count = getListCount(definition, isStep);
     const reason =
+      (isComponent ? getUnlistedPropReason(definition) : undefined) ??
       getUncalledReason(definition, isStep) ??
       (fitting === undefined
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
