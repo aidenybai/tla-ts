@@ -128,14 +128,34 @@ const isRequireCaseDependent = (path: string) => {
   );
 };
 
-const isRequireNotFound = (error: Error, specifier: string, containingFile: string) =>
-  /^(?:\.\.?(?:\/|$)|\/)/.test(specifier) &&
-  Object.getPrototypeOf(error) === Error.prototype &&
-  Reflect.ownKeys(error).map(String).join() === "stack,message,code,requireStack" &&
-  error.message === `Cannot find module '${specifier}'\nRequire stack:\n- ${containingFile}` &&
-  !isRequireCaseDependent(
-    process.getBuiltinModule("node:path").resolve(containingFile, "..", specifier),
+const isRequireNotFound = (
+  module: NonNullable<ReturnType<typeof getNodeModule>>,
+  error: Error,
+  specifier: string,
+  containingFile: string,
+) => {
+  if (
+    Object.getPrototypeOf(error) !== Error.prototype ||
+    Reflect.ownKeys(error).map(String).join() !== "stack,message,code,requireStack" ||
+    error.message !== `Cannot find module '${specifier}'\nRequire stack:\n- ${containingFile}`
+  ) {
+    return false;
+  }
+  const nodePath = process.getBuiltinModule("node:path");
+  if (/^(?:\.\.?(?:\/|$)|\/)/.test(specifier)) {
+    return !isRequireCaseDependent(nodePath.resolve(containingFile, "..", specifier));
+  }
+  const packageName = PACKAGE_SPECIFIER.exec(specifier)?.[1];
+  const directories = module.createRequire(containingFile).resolve.paths(specifier);
+  const fs = process.getBuiltinModule("node:fs");
+  return (
+    packageName !== undefined &&
+    directories?.every((directory) => {
+      const candidate = nodePath.join(directory, packageName);
+      return !fs.existsSync(candidate) && !isCaseDependent(candidate);
+    }) === true
   );
+};
 
 const isCaseDependentFailure = (specifier: string, containingFile: string, url: unknown) => {
   const nodePath = process.getBuiltinModule("node:path");
@@ -266,7 +286,7 @@ const resolveWithNode = (
       file: undefined,
       isMissing: true,
       failure: isRequire
-        ? isRequireNotFound(error, specifier, containingFile)
+        ? code === "MODULE_NOT_FOUND" && isRequireNotFound(module, error, specifier, containingFile)
           ? {
               name: "Error",
               code,

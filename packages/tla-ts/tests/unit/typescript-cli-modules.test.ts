@@ -53,6 +53,7 @@ describe("the CLI with TypeScript files", () => {
       "node_modules/conditions/node-import.mjs": 'export const where = "node-import";\n',
       "node_modules/conditions/node-require.cjs": 'exports.where = "node-require";\n',
       "node_modules/conditions/default.js": 'export const where = "default";\n',
+      "node_modules/local-process/index.js": 'module.exports = { where: "local" };\n',
       "node_modules/sync/package.json":
         '{ "name": "sync", "exports": { "module-sync": "./sync.js", "node": { "import": "./node-import.mjs" }, "default": "./default.js" } }\n',
       "node_modules/sync/sync.js": 'export const where = "sync";\n',
@@ -100,6 +101,13 @@ describe("the CLI with TypeScript files", () => {
         (where: string) =>
           `const { where } = require("conditions");\nif (where !== "${where}") throw new Error(where);\n`,
         "node-require",
+      ],
+      [
+        "a package with a trailing slash",
+        "main.cjs",
+        (where: string) =>
+          `const { where } = require("local-process/");\nif (where !== "${where}") throw new Error(where);\n`,
+        "local",
       ],
       [
         "a package's exports by a condition that TypeScript doesn't take",
@@ -312,6 +320,13 @@ describe("the CLI with TypeScript files", () => {
     describe.each([
       ["the entry", "main.cjs", "", "./missing.cjs", "./absent"],
       [
+        "the entry, using a package specifier",
+        "main.cjs",
+        "",
+        "tla-ts-missing-package/",
+        "tla-ts-missing-package",
+      ],
+      [
         "a module that the entry requires",
         "main.cjs",
         'require("./lib.cjs");\n',
@@ -326,7 +341,7 @@ describe("the CLI with TypeScript files", () => {
         "/missing.cjs",
       ],
     ])(
-      "throws Node's error where %s requires a file that isn't there",
+      "throws Node's error where %s requires a module that isn't there",
       (_value, file, main, specifier, other) => {
         const getRun = (required: string) => {
           const caught = `globalThis.ran = (globalThis.ran ?? "") + "${main === "" ? "main" : "lib"}";\ntry {\n  require(${JSON.stringify(required)});\n} catch (error) {\n  throw new Error([globalThis.ran, error instanceof Error, error.constructor === Error, error.code, error.message, error.requireStack, Object.keys(error), Object.getOwnPropertyNames(error)].join("|"));\n}\n`;
@@ -344,7 +359,8 @@ describe("the CLI with TypeScript files", () => {
         it("rejects another result", () => {
           const [node, cli] = getRun(other);
           expect(getExit(cli)).toEqual(getExit(node));
-          expect(getExit(cli)).not.toEqual(getExit(getRun(specifier)[1]));
+          expect(cli.stderr).toContain(`Cannot find module '${other}'`);
+          expect(cli.stderr).not.toContain(`Cannot find module '${specifier}'`);
         });
       },
     );
