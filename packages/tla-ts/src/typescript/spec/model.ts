@@ -1058,8 +1058,20 @@ export const planModel = (
         `${names.has("Null") ? "IF x = TsNull THEN Null ELSE " : ""}${names.has("Undefined") ? "IF x = TsUndefined THEN Undefined ELSE " : ""}${primitive}`,
       );
     }
-    if (domain.kind === "Product") {
-      const factors = domain.factors.map((factor) => getConverter(factor));
+    const tupleDomains =
+      domain.kind === "Product"
+        ? domain.factors
+        : domain.kind === "SetMap" &&
+            domain.bounds.length === 1 &&
+            domain.bounds[0].pattern.kind === "Name" &&
+            domain.expression.kind === "Tuple" &&
+            domain.expression.elements.length === 1 &&
+            domain.expression.elements[0].kind === "Identifier" &&
+            domain.expression.elements[0].name === domain.bounds[0].pattern.name
+          ? [domain.bounds[0].set]
+          : undefined;
+    if (tupleDomains !== undefined) {
+      const factors = tupleDomains.map((factor) => getConverter(factor));
       return lowerAs(
         define(
           "Convert",
