@@ -28,8 +28,9 @@ import {
   descriptorFromTla,
   fromTla,
   getBucket,
-  getPropertyKey,
   isEmptyModel,
+  keyFromTla,
+  keyToTla,
   NCompletion,
   NObj,
   NSym,
@@ -300,13 +301,13 @@ export class NativeHeap {
   }
 
   getRef(id: number) {
-    this.refs[id] ??= new NObj(id);
+    this.refs[id] ??= new NObj(id, registers.constants.makeObjectRef(["object", id]));
     return this.refs[id];
   }
 
   getSymbol(id: number) {
     const symbols = registers.constants.symbols;
-    symbols[id] ??= new NSym(id);
+    symbols[id] ??= new NSym(id, registers.constants.makeObjectRef(["symbol", id]));
     return symbols[id];
   }
 
@@ -411,7 +412,7 @@ export class NativeHeap {
     const read = reads.get(key);
     if (read !== undefined) return read ?? undefined;
     const props = lookup(this.propsTla[id], bucket);
-    const found = props === undefined ? undefined : lookup(props, toTla(key));
+    const found = props === undefined ? undefined : lookup(props, keyToTla(key));
     const descriptor = found === undefined ? undefined : descriptorFromTla(found);
     reads.set(key, descriptor ?? null);
     return descriptor;
@@ -432,10 +433,7 @@ export class NativeHeap {
     if (props !== undefined) {
       if (!isFunctionValue(props)) throw new TlaStepEngineFallback("a lazy bucket");
       for (let index = 0; index < props.domain.length; index++) {
-        written.set(
-          getPropertyKey(fromTla(props.domain[index])),
-          descriptorFromTla(props.range[index]),
-        );
+        written.set(keyFromTla(props.domain[index]), descriptorFromTla(props.range[index]));
       }
     }
     buckets.set(bucket, written);
@@ -446,7 +444,7 @@ export class NativeHeap {
     this.checkObject(id);
     let keys = this.keys[id];
     if (keys === undefined) {
-      keys = getList(this.keysTla[id]).map((key) => getPropertyKey(fromTla(key)));
+      keys = getList(this.keysTla[id]).map(keyFromTla);
       this.keys[id] = keys;
     }
     return keys;
@@ -677,12 +675,12 @@ export class NativeHeap {
       set(["class"], getString(this.objectClass[id]));
     const keys = this.keys[id];
     if (keys !== undefined && !isSameKeys(keys, getList(this.keysTla[id]))) {
-      set(["keys"], createTuple(keys.map(toTla)));
+      set(["keys"], createTuple(keys.map(keyToTla)));
     }
     for (const [bucket, written] of this.buckets[id] ?? []) {
       const source = lookup(this.propsTla[id], bucket);
       const entries: [Value, Value][] = [];
-      for (const [key, descriptor] of written) entries.push([toTla(key), toTla(descriptor)]);
+      for (const [key, descriptor] of written) entries.push([keyToTla(key), toTla(descriptor)]);
       if (source === undefined) {
         const added =
           entries.length === 0 ? registers.constants.emptyTuple : createFunction(entries);
@@ -730,7 +728,7 @@ export class NativeHeap {
       }
       for (const [bucket, written] of buckets) {
         const entries: [Value, Value][] = [];
-        for (const [key, descriptor] of written) entries.push([toTla(key), toTla(descriptor)]);
+        for (const [key, descriptor] of written) entries.push([keyToTla(key), toTla(descriptor)]);
         pairs.push([bucket, entries.length === 0 ? emptyTuple : createFunction(entries)]);
       }
       props = pairs.length === 0 ? emptyTuple : createFunction(pairs);
@@ -740,7 +738,7 @@ export class NativeHeap {
       toTla(this.proto[id]),
       this.ext[id],
       props,
-      keys === undefined ? this.keysTla[id] : createTuple(keys.map(toTla)),
+      keys === undefined ? this.keysTla[id] : createTuple(keys.map(keyToTla)),
       getString(this.objectClass[id]),
       this.slots[id],
       this.privs[id],

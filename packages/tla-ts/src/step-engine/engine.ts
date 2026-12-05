@@ -38,6 +38,7 @@ export interface Constants {
   makeArrayIterator: Shape;
   makeSlots: Shape;
   symbols: NSym[];
+  keys: Map<string, Value>;
 }
 
 export const createConstants = (environment: Environment, getValue: (name: string) => Value) => {
@@ -98,6 +99,7 @@ export const createConstants = (environment: Environment, getValue: (name: strin
       "sourceText",
     ]),
     symbols: [],
+    keys: new Map(),
   } satisfies Constants;
 };
 

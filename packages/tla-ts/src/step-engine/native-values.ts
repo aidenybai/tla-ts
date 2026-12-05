@@ -9,17 +9,21 @@ export const UNRESOLVABLE: unique symbol = Symbol("Unresolvable");
 
 export class NObj {
   readonly id: number;
+  readonly tla: Value;
 
-  constructor(id: number) {
+  constructor(id: number, tla: Value) {
     this.id = id;
+    this.tla = tla;
   }
 }
 
 export class NSym {
   readonly id: number;
+  readonly tla: Value;
 
-  constructor(id: number) {
+  constructor(id: number, tla: Value) {
     this.id = id;
+    this.tla = tla;
   }
 }
 
@@ -232,11 +236,8 @@ export const numberFromTla = (record: Value): number => {
   return isNegative ? -magnitude : magnitude;
 };
 
-export const stringToUnits = (text: string): FunctionValue => {
-  const units: Value[] = [];
-  for (let index = 0; index < text.length; index++) units.push(text.charCodeAt(index));
-  return createTuple(units);
-};
+export const stringToUnits = (text: string): FunctionValue =>
+  createTuple(Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)));
 
 export const unitsToString = (units: Value): string => {
   const elements = getList(units);
@@ -247,9 +248,26 @@ export const unitsToString = (units: Value): string => {
   return text;
 };
 
+export const keyToTla = (key: NKey): Value => {
+  if (key instanceof NSym) return key.tla;
+  const keys = registers.constants.keys;
+  const found = keys.get(key);
+  if (found !== undefined) return found;
+  const made = toTla(key);
+  keys.set(key, made);
+  return made;
+};
+
+export const keyFromTla = (value: Value): NKey => {
+  const key = getPropertyKey(fromTla(value));
+  if (typeof key === "string" && !registers.constants.keys.has(key)) {
+    registers.constants.keys.set(key, value);
+  }
+  return key;
+};
+
 export const toTla = (value: NativeValue): Value => {
   const constants = registers.constants;
-  const makeId = constants.makeObjectRef;
   switch (typeof value) {
     case "undefined":
       return constants.undefinedValue;
@@ -268,8 +286,7 @@ export const toTla = (value: NativeValue): Value => {
     default:
   }
   if (value === null) return constants.nullValue;
-  if (value instanceof NObj) return makeId(["object", value.id]);
-  if (value instanceof NSym) return makeId(["symbol", value.id]);
+  if (value instanceof NObj || value instanceof NSym) return value.tla;
   if (value instanceof Raw) return value.value;
   if (value instanceof NRef) {
     return constants.makeReference([
