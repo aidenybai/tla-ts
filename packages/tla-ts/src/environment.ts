@@ -133,7 +133,13 @@ import {
   type OperatorLevels,
   type SectionMember,
 } from "./levels";
-import { checkPlainModule, type PlainContext } from "./plain-module";
+import {
+  checkPlainModule,
+  type PlainContext,
+  type PlainRecord,
+  recordPlainModule,
+  replayPlainModule,
+} from "./plain-module";
 import { createInstanceChecker, type KeyedDeclaration } from "./substitution-levels";
 import { formatPrompt } from "./tlc/messages";
 import {
@@ -155,6 +161,8 @@ interface EnvironmentOptions {
   preparedModules?: readonly PreparedModule[];
   // Receives the levels SANY's checks found for the definitions of each module they checked.
   onModuleLevels?: (module: Module, levels: (OperatorLevels | undefined)[]) => void;
+  /** Receives each module whose definitions the plain check accepted, with what records the check. */
+  onPlainModule?: (module: Module, record: () => PlainRecord) => void;
   order?: TlcOrder;
   loadClass?: (name: string) => Uint8Array | undefined;
   // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
@@ -2107,7 +2115,17 @@ export const createEnvironment = (
         return getSignatureLevels(name) ?? "declared";
       },
     };
-    const plain = isPlainChecked ? checkPlainModule(parsed, plainContext) : undefined;
+    const prepared = order.getPreparedModule(parsed.name);
+    const recorded = prepared?.module === parsed ? prepared.plain : undefined;
+    const checkPlain = (checked: Module, isPrefix: boolean) => {
+      if (recorded?.isPrefix === isPrefix) return replayPlainModule(checked, recorded);
+      const result = checkPlainModule(checked, plainContext, isPrefix);
+      if (result) {
+        options.onPlainModule?.(parsed, () => recordPlainModule(checked, result, isPrefix));
+      }
+      return result;
+    };
+    const plain = isPlainChecked ? checkPlain(parsed, false) : undefined;
     const plainLevels = plain?.levels;
     if (plain && !plain.isWide) for (const item of parsed.definitions) narrowDefinitions.add(item);
     const leadingUnits = parsed.units.slice(
@@ -2118,11 +2136,8 @@ export const createEnvironment = (
       item.kind === "Definition" ? [item.definition] : [],
     );
     const leadingPlain =
-      isPlainChecked &&
-      plain === undefined &&
-      leading.length > 0 &&
-      order.getPreparedModule(parsed.name)?.module === parsed
-        ? checkPlainModule(
+      isPlainChecked && plain === undefined && leading.length > 0 && prepared?.module === parsed
+        ? checkPlain(
             {
               ...parsed,
               constants: [],
@@ -2135,7 +2150,6 @@ export const createEnvironment = (
               units: leadingUnits,
               modules: [],
             },
-            plainContext,
             true,
           )
         : undefined;
