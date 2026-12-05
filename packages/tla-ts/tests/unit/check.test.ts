@@ -1369,6 +1369,20 @@ IsTwo == x \\in {2, 3}
     },
   );
 
+  it("walks the subsets of a large power set backwards for an action's \\A on the interpreter, in TLC's order", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == \\/ x = 0 /\\ (\\A s \\in SUBSET (1 .. 21) : Cardinality(s) \\in {0, 19, 20, 21}) /\\ x' = 1\n        \\/ x = 0 /\\ x' = 2\n====",
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      maxSetSize: 1000000,
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      2,
+    ]);
+  });
+
   it.each([
     ["by default", "Init == y = 1 .. 3\nNext == y' = {1, 2, 3}", undefined],
     ["on the interpreter", "Init == y = 1 .. 3\nNext == y' = {1, 2, 3}", 1000000],

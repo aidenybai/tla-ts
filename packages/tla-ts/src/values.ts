@@ -2793,6 +2793,19 @@ const advanceCombination = (indices: number[], length: number) => {
   return false;
 };
 
+const retreatCombination = (indices: number[], length: number) => {
+  for (let position = indices.length - 1; position >= 0; position--) {
+    if (indices[position] > (position === 0 ? 0 : indices[position - 1] + 1)) {
+      indices[position]--;
+      for (let next = position + 1; next < indices.length; next++) {
+        indices[next] = length - indices.length + next;
+      }
+      return true;
+    }
+  }
+  return false;
+};
+
 export interface LazySubsets {
   kind: "LazySubsets";
   base: Value[];
@@ -2816,7 +2829,16 @@ export const getLazySubsets = (value: Value): LazySubsets | undefined => {
 export const getLazySubsetCount = (subsets: LazySubsets) => 2 ** subsets.base.length;
 
 export const getLazySubsetAt = (subsets: LazySubsets, index: number): SetValue => {
-  if (index <= subsets.cursor) subsets.cursor = -1;
+  if (index === subsets.cursor - 1) {
+    if (!retreatCombination(subsets.indices, subsets.base.length)) {
+      const size = subsets.indices.length - 1;
+      subsets.indices = Array.from(
+        { length: size },
+        (_value, position) => subsets.base.length - size + position,
+      );
+    }
+    subsets.cursor--;
+  } else if (index < subsets.cursor) subsets.cursor = -1;
   while (subsets.cursor < index) {
     if (subsets.cursor === -1) subsets.indices = [];
     else if (!advanceCombination(subsets.indices, subsets.base.length)) {
