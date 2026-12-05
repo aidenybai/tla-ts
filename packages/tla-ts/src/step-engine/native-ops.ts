@@ -184,7 +184,16 @@ const LOCALE_METHODS = new Set([
 
 export const createNativePorts = (program: Program): NativePorts => {
   const ports = new Map<string, Port>();
-  const natives: NativePorts = { program, ports, fragments: new Map(), dispatch: new Map() };
+  const natives: NativePorts = {
+    program,
+    ports,
+    fragments: new Map(),
+    calls: [],
+    bodies: [],
+    declarations: [],
+    instantiations: [],
+    iterations: [],
+  };
   const define = <const Params extends readonly Rep[]>(
     name: string,
     params: Params,
