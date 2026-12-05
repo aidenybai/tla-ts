@@ -1264,9 +1264,24 @@ module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}
   };
 };
 
+const ASSERT_MODULES = new Set(["node:assert", "node:assert/strict"]);
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:events", getEventsFacade],
+  ...Array.from(
+    ASSERT_MODULES,
+    (name) =>
+      [
+        name,
+        () => ({
+          kind: "commonjs" as const,
+          names: ASSERT_NAMES,
+          isComplete: false,
+          text: `module.exports = require(${JSON.stringify(name)});\n`,
+        }),
+      ] as const,
+  ),
   ...[
     "fs",
     "fs/promises",
@@ -1330,18 +1345,8 @@ ${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typ
   };
 };
 
-const ASSERT_MODULES = new Set(["node:assert", "node:assert/strict"]);
-
 const getBuiltinFacade = (name: string, system: ProgramSystem) => {
   if (name === "node:util") return getUtilFacade(system);
-  if (ASSERT_MODULES.has(name)) {
-    return {
-      kind: "commonjs" as const,
-      names: ASSERT_NAMES,
-      isComplete: false,
-      text: `module.exports = require(${JSON.stringify(name)});\n`,
-    };
-  }
   const names =
     name === "node:async_hooks"
       ? ["AsyncLocalStorage", "AsyncResource"]
@@ -1369,12 +1374,10 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
 const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
   const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   const statement = literal.parent;
+  if (ts.isCallExpression(statement) && ASSERT_MODULES.has(named)) return undefined;
   const name = ts.isCallExpression(statement) && LIBRARIES.has(named) ? `${named}:commonjs` : named;
   const facade = getBuiltinFacade(name, system);
-  if (
-    facade === undefined ||
-    (ts.isCallExpression(statement) && (facade.kind === "module" || ASSERT_MODULES.has(named)))
-  ) {
+  if (facade === undefined || (ts.isCallExpression(statement) && facade.kind === "module")) {
     return undefined;
   }
   const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
@@ -1720,11 +1723,12 @@ const loadFiles = (
       targets,
       failures,
       missingRequires,
-      exportNames: ASSERT_MODULES.has(path)
-        ? ["default", ...ASSERT_NAMES]
-        : kind === "commonjs"
-          ? getWrapperNames(preparse(path, text))
-          : [],
+      exportNames:
+        kind !== "commonjs"
+          ? []
+          : isFacade && ASSERT_MODULES.has(path.slice(0, -":commonjs".length))
+            ? ["default"]
+            : getWrapperNames(preparse(path, text)),
       isRejected,
       names:
         candidates.length === 0 ? [] : process.getBuiltinModule("node:fs").readdirSync(directory),
