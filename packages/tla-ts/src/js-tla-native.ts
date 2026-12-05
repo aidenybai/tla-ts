@@ -709,10 +709,59 @@ const getPower = (base: Finite, power: number) => {
   });
 };
 
+const getSmallInt = (value: Value | undefined) => {
+  const kind = getField(value, "k");
+  if (kind === "nzero") return 0;
+  const integer = getField(value, "i");
+  return kind === "int" && typeof integer === "number" ? integer : undefined;
+};
+
+const getNumber = (value: Value | undefined) => {
+  const kind = getField(value, "k");
+  if (kind === "int") return getSmallInt(value);
+  if (kind === "nzero") return -0;
+  if (kind === "nan") return Number.NaN;
+  if (kind === "inf") return getField(value, "neg") === true ? -Infinity : Infinity;
+  const finite = getFinite(value);
+  return finite === undefined ? undefined : getDouble(finite);
+};
+
+const BITWISE = new Map<Value, (left: number, right: number) => number>([
+  ["and", (left, right) => left & right],
+  ["or", (left, right) => left | right],
+  ["xor", (left, right) => left ^ right],
+]);
+
 export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
+  const zero = shapes.number(["int", false, 0, createTuple([]), 0]);
+  const fromInteger = (value: number) => (value === 0 ? zero : createNumberRecord(shapes, value));
+  const defineInt32 = (name: string, compute: (left: number, right: number) => number) =>
+    define(name, 2, (args) => {
+      const left = getNumber(getValue(args[0]));
+      const right = getNumber(getValue(args[1]));
+      return left === undefined || right === undefined
+        ? undefined
+        : fromInteger(compute(left, right));
+    });
   return [
+    define("NumBitwise", 3, (args) => {
+      const operator = BITWISE.get(args[0]);
+      const left = getNumber(getValue(args[1]));
+      const right = getNumber(getValue(args[2]));
+      return operator === undefined || left === undefined || right === undefined
+        ? undefined
+        : fromInteger(operator(left, right));
+    }),
+    defineInt32("NumLeftShift", (left, right) => left << right),
+    defineInt32("NumSignedRightShift", (left, right) => left >> right),
+    defineInt32("NumUnsignedRightShift", (left, right) => left >>> right),
+    defineInt32("MathImul", (left, right) => Math.imul(left, right)),
+    define("NumToString", 1, (args) => {
+      const integer = getSmallInt(getValue(args[0]));
+      return integer === undefined ? undefined : getUnits(String(integer));
+    }),
     define("StrToNum", 1, (args) => {
       const units = getTuple(getValue(args[0]));
       if (units === undefined || units.length === 0 || units.length > 11) return undefined;
