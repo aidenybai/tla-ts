@@ -873,7 +873,11 @@ const writeStoredExpression = (
   if (placement.blankIndent >= 0) layout.writeBlankLine(placement.blankIndent);
   if (placement.isParenthesized) {
     const open = layout.write("(", first);
-    const expression = resolveStoredName(writeStoredTokens(store, node, NO_GAP, layout), node, layout);
+    const expression = resolveStoredName(
+      writeStoredTokens(store, node, NO_GAP, layout),
+      node,
+      layout,
+    );
     const close = layout.write(")", NO_GAP);
     parenthesizedRanges.set(expression, layout.getRange(open, close));
     return expression;
@@ -1981,7 +1985,11 @@ export const getStoredBody = (stored: StoredDefinition) =>
 
 export const getStoredName = (stored: StoredDefinition, node: CodeNode) => {
   const key = stored.resolution.keys[node];
-  return key === 0 ? undefined : key === LOCAL_KEY ? stored.store.getName(node) : stored.resolution.texts[key - 1];
+  return key === 0
+    ? undefined
+    : key === LOCAL_KEY
+      ? stored.store.getName(node)
+      : stored.resolution.texts[key - 1];
 };
 
 export const getStoredChildren = (store: CodeStore, node: CodeNode) => {
@@ -2036,11 +2044,7 @@ export const getStoredChildren = (store: CodeStore, node: CodeNode) => {
   }
 };
 
-const deferBody = (
-  definition: OperatorDefinition,
-  bodies: StoredBodies,
-  build: () => Expression,
-) =>
+const deferBody = (definition: OperatorDefinition, bodies: StoredBodies, build: () => Expression) =>
   Object.defineProperty(definition, "body", {
     get: () => {
       bodies.unbuilt.delete(definition);

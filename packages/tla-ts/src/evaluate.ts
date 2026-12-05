@@ -1445,7 +1445,9 @@ const createStartupShown = (environment: Environment) => {
     const stored = getStoredDefinition(environment.storedModules, definition);
     const result =
       isImpureDefinition(definition, environment, "varying") ||
-      (stored === undefined ? isReached(definition.body) : isStoredReached(stored, getStoredBody(stored)));
+      (stored === undefined
+        ? isReached(definition.body)
+        : isStoredReached(stored, getStoredBody(stored)));
     walking.delete(definition);
     if (result || !isCut) decided.set(definition, result);
     isCut ||= wasCut;

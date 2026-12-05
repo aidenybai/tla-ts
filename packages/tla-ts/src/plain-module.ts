@@ -39,11 +39,7 @@ import {
 import { isDeserializer, isWideString } from "./dependencies";
 import { CORE_SYMBOLS, LOCAL_RESOLUTION, type Symbols } from "./resolve";
 import { CODE_KINDS, type CodeNode, type CodeStore } from "./typescript/spec/code-store";
-import {
-  LOCAL_KEY,
-  type StoredBodies,
-  type StoredResolution,
-} from "./typescript/spec/code-tree";
+import { LOCAL_KEY, type StoredBodies, type StoredResolution } from "./typescript/spec/code-tree";
 
 export interface PlainContext {
   imported: Symbols;
@@ -570,11 +566,13 @@ export const checkPlainModule = (
         }
         const resolved = resolveGlobal(name, arity);
         if (resolved === undefined) return undefined;
-        const key =
-          own.has(name) ? context.getKey(name) : (context.imported.get(name)?.key ?? name);
+        const key = own.has(name)
+          ? context.getKey(name)
+          : (context.imported.get(name)?.key ?? name);
         if (!keepKey(node, getKeyNumber(key))) return undefined;
         isStoredKeyQualified ||= key.includes("!");
-        if (!("bit" in resolved)) return walkStoredAll(store, first, first + arity, resolved, isInExcept);
+        if (!("bit" in resolved))
+          return walkStoredAll(store, first, first + arity, resolved, isInExcept);
         const bit = 1 << resolved.bit;
         return { params: bit, all: bit, nonLeibniz: 0, applied: NO_APPLIED };
       }
@@ -588,10 +586,14 @@ export const checkPlainModule = (
         for (let slot = first; slot < first + count - 1 && isBound; slot++) {
           const inner = store.operands[slot];
           const data =
-            store.counts[inner] === 1 ? walkStored(store, store.getOperand(inner, 0), isInExcept) : undefined;
+            store.counts[inner] === 1
+              ? walkStored(store, store.getOperand(inner, 0), isInExcept)
+              : undefined;
           isBound = data !== undefined && bind(store.getName(inner), data);
         }
-        const body = isBound ? walkStored(store, store.operands[first + count - 1], isInExcept) : undefined;
+        const body = isBound
+          ? walkStored(store, store.operands[first + count - 1], isInExcept)
+          : undefined;
         locals.length = depth;
         return body;
       }
@@ -645,7 +647,13 @@ export const checkPlainModule = (
                 ? EMPTY_DATA
                 : store.counts[step] === 1
                   ? walkStored(store, store.operands[stepFirst], isInExcept)
-                  : walkStoredAll(store, stepFirst, stepFirst + store.counts[step], TUPLE_LEVELS, isInExcept);
+                  : walkStoredAll(
+                      store,
+                      stepFirst,
+                      stepFirst + store.counts[step],
+                      TUPLE_LEVELS,
+                      isInExcept,
+                    );
             if (data === undefined) return undefined;
             steps.push(data);
           }

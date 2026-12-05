@@ -308,6 +308,20 @@ describe("the layout of a program's code", () => {
     );
   });
 
+  it("builds each tree where the layout places it, whichever body a check reads first", () => {
+    const parts = getModuleParts();
+    const stored = layOutStoredModule("Code", parts);
+    const definitions = stored.module.definitions;
+    for (const definition of definitions.toReversed()) {
+      if (definition.kind === "Operator") expect(definition.body.kind).toBeTypeOf("string");
+    }
+    const trees = layOutModule(
+      "Code",
+      parts.map((part) => (typeof part === "string" ? part : getTree(part))),
+    );
+    expect(getPlacedSyntax(stored.module)).toBe(getPlacedSyntax(trees.module));
+  });
+
   it("gives definitions that print the same text after their names the same shape", () => {
     const store = getCodeStore();
     const shapes = new StoredShapes();
