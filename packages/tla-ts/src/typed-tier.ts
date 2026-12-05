@@ -6888,7 +6888,7 @@ const getBits = (mask: number) => {
   return bits;
 };
 
-const advanceOdometer = (positions: number[], base: number) => {
+const advanceOdometer = (positions: Int32Array, base: number) => {
   for (let index = positions.length - 1; index >= 0; index--) {
     positions[index]++;
     if (positions[index] < base) return true;
@@ -7070,10 +7070,9 @@ const HELPERS = {
     const length = Math.max(0, high - low + 1);
     if (length > 0 && low !== 1) throw DEOPT;
     if (elements.length ** length > Math.min(MAXIMUM_SEQUENCES, getMaximumSetSize())) throw DEOPT;
-    // eslint-disable-next-line unicorn/no-new-array
-    return length > 0 && elements.length === 0 ? undefined : new Array<number>(length).fill(0);
+    return length > 0 && elements.length === 0 ? undefined : new Int32Array(length);
   },
-  pick: (elements: Plain[], positions: number[]) => {
+  pick: (elements: Plain[], positions: Int32Array) => {
     // eslint-disable-next-line unicorn/no-new-array
     const sequence = new Array<Plain>(positions.length);
     for (let index = 0; index < positions.length; index++) {
@@ -7081,7 +7080,7 @@ const HELPERS = {
     }
     return sequence;
   },
-  advance: (positions: number[], base: number) =>
+  advance: (positions: Int32Array<ArrayBuffer>, base: number) =>
     advanceOdometer(positions, base) ? positions : undefined,
   sequences: (elements: Plain[], low: number, high: number) => {
     const sequences: Plain[][] = [];
