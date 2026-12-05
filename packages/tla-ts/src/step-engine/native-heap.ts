@@ -413,6 +413,7 @@ export class NativeHeap {
   }
 
   decodeObject(id: number, record: FunctionValue) {
+    if (id > this.objectClass.length) this.padObjects(id);
     this.objectSource[id] = record;
     this.objectBase[id] = record;
     this.objectClass[id] = getString(getFieldOf(record, "class"));
@@ -636,6 +637,7 @@ export class NativeHeap {
   allocObject(proto: NativeValue, objectClass: string, slots: Value) {
     const id = ++this.objectSize;
     const emptyTuple = registers.constants.emptyTuple;
+    if (id > this.objectClass.length) this.padObjects(id);
     this.objectSource[id] = undefined;
     this.objectBase[id] = undefined;
     this.objectClass[id] = objectClass;
@@ -795,10 +797,47 @@ export class NativeHeap {
   }
 
   makeObject(id: number): Value {
-    const base = this.objectBase[id];
-    const record = base === undefined ? this.buildObject(id) : this.updateObject(id, base);
+    const record = this.makeRecord(id);
     this.decodeObject(id, getFunction(record));
     return record;
+  }
+
+  private makeRecord(id: number): Value {
+    const base = this.objectBase[id];
+    return base === undefined ? this.buildObject(id) : this.updateObject(id, base);
+  }
+
+  private getObjectColumns(): unknown[][] {
+    return [
+      this.objectSource,
+      this.objectBase,
+      this.objectClass,
+      this.proto,
+      this.ext,
+      this.isRandomKeyed,
+      this.slots,
+      this.privs,
+      this.propsTla,
+      this.keysTla,
+      this.buckets,
+      this.reads,
+      this.keys,
+    ];
+  }
+
+  private padObjects(id: number) {
+    const columns = this.getObjectColumns();
+    for (let index = 0; index < columns.length; index++) {
+      const column = columns[index];
+      while (column.length < id) column.push(undefined);
+    }
+  }
+
+  private releaseObjects(size: number) {
+    const columns = this.getObjectColumns();
+    for (let index = 0; index < columns.length; index++) {
+      if (columns[index].length > size + 1) columns[index].length = size + 1;
+    }
   }
 
   private updateObject(id: number, base: FunctionValue): Value {
@@ -959,13 +998,15 @@ export class NativeHeap {
 
   materialize(): FunctionValue {
     let state: Value = this.state;
+    const baseObjectSize = this.baseObjectSize;
     const objectHeap = this.materializeHeap(
       getFieldOf(state, "objs"),
       this.objectPages,
-      this.baseObjectSize,
+      baseObjectSize,
       this.objectSize,
       this.dirtyObjects,
-      (id) => this.makeObject(id),
+      (id) => (id > baseObjectSize ? this.makeRecord(id) : this.makeObject(id)),
+      (size) => this.releaseObjects(Math.max(size, baseObjectSize)),
     );
     const environmentHeap = this.materializeHeap(
       getFieldOf(state, "envs"),
@@ -974,6 +1015,7 @@ export class NativeHeap {
       this.environmentSize,
       this.dirtyEnvironments,
       (id) => this.makeEnvironment(id),
+      () => undefined,
     );
     const set = (name: string, value: Value) => {
       if (getFieldOf(state, name) !== value) state = updateFunction(state, [name], 0, () => value);
@@ -1064,6 +1106,7 @@ export class NativeHeap {
     size: number,
     dirty: number[],
     makeRecord: (id: number) => Value,
+    release: (size: number) => void,
   ): Value {
     const ids = dirty.filter((id) => id <= size);
     if (size === baseSize && ids.length === 0) return heap;
@@ -1071,13 +1114,21 @@ export class NativeHeap {
     const pageCount = (size + PAGE_SIZE - 1) >> PAGE_BITS;
     const out: Value[] = pages.slice(0, pageCount);
     const tail = Math.min(size, baseSize) >> PAGE_BITS;
+    const visited: number[] = [];
     let cursor = 0;
-    let isChanged = false;
     for (
       let index = getNextPage(-1, tail, ids, cursor);
       index < pageCount;
       index = getNextPage(index, tail, ids, cursor)
     ) {
+      visited.push(index, cursor);
+      while (cursor < ids.length && ids[cursor] - 1 < (index + 1) << PAGE_BITS) cursor++;
+    }
+    let end = ids.length;
+    let isChanged = false;
+    for (let entry = visited.length - 2; entry >= 0; entry -= 2) {
+      const index = visited[entry];
+      const start = visited[entry + 1];
       const first = index << PAGE_BITS;
       const length = Math.min(PAGE_SIZE, size - first);
       let page: Value | undefined = index < pages.length ? pages[index] : undefined;
@@ -1090,13 +1141,12 @@ export class NativeHeap {
       }
       const slots: number[] = [];
       const records: Value[] = [];
-      while (cursor < ids.length && ids[cursor] - 1 < first + PAGE_SIZE) {
-        const slot = ids[cursor] - 1 - first;
+      for (let position = start; position < end; position++) {
+        const slot = ids[position] - 1 - first;
         if (slot < pageLength) {
           slots.push(slot);
-          records.push(makeRecord(ids[cursor]));
+          records.push(makeRecord(ids[position]));
         }
-        cursor++;
       }
       if (page !== undefined && slots.length > 0) {
         if (isCanonicalPage(page)) page = writePageRecords(page, slots, records);
@@ -1118,6 +1168,8 @@ export class NativeHeap {
       if (page === undefined) throw new TlaStepEngineFallback("a page that wasn't made");
       if (page !== pages[index]) isChanged = true;
       out[index] = page;
+      end = start;
+      release(first);
     }
     const withSize = updateFunction(heap, ["size"], 0, () => size);
     return out.length === pages.length && !isChanged
