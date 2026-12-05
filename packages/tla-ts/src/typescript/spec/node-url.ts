@@ -1,22 +1,45 @@
-export const URL_BINDING = `const unparsed = () => process.getBuiltinModule("tla-ts:unmodeled:URL parser on this URL");
-const SCHEMES = new Map([["http", 0], ["https", 2], ["ws", 3], ["ftp", 4], ["wss", 5], ["file", 6]]);
-const PORTS = new Map([["http", 80], ["https", 443], ["ws", 80], ["ftp", 21], ["wss", 443]]);
+export const URL_BINDING = `const {
+  ArrayPrototypeIncludes,
+  ArrayPrototypeJoin,
+  ArrayPrototypePop,
+  ArrayPrototypePush,
+  ArrayPrototypeUnshift,
+  MathFloor,
+  NumberParseInt,
+  NumberPrototypeToString,
+  RegExpPrototypeExec,
+  String,
+  StringFromCharCode,
+  StringFromCodePoint,
+  StringPrototypeCharCodeAt,
+  StringPrototypeCodePointAt,
+  StringPrototypeIncludes,
+  StringPrototypeSlice,
+  StringPrototypeStartsWith,
+  StringPrototypeToLowerCase,
+  StringPrototypeToUpperCase,
+  TypeError,
+  Uint32Array,
+} = primordials;
+const unparsed = () => callHost("tla-ts:unmodeled:URL parser on this URL");
+const SCHEMES = { __proto__: null, http: 0, https: 2, ws: 3, ftp: 4, wss: 5, file: 6 };
+const PORTS = { __proto__: null, http: 80, https: 443, ws: 80, ftp: 21, wss: 443 };
 const FORBIDDEN_HOST = "\\0\\t\\n\\r #/:<>?@[\\\\]^|";
 const OMITTED = 4294967295;
 const isAlpha = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
 const isDigit = (c) => c >= 48 && c <= 57;
 const isHex = (c) => isDigit(c) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
 const isDriveLetter = (text) =>
-  text.length === 2 && isAlpha(text.charCodeAt(0)) && (text[1] === ":" || text[1] === "|");
+  text.length === 2 && isAlpha(StringPrototypeCharCodeAt(text, 0)) && (text[1] === ":" || text[1] === "|");
 const startsWithDriveLetter = (points, pointer) =>
   points.length - pointer >= 2 &&
   isAlpha(points[pointer]) &&
   (points[pointer + 1] === 58 || points[pointer + 1] === 124) &&
-  (points.length - pointer === 2 || [47, 92, 63, 35].includes(points[pointer + 2]));
-const isSingleDot = (text) => text === "." || text.toLowerCase() === "%2e";
+  (points.length - pointer === 2 || ArrayPrototypeIncludes([47, 92, 63, 35], points[pointer + 2]));
+const isSingleDot = (text) => text === "." || StringPrototypeToLowerCase(text) === "%2e";
 const isDoubleDot = (text) =>
-  ["..", ".%2e", "%2e.", "%2e%2e"].includes(text.toLowerCase());
-const hex = (byte) => "%" + (byte < 16 ? "0" : "") + byte.toString(16).toUpperCase();
+  ArrayPrototypeIncludes(["..", ".%2e", "%2e.", "%2e%2e"], StringPrototypeToLowerCase(text));
+const hex = (byte) => "%" + (byte < 16 ? "0" : "") + StringPrototypeToUpperCase(NumberPrototypeToString(byte, 16));
 const encodePoint = (point, set) => {
   if (point > 126 || point < 32) {
     if (point < 128) return hex(point);
@@ -26,62 +49,93 @@ const encodePoint = (point, set) => {
         : point < 65536
           ? [224 | (point >> 12), 128 | ((point >> 6) & 63), 128 | (point & 63)]
           : [240 | (point >> 18), 128 | ((point >> 12) & 63), 128 | ((point >> 6) & 63), 128 | (point & 63)];
-    return bytes.map(hex).join("");
+    let text = "";
+    for (let index = 0; index < bytes.length; index++) text += hex(bytes[index]);
+    return text;
   }
-  const text = String.fromCharCode(point);
-  return set.includes(text) ? hex(point) : text;
+  const text = StringFromCharCode(point);
+  return StringPrototypeIncludes(set, text) ? hex(point) : text;
 };
 const FRAGMENT_SET = ' "<>\`';
 const QUERY_SET = ' "#<>';
 const SPECIAL_QUERY_SET = " \\"#<>'";
 const PATH_SET = ' "#<>?^\`{}';
 const USERINFO_SET = ' "#<>?^\`{}/:;=@[\\\\]|';
-const toPoints = (text) => Array.from(text, (character) => character.codePointAt(0));
+const toPoints = (text) => {
+  const points = [];
+  for (let index = 0; index < text.length; index++) {
+    const point = StringPrototypeCodePointAt(text, index);
+    ArrayPrototypePush(points, point);
+    if (point > 0xffff) index++;
+  }
+  return points;
+};
+const encodePoints = (text, set) => {
+  const points = toPoints(text);
+  let encoded = "";
+  for (let index = 0; index < points.length; index++) encoded += encodePoint(points[index], set);
+  return encoded;
+};
+const splitDots = (text) => {
+  const parts = [];
+  let start = 0;
+  for (let index = 0; index <= text.length; index++) {
+    if (index === text.length || text[index] === ".") {
+      ArrayPrototypePush(parts, StringPrototypeSlice(text, start, index));
+      start = index + 1;
+    }
+  }
+  return parts;
+};
 const getPoints = (input) => {
   const points = [];
   for (let index = 0; index < input.length; index++) {
-    const unit = input.charCodeAt(index);
-    const next = input.charCodeAt(index + 1);
+    const unit = StringPrototypeCharCodeAt(input, index);
+    const next = StringPrototypeCharCodeAt(input, index + 1);
     if (unit >= 0xd800 && unit <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
-      points.push((unit - 0xd800) * 1024 + next - 0xdc00 + 0x10000);
+      ArrayPrototypePush(points, (unit - 0xd800) * 1024 + next - 0xdc00 + 0x10000);
       index++;
     } else {
-      points.push(unit >= 0xd800 && unit <= 0xdfff ? 0xfffd : unit);
+      ArrayPrototypePush(points, unit >= 0xd800 && unit <= 0xdfff ? 0xfffd : unit);
     }
   }
   let start = 0;
   let end = points.length;
   while (start < end && points[start] <= 32) start++;
   while (end > start && points[end - 1] <= 32) end--;
-  return points.slice(start, end).filter((point) => point !== 9 && point !== 10 && point !== 13);
+  const kept = [];
+  for (let index = start; index < end; index++) {
+    if (points[index] !== 9 && points[index] !== 10 && points[index] !== 13) ArrayPrototypePush(kept, points[index]);
+  }
+  return kept;
 };
 const parseNumber = (input) => {
   if (input === "") return undefined;
   const isHexadecimal = input.length >= 2 && input[0] === "0" && (input[1] === "x" || input[1] === "X");
   const radix = isHexadecimal ? 16 : input.length >= 2 && input[0] === "0" ? 8 : 10;
-  const digits = isHexadecimal ? input.slice(2) : radix === 8 ? input.slice(1) : input;
+  const digits = isHexadecimal ? StringPrototypeSlice(input, 2) : radix === 8 ? StringPrototypeSlice(input, 1) : input;
   if (digits === "") return 0;
   const pattern = radix === 16 ? /^[0-9a-fA-F]+$/ : radix === 8 ? /^[0-7]+$/ : /^[0-9]+$/;
-  return pattern.test(digits) ? parseInt(digits, radix) : undefined;
+  return RegExpPrototypeExec(pattern, digits) !== null ? NumberParseInt(digits, radix) : undefined;
 };
 const endsInNumber = (input) => {
-  const parts = input.split(".");
+  const parts = splitDots(input);
   if (parts[parts.length - 1] === "") {
     if (parts.length === 1) return false;
-    parts.pop();
+    ArrayPrototypePop(parts);
   }
   const last = parts[parts.length - 1];
-  return (last !== "" && /^[0-9]+$/.test(last)) || parseNumber(last) !== undefined;
+  return (last !== "" && RegExpPrototypeExec(/^[0-9]+$/, last) !== null) || parseNumber(last) !== undefined;
 };
 const parseIPv4 = (input) => {
-  const parts = input.split(".");
-  if (parts[parts.length - 1] === "" && parts.length > 1) parts.pop();
+  const parts = splitDots(input);
+  if (parts[parts.length - 1] === "" && parts.length > 1) ArrayPrototypePop(parts);
   if (parts.length > 4) return undefined;
   const numbers = [];
-  for (const part of parts) {
-    const number = parseNumber(part);
+  for (let index = 0; index < parts.length; index++) {
+    const number = parseNumber(parts[index]);
     if (number === undefined) return undefined;
-    numbers.push(number);
+    ArrayPrototypePush(numbers, number);
   }
   for (let index = 0; index < numbers.length - 1; index++) if (numbers[index] > 255) return undefined;
   if (numbers[numbers.length - 1] >= 256 ** (5 - numbers.length)) return undefined;
@@ -89,39 +143,52 @@ const parseIPv4 = (input) => {
   for (let index = 0; index < numbers.length - 1; index++) address += numbers[index] * 256 ** (3 - index);
   const octets = [];
   for (let index = 0; index < 4; index++) {
-    octets.unshift(String(address % 256));
-    address = Math.floor(address / 256);
+    ArrayPrototypeUnshift(octets, String(address % 256));
+    address = MathFloor(address / 256);
   }
-  return octets.join(".");
+  return ArrayPrototypeJoin(octets, ".");
 };
 const parseHost = (input, isOpaque) => {
   if (input[0] === "[") unparsed();
   if (isOpaque) {
-    for (const character of input) if (FORBIDDEN_HOST.includes(character)) return undefined;
-    return toPoints(input).map((point) => encodePoint(point, "")).join("");
+    for (let index = 0; index < input.length; index++) if (StringPrototypeIncludes(FORBIDDEN_HOST, input[index])) return undefined;
+    return encodePoints(input, "");
   }
   for (let index = 0; index < input.length; index++) {
-    const code = input.charCodeAt(index);
+    const code = StringPrototypeCharCodeAt(input, index);
     if (code > 127) unparsed();
     if (code === 37) {
-      if (!isHex(input.charCodeAt(index + 1)) || !isHex(input.charCodeAt(index + 2))) return undefined;
-      if (parseInt(input.slice(index + 1, index + 3), 16) > 127) unparsed();
+      if (!isHex(StringPrototypeCharCodeAt(input, index + 1)) || !isHex(StringPrototypeCharCodeAt(input, index + 2))) return undefined;
+      if (NumberParseInt(StringPrototypeSlice(input, index + 1, index + 3), 16) > 127) unparsed();
     }
   }
-  const domain = input
-    .replace(/%([0-9a-fA-F]{2})/g, (_match, digits) => String.fromCharCode(parseInt(digits, 16)))
-    .toLowerCase();
-  if (domain.split(".").some((label) => label.startsWith("xn--"))) unparsed();
+  let decoded = "";
+  for (let index = 0; index < input.length; index++) {
+    if (input[index] === "%") {
+      decoded += StringFromCharCode(NumberParseInt(StringPrototypeSlice(input, index + 1, index + 3), 16));
+      index += 2;
+    } else {
+      decoded += input[index];
+    }
+  }
+  const domain = StringPrototypeToLowerCase(decoded);
+  const labels = splitDots(domain);
+  for (let index = 0; index < labels.length; index++) if (StringPrototypeStartsWith(labels[index], "xn--")) unparsed();
   if (domain === "") return undefined;
   for (let index = 0; index < domain.length; index++) {
-    const code = domain.charCodeAt(index);
-    if (code <= 32 || code === 37 || code === 127 || FORBIDDEN_HOST.includes(domain[index])) return undefined;
+    const code = StringPrototypeCharCodeAt(domain, index);
+    if (code <= 32 || code === 37 || code === 127 || StringPrototypeIncludes(FORBIDDEN_HOST, domain[index])) return undefined;
   }
   return endsInNumber(domain) ? parseIPv4(domain) : domain;
 };
 const shorten = (url) => {
-  if (url.scheme === "file" && url.path.length === 1 && /^[A-Za-z]:$/.test(url.path[0])) return;
-  url.path.pop();
+  if (url.scheme === "file" && url.path.length === 1 && RegExpPrototypeExec(/^[A-Za-z]:$/, url.path[0]) !== null) return;
+  ArrayPrototypePop(url.path);
+};
+const copyPath = (path) => {
+  const copy = [];
+  for (let index = 0; index < path.length; index++) ArrayPrototypePush(copy, path[index]);
+  return copy;
 };
 const parseRecord = (input, base) => {
   const points = getPoints(input);
@@ -131,16 +198,16 @@ const parseRecord = (input, base) => {
   let isAtSign = false;
   let isBrackets = false;
   let isPassword = false;
-  const isSpecial = () => SCHEMES.has(url.scheme);
+  const isSpecial = () => url.scheme in SCHEMES;
   const isSlash = (c) => c === 47 || (isSpecial() && c === 92);
   for (let pointer = 0; pointer <= points.length; pointer++) {
     const c = points[pointer];
-    const char = c === undefined ? "" : String.fromCodePoint(c);
+    const char = c === undefined ? "" : StringFromCodePoint(c);
     const isEnd = c === undefined;
     switch (state) {
       case "scheme start":
         if (!isEnd && isAlpha(c)) {
-          buffer += char.toLowerCase();
+          buffer += StringPrototypeToLowerCase(char);
           state = "scheme";
         } else {
           state = "no scheme";
@@ -149,7 +216,7 @@ const parseRecord = (input, base) => {
         break;
       case "scheme":
         if (!isEnd && (isAlpha(c) || isDigit(c) || c === 43 || c === 45 || c === 46)) {
-          buffer += char.toLowerCase();
+          buffer += StringPrototypeToLowerCase(char);
         } else if (c === 58) {
           url.scheme = buffer;
           buffer = "";
@@ -211,7 +278,7 @@ const parseRecord = (input, base) => {
           url.password = base.password;
           url.host = base.host;
           url.port = base.port;
-          url.path = base.path.slice();
+          url.path = copyPath(base.path);
           url.query = base.query;
           if (c === 63) {
             url.query = "";
@@ -256,7 +323,9 @@ const parseRecord = (input, base) => {
         if (c === 64) {
           if (isAtSign) buffer = "%40" + buffer;
           isAtSign = true;
-          for (const point of toPoints(buffer)) {
+          const points = toPoints(buffer);
+          for (let index = 0; index < points.length; index++) {
+            const point = points[index];
             if (point === 58 && !isPassword) {
               isPassword = true;
               continue;
@@ -302,9 +371,9 @@ const parseRecord = (input, base) => {
           buffer += char;
         } else if (isEnd || isSlash(c) || c === 63 || c === 35) {
           if (buffer !== "") {
-            const port = parseInt(buffer, 10);
+            const port = NumberParseInt(buffer, 10);
             if (port > 65535) return undefined;
-            url.port = PORTS.get(url.scheme) === port ? null : port;
+            url.port = PORTS[url.scheme] === port ? null : port;
             buffer = "";
           }
           state = "path start";
@@ -320,7 +389,7 @@ const parseRecord = (input, base) => {
           state = "file slash";
         } else if (base !== undefined && base.scheme === "file") {
           url.host = base.host;
-          url.path = base.path.slice();
+          url.path = copyPath(base.path);
           url.query = base.query;
           if (c === 63) {
             url.query = "";
@@ -346,8 +415,8 @@ const parseRecord = (input, base) => {
         } else {
           if (base !== undefined && base.scheme === "file") {
             url.host = base.host;
-            if (!startsWithDriveLetter(points, pointer) && /^[A-Za-z]:$/.test(base.path[0] ?? "")) {
-              url.path.push(base.path[0]);
+            if (!startsWithDriveLetter(points, pointer) && RegExpPrototypeExec(/^[A-Za-z]:$/, base.path[0] ?? "") !== null) {
+              ArrayPrototypePush(url.path, base.path[0]);
             }
           }
           state = "path";
@@ -392,14 +461,14 @@ const parseRecord = (input, base) => {
         if (isEnd || isSlash(c) || c === 63 || c === 35) {
           if (isDoubleDot(buffer)) {
             shorten(url);
-            if (!isSlash(c)) url.path.push("");
+            if (!isSlash(c)) ArrayPrototypePush(url.path, "");
           } else if (isSingleDot(buffer) && !isSlash(c)) {
-            url.path.push("");
+            ArrayPrototypePush(url.path, "");
           } else if (!isSingleDot(buffer)) {
             if (url.scheme === "file" && url.path.length === 0 && isDriveLetter(buffer)) {
               buffer = buffer[0] + ":";
             }
-            url.path.push(buffer);
+            ArrayPrototypePush(url.path, buffer);
           }
           buffer = "";
           if (c === 63) {
@@ -430,7 +499,7 @@ const parseRecord = (input, base) => {
       case "query":
         if (c === 35 || isEnd) {
           const set = isSpecial() ? SPECIAL_QUERY_SET : QUERY_SET;
-          url.query += toPoints(buffer).map((point) => encodePoint(point, set)).join("");
+          url.query += encodePoints(buffer, set);
           buffer = "";
           if (c === 35) {
             url.fragment = "";
@@ -473,12 +542,13 @@ const serialize = (url) => {
     }
   }
   const pathnameStart = href.length;
-  href += isOpaque ? url.path : url.path.map((segment) => "/" + segment).join("");
+  if (isOpaque) href += url.path;
+  else for (let index = 0; index < url.path.length; index++) href += "/" + url.path[index];
   const searchStart = url.query === null ? OMITTED : href.length;
   if (url.query !== null) href += "?" + url.query;
   const hashStart = url.fragment === null ? OMITTED : href.length;
   if (url.fragment !== null) href += "#" + url.fragment;
-  const components = [protocolEnd, usernameEnd, hostStart, hostEnd, port, pathnameStart, searchStart, hashStart, SCHEMES.get(url.scheme) ?? 1];
+  const components = [protocolEnd, usernameEnd, hostStart, hostEnd, port, pathnameStart, searchStart, hashStart, SCHEMES[url.scheme] ?? 1];
   return { href, components };
 };
 const throwInvalid = (input, base) => {
@@ -507,13 +577,13 @@ const canParse = (input, base) => {
   const baseRecord = base === undefined ? undefined : parseRecord(base, undefined);
   return (base === undefined || baseRecord !== undefined) && parseRecord(input, baseRecord) !== undefined;
 };
-const PATH_ESCAPES = new Map([[0, "%00"], [9, "%09"], [10, "%0A"], [13, "%0D"], [32, "%20"], [34, "%22"], [35, "%23"], [37, "%25"], [63, "%3F"], [91, "%5B"], [92, "%5C"], [93, "%5D"], [94, "%5E"], [124, "%7C"], [126, "%7E"]]);
+const PATH_ESCAPES = { __proto__: null, 0: "%00", 9: "%09", 10: "%0A", 13: "%0D", 32: "%20", 34: "%22", 35: "%23", 37: "%25", 63: "%3F", 91: "%5B", 92: "%5C", 93: "%5D", 94: "%5E", 124: "%7C", 126: "%7E" };
 const pathToFileURL = (input, isWindows) => {
   if (isWindows) leave();
   let encoded = "file://";
   for (let index = 0; index < input.length; index++) {
-    const code = input.charCodeAt(index);
-    encoded += code > 126 ? input[index] : (PATH_ESCAPES.get(code) ?? input[index]);
+    const code = StringPrototypeCharCodeAt(input, index);
+    encoded += code > 126 ? input[index] : (PATH_ESCAPES[code] ?? input[index]);
   }
   const record = parseRecord(encoded, undefined);
   if (record === undefined) throwInvalid(input, undefined);

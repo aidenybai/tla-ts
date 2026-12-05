@@ -204,7 +204,6 @@ const getNodeSource = (id: string, system: ProgramSystem) => {
 };
 
 const STUBS = new Map([
-  ["internal/process/per_thread", "{ platform: process.platform }"],
   ["internal/worker/js_transferable", "{ markTransferMode: () => {} }"],
   ["internal/options", "{ getOptionValue: leave }"],
   [
@@ -221,34 +220,6 @@ const STUBS = new Map([
     "internal/trace_events",
     "{ categoryEnabledChecker: () => () => false, trace: leave, nodeTraceEventCategory: leave, kAsyncBegin: leave, kAsyncEnd: leave, kTraceInstant: leave }",
   ],
-  [
-    "internal/errors",
-    `{
-  AbortError: leave,
-  ErrnoException: failure,
-  ExceptionWithHostPort: failure,
-  codes: new Proxy({}, { get: () => failure }),
-  isStackOverflowError: leave,
-  genericNodeError: stop,
-  hideStackFrames: (fn) => {
-    function wrappedFn(...args) {
-      return Reflect.apply(fn, this, args);
-    }
-    wrappedFn.withoutStackTrace = fn;
-    return wrappedFn;
-  },
-  isErrorStackTraceLimitWritable: () => {
-    const desc = Object.getOwnPropertyDescriptor(Error, "stackTraceLimit");
-    if (desc === undefined) {
-      return Object.isExtensible(Error);
-    }
-    return Object.prototype.hasOwnProperty.call(desc, "writable") ? desc.writable : desc.set !== undefined;
-  },
-  kEnhanceStackBeforeInspector: Symbol("kEnhanceStackBeforeInspector"),
-  overrideStackTrace: new WeakMap(),
-  uvErrmapGet: leave,
-}`,
-  ],
   ["internal/events/abort_listener", "{ addAbortListener: leave }"],
   [
     "internal/abort_controller",
@@ -256,14 +227,6 @@ const STUBS = new Map([
   aborted: unmodeled("aborted", function aborted() {}),
   transferableAbortSignal: unmodeled("transferableAbortSignal", function transferableAbortSignal() {}),
   transferableAbortController: unmodeled("transferableAbortController", function transferableAbortController() {}),
-}`,
-  ],
-  [
-    "internal/event_target",
-    `{
-  isEventTarget: (obj) => obj?.constructor?.[Symbol.for("nodejs.event_target")],
-  kEvents: Symbol("kEvents"),
-  kResistStopPropagation: Symbol("kResistStopPropagation"),
 }`,
   ],
   [
@@ -331,7 +294,7 @@ const getTypesBinding = () => {
     Object(Reflect.get(Object(process.getBuiltinModule("node:util")), "types")),
   );
   const checks = keys.slice(0, keys.indexOf("isArrayBufferView"));
-  return `const getCode = (value) => process.getBuiltinModule("tla-ts:type", value);
+  return `const getCode = (value) => callHost("tla-ts:type", value);
 module.exports = { ${checks.map((name) => `${name}: native("", (...values) => { const code = getCode(values[0]); return ${TYPE_CHECKS.get(name) ?? "leave()"}; })`).join(", ")} };
 `;
 };
@@ -367,17 +330,33 @@ const defineLazyProperties = (target, id, keys, enumerable = true) => {
 };`;
 };
 
-const getUtilBinding = () => `module.exports = stopAtMissing({
+const getUtilBinding = () => `const {
+  ArrayPrototypePush,
+  Number,
+  ObjectPrototypePropertyIsEnumerable,
+  ReflectOwnKeys,
+  RegExpPrototypeExec,
+  Symbol,
+} = primordials;
+module.exports = stopAtMissing({
   constants: { ALL_PROPERTIES: 0, ONLY_ENUMERABLE: 2, SKIP_SYMBOLS: 16, kPending: 0, kFulfilled: 1, kRejected: 2 },
-  getOwnNonIndexProperties: (object, filter) =>
-    Reflect.ownKeys(object).filter(
-      (key) =>
+  getOwnNonIndexProperties: (object, filter) => {
+    const keys = ReflectOwnKeys(object);
+    const kept = [];
+    for (let index = 0; index < keys.length; index++) {
+      const key = keys[index];
+      if (
         (typeof key === "symbol"
           ? (filter & 16) === 0
-          : !/^(?:0|[1-9][0-9]*)$/.test(key) || Number(key) >= 4294967295) &&
-        ((filter & 2) === 0 || Object.prototype.propertyIsEnumerable.call(object, key)),
-    ),
-  getProxyDetails: (value) => (process.getBuiltinModule("tla-ts:type", value) === 29 ? leave() : undefined),
+          : RegExpPrototypeExec(/^(?:0|[1-9][0-9]*)$/, key) === null || Number(key) >= 4294967295) &&
+        ((filter & 2) === 0 || ObjectPrototypePropertyIsEnumerable(object, key))
+      ) {
+        ArrayPrototypePush(kept, key);
+      }
+    }
+    return kept;
+  },
+  getProxyDetails: (value) => (callHost("tla-ts:type", value) === 29 ? leave() : undefined),
   getPromiseDetails: leave,
   previewEntries: leave,
   getConstructorName: leave,
@@ -413,13 +392,14 @@ const getConstantsBinding = () => {
       .filter((key) => key !== "defaultCipherList")
       .map((key) => [key, Reflect.get(crypto, key)]),
   );
-  return `const crypto = ${getNullPrototypeText(cryptoData)};
+  return `const { ObjectHasOwn, ReflectDefineProperty } = primordials;
+const crypto = ${getNullPrototypeText(cryptoData)};
 module.exports = {
   os: ${getNullPrototypeText(getConstants("node:os"))},
   fs: ${getNullPrototypeText(getConstants("node:fs"))},
   get crypto() {
-    if (process.getBuiltinModule("tla-ts:loaded", "crypto") && !Object.hasOwn(crypto, "defaultCipherList")) {
-      Reflect.defineProperty(crypto, "defaultCipherList", { value: ${JSON.stringify(Reflect.get(crypto, "defaultCipherList"))}, writable: true, enumerable: true, configurable: true });
+    if (callHost("tla-ts:loaded", "crypto") && !ObjectHasOwn(crypto, "defaultCipherList")) {
+      ReflectDefineProperty(crypto, "defaultCipherList", { __proto__: null, value: ${JSON.stringify(Reflect.get(crypto, "defaultCipherList"))}, writable: true, enumerable: true, configurable: true });
     }
     return crypto;
   },
@@ -463,7 +443,7 @@ const getOsBinding = () => {
   return `module.exports = {
   isBigEndian: ${call("endianness") === "BE"},
   ${[...shared].map((entry) => `${entry[0]}: native(${JSON.stringify(getName(entry[0]))}, () => ${JSON.stringify(entry[1])})`).join(",\n  ")},
-  ${[...OS_VARYING].map((entry) => `${entry[0]}: native(${JSON.stringify(getName(entry[0]))}, () => process.getBuiltinModule(${JSON.stringify(`tla-ts:can't:read ${entry[1]}, whose value differs from run to run`)}))`).join(",\n  ")},
+  ${[...OS_VARYING].map((entry) => `${entry[0]}: native(${JSON.stringify(getName(entry[0]))}, () => callHost(${JSON.stringify(`tla-ts:can't:read ${entry[1]}, whose value differs from run to run`)}))`).join(",\n  ")},
 };
 `;
 };
@@ -474,6 +454,60 @@ const getBufferBinding = () => {
 };
 
 const BODIES = new Map([
+  [
+    "internal/process/per_thread",
+    () => `module.exports = stopAtMissing({ platform: ${JSON.stringify(process.platform)} });\n`,
+  ],
+  [
+    "internal/errors",
+    () => `const {
+  Error,
+  ObjectGetOwnPropertyDescriptor,
+  ObjectIsExtensible,
+  ObjectPrototypeHasOwnProperty,
+  Proxy,
+  ReflectApply,
+  SafeWeakMap,
+  Symbol,
+} = primordials;
+module.exports = stopAtMissing({
+  AbortError: leave,
+  ErrnoException: failure,
+  ExceptionWithHostPort: failure,
+  codes: new Proxy({}, { __proto__: null, get: () => failure }),
+  isStackOverflowError: leave,
+  genericNodeError: stop,
+  hideStackFrames: (fn) => {
+    function wrappedFn(...args) {
+      return ReflectApply(fn, this, args);
+    }
+    wrappedFn.withoutStackTrace = fn;
+    return wrappedFn;
+  },
+  isErrorStackTraceLimitWritable: () => {
+    const desc = ObjectGetOwnPropertyDescriptor(Error, "stackTraceLimit");
+    if (desc === undefined) {
+      return ObjectIsExtensible(Error);
+    }
+    return ObjectPrototypeHasOwnProperty(desc, "writable") ? desc.writable : desc.set !== undefined;
+  },
+  kEnhanceStackBeforeInspector: Symbol("kEnhanceStackBeforeInspector"),
+  overrideStackTrace: new SafeWeakMap(),
+  uvErrmapGet: leave,
+});
+`,
+  ],
+  [
+    "internal/event_target",
+    () => `const { Symbol, SymbolFor } = primordials;
+const kIsEventTarget = SymbolFor("nodejs.event_target");
+module.exports = stopAtMissing({
+  isEventTarget: (obj) => obj?.constructor?.[kIsEventTarget],
+  kEvents: Symbol("kEvents"),
+  kResistStopPropagation: Symbol("kResistStopPropagation"),
+});
+`,
+  ],
   [
     "internal/util/debounce",
     () => 'module.exports = unmodeled("debounce", function debounce() {});\n',
@@ -507,12 +541,16 @@ const BODIES = new Map([
 
 const SETUPS = new Map([
   ["internal/url", "module.exports.installObjectURLMethods();\n"],
-  ["internal/util/debuglog", "module.exports.initializeDebugEnv(process.env.NODE_DEBUG);\n"],
+  ["internal/util/debuglog", "module.exports.initializeDebugEnv(nodeDebug);\n"],
   [
     "buffer",
-    `for (const name of ["allocUnsafe", "allocUnsafeSlow"]) {
+    `const { Proxy } = primordials;
+const names = ["allocUnsafe", "allocUnsafeSlow"];
+for (let index = 0; index < names.length; index++) {
+  const name = names[index];
   module.exports.Buffer[name] = new Proxy(module.exports.Buffer[name], {
-    apply: () => process.getBuiltinModule("tla-ts:can't:give the bytes of memory that Node's Buffer." + name + " leaves as it finds them"),
+    __proto__: null,
+    apply: () => callHost("tla-ts:can't:give the bytes of memory that Node's Buffer." + name + " leaves as it finds them"),
   });
 }
 `,
@@ -549,15 +587,18 @@ export const PRIMORDIALS = `${INTERNAL}primordials`;
 
 const HELPERS = `const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
 const applyBind = Function.prototype.bind.bind(Function.prototype.apply);
-const callHost = uncurryThis(process.getBuiltinModule);
+const ReflectApply = Reflect.apply;
+const getBuiltinModule = process.getBuiltinModule;
 const hostProcess = process;
+const callHost = (...values) => ReflectApply(getBuiltinModule, hostProcess, values);
+const nodeDebug = process.env.NODE_DEBUG;
 const OriginalProxy = Proxy;
 const ObjectHasOwn = Object.hasOwn;
 const FunctionPrototypeBind = uncurryThis(Function.prototype.bind);
 const ReflectDefineProperty = Reflect.defineProperty;
 const ReflectGetOwnPropertyDescriptor = Reflect.getOwnPropertyDescriptor;
-function stop() { callHost(hostProcess, "tla-ts:stop"); }
-function leave() { callHost(hostProcess, "tla-ts:leave"); }
+function stop() { callHost("tla-ts:stop"); }
+function leave() { callHost("tla-ts:leave"); }
 const present = (value) => (value === undefined ? leave() : value);
 const createSafeIterator = (factory, next) => {
   class SafeIterator {
@@ -609,12 +650,12 @@ const makeSafe = (unsafe, safe, next) => {
   return safe;
 };
 const captureStackTrace = (error, constructorOpt) => {
-  callHost(hostProcess, "tla-ts:captureStackTrace", error, constructorOpt);
+  callHost("tla-ts:captureStackTrace", error, constructorOpt);
 };
 const failure = function () { stop(); };
 failure.HideStackFramesError = failure;
 function unmodeled(name, target) {
-  const stop = () => callHost(hostProcess, "tla-ts:unmodeled:" + name);
+  const stop = () => callHost("tla-ts:unmodeled:" + name);
   return new OriginalProxy(target, { __proto__: null, ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
 }
 const native = (name, call) => {
@@ -626,7 +667,7 @@ const stopAtMissing = (target) =>
   new OriginalProxy(target, { __proto__: null, get: (inner, key) => (ObjectHasOwn(inner, key) ? inner[key] : leave()) });`;
 
 const IMPORTED = `"use strict";
-const { primordials, stop, leave, failure, unmodeled, native, stopAtMissing, defineLazyProperties } = require(${JSON.stringify(PRIMORDIALS)});`;
+const { primordials, stop, leave, failure, unmodeled, native, stopAtMissing, defineLazyProperties, callHost, nodeDebug } = require(${JSON.stringify(PRIMORDIALS)});`;
 
 const getRequired = (name: string) =>
   STUBS.has(name) || SOURCES.has(name) || BODIES.has(name)
@@ -691,17 +732,19 @@ ${SETUPS.get(id) ?? ""}`;
 };
 
 const getPrimordialsText = (system: ProgramSystem) => {
-  const names = new Set(
-    [...SOURCES, ...PUBLIC_SOURCES].flatMap((id) =>
+  const names = new Set([
+    ...[...SOURCES, ...PUBLIC_SOURCES].flatMap((id) =>
       getPrimordialNames(getPortedSource(id, system) ?? ""),
     ),
-  );
+    ...[...BODIES.values()].flatMap((getBody) => getPrimordialNames(getBody())),
+    ...[...SETUPS.values()].flatMap(getPrimordialNames),
+  ]);
   return `"use strict";
 ${HELPERS}
 ${getLazyPropertiesText()}
 const primordials = { __proto__: null, ${[...names].flatMap((name) => getPrimordial(name) ?? []).join(", ")} };
 Object.freeze(primordials);
-module.exports = { __proto__: null, primordials, stop, leave, failure, unmodeled, native, stopAtMissing, defineLazyProperties };
+module.exports = { __proto__: null, primordials, stop, leave, failure, unmodeled, native, stopAtMissing, defineLazyProperties, callHost, nodeDebug };
 `;
 };
 

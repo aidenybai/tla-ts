@@ -721,7 +721,7 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  describe("runs Node's own modules on the globals that Node copies before the program replaces them", () => {
+  describe("runs Node's own modules and its bindings on the globals that Node copies before the program replaces them", () => {
     describe.each([
       [
         "String.prototype.slice before a require of path",
@@ -734,6 +734,24 @@ describe("the CLI with TypeScript files", () => {
         "encoder.cjs",
         (check: string) =>
           `const Original = TextEncoder;\nglobalThis.TextEncoder = class {};\nconst util = require("util");\nconst facts = [util.TextEncoder === Original, util.TextEncoder === TextEncoder].join();\nglobalThis.TextEncoder = Original;\n${check}\n`,
+      ],
+      [
+        "Array.prototype.filter before util.inspect",
+        "inspect.cjs",
+        (check: string) =>
+          `const util = require("util");\nconst original = Array.prototype.filter;\nArray.prototype.filter = function () { return []; };\nconst facts = util.inspect(Object.assign([1], { a: 2 }));\nArray.prototype.filter = original;\n${check}\n`,
+      ],
+      [
+        "String.prototype.charCodeAt before Buffer.from",
+        "buffer.cjs",
+        (check: string) =>
+          `const { Buffer } = require("buffer");\nconst original = String.prototype.charCodeAt;\nString.prototype.charCodeAt = function () { return 65; };\nconst facts = [Buffer.from("hi").toString("hex"), Buffer.from("6869", "hex").toString()].join();\nString.prototype.charCodeAt = original;\n${check}\n`,
+      ],
+      [
+        "String.prototype.toLowerCase before new URL",
+        "url.cjs",
+        (check: string) =>
+          `const { URL } = require("url");\nconst original = String.prototype.toLowerCase;\nString.prototype.toLowerCase = function () { return "x"; };\nconst facts = new URL("HTTP://EXAMPLE.com/a/../b?q#h").href;\nString.prototype.toLowerCase = original;\n${check}\n`,
       ],
     ])("of %s", (_name, file, getText) => {
       it("agrees with Node", () => {
