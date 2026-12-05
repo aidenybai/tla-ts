@@ -209,6 +209,14 @@ const resolveLiteral = (
   };
 };
 
+const getParsedRunProject = (configPath: string, system: ProgramSystem) => {
+  if (!system.isHost || runProjects === undefined) return undefined;
+  for (const run of runProjects.values()) {
+    if (run.project?.options.configFilePath === configPath) return run.project;
+  }
+  return undefined;
+};
+
 const getProject = (path: string, system: ProgramSystem) => {
   if (!system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
@@ -216,7 +224,8 @@ const getProject = (path: string, system: ProgramSystem) => {
   const project =
     configPath === undefined
       ? undefined
-      : ts.getParsedCommandLineOfConfigFile(
+      : (getParsedRunProject(configPath, system) ??
+        ts.getParsedCommandLineOfConfigFile(
           configPath,
           {},
           {
@@ -229,7 +238,7 @@ const getProject = (path: string, system: ProgramSystem) => {
               );
             },
           },
-        );
+        ));
   if (!project?.fileNames.includes(file)) return undefined;
   const error = ts.getConfigFileParsingDiagnostics(project)[0];
   if (error !== undefined) {
