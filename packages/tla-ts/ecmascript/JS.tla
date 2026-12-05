@@ -1266,6 +1266,8 @@ RECURSIVE BNShift(_, _)
 RECURSIVE FloatFromBits(_, _)
 RECURSIVE BigNatBytes(_, _)
 RECURSIVE BytesBigNat(_)
+RECURSIVE FloatBytes(_, _)
+RECURSIVE FloatFromBytes(_, _)
 RECURSIVE BigInt64Bits(_)
 RECURSIVE BigIntFromBits64(_)
 RECURSIVE NumericToRawBytes(_, _, _)
@@ -15259,6 +15261,9 @@ FloatFromBits(bits, f) ==
 BigNatBytes(bits, n) == [i \in 1..n |-> BNToInt(BNLowBits(BNShiftRight(bits, 8 * (i - 1)), 8))]
 BytesBigNat(bytes) ==
   IF bytes = <<>> THEN <<>> ELSE BNAdd(BNFromInt(Head(bytes)), BNShiftLeft(BytesBigNat(Tail(bytes)), 8))
+\* The little-endian bytes of the Number x in format f, and the Number that such bytes encode.
+FloatBytes(x, f) == BigNatBytes(FloatBits(x, f), (f.precision + f.exponentBits) \div 8)
+FloatFromBytes(bytes, f) == FloatFromBits(BytesBigNat(bytes), f)
 \* A BigInt modulo 2^64, as the BigNat of its two's complement bits, and the BigInt that 64
 \* two's complement bits encode.
 BigInt64Bits(b) ==
@@ -15269,7 +15274,7 @@ BigIntFromBits64(bits) ==
 NumericToRawBytes(type, v, isLittleEndian) ==
   LET bytes ==
         CASE type \in {"float16", "float32", "float64"} ->
-               BigNatBytes(FloatBits(v.value, FloatFormat(type)), ElementSize(type))
+               FloatBytes(v.value, FloatFormat(type))
           [] type = "uint8clamped" -> <<NumToUint8Clamp(v.value)>>
           [] type \in {"int8", "uint8"} -> <<NumToUint8(v.value)>>
           [] type \in {"int16", "uint16"} -> LET low == NumToUint16(v.value) IN <<low % 256, low \div 256>>
@@ -15282,7 +15287,7 @@ NumericToRawBytes(type, v, isLittleEndian) ==
 RawBytesToNumeric(type, raw, isLittleEndian) ==
   LET bytes == IF isLittleEndian THEN raw ELSE Reverse(raw)
       halves == IF Len(bytes) = 4 THEN <<bytes[3] + 256 * bytes[4], bytes[1] + 256 * bytes[2]>> ELSE <<>>
-  IN CASE type \in {"float16", "float32", "float64"} -> Num(FloatFromBits(BytesBigNat(bytes), FloatFormat(type)))
+  IN CASE type \in {"float16", "float32", "float64"} -> Num(FloatFromBytes(bytes, FloatFormat(type)))
        [] type \in {"uint8", "uint8clamped"} -> IntV(bytes[1])
        [] type = "int8" -> IntV(IF bytes[1] >= 128 THEN bytes[1] - 256 ELSE bytes[1])
        [] type = "uint16" -> IntV(bytes[1] + 256 * bytes[2])

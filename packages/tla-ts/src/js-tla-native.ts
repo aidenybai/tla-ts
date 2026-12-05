@@ -799,6 +799,13 @@ export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] =
         ? undefined
         : createNumberRecord(shapes, Math.floor(getDouble(value)));
     }),
+    define("NumCompare", 2, (args) => {
+      const left = getNumber(getValue(args[0]));
+      const right = getNumber(getValue(args[1]));
+      if (left === undefined || right === undefined) return undefined;
+      if (Number.isNaN(left) || Number.isNaN(right)) return undefined;
+      return left < right ? -1 : left > right ? 1 : 0;
+    }),
   ];
 };
 
@@ -1663,6 +1670,75 @@ const createIdentifierValue = (callReplaced: CallReplaced, shapes: Shapes) =>
     },
   );
 
+const getFloatRounding = (precision: number) =>
+  precision === 11
+    ? Math.f16round
+    : precision === 24
+      ? Math.fround
+      : precision === 53
+        ? Number
+        : undefined;
+
+const getBinaryExponent = (magnitude: number) => {
+  const exponent = Math.floor(Math.log2(magnitude));
+  if (2 ** exponent > magnitude) return exponent - 1;
+  return 2 ** (exponent + 1) <= magnitude ? exponent + 1 : exponent;
+};
+
+const getFloatBytes = (value: number, precision: number, exponentBits: number) => {
+  const fractionBits = precision - 1;
+  const bias = 2 ** (exponentBits - 1) - 1;
+  const isNonzeroFinite = Number.isFinite(value) && value !== 0;
+  const exponent = isNonzeroFinite ? Math.max(getBinaryExponent(Math.abs(value)), 1 - bias) : 0;
+  const significand = isNonzeroFinite ? Math.abs(value) / 2 ** (exponent - fractionBits) : 0;
+  const biased = !Number.isFinite(value)
+    ? 2 * bias + 1
+    : significand >= 2 ** fractionBits
+      ? exponent + bias
+      : 0;
+  const fraction = Number.isNaN(value) ? 2 ** (fractionBits - 1) : significand % 2 ** fractionBits;
+  const sign = value < 0 || Object.is(value, -0) ? 1 : 0;
+  const byteCount = (precision + exponentBits) / 8;
+  const lowBytes = Math.max(byteCount - 4, 0);
+  const low = fraction % 2 ** (lowBytes * 8);
+  const top =
+    (sign * 2 ** exponentBits + biased) * 2 ** (fractionBits - lowBytes * 8) +
+    Math.floor(fraction / 2 ** (lowBytes * 8));
+  // eslint-disable-next-line unicorn/no-new-array
+  const bytes = new Array<number>(byteCount);
+  for (let index = 0; index < byteCount; index++) {
+    bytes[index] =
+      index < lowBytes
+        ? Math.floor(low / 256 ** index) % 256
+        : Math.floor(top / 256 ** (index - lowBytes)) % 256;
+  }
+  return bytes;
+};
+
+const getFloatFromBytes = (bytes: number[], precision: number, exponentBits: number) => {
+  const fractionBits = precision - 1;
+  const bias = 2 ** (exponentBits - 1) - 1;
+  const lowBytes = Math.max(bytes.length - 4, 0);
+  const lowBits = lowBytes * 8;
+  let low = 0;
+  let top = 0;
+  for (let index = bytes.length - 1; index >= 0; index--) {
+    if (index < lowBytes) low = low * 256 + bytes[index];
+    else top = top * 256 + bytes[index];
+  }
+  const topFractionBits = fractionBits - lowBits;
+  const isNegative = top >= 2 ** (topFractionBits + exponentBits);
+  const biased = Math.floor(top / 2 ** topFractionBits) % 2 ** exponentBits;
+  const fraction = (top % 2 ** topFractionBits) * 2 ** lowBits + low;
+  if (biased === 2 ** exponentBits - 1)
+    return fraction === 0 ? (isNegative ? -Infinity : Infinity) : Number.NaN;
+  const magnitude =
+    biased === 0
+      ? fraction * 2 ** (1 - bias - fractionBits)
+      : (fraction + 2 ** fractionBits) * 2 ** (biased - bias - fractionBits);
+  return isNegative ? -magnitude : magnitude;
+};
+
 export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
@@ -1816,6 +1892,40 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       return starts === undefined || ends === undefined
         ? undefined
         : getCodeUnitsOfRuns(starts, ends);
+    }),
+    define("FloatBytes", 2, (args) => {
+      const value = getNumber(getValue(args[0]));
+      const precision = getField(getValue(args[1]), "precision");
+      const exponentBits = getField(getValue(args[1]), "exponentBits");
+      if (
+        value === undefined ||
+        typeof precision !== "number" ||
+        typeof exponentBits !== "number"
+      ) {
+        return undefined;
+      }
+      const round = getFloatRounding(precision);
+      return round === undefined
+        ? undefined
+        : createTuple(getFloatBytes(round(value), precision, exponentBits));
+    }),
+    define("FloatFromBytes", 2, (args) => {
+      const bytes = getTuple(getValue(args[0]));
+      const precision = getField(getValue(args[1]), "precision");
+      const exponentBits = getField(getValue(args[1]), "exponentBits");
+      if (bytes === undefined || !isIntegers(bytes)) return undefined;
+      if (typeof precision !== "number" || typeof exponentBits !== "number") return undefined;
+      if (
+        getFloatRounding(precision) === undefined ||
+        bytes.length * 8 !== precision + exponentBits
+      ) {
+        return undefined;
+      }
+      const value = getFloatFromBytes(bytes, precision, exponentBits);
+      if (value === 0 || Number.isNaN(value)) return undefined;
+      return Number.isFinite(value)
+        ? createNumberRecord(shapes, value)
+        : shapes.number(["inf", value < 0, 0, createTuple([]), 0]);
     }),
   ];
 };
