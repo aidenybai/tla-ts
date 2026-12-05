@@ -39,6 +39,7 @@ import {
   isDeserializer,
   isWideDefinition,
   isWideString,
+  type LocalFacts,
 } from "./dependencies";
 import {
   createEnvironment,
@@ -228,6 +229,8 @@ interface EnvironmentSettings
     >,
     CliSettings {
   onPlainModule?: (module: Module, record: () => PlainRecord) => void;
+  localFacts?: LocalFacts;
+  onLocalFacts?: (local: LocalFacts) => void;
 }
 
 interface NamedExpression {
@@ -1174,6 +1177,8 @@ export const createCheckEnvironment = (
     isSanyAccepted: options.isSanyAccepted,
     onFrontEnd: options.onFrontEnd,
     onPlainModule: options.onPlainModule,
+    localFacts: options.localFacts,
+    onLocalFacts: options.onLocalFacts,
     isWarningEnabled: options.isWarningEnabled,
     version: options.version,
     moduleOperators: options.moduleOperators,

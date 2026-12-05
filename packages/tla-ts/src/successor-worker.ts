@@ -103,6 +103,7 @@ const work = async (data: WorkerData) => {
       loadModule: (name) => modules.get(name),
       loadClass: (name) => classes.get(name),
       preparedModules,
+      localFacts: start.program.localFacts,
     },
     () => {
       isShown = true;
