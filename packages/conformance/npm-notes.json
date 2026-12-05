@@ -104,6 +104,54 @@
     "source": "https://github.com/davidmarkclements/rfdc/blob/29ea53f8ccc618495b40cfafba475952b62be847/default.js"
   },
   {
+    "package": "dequal",
+    "commit": "37d4f27de03fa6264e406cd03288cec8255fca4c",
+    "file": "bench/fixtures/basic.js",
+    "kind": "incomplete",
+    "note": "The file defines benchmark inputs. The standalone check does not run the comparisons that use them.",
+    "source": "https://github.com/lukeed/dequal/blob/37d4f27de03fa6264e406cd03288cec8255fca4c/bench/index.js#L48"
+  },
+  {
+    "package": "dequal",
+    "commit": "37d4f27de03fa6264e406cd03288cec8255fca4c",
+    "file": "bench/fixtures/complex.js",
+    "kind": "incomplete",
+    "note": "The file defines benchmark inputs. The standalone check does not run the comparisons that use them.",
+    "source": "https://github.com/lukeed/dequal/blob/37d4f27de03fa6264e406cd03288cec8255fca4c/bench/index.js#L48"
+  },
+  {
+    "package": "fast-json-stable-stringify",
+    "commit": "b3ab8bdfb91cb182c93475c2c3518d6224672bb4",
+    "file": "example/key_cmp.js",
+    "kind": "incomplete",
+    "note": "The example prints the stringified value. The checker models console.log without verifying its output.",
+    "source": "https://github.com/epoberezkin/fast-json-stable-stringify/blob/b3ab8bdfb91cb182c93475c2c3518d6224672bb4/example/key_cmp.js"
+  },
+  {
+    "package": "fast-json-stable-stringify",
+    "commit": "b3ab8bdfb91cb182c93475c2c3518d6224672bb4",
+    "file": "example/nested.js",
+    "kind": "incomplete",
+    "note": "The example prints the stringified value. The checker models console.log without verifying its output.",
+    "source": "https://github.com/epoberezkin/fast-json-stable-stringify/blob/b3ab8bdfb91cb182c93475c2c3518d6224672bb4/example/nested.js"
+  },
+  {
+    "package": "fast-json-stable-stringify",
+    "commit": "b3ab8bdfb91cb182c93475c2c3518d6224672bb4",
+    "file": "example/str.js",
+    "kind": "incomplete",
+    "note": "The example prints the stringified value. The checker models console.log without verifying its output.",
+    "source": "https://github.com/epoberezkin/fast-json-stable-stringify/blob/b3ab8bdfb91cb182c93475c2c3518d6224672bb4/example/str.js"
+  },
+  {
+    "package": "fast-json-stable-stringify",
+    "commit": "b3ab8bdfb91cb182c93475c2c3518d6224672bb4",
+    "file": "example/value_cmp.js",
+    "kind": "incomplete",
+    "note": "The example prints the stringified value. The checker models console.log without verifying its output.",
+    "source": "https://github.com/epoberezkin/fast-json-stable-stringify/blob/b3ab8bdfb91cb182c93475c2c3518d6224672bb4/example/value_cmp.js"
+  },
+  {
     "package": "immer",
     "commit": "b80ac34777bbab332d0aa3ded8dc81dc246c1eb9",
     "file": "src/immer.ts",
