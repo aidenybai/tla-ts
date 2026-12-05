@@ -27,6 +27,7 @@ import {
   isCanonical,
   isCanonicalPage,
   isElementOf,
+  isSameValue,
   isUnfingerprintableHash,
   isWrittenSlot,
   markCanonical,
@@ -2135,6 +2136,11 @@ const getFingerprint = (value: Value) => {
 
 const NO_VALUES: Value[] = [];
 
+interface FirstKey {
+  value: Value;
+  key: Value;
+}
+
 export const JS_TLA_CANONICAL_OPERATORS = [
   defineOperator("CanonicalStateOf", 2, (args) => {
     const state = getValue(args, 0, "CanonicalStateOf");
@@ -2153,6 +2159,18 @@ export const JS_TLA_CANONICAL_OPERATORS = [
       );
     }
     return canonical;
+  }),
+  defineOperator("FirstKeys", 1, (args) => {
+    const firsts = new Map<string, FirstKey[]>();
+    return mapRange(getValue(args, 0, "FirstKeys"), (value, key) => {
+      const fingerprint = getFingerprint(value);
+      const known = firsts.get(fingerprint) ?? [];
+      const first = known.find((entry) => isSameValue(entry.value, value));
+      if (first !== undefined) return first.key;
+      known.push({ value, key });
+      firsts.set(fingerprint, known);
+      return key;
+    });
   }),
   defineOperator("CanonicalFormOf", 3, (args) => {
     const state = getValue(args, 0, "CanonicalFormOf");
