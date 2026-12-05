@@ -410,7 +410,7 @@ export const createComponentReader = (checker: ts.TypeChecker, sourceFile: ts.So
           element: checker.getDeclaredTypeOfSymbol(element),
         };
   const isProps = (type: ts.Type): boolean =>
-    type.isUnion()
+    type.isUnion() || type.isIntersection()
       ? type.types.every(isProps)
       : (type.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) !== 0 ||
         ((type.flags & ts.TypeFlags.Object) !== 0 &&
