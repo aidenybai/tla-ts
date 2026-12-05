@@ -39,20 +39,18 @@ interface CallerProgram {
 
 interface CallerFile {
   file: ts.SourceFile;
-  calls: ts.CallExpression[];
+  calls: (ts.CallExpression | ts.JsxOpeningLikeElement)[];
   imported: Set<string>;
 }
 
 const CODE_EXTENSIONS = [".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx"];
 
-const getCalleeName = (call: ts.CallExpression) => {
-  const callee = skipCasts(call.expression);
-  return ts.isIdentifier(callee)
+const getCalleeName = (callee: ts.Expression) =>
+  ts.isIdentifier(callee)
     ? callee.text
     : ts.isPropertyAccessExpression(callee)
       ? callee.name.text
       : undefined;
-};
 
 const isModuleValue = (node: ts.Expression): boolean => {
   const inner = skipCasts(node);
@@ -64,7 +62,7 @@ const isModuleValue = (node: ts.Expression): boolean => {
 };
 
 const getCallerFile = (file: ts.SourceFile): CallerFile => {
-  const calls: ts.CallExpression[] = [];
+  const calls: (ts.CallExpression | ts.JsxOpeningLikeElement)[] = [];
   const imported = new Set<string>();
   const bind = (name: ts.BindingName) => {
     if (ts.isIdentifier(name)) imported.add(name.text);
@@ -73,7 +71,12 @@ const getCallerFile = (file: ts.SourceFile): CallerFile => {
         if (ts.isIdentifier(element.name)) imported.add(element.name.text);
   };
   const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node)) calls.push(node);
+    if (
+      ts.isCallExpression(node) ||
+      ts.isJsxOpeningElement(node) ||
+      ts.isJsxSelfClosingElement(node)
+    )
+      calls.push(node);
     if (ts.isImportClause(node) && node.name !== undefined) imported.add(node.name.text);
     if (
       ts.isNamespaceImport(node) ||
@@ -139,6 +142,115 @@ const getLiteral = (checker: ts.TypeChecker, node: ts.Expression): LiteralValue 
     entries.set(key, value);
   }
   return { kind: "object", entries: [...entries] };
+};
+
+const JSX_ENTITY = /&((#((\d+)|x([\da-fA-F]+)))|(\w+));/;
+
+const addLineOfJsxText = (accumulated: string | undefined, trimmedLine: string) =>
+  accumulated === undefined ? trimmedLine : `${accumulated} ${trimmedLine}`;
+
+const fixupWhitespace = (text: string) => {
+  let accumulated: string | undefined;
+  let firstNonWhitespace = 0;
+  let lastNonWhitespace = -1;
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index);
+    if (ts.isLineBreak(code)) {
+      if (firstNonWhitespace !== -1 && lastNonWhitespace !== -1) {
+        accumulated = addLineOfJsxText(
+          accumulated,
+          text.slice(firstNonWhitespace, lastNonWhitespace + 1),
+        );
+      }
+      firstNonWhitespace = -1;
+    } else if (!ts.isWhiteSpaceSingleLine(code)) {
+      lastNonWhitespace = index;
+      if (firstNonWhitespace === -1) firstNonWhitespace = index;
+    }
+  }
+  return firstNonWhitespace === -1
+    ? accumulated
+    : addLineOfJsxText(accumulated, text.slice(firstNonWhitespace));
+};
+
+const getJsxChild = (
+  checker: ts.TypeChecker,
+  child: ts.JsxChild,
+): LiteralValue | "dropped" | undefined => {
+  if (ts.isJsxText(child)) {
+    if (JSX_ENTITY.test(child.text)) return undefined;
+    const text = fixupWhitespace(child.text);
+    return text === undefined ? "dropped" : { kind: "primitive", value: text };
+  }
+  if (!ts.isJsxExpression(child) || child.dotDotDotToken !== undefined) return undefined;
+  return child.expression === undefined ? "dropped" : getLiteral(checker, child.expression);
+};
+
+const getJsxChildren = (
+  checker: ts.TypeChecker,
+  children: readonly ts.JsxChild[],
+): LiteralValue | "dropped" | undefined => {
+  const semantic = children.filter((child) =>
+    ts.isJsxExpression(child)
+      ? child.expression !== undefined
+      : !ts.isJsxText(child) || !child.containsOnlyTriviaWhiteSpaces,
+  );
+  if (
+    semantic.length === 1 &&
+    !(ts.isJsxExpression(semantic[0]) && semantic[0].dotDotDotToken !== undefined)
+  )
+    return getJsxChild(checker, semantic[0]);
+  const elements: LiteralValue[] = [];
+  for (const child of children) {
+    const value = getJsxChild(checker, child);
+    if (value === undefined) return undefined;
+    if (value !== "dropped") elements.push(value);
+  }
+  return elements.length === 0 ? "dropped" : { kind: "array", elements };
+};
+
+const getAttributeValue = (
+  checker: ts.TypeChecker,
+  initializer: ts.JsxAttributeValue | undefined,
+): LiteralValue | undefined => {
+  if (initializer === undefined) return { kind: "primitive", value: true };
+  if (ts.isStringLiteral(initializer))
+    return JSX_ENTITY.test(initializer.text)
+      ? undefined
+      : { kind: "primitive", value: initializer.text };
+  return ts.isJsxExpression(initializer) && initializer.expression !== undefined
+    ? getLiteral(checker, initializer.expression)
+    : undefined;
+};
+
+const getArguments = (checker: ts.TypeChecker, call: ts.CallExpression) => {
+  const args: LiteralValue[] = [];
+  for (const argument of call.arguments) {
+    const value = ts.isSpreadElement(argument) ? undefined : getLiteral(checker, argument);
+    if (value === undefined) return undefined;
+    args.push(value);
+  }
+  return args;
+};
+
+const getJsxArguments = (checker: ts.TypeChecker, element: ts.JsxOpeningLikeElement) => {
+  const entries = new Map<string, LiteralValue>();
+  for (const attribute of element.attributes.properties) {
+    if (ts.isJsxSpreadAttribute(attribute)) return undefined;
+    const name = ts.isIdentifier(attribute.name)
+      ? attribute.name.text
+      : `${attribute.name.namespace.text}:${attribute.name.name.text}`;
+    const value = getAttributeValue(checker, attribute.initializer);
+    if (value === undefined) return undefined;
+    if (name !== "key") entries.set(name, value);
+  }
+  const children =
+    ts.isJsxOpeningElement(element) && element.parent.children.length > 0
+      ? getJsxChildren(checker, element.parent.children)
+      : "dropped";
+  if (children === undefined) return undefined;
+  if (children !== "dropped") entries.set("children", children);
+  return [{ kind: "object", entries: [...entries] } satisfies LiteralValue];
 };
 
 const getDeclaredValue = (declaration: ts.Declaration): ts.Node | undefined => {
@@ -224,9 +336,10 @@ export const createCallSiteFinder = (
     const sites: CallSite[] = [];
     for (const caller of loaded.files) {
       for (const call of caller.calls) {
-        const name = getCalleeName(call);
+        const callee = ts.isCallExpression(call) ? skipCasts(call.expression) : call.tagName;
+        if (ts.isJsxNamespacedName(callee)) continue;
+        const name = getCalleeName(callee);
         if (name === undefined || (!targetNames.has(name) && !caller.imported.has(name))) continue;
-        const callee = skipCasts(call.expression);
         if (
           !reachesTarget(
             checker.getSymbolAtLocation(
@@ -236,13 +349,10 @@ export const createCallSiteFinder = (
           )
         )
           continue;
-        const args: LiteralValue[] = [];
-        for (const argument of call.arguments) {
-          const value = ts.isSpreadElement(argument) ? undefined : getLiteral(checker, argument);
-          if (value === undefined) break;
-          args.push(value);
-        }
-        if (args.length < call.arguments.length) continue;
+        const args = ts.isCallExpression(call)
+          ? getArguments(checker, call)
+          : getJsxArguments(checker, call);
+        if (args === undefined) continue;
         const fileName = caller.file.fileName;
         sites.push({
           origin: `${loaded.root !== undefined && fileName.startsWith(`${loaded.root}/`) ? fileName.slice(loaded.root.length + 1) : fileName}:${caller.file.getLineAndCharacterOfPosition(call.getStart()).line + 1}`,

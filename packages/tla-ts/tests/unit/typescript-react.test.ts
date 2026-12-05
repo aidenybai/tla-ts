@@ -779,6 +779,89 @@ for (const step of ${JSON.stringify(steps)}) {
     );
   });
 
+  const PAGE_TAGS = (start: string): [string, string][] => [
+    ['start?: "one" | "two"', "start?: string"],
+    [
+      'import { useState } from "react";',
+      `import { useState } from "react";\n\nconst Page = () => <Tags isRemovable start="${start}" />;`,
+    ],
+  ];
+
+  it("renders a component with the props its own elements give where it can't list its props", () => {
+    const outcome = checkComponents("tags.tsx", TAGS, PAGE_TAGS("two"));
+    const note = outcome.notes.find((innerNote) => innerNote.includes(" only with the props "));
+    expect(note).toMatch(
+      /^tla-ts renders Tags as a React component only with the props of the program's own literal elements of it, as its prop start is string \| undefined, whose values tla-ts can't list: \/.*\/tags\.tsx:3$/,
+    );
+    const thrown =
+      "click button 3 throws: TypeError: Cannot read properties of undefined (reading 'toUpperCase')";
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.events).toEqual([
+      'mount Tags {"isRemovable":true,"start":"two"}',
+      "click button 1",
+      "click button 2",
+    ]);
+  });
+
+  it("accepts the props its own elements give where none breaks it", () => {
+    const outcome = checkComponents(
+      "tags.tsx",
+      [
+        { kind: "mount", name: "Tags", props: { isRemovable: true, start: "one" } },
+        ...TAGS.slice(1),
+      ],
+      PAGE_TAGS("one"),
+    );
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("renders no component whose own elements pass a value that isn't a literal", () => {
+    const outcome = checkComponents(
+      "tags.tsx",
+      [],
+      [...PAGE_TAGS("two"), ["<Tags isRemovable", "<Tags isRemovable={Date.now() > 0}"]],
+    );
+    expect(outcome.notes).toContain(
+      "tla-ts renders no Tags: its prop start is string | undefined, whose values tla-ts can't list",
+    );
+  });
+
+  const MENU: ComponentStep[] = [
+    { kind: "mount", name: "Menu" },
+    { kind: "fire", event: "click button 2" },
+  ];
+
+  it("stops at a method of a browser's element that the DOM model leaves out", () => {
+    const outcome = checkComponents("menu.tsx", MENU);
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's Element.closest, which its DOM model leaves out",
+    );
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("stops at a function of a browser's window that the DOM model leaves out", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [
+      [
+        'event.currentTarget.closest("nav") !== null',
+        'getComputedStyle(event.currentTarget).display === "block"',
+      ],
+    ]);
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's window.getComputedStyle, which its DOM model leaves out",
+    );
+  });
+
+  it("rejects a handler that calls a method no browser's element has", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [["closest(", "closets("]]);
+    const thrown =
+      "click button 2 throws: TypeError: event.currentTarget.closets is not a function";
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.stop).toBeUndefined();
+  });
+
   const MARK = ["red", "blue"].flatMap((tone) =>
     [{ tone }, { key: "a", tone }].map((props): ComponentStep => ({
       kind: "render",

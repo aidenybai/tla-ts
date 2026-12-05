@@ -2175,8 +2175,9 @@ export const frameModel = (
     rungs.set(definition, rung);
     const taken = getAssumed(definition);
     const count = getListCount(definition, isStep);
+    const propReason = isComponent ? getUnlistedPropReason(definition) : undefined;
     const reason =
-      (isComponent ? getUnlistedPropReason(definition) : undefined) ??
+      propReason ??
       getUncalledReason(definition, isStep) ??
       (fitting === undefined
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
@@ -2192,13 +2193,21 @@ export const frameModel = (
     const props = getParameters(definition).at(0);
     const shownName = bindings.get(definition.name) ?? definition.name;
     const untyped =
-      reason === undefined || isStep || getTag(definition) !== undefined
+      reason === undefined || propReason !== undefined || isStep || getTag(definition) !== undefined
         ? undefined
         : findUnlisted(definition, isStep);
     const sites =
-      untyped === undefined || getUnlistedKind(untyped.type) !== UNTYPED_KIND
-        ? []
-        : findCallSites(definition.node, calleeNames.get(definition) ?? new Set());
+      (propReason !== undefined && react?.isMountable === true) ||
+      (untyped !== undefined && getUnlistedKind(untyped.type) === UNTYPED_KIND)
+        ? findCallSites(definition.node, calleeNames.get(definition) ?? new Set())
+        : [];
+    if (propReason !== undefined && sites.length > 0) {
+      callSites.set(definition.name, sites);
+      notes.push(
+        `tla-ts renders ${shownName} as a React component only with the props of the program's own literal elements of it, as ${propReason}: ${sites.map((site) => site.origin).join(", ")}`,
+      );
+      return true;
+    }
     if (untyped !== undefined && sites.length > 0) {
       callSites.set(definition.name, sites);
       notes.push(
