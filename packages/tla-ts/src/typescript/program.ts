@@ -158,6 +158,26 @@ const getDefaultLibrary = () =>
       ? { files: new Map(), texts: undefined }
       : parseLibrary(ts.createCompilerHost(COMPILER_OPTIONS), undefined));
 
+export const getDomDeclarations = (library: Library = getDefaultLibrary()) => {
+  const host =
+    library.texts !== undefined
+      ? createLibraryHost(library.texts)
+      : ts.sys === undefined
+        ? undefined
+        : ts.createCompilerHost(COMPILER_OPTIONS);
+  const location = host?.getDefaultLibLocation?.() ?? "";
+  const file = host?.getSourceFile(
+    location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`,
+    ts.ScriptTarget.ESNext,
+  );
+  if (file === undefined) {
+    throw new TlaTypeScriptError(
+      "tla-ts can't read the declaration file lib.dom.d.ts, which lists what its DOM model leaves out, as the host gives no text of it",
+    );
+  }
+  return file;
+};
+
 const createFile = (
   fileName: string,
   text: string,

@@ -87,7 +87,8 @@ const DEFINITIONS = [
   `RandomFetched(r) == IF ~IsAbrupt(r) /\\ IsRandomValue(Val(r)) THEN RandomReadStop ELSE r`,
   `RandomBuiltins ==
   {<<"Number", "toString">>, <<"String", "slice">>, <<"String", "toString">>, <<"String", "valueOf">>,
-   <<"Function", "call">>, <<"Function", "apply">>, <<"Function", "bind">>, <<"Object", "hasOwnProperty">>}`,
+   <<"Function", "call">>, <<"Function", "apply">>, <<"Function", "bind">>, <<"Object", "hasOwnProperty">>,
+   <<"Module", "domGet">>, <<"Module", "domSet">>, <<"Module", "domHas">>}`,
   `RandomBuiltinAllowed(id, this, args) ==
   id \\in RandomBuiltins \\/ ~(IsRandomValue(this) \\/ \\E i \\in DOMAIN args : IsRandomValue(args[i]))`,
 ];
@@ -132,19 +133,17 @@ const PATCHES: { name: string; from: string; to: string }[] = [
   },
   {
     name: "GetValue",
-    from: `  ELSE IF IsPropertyReference(v) THEN
-    LET base == ToObject(s, v.base) IN`,
+    from: `  ELSE IF IsPropertyReference(v) /\\ ~IsObject(v.base)`,
     to: `  ELSE IF IsPropertyReference(v) /\\ IsRandomString(v.base) /\\ v.name.type # "private" THEN
     LET k == IF IsPropertyKey(v.name) THEN Ok(s, v.name) ELSE ToPropertyKey(s, v.name) IN
     IF IsAbrupt(k) THEN k ELSE RandomStringGet(k.s, v.base, Val(k))
-  ELSE IF IsPropertyReference(v) THEN
-    LET base == ToObject(s, v.base) IN`,
+  ELSE IF IsPropertyReference(v) /\\ ~IsObject(v.base)`,
   },
   {
     name: "GetValueProperty",
-    from: `  ELSE LET o == ToObject(s, v) IN`,
+    from: `  ELSE PrimitiveGet(s, v, k, v)`,
     to: `  ELSE IF IsRandomString(v) THEN RandomStringGet(s, v, k)
-  ELSE LET o == ToObject(s, v) IN`,
+  ELSE PrimitiveGet(s, v, k, v)`,
   },
   {
     name: "ApplyStringOrNumericBinaryOperator",

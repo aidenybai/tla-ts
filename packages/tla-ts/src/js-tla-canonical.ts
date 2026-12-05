@@ -673,6 +673,9 @@ const NAMED_BUILTINS = new Set([
   "Module require",
   "Module streamGet",
   "RegExp constructor",
+  "Module domGet",
+  "Module domSet",
+  "Module domHas",
 ]);
 
 const isNamedBuiltin = (slots: Value) =>
