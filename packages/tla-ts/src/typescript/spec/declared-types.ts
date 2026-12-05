@@ -46,6 +46,7 @@ export interface DeclaredFunction {
 
 export interface DeclaredTypes {
   getFunction: (path: string, bodyStart: number) => DeclaredFunction | undefined;
+  getBinding: (path: string, nameStart: number) => DeclaredBoundary | undefined;
   getLocation: (path: string, position: number) => string;
   getTable: (
     getNumber: (value: number) => CodeNode,
@@ -113,6 +114,20 @@ const getFunctionName = (node: ts.FunctionLikeDeclaration) => {
     : "an anonymous function";
 };
 
+const getUnparenthesized = (expression: ts.Expression): ts.Expression =>
+  ts.isParenthesizedExpression(expression)
+    ? getUnparenthesized(expression.expression)
+    : expression;
+
+const isBuiltInPlace = (initializer: ts.Expression | undefined) => {
+  const outer = initializer === undefined ? undefined : getUnparenthesized(initializer);
+  if (outer === undefined || !(ts.isAsExpression(outer) || ts.isTypeAssertionExpression(outer))) {
+    return false;
+  }
+  const inner = getUnparenthesized(outer.expression);
+  return ts.isObjectLiteralExpression(inner) || ts.isArrayLiteralExpression(inner);
+};
+
 const getPropertyPath = (name: string) =>
   /^[A-Za-z_$][\w$]*$/.test(name) ? `.${name}` : `[${JSON.stringify(name)}]`;
 
@@ -123,6 +138,11 @@ const isFromDeclarationFile = (type: ts.Type) => {
     declarations.every((declaration) => declaration.getSourceFile().isDeclarationFile)
   );
 };
+
+interface DeclaredNodes {
+  functions: Map<number, ts.FunctionLikeDeclaration>;
+  bindings: Map<number, ts.VariableDeclaration>;
+}
 
 export interface SourceEdit {
   start: number;
@@ -154,7 +174,7 @@ export const createDeclaredTypes = (
   };
   const descriptors: TypeDescriptor[] = [];
   const described = new Map<ts.Type, number>();
-  const functions = new Map<string, Map<number, ts.FunctionLikeDeclaration>>();
+  const files = new Map<string, DeclaredNodes>();
   const getText = (type: ts.Type) => {
     const text = checker.typeToString(type);
     return isTlaString(text) ? text : "its declared type";
@@ -294,25 +314,28 @@ export const createDeclaredTypes = (
     const id = getDescriptor(type, 0);
     return id === 0 ? undefined : { type: id, text: descriptors[id - 1].text };
   };
-  const getFunctions = (path: string) => {
-    const known = functions.get(path);
+  const getNodes = (path: string) => {
+    const known = files.get(path);
     if (known !== undefined) return known;
-    const found = new Map<number, ts.FunctionLikeDeclaration>();
+    const nodes: DeclaredNodes = { functions: new Map(), bindings: new Map() };
     const sourceFile = getSourceFile(path);
     const collect = (node: ts.Node): void => {
-      if (isFunctionWithBody(node)) found.set(node.body.getStart(), node);
+      if (isFunctionWithBody(node)) nodes.functions.set(node.body.getStart(), node);
+      if (ts.isVariableDeclaration(node) && node.type !== undefined && ts.isIdentifier(node.name)) {
+        nodes.bindings.set(node.name.getStart(), node);
+      }
       ts.forEachChild(node, collect);
     };
     if (sourceFile !== undefined && !sourceFile.isDeclarationFile && /\.[cm]?tsx?$/.test(path)) {
       collect(sourceFile);
     }
-    functions.set(path, found);
-    return found;
+    files.set(path, nodes);
+    return nodes;
   };
   return {
     getFunction: (path, bodyStart) => {
       const start = getSourcePosition(path, bodyStart);
-      const node = start === undefined ? undefined : getFunctions(path).get(start);
+      const node = start === undefined ? undefined : getNodes(path).functions.get(start);
       if (node === undefined) return undefined;
       const signature = checker.getSignatureFromDeclaration(node);
       return {
@@ -339,6 +362,12 @@ export const createDeclaredTypes = (
             ? undefined
             : getBoundary(checker.getReturnTypeOfSignature(signature)),
       };
+    },
+    getBinding: (path, nameStart) => {
+      const start = getSourcePosition(path, nameStart);
+      const declaration = start === undefined ? undefined : getNodes(path).bindings.get(start);
+      if (declaration === undefined || isBuiltInPlace(declaration.initializer)) return undefined;
+      return getBoundary(checker.getTypeAtLocation(declaration.name));
     },
     getLocation: (path, position) => {
       const start = getSourcePosition(path, position);

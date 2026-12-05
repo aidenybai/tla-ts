@@ -80,7 +80,27 @@ describe("checking that declared types hold", () => {
     expect(result.stdout).toContain("No error has been found");
   });
 
+  it("stops where a typed binding takes a value that isn't its declared type", () => {
+    const directory = writeModel(PARSED.replace("FIRST", '{"x": 1}').replace(
+      "const point = parse(",
+      "const point: Point = JSON.parse(",
+    ));
+    expect(runModel(directory, "[model.sum(true), model.sum(false)]")).toBe("[null,3]");
+    const result = runCli(directory, ["model.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"point isn't Point: point.y is undefined, not number (model.ts:9:9)"`,
+    );
+  });
+
   it.each([
+    [
+      "an object that a typed binding builds in place",
+      `interface Point { x: number; y: number }
+const build = (x: number): Point => { const point: Point = {} as Point; point.x = x; point.y = x; return point; };
+export const built = (flag: boolean) => build(flag ? 1 : 2).y;
+`,
+    ],
     [
       "a branded string",
       `type Id = string & { readonly brand: "Id" };
@@ -108,7 +128,7 @@ export const counted = (flag: boolean) => make(flag ? 1 : 2).increment();
     expect(result.status).toBe(0);
   });
 
-  it("names the path to the value inside a cyclic object that breaks its type", () => {
+  it("names the path to the value inside a nested object that breaks its type", () => {
     const directory = writeModel(`interface Item { value: number; next: Item | undefined }
 const loop = (value: number): Item => ({ value, next: { value: String(value), next: undefined } as unknown as Item });
 export const looped = (flag: boolean) => loop(flag ? 1 : 2).value;

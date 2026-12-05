@@ -1030,7 +1030,7 @@ const TYPE_DEFINITIONS = [
       m == IF k < Len(d.elements) THEN d.elements[k + 1] ELSE d.rest
       r == IF x = Absent \\/ ~IsDataDescriptor(x) \\/ m = 0 THEN "" ELSE TypeBreak(s, x.value, t, m, seen)
   IN IF r # "" THEN "[" \\o ToString(k) \\o "]" \\o r ELSE TypeBreakElements(s, v, t, d, k + 1, last, seen)`,
-  `TypeReturnThen(r, t, i, subject, place) ==
+  `TypeHeldThen(r, t, i, subject, place) ==
   IF IsAbrupt(r) THEN r ELSE
   LET b == TypeBreak(r.s, Val(r), t, i, {}) IN
   IF b = "" THEN r ELSE Assert(FALSE, subject \\o b \\o place)`,

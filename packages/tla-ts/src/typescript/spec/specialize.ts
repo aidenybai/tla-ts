@@ -270,8 +270,8 @@ const getParameterChecked = (
   );
 };
 
-const getTypeReturned = (check: TypeCheck, result: Operand, location: string) =>
-  apply("TypeReturnThen", [
+const getTypeHeld = (check: TypeCheck, result: Operand, location: string) =>
+  apply("TypeHeldThen", [
     result,
     "TypeTable",
     numeral(check.boundary.type),
@@ -3458,7 +3458,7 @@ export const specialize = (
                 "e",
                 scope.returned === undefined
                   ? value(body, scope)(state, context)
-                  : getTypeReturned(
+                  : getTypeHeld(
                       scope.returned,
                       value(body, scope)(state, context),
                       getTypeLocation(body),
@@ -4142,7 +4142,7 @@ export const specialize = (
           : apply("ReturnValueThen", [
               returned === undefined
                 ? result(state, context)
-                : getTypeReturned(returned, result(state, context), getTypeLocation(node)),
+                : getTypeHeld(returned, result(state, context), getTypeLocation(node)),
             ]);
     }
     if (ts.isThrowStatement(node)) {
@@ -4244,10 +4244,25 @@ export const specialize = (
       const lhs = `l${index + 1}`;
       const referenced = nameReference(declaration.name, scope)(state, "ctx");
       steps.push((rest) => checked(lhs, referenced, rest));
-      const assigned =
+      const boundary =
+        initializer === undefined
+          ? undefined
+          : declaredTypes?.getBinding(
+              filePaths.get(declaration.getSourceFile()) ?? "",
+              declaration.name.getStart(),
+            );
+      const evaluated =
         initializer === undefined
           ? undefined
           : named(initializer, scope, getStr(name))(`${lhs}.s`, "ctx");
+      const assigned =
+        evaluated === undefined || boundary === undefined
+          ? evaluated
+          : getTypeHeld(
+              { boundary, subject: name, root: name },
+              evaluated,
+              getTypeLocation(declaration.name),
+            );
       const initialization = isLet
         ? assigned === undefined
           ? apply("InitializeReferencedBinding", [`${lhs}.s`, apply("Val", [lhs]), "Undefined"])
