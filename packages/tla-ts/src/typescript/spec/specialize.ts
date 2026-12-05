@@ -37,7 +37,8 @@ import {
   withInnerLines,
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
-import { getPatches, getSourceString } from "./units";
+import type { DeclaredBoundary, DeclaredTypes } from "./declared-types";
+import { getPatches, getSourceString, isTlaString } from "./units";
 
 interface Code {
   (state: Operand, context: Operand): CodeNode;
@@ -52,6 +53,13 @@ interface Scope {
   isClassBody: boolean;
   isAsyncGenerator: boolean;
   locals?: Locals;
+  returned?: TypeCheck;
+}
+
+interface TypeCheck {
+  boundary: DeclaredBoundary;
+  subject: string;
+  root: string;
 }
 
 interface NamedCode {
@@ -226,6 +234,50 @@ const chain = (steps: readonly Step[], last: Operand, indent = 2) =>
   steps.reduceRight((rest, step) => step(onLine(rest, indent)), toCode(last));
 
 const getUnreachable = (message: string) => apply("Assert", ["FALSE", string(message)]);
+
+const getTlaText = (text: string) => (isTlaString(text) ? text : "?");
+
+const getTypePlace = (location: string) => string(getTlaText(` (${location})`));
+
+const getTypeSubject = (check: TypeCheck) =>
+  string(getTlaText(`${check.subject} isn't ${check.boundary.text}: ${check.root}`));
+
+const getParameterChecked = (
+  check: TypeCheck,
+  index: number,
+  parameter: ts.ParameterDeclaration,
+  location: string,
+  held: Operand,
+) => {
+  const argument = apply("Arg", ["args", numeral(index + 1)]);
+  const broken = apply("TypeBreak", [
+    "s",
+    argument,
+    "TypeTable",
+    numeral(check.boundary.type),
+    setOf([]),
+  ]);
+  const isHeld = apply("=", [broken, string("")]);
+  return ifThen(
+    parameter.initializer === undefined
+      ? isHeld
+      : apply("\\/", [apply("=", [argument, "Undefined"]), isHeld]),
+    held,
+    apply("Assert", [
+      "FALSE",
+      apply("\\o", [getTypeSubject(check), apply("\\o", [broken, getTypePlace(location)])]),
+    ]),
+  );
+};
+
+const getTypeReturned = (check: TypeCheck, result: Operand, location: string) =>
+  apply("TypeReturnThen", [
+    result,
+    "TypeTable",
+    numeral(check.boundary.type),
+    getTypeSubject(check),
+    getTypePlace(location),
+  ]);
 
 const BINARY_OPERATORS = new Map([
   [ts.SyntaxKind.PlusToken, "+"],
@@ -952,6 +1004,7 @@ export const specialize = (
   files: readonly ProgramFile[],
   internalKeys: ReadonlySet<string>,
   getEnvironmentVariable: (name: string) => string | undefined,
+  declaredTypes?: DeclaredTypes,
 ): SpecializedProgram => {
   installCodeStore();
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
@@ -965,6 +1018,9 @@ export const specialize = (
   for (const file of files) countNames(file.sourceFile);
   const isProcessNode = isHostProcess(files);
   const fileNumbers = new Map(files.map((file, index) => [file.sourceFile, index + 1]));
+  const filePaths = new Map(files.map((file) => [file.sourceFile, file.path]));
+  const getTypeLocation = (node: ts.Node) =>
+    declaredTypes?.getLocation(filePaths.get(node.getSourceFile()) ?? "", node.getStart()) ?? "";
   const fileStarts = new Map(
     files.map((file, index) => [
       file.sourceFile,
@@ -3069,11 +3125,22 @@ export const specialize = (
         ? getFrameLocals(false)
         : undefined;
     const isLocal = (name: string) => (locals?.top.get(name) ?? 0) !== 0;
+    const path = filePaths.get(node.getSourceFile()) ?? "";
+    const declared =
+      body === undefined ? undefined : declaredTypes?.getFunction(path, body.getStart());
     const scope: Scope = {
       isStrict,
       isClassBody: false,
       isAsyncGenerator: flavor === "asyncGenerator",
       locals,
+      returned:
+        declared?.returned === undefined
+          ? undefined
+          : {
+              boundary: declared.returned,
+              subject: `${declared.name}'s return value`,
+              root: `${declared.name}()`,
+            },
     };
     const id = codes.length + 1;
     codes.push({ id });
@@ -3389,7 +3456,13 @@ export const specialize = (
             ? statementList(body.statements, scope)(state, context)
             : checked(
                 "e",
-                value(body, scope)(state, context),
+                scope.returned === undefined
+                  ? value(body, scope)(state, context)
+                  : getTypeReturned(
+                      scope.returned,
+                      value(body, scope)(state, context),
+                      getTypeLocation(body),
+                    ),
                 apply("Abrupt", ["e.s", getCompletion("return", apply("Val", ["e"]), "Empty")]),
               );
     const slotCount = locals?.constant.length ?? 0;
@@ -3456,6 +3529,22 @@ export const specialize = (
             )
           : getSteps();
     const parameterList = ["s", "f", "ctx", "args"];
+    const checkParameters = (held: CodeNode) =>
+      declared === undefined || isUnnamed
+        ? held
+        : parameters.reduceRight<CodeNode>((inner, parameter, index) => {
+            if (!ts.isIdentifier(parameter.name)) return inner;
+            const name = parameter.name.text;
+            const boundary = declared.parameters.get(name);
+            if (boundary === undefined) return inner;
+            return getParameterChecked(
+              { boundary, subject: `${declared.name}'s parameter ${name}`, root: name },
+              index,
+              parameter,
+              getTypeLocation(parameter),
+              inner,
+            );
+          }, held);
     if (slotCount > 0 && !isUnnamed) {
       addDefinition(defineOperator(`Body${id}`, parameterList, onLine(run, 2)));
     }
@@ -3468,46 +3557,48 @@ export const specialize = (
         `Code${id}`,
         parameterList,
         onLine(
-          flavor === "async" && !isUnnamed
-            ? chain(
-                [
-                  letStep([
-                    "cap",
-                    apply("NewPromiseCapability", [
-                      "s",
-                      apply("Intrinsic", ["s", string("Promise")]),
-                    ]),
-                  ]),
-                  letStep([
-                    "started",
-                    apply("AsyncFunctionStep", [
-                      apply("Val", ["cap"]),
-                      apply(`AsyncBody${id}`, ["cap.s", "f", "ctx", "args"]),
-                    ]),
-                  ]),
-                ],
-                apply("Abrupt", [
-                  "started.s",
-                  getCompletion("return", dot(apply("Val", ["cap"]), "promise"), "Empty"),
-                ]),
-              )
-            : slotCount > 0 && !isUnnamed
-              ? letIn(
+          checkParameters(
+            flavor === "async" && !isUnnamed
+              ? chain(
                   [
-                    defineOperator(
-                      "r",
-                      [],
-                      apply(`Body${id}`, [
-                        except("s", [[[pathTo("frame")], getFrame()]]),
-                        "f",
-                        "ctx",
-                        "args",
+                    letStep([
+                      "cap",
+                      apply("NewPromiseCapability", [
+                        "s",
+                        apply("Intrinsic", ["s", string("Promise")]),
                       ]),
-                    ),
+                    ]),
+                    letStep([
+                      "started",
+                      apply("AsyncFunctionStep", [
+                        apply("Val", ["cap"]),
+                        apply(`AsyncBody${id}`, ["cap.s", "f", "ctx", "args"]),
+                      ]),
+                    ]),
                   ],
-                  except("r", [[[pathTo("s"), pathTo("frame")], "s.frame"]]),
+                  apply("Abrupt", [
+                    "started.s",
+                    getCompletion("return", dot(apply("Val", ["cap"]), "promise"), "Empty"),
+                  ]),
                 )
-              : run,
+              : slotCount > 0 && !isUnnamed
+                ? letIn(
+                    [
+                      defineOperator(
+                        "r",
+                        [],
+                        apply(`Body${id}`, [
+                          except("s", [[[pathTo("frame")], getFrame()]]),
+                          "f",
+                          "ctx",
+                          "args",
+                        ]),
+                      ),
+                    ],
+                    except("r", [[[pathTo("s"), pathTo("frame")], "s.frame"]]),
+                  )
+                : run,
+          ),
           2,
         ),
       ),
@@ -4044,10 +4135,15 @@ export const specialize = (
       if (node.expression === undefined)
         return (state) => apply("Abrupt", [state, getCompletion("return", "Undefined", "Empty")]);
       const result = value(node.expression, scope);
+      const returned = scope.returned;
       return (state, context) =>
         scope.isAsyncGenerator
           ? apply("ReturnThen", [context, result(state, context)])
-          : apply("ReturnValueThen", [result(state, context)]);
+          : apply("ReturnValueThen", [
+              returned === undefined
+                ? result(state, context)
+                : getTypeReturned(returned, result(state, context), getTypeLocation(node)),
+            ]);
     }
     if (ts.isThrowStatement(node)) {
       const thrown = value(node.expression, scope);
@@ -5545,6 +5641,9 @@ export const specialize = (
       ),
     ),
   ];
+  if (declaredTypes !== undefined) {
+    addDefinition(defineOperator("TypeTable", [], declaredTypes.getTable(getNumber, getStr)));
+  }
   return {
     definitions: [...sourceDefinitions, ...definitions].map((definition): CodeDefinition => ({
       name: getDefinitionName(definition),

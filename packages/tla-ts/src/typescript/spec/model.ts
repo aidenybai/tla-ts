@@ -16,6 +16,7 @@ import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./low
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
+import { createDeclaredTypes, type DeclaredTypes } from "./declared-types";
 import { frameModel, type ExportCounts, type StateVariable, UNKNOWN_VALUES } from "./frame";
 import { foldNames } from "./library";
 import type { JsTlaRuntime } from "./prepare";
@@ -563,6 +564,7 @@ interface ModelPlan {
   getSteps: (file: number) => string;
   extensions: readonly string[];
   assumptions: readonly string[];
+  declaredTypes: DeclaredTypes;
   finish: (compiled: JsTlaSpec, shared?: number) => JsTlaModel;
 }
 
@@ -2147,7 +2149,7 @@ export const planModel = (
             )
           : [],
   );
-  const replaced = (lowered === undefined ? choose : [])
+  const edits = (lowered === undefined ? choose : [])
     .map((choice, index) => {
       const declaration = declarations.find(
         (candidate) =>
@@ -2171,8 +2173,9 @@ export const planModel = (
         end: start.statement.getEnd(),
         text: `const ${start.name} = () => !(${start.condition.getText()});`,
       })),
-    )
-    .sort((left, right) => right.start - left.start)
+    );
+  const replaced = edits
+    .toSorted((left, right) => right.start - left.start)
     .reduce(
       (changed, change) => changed.slice(0, change.start) + change.text + changed.slice(change.end),
       text,
@@ -2302,13 +2305,10 @@ export const planModel = (
       frame: `${today.text}\n${today.config}`,
     };
   };
+  const prefix = isDriven ? DRIVER_IMPORT : isModule || isCommonJs ? "" : '"use strict";\n';
   return {
     isScript: false,
-    code: isDriven
-      ? `${DRIVER_IMPORT}${augmented}`
-      : isModule || isCommonJs
-        ? augmented
-        : `"use strict";\n${augmented}`,
+    code: `${prefix}${augmented}`,
     isModule: isModule || isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
@@ -2319,6 +2319,10 @@ export const planModel = (
       getModelSteps(innerFile, "Completed(ApplyTo(RunProgram, s)).s"),
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
     assumptions,
+    declaredTypes: createDeclaredTypes(today.getSourceFile, today.checker, {
+      path: fileName,
+      edits: [{ start: 0, end: 0, text: prefix }, ...edits],
+    }),
     finish,
   };
 };
@@ -2372,6 +2376,7 @@ export const compileModelToJsTla = (
         extensions: plan.extensions,
         assumptions: plan.assumptions,
         hasDomModel: plan.hasDomModel,
+        declaredTypes: plan.declaredTypes,
       },
       system,
     ),
