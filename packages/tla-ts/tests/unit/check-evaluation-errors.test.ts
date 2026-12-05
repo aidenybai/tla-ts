@@ -5439,6 +5439,41 @@ describe("evaluation errors match TLC", () => {
     ],
     [
       "x' = x",
+      "\\A r \\in [a : {f \\in [1 .. 40 -> 1 .. 3] : TRUE}] : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A r \\in [a : {f \\in [1 .. 40 -> 1 .. 3] : f[1] = 1}, b : 1 .. 2] : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A t \\in {f \\in [1 .. 40 -> 1 .. 3] : TRUE} \\X {0} : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A r \\in [a : {s \\in SUBSET (1 .. 40) : TRUE}] : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A f \\in UNION {[1 .. 40 -> 1 .. 3]} : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
       "\\A r \\in [a : [1 .. 40 -> 1 .. 3], b : Nat] : TRUE",
       "Attempted to enumerate a set of the form [l1 : v1, ..., ln : vn],\nbut can't enumerate the value of the `b' field:\nNat",
       [

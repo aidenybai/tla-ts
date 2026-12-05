@@ -3205,13 +3205,15 @@ const getStreamedSize = (set: Value): number | undefined => {
 // TLC streams a component into the product it collects, so the product fails past -maxSetSize before the component is built.
 const isStreamedPastBound = (set: Value) => (getStreamedSize(set) ?? 0) > getMaximumSetSize();
 
-// TLC streams SUBSET S into a product it collects, so the product fails past -maxSetSize before SUBSET S overflows.
-const getCollectedComponent = (set: Value) => {
+const getPastBoundSubsets = (set: Value) => {
   const subsets = getLazySubsets(set);
   return subsets !== undefined && getLazySubsetCount(subsets) > getMaximumSetSize()
     ? subsets
-    : getUnboundedElements(set);
+    : undefined;
 };
+
+// TLC streams SUBSET S into a product it collects, so the product fails past -maxSetSize before SUBSET S overflows.
+const getCollectedComponent = (set: Value) => getPastBoundSubsets(set) ?? getUnboundedElements(set);
 
 const describeNonSet = (value: Value) => `Expected a set but found ${formatValue(value)}`;
 
@@ -3304,16 +3306,21 @@ const enumerateSet = (
     }
     case "Union": {
       const elements: Value[] = [];
+      const add = (element: Value) => {
+        addBoundedElement(elements, element);
+        return false;
+      };
       for (const [index, set] of (opened
         ? getOpenedUnionSets(value, opened)
         : getUnionSets(value, getUnionBase)
       ).entries()) {
         const unionSet = getUnionSet(set, index, value);
         if (isBeyondSetBound(unionSet)) throw new TlaSetBoundError(getSetBoundMessage());
-        for (const element of opened && index === 0 && isEnumeratedSet(value.base)
-          ? getOpenedElements(unionSet, opened)
-          : getStreamedElements(unionSet))
-          addBoundedElement(elements, element);
+        someOpenedElement(
+          unionSet,
+          opened && index === 0 && isEnumeratedSet(value.base) ? opened : openSetStream(unionSet),
+          add,
+        );
       }
       return toFiniteSet(createEnumeratedSet(elements)).elements;
     }
@@ -3470,6 +3477,12 @@ interface ListStream {
   position: number;
 }
 
+interface SubsetStream {
+  kind: "Subsets";
+  subsets: LazySubsets;
+  position: number;
+}
+
 interface FilterStream {
   kind: "Filter";
   set: FilteredSetValue;
@@ -3511,6 +3524,7 @@ interface UnionedStream {
 
 type ElementStream =
   | ListStream
+  | SubsetStream
   | FilterStream
   | ProductStream
   | ConcatenatedStream
@@ -3657,6 +3671,19 @@ const getPredicatedProduct = (value: ObjectValue) =>
     ? value
     : undefined;
 
+// TLC's elements() streams [S -> T], [l : S], S \X T and SUBSET S, so a part past -maxSetSize is streamed, not built.
+const getPastBoundProduct = (value: ObjectValue) =>
+  (value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet") &&
+  !value.enumerated &&
+  isStreamedPastBound(value)
+    ? value
+    : undefined;
+
+const openPastBoundSubsets = (value: Value): SubsetStream | undefined => {
+  const subsets = isStreamedPastBound(value) ? getPastBoundSubsets(value) : undefined;
+  return subsets === undefined ? undefined : { kind: "Subsets", subsets, position: 0 };
+};
+
 const EMPTY_STREAM: ListStream = { kind: "List", elements: [], position: 0 };
 
 const getPlainTest = (value: FilteredSetValue) => (element: Value) => value.test(element, false);
@@ -3740,8 +3767,11 @@ const openPart = (value: Value): ElementStream => {
       ? openStreamedPart(value)
       : computeLikeTlcOnFailure(openListPart, openStreamedPart, value, undefined);
   }
-  const product = typeof value === "object" ? getPredicatedProduct(value) : undefined;
-  if (product === undefined) return openListPart(value);
+  const product =
+    typeof value === "object"
+      ? (getPredicatedProduct(value) ?? getPastBoundProduct(value))
+      : undefined;
+  if (product === undefined) return openPastBoundSubsets(value) ?? openListPart(value);
   sets?.push(product);
   const stream = openProductStream(product);
   sets?.pop();
@@ -3799,6 +3829,7 @@ const restartPart = (stream: ProductStream, index: number) => {
 const resetStream = (stream: ElementStream): void => {
   switch (stream.kind) {
     case "List":
+    case "Subsets":
       stream.position = 0;
       return;
     case "Filter": {
@@ -3831,6 +3862,10 @@ const getNextElement = (stream: ElementStream): Value | undefined => {
     case "List":
       return stream.position < stream.elements.length
         ? stream.elements[stream.position++]
+        : undefined;
+    case "Subsets":
+      return stream.position < getLazySubsetCount(stream.subsets)
+        ? getLazySubsetAt(stream.subsets, stream.position++)
         : undefined;
     case "Filter":
       for (
@@ -4739,7 +4774,7 @@ const someElementOfStream = (
     (value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet") &&
     !value.enumerated
   ) {
-    return isSortedLikeTlc(value, false)
+    return isSortedLikeTlc(value, false) && !isStreamedPastBound(value)
       ? collectUnboundedSet(
           value,
           setTrace.sets ? openOperandStream(value, false) : undefined,
