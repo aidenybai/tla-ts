@@ -4912,7 +4912,30 @@ export const isFiniteSet = (value: Value): boolean => {
   }
 };
 
+const findStringIndex = (sortedValues: Value[], target: string, targetRank: number) => {
+  const ranks = stringOrder.ranks;
+  let low = 0;
+  let high = sortedValues.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const element = sortedValues[middle];
+    const rank = typeof element === "string" ? ranks[element] : undefined;
+    const comparison = rank === undefined ? compareValues(element, target) : rank - targetRank;
+    if (comparison === 0) return middle;
+    if (comparison < 0) low = middle + 1;
+    else high = middle - 1;
+  }
+  return -1;
+};
+
 export const findSortedIndex = (sortedValues: Value[], target: Value, compare = compareValues) => {
+  if (compare === compareValues && typeof target === "string") {
+    const targetRank = stringOrder.ranks[target];
+    const searchRank = stringOrder.searchRank;
+    if (targetRank !== undefined && (searchRank === undefined || targetRank < searchRank)) {
+      return findStringIndex(sortedValues, target, targetRank);
+    }
+  }
   let low = 0;
   let high = sortedValues.length - 1;
   while (low <= high) {
