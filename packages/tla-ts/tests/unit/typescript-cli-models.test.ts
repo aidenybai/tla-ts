@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
@@ -371,5 +371,76 @@ describe("the CLI with TypeScript files", () => {
     const node = runNode(directory, "barrel.ts");
     expect(node.stderr).toContain("ERR_MODULE_NOT_FOUND");
     expect(getExit(runCli(directory, ["barrel.ts"]))).toEqual(getExit(node));
+  });
+  describe("checks an untyped export only on its program's own literal calls", () => {
+    const writePackage = (files: Record<string, string>) => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "test"));
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "lib.js"),
+        "export function shout(text, times) {\n  return text.toUpperCase().repeat(times);\n}\n",
+      );
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      return directory;
+    };
+
+    it.each([
+      ['"low"', 0],
+      ["5", 10],
+    ])("agrees with Node where an aliased call passes %s", (argument, status) => {
+      const directory = writePackage({
+        "again.js": 'export { shout as yell } from "./lib.js";\n',
+        "test/shout.js": `import { shout as loud } from "../lib.js";\nimport { yell } from "../again.js";\nconsole.log(loud("hi", 2));\nconsole.log(yell(${argument}, -0));\n`,
+      });
+      const node = runNode(directory, "test/shout.js");
+      expect(node.status).toBe(status === 0 ? 0 : 1);
+      if (status !== 0)
+        expect(node.stderr).toContain("TypeError: text.toUpperCase is not a function");
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        "tla-ts calls shout only on the program's own literal calls, as its parameter text is any, as an untyped parameter is: test/shout.js:3, test/shout.js:4\n",
+      );
+      expect(result.stdout).toContain(
+        status === 0
+          ? "tla-ts checks 1 of the 1 functions that lib.js exports: the lines above say which 1 it calls only on the program's own literal calls\n"
+          : "shout throws: TypeError: text.toUpperCase is not a function",
+      );
+    });
+
+    it("resolves a call through the declaration file beside the export", () => {
+      const directory = writePackage({
+        "lib.d.ts": "export declare function shout(text: string, times: number): string;\n",
+        "test/shout.js": 'import { shout } from "../lib.js";\nshout(5, 1);\n',
+      });
+      expect(runNode(directory, "test/shout.js").status).toBe(1);
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain("test/shout.js:2\n");
+    });
+
+    it("leaves out the calls of a local function of the same name", () => {
+      const directory = writePackage({
+        "test/shout.js":
+          'import { shout as loud } from "../lib.js";\nconst shout = (text) => text;\nshout(5);\nloud("hi", 2);\n',
+      });
+      expect(runNode(directory, "test/shout.js").status).toBe(0);
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("as an untyped parameter is: test/shout.js:4\n");
+    });
+
+    it("keeps the stop where no call passes only literals", () => {
+      const directory = writePackage({
+        "test/shout.js": 'import { shout } from "../lib.js";\nshout(process.argv[2] ?? "hi", 2);\n',
+      });
+      expect(runNode(directory, "test/shout.js").status).toBe(0);
+      const result = runCli(directory, ["lib.js"]);
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain(
+        "tla-ts calls no shout: its parameter text is any, as an untyped parameter is, whose values tla-ts can't list\n",
+      );
+    });
   });
 });
