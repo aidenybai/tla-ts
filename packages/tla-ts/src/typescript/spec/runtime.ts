@@ -1801,12 +1801,10 @@ const getReadError = (base: string, key: string) =>
 const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boolean }[] = [
   {
     name: "GetValue",
-    from: `ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")
-  ELSE IF IsPropertyReference(v) THEN`,
+    from: `ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")`,
     to: `ELSE IF IsUnresolvableReference(v) THEN NotDefined(s, v.name.value)
   ELSE IF IsPropertyReference(v) /\\ IsNullish(v.base) /\\ MessageKey(s, v.name) # Empty
-  THEN ${getReadError("v.base", "v.name")}
-  ELSE IF IsPropertyReference(v) THEN`,
+  THEN ${getReadError("v.base", "v.name")}`,
   },
   {
     name: "PropertyValue",
