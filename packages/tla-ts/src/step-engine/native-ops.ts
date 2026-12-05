@@ -2152,24 +2152,67 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     return symbol;
   };
-  const addToSet = (target: NativeValue, value: NativeValue): Result | typeof NONE => {
+  const getKeyIndex = (list: Value[], value: NativeValue, isMap: boolean) => {
+    for (let index = 0; index < list.length; index++) {
+      const element = list[index];
+      if (isEmptyModel(element)) continue;
+      const native = fromTla(isMap ? getFieldOf(element, "key") : element);
+      if (!isPlain(native)) return NONE;
+      if (native === value || (Number.isNaN(native) && Number.isNaN(value))) return index;
+    }
+    return -1;
+  };
+  const runSetMethod = (
+    method: string,
+    target: NativeValue,
+    value: NativeValue,
+  ): Result | typeof NONE => {
     if (!(target instanceof NObj) || !isPlain(value) || heap().getClass(target.id) !== "set") {
       return NONE;
     }
     const slots = heap().getSlots(target.id);
     const list = getList(getFieldOf(slots, "setData"));
-    let isFound = false;
-    for (const element of list) {
-      if (isEmptyModel(element)) continue;
-      const native = fromTla(element);
-      if (!isPlain(native)) return NONE;
-      isFound ||= native === value || (Number.isNaN(native) && Number.isNaN(value));
-    }
-    if (isFound) return target;
+    const index = getKeyIndex(list, value, false);
+    if (index === NONE) return NONE;
+    if (method === "has") return index !== -1;
+    if (index !== -1) return target;
     const key = Object.is(value, -0) ? 0 : value;
     heap().setSlots(
       target.id,
       updateFunction(slots, ["setData"], 0, () => createTuple([...list, toTla(key)])),
+    );
+    return target;
+  };
+  const runMapMethod = (
+    method: string,
+    target: NativeValue,
+    key: NativeValue,
+    value: NativeValue,
+  ): Result | typeof NONE => {
+    if (!(target instanceof NObj) || !isPlain(key) || heap().getClass(target.id) !== "map") {
+      return NONE;
+    }
+    const slots = heap().getSlots(target.id);
+    const data = getFieldOf(slots, "mapData");
+    const entries = getList(data);
+    const index = getKeyIndex(entries, key, true);
+    if (index === NONE) return NONE;
+    if (method === "has") return index !== -1;
+    if (method === "get")
+      return index === -1 ? undefined : fromTla(getFieldOf(entries[index], "value"));
+    const written =
+      index === -1
+        ? createTuple([
+            ...entries,
+            createRecord([
+              ["key", toTla(Object.is(key, -0) ? 0 : key)],
+              ["value", toTla(value)],
+            ]),
+          ])
+        : updateFunction(data, [index + 1, "value"], 0, () => toTla(value));
+    heap().setSlots(
+      target.id,
+      updateFunction(slots, ["mapData"], 0, () => written),
     );
     return target;
   };
@@ -2258,7 +2301,12 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (builtin === "Symbol" && method === "for" && typeof first === "string") {
       return symbolFor(first);
     }
-    if (builtin === "Set" && method === "add") return addToSet(thisValue, first);
+    if (builtin === "Set" && (method === "add" || method === "has")) {
+      return runSetMethod(method, thisValue, first);
+    }
+    if (builtin === "Map" && (method === "get" || method === "has" || method === "set")) {
+      return runMapMethod(method, thisValue, first, second);
+    }
     if (builtin === "Function" && method === "call") {
       return isCallable(thisValue) ? callFunction(thisValue, first, args.slice(1)) : NONE;
     }
