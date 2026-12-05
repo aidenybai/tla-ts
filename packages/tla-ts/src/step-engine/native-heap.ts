@@ -29,6 +29,7 @@ import {
   fromTla,
   getBucket,
   getPropertyKey,
+  isEmptyModel,
   NCompletion,
   NObj,
   NSym,
@@ -860,6 +861,9 @@ export class NativeHeap {
 
   rebase(state: Value) {
     if (!isFunctionValue(state)) throw new TlaStepEngineFallback("a state that isn't a record");
+    if (!isEmptyModel(getFieldOf(state, "exitCode"))) {
+      throw new TlaStepEngineFallback("a program that exits");
+    }
     this.readState(state);
     if (getFieldOf(state, "frame") !== this.frameTla) this.frame = undefined;
     const callers = getFieldOf(state, "callers");
