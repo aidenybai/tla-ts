@@ -2864,7 +2864,9 @@ export const someSubset = (
   costNode: number | undefined,
 ) => {
   for (let size = 0; size <= base.length; size++) {
-    const indices = Array.from({ length: size }, (_value, index) => index);
+    // eslint-disable-next-line unicorn/no-new-array
+    const indices = new Array<number>(size);
+    for (let index = 0; index < size; index++) indices[index] = index;
     do {
       // eslint-disable-next-line unicorn/no-new-array
       const elements = new Array<Value>(size);
@@ -4984,11 +4986,11 @@ const compareDistinct = (left: Value, right: Value) =>
 export const createUnsortedCopy = (set: SetValue, added: Value[]): SetValue => {
   const elements = set.elements;
   if (elements.length > getMaximumSetSize()) throw new TlaSetBoundError(getSetBoundMessage());
-  const isAdded = Array.from({ length: elements.length }, () => false);
+  const isAdded = new Uint8Array(elements.length);
   const written = added.filter((element) => {
     const index = findSortedIndex(elements, element, compareDistinct);
-    if (isAdded[index]) return false;
-    isAdded[index] = true;
+    if (isAdded[index] === 1) return false;
+    isAdded[index] = 1;
     return true;
   });
   const copy = createSortedSet(elements);
