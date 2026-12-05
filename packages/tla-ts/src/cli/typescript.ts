@@ -314,7 +314,6 @@ const compileJsTlaEntry = async (
 ): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla } = await import("../typescript/spec/compile");
-  const { compileModelToJsTla } = await import("../typescript/spec/model");
   const { hasExports, isScript } = await import("../typescript/context");
   const { getModuleFormat, getTypelessManifest } = await import("../typescript/spec/resolve");
   const { getHostSystem } = await import("../typescript/system");
@@ -410,7 +409,7 @@ const compileJsTlaEntry = async (
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
   const model = isScript(sourceFile)
     ? undefined
-    : compileModelToJsTla(
+    : (await import("../typescript/spec/model")).compileModelToJsTla(
         source,
         path,
         runtime,
