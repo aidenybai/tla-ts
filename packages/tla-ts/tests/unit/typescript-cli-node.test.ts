@@ -152,6 +152,47 @@ describe("the CLI with TypeScript files", () => {
         "tla-ts can't import createHook of node:async_hooks, of which it models AsyncLocalStorage and AsyncResource",
       );
     });
+
+    it.each([true, false])("ignores a replaced global process with matching=%s", (isMatching) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "hooks.mjs"),
+        `import hooks, { AsyncResource } from "node:async_hooks";
+if (hooks.AsyncResource !== AsyncResource) throw new Error("identity");
+new AsyncResource("expected").runInAsyncScope(() => { throw new Error("native"); });
+`,
+      );
+      writeFileSync(
+        join(directory, "entry.mjs"),
+        `function AsyncResource() { this.runInAsyncScope = () => {}; }
+Object.defineProperty(globalThis, "process", { value: { getBuiltinModule() { return { AsyncResource }; } }, configurable: true });
+let message = "none";
+try { await import("./hooks.mjs"); } catch (error) { message = error.message; }
+if (message ${isMatching ? "!==" : "==="} "native") throw new Error("propagation");
+`,
+      );
+      const native = runNode(directory, "entry.mjs");
+      expect(native.status).toBe(isMatching ? 0 : 1);
+      expect(getExit(runCli(directory, ["entry.mjs"]))).toEqual(getExit(native));
+    });
+
+    it.each(["async_hooks", "node:async_hooks"])("stops at a dynamic namespace of %s", (name) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "namespace.mjs"),
+        `import { AsyncResource } from ${JSON.stringify(name)};
+const namespace = await import(String(${JSON.stringify(name)}));
+if ("module.exports" in namespace || typeof namespace.executionAsyncId !== "function" || namespace.AsyncResource !== AsyncResource) throw new Error("namespace");
+`,
+      );
+      expect(runNode(directory, "namespace.mjs").status).toBe(0);
+      const checked = runCli(directory, ["namespace.mjs"]);
+      expect(checked.status).not.toBe(0);
+      expect(checked.status).not.toBe(1);
+      expect(`${checked.stdout}\n${checked.stderr}`).toContain(
+        "tla-ts can't run the host's async_hooks namespace",
+      );
+    });
   });
 
   describe("models the values of Node's process that each run of the program shares", () => {
