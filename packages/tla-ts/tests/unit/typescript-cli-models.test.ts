@@ -211,6 +211,48 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("calls a constructor without its rest parameter only where its type allows no element", () => {
+    const getRun = (constraint: string, call: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "list.ts"),
+        `export interface List<A> {\n  readonly items: readonly A[];\n  first(): A;\n}\nexport const make = <As extends ${constraint}>(...as: As): List<As[number]> => ({\n  items: as,\n  first: () => as[0],\n});\n`,
+      );
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { type List, make } from "./list.ts";\nexport const shown = (list: List<number>) => list.first().toFixed(0);\n',
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const List = await import(${JSON.stringify(pathToFileURL(join(directory, "list.ts")).href)}); const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); try { console.log(model.shown(List.make(${call}))); } catch (error) { console.log(error.message); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      return { node: node.stdout.trim(), cli: runCli(directory, ["-strictThrows", "model.ts"]) };
+    };
+
+    it("finds no error where the type requires an element", () => {
+      const result = getRun("readonly [any, ...Array<any>]", "1");
+      expect(result.node).toBe("1");
+      expect(result.cli.stdout).not.toContain("List<number> := make()");
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.cli.status).toBe(0);
+    });
+
+    it("stops where the type allows no element and the call then throws", () => {
+      const result = getRun("readonly any[]", "");
+      expect(result.node).toBe("Cannot read properties of undefined (reading 'toFixed')");
+      expect(result.cli.stdout).toContain("tla-ts calls shown with List<number> := make()\n");
+      expect(result.cli.stdout).toContain(
+        `"shown throws: Cannot read properties of undefined (reading 'toFixed')"`,
+      );
+      expect(result.cli.status).toBe(10);
+    });
+  });
+
   describe("names the kind of each parameter that it can't list the values of", () => {
     const getModel = (check: string) =>
       `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): object;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\nexport const settle = <T,>(thenable: PromiseLike<T>) => thenable;\n`;

@@ -1331,6 +1331,18 @@ export const frameModel = (
   };
   const constructing: ts.Type[] = [];
   const substitutions = new Map<ts.Type, ts.Type>();
+  const isNonEmpty = (type: ts.Type) => {
+    const substituted = substitutions.get(type) ?? type;
+    const constraint = substituted.isTypeParameter()
+      ? checker.getBaseConstraintOfType(substituted)
+      : substituted;
+    return (
+      constraint !== undefined &&
+      isTypeReference(constraint) &&
+      isTupleTarget(constraint.target) &&
+      constraint.target.minLength > 0
+    );
+  };
   const constructors = new Map<string, Constructor>();
   const getField = (constructor: Constructor) => {
     const base = `${constructor.isNew ? "new_" : ""}${[...(constructor.runner ?? []), ...constructor.path].join("_")}`;
@@ -1375,7 +1387,9 @@ export const frameModel = (
           const parameters = constructor.parameters.slice(0, count);
           const last = parameters.at(-1);
           const getShorter = () =>
-            last !== undefined && (last.isOptional || last.isRest) ? getCalled(count - 1) : [];
+            last !== undefined && (last.isOptional || (last.isRest && !isNonEmpty(last.type)))
+              ? getCalled(count - 1)
+              : [];
           if (
             parameters.some(
               (parameter) => parameter.isRest || parameter.type.flags & ts.TypeFlags.Never,
