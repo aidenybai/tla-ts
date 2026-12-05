@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
@@ -159,6 +159,55 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain(
         "tla-ts can't read or set a legacy static property of RegExp in a model",
       );
+    });
+  });
+
+  describe("builds a parameter's values by passing what a constructor returns through a function that unwraps it", () => {
+    const BOX =
+      "export interface Box<A> {\n  readonly value: A;\n}\nexport const of = <A,>(value: A): Box<A> => ({ value });\nexport const run = <A,>(box: Box<A>): A => box.value;\n";
+    const getModel = (bound: number) =>
+      `import * as Box from "./box.ts";\nexport interface Counter {\n  count: number;\n  bump(): void;\n}\nexport const makeCounter = (start: 0 | 1): Box.Box<Counter> =>\n  Box.of({ count: start, bump() {} });\nlet total = 0;\nexport const set = (counter: Counter) => {\n  total = counter.count;\n};\nexport const isSmall = () => total < ${bound};\n`;
+    const getRun = (bound: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "box.ts"), BOX);
+      writeFileSync(join(directory, "counter.ts"), getModel(bound));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const Box = await import(${JSON.stringify(pathToFileURL(join(directory, "box.ts")).href)});\nconst model = await import(${JSON.stringify(pathToFileURL(join(directory, "counter.ts")).href)});\nconsole.log([0, 1].some((start) => (model.set(Box.run(model.makeCounter(start))), !model.isSmall())));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+      return { node, cli: runCli(directory, ["counter.ts"]) };
+    };
+
+    it("agrees with Node", () => {
+      const result = getRun(2);
+      expect(result.node).toBe("false");
+      expect(result.cli.stdout).toContain(
+        "tla-ts calls set with Counter := Box.run(makeCounter(start))\n",
+      );
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const result = getRun(1);
+      expect(result.node).toBe("true");
+      expect(result.cli.stdout).toContain("Error: Invariant isSmall is violated.");
+    });
+
+    it("takes a constructor that returns the type itself where one exists", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "box.ts"), BOX);
+      writeFileSync(
+        join(directory, "counter.ts"),
+        `${getModel(2)}export const newCounter = (start: 0): Counter => ({ count: start, bump() {} });\n`,
+      );
+      const result = runCli(directory, ["counter.ts"]);
+      expect(result.stdout).toContain("tla-ts calls set with Counter := newCounter(start)\n");
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
   });
 
@@ -400,5 +449,76 @@ describe("the CLI with TypeScript files", () => {
     const node = runNode(directory, "barrel.ts");
     expect(node.stderr).toContain("ERR_MODULE_NOT_FOUND");
     expect(getExit(runCli(directory, ["barrel.ts"]))).toEqual(getExit(node));
+  });
+  describe("checks an untyped export only on its program's own literal calls", () => {
+    const writePackage = (files: Record<string, string>) => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "test"));
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "lib.js"),
+        "export function shout(text, times) {\n  return text.toUpperCase().repeat(times);\n}\n",
+      );
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      return directory;
+    };
+
+    it.each([
+      ['"low"', 0],
+      ["5", 10],
+    ])("agrees with Node where an aliased call passes %s", (argument, status) => {
+      const directory = writePackage({
+        "again.js": 'export { shout as yell } from "./lib.js";\n',
+        "test/shout.js": `import { shout as loud } from "../lib.js";\nimport { yell } from "../again.js";\nconsole.log(loud("hi", 2));\nconsole.log(yell(${argument}, -0));\n`,
+      });
+      const node = runNode(directory, "test/shout.js");
+      expect(node.status).toBe(status === 0 ? 0 : 1);
+      if (status !== 0)
+        expect(node.stderr).toContain("TypeError: text.toUpperCase is not a function");
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        "tla-ts calls shout only on the program's own literal calls, as its parameter text is any, as an untyped parameter is: test/shout.js:3, test/shout.js:4\n",
+      );
+      expect(result.stdout).toContain(
+        status === 0
+          ? "tla-ts checks 1 of the 1 functions that lib.js exports: the lines above say which 1 it calls only on the program's own literal calls\n"
+          : "shout throws: TypeError: text.toUpperCase is not a function",
+      );
+    });
+
+    it("resolves a call through the declaration file beside the export", () => {
+      const directory = writePackage({
+        "lib.d.ts": "export declare function shout(text: string, times: number): string;\n",
+        "test/shout.js": 'import { shout } from "../lib.js";\nshout(5, 1);\n',
+      });
+      expect(runNode(directory, "test/shout.js").status).toBe(1);
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain("test/shout.js:2\n");
+    });
+
+    it("leaves out the calls of a local function of the same name", () => {
+      const directory = writePackage({
+        "test/shout.js":
+          'import { shout as loud } from "../lib.js";\nconst shout = (text) => text;\nshout(5);\nloud("hi", 2);\n',
+      });
+      expect(runNode(directory, "test/shout.js").status).toBe(0);
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("as an untyped parameter is: test/shout.js:4\n");
+    });
+
+    it("keeps the stop where no call passes only literals", () => {
+      const directory = writePackage({
+        "test/shout.js": 'import { shout } from "../lib.js";\nshout(process.argv[2] ?? "hi", 2);\n',
+      });
+      expect(runNode(directory, "test/shout.js").status).toBe(0);
+      const result = runCli(directory, ["lib.js"]);
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain(
+        "tla-ts calls no shout: its parameter text is any, as an untyped parameter is, whose values tla-ts can't list\n",
+      );
+    });
   });
 });

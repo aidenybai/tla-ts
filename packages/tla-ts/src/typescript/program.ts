@@ -209,6 +209,14 @@ const resolveLiteral = (
   };
 };
 
+const getParsedRunProject = (configPath: string, system: ProgramSystem) => {
+  if (!system.isHost || runProjects === undefined) return undefined;
+  for (const run of runProjects.values()) {
+    if (run.project?.options.configFilePath === configPath) return run.project;
+  }
+  return undefined;
+};
+
 const getProject = (path: string, system: ProgramSystem) => {
   if (!system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
@@ -216,7 +224,8 @@ const getProject = (path: string, system: ProgramSystem) => {
   const project =
     configPath === undefined
       ? undefined
-      : ts.getParsedCommandLineOfConfigFile(
+      : (getParsedRunProject(configPath, system) ??
+        ts.getParsedCommandLineOfConfigFile(
           configPath,
           {},
           {
@@ -229,7 +238,7 @@ const getProject = (path: string, system: ProgramSystem) => {
               );
             },
           },
-        );
+        ));
   if (!project?.fileNames.includes(file)) return undefined;
   const error = ts.getConfigFileParsingDiagnostics(project)[0];
   if (error !== undefined) {
@@ -455,16 +464,17 @@ const isElided = (path: string, text: string) => {
 const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
   const options = getProject(path, system)?.options;
   if (options === undefined) return text;
-  const isStrippable =
-    !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(parseFile(path, text));
-  // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
-  if (!isStrippable && options.erasableSyntaxOnly === true) return text;
   const isElidable =
     options.verbatimModuleSyntax !== true &&
     /\b(?:import|export)\b/.test(text) &&
     ts.getImpliedNodeFormatForFile(system.resolvePath(path), undefined, system, {
       module: ts.ModuleKind.NodeNext,
     }) !== ts.ModuleKind.CommonJS;
+  if (!isElidable && options.erasableSyntaxOnly === true) return text;
+  const isStrippable =
+    !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(parseFile(path, text));
+  // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
+  if (!isStrippable && options.erasableSyntaxOnly === true) return text;
   if (isStrippable && !isElidable) return text;
   if (
     options.isolatedModules !== true &&
@@ -775,3 +785,18 @@ export const createProgram = (
     isAugmented,
   };
 };
+
+export const createCallerProgram = (
+  source: string,
+  path: string,
+  callers: readonly string[],
+  library: Library = getDefaultLibrary(),
+  system = getHostSystem(),
+) =>
+  createRootsProgram(
+    [path, ...callers],
+    library.texts === undefined || !system.isHost ? getProject(path, system) : undefined,
+    library,
+    system,
+    { path, text: source },
+  ).program;

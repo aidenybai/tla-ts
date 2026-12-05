@@ -55,6 +55,7 @@ export interface EncodedStates {
 
 interface StateEncoder {
   encode: (state: Value[], base?: ReadonlyMap<object, number>) => boolean;
+  encodeEach: (values: readonly Value[]) => number[];
   getObjects: () => object[];
   finish: () => EncodedStates;
 }
@@ -68,6 +69,7 @@ export const createStateEncoder = (): StateEncoder => {
   const strings: string[] = [];
   const stringIndexes = new Map<string, number>();
   let objects = new Map<object, number>();
+  let objectList: object[] = [];
   let base: ReadonlyMap<object, number> | undefined;
   const pushWord = (word: number) => {
     if (length === words.length) {
@@ -98,6 +100,7 @@ export const createStateEncoder = (): StateEncoder => {
       return true;
     }
     objects.set(object, objects.size);
+    objectList.push(object);
     return write();
   };
   const pushList = <Item>(list: ArrayLike<Item>, pushItem: (item: Item) => boolean) =>
@@ -230,6 +233,7 @@ export const createStateEncoder = (): StateEncoder => {
     return (
       pushInts(page.edges) &&
       pushInts(page.hashes) &&
+      pushInts(page.fingerprints) &&
       pushInts(page.writtenSlots) &&
       pushList(page.locations, pushInts) &&
       pushList(page.plans, pushInts) &&
@@ -245,6 +249,7 @@ export const createStateEncoder = (): StateEncoder => {
     encode: (state, stateBase) => {
       const start = length;
       objects = new Map();
+      objectList = [];
       base = stateBase;
       for (let index = 0; index < state.length; index++) {
         if (!encodeValue(state[index])) {
@@ -255,7 +260,28 @@ export const createStateEncoder = (): StateEncoder => {
       count++;
       return true;
     },
-    getObjects: () => [...objects.keys()],
+    encodeEach: (values) => {
+      objects = new Map();
+      objectList = [];
+      base = undefined;
+      const kept: number[] = [];
+      for (let index = 0; index < values.length; index++) {
+        const start = length;
+        const known = objectList.length;
+        if (encodeValue(values[index])) {
+          kept.push(index);
+          continue;
+        }
+        length = start;
+        for (let object = known; object < objectList.length; object++) {
+          objects.delete(objectList[object]);
+        }
+        objectList.length = known;
+      }
+      count++;
+      return kept;
+    },
+    getObjects: () => objectList,
     finish: () => ({ words: words.slice(0, length), strings, count }),
   };
 };
@@ -365,6 +391,7 @@ export const createStateDecoder =
       const isMade = words[cursor++] === 1;
       const edges = readInts() ?? new Int32Array(0);
       const hashes = readInts() ?? new Int32Array(0);
+      const fingerprints = readInts() ?? new Int32Array(0);
       const writtenSlots = readInts();
       const locations = readList(readNumbers);
       const plans = readList(readInts);
@@ -381,6 +408,7 @@ export const createStateDecoder =
         sources,
         records,
         hashes,
+        fingerprints,
         hash,
         makeRecord,
         writtenSlots,

@@ -1,21 +1,23 @@
 import type { CheckOptions } from "./check";
 import type { ModelConfig } from "./config";
+import { addSeenFingerprint, createSeenFingerprints, type SeenFingerprints } from "./fingerprints";
 import type { CliSettings } from "./search";
 import type { Successor } from "./successors";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import { getRankedCount, getRankedStrings, getValueFlags, rankString, type Value } from "./values";
-import type { WorkerProgram } from "./typescript/spec/worker-program";
+import type { WorkerProgram, WorkerValues } from "./typescript/spec/worker-program";
 import { CHECK_STACK_MB } from "./worker";
 
 // Deviation from TLC: reports what one worker does, where TLC's workers can vary between runs.
 
 export const CLAIM = 0;
 export const PUBLISHED = 1;
-export const EXPANDING = 2;
+export const LIMIT = 2;
 export const SIGNAL = 3;
 export const RESULTS = 4;
 export const STOPPED = 5;
-const FIRST_WORKER = 6;
+export const STARTED = 6;
+const FIRST_WORKER = 7;
 
 export const getStatusWord = (worker: number) => FIRST_WORKER + 2 * worker;
 export const getClaimWord = (worker: number) => FIRST_WORKER + 2 * worker + 1;
@@ -24,6 +26,33 @@ export const WORKER_READY = 1;
 export const WORKER_GONE = 2;
 
 const WINDOW_PER_WORKER = 16;
+
+const LOCAL_TIME = 0;
+const LOCAL_STATES = 1;
+const OVERHEAD_TIME = 2;
+const OVERHEAD_STATES = 3;
+
+export const createExpansionCosts = () => new Float64Array(4);
+
+export const addLocalCost = (costs: Float64Array, time: number) => {
+  costs[LOCAL_TIME] += time;
+  costs[LOCAL_STATES]++;
+};
+
+export const addOverheadCost = (costs: Float64Array, time: number) => {
+  costs[OVERHEAD_TIME] += time;
+  costs[OVERHEAD_STATES]++;
+};
+
+export const getClaimLimit = (costs: Float64Array, index: number, window: number) => {
+  const overhead = costs[OVERHEAD_TIME] / costs[OVERHEAD_STATES];
+  return overhead < costs[LOCAL_TIME] / costs[LOCAL_STATES] ? index + window : index + 2;
+};
+
+export const getThreadTime = () => {
+  const usage = process.threadCpuUsage();
+  return usage.user + usage.system;
+};
 
 interface WorkerSettings extends Pick<
   CheckOptions & CliSettings,
@@ -51,10 +80,25 @@ export interface WorkerStart {
   modules: [string, string | undefined][];
   classes: [string, Uint8Array | undefined][];
   strings: string[];
-  flags: number;
   control: Int32Array;
   window: number;
+  seen: SharedArrayBuffer;
 }
+
+export interface WorkerStartup {
+  strings: string[];
+  flags: number;
+  values: WorkerValues;
+  modules: WorkerStart["modules"];
+  classes: WorkerStart["classes"];
+}
+
+export const extendStringOrder = (strings: readonly string[]) => {
+  const ranked = getRankedStrings();
+  if (ranked.some((text, rank) => text !== strings[rank])) return false;
+  for (let rank = ranked.length; rank < strings.length; rank++) rankString(strings[rank]);
+  return true;
+};
 
 export interface ObjectTable {
   epoch: number;
@@ -64,10 +108,10 @@ export interface ObjectTable {
 
 const MAX_TABLE_OBJECTS = 1 << 21;
 
-export const createObjectTable = (epoch: number): ObjectTable => ({
+export const createObjectTable = (epoch: number, seeds: readonly object[] = []): ObjectTable => ({
   epoch,
-  objects: [],
-  numbers: new Map(),
+  objects: [...seeds],
+  numbers: new Map(seeds.map((object, number) => [object, number])),
 });
 
 export const addTableObjects = (table: ObjectTable, objects: readonly object[]) => {
@@ -84,12 +128,14 @@ export interface WorkerUpdate {
   levels: number[];
   strings: string[];
   flags: number;
+  seen: SharedArrayBuffer | undefined;
 }
 
 export interface WorkerResult {
   index: number;
   epoch: number;
-  successors: EncodedStates[] | undefined;
+  overhead: number;
+  successors: (EncodedStates | undefined)[] | undefined;
   hashes: Int32Array | undefined;
   fingerprints: Int32Array | undefined;
   actions: (string | undefined)[];
@@ -108,9 +154,9 @@ type IsSeenSuccessor = (hash: number, first: number, second: number) => boolean;
 export interface SuccessorWorkers {
   take: (
     index: number,
-  ) =>
-    | ((onSuccessor: (successor: Successor) => boolean, isSeen?: IsSeenSuccessor) => number)
-    | undefined;
+    isSeen?: IsSeenSuccessor,
+  ) => ((onSuccessor: (successor: Successor) => boolean, onSeen: () => void) => number) | undefined;
+  addSeen: (hash: number, first: number, second: number) => void;
   stop: () => void;
 }
 
@@ -129,22 +175,28 @@ const getHeapLimitMb = () => {
   return v8 && Math.floor(v8.getHeapStatistics().heap_size_limit / 2 ** 20);
 };
 
-export const startSuccessorWorkers = (
-  start: Omit<WorkerStart, "control" | "window" | "strings" | "flags">,
+export interface SuccessorLaunch {
+  start: (
+    startup: Omit<WorkerStartup, "strings" | "flags">,
+    seeds: readonly object[],
+    states: readonly Value[][],
+    levels: readonly number[],
+    first: number,
+  ) => SuccessorWorkers;
+  stop: () => void;
+}
+
+export const launchSuccessorWorkers = (
+  start: Omit<WorkerStart, "control" | "window" | "strings" | "seen">,
   count: number,
-  states: readonly Value[][],
-  levels: readonly number[],
-  first: number,
-): SuccessorWorkers | undefined => {
+): SuccessorLaunch | undefined => {
   const threads = getWorkerThreads();
   const heapLimitMb = getHeapLimitMb();
   if (threads === undefined || heapLimitMb === undefined) return undefined;
   const window = WINDOW_PER_WORKER * count;
   const control = new Int32Array(new SharedArrayBuffer((FIRST_WORKER + 2 * count) * 4));
   for (let worker = 0; worker < count; worker++) control[getClaimWord(worker)] = -1;
-  control[CLAIM] = first;
-  control[PUBLISHED] = first;
-  control[EXPANDING] = first;
+  const seen = createSeenFingerprints();
   const channels = Array.from({ length: count }, () => new threads.MessageChannel());
   const ports = channels.map((channel) => channel.port1);
   const supervisor = new threads.Worker(new URL("./successor-worker.js", import.meta.url), {
@@ -154,7 +206,7 @@ export const startSuccessorWorkers = (
         control,
         window,
         strings: getRankedStrings(),
-        flags: getValueFlags(),
+        seen: seen.slots.buffer,
       } satisfies WorkerStart,
       ports: channels.map((channel) => channel.port2),
       heapLimitMb,
@@ -164,34 +216,93 @@ export const startSuccessorWorkers = (
   });
   supervisor.unref();
   for (const port of ports) port.unref();
+  const stop = () => {
+    Atomics.store(control, STOPPED, 1);
+    notify(control, SIGNAL);
+    notify(control, STARTED);
+    void supervisor.terminate();
+  };
+  return {
+    start: (startup, seeds, states, levels, first) => {
+      const message: WorkerStartup = {
+        ...startup,
+        strings: getRankedStrings(),
+        flags: getValueFlags(),
+      };
+      for (const port of ports) port.postMessage(message);
+      control[CLAIM] = first;
+      control[PUBLISHED] = first;
+      control[LIMIT] = first;
+      notify(control, STARTED);
+      return startSuccessorWorkers(
+        { control, window, seen, ports, receive: threads.receiveMessageOnPort, stop },
+        seeds,
+        states,
+        levels,
+        first,
+      );
+    },
+    stop,
+  };
+};
+
+interface LaunchedWorkers {
+  control: Int32Array;
+  window: number;
+  seen: SeenFingerprints;
+  ports: import("node:worker_threads").MessagePort[];
+  receive: WorkerThreads["receiveMessageOnPort"];
+  stop: () => void;
+}
+
+const startSuccessorWorkers = (
+  launched: LaunchedWorkers,
+  seeds: readonly object[],
+  states: readonly Value[][],
+  levels: readonly number[],
+  first: number,
+): SuccessorWorkers => {
+  const control = launched.control;
+  const window = launched.window;
+  const seen = launched.seen;
+  const ports = launched.ports;
+  const count = ports.length;
+  let sentSeen = seen.slots;
   const decode = createStateDecoder(states[first]?.length ?? 0);
   const results = new Map<number, WorkerResult>();
-  let table = createObjectTable(0);
+  let table = createObjectTable(0, seeds);
   let previousTable: ObjectTable | undefined;
   let published = first;
   let rankedCount = getRankedCount();
   let flags = getValueFlags();
   let isStopped = false;
-  const publish = (index: number) => {
-    const end = Math.min(states.length, index + 1 + window);
+  const costs = createExpansionCosts();
+  let takenAt = 0;
+  let isTakenLocally = false;
+  const publish = (index: number, limit: number) => {
+    const from = Math.max(published, index);
+    const end = Math.min(states.length, limit);
     const strings = getRankedStrings(rankedCount);
     const isFlagged = getValueFlags() !== flags;
-    if (end <= published && strings.length === 0 && !isFlagged) return;
+    const isSeenGrown = seen.slots !== sentSeen;
+    if (end <= from && strings.length === 0 && !isFlagged && !isSeenGrown) return;
+    sentSeen = seen.slots;
     rankedCount += strings.length;
     flags = getValueFlags();
-    if (table.objects.length >= MAX_TABLE_OBJECTS) {
+    if (table.objects.length >= seeds.length + MAX_TABLE_OBJECTS) {
       previousTable = table;
-      table = createObjectTable(table.epoch + 1);
+      table = createObjectTable(table.epoch + 1, seeds);
     }
     const update: WorkerUpdate = {
-      first: published,
+      first: from,
       epoch: table.epoch,
       states: [],
       levels: [],
       strings,
       flags,
+      seen: isSeenGrown ? seen.slots.buffer : undefined,
     };
-    for (let position = published; position < end; position++) {
+    for (let position = from; position < end; position++) {
       const encoder = createStateEncoder();
       if (encoder.encode(states[position], table.numbers)) {
         addTableObjects(table, encoder.getObjects());
@@ -205,11 +316,11 @@ export const startSuccessorWorkers = (
   };
   const drain = () => {
     for (const port of ports) {
-      let received = threads.receiveMessageOnPort(port);
+      let received = launched.receive(port);
       while (received) {
         const result: WorkerResult = received.message;
         results.set(result.index, result);
-        received = threads.receiveMessageOnPort(port);
+        received = launched.receive(port);
       }
     }
   };
@@ -219,7 +330,7 @@ export const startSuccessorWorkers = (
     }
     return -1;
   };
-  const getResult = (index: number): WorkerResult | undefined => {
+  const getResult = (index: number, isWaited: boolean): WorkerResult | undefined => {
     for (;;) {
       const resultCount = Atomics.load(control, RESULTS);
       drain();
@@ -231,6 +342,7 @@ export const startSuccessorWorkers = (
       if (Atomics.compareExchange(control, CLAIM, index, index + 1) === index) return undefined;
       const owner = findOwner(index);
       if (owner === -1) continue;
+      if (!isWaited) return undefined;
       if (Atomics.load(control, getStatusWord(owner)) === WORKER_GONE) {
         drain();
         const sent = results.get(index);
@@ -241,14 +353,21 @@ export const startSuccessorWorkers = (
     }
   };
   return {
-    take: (index) => {
+    take: (index, isSeen) => {
       if (isStopped) return undefined;
-      publish(index);
-      Atomics.store(control, EXPANDING, index);
+      if (isTakenLocally) addLocalCost(costs, getThreadTime() - takenAt);
+      const limit = getClaimLimit(costs, index, window);
+      publish(index, limit);
+      Atomics.store(control, LIMIT, limit);
       notify(control, SIGNAL);
-      const result = getResult(index);
-      for (const resultIndex of results.keys()) {
-        if (resultIndex < index) results.delete(resultIndex);
+      const result = getResult(index, limit === index + window);
+      if (result?.successors !== undefined) addOverheadCost(costs, result.overhead);
+      takenAt = getThreadTime();
+      isTakenLocally = result === undefined;
+      for (const entry of results) {
+        if (entry[0] >= index) continue;
+        if (entry[1].successors !== undefined) addOverheadCost(costs, entry[1].overhead);
+        results.delete(entry[0]);
       }
       const base =
         result?.epoch === table.epoch
@@ -260,25 +379,32 @@ export const startSuccessorWorkers = (
         return undefined;
       }
       const successors = result.successors;
-      return (onSuccessor, isSeen) => {
+      const hashes = result.hashes;
+      const fingerprints = result.fingerprints;
+      const isSeenAt = (position: number) =>
+        isSeen !== undefined &&
+        hashes !== undefined &&
+        fingerprints !== undefined &&
+        hashes[position] !== -1 &&
+        isSeen(hashes[position], fingerprints[2 * position], fingerprints[2 * position + 1]);
+      for (let position = 0; position < successors.length; position++) {
+        if (successors[position] === undefined && !isSeenAt(position)) return undefined;
+      }
+      return (onSuccessor, onSeen) => {
         let ranked = 0;
         const rankUntil = (mark: number) => {
           for (; ranked < mark; ranked++) rankString(result.strings[ranked]);
         };
         for (let position = 0; position < successors.length; position++) {
           rankUntil(result.marks[position]);
-          const hash = result.hashes?.[position] ?? -1;
-          const fingerprints = result.fingerprints;
-          if (
-            isSeen !== undefined &&
-            fingerprints !== undefined &&
-            hash !== -1 &&
-            isSeen(hash, fingerprints[2 * position], fingerprints[2 * position + 1])
-          ) {
+          const encoded = successors[position];
+          if (encoded === undefined || isSeenAt(position)) {
+            onSeen();
             continue;
           }
+          const hash = hashes?.[position] ?? -1;
           const isStoppedThere = onSuccessor({
-            state: decode(successors[position], base)[0],
+            state: decode(encoded, base)[0],
             action: result.actions[position],
             fingerprint:
               fingerprints !== undefined && hash !== -1
@@ -291,12 +417,11 @@ export const startSuccessorWorkers = (
         return successors.length;
       };
     },
+    addSeen: (hash, firstWord, secondWord) => addSeenFingerprint(seen, hash, firstWord, secondWord),
     stop: () => {
       if (isStopped) return;
       isStopped = true;
-      Atomics.store(control, STOPPED, 1);
-      notify(control, SIGNAL);
-      void supervisor.terminate();
+      launched.stop();
     },
   };
 };
