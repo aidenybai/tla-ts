@@ -550,6 +550,7 @@ const NAMED_BUILTINS = new Set([
   "Module hostStop",
   "Module hostMethodGet",
   "Module hostMethodOwn",
+  "Module navigatorGet",
   "Module hostQuietConstructor",
   "Module require",
   "Module streamGet",

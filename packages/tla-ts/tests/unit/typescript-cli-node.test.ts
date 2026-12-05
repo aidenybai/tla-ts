@@ -400,6 +400,22 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("keeps Node's navigator in a model's state", () => {
+    const getModel = (length: number) =>
+      `const kept = [navigator];\nlet count = 0;\nexport const bump = () => {\n  count = (count + 1) % 3;\n};\nexport const isKept = () => kept.length === ${length} && kept[0] === navigator;\n`;
+
+    it.each([
+      [1, "Model checking completed. No error has been found.", "false"],
+      [2, "Error: Invariant isKept is violated by the initial state:", "true"],
+    ])("checks a model that expects %i navigator", (length, verdict, isViolated) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), getModel(length));
+      const result = runCli(directory, ["-frame", "model.ts"]);
+      expect(result.stdout).toContain(verdict);
+      expect(isViolatedInNode(directory, "model.ts", 1, result.stdout)).toBe(isViolated);
+    });
+  });
+
   describe("reads Node's performance as Node does", () => {
     const getScript = (kind: string) =>
       `const isClock = typeof performance === "object" && typeof performance.now === "${kind}";\nif (!isClock) throw new Error("clock");\nconst start = performance.now();\nif (typeof start !== "number") throw new Error("start");\n`;
