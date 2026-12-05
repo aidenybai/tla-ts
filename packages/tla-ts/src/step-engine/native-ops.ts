@@ -1717,6 +1717,23 @@ export const createNativePorts = (program: Program): NativePorts => {
         : value;
     },
   );
+  define(
+    "CompoundThen",
+    ["n", "n", "raw", "result"],
+    "result",
+    (reference: NativeValue, old: NativeValue, operator: Value, result: Result) => {
+      if (result === ABRUPT) return ABRUPT;
+      const value = applyBinary(old, operator, result);
+      if (value === NONE) {
+        return crossing(
+          "CompoundThen",
+          ["n", "n", "raw", "result"],
+          [reference, old, operator, result],
+        );
+      }
+      return putValue(reference, value) === ABRUPT ? ABRUPT : value;
+    },
+  );
   define("UnaryThen", ["raw", "result"], "result", (operator: Value, value: Result) => {
     if (value === ABRUPT) return ABRUPT;
     if (operator === "!") return !toBoolean(value);
