@@ -209,6 +209,16 @@ const COMMON_JS_ONLY_ERRORS = [
   "SyntaxError: Unexpected",
 ];
 
+const compileCommonJs = (vm: typeof import("node:vm"), fileName: string, code: string) => {
+  try {
+    vm.compileFunction(code, COMMON_JS_PARAMETERS, { filename: fileName });
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return error;
+  }
+};
+
 const getCommonJsError = (fileName: string, code: string) => {
   const host = globalThis.process;
   const vm = host?.versions?.bun === undefined ? host?.getBuiltinModule?.("node:vm") : undefined;
@@ -217,14 +227,13 @@ const getCommonJsError = (fileName: string, code: string) => {
     const sourceFile = ts.createSourceFile(fileName, wrapped, ts.ScriptTarget.ESNext);
     return getPortedParse(sourceFile, false).error?.message;
   }
-  try {
-    vm.compileFunction(code, COMMON_JS_PARAMETERS, { filename: fileName });
-    return undefined;
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
-    return error.message;
-  }
+  return compileCommonJs(vm, fileName, code)?.message;
 };
+
+export const getCommonJsErrorSource = (fileName: string, code: string) =>
+  compileCommonJs(process.getBuiltinModule("node:vm"), fileName, code)?.stack?.split(
+    "\n    at ",
+  )[0];
 
 export const containsModuleSyntax = (fileName: string, code: string) => {
   const message = getCommonJsError(fileName, code);

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { check, type CheckOptions } from "../../src";
+import { TlaDumpLimitError } from "../../src/errors";
 import { checkFixture, FIXTURES, getModuleLoader } from "./check-harness";
 import { createCliHarness } from "./cli-harness";
 
@@ -36,6 +37,32 @@ describe("check dumps the state graph like TLC's -dump", () => {
     });
     expect(dump.result.status).toBe("deadlock");
     expect(dump.written.get("Counter.dot")).toBe(readTlcDump("Counter.dot"));
+  });
+
+  it("writes a dump within its most characters as TLC does", async () => {
+    const tlcDump = readTlcDump("Counter.dot");
+    const dump = await dumpFixture("counter", "Counter", {
+      path: "Counter.dot",
+      dot: true,
+      actionLabels: true,
+      maxLength: tlcDump.length,
+    });
+    expect(dump.written.get("Counter.dot")).toBe(tlcDump);
+  });
+
+  it("stops at a dump past its most characters and writes none of it", async () => {
+    const written = new Map<string, string>();
+    const checked = checkFixture("counter", "Counter", "Counter", {
+      loadModule: getModuleLoader("counter"),
+      onPrint: () => {},
+      writeFile: (path, content) => written.set(path, String(content)),
+      dump: { path: "Counter.dot", dot: true, actionLabels: true, maxLength: 100 },
+    });
+    await expect(checked).rejects.toThrow(TlaDumpLimitError);
+    await expect(checked).rejects.toThrow(
+      "tla-ts can't dump a state graph within 100 characters: its dump passed them at 1 states",
+    );
+    expect(written.size).toBe(0);
   });
 
   it("fingerprints the states with the polynomial that -fp picks", async () => {

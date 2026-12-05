@@ -280,7 +280,11 @@ export const CORE_OPERATORS: Builtin[] = [
     if (!isEnumeratedSet(outer) || sets.length !== written.length) {
       return markStreamedSet(createUnion(outer, undefined));
     }
-    const added = sets.flatMap(getWrittenElements);
+    const added: Value[] = [];
+    for (let setIndex = 0; setIndex < sets.length; setIndex++) {
+      const elements = getWrittenElements(sets[setIndex]);
+      for (let index = 0; index < elements.length; index++) added.push(elements[index]);
+    }
     const getUnionLikeTlc = () => {
       const union: MixedSetValue = { kind: "MixedSet", elements: [] };
       for (const member of added) {

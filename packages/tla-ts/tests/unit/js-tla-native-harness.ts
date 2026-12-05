@@ -16,7 +16,10 @@ NotDefined(s, name) == ThrowError(s, "ReferenceError")
 ThrowMessage(s, kind, units) == ThrowError(s, kind)
 BeforeInitialization(name) == name
 RECURSIVE IdentifierValue(_, _, _, _)
-${getRuntimeDefinition("IdentifierValue")}`;
+${getRuntimeDefinition("IdentifierValue")}
+RECURSIVE RunOfUnit(_, _, _, _)
+${getRuntimeDefinition("RunOfUnit")}
+${getRuntimeDefinition("CodeUnitsOfRuns")}`;
 
 const loadModule = (name: string) => {
   const path = join(ECMASCRIPT_DIRECTORY, `${name === "ESRuntime" ? "JS" : name}.tla`);
@@ -164,6 +167,17 @@ export const getChecks = () => [
   `\\A i \\in 1..600 : HeapGet(${HEAP}, i) = Plain!HeapGet(${HEAP}, i) /\\ ToString(HeapGet(${HEAP}, i)) = ToString(Plain!HeapGet(${HEAP}, i))`,
   ...REJECTION_STATES.map((state) => {
     const call = `UnhandledRejection(${state})`;
+    return `${call} = Plain!${call} /\\ ToString(${call}) = ToString(Plain!${call})`;
+  }),
+  ...[
+    "<<97>>, <<1>>",
+    "<<97, 128512, 65535, 1114110>>, <<5, 11, 12, 16>>",
+    "<<55296, 65536, 120>>, <<3, 4, 9>>",
+    "<<97, 98, 99>>, <<2, 4>>",
+    "<<97, 98>>, <<2, 2>>",
+    "<<97, 98>>, <<0, 2>>",
+  ].map((args) => {
+    const call = `CodeUnitsOfRuns(${args})`;
     return `${call} = Plain!${call} /\\ ToString(${call}) = ToString(Plain!${call})`;
   }),
 ];

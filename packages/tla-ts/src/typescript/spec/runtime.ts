@@ -420,7 +420,7 @@ const DEFINITIONS = [
       trap == CreateBuiltinFunction(handler.s, <<"Module", "hostTrap">>, 0, <<>>, Empty)
       construct == CreateBuiltinFunction(trap.s, <<"Module", "hostConstruct">>, 0, <<>>, Empty)
       traps == AllowTraps(DefineTraps(construct.s, Val(handler), Val(trap), CommonJsTraps), Val(handler),
-                          <<[trap |-> SV("construct"), method |-> "hostConstruct"]>>)
+                          <<[trap |-> SV("construct"), method |-> "hostConstruct"], [trap |-> SV("get"), method |-> "hostGet"]>>)
   IN DefineHostWith([traps EXCEPT !.hostHandler = Val(handler)], Val(handler), properties)`,
   `DefineHostWith(s, handler, properties) ==
   IF properties = <<>> THEN Ok(s, Empty) ELSE
@@ -429,16 +429,18 @@ const DEFINITIONS = [
                                               <<"Module", IF p.isQuiet THEN "hostQuietConstructor" ELSE "hostStop">>, 0, <<>>,
                                               p.isConstructor, p.name, s.realmId))
               IN Ok(a.s, a.v)
-      target == CASE p.kind = "function" -> stop
+      target == CASE p.kind = "function" /\\ p.isConstructor -> HostPrototype(stop.s, Val(stop), p.name)
+                  [] p.kind = "function" -> stop
                   [] p.kind = "console" -> ConsoleObject(stop.s)
                   [] p.kind = "process" -> ProcessObject(stop.s)
                   [] p.kind = "performance" -> PerformanceObject(stop.s)
+                  [] p.kind = "global" -> Ok(stop.s, Intrinsic(s, "GlobalObject"))
                   [] OTHER -> LET a == Alloc(stop.s, MakeObject(Null, "ordinary", [hostName |-> p.name])) IN Ok(a.s, a.v)
       value == CASE p.kind = "value" -> Ok(target.s, p.value)
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"],
                                                                                     [trap |-> SV("getOwnPropertyDescriptor"), method |-> "consoleOwn"]>>)
-                 [] p.kind = "process" -> Ok(target.s, Val(target))
+                 [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
                  [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "performance" ->
@@ -499,6 +501,8 @@ const DEFINITIONS = [
   LET r == Get(s, options, Head(keys)) IN IF IsAbrupt(r) THEN r ELSE ReadOptions(r.s, options, Tail(keys))`,
   `ExitCodeStop(s) == Assert(FALSE, "the program exits with code " \\o ToString(s.exitCode))`,
   `ProgramEnd(r) == IF ~IsExiting(r.s) THEN r ELSE IF r.s.exitCode # 0 THEN ExitCodeStop(r.s) ELSE Ok(r.s, Undefined)`,
+  `HostTargetStop(s, target) ==
+  HostStop(IF "hostName" \\in DOMAIN O(s, target).slots THEN O(s, target).slots.hostName ELSE O(s, target).slots.data)`,
   `HostStop(name) == Assert(FALSE, "tla-ts can't run the host's " \\o UnitsText(name) \\o ", which JS.tla leaves out")`,
   `UnitsText(units) ==
   IF units = <<>> THEN "" ELSE (CHOOSE c \\in DOMAIN CharacterUnits : CharacterUnits[c] = Head(units)) \\o UnitsText(Tail(units))`,
@@ -660,6 +664,11 @@ const DEFINITIONS = [
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       now == HostMethod(o.s, N("now"), 0, FALSE, N("performance.now"), "performanceNow", Val(o))
   IN Ok(CreateDataProperty(now.s, Val(o), SV("now"), Val(now)).s, Val(o))`,
+  `HostPrototype(s, f, name) ==
+  LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
+      prototype == StoppingProxy(o.s, Val(o), name, <<>>)
+      d == DefinePropertyOrThrow(prototype.s, f, SV("prototype"), DataDesc(Val(prototype), FALSE, FALSE, FALSE))
+  IN Ok(d.s, f)`,
   `HostMethod(s, name, length, isConstructor, stopName, method, data) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, length, name, isConstructor, stopName, s.realmId))
   IN StoppingProxy(f.s, f.v, stopName, <<[trap |-> SV("get"), method |-> "hostMethodGet", data |-> stopName],
@@ -693,7 +702,12 @@ const DEFINITIONS = [
       coded == CreateDataProperty(m.s, a.v, SV("code"), SV("MODULE_NOT_FOUND"))
       listed == CreateArrayFromList(coded.s, MapSeq(stackFiles, LAMBDA u : Str(u)))
       withStack == CreateDataProperty(listed.s, a.v, SV("requireStack"), Val(listed))
-  IN ThrowValue(withStack.s, a.v)`,
+      wrapper == IF s.callers = Null \\/ s.callers.next = Null THEN Null ELSE s.callers.next.next
+      topLevel == IF wrapper = Null \\/ s.task.kind # "main" THEN FALSE ELSE
+        LET f == O(s, wrapper.f) IN f.class = "function" /\\ f.slots.body = ModuleNode(referrer).code
+  IN IF ~topLevel \\/ StackTraceLimit(s) # 10 THEN ThrowValue(withStack.s, a.v)
+     ELSE Abrupt(withStack.s, Completion("throw", a.v,
+       [kind |-> "requireNotFound", site |-> <<>>, referrer |-> referrer, paths |-> stackFiles, request |-> request]))`,
   `RequireStack(s, id) ==
   IF id = 0 \\/ id \\notin DOMAIN s.required THEN <<>>
   ELSE <<ModuleNode(id).filename>> \\o RequireStack(s, s.required[id].parent)`,
@@ -733,10 +747,20 @@ const STACK_DEFINITIONS = [
   `CallObjectAt(s, f, this, args, site) ==
   LET o == O(s, f) IN
   CASE IsExiting(s) -> Exited(s)
-    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, o.slots.id, this, args, Undefined))
-    [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
-    [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
-    [] OTHER -> CallObject(s, f, this, args)`,
+     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, o.slots.id, this, args, Undefined))
+     [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
+     [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
+     [] o.class = "proxy" /\\ site # <<>> ->
+          LET r == CallObject(s, f, this, args) IN
+          IF r.c.type # "throw" \\/ r.c.target = Empty \\/ r.c.target.kind # "requireNotFound"
+             \\/ r.c.target.site # <<>> \\/ r.c.target.referrer # site[1] \\/ o.slots.target = Null THEN r ELSE
+          LET target == O(s, o.slots.target) IN
+          IF target.class # "builtin" \\/ target.slots.id # <<"Module", "require">> THEN r ELSE
+          LET failure == [r.c.target EXCEPT !.site = site]
+              error == r.c.value
+              stamped == SetO(r.s, error, [O(r.s, error) EXCEPT !.slots = [requireFailure |-> failure] @@ @])
+          IN Abrupt(stamped, [r.c EXCEPT !.target = failure])
+     [] OTHER -> CallObject(s, f, this, args)`,
   `ConstructObjectAt(s, f, args, newTarget, site) ==
   LET o == O(s, f) IN
   CASE IsExiting(s) -> Exited(s)
@@ -1569,7 +1593,8 @@ const HOST_PATCHES = [
     [] m = "hostEvaluate" -> ModuleEvaluate(s, NumToSmallInt(Arg(args, 1).value))
     [] m = "hostNamespace" -> GetModuleNamespace(s, NumToSmallInt(Arg(args, 1).value), FALSE)
     [] m = "processGet" ->
-         IF Arg(args, 2) \\in {SV("getBuiltinModule"), SV("hrtime"), SV("exit")} \\/ (HostProcess("known") /\\ Arg(args, 2) \\in ProcessKeys)
+         IF Arg(args, 2) = SymToStringTag THEN Ok(s, Str(N("process")))
+         ELSE IF Arg(args, 2) \\in {SV("getBuiltinModule"), SV("hrtime"), SV("exit")} \\/ (HostProcess("known") /\\ Arg(args, 2) \\in ProcessKeys)
          THEN Get(s, Arg(args, 1), Arg(args, 2))
          ELSE IF Arg(args, 2) \\in VaryingProcessKeys
          THEN Assert(FALSE, "tla-ts can't read process." \\o UnitsText(Arg(args, 2).value) \\o ", whose value differs from run to run")
@@ -1683,8 +1708,10 @@ const HOST_PATCHES = [
                       StoppingProxy(encode.s, instance.v, name, <<[trap |-> SV("get"), method |-> "textEncoderGet", data |-> Val(encode)]>>)
                  [] name = N("AbortController") -> AbortControllerObject(instance.s, instance.v)
                  [] OTHER -> ProxyCreate(instance.s, instance.v, s.hostHandler)
-    [] m = "hostTrap" ->
-         HostStop(IF "hostName" \\in DOMAIN O(s, Arg(args, 1)).slots THEN O(s, Arg(args, 1)).slots.hostName ELSE O(s, Arg(args, 1)).slots.data)
+    [] m = "hostTrap" -> HostTargetStop(s, Arg(args, 1))
+    [] m = "hostGet" ->
+         LET prototype == IF Arg(args, 2) = SV("prototype") THEN OwnDataValue(O(s, Arg(args, 1)), SV("prototype")) ELSE Absent
+         IN IF prototype = Absent THEN HostTargetStop(s, Arg(args, 1)) ELSE Ok(s, prototype)
     [] m = "hrtimeGet" -> IF Arg(args, 2) # SV("bigint") THEN HostStop(N("process.hrtime")) ELSE Ok(s, data)`,
   },
   {

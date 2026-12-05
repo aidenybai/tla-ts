@@ -1,5 +1,11 @@
 import ts from "@typescript/typescript6";
-import { TlaLinkError, TlaStrippingError, TlaTypeScriptError } from "../../errors";
+import {
+  TlaCommonJsLoadError,
+  TlaLinkError,
+  TlaStrippingError,
+  TlaTypeScriptError,
+  type TypelessModule,
+} from "../../errors";
 import {
   createModulesParser,
   getModuleSyntaxError,
@@ -69,8 +75,10 @@ import {
 import { layOutProgramCode } from "./program-code";
 import { getPatchedUnits, isTlaString } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
+import { DOM_MODEL, DOM_MODULE } from "./react";
 import { NODE_IMPORT } from "./node-import";
 import {
+  type FileWarning,
   getNumber,
   isHostProcess,
   type ProgramFile,
@@ -100,6 +108,7 @@ export interface JsTlaSpec {
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
   codeLength: number;
+  typelessModules: readonly TypelessModule[];
 }
 
 interface JsTlaSteps {
@@ -112,6 +121,7 @@ interface JsTlaSteps {
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
+  hasDomModel?: boolean;
 }
 
 const MOST_CODE_CHARACTERS = 55_000_000;
@@ -780,18 +790,24 @@ const isOnlyImportCalled = (sourceFile: ts.SourceFile, specifier: string) => {
   return !isRequested(sourceFile);
 };
 
-const getLinkFailure = (files: readonly ProgramFile[], system: ProgramSystem) => {
-  if (files.every((file) => (file.failures?.size ?? 0) === 0)) return "linked";
+interface Linking {
+  failure: ResolutionFailure | "linked" | "unknown";
+  loaded: readonly ProgramFile[];
+}
+
+const getLinking = (files: readonly ProgramFile[], system: ProgramSystem): Linking => {
+  const loaded: ProgramFile[] = [];
+  if (files.every((file) => (file.failures?.size ?? 0) === 0 && file.warning === undefined)) {
+    return { failure: "linked", loaded };
+  }
   const visited = new Set<number>();
   const visit = (number: number): ResolutionFailure | "linked" | "unknown" => {
     const file = files[number - 1];
     visited.add(number);
+    loaded.push(file);
     if (/\/node_modules\/.*\.[cm]?ts$|\.[jt]sx$/.test(file.path)) return "unknown";
-    if (file.warning !== undefined) return "unknown";
+    if (file.warning?.kind === "commonjs") return "unknown";
     if (file.kind !== "module") return "linked";
-    if (number !== 1 && system.fileExists(file.path) && isTypelessModule(file.path, system)) {
-      return "unknown";
-    }
     const statements = file.sourceFile.statements.filter(
       (statement) => ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement),
     );
@@ -850,7 +866,21 @@ const getLinkFailure = (files: readonly ProgramFile[], system: ProgramSystem) =>
     }
     return "linked";
   };
-  return visit(1);
+  return { failure: visit(1), loaded };
+};
+
+// Node warns once for each package.json, where it first loads a module of it.
+const getTypelessModules = (linking: Linking) => {
+  const placed = new Map<string, TypelessModule>();
+  const isPlaced =
+    linking.failure === "linked" ||
+    (typeof linking.failure === "object" && linking.failure.stderr !== undefined);
+  for (const file of isPlaced ? linking.loaded : []) {
+    if (file.warning?.kind === "typeless" && !placed.has(file.warning.manifest)) {
+      placed.set(file.warning.manifest, { path: file.path, manifest: file.warning.manifest });
+    }
+  }
+  return placed;
 };
 
 const getSpecifiers = (
@@ -985,7 +1015,7 @@ const loadFiles = (
   source: string,
   fileName: string,
   isModule: boolean,
-  host: Pick<JsTlaSteps, "isTest262Host" | "candidates">,
+  host: Pick<JsTlaSteps, "isTest262Host" | "candidates" | "hasDomModel">,
   names: ParsedNames,
   system: ProgramSystem,
   isPruned: boolean,
@@ -1084,20 +1114,24 @@ const loadFiles = (
     const text =
       builtin !== undefined
         ? builtin.text
-        : original !== undefined
-          ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
-          : getCompiledText(path, path === entry ? source : readFile(path), system);
+        : path === DOM_MODULE
+          ? DOM_MODEL
+          : original !== undefined
+            ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
+            : getCompiledText(path, path === entry ? source : readFile(path), system);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     const kind =
       builtin !== undefined
         ? builtin.kind
-        : path !== entry
-          ? getKind(path, text)
-          : isScript
-            ? "script"
-            : system.fileExists(entry)
-              ? getKind(path, text)
-              : "module";
+        : path === DOM_MODULE
+          ? "module"
+          : path !== entry
+            ? getKind(path, text)
+            : isScript
+              ? "script"
+              : system.fileExists(entry)
+                ? getKind(path, text)
+                : "module";
     // Node reads a hashbang as a comment.
     const code = text.replace(/^#!.*/, (line) => " ".repeat(line.length));
     const isInnerModule = kind !== "script" && kind !== "commonjs";
@@ -1122,9 +1156,8 @@ const loadFiles = (
     );
     return { path, text, kind, written, sourceFile };
   };
-  const warnings = new Map<string, TlaTypeScriptError>();
-  const warn = (path: string, warning: TlaTypeScriptError) => {
-    if (path === entry) throw warning;
+  const warnings = new Map<string, FileWarning>();
+  const warn = (path: string, warning: FileWarning) => {
     if (!warnings.has(path)) warnings.set(path, warning);
   };
   // Node warns once for each package.json, where it first reads a module of it.
@@ -1134,13 +1167,14 @@ const loadFiles = (
   const warnTypelessImport = (path: string, text: string, node?: ts.Node) => {
     const manifest = path === entry ? undefined : getTypelessManifest(path, text, system);
     if (manifest === undefined || manifest === entryManifest) return;
-    warn(
-      path,
-      new TlaTypeScriptError(
+    warn(path, {
+      kind: "typeless",
+      manifest,
+      stop: new TlaTypeScriptError(
         `tla-ts can't print the warning, with Node's process id, that Node prints where it reads ${path} as an ES module by its syntax, as ${manifest} names no type`,
         node,
       ),
-    );
+    });
   };
   const load = (
     file: ReturnType<typeof prepare>,
@@ -1167,12 +1201,9 @@ const loadFiles = (
       hasEarlyError(sourceFile, nodeParse) &&
       hasModuleSyntax(path, text)
     ) {
-      warn(
-        path,
-        new TlaTypeScriptError(
-          `tla-ts can't print the warning, with Node's process id, that Node prints where it fails to load the ES module ${path} as CommonJS`,
-        ),
-      );
+      const message = `tla-ts can't print the warning, with Node's process id, that Node prints where it fails to load the ES module ${path} as CommonJS`;
+      if (path === entry) throw new TlaCommonJsLoadError(message);
+      warn(path, { kind: "commonjs", stop: new TlaTypeScriptError(message) });
     }
     if (path === entry) rejectEarlyErrors(sourceFile, nodeParse);
     const isRejected = path !== entry && kind !== "script" && hasEarlyError(sourceFile, nodeParse);
@@ -1206,12 +1237,21 @@ const loadFiles = (
         (specifierEntry) => {
           const literal = requested.get(specifierEntry[0]);
           const builtin =
-            literal !== undefined &&
-            (ts.isCallExpression(literal.parent)
-              ? kind === "commonjs" && !isImportCall(literal.parent)
-              : kind === "module")
-              ? getBuiltinSpecifier(literal, system)
-              : undefined;
+            literal === undefined
+              ? undefined
+              : kind === "module" &&
+                  !ts.isCallExpression(literal.parent) &&
+                  literal.text === DOM_MODULE &&
+                  path === entry &&
+                  host.hasDomModel === true
+                ? DOM_MODULE
+                : (
+                      ts.isCallExpression(literal.parent)
+                        ? kind === "commonjs" && !isImportCall(literal.parent)
+                        : kind === "module"
+                    )
+                  ? getBuiltinSpecifier(literal, system)
+                  : undefined;
           const internal =
             isFacade && literal !== undefined && isInternalSpecifier(literal.text)
               ? literal.text
@@ -1530,7 +1570,7 @@ export const compileToJsTla = (
   model: JsTlaSteps = { steps: SCRIPT_STEPS, entries: [] },
   system = getHostSystem(),
 ): JsTlaSpec => {
-  const { files, program } = atSourceLocations(fileName, system, (names) => {
+  const compiled = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
       loadFiles(source.toWellFormed(), fileName, isModule, model, names, system, isPruned);
     const pruned = getOutcome(() => load(true));
@@ -1539,15 +1579,22 @@ export const compileToJsTla = (
       (isHostProcess(pruned.value) || !pruned.value.some((file) => file.kind === "commonjs"))
         ? pruned.value
         : load(false);
-    const failure = getLinkFailure(loaded, system);
+    const linking = getLinking(loaded, system);
+    const typeless = getTypelessModules(linking);
+    const failure = linking.failure;
     if (typeof failure === "object" && failure.stderr !== undefined) {
       throw new TlaLinkError(
         `tla-ts can't run a program whose graph of ES modules Node fails to link: ${failure.name}${failure.code === "" ? "" : ` [${failure.code}]`}: ${failure.message}`,
         failure.stderr,
+        [...typeless.values()],
       );
     }
-    const warning = loaded.find((file) => file.warning !== undefined)?.warning;
-    if (warning !== undefined) throw warning;
+    const warning = loaded.find(
+      (file) =>
+        file.warning !== undefined &&
+        (file.warning.kind === "commonjs" || !typeless.has(file.warning.manifest)),
+    )?.warning;
+    if (warning !== undefined) throw warning.stop;
     return {
       files: loaded,
       program: specialize(
@@ -1555,8 +1602,11 @@ export const compileToJsTla = (
         new Set([...runtime.internalKeys, ...model.entries]),
         system.getEnvironmentVariable,
       ),
+      typelessModules: [...typeless.values()],
     };
   });
+  const files = compiled.files;
+  const program = compiled.program;
   const findTimerValue = (node: ts.Node): ts.Node | undefined =>
     ts.isIdentifier(node) &&
     node.text === "setTimeout" &&
@@ -1889,5 +1939,6 @@ export const compileToJsTla = (
     loadModule: code.loadModule,
     codeLength: laidOut.length,
     preparedModules: [...runtime.modules, view, code.programCode],
+    typelessModules: compiled.typelessModules,
   };
 };

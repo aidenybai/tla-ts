@@ -592,6 +592,16 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
         ["NumAdd", -0, -0],
         ["NumAdd", 2.5, -2.5],
         ["NumSubtract", -0, 0],
+        ["NumSubtract", 5, 5],
+        ["NumSubtract", 0, 2 ** 40],
+        ["NumAdd", 0, -0],
+        ["NumAdd", -0, 1.5],
+        ["NumMultiply", 0, -3],
+        ["NumMultiply", -0, -0],
+        ["NumDivide", -0, 60000],
+        ["NumDivide", 0, -2.5],
+        ["NumRemainder", 0, -1],
+        ["NumRemainder", -0, -0.5],
       ] as const
     ).map((entry) => `ToString(${entry[0]}(${encodeNumber(entry[1])}, ${encodeNumber(entry[2])}))`);
     const floors = [-0.5, -0.25, 0.25, -0, -Number.MIN_VALUE].map(

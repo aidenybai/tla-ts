@@ -20,12 +20,17 @@ const COMPILER_OPTIONS: ts.CompilerOptions = {
   types: [],
 };
 
-const CODE_EXTENSIONS = new Set<string>([
-  ts.Extension.Ts,
-  ts.Extension.Tsx,
-  ts.Extension.Mts,
-  ts.Extension.Cts,
-  ts.Extension.Json,
+const JAVASCRIPT_EXTENSIONS = new Set<string>([
+  ts.Extension.Js,
+  ts.Extension.Jsx,
+  ts.Extension.Mjs,
+  ts.Extension.Cjs,
+]);
+
+const DECLARATION_EXTENSIONS = new Set<string>([
+  ts.Extension.Dts,
+  ts.Extension.Dmts,
+  ts.Extension.Dcts,
 ]);
 
 interface SourceRedirectingHost {
@@ -172,7 +177,7 @@ const resolveLiteral = (
   host: ts.ModuleResolutionHost,
   redirectedReference: ts.ResolvedProjectReference | undefined,
   system: ProgramSystem,
-): { module: ts.ResolvedModuleWithFailedLookupLocations; isDeclared: boolean } => {
+): ts.ResolvedModuleWithFailedLookupLocations => {
   const resolved =
     isJavaScriptFile(containingFile) && isValue
       ? undefined
@@ -184,29 +189,31 @@ const resolveLiteral = (
           undefined,
           redirectedReference,
         );
-  if (resolved?.resolvedModule?.extension === ts.Extension.Json) {
-    return { module: { resolvedModule: undefined }, isDeclared: false };
-  }
+  const resolvedExtension = resolved?.resolvedModule?.extension;
+  if (resolvedExtension === ts.Extension.Json) return { resolvedModule: undefined };
   if (
     resolved !== undefined &&
     (!isValue ||
-      CODE_EXTENSIONS.has(resolved.resolvedModule?.extension ?? "") ||
+      (resolvedExtension !== undefined && !JAVASCRIPT_EXTENSIONS.has(resolvedExtension)) ||
       containingSourceFile.isDeclarationFile ||
       isTypeImport(literal))
   ) {
-    return { module: resolved, isDeclared: false };
+    return resolved;
   }
   const found = resolveModule(literal, containingFile, system);
   const extension = found === undefined ? undefined : getExtension(found);
   if (found === undefined || extension === undefined || extension === ts.Extension.Json) {
-    return { module: resolved ?? { resolvedModule: undefined }, isDeclared: false };
+    return resolved ?? { resolvedModule: undefined };
   }
-  return {
-    module: {
-      resolvedModule: { resolvedFileName: found, extension, isExternalLibraryImport: false },
-    },
-    isDeclared: resolved?.resolvedModule !== undefined,
-  };
+  return { resolvedModule: { resolvedFileName: found, extension, isExternalLibraryImport: false } };
+};
+
+const getParsedRunProject = (configPath: string, system: ProgramSystem) => {
+  if (!system.isHost || runProjects === undefined) return undefined;
+  for (const run of runProjects.values()) {
+    if (run.project?.options.configFilePath === configPath) return run.project;
+  }
+  return undefined;
 };
 
 const getProject = (path: string, system: ProgramSystem) => {
@@ -216,7 +223,8 @@ const getProject = (path: string, system: ProgramSystem) => {
   const project =
     configPath === undefined
       ? undefined
-      : ts.getParsedCommandLineOfConfigFile(
+      : (getParsedRunProject(configPath, system) ??
+        ts.getParsedCommandLineOfConfigFile(
           configPath,
           {},
           {
@@ -229,7 +237,7 @@ const getProject = (path: string, system: ProgramSystem) => {
               );
             },
           },
-        );
+        ));
   if (!project?.fileNames.includes(file)) return undefined;
   const error = ts.getConfigFileParsingDiagnostics(project)[0];
   if (error !== undefined) {
@@ -267,24 +275,27 @@ export const getProjectCompilerOptions = (path: string, system: ProgramSystem) =
   return project === undefined ? undefined : getProjectOptions(project.options);
 };
 
-/** The file whose types the program of a check of entry reads for the values an import brings. */
+/** The code file whose types the program of a check of entry reads for the values an import brings. */
 export const getTypedFile = (
   literal: ts.StringLiteralLike,
   entry: string,
   system: ProgramSystem,
-): string | undefined =>
-  isTypeImport(literal)
+): string | undefined => {
+  if (isTypeImport(literal)) return undefined;
+  const module = resolveLiteral(
+    literal,
+    literal.getSourceFile().fileName,
+    literal.getSourceFile(),
+    true,
+    getProjectCompilerOptions(entry, system) ?? COMPILER_OPTIONS,
+    system,
+    undefined,
+    system,
+  ).resolvedModule;
+  return module === undefined || DECLARATION_EXTENSIONS.has(module.extension)
     ? undefined
-    : resolveLiteral(
-        literal,
-        literal.getSourceFile().fileName,
-        literal.getSourceFile(),
-        true,
-        getProjectCompilerOptions(entry, system) ?? COMPILER_OPTIONS,
-        system,
-        undefined,
-        system,
-      ).module.resolvedModule?.resolvedFileName;
+    : module.resolvedFileName;
+};
 
 const emit = (path: string, text: string, options: ts.CompilerOptions, system: ProgramSystem) => {
   const isNodeModule =
@@ -455,16 +466,17 @@ const isElided = (path: string, text: string) => {
 const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
   const options = getProject(path, system)?.options;
   if (options === undefined) return text;
-  const isStrippable =
-    !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(parseFile(path, text));
-  // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
-  if (!isStrippable && options.erasableSyntaxOnly === true) return text;
   const isElidable =
     options.verbatimModuleSyntax !== true &&
     /\b(?:import|export)\b/.test(text) &&
     ts.getImpliedNodeFormatForFile(system.resolvePath(path), undefined, system, {
       module: ts.ModuleKind.NodeNext,
     }) !== ts.ModuleKind.CommonJS;
+  if (!isElidable && options.erasableSyntaxOnly === true) return text;
+  const isStrippable =
+    !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(parseFile(path, text));
+  // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
+  if (!isStrippable && options.erasableSyntaxOnly === true) return text;
   if (isStrippable && !isElidable) return text;
   if (
     options.isolatedModules !== true &&
@@ -667,7 +679,7 @@ const createRootsProgram = (
                 host,
                 redirectedReference,
                 system,
-              ).module;
+              );
               const module = found.resolvedModule;
               const root =
                 module === undefined
@@ -775,3 +787,18 @@ export const createProgram = (
     isAugmented,
   };
 };
+
+export const createCallerProgram = (
+  source: string,
+  path: string,
+  callers: readonly string[],
+  library: Library = getDefaultLibrary(),
+  system = getHostSystem(),
+) =>
+  createRootsProgram(
+    [path, ...callers],
+    library.texts === undefined || !system.isHost ? getProject(path, system) : undefined,
+    library,
+    system,
+    { path, text: source },
+  ).program;

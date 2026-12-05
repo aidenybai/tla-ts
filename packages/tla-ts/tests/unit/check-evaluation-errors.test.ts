@@ -5409,6 +5409,56 @@ describe("evaluation errors match TLC", () => {
       ],
       "Attempted to construct a set with too many elements (>10).",
     ],
+    [
+      "x' = x",
+      "\\A r \\in [a : [1 .. 40 -> 1 .. 3], b : 1 .. 2] : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A f \\in [1 .. 2 -> [1 .. 40 -> 1 .. 3]] : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A t \\in [1 .. 40 -> 1 .. 3] \\X {0} : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A r \\in [a : [b : [1 .. 40 -> 1 .. 3]]] : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A r \\in [a : [1 .. 40 -> 1 .. 3], b : Nat] : TRUE",
+      "Attempted to enumerate a set of the form [l1 : v1, ..., ln : vn],\nbut can't enumerate the value of the `b' field:\nNat",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 57 in M",
+        "Line 6, column 17 to line 6, column 50 in M",
+      ],
+      "Attempted to enumerate a set of the form [l1 : v1, ..., ln : vn],\nbut can't enumerate the value of the `b' field:\nNat",
+    ],
+    [
+      "x' = x",
+      "[a : [1 .. 40 -> 1 .. 3]] # {}",
+      "Attempted to construct a set with too many elements (>10).",
+      [
+        "Line 4, column 9 to line 4, column 13 in M",
+        "Line 6, column 8 to line 6, column 37 in M",
+        "Line 6, column 8 to line 6, column 32 in M",
+      ],
+      "Attempted to construct a set with too many elements (>10).",
+    ],
   ])(
     "bounds the sets TLC's toSetEnum collects by -maxSetSize and pops the frames it doesn't fingerprint: %s, %s",
     async (next, invariant, message, callStack, reason) => {

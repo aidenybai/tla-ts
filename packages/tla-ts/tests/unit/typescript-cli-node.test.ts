@@ -1281,6 +1281,19 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("stops a program as it loads without rerunning it for TLC's positions", () => {
+    it("prints the stop and exits as TLC's rerun would", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "mark.cjs"), 'performance.mark("loaded");\n');
+      expect(runNode(directory, "mark.cjs").status).toBe(0);
+      const result = runCli(directory, ["mark.cjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "Computing initial states...\nError: The first argument of Assert evaluated to FALSE; the second argument was:\n\"tla-ts can't run the host's performance, which JS.tla leaves out\"\n0 states generated, 0 distinct states found, 0 states left on queue.\n",
+      );
+    });
+  });
+
   describe("checks each file's model from the state that importing the files in order leaves", () => {
     const writeModules = (directory: string) => {
       writeFileSync(join(directory, "package.json"), '{"type":"module"}');

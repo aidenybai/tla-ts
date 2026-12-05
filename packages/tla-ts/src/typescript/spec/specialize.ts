@@ -85,6 +85,10 @@ interface LexicalDeclaration {
   fn: ts.FunctionDeclaration | undefined;
 }
 
+export type FileWarning =
+  | { kind: "typeless"; manifest: string; stop: Error }
+  | { kind: "commonjs"; stop: Error };
+
 export interface ProgramFile {
   sourceFile: ts.SourceFile;
   path: string;
@@ -98,8 +102,8 @@ export interface ProgramFile {
   facade?: number;
   // Whether the file has an early error, for which Node throws a SyntaxError where it loads it.
   isRejected?: boolean;
-  // A stop where Node prints a warning that names its process id as it loads the file.
-  warning?: Error;
+  // A warning that names Node's process id, which Node prints as it loads the file.
+  warning?: FileWarning;
   names?: readonly string[];
 }
 
@@ -664,6 +668,10 @@ const getDispatch = (
   );
 };
 
+const isPassed = (object: ts.ObjectLiteralExpression) =>
+  (ts.isCallExpression(object.parent) || ts.isNewExpression(object.parent)) &&
+  (object.parent.arguments ?? []).some((argument) => argument === object);
+
 const getFunctionKey = (node: ts.Node) => {
   if (
     isExported(node) ||
@@ -675,7 +683,8 @@ const getFunctionKey = (node: ts.Node) => {
     ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)
       ? node.name
       : (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) &&
-          (ts.isPropertyAssignment(node.parent) || ts.isVariableDeclaration(node.parent)) &&
+          ((ts.isPropertyAssignment(node.parent) && !isPassed(node.parent.parent)) ||
+            ts.isVariableDeclaration(node.parent)) &&
           node.parent.initializer === node
         ? node.parent.name
         : undefined;

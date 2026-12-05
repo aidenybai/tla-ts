@@ -45,7 +45,9 @@ export const PlaygroundHeader = (props: HeaderProps) => (
       className="group/logo relative -m-2 flex shrink-0 items-center gap-2 p-2 font-medium text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
     >
       <Logo />
-      <span className="font-pixel text-lg/8 font-normal max-sm:sr-only">TLA-ts</span>
+      <span className="inline-block w-[3.82em] font-pixel text-lg/8 font-normal whitespace-nowrap max-sm:sr-only">
+        TLA-ts
+      </span>
     </a>
     <h1 className="sr-only">Playground</h1>
     <PlaygroundMode />
