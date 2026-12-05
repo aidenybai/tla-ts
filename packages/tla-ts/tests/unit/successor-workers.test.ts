@@ -221,12 +221,14 @@ describe("a worker's states", () => {
 
 const WORKERS = join(import.meta.dirname, "../fixtures/typescript/workers");
 
-const checkGrid = (args: string[]) =>
+const checkWorkers = (file: string, args: string[]) =>
   spawnSync(
     process.execPath,
-    [DIST_CLI, "grid.ts", "-fp", "1", "-seed", "1", "-noGenerateSpecTE", ...args],
+    [DIST_CLI, file, "-fp", "1", "-seed", "1", "-noGenerateSpecTE", ...args],
     { cwd: WORKERS, encoding: "utf8" },
   );
+
+const checkGrid = (args: string[]) => checkWorkers("grid.ts", args);
 
 const getShown = (stdout: string) =>
   stdout
@@ -296,6 +298,15 @@ describe("a check on several workers", () => {
         "Error: Invariant notCorner is violated.",
         "1322 states generated, 361 distinct states found, 5 states left on queue.",
       ]),
+    );
+  });
+
+  it("reports the states that one worker does where each state has one path to it", () => {
+    const one = checkWorkers("tree.ts", ["-workers", "1"]);
+    const several = checkWorkers("tree.ts", ["-workers", "2"]);
+    expect([several.status, getShown(several.stdout)]).toEqual([one.status, getShown(one.stdout)]);
+    expect(getShown(one.stdout)).toContain(
+      "1093 states generated, 1093 distinct states found, 0 states left on queue.",
     );
   });
 

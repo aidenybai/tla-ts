@@ -1294,6 +1294,7 @@ const searchStates = (
     runtime.diameter = Math.max(runtime.diameter, depth);
   };
   let storedFingerprints: Int32Array | undefined;
+  let successorWorkers: SuccessorWorkers | undefined;
   const writeStoredFingerprint = (position: number, fingerprint?: Int32Array) => {
     if (storedFingerprints === undefined) return;
     if (2 * position + 2 > storedFingerprints.length) {
@@ -1307,7 +1308,15 @@ const searchStates = (
     } else {
       writeStateFingerprint(fingerprintState, storedFingerprints.subarray(2 * position));
     }
+    successorWorkers?.markStored(
+      storedFingerprints[2 * position],
+      storedFingerprints[2 * position + 1],
+    );
   };
+  const isStoredFingerprint = (hash: number, first: number, second: number) =>
+    exploredTable === undefined &&
+    storedFingerprints !== undefined &&
+    findFingerprintIndex(seenStates, hash, storedFingerprints, first, second) !== -1;
   const addState = (
     state: Value[],
     fingerprintState: Value[],
@@ -1949,7 +1958,6 @@ const searchStates = (
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
-  let successorWorkers: SuccessorWorkers | undefined;
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
     const source = options.source;
@@ -2252,7 +2260,10 @@ const searchStates = (
               describeRange(conjunct),
             )
         : undefined;
-    const visitTaken = successorWorkers?.take(index);
+    const visitTaken = successorWorkers?.take(
+      index,
+      isLookupByFingerprint ? isStoredFingerprint : undefined,
+    );
     const onSuccessor = (successor: Successor, action: SpecAction | undefined) => {
       try {
         outcome = visitSuccessor(index, successor, liveSuccessors, source, action);
@@ -2283,22 +2294,13 @@ const searchStates = (
       }
       return outcome !== undefined;
     };
-    const isSeenTaken = (hash: number, first: number, second: number) => {
-      if (
-        exploredTable !== undefined ||
-        storedFingerprints === undefined ||
-        findFingerprintIndex(seenStates, hash, storedFingerprints, first, second) === -1
-      ) {
-        return false;
-      }
-      runtime.generatedStates++;
-      current.candidateLevel = depths[index] + 1;
-      return true;
-    };
     const successorCount = visitTaken
       ? visitTaken(
           (successor) => onSuccessor(successor, undefined),
-          isLookupByFingerprint ? isSeenTaken : undefined,
+          () => {
+            runtime.generatedStates++;
+            current.candidateLevel = depths[index] + 1;
+          },
         )
       : forEachActionSuccessor(state, writeUnsatisfied, onSuccessor);
     current.isExpanding = false;

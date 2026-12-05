@@ -188,15 +188,28 @@ export const createSharedFingerprints = (): SharedFingerprints => ({
   used: new Int32Array(new SharedArrayBuffer(4)),
 });
 
+const getSharedKey = (first: number, second: number) =>
+  BigInt.asIntN(64, (BigInt(first) << 32n) | BigInt(second >>> 0));
+
 export const insertSharedFingerprint = (
   table: SharedFingerprints,
   first: number,
   second: number,
 ) => {
-  const key = BigInt.asIntN(64, (BigInt(first) << 32n) | BigInt(second >>> 0));
-  if (!insertSharedKey(table.slots, key)) return false;
+  if (!insertSharedKey(table.slots, getSharedKey(first, second))) return false;
   Atomics.add(table.used, 0, 1);
   return true;
+};
+
+export const hasSharedFingerprint = (table: SharedFingerprints, first: number, second: number) => {
+  const key = getSharedKey(first, second);
+  const slots = table.slots;
+  const mask = slots.length - 1;
+  for (let index = Number(key >> 32n) & mask; ; index = (index + 1) & mask) {
+    const stored = Atomics.load(slots, index);
+    if (stored === key) return true;
+    if (stored === 0n) return false;
+  }
 };
 
 export const isSharedFingerprintsFull = (table: SharedFingerprints) =>

@@ -2,6 +2,14 @@ import type { CheckOptions } from "./check";
 import type { ModelConfig } from "./config";
 import type { CliSettings } from "./search";
 import type { Successor } from "./successors";
+import {
+  createSharedFingerprints,
+  getSharedFingerprintBuffers,
+  growSharedFingerprints,
+  insertSharedFingerprint,
+  isSharedFingerprintsFull,
+  type SharedFingerprintBuffers,
+} from "./fingerprints";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import { getRankedCount, getRankedStrings, getValueFlags, rankString, type Value } from "./values";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
@@ -54,6 +62,7 @@ export interface WorkerStart {
   flags: number;
   control: Int32Array;
   window: number;
+  stored: SharedFingerprintBuffers;
 }
 
 export interface ObjectTable {
@@ -84,12 +93,13 @@ export interface WorkerUpdate {
   levels: number[];
   strings: string[];
   flags: number;
+  stored: SharedFingerprintBuffers | undefined;
 }
 
 export interface WorkerResult {
   index: number;
   epoch: number;
-  successors: EncodedStates[] | undefined;
+  successors: (EncodedStates | undefined)[] | undefined;
   hashes: Int32Array | undefined;
   fingerprints: Int32Array | undefined;
   actions: (string | undefined)[];
@@ -103,14 +113,14 @@ export const notify = (control: Int32Array, word: number) => {
   Atomics.notify(control, word);
 };
 
-type IsSeenSuccessor = (hash: number, first: number, second: number) => boolean;
+type IsStoredSuccessor = (hash: number, first: number, second: number) => boolean;
 
 export interface SuccessorWorkers {
+  markStored: (firstHalf: number, secondHalf: number) => void;
   take: (
     index: number,
-  ) =>
-    | ((onSuccessor: (successor: Successor) => boolean, isSeen?: IsSeenSuccessor) => number)
-    | undefined;
+    isStored: IsStoredSuccessor | undefined,
+  ) => ((onSuccessor: (successor: Successor) => boolean, onSeen: () => void) => number) | undefined;
   stop: () => void;
 }
 
@@ -130,7 +140,7 @@ const getHeapLimitMb = () => {
 };
 
 export const startSuccessorWorkers = (
-  start: Omit<WorkerStart, "control" | "window" | "strings" | "flags">,
+  start: Omit<WorkerStart, "control" | "window" | "strings" | "flags" | "stored">,
   count: number,
   states: readonly Value[][],
   levels: readonly number[],
@@ -140,6 +150,8 @@ export const startSuccessorWorkers = (
   const heapLimitMb = getHeapLimitMb();
   if (threads === undefined || heapLimitMb === undefined) return undefined;
   const window = WINDOW_PER_WORKER * count;
+  let stored = createSharedFingerprints();
+  let isStoredGrown = false;
   const control = new Int32Array(new SharedArrayBuffer((FIRST_WORKER + 2 * count) * 4));
   for (let worker = 0; worker < count; worker++) control[getClaimWord(worker)] = -1;
   control[CLAIM] = first;
@@ -153,6 +165,7 @@ export const startSuccessorWorkers = (
         ...start,
         control,
         window,
+        stored: getSharedFingerprintBuffers(stored),
         strings: getRankedStrings(),
         flags: getValueFlags(),
       } satisfies WorkerStart,
@@ -176,7 +189,7 @@ export const startSuccessorWorkers = (
     const end = Math.min(states.length, index + 1 + window);
     const strings = getRankedStrings(rankedCount);
     const isFlagged = getValueFlags() !== flags;
-    if (end <= published && strings.length === 0 && !isFlagged) return;
+    if (end <= published && strings.length === 0 && !isFlagged && !isStoredGrown) return;
     rankedCount += strings.length;
     flags = getValueFlags();
     if (table.objects.length >= MAX_TABLE_OBJECTS) {
@@ -190,7 +203,9 @@ export const startSuccessorWorkers = (
       levels: [],
       strings,
       flags,
+      stored: isStoredGrown ? getSharedFingerprintBuffers(stored) : undefined,
     };
+    isStoredGrown = false;
     for (let position = published; position < end; position++) {
       const encoder = createStateEncoder();
       if (encoder.encode(states[position], table.numbers)) {
@@ -241,7 +256,14 @@ export const startSuccessorWorkers = (
     }
   };
   return {
-    take: (index) => {
+    markStored: (firstHalf, secondHalf) => {
+      if (isSharedFingerprintsFull(stored)) {
+        stored = growSharedFingerprints(stored);
+        isStoredGrown = true;
+      }
+      insertSharedFingerprint(stored, firstHalf, secondHalf);
+    },
+    take: (index, isStored) => {
       if (isStopped) return undefined;
       publish(index);
       Atomics.store(control, EXPANDING, index);
@@ -260,25 +282,40 @@ export const startSuccessorWorkers = (
         return undefined;
       }
       const successors = result.successors;
-      return (onSuccessor, isSeen) => {
+      const hashes = result.hashes;
+      const fingerprints = result.fingerprints;
+      for (let position = 0; position < successors.length; position++) {
+        if (
+          successors[position] === undefined &&
+          (isStored === undefined ||
+            hashes === undefined ||
+            fingerprints === undefined ||
+            !isStored(hashes[position], fingerprints[2 * position], fingerprints[2 * position + 1]))
+        ) {
+          return undefined;
+        }
+      }
+      return (onSuccessor, onSeen) => {
         let ranked = 0;
         const rankUntil = (mark: number) => {
           for (; ranked < mark; ranked++) rankString(result.strings[ranked]);
         };
         for (let position = 0; position < successors.length; position++) {
           rankUntil(result.marks[position]);
-          const hash = result.hashes?.[position] ?? -1;
-          const fingerprints = result.fingerprints;
+          const hash = hashes?.[position] ?? -1;
+          const encoded = successors[position];
           if (
-            isSeen !== undefined &&
-            fingerprints !== undefined &&
-            hash !== -1 &&
-            isSeen(hash, fingerprints[2 * position], fingerprints[2 * position + 1])
+            encoded === undefined ||
+            (isStored !== undefined &&
+              fingerprints !== undefined &&
+              hash !== -1 &&
+              isStored(hash, fingerprints[2 * position], fingerprints[2 * position + 1]))
           ) {
+            onSeen();
             continue;
           }
           const isStoppedThere = onSuccessor({
-            state: decode(successors[position], base)[0],
+            state: decode(encoded, base)[0],
             action: result.actions[position],
             fingerprint:
               fingerprints !== undefined && hash !== -1

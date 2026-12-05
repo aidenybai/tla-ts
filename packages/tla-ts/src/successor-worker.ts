@@ -20,7 +20,12 @@ import {
   type WorkerStart,
   type WorkerUpdate,
 } from "./successor-workers";
-import { getStateHash, writeStateFingerprint } from "./fingerprints";
+import {
+  createSharedFingerprintsFromBuffers,
+  getStateHash,
+  hasSharedFingerprint,
+  writeStateFingerprint,
+} from "./fingerprints";
 import { forEachSuccessor, type Successor } from "./successors";
 import { installWorkerValues, readWorkerProgram } from "./typescript/spec/worker-program";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
@@ -128,10 +133,12 @@ const work = async (data: WorkerData) => {
     { state: Value[] | undefined; level: number; table: ObjectTable }
   >();
   let table = createObjectTable(-1);
+  let stored = createSharedFingerprintsFromBuffers(start.stored);
   const receive = () => {
     let received = threads.receiveMessageOnPort(port);
     while (received) {
       const update: WorkerUpdate = received.message;
+      if (update.stored !== undefined) stored = createSharedFingerprintsFromBuffers(update.stored);
       for (const item of update.strings) rankString(item);
       raiseValueFlags(update.flags);
       if (update.epoch !== table.epoch) table = createObjectTable(update.epoch);
@@ -223,25 +230,32 @@ const work = async (data: WorkerData) => {
       isOrdered &&
       getValueFlags() === flags &&
       getModelValueCount() === modelValueCount;
-    const numbers = entry.table.numbers;
-    const encoded: EncodedStates[] = [];
-    const isEncoded =
-      isKept &&
-      successors.every((successor) => {
-        const encoder = createStateEncoder();
-        if (!encoder.encode(successor.state, numbers)) return false;
-        encoded.push(encoder.finish());
-        return true;
-      });
     const hashes = new Int32Array(successors.length).fill(-1);
     const fingerprints = new Int32Array(2 * successors.length);
-    if (isEncoded) {
+    if (isKept) {
       for (const [position, successor] of successors.entries()) {
         if (successor.state.some((value) => getFingerprintError(value) !== undefined)) continue;
         hashes[position] = getStateHash(successor.state);
         writeStateFingerprint(successor.state, fingerprints.subarray(2 * position));
       }
     }
+    const numbers = entry.table.numbers;
+    const encoded: (EncodedStates | undefined)[] = [];
+    const isEncoded =
+      isKept &&
+      successors.every((successor, position) => {
+        if (
+          hashes[position] !== -1 &&
+          hasSharedFingerprint(stored, fingerprints[2 * position], fingerprints[2 * position + 1])
+        ) {
+          encoded.push(undefined);
+          return true;
+        }
+        const encoder = createStateEncoder();
+        if (!encoder.encode(successor.state, numbers)) return false;
+        encoded.push(encoder.finish());
+        return true;
+      });
     const result: WorkerResult = {
       index,
       epoch: entry.table.epoch,
