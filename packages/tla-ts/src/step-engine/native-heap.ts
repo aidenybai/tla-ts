@@ -351,6 +351,10 @@ export class NativeHeap {
     return this.callers;
   }
 
+  getCallersTla() {
+    return getFrameTla(this.getCallers());
+  }
+
   setCallers(callers: NFrame | Value) {
     this.callers = callers;
     this.isCallersRead = true;

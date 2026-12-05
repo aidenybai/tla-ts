@@ -1243,3 +1243,38 @@ export const mark = (a: 0 | 1 | 2) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
   });
 });
+
+describe("makes and throws errors natively", () => {
+  const getSource = (most: number) =>
+    `const make = (n: number) => [n, n + 1];
+export const step = (n: 0 | 1 | 2) => {
+  let total = 0;
+  for (const value of make(n)) total += value;
+  let text = "";
+  try {
+    if (total > 2) throw new Error("big " + total);
+    throw new TypeError("small");
+  } catch (error) {
+    const caught = error as Error;
+    text = (caught instanceof TypeError ? "T" : "E") + caught.message + caught.name;
+  }
+  const plain = Error("plain");
+  if (text.length + total > ${most}) throw new RangeError("too much: " + (text.length + total));
+  return text.length + plain.message.length;
+};
+`;
+  const PORTED = ["ErrorBuiltin", "NativeErrorBuiltin", "ThrowAtThen", "ForInOfHeadThen"];
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(16), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, PORTED)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(16), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(15), "differential");
+    expect(native.message).toContain("too much: 16");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(15), "off")));
+  });
+});
