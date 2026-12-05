@@ -901,12 +901,13 @@ export const record = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("event.count"), "off")));
   });
 
-  it("stops where a step reads the time, as JS.tla does", async () => {
-    const native = await checkModel(getSource("event.at + 1"), "differential");
+  it.each([
+    ["it made", "event.at + 1"],
+    ["a state holds", "last.at + 1"],
+  ])("stops where a step reads the time %s, as JS.tla does", async (_name, read) => {
+    const native = await checkModel(getSource(read), "on");
     expect(native.message).toContain("tla-ts can't read the host's clock");
-    expect(getCounts(native)).toEqual(
-      getCounts(await checkModel(getSource("event.at + 1"), "off")),
-    );
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(read), "off")));
   });
 });
 
