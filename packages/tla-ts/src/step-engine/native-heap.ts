@@ -216,8 +216,8 @@ export class NativeHeap {
   isEnvironmentListed: boolean[] = [];
   dirtyEnvironments: number[] = [];
   isEnvironmentDirty: boolean[] = [];
-  objectPageSeen: Value[] = [];
-  environmentPageSeen: Value[] = [];
+  objectPageSeen: (Value | undefined)[] = [];
+  environmentPageSeen: (Value | undefined)[] = [];
 
   constructor(state: FunctionValue) {
     this.state = state;
@@ -889,8 +889,14 @@ export class NativeHeap {
     this.environmentPages = getList(getFieldOf(environmentHeap, "pages"));
     this.baseObjectSize = this.objectSize;
     this.baseEnvironmentSize = this.environmentSize;
-    for (const id of this.dirtyObjects) this.isObjectDirty[id] = false;
-    for (const id of this.dirtyEnvironments) this.isEnvironmentDirty[id] = false;
+    for (const id of this.dirtyObjects) {
+      this.isObjectDirty[id] = false;
+      this.objectPageSeen[(id - 1) >> PAGE_BITS] = undefined;
+    }
+    for (const id of this.dirtyEnvironments) {
+      this.isEnvironmentDirty[id] = false;
+      this.environmentPageSeen[(id - 1) >> PAGE_BITS] = undefined;
+    }
     this.dirtyObjects = [];
     this.dirtyEnvironments = [];
     for (const ref of this.madeRefs) ref.tla = undefined;
@@ -911,6 +917,27 @@ export class NativeHeap {
       this.callers = callers;
       this.isCallersRead = true;
     }
+  }
+
+  restart(state: FunctionValue) {
+    for (let index = 0; index < this.dirtyObjects.length; index++) {
+      const id = this.dirtyObjects[index];
+      this.objectClass[id] = undefined;
+      this.isObjectDirty[id] = false;
+    }
+    for (let index = 0; index < this.dirtyEnvironments.length; index++) {
+      const id = this.dirtyEnvironments[index];
+      this.kind[id] = undefined;
+      this.isEnvironmentDirty[id] = false;
+    }
+    this.dirtyObjects = [];
+    this.dirtyEnvironments = [];
+    this.completion = new NCompletion("normal", undefined, 0);
+    this.frame = undefined;
+    this.frameTla = undefined;
+    this.isCallersRead = false;
+    this.readState(state);
+    return this;
   }
 
   discard() {
