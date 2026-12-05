@@ -1,13 +1,17 @@
-import type {
-  Bound,
-  ExceptPathStep,
-  Expression,
-  ModuleUnit,
-  OperatorDefinition,
-  SourceLocation,
-  SourceRange,
+import {
+  noteLetOwners,
+  type Bound,
+  type Definition,
+  type ExceptPathStep,
+  type Expression,
+  type LetOwners,
+  type ModuleUnit,
+  type OperatorDefinition,
+  type SourceLocation,
+  type SourceRange,
 } from "../../ast";
 import { TlaUnsupportedError } from "../../errors";
+import { LOCAL_RESOLUTION } from "../../resolve";
 import { tokenize, type Token } from "../../lexer";
 import { INFIX_OPERATORS, parenthesizedRanges, parseModuleTokens } from "../../parser";
 import { formatString } from "../../printer";
@@ -383,8 +387,15 @@ class Layout {
   line = 1;
   column = 1;
   length = 0;
+  readonly resolution: StoredResolution | undefined;
 
-  constructor(module: string, isLocating: boolean, capacity = 1024) {
+  constructor(
+    module: string,
+    isLocating: boolean,
+    capacity = 1024,
+    resolution: StoredResolution | undefined = undefined,
+  ) {
+    this.resolution = resolution;
     this.positions = {
       module,
       lines: new Int32Array(capacity),
@@ -838,6 +849,19 @@ const writeDefinition = (definition: OperatorDefinition, gap: number, layout: La
   layout.locate(definition, name, name);
 };
 
+const resolveStoredName = (expression: Expression, node: CodeNode, layout: Layout) => {
+  const resolution = layout.resolution;
+  if (resolution === undefined) return expression;
+  const key = resolution.keys[node];
+  if (key === 0 || (expression.kind !== "Identifier" && expression.kind !== "Apply")) {
+    return expression;
+  }
+  if (key === LOCAL_KEY) expression.resolution = LOCAL_RESOLUTION;
+  else if (expression.kind === "Identifier") expression.name = resolution.texts[key - 1];
+  else expression.operator = resolution.texts[key - 1];
+  return expression;
+};
+
 const writeStoredExpression = (
   store: CodeStore,
   node: CodeNode,
@@ -849,12 +873,12 @@ const writeStoredExpression = (
   if (placement.blankIndent >= 0) layout.writeBlankLine(placement.blankIndent);
   if (placement.isParenthesized) {
     const open = layout.write("(", first);
-    const expression = writeStoredTokens(store, node, NO_GAP, layout);
+    const expression = resolveStoredName(writeStoredTokens(store, node, NO_GAP, layout), node, layout);
     const close = layout.write(")", NO_GAP);
     parenthesizedRanges.set(expression, layout.getRange(open, close));
     return expression;
   }
-  return writeStoredTokens(store, node, first, layout);
+  return resolveStoredName(writeStoredTokens(store, node, first, layout), node, layout);
 };
 
 const writeStoredList = (store: CodeStore, start: number, end: number, layout: Layout) => {
@@ -1919,11 +1943,110 @@ export const layOutModule = (name: string, parts: readonly (string | OperatorDef
 
 const UNBUILT_BODY = ref("");
 
-const deferBody = (definition: OperatorDefinition, build: () => Expression) =>
+export const LOCAL_KEY = -1;
+
+export interface StoredResolution {
+  keys: Int32Array;
+  texts: string[];
+}
+
+export interface StoredBodies {
+  store: CodeStore;
+  unbuilt: Map<Definition, CodeNode>;
+  resolution: StoredResolution | undefined;
+  letOwners: LetOwners;
+}
+
+export interface StoredDefinition {
+  store: CodeStore;
+  resolution: StoredResolution;
+  node: CodeNode;
+}
+
+export const getStoredDefinition = (
+  storedModules: readonly StoredBodies[],
+  definition: Definition,
+): StoredDefinition | undefined => {
+  for (const bodies of storedModules) {
+    const node = bodies.unbuilt.get(definition);
+    if (node !== undefined && bodies.resolution !== undefined) {
+      return { store: bodies.store, resolution: bodies.resolution, node };
+    }
+  }
+  return undefined;
+};
+
+export const getStoredBody = (stored: StoredDefinition) =>
+  stored.store.getOperand(stored.node, stored.store.counts[stored.node] - 1);
+
+export const getStoredName = (stored: StoredDefinition, node: CodeNode) => {
+  const key = stored.resolution.keys[node];
+  return key === 0 ? undefined : key === LOCAL_KEY ? stored.store.getName(node) : stored.resolution.texts[key - 1];
+};
+
+export const getStoredChildren = (store: CodeStore, node: CodeNode) => {
+  const first = store.firsts[node];
+  const end = first + store.counts[node];
+  const children: CodeNode[] = [];
+  switch (store.kinds[node]) {
+    case CODE_KINDS.Number:
+    case CODE_KINDS.String:
+    case CODE_KINDS.Identifier:
+    case CODE_KINDS.ExceptAt:
+    case CODE_KINDS.Units:
+      return children;
+    case CODE_KINDS.Record:
+      for (let slot = first; slot < end; slot++) {
+        children.push(store.getOperand(store.operands[slot], 0));
+      }
+      return children;
+    case CODE_KINDS.FunctionConstruction:
+    case CODE_KINDS.Exists:
+      for (let slot = first; slot < end - 1; slot++) {
+        children.push(store.getOperand(store.operands[slot], 0));
+      }
+      children.push(store.operands[end - 1]);
+      return children;
+    case CODE_KINDS.Except:
+      children.push(store.operands[first]);
+      for (let slot = first + 1; slot < end; slot++) {
+        const update = store.operands[slot];
+        const steps = store.counts[update] - 1;
+        for (let position = 0; position < steps; position++) {
+          const step = store.getOperand(update, position);
+          if (store.kinds[step] !== CODE_KINDS.IndexStep) continue;
+          const stepFirst = store.firsts[step];
+          for (let index = stepFirst; index < stepFirst + store.counts[step]; index++) {
+            children.push(store.operands[index]);
+          }
+        }
+        children.push(store.getOperand(update, steps));
+      }
+      return children;
+    case CODE_KINDS.Let:
+      for (let slot = first; slot < end - 1; slot++) {
+        const inner = store.operands[slot];
+        children.push(store.getOperand(inner, store.counts[inner] - 1));
+      }
+      children.push(store.operands[end - 1]);
+      return children;
+    default:
+      for (let slot = first; slot < end; slot++) children.push(store.operands[slot]);
+      return children;
+  }
+};
+
+const deferBody = (
+  definition: OperatorDefinition,
+  bodies: StoredBodies,
+  build: () => Expression,
+) =>
   Object.defineProperty(definition, "body", {
     get: () => {
+      bodies.unbuilt.delete(definition);
       const body = build();
       definition.body = body;
+      noteLetOwners(definition, bodies.letOwners);
       return body;
     },
     set: (body: Expression) => {
@@ -1954,6 +2077,7 @@ const walkStoredModuleDefinition = (
   node: CodeNode,
   module: string,
   walk: TokenWalk,
+  bodies: StoredBodies,
 ): OperatorDefinition => {
   const line = walk.line;
   const start = walk.texts.length;
@@ -1993,24 +2117,39 @@ const walkStoredModuleDefinition = (
     location: walk.getLocation(name, end),
   };
   const count = walk.texts.length - start;
+  bodies.unbuilt.set(definition, node);
   return deferBody(
     definition,
-    () => writeStoredModuleDefinition(store, node, line, new Layout(module, true, count)).body,
+    bodies,
+    () =>
+      writeStoredModuleDefinition(
+        store,
+        node,
+        line,
+        new Layout(module, true, count, bodies.resolution),
+      ).body,
   );
 };
 
 export const layOutStoredModule = (name: string, parts: readonly (string | CodeNode)[]) => {
   const store = getCodeStore();
-  return layOutParts(
+  const bodies: StoredBodies = {
+    store,
+    unbuilt: new Map(),
+    resolution: undefined,
+    letOwners: new WeakMap(),
+  };
+  const laidOut = layOutParts(
     parts,
     new TokenWalk(name),
-    (node, walk) => walkStoredModuleDefinition(store, node, name, walk),
+    (node, walk) => walkStoredModuleDefinition(store, node, name, walk, bodies),
     (node, laidOut) => {
       const layout = new Layout(name, false, laidOut.end - laidOut.start);
       writeStoredModuleDefinition(store, node, laidOut.line, layout);
       return layout.print(0, layout.getCount(), laidOut.line);
     },
   );
+  return { ...laidOut, bodies };
 };
 
 const layOutParts = <Tree, Walk extends PartsWalk>(

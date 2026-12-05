@@ -9,6 +9,7 @@ import {
   type Expression,
   type FunctionDefinition,
   type Instance,
+  type LetOwners,
   type Module,
   type OperatorParam,
   type Proof,
@@ -134,6 +135,7 @@ import {
   type SectionMember,
 } from "./levels";
 import { checkPlainModule, type PlainContext } from "./plain-module";
+import type { StoredBodies } from "./typescript/spec/code-tree";
 import { createInstanceChecker, type KeyedDeclaration } from "./substitution-levels";
 import { formatPrompt } from "./tlc/messages";
 import {
@@ -141,7 +143,6 @@ import {
   isReevaluationShown,
   isWideDefinition,
   type BaseFacts,
-  type LetOwners,
   type PreparedFacts,
 } from "./dependencies";
 import { resolveSynonym } from "./tlc/jar-data";
@@ -433,6 +434,7 @@ export const createEnvironment = (
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
   const preparedFacts = new Map<Definition, PreparedFacts>();
   const letOwners = new Set<LetOwners>();
+  const storedModules: StoredBodies[] = [];
   const narrowDefinitions = new Set<Definition>(base?.narrowDefinitions);
   const theorems = new Map<string, SourceRange>(base?.theorems);
   const unlinkedDefinitions = new Map<string, () => void>();
@@ -2117,6 +2119,7 @@ export const createEnvironment = (
     const leading = leadingUnits.flatMap((item) =>
       item.kind === "Definition" ? [item.definition] : [],
     );
+    const storedBodies = order.getPreparedModule(parsed.name)?.storedBodies;
     const leadingPlain =
       isPlainChecked &&
       plain === undefined &&
@@ -2137,8 +2140,14 @@ export const createEnvironment = (
             },
             plainContext,
             true,
+            storedBodies,
           )
         : undefined;
+    if (leadingPlain?.resolution !== undefined && storedBodies !== undefined) {
+      storedBodies.resolution = leadingPlain.resolution;
+      storedModules.push(storedBodies);
+      letOwners.add(storedBodies.letOwners);
+    }
     const plainLeading = leading.slice(0, leadingPlain?.levels.length ?? 0);
     const resolvedLeading = new Set(plainLeading);
     if (leadingPlain && !leadingPlain.isWide)
@@ -2200,6 +2209,7 @@ export const createEnvironment = (
       if (
         definition.kind === "Operator" &&
         accepted === undefined &&
+        storedBodies?.unbuilt.has(definition) !== true &&
         isUnresolved(definition.body)
       ) {
         unresolvedBodyKeys.add(key);
@@ -2548,6 +2558,7 @@ export const createEnvironment = (
     options.base?.facts,
     linkedBase && [...new Set(linkedBase.definitions.values())],
     [...letOwners],
+    storedModules,
   );
   const runtimeVariables = RUNTIME_VARIABLES.filter((name) => builtins.has(name));
   const runtimeVariableName = new RegExp(`\\b(?:${runtimeVariables.join("|")})\\b`);
@@ -2624,6 +2635,7 @@ export const createEnvironment = (
     instances: instanceLevels.instances,
     recursiveSections,
     runtimeModules: new Set(options.preparedModules?.map((prepared) => prepared.name)),
+    storedModules,
     definitionThunks: new WeakSet(),
     recursiveLetBodies: new WeakSet(),
     keptLazyExpressions: new WeakSet(),

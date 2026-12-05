@@ -8,7 +8,7 @@ const getProgramCode = (
   module: Module,
   texts: ModuleTexts,
   getText: () => string,
-  facts: Pick<PreparedModule, "hasLetInstances" | "checkedLiterals" | "layout">,
+  facts: Pick<PreparedModule, "hasLetInstances" | "checkedLiterals" | "layout" | "storedBodies">,
 ) => {
   const programCode: PreparedModule = {
     name: "ProgramCode",
@@ -34,6 +34,7 @@ export const layOutProgramCode = (parts: readonly (string | CodeNode)[]) => {
     hasLetInstances: parts.some((part) => typeof part === "string" && /\bINSTANCE\b/.test(part)),
     checkedLiterals: store.isEveryNumberTlc() ? new Set(laidOut.trees) : undefined,
     layout: { rows: store.getRows(), parts },
+    storedBodies: laidOut.bodies,
   });
   return { laidOut, ...code };
 };

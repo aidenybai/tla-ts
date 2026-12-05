@@ -521,11 +521,14 @@ export const getSubstitutedName = (expression: Expression) => {
     : undefined;
 };
 
+export const isSubstitutionName = (name: string, names: ReadonlyMap<string, number>) =>
+  name.endsWith(SUBSTITUTION_SUFFIX) &&
+  names.has(getKeyName(name.slice(0, -SUBSTITUTION_SUFFIX.length)));
+
 export const hasSubstitutedName = (expression: Expression, names: ReadonlyMap<string, number>) =>
   (expression.kind === "Identifier" &&
     isLocallyResolved(expression) &&
-    expression.name.endsWith(SUBSTITUTION_SUFFIX) &&
-    names.has(getKeyName(expression.name.slice(0, -SUBSTITUTION_SUFFIX.length)))) ||
+    isSubstitutionName(expression.name, names)) ||
   (substitutionFrames
     .get(expression)
     ?.some(

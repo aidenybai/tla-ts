@@ -1,4 +1,4 @@
-import type { Definition, Module } from "../../ast";
+import { noteLetOwners, type Definition, type LetOwners, type Module } from "../../ast";
 import { parseConfig } from "../../config";
 import { createEnvironment } from "../../environment";
 import { TlaGraphError, TlaError } from "../../errors";
@@ -9,7 +9,7 @@ import { parseModuleTokens } from "../../parser";
 import { createCheckEnvironment } from "../../search";
 import { getParsedTexts, type PreparedModule } from "../../tlc/order";
 import { getPlainValues, getRankedStrings, PLAIN_VALUE_REVIVER, type Value } from "../../values";
-import { getPreparedFacts, noteLetOwners, type LetOwners } from "../../dependencies";
+import { getPreparedFacts } from "../../dependencies";
 import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";

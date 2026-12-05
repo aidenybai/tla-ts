@@ -3197,7 +3197,12 @@ export const checkModuleLevels = (
       statement: assumption.expression,
     })),
   ];
-  const statementBodies = new Set(statements.map((statement) => statement.statement));
+  const statementBodies = new Map<string, Set<Expression | AssumeProve>>();
+  for (const statement of statements) {
+    if (statement.name === undefined) continue;
+    const named = statementBodies.get(statement.name) ?? new Set();
+    statementBodies.set(statement.name, named.add(statement.statement));
+  }
   const levels: (OperatorLevels | undefined)[] = module.definitions.map(() => undefined);
   const createCheck = (location: SourceLocation, run: () => void) => ({
     location,
@@ -3227,7 +3232,8 @@ export const checkModuleLevels = (
         ),
         [
           ...module.definitions.flatMap((definition, position) =>
-            definition.name.includes("!") || statementBodies.has(definition.body)
+            definition.name.includes("!") ||
+            statementBodies.get(definition.name)?.has(definition.body) === true
               ? []
               : [
                   createCheck(definition.location, () => {

@@ -607,6 +607,18 @@ export const getDefinitionExpressions = (definition: Definition) =>
     ? [...definition.bounds.map((bound) => bound.set), definition.body]
     : [definition.body];
 
+export type LetOwners = WeakMap<Definition, Definition>;
+
+export const noteLetOwners = (definition: Definition, letOwners: LetOwners) => {
+  const visit = (node: Expression): void => {
+    if (node.kind === "Let") {
+      for (const inner of node.definitions) letOwners.set(inner, definition);
+    }
+    for (const item of getChildren(node)) visit(item);
+  };
+  for (const item of getDefinitionExpressions(definition)) visit(item);
+};
+
 export const getChildren = (expression: Expression): Expression[] => {
   switch (expression.kind) {
     case "Number":

@@ -1,9 +1,11 @@
 import type { ViewTables } from "../module-view";
 import type { CodeRows } from "../typescript/spec/code-store";
+import type { StoredBodies } from "../typescript/spec/code-tree";
 import {
   type Definition,
   type Expression,
   getChildren,
+  type LetOwners,
   type Module,
   type SourceLocation,
 } from "../ast";
@@ -24,7 +26,7 @@ import {
   TLC_STARTUP_STRINGS,
 } from "./jar-data";
 import type { Value } from "../values";
-import type { LetOwners, PreparedFacts } from "../dependencies";
+import type { PreparedFacts } from "../dependencies";
 
 type SymbolKind = "builtin" | "constant" | "variable" | "definition" | "theorem" | "module";
 
@@ -100,6 +102,8 @@ export interface PreparedModule {
   view?: { names: readonly string[]; leaves: readonly string[] };
   /** @internal The code rows and text parts that ProgramCode was laid out from, for a worker. */
   layout?: { rows: CodeRows; parts: readonly (string | number)[] };
+  /** @internal The definitions whose trees the layout builds when a check first reads them. */
+  storedBodies?: StoredBodies;
 }
 
 interface ModuleUnit {

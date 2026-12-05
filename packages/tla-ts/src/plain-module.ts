@@ -38,6 +38,12 @@ import {
 } from "./levels";
 import { isDeserializer, isWideString } from "./dependencies";
 import { CORE_SYMBOLS, LOCAL_RESOLUTION, type Symbols } from "./resolve";
+import { CODE_KINDS, type CodeNode, type CodeStore } from "./typescript/spec/code-store";
+import {
+  LOCAL_KEY,
+  type StoredBodies,
+  type StoredResolution,
+} from "./typescript/spec/code-tree";
 
 export interface PlainContext {
   imported: Symbols;
@@ -69,6 +75,17 @@ const NO_INDEXES: ReadonlySet<number> = new Set();
 
 const NO_LEVELS: readonly number[] = [];
 
+const getExceptAt = (parts: readonly PlainData[]) =>
+  parts.reduce(
+    (union, part) => ({
+      params: union.params | part.params,
+      all: union.all | part.all,
+      nonLeibniz: 0,
+      applied: NO_APPLIED,
+    }),
+    EMPTY_DATA,
+  );
+
 const toNames = (names: string[]) => (names.length === 0 ? NO_PARAMS : new Set(names));
 
 const MAX_PARAMS = 30;
@@ -86,7 +103,15 @@ export const checkPlainModule = (
   module: Module,
   context: PlainContext,
   isPrefix = false,
-): { levels: OperatorLevels[]; isWide: boolean; hasQualifiedKey: boolean } | undefined => {
+  stored?: StoredBodies,
+):
+  | {
+      levels: OperatorLevels[];
+      isWide: boolean;
+      hasQualifiedKey: boolean;
+      resolution: StoredResolution | undefined;
+    }
+  | undefined => {
   if (
     module.constants.length > 0 ||
     module.variables.length > 0 ||
@@ -286,6 +311,8 @@ export const checkPlainModule = (
   const getNames = (bounds: Bound[]) =>
     bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : undefined));
   let exceptAt = EMPTY_DATA;
+  let isStoredKeyQualified = false;
+  let hasStoredQualifiedKey = false;
   const walk = (expression: Expression, isInExcept: boolean): PlainData | undefined => {
     switch (expression.kind) {
       case "Number":
@@ -430,15 +457,7 @@ export const checkPlainModule = (
           }
           const path = apply(SEQ_LEVELS, steps, []);
           const outer = exceptAt;
-          exceptAt = parts.reduce(
-            (union, part) => ({
-              params: union.params | part.params,
-              all: union.all | part.all,
-              nonLeibniz: 0,
-              applied: NO_APPLIED,
-            }),
-            EMPTY_DATA,
-          );
+          exceptAt = getExceptAt(parts);
           const value = walk(update.value, true);
           exceptAt = outer;
           if (path === undefined || value === undefined) return undefined;
@@ -465,7 +484,201 @@ export const checkPlainModule = (
         return undefined;
     }
   };
-  const getDefinitionLevels = (definition: Definition): OperatorLevels | undefined => {
+  const keys = stored === undefined ? undefined : new Int32Array(stored.store.size);
+  const keyTexts: string[] = [];
+  const keyNumbers = new Map<string, number>();
+  const getKeyNumber = (key: string) => {
+    const known = keyNumbers.get(key);
+    if (known !== undefined) return known;
+    keyTexts.push(key);
+    keyNumbers.set(key, keyTexts.length);
+    return keyTexts.length;
+  };
+  // A node that two scopes share resolves in neither, so its definitions walk their trees.
+  const keepKey = (node: CodeNode, key: number) => {
+    if (keys === undefined || (keys[node] !== 0 && keys[node] !== key)) return false;
+    keys[node] = key;
+    return true;
+  };
+  const walkStoredRange = (store: CodeStore, start: number, end: number, isInExcept: boolean) => {
+    const operands: PlainData[] = [];
+    for (let slot = start; slot < end; slot++) {
+      const operand = walkStored(store, store.operands[slot], isInExcept);
+      if (operand === undefined) return undefined;
+      operands.push(operand);
+    }
+    return operands;
+  };
+  const walkStoredAll = (
+    store: CodeStore,
+    start: number,
+    end: number,
+    callee: OperatorLevels,
+    isInExcept: boolean,
+  ) => {
+    const operands = walkStoredRange(store, start, end, isInExcept);
+    return operands && apply(callee, operands, []);
+  };
+  const walkStoredBound = (
+    store: CodeStore,
+    callee: OperatorLevels,
+    node: CodeNode,
+    isInExcept: boolean,
+  ) => {
+    const first = store.firsts[node];
+    const end = first + store.counts[node] - 1;
+    const ranges: PlainData[] = [];
+    for (let slot = first; slot < end; slot++) {
+      const range = walkStored(store, store.getOperand(store.operands[slot], 0), isInExcept);
+      if (range === undefined) return undefined;
+      ranges.push(range);
+    }
+    const depth = locals.length;
+    let isBound = true;
+    for (let slot = first; slot < end && isBound; slot++) {
+      isBound = bind(store.getName(store.operands[slot]), EMPTY_DATA);
+    }
+    const body = isBound ? walkStored(store, store.operands[end], isInExcept) : undefined;
+    locals.length = depth;
+    return body && apply(callee, [body], ranges);
+  };
+  const walkStored = (
+    store: CodeStore,
+    node: CodeNode,
+    isInExcept: boolean,
+  ): PlainData | undefined => {
+    const first = store.firsts[node];
+    const count = store.counts[node];
+    switch (store.kinds[node]) {
+      case CODE_KINDS.Number:
+        return EMPTY_DATA;
+      case CODE_KINDS.String:
+        if (isWideString(store.getName(node))) isWide = true;
+        return EMPTY_DATA;
+      case CODE_KINDS.ExceptAt:
+        return isInExcept ? exceptAt : undefined;
+      case CODE_KINDS.Identifier:
+      case CODE_KINDS.Apply: {
+        const name = store.getName(node);
+        const isApply = store.kinds[node] === CODE_KINDS.Apply;
+        if (isApply && isDeserializer(name)) isWide = true;
+        const arity = isApply ? count : 0;
+        for (let index = locals.length - 1; index >= 0; index--) {
+          if (locals[index].name !== name) continue;
+          if (arity > 0 || !keepKey(node, LOCAL_KEY)) return undefined;
+          return locals[index].data;
+        }
+        const resolved = resolveGlobal(name, arity);
+        if (resolved === undefined) return undefined;
+        const key =
+          own.has(name) ? context.getKey(name) : (context.imported.get(name)?.key ?? name);
+        if (!keepKey(node, getKeyNumber(key))) return undefined;
+        isStoredKeyQualified ||= key.includes("!");
+        if (!("bit" in resolved)) return walkStoredAll(store, first, first + arity, resolved, isInExcept);
+        const bit = 1 << resolved.bit;
+        return { params: bit, all: bit, nonLeibniz: 0, applied: NO_APPLIED };
+      }
+      case CODE_KINDS.If:
+        return walkStoredAll(store, first, first + 3, IF_LEVELS, isInExcept);
+      case CODE_KINDS.Case:
+        return walkStoredAll(store, first, first + count, CASE_LEVELS, isInExcept);
+      case CODE_KINDS.Let: {
+        const depth = locals.length;
+        let isBound = true;
+        for (let slot = first; slot < first + count - 1 && isBound; slot++) {
+          const inner = store.operands[slot];
+          const data =
+            store.counts[inner] === 1 ? walkStored(store, store.getOperand(inner, 0), isInExcept) : undefined;
+          isBound = data !== undefined && bind(store.getName(inner), data);
+        }
+        const body = isBound ? walkStored(store, store.operands[first + count - 1], isInExcept) : undefined;
+        locals.length = depth;
+        return body;
+      }
+      case CODE_KINDS.Tuple:
+      case CODE_KINDS.SetEnumeration:
+        return walkStoredAll(
+          store,
+          first,
+          first + count,
+          store.kinds[node] === CODE_KINDS.Tuple ? TUPLE_LEVELS : SET_ENUMERATE_LEVELS,
+          isInExcept,
+        );
+      case CODE_KINDS.Units:
+        return apply(
+          TUPLE_LEVELS,
+          Array.from({ length: store.getName(node).length }, () => EMPTY_DATA),
+          [],
+        );
+      case CODE_KINDS.FunctionConstruction:
+        return walkStoredBound(store, FCN_CONSTRUCTOR_LEVELS, node, isInExcept);
+      case CODE_KINDS.Exists:
+        return walkStoredBound(store, EXISTS_LEVELS, node, isInExcept);
+      case CODE_KINDS.Record: {
+        const fields = new Set<string>();
+        for (let slot = first; slot < first + count; slot++) {
+          const field = store.getName(store.operands[slot]);
+          if (fields.has(field)) return undefined;
+          fields.add(field);
+        }
+        const values: PlainData[] = [];
+        for (let slot = first; slot < first + count; slot++) {
+          const value = walkStored(store, store.getOperand(store.operands[slot], 0), isInExcept);
+          if (value === undefined) return undefined;
+          values.push(value);
+        }
+        return apply(RCD_CONSTRUCTOR_LEVELS, values, []);
+      }
+      case CODE_KINDS.Except: {
+        const applied = walkStored(store, store.operands[first], isInExcept);
+        if (applied === undefined) return undefined;
+        const parts = [applied];
+        for (let slot = first + 1; slot < first + count; slot++) {
+          const update = store.operands[slot];
+          const pathLength = store.counts[update] - 1;
+          const steps: PlainData[] = [];
+          for (let position = 0; position < pathLength; position++) {
+            const step = store.getOperand(update, position);
+            const stepFirst = store.firsts[step];
+            const data =
+              store.kinds[step] === CODE_KINDS.FieldStep
+                ? EMPTY_DATA
+                : store.counts[step] === 1
+                  ? walkStored(store, store.operands[stepFirst], isInExcept)
+                  : walkStoredAll(store, stepFirst, stepFirst + store.counts[step], TUPLE_LEVELS, isInExcept);
+            if (data === undefined) return undefined;
+            steps.push(data);
+          }
+          const path = apply(SEQ_LEVELS, steps, []);
+          const outer = exceptAt;
+          exceptAt = getExceptAt(parts);
+          const value = walkStored(store, store.getOperand(update, pathLength), true);
+          exceptAt = outer;
+          if (path === undefined || value === undefined) return undefined;
+          const pair = apply(PAIR_LEVELS, [path, value], []);
+          if (pair === undefined) return undefined;
+          parts.push(pair);
+        }
+        return apply(EXCEPT_LEVELS, parts, []);
+      }
+      case CODE_KINDS.FunctionApplication: {
+        if (count === 1) return undefined;
+        const applied = walkStored(store, store.operands[first], isInExcept);
+        const args =
+          count === 2
+            ? walkStored(store, store.operands[first + 1], isInExcept)
+            : walkStoredAll(store, first + 1, first + count, TUPLE_LEVELS, isInExcept);
+        return applied && args && apply(APPLY_LEVELS, [applied, args], []);
+      }
+      case CODE_KINDS.FieldAccess: {
+        const record = walkStored(store, store.operands[first], isInExcept);
+        return record && apply(SELECT_LEVELS, [record, EMPTY_DATA], []);
+      }
+      default:
+        return undefined;
+    }
+  };
+  const walkBody = (definition: Definition, node: CodeNode | undefined) => {
     if (
       definition.kind !== "Operator" ||
       definition.isLocal ||
@@ -489,7 +702,16 @@ export const checkPlainModule = (
       const data = { params: 1 << bit, all: 1 << bit, nonLeibniz: 0, applied: NO_APPLIED };
       if (!bind(param.name, data)) return undefined;
     }
-    const body = walk(definition.body, false);
+    return node === undefined || stored === undefined
+      ? walk(definition.body, false)
+      : walkStored(stored.store, stored.store.getOperand(node, definition.params.length), false);
+  };
+  const getDefinitionLevels = (
+    definition: Definition,
+    node: CodeNode | undefined,
+  ): OperatorLevels | undefined => {
+    if (definition.kind !== "Operator") return undefined;
+    const body = walkBody(definition, node);
     if (body === undefined) return undefined;
     const formalBits = definition.params.map((param) => bits.get(param.name) ?? 0);
     const isFormal = (name: string) => definition.params.some((param) => param.name === name);
@@ -539,7 +761,11 @@ export const checkPlainModule = (
   for (const definition of module.definitions) {
     const referenceCount = referenceKeys.length;
     const wasWide = isWide;
-    const definitionLevels = getDefinitionLevels(definition);
+    isStoredKeyQualified = false;
+    const node = stored?.unbuilt.get(definition);
+    const definitionLevels =
+      getDefinitionLevels(definition, node) ??
+      (node === undefined ? undefined : getDefinitionLevels(definition, undefined));
     if (definitionLevels === undefined && !isPrefix) return undefined;
     if (definitionLevels === undefined) {
       referenceExpressions.length = referenceCount;
@@ -547,16 +773,26 @@ export const checkPlainModule = (
       isWide = wasWide;
       break;
     }
+    hasStoredQualifiedKey ||= isStoredKeyQualified;
     own.set(definition.name, definitionLevels);
     levels.push(definitionLevels);
   }
-  let hasQualifiedKey = false;
-  for (let index = 0; index < referenceKeys.length; index++) {
-    const expression = referenceExpressions[index];
-    const key = referenceKeys[index];
-    if (expression.kind === "Identifier") expression.name = key;
-    else expression.operator = key;
-    hasQualifiedKey ||= key.includes("!");
-  }
-  return { levels, isWide, hasQualifiedKey };
+  const renameReferences = (start: number) => {
+    let isQualified = false;
+    for (let index = start; index < referenceKeys.length; index++) {
+      const expression = referenceExpressions[index];
+      const key = referenceKeys[index];
+      if (expression.kind === "Identifier") expression.name = key;
+      else expression.operator = key;
+      isQualified ||= key.includes("!");
+    }
+    return isQualified;
+  };
+  const hasQualifiedKey = renameReferences(0) || hasStoredQualifiedKey;
+  return {
+    levels,
+    isWide,
+    hasQualifiedKey,
+    resolution: keys === undefined ? undefined : { keys, texts: keyTexts },
+  };
 };

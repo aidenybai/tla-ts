@@ -3373,8 +3373,10 @@ export const resolveModule = (
         goalSelections: unit.goalSelections,
       }),
   });
-  const isDefinitionBody = (statement: Expression | AssumeProve) =>
-    module.definitions.some((definition) => definition.body === statement);
+  const isDefinitionBody = (name: string | undefined, statement: Expression | AssumeProve) =>
+    module.definitions.some(
+      (definition) => definition.name === name && definition.body === statement,
+    );
   const bindDeclarations = (innerDeclarations: Declaration[], kind: "Constant" | "Variable") =>
     innerDeclarations.map((declaration) =>
       createCheck(declaration.location, undefined, false, (inner) => {
@@ -3499,7 +3501,7 @@ export const resolveModule = (
       ),
       ...module.assumptions.map((assumption) =>
         createCheck(assumption.location, undefined, assumption.name !== undefined, (inner) => {
-          if (!isDefinitionBody(assumption.expression)) {
+          if (!isDefinitionBody(assumption.name, assumption.expression)) {
             resolveExpression(assumption.expression, undefined, inner);
           }
           if (assumption.name !== undefined) {
@@ -3514,7 +3516,12 @@ export const resolveModule = (
       ),
       ...module.theorems.map((theorem) =>
         createCheck(theorem.location, undefined, theorem.name !== undefined, (inner) =>
-          resolveTheorem(theorem, inner, bindings, isDefinitionBody(theorem.statement)),
+          resolveTheorem(
+            theorem,
+            inner,
+            bindings,
+            isDefinitionBody(theorem.name, theorem.statement),
+          ),
         ),
       ),
       ...module.uses.map((use) =>

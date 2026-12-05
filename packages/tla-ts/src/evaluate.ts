@@ -171,6 +171,16 @@ import {
 import type { RandomInterval } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
+import { CODE_KINDS, type CodeNode } from "./typescript/spec/code-store";
+import {
+  getStoredBody,
+  getStoredChildren,
+  getStoredDefinition,
+  getStoredName,
+  LOCAL_KEY,
+  type StoredBodies,
+  type StoredDefinition,
+} from "./typescript/spec/code-tree";
 
 export type State = (Value | undefined)[];
 
@@ -335,6 +345,7 @@ export interface Environment {
   instances: InstanceLevels;
   recursiveSections: WeakMap<Definition, SectionMember[]>;
   runtimeModules: ReadonlySet<string>;
+  storedModules: readonly StoredBodies[];
   definitionThunks: WeakSet<Thunk>;
   recursiveLetBodies: WeakSet<Expression>;
   keptLazyExpressions: WeakSet<Expression>;
@@ -1420,8 +1431,21 @@ const createStartupShown = (environment: Environment) => {
       }
       return getChildren(expression).some(isReached);
     };
+    const isStoredReached = (stored: StoredDefinition, node: CodeNode): boolean => {
+      if (stored.store.kinds[node] === CODE_KINDS.Except) return true;
+      const name = getStoredName(stored, node);
+      if (name !== undefined && stored.resolution.keys[node] !== LOCAL_KEY) {
+        const target = environment.substitutions.get(name) ?? name;
+        const callee =
+          environment.definitions.get(target) ?? environment.replacedDefinitions.get(target);
+        if (callee !== undefined && isShown(callee)) return true;
+      }
+      return getStoredChildren(stored.store, node).some((child) => isStoredReached(stored, child));
+    };
+    const stored = getStoredDefinition(environment.storedModules, definition);
     const result =
-      isImpureDefinition(definition, environment, "varying") || isReached(definition.body);
+      isImpureDefinition(definition, environment, "varying") ||
+      (stored === undefined ? isReached(definition.body) : isStoredReached(stored, getStoredBody(stored)));
     walking.delete(definition);
     if (result || !isCut) decided.set(definition, result);
     isCut ||= wasCut;
@@ -1441,7 +1465,8 @@ export const evaluateStartupDefinitions = (
   const isShown = createStartupShown(environment);
   const isDeferred = (definition: Definition) =>
     isDeferring &&
-    environment.runtimeModules.has(definition.body.location.range?.module ?? "") &&
+    (getStoredDefinition(environment.storedModules, definition) !== undefined ||
+      environment.runtimeModules.has(definition.body.location.range?.module ?? "")) &&
     !isShown(definition);
   for (const module of modules) {
     for (const substitute of module.substitutes) {
