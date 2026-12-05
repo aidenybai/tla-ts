@@ -93,7 +93,7 @@ export const joinPath = (directory: string, relative: string) =>
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const readPackage = (
+export const readPackage = (
   system: ProgramSystem,
   directory: string,
 ): Record<string, unknown> | undefined => {
@@ -411,6 +411,15 @@ const getPackageType = (system: ProgramSystem, directory: string): unknown => {
   return found !== undefined || directory === "/"
     ? found?.type
     : getPackageType(system, getDirectory(system, directory));
+};
+
+export const findPackageDirectory = (system: ProgramSystem, path: string): string | undefined => {
+  const directory = getDirectory(system, path);
+  return system.fileExists(`${directory}/package.json`)
+    ? directory
+    : directory === "/"
+      ? undefined
+      : findPackageDirectory(system, directory);
 };
 
 const hasModuleSyntax = (node: ts.Node): boolean =>

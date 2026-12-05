@@ -15,9 +15,12 @@ import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
+import type { LiteralValue } from "./call-sites";
+import { printCode } from "./code-tree";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
 import { frameModel, type ExportCounts, type StateVariable, UNKNOWN_VALUES } from "./frame";
 import { foldNames } from "./library";
+import { getNumber } from "./specialize";
 import type { JsTlaRuntime } from "./prepare";
 import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getReactProject } from "./react";
 import { getModuleFormat } from "./resolve";
@@ -1530,7 +1533,10 @@ export const planModel = (
     values: (index: number) => string,
     argumentsOf = name,
   ) => {
-    const operator = hasRest(argumentsOf) ? undefined : native?.getOperator(name);
+    const operator =
+      hasRest(argumentsOf) || today.callSites.has(argumentsOf)
+        ? undefined
+        : native?.getOperator(name);
     const parameters = exported.get(argumentsOf)?.parameters ?? [];
     const args = parameters.map((_value, index) => {
       const guard = guardChoices.get(`${argumentsOf} ${index}`);
@@ -1554,8 +1560,55 @@ export const planModel = (
       ? call
       : `(LET ${args.map((argument, index) => `${names[index]} == ${argument}`).join("\n      ")}\n  IN IF ${names.map((innerName) => `${innerName}.type = "bail"`).join(" \\/ ")} THEN LBail ELSE ${call})`;
   };
+  const callSiteOperators = new Map<string, string>();
+  const getCallSiteArguments = (name: string) => {
+    const known = callSiteOperators.get(name);
+    if (known !== undefined) return known;
+    const operator = define("CallSites", (operatorName) => {
+      const arms = (today.callSites.get(name) ?? []).map((site, index) => {
+        const made: string[] = [];
+        let state = "s";
+        const convert = (value: LiteralValue): string => {
+          if (value.kind === "primitive") {
+            const primitive = value.value;
+            return typeof primitive === "string"
+              ? `Str(${getUnits(primitive)})`
+              : typeof primitive === "number"
+                ? `Num(${printCode(getNumber(primitive))})`
+                : primitive === true
+                  ? "True"
+                  : primitive === false
+                    ? "False"
+                    : primitive === null
+                      ? "Null"
+                      : "Undefined";
+          }
+          const items =
+            value.kind === "array"
+              ? value.elements.map(convert)
+              : value.entries.map(
+                  (entry) => `<<Str(${getUnits(entry[0])}), ${convert(entry[1])}>>`,
+                );
+          const literal = `lit${made.length + 1}`;
+          made.push(
+            `${literal} == ${value.kind === "array" ? "NewArray" : "NewRecord"}(${state}, <<${items.join(", ")}>>)`,
+          );
+          state = `${literal}.s`;
+          return `${literal}.v`;
+        };
+        const args = site.args.map(convert);
+        const converted = `[s |-> ${state}, args |-> <<${args.join(", ")}>>]`;
+        return `x = ${index + 1} -> ${made.length === 0 ? converted : `(LET ${made.join("\n          ")}\n        IN ${converted})`}`;
+      });
+      return `${operatorName}(s, x) ==\n  CASE ${arms.join("\n    [] ")}`;
+    });
+    callSiteOperators.set(name, operator);
+    return operator;
+  };
   const getArguments = (action: string, state: string, values: (position: number) => string) => {
     const parameters = exported.get(action)?.parameters ?? [];
+    if (today.callSites.has(action))
+      return `${getCallSiteArguments(action)}(${state}, ${values(0)})`;
     return parameters.length === 0
       ? `[s |-> ${state}, args |-> <<>>]`
       : `LET ${parameters
@@ -1601,9 +1654,11 @@ export const planModel = (
   const addCheckedFunction = (name: string, bounds: Bound[]) => {
     entries.add(bindings.get(name) ?? name);
     const names = bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : ""));
-    const innerConverters = bounds.map((bound, index) =>
-      isRestAt(name, index) ? getSpreader(bound.set) : getConverter(bound.set).name,
-    );
+    const innerConverters = today.callSites.has(name)
+      ? []
+      : bounds.map((bound, index) =>
+          isRestAt(name, index) ? getSpreader(bound.set) : getConverter(bound.set).name,
+        );
     for (let index = 0; index < innerConverters.length; index++) {
       const converter = innerConverters[index];
       boundConverters.set(`${name} ${index}`, converter);
@@ -1631,7 +1686,7 @@ export const planModel = (
       `ApplyTo(${checked}, <<${[state, ...values].join(", ")}>>)`;
   };
   const findBounds = (name: string, expression: Expression | undefined) => {
-    const innerCount = exported.get(name)?.parameters.length ?? 0;
+    const innerCount = today.callSites.has(name) ? 1 : (exported.get(name)?.parameters.length ?? 0);
     const innerCollect = (inner: Expression | undefined, found: Bound[]): Bound[] =>
       found.length >= innerCount || inner?.kind !== "Forall"
         ? found
@@ -1808,6 +1863,7 @@ export const planModel = (
     if (
       bounds.length > 0 &&
       native === undefined &&
+      !today.callSites.has(name) &&
       bounds.every((_bound, index) => !guardChoices.has(`${name} ${index}`)) &&
       !hasRest(name)
     ) {
