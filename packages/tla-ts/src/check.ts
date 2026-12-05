@@ -20,6 +20,7 @@ import {
   TlaIncompleteSuccessorError,
   TlaModuleError,
   TlaOutOfMemoryError,
+  TlaSetBoundError,
   TlaStackOverflowError,
   TlaStoreLimitError,
   UNEXPECTED_EVAL_EXCEPTION,
@@ -920,9 +921,15 @@ const searchStates = (
         } catch (error) {
           const isFingerprintFailure =
             error instanceof TlaEvaluationError && tracing.callStack?.fingerprint !== undefined;
-          if (!isFingerprintFailure && !isStackOverflow(error)) throw error;
+          if (
+            !isFingerprintFailure &&
+            !isStackOverflow(error) &&
+            !(error instanceof TlaSetBoundError)
+          ) {
+            throw error;
+          }
           deferred.push(error);
-          frozenDepth = tracing.callStack?.expressions.length ?? 0;
+          frozenDepth = tracing.callStack?.isFrozen ? tracing.callStack.expressions.length : 0;
         }
       });
       if (deferred.length === 0) return;
