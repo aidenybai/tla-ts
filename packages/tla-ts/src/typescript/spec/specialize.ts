@@ -5316,6 +5316,22 @@ export const specialize = (
       );
     }
     if (number === 1) keptByWrapper.set(wrapper, internalKeys);
+    const last = wrapper.body.statements.at(-1);
+    const scope =
+      last !== undefined &&
+      ts.isExpressionStatement(last) &&
+      ts.isCallExpression(last.expression) &&
+      ts.isParenthesizedExpression(last.expression.expression)
+        ? last.expression.expression.expression
+        : undefined;
+    if (
+      number === 1 &&
+      file.positions !== undefined &&
+      scope !== undefined &&
+      ts.isArrowFunction(scope)
+    ) {
+      keptByWrapper.set(scope, internalKeys);
+    }
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
       { isStrict: false, isClassBody: false, isAsyncGenerator: false },

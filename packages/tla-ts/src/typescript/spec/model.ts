@@ -25,6 +25,7 @@ import type { JsTlaRuntime } from "./prepare";
 import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getReactProject } from "./react";
 import { getModuleFormat } from "./resolve";
 import { getHostSystem } from "../system";
+import { getTsxBindings } from "./tsx";
 
 interface JsTlaModel extends JsTlaSpec {
   isScript: false;
@@ -593,26 +594,35 @@ export const planModel = (
     ...runtime.realm.scriptGlobals,
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
+  const tsxFormat = system.runner === "tsx" ? getModuleFormat(fileName, text, system) : undefined;
   const isModule =
-    file.statements.some(
-      (statement) =>
-        (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
-        (ts.canHaveModifiers(statement) &&
-          (ts.getModifiers(statement) ?? []).some(
-            (modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword,
-          )) ||
-        (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
-        (ts.isExportDeclaration(statement) &&
-          statement.moduleSpecifier !== undefined &&
-          !statement.isTypeOnly),
-    ) ||
-    (getModuleFormat(fileName, text, system) === "module" &&
+    tsxFormat === "module" ||
+    (tsxFormat === undefined &&
+      file.statements.some(
+        (statement) =>
+          (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
+          (ts.canHaveModifiers(statement) &&
+            (ts.getModifiers(statement) ?? []).some(
+              (modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword,
+            )) ||
+          (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+          (ts.isExportDeclaration(statement) &&
+            statement.moduleSpecifier !== undefined &&
+            !statement.isTypeOnly),
+      )) ||
+    (tsxFormat === undefined &&
+      getModuleFormat(fileName, text, system) === "module" &&
       hostGlobals.some((name) => name !== "process" && identifiers.has(name)));
   const commonJsExports = getCommonJsExports(file);
   const commonJsFunctions = getCommonJsFunctions(file);
   const isCommonJs =
-    (commonJsExports.size > 0 || commonJsFunctions.length > 0) &&
-    getModuleFormat(fileName, text, system) === "commonjs";
+    tsxFormat === "commonjs" ||
+    ((commonJsExports.size > 0 || commonJsFunctions.length > 0) &&
+      getModuleFormat(fileName, text, system) === "commonjs");
+  const tsxBindings =
+    tsxFormat === "commonjs"
+      ? getTsxBindings(fileName, getCompiledText(fileName, source, system))
+      : undefined;
   const unnamed =
     getModuleFormat(fileName, text, system) === "commonjs"
       ? findUnnamedCommonJsExport(file)
@@ -644,8 +654,15 @@ export const planModel = (
   const module = today.source;
   const config = parseConfig(today.config);
   const bindings = today.bindings;
-  const getBinding = (name: string) =>
-    getUnits(`${today.properties.has(name) ? "module.exports." : ""}${bindings.get(name) ?? name}`);
+  const getBinding = (name: string) => {
+    const binding = bindings.get(name) ?? name;
+    if (tsxBindings !== undefined && !tsxBindings.has(binding)) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't call ${name} in ${fileName}, which tsx's CommonJS loader binds to no name of its own`,
+      );
+    }
+    return getUnits(`${today.properties.has(name) ? "module.exports." : ""}${binding}`);
+  };
   const definitions = new Map<string, Definition>(
     module.definitions.map((definition) => [definition.name, definition]),
   );
@@ -754,7 +771,26 @@ export const planModel = (
       }
     }
   }
+  const tsxScope =
+    tsxBindings === undefined
+      ? undefined
+      : [...exported].find((entry) => {
+          const node = entry[1].node;
+          return (
+            tsxBindings.has(entry[0]) &&
+            !listed.has(entry[0]) &&
+            (ts.isFunctionDeclaration(node) ||
+              ts.isFunctionExpression(node) ||
+              ts.isArrowFunction(node))
+          );
+        })?.[0];
+  if (tsxBindings !== undefined && tsxScope === undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't find the scope that tsx's CommonJS loader gives ${fileName}, which exports no function that it defines`,
+    );
+  }
   const commonJsExported =
+    tsxScope ??
     [...commonJsExports].find((entry) => exported.has(entry[1]))?.[0] ??
     commonJsFunctions.find(
       (commonJsFunction) =>
@@ -853,12 +889,14 @@ export const planModel = (
     const constructor = today.constructors.get(constructed?.name ?? "");
     const reached = constructor?.module;
     if (reached !== undefined && !entries.has(reached.binding)) {
-      if (!isModule) {
+      if (!isModule && tsxFormat === undefined) {
         throw new TlaTypeScriptError(
           `tla-ts can't call ${constructor?.path.join(".")} of ${reached.specifier} from a file that Node runs as no ES module`,
         );
       }
-      appended.push(`import * as ${reached.binding} from ${JSON.stringify(reached.specifier)};`);
+      appended.push(
+        `import * as ${reached.binding} from ${JSON.stringify(reached.specifier)};${tsxFormat === undefined ? "" : `\nvoid ${reached.binding};`}`,
+      );
     }
     const path = [
       ...(reached === undefined ? [] : [reached.binding]),
@@ -2198,7 +2236,7 @@ export const planModel = (
     ts.isVariableStatement(statement) ? statement.declarationList.declarations : [],
   );
   const exports = file.statements.flatMap((statement) =>
-    isModule
+    isModule || tsxFormat !== undefined
       ? []
       : ts.isExportDeclaration(statement) && statement.moduleSpecifier === undefined
         ? [{ start: statement.getStart(), end: statement.getEnd(), text: "" }]

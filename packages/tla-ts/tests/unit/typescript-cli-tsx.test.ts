@@ -137,6 +137,66 @@ describe("the CLI with -runtime tsx", () => {
   });
 });
 
+describe("the CLI with -runtime tsx on a file that tsx compiles to CommonJS", () => {
+  const getFiles = (bound: number) => ({
+    "package.json": "{}\n",
+    "helper.ts": "export const twice = (f: (n: 0 | 1) => 0 | 1) => f(f(0));\n",
+    "main.ts": `import { twice } from "./helper";\nexport const apply = (f: (n: 0 | 1) => 0 | 1) => {\n  const result = twice(f);\n  if (result > ${bound}) throw new RangeError("one");\n  return result;\n};\n`,
+    "call.ts": 'import { apply } from "./main";\napply(() => 1);\n',
+  });
+
+  it("calls an export with each callback", () => {
+    const directory = writeProject(getFiles(1));
+    expect(runTsx(directory, "call.ts").status).toBe(0);
+    const result = runCli(directory, ["-runtime", "tsx", "main.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts calls apply with callbacks as tables of their first argument",
+    );
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.status).toBe(0);
+  });
+
+  it("calls an export with a value that a function of another file constructs", () => {
+    const directory = writeProject({
+      "package.json": "{}\n",
+      "ord.ts":
+        'export interface Ord<A> {\n  readonly compare: (first: A, second: A) => -1 | 0 | 1;\n}\nexport const fromCompare = <A>(compare: Ord<A>["compare"]): Ord<A> => ({\n  compare: (first, second) => (first === second ? 0 : compare(first, second)),\n});\nexport const min =\n  <A>(O: Ord<A>) =>\n  (first: A, second: A): A =>\n    O.compare(first, second) < 1 ? first : second;\n',
+      "main.ts":
+        'import { min, Ord } from "./ord";\nexport const getMin = <A>(O: Ord<A>) => ({ meet: min(O) });\n',
+    });
+    const result = runCli(directory, ["-runtime", "tsx", "main.ts"]);
+    expect(result.stdout).toContain('Ord<A> := import("./ord.ts").fromCompare(compare)');
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.status).toBe(0);
+  });
+
+  it("reports the callback with which an export throws", () => {
+    const directory = writeProject(getFiles(0));
+    expect(runTsx(directory, "call.ts").stderr).toContain("RangeError: one");
+    const result = runCli(directory, ["-runtime", "tsx", "-strictThrows", "main.ts"]);
+    expect(result.stdout).toContain('"apply throws: one"');
+    expect(result.status).not.toBe(0);
+  });
+
+  it.each([
+    [
+      "an export of a function that another file defines",
+      'import { twice } from "./helper";\nexport const again: (f: (n: 0 | 1) => 0 | 1) => 0 | 1 = twice;\n',
+      "tla-ts can't find the scope that tsx's CommonJS loader gives main.ts, which exports no function that it defines",
+    ],
+    [
+      "a default export, which tsx's CommonJS loader binds to a name of its own",
+      "export const one = (n: 0 | 1) => n;\nexport default (n: 0 | 1) => n;\n",
+      "tla-ts can't call default in main.ts, which tsx's CommonJS loader binds to no name of its own",
+    ],
+  ])("stops at %s", (_value, text, stop) => {
+    const directory = writeProject({ ...getFiles(1), "main.ts": text });
+    const result = runCli(directory, ["-runtime", "tsx", "main.ts"]);
+    expect(`${result.stdout}${result.stderr}`).toContain(stop);
+    expect(result.status).not.toBe(0);
+  });
+});
+
 describe("the CLI without -runtime", () => {
   const SCRIPTED = {
     "package.json":

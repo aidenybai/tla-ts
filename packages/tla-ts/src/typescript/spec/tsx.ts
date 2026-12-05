@@ -1,4 +1,5 @@
 import type { LoadFnOutput, RegisterHooksOptions, ResolveFnOutput } from "node:module";
+import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { containsModuleSyntax } from "../early-errors";
 import type { ProgramSystem } from "../system";
@@ -139,14 +140,24 @@ const loadModule = (path: string, text: string) => {
   return loaded;
 };
 
-const getCompiledCode = (path: string) => {
+const getCompiledCode = (path: string, text: string) => {
   const module = process.getBuiltinModule("node:module");
+  const fs = process.getBuiltinModule("node:fs");
+  const readFileSync = fs.readFileSync;
   const compiled = new module.Module(path);
   let code: unknown;
-  Reflect.set(compiled, "_compile", (text: unknown) => {
-    code = text;
+  Reflect.set(compiled, "_compile", (compiledText: unknown) => {
+    code = compiledText;
   });
-  Reflect.apply(Reflect.get(compiled, "load"), compiled, [path]);
+  // HACK: tsx's CommonJS loader reads the text it compiles through node:fs, and takes it no other way.
+  Reflect.set(fs, "readFileSync", (file: unknown, options: unknown) =>
+    file === path && options === "utf8" ? text : Reflect.apply(readFileSync, fs, [file, options]),
+  );
+  try {
+    Reflect.apply(Reflect.get(compiled, "load"), compiled, [path]);
+  } finally {
+    Reflect.set(fs, "readFileSync", readFileSync);
+  }
   return code;
 };
 
@@ -193,17 +204,11 @@ export const loadWithTsx = (file: string, text: string, system: ProgramSystem): 
     throw new TlaTypeScriptError(`tla-ts can't run ${path}, which tsx loads as ${loaded?.format}`);
   }
   const code = compileWithTsx(path, () =>
-    runWithTsx(system, "tsx/cjs/api", () => getCompiledCode(path)),
+    runWithTsx(system, "tsx/cjs/api", () => getCompiledCode(path, text)),
   );
-  const own = system.readFile(path);
-  if (code === own && !/\.[cm]?tsx?$/.test(path)) return { kind: "commonjs", text };
-  if (typeof code !== "string" || code === own) {
+  if (code === text && !/\.[cm]?tsx?$/.test(path)) return { kind: "commonjs", text };
+  if (typeof code !== "string" || code === text) {
     throw new TlaTypeScriptError(`tla-ts can't run ${path}, whose types tsx leaves Node to strip`);
-  }
-  if (text !== own) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't run other text of ${path}, which tsx's CommonJS loader reads from the file`,
-    );
   }
   // tsx's CommonJS loader makes this export of an ES module a module's exports, as Node does.
   if (code.includes('"module.exports"')) {
@@ -322,4 +327,37 @@ export const findSourcePosition = (
     (first === 0 && (line < entry.line || (line === entry.line && column < entry.column)))
     ? undefined
     : entry;
+};
+
+export const getTsxBindings = (path: string, code: string) => {
+  const sourceFile = ts.createSourceFile(
+    path,
+    code,
+    ts.ScriptTarget.ESNext,
+    false,
+    ts.ScriptKind.JS,
+  );
+  const statements = sourceFile.statements.flatMap((statement) => {
+    const call =
+      ts.isExpressionStatement(statement) && ts.isCallExpression(statement.expression)
+        ? statement.expression.expression
+        : undefined;
+    const arrow =
+      call !== undefined && ts.isParenthesizedExpression(call) ? call.expression : undefined;
+    return arrow !== undefined && ts.isArrowFunction(arrow) && ts.isBlock(arrow.body)
+      ? arrow.body.statements
+      : [];
+  });
+  return new Set(
+    statements.flatMap((statement) =>
+      ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations.flatMap((declaration) =>
+            ts.isIdentifier(declaration.name) ? [declaration.name.text] : [],
+          )
+        : (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) &&
+            statement.name !== undefined
+          ? [statement.name.text]
+          : [],
+    ),
+  );
 };
