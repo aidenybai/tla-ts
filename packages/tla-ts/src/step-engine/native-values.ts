@@ -9,11 +9,11 @@ export const UNRESOLVABLE: unique symbol = Symbol("Unresolvable");
 
 export class NObj {
   readonly id: number;
-  readonly tla: Value;
+  tla: Value | undefined;
 
-  constructor(id: number, tla: Value) {
+  constructor(id: number) {
     this.id = id;
-    this.tla = tla;
+    this.tla = undefined;
   }
 }
 
@@ -215,8 +215,13 @@ export const numberToTla = (number: number): Value => {
     mantissa /= 2;
     exponent++;
   }
-  const limbs: Value[] = [];
-  for (; mantissa > 0; mantissa = Math.floor(mantissa / 32768)) limbs.push(mantissa % 32768);
+  let limbCount = 0;
+  for (let rest = mantissa; rest > 0; rest = Math.floor(rest / 32768)) limbCount++;
+  const limbs: Value[] = Array.from({ length: limbCount });
+  for (let index = 0; index < limbCount; index++) {
+    limbs[index] = mantissa % 32768;
+    mantissa = Math.floor(mantissa / 32768);
+  }
   return makeTyped(["number", makeNumber(["fin", number < 0, 0, createTuple(limbs), exponent])]);
 };
 
@@ -286,7 +291,8 @@ export const toTla = (value: NativeValue): Value => {
     default:
   }
   if (value === null) return constants.nullValue;
-  if (value instanceof NObj || value instanceof NSym) return value.tla;
+  if (value instanceof NObj) return value.tla ?? registers.nativeHeap.makeRefTla(value);
+  if (value instanceof NSym) return value.tla;
   if (value instanceof Raw) return value.value;
   if (value instanceof NRef) {
     return constants.makeReference([

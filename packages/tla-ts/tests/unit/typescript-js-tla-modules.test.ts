@@ -775,16 +775,87 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
   });
 
-  it("stops at a class that extends a global of the host", async () => {
-    expect(
-      (await checkModules({ "main.js": "class Target extends EventTarget {}" })).message,
-    ).toContain("tla-ts can't run the host's EventTarget");
+  describe("defines a class that extends a global of the host, as the AI SDK extends TransformStream, and stops where the class uses the host's", () => {
+    const getTargetFiles = (expected: string) => ({
+      "main.js": getMain(
+        `class Target extends EventTarget { ping() { return 1; } }
+      const log = [];
+      log.push(typeof Target, Target.name, Object.getPrototypeOf(Target) === EventTarget, Object.getPrototypeOf(Target.prototype) === EventTarget.prototype, typeof EventTarget.prototype, Target.prototype.ping());`,
+        expected,
+      ),
+    });
+
+    it("agrees with Node", async () => {
+      expect(
+        (await checkModules(getTargetFiles("function,Target,true,true,object,1"))).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkModules(getTargetFiles("function,Target,true,false,object,1"))).message,
+      ).toContain(THREW);
+    });
+
+    it.each([
+      "new Target();",
+      "Target.prototype.addEventListener;",
+      "Object.getPrototypeOf(EventTarget.prototype);",
+      "Target.from;",
+    ])("stops at %s", async (use) => {
+      expect(
+        (await checkModules({ "main.js": `class Target extends EventTarget {}\n${use}` })).message,
+      ).toContain("tla-ts can't run the host's EventTarget");
+    });
   });
 
   it("stops at a call of a built-in's method that only the host has", async () => {
     expect((await checkModules({ "main.js": "Error.captureStackTrace({});" })).message).toContain(
       "tla-ts can't run the host's captureStackTrace",
     );
+  });
+});
+
+describe("gives a module Node's global, the global object that tslib exports its helpers onto", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      `const log = [];
+      const root = typeof global === "object" ? global : {};
+      root.__tslibProbe = 2;
+      const descriptor = Object.getOwnPropertyDescriptor(globalThis, "global");
+      log.push(global === globalThis, __tslibProbe, descriptor.writable, descriptor.enumerable, descriptor.configurable, delete globalThis.global, typeof global);`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    expect(
+      (await checkModules(getFiles("true,2,true,true,true,true,undefined"))).message,
+    ).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      (await checkModules(getFiles("false,2,true,true,true,true,undefined"))).message,
+    ).toContain(THREW);
+  });
+});
+
+describe("gives a module the toStringTag of Node's process, which detect-node-es reads", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      `const log = [];
+      log.push(Object.prototype.toString.call(typeof process !== "undefined" ? process : 0), process[Symbol.toStringTag]);`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    expect((await checkModules(getFiles("[object process],process"))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect((await checkModules(getFiles("[object Object],process"))).message).toContain(THREW);
   });
 });
 
@@ -1912,6 +1983,26 @@ describe("compiles CommonJS modules as Node loads them", () => {
     expect((await checkModules(getFiles("log.push(module.id);", "."))).message).toContain(
       "tla-ts can't use a CommonJS module's module",
     );
+  });
+});
+
+describe("names a function that a CommonJS module assigns to exports as V8 infers it", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      'import state from "./state.cjs";\nconst log = [state.useState(0)];',
+      expected,
+    ),
+    "state.cjs": `exports.useState = function (initial) {
+      return new Error("x").stack.split("\\n")[1].trim().split(" (")[0];
+    };`,
+  });
+
+  it("agrees with Node", async () => {
+    expect((await checkModules(getFiles("at exports.useState"))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect((await checkModules(getFiles("at useState"))).message).toContain(THREW);
   });
 });
 

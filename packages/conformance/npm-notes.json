@@ -1,5 +1,141 @@
 [
   {
+    "package": "braces",
+    "commit": "74b2db2938fad48a2ea54a9c8bf27a37a62c350d",
+    "file": "examples/parse.js",
+    "kind": "incomplete",
+    "note": "Every example call is commented out. The standalone check runs no parsing example.",
+    "source": "https://github.com/micromatch/braces/blob/74b2db2938fad48a2ea54a9c8bf27a37a62c350d/examples/parse.js"
+  },
+  {
+    "package": "braces",
+    "commit": "74b2db2938fad48a2ea54a9c8bf27a37a62c350d",
+    "file": "lib/constants.js",
+    "kind": "incomplete",
+    "note": "The standalone check constructs the exported table. It does not exercise parsing with those constants.",
+    "source": "https://github.com/micromatch/braces/blob/74b2db2938fad48a2ea54a9c8bf27a37a62c350d/lib/constants.js"
+  },
+  {
+    "package": "braces",
+    "commit": "74b2db2938fad48a2ea54a9c8bf27a37a62c350d",
+    "file": "lib/parse.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the CommonJS module without calling its exported parser.",
+    "source": "https://github.com/micromatch/braces/blob/74b2db2938fad48a2ea54a9c8bf27a37a62c350d/lib/parse.js#L331"
+  },
+  {
+    "package": "micromatch",
+    "commit": "8bd704ec0d9894693d35da425d827819916be920",
+    "file": "test/_patterns.js",
+    "kind": "incomplete",
+    "note": "The standalone check loads the pattern fixtures. It does not run the tests that consume them.",
+    "source": "https://github.com/micromatch/micromatch/blob/8bd704ec0d9894693d35da425d827819916be920/test/_patterns.js"
+  },
+  {
+    "package": "micromatch",
+    "commit": "8bd704ec0d9894693d35da425d827819916be920",
+    "file": "test/fixtures/patterns.js",
+    "kind": "incomplete",
+    "note": "The standalone check loads the pattern fixtures. It does not run the tests that consume them.",
+    "source": "https://github.com/micromatch/micromatch/blob/8bd704ec0d9894693d35da425d827819916be920/test/fixtures/patterns.js"
+  },
+  {
+    "package": "minimatch",
+    "commit": "07a8e3dd983528cea7f9d7b47757f0e0edd17bc6",
+    "file": "src/escape.ts",
+    "kind": "incomplete",
+    "note": "The standalone model lists only three strings: empty, a, and b. The first parameter of escape accepts any string.",
+    "source": "https://github.com/isaacs/minimatch/blob/07a8e3dd983528cea7f9d7b47757f0e0edd17bc6/src/escape.ts#L19-L24"
+  },
+  {
+    "package": "minimatch",
+    "commit": "07a8e3dd983528cea7f9d7b47757f0e0edd17bc6",
+    "file": "src/unescape.ts",
+    "kind": "incomplete",
+    "note": "The standalone model lists only three strings: empty, a, and b. The first parameter of unescape accepts any string.",
+    "source": "https://github.com/isaacs/minimatch/blob/07a8e3dd983528cea7f9d7b47757f0e0edd17bc6/src/unescape.ts#L23-L28"
+  },
+  {
+    "package": "picomatch",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb",
+    "file": "index.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the entry and its dependencies without calling the exported matcher.",
+    "source": "https://github.com/micromatch/picomatch/blob/6bb40679c218cefba5d4e9662408c5fdf699a8bb/index.js"
+  },
+  {
+    "package": "picomatch",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb",
+    "file": "lib/parse.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the CommonJS module without calling its exported parser.",
+    "source": "https://github.com/micromatch/picomatch/blob/6bb40679c218cefba5d4e9662408c5fdf699a8bb/lib/parse.js#L1425"
+  },
+  {
+    "package": "picomatch",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb",
+    "file": "lib/picomatch.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the CommonJS module without calling its exported matcher or helpers.",
+    "source": "https://github.com/micromatch/picomatch/blob/6bb40679c218cefba5d4e9662408c5fdf699a8bb/lib/picomatch.js#L361"
+  },
+  {
+    "package": "picomatch",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb",
+    "file": "lib/scan.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the CommonJS module without calling its exported scanner.",
+    "source": "https://github.com/micromatch/picomatch/blob/6bb40679c218cefba5d4e9662408c5fdf699a8bb/lib/scan.js#L403"
+  },
+  {
+    "package": "picomatch",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb",
+    "file": "posix.js",
+    "kind": "incomplete",
+    "note": "The standalone check loads the re-exported CommonJS matcher without calling it.",
+    "source": "https://github.com/micromatch/picomatch/blob/6bb40679c218cefba5d4e9662408c5fdf699a8bb/posix.js"
+  },
+  {
+    "package": "pump",
+    "commit": "714c0a70a8199104bf65a57582009d42f81d8d94",
+    "file": "empty.js",
+    "kind": "incomplete",
+    "note": "This browser replacement exports null. The standalone check does not exercise the consumer that selects the replacement.",
+    "source": "https://github.com/mafintosh/pump/blob/714c0a70a8199104bf65a57582009d42f81d8d94/package.json#L7-L12"
+  },
+  {
+    "package": "readable-stream",
+    "commit": "ffeeda66ce1c154ab43ada0f74e7110896a5d9dc",
+    "file": "babel.config.cjs",
+    "kind": "incomplete",
+    "note": "The standalone check loads the plugin names. It does not run Babel or exercise those plugins.",
+    "source": "https://github.com/nodejs/readable-stream/blob/ffeeda66ce1c154ab43ada0f74e7110896a5d9dc/babel.config.cjs"
+  },
+  {
+    "package": "readable-stream",
+    "commit": "ffeeda66ce1c154ab43ada0f74e7110896a5d9dc",
+    "file": "prettier.config.cjs",
+    "kind": "incomplete",
+    "note": "The standalone check loads the configuration. It does not run Prettier with those settings.",
+    "source": "https://github.com/nodejs/readable-stream/blob/ffeeda66ce1c154ab43ada0f74e7110896a5d9dc/prettier.config.cjs"
+  },
+  {
+    "package": "readable-stream",
+    "commit": "ffeeda66ce1c154ab43ada0f74e7110896a5d9dc",
+    "file": "src/test/browser/symbols.js",
+    "kind": "incomplete",
+    "note": "The standalone check creates the symbols. It does not run the browser harness that uses them to identify test suites.",
+    "source": "https://github.com/nodejs/readable-stream/blob/ffeeda66ce1c154ab43ada0f74e7110896a5d9dc/src/test/browser/test-browser.js#L6"
+  },
+  {
+    "package": "readable-stream",
+    "commit": "ffeeda66ce1c154ab43ada0f74e7110896a5d9dc",
+    "file": "test/browser/symbols.js",
+    "kind": "incomplete",
+    "note": "The standalone check creates the symbols. It does not run the browser harness that uses them to identify test suites.",
+    "source": "https://github.com/nodejs/readable-stream/blob/ffeeda66ce1c154ab43ada0f74e7110896a5d9dc/test/browser/test-browser.js#L6"
+  },
+  {
     "package": "immutable",
     "commit": "4c18997be6706ea9b817e23c19efa218c4068c89",
     "file": "website/src/app/docs/[version]/TypeDefs.ts",
@@ -48,12 +184,156 @@
     "source": "https://github.com/sindresorhus/yocto-queue/blob/b07eac099753833b29d06c614149904445739776/index.js"
   },
   {
+    "package": "nanoevents",
+    "commit": "5f33bc60bbb5fa8b5b39d1959f777b72b2258b36",
+    "file": "index.js",
+    "kind": "incomplete",
+    "note": "The export check calls createNanoEvents. It does not exercise the returned emitter's on and emit methods.",
+    "source": "https://github.com/ai/nanoevents/blob/5f33bc60bbb5fa8b5b39d1959f777b72b2258b36/index.js"
+  },
+  {
+    "package": "nanoevents",
+    "commit": "5f33bc60bbb5fa8b5b39d1959f777b72b2258b36",
+    "file": "test/types.ts",
+    "kind": "incomplete",
+    "note": "The runtime check does not verify the TypeScript contracts that the upstream check-dts command checks.",
+    "source": "https://github.com/ai/nanoevents/blob/5f33bc60bbb5fa8b5b39d1959f777b72b2258b36/test/types.ts"
+  },
+  {
+    "package": "fast-deep-equal",
+    "commit": "d807ffc5013e710deb1c63d463a03f729bcd144d",
+    "file": "spec/es6tests.js",
+    "kind": "incomplete",
+    "note": "The file defines test cases. spec/index.spec.js supplies the equality implementation and invokes each case. The standalone check does not exercise these assertions.",
+    "source": "https://github.com/epoberezkin/fast-deep-equal/blob/d807ffc5013e710deb1c63d463a03f729bcd144d/spec/index.spec.js#L9-L27"
+  },
+  {
+    "package": "fast-deep-equal",
+    "commit": "d807ffc5013e710deb1c63d463a03f729bcd144d",
+    "file": "spec/tests.js",
+    "kind": "incomplete",
+    "note": "The file defines test cases. spec/index.spec.js supplies the equality implementation and invokes each case. The standalone check does not exercise these assertions.",
+    "source": "https://github.com/epoberezkin/fast-deep-equal/blob/d807ffc5013e710deb1c63d463a03f729bcd144d/spec/index.spec.js#L9-L27"
+  },
+  {
     "package": "lru-cache",
     "commit": "2056b03da35a12d3a234ce1984202de6e3cadbf3",
     "file": "src/diagnostics-channel.ts",
     "kind": "unsupported",
     "note": "The source imports channel and tracingChannel from node:diagnostics_channel. The checker does not model this builtin module, so it also stops when src/index.ts imports this source.",
     "source": "https://github.com/isaacs/node-lru-cache/blob/2056b03da35a12d3a234ce1984202de6e3cadbf3/src/diagnostics-channel.ts"
+  },
+  {
+    "package": "rfdc",
+    "commit": "29ea53f8ccc618495b40cfafba475952b62be847",
+    "file": "index.js",
+    "kind": "incomplete",
+    "note": "The CommonJS entry exports a clone factory. The standalone check does not call the factory or exercise the returned clone function.",
+    "source": "https://github.com/davidmarkclements/rfdc/blob/29ea53f8ccc618495b40cfafba475952b62be847/index.js"
+  },
+  {
+    "package": "rfdc",
+    "commit": "29ea53f8ccc618495b40cfafba475952b62be847",
+    "file": "default.js",
+    "kind": "incomplete",
+    "note": "The file initializes and exports the default clone function. The standalone check does not call that function.",
+    "source": "https://github.com/davidmarkclements/rfdc/blob/29ea53f8ccc618495b40cfafba475952b62be847/default.js"
+  },
+  {
+    "package": "dequal",
+    "commit": "37d4f27de03fa6264e406cd03288cec8255fca4c",
+    "file": "bench/fixtures/basic.js",
+    "kind": "incomplete",
+    "note": "The file defines benchmark inputs. The standalone check does not run the comparisons that use them.",
+    "source": "https://github.com/lukeed/dequal/blob/37d4f27de03fa6264e406cd03288cec8255fca4c/bench/index.js#L48"
+  },
+  {
+    "package": "dequal",
+    "commit": "37d4f27de03fa6264e406cd03288cec8255fca4c",
+    "file": "bench/fixtures/complex.js",
+    "kind": "incomplete",
+    "note": "The file defines benchmark inputs. The standalone check does not run the comparisons that use them.",
+    "source": "https://github.com/lukeed/dequal/blob/37d4f27de03fa6264e406cd03288cec8255fca4c/bench/index.js#L48"
+  },
+  {
+    "package": "fast-json-stable-stringify",
+    "commit": "b3ab8bdfb91cb182c93475c2c3518d6224672bb4",
+    "file": "example/key_cmp.js",
+    "kind": "incomplete",
+    "note": "The example prints the stringified value. The checker models console.log without verifying its output.",
+    "source": "https://github.com/epoberezkin/fast-json-stable-stringify/blob/b3ab8bdfb91cb182c93475c2c3518d6224672bb4/example/key_cmp.js"
+  },
+  {
+    "package": "fast-json-stable-stringify",
+    "commit": "b3ab8bdfb91cb182c93475c2c3518d6224672bb4",
+    "file": "example/nested.js",
+    "kind": "incomplete",
+    "note": "The example prints the stringified value. The checker models console.log without verifying its output.",
+    "source": "https://github.com/epoberezkin/fast-json-stable-stringify/blob/b3ab8bdfb91cb182c93475c2c3518d6224672bb4/example/nested.js"
+  },
+  {
+    "package": "fast-json-stable-stringify",
+    "commit": "b3ab8bdfb91cb182c93475c2c3518d6224672bb4",
+    "file": "example/str.js",
+    "kind": "incomplete",
+    "note": "The example prints the stringified value. The checker models console.log without verifying its output.",
+    "source": "https://github.com/epoberezkin/fast-json-stable-stringify/blob/b3ab8bdfb91cb182c93475c2c3518d6224672bb4/example/str.js"
+  },
+  {
+    "package": "fast-json-stable-stringify",
+    "commit": "b3ab8bdfb91cb182c93475c2c3518d6224672bb4",
+    "file": "example/value_cmp.js",
+    "kind": "incomplete",
+    "note": "The example prints the stringified value. The checker models console.log without verifying its output.",
+    "source": "https://github.com/epoberezkin/fast-json-stable-stringify/blob/b3ab8bdfb91cb182c93475c2c3518d6224672bb4/example/value_cmp.js"
+  },
+  {
+    "package": "keyv",
+    "commit": "8d62094c2ffc5038d2a5acf7535355e2ace51f6e",
+    "file": "core/keyv/test/test-utils.ts",
+    "kind": "incomplete",
+    "note": "The helper returns test adapters. The standalone check does not run the tests that call their methods.",
+    "source": "https://github.com/jaredwray/keyv/blob/8d62094c2ffc5038d2a5acf7535355e2ace51f6e/core/keyv/test/keyv.test.ts#L284"
+  },
+  {
+    "package": "keyv",
+    "commit": "8d62094c2ffc5038d2a5acf7535355e2ace51f6e",
+    "file": "website/site/public/v5/css/highlight/highlight.min.js",
+    "kind": "incomplete",
+    "note": "The documentation page calls highlightAll on its DOM. The standalone check does not load the page or check the highlighting.",
+    "source": "https://github.com/jaredwray/keyv/blob/8d62094c2ffc5038d2a5acf7535355e2ace51f6e/website/site/public/v5/docs/caching/caching-node/index.html#L489-L493"
+  },
+  {
+    "package": "flat-cache",
+    "commit": "f69098d707baa20b6f6c49e949f830ee0ea0e4b6",
+    "file": "packages/utils/src/is-object.ts",
+    "kind": "incomplete",
+    "note": "The checker calls isObject with seven representative values. The parameter accepts any value.",
+    "source": "https://github.com/jaredwray/cacheable/blob/f69098d707baa20b6f6c49e949f830ee0ea0e4b6/packages/utils/src/is-object.ts"
+  },
+  {
+    "package": "flat-cache",
+    "commit": "f69098d707baa20b6f6c49e949f830ee0ea0e4b6",
+    "file": "packages/utils/src/less-than.ts",
+    "kind": "incomplete",
+    "note": "The checker uses integers from -3 through 3 for number inputs. The function also accepts other numbers.",
+    "source": "https://github.com/jaredwray/cacheable/blob/f69098d707baa20b6f6c49e949f830ee0ea0e4b6/packages/utils/src/less-than.ts"
+  },
+  {
+    "package": "memoizee",
+    "commit": "6aa37460d9c996e737cad3f127a7ed1b7af9d168",
+    "file": "commitlint.config.js",
+    "kind": "incomplete",
+    "note": "The standalone check loads the configuration. It does not run Commitlint or check the rules it loads.",
+    "source": "https://github.com/medikoo/memoizee/blob/6aa37460d9c996e737cad3f127a7ed1b7af9d168/commitlint.config.js"
+  },
+  {
+    "package": "memoizee",
+    "commit": "6aa37460d9c996e737cad3f127a7ed1b7af9d168",
+    "file": "lib/registered-extensions.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the registry. It does not run the consumers that register and call extensions.",
+    "source": "https://github.com/medikoo/memoizee/blob/6aa37460d9c996e737cad3f127a7ed1b7af9d168/ext/async.js#L15"
   },
   {
     "package": "immer",
@@ -118,5 +398,53 @@
     "kind": "intractable",
     "note": "startBatch() and endBatch() change batchDepth, which getBatchDepth() exposes. Native Node confirms repeated positive and negative depths. Diagnostic exploration exceeded 18,000 distinct states before manual interruption. The growing numeric state space remains intractable, and some exports also have incomplete argument coverage.",
     "source": "https://github.com/statelyai/xstate/blob/f228a72ac40df6739849b42382e742ae99308e84/packages/xstate-store/src/alien.ts"
+  },
+  {
+    "package": "json-schema-traverse",
+    "commit": "6b45983cd76270042cc79527da5c8972f13599ec",
+    "file": "index.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the CommonJS module without calling its exported schema traversal function.",
+    "source": "https://github.com/epoberezkin/json-schema-traverse/blob/6b45983cd76270042cc79527da5c8972f13599ec/index.js#L3"
+  },
+  {
+    "package": "json5",
+    "commit": "c3a75242772a5026a49c4017a16d9b3543b62776",
+    "file": "lib/index.js",
+    "kind": "incomplete",
+    "note": "The standalone check loads the JSON5 API without calling parse or stringify.",
+    "source": "https://github.com/json5/json5/blob/c3a75242772a5026a49c4017a16d9b3543b62776/lib/index.js"
+  },
+  {
+    "package": "json5",
+    "commit": "c3a75242772a5026a49c4017a16d9b3543b62776",
+    "file": "lib/unicode.js",
+    "kind": "incomplete",
+    "note": "The standalone check constructs the Unicode regular expressions. It does not exercise JSON5 parsing with them.",
+    "source": "https://github.com/json5/json5/blob/c3a75242772a5026a49c4017a16d9b3543b62776/lib/unicode.js"
+  },
+  {
+    "package": "qs",
+    "commit": "43baea4655cb9b543fb1c5cc0db95cde42852140",
+    "file": "dist/qs.js",
+    "kind": "incomplete",
+    "note": "The standalone check loads the bundle. It does not call the exported parse or stringify function.",
+    "source": "https://github.com/ljharb/qs/blob/43baea4655cb9b543fb1c5cc0db95cde42852140/dist/qs.js"
+  },
+  {
+    "package": "qs",
+    "commit": "43baea4655cb9b543fb1c5cc0db95cde42852140",
+    "file": "lib/formats.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the format table without calling its formatter functions.",
+    "source": "https://github.com/ljharb/qs/blob/43baea4655cb9b543fb1c5cc0db95cde42852140/lib/formats.js#L12"
+  },
+  {
+    "package": "qs",
+    "commit": "43baea4655cb9b543fb1c5cc0db95cde42852140",
+    "file": "test/empty-keys-cases.js",
+    "kind": "incomplete",
+    "note": "The standalone check loads the empty-key fixtures. It does not run the tests that consume them.",
+    "source": "https://github.com/ljharb/qs/blob/43baea4655cb9b543fb1c5cc0db95cde42852140/test/empty-keys-cases.js"
   }
 ]

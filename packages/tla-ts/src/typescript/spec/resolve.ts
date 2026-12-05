@@ -129,13 +129,14 @@ const isRequireCaseDependent = (path: string) => {
 };
 
 const isRequireNotFound = (error: Error, specifier: string, containingFile: string) =>
-  /^(?:\.\.?(?:\/|$)|\/)/.test(specifier) &&
   Object.getPrototypeOf(error) === Error.prototype &&
   Reflect.ownKeys(error).map(String).join() === "stack,message,code,requireStack" &&
   error.message === `Cannot find module '${specifier}'\nRequire stack:\n- ${containingFile}` &&
-  !isRequireCaseDependent(
-    process.getBuiltinModule("node:path").resolve(containingFile, "..", specifier),
-  );
+  !(/^(?:\.\.?(?:\/|$)|\/)/.test(specifier)
+    ? isRequireCaseDependent(
+        process.getBuiltinModule("node:path").resolve(containingFile, "..", specifier),
+      )
+    : isCaseDependentFailure(specifier, containingFile, undefined));
 
 const isCaseDependentFailure = (specifier: string, containingFile: string, url: unknown) => {
   const nodePath = process.getBuiltinModule("node:path");
@@ -618,7 +619,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
     const manifest = specifier.startsWith("#")
       ? getPackageManifest(system.resolvePath(containingFile), system)
       : undefined;
-    const typeScriptFile =
+    const typeScriptModule =
       manifest !== undefined &&
       hasImportsTarget(Reflect.get(Object(parseJson(system.readFile(manifest) ?? "")), "imports"))
         ? undefined
@@ -630,7 +631,8 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
             cache,
             undefined,
             isRequire ? ts.ModuleKind.CommonJS : ts.ModuleKind.ESNext,
-          ).resolvedModule?.resolvedFileName;
+          ).resolvedModule;
+    const typeScriptFile = typeScriptModule?.resolvedFileName;
     const named = /^\.\.?\//.test(specifier)
       ? decodeURIComponent(new URL(specifier, `file://${containingFile}`).pathname)
       : undefined;
@@ -648,6 +650,22 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
       module === undefined
         ? undefined
         : resolveWithNode(module, specifier, containingFile, isRequire);
+    if (
+      !isRequire &&
+      options.moduleResolution === ts.ModuleResolutionKind.Bundler &&
+      withNode?.file === undefined &&
+      typeScriptModule?.isExternalLibraryImport === false &&
+      Object.keys(options.paths ?? {}).some((pattern) => {
+        const star = pattern.indexOf("*");
+        return star === -1
+          ? specifier === pattern
+          : specifier.length >= pattern.length - 1 &&
+              specifier.startsWith(pattern.slice(0, star)) &&
+              specifier.endsWith(pattern.slice(star + 1));
+      })
+    ) {
+      return { file: typeScriptFile, isMissing: false, failure: undefined };
+    }
     const node =
       withNode ??
       (!system.isHost && !/^(?:\.\.?(?:\/|$)|\/)/.test(specifier)

@@ -176,6 +176,7 @@ export class NativeHeap {
   callers: NFrame | Value = 0;
   isCallersRead = false;
   refs: NObj[] = [];
+  madeRefs: NObj[] = [];
 
   objectSource: (FunctionValue | undefined)[] = [];
   objectBase: (FunctionValue | undefined)[] = [];
@@ -301,8 +302,15 @@ export class NativeHeap {
   }
 
   getRef(id: number) {
-    this.refs[id] ??= new NObj(id, registers.constants.makeObjectRef(["object", id]));
+    this.refs[id] ??= new NObj(id);
     return this.refs[id];
+  }
+
+  makeRefTla(ref: NObj) {
+    const made = registers.constants.makeObjectRef(["object", ref.id]);
+    ref.tla = made;
+    this.madeRefs.push(ref);
+    return made;
   }
 
   getSymbol(id: number) {
@@ -405,14 +413,15 @@ export class NativeHeap {
     const written = this.buckets[id]?.get(bucket);
     if (written !== undefined) return written.get(key);
     let reads = this.reads[id];
+    const read = reads?.get(key);
+    if (read !== undefined) return read ?? undefined;
+    const props = lookup(this.propsTla[id], bucket);
+    if (props === undefined) return undefined;
     if (reads === undefined) {
       reads = new Map();
       this.reads[id] = reads;
     }
-    const read = reads.get(key);
-    if (read !== undefined) return read ?? undefined;
-    const props = lookup(this.propsTla[id], bucket);
-    const found = props === undefined ? undefined : lookup(props, keyToTla(key));
+    const found = lookup(props, keyToTla(key));
     const descriptor = found === undefined ? undefined : descriptorFromTla(found);
     reads.set(key, descriptor ?? null);
     return descriptor;
@@ -853,6 +862,8 @@ export class NativeHeap {
     for (const id of this.dirtyEnvironments) this.isEnvironmentDirty[id] = false;
     this.dirtyObjects = [];
     this.dirtyEnvironments = [];
+    for (const ref of this.madeRefs) ref.tla = undefined;
+    this.madeRefs = [];
     this.fields.clear();
     return this.state;
   }

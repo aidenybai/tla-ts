@@ -84,6 +84,10 @@ interface LexicalDeclaration {
   fn: ts.FunctionDeclaration | undefined;
 }
 
+export type FileWarning =
+  | { kind: "typeless"; manifest: string; stop: Error }
+  | { kind: "commonjs"; stop: Error };
+
 export interface ProgramFile {
   sourceFile: ts.SourceFile;
   path: string;
@@ -97,8 +101,8 @@ export interface ProgramFile {
   facade?: number;
   // Whether the file has an early error, for which Node throws a SyntaxError where it loads it.
   isRejected?: boolean;
-  // A stop where Node prints a warning that names its process id as it loads the file.
-  warning?: Error;
+  // A warning that names Node's process id, which Node prints as it loads the file.
+  warning?: FileWarning;
   names?: readonly string[];
 }
 
@@ -663,6 +667,10 @@ const getDispatch = (
   );
 };
 
+const isPassed = (object: ts.ObjectLiteralExpression) =>
+  (ts.isCallExpression(object.parent) || ts.isNewExpression(object.parent)) &&
+  (object.parent.arguments ?? []).some((argument) => argument === object);
+
 const getFunctionKey = (node: ts.Node) => {
   if (
     isExported(node) ||
@@ -674,7 +682,8 @@ const getFunctionKey = (node: ts.Node) => {
     ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)
       ? node.name
       : (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) &&
-          (ts.isPropertyAssignment(node.parent) || ts.isVariableDeclaration(node.parent)) &&
+          ((ts.isPropertyAssignment(node.parent) && !isPassed(node.parent.parent)) ||
+            ts.isVariableDeclaration(node.parent)) &&
           node.parent.initializer === node
         ? node.parent.name
         : undefined;
@@ -804,7 +813,7 @@ const getTargetNames = (node: ts.Expression): string[] | undefined => {
   return undefined;
 };
 
-const getInferredName = (node: ts.Node): string | undefined => {
+const getInferredName = (node: ts.Node, wrappers: ReadonlySet<ts.Node>): string | undefined => {
   const value =
     ts.findAncestor(node, (ancestor) => !ts.isParenthesizedExpression(ancestor.parent)) ?? node;
   const outer = value.parent;
@@ -827,7 +836,9 @@ const getInferredName = (node: ts.Node): string | undefined => {
   }
   const enclosing = ts.findAncestor(
     outer.parent,
-    (ancestor) => ts.isFunctionLike(ancestor) || ts.isClassStaticBlockDeclaration(ancestor),
+    (ancestor) =>
+      (ts.isFunctionLike(ancestor) && !wrappers.has(ancestor)) ||
+      ts.isClassStaticBlockDeclaration(ancestor),
   );
   if (
     enclosing !== undefined &&
@@ -946,6 +957,7 @@ export const specialize = (
 ): SpecializedProgram => {
   installCodeStore();
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
+  const commonJsWrappers = new Set<ts.Node>();
   const occurrences = new Map<string, number>();
   const countNames = (node: ts.Node): void => {
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
@@ -1118,7 +1130,7 @@ export const specialize = (
         ["inferred", "Empty"],
       ]);
     }
-    const inferred = getInferredName(node);
+    const inferred = getInferredName(node, commonJsWrappers);
     return recordOf([
       ["naming", string("anonymous")],
       ["sfi", tuple([])],
@@ -5294,6 +5306,7 @@ export const specialize = (
       );
     }
     if (number === 1) keptByWrapper.set(wrapper, internalKeys);
+    commonJsWrappers.add(wrapper);
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
       { isStrict: false, isClassBody: false, isAsyncGenerator: false },

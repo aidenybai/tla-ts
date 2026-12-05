@@ -63,7 +63,6 @@ import {
   getRecordShape,
   getValueHash,
   hasShapedNames,
-  isBeyondSetBound,
   isElementOf,
   isInterchangeableValue,
   isReducibleSet,
@@ -253,6 +252,20 @@ const getLetNames = (strictness: Strictness, definitions: Definition[]) => {
   return scope;
 };
 
+const getBranchReads = (
+  strictness: Strictness,
+  condition: Set<string>,
+  branches: Expression[],
+): Set<string> => {
+  let common: Set<string> | undefined;
+  for (const branch of branches) {
+    if (common !== undefined && common.isSubsetOf(condition)) return condition;
+    const branchReads = getReads(strictness, branch);
+    common = common === undefined ? branchReads : intersect([common, branchReads]);
+  }
+  return union([condition, common ?? new Set()]);
+};
+
 const getReads = (strictness: Strictness, expression: Expression): Set<string> => {
   const budget = strictness.budget;
   if (budget !== undefined && --budget.remaining < 0) return new Set();
@@ -299,17 +312,19 @@ const getReads = (strictness: Strictness, expression: Expression): Set<string> =
     case "Or":
       return reads(expression.operands[0]);
     case "If":
-      return union([
-        reads(expression.condition),
-        intersect([reads(expression.consequent), reads(expression.alternative)]),
+      return getBranchReads(strictness, reads(expression.condition), [
+        expression.consequent,
+        expression.alternative,
       ]);
     case "Case": {
-      const bodies = expression.arms.map((arm) => reads(arm.body));
-      if (expression.other !== undefined) bodies.push(reads(expression.other));
       const first = expression.arms[0];
-      return first === undefined
-        ? intersect(bodies)
-        : union([reads(first.condition), intersect(bodies)]);
+      const bodies = expression.arms.map((arm) => arm.body);
+      if (expression.other !== undefined) bodies.push(expression.other);
+      return getBranchReads(
+        strictness,
+        first === undefined ? new Set() : reads(first.condition),
+        bodies,
+      );
     }
     case "Let":
       return getReads(getLetNames(strictness, expression.definitions), expression.body);
@@ -1039,7 +1054,7 @@ const compileExpression = (
       inner.set(name, { kind: "Value", code: key });
       const bodyBlock: Block = { locals: [] };
       const value = compileExpression(unit, bodyBlock, inner, expression.body);
-      return `(() => { const ${domain} = ${compile(bound.set)}; if (!isReducible(${domain}) || isBeyondBound(${domain})) bail(); const ${keys} = functionDomain(${domain}, false); return sortedFunction(${keys}, ${keys}.map((${key}) => {${declare(bodyBlock)} return ${value}; })); })()`;
+      return `(() => { const ${domain} = ${compile(bound.set)}; if (!isReducible(${domain})) bail(); const ${keys} = functionDomain(${domain}, false); return sortedFunction(${keys}, ${keys}.map((${key}) => {${declare(bodyBlock)} return ${value}; })); })()`;
     }
     case "Record": {
       const fields = getSortedFields(expression.fields);
@@ -1146,9 +1161,20 @@ const compileTail = (
         ? undefined
         : resolveGlobalOperator(expression.operator, environment);
       if (callee?.kind !== "Closure" || callee.body !== self.closure.body) break;
-      const values = compileArguments(unit, block, scope, expression.args, self.strict);
+      const isForced = expression.args.map(
+        (argument, index) =>
+          !self.strict[index] &&
+          argument.kind !== "Identifier" &&
+          argument.kind !== "String" &&
+          argument.kind !== "Number",
+      );
+      const values = expression.args.map((argument, index) =>
+        self.strict[index] || isForced[index]
+          ? compileExpression(unit, block, scope, argument)
+          : compileThunk(unit, scope, argument),
+      );
       const temporaries = values.map(() => createName(unit));
-      return `{ ${values.map((value, index) => `const ${temporaries[index]} = ${value};`).join(" ")} ${self.carriers.map((carrier, index) => `${carrier} = ${temporaries[index]};`).join(" ")} continue; }`;
+      return `{ ${values.map((value, index) => `const ${temporaries[index]} = ${value};`).join(" ")} ${self.carriers.map((carrier, index) => `${carrier} = ${isForced[index] ? `() => ${temporaries[index]}` : temporaries[index]};`).join(" ")} continue; }`;
     }
     default:
       break;
@@ -1235,7 +1261,6 @@ const createHelpers = () => ({
   finiteElements: (set: Value) => toFiniteSet(set).elements,
   addBounded: addBoundedElement,
   normalizedSet: createNormalizedSet,
-  isBeyondBound: isBeyondSetBound,
   functionDomain: getFunctionDomain,
   sortedFunction: createSortedFunction,
   exceptUpdate: (current: Value, keys: Value[], getValue: (previous: Value) => Value) => {
@@ -1456,7 +1481,9 @@ const createNativeOperatorCode = (
       }
     },
     strict: (context, ...args) => {
-      if (native === undefined || native === null) return generated.strict(context, ...args);
+      if (native === undefined ? !(isActive() && getNative() !== null) : native === null) {
+        return generated.strict(context, ...args);
+      }
       const reads = generated.head?.reads ?? [];
       const bindings: ArgumentBinding[] = [];
       const getBinding = (argument: StrictArgument): ArgumentBinding =>

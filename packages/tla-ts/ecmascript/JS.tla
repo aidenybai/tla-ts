@@ -8542,7 +8542,7 @@ CreateIterResultObject(s, value, done) ==
 \* CreateForInIterator (§14.7.5.10.1).
 CreateForInIterator(s, obj) ==
   LET a == Alloc(s, MakeObject(Intrinsic(s, "ForInIteratorPrototype"), "forInIterator",
-                               [object |-> obj, visited |-> FALSE, visitedKeys |-> <<>>, remaining |-> <<>>]))
+                               [object |-> obj, visited |-> FALSE, visitedKeys |-> {}, remaining |-> <<>>]))
   IN Ok(a.s, JsIterator(a.v, Intrinsic(a.s, "ForInIteratorPrototype_next")))
 \* InitializeBoundName (§8.6.3): initializes the binding in env, or assigns it when env is
 \* NoEnv.
@@ -9564,12 +9564,12 @@ ForInRemaining(s, this, object, remaining, visitedKeys) ==
                                                    !.slots.remaining = <<>>, !.slots.visitedKeys = visitedKeys])
     IN ForInIteratorNext(s1, this)
   ELSE LET r == Head(remaining) IN
-  IF r \in Range(visitedKeys) THEN ForInRemaining(s, this, object, Tail(remaining), visitedKeys)
+  IF r \in visitedKeys THEN ForInRemaining(s, this, object, Tail(remaining), visitedKeys)
   ELSE LET d == GetOwnProperty(s, object, r) IN IF IsAbrupt(d) THEN d
   ELSE IF Val(d) = Absent THEN ForInRemaining(d.s, this, object, Tail(remaining), visitedKeys)
-  ELSE IF Val(d).enumerable # True THEN ForInRemaining(d.s, this, object, Tail(remaining), Append(visitedKeys, r))
+  ELSE IF Val(d).enumerable # True THEN ForInRemaining(d.s, this, object, Tail(remaining), visitedKeys \cup {r})
   ELSE CreateIterResultObject(SetO(d.s, this, [O(d.s, this) EXCEPT !.slots.visited = TRUE, !.slots.remaining = Tail(remaining),
-                                                                   !.slots.visitedKeys = Append(visitedKeys, r)]), r, FALSE)
+                                                                   !.slots.visitedKeys = visitedKeys \cup {r}]), r, FALSE)
 \* Functions of the global object and the test262 host.
 GlobalBuiltin(s, f, m, this, args, nt) ==
   CASE m = "print" ->
@@ -13669,7 +13669,7 @@ DateBuiltin(s, f, m, this, args, nt) ==
     [] m = "UTC" ->
          LET v == DateToNumbers(s, DateArgs(args, 7), <<>>) IN
          IF IsAbrupt(v) THEN v ELSE Ok(v.s, Num(TimeClip(DateFromComponents(Val(v)))))
-    [] m \in DOMAIN DateGetters \cup DOMAIN DateUTCGetters ->
+    [] m \in DOMAIN DateGetters \/ m \in DOMAIN DateUTCGetters ->
          LET t == ThisTimeValue(s, this) IN
          IF IsAbrupt(t) \/ NumIsNaN(Val(t).value) THEN t
          ELSE Ok(t.s, IntV(IF m \in DOMAIN DateGetters THEN DateFields(LocalTime(Val(t).value))[DateGetters[m]]

@@ -203,6 +203,38 @@ describe("the CLI with TypeScript files", () => {
         );
       },
     );
+
+    describe("reads undefined from a key that Node's process lacks, as Effect's pretty logger reads isBun", () => {
+      const getText = (check: string) =>
+        `Object.prototype.marked = 1;\nconst facts = [globalThis.process?.isBun, process.marked].map(String).join("|");\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("absent.mjs", getText, false);
+        expect(runNode(directory, "absent.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["absent.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("absent.mjs", getText, true);
+        const result = runCli(directory, ["absent.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "absent.mjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("stops at process.mainModule, which Node defines where a CommonJS module is the entry", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "main.cjs"),
+        'if (process.mainModule === undefined) throw new Error("mainModule");\n',
+      );
+      expect(runNode(directory, "main.cjs").status).toBe(0);
+      const result = runCli(directory, ["main.cjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run the host's process, which JS.tla leaves out",
+      );
+    });
   });
 
   describe("runs Node's own path module", () => {
@@ -245,6 +277,62 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs Node's own events module", () => {
+    const FACTS = `(() => {
+  const seen = [];
+  class Bus extends EventEmitter {}
+  const bus = new Bus();
+  const add = (a, b) => seen.push(a + b);
+  bus.on("x", add);
+  bus.prependListener("x", () => seen.push("first"));
+  bus.once("x", () => seen.push("once"));
+  seen.push(bus.emit("x", 1, 2), bus.emit("x", 3, 4), bus.emit("y"), bus.listenerCount("x"));
+  bus.off("x", add);
+  bus.on("error", (error) => seen.push(error.message));
+  bus.emit("error", new Error("boom"));
+  seen.push(bus.eventNames().join(), bus.rawListeners("x").length, bus.getMaxListeners(), Object.keys(bus).join());
+  bus.removeAllListeners();
+  seen.push(bus.eventNames().length, EventEmitter.defaultMaxListeners, typeof EventEmitter.once, bus instanceof EventEmitter);
+  return seen.map(String).join("|");
+})()`;
+    const getModule = (check: string) =>
+      `import events, { EventEmitter } from "node:events";\nimport * as namespace from "events";\nif (EventEmitter !== events || namespace.default !== events) throw new Error("events");\nconst facts = ${FACTS} + "|" + Object.keys(namespace).join();\n${check}\n`;
+    const getScript = (check: string) =>
+      `const EventEmitter = require("events");\nif (EventEmitter !== require("node:events").EventEmitter) throw new Error("events");\nconst facts = ${FACTS};\n${check}\n`;
+
+    describe.each([
+      ["an ES module's import", "events.mjs", getModule],
+      ["a CommonJS module's require", "events.cjs", getScript],
+    ])("of %s", (_name, file, getText) => {
+      it("agrees with Node", () => {
+        const directory = writeFacts(file, getText, false);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts(file, getText, true);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("stops at an 'error' event that no listener handles", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "error.mjs"),
+        'import { EventEmitter } from "node:events";\nnew EventEmitter().emit("error", new Error("boom"));\n',
+      );
+      expect(runNode(directory, "error.mjs").stderr).toContain("Error: boom");
+      const result = runCli(directory, ["error.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run this part of Node's built-in module, which reads Node's internals",
+      );
+    });
+  });
+
   describe("requires Node's async_hooks as Node does", () => {
     const getScript = (operator: string) =>
       `const first = require("node:async_hooks");\nconst second = process.getBuiltinModule("async_hooks");\nif ((first === second && first === require("async_hooks")) ${operator} true) throw new Error("hooks");\n`;
@@ -282,6 +370,150 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["util.cjs"]);
       expect(getExit(result)).toEqual(getExit(runNode(directory, "util.cjs")));
       expect(result.status).toBe(1);
+    });
+  });
+
+  describe("imports Node's util as Node does", () => {
+    const getModule = (length: number) =>
+      `import util, { TextEncoder as Encoder } from "node:util";\nif (util !== process.getBuiltinModule("util") || Encoder !== TextEncoder) throw new Error("util");\nif (new util.TextEncoder().encode("ab").length !== ${length}) throw new Error("length");\n`;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "util.mjs"), getModule(2));
+      expect(runNode(directory, "util.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["util.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "util.mjs"), getModule(3));
+      const result = runCli(directory, ["util.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "util.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("fails as Node does where an import of a name that it doesn't model precedes a file that isn't there", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "missing.mjs"),
+        'import { promisify } from "node:util";\nimport "./absent.mjs";\nconsole.log(promisify);\n',
+      );
+      const node = runNode(directory, "missing.mjs");
+      expect(node.stderr).toContain("ERR_MODULE_NOT_FOUND");
+      expect(getExit(runCli(directory, ["missing.mjs"]))).toEqual(getExit(node));
+    });
+
+    it("stops where a program uses a name that it doesn't model", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "types.mjs"),
+        'import { types } from "node:util";\nconsole.log(types.isDate(1));\n',
+      );
+      expect(runNode(directory, "types.mjs").status).toBe(0);
+      const result = runCli(directory, ["types.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run Node's util.types, which it doesn't model yet",
+      );
+    });
+  });
+
+  describe("runs Node's own stripVTControlCharacters for an import of it from node:util", () => {
+    const getModule = (check: string) =>
+      `import { stripVTControlCharacters } from "node:util";\nconst facts = [stripVTControlCharacters("\\u001B[31mred\\u001B[39m"), stripVTControlCharacters("plain"), stripVTControlCharacters("\\u001B]8;;http://x\\u0007link\\u001B]8;;\\u0007"), stripVTControlCharacters("\\u009B1;2mbold"), stripVTControlCharacters.name, stripVTControlCharacters.length].join("|");\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("strip.mjs", getModule, false);
+      expect(runNode(directory, "strip.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["strip.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("strip.mjs", getModule, true);
+      const result = runCli(directory, ["strip.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "strip.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("stops at an argument that Node rejects", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "strip.mjs"),
+        'import { stripVTControlCharacters } from "node:util";\nstripVTControlCharacters(1);\n',
+      );
+      expect(runNode(directory, "strip.mjs").stderr).toContain("ERR_INVALID_ARG_TYPE");
+      const result = runCli(directory, ["strip.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run a function of Node's built-in module on an argument that Node rejects",
+      );
+    });
+  });
+
+  describe("imports Node's modules that read the host", () => {
+    const getModule = (check: string) =>
+      `import fs, { readFileSync, promises } from "node:fs";\nimport * as fsp from "node:fs/promises";\nimport { performance } from "node:perf_hooks";\nimport os from "os";\nimport { Worker } from "node:worker_threads";\nimport { spawn } from "node:child_process";\nconst facts = [typeof readFileSync, typeof fs, promises === fsp.default, fs.readFileSync === readFileSync, performance === globalThis.performance, typeof os.platform, fs.lchmod === undefined, typeof Worker, fsp.readFile === promises.readFile, typeof spawn].join();\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("host.mjs", getModule, false);
+      expect(runNode(directory, "host.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["host.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("host.mjs", getModule, true);
+      const result = runCli(directory, ["host.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "host.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("leaves out the names that an import of them takes only as types, as Node does", () => {
+      const getTyped = (check: string) =>
+        `import { readFile, type FileHandle } from "node:fs/promises";\nconst handle: FileHandle | undefined = undefined;\nconst facts = [typeof readFile, handle].join();\n${check}\n`;
+      const directory = writeFacts("types.mts", getTyped, false);
+      expect(runNode(directory, "types.mts").status).toBe(0);
+      expect(getExit(runCli(directory, ["types.mts"]))).toEqual([0, ""]);
+      const wrong = writeFacts("types.mts", getTyped, true);
+      expect(getExit(runCli(wrong, ["types.mts"]))).toEqual(getExit(runNode(wrong, "types.mts")));
+      expect(runCli(wrong, ["types.mts"]).status).toBe(1);
+    });
+
+    it("imports the constants of a module that reads the host, as Node does", () => {
+      const getConstants = (check: string) =>
+        `import { EOL, devNull } from "node:os";\nimport * as dns from "node:dns";\nconst facts = [JSON.stringify(EOL), devNull, dns.NODATA, Object.keys(dns).length].join();\n${check}\n`;
+      const directory = writeFacts("constants.mjs", getConstants, false);
+      expect(runNode(directory, "constants.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["constants.mjs"]))).toEqual([0, ""]);
+      const wrong = writeFacts("constants.mjs", getConstants, true);
+      const result = runCli(wrong, ["constants.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(wrong, "constants.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("imports node:module, whose exports are a function, and node:tty, as Node does", () => {
+      const getModules = (check: string) =>
+        `import Module, { createRequire, builtinModules } from "node:module";\nimport { isatty } from "node:tty";\nconst facts = [typeof Module, typeof createRequire, Array.isArray(builtinModules), typeof isatty].join();\n${check}\n`;
+      const directory = writeFacts("modules.mjs", getModules, false);
+      expect(runNode(directory, "modules.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["modules.mjs"]))).toEqual([0, ""]);
+      const wrong = writeFacts("modules.mjs", getModules, true);
+      const result = runCli(wrong, ["modules.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(wrong, "modules.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("stops where a program reads the host", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "read.mjs"),
+        'import { readFileSync } from "node:fs";\nreadFileSync("read.mjs");\n',
+      );
+      expect(runNode(directory, "read.mjs").status).toBe(0);
+      const result = runCli(directory, ["read.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run Node's fs.readFileSync, which reads or changes the host",
+      );
     });
   });
 
@@ -439,6 +671,19 @@ describe("the CLI with TypeScript files", () => {
       );
       expect(runCli(directory, ["clock.cjs"]).stdout).toContain(
         "tla-ts can't read the host's clock, whose time each run reads anew",
+      );
+    });
+  });
+
+  describe("stops a program as it loads without rerunning it for TLC's positions", () => {
+    it("prints the stop and exits as TLC's rerun would", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "mark.cjs"), 'performance.mark("loaded");\n');
+      expect(runNode(directory, "mark.cjs").status).toBe(0);
+      const result = runCli(directory, ["mark.cjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "Computing initial states...\nError: The first argument of Assert evaluated to FALSE; the second argument was:\n\"tla-ts can't run the host's performance, which JS.tla leaves out\"\n0 states generated, 0 distinct states found, 0 states left on queue.\n",
       );
     });
   });

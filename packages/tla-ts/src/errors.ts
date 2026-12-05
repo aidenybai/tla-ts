@@ -208,6 +208,18 @@ export class TlaStoreLimitError extends TlaError {
   }
 }
 
+export class TlaDumpLimitError extends TlaError {
+  states: number;
+
+  constructor(limit: number, states: number) {
+    super(
+      `tla-ts can't dump a state graph within ${limit} characters: its dump passed them at ${states} states`,
+    );
+    this.name = "TlaDumpLimitError";
+    this.states = states;
+  }
+}
+
 export class TlaUncodedError extends TlaEvaluationError {}
 
 export class TlaHeadedError extends TlaEvaluationError {
@@ -617,12 +629,26 @@ export class TlaStrippingError extends TlaTypeScriptError {
   }
 }
 
+export interface TypelessModule {
+  path: string;
+  manifest: string;
+}
+
 export class TlaLinkError extends TlaTypeScriptError {
   stderr: string;
-  constructor(message: string, stderr: string) {
+  typelessModules: readonly TypelessModule[];
+  constructor(message: string, stderr: string, typelessModules: readonly TypelessModule[]) {
     super(message);
     this.name = "TlaLinkError";
     this.stderr = stderr;
+    this.typelessModules = typelessModules;
+  }
+}
+
+export class TlaCommonJsLoadError extends TlaTypeScriptError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaCommonJsLoadError";
   }
 }
 

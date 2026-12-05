@@ -75,7 +75,7 @@ const getNodeParse = (sourceFile: ts.SourceFile) => {
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       const line = /:(\d+)$/.exec(error.stack?.split("\n")[0] ?? "")?.[1];
-      return { error: { message: error.message, line: Number(line ?? 1) } };
+      return { error: { message: error.message, line: Number(line ?? 1), arrow: undefined } };
     }
   }
   const run = host
@@ -92,8 +92,25 @@ const getNodeParse = (sourceFile: ts.SourceFile) => {
   const line = /:(\d+)$/.exec(lines.find((inner) => /:\d+$/.test(inner)) ?? "")?.[1];
   return message === undefined
     ? undefined
-    : { error: { message: message.slice("SyntaxError: ".length), line: Number(line ?? 1) } };
+    : {
+        error: {
+          message: message.slice("SyntaxError: ".length),
+          line: Number(line ?? 1),
+          arrow: lines[3] === "" && lines[4] === message ? lines.slice(1, 3).join("\n") : undefined,
+        },
+      };
 };
+
+export const getModuleSyntaxError = (path: string, text: string) =>
+  getNodeParse(
+    ts.createSourceFile(
+      path,
+      text,
+      { languageVersion: ts.ScriptTarget.ESNext, impliedNodeFormat: ts.ModuleKind.ESNext },
+      false,
+      ts.ScriptKind.JS,
+    ),
+  )?.error;
 
 export const createModulesParser = () => {
   const host = globalThis.process;
@@ -192,6 +209,16 @@ const COMMON_JS_ONLY_ERRORS = [
   "SyntaxError: Unexpected",
 ];
 
+const compileCommonJs = (vm: typeof import("node:vm"), fileName: string, code: string) => {
+  try {
+    vm.compileFunction(code, COMMON_JS_PARAMETERS, { filename: fileName });
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return error;
+  }
+};
+
 const getCommonJsError = (fileName: string, code: string) => {
   const host = globalThis.process;
   const vm = host?.versions?.bun === undefined ? host?.getBuiltinModule?.("node:vm") : undefined;
@@ -200,14 +227,13 @@ const getCommonJsError = (fileName: string, code: string) => {
     const sourceFile = ts.createSourceFile(fileName, wrapped, ts.ScriptTarget.ESNext);
     return getPortedParse(sourceFile, false).error?.message;
   }
-  try {
-    vm.compileFunction(code, COMMON_JS_PARAMETERS, { filename: fileName });
-    return undefined;
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
-    return error.message;
-  }
+  return compileCommonJs(vm, fileName, code)?.message;
 };
+
+export const getCommonJsErrorSource = (fileName: string, code: string) =>
+  compileCommonJs(process.getBuiltinModule("node:vm"), fileName, code)?.stack?.split(
+    "\n    at ",
+  )[0];
 
 export const containsModuleSyntax = (fileName: string, code: string) => {
   const message = getCommonJsError(fileName, code);

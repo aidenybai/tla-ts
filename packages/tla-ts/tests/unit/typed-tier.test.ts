@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { Session } from "node:inspector/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { check, type CheckProgress, formatValue } from "../../src";
@@ -675,6 +676,28 @@ describe("typed tier matches TLC", () => {
     );
   });
 
+  it("enumerates an Init that fails before its first state once, as TLC evaluates Init once", async () => {
+    const session = new Session();
+    session.connect();
+    await session.post("Profiler.enable");
+    await session.post("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS TLC\nVARIABLE x\nInit == x = 0 /\\ Assert(FALSE, "stop")\nNext == x\' = x\n====',
+      config: "INIT Init\nNEXT Next",
+    });
+    const coverage = await session.post("Profiler.takePreciseCoverage");
+    session.disconnect();
+    const enumerations = coverage.result
+      .flatMap((script) => script.functions)
+      .filter((block) => block.functionName === "forEachInitialState")
+      .reduce((count, block) => count + block.ranges[0].count, 0);
+    expect(result.failure?.message).toBe(
+      'The first argument of Assert evaluated to FALSE; the second argument was:\n"stop"',
+    );
+    expect(enumerations).toBe(1);
+  });
+
   it.each([
     ["Torus", 90153, 45076, 2.8e-13],
     ["SymmetricTorus", 98404, 32801, 1e-12],
@@ -1057,6 +1080,27 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it("compiles membership, \\subseteq, \\cup, \\cap and \\ on sets of tuples, records and integers past a mask", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "SetOperations"))).toEqual({
+      isTierDeclined: false,
+      counts: [107, 38, 7],
+    });
+  });
+
+  it("compiles application, EXCEPT and @@ on functions of tuples and of more than 16 integers past a mask", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "KeyedFunctions"))).toEqual({
+      isTierDeclined: false,
+      counts: [11885, 3110, 20],
+    });
+  });
+
+  it("compares records of several shapes, sequences, tuples, sets and functions of growing domains", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "Equalities"))).toEqual({
+      isTierDeclined: false,
+      counts: [17017, 1872, 9],
+    });
+  });
+
   it("compiles RECURSIVE operators that read only their parameters once, and the others where they're applied", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "SharedRecursions"))).toEqual({
       isTierDeclined: false,
@@ -1266,6 +1310,32 @@ describe("typed tier matches TLC", () => {
         config: "INIT Init\nNEXT Next",
       }),
     ).toEqual({ isTierDeclined: false, counts: [40, 20, 1], message: undefined });
+  });
+
+  it("streams the bound of an ASSUME that filters a power set too large to keep as a constant", async () => {
+    const result = await check({
+      source:
+        "---- MODULE AssumedFilter ----\nEXTENDS Naturals, FiniteSets\nK(k, S) == {s \\in SUBSET S : Cardinality(s) = k}\nASSUME \\E t \\in K(2, 1 .. 21) : t = {20, 21}\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      1,
+    ]);
+  });
+
+  it("keeps a filter of a power set past -maxSetSize as a constant without listing the power set", async () => {
+    const result = await check({
+      source:
+        "---- MODULE FilteredSubsets ----\nEXTENDS Naturals, FiniteSets\nF == {s \\in SUBSET (1 .. 21) : Cardinality(s) = 2}\nASSUME Cardinality(F) = 210\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      1,
+    ]);
   });
 
   it("tries each disjunct of a step ENABLED needs once every variable is assigned, as TLC's Tool#enabled does", async () => {
