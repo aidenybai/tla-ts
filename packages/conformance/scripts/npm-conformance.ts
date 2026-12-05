@@ -20,19 +20,17 @@ const runNpmConformance = async () => {
   let completedFiles = 0;
   const counts = new Map<string, number>();
 
-  const prepared = await Promise.all(
-    repositories.map(async (repository) => {
-      const files = await getNpmFiles(repository);
-      if (files.length === 0)
-        throw new TlaConfigError(`No source/test files for ${repository.packages.join(", ")}`);
-      const report = join(output, `${repository.packages[0].replace("/", "__")}.json`);
-      return {
-        repository,
-        files,
-        report,
-      };
-    }),
-  );
+  const prepared = repositories.map((repository) => ({
+    repository,
+    files: new Array<string>(),
+    report: join(output, `${repository.packages[0].replace("/", "__")}.json`),
+  }));
+  await runPool(prepared, WORKERS, async (run) => {
+    const files = await getNpmFiles(run.repository);
+    if (files.length === 0)
+      throw new TlaConfigError(`No source/test files for ${run.repository.packages.join(", ")}`);
+    run.files = files;
+  });
 
   const runs = prepared.map((run) => {
     fileSystem.rmSync(run.report, { force: true });
