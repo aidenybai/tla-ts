@@ -663,15 +663,25 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("tla-ts can't run the host's performance.now");
     });
 
-    it("stops where the program reads the time that now gives", () => {
+    it("accepts a program that reads the time that now gives, which is never negative", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "clock.cjs"),
         'if (performance.now() < 0) throw new Error("before");\n',
       );
-      expect(runCli(directory, ["clock.cjs"]).stdout).toContain(
-        "tla-ts can't read the host's clock, whose time each run reads anew",
+      expect(runNode(directory, "clock.cjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["clock.cjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects a program that throws in each run the time now gives allows", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "clock.cjs"),
+        'if (performance.now() >= 0) throw new Error("after");\n',
       );
+      const result = runCli(directory, ["clock.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "clock.cjs")));
+      expect(result.status).toBe(1);
     });
   });
 
@@ -837,6 +847,22 @@ describe("the CLI with TypeScript files", () => {
       },
       120_000,
     );
+
+    it("compiles a project's file after a file that another file augments, with -shared", () => {
+      const directory = writeModules(copyFixtures("passing"));
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{"compilerOptions":{"strict":true,"module":"nodenext","allowImportingTsExtensions":true,"noEmit":true}}',
+      );
+      writeFileSync(
+        join(directory, "sizes.ts"),
+        "export const getSize = (box: { readonly size: 0 | 1 }) => box.size;\n",
+      );
+      expect(runNode(directory, "sizes.ts").status).toBe(0);
+      const result = runCli(directory, ["-shared", "a.ts", "b.ts", "sizes.ts"]);
+      expect(getChecks(result.stdout)).toEqual(["pass", "pass", "pass"]);
+      expect(result.status).toBe(0);
+    });
 
     it("reads the run's program for a file whose imports reach the augmentation", () => {
       const directory = writeModules(copyFixtures("passing"));

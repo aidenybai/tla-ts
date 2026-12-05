@@ -82,11 +82,13 @@ const worker = new Worker(
         .replace("MODULE ESCanonical", "MODULE ESCanonicalPlain")
         .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1")
         .replace(isCompared ? (spec.mutation?.[0] ?? "") : "", isCompared ? (spec.mutation?.[1] ?? "") : "");
-      const changed = code.replace(/^StepEnd\\(s\\) == CanonicalState\\((.*)\\)$/m, (line, state) =>
+      const stepEnd = /^StepEnd\\(s\\) == ClockStepEnd\\(CanonicalState\\((.*)\\)\\)$/m;
+      if (isHeap && !stepEnd.test(code)) throw new Error("the model's StepEnd has no canonical form to replace");
+      const changed = code.replace(stepEnd, (line, state) =>
         spec.mode === "raw"
-          ? "StepEnd(s) == " + state
+          ? "StepEnd(s) == ClockStepEnd(" + state + ")"
           : spec.mode === "compared"
-            ? "StepEnd(s) == LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\")"
+            ? "StepEnd(s) == ClockStepEnd(LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\"))"
             : line,
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't

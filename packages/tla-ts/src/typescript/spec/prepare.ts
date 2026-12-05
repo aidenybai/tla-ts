@@ -27,6 +27,7 @@ import {
 } from "./library";
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
+import { getClockDefinitions, getClockRuns } from "./clock";
 import { getRandomDefinitions } from "./random";
 import {
   getRealmQuery,
@@ -96,9 +97,10 @@ RootOrder(r) == r.c.type = "throw"
 `;
 
 export const SCRIPT_STEPS = `VARIABLE programDone
+${getClockRuns("ApplyTo(RunProgram, t)")}
 Init ==
-  LET r == ApplyTo(RunProgram, InitialState) IN
-  /\\ IF r.c.type = "throw" THEN PrintT(ApplyTo(DescribeResult, r)) /\\ Assert(FALSE, "the script threw an exception") ELSE TRUE
+  /\\ \\A r \\in ClockRuns(<<>>, InitialState) :
+       IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ PrintT(ApplyTo(DescribeResult, r)) /\\ Assert(FALSE, "the script threw an exception") ELSE TRUE
   /\\ programDone = TRUE
 Next == UNCHANGED programDone`;
 
@@ -152,7 +154,8 @@ const files = { readFile: undefined, writeFile: undefined, makeDirectory: undefi
 
 const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const base = getBaseOverrides(library, realm);
-  const overrides = [...base, ...getMessageDefinitions(library, base, realm)];
+  const messages = [...base, ...getMessageDefinitions(library, base, realm)];
+  const overrides = [...messages, ...getClockDefinitions(library, messages)];
   return [...overrides, ...getRandomDefinitions(library, overrides)];
 };
 
@@ -173,7 +176,7 @@ const getBaseOverrides = (library: Library, realm: RuntimeRealm) => [
       .replace("HeapOf(IntrinsicObjects(0, 1))", "InitialObjects")
       .replace(
         "jobs |-> <<>>,",
-        'jobs |-> <<>>, tasks |-> <<>>, required |-> <<>>, hostHandler |-> Empty, written |-> FALSE, writeMark |-> [objects |-> 0, environments |-> 0], hostImport |-> Empty, frame |-> <<>>, task |-> [kind |-> "main"],',
+        'jobs |-> <<>>, tasks |-> <<>>, required |-> <<>>, hostHandler |-> Empty, written |-> FALSE, writeMark |-> [objects |-> 0, environments |-> 0], hostImport |-> Empty, frame |-> <<>>, task |-> [kind |-> "main"], time |-> [nodes |-> <<>>, bounds |-> [i \\in 0..0 |-> [j \\in 0..0 |-> [c |-> [neg |-> FALSE, mag |-> <<>>], ns |-> TRUE]]], last |-> 0, forced |-> Empty, taken |-> <<>>],',
       ),
   },
   {

@@ -166,7 +166,7 @@ const createFile = (
 ) =>
   isJavaScriptFile(fileName)
     ? createJavaScriptFile(fileName, text, languageVersion, system)
-    : ts.createSourceFile(fileName, text, languageVersion);
+    : ts.createSourceFile(fileName, text, languageVersion, true);
 
 const resolveLiteral = (
   literal: ts.StringLiteralLike,

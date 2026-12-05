@@ -133,7 +133,13 @@ import {
   type OperatorLevels,
   type SectionMember,
 } from "./levels";
-import { checkPlainModule, type PlainContext } from "./plain-module";
+import {
+  checkPlainModule,
+  type PlainContext,
+  type PlainRecord,
+  recordPlainModule,
+  replayPlainModule,
+} from "./plain-module";
 import { createInstanceChecker, type KeyedDeclaration } from "./substitution-levels";
 import { formatPrompt } from "./tlc/messages";
 import {
@@ -142,6 +148,7 @@ import {
   isWideDefinition,
   type BaseFacts,
   type LetOwners,
+  type LocalFacts,
   type PreparedFacts,
 } from "./dependencies";
 import { resolveSynonym } from "./tlc/jar-data";
@@ -155,6 +162,11 @@ interface EnvironmentOptions {
   preparedModules?: readonly PreparedModule[];
   // Receives the levels SANY's checks found for the definitions of each module they checked.
   onModuleLevels?: (module: Module, levels: (OperatorLevels | undefined)[]) => void;
+  /** Receives each module whose definitions the plain check accepted, with what records the check. */
+  onPlainModule?: (module: Module, record: () => PlainRecord) => void;
+  /** The local facts of a check's definitions, which its successor workers read instead of finding them again. */
+  localFacts?: LocalFacts;
+  onLocalFacts?: (local: LocalFacts) => void;
   order?: TlcOrder;
   loadClass?: (name: string) => Uint8Array | undefined;
   // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
@@ -2107,7 +2119,18 @@ export const createEnvironment = (
         return getSignatureLevels(name) ?? "declared";
       },
     };
-    const plain = isPlainChecked ? checkPlainModule(parsed, plainContext) : undefined;
+    const prepared = order.getPreparedModule(parsed.name);
+    const ownPrepared = prepared?.module === parsed ? prepared : undefined;
+    const recorded = ownPrepared?.plain;
+    const checkPlain = (checked: Module, isPrefix: boolean) => {
+      if (recorded?.isPrefix === isPrefix) return replayPlainModule(checked, recorded);
+      const result = checkPlainModule(checked, plainContext, isPrefix);
+      if (result) {
+        options.onPlainModule?.(parsed, () => recordPlainModule(checked, result, isPrefix));
+      }
+      return result;
+    };
+    const plain = isPlainChecked ? checkPlain(parsed, false) : undefined;
     const plainLevels = plain?.levels;
     if (plain && !plain.isWide) for (const item of parsed.definitions) narrowDefinitions.add(item);
     const leadingUnits = parsed.units.slice(
@@ -2118,11 +2141,8 @@ export const createEnvironment = (
       item.kind === "Definition" ? [item.definition] : [],
     );
     const leadingPlain =
-      isPlainChecked &&
-      plain === undefined &&
-      leading.length > 0 &&
-      order.getPreparedModule(parsed.name)?.module === parsed
-        ? checkPlainModule(
+      isPlainChecked && plain === undefined && leading.length > 0 && prepared?.module === parsed
+        ? checkPlain(
             {
               ...parsed,
               constants: [],
@@ -2135,7 +2155,6 @@ export const createEnvironment = (
               units: leadingUnits,
               modules: [],
             },
-            plainContext,
             true,
           )
         : undefined;
@@ -2173,7 +2192,7 @@ export const createEnvironment = (
     const acceptedLevels = accepted?.levels ?? plainLevels;
     if (accepted) preparedTexts.push(accepted.text);
     if (accepted?.values) preparedValues.push(accepted.values);
-    if (accepted?.letOwners) letOwners.add(accepted.letOwners);
+    if (ownPrepared?.letOwners) letOwners.add(ownPrepared.letOwners);
     const acceptedFacts = accepted?.facts;
     if (acceptedFacts) {
       for (const definition of module.definitions) {
@@ -2548,6 +2567,8 @@ export const createEnvironment = (
     options.base?.facts,
     linkedBase && [...new Set(linkedBase.definitions.values())],
     [...letOwners],
+    options.localFacts,
+    options.onLocalFacts,
   );
   const runtimeVariables = RUNTIME_VARIABLES.filter((name) => builtins.has(name));
   const runtimeVariableName = new RegExp(`\\b(?:${runtimeVariables.join("|")})\\b`);
