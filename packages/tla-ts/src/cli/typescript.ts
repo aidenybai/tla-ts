@@ -305,16 +305,16 @@ NodeUncaughtText(r) ==
        [] where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> "\\n" \\o ThrowSiteLocation(where.site) \\o "\\n" \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
        [] OTHER -> ${stop}
 Init ==
-  LET r == ApplyTo(RunProgram, InitialState) IN
-  /\\ IF r.c.type = "throw" THEN Assert(FALSE, NodeUncaughtText(r)) ELSE TRUE
-${
-  shouldCheckCommonJsExports
-    ? `  /\\ IF IsExiting(r.s) \\/ 1 \\notin DOMAIN r.s.required THEN TRUE ELSE
-       LET exported == OrdinaryGetOwnProperty(O(r.s, r.s.required[1].module), ${foldNames('SV("exports")')}) IN
-       Assert(~IsCallable(r.s, exported.value), "tla-ts can't check any export of a CommonJS entry whose module.exports is callable")
-`
-    : ""
-}  /\\ programDone = TRUE
+  programDone =
+    LET r == ApplyTo(RunProgram, InitialState) IN
+    IF r.c.type = "throw" THEN Assert(FALSE, NodeUncaughtText(r))
+    ELSE ${
+      shouldCheckCommonJsExports
+        ? `IF IsExiting(r.s) \\/ 1 \\notin DOMAIN r.s.required THEN TRUE ELSE
+         LET exported == OrdinaryGetOwnProperty(O(r.s, r.s.required[1].module), ${foldNames('SV("exports")')}) IN
+         Assert(~IsCallable(r.s, exported.value), "tla-ts can't check any export of a CommonJS entry whose module.exports is callable")`
+        : "TRUE"
+    }
 Next == UNCHANGED programDone`;
 };
 
