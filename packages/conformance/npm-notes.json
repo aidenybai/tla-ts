@@ -1,5 +1,45 @@
 [
   {
+    "package": "pump",
+    "commit": "714c0a70a8199104bf65a57582009d42f81d8d94",
+    "file": "empty.js",
+    "kind": "incomplete",
+    "note": "This browser replacement exports null. The standalone check does not exercise the consumer that selects the replacement.",
+    "source": "https://github.com/mafintosh/pump/blob/714c0a70a8199104bf65a57582009d42f81d8d94/package.json#L7-L12"
+  },
+  {
+    "package": "readable-stream",
+    "commit": "ffeeda66ce1c154ab43ada0f74e7110896a5d9dc",
+    "file": "babel.config.cjs",
+    "kind": "incomplete",
+    "note": "The standalone check loads the plugin names. It does not run Babel or exercise those plugins.",
+    "source": "https://github.com/nodejs/readable-stream/blob/ffeeda66ce1c154ab43ada0f74e7110896a5d9dc/babel.config.cjs"
+  },
+  {
+    "package": "readable-stream",
+    "commit": "ffeeda66ce1c154ab43ada0f74e7110896a5d9dc",
+    "file": "prettier.config.cjs",
+    "kind": "incomplete",
+    "note": "The standalone check loads the configuration. It does not run Prettier with those settings.",
+    "source": "https://github.com/nodejs/readable-stream/blob/ffeeda66ce1c154ab43ada0f74e7110896a5d9dc/prettier.config.cjs"
+  },
+  {
+    "package": "readable-stream",
+    "commit": "ffeeda66ce1c154ab43ada0f74e7110896a5d9dc",
+    "file": "src/test/browser/symbols.js",
+    "kind": "incomplete",
+    "note": "The standalone check creates the symbols. It does not run the browser harness that uses them to identify test suites.",
+    "source": "https://github.com/nodejs/readable-stream/blob/ffeeda66ce1c154ab43ada0f74e7110896a5d9dc/src/test/browser/test-browser.js#L6"
+  },
+  {
+    "package": "readable-stream",
+    "commit": "ffeeda66ce1c154ab43ada0f74e7110896a5d9dc",
+    "file": "test/browser/symbols.js",
+    "kind": "incomplete",
+    "note": "The standalone check creates the symbols. It does not run the browser harness that uses them to identify test suites.",
+    "source": "https://github.com/nodejs/readable-stream/blob/ffeeda66ce1c154ab43ada0f74e7110896a5d9dc/test/browser/test-browser.js#L6"
+  },
+  {
     "package": "immutable",
     "commit": "4c18997be6706ea9b817e23c19efa218c4068c89",
     "file": "website/src/app/docs/[version]/TypeDefs.ts",
