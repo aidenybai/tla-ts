@@ -444,7 +444,6 @@ const DEFINITIONS = [
                  [] p.kind = "performance" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "performanceGet"],
                                                                      [trap |-> SV("set"), method |-> "performanceSet"]>>)
-                 [] p.kind = "navigator" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "navigatorGet"]>>)
                  [] OTHER -> ProxyCreate(target.s, Val(target), handler)
       getter == IF p.kind = "accessor" THEN Ok(value.s, Val(stop))
                 ELSE CreateBuiltinFunction(value.s, <<"Module", "hostGlobal">>, 0, <<>>, Val(value))
