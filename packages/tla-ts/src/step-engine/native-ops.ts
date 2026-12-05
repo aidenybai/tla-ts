@@ -478,8 +478,65 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return true;
   };
+  const setArrayLength = (id: number, descriptor: NDesc): Result | undefined => {
+    const value = descriptor.value;
+    if (value === ABSENT) return defineOwn(id, "length", descriptor);
+    if (typeof value !== "number" || value >>> 0 !== value) return undefined;
+    const length = value >>> 0;
+    const old = heap().getOwn(id, "length");
+    if (old === undefined || typeof old.value !== "number") return undefined;
+    const updated = new NDesc(
+      length,
+      descriptor.writable,
+      descriptor.get,
+      descriptor.set,
+      descriptor.enumerable,
+      descriptor.configurable,
+    );
+    if (length >= old.value) return defineOwn(id, "length", updated);
+    if (old.writable === false) return false;
+    const isWritable = descriptor.writable !== false;
+    const defined = defineOwn(
+      id,
+      "length",
+      isWritable
+        ? updated
+        : new NDesc(
+            length,
+            true,
+            updated.get,
+            updated.set,
+            updated.enumerable,
+            updated.configurable,
+          ),
+    );
+    if (defined !== true) return defined;
+    let end = length;
+    for (let index = old.value - 1; index >= length; index--) {
+      const key = String(index);
+      const found = heap().getOwn(id, key);
+      if (found === undefined) continue;
+      if (found.configurable === false) {
+        end = index + 1;
+        break;
+      }
+      heap().dropOwn(id, key);
+    }
+    heap().putOwn(
+      id,
+      "length",
+      dataDesc(end, isWritable, old.enumerable === true, old.configurable === true),
+    );
+    return end === length;
+  };
   const defineOwnProperty = (target: NativeValue, key: NativeValue, descriptor: NDesc): Result => {
     const id = getId(target);
+    if (heap().getClass(id) === "array" && key === "length") {
+      return (
+        setArrayLength(id, descriptor) ??
+        crossing("DefineOwnProperty", ["state", "n", "n", "n"], [STATE, target, key, descriptor])
+      );
+    }
     if (heap().getClass(id) === "array" && typeof key === "string" && getBucket(key) >= 0) {
       return (
         defineIndex(id, key, descriptor) ??
@@ -2326,6 +2383,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return createArrayFromList(enumerable);
   };
+  const setLength = (target: NObj, length: number, result: NativeValue): Result => {
+    const written = setV(target, "length", length, target);
+    if (written === ABRUPT) return ABRUPT;
+    if (written === false) {
+      return crossing("SetFailure", ["state", "n", "n"], [STATE, target, "length"]);
+    }
+    return result;
+  };
   const pushArray = (target: NativeValue, items: NativeValue[]): Result | typeof NONE => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return NONE;
     const length = heap().getOwn(target.id, "length");
@@ -2348,12 +2413,18 @@ export const createNativePorts = (program: Program): NativePorts => {
     ) {
       return newLength;
     }
-    const written = setV(target, "length", newLength, target);
-    if (written === ABRUPT) return ABRUPT;
-    if (written === false) {
-      return crossing("SetFailure", ["state", "n", "n"], [STATE, target, "length"]);
-    }
-    return newLength;
+    return setLength(target, newLength, newLength);
+  };
+  const popArray = (target: NativeValue): Result | typeof NONE => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return NONE;
+    const length = heap().getOwn(target.id, "length");
+    if (length === undefined || !isData(length) || typeof length.value !== "number") return NONE;
+    if (length.value === 0) return setLength(target, 0, undefined);
+    const key = String(length.value - 1);
+    const last = heap().getOwn(target.id, key);
+    if (last === undefined || !isData(last) || last.configurable !== true) return NONE;
+    heap().dropOwn(target.id, key);
+    return setLength(target, length.value - 1, last.value);
   };
   const runBuiltin = (
     builtin: string,
@@ -2377,6 +2448,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       return isCallable(thisValue) ? callFunction(thisValue, first, args.slice(1)) : NONE;
     }
     if (builtin === "Array" && method === "push") return pushArray(thisValue, args);
+    if (builtin === "Array" && method === "pop") return popArray(thisValue);
     if (builtin === "Object" && method === "keys") return getEnumerableKeys(first);
     const primitive = runPrimitiveMethod(builtin, method, thisValue, args);
     if (primitive !== NONE) return primitive;

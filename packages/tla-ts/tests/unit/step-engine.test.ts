@@ -1399,3 +1399,52 @@ export const rank = (n: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2616), "off")));
   });
 });
+
+describe("pops and shortens an array natively", () => {
+  const POPPED = "true,two,1,|0|0|undefined|0|2|2|false|3|1";
+  const getSource = (expected: string, last: string) =>
+    `let kept: number[] = [];
+export const drain = (n: 0 | 1 | 2) => {
+  const items: unknown[] = [1, "two", true];
+  let popped = "";
+  for (let index = 0; index <= n; index++) popped += String(items.pop()) + ",";
+  const empty: number[] = [];
+  const none = empty.pop();
+  const cut = [0, 1, 2, 3, 4];
+  cut.length = 2;
+  const grown = [0];
+  grown.length = 3;
+  const summary = \`\${popped}|\${items.length}|\${Object.keys(items).length}|\${String(none)}|\${empty.length}|\${cut.length}|\${Object.keys(cut).length}|\${2 in cut}|\${grown.length}|\${Object.keys(grown).length}\`;
+  if (n === 2 && summary !== "${expected}") throw new Error("wrong: " + summary);
+  if (n === 2) {
+    kept = [7, 8, 9];
+    ${last}
+  }
+  return summary;
+};
+`;
+  const POP = `Object.defineProperty(kept, "length", { writable: false });
+    kept.pop();`;
+  const SHORTEN = `Object.defineProperty(kept, 1, { configurable: false });
+    kept.length = 0;`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(POPPED, POP), "differential");
+    expect(native.message).toContain("Cannot assign to read only property 'length'");
+    expect(getCrossed(native, ["ArrayBuiltin", "DefineOwnProperty"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(POPPED, POP), "off")));
+  });
+
+  it("stops shortening at an element it can't delete, as JS.tla does", async () => {
+    const native = await checkModel(getSource(POPPED, SHORTEN), "differential");
+    expect(getCrossed(native, ["DefineOwnProperty"])).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(POPPED, SHORTEN), "off")),
+    );
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${POPPED}!`, POP), "differential");
+    expect(native.message).toContain(`wrong: ${POPPED}`);
+  });
+});
