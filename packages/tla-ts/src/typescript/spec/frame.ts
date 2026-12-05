@@ -1890,8 +1890,8 @@ export const frameModel = (
       .filter((parameter) => !guarded.has(parameter))
       .reduce((product, parameter) => {
         const domain = findSizedDomain(parameter.type, [], parameter.node.type);
-        return isUnlisted(domain) ? product : product * BigInt(domain.size);
-      }, 1n);
+        return isUnlisted(domain) ? product : product * domain.size;
+      }, 1);
   };
   const getUncalledReason = (definition: Exported, isStep: boolean) => {
     if (getTag(definition) !== undefined) return undefined;
@@ -1902,7 +1902,7 @@ export const frameModel = (
       return !guarded.has(parameter) && isInfinite(domain);
     });
     const count = getListCount(definition, isStep);
-    if (unlisted === undefined && count > BigInt(setBound)) {
+    if (unlisted === undefined && count > setBound) {
       return `its parameters make ${count.toLocaleString("en-US")} argument lists, more than the ${setBound.toLocaleString("en-US")} it lists`;
     }
     if (unlisted !== undefined) {
@@ -1989,7 +1989,7 @@ export const frameModel = (
       rung = candidate;
       return (
         !isInstantiated(getAssumed(definition)) ||
-        getListCount(definition, isStep) <= BigInt(INSTANTIATED_LISTS)
+        getListCount(definition, isStep) <= INSTANTIATED_LISTS
       );
     });
     rung = fitting ?? RUNGS[RUNGS.length - 1];
