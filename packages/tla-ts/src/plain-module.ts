@@ -75,6 +75,13 @@ const MAX_PARAMS = 30;
 
 const PLAIN_KINDS = new Set(["Definition", "Builtin", "Constant"]);
 
+const hasFormal = (callee: OperatorLevels, name: string) => {
+  for (let index = 0; index < callee.formals.length; index++) {
+    if (callee.formals[index].name === name) return true;
+  }
+  return false;
+};
+
 export const checkPlainModule = (
   module: Module,
   context: PlainContext,
@@ -106,7 +113,8 @@ export const checkPlainModule = (
   const own = new Map<string, OperatorLevels>();
   let isWide = false;
   const levels: OperatorLevels[] = [];
-  const references: [Expression & { kind: "Identifier" | "Apply" }, string][] = [];
+  const referenceExpressions: (Expression & { kind: "Identifier" | "Apply" })[] = [];
+  const referenceKeys: string[] = [];
   const locals: Local[] = [];
   const maxima = new Uint8Array(MAX_PARAMS);
   let constrained = 0;
@@ -140,6 +148,7 @@ export const checkPlainModule = (
   const getCalleeParams = (callee: OperatorLevels) => {
     const params = getBits(callee.params);
     if (params === undefined) return undefined;
+    if (callee.constraints.size === 0) return params;
     for (const [name, level] of callee.constraints) {
       const bit = getBit(name);
       if (bit === undefined) return undefined;
@@ -201,11 +210,13 @@ export const checkPlainModule = (
     const all = getBits(callee.allParams);
     const nonLeibniz = getBits(callee.nonLeibnizParams);
     let calleeApplied = 0;
-    for (const param of callee.appliedParams ?? NO_PARAMS) {
-      if (callee.formals.some((formal) => formal.name === param)) continue;
-      const bit = getBit(param);
-      if (bit === undefined) return undefined;
-      calleeApplied |= 1 << bit;
+    if (callee.appliedParams !== undefined && callee.appliedParams.size > 0) {
+      for (const param of callee.appliedParams) {
+        if (hasFormal(callee, param)) continue;
+        const bit = getBit(param);
+        if (bit === undefined) return undefined;
+        calleeApplied |= 1 << bit;
+      }
     }
     if (calleeParams === undefined || all === undefined || nonLeibniz === undefined) {
       return undefined;
@@ -297,10 +308,10 @@ export const checkPlainModule = (
         }
         const resolved = resolveGlobal(name, args.length);
         if (resolved === undefined) return undefined;
-        references.push([
-          expression,
+        referenceExpressions.push(expression);
+        referenceKeys.push(
           own.has(name) ? context.getKey(name) : (context.imported.get(name)?.key ?? name),
-        ]);
+        );
         if (!("bit" in resolved)) return walkAll(args, resolved, isInExcept);
         const bit = 1 << resolved.bit;
         return { params: bit, all: bit, nonLeibniz: 0, applied: NO_APPLIED };
@@ -526,12 +537,13 @@ export const checkPlainModule = (
     return definitionLevels;
   };
   for (const definition of module.definitions) {
-    const referenceCount = references.length;
+    const referenceCount = referenceKeys.length;
     const wasWide = isWide;
     const definitionLevels = getDefinitionLevels(definition);
     if (definitionLevels === undefined && !isPrefix) return undefined;
     if (definitionLevels === undefined) {
-      references.length = referenceCount;
+      referenceExpressions.length = referenceCount;
+      referenceKeys.length = referenceCount;
       isWide = wasWide;
       break;
     }
@@ -539,10 +551,12 @@ export const checkPlainModule = (
     levels.push(definitionLevels);
   }
   let hasQualifiedKey = false;
-  for (const reference of references) {
-    if (reference[0].kind === "Identifier") reference[0].name = reference[1];
-    else reference[0].operator = reference[1];
-    hasQualifiedKey ||= reference[1].includes("!");
+  for (let index = 0; index < referenceKeys.length; index++) {
+    const expression = referenceExpressions[index];
+    const key = referenceKeys[index];
+    if (expression.kind === "Identifier") expression.name = key;
+    else expression.operator = key;
+    hasQualifiedKey ||= key.includes("!");
   }
   return { levels, isWide, hasQualifiedKey };
 };

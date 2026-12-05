@@ -4,9 +4,9 @@ import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
 import type { PreparedModule } from "../../tlc/order";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "../../transfer";
 import type { Value } from "../../values";
-import { type CodeRows, installCodeStore } from "./code-store";
+import { type CodeRows, installCodeStore, shareCodeRows } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
-import { layOutProgramCode } from "./program-code";
+import { layOutCode } from "./program-code";
 
 type WorkerModule =
   | { kind: "runtime"; name: string }
@@ -26,6 +26,9 @@ interface ProgramModule {
 export interface WorkerProgram {
   modules: WorkerModule[];
   graph: EncodedGraph;
+}
+
+export interface WorkerValues {
   valued: [module: number, definition: number][];
   values: EncodedStates;
 }
@@ -34,26 +37,12 @@ const getWorkerModule = (prepared: PreparedModule): WorkerModule =>
   prepared.view !== undefined
     ? { kind: "view", names: prepared.view.names, leaves: prepared.view.leaves }
     : prepared.layout !== undefined
-      ? { kind: "layout", rows: prepared.layout.rows, parts: prepared.layout.parts }
+      ? { kind: "layout", rows: shareCodeRows(prepared.layout.rows), parts: prepared.layout.parts }
       : prepared.facts !== undefined
         ? { kind: "runtime", name: prepared.name }
         : { kind: "program" };
 
-const isOwnModule = (workerModule: WorkerModule) =>
-  workerModule.kind === "layout" || workerModule.kind === "program";
-
-const encodeValues = (entries: { key: [number, number]; value: Value }[]) => {
-  const all = createStateEncoder();
-  if (all.encode(entries.map((entry) => entry.value))) {
-    return { valued: entries.map((entry) => entry.key), values: all.finish() };
-  }
-  const kept = entries.filter((entry) => createStateEncoder().encode([entry.value]));
-  const encoder = createStateEncoder();
-  encoder.encode(kept.map((entry) => entry.value));
-  return { valued: kept.map((entry) => entry.key), values: encoder.finish() };
-};
-
-export const encodeWorkerModules = (preparedModules: readonly PreparedModule[]) => {
+export const encodeWorkerModules = (preparedModules: readonly PreparedModule[]): WorkerProgram => {
   const modules = preparedModules.map(getWorkerModule);
   const programs = preparedModules.filter((_prepared, index) => modules[index].kind === "program");
   const definitions = new Set<object>(programs.flatMap((prepared) => prepared.module.definitions));
@@ -71,15 +60,11 @@ export const encodeWorkerModules = (preparedModules: readonly PreparedModule[]) 
   return { modules, graph };
 };
 
-export const createWorkerProgram = (
-  written: ReturnType<typeof encodeWorkerModules>,
+export const encodeWorkerValues = (
   preparedModules: readonly PreparedModule[],
   environment: Environment,
-): WorkerProgram => {
-  const programs = preparedModules.filter((_prepared, index) =>
-    isOwnModule(written.modules[index]),
-  );
-  const entries = programs.flatMap((prepared, moduleIndex) =>
+) => {
+  const entries = preparedModules.flatMap((prepared, moduleIndex) =>
     prepared.module.definitions.flatMap(
       (definition, definitionIndex): { key: [number, number]; value: Value }[] => {
         const id = environment.facts.ids.get(definition);
@@ -88,8 +73,22 @@ export const createWorkerProgram = (
       },
     ),
   );
-  return { ...written, ...encodeValues(entries) };
+  const encoder = createStateEncoder();
+  const kept = encoder.encodeEach(entries.map((entry) => entry.value));
+  const values: WorkerValues = {
+    valued: kept.map((index) => entries[index].key),
+    values: encoder.finish(),
+  };
+  return { values, objects: encoder.getObjects() };
 };
+
+const withoutText = (prepared: Omit<PreparedModule, "text" | "tokens">): PreparedModule => ({
+  ...prepared,
+  get text(): string {
+    throw new TlaError("A check's worker doesn't hold its program's text.");
+  },
+  tokens: [],
+});
 
 export const readWorkerProgram = (
   program: WorkerProgram,
@@ -103,7 +102,14 @@ export const readWorkerProgram = (
       return runtime.getView(workerModule.names, workerModule.leaves);
     if (workerModule.kind === "layout") {
       installCodeStore(workerModule.rows);
-      return layOutProgramCode(workerModule.parts).programCode;
+      const code = layOutCode(workerModule.parts);
+      return withoutText({
+        name: "ProgramCode",
+        module: code.laidOut.module,
+        levels: undefined,
+        texts: code.laidOut.texts,
+        ...code.facts,
+      });
     }
     if (workerModule.kind === "runtime") {
       const prepared =
@@ -114,29 +120,21 @@ export const readWorkerProgram = (
       }
       return prepared;
     }
-    const read = programs[next++];
-    return {
-      ...read,
-      get text(): string {
-        throw new TlaError("A check's worker doesn't hold its program's text.");
-      },
-      tokens: [],
-    };
+    return withoutText(programs[next++]);
   });
 };
 
 export const installWorkerValues = (
-  program: WorkerProgram,
+  values: WorkerValues,
   preparedModules: readonly PreparedModule[],
   environment: Environment,
 ) => {
-  const programs = preparedModules.filter((_prepared, index) =>
-    isOwnModule(program.modules[index]),
-  );
-  const values = createStateDecoder(program.valued.length)(program.values)[0] ?? [];
-  for (const [index, key] of program.valued.entries()) {
-    const definition = programs[key[0]].module.definitions[key[1]];
+  const objectLists: object[][] = [];
+  const decoded = createStateDecoder(values.valued.length)(values.values, [], objectLists)[0] ?? [];
+  for (const [index, key] of values.valued.entries()) {
+    const definition = preparedModules[key[0]].module.definitions[key[1]];
     const id = environment.facts.ids.get(definition);
-    if (id !== undefined) environment.startupValues[id] = values[index];
+    if (id !== undefined) environment.startupValues[id] = decoded[index];
   }
+  return objectLists[0] ?? [];
 };

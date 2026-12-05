@@ -20,18 +20,70 @@ export interface NpmRepository {
 
 interface FileResult {
   file: string;
-  kind: "pass" | "incomplete" | "unsupported" | "setup-failure" | "failure" | "crash";
+  kind:
+    | "pass"
+    | "incomplete"
+    | "unsupported"
+    | "setup-failure"
+    | "failure"
+    | "crash"
+    | "intractable";
   exit: number | null;
   signal: string | null;
   stdout: string;
   stderr: string;
   note: string | undefined;
+  source?: string;
+}
+
+interface CoverageNote {
+  package: string;
+  commit: string;
+  file: string;
+  kind: "incomplete" | "intractable";
+  note: string;
+  source: string;
 }
 
 const executeFile = promisify(execFile);
 
 const NPM_MANIFEST = join(import.meta.dirname, "../npm-repositories.json");
+const NPM_NOTES = join(import.meta.dirname, "../npm-notes.json");
 const NPM_DIRECTORY = join(import.meta.dirname, "../.oracles/npm");
+
+export const getNpmCoverageNotes = () => {
+  const notes: unknown = JSON.parse(fileSystem.readFileSync(NPM_NOTES, "utf8"));
+  if (!Array.isArray(notes)) throw new TlaConfigError(`Invalid npm coverage notes: ${NPM_NOTES}`);
+  const byCommit = Map.groupBy(
+    notes.filter((entry: unknown): entry is CoverageNote => {
+      if (
+        typeof entry !== "object" ||
+        entry === null ||
+        !("kind" in entry) ||
+        !("package" in entry) ||
+        typeof entry.package !== "string" ||
+        !("commit" in entry) ||
+        typeof entry.commit !== "string" ||
+        !("file" in entry) ||
+        typeof entry.file !== "string" ||
+        !("note" in entry) ||
+        typeof entry.note !== "string" ||
+        !("source" in entry) ||
+        typeof entry.source !== "string"
+      ) {
+        throw new TlaConfigError(`Invalid npm coverage note: ${NPM_NOTES}`);
+      }
+      return entry.kind === "incomplete" || entry.kind === "intractable";
+    }),
+    (entry) => entry.commit,
+  );
+  return (repository: NpmRepository) =>
+    new Map(
+      (byCommit.get(repository.commit) ?? [])
+        .filter((entry) => repository.packages.includes(entry.package))
+        .map((entry) => [entry.file, entry]),
+    );
+};
 
 const isNpmPackage = (value: unknown): value is NpmPackage =>
   typeof value === "object" &&
@@ -131,7 +183,19 @@ export const getNpmFiles = async (repository: NpmRepository): Promise<string[]> 
     .sort();
 };
 
-export const checkNpmFile = (directory: string, file: string) => {
+export const checkNpmFile = (directory: string, file: string, coverage?: CoverageNote) => {
+  if (coverage?.kind === "intractable")
+    return Promise.resolve<FileResult>({
+      file,
+      kind: coverage.kind,
+      exit: null,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      note: coverage.note,
+      source: coverage.source,
+    });
+  const isWpt = file.startsWith("test/web-platform-tests/wpt/");
   if (/\.d\.[cm]?ts$/.test(file))
     return Promise.resolve<FileResult>({
       file,
@@ -140,7 +204,7 @@ export const checkNpmFile = (directory: string, file: string) => {
       signal: null,
       stdout: "",
       stderr: "",
-      note: "The npm corpus does not verify TypeScript declaration contracts.",
+      note: `The npm corpus does not verify TypeScript declaration contracts.${isWpt ? " WPT browser harness and environment remain unverified." : ""}`,
     });
   return new Promise<FileResult>((resolve, reject) => {
     const child = spawn(
@@ -163,42 +227,62 @@ export const checkNpmFile = (directory: string, file: string) => {
       const text = Buffer.concat(stdout).toString();
       const error = Buffer.concat(stderr).toString();
       const lines = `${text}\n${error}`.split("\n");
+      const nativeStripDiagnostic =
+        /^(SyntaxError \[ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX\]: [^\n]+) \{\n  code: 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX'\n\}$/m.exec(
+          error,
+        )?.[1];
       const diagnostic =
         lines.find((line) => /tla-ts can't|tla-ts checks \d+ of/.test(line)) ??
-        lines.find((line) => /^(?:Error\b|Tla\w*Error:)/.test(line));
+        lines.find((line) => /^(?:Error\b|Tla\w*Error:)/.test(line)) ??
+        nativeStripDiagnostic;
+      const isUnsupportedTypeScript =
+        nativeStripDiagnostic !== undefined ||
+        /^TlaStrippingError: [^\n]*SyntaxError \[ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX\]:/m.test(
+          error,
+        ) ||
+        /^TlaTypeScriptError: [^\n]* not supported in strip-only mode\b/m.test(error);
+      const kind =
+        exit === null
+          ? "crash"
+          : /tla-ts can't check any export|tla-ts checks \d+ of the \d+ functions/.test(text)
+            ? "incomplete"
+            : /\b(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_UNSUPPORTED_DIR_IMPORT)\b/.test(
+                  error,
+                ) ||
+                /^TlaTypeScriptError: (?:[^\n]+:\d+:\d+ )?(?:Cannot read file '.+'\.|File '.+' not found\.)$/m.test(
+                  error,
+                )
+              ? "setup-failure"
+              : isUnsupportedTypeScript || /tla-ts can't/.test(`${text}\n${error}`)
+                ? "unsupported"
+                : exit !== 0
+                  ? "failure"
+                  : "pass";
       const sampledDomain =
         exit === 0 ? lines.find((line) => line.startsWith("tla-ts samples ")) : undefined;
+      const note =
+        signal !== null
+          ? `The checker exited on ${signal}.`
+          : (diagnostic ??
+            sampledDomain ??
+            (exit === 0 ? undefined : `The checker exited with code ${exit}.`));
+      const coverageGap = kind === "pass" && coverage?.kind === "incomplete" ? coverage : undefined;
       resolve({
         file,
         kind:
-          exit === null
-            ? "crash"
-            : /tla-ts can't check any export|tla-ts checks \d+ of the \d+ functions/.test(text)
-              ? "incomplete"
-              : /\b(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_UNSUPPORTED_DIR_IMPORT)\b/.test(
-                    error,
-                  ) ||
-                  /^TlaTypeScriptError: (?:[^\n]+:\d+:\d+ )?(?:Cannot read file '.+'\.|File '.+' not found\.)$/m.test(
-                    error,
-                  )
-                ? "setup-failure"
-                : /tla-ts can't/.test(`${text}\n${error}`)
-                  ? "unsupported"
-                  : exit !== 0
-                    ? "failure"
-                    : sampledDomain === undefined
-                      ? "pass"
-                      : "incomplete",
+          kind === "pass" && (isWpt || coverageGap !== undefined || sampledDomain !== undefined)
+            ? "incomplete"
+            : kind,
         exit,
         signal,
         stdout: text,
         stderr: error,
-        note:
-          signal !== null
-            ? `The checker exited on ${signal}.`
-            : (diagnostic ??
-              sampledDomain ??
-              (exit === 0 ? undefined : `The checker exited with code ${exit}.`)),
+        note: isWpt
+          ? `${note === undefined ? "" : `${note} `}Standalone Node model result: ${kind}. WPT browser harness and environment remain unverified.`
+          : coverageGap === undefined
+            ? note
+            : `Standalone Node model result: pass. ${coverageGap.note}${sampledDomain === undefined ? "" : ` ${sampledDomain}`}`,
+        ...(coverageGap === undefined ? {} : { source: coverageGap.source }),
       });
     });
   });

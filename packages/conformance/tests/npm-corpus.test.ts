@@ -7,6 +7,7 @@ import { fileSystem } from "../../tla-ts/src/file-system";
 import {
   checkNpmFile,
   fetchNpmRepository,
+  getNpmCoverageNotes,
   getNpmFiles,
   getNpmRepositories,
   type NpmRepository,
@@ -262,6 +263,164 @@ export const check = (valve: Valve) => {
     expect(result.kind).toBe("failure");
     expect(result.stdout).toContain("inside the sample");
   });
+
+  it("reports sampling and the unverified browser harness for a WPT file", async () => {
+    const file = "test/web-platform-tests/wpt/sample.mts";
+    fileSystem.mkdirSync(dirname(join(root, file)), { recursive: true });
+    fileSystem.writeFileSync(join(root, file), "export const check = (value: number) => value;");
+    const result = await checkNpmFile(root, file);
+    expect(result.exit).toBe(0);
+    expect(result.kind).toBe("incomplete");
+    expect(result.note).toContain("tla-ts samples the domain of parameter value");
+    expect(result.note).toContain(
+      "Standalone Node model result: pass. WPT browser harness and environment remain unverified.",
+    );
+  });
+});
+
+describe("npm TypeScript syntax", () => {
+  const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-syntax-"));
+  afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
+
+  it.each([
+    ["enum.ts", "enum State { Ready }", 1],
+    ["enum.mts", "enum State { Ready }", 255],
+    ["import-equals.ts", 'import fs = require("node:fs");', 255],
+  ])("reports %s as unsupported by the strip-only checker", async (file, source, exit) => {
+    fileSystem.writeFileSync(join(root, file), source);
+    const result = await checkNpmFile(root, file);
+    expect(result.kind).toBe("unsupported");
+    expect(result.exit).toBe(exit);
+    expect(result.note).toContain("not supported in strip-only mode");
+  });
+
+  it("preserves an uncaught program error with a strip-only message", async () => {
+    const file = "throw.ts";
+    fileSystem.writeFileSync(
+      join(root, file),
+      'throw new SyntaxError("TypeScript enum is not supported in strip-only mode");\n',
+    );
+    const result = await checkNpmFile(root, file);
+    expect(result.kind).toBe("failure");
+    expect(result.exit).toBe(1);
+  });
+});
+
+describe("npm pinned coverage notes", () => {
+  const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-coverage-"));
+  afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
+
+  it("keeps an initialization-only success incomplete for the pinned file", async () => {
+    const repository = getNpmRepositories("fast-deep-equal")[0];
+    const getNotes = getNpmCoverageNotes();
+    const file = "spec/tests.js";
+    const note = getNotes(repository).get(file);
+    expect(note?.kind).toBe("incomplete");
+    expect(getNotes({ ...repository, commit: "0".repeat(40) }).has(file)).toBe(false);
+    expect(getNotes({ ...repository, packages: ["another-package"] }).has(file)).toBe(false);
+    fileSystem.mkdirSync(join(root, "spec"));
+    fileSystem.writeFileSync(join(root, file), "module.exports = [1, 2, 3];\n");
+    const result = await checkNpmFile(root, file, note);
+    expect(result.kind).toBe("incomplete");
+    expect(result.exit).toBe(0);
+    expect(result.note).toContain("Standalone Node model result: pass.");
+    expect(result.source).toBe(note?.source);
+    fileSystem.writeFileSync(join(root, file), 'throw new Error("broken fixtures");\n');
+    const failure = await checkNpmFile(root, file, note);
+    expect(failure.kind).toBe("failure");
+    expect(failure.stderr).toContain("Error: broken fixtures");
+  });
+
+  it("records a documented intractable file without running the checker", async () => {
+    const repository = getNpmRepositories("minimatch")[0];
+    const file = "benchmark/files.js";
+    const note = getNpmCoverageNotes()(repository).get(file);
+    const result = await checkNpmFile(join(root, "absent-directory"), file, note);
+    expect(result).toEqual({
+      file,
+      kind: "intractable",
+      exit: null,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      note: note?.note,
+      source: note?.source,
+    });
+  });
+});
+
+describe("npm WPT browser coverage", () => {
+  const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-wpt-"));
+  afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
+
+  it.each([
+    { name: "empty", source: "" },
+    { name: "passing", source: 'if (1 + 1 !== 2) throw new Error("arithmetic");\n' },
+  ])("does not claim browser conformance for an $name standalone WPT script", async (fixture) => {
+    const file = `test/web-platform-tests/wpt/${fixture.name}.js`;
+    fileSystem.mkdirSync(dirname(join(root, file)), { recursive: true });
+    fileSystem.writeFileSync(join(root, file), fixture.source);
+    const result = await checkNpmFile(root, file);
+    expect(result.kind).toBe("incomplete");
+    expect(result.exit).toBe(0);
+    expect(result.signal).toBeNull();
+    expect(result.stdout).toContain("No error has been found.");
+    expect(result.stderr).toBe("");
+    expect(result.note).toBe(
+      "Standalone Node model result: pass. WPT browser harness and environment remain unverified.",
+    );
+  });
+
+  it("preserves a WPT script's failing Node result and diagnostic", async () => {
+    const file = "test/web-platform-tests/wpt/throwing.js";
+    fileSystem.mkdirSync(dirname(join(root, file)), { recursive: true });
+    fileSystem.writeFileSync(join(root, file), 'throw new Error("WPT fixture failure");\n');
+    const result = await checkNpmFile(root, file);
+    expect(result.kind).toBe("failure");
+    expect(result.exit).toBe(1);
+    expect(result.signal).toBeNull();
+    expect(result.stderr).toContain("Error: WPT fixture failure");
+    expect(result.note).toContain("Error: WPT fixture failure");
+    expect(result.note).toContain(
+      "Standalone Node model result: failure. WPT browser harness and environment remain unverified.",
+    );
+  });
+
+  it("retains unsupported browser APIs as unsupported", async () => {
+    const file = "test/web-platform-tests/wpt/browser.js";
+    fileSystem.mkdirSync(dirname(join(root, file)), { recursive: true });
+    fileSystem.writeFileSync(join(root, file), "document.createElement('div');\n");
+    const result = await checkNpmFile(root, file);
+    expect(result.kind).toBe("unsupported");
+    expect(result.exit).not.toBe(0);
+    expect(result.note).toContain("tla-ts can't");
+    expect(result.note).toContain(
+      "Standalone Node model result: unsupported. WPT browser harness and environment remain unverified.",
+    );
+  });
+
+  it("retains declaration preflight coverage within WPT", async () => {
+    const result = await checkNpmFile(root, "test/web-platform-tests/wpt/types.d.ts");
+    expect(result.kind).toBe("incomplete");
+    expect(result.exit).toBeNull();
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe("");
+    expect(result.note).toBe(
+      "The npm corpus does not verify TypeScript declaration contracts. WPT browser harness and environment remain unverified.",
+    );
+  });
+
+  it.each(["standalone.js", "test/web-platform-tests/wpt-other/standalone.js"])(
+    "keeps a standalone pass outside WPT at %s",
+    async (file) => {
+      fileSystem.mkdirSync(dirname(join(root, file)), { recursive: true });
+      fileSystem.writeFileSync(join(root, file), "");
+      const result = await checkNpmFile(root, file);
+      expect(result.kind).toBe("pass");
+      expect(result.exit).toBe(0);
+      expect(result.note).toBeUndefined();
+    },
+  );
 });
 
 describe("npm repository submodules", () => {
