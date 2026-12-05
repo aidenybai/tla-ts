@@ -2384,15 +2384,12 @@ const mergeSorted = (
   const longValues = isOtherShorter ? range : otherRange;
   const shortKeys = isOtherShorter ? otherDomain : domain;
   const shortValues = isOtherShorter ? otherRange : range;
-  const mergedKeys: Value[] = [];
-  const mergedValues: Value[] = [];
+  // eslint-disable-next-line unicorn/no-new-array
+  const mergedKeys = new Array<Value>(longKeys.length + shortKeys.length);
+  // eslint-disable-next-line unicorn/no-new-array
+  const mergedValues = new Array<Value>(mergedKeys.length);
   let taken = 0;
-  const takeUntil = (position: number) => {
-    for (; taken < position; taken++) {
-      mergedKeys.push(longKeys[taken]);
-      mergedValues.push(longValues[taken]);
-    }
-  };
+  let written = 0;
   for (let index = 0; index < shortKeys.length; index++) {
     const key = shortKeys[index];
     let low = taken;
@@ -2404,11 +2401,17 @@ const mergeSorted = (
       if (comparison < 0) low = middle + 1;
       else high = middle;
     }
-    takeUntil(low);
-    mergedKeys.push(key);
-    mergedValues.push(shortValues[index]);
+    for (; taken < low; taken++, written++) {
+      mergedKeys[written] = longKeys[taken];
+      mergedValues[written] = longValues[taken];
+    }
+    mergedKeys[written] = key;
+    mergedValues[written++] = shortValues[index];
   }
-  takeUntil(longKeys.length);
+  for (; taken < longKeys.length; taken++, written++) {
+    mergedKeys[written] = longKeys[taken];
+    mergedValues[written] = longValues[taken];
+  }
   return [mergedKeys, mergedValues];
 };
 
@@ -2429,7 +2432,9 @@ export const combineFunctions = (left: FunctionValue, right: FunctionValue): Fun
   const dropped =
     findDroppedKeys(left, right) ??
     new Set(rightKeys.filter((key) => leftKeys.some((leftKey) => isEqualLikeTlc(key, leftKey))));
-  const keys = [...leftKeys, ...rightKeys.filter((key) => !dropped.has(key))];
+  const keys = leftKeys.concat(
+    dropped.size === 0 ? rightKeys : rightKeys.filter((key) => !dropped.has(key)),
+  );
   const merged = mergeCombined(left, right, dropped);
   if (!merged) {
     const leftPairs = getWrittenPairs(left);
@@ -2438,9 +2443,10 @@ export const combineFunctions = (left: FunctionValue, right: FunctionValue): Fun
   }
   const combined = createSortedFunction(merged[0], merged[1]);
   combined.flags |= VALUE_KEYS_ORDERLESS;
-  return keys.every((key, index) => key === combined.domain[index])
-    ? combined
-    : setWrittenOrder(combined, keys);
+  for (let index = 0; index < keys.length; index++) {
+    if (keys[index] !== combined.domain[index]) return setWrittenOrder(combined, keys);
+  }
+  return combined;
 };
 
 const findDroppedKeys = (left: FunctionValue, right: FunctionValue) => {
