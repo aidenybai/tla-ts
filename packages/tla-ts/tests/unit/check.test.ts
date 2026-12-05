@@ -1195,6 +1195,26 @@ IsTwo == x \\in {2, 3}
     },
   );
 
+  it.each([
+    ["by default", undefined],
+    ["on the interpreter", 1000000],
+  ])(
+    "checks an action's \\A over 20,000 elements %s, where TLC's ActionItemList overflows its stack",
+    async (_tier, maxSetSize) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ (\\A i \\in 1 .. 20000 : i > 0) /\\ x' = 1\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        maxSetSize,
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        2,
+        2,
+      ]);
+    },
+  );
+
   it("runs every disjunct of an action before a label that doesn't match like TLC", async () => {
     const result = await check({
       source: [

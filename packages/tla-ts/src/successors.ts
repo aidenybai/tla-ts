@@ -1335,6 +1335,7 @@ const compileAction = (
             environment.runtime.version,
           );
           const count = getElementCount(elements);
+          // Deviation from TLC: Tool#getNextStates recurses once per element of an action's \A, so TLC overflows its stack on \A i \in 1 .. 20000 : i > 0.
           for (let index = 0; index < count; index++) {
             const element = getElementAt(elements, index === 0 ? 0 : count - index);
             const boundScope = bindValue(scope, boundName, element);
