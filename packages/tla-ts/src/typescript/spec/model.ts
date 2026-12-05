@@ -1686,6 +1686,18 @@ export const planModel = (
   };
   const laterInvariants: string[] = [];
   const checkSteps: Expression[] = [];
+  const argumentDomains = new Map<string, string>();
+  const getArgumentDomain = (set: Expression) => {
+    const key = getDomainKey(set);
+    const known = argumentDomains.get(key);
+    if (known !== undefined) return known;
+    const domain = define(
+      "ArgumentDomain",
+      (operatorName) => `${operatorName} == ${printExpression(rewriteGuards(set))}`,
+    );
+    argumentDomains.set(key, domain);
+    return domain;
+  };
   const defineCheckStep = (
     name: string,
     kind: "CheckStepOf" | "FaultStepOf" | "SettledStepOf",
@@ -1711,7 +1723,10 @@ export const planModel = (
         ? applied
         : {
             kind: "Exists",
-            bounds: bounds.map((bound) => ({ ...bound, set: rewriteGuards(bound.set) })),
+            bounds: bounds.map((bound) => ({
+              ...bound,
+              set: { kind: "Identifier", name: getArgumentDomain(bound.set), location },
+            })),
             body: applied,
             location,
           },
@@ -1764,18 +1779,6 @@ export const planModel = (
   for (const item of config.constraints) defineInvariant(item);
   const thrown: string[] = [];
   const changes: string[] = [];
-  const argumentDomains = new Map<string, string>();
-  const getArgumentDomain = (set: Expression) => {
-    const key = getDomainKey(set);
-    const known = argumentDomains.get(key);
-    if (known !== undefined) return known;
-    const domain = define(
-      "ArgumentDomain",
-      (operatorName) => `${operatorName} == ${printExpression(rewriteGuards(set))}`,
-    );
-    argumentDomains.set(key, domain);
-    return domain;
-  };
   const convertedTables = new Map<string, string>();
   const getConvertedTable = (set: Expression, converter: string) => {
     const key = getDomainKey(set);
