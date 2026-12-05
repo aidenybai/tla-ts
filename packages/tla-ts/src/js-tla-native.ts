@@ -1,6 +1,6 @@
 import type { Expression } from "./ast";
 import { TlaEvaluationError } from "./errors";
-import { canonicalCounts, isCheckKept } from "./js-tla-canonical";
+import { canonicalCounts, getInputKey, isCheckKept } from "./js-tla-canonical";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import {
   evaluate,
@@ -294,6 +294,14 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
         );
       }
       return isKept;
+    }),
+    define("InputKey", 2, (args, context) => {
+      const key = getInputKey(args[0], args[1]);
+      if (key === undefined || !canonicalCounts.isDifferential) return key;
+      if (!valuesEqual(callReplaced("InputKey", args, context), key)) {
+        throw new TlaEvaluationError("InputKey's native result differs from its TLA+ definition's");
+      }
+      return key;
     }),
     define("SetToSeq", 1, (args) => {
       const set = args[0];

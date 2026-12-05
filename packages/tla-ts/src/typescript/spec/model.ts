@@ -229,13 +229,20 @@ IsKeptInput(s, c) ==
   /\ HeapKept(s.envs, c.s.envs, s.envs.size, LAMBDA e, after : e = after)
   /\ HeapKept(s.objs, c.s.objs, s.objs.size, LAMBDA o, after : o = after)
   /\ IsKeptFrom(c.s, s.writeMark, MaybeRef(c.v, s.writeMark), {})
-\* The argument c that converting from the canonical state s made, in the canonical form of its
-\* state and value where IsKeptInput holds, so that argument lists that make the same form share
-\* one call, as TLC shares the successors of equal states, and c itself where it doesn't.
-InputOf(s, c) ==
+\* The part of the canonical form of c, an argument and the state that converting it from s made,
+\* beyond s, where IsKeptInput holds: what c's value reaches that s doesn't hold, numbered and
+\* renamed as CanonicalStateOf does, the value, and the output. Two arguments from s then have equal
+\* keys exactly when their canonical forms are equal, and share one call, as TLC shares the
+\* successors of equal states. It is c itself where IsKeptInput doesn't hold.
+InputKey(s, c) ==
   IF ~IsKeptInput(s, c) THEN c
-  ELSE LET f == CanonicalFormOf(c.s, InitialState, <<c.v>>)
-       IN [s |-> [f.s EXCEPT !.out = c.s.out], v |-> f.vs[1]]
+  ELSE LET r == s.writeMark
+           walk == CanonicalWalk(c.s, MaybeRef(c.v, r), [number |-> <<>>, order |-> <<>>, objects |-> 0, environments |-> 0], r)
+       IN [made |-> [i \in DOMAIN walk.order |->
+                       IF walk.order[i] > 0 THEN RenameObject(HeapGet(c.s.objs, walk.order[i]), walk.number, r)
+                       ELSE RenameEnvironmentRecord(HeapGet(c.s.envs, -walk.order[i]), walk.number, r)],
+           out |-> c.s.out,
+           v |-> RenameMaybe(c.v, walk.number, r)]
 ChangedStop(name) ==
   Assert(FALSE, "tla-ts can't check " \o UnitsToString(name) \o " as a function that changes nothing: its call changes the program's state")
 \* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
@@ -1886,10 +1893,9 @@ export const planModel = (
     const hasInputs =
       lowered === undefined &&
       holdsExpression(set, (expression) => getConstructed(expression) !== undefined);
-    const convert = define("ConvertedAtStart", (operatorName) =>
-      hasInputs
-        ? `${operatorName}(x) ==\n  LET s == StepStart(${getState(started)}) IN InputOf(s, ${converter}(s, x))`
-        : `${operatorName}(x) == ${converter}(StepStart(${getState(started)}), x)`,
+    const convert = define(
+      "ConvertedAtStart",
+      (operatorName) => `${operatorName}(x) == ${converter}(StepStart(${getState(started)}), x)`,
     );
     // TLC evaluates a function constructor's body at each application; TLCEval makes a table.
     const name = define(
@@ -1897,7 +1903,11 @@ export const planModel = (
       (operatorName) => `${operatorName} == TLCEval([x \\in ${domain} |-> ApplyTo(${convert}, x)])`,
     );
     const firsts = hasInputs
-      ? define("Firsts", (operatorName) => `${operatorName} == TLCEval(FirstKeys(${name}))`)
+      ? define(
+          "Firsts",
+          (operatorName) =>
+            `${operatorName} ==\n  TLCEval(LET s == StepStart(${getState(started)}) IN FirstKeys([x \\in ${domain} |-> InputKey(s, ${name}[x])]))`,
+        )
       : undefined;
     const table = {
       name,
