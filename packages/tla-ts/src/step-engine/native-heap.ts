@@ -146,6 +146,13 @@ const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
 const getPageLength = (page: Value) =>
   isCanonicalPage(page) ? page.records.length : getList(page).length;
 
+const getNextPage = (index: number, tail: number, ids: number[], cursor: number) =>
+  index + 1 >= tail
+    ? index + 1
+    : cursor < ids.length
+      ? Math.min(tail, (ids[cursor] - 1) >> PAGE_BITS)
+      : tail;
+
 const getRecordAt = (page: Value, slot: number) =>
   isCanonicalPage(page) ? getPageRecord(page, slot) : getList(page)[slot];
 
@@ -197,8 +204,7 @@ export class NativeHeap {
   buckets: (Map<number, Map<NKey, NDesc>> | undefined)[] = [];
   reads: (Map<NKey, NDesc | null> | undefined)[] = [];
   keys: (NKey[] | undefined)[] = [];
-  objectRows: number[][] = [];
-  isObjectListed: boolean[] = [];
+  objectChecked: (Int32Array | undefined)[] = [];
   dirtyObjects: number[] = [];
   isObjectDirty: boolean[] = [];
 
@@ -212,8 +218,7 @@ export class NativeHeap {
   bindings: (Map<string, NBinding> | undefined)[] = [];
   bindingReads: (Map<string, NBinding | null> | undefined)[] = [];
   hasBindings: boolean[] = [];
-  environmentRows: number[][] = [];
-  isEnvironmentListed: boolean[] = [];
+  environmentChecked: (Int32Array | undefined)[] = [];
   dirtyEnvironments: number[] = [];
   isEnvironmentDirty: boolean[] = [];
   objectPageSeen: (Value | undefined)[] = [];
@@ -242,70 +247,68 @@ export class NativeHeap {
 
   private checkObject(id: number) {
     const page = (id - 1) >> PAGE_BITS;
-    if (this.objectPageSeen[page] !== this.objectPages[page]) this.validateObjectPage(page);
+    if (this.objectPageSeen[page] !== this.objectPages[page]) this.seeObjectPage(page);
+    const checked = this.objectChecked[page];
+    const slot = (id - 1) & (PAGE_SIZE - 1);
+    if (checked !== undefined && ((checked[slot >> 5] >>> (slot & 31)) & 1) === 0) {
+      checked[slot >> 5] |= 1 << (slot & 31);
+      this.validateObject(id, this.objectPages[page], slot);
+    }
     if (this.objectClass[id] === undefined) this.fault(id);
   }
 
-  private validateObjectPage(page: number) {
-    const current = this.objectPages[page];
-    this.objectPageSeen[page] = current;
-    const rows = this.objectRows[page];
-    if (rows === undefined) return;
-    for (let index = 0; index < rows.length; index++) {
-      const id = rows[index];
-      const slot = (id - 1) & (PAGE_SIZE - 1);
-      if (
-        this.objectClass[id] !== undefined &&
-        this.isObjectDirty[id] !== true &&
-        (id > this.objectSize ||
-          current === undefined ||
-          slot >= getPageLength(current) ||
-          getRecordAt(current, slot) !== this.objectSource[id])
-      ) {
-        this.objectClass[id] = undefined;
-      }
+  private seeObjectPage(page: number) {
+    this.objectPageSeen[page] = this.objectPages[page];
+    const checked = this.objectChecked[page];
+    if (checked === undefined) this.objectChecked[page] = new Int32Array(PAGE_SIZE / 32);
+    else checked.fill(0);
+  }
+
+  private validateObject(id: number, current: Value | undefined, slot: number) {
+    if (
+      this.objectClass[id] !== undefined &&
+      this.isObjectDirty[id] !== true &&
+      (id > this.objectSize ||
+        current === undefined ||
+        slot >= getPageLength(current) ||
+        getRecordAt(current, slot) !== this.objectSource[id])
+    ) {
+      this.objectClass[id] = undefined;
     }
   }
 
   private checkEnvironment(id: number) {
     const page = (id - 1) >> PAGE_BITS;
     if (this.environmentPageSeen[page] !== this.environmentPages[page]) {
-      this.validateEnvironmentPage(page);
+      this.seeEnvironmentPage(page);
+    }
+    const checked = this.environmentChecked[page];
+    const slot = (id - 1) & (PAGE_SIZE - 1);
+    if (checked !== undefined && ((checked[slot >> 5] >>> (slot & 31)) & 1) === 0) {
+      checked[slot >> 5] |= 1 << (slot & 31);
+      this.validateEnvironment(id, this.environmentPages[page], slot);
     }
     if (this.kind[id] === undefined) this.faultEnvironment(id);
   }
 
-  private validateEnvironmentPage(page: number) {
-    const current = this.environmentPages[page];
-    this.environmentPageSeen[page] = current;
-    const rows = this.environmentRows[page];
-    if (rows === undefined) return;
-    for (let index = 0; index < rows.length; index++) {
-      const id = rows[index];
-      const slot = (id - 1) & (PAGE_SIZE - 1);
-      if (
-        this.kind[id] !== undefined &&
-        this.isEnvironmentDirty[id] !== true &&
-        (id > this.environmentSize ||
-          current === undefined ||
-          slot >= getPageLength(current) ||
-          getRecordAt(current, slot) !== this.environmentSource[id])
-      ) {
-        this.kind[id] = undefined;
-      }
+  private seeEnvironmentPage(page: number) {
+    this.environmentPageSeen[page] = this.environmentPages[page];
+    const checked = this.environmentChecked[page];
+    if (checked === undefined) this.environmentChecked[page] = new Int32Array(PAGE_SIZE / 32);
+    else checked.fill(0);
+  }
+
+  private validateEnvironment(id: number, current: Value | undefined, slot: number) {
+    if (
+      this.kind[id] !== undefined &&
+      this.isEnvironmentDirty[id] !== true &&
+      (id > this.environmentSize ||
+        current === undefined ||
+        slot >= getPageLength(current) ||
+        getRecordAt(current, slot) !== this.environmentSource[id])
+    ) {
+      this.kind[id] = undefined;
     }
-  }
-
-  private listObject(id: number) {
-    if (this.isObjectListed[id] === true) return;
-    this.isObjectListed[id] = true;
-    (this.objectRows[(id - 1) >> PAGE_BITS] ??= []).push(id);
-  }
-
-  private listEnvironment(id: number) {
-    if (this.isEnvironmentListed[id] === true) return;
-    this.isEnvironmentListed[id] = true;
-    (this.environmentRows[(id - 1) >> PAGE_BITS] ??= []).push(id);
   }
 
   getRef(id: number) {
@@ -351,6 +354,10 @@ export class NativeHeap {
     return this.callers;
   }
 
+  getCallersTla() {
+    return getFrameTla(this.getCallers());
+  }
+
   setCallers(callers: NFrame | Value) {
     this.callers = callers;
     this.isCallersRead = true;
@@ -367,7 +374,6 @@ export class NativeHeap {
 
   decodeObject(id: number, record: FunctionValue) {
     if (getField(record, "randomKeys") !== undefined) throw new TlaStepEngineFallback(RANDOM_KEYS);
-    this.listObject(id);
     this.objectSource[id] = record;
     this.objectBase[id] = record;
     this.objectClass[id] = getString(getFieldOf(record, "class"));
@@ -533,7 +539,6 @@ export class NativeHeap {
   allocObject(proto: NativeValue, objectClass: string, slots: Value) {
     const id = ++this.objectSize;
     const emptyTuple = registers.constants.emptyTuple;
-    this.listObject(id);
     this.objectSource[id] = undefined;
     this.objectBase[id] = undefined;
     this.objectClass[id] = objectClass;
@@ -576,7 +581,6 @@ export class NativeHeap {
     if (!isFunctionValue(record)) {
       throw new TlaStepEngineFallback("an environment that isn't a record");
     }
-    this.listEnvironment(id);
     const names: string[] = [];
     const values: Value[] = [];
     let bindings: Value = 0;
@@ -669,7 +673,6 @@ export class NativeHeap {
 
   allocEnvironment(kind: string, outer: number, names: string[], values: Value[], hasB: boolean) {
     const id = ++this.environmentSize;
-    this.listEnvironment(id);
     this.environmentSource[id] = undefined;
     this.environmentBase[id] = undefined;
     this.kind[id] = kind;
@@ -966,8 +969,14 @@ export class NativeHeap {
     ids.sort((left, right) => left - right);
     const pageCount = (size + PAGE_SIZE - 1) >> PAGE_BITS;
     const out: Value[] = pages.slice(0, pageCount);
+    const tail = Math.min(size, baseSize) >> PAGE_BITS;
     let cursor = 0;
-    for (let index = 0; index < pageCount; index++) {
+    let isChanged = false;
+    for (
+      let index = getNextPage(-1, tail, ids, cursor);
+      index < pageCount;
+      index = getNextPage(index, tail, ids, cursor)
+    ) {
       const first = index << PAGE_BITS;
       const length = Math.min(PAGE_SIZE, size - first);
       let page: Value | undefined = index < pages.length ? pages[index] : undefined;
@@ -1006,11 +1015,12 @@ export class NativeHeap {
         else page = createTuple(getList(page).concat(appended));
       }
       if (page === undefined) throw new TlaStepEngineFallback("a page that wasn't made");
+      if (page !== pages[index]) isChanged = true;
       out[index] = page;
     }
-    const isSamePages =
-      out.length === pages.length && out.every((page, index) => page === pages[index]);
     const withSize = updateFunction(heap, ["size"], 0, () => size);
-    return isSamePages ? withSize : updateFunction(withSize, ["pages"], 0, () => createTuple(out));
+    return out.length === pages.length && !isChanged
+      ? withSize
+      : updateFunction(withSize, ["pages"], 0, () => createTuple(out));
   }
 }

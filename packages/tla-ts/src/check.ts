@@ -39,7 +39,7 @@ import {
 } from "./evaluate";
 import { getRootKey } from "./root-key";
 import { describeRange } from "./describe-expression";
-import { isExpressionImpure } from "./dependencies";
+import { isExpressionImpure, type LocalFacts } from "./dependencies";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
@@ -149,6 +149,7 @@ import {
   type SuccessorWorkers,
 } from "./successor-workers";
 import { encodeWorkerModules, encodeWorkerValues } from "./typescript/spec/worker-program";
+import type { PlainRecord } from "./plain-module";
 import {
   enumerateTypedFilter,
   holdsTypedAssumption,
@@ -520,6 +521,11 @@ const searchStates = (
   const programPath = (options.workers ?? 1) > 1 ? options.programPath : undefined;
   const workerModules =
     programPath === undefined ? undefined : encodeWorkerModules(options.preparedModules ?? []);
+  const laidOut = options.preparedModules?.find(
+    (prepared) => prepared.layout !== undefined,
+  )?.module;
+  let plain: PlainRecord | undefined;
+  let localFacts: LocalFacts | undefined;
   const created = createCheckEnvironment(
     config,
     programPath === undefined
@@ -536,6 +542,12 @@ const searchStates = (
             loadedClasses.set(name, bytes);
             return bytes;
           },
+          onPlainModule: (module, record) => {
+            if (module === laidOut) plain = record();
+          },
+          onLocalFacts: (local) => {
+            localFacts = local;
+          },
         },
     output.print,
   );
@@ -551,7 +563,7 @@ const searchStates = (
           launchSuccessorWorkers(
             {
               source,
-              program: workerModules,
+              program: { ...workerModules, plain, localFacts },
               config,
               settings: {
                 seed: options.seed,
