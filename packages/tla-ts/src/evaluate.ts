@@ -349,7 +349,9 @@ export interface CallStack {
   isFrozen: boolean;
   isSourcing: boolean;
   sources: WeakMap<ObjectValue, Expression>;
-  values: WeakMap<Expression, Value>;
+  childExpressions: Expression[];
+  childValues: Value[];
+  childStart: number;
   failures: WeakMap<Error, Expression>;
   fingerprint?: FingerprintFailure;
 }
@@ -376,20 +378,27 @@ const isSourced = (expression: Expression) =>
   SOURCED_KINDS.has(expression.kind) ||
   (expression.kind === "Apply" && SOURCED_OPERATORS.has(expression.operator));
 
-const getReceiver = (expression: Expression, values: CallStack["values"]) => {
+const getChildValue = (callStack: CallStack, child: Expression) => {
+  for (let index = callStack.childExpressions.length - 1; index >= callStack.childStart; index--) {
+    if (callStack.childExpressions[index] === child) return callStack.childValues[index];
+  }
+  return undefined;
+};
+
+const getReceiver = (expression: Expression, callStack: CallStack) => {
   if (expression.kind === "FunctionApplication") {
-    const applied = values.get(expression.function);
+    const applied = getChildValue(callStack, expression.function);
     return applied !== undefined && isFunctionValue(applied) ? expression.function : undefined;
   }
   if (expression.kind === "Except") return expression.function;
   if (expression.kind !== "Apply" || expression.args.length !== 2) return undefined;
   if (["=", "#", "\\"].includes(expression.operator)) return expression.args[0];
   if (expression.operator === "\\subseteq") {
-    const left = values.get(expression.args[0]);
+    const left = getChildValue(callStack, expression.args[0]);
     return left !== undefined && isTlcEnumerable(left) ? expression.args[0] : undefined;
   }
   if (expression.operator === "\\cap" || expression.operator === "\\cup") {
-    const left = values.get(expression.args[0]);
+    const left = getChildValue(callStack, expression.args[0]);
     return left !== undefined && isReducibleSet(left) ? expression.args[0] : expression.args[1];
   }
   return expression.operator === "\\in" || expression.operator === "\\notin"
@@ -2587,6 +2596,9 @@ const traceEvaluator =
   ): Evaluator =>
   (context) => {
     callStack.expressions.push(expression);
+    const outerChildStart = callStack.childStart;
+    const childStart = callStack.childExpressions.length;
+    callStack.childStart = childStart;
     const outerSets = setTrace.sets;
     const outerCallStack = setTrace.callStack;
     const sets = outerSets ?? [];
@@ -2613,7 +2625,15 @@ const traceEvaluator =
         const node = coverage.values.get(computed);
         if (node !== undefined) coverage.values.set(value, node);
       }
-      callStack.values.set(expression, value);
+      callStack.childExpressions.length = childStart;
+      callStack.childValues.length = childStart;
+      const last = childStart - 1;
+      if (last >= outerChildStart && callStack.childExpressions[last] === expression) {
+        callStack.childValues[last] = value;
+      } else {
+        callStack.childExpressions.push(expression);
+        callStack.childValues.push(value);
+      }
       if (
         callStack.isSourcing &&
         typeof value === "object" &&
@@ -2627,11 +2647,13 @@ const traceEvaluator =
       const failed = error instanceof Error ? callStack.failures.get(error) : undefined;
       if (error instanceof Error) callStack.failures.set(error, expression);
       const receiver =
-        error instanceof TlaWarningAsError ? undefined : getReceiver(expression, callStack.values);
+        error instanceof TlaWarningAsError ? undefined : getReceiver(expression, callStack);
       const received =
         receiver && !getChildren(expression).some((child) => child === failed)
-          ? callStack.values.get(receiver)
+          ? getChildValue(callStack, receiver)
           : undefined;
+      callStack.childExpressions.length = childStart;
+      callStack.childValues.length = childStart;
       freezeCallStack(
         callStack,
         [received, ...sets.slice(depth).filter((set) => set !== received)],
@@ -2640,6 +2662,7 @@ const traceEvaluator =
       throw error;
     } finally {
       if (!callStack.isFrozen) callStack.expressions.pop();
+      callStack.childStart = outerChildStart;
       sets.length = depth;
       setTrace.sets = outerSets;
       setTrace.callStack = outerCallStack;
@@ -2705,7 +2728,9 @@ export const createTracingEnvironment = (environment: Environment): Environment 
     isFrozen: false,
     isSourcing: true,
     sources: new WeakMap(),
-    values: new WeakMap(),
+    childExpressions: [],
+    childValues: [],
+    childStart: 0,
     failures: new WeakMap(),
   },
 });
@@ -2717,7 +2742,9 @@ export const createViewTracingEnvironment = (tracing: Environment): Environment 
     isFrozen: false,
     isSourcing: false,
     sources: tracing.callStack?.sources ?? new WeakMap(),
-    values: new WeakMap(),
+    childExpressions: [],
+    childValues: [],
+    childStart: 0,
     failures: new WeakMap(),
   },
 });
