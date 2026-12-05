@@ -882,6 +882,34 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("passes the time Date.now gives through the step engine", () => {
+  const getSource = (read: string) =>
+    `const events: { at: unknown; count: number }[] = [{ at: undefined, count: 0 }];
+export const record = (n: 0 | 1) => {
+  const last = events[events.length - 1];
+  const event = { at: Date.now(), count: (last.count + 1 + n) % 3 };
+  events[0] = event;
+  return ${read};
+};
+`;
+
+  it("agrees with JS.tla without falling back to it", async () => {
+    const native = await checkModel(getSource("event.count"), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.fallbacks.filter((entry) => entry[0].includes("record without"))).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("event.count"), "off")));
+  });
+
+  it("stops where a step reads the time, as JS.tla does", async () => {
+    const native = await checkModel(getSource("event.at + 1"), "differential");
+    expect(native.message).toContain("tla-ts can't read the host's clock");
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource("event.at + 1"), "off")),
+    );
+  });
+});
+
 describe("replays a failure in JS.tla", () => {
   const source = `"use strict";
 function make() {

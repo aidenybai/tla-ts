@@ -363,8 +363,10 @@ export const fromTla = (value: Value): NativeValue => {
       return null;
     case "boolean":
       return value.domain.length === 2 ? getField(value, "value") === true : value;
-    case "number":
-      return value.domain.length === 2 ? numberFromTla(getFieldOf(value, "value")) : value;
+    case "number": {
+      const number = value.domain.length === 2 ? getField(value, "value") : undefined;
+      return number === undefined ? value : numberFromTla(number);
+    }
     case "string":
       return value.domain.length === 2 ? unitsToString(getFieldOf(value, "value")) : value;
     case "object":
