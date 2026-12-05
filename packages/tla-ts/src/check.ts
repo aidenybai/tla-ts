@@ -14,6 +14,7 @@ import {
   isStackOverflow,
   isVirtualMachineError,
   TlaBoundValueError,
+  TlaError,
   TlaEvaluationError,
   TlaHeadedError,
   TlaIllegalStateError,
@@ -1787,7 +1788,7 @@ const searchStates = (
     !getDescription().isNextOverlapping
       ? search.getTypedChecks(liveness?.solutions)
       : undefined;
-  const typed =
+  const typedSearch =
     typedChecks &&
     runTypedSearch(environment, {
       ...typedChecks,
@@ -1825,6 +1826,7 @@ const searchStates = (
         typedPeriodic.at = clock.now() + PROGRESS_INTERVAL;
       },
     });
+  const typed = typedSearch instanceof TlaError ? undefined : typedSearch;
   const parallel = typed === undefined ? checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
     options.onLongSearch?.();
@@ -1921,6 +1923,7 @@ const searchStates = (
         }
         return outcome !== undefined;
       };
+      if (typedSearch instanceof TlaError) throw typedSearch;
       if (coverage) {
         try {
           replayCoveredInitialStates((state) => {
