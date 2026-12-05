@@ -694,7 +694,7 @@ const getPackageManifest = (path: string, system: ProgramSystem): string | undef
   return directory === "/" ? undefined : getPackageManifest(directory, system);
 };
 
-const isTypelessModule = (path: string, system = getHostSystem()) => {
+export const isTypelessModule = (path: string, system = getHostSystem()) => {
   const absolute = system.resolvePath(path);
   return (
     !/\.m[jt]s$/.test(absolute) &&

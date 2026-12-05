@@ -82,6 +82,8 @@ describe("the CLI with TypeScript files", () => {
         '{ "compilerOptions": { "module": "preserve", "moduleResolution": "bundler", "allowImportingTsExtensions": true, "noEmit": true } }\n',
       "bundler/other.js": "export const two = 2;\n",
       "bundler/dir/index.js": "export const two = 2;\n",
+      "flow.mjs": 'import typeof * as API from "./other.js";\n',
+      "bad.mjs": "export const three = 1 +* 2;\n",
     };
     const write = (file: string, source: string) => {
       const directory = copyFixtures("passing");
@@ -245,6 +247,18 @@ describe("the CLI with TypeScript files", () => {
         "bundler/main.ts",
         'import { two } from "./dir";\nconsole.log(two);\n',
         'import { two } from "../dir";\nconsole.log(two);\n',
+      ],
+      [
+        "a module whose syntax TypeScript and Node reject",
+        "main.mjs",
+        'import "./flow.mjs";\nimport "./missing.mjs";\n',
+        'import "./bad.mjs";\nimport "./missing.mjs";\n',
+      ],
+      [
+        "a file that isn't there, before a module whose syntax TypeScript and Node reject",
+        "main.mjs",
+        'import "./missing.mjs";\nimport "./flow.mjs";\n',
+        'import "./absent.mjs";\nimport "./flow.mjs";\n',
       ],
       [
         "a package's subpath that its exports don't name",
@@ -1039,6 +1053,35 @@ describe("the CLI with TypeScript files", () => {
       });
     },
   );
+
+  describe("fails as Node does at an import of an extensionless name from main.ts, whose package.json names no type", () => {
+    const getRun = (specifier: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), "{}\n");
+      writeFileSync(join(directory, "other.ts"), "export const two = 2;\n");
+      writeFileSync(
+        join(directory, "main.ts"),
+        `import { two } from "${specifier}";\nexport const isTwo = () => two === 2;\n`,
+      );
+      return [
+        getWarnedExit(runNode(directory, "main.ts")),
+        getWarnedExit(runCli(directory, ["main.ts"])),
+      ];
+    };
+
+    it("agrees with Node", () => {
+      const [node, cli] = getRun("./other");
+      expect(node[0]).toBe(1);
+      expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\][^]*ERR_MODULE_NOT_FOUND/);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = getRun("./another");
+      expect(cli).toEqual(node);
+      expect(cli).not.toEqual(getRun("./other")[1]);
+    });
+  });
 
   describe.each([
     [
