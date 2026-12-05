@@ -23,6 +23,26 @@ const DOUBLED = `const twice = (value: number): number => value * 2;
 export const doubled = (flag: boolean): number => twice((flag ? ARGUMENT : 1) as unknown as number);
 `;
 
+const CREATED = `interface Box {
+  base: number;
+  size: number;
+}
+
+const Proto = { kind: "box" };
+
+const make = (base: number): Box => {
+  const self: Box = Object.create(Proto);
+  self.base = base;
+  SIZE
+  return self;
+};
+
+export const made = (flag: boolean) => {
+  const box = make(flag ? 1 : 2);
+  return box.base + box.size;
+};
+`;
+
 const writeModel = (source: string) => {
   const directory = copyFixtures("passing");
   writeFileSync(join(directory, "model.ts"), source);
@@ -81,15 +101,34 @@ describe("checking that declared types hold", () => {
   });
 
   it("stops where a typed binding takes a value that isn't its declared type", () => {
-    const directory = writeModel(PARSED.replace("FIRST", '{"x": 1}').replace(
-      "const point = parse(",
-      "const point: Point = JSON.parse(",
-    ));
+    const directory = writeModel(
+      PARSED.replace("FIRST", '{"x": 1}')
+        .replace("(text: string): Point =>", "(text: string) =>")
+        .replace("const point = parse(", "const point: Point = parse("),
+    );
     expect(runModel(directory, "[model.sum(true), model.sum(false)]")).toBe("[null,3]");
     const result = runCli(directory, ["model.ts"]);
     expect(result.status).toBe(10);
     expect(result.stdout).toContain(
       `"point isn't Point: point.y is undefined, not number (model.ts:9:9)"`,
+    );
+  });
+
+  it("finds no error where a typed binding takes an any and is built on the following lines", () => {
+    const directory = writeModel(CREATED.replace("SIZE", "self.size = 1;"));
+    expect(runModel(directory, "[model.made(true), model.made(false)]")).toBe("[2,3]");
+    const result = runCli(directory, ["model.ts"]);
+    expect(result.stdout).toContain("No error has been found");
+    expect(result.status).toBe(0);
+  });
+
+  it("stops where a value built from an any is returned before it has its declared type", () => {
+    const directory = writeModel(CREATED.replace("SIZE", ""));
+    expect(runModel(directory, "[model.made(true), model.made(false)]")).toBe("[null,null]");
+    const result = runCli(directory, ["model.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"make's return value isn't Box: make().size is undefined, not number (model.ts:12:3)"`,
     );
   });
 

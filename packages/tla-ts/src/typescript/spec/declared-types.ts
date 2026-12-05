@@ -128,13 +128,23 @@ const getFunctionName = (node: ts.FunctionLikeDeclaration) => {
 const getUnparenthesized = (expression: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(expression) ? getUnparenthesized(expression.expression) : expression;
 
-const isBuiltInPlace = (initializer: ts.Expression | undefined) => {
-  const outer = initializer === undefined ? undefined : getUnparenthesized(initializer);
-  if (outer === undefined || !(ts.isAsExpression(outer) || ts.isTypeAssertionExpression(outer))) {
-    return false;
-  }
-  const inner = getUnparenthesized(outer.expression);
-  return ts.isObjectLiteralExpression(inner) || ts.isArrayLiteralExpression(inner);
+const getAsserted = (expression: ts.Expression): ts.Expression =>
+  ts.isParenthesizedExpression(expression) ||
+  ts.isAsExpression(expression) ||
+  ts.isTypeAssertionExpression(expression) ||
+  ts.isNonNullExpression(expression) ||
+  ts.isSatisfiesExpression(expression)
+    ? getAsserted(expression.expression)
+    : expression;
+
+const isUnclaimed = (checker: ts.TypeChecker, initializer: ts.Expression | undefined) => {
+  if (initializer === undefined) return false;
+  const inner = getAsserted(initializer);
+  return (
+    (checker.getTypeAtLocation(inner).flags & ts.TypeFlags.Any) !== 0 ||
+    (inner !== getUnparenthesized(initializer) &&
+      (ts.isObjectLiteralExpression(inner) || ts.isArrayLiteralExpression(inner)))
+  );
 };
 
 const getPropertyPath = (name: string) =>
@@ -391,7 +401,7 @@ export const createDeclaredTypes = (
       if (
         declaration === undefined ||
         declaration.name.getText() !== name.text ||
-        isBuiltInPlace(declaration.initializer)
+        isUnclaimed(checker, declaration.initializer)
       ) {
         return undefined;
       }
