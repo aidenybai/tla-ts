@@ -1892,6 +1892,7 @@ interface SetLoop {
   header: (name: string) => string;
   isBounded: boolean;
   domain?: Value;
+  getSizeCode?: () => string;
 }
 
 interface StateFunctionBindings {
@@ -2664,18 +2665,23 @@ const getFunctionSetBound = (
   range: Compiled,
   type: SeqType | FnType,
   getLimits: () => string,
-): SetLoop => ({
-  element: type,
-  header: (name: string) => {
-    const elements = isMask(range.type, program.plains) ? `H.bits(${range.emit()})` : range.emit();
-    const map = getMap(type);
-    if (map && type.kind === "Fn") throw UNSUPPORTED;
-    if (!map) return getSequenceLoop(program, name, elements, getLimits());
-    const functions = isMask(map.keys, program.plains) ? "functionsMask" : "functions";
-    return getIndexedLoop(program, name, `H.${functions}(${elements}, ${getLimits()})`);
-  },
-  isBounded: true,
-});
+): SetLoop => {
+  const getRangeCode = () =>
+    isMask(range.type, program.plains) ? `H.bits(${range.emit()})` : range.emit();
+  return {
+    element: type,
+    header: (name: string) => {
+      const elements = getRangeCode();
+      const map = getMap(type);
+      if (map && type.kind === "Fn") throw UNSUPPORTED;
+      if (!map) return getSequenceLoop(program, name, elements, getLimits());
+      const functions = isMask(map.keys, program.plains) ? "functionsMask" : "functions";
+      return getIndexedLoop(program, name, `H.${functions}(${elements}, ${getLimits()})`);
+    },
+    isBounded: true,
+    getSizeCode: () => `H.countFunctions(${getRangeCode()}, ${getLimits()})`,
+  };
+};
 
 const getSequenceLoop = (program: Program, name: string, elements: string, limits: string) => {
   const items = getName(program, "a");
@@ -2761,6 +2767,7 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
         const counted = getName(program, "o");
         const sizes = loops.map((loop) => {
           if (loop.domain !== undefined) return String(getSize(loop.domain));
+          if (loop.getSizeCode) return loop.getSizeCode();
           const count = getName(program, "j");
           return `(() => { let ${count} = 0; ${loop.header(getName(program, "e"))} ${count}++; return ${count}; })()`;
         });
@@ -7057,11 +7064,14 @@ const HELPERS = {
     if (elements.every((element, index) => element === index + 1)) return elements.length;
     throw SPARSE;
   },
+  countFunctions: (elements: Plain[], low: number, high: number) =>
+    elements.length ** Math.max(0, high - low + 1),
   odometer: (elements: Plain[], low: number, high: number) => {
     const length = Math.max(0, high - low + 1);
     if (length > 0 && low !== 1) throw DEOPT;
     if (elements.length ** length > Math.min(MAXIMUM_SEQUENCES, getMaximumSetSize())) throw DEOPT;
-    return length > 0 && elements.length === 0 ? undefined : Array.from({ length }, () => 0);
+    // eslint-disable-next-line unicorn/no-new-array
+    return length > 0 && elements.length === 0 ? undefined : new Array<number>(length).fill(0);
   },
   pick: (elements: Plain[], positions: number[]) => {
     // eslint-disable-next-line unicorn/no-new-array
