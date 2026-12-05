@@ -3127,7 +3127,7 @@ export const specialize = (
     const isLocal = (name: string) => (locals?.top.get(name) ?? 0) !== 0;
     const path = filePaths.get(node.getSourceFile()) ?? "";
     const declared =
-      body === undefined ? undefined : declaredTypes?.getFunction(path, body.getStart());
+      body === undefined ? undefined : declaredTypes?.getFunction(path, body, parameters);
     const scope: Scope = {
       isStrict,
       isClassBody: false,
@@ -4249,7 +4249,7 @@ export const specialize = (
           ? undefined
           : declaredTypes?.getBinding(
               filePaths.get(declaration.getSourceFile()) ?? "",
-              declaration.name.getStart(),
+              declaration.name,
             );
       const evaluated =
         initializer === undefined

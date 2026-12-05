@@ -45,8 +45,12 @@ export interface DeclaredFunction {
 }
 
 export interface DeclaredTypes {
-  getFunction: (path: string, bodyStart: number) => DeclaredFunction | undefined;
-  getBinding: (path: string, nameStart: number) => DeclaredBoundary | undefined;
+  getFunction: (
+    path: string,
+    body: ts.Node,
+    parameters: readonly ts.ParameterDeclaration[],
+  ) => DeclaredFunction | undefined;
+  getBinding: (path: string, name: ts.Identifier) => DeclaredBoundary | undefined;
   getLocation: (path: string, position: number) => string;
   getTable: (
     getNumber: (value: number) => CodeNode,
@@ -102,6 +106,13 @@ const isFunctionWithBody = (
 ): node is ts.FunctionLikeDeclaration & { body: ts.ConciseBody } =>
   ts.isFunctionLike(node) && "body" in node && node.body !== undefined;
 
+const getParameterNames = (parameters: readonly ts.ParameterDeclaration[]) =>
+  parameters.flatMap((parameter) =>
+    ts.isIdentifier(parameter.name) && parameter.name.text === "this"
+      ? []
+      : [ts.isIdentifier(parameter.name) ? parameter.name.text : ""],
+  );
+
 const getFunctionName = (node: ts.FunctionLikeDeclaration) => {
   if (ts.isConstructorDeclaration(node)) return "constructor";
   const name =
@@ -115,9 +126,7 @@ const getFunctionName = (node: ts.FunctionLikeDeclaration) => {
 };
 
 const getUnparenthesized = (expression: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(expression)
-    ? getUnparenthesized(expression.expression)
-    : expression;
+  ts.isParenthesizedExpression(expression) ? getUnparenthesized(expression.expression) : expression;
 
 const isBuiltInPlace = (initializer: ts.Expression | undefined) => {
   const outer = initializer === undefined ? undefined : getUnparenthesized(initializer);
@@ -333,10 +342,23 @@ export const createDeclaredTypes = (
     return nodes;
   };
   return {
-    getFunction: (path, bodyStart) => {
-      const start = getSourcePosition(path, bodyStart);
+    getFunction: (path, body, parameters) => {
+      const start = getSourcePosition(path, body.getStart());
       const node = start === undefined ? undefined : getNodes(path).functions.get(start);
-      if (node === undefined) return undefined;
+      const end = getSourcePosition(path, body.getEnd());
+      const stripped =
+        node?.body === undefined || end === undefined ? -1 : node.body.getEnd() - end;
+      if (
+        node === undefined ||
+        stripped < 0 ||
+        body
+          .getSourceFile()
+          .text.slice(body.getEnd(), body.getEnd() + stripped)
+          .trim() !== "" ||
+        getParameterNames(node.parameters).join(",") !== getParameterNames(parameters).join(",")
+      ) {
+        return undefined;
+      }
       const signature = checker.getSignatureFromDeclaration(node);
       return {
         name: getFunctionName(node),
@@ -363,10 +385,16 @@ export const createDeclaredTypes = (
             : getBoundary(checker.getReturnTypeOfSignature(signature)),
       };
     },
-    getBinding: (path, nameStart) => {
-      const start = getSourcePosition(path, nameStart);
+    getBinding: (path, name) => {
+      const start = getSourcePosition(path, name.getStart());
       const declaration = start === undefined ? undefined : getNodes(path).bindings.get(start);
-      if (declaration === undefined || isBuiltInPlace(declaration.initializer)) return undefined;
+      if (
+        declaration === undefined ||
+        declaration.name.getText() !== name.text ||
+        isBuiltInPlace(declaration.initializer)
+      ) {
+        return undefined;
+      }
       return getBoundary(checker.getTypeAtLocation(declaration.name));
     },
     getLocation: (path, position) => {
