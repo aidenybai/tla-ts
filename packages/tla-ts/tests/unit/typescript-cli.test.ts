@@ -1534,6 +1534,32 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("streams the output of a check that calls no export", () => {
+    it("prints the header while the model's start still runs", async () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "spin.ts"),
+        "const getLimit = () => {\n  let limit = 0;\n  while (limit >= 0) limit += 1;\n  return limit;\n};\nconst limit = getLimit();\nlet count = 0;\n\nexport const step = () => {\n  if (count < limit) count += 1;\n};\n",
+      );
+      const checking = spawn(process.execPath, [DIST_CLI, "spin.ts"], { cwd: directory });
+      const exited = new Promise((resolve) => {
+        checking.on("exit", (_code, signal) => resolve(signal));
+      });
+      const stdout = await new Promise<string>((resolve) => {
+        let text = "";
+        checking.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+          text += chunk;
+          if (text.includes("Starting...")) resolve(text);
+        });
+      });
+      checking.kill("SIGKILL");
+      expect(await exited).toBe("SIGKILL");
+      expect(stdout).toMatch(
+        /^TLC2 Version .*\n.*\nParsing file .*spin\.ts\nStarting\.\.\. \(.*\)\n$/,
+      );
+    });
+  });
+
   describe("rejects the time zones a model's strings name as Node's Intl does", () => {
     const getModel = (rejected: string) =>
       `export const isZone = (name: string) => {\n  if (name === "") return false;\n  try {\n    new Intl.DateTimeFormat("en-US", { timeZone: name });\n    return true;\n  } catch (error) {\n    ${rejected};\n  }\n};\n`;

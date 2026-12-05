@@ -819,7 +819,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           .find(fileSystem.existsSync) ?? path);
   const paths = [...new Set(specPaths.map(findSpec))];
   const held = getHeldOutput();
-  if (held !== undefined && (paths.length !== 1 || !isProgramPath(paths[0]))) {
+  if (held !== undefined && paths.length !== 1) {
     releaseHeldOutput(held);
   }
   // Most of a TypeScript check's code runs a few times, which V8 runs without feedback.
@@ -907,6 +907,9 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                     getHeldExports(),
                   )))
                 : undefined;
+              if (held !== undefined && (compiled?.exportTables?.size ?? 0) === 0) {
+                releaseHeldOutput(held);
+              }
               for (const note of compiled?.notes ?? []) console.log(note);
               for (const warning of compiled?.warnings ?? []) {
                 process.emitWarning(warning.message, { code: warning.code });

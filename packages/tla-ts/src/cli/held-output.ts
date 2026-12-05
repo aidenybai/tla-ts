@@ -83,6 +83,11 @@ export const releaseHeldOutput = (held: HeldOutput) => {
   if (takeHeldOutput(held, RELEASED)) writeHeldOutput(held);
 };
 
+export const streamWorkerOutput = () => {
+  const held = getHeldOutput();
+  if (held !== undefined) releaseHeldOutput(held);
+};
+
 export const flushHeldOutput = (held: HeldOutput) => {
   if (takeHeldOutput(held, TAKEN)) writeHeldOutput(held);
 };
