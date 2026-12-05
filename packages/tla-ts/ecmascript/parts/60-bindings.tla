@@ -108,7 +108,7 @@ CreateIterResultObject(s, value, done) ==
 \* CreateForInIterator (§14.7.5.10.1).
 CreateForInIterator(s, obj) ==
   LET a == Alloc(s, MakeObject(Intrinsic(s, "ForInIteratorPrototype"), "forInIterator",
-                               [object |-> obj, visited |-> FALSE, visitedKeys |-> <<>>, remaining |-> <<>>]))
+                               [object |-> obj, visited |-> FALSE, visitedKeys |-> {}, remaining |-> <<>>]))
   IN Ok(a.s, JsIterator(a.v, Intrinsic(a.s, "ForInIteratorPrototype_next")))
 
 \* InitializeBoundName (§8.6.3): initializes the binding in env, or assigns it when env is
