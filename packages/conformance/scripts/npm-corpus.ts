@@ -166,6 +166,8 @@ export const checkNpmFile = (directory: string, file: string) => {
       const diagnostic =
         lines.find((line) => /tla-ts can't|tla-ts checks \d+ of/.test(line)) ??
         lines.find((line) => /^(?:Error\b|Tla\w*Error:)/.test(line));
+      const sampledDomain =
+        exit === 0 ? lines.find((line) => line.startsWith("tla-ts samples ")) : undefined;
       resolve({
         file,
         kind:
@@ -184,7 +186,9 @@ export const checkNpmFile = (directory: string, file: string) => {
                   ? "unsupported"
                   : exit !== 0
                     ? "failure"
-                    : "pass",
+                    : sampledDomain === undefined
+                      ? "pass"
+                      : "incomplete",
         exit,
         signal,
         stdout: text,
@@ -192,7 +196,9 @@ export const checkNpmFile = (directory: string, file: string) => {
         note:
           signal !== null
             ? `The checker exited on ${signal}.`
-            : (diagnostic ?? (exit === 0 ? undefined : `The checker exited with code ${exit}.`)),
+            : (diagnostic ??
+              sampledDomain ??
+              (exit === 0 ? undefined : `The checker exited with code ${exit}.`)),
       });
     });
   });

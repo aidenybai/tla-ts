@@ -181,6 +181,52 @@ describe("npm repository files", () => {
   });
 });
 
+describe("npm sampled domains", () => {
+  const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-sampled-"));
+  afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
+
+  it.each([
+    ["number.mts", "number", "value"],
+    ["tuple.mts", "[number, boolean]", "value[0]"],
+    ["record.mts", "{ amount: number }", "value.amount"],
+  ])("keeps a successful sample check incomplete for %s", async (file, type, expression) => {
+    fileSystem.writeFileSync(
+      join(root, file),
+      `export const check = (value: ${type}) => {
+  if (${expression} === 5) throw new Error("outside the sample");
+  return 1;
+};`,
+    );
+    const result = await checkNpmFile(root, file);
+    expect(result.exit).toBe(0);
+    expect(result.kind).toBe("incomplete");
+    expect(result.note).toContain("tla-ts samples the domain of parameter value");
+  });
+
+  it("keeps a finite literal domain eligible for a pass", async () => {
+    const file = "literals.mts";
+    fileSystem.writeFileSync(join(root, file), "export const check = (value: 1 | 2) => value;");
+    const result = await checkNpmFile(root, file);
+    expect(result.exit).toBe(0);
+    expect(result.kind).toBe("pass");
+  });
+
+  it("preserves a failure found within a sampled domain", async () => {
+    const file = "failure.mts";
+    fileSystem.writeFileSync(
+      join(root, file),
+      `export const check = (value: number) => {
+  if (value === 0) throw new Error("inside the sample");
+  return 1;
+};`,
+    );
+    const result = await checkNpmFile(root, file);
+    expect(result.exit).not.toBe(0);
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("inside the sample");
+  });
+});
+
 describe("npm repository submodules", () => {
   const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-submodules-"));
   afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
