@@ -1689,7 +1689,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     const method = getV(value, iteratorSymbol, value);
     if (method === ABRUPT) return ABRUPT;
     if (!isCallable(method)) {
-      return crossing("GetIteratorNamed", ["state", "n", "raw"], [STATE, value, text]);
+      const units = createTuple([...getList(text), ...getList(stringToUnits(" is not iterable"))]);
+      return crossing("ThrowMessage", ["state", "raw", "raw"], [STATE, "TypeError", units]);
     }
     const iterator = callFunction(method, value, []);
     if (iterator === ABRUPT) return ABRUPT;

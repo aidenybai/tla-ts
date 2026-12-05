@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { runInNewContext } from "node:vm";
 import { Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
@@ -923,6 +924,67 @@ export const step = (n: 0 | 1) => {
 `;
 
   it("agrees with JS.tla", async () => {
+    const native = await checkModel(source, "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.crossings.some((entry) => entry[0] === "GetIteratorNamed@ESRuntime")).toBe(false);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
+describe("reads a value's @@iterator once where it isn't callable", () => {
+  const node: unknown = JSON.parse(
+    runInNewContext(`let reads = 0;
+let message = "";
+const iterate = (iterable) => {
+  let last = "";
+  for (const item of iterable) last = String(item);
+  return last;
+};
+const iterable = {
+  get [Symbol.iterator]() {
+    reads += 1;
+    return 0;
+  },
+};
+try {
+  message = iterate(iterable);
+} catch (error) {
+  message = error.message;
+}
+JSON.stringify({ reads, message });`),
+  );
+  const source = `let count = 0;
+let reads = 0;
+const iterate = (iterable: number[]) => {
+  let last = "";
+  for (const item of iterable) last = String(item);
+  return last;
+};
+const iterable = {
+  get [Symbol.iterator]() {
+    reads += 1;
+    return 0;
+  },
+} as unknown as number[];
+export const step = (n: 0 | 1) => {
+  reads = 0;
+  let message = "";
+  try {
+    message = iterate(iterable);
+  } catch (error) {
+    message = error instanceof Error ? error.message : "";
+  }
+  if (JSON.stringify({ reads, message }) !== ${JSON.stringify(JSON.stringify(node))}) {
+    throw new Error(reads + " reads: " + message);
+  }
+  count = (count + n) % 2;
+  return count;
+};
+`;
+
+  it("agrees with Node", async () => {
+    expect(node).toEqual({ reads: 1, message: "iterable is not iterable" });
     const native = await checkModel(source, "differential");
     expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
     expect(native.crossings.some((entry) => entry[0] === "GetIteratorNamed@ESRuntime")).toBe(false);
