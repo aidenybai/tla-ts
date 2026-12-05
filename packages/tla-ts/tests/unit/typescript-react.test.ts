@@ -202,6 +202,7 @@ for (const step of ${JSON.stringify(steps)}) {
         notes: output.split("\n").filter((line) => line.startsWith("tla-ts ")),
         thrown: [...output.matchAll(/^"(\w+ throws.*)"$/gm)].map((match) => match[1]),
         stop: /^"(tla-ts can't[^"]*)"$/m.exec(output)?.[1],
+        fault: /^"((?:Type|Range|Reference)Error: [^"]*)"$/m.exec(output)?.[1],
         events: [...output.matchAll(/^\/\\ event = "((?:[^"\\]|\\.)*)"$/gm)].map((match) =>
           JSON.parse(`"${match[1]}"`),
         ),
@@ -672,6 +673,37 @@ for (const step of ${JSON.stringify(steps)}) {
     const outcome = checkComponents("counter.tsx", COUNTER, [], "development");
     expect(outcome.node).toEqual([]);
     expect(outcome.stop).toBe("tla-ts can't run the host's performance, which JS.tla leaves out");
+  });
+
+  const MENU: ComponentStep[] = [
+    { kind: "mount", name: "Menu" },
+    { kind: "fire", event: "click button 2" },
+  ];
+
+  it("stops at a method of a browser's element that the DOM model leaves out", () => {
+    const outcome = checkComponents("menu.tsx", MENU);
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's Element.closest, which its DOM model leaves out",
+    );
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("stops at a function of a browser's window that the DOM model leaves out", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [
+      [
+        'event.currentTarget.closest("nav") !== null',
+        'getComputedStyle(event.currentTarget).display === "block"',
+      ],
+    ]);
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's window.getComputedStyle, which its DOM model leaves out",
+    );
+  });
+
+  it("rejects a handler that calls a method no browser's element has", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [["closest(", "closets("]]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.fault).toBe("TypeError: event.currentTarget.closets is not a function");
   });
 
   const MARK = ["red", "blue"].flatMap((tone) =>
