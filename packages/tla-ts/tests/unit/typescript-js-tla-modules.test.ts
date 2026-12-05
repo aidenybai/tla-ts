@@ -850,6 +850,34 @@ describe("gives a module the part of Node's performance and navigator that React
   });
 });
 
+describe("gives a module the platform of Node's navigator and none of the fields Node leaves out, as Base UI reads them", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      `const log = [];
+      log.push(navigator.platform, navigator.userAgentData, navigator.maxTouchPoints ?? 0, String(navigator), typeof navigator.hasOwnProperty);`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    expect(
+      (await checkModules(getFiles(`${navigator.platform},,0,[object Object],function`))).message,
+    ).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      (await checkModules(getFiles(`${navigator.platform} x,,0,[object Object],function`))).message,
+    ).toContain(THREW);
+  });
+
+  it.each(["hardwareConcurrency", "constructor"])("stops at navigator.%s", async (key) => {
+    expect((await checkModules({ "main.js": `navigator.${key};` })).message).toContain(
+      "tla-ts can't run the host's navigator,",
+    );
+  });
+});
+
 describe("gives a module the toStringTag of Node's process, which detect-node-es reads", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(

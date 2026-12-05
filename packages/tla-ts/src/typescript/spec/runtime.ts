@@ -431,12 +431,12 @@ const DEFINITIONS = [
                   [] p.kind = "process" -> ProcessObject(stop.s)
                   [] p.kind = "performance" -> PerformanceObject(stop.s)
                   [] p.kind = "global" -> Ok(stop.s, Intrinsic(s, "GlobalObject"))
-                  [] p.kind = "navigator" -> LET o == OrdinaryObjectCreate(stop.s, Intrinsic(s, "ObjectPrototype")) IN Ok(CreateDataProperty(o.s, Val(o), SV("userAgent"), p.value).s, Val(o))
+                  [] p.kind = "navigator" -> LET o == OrdinaryObjectCreate(stop.s, Intrinsic(s, "ObjectPrototype")) IN Ok(DefineDataProperties(o.s, Val(o), <<<<N("userAgent"), p.value[1]>>, <<N("platform"), p.value[2]>>>>).s, Val(o))
                   [] OTHER -> LET a == Alloc(stop.s, MakeObject(Null, "ordinary", [hostName |-> p.name])) IN Ok(a.s, a.v)
       value == CASE p.kind = "value" -> Ok(target.s, p.value)
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
-                 [] p.kind = "navigator" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "navigatorGet"]>>)
+                 [] p.kind = "navigator" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "navigatorGet", data |-> p.value[3]]>>)
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
                  [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
@@ -1433,7 +1433,7 @@ const HOST_PATCHES = [
     [] m = "hostGlobal" -> Ok(s, data)
     [] m = "performanceGet" ->
          IF Arg(args, 2) \\notin {SV("now"), SV("measure"), SV("clearMeasures")} THEN HostStop(N("performance")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
-    [] m = "navigatorGet" -> IF Arg(args, 2) # SV("userAgent") THEN HostStop(N("navigator")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
+    [] m = "navigatorGet" -> IF Arg(args, 2) \\in data THEN HostStop(N("navigator")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "performanceSet" ->
          IF Arg(args, 2) # SV("now") \\/ ~IsObject(Arg(args, 4)) \\/ O(s, Arg(args, 4)).class # "proxy" \\/ O(s, Arg(args, 4)).slots.target # Arg(args, 1)
          THEN HostStop(N("performance"))

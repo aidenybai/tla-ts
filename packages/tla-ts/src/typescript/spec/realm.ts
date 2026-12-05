@@ -101,6 +101,31 @@ const isConstructor = (value: unknown) => {
   }
 };
 
+const getPrimitive = (value: unknown) =>
+  value === undefined
+    ? "Undefined"
+    : value === null
+      ? "Null"
+      : typeof value === "boolean"
+        ? value
+          ? "True"
+          : "False"
+        : typeof value === "number"
+          ? `Num(${printCode(getNumber(value))})`
+          : typeof value === "string"
+            ? `Str(N(${JSON.stringify(value)}))`
+            : undefined;
+
+const NAVIGATOR_VALUES = ["userAgent", "platform"];
+
+const getNavigatorRecord = (navigator: object) =>
+  `<<${NAVIGATOR_VALUES.map((key) => getPrimitive(Reflect.get(navigator, key))).join(", ")}, {${Object.getOwnPropertyNames(
+    Object.getPrototypeOf(navigator),
+  )
+    .filter((key) => !NAVIGATOR_VALUES.includes(key))
+    .map(getPrimitive)
+    .join(", ")}}>>`;
+
 const getHostProperty = (
   owner: string,
   name: string,
@@ -114,22 +139,10 @@ const getHostProperty = (
     : host === undefined
       ? undefined
       : Reflect.get(host, name);
-  const recorded: unknown =
-    name === "navigator" && host !== undefined ? Reflect.get(Object(value), "userAgent") : value;
   const primitive =
-    recorded === undefined
-      ? "Undefined"
-      : recorded === null
-        ? "Null"
-        : typeof recorded === "boolean"
-          ? recorded
-            ? "True"
-            : "False"
-          : typeof recorded === "number"
-            ? `Num(${printCode(getNumber(recorded))})`
-            : typeof recorded === "string"
-              ? `Str(N(${JSON.stringify(recorded)}))`
-              : undefined;
+    name === "navigator" && host !== undefined
+      ? getNavigatorRecord(Object(value))
+      : getPrimitive(value);
   const kind =
     MODELED_GLOBALS.has(name) && host !== undefined
       ? name
