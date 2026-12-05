@@ -5,6 +5,7 @@ import { isEsModule } from "../exceptions";
 import { createLibrary } from "../program";
 import { createMemorySystem, getHostSystem } from "../system";
 import { compileToJsTla } from "./compile";
+import { type ExportCounts, getExportCounts } from "./frame";
 import { foldNames } from "./library";
 import { compileModelToJsTla } from "./model";
 import type { JsTlaRuntime } from "./prepare";
@@ -42,6 +43,7 @@ interface SourceRegion {
 interface JsTlaCompiled extends CompiledSpec {
   regions: SourceRegion[];
   codeLength: number;
+  exportCounts: ExportCounts | undefined;
 }
 
 export const compileJsTla = (
@@ -84,6 +86,7 @@ export const compileJsTla = (
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
     codeLength: spec.codeLength,
+    exportCounts: getExportCounts(sourceFile, model),
     regions: spec.regions.flatMap((region) => {
       const declaration = sourceFile.statements.find((statement) =>
         ts.isVariableStatement(statement)

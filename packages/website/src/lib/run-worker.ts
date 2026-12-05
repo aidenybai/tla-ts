@@ -80,12 +80,14 @@ const jsTla = Promise.all([
   import("../../../tla-ts/src/typescript/program"),
   import("../../../tla-ts/src/typescript/spec/api"),
   import("../../../tla-ts/src/typescript/spec/prepare"),
+  import("../../../tla-ts/src/typescript/spec/frame"),
 ]).then(async (entry) => ({
   library: entry[3].createLibrary(entry[1].default),
   files: entry[2].default,
   runtime: entry[5].prepareHostRuntime(await host),
   compile: entry[4].compileJsTla,
   getCompilation: entry[0].getJsTlaCompilation,
+  getExportLines: entry[6].getExportLines,
 }));
 
 const getRun = async (request: RunRequest) => {
@@ -98,14 +100,21 @@ const getRun = async (request: RunRequest) => {
         loadModule: (name: string) => request.modules?.[name],
       },
       shown: parseModule(request.source),
+      uncalledLine: undefined,
     };
   }
   const files = request.typescript.files ?? loaded.files;
   const spec = loaded.compile({ ...request.typescript, files }, loaded.runtime, loaded.library);
   checkCodeLength(spec.codeLength);
+  const fileName = request.typescript.fileName;
   return {
     spec,
     shown: spec.preparedModules.find((prepared) => prepared.name === "ProgramCode")?.module,
+    uncalledLine:
+      spec.exportCounts === undefined
+        ? undefined
+        : loaded.getExportLines(spec.exportCounts, fileName.slice(fileName.lastIndexOf("/") + 1))
+            .uncalled,
   };
 };
 
@@ -146,6 +155,9 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
   const result = checked.result;
   if (request.typescript !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {
     throw new TlaStackLimitError(WORKER_STACK, result.depth);
+  }
+  if (result.status === "success" && run.uncalledLine !== undefined) {
+    return getErrorResult(run.uncalledLine);
   }
   const graphs = checked.graphs;
   const lastStep = result.violation?.trace.at(-1);
