@@ -135,6 +135,13 @@ IsFault(r, documented) ==
 EngineText(r) == IF IsHostMessage(r) THEN CheckText(r) ELSE ThrownErrorName(r) \o ": " \o ThrownText(r)
 \* The text of what a check's call threw, as a violation or a note shows it.
 OutcomeText(r) == IF IsEngineError(r) THEN EngineText(r) ELSE CheckText(r)
+\* The text of what the user's event a, <<state, kind, target, value>>, threw, or of the reason of a
+\* promise that it left rejected with no handler, as a violation shows it.
+EventText(a, r) ==
+  LET name == a[2] \o " " \o a[3] \o (IF a[2] = "change" THEN " " \o ToString(a[4]) ELSE "")
+      text == IF IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" THEN EngineText(r) ELSE CheckText(r)
+  IN IF r.c.target # Empty /\ r.c.target.kind = "rejection" THEN name \o " leaves a promise rejected with no handler: " \o text
+     ELSE name \o " throws: " \o text
 Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, ThrownText(r)) ELSE r
 \* A step's state, which starts counting the writes to what exists.
 StepStart(s) == [s EXCEPT !.written = FALSE, !.writeMark = [objects |-> s.objs.size, environments |-> s.envs.size]]
@@ -2047,7 +2054,7 @@ export const planModel = (
     const fire = define(
       "Fire",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnits(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  IF r.c.type = "throw" THEN ${isStrict ? "Assert(FALSE, ThrownText(r))" : "IF IsFault(r, {}) THEN Assert(FALSE, OutcomeText(r)) ELSE {}"}\n  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}`,
+        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnits(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  IF r.c.type = "throw" THEN Assert(FALSE, EventText(a, r))\n  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}`,
     );
     const targets = define(
       "Targets",

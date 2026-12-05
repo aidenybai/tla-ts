@@ -188,7 +188,7 @@ for (const step of ${JSON.stringify(steps)}) {
       if (step.holds !== undefined) console.log(\`\${step.event}: \${step.holds} is \${exported[step.holds]()}\`);
     }
   } catch (error) {
-    console.log(\`\${step.name} throws: \${error.name}: \${error.message}\`);
+    console.log(\`\${step.name ?? step.event} throws: \${error.name}: \${error.message}\`);
   }
 }`,
       });
@@ -200,7 +200,7 @@ for (const step of ${JSON.stringify(steps)}) {
       return {
         node: (node.stdout + node.stderr).split("\n").filter((line) => line !== ""),
         notes: output.split("\n").filter((line) => line.startsWith("tla-ts ")),
-        thrown: [...output.matchAll(/^"(\w+ throws.*)"$/gm)].map((match) => match[1]),
+        thrown: [...output.matchAll(/^"([\w ]+ (?:throws|leaves).*)"$/gm)].map((match) => match[1]),
         stop: /^"(tla-ts can't[^"]*)"$/m.exec(output)?.[1],
         events: [...output.matchAll(/^\/\\ event = "((?:[^"\\]|\\.)*)"$/gm)].map((match) =>
           JSON.parse(`"${match[1]}"`),
@@ -672,6 +672,73 @@ for (const step of ${JSON.stringify(steps)}) {
     const outcome = checkComponents("counter.tsx", COUNTER, [], "development");
     expect(outcome.node).toEqual([]);
     expect(outcome.stop).toBe("tla-ts can't run the host's performance, which JS.tla leaves out");
+  });
+
+  const TAGS: ComponentStep[] = [
+    { kind: "mount", name: "Tags", props: { isRemovable: true, start: "two" } },
+    { kind: "fire", event: "click button 1" },
+    { kind: "fire", event: "click button 2" },
+    { kind: "fire", event: "click button 3" },
+  ];
+
+  const SHOWN = '() => setShown(shown === "" ? tags[selected].toUpperCase() : "")';
+
+  it("finds the one props value and click order after which a handler throws", () => {
+    const outcome = checkComponents("tags.tsx", TAGS);
+    const thrown =
+      "click button 3 throws: TypeError: Cannot read properties of undefined (reading 'toUpperCase')";
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.events).toEqual([
+      'mount Tags {"isRemovable":true,"start":"two"}',
+      "click button 1",
+      "click button 2",
+    ]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("finds the throw that the same clicks in another order miss", () => {
+    const outcome = checkComponents("tags.tsx", [TAGS[0], TAGS[2], TAGS[1], TAGS[3]]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([
+      "click button 3 throws: TypeError: Cannot read properties of undefined (reading 'toUpperCase')",
+    ]);
+  });
+
+  it("accepts the tags once a removal moves the selection back", () => {
+    const outcome = checkComponents("tags.tsx", TAGS, [
+      ["setTags(tags.slice(0, -1))", "{ setTags(tags.slice(0, -1)); setSelected(0); }"],
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("rejects a handler that throws an error of its own", () => {
+    const outcome = checkComponents("tags.tsx", TAGS, [
+      [
+        SHOWN,
+        '() => {\n  if (selected >= tags.length) throw new Error("no tag is selected");\n  setShown(shown === "" ? tags[selected].toUpperCase() : "");\n}',
+      ],
+    ]);
+    const thrown = "click button 3 throws: Error: no tag is selected";
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("rejects a handler that leaves a promise rejected with no handler", () => {
+    const outcome = checkComponents("tags.tsx", TAGS, [
+      [
+        SHOWN,
+        'async () => {\n  if (selected >= tags.length) throw new Error("no tag is selected");\n  setShown(shown === "" ? tags[selected].toUpperCase() : "");\n}',
+      ],
+    ]);
+    expect(outcome.node).toContain("Error: no tag is selected");
+    expect(outcome.thrown).toEqual([
+      "click button 3 leaves a promise rejected with no handler: Error: no tag is selected",
+    ]);
+    expect(outcome.verdict).toBeUndefined();
   });
 
   const MARK = ["red", "blue"].flatMap((tone) =>
