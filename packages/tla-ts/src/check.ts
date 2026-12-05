@@ -37,7 +37,7 @@ import {
 } from "./evaluate";
 import { getRootKey } from "./root-key";
 import { describeRange } from "./describe-expression";
-import { isExpressionImpure } from "./dependencies";
+import { isExpressionImpure, type LocalFacts } from "./dependencies";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
@@ -523,6 +523,7 @@ const searchStates = (
     (prepared) => prepared.layout !== undefined,
   )?.module;
   let plain: PlainRecord | undefined;
+  let localFacts: LocalFacts | undefined;
   const created = createCheckEnvironment(
     config,
     programPath === undefined
@@ -542,6 +543,9 @@ const searchStates = (
           onPlainModule: (module, record) => {
             if (module === laidOut) plain = record();
           },
+          onLocalFacts: (local) => {
+            localFacts = local;
+          },
         },
     output.print,
   );
@@ -555,7 +559,7 @@ const searchStates = (
       ? launchSuccessorWorkers(
           {
             source: options.source,
-            program: { ...workerModules, plain },
+            program: { ...workerModules, plain, localFacts },
             config,
             settings: {
               seed: options.seed,

@@ -148,6 +148,7 @@ import {
   isWideDefinition,
   type BaseFacts,
   type LetOwners,
+  type LocalFacts,
   type PreparedFacts,
 } from "./dependencies";
 import { resolveSynonym } from "./tlc/jar-data";
@@ -163,6 +164,9 @@ interface EnvironmentOptions {
   onModuleLevels?: (module: Module, levels: (OperatorLevels | undefined)[]) => void;
   /** Receives each module whose definitions the plain check accepted, with what records the check. */
   onPlainModule?: (module: Module, record: () => PlainRecord) => void;
+  // The local facts of a check's definitions, which its successor workers read instead of finding them again.
+  localFacts?: LocalFacts;
+  onLocalFacts?: (local: LocalFacts) => void;
   order?: TlcOrder;
   loadClass?: (name: string) => Uint8Array | undefined;
   // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
@@ -2116,7 +2120,8 @@ export const createEnvironment = (
       },
     };
     const prepared = order.getPreparedModule(parsed.name);
-    const recorded = prepared?.module === parsed ? prepared.plain : undefined;
+    const ownPrepared = prepared?.module === parsed ? prepared : undefined;
+    const recorded = ownPrepared?.plain;
     const checkPlain = (checked: Module, isPrefix: boolean) => {
       if (recorded?.isPrefix === isPrefix) return replayPlainModule(checked, recorded);
       const result = checkPlainModule(checked, plainContext, isPrefix);
@@ -2187,7 +2192,7 @@ export const createEnvironment = (
     const acceptedLevels = accepted?.levels ?? plainLevels;
     if (accepted) preparedTexts.push(accepted.text);
     if (accepted?.values) preparedValues.push(accepted.values);
-    if (accepted?.letOwners) letOwners.add(accepted.letOwners);
+    if (ownPrepared?.letOwners) letOwners.add(ownPrepared.letOwners);
     const acceptedFacts = accepted?.facts;
     if (acceptedFacts) {
       for (const definition of module.definitions) {
@@ -2562,6 +2567,8 @@ export const createEnvironment = (
     options.base?.facts,
     linkedBase && [...new Set(linkedBase.definitions.values())],
     [...letOwners],
+    options.localFacts,
+    options.onLocalFacts,
   );
   const runtimeVariables = RUNTIME_VARIABLES.filter((name) => builtins.has(name));
   const runtimeVariableName = new RegExp(`\\b(?:${runtimeVariables.join("|")})\\b`);
