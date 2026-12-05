@@ -1,5 +1,12 @@
-import { spawnSync } from "node:child_process";
-import { cpSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
@@ -1426,6 +1433,103 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(255);
       expect(result.stderr).toMatch(
         /^TlaHeapLimitError: tla-ts can't check this program within Node's default heap of \d+ MB\n$/,
+      );
+    });
+  });
+
+  describe("stops only the export whose check runs out of the heap that Node gives it", () => {
+    const getModule = (isExported: boolean) =>
+      `${isExported ? "export " : ""}const diverge = (isLooped: boolean): number => {\n  const out: unknown[] = [];\n  while (isLooped) out.push(out.slice());\n  return out.length;\n};\n\nexport const thrower = (isThrown: boolean): number => {\n  if (isThrown) throw new RangeError("thrown");\n  return 1;\n};\n`;
+    const runLimited = (directory: string, isExported: boolean) => {
+      writeFileSync(join(directory, "held.ts"), getModule(isExported));
+      return spawnSync(
+        process.execPath,
+        [
+          "--max-old-space-size=100",
+          DIST_CLI,
+          "-strictThrows",
+          "-seed",
+          "1",
+          "-fp",
+          "1",
+          "held.ts",
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+    };
+    const getChecked = (stdout: string) =>
+      stdout
+        .split("\n")
+        .filter((line) => !line.startsWith("tla-ts "))
+        .join("\n")
+        .replace(/\[pid: \d+\]/g, "")
+        .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, "")
+        .replace(/Finished in \S+/g, "");
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "held.ts"), getModule(true));
+      writeFileSync(
+        join(directory, "diverge.mts"),
+        'import { diverge } from "./held.ts";\ndiverge(true);\n',
+      );
+      writeFileSync(
+        join(directory, "thrower.mts"),
+        'import { thrower } from "./held.ts";\nthrower(true);\n',
+      );
+      const diverged = spawnSync(process.execPath, ["--max-old-space-size=20", "diverge.mts"], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+      expect(diverged.stderr).toContain("JavaScript heap out of memory");
+      expect(runNode(directory, "thrower.mts").stderr).toContain("RangeError: thrown");
+    });
+
+    it("says it can't check the export, then checks the others", () => {
+      const result = runLimited(copyFixtures("passing"), true);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toMatch(
+        /^tla-ts calls no diverge: its check ran out of Node's default heap of \d+ MB\n/,
+      );
+      expect(result.stdout).toContain("thrower throws: thrown");
+      expect(result.status).toBe(10);
+    });
+
+    it("prints what a check of the file without the export prints", () => {
+      const directory = copyFixtures("passing");
+      const held = runLimited(directory, true);
+      const unexported = runLimited(directory, false);
+      expect(held.status).toBe(unexported.status);
+      expect(getChecked(held.stdout)).toBe(getChecked(unexported.stdout));
+    });
+  });
+
+  describe("prints the output it holds while it checks the exports when it's interrupted", () => {
+    it("prints the header of a check that a signal stops in an export's check", async () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "loop.ts"),
+        'export const first = (isThrown: boolean): number => {\n  if (isThrown) throw new RangeError("first");\n  return 1;\n};\n\nexport const loop = (isLooped: boolean): number => {\n  let count = 0;\n  while (isLooped) count += 1;\n  return count;\n};\n',
+      );
+      const printed = join(directory, "printed.txt");
+      const checking = spawn(process.execPath, [DIST_CLI, "-userFile", printed, "loop.ts"], {
+        cwd: directory,
+      });
+      let stdout = "";
+      checking.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+        stdout += chunk;
+      });
+      const exited = new Promise((resolve) => {
+        checking.on("exit", (_code, signal) => resolve(signal));
+      });
+      while (!existsSync(printed) || !readFileSync(printed, "utf8").includes("first throws")) {
+        // HACK: the CLI holds its output while loop's check runs, so the test polls the user file PrintT writes.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      checking.kill("SIGINT");
+      expect(await exited).toBe("SIGINT");
+      expect(stdout).toMatch(
+        /^TLC2 Version .*\n.*\nParsing file .*loop\.ts\nStarting\.\.\. \(.*\)\n$/,
       );
     });
   });

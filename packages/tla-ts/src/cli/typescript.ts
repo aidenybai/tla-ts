@@ -55,6 +55,7 @@ export interface CompiledInput {
   frame?: string;
   base?: CheckBase;
   strings?: readonly string[];
+  exportTables?: ReadonlyMap<string, number>;
 }
 
 const TLC_ESCAPES = new Map([
@@ -465,6 +466,7 @@ const compileJsTlaEntry = async (
   path: string,
   setBound?: number,
   isStrictThrows = false,
+  heldExports: ReadonlyMap<number, string> = new Map(),
 ): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla } = await import("../typescript/spec/compile");
@@ -571,6 +573,7 @@ const compileJsTlaEntry = async (
         setBound,
         undefined,
         isStrictThrows,
+        heldExports,
       );
   const isScriptFile = model === undefined || model.isScript;
   const spec =
@@ -597,6 +600,7 @@ const compileJsTlaEntry = async (
     warnings: await getTypelessWarnings(path, text, spec.typelessModules),
     exportCounts: getExportCounts(sourceFile, model),
     frame: model?.isScript === false ? model.frame : undefined,
+    exportTables: model?.isScript === false ? model.exportTables : undefined,
   };
 };
 
@@ -701,13 +705,14 @@ export const compileTypeScriptFile = (
   path: string,
   setBound?: number,
   isStrictThrows = false,
+  heldExports?: ReadonlyMap<number, string>,
 ): Promise<CompiledInput> =>
   import("../typescript/program").then((program) => {
     const realPath = fileSystem.realpathSync(path);
     const resolvedPath = realPath === resolve(path) ? path : realPath;
     return program
       .shareParsedFiles([resolvedPath], () =>
-        compileJsTlaEntry(resolvedPath, setBound, isStrictThrows),
+        compileJsTlaEntry(resolvedPath, setBound, isStrictThrows, heldExports),
       )
       .catch((error: unknown) =>
         error instanceof TlaStrippingError

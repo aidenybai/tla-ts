@@ -463,6 +463,7 @@ export const frameModel = (
   localNames: ReadonlySet<string> = new Set(),
   system = getHostSystem(),
   react?: ReactProject,
+  heldExports: ReadonlyMap<number, string> = new Map(),
 ) => {
   const program = createProgram(source, fileName.replaceAll("\\", "/"), library, system);
   const sourceFile = program.sourceFile;
@@ -2157,7 +2158,7 @@ export const frameModel = (
         /^use[A-Z0-9]/.test(bindings.get(definition.name) ?? definition.name),
     ),
   );
-  const called = exported.filter((definition) => {
+  const called = exported.filter((definition, exportIndex) => {
     if (exits.includes(definition)) return false;
     const isStep = isStepExport(definition);
     const isComponent = components.has(definition);
@@ -2176,6 +2177,7 @@ export const frameModel = (
     const taken = facts.assumed;
     const count = getListCount(facts);
     const reason =
+      heldExports.get(exportIndex) ??
       (isComponent ? getUnlistedPropReason(definition) : undefined) ??
       getUncalledReason(definition, facts) ??
       (fitting === undefined
@@ -2553,6 +2555,7 @@ export const frameModel = (
     hooks: new Set(
       called.flatMap((definition) => (hooks.has(definition) ? [definition.name] : [])),
     ),
+    exportIndexes: new Map(exported.map((definition, index) => [definition.name, index])),
   };
 };
 
