@@ -7,7 +7,7 @@ import type { NSym } from "./native-values";
 
 export const STATE: unique symbol = Symbol("state");
 
-export type Kind = "value" | "state" | "result" | "record";
+export type Kind = "value" | "state" | "result" | "record" | "iterated";
 
 export interface Constants {
   undefinedValue: Value;
