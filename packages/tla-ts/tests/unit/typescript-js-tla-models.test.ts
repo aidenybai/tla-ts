@@ -18,6 +18,7 @@ interface ModelResult {
   message: string | undefined;
   trace: Record<string, string>[] | undefined;
   code: string | undefined;
+  prints: string[];
 }
 
 const worker = new Worker(
@@ -42,6 +43,7 @@ const worker = new Worker(
   loading.then(() => parentPort.postMessage({ id: -1 }));
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
+    const prints = [];
     try {
       const isHeap = spec.mode === "raw" || spec.mode === "compared";
       const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, !isHeap, undefined, undefined, spec.isStrict);
@@ -142,7 +144,9 @@ const worker = new Worker(
                   ? nativePlain
                   : compiled.loadModule(name),
         workers: 1,
-        onPrint: () => {},
+        onPrint: (text) => {
+          prints.push(text);
+        },
       });
       parentPort.postMessage({
         id: spec.id,
@@ -156,9 +160,10 @@ const worker = new Worker(
           Object.fromEntries(Object.entries(step.state).map((entry) => [entry[0], loaded.formatValue(entry[1])])),
         ),
         code,
+        prints,
       });
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, prints });
     }
   });`,
   {
@@ -192,7 +197,7 @@ const checkModel = (
     | "native"
     | "operators"
     | "unprepared" = "canonical",
-  mutation?: [string, string],
+  mutation?: [string | RegExp, string],
   operators?: string,
   isStrict = true,
 ) =>
@@ -3014,6 +3019,49 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       expect(result.message).toContain(
         "Remove @terminating: call process.exit() in an action where the model may stop",
       );
+    });
+  });
+
+  describe("calls a check once for each input that its argument lists make", () => {
+    const COUNTED: [RegExp, string] = [
+      /(IN|==) AssumedOf\(([\w[\]]+\.s), (<<[\d, ]*>>|name), (.*?)\)( IN)?$/gm,
+      "$1 IF PrintT(UnitsToString($3)) THEN AssumedOf($2, $3, $4) ELSE FALSE$5",
+    ];
+    const getCalls = (result: ModelResult, name: string) =>
+      result.prints.filter((text) => text === JSON.stringify(name)).length;
+
+    it("calls size once for each of the 4 bags that 15 lists make", async () => {
+      const source = `export interface Bag {\n  readonly items: readonly number[];\n  has(item: number): boolean;\n}\nconst make = (items: readonly number[]): Bag => ({ items, has: (item) => items.includes(item) });\nexport const fromList = (list: readonly (0 | 1)[]): Bag => make([...new Set(list)].sort());\nexport const size = (bag: Bag) => bag.items.length;\n`;
+      const result = await checkModel(source, "spec.ts", "canonical", COUNTED);
+      expect(getCounts(result)).toEqual(["success", 0, 0]);
+      expect(getCalls(result, "fromList")).toBe(15);
+      expect(getCalls(result, "size")).toBe(4);
+    });
+
+    it("keeps the stack that an input's error captured", async () => {
+      const source = `export interface Failure {\n  readonly error: Error;\n  describe(): string;\n}\nconst wrap = (error: Error): Failure => ({ error, describe: () => error.message });\nexport const fromMessage = (message: "a" | "b", _n: 0 | 1): Failure => wrap(new Error(message));\nexport const getStack = (failure: Failure) => failure.error.stack ?? "";\n`;
+      const result = await checkModel(source, "spec.mts");
+      expect(result.message).not.toContain(
+        "tla-ts can't read the stack of an error that a model's earlier step made",
+      );
+    });
+
+    describe("calls apart two inputs that differ only in whether two fields hold one object", () => {
+      const getSource = (isShared: string) =>
+        `export interface Pair {\n  readonly left: { n: number };\n  readonly right: { n: number };\n  total(): number;\n}\nconst make = (left: { n: number }, right: { n: number }): Pair => ({\n  left,\n  right,\n  total: () => left.n + right.n,\n});\nexport const pairOf = (isShared: boolean, _n: 0 | 1): Pair => {\n  const left = { n: 0 };\n  return make(left, ${isShared} ? left : { n: 0 });\n};\nexport const bump = (pair: Pair) => {\n  pair.left.n += 1;\n  if (pair.right.n === pair.left.n) throw new Error("shared");\n  return pair.total();\n};\n`;
+
+      it("agrees with Node", async () => {
+        const result = await checkModel(getSource("false"), "spec.ts", "canonical", COUNTED);
+        expect(getCounts(result)).toEqual(["success", 0, 0]);
+        expect(getCalls(result, "bump")).toBe(1);
+      });
+
+      it("rejects the pair whose fields hold one object", async () => {
+        const result = await checkModel(getSource("isShared"), "spec.ts", "canonical", COUNTED);
+        expect(result.status).toBe("assumption-violation");
+        expect(result.message).toContain("shared");
+        expect(getCalls(result, "bump")).toBe(2);
+      });
     });
   });
 });
