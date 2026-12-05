@@ -1020,7 +1020,12 @@ const getSlotEdges = (page: CanonicalPage, slot: number) =>
 const areSameEdges = (refs: number[], edges: Int32Array) =>
   refs.length === edges.length && refs.every((ref, index) => ref === edges[index]);
 
-const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean): Value => {
+const canonicalStateOf = (
+  state: Value,
+  initial: Value,
+  isIncremental: boolean,
+  values: Value[],
+): Value => {
   const isEmptyList = (field: string) => getList(get(state, field)).length === 0;
   if (
     !isEmptyList("jobs") ||
@@ -1359,6 +1364,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     const number = getObjectNumber(id);
     return id <= realm.objects ? id : number === 0 ? undefined : number;
   };
+  let isEveryValueReached = values.length === 0;
   for (;;) {
     const more: number[] = [];
     for (let index = 0; index < weakMaps.length; index++) {
@@ -1378,7 +1384,15 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       }
     }
     for (const item of more) reach(item);
-    if (head === order.length) break;
+    if (head === order.length) {
+      if (isEveryValueReached) break;
+      isEveryValueReached = true;
+      more.length = 0;
+      for (let index = 0; index < values.length; index++) {
+        maybeRef(values[index], realm, more, rootPath);
+      }
+      for (const item of more) reach(item);
+    }
     walkReached();
   }
   const getNew = (node: number) => {
@@ -1902,6 +1916,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     environmentBound,
     touchedEnvironmentPages,
   );
+  for (let index = 0; index < values.length; index++) values[index] = renameMaybe(values[index]);
   let isEveryModuleRefKept = true;
   for (let index = moduleRefsFirst; isEveryModuleRefKept && index < moduleRefsEnd; index++) {
     const target = roots[index];
@@ -2115,11 +2130,13 @@ const getFingerprint = (value: Value) => {
   return fingerprint.join();
 };
 
+const NO_VALUES: Value[] = [];
+
 export const JS_TLA_CANONICAL_OPERATORS = [
   defineOperator("CanonicalStateOf", 2, (args) => {
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");
-    const canonical = canonicalStateOf(state, initial, true);
+    const canonical = canonicalStateOf(state, initial, true, NO_VALUES);
     if (!canonicalCounts.isDifferential) return canonical;
     const total = canonicalCounts.reused + canonicalCounts.full;
     if (total % 100 === 0) {
@@ -2127,11 +2144,30 @@ export const JS_TLA_CANONICAL_OPERATORS = [
         `tla-ts step differential: ${canonicalCounts.reused} canonical forms reused the walk, ${canonicalCounts.full} walked in full${[...canonicalCounts.fallbacks].map((entry) => `; ${entry[1]} as ${entry[0]}`).join("")}\n`,
       );
     }
-    if (!areSameForms(canonical, canonicalStateOf(state, initial, false))) {
+    if (!areSameForms(canonical, canonicalStateOf(state, initial, false, NO_VALUES))) {
       throw new TlaEvaluationError(
         "CanonicalStateOf's incremental form differs from its full form",
       );
     }
     return canonical;
+  }),
+  defineOperator("CanonicalFormOf", 3, (args) => {
+    const state = getValue(args, 0, "CanonicalFormOf");
+    const initial = getValue(args, 1, "CanonicalFormOf");
+    const held = getValue(args, 2, "CanonicalFormOf");
+    const values = getList(held).slice();
+    const canonical = canonicalStateOf(state, initial, true, values);
+    if (canonicalCounts.isDifferential) {
+      const fullValues = getList(held).slice();
+      if (!areSameForms(canonical, canonicalStateOf(state, initial, false, fullValues))) {
+        throw new TlaEvaluationError(
+          "CanonicalFormOf's incremental form differs from its full form",
+        );
+      }
+    }
+    return createRecord([
+      ["s", canonical],
+      ["vs", createTuple(values)],
+    ]);
   }),
 ];
