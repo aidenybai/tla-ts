@@ -652,6 +652,14 @@ for (const step of ${JSON.stringify(steps)}) {
     );
   });
 
+  it("stops at an event whose handler calls process.exit", () => {
+    const outcome = checkComponents("timer.tsx", LATER, [
+      ["setTimeout(() => setIsShown(true), 0)", "process.exit(0)"],
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.stop).toBe("tla-ts can't check a function that calls process.exit");
+  });
+
   it("fires the events of a handler that toggles its state at once", () => {
     const outcome = checkComponents("timer.tsx", LATER, [
       ["setTimeout(() => setIsShown(true), 0)", "setIsShown(!isShown)"],

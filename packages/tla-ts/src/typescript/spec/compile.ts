@@ -1165,13 +1165,13 @@ const loadFiles = (
         ? builtin.kind
         : path === DOM_MODULE
           ? "module"
-        : path !== entry
-          ? getKind(path, text)
-          : isScript
-            ? "script"
-            : system.fileExists(entry)
-              ? getKind(path, text)
-              : "module";
+          : path !== entry
+            ? getKind(path, text)
+            : isScript
+              ? "script"
+              : system.fileExists(entry)
+                ? getKind(path, text)
+                : "module";
     // Node reads a hashbang as a comment.
     const code = text.replace(/^#!.*/, (line) => " ".repeat(line.length));
     const isInnerModule = kind !== "script" && kind !== "commonjs";
