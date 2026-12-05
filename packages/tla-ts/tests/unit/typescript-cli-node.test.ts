@@ -684,7 +684,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["error.mjs"]);
       expect([0, 1]).not.toContain(result.status);
       expect(result.stdout + result.stderr).toContain(
-        "tla-ts can't run this part of Node's built-in module, which reads Node's internals",
+        "tla-ts can't capture a stack as V8's Error.captureStackTrace does for this object",
       );
     });
   });
