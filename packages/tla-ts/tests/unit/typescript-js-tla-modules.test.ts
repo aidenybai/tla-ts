@@ -850,6 +850,24 @@ describe("gives a module the part of Node's performance and navigator that React
   });
 });
 
+describe("gives a module the toStringTag of Node's process, which detect-node-es reads", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      `const log = [];
+      log.push(Object.prototype.toString.call(typeof process !== "undefined" ? process : 0), process[Symbol.toStringTag]);`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    expect((await checkModules(getFiles("[object process],process"))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect((await checkModules(getFiles("[object Object],process"))).message).toContain(THREW);
+  });
+});
+
 describe("gives a module the part of Node's process and TextEncoder that Effect loads with", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(
