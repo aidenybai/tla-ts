@@ -23,6 +23,8 @@ Late(a, b) == LET c == a + 1 d == b * 2 IN IF a > 10 THEN c ELSE d
 Lazy(a, b) == IF a THEN 1 ELSE b
 RECURSIVE Count(_, _)
 Count(n, acc) == IF n = 0 THEN acc ELSE Count(n - 1, acc + 1)
+RECURSIVE Tally(_, _)
+Tally(n, acc) == IF n = 0 THEN PrintT(acc) ELSE IF n < 0 THEN FALSE ELSE Tally(n - 1, acc + 1)
 RECURSIVE Sum(_)
 Sum(s) == IF s = <<>> THEN 0 ELSE Head(s) + Sum(Tail(s))
 Squares(n) == [i \\in 1..n |-> i * i]
@@ -129,6 +131,16 @@ describe("JS.tla's operators evaluated natively", () => {
       "success",
       undefined,
       ...Array.from({ length: 12 }, (_value, index) => String(index + 1)),
+    ]);
+  });
+
+  it("prints from a native tail call whose lazy argument grows each turn", async () => {
+    expect(await checkCall("Tally(100000, 0)")).toEqual([
+      "success",
+      undefined,
+      "100000",
+      "100000",
+      "TRUE",
     ]);
   });
 

@@ -1145,9 +1145,20 @@ const compileTail = (
         ? undefined
         : resolveGlobalOperator(expression.operator, environment);
       if (callee?.kind !== "Closure" || callee.body !== self.closure.body) break;
-      const values = compileArguments(unit, block, scope, expression.args, self.strict);
+      const isForced = expression.args.map(
+        (argument, index) =>
+          !self.strict[index] &&
+          argument.kind !== "Identifier" &&
+          argument.kind !== "String" &&
+          argument.kind !== "Number",
+      );
+      const values = expression.args.map((argument, index) =>
+        self.strict[index] || isForced[index]
+          ? compileExpression(unit, block, scope, argument)
+          : compileThunk(unit, scope, argument),
+      );
       const temporaries = values.map(() => createName(unit));
-      return `{ ${values.map((value, index) => `const ${temporaries[index]} = ${value};`).join(" ")} ${self.carriers.map((carrier, index) => `${carrier} = ${temporaries[index]};`).join(" ")} continue; }`;
+      return `{ ${values.map((value, index) => `const ${temporaries[index]} = ${value};`).join(" ")} ${self.carriers.map((carrier, index) => `${carrier} = ${isForced[index] ? `() => ${temporaries[index]}` : temporaries[index]};`).join(" ")} continue; }`;
     }
     default:
       break;
