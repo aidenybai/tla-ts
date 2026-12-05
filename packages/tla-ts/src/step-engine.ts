@@ -54,6 +54,7 @@ interface EngineProgram {
   program: Program;
   constants: Constants;
   natives: NativePorts | undefined;
+  heap: NativeHeap | undefined;
 }
 
 interface StepEngine {
@@ -82,6 +83,7 @@ const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => 
     program,
     constants: createConstants(context.environment, getValue),
     natives: undefined,
+    heap: undefined,
   };
   stepEngine.programs.set(context.environment, made);
   return made;
@@ -99,8 +101,10 @@ const runNative = (
   stepEngine.nativeDepth++;
   try {
     registers.constants = engine.constants;
-    if (stepEngine.nativeDepth === 1) registers.nativeHeap = new NativeHeap(state);
-    else saved.nativeHeap.rebase(state);
+    if (stepEngine.nativeDepth === 1) {
+      engine.heap = engine.heap?.restart(state) ?? new NativeHeap(state);
+      registers.nativeHeap = engine.heap;
+    } else saved.nativeHeap.rebase(state);
     engine.natives ??= createNativePorts(engine.program);
     const result = run(engine.natives);
     return result === NOT_COMPILED ? undefined : finish(result);
