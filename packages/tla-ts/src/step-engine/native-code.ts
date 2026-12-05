@@ -128,13 +128,14 @@ export interface NativePorts {
   program: Program;
   ports: Map<string, Port>;
   fragments: Map<string, Fragment | null>;
-  dispatch: Map<string, string | null>;
+  calls: (Fragment | null)[];
+  bodies: (Fragment | null)[];
+  declarations: (Fragment | null)[];
+  instantiations: (Fragment | null)[];
+  iterations: (Fragment | null)[];
 }
 
-const resolveDispatch = (natives: NativePorts, hook: string, args: Value[], id: number) => {
-  const memo = `${hook}#${id}`;
-  const found = natives.dispatch.get(memo);
-  if (found !== undefined) return found;
+const resolveDispatch = (natives: NativePorts, hook: string, args: Value[]) => {
   const definition = getTlaDefinition(natives.program, hook);
   let resolved: string | null = null;
   if (definition?.kind === "Operator") {
@@ -158,8 +159,22 @@ const resolveDispatch = (natives: NativePorts, hook: string, args: Value[], id: 
       resolved = expression.operator;
     }
   }
-  natives.dispatch.set(memo, resolved);
   return resolved;
+};
+
+const getDispatched = (
+  natives: NativePorts,
+  table: (Fragment | null)[],
+  hook: string,
+  args: Value[],
+  id: number,
+) => {
+  const found = table[id];
+  if (found !== undefined) return found;
+  const key = resolveDispatch(natives, hook, args);
+  const fragment = key === null ? null : getFragment(natives, key);
+  table[id] = fragment;
+  return fragment;
 };
 
 const getShortName = (key: string) => key.slice(0, key.indexOf("@") >>> 0);
@@ -1378,15 +1393,17 @@ const compileFragment = (
   };
 };
 
-export const getCode = (natives: NativePorts, id: number) => {
-  const key = resolveDispatch(natives, "ProgramCallCode@ProgramCode", [0, 0, 0, 0, id], id);
-  return key === null ? null : getFragment(natives, key);
-};
+export const getCode = (natives: NativePorts, id: number) =>
+  getDispatched(natives, natives.calls, "ProgramCallCode@ProgramCode", [0, 0, 0, 0, id], id);
 
-export const getHookFragment = (natives: NativePorts, hook: string, args: Value[], id: number) => {
-  const key = resolveDispatch(natives, hook, args, id);
-  return key === null ? null : getFragment(natives, key);
-};
+export const getHookFragment = (natives: NativePorts, hook: string, args: Value[], id: number) =>
+  getDispatched(
+    natives,
+    hook === "ProgramRunBody@ProgramCode" ? natives.bodies : natives.declarations,
+    hook,
+    args,
+    id,
+  );
 
 export const runFragment = (fragment: Fragment, args: NativeValue[]) => {
   // eslint-disable-next-line unicorn/no-new-array
@@ -1397,8 +1414,13 @@ export const runFragment = (fragment: Fragment, args: NativeValue[]) => {
 };
 
 export const runInstantiate = (natives: NativePorts, context: NativeValue, id: number) => {
-  const key = resolveDispatch(natives, "ProgramInstantiateCode@ProgramCode", [0, 0, id], id);
-  const fragment = key === null ? null : getFragment(natives, key);
+  const fragment = getDispatched(
+    natives,
+    natives.instantiations,
+    "ProgramInstantiateCode@ProgramCode",
+    [0, 0, id],
+    id,
+  );
   if (fragment === null) {
     return crossResult(
       natives.program,
@@ -1449,13 +1471,13 @@ export const runLoop = (
   loop: Value,
   start: NativeValue,
 ): NativeValue | typeof ABRUPT => {
-  const key = resolveDispatch(
+  const fragment = getDispatched(
     natives,
+    natives.iterations,
     "ProgramLoopIteration@ProgramCode",
     [0, 0, loop, 0],
     getNumber(getField(loop, "id")),
   );
-  const fragment = key === null ? null : getFragment(natives, key);
   const loopValue = fromTla(loop);
   let context = initialContext;
   let value = start;
