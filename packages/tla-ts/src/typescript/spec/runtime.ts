@@ -403,6 +403,28 @@ const DEFINITIONS = [
       stop == CreateBuiltinFunction(handler.s, <<"Module", "hostStop">>, 0, <<>>, name)
   IN ProxyCreate(AllowTraps(DefineTraps(stop.s, Val(handler), Val(stop), CommonJsTraps), Val(handler), allowed),
                  target, Val(handler))`,
+  `DomMissing(s, kind) ==
+  LET handler == OrdinaryObjectCreate(s, Null)
+      traps == AllowTraps(handler.s, Val(handler),
+                 <<[trap |-> SV("get"), method |-> "domGet", data |-> kind],
+                   [trap |-> SV("set"), method |-> "domSet", data |-> kind],
+                   [trap |-> SV("has"), method |-> "domHas", data |-> kind]>>)
+  IN ProxyCreate(traps, Intrinsic(s, "ObjectPrototype"), Val(handler))`,
+  `DomOwnText(s, v, k) ==
+  LET d == OrdinaryGetOwnProperty(O(s, v), k) IN
+  IF d # Absent /\\ IsDataDescriptor(d) /\\ IsString(d.value) /\\ ~IsRandomString(d.value) THEN d.value.value ELSE Empty`,
+  `DomOwners(s, kind, receiver, key) ==
+  LET isNode == kind = SV("node") /\\ IsObject(receiver) /\\ O(s, receiver).class # "proxy"
+      namespace == IF isNode THEN DomOwnText(s, receiver, SV("namespaceURI")) ELSE Empty
+      local == IF isNode THEN DomOwnText(s, receiver, SV("localName")) ELSE Empty
+      name == IF isNode THEN DomOwnText(s, receiver, SV("nodeName")) ELSE Empty
+      kinds == CASE kind # SV("node") -> <<kind.value, <<>>>>
+                 [] namespace # Empty /\\ local # Empty -> <<namespace \\o <<32>> \\o local, namespace>>
+                 [] namespace = Empty /\\ name # Empty -> <<name, <<>>>>
+                 [] OTHER -> <<N("#node"), <<>>>>
+  IN IF ~IsString(key) THEN {} ELSE HostDomOwners(kinds[1], kinds[2], key)`,
+  `DomStop(owners, key) ==
+  Assert(FALSE, "tla-ts can't run the browser's " \\o (CHOOSE owner \\in owners : TRUE).name \\o "." \\o UnitsText(key.value) \\o ", which its DOM model leaves out")`,
   `CommonJsTraps ==
   <<SV("getPrototypeOf"), SV("setPrototypeOf"), SV("isExtensible"), SV("preventExtensions"), SV("getOwnPropertyDescriptor"),
     SV("defineProperty"), SV("has"), SV("get"), SV("set"), SV("deleteProperty"), SV("ownKeys"), SV("apply"), SV("construct")>>`,
@@ -1451,6 +1473,17 @@ const HOST_PATCHES = [
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list ELSE Call(list.s, Arg(args, 1), Arg(args, 2), Val(list))
     [] m = "hostGlobal" -> Ok(s, data)
+    [] m = "domGet" ->
+         LET owners == DomOwners(s, data, Arg(args, 3), Arg(args, 2)) IN
+         IF owners # {} THEN DomStop(owners, Arg(args, 2)) ELSE GetV(s, Arg(args, 1), Arg(args, 2), Arg(args, 3))
+    [] m = "domSet" ->
+         LET owners == DomOwners(s, data, Arg(args, 4), Arg(args, 2)) IN
+         IF owners # {} THEN DomStop(owners, Arg(args, 2)) ELSE SetV(s, Arg(args, 1), Arg(args, 2), Arg(args, 3), Arg(args, 4))
+    [] m = "domHas" ->
+         LET owners == DomOwners(s, data, Undefined, Arg(args, 2)) IN
+         IF owners = {} THEN HasProperty(s, Arg(args, 1), Arg(args, 2))
+         ELSE IF data # SV("node") /\\ \\A owner \\in owners : ~owner.isOptional THEN Ok(s, True)
+         ELSE DomStop(owners, Arg(args, 2))
     [] m = "performanceGet" ->
          IF Arg(args, 2) # SV("now") THEN HostStop(N("performance")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "performanceSet" ->
@@ -1604,6 +1637,7 @@ const HOST_PATCHES = [
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} THEN UtilModule(list.s)
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:dom") THEN DomMissing(list.s, Arg(Val(list), 2))
          ELSE IF Arg(Val(list), 1) \\notin {SV("node:async_hooks"), SV("async_hooks")} THEN HostStop(N("getBuiltinModule")) ELSE AsyncHooksModule(list.s)
     [] m \\in {"envGet", "envHas"} ->
          IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE
