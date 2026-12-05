@@ -1306,3 +1306,34 @@ export const step = (n: 0 | 1 | 2) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(15), "off")));
   });
 });
+
+describe("compares two strings natively", () => {
+  const getSource = (expected: number) =>
+    `const words = ["", "a", "ab", "b", "B", "\\u{1F600}", "\\uFF61"];
+export const rank = (n: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
+  const word = words[n];
+  let below = 0;
+  for (const other of words) {
+    if (other < word) below += 1;
+    if (other > word) below += 10;
+    if (other <= word) below += 100;
+    if (other >= word) below += 1000;
+  }
+  if (n === 5 && below !== ${expected}) throw new Error("wrong: " + below);
+  return below;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(2615), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["RelationalRightThen"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2615), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(2616), "differential");
+    expect(native.message).toContain("wrong: 2615");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2616), "off")));
+  });
+});

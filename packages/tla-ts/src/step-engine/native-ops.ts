@@ -1071,7 +1071,10 @@ export const createNativePorts = (program: Program): NativePorts => {
         const has = hasOrdinaryProperty(right, left);
         if (has !== undefined) return has;
       }
-      if (typeof left === "number" && typeof right === "number") {
+      if (
+        (typeof left === "number" && typeof right === "number") ||
+        (typeof left === "string" && typeof right === "string")
+      ) {
         switch (operator) {
           case "<":
             return left < right;
