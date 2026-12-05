@@ -2221,10 +2221,18 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (builtin === "Date") {
       if (args.length !== 1) return NONE;
-      const data = typeof first === "number" ? toTla(clipTime(first)) : getDateData(first);
+      const slots = typeof first === "number" ? clipTime(first) : getDateSlots(first);
       const prototype = getConstructedPrototype(newTarget);
-      if (data === undefined || prototype === undefined) return NONE;
-      return heap().getRef(heap().allocObject(prototype, "date", createRecord([["data", data]])));
+      if (slots === undefined || prototype === undefined) return NONE;
+      return heap().getRef(
+        heap().allocObject(
+          prototype,
+          "date",
+          typeof slots === "number"
+            ? slots
+            : registers.constants.makeData([getFieldOf(slots, "data")]),
+        ),
+      );
     }
     const collection = COLLECTIONS.get(builtin);
     if (collection === undefined) return NONE;
@@ -2247,37 +2255,40 @@ export const createNativePorts = (program: Program): NativePorts => {
       ? prototype.value
       : undefined;
   };
-  const getDateData = (value: NativeValue) =>
+  const getDateSlots = (value: NativeValue) =>
     value instanceof NObj && heap().getClass(value.id) === "date"
-      ? getFieldOf(heap().getSlots(value.id), "data")
+      ? heap().getStoredSlots(value.id)
       : undefined;
-  const getLocalTime = (data: Value) =>
-    numberFromTla(callTla(program, "LocalTime@ESRuntime", [getFieldOf(data, "value")]));
+  const getLocalTime = (slots: Value) =>
+    numberFromTla(
+      callTla(program, "LocalTime@ESRuntime", [
+        getFieldOf(typeof slots === "number" ? toTla(slots) : getFieldOf(slots, "data"), "value"),
+      ]),
+    );
   const runDateMethod = (
     method: string,
     thisValue: NativeValue,
     args: NativeValue[],
   ): Result | typeof NONE => {
-    const data = getDateData(thisValue);
-    const time = data === undefined ? undefined : fromTla(data);
-    if (data === undefined || typeof time !== "number" || !(thisValue instanceof NObj)) return NONE;
+    const slots = getDateSlots(thisValue);
+    const time =
+      slots === undefined || typeof slots === "number" ? slots : fromTla(getFieldOf(slots, "data"));
+    if (slots === undefined || typeof time !== "number" || !(thisValue instanceof NObj))
+      return NONE;
     if (method === "getTime" || method === "valueOf") return time;
     const isUtc = method.startsWith("getUTC");
     const readField = method.startsWith("get")
       ? DATE_FIELDS.get(method.slice(isUtc ? 6 : 3))
       : undefined;
     if (readField !== undefined) {
-      return Number.isNaN(time) ? time : readField(new Date(isUtc ? time : getLocalTime(data)));
+      return Number.isNaN(time) ? time : readField(new Date(isUtc ? time : getLocalTime(slots)));
     }
     if (method === "getTimezoneOffset") {
-      return Number.isNaN(time) ? time : (time - getLocalTime(data)) / MS_PER_MINUTE;
+      return Number.isNaN(time) ? time : (time - getLocalTime(slots)) / MS_PER_MINUTE;
     }
     if (method !== "setTime" || typeof args[0] !== "number") return NONE;
     const clipped = clipTime(args[0]);
-    heap().setSlots(
-      thisValue.id,
-      updateFunction(heap().getSlots(thisValue.id), ["data"], 0, () => toTla(clipped)),
-    );
+    heap().setSlots(thisValue.id, clipped);
     return clipped;
   };
   const symbolFor = (key: string): Result => {

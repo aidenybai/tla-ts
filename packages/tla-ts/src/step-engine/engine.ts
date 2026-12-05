@@ -32,6 +32,7 @@ export interface Constants {
   makeLocalBase: Shape;
   makeCallee: Shape;
   makeType: Shape;
+  makeData: Shape;
   makeObjectRecord: Shape;
   makeNone: Shape;
   makeMadeBy: Shape;
@@ -75,6 +76,7 @@ export const createConstants = (environment: Environment, getValue: (name: strin
     makeLocalBase: createShape(["type", "slot", "constant"]),
     makeCallee: createShape(["f", "this"]),
     makeType: createShape(["type"]),
+    makeData: createShape(["data"]),
     makeObjectRecord: createShape(["proto", "ext", "props", "keys", "class", "slots", "privs"]),
     makeNone: createShape(["none"]),
     makeMadeBy: createShape(["none", "madeBy"]),

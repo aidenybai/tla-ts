@@ -430,7 +430,17 @@ export class NativeHeap {
 
   getSlots(id: number): Value {
     this.checkObject(id);
+    return this.getSlotsTla(id);
+  }
+
+  getStoredSlots(id: number): Value {
+    this.checkObject(id);
     return this.slots[id];
+  }
+
+  private getSlotsTla(id: number): Value {
+    const slots = this.slots[id];
+    return typeof slots === "number" ? registers.constants.makeData([toTla(slots)]) : slots;
   }
 
   isExtensible(id: number) {
@@ -709,7 +719,7 @@ export class NativeHeap {
     const baseProto = fromTla(getFieldOf(base, "proto"));
     if (proto !== baseProto) set(["proto"], toTla(proto));
     if (this.ext[id] !== getField(base, "ext")) set(["ext"], this.ext[id]);
-    if (this.slots[id] !== getField(base, "slots")) set(["slots"], this.slots[id]);
+    if (this.slots[id] !== getField(base, "slots")) set(["slots"], this.getSlotsTla(id));
     if (this.privs[id] !== getField(base, "privs")) set(["privs"], this.privs[id]);
     if (this.objectClass[id] !== getField(base, "class"))
       set(["class"], getString(this.objectClass[id]));
@@ -780,7 +790,7 @@ export class NativeHeap {
       props,
       keys === undefined ? this.keysTla[id] : createTuple(keys.map(keyToTla)),
       getString(this.objectClass[id]),
-      this.slots[id],
+      this.getSlotsTla(id),
       this.privs[id],
     ]);
   }
