@@ -46,13 +46,13 @@ const MAZE_START: Square = { x: 0, y: 6 };
 const TOUR_VIEWS: View[] = [
   "typescript",
   "typescript",
+  "statechart",
+  "statechart",
   "tla",
   "statechart",
   "statechart",
-  "statechart",
-  "statechart",
 ];
-const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 4, 5, 6]);
+const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
 const ARROW_KEYS = [
@@ -96,7 +96,7 @@ const addTest = (source: Source, test: Source, keys: string[]): Source => {
 };
 const KEY_MS = 420;
 const FIRST_RESULT_STEP = 2;
-const BUG_STEP = 4;
+const BUG_STEP = 3;
 const GROW_MS = 115;
 
 const getMoveLines = (code: string) => {
@@ -132,7 +132,7 @@ interface ExampleState {
   view: View;
   setView: (view: View) => void;
   isRunning: boolean;
-  /** The check's own state, which the tour holds back from the result until its TLA+ step. */
+  /** The check's own state, which the tour holds back from the result until its search step. */
   runState: "idle" | "running" | "done";
   hasRun: boolean;
   isBugFound: boolean;
@@ -667,31 +667,31 @@ const ExampleTour = () => {
       },
       {
         note: "a test can't check for every bug",
-        startsAt: 6.2,
+        startsAt: 6,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, testLines.first, testLines.last),
       },
       {
-        note: "TLA-ts compiles it to TLA+, a formal verification language",
-        startsAt: 10.15,
-        place: "below",
-        isZoomed: true,
-        getTargets: (root) => getTourLines(root, stepLine, stepLine),
-      },
-      {
-        note: "it checks every single state, unlike a normal test",
-        startsAt: 15.85,
+        note: "TLA-ts maps out every single state and checks all of them",
+        startsAt: 9.96,
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
       },
       {
         note: "a bug! the robot can reach the heart",
-        startsAt: 21.25,
+        startsAt: 16.98,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
+      },
+      {
+        note: "TLA-ts compiles my code to TLA+, a formal verification language",
+        startsAt: 19.88,
+        place: "below",
+        isZoomed: true,
+        getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
         note: "My coding agent fixes the bug and checks it again.",
@@ -716,7 +716,7 @@ const ExampleTour = () => {
             </AgentSession.Reply>
           </AgentSession.Root>
         ),
-        startsAt: 24.65,
+        startsAt: 25.4,
         place: "center",
         isZoomed: false,
         getTargets: (root) => [root],
@@ -730,7 +730,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 29.4,
+        startsAt: 30.12,
         place: "center",
         action: "Get started",
         isZoomed: false,
