@@ -6,6 +6,32 @@ import { describe, expect, it } from "vite-plus/test";
 import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  it.each([2, 3])("checks a one-element tuple when input %s throws", (thrown) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "tuple.mts"),
+      `export const check = (value: [1 | 2]) => {
+  if (value[0] === ${thrown}) throw new Error("tuple input");
+  return value.length;
+};
+`,
+    );
+    writeFileSync(
+      join(directory, "native.mts"),
+      `import { check } from "./tuple.mts";
+if (check([1]) !== 1) throw new Error("tuple length");
+check([2]);
+`,
+    );
+    const native = runNode(directory, "native.mts");
+    const checked = runCli(directory, ["-strictThrows", "tuple.mts"]);
+    expect(native.status).toBe(thrown === 2 ? 1 : 0);
+    expect(checked.status).toBe(thrown === 2 ? 10 : 0);
+    expect(checked.stdout).toContain(
+      thrown === 2 ? "check throws: tuple input" : "No error has been found",
+    );
+  });
+
   describe.each([
     ["a declaration", "export default function(value: 0 | 1) { BODY }"],
     ["an arrow", "export default (value: 0 | 1) => { BODY };"],
