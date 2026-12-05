@@ -168,6 +168,38 @@
     "source": "https://github.com/jaredwray/keyv/blob/8d62094c2ffc5038d2a5acf7535355e2ace51f6e/website/site/public/v5/docs/caching/caching-node/index.html#L489-L493"
   },
   {
+    "package": "flat-cache",
+    "commit": "f69098d707baa20b6f6c49e949f830ee0ea0e4b6",
+    "file": "packages/utils/src/is-object.ts",
+    "kind": "incomplete",
+    "note": "The checker calls isObject with seven representative values. The parameter accepts any value.",
+    "source": "https://github.com/jaredwray/cacheable/blob/f69098d707baa20b6f6c49e949f830ee0ea0e4b6/packages/utils/src/is-object.ts"
+  },
+  {
+    "package": "flat-cache",
+    "commit": "f69098d707baa20b6f6c49e949f830ee0ea0e4b6",
+    "file": "packages/utils/src/less-than.ts",
+    "kind": "incomplete",
+    "note": "The checker uses integers from -3 through 3 for number inputs. The function also accepts other numbers.",
+    "source": "https://github.com/jaredwray/cacheable/blob/f69098d707baa20b6f6c49e949f830ee0ea0e4b6/packages/utils/src/less-than.ts"
+  },
+  {
+    "package": "memoizee",
+    "commit": "6aa37460d9c996e737cad3f127a7ed1b7af9d168",
+    "file": "commitlint.config.js",
+    "kind": "incomplete",
+    "note": "The standalone check loads the configuration. It does not run Commitlint or check the rules it loads.",
+    "source": "https://github.com/medikoo/memoizee/blob/6aa37460d9c996e737cad3f127a7ed1b7af9d168/commitlint.config.js"
+  },
+  {
+    "package": "memoizee",
+    "commit": "6aa37460d9c996e737cad3f127a7ed1b7af9d168",
+    "file": "lib/registered-extensions.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the registry. It does not run the consumers that register and call extensions.",
+    "source": "https://github.com/medikoo/memoizee/blob/6aa37460d9c996e737cad3f127a7ed1b7af9d168/ext/async.js#L15"
+  },
+  {
     "package": "immer",
     "commit": "b80ac34777bbab332d0aa3ded8dc81dc246c1eb9",
     "file": "src/immer.ts",
