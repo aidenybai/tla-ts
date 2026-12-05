@@ -1071,6 +1071,13 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("compares records of several shapes, sequences, tuples, sets and functions of growing domains", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "Equalities"))).toEqual({
+      isTierDeclined: false,
+      counts: [17017, 1872, 9],
+    });
+  });
+
   it("compiles RECURSIVE operators that read only their parameters once, and the others where they're applied", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "SharedRecursions"))).toEqual({
       isTierDeclined: false,

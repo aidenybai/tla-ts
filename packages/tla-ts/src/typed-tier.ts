@@ -1292,6 +1292,7 @@ interface Program {
   bitmaps: Uint8Array[];
   comparers: {
     names: Map<Type, string>;
+    equalities: Map<Type, string>;
     helpers: Map<ComparerHelper, Map<Type, string>>;
     functions: string[];
   };
@@ -1433,6 +1434,11 @@ const getCompareCode = (program: Program, type: Type, left: string, right: strin
   return `${getComparerCode(program, resolved)}(${left}, ${right})`;
 };
 
+interface Slot {
+  type: Type;
+  position: number;
+}
+
 const getSameCode = (program: Program, type: Type, left: string, right: string) => {
   const resolved = closeType(type);
   if (isScalarType(resolved, program.plains)) return `(${left}) === (${right})`;
@@ -1449,7 +1455,52 @@ const getSameCode = (program: Program, type: Type, left: string, right: string) 
         : undefined;
   return element !== undefined && isScalarType(closeType(element), program.plains)
     ? `H.sameScalars(${left}, ${right})`
-    : `H.same(${left}, ${right})`;
+    : `${getEqualityCode(program, resolved)}(${left}, ${right})`;
+};
+
+const getEqualityCode = (program: Program, type: Type): string => {
+  const known = program.comparers.equalities.get(type);
+  if (known) return known;
+  const name = `same${program.comparers.equalities.size}`;
+  program.comparers.equalities.set(type, name);
+  const getChain = (fields: Slot[]) =>
+    fields
+      .map((field) =>
+        getSameCode(program, field.type, `l[${field.position}]`, `r[${field.position}]`),
+      )
+      .join(" && ") || "true";
+  const getBody = (): string => {
+    if (type.kind === "Seq" || type.kind === "Set" || type.kind === "Fn") {
+      const element = type.kind === "Fn" ? type.range : type.element;
+      return `if (l.length !== r.length) return false; for (let i = 0; i < l.length; i++) { if (!(${getSameCode(program, element, "l[i]", "r[i]")})) return false; } return true;`;
+    }
+    if (type.kind === "Tup" && isFixedTuple(type)) {
+      return `return ${getChain(type.elements.map((innerType, position) => ({ type: innerType, position })))};`;
+    }
+    if (type.kind === "Map") {
+      return `return ${getChain([
+        { type: type.keys, position: 0 },
+        { type: type.values, position: 1 },
+      ])};`;
+    }
+    if (type.kind !== "Rec") return "return H.same(l, r);";
+    const offset = type.shapes.length === 1 ? 0 : 1;
+    const chains = type.shapes.map((shape) =>
+      getChain(
+        shape.map((field, index) => ({
+          type: getFieldType(type, field),
+          position: offset + index,
+        })),
+      ),
+    );
+    if (offset === 0) return `return ${chains[0]};`;
+    const cases = chains.map((chain, tag) => `case ${tag}: return ${chain};`);
+    return `if (l[0] !== r[0]) return false; switch (l[0]) { ${cases.join(" ")} } return false;`;
+  };
+  program.comparers.functions.push(
+    `const ${name} = (l, r) => { if (l === r) return true; ${getBody()} };`,
+  );
+  return name;
 };
 
 const isScalarType = (type: Type, plains: Plains) =>
@@ -1474,7 +1525,7 @@ const getComparerCode = (program: Program, type: Type): string => {
   if (known) return known;
   const name = `c${program.comparers.names.size}`;
   program.comparers.names.set(resolved, name);
-  const getChain = (fields: { type: Type; position: number }[]) =>
+  const getChain = (fields: Slot[]) =>
     `${fields
       .map(
         (field) =>
@@ -9012,7 +9063,7 @@ const createProgram = (
     constants: [],
     constantSets: [],
     bitmaps: [],
-    comparers: { names: new Map(), helpers: new Map(), functions: [] },
+    comparers: { names: new Map(), equalities: new Map(), helpers: new Map(), functions: [] },
     permuters: new Map(),
     indexes: [],
     lookups: [],
