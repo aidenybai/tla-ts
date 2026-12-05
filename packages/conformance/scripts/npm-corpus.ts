@@ -258,30 +258,29 @@ export const checkNpmFile = (directory: string, file: string, coverage?: Coverag
                 : exit !== 0
                   ? "failure"
                   : "pass";
-      const sampledDomain =
-        exit === 0 ? lines.find((line) => line.startsWith("tla-ts samples ")) : undefined;
+      const sampledDomains =
+        exit === 0 ? lines.filter((line) => line.startsWith("tla-ts samples ")) : [];
       const note =
         signal !== null
           ? `The checker exited on ${signal}.`
-          : (diagnostic ??
-            sampledDomain ??
-            (exit === 0 ? undefined : `The checker exited with code ${exit}.`));
+          : (diagnostic ?? (exit === 0 ? undefined : `The checker exited with code ${exit}.`));
       const coverageGap = kind === "pass" && coverage?.kind === "incomplete" ? coverage : undefined;
+      const coverageNote = isWpt
+        ? `${note === undefined ? "" : `${note} `}Standalone Node model result: ${kind}. WPT browser harness and environment remain unverified.`
+        : coverageGap === undefined
+          ? note
+          : `Standalone Node model result: pass. ${coverageGap.note}`;
       resolve({
         file,
         kind:
-          kind === "pass" && (isWpt || coverageGap !== undefined || sampledDomain !== undefined)
+          kind === "pass" && (isWpt || coverageGap !== undefined || sampledDomains.length > 0)
             ? "incomplete"
             : kind,
         exit,
         signal,
         stdout: text,
         stderr: error,
-        note: isWpt
-          ? `${note === undefined ? "" : `${note} `}Standalone Node model result: ${kind}. WPT browser harness and environment remain unverified.`
-          : coverageGap === undefined
-            ? note
-            : `Standalone Node model result: pass. ${coverageGap.note}${sampledDomain === undefined ? "" : ` ${sampledDomain}`}`,
+        note: [coverageNote, ...sampledDomains].filter(Boolean).join("\n") || undefined,
         ...(coverageGap === undefined ? {} : { source: coverageGap.source }),
       });
     });

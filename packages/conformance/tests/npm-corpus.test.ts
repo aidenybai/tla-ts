@@ -276,6 +276,21 @@ export const check = (valve: Valve) => {
       "Standalone Node model result: pass. WPT browser harness and environment remain unverified.",
     );
   });
+
+  it("keeps every sampled domain alongside the unchecked-export diagnostic", async () => {
+    const file = "partially-checked.mts";
+    fileSystem.writeFileSync(
+      join(root, file),
+      `export const measure = (count: number, key: string) => count + key.length;
+export const skip = (value: any) => value;`,
+    );
+    const result = await checkNpmFile(root, file);
+    expect(result.exit).toBe(0);
+    expect(result.kind).toBe("incomplete");
+    expect(result.note).toContain("tla-ts checks 1 of the 2 functions");
+    expect(result.note).toContain("tla-ts samples the domain of parameter count");
+    expect(result.note).toContain("tla-ts samples the domain of parameter key");
+  });
 });
 
 describe("npm TypeScript syntax", () => {
