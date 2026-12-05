@@ -1401,7 +1401,7 @@ export const rank = (n: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
 });
 
 describe("pops and shortens an array natively", () => {
-  const POPPED = "true,two,1,|0|0|undefined|0|2|2|false|3|1";
+  const POPPED = "true,two,1,|0|0|undefined|0|2|2|false|3|1|6|1";
   const getSource = (expected: string, last: string) =>
     `let kept: number[] = [];
 export const drain = (n: 0 | 1 | 2) => {
@@ -1414,7 +1414,11 @@ export const drain = (n: 0 | 1 | 2) => {
   cut.length = 2;
   const grown = [0];
   grown.length = 3;
-  const summary = \`\${popped}|\${items.length}|\${Object.keys(items).length}|\${String(none)}|\${empty.length}|\${cut.length}|\${Object.keys(cut).length}|\${2 in cut}|\${grown.length}|\${Object.keys(grown).length}\`;
+  const sparse: number[] = [];
+  sparse[3000000000] = 1;
+  sparse[5] = 2;
+  sparse.length = 6;
+  const summary = \`\${popped}|\${items.length}|\${Object.keys(items).length}|\${String(none)}|\${empty.length}|\${cut.length}|\${Object.keys(cut).length}|\${2 in cut}|\${grown.length}|\${Object.keys(grown).length}|\${sparse.length}|\${Object.keys(sparse).length}\`;
   if (n === 2 && summary !== "${expected}") throw new Error("wrong: " + summary);
   if (n === 2) {
     kept = [7, 8, 9];

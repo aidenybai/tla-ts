@@ -91,6 +91,7 @@ const isWrapped = (value: NativeValue) =>
 const INDEX_KEY = /^(?:0|[1-9]\d*)$/;
 
 const NONE: unique symbol = Symbol("none");
+const SCANNED_INDICES = 100;
 
 const isPrimitive = (value: NativeValue) =>
   typeof value === "string" ||
@@ -478,6 +479,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return true;
   };
+  const dropIndex = (id: number, index: number) => {
+    const key = String(index);
+    const found = heap().getOwn(id, key);
+    if (found === undefined) return true;
+    if (found.configurable === false) return false;
+    heap().dropOwn(id, key);
+    return true;
+  };
   const setArrayLength = (id: number, descriptor: NDesc): Result | undefined => {
     const value = descriptor.value;
     if (value === ABSENT) return defineOwn(id, "length", descriptor);
@@ -512,15 +521,25 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     if (defined !== true) return defined;
     let end = length;
-    for (let index = old.value - 1; index >= length; index--) {
-      const key = String(index);
-      const found = heap().getOwn(id, key);
-      if (found === undefined) continue;
-      if (found.configurable === false) {
-        end = index + 1;
-        break;
+    if (old.value - length <= SCANNED_INDICES) {
+      for (let index = old.value - 1; index >= length; index--) {
+        if (!dropIndex(id, index)) {
+          end = index + 1;
+          break;
+        }
       }
-      heap().dropOwn(id, key);
+    } else {
+      const indices = heap()
+        .getIndexKeys(id)
+        .map(Number)
+        .filter((index) => index >= length)
+        .sort((left, right) => right - left);
+      for (const index of indices) {
+        if (!dropIndex(id, index)) {
+          end = index + 1;
+          break;
+        }
+      }
     }
     heap().putOwn(
       id,
