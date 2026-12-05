@@ -149,6 +149,23 @@ const COLLECTIONS = new Map([
   ["WeakSet", ["weakSet", "weakSetData"]],
 ]);
 
+const MS_PER_MINUTE = 60_000;
+const MAX_TIME = 8.64e15;
+
+const DATE_FIELDS = new Map<string, (date: Date) => number>([
+  ["Date", (date) => date.getUTCDate()],
+  ["Day", (date) => date.getUTCDay()],
+  ["FullYear", (date) => date.getUTCFullYear()],
+  ["Hours", (date) => date.getUTCHours()],
+  ["Milliseconds", (date) => date.getUTCMilliseconds()],
+  ["Minutes", (date) => date.getUTCMinutes()],
+  ["Month", (date) => date.getUTCMonth()],
+  ["Seconds", (date) => date.getUTCSeconds()],
+]);
+
+const clipTime = (time: number) =>
+  Number.isFinite(time) && Math.abs(time) <= MAX_TIME ? Math.trunc(time) + 0 : Number.NaN;
+
 const ARRAY_ITERATOR_NEXT = createTuple(["ArrayIterator", "next"]);
 const SYNC_LOOP = createRecord([
   ["iterationKind", "iterate"],
@@ -2221,21 +2238,77 @@ export const createNativePorts = (program: Program): NativePorts => {
           ])
         : NONE;
     }
+    if (builtin === "Date") {
+      if (args.length !== 1) return NONE;
+      const slots = typeof first === "number" ? clipTime(first) : getDateSlots(first);
+      const prototype = getConstructedPrototype(newTarget);
+      if (slots === undefined || prototype === undefined) return NONE;
+      return heap().getRef(
+        heap().allocObject(
+          prototype,
+          "date",
+          typeof slots === "number"
+            ? slots
+            : registers.constants.makeData([getFieldOf(slots, "data")]),
+        ),
+      );
+    }
     const collection = COLLECTIONS.get(builtin);
-    if (collection === undefined || !(newTarget instanceof NObj)) return NONE;
+    if (collection === undefined) return NONE;
     if (first !== undefined && first !== null) return NONE;
+    const prototype = getConstructedPrototype(newTarget);
+    if (prototype === undefined) return NONE;
+    const data = builtin === "WeakSet" ? createSet([]) : emptyTuple();
+    return heap().getRef(
+      heap().allocObject(prototype, collection[0], createRecord([[collection[1], data]])),
+    );
+  };
+  const getConstructedPrototype = (newTarget: NativeValue) => {
+    if (!(newTarget instanceof NObj)) return undefined;
     const objectClass = heap().getClass(newTarget.id);
     const prototype =
       CALLABLE.has(objectClass) && objectClass !== "proxy"
         ? heap().getOwn(newTarget.id, "prototype")
         : undefined;
-    if (prototype === undefined || !isData(prototype) || !(prototype.value instanceof NObj)) {
-      return NONE;
-    }
-    const data = builtin === "WeakSet" ? createSet([]) : emptyTuple();
-    return heap().getRef(
-      heap().allocObject(prototype.value, collection[0], createRecord([[collection[1], data]])),
+    return prototype !== undefined && isData(prototype) && prototype.value instanceof NObj
+      ? prototype.value
+      : undefined;
+  };
+  const getDateSlots = (value: NativeValue) =>
+    value instanceof NObj && heap().getClass(value.id) === "date"
+      ? heap().getStoredSlots(value.id)
+      : undefined;
+  const getLocalTime = (slots: Value) =>
+    numberFromTla(
+      callTla(program, "LocalTime@ESRuntime", [
+        getFieldOf(typeof slots === "number" ? toTla(slots) : getFieldOf(slots, "data"), "value"),
+      ]),
     );
+  const runDateMethod = (
+    method: string,
+    thisValue: NativeValue,
+    args: NativeValue[],
+  ): Result | typeof NONE => {
+    const slots = getDateSlots(thisValue);
+    const time =
+      slots === undefined || typeof slots === "number" ? slots : fromTla(getFieldOf(slots, "data"));
+    if (slots === undefined || typeof time !== "number" || !(thisValue instanceof NObj))
+      return NONE;
+    if (method === "getTime" || method === "valueOf") return time;
+    const isUtc = method.startsWith("getUTC");
+    const readField = method.startsWith("get")
+      ? DATE_FIELDS.get(method.slice(isUtc ? 6 : 3))
+      : undefined;
+    if (readField !== undefined) {
+      return Number.isNaN(time) ? time : readField(new Date(isUtc ? time : getLocalTime(slots)));
+    }
+    if (method === "getTimezoneOffset") {
+      return Number.isNaN(time) ? time : (time - getLocalTime(slots)) / MS_PER_MINUTE;
+    }
+    if (method !== "setTime" || typeof args[0] !== "number") return NONE;
+    const clipped = clipTime(args[0]);
+    heap().setSlots(thisValue.id, clipped);
+    return clipped;
   };
   const symbolFor = (key: string): Result => {
     const description = toTla(key);
@@ -2370,6 +2443,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       return symbolFor(first);
     }
     if (builtin === "Set" && method === "add") return addToSet(thisValue, first);
+    if (builtin === "Date") return runDateMethod(method, thisValue, args);
     if (builtin === "Function" && method === "call") {
       return isCallable(thisValue) ? callFunction(thisValue, first, args.slice(1)) : NONE;
     }
