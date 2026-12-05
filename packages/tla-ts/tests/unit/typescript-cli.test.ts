@@ -1397,6 +1397,51 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it.each([
+    "function run() { return 1; }\nmodule.exports = run;\n",
+    "const create = () => () => 1;\nmodule.exports = create();\n",
+    String.raw`\u006dodule.exports = Number;`,
+  ])("keeps an unchecked whole CommonJS function export incomplete", (source) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "entry.cjs"), source);
+    writeFileSync(
+      join(directory, "native.cjs"),
+      'if (require("./entry.cjs")(1) !== 1) throw new Error("export");\n',
+    );
+    expect(runNode(directory, "native.cjs").status).toBe(0);
+    const checked = runCli(directory, ["entry.cjs"]);
+    expect(checked.status).toBe(75);
+    expect(checked.stdout).toContain(
+      "tla-ts can't check any export of a CommonJS entry whose module.exports is callable",
+    );
+  });
+
+  it("reports unsupported CommonJS wrapper arguments before an export can escape", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "entry.cjs"), "arguments[2].exports = Number;\n");
+    writeFileSync(
+      join(directory, "native.cjs"),
+      'if (require("./entry.cjs")(1) !== 1) throw new Error("export");\n',
+    );
+    expect(runNode(directory, "native.cjs").status).toBe(0);
+    const checked = runCli(directory, ["entry.cjs"]);
+    expect(checked.status).toBe(255);
+    expect(checked.stderr).toContain(
+      "tla-ts can't read the arguments of the function that Node wraps a CommonJS module in",
+    );
+  });
+
+  it("keeps checking initialization where CommonJS exports a data object", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "entry.cjs"),
+      "const create = () => ({ value: 1 });\nmodule.exports = create();\n",
+    );
+    expect(getExit(runCli(directory, ["entry.cjs"]))).toEqual(
+      getExit(runNode(directory, "entry.cjs")),
+    );
+  });
+
   describe("checks a CommonJS model's exports as Node calls them", () => {
     const getModel = (limit: number, exported: string) =>
       `let count = 0;\nconst tick = () => {\n  count = count === 3 ? 0 : count + 1;\n};\nconst isBounded = () => count < ${limit};\n${exported}\n`;
