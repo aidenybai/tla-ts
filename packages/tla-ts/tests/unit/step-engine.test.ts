@@ -882,6 +882,39 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("keeps objects with keys made from Math.random in the step engine", () => {
+  const getSource = (read: string) =>
+    `const fiberKey = "__reactFiber$" + Math.random().toString(36).slice(2);
+const nodes: Record<string, unknown>[] = [{ text: "a" }, { text: "b" }];
+for (const node of nodes) node[fiberKey] = { count: 0 };
+export const click = (n: 0 | 1) => {
+  const node = nodes[n];
+  const fiber = node[fiberKey] as { count: number };
+  fiber.count = (fiber.count + 1) % 3;
+  node.label = String(fiber.count) + String(node[${JSON.stringify(read)}]);
+  return fiber.count;
+};
+`;
+
+  it("agrees with JS.tla without falling back to it", async () => {
+    const native = await checkModel(getSource("missing"), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.fallbacks.filter((entry) => entry[0].includes("Math.random"))).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("missing"), "off")));
+  });
+
+  it("stops where a key may equal one made from Math.random, as JS.tla does", async () => {
+    const native = await checkModel(getSource("__reactFiber$x"), "differential");
+    expect(native.message).toContain(
+      "tla-ts can't tell whether a value made from Math.random equals another",
+    );
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource("__reactFiber$x"), "off")),
+    );
+  });
+});
+
 describe("replays a failure in JS.tla", () => {
   const source = `"use strict";
 function make() {
