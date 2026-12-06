@@ -279,6 +279,7 @@ const Page = () => (
       </Section.Root>
       <Section.Root>
         <Section.Title>{CLOSING_TITLE}</Section.Title>
+        <ProjectLinks />
       </Section.Root>
     </Article.Body>
     <Footer />
