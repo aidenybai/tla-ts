@@ -21,6 +21,7 @@ import {
 } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames } from "../names";
+import { getOuterParts } from "./locals";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, type Library } from "../program";
 import { getHostSystem } from "../system";
@@ -2703,12 +2704,13 @@ export const frameModel = (
     notes.push(`tla-ts calls no ${unplain.name}: it is ${kind}`);
   }
   for (const definition of called) {
-    const findThis = (node: ts.Node): ts.Node | undefined =>
-      node.kind === ts.SyntaxKind.ThisKeyword
-        ? node
-        : ts.isFunctionLike(node) && !ts.isArrowFunction(node)
-          ? undefined
-          : ts.forEachChild(node, findThis);
+    const findThis = (node: ts.Node): ts.Node | undefined => {
+      if (node.kind === ts.SyntaxKind.ThisKeyword) return node;
+      const outer = getOuterParts(node);
+      return outer === undefined
+        ? ts.forEachChild(node, findThis)
+        : outer.map(findThis).find((found) => found !== undefined);
+    };
     const found =
       definition.label === undefined || ts.isArrowFunction(definition.node)
         ? undefined

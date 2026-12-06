@@ -1711,6 +1711,9 @@ describe("the CLI with TypeScript files", () => {
       [
         "exports.tick = () => {\n  tick();\n  exports.isBounded = isBounded;\n};\nexports.isBounded = () => true;",
       ],
+      [
+        "exports.tick = function () {\n  new (class {\n    self = this;\n  })();\n  tick();\n};\nexports.isBounded = isBounded;",
+      ],
     ])("agrees with Node where %s", (exported) => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "model.cjs"), getModel(3, exported));
@@ -1781,6 +1784,11 @@ describe("the CLI with TypeScript files", () => {
       [
         "its this is the caller's",
         "exports.tick = function () {\n  this.tick = tick;\n  tick();\n};\nexports.isBounded = isBounded;",
+        "tla-ts can't call exports.tick as Node's callers do: its this is the object that each reads it from",
+      ],
+      [
+        "its this is the caller's in a computed key",
+        'exports.tick = function () {\n  ({ [(this.tick = tick, "key")]() {} });\n  tick();\n};\nexports.isBounded = isBounded;',
         "tla-ts can't call exports.tick as Node's callers do: its this is the object that each reads it from",
       ],
     ])("stops at a function that %s", (_value, exported, message) => {

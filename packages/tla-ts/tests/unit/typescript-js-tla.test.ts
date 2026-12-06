@@ -560,6 +560,100 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("makes the arguments object of a function whose nested computed key reads it", () => {
+    const getSource = (shape: string, call: string, expected: string) =>
+      `${shape}\nconst result = ${call};\nif (result !== ${expected}) throw new Error(String(result));\n`;
+
+    it.each([
+      [
+        "a method",
+        "function f() { return Object.keys({ [arguments[0]]() {} })[0]; }",
+        'f("m")',
+        '"m"',
+        '"x"',
+      ],
+      [
+        "a getter",
+        "function f() { return Object.keys({ get [arguments[0]]() { return 1; } })[0]; }",
+        'f("g")',
+        '"g"',
+        '"x"',
+      ],
+      [
+        "a setter",
+        "function f() { return Object.keys({ set [arguments[0]](value) {} })[0]; }",
+        'f("s")',
+        '"s"',
+        '"x"',
+      ],
+      [
+        "a class's method",
+        "function f() { return Object.getOwnPropertyNames((class { [arguments[0]]() {} }).prototype)[1]; }",
+        'f("i")',
+        '"i"',
+        '"x"',
+      ],
+      [
+        "a class's static field",
+        "function f() { return Object.keys(class { static [arguments[0]] = 1; })[0]; }",
+        'f("t")',
+        '"t"',
+        '"x"',
+      ],
+      [
+        "a class's field",
+        "function f() { return Object.keys(new (class { [arguments[0]] = 1; })())[0]; }",
+        'f("d")',
+        '"d"',
+        '"x"',
+      ],
+      [
+        "a shorthand property",
+        "function f() { return Object.keys({ [Object.keys({ arguments })[0]]() {} })[0]; }",
+        "f()",
+        '"arguments"',
+        '"x"',
+      ],
+      [
+        "an arrow function",
+        "function f() { return Object.keys({ [(() => arguments[0])()]() {} })[0]; }",
+        'f("a")',
+        '"a"',
+        '"x"',
+      ],
+      [
+        "a class's extends clause",
+        "function f() { return new (class extends arguments[0] {})() instanceof arguments[0]; }",
+        "f(Object)",
+        "true",
+        "false",
+      ],
+      [
+        "a mapped parameter",
+        'function f(a) { ({ [(arguments[0] = 5, "k")]() {} }); return a; }',
+        "f(1)",
+        "5",
+        "1",
+      ],
+      [
+        "a count of the arguments",
+        "function f() { return Object.keys({ [arguments[0]]() {} })[0] + arguments.length; }",
+        'f("c", 2)',
+        '"c2"',
+        '"c1"',
+      ],
+    ])("reads them in %s", async (_name, shape, call, expected, wrong) => {
+      expect(() => runInNewContext(getSource(shape, call, expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(shape, call, expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+      expect(() => runInNewContext(getSource(shape, call, wrong))).toThrow();
+      expect(
+        (await checkScript(getSource(shape, call, wrong), false, "", "spec.js")).message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("assigns each enumerable own property of a source as Object.assign does", () => {
     const getSource = (expected: string) => `
       const symbol = Symbol("s");
