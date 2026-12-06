@@ -14,12 +14,14 @@ import {
   isStackOverflow,
   isVirtualMachineError,
   TlaBoundValueError,
+  TlaError,
   TlaEvaluationError,
   TlaHeadedError,
   TlaIllegalStateError,
   TlaIncompleteSuccessorError,
   TlaModuleError,
   TlaOutOfMemoryError,
+  TlaSetBoundError,
   TlaStackOverflowError,
   TlaStoreLimitError,
   UNEXPECTED_EVAL_EXCEPTION,
@@ -37,7 +39,7 @@ import {
 } from "./evaluate";
 import { getRootKey } from "./root-key";
 import { describeRange } from "./describe-expression";
-import { isExpressionImpure } from "./dependencies";
+import { isExpressionImpure, type LocalFacts } from "./dependencies";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
@@ -147,6 +149,7 @@ import {
   type SuccessorWorkers,
 } from "./successor-workers";
 import { encodeWorkerModules, encodeWorkerValues } from "./typescript/spec/worker-program";
+import type { PlainRecord } from "./plain-module";
 import {
   enumerateTypedFilter,
   holdsTypedAssumption,
@@ -518,6 +521,11 @@ const searchStates = (
   const programPath = (options.workers ?? 1) > 1 ? options.programPath : undefined;
   const workerModules =
     programPath === undefined ? undefined : encodeWorkerModules(options.preparedModules ?? []);
+  const laidOut = options.preparedModules?.find(
+    (prepared) => prepared.layout !== undefined,
+  )?.module;
+  let plain: PlainRecord | undefined;
+  let localFacts: LocalFacts | undefined;
   const created = createCheckEnvironment(
     config,
     programPath === undefined
@@ -534,42 +542,50 @@ const searchStates = (
             loadedClasses.set(name, bytes);
             return bytes;
           },
+          onPlainModule: (module, record) => {
+            if (module === laidOut) plain = record();
+          },
+          onLocalFacts: (local) => {
+            localFacts = local;
+          },
         },
     output.print,
   );
-  launched.workers =
+  const source = options.source;
+  const launchWorkers =
     workerModules !== undefined &&
-    typeof options.source === "string" &&
+    typeof source === "string" &&
     options.maxStoredValues === undefined &&
     options.coverage === undefined &&
     options.dump === undefined &&
     !options.isContinued
-      ? launchSuccessorWorkers(
-          {
-            source: options.source,
-            program: workerModules,
-            config,
-            settings: {
-              seed: options.seed,
-              fingerprintPolynomial: options.fingerprintPolynomial,
-              isLazyValueExpanded: options.isLazyValueExpanded,
-              isViewPrinted: options.isViewPrinted,
-              maxSetSize: options.maxSetSize,
-              isTool: options.isTool,
-              traceSpec: options.traceSpec,
-              isSanyReported: options.isSanyReported,
-              isWarningEnabled: options.isWarningEnabled,
-              version: options.version,
-              moduleOperators: options.moduleOperators,
-              runtimeInvariants: options.runtimeInvariants,
-              hasUserFile: options.hasUserFile,
-              errorCodes: options.errorCodes,
+      ? () =>
+          launchSuccessorWorkers(
+            {
+              source,
+              program: { ...workerModules, plain, localFacts },
+              config,
+              settings: {
+                seed: options.seed,
+                fingerprintPolynomial: options.fingerprintPolynomial,
+                isLazyValueExpanded: options.isLazyValueExpanded,
+                isViewPrinted: options.isViewPrinted,
+                maxSetSize: options.maxSetSize,
+                isTool: options.isTool,
+                traceSpec: options.traceSpec,
+                isSanyReported: options.isSanyReported,
+                isWarningEnabled: options.isWarningEnabled,
+                version: options.version,
+                moduleOperators: options.moduleOperators,
+                runtimeInvariants: options.runtimeInvariants,
+                hasUserFile: options.hasUserFile,
+                errorCodes: options.errorCodes,
+              },
+              modules: [...loadedModules],
+              classes: [...loadedClasses],
             },
-            modules: [...loadedModules],
-            classes: [...loadedClasses],
-          },
-          options.workers ?? 1,
-        )
+            options.workers ?? 1,
+          )
       : undefined;
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
@@ -920,9 +936,15 @@ const searchStates = (
         } catch (error) {
           const isFingerprintFailure =
             error instanceof TlaEvaluationError && tracing.callStack?.fingerprint !== undefined;
-          if (!isFingerprintFailure && !isStackOverflow(error)) throw error;
+          if (
+            !isFingerprintFailure &&
+            !isStackOverflow(error) &&
+            !(error instanceof TlaSetBoundError)
+          ) {
+            throw error;
+          }
           deferred.push(error);
-          frozenDepth = tracing.callStack?.expressions.length ?? 0;
+          frozenDepth = tracing.callStack?.isFrozen ? tracing.callStack.expressions.length : 0;
         }
       });
       if (deferred.length === 0) return;
@@ -1780,7 +1802,7 @@ const searchStates = (
     !getDescription().isNextOverlapping
       ? search.getTypedChecks(liveness?.solutions)
       : undefined;
-  const typed =
+  const typedSearch =
     typedChecks &&
     runTypedSearch(environment, {
       ...typedChecks,
@@ -1818,6 +1840,7 @@ const searchStates = (
         typedPeriodic.at = clock.now() + PROGRESS_INTERVAL;
       },
     });
+  const typed = typedSearch instanceof TlaError ? undefined : typedSearch;
   const parallel = typed === undefined ? checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
     options.onLongSearch?.();
@@ -1914,6 +1937,7 @@ const searchStates = (
         }
         return outcome !== undefined;
       };
+      if (typedSearch instanceof TlaError) throw typedSearch;
       if (coverage) {
         try {
           replayCoveredInitialStates((state) => {
@@ -1995,14 +2019,14 @@ const searchStates = (
     liveness?.isTakingSteps === true ||
     getDescription().isNextOverlapping;
   let isWorkerStartDue =
-    launched.workers !== undefined &&
+    launchWorkers !== undefined &&
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
-  if (!isWorkerStartDue) launched.workers?.stop();
   let successorWorkers: SuccessorWorkers | undefined;
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
+    launched.workers = launchWorkers?.();
     const values = encodeWorkerValues(options.preparedModules ?? [], environment);
     return (
       workerModules &&

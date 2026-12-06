@@ -12,6 +12,7 @@ import type { Closure, Environment } from "./evaluate";
 import { hasSubstitutedName } from "./instances";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getBoundNames } from "./resolve";
+import { shareNumbers } from "./transfer";
 
 interface DefinitionNames extends Pick<
   Environment,
@@ -641,6 +642,17 @@ const EMPTY_BASE: BaseFacts = {
   assumptions: new Set(),
 };
 
+export interface LocalFacts {
+  rows: Uint32Array;
+  edgeStarts: Int32Array;
+  callees: Int32Array;
+  edgeFlags: Uint8Array;
+  owners: Int32Array;
+  letStarts: Int32Array;
+  letParents: Int32Array;
+  letEffects: Uint32Array;
+}
+
 export const createDefinitionFacts = (
   environment: DefinitionNames,
   assumptions: Expression[],
@@ -648,6 +660,8 @@ export const createDefinitionFacts = (
   base: BaseFacts = EMPTY_BASE,
   baseDefinitions?: readonly Definition[],
   letOwners: readonly LetOwners[] = [],
+  shared?: LocalFacts,
+  onLocalFacts?: (local: LocalFacts) => void,
 ): DefinitionFacts => {
   const definitions = [...new Set(environment.definitions.values())];
   const offset = base.definitions.length;
@@ -675,32 +689,65 @@ export const createDefinitionFacts = (
   const baseRows = getBaseRows(base, words, definitions.length);
   const local = baseRows.reads;
   const localImpurity = baseRows.purity;
-  const lets: LetColumns = { numbers: new Map(), parents: [], effects: [] };
-  const letStarts = new Int32Array(definitions.length).fill(-1);
-  const edgeStarts = new Int32Array(definitions.length + 1);
-  const callees: number[] = [];
-  const edgeFlags: number[] = [];
-  const owners: number[] = [];
-  const addEdge = (callee: Definition, flags: number, owner: number) => {
-    callees.push(ids.get(callee) ?? -1);
-    edgeFlags.push(flags);
-    owners.push(owner);
+  const lets: LetColumns = {
+    numbers: new Map(),
+    parents: shared === undefined ? [] : Array.from(shared.letParents),
+    effects: shared === undefined ? [] : Array.from(shared.letEffects),
   };
-  for (let id = 0; id < definitions.length; id++) {
-    const definition = definitions[id];
+  const letStarts = shared?.letStarts ?? new Int32Array(definitions.length).fill(-1);
+  const collectLocalEdges = () => {
+    const letFirsts = new Int32Array(definitions.length);
+    const edgeStarts = new Int32Array(definitions.length + 1);
+    const callees: number[] = [];
+    const edgeFlags: number[] = [];
+    const owners: number[] = [];
+    const addEdge = (callee: Definition, flags: number, owner: number) => {
+      callees.push(ids.get(callee) ?? -1);
+      edgeFlags.push(flags);
+      owners.push(owner);
+    };
+    for (let id = 0; id < definitions.length; id++) {
+      const definition = definitions[id];
 
-    edgeStarts[id] = callees.length;
-    if (id < offset) continue;
-    const preparedFacts = prepared.get(definition);
-    const isPrepared = preparedFacts !== undefined && preparedFacts.row.length === words;
-    if (isPrepared) letStarts[id] = lets.parents.length;
-    const row = isPrepared
-      ? readPreparedFacts(preparedFacts, environment, lets, addEdge)
-      : collectEdges(definition, environment, words, lets, addEdge);
-    local.set(row, id * words);
-    localImpurity[id * words] = row[0] & PURITY_MASK;
-  }
-  edgeStarts[definitions.length] = callees.length;
+      edgeStarts[id] = callees.length;
+      letFirsts[id] = lets.parents.length;
+      if (id < offset) continue;
+      const preparedFacts = prepared.get(definition);
+      const isPrepared = preparedFacts !== undefined && preparedFacts.row.length === words;
+      if (isPrepared) letStarts[id] = lets.parents.length;
+      const row = isPrepared
+        ? readPreparedFacts(preparedFacts, environment, lets, addEdge)
+        : collectEdges(definition, environment, words, lets, addEdge);
+      local.set(row, id * words);
+      localImpurity[id * words] = row[0] & PURITY_MASK;
+    }
+    edgeStarts[definitions.length] = callees.length;
+    if (onLocalFacts !== undefined && offset === 0) {
+      onLocalFacts({
+        rows: shareNumbers(Uint32Array, local),
+        edgeStarts: shareNumbers(Int32Array, edgeStarts),
+        callees: shareNumbers(Int32Array, callees),
+        edgeFlags: shareNumbers(Uint8Array, edgeFlags),
+        owners: shareNumbers(Int32Array, owners),
+        letStarts: shareNumbers(Int32Array, letFirsts),
+        letParents: shareNumbers(Int32Array, lets.parents),
+        letEffects: shareNumbers(Uint32Array, lets.effects),
+      });
+    }
+    return { edgeStarts, callees, edgeFlags, owners };
+  };
+  const readLocalEdges = (read: LocalFacts) => {
+    local.set(read.rows);
+    for (let id = 0; id < definitions.length; id++) {
+      localImpurity[id * words] = local[id * words] & PURITY_MASK;
+    }
+    return read;
+  };
+  const localEdges = shared === undefined ? collectLocalEdges() : readLocalEdges(shared);
+  const edgeStarts = localEdges.edgeStarts;
+  const callees = localEdges.callees;
+  const edgeFlags = localEdges.edgeFlags;
+  const owners = localEdges.owners;
   const getEdgeLists = (isIncluded: (edge: number) => boolean): EdgeLists => {
     const starts = new Int32Array(definitions.length + 1);
     const targets: number[] = [];

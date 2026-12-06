@@ -3729,6 +3729,31 @@ describe("evaluation errors match TLC", () => {
     ]).toEqual([[1002], "invariant-violation", ["1"]]);
   });
 
+  it.each([
+    ["\\E f \\in [1 .. 40 -> 1 .. 3] : f[1] = x", { x: 0 }, [3, 1, 1, 1]],
+    ["x = 0 \\/ (\\E f \\in [1 .. 40 -> 1 .. 3] : TRUE)", { x: 1 }, [3, 2, 2, 1]],
+    ["IF x = 1 THEN \\E f \\in [1 .. 40 -> 1 .. 3] : TRUE ELSE x # 2", { x: 1 }, [3, 2, 2, 1]],
+  ])(
+    "counts the initial states after one whose invariant %s fails at -maxSetSize, as TLC's DoInitFunctor does",
+    async (invariant, initialState, counts) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in {0, 1, 2}\nNext == x' = x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.initialState,
+        formatCallStackLines(result),
+        getFailureSummary(result),
+      ]).toEqual([
+        "Attempted to construct a set with too many elements (>1000000).",
+        initialState,
+        [],
+        ["error", [], counts, 75],
+      ]);
+    },
+  );
+
   it("swallows a constant invariant that runs out of memory at startup and reports it at each initial state, as TLC's SpecProcessor#processConstantDefns and DoInitFunctor do", async () => {
     const reported: number[] = [];
     const result = await check({
@@ -5433,6 +5458,41 @@ describe("evaluation errors match TLC", () => {
     [
       "x' = x",
       "\\A r \\in [a : [b : [1 .. 40 -> 1 .. 3]]] : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A r \\in [a : {f \\in [1 .. 40 -> 1 .. 3] : TRUE}] : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A r \\in [a : {f \\in [1 .. 40 -> 1 .. 3] : f[1] = 1}, b : 1 .. 2] : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A t \\in {f \\in [1 .. 40 -> 1 .. 3] : TRUE} \\X {0} : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A r \\in [a : {s \\in SUBSET (1 .. 40) : TRUE}] : TRUE",
+      "Attempted to construct a set with too many elements (>10).",
+      [],
+      undefined,
+    ],
+    [
+      "x' = x",
+      "\\A f \\in UNION {[1 .. 40 -> 1 .. 3]} : TRUE",
       "Attempted to construct a set with too many elements (>10).",
       [],
       undefined,

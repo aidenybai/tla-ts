@@ -1,5 +1,7 @@
 import { IconArrowsExpand, IconMinus } from "@pierre/icons";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -20,7 +22,6 @@ import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-worker";
 import type { SearchState } from "@/lib/search";
-import type { Search } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useRun } from "@/hooks/use-run";
@@ -28,11 +29,9 @@ import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
 import { Maze } from "./maze";
-import { useMazeCard } from "./maze-card";
 import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
 import { Code } from "./code";
-import { Statechart } from "./statechart";
-import { Tour, type TourStep } from "./tour";
+import type { TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -47,13 +46,13 @@ const MAZE_START: Square = { x: 0, y: 6 };
 const TOUR_VIEWS: View[] = [
   "typescript",
   "typescript",
+  "statechart",
+  "statechart",
   "tla",
   "statechart",
   "statechart",
-  "statechart",
-  "statechart",
 ];
-const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 4, 5, 6]);
+const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
 const ARROW_KEYS = [
@@ -97,7 +96,7 @@ const addTest = (source: Source, test: Source, keys: string[]): Source => {
 };
 const KEY_MS = 420;
 const FIRST_RESULT_STEP = 2;
-const BUG_STEP = 4;
+const BUG_STEP = 3;
 const GROW_MS = 115;
 
 const getMoveLines = (code: string) => {
@@ -133,7 +132,7 @@ interface ExampleState {
   view: View;
   setView: (view: View) => void;
   isRunning: boolean;
-  /** The check's own state, which the tour holds back from the result until its TLA+ step. */
+  /** The check's own state, which the tour holds back from the result until its search step. */
   runState: "idle" | "running" | "done";
   hasRun: boolean;
   isBugFound: boolean;
@@ -191,9 +190,10 @@ const ExampleRoot = (props: RootProps) => {
   const result = isBusy || isResultHeld ? undefined : runner.result;
   const [hoveredStateId, setHoveredStateId] = useState<string>();
   const path = useSearchPath(result?.search, hoveredStateId);
+  const isCompileNeeded = view !== "typescript" || isRunWaiting || tourStep !== undefined;
   useEffect(() => {
-    void compilations[example.fileName]?.().then(setCompiled);
-  }, [example.fileName]);
+    if (isCompileNeeded) void compilations[example.fileName]?.().then(setCompiled);
+  }, [example.fileName, isCompileNeeded]);
   useEffect(() => {
     if (!isRunWaiting || compiled === undefined) return;
     setIsRunWaiting(false);
@@ -383,41 +383,9 @@ const ExampleHint = () => {
   );
 };
 
-interface ChartProps {
-  search: Search;
-  colors: Record<string, string>;
-  shownCount: number;
-}
-
-const ExampleChart = (props: ChartProps) => {
-  const state = exampleContext.useParts();
-  const search = props.search;
-  const explored = useMemo(
-    () => ({
-      ...search,
-      listedStates: search.checkedStates,
-      edges: search.edges.filter((edge) =>
-        search.checkedStates.some(
-          (found) => found.id === edge.toId && found.parentId === edge.fromId,
-        ),
-      ),
-    }),
-    [search],
-  );
-  const mazeCard = useMazeCard(search);
-  return (
-    <Statechart.Root
-      search={explored}
-      colors={props.colors}
-      onHover={state.hoverState}
-      card={mazeCard}
-      isBugFramed={(state.tourStep ?? 0) >= BUG_STEP}
-    >
-      <Statechart.Canvas shownCount={props.shownCount} />
-      <Statechart.Controls />
-    </Statechart.Root>
-  );
-};
+const ExampleChart = lazy(() =>
+  import("./example-chart").then((loaded) => ({ default: loaded.ExampleChart })),
+);
 
 interface SourceProps {
   children?: ReactNode;
@@ -572,11 +540,15 @@ const ExampleSource = (props: SourceProps) => {
               state.isFull && "sm:pr-80",
             )}
           >
-            {search ? (
-              <ExampleChart search={search} colors={colors} shownCount={growth.count} />
-            ) : (
-              <Statechart.Loading />
-            )}
+            <Suspense>
+              <ExampleChart
+                search={search}
+                colors={colors}
+                shownCount={growth.count}
+                isBugFramed={(state.tourStep ?? 0) >= BUG_STEP}
+                onHover={state.hoverState}
+              />
+            </Suspense>
           </div>
         ) : (
           <div
@@ -657,6 +629,8 @@ const ExamplePreview = () => {
   );
 };
 
+const Tour = lazy(() => import("./tour").then((loaded) => ({ default: loaded.Tour })));
+
 const ExampleTour = () => {
   const state = exampleContext.useParts();
   const code = state.example.typescript.code;
@@ -693,31 +667,31 @@ const ExampleTour = () => {
       },
       {
         note: "a test can't check for every bug",
-        startsAt: 6.2,
+        startsAt: 6,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, testLines.first, testLines.last),
       },
       {
-        note: "TLA-ts compiles it to TLA+, a formal verification language",
-        startsAt: 10.15,
-        place: "below",
-        isZoomed: true,
-        getTargets: (root) => getTourLines(root, stepLine, stepLine),
-      },
-      {
-        note: "it checks every single state, unlike a normal test",
-        startsAt: 15.85,
+        note: "TLA-ts maps out every single state and checks all of them",
+        startsAt: 9.96,
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
       },
       {
         note: "a bug! the robot can reach the heart",
-        startsAt: 21.25,
+        startsAt: 16.98,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
+      },
+      {
+        note: "TLA-ts compiles my code to TLA+, a formal verification language",
+        startsAt: 19.88,
+        place: "below",
+        isZoomed: true,
+        getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
         note: "My coding agent fixes the bug and checks it again.",
@@ -742,7 +716,7 @@ const ExampleTour = () => {
             </AgentSession.Reply>
           </AgentSession.Root>
         ),
-        startsAt: 24.65,
+        startsAt: 25.4,
         place: "center",
         isZoomed: false,
         getTargets: (root) => [root],
@@ -756,7 +730,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 29.4,
+        startsAt: 30.12,
         place: "center",
         action: "Get started",
         isZoomed: false,
@@ -785,20 +759,22 @@ const ExampleTour = () => {
   }, [tourStep, start]);
   if (state.tourStep === undefined) return null;
   return (
-    <Tour
-      steps={steps}
-      step={state.tourStep}
-      watch={watch}
-      voiceRef={state.voiceRef}
-      isPaused={state.isTourPaused}
-      onPausedChange={state.setIsTourPaused}
-      onStepChange={state.setTourStep}
-      onClose={() => state.setTourStep(undefined)}
-      onAction={() => {
-        state.setTourStep(undefined);
-        document.getElementById("install")?.scrollIntoView({ behavior: "smooth" });
-      }}
-    />
+    <Suspense>
+      <Tour
+        steps={steps}
+        step={state.tourStep}
+        watch={watch}
+        voiceRef={state.voiceRef}
+        isPaused={state.isTourPaused}
+        onPausedChange={state.setIsTourPaused}
+        onStepChange={state.setTourStep}
+        onClose={() => state.setTourStep(undefined)}
+        onAction={() => {
+          state.setTourStep(undefined);
+          document.getElementById("install")?.scrollIntoView({ behavior: "smooth" });
+        }}
+      />
+    </Suspense>
   );
 };
 

@@ -976,12 +976,17 @@ describe("reads the clock that a program gives in place of the host's", () => {
   });
 
   it.each([
-    "const host = performance; globalThis.performance = { now: () => 0 }; host.now() > 0;",
-    "Date.now = () => 0; new Date().getTime() > 0;",
-  ])("stops where %s reads the host's clock", async (code) => {
-    expect((await checkModules({ "main.js": code })).message).toContain(
-      "tla-ts can't read the host's clock",
-    );
+    'const host = performance; globalThis.performance = { now: () => -1 }; if (host.now() < 0) throw new Error("before");',
+    'Date.now = () => 0; const time = new Date().getTime(); if (time + 1 === time) throw new Error("same");',
+  ])("runs %s, which reads the host's clock", async (code) => {
+    expect((await checkModules({ "main.js": code })).message).toBeUndefined();
+  });
+
+  it.each([
+    'const host = performance; globalThis.performance = { now: () => -1 }; if (host.now() >= 0) throw new Error("after");',
+    'Date.now = () => 0; if (new Date().getTime() !== 0) throw new Error("nonzero");',
+  ])("rejects %s, which reads the host's clock", async (code) => {
+    expect((await checkModules({ "main.js": code })).message).toContain(THREW);
   });
 
   it.each(["performance.mark", "performance.timeOrigin = 0", "Object.create(performance).now = 0"])(
@@ -1983,6 +1988,26 @@ describe("compiles CommonJS modules as Node loads them", () => {
     expect((await checkModules(getFiles("log.push(module.id);", "."))).message).toContain(
       "tla-ts can't use a CommonJS module's module",
     );
+  });
+});
+
+describe("names a function that a CommonJS module assigns to exports as V8 infers it", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      'import state from "./state.cjs";\nconst log = [state.useState(0)];',
+      expected,
+    ),
+    "state.cjs": `exports.useState = function (initial) {
+      return new Error("x").stack.split("\\n")[1].trim().split(" (")[0];
+    };`,
+  });
+
+  it("agrees with Node", async () => {
+    expect((await checkModules(getFiles("at exports.useState"))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect((await checkModules(getFiles("at useState"))).message).toContain(THREW);
   });
 });
 
