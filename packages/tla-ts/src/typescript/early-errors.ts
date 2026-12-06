@@ -85,6 +85,8 @@ const isAccepted = (text) => {
     new SourceTextModule(text);
     return true;
   } catch (error) {
+    // Node's vm can't make a module that defers an import, which V8 parses behind --js-defer-import-eval.
+    if (error.code === "ERR_INTERNAL_ASSERTION" && error.message.startsWith("Invalid phase value: 2")) return true;
     if (!(error instanceof SyntaxError)) throw error;
     return false;
   }

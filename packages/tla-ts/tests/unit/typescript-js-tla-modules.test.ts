@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { setFlagsFromString } from "node:v8";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { fileSystem } from "../../src/file-system";
@@ -85,11 +86,17 @@ const checkModules = (files: Record<string, string>, isModule = true, isCodeRetu
   });
 };
 
-const checkEntry = (files: Record<string, string>, entry: string) => {
+const checkEntry = (
+  files: Record<string, string>,
+  entry: string,
+  nodeFlags: readonly string[] = [],
+) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-kinds-"));
   directories.push(directory);
   for (const file of Object.entries(files)) writeFileSync(join(directory, file[0]), file[1]);
-  const node = spawnSync(process.execPath, [join(directory, entry)], { encoding: "utf8" }).status;
+  const node = spawnSync(process.execPath, [...nodeFlags, join(directory, entry)], {
+    encoding: "utf8",
+  }).status;
   return new Promise<ModuleResult & { node: number | null }>((resolve) => {
     worker.postMessage({
       id: pending.length,
@@ -638,6 +645,48 @@ if (self[key] === 1) throw new Error("observed");
         0,
         expect.stringContaining("tla-ts can't import a module's source"),
       ]);
+    });
+  });
+
+  describe("evaluates a deferred import where its namespace is first read, as Node does with --js-defer-import-eval", () => {
+    beforeAll(() => setFlagsFromString("--js-defer-import-eval"));
+
+    const getFiles = (expected: string) => ({
+      "package.json": '{ "type": "module" }',
+      "log.js": "export const log = [];",
+      "dep.js": 'import { log } from "./log.js"; log.push("dep"); export const value = "value";',
+      "eager.js": 'import { log } from "./log.js"; log.push("eager");',
+      "main.js": `import { log } from "./log.js";
+        import defer * as dep from "./dep.js";
+        import defer * as eager from "./eager.js";
+        import "./eager.js";
+        log.push("main", Object.prototype.toString.call(dep), typeof dep.then, dep.value, Object.keys(eager).length);
+        if (log.join() !== "${expected}") throw new Error(log.join());`,
+    });
+
+    it("agrees with Node", async () => {
+      const result = await checkEntry(
+        getFiles("eager,dep,main,[object Deferred Module],undefined,value,0"),
+        "main.js",
+        ["--js-defer-import-eval"],
+      );
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects another result", async () => {
+      const result = await checkEntry(
+        getFiles("dep,eager,main,[object Deferred Module],undefined,value,0"),
+        "main.js",
+        ["--js-defer-import-eval"],
+      );
+      expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+    });
+
+    it("stops at import.defer(), which ends Node", async () => {
+      const result = await checkModules({
+        "main.js": 'import.defer("./main.js").catch(() => {});',
+      });
+      expect(result.message).toContain("tla-ts can't defer a dynamic import yet");
     });
   });
 

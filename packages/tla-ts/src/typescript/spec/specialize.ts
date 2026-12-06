@@ -1520,6 +1520,13 @@ export const specialize = (
     if (
       ts.isMetaProperty(node.expression) &&
       node.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+      node.expression.name.text === "defer"
+    ) {
+      throw new TlaTypeScriptError("tla-ts can't defer a dynamic import yet", node);
+    }
+    if (
+      ts.isMetaProperty(node.expression) &&
+      node.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
       node.expression.name.text === "source"
     ) {
       const specifier = value(node.arguments[0], scope);
@@ -2193,6 +2200,12 @@ export const specialize = (
     if (ts.isMetaProperty(node)) {
       if (node.keywordToken === ts.SyntaxKind.NewKeyword)
         return (state, context) => apply("Ok", [state, apply("GetNewTarget", [state, context])]);
+      if (node.name.text !== "meta") {
+        throw new TlaTypeScriptError(
+          `tla-ts can't compile import.${node.name.text} other than as a call`,
+          node,
+        );
+      }
       if (files[(fileNumbers.get(node.getSourceFile()) ?? 1) - 1].kind !== "module") {
         throw new TlaTypeScriptError("tla-ts can't compile import.meta outside a module", node);
       }
@@ -5268,7 +5281,7 @@ export const specialize = (
     const imports: CodeNode[] = [];
     const importedNames: string[] = [];
     const exports: CodeNode[] = [];
-    const requests: { request: CodeNode; text: string }[] = [];
+    const requests: { request: CodeNode; text: string; phase: "evaluation" | "defer" }[] = [];
     for (const innerStatement of statements) {
       if (
         ts.isImportEqualsDeclaration(innerStatement) ||
@@ -5285,12 +5298,10 @@ export const specialize = (
       if (ts.isImportDeclaration(innerStatement)) {
         const request = getRequest(innerStatement);
         if (request === undefined) continue;
-        requests.push(request);
-        if (clause?.phaseModifier !== undefined) {
-          throw new TlaTypeScriptError(
-            "tla-ts can't import a module's source or defer it yet",
-            innerStatement,
-          );
+        const isDeferred = clause?.phaseModifier === ts.SyntaxKind.DeferKeyword;
+        requests.push({ ...request, phase: isDeferred ? "defer" : "evaluation" });
+        if (clause?.phaseModifier !== undefined && !isDeferred) {
+          throw new TlaTypeScriptError("tla-ts can't import a module's source yet", innerStatement);
         }
         const getEntry = (importName: CodeNode, localName: string) => {
           importedNames.push(localName);
@@ -5312,7 +5323,7 @@ export const specialize = (
               ["request", request.request],
               ["isNamespace", "TRUE"],
               ["isSource", "FALSE"],
-              ["isDeferred", "FALSE"],
+              ["isDeferred", getBool(isDeferred)],
               ["importName", tuple([])],
               ["localName", codeUnits(bindings.name.text)],
             ]),
@@ -5328,7 +5339,7 @@ export const specialize = (
       }
       if (ts.isExportDeclaration(innerStatement)) {
         const request = getRequest(innerStatement);
-        if (request !== undefined) requests.push(request);
+        if (request !== undefined) requests.push({ ...request, phase: "evaluation" });
         const innerClause = innerStatement.exportClause;
         const getExportEntry = (exportName: CodeNode, kind: string, importName: CodeNode) =>
           apply("ExportEntry", [
@@ -5457,12 +5468,14 @@ export const specialize = (
       ),
     );
     bodies.push(statementList(statements, scope));
-    const seen = new Set<string>();
-    const dedupedRequests = requests.filter((request) => {
-      const isNew = !seen.has(request.text);
-      seen.add(request.text);
-      return isNew;
-    });
+    const getDistinctRequests = (getKey: (request: (typeof requests)[number]) => string) => {
+      const seen = new Set<string>();
+      return requests.filter((request) => {
+        const isNew = !seen.has(getKey(request));
+        seen.add(getKey(request));
+        return isNew;
+      });
+    };
     addDefinition(
       defineOperator(
         `ModuleNode${number}`,
@@ -5475,14 +5488,17 @@ export const specialize = (
           ["hasTopLevelAwait", getBool(hasTopLevelAwait(file.sourceFile))],
           ["imports", tuple(imports)],
           ["exports", tuple(exports)],
-          ["requests", tuple(dedupedRequests.map((request) => request.request))],
+          [
+            "requests",
+            tuple(getDistinctRequests((request) => request.text).map((request) => request.request)),
+          ],
           [
             "phases",
             tuple(
-              dedupedRequests.map((request) =>
+              getDistinctRequests((request) => `${request.phase} ${request.text}`).map((request) =>
                 recordOf([
                   ["request", request.request],
-                  ["phase", string("evaluation")],
+                  ["phase", string(request.phase)],
                 ]),
               ),
             ),

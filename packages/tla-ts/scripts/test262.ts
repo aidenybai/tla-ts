@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { setFlagsFromString } from "node:v8";
 import { constants, createContext, runInContext, Script } from "node:vm";
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../src/errors";
@@ -43,6 +44,10 @@ interface Metadata {
 
 // tla-ts takes local time to be UTC, so Node's Date must too.
 process.env.TZ = "UTC";
+
+// Node 26 parses import defer only behind this V8 flag, in this process and in the ones it starts.
+const DEFER_FLAG = "--js-defer-import-eval";
+setFlagsFromString(DEFER_FLAG);
 
 const HARNESS = readFileSync(join(CONFORMANCE_DIRECTORY, "test262-harness.ts"), "utf8");
 
@@ -297,13 +302,18 @@ const getModuleError = (source: string, path?: string) => {
   if (path !== undefined) writeFileSync(path, output);
   return getProcessFailure(
     path === undefined
-      ? spawnSync(process.execPath, ["--require", HOST_PATH, "--input-type=module", "-"], {
-          input: output,
-          encoding: "utf8",
-        })
+      ? spawnSync(
+          process.execPath,
+          [DEFER_FLAG, "--require", HOST_PATH, "--input-type=module", "-"],
+          {
+            input: output,
+            encoding: "utf8",
+          },
+        )
       : spawnSync(
           process.execPath,
           [
+            DEFER_FLAG,
             "--require",
             HOST_PATH,
             ...(hasImportCall(source) ? ["--require", TIMERS_PATH] : []),
@@ -341,7 +351,8 @@ const isEarlyError = (code: number) =>
   (code >= 1000 && code < 2000) || (code >= 17000 && code < 18000) || EARLY_ERRORS.has(code);
 
 const isModuleSyntaxError = (source: string) =>
-  spawnSync(process.execPath, ["--input-type=module", "--check"], { input: source }).status !== 0;
+  spawnSync(process.execPath, [DEFER_FLAG, "--input-type=module", "--check"], { input: source })
+    .status !== 0;
 
 const getParseError = (text: string, path: string, moduleDetection: ts.ModuleDetectionKind) => {
   const program = ts.createProgram({
@@ -560,15 +571,7 @@ const getFixtures = (path: string, candidates: readonly string[]) => {
         const specifier = statement.moduleSpecifier;
         if (specifier === undefined) return true;
         const imported = getImported(specifier);
-        return (
-          imported !== undefined &&
-          isModuleFile(imported) &&
-          !(
-            ts.isImportDeclaration(statement) &&
-            statement.importClause?.phaseModifier === ts.SyntaxKind.DeferKeyword
-          ) &&
-          link(imported)
-        );
+        return imported !== undefined && isModuleFile(imported) && link(imported);
       })
     );
   };
@@ -607,6 +610,7 @@ const getScriptError = (source: string, path: string, isSloppy: boolean) => {
     spawnSync(
       process.execPath,
       [
+        DEFER_FLAG,
         "--no-warnings",
         "--require",
         HOST_PATH,
