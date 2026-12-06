@@ -300,6 +300,14 @@ class Revived {
   }
 }
 
+// Node 24 lacks Uint8Array.fromBase64, and Uint8Array.from walks atob's string by code point, a second for the runtime.
+const decodeBase64 = (text: string) => {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+};
+
 export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unknown => {
   const [strings, shapes, numbers, segmentStarts = [], deferredShapes = []] = encoded.tables;
   const isDeferredShape = new Uint8Array(shapes.length);
@@ -330,10 +338,7 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
   );
   const getBytes = () => {
     const text = encoded.bytes ?? "";
-    bytes ??= (
-      fromBase64?.call(Uint8Array, text) ??
-      Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
-    ).buffer;
+    bytes ??= (fromBase64?.call(Uint8Array, text) ?? decodeBase64(text)).buffer;
     return bytes;
   };
   const shared: unknown[] = [];
