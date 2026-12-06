@@ -34,6 +34,7 @@ export interface HostProcess {
   cwd: string;
   env: [string, string][];
   versions: [string, string][];
+  stdin: HostStream;
   stdout: HostStream;
   stderr: HostStream;
   keys: string[];
@@ -92,6 +93,11 @@ const getHostProcess = (): HostProcess => ({
   versions: Object.entries(process.versions).flatMap((entry): [string, string][] =>
     entry[1] === undefined ? [] : [[entry[0], entry[1]]],
   ),
+  stdin: {
+    isTTY: process.getBuiltinModule("node:tty").isatty(0),
+    columns: undefined,
+    rows: undefined,
+  },
   stdout: getHostStream(1, process.stdout),
   stderr: getHostStream(2, process.stderr),
   keys: getProcessKeys(),

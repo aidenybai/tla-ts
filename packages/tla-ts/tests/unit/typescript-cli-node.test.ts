@@ -178,6 +178,32 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
+    describe("of process.stdin, which Node gives a program whose standard input isn't a terminal", () => {
+      const getStdin = (check: string) =>
+        `import { stdin } from "node:process";\nconst facts = [stdin === process.stdin, process.stdin.isTTY, process.stdin.columns].map(String).join("|");\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("stdin.mjs", getStdin, false);
+        expect(runNode(directory, "stdin.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["stdin.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("stdin.mjs", getStdin, true);
+        const result = runCli(directory, ["stdin.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "stdin.mjs")));
+        expect(result.status).toBe(1);
+      });
+
+      it("stops where the program reads the input", () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "stdin.mjs"), 'process.stdin.on("data", () => {});\n');
+        const result = runCli(directory, ["stdin.mjs"]);
+        expect([0, 1]).not.toContain(result.status);
+        expect(result.stdout).toContain("tla-ts can't run the host's process.stdin, which JS.tla leaves out");
+      });
+    });
+
     it("keeps the process in the state of a model of a module's exports", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
