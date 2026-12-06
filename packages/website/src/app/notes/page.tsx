@@ -70,11 +70,10 @@ const Page = () => (
     </Article.Byline>
     <Article.Body>
       <p className="text-pretty">
-        I’m excited to share a preview of <strong>TLA-ts</strong>, a tool I’ve been building to
-        formally verify TypeScript. It takes your existing TypeScript or JavaScript code, turns it
-        into a TLA+ model, and helps your coding agent find sequences of events that break things.
-        If you haven’t seen it yet, ask your agent to check out the website or poke around the
-        GitHub repo.
+        I’m excited to share a preview of TLA-ts, a tool I’ve been building to formally verify
+        TypeScript. It takes your existing TypeScript or JavaScript code, turns it into a TLA+
+        model, and helps your coding agent find sequences of events that break things. If you
+        haven’t seen it yet, ask your agent to check out the website or poke around the GitHub repo.
       </p>
       <Section.Root>
         <Section.Title>{BACKGROUND_TITLE}</Section.Title>
