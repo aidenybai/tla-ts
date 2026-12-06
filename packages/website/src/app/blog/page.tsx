@@ -93,7 +93,7 @@ const Page = () => (
         <Article.ContentsLink>{CLOSING_TITLE}</Article.ContentsLink>
       </Article.Contents>
     </Article.Navigation>
-    <Article.Title>Formalizing TypeScript</Article.Title>
+    <Article.Title>Formally Verifying TypeScript</Article.Title>
     <Article.Byline author="Aiden Bai" authorHref="https://aidenybai.com" date="2026-12-06">
       December 6, 2026
     </Article.Byline>
