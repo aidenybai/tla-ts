@@ -1204,6 +1204,10 @@ describe("the CLI with TypeScript files", () => {
         "stream.Readable.prototype, which it doesn't model yet",
       ],
       [
+        'import { constants } from "node:crypto";\nconstants.defaultCipherList;',
+        "crypto.constants.defaultCipherList, which it doesn't model yet",
+      ],
+      [
         'import { Readable } from "node:stream";\nObject.create(Readable.prototype).readableFlowing = true;',
         "stream.Readable.prototype, which it doesn't model yet",
       ],

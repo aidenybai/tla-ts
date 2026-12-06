@@ -155,7 +155,7 @@ const getPrimitiveText = (value: unknown) =>
             : `${value}`.replace("Infinity", "(1 / 0)").replace("NaN", "(0 / 0)")
         : undefined;
 
-const getDataText = (value: unknown): string | undefined => {
+const getDataText = (value: unknown, name: string): string | undefined => {
   if (value === null) return "null";
   if (typeof value !== "object") return getPrimitiveText(value);
   const prototype: unknown = Reflect.getPrototypeOf(value);
@@ -167,11 +167,13 @@ const getDataText = (value: unknown): string | undefined => {
     .filter((key) => !isArray || key !== "length")
     .map((key) => {
       const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
-      const text = descriptor === undefined ? undefined : getDataText(descriptor.value);
-      return typeof key !== "string" ||
-        descriptor === undefined ||
-        !("value" in descriptor) ||
-        text === undefined
+      if (typeof key !== "string" || descriptor === undefined) return undefined;
+      const label = JSON.stringify(`${name}.${key}`);
+      if (!("value" in descriptor)) {
+        return `${JSON.stringify(key)}: { get: ${descriptor.get === undefined ? "undefined" : `stub(${label}, function () {})`}, set: ${descriptor.set === undefined ? "undefined" : `stub(${label}, function () {})`}, enumerable: ${descriptor.enumerable}, configurable: ${descriptor.configurable} }`;
+      }
+      const text = getDataText(descriptor.value, `${name}.${key}`);
+      return text === undefined
         ? undefined
         : `${JSON.stringify(key)}: { value: ${text}, writable: ${descriptor.writable}, enumerable: ${descriptor.enumerable}, configurable: ${descriptor.configurable} }`;
     });
@@ -244,7 +246,9 @@ export const getHostFacade = (moduleName: string) => (system: ProgramSystem) => 
       return { key, text: primitive === undefined ? undefined : `${name}: ${primitive}` };
     }
     const owner = getOwner(value);
-    const data = DATA_EXPORTS.has(`${label}.${key}`) ? getDataText(value) : undefined;
+    const data = DATA_EXPORTS.has(`${label}.${key}`)
+      ? getDataText(value, `${label}.${key}`)
+      : undefined;
     const exact = label === "module" ? getModuleFunctions().get(`${label}.${key}`) : undefined;
     if (exact !== undefined) return { key, text: exact };
     const text =
