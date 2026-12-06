@@ -1175,7 +1175,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("imports the Node modules that it doesn't model, and stops where the program uses them", () => {
     const getModule = (check: string) =>
-      `import crypto, { createHash, constants } from "node:crypto";\nimport { Readable } from "node:stream";\nimport { pipeline } from "node:stream/promises";\nimport { createInterface } from "node:readline";\nimport { gzipSync, constants as zlibConstants } from "node:zlib";\nimport { setTimeout as delay } from "node:timers/promises";\nimport { setTimeout } from "node:timers";\nclass Markup extends Readable {}\nconst facts = [Object.getPrototypeOf(Markup.prototype) === Readable.prototype, typeof Readable.prototype, typeof crypto, typeof createHash, constants.RSA_PKCS1_PADDING, typeof Readable, typeof pipeline, typeof createInterface, typeof gzipSync, zlibConstants.Z_OK, typeof delay, setTimeout === globalThis.setTimeout].join();\n${check}\n`;
+      `import crypto, { createHash, constants } from "node:crypto";\nimport { Readable } from "node:stream";\nimport { pipeline } from "node:stream/promises";\nimport { createInterface } from "node:readline";\nimport { gzipSync, constants as zlibConstants } from "node:zlib";\nimport { setTimeout as delay } from "node:timers/promises";\nimport { setTimeout } from "node:timers";\nclass Markup extends Readable {}\nfunction Legacy() {}\nLegacy.prototype = Object.create(Readable.prototype);\nLegacy.prototype.constructor = Legacy;\nLegacy.prototype._read = function () {};\nconst facts = [Object.getPrototypeOf(Markup.prototype) === Readable.prototype, Legacy.prototype.constructor === Legacy, Object.keys(Legacy.prototype).join("+"), typeof Readable.prototype, typeof crypto, typeof createHash, constants.RSA_PKCS1_PADDING, typeof Readable, typeof pipeline, typeof createInterface, typeof gzipSync, zlibConstants.Z_OK, typeof delay, setTimeout === globalThis.setTimeout].join();\n${check}\n`;
 
     it("agrees with Node", () => {
       const directory = writeFacts("imports.mjs", getModule, false);
@@ -1201,6 +1201,10 @@ describe("the CLI with TypeScript files", () => {
       ],
       [
         'import { Readable } from "node:stream";\nReadable.prototype.pipe;',
+        "stream.Readable.prototype, which it doesn't model yet",
+      ],
+      [
+        'import { Readable } from "node:stream";\nObject.create(Readable.prototype).readableFlowing = true;',
         "stream.Readable.prototype, which it doesn't model yet",
       ],
       [

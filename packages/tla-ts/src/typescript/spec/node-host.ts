@@ -205,6 +205,23 @@ const getOwner = (value: unknown) => {
   return undefined;
 };
 
+const getFixedKeys = (prototype: unknown) => {
+  const seen = new Set<string>();
+  const fixed: string[] = [];
+  for (
+    let object: unknown = prototype;
+    typeof object === "object" && object !== null;
+    object = Object.getPrototypeOf(object)
+  ) {
+    for (const key of Object.getOwnPropertyNames(object)) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (Object.getOwnPropertyDescriptor(object, key)?.writable !== true) fixed.push(key);
+    }
+  }
+  return fixed;
+};
+
 export const getHostFacade = (moduleName: string) => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   if (WARNING_MODULES.has(moduleName)) {
@@ -239,7 +256,7 @@ export const getHostFacade = (moduleName: string) => (system: ProgramSystem) => 
             ? `get ${name}() { return require(${JSON.stringify(owner.name)})${owner.key === undefined ? "" : `[${JSON.stringify(owner.key)}]`}; }`
             : data !== undefined
               ? `${name}: ${data}`
-              : `${name}: stub(${JSON.stringify(`${label}.${key}`)}, ${typeof value === "function" ? "function () {}" : Array.isArray(value) ? "[]" : "{}"}${typeof value === "function" && Object.hasOwn(value, "prototype") ? `, stub(${JSON.stringify(`${label}.${key}.prototype`)}, {})` : ""})`;
+              : `${name}: stub(${JSON.stringify(`${label}.${key}`)}, ${typeof value === "function" ? "function () {}" : Array.isArray(value) ? "[]" : "{}"}${typeof value === "function" && Object.hasOwn(value, "prototype") ? `, stub(${JSON.stringify(`${label}.${key}.prototype`)}, {}, undefined, ${JSON.stringify(getFixedKeys(value.prototype))})` : ""})`;
     return { key, text };
   });
   const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
@@ -248,9 +265,10 @@ export const getHostFacade = (moduleName: string) => (system: ProgramSystem) => 
     names,
     isComplete: names.length === values.length,
     text: `"use strict";
-const stub = (name, target, prototype) => {
+const stub = (name, target, prototype, fixed) => {
   const stop = () => process.getBuiltinModule(${JSON.stringify("tla-ts:can't:run Node's ")} + name + ${JSON.stringify(`, ${getReason(label)}`)});
-  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: (_target, key) => (key === "prototype" && prototype !== undefined ? prototype : stop())` : `${trap}: stop`)).join(", ")} });
+  const proxy = new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: (_target, key) => (key === "prototype" && prototype !== undefined ? prototype : stop())` : trap === "set" ? `set: (_target, key, value, receiver) => (fixed !== undefined && receiver !== proxy && typeof key === "string" && !fixed.includes(key) ? Reflect.defineProperty(receiver, key, { value, writable: true, enumerable: true, configurable: true }) : stop())` : `${trap}: stop`)).join(", ")} });
+  return proxy;
 };
 ${label === "module" ? (getModuleFunctions().get("") ?? "") : ""}
 const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
