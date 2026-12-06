@@ -239,7 +239,7 @@ export const getHostFacade = (moduleName: string) => (system: ProgramSystem) => 
             ? `get ${name}() { return require(${JSON.stringify(owner.name)})${owner.key === undefined ? "" : `[${JSON.stringify(owner.key)}]`}; }`
             : data !== undefined
               ? `${name}: ${data}`
-              : `${name}: stub(${JSON.stringify(`${label}.${key}`)}, ${typeof value === "function" ? "function () {}" : Array.isArray(value) ? "[]" : "{}"})`;
+              : `${name}: stub(${JSON.stringify(`${label}.${key}`)}, ${typeof value === "function" ? "function () {}" : Array.isArray(value) ? "[]" : "{}"}${typeof value === "function" && Object.hasOwn(value, "prototype") ? `, stub(${JSON.stringify(`${label}.${key}.prototype`)}, {})` : ""})`;
     return { key, text };
   });
   const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
@@ -248,9 +248,9 @@ export const getHostFacade = (moduleName: string) => (system: ProgramSystem) => 
     names,
     isComplete: names.length === values.length,
     text: `"use strict";
-const stub = (name, target) => {
+const stub = (name, target, prototype) => {
   const stop = () => process.getBuiltinModule(${JSON.stringify("tla-ts:can't:run Node's ")} + name + ${JSON.stringify(`, ${getReason(label)}`)});
-  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: (_target, key) => (key === "prototype" && prototype !== undefined ? prototype : stop())` : `${trap}: stop`)).join(", ")} });
 };
 ${label === "module" ? (getModuleFunctions().get("") ?? "") : ""}
 const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };

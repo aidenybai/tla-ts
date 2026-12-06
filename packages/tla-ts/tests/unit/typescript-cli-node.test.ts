@@ -1175,7 +1175,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("imports the Node modules that it doesn't model, and stops where the program uses them", () => {
     const getModule = (check: string) =>
-      `import crypto, { createHash, constants } from "node:crypto";\nimport { Readable } from "node:stream";\nimport { pipeline } from "node:stream/promises";\nimport { createInterface } from "node:readline";\nimport { gzipSync, constants as zlibConstants } from "node:zlib";\nimport { setTimeout as delay } from "node:timers/promises";\nimport { setTimeout } from "node:timers";\nconst facts = [typeof crypto, typeof createHash, constants.RSA_PKCS1_PADDING, typeof Readable, typeof pipeline, typeof createInterface, typeof gzipSync, zlibConstants.Z_OK, typeof delay, setTimeout === globalThis.setTimeout].join();\n${check}\n`;
+      `import crypto, { createHash, constants } from "node:crypto";\nimport { Readable } from "node:stream";\nimport { pipeline } from "node:stream/promises";\nimport { createInterface } from "node:readline";\nimport { gzipSync, constants as zlibConstants } from "node:zlib";\nimport { setTimeout as delay } from "node:timers/promises";\nimport { setTimeout } from "node:timers";\nclass Markup extends Readable {}\nconst facts = [Object.getPrototypeOf(Markup.prototype) === Readable.prototype, typeof Readable.prototype, typeof crypto, typeof createHash, constants.RSA_PKCS1_PADDING, typeof Readable, typeof pipeline, typeof createInterface, typeof gzipSync, zlibConstants.Z_OK, typeof delay, setTimeout === globalThis.setTimeout].join();\n${check}\n`;
 
     it("agrees with Node", () => {
       const directory = writeFacts("imports.mjs", getModule, false);
@@ -1192,7 +1192,8 @@ describe("the CLI with TypeScript files", () => {
 
     it.each([
       ['import { randomUUID } from "node:crypto";\nrandomUUID();', "crypto.randomUUID, which it doesn't model yet"],
-      ['import { Readable } from "node:stream";\nnew Readable();', "stream.Readable, which it doesn't model yet"],
+      ['import { Readable } from "node:stream";\nnew (class extends Readable {})();', "stream.Readable, which it doesn't model yet"],
+      ['import { Readable } from "node:stream";\nReadable.prototype.pipe;', "stream.Readable.prototype, which it doesn't model yet"],
       ['import { createInterface } from "node:readline";\ncreateInterface({});', "readline.createInterface, which reads or changes the host"],
     ])("stops at %s", (text, message) => {
       const directory = copyFixtures("passing");
