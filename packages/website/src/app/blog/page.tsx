@@ -99,11 +99,11 @@ const Page = () => (
     </Article.Byline>
     <Article.Body>
       <p className="text-pretty">
-        Agents can now write code faster than anyone can check it. Code generation is basically
-        solved, and the bottleneck in software engineering is moving to verification. TLA-ts is my
-        attempt at that for TypeScript: it takes your existing TypeScript/JavaScript code, turns it
-        into TLA+, and lets your coding agent find the sequences of events that break it (the kind
-        of bugs you probably wouldn’t think to write a test for).
+        I’m excited to share a preview of TLA-ts, which formally verifies TypeScript. Agents can now
+        write code faster than anyone can check it, and the bottleneck in software engineering is
+        moving to verification. TLA-ts takes your existing TypeScript/JavaScript code, turns it into
+        TLA+, and lets your coding agent find the sequences of events that break it (the kind of
+        bugs you probably wouldn’t think to write a test for).
       </p>
       <p className="text-pretty">
         If you haven’t seen it yet, you can ask your agent to check out the website or just poke
