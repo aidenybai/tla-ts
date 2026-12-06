@@ -209,6 +209,53 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("tla-ts calls set with Counter := newCounter(start)\n");
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
+
+    const getMeterRun = (bound: number, newMeter: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "box.ts"), BOX);
+      writeFileSync(
+        join(directory, "meter.ts"),
+        `import * as Box from "./box.ts";\nexport interface Counter {\n  count: number;\n  bump(): Counter;\n}\nexport const makeCounter = (start: 0 | 1): Box.Box<Counter> => {\n  const counter: Counter = { count: start, bump: () => counter };\n  return Box.of(counter);\n};\nexport interface Meter {\n  read(): number;\n}\nexport const fromCounter = (counter: Counter): Meter => ({ read: () => counter.count });\n${newMeter}let reading = 0;\nexport const measure = (meter: Meter) => {\n  reading = meter.read();\n};\nexport const isLow = () => reading < ${bound};\n`,
+      );
+      const meters =
+        newMeter === ""
+          ? "[0, 1].map((start) => model.fromCounter(Box.run(model.makeCounter(start))))"
+          : "[0, 1, 2].map((level) => model.newMeter(level))";
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const Box = await import(${JSON.stringify(pathToFileURL(join(directory, "box.ts")).href)});\nconst model = await import(${JSON.stringify(pathToFileURL(join(directory, "meter.ts")).href)});\nconsole.log(${meters}.some((meter) => (model.measure(meter), !model.isLow())));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+      return { node, cli: runCli(directory, ["meter.ts"]) };
+    };
+    const NEW_METER =
+      "export const newMeter = (level: 0 | 1 | 2): Meter => ({ read: () => level });\n";
+
+    it("unwraps no argument of a constructor where another constructor needs none", () => {
+      const result = getMeterRun(3, NEW_METER);
+      expect(result.node).toBe("false");
+      expect(result.cli.stdout).toContain("tla-ts calls measure with Meter := newMeter(level)\n");
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result where another constructor needs no unwrapped argument", () => {
+      const result = getMeterRun(2, NEW_METER);
+      expect(result.node).toBe("true");
+      expect(result.cli.stdout).toContain("Error: Invariant isLow is violated.");
+    });
+
+    it("unwraps a constructor's argument where no other constructor builds the type", () => {
+      const result = getMeterRun(2, "");
+      expect(result.node).toBe("false");
+      expect(result.cli.stdout).toContain(
+        "tla-ts calls measure with Counter := Box.run(makeCounter(start)); Meter := fromCounter(counter)\n",
+      );
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+    });
   });
 
   describe("calls a constructor without its rest parameter only where its type allows no element", () => {
@@ -347,7 +394,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("names the kind of each parameter that it can't list the values of", () => {
     const getModel = (check: string) =>
-      `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): object;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\nexport const settle = <T,>(thenable: PromiseLike<T>) => thenable;\n`;
+      `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): object;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\nexport const literal = (value: "a" | 1) => value;\nexport const settle = <T,>(thenable: PromiseLike<T>) => thenable;\n`;
 
     it("agrees with Node", () => {
       const directory = copyFixtures("passing");
@@ -375,11 +422,10 @@ describe("the CLI with TypeScript files", () => {
         "tla-ts calls no apply: its parameters make 823,543 argument lists with callbacks as tables of their first argument",
       );
       expect(result.stdout).toContain(
-        "tla-ts calls no either: its parameter value is a union of string and number, whose values TLC can't compare",
+        "tla-ts calls no literal: its parameter value is a union of string and number, whose values TLC can't compare",
       );
-      expect(result.stdout).toContain(
-        "tla-ts calls no mixed: its parameter value is a union of number and bigint, whose values TLC can't compare",
-      );
+      expect(result.stdout).not.toContain("tla-ts calls no either");
+      expect(result.stdout).not.toContain("tla-ts calls no mixed");
     });
 
     it("rejects another result", () => {
@@ -391,6 +437,149 @@ describe("the CLI with TypeScript files", () => {
         /Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramCode is false/,
       );
       expect(result.stdout).not.toContain("The invariant of isSmall is equal to FALSE");
+    });
+  });
+
+  const getNodeThrows = (directory: string, inputs: string) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)});\nconst thrown = new Set();\nfor (const input of ${inputs}) {\n  try {\n    model.check(input);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+      ],
+      { cwd: directory, encoding: "utf8" },
+    ).stdout.trim();
+
+  describe("calls a Date parameter with the dates at Date's boundaries", () => {
+    const dates = [
+      "Invalid Date",
+      "-271821-04-20T00:00:00.000Z",
+      "1969-12-31T23:59:59.999Z",
+      "1970-01-01T00:00:00.000Z",
+      "2024-02-29T12:30:45.678Z",
+      "+275760-09-13T00:00:00.000Z",
+    ];
+    const announced = `tla-ts calls check with Date := ${dates.map((date) => `new Date(${JSON.stringify(date)})`).join(", ")}\n`;
+
+    it.each([
+      ["Number.isNaN(date.getTime())", '["Invalid time value"]'],
+      ["date.getTime() >= 8.64e15", '["Invalid time value"]'],
+      ["date.getTime() > 8.64e15", "[]"],
+    ])("agrees with Node where check throws on %s", (condition, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const check = (date: Date) => {\n  if (${condition}) throw new RangeError("Invalid time value");\n  return date.getUTCFullYear();\n};\n`,
+      );
+      expect(
+        getNodeThrows(directory, `${JSON.stringify(dates)}.map((date) => new Date(date))`),
+      ).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stdout).toContain(announced);
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "check throws: Invalid time value",
+      );
+    });
+
+    it.each([
+      ["Date | number | string", '["Invalid time value"]'],
+      ["Date | number", '["Invalid time value"]'],
+      ["number | string", '["Invalid time value"]'],
+      ["number | bigint", "[]"],
+    ])("agrees with Node on a union %s", (union, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const check = (value: ${union}) => {\n  const date = new Date(typeof value === "bigint" ? Number(value) : value);\n  if (Number.isNaN(date.getTime())) throw new RangeError("Invalid time value");\n  return date.getTime();\n};\n`,
+      );
+      const members = union.split(" | ");
+      const inputs = [
+        ...(members.includes("Date")
+          ? dates.map((date) => `new Date(${JSON.stringify(date)})`)
+          : []),
+        ...(members.includes("number") ? ["-3", "-2", "-1", "0", "1", "2", "3"] : []),
+        ...(members.includes("string") ? ['""', '"a"', '"b"'] : []),
+        ...(members.includes("bigint") ? ["-3n", "-2n", "-1n", "0n", "1n", "2n", "3n"] : []),
+      ];
+      expect(getNodeThrows(directory, `[${inputs.join(", ")}]`)).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stdout).not.toContain("tla-ts calls no check");
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "check throws: Invalid time value",
+      );
+    });
+
+    it("builds the dates with the global Date where the module exports its own Date", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const Date = 1;\nexport const check = (date: globalThis.Date) => {\n  if (Number.isNaN(date.getTime())) throw new RangeError("Invalid time value");\n  return date.getTime();\n};\n`,
+      );
+      expect(
+        getNodeThrows(
+          directory,
+          `${JSON.stringify(dates)}.map((date) => new globalThis.Date(date))`,
+        ),
+      ).toBe('["Invalid time value"]');
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stdout).toContain(announced);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain("check throws: Invalid time value");
+    });
+
+    it("lists no Date that a file augments", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `declare global {\n  interface Date {\n    zone?: string;\n  }\n}\nexport const check = (date: Date) => date.zone;\n`,
+      );
+      expect(runCli(directory, ["model.ts"]).stdout).toContain(
+        "tla-ts calls no check: its parameter date is an object with methods, whose values tla-ts can't list",
+      );
+    });
+  });
+
+  describe("lists a record's numbers from fewer values where the record has more than TLC lists", () => {
+    const fields =
+      "  a: number;\n  b: number;\n  c: number;\n  d: number;\n  e: number;\n  f: number;\n  g?: number;\n";
+
+    it.each([
+      ['throw new RangeError("both -1")', '["both -1"]'],
+      ["return 0", "[]"],
+    ])("agrees with Node where check runs %s once two fields are -1", (handled, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export interface Span {\n${fields}}\nexport const check = (span: Span) => {\n  if (span.a === -1 && span.b === -1) ${handled};\n  return span.a + span.b + span.c + span.d + span.e + span.f + (span.g ?? 0);\n};\n`,
+      );
+      expect(
+        getNodeThrows(
+          directory,
+          `["a", "b", "c", "d", "e", "f"].reduce((spans, key) => spans.flatMap((span) => [-1, 0, 1].map((value) => ({ ...span, [key]: value }))), [{}]).flatMap((span) => [span, { ...span, g: undefined }, ...[-1, 0, 1].map((value) => ({ ...span, g: value }))])`,
+        ),
+      ).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stdout).toContain("tla-ts calls check with numbers in Span as -1..1\n");
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "check throws: both -1",
+      );
+    });
+
+    it("stops with the count where numbers as 0..1 still give more values than TLC lists", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export interface Wide {\n${Array.from({ length: 20 }, (_value, index) => `  f${index}: number;\n`).join("")}}\nexport const check = (wide: Wide) => wide.f0;\n`,
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts calls no check: its parameter wide takes values it can't list: Wide isn't finite: it has 1,048,576 values with numbers as 0..1, more than the 1,000,000 TLC lists\n",
+      );
     });
   });
 
@@ -642,6 +831,29 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("as an untyped parameter is: test/shout.js:4\n");
     });
+
+    it.each(["relative", "absolute"])(
+      "finds the literal calls of a package inside node_modules from its %s path",
+      (kind) => {
+        const directory = join(copyFixtures("passing"), "node_modules", "shouting");
+        mkdirSync(join(directory, "test"), { recursive: true });
+        writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+        writeFileSync(
+          join(directory, "lib.js"),
+          "export function shout(text, times) {\n  return text.toUpperCase().repeat(times);\n}\n",
+        );
+        writeFileSync(
+          join(directory, "test/shout.js"),
+          'import { shout } from "../lib.js";\nshout(5, 1);\n',
+        );
+        expect(runNode(directory, "test/shout.js").status).toBe(1);
+        const result = runCli(directory, [
+          kind === "relative" ? "lib.js" : join(directory, "lib.js"),
+        ]);
+        expect(result.status).toBe(10);
+        expect(result.stdout).toContain("as an untyped parameter is: test/shout.js:2\n");
+      },
+    );
 
     it("reads no file beside a broken package.json that only mentions the export", () => {
       const directory = writePackage({

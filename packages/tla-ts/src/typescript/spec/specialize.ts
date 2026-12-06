@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
-import { getLocals, isReference, type Locals } from "./locals";
+import { getLocals, getOuterParts, isReference, type Locals } from "./locals";
 import type { ResolutionFailure } from "./resolve";
 import {
   afterBlankLine,
@@ -399,9 +399,18 @@ const getVarScoped = (statements: readonly ts.Statement[]) => {
   return { names, functions };
 };
 
+const getLabeledItem = (statement: ts.Statement): ts.Statement =>
+  ts.isLabeledStatement(statement) ? getLabeledItem(statement.statement) : statement;
+
+const isPlainFunction = (node: ts.Node | undefined): node is ts.FunctionDeclaration =>
+  node !== undefined &&
+  ts.isFunctionDeclaration(node) &&
+  node.asteriskToken === undefined &&
+  !hasModifier(node, ts.SyntaxKind.AsyncKeyword);
+
 const getLexicalDeclarations = (statements: readonly ts.Statement[], isBlock: boolean) =>
   statements.flatMap((statement): LexicalDeclaration[] => {
-    const inner = ts.isLabeledStatement(statement) ? statement.statement : statement;
+    const inner = getLabeledItem(statement);
     if (ts.isVariableStatement(inner) && isLexical(inner.declarationList)) {
       return [
         {
@@ -435,14 +444,16 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
     items: readonly ts.Statement[],
     blocked: ReadonlySet<string>,
   ): ts.FunctionDeclaration[] => {
-    const names = getLexicalDeclarations(items, true).flatMap((declaration) => declaration.names);
-    const around = new Set([...blocked, ...names]);
+    const around = new Set([
+      ...blocked,
+      ...getLexicalDeclarations(items, true).flatMap((declaration) =>
+        isPlainFunction(declaration.fn) ? [] : declaration.names,
+      ),
+    ]);
     return items.flatMap((item) => {
-      if (!ts.isFunctionDeclaration(item)) return inStatement(item, around);
-      const name = item.name?.text ?? "*default*";
-      return !blocked.has(name) && names.filter((other) => other === name).length === 1
-        ? [item]
-        : [];
+      const inner = getLabeledItem(item);
+      if (!ts.isFunctionDeclaration(inner)) return inStatement(item, around);
+      return isPlainFunction(inner) && !around.has(inner.name?.text ?? "*default*") ? [inner] : [];
     });
   };
   const inClause = (clause: ts.Statement, blocked: ReadonlySet<string>) =>
@@ -566,12 +577,8 @@ const getArgumentCountReads = (nodes: readonly ts.Node[]) => {
       reads.add(read);
       return true;
     }
-    if (
-      (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) ||
-      ts.isClassStaticBlockDeclaration(node)
-    ) {
-      return true;
-    }
+    const outer = getOuterParts(node);
+    if (outer !== undefined) return outer.every(isCounted);
     return ts.forEachChild(node, (child) => (isCounted(child) ? undefined : true)) === undefined;
   };
   return nodes.every(isCounted) ? reads : undefined;
@@ -591,17 +598,8 @@ const isOperand = (node: ts.Expression) => {
 
 const getMayUseArguments = (node: ts.Node): boolean => {
   if (ts.isIdentifier(node)) return node.text === "arguments" && isReference(node);
-  if (
-    (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) ||
-    ts.isClassStaticBlockDeclaration(node)
-  )
-    return false;
-  if (ts.isPropertyDeclaration(node))
-    return (
-      node.name !== undefined &&
-      ts.isComputedPropertyName(node.name) &&
-      getMayUseArguments(node.name)
-    );
+  const outer = getOuterParts(node);
+  if (outer !== undefined) return outer.some(getMayUseArguments);
   return ts.forEachChild(node, (child) => (getMayUseArguments(child) ? true : undefined)) ?? false;
 };
 
@@ -1008,6 +1006,7 @@ export const specialize = (
   const argumentCounts = new Set<ts.PropertyAccessExpression>();
   const identifiers = new Set<string>();
   const codes: { id: number; definition?: CodeNode }[] = [];
+  const emptyFunctionCodes: number[] = [];
   const bodies: Code[] = [];
   let isAsync = false;
   const loops: { id: number; body?: CodeNode }[] = [];
@@ -3524,6 +3523,16 @@ export const specialize = (
       body !== undefined &&
       !hasClosure(body) &&
       (functionNode.kind === "arrow" || !readsThis(body));
+    if (
+      (functionNode.kind === "normal" || functionNode.kind === "arrow") &&
+      flavor === "normal" &&
+      parameters.length === 0 &&
+      body !== undefined &&
+      ts.isBlock(body) &&
+      body.statements.length === 0
+    ) {
+      emptyFunctionCodes.push(id);
+    }
     return defineRecord(
       id,
       isStrict,
@@ -5494,6 +5503,13 @@ export const specialize = (
     "",
   );
   addDefinition(defineOperator("Program", ["s"], program));
+  addDefinition(
+    defineOperator(
+      "IsEmptyFunctionCode",
+      ["id"],
+      apply("\\in", ["id", setOf(emptyFunctionCodes.map(numeral))]),
+    ),
+  );
   const sources = files.map((file) =>
     getSourceString(
       (sourceSegments.get(file.sourceFile) ?? [])

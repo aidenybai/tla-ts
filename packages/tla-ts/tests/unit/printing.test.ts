@@ -568,6 +568,26 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("searches a set literal by halves once ToString prints it, as TLC's SetEnumValue#toString sorts the set in place", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET S == {1, 1} IN PrintT(ToString(<<S>>)) /\\ PrintT([za |-> 1] \\in S)",
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      ['"<<{1}>>"'],
+      "Attempted to compare record:\n[za |-> 1]\nwith non-record\n1",
+    ]);
+  });
+
+  it("keeps the operands of a union that ToString prints unsorted, as TLC's SetCupValue#toString prints a new set", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET S == {1, 1} IN PrintT(ToString(S \\cup {2})) /\\ PrintT([za |-> 1] \\in S)",
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      ['"{1, 2}"'],
+      "Attempted to check equality of integer 1 with non-integer:\n[za |-> 1]",
+    ]);
+  });
+
   it("sorts a function that a set literal holding a lazy function compares as it prints, as TLC's compareTo normalizes both sides", async () => {
     const body = [
       'ASSUME LET G == ("b" :> 1 @@ "a" :> 2) IN PrintT(ToString({[k \\in {} |-> 0], G})) /\\ PrintT(ToString(G))',
@@ -861,6 +881,107 @@ describe("printing matches TLC", () => {
       '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
       "FALSE",
       '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
+    ]);
+  });
+
+  it("leaves what a set literal holds unsorted until an operation sorts the literal, as TLC's SetEnumValue compares its elements only when it normalizes", async () => {
+    const pairs = "LET r == Pair(2, 1) s == Pair(4, 3) IN ";
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      `ASSUME ${pairs}PrintT(DOMAIN <<{r, s}>>) /\\ PrintT(ToString(r)) /\\ PrintT(ToString(s))`,
+      `ASSUME ${pairs}PrintT(r \\in {r, s}) /\\ PrintT(ToString(r)) /\\ PrintT(ToString(s))`,
+      `ASSUME ${pairs}PrintT({r} \\subseteq {r, s}) /\\ PrintT(ToString(s))`,
+      `ASSUME ${pairs}PrintT(DOMAIN <<{r, s} \\cup {}, SUBSET {r, s}, [f |-> {r, s}], TLCEval({r, s})>>) /\\ PrintT(ToString(r))`,
+      `ASSUME ${pairs}PrintT(DOMAIN <<{<<r>>, <<s>>}, {{r}, {s}}, {<<r>>, <<r>>}>>) /\\ PrintT(ToString(r))`,
+      `ASSUME ${pairs}PrintT({r, s} = {r, s}) /\\ PrintT(ToString(r)) /\\ PrintT(ToString(s))`,
+      `ASSUME ${pairs}PrintT(DOMAIN <<{{r, s}, {s}}>>) /\\ PrintT(ToString(r)) /\\ PrintT({{r, s}, {s}} = {{s}, {s, r}}) /\\ PrintT(ToString(r))`,
+      `ASSUME ${pairs}LET S == {r, s} IN PrintT((S :> 1)[S]) /\\ PrintT(ToString(r)) /\\ PrintT(ToString(s))`,
+      "ASSUME LET V == {Pair(2, 1)} \\X {1, 2} W == {Pair(4, 3)} \\X {1, 2} IN PrintT(DOMAIN <<{[f |-> W], [f |-> V]}>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET V == {Pair(2, 1)} \\X {1} W == {Pair(4, 3)} \\X {1} IN PrintT(DOMAIN <<{[f |-> W], [f |-> V]}>>) /\\ PrintT(ToString(V)) /\\ PrintT(ToString(W))",
+      'ASSUME LET T == {"b", "a"} IN PrintT(DOMAIN <<{<<T>>, <<T>>}>>) /\\ <<1>> \\in T',
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      [
+        "1..1",
+        '"[a |-> 1, b |-> 2]"',
+        '"[a |-> 3, b |-> 4]"',
+        "TRUE",
+        '"[b |-> 2, a |-> 1]"',
+        '"[a |-> 3, b |-> 4]"',
+        "TRUE",
+        '"[a |-> 3, b |-> 4]"',
+        "1..4",
+        '"[a |-> 1, b |-> 2]"',
+        "1..3",
+        '"[a |-> 1, b |-> 2]"',
+        "TRUE",
+        '"[b |-> 2, a |-> 1]"',
+        '"[b |-> 4, a |-> 3]"',
+        "1..1",
+        '"[a |-> 1, b |-> 2]"',
+        "TRUE",
+        '"[b |-> 2, a |-> 1]"',
+        "1",
+        '"[b |-> 2, a |-> 1]"',
+        '"[b |-> 4, a |-> 3]"',
+        "1..1",
+        '"{<<[a |-> 3, b |-> 4], 1>>, <<[a |-> 3, b |-> 4], 2>>}"',
+        "1..1",
+        '"{<<[a |-> 1, b |-> 2], 1>>}"',
+        '"{<<[a |-> 3, b |-> 4], 1>>}"',
+        "1..1",
+      ],
+      'Attempted to check equality of string "b" with non-string:\n<<1>>',
+    ]);
+  });
+
+  it("sorts a set literal that a function applies to the identical key, as TLC's FcnRcdValue#select calls equals", async () => {
+    const output = await checkPrinting(
+      [
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        "ASSUME LET S == {[f |-> <<1>>], [f |-> Pair(2, 1)]} IN PrintT((S :> 1)[S])",
+      ].join("\n"),
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      [],
+      "Attempted to compare record:\n[a |-> 1, b |-> 2]\nwith non-record\n<<1>>",
+    ]);
+  });
+
+  it("keeps a set literal of a record and a tuple unsorted, as TLC's SetEnumValue#cup checks each element with equals", async () => {
+    const output = await checkPrinting(
+      [
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        "ASSUME LET S == {[b |-> 2, a |-> 2], <<Pair(2, 1)>>} IN PrintT(S \\cup {<<[b |-> 2, a |-> 0]>>})",
+      ].join("\n"),
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      [],
+      "Attempted to check equality of record:\n[b |-> 2, a |-> 2]\nwith non-record\n<<[b |-> 2, a |-> 0]>>",
+    ]);
+  });
+
+  it("prints a record in written order when TLC's RecordValue#compareTo fails on a tuple of the same length", async () => {
+    const output = await checkPrinting(
+      [
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        "ASSUME LET s == Pair(1, 0) IN PrintT({m : m \\in {<<<<1, 2>>, s>>, <<s, <<3, 4>>>>}})",
+      ].join("\n"),
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      [],
+      "Attempted to compare record:\n[a |-> 0, b |-> 1]\nwith non-record\n<<1, 2>>",
+    ]);
+  });
+
+  it("fails on a record in a sorted set of tuples of another length, as TLC's ValueVec#search makes the record the receiver", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET s == [zb |-> 2, za |-> 0, zc |-> 0] S == {<<1, 2>>} IN PrintT(S) /\\ PrintT(s \\in S)",
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      ["{<<1, 2>>}"],
+      "Attempted to compare record:\n[zb |-> 2, za |-> 0, zc |-> 0]\nwith non-record\n<<1, 2>>",
     ]);
   });
 
