@@ -265,7 +265,7 @@ export const map = (self: 0 | 1 | 2, f: (a: 0 | 1 | 2) => 0 | 1 | 2) => {
 
   it("agrees with JS.tla without falling back to it", async () => {
     const native = await checkModel(getSource(4), "differential", fileName);
-    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getEntries(native, "ModelCall")).toBeGreaterThan(0);
     expect(native.status).toBe("success");
     expect(native.fallbacks.filter((entry) => entry[0].includes("lazy"))).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(4), "off", fileName)));
