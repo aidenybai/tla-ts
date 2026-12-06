@@ -22,7 +22,6 @@ const CLOSING_TITLE = "It’s time to formalize all software!!";
 const BACKGROUND_PARAGRAPHS = [
   "Before we start, this article is a collection of ramblings by a human, primarily for human consumption.",
   "Recently I’ve been really into formal verification. I had previously learned about Lean in 2023 and wasn’t particularly blown away (I mostly wrote it off as a gimmick that really smart math-adjacent people were into). This was during the time we used to have to hand code in IDEs with dumb autocomplete.",
-  "Jump to 2026 and everything has radically changed. In mathematics land, there seems to be a new proof coming out every week (see Riemann)",
 ];
 
 const SHIFT_PARAGRAPHS = [
@@ -119,6 +118,14 @@ const Page = () => (
       <Section.Root>
         <Section.Title>{BACKGROUND_TITLE}</Section.Title>
         <Paragraphs>{BACKGROUND_PARAGRAPHS}</Paragraphs>
+        <p className="text-pretty">
+          Jump to 2026 and everything has radically changed. In mathematics land, there seems to be
+          a new proof coming out every week (see{" "}
+          <Link href="https://en.wikipedia.org/wiki/Alp%C3%B6ge's_proof_of_the_Riemann_hypothesis">
+            Riemann
+          </Link>
+          )
+        </p>
         <p className="text-pretty">
           Software engineering has also completely changed. In the past I had felt it pretty
           impractical to handwrite a proof, but when AI coding (at least code generation) was
