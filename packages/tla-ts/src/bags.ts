@@ -22,12 +22,12 @@ import {
   getWrittenPairs,
   isEqualLikeTlc,
   isFunctionValue,
-  toFiniteFunction,
+  toFunctionRecord,
   type FunctionValue,
   type Value,
 } from "./values";
 
-const toFunction = (value: Value) => (isFunctionValue(value) ? toFiniteFunction(value) : undefined);
+const toFunction = (value: Value) => (isFunctionValue(value) ? toFunctionRecord(value) : undefined);
 
 const FINITE_FUNCTION = "a function with a finite domain";
 
@@ -98,7 +98,7 @@ const subtractCounts = (
   return difference;
 };
 
-// BagCup looks up a key of its second bag only among the keys of its first.
+// TLC's BagCup looks up a key of its second bag only among the keys of its first.
 const addToBag = (
   pairs: [Value, Value][],
   key: Value,
@@ -165,7 +165,6 @@ export const BAGS_OPERATORS: Builtin[] = [
         pairs.push(pair);
       }
     }
-    // Bags#BagDiff builds the difference normalized when the first bag is.
     return left.writtenKeys === undefined
       ? createSortedPairsFunction(pairs)
       : createWrittenFunction(pairs);

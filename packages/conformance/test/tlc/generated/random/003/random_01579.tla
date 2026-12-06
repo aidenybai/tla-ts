@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01579 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(Head(SubSeq(<<1>>, 7, 3)) .. Head(SortSeq(<<1>>, LAMBDA p, q : p < q))), UNION {({1 : b2519 \in 1..3} \cap UNION {{}, {1}}), ({b2520 : b2520 \in <<1>>} \ DOMAIN [x \in 1..2 |-> x])}})
+Test == PrintT((UNION {(Head(SubSeq(<<1>>, 7, 3)) .. Head(SortSeq(<<1>>, LAMBDA p, q : p < q))), (UNION {({1 : b2519 \in 1..3} \cap (UNION {{}, {1}})), ({b2520 : b2520 \in <<1>>} \ (DOMAIN [x \in 1..2 |-> x]))})}))
 ====
 
 (*--- recorded

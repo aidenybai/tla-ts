@@ -47,7 +47,7 @@ describe("CLI exit codes match TLC", () => {
       14,
     ],
     ["a next-state relation that is not a boolean", "Init == x = 0\nNext == 3", 255],
-  ])("exits for %s", async (_, definitions, code) => {
+  ])("exits for %s", async (_value, definitions, code) => {
     expect(await getFailureExitCode(definitions)).toBe(code);
   });
 
@@ -109,7 +109,7 @@ describe("CLI exit codes match TLC", () => {
     ["an Assert", 'Assert(x < 1, "a")', 14],
     ["a standard-module failure", "1 \\div (1 - x) = 1", 255],
     ["a core failure", "<<1>>[x + 1] = 1", 75],
-  ])("exits for %s in an action property", async (_, action, code) => {
+  ])("exits for %s in an action property", async (_value, action, code) => {
     const definitions = `${STEP}\nSpec == Init /\\ [][Next]_x\nProp == [][${action}]_x`;
     expect(await getFailureExitCode(definitions, "SPECIFICATION Spec\nPROPERTY Prop")).toBe(code);
   });
@@ -117,7 +117,7 @@ describe("CLI exit codes match TLC", () => {
   it.each([
     ["a standard-module failure", "1 \\div 0 = x", 255],
     ["an Assert", 'x < 2 \\/ Assert(x < 0, "a")', 14],
-  ])("exits for %s in a liveness property", async (_, predicate, code) => {
+  ])("exits for %s in a liveness property", async (_value, predicate, code) => {
     const definitions = `${STEP}\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nProp == <>(${predicate})`;
     expect(await getFailureExitCode(definitions, "SPECIFICATION Spec\nPROPERTY Prop")).toBe(code);
   });

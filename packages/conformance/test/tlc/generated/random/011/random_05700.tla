@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05700 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail(Tail(SubSeq(<<1>>, 2, 7))) \o Len(((<<3, 1, 2>> \o <<1>>) \o SubSeq(<<>>, 2, SUBSET {1})))))
+Test == PrintT((Tail(Tail(SubSeq(<<1>>, 2, 7))) \o Len(((<<3, 1, 2>> \o <<1>>) \o SubSeq(<<>>, 2, (SUBSET {1}))))))
 ====
 
 (*--- recorded

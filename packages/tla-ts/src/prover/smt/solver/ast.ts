@@ -8,6 +8,7 @@ import type { DatatypeDef } from "./datatype-decl-plugin";
 import { AlgebraicManager, Anum } from "./nlsat/algebraic";
 import type { Mpf } from "./mpf";
 import type { ResourceLimit } from "./rlimit";
+import { getPresent } from "../../../get-present";
 
 export const KIND_APP = 0;
 export const KIND_VAR = 1;
@@ -324,7 +325,6 @@ export const OP_FUN_DEFINED = RECFUN_OP_BASE;
 export const OP_FUN_CASE_PRED = RECFUN_OP_BASE + 1;
 export const OP_NUM_ROUNDS = RECFUN_OP_BASE + 2;
 
-// The number of elements of a sort, with -1 for an infinite sort and -2 for a very big one.
 export const SORT_SIZE_INFINITE = -1n;
 export const SORT_SIZE_VERY_BIG = -2n;
 
@@ -343,7 +343,7 @@ export type SmtSymbol = string | number;
 export const getSymbolName = (symbol: SmtSymbol) =>
   typeof symbol === "number" ? `k!${symbol}` : symbol;
 
-export interface FuncDecl {
+interface FuncDecl {
   name: SmtSymbol;
   family: number;
   op: number;
@@ -354,7 +354,6 @@ export interface FuncDecl {
   parameters: number[];
 }
 
-// The rhs of a definition is -1 until its body is parsed.
 export interface RecFunDef {
   decl: number;
   rhs: number;
@@ -363,7 +362,7 @@ export interface RecFunDef {
   vars: number[];
 }
 
-export interface RecFunCase {
+interface RecFunCase {
   pred: number;
   guards: number[];
   rhs: number;
@@ -457,11 +456,13 @@ const SORTED_ARITH_DECLS: [string, number, number, number, number][] = [
 
 const INT_ARITH_DECLS = new Int32Array(BUILTIN_DECLS.length).fill(-1);
 const REAL_ARITH_DECLS = new Int32Array(BUILTIN_DECLS.length).fill(-1);
-SORTED_ARITH_DECLS.forEach((entry, index) => {
+for (let index = 0; index < SORTED_ARITH_DECLS.length; index++) {
+  const entry = SORTED_ARITH_DECLS[index];
+
   const decl = BUILTIN_DECLS.length + index;
   INT_ARITH_DECLS[entry[1]] = entry[4] === SORT_REAL ? entry[1] : decl;
   REAL_ARITH_DECLS[entry[1]] = entry[4] === SORT_REAL ? decl : entry[1];
-});
+}
 
 const hasRealArg = (sorts: Int32Array, args: number[], start: number) => {
   for (let index = start; index < args.length; index++)
@@ -667,7 +668,6 @@ export class AstManager {
   sorts = new Int32Array(1024);
   values = new Int32Array(1024);
   private numeralValues: Rational[] = [];
-  // An irrational numeral is never shared: each takes a fresh id, which its deletion frees.
   private algebraicNumerals: AlgebraicNumeral[] = [];
   private freeAlgebraicIds: number[] = [];
   private nextAlgebraicId = 0;
@@ -712,9 +712,7 @@ export class AstManager {
   private fpaDecls = new Map<string, number>();
   private labelDecls = new Map<string, number>();
   private pbDecls = new Map<string, number>();
-  // The parameters of a pseudo-Boolean declaration: its bound, then a coefficient per argument.
   private pbParameters = new Map<number, Rational[]>();
-  // The names of the labels, which the parameters of a label declaration index.
   private labelNames: string[] = [];
   private labelNameIds = new Map<string, number>();
   private fpValues: Mpf[] = [];
@@ -746,7 +744,6 @@ export class AstManager {
   private numDecls = FIRST_FREE_SMALL_ID;
   private signatureDecls = new Map<number | string, SignatureDecl>();
   private declRefCounts: number[] = [];
-  // The recfun plugin's definitions by declaration, and their cases by case predicate.
   readonly recFunDefs = new ObjMap<RecFunDef>((decl) => this.declHashes[decl]);
   readonly recFunCases = new Map<number, RecFunCase>();
   hasRecDefs = false;
@@ -763,7 +760,6 @@ export class AstManager {
   private argBuffer: number[] = [];
   private smallInts: number[] = [];
   private smallReals: number[] = [];
-  // The finite set plugin makes the only type variables, so this is set once it is initialized.
   hasTypeVars = false;
   readonly trueExpr: number;
   readonly falseExpr: number;
@@ -886,7 +882,6 @@ export class AstManager {
     for (const variable of def.vars) this.decRef(variable);
   }
 
-  // recfun::def: the declaration of a defined function, which the definition holds.
   mkRecFuncDecl(name: SmtSymbol, domain: number[], range: number) {
     const decl = this.mkRecFunDecl(OP_FUN_DEFINED, name, [0], domain, range);
     this.declRefCounts[decl] = 1;
@@ -894,7 +889,6 @@ export class AstManager {
     return decl;
   }
 
-  // case_def: the predicate of a case, which the case holds.
   mkRecFunCasePredDecl(def: number, index: number) {
     const decl = this.mkRecFunDecl(
       OP_FUN_CASE_PRED,
@@ -1053,10 +1047,11 @@ export class AstManager {
     this.numDecls--;
   }
 
-  withTemporaries<T>(
-    body: () => T,
-    getKept: (result: T) => number[] = (result) => [result as number],
-  ) {
+  withTemporary(body: () => number) {
+    return this.withTemporaries(body, (result) => [result]);
+  }
+
+  withTemporaries<T>(body: () => T, getKept: (result: T) => number[]) {
     const outer = this.beginTemporaries();
     const result = body();
     for (const kept of getKept(result)) this.incRef(kept);
@@ -1351,7 +1346,6 @@ export class AstManager {
     return decl;
   }
 
-  // pb_decl_plugin::mk_func_decl: a parameter that fits in 32 bits is an integer, else a rational.
   mkPbDecl(op: number, parameters: Rational[], domain: number[]) {
     const key = `${op}:${parameters.join(",")}:${domain.join(",")}`;
     const existing = this.pbDecls.get(key);
@@ -1379,7 +1373,7 @@ export class AstManager {
   }
 
   getPbParameters(decl: number) {
-    return this.pbParameters.get(decl) as Rational[];
+    return getPresent(this.pbParameters.get(decl));
   }
 
   mkFpValueId(value: Mpf) {
@@ -1426,7 +1420,6 @@ export class AstManager {
     return this.charSort;
   }
 
-  // String keeps its element out of its parameters, since it prints as a plain name.
   mkStringSort() {
     if (this.stringSort !== -1) return this.stringSort;
     const charHash = this.sortHashes[this.mkCharSort()];
@@ -1666,8 +1659,7 @@ export class AstManager {
       op === OP_CONST_ARRAY
         ? this.sortHashes[parameter]
         : op === OP_ARRAY_MAP || op === OP_AS_ARRAY
-          ? // A builtin declaration hashes by the signature of each application, which a map lacks.
-            (this.getDeclHash(parameter) ?? 0)
+          ? (this.getDeclHash(parameter) ?? 0)
           : parameter,
     );
     const decl = this.addDecl(
@@ -1740,7 +1732,6 @@ export class AstManager {
     this.sortSizes[sort] = size;
   }
 
-  // The sort named by the number index, which stands for a parameter of a datatype declaration.
   mkTypeParameter(index: number) {
     const sort = this.mkUninterpretedSort(index, []);
     this.typeParameters[index] = sort;
@@ -2064,17 +2055,17 @@ export class AstManager {
   ) {
     const id = this.numNodes++;
     if (id === this.kinds.length) {
-      this.kinds = grow(this.kinds);
-      this.decls = grow(this.decls);
-      this.sorts = grow(this.sorts);
-      this.values = grow(this.values);
-      this.freeVarBounds = grow(this.freeVarBounds);
-      this.hasQuantifierFlags = grow(this.hasQuantifierFlags);
-      this.hasLabelFlags = grow(this.hasLabelFlags);
-      this.depths = grow(this.depths);
-      this.hashes = grow(this.hashes);
-      this.ids = grow(this.ids);
-      this.refCounts = grow(this.refCounts);
+      this.kinds = grow(this.kinds, Uint8Array);
+      this.decls = grow(this.decls, Int32Array);
+      this.sorts = grow(this.sorts, Int32Array);
+      this.values = grow(this.values, Int32Array);
+      this.freeVarBounds = grow(this.freeVarBounds, Int32Array);
+      this.hasQuantifierFlags = grow(this.hasQuantifierFlags, Uint8Array);
+      this.hasLabelFlags = grow(this.hasLabelFlags, Uint8Array);
+      this.depths = grow(this.depths, Int32Array);
+      this.hashes = grow(this.hashes, Uint32Array);
+      this.ids = grow(this.ids, Int32Array);
+      this.refCounts = grow(this.refCounts, Int32Array);
     }
     this.hashes[id] = hash;
     this.kinds[id] = kind;
@@ -2408,8 +2399,6 @@ export class AstManager {
     return id;
   }
 
-  // A label takes its polarity and names as the parameters of its declaration, and a label literal
-  // takes its names.
   mkLabel(isPositive: boolean, names: string[], expr: number) {
     return this.mkApp(this.mkLabelDecl(OP_LABEL, isPositive, names), [expr], SORT_BOOL);
   }
@@ -2651,11 +2640,14 @@ export class AstManager {
       return this.am.compare(firstValue, secondValue) !== 0;
     const isOffsetOf = (sum: number, term: number) => {
       if (this.getOp(sum) !== OP_ADD || this.getNumArgs(sum) !== 2) return false;
-      const first = this.getArg(sum, 0);
-      const second = this.getArg(sum, 1);
+      const innerFirst = this.getArg(sum, 0);
+      const innerSecond = this.getArg(sum, 1);
       const isNonZero = (expr: number) =>
         this.isNumeral(expr) && !this.getRationalValue(expr).isZero();
-      return (first === term && isNonZero(second)) || (second === term && isNonZero(first));
+      return (
+        (innerFirst === term && isNonZero(innerSecond)) ||
+        (innerSecond === term && isNonZero(innerFirst))
+      );
     };
     return isOffsetOf(first, second) || isOffsetOf(second, first);
   }

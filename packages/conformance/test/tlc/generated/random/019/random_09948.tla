@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09948 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ((CHOOSE b15473 \in SUBSET {1} : TRUE) = (<<>> % 2)) THEN ([b15474 \in SUBSET {1} |-> 1])[(CHOOSE b15475 \in Nat : TRUE)] ELSE IF (TRUE \/ TRUE) THEN (2 - 2147483647) ELSE (2 % 2) * (((2147483647 :> 7))[Len(<<>>)] - Head([<<>> EXCEPT ![1] = 0]))))
+Test == PrintT((IF ((CHOOSE b15473 \in (SUBSET {1}) : TRUE) = (<<>> % 2)) THEN ([b15474 \in (SUBSET {1}) |-> 1])[(CHOOSE b15475 \in Nat : TRUE)] ELSE IF (TRUE \/ TRUE) THEN (2 - 2147483647) ELSE (2 % 2) * (((2147483647 :> 7))[Len(<<>>)] - Head([<<>> EXCEPT ![1] = 0]))))
 ====
 
 (*--- recorded

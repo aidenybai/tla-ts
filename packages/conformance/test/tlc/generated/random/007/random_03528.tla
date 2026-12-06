@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03528 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Head(Append([a |-> 1], 3)) \div Len(SubSeq(<<1, 2>>, 2147483647, 1))) :> (Cardinality((Nat \ {1, 2})) % ((CHOOSE b5578 \in {x \in 1..3 : x > 1} : TRUE) % (SUBSET {1} \ 2..1)))))
+Test == PrintT(((Head(Append([a |-> 1], 3)) \div Len(SubSeq(<<1, 2>>, 2147483647, 1))) :> (Cardinality((Nat \ {1, 2})) % ((CHOOSE b5578 \in {x \in 1..3 : x > 1} : TRUE) % ((SUBSET {1}) \ 2..1)))))
 ====
 
 (*--- recorded

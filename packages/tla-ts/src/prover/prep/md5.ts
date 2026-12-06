@@ -20,16 +20,16 @@ export const getMd5 = (text: string): string => {
     const words = Array.from({ length: 16 }, (_value, index) =>
       view.getUint32(offset + index * 4, true),
     );
-    const mixedState = Array.from({ length: 64 }).reduce<number[]>((state, _value, index) => {
+    const mixedState = Array.from({ length: 64 }).reduce<number[]>((innerState, _value, index) => {
       const round = Math.floor(index / 16);
       const mixed =
         round === 0
-          ? (state[1] & state[2]) | (~state[1] & state[3])
+          ? (innerState[1] & innerState[2]) | (~innerState[1] & innerState[3])
           : round === 1
-            ? (state[3] & state[1]) | (~state[3] & state[2])
+            ? (innerState[3] & innerState[1]) | (~innerState[3] & innerState[2])
             : round === 2
-              ? state[1] ^ state[2] ^ state[3]
-              : state[2] ^ (state[1] | ~state[3]);
+              ? innerState[1] ^ innerState[2] ^ innerState[3]
+              : innerState[2] ^ (innerState[1] | ~innerState[3]);
       const word =
         round === 0
           ? index
@@ -38,12 +38,12 @@ export const getMd5 = (text: string): string => {
             : round === 2
               ? (3 * index + 5) % 16
               : (7 * index) % 16;
-      const sum = (state[0] + mixed + CONSTANTS[index] + words[word]) | 0;
+      const sum = (innerState[0] + mixed + CONSTANTS[index] + words[word]) | 0;
       return [
-        state[3],
-        (state[1] + rotate(sum, SHIFTS[round * 4 + (index % 4)])) | 0,
-        state[1],
-        state[2],
+        innerState[3],
+        (innerState[1] + rotate(sum, SHIFTS[round * 4 + (index % 4)])) | 0,
+        innerState[1],
+        innerState[2],
       ];
     }, state);
     state.splice(0, 4, ...state.map((word, index) => (word + mixedState[index]) | 0));

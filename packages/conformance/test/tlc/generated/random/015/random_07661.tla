@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07661 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b11790 \in ({Cardinality(SUBSET {1}), ((1 :> 2))[0]} \ (UNION {{1}, 1..3} \ DOMAIN (1 :> 2))) : ({LET b11792 == b11791 IN -1 : b11791 \in (b11790 .. 1)} = ({b11793 : b11793 \in SUBSET {1}} \cup UNION {{1}, {}}))))
+Test == PrintT((CHOOSE b11790 \in ({Cardinality((SUBSET {1})), ((1 :> 2))[0]} \ ((UNION {{1}, 1..3}) \ (DOMAIN (1 :> 2)))) : ({LET b11792 == b11791 IN -1 : b11791 \in (b11790 .. 1)} = ({b11793 : b11793 \in (SUBSET {1})} \cup (UNION {{1}, {}})))))
 ====
 
 (*--- recorded

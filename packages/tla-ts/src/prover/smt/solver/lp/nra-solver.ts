@@ -36,16 +36,16 @@ const getConeOfInfluence = (core: NlaCore) => {
   const occurrences: Occurrences[] = [];
   const getOccurrences = (lpVar: number) =>
     (occurrences[lpVar] ??= { constraints: [], monics: [], terms: [] });
-  lra.constraints.constraints.forEach((constraint, index) => {
-    if (!constraint.isActive) return;
+  for (let index = 0; index < lra.constraints.constraints.length; index++) {
+    const constraint = lra.constraints.constraints[index];
+    if (!constraint.isActive) continue;
     for (const entry of getConstraintCoeffs(lra, constraint))
       getOccurrences(entry[0]).constraints.push(index);
-  });
+  }
   for (const monic of core.emons.monics)
     for (const lpVar of monic.vars) getOccurrences(lpVar).monics.push(monic.variable);
   for (const term of lra.terms)
     for (const entry of term.coeffs) getOccurrences(entry[0]).terms.push(term.column);
-  // The applications of transcendental functions are neither monomials nor terms.
   const todo = [
     ...core.transcendentals.apps.flatMap((app) => [app.arg, app.val]),
     ...core.transcendentals.atan2Apps.flatMap((app) => [app.y, app.x, app.val]),

@@ -30,6 +30,8 @@ RECURSIVE Ok(_, _)
 RECURSIVE Abrupt(_, _)
 RECURSIVE ThrowValue(_, _)
 RECURSIVE IsAbrupt(_)
+RECURSIVE IsExiting(_)
+RECURSIVE Exited(_)
 RECURSIVE Val(_)
 RECURSIVE UpdateEmpty(_, _)
 RECURSIVE Suspend(_, _, _)
@@ -133,6 +135,7 @@ RECURSIVE ArraySetLength(_, _, _)
 RECURSIVE ArrayDeleteDown(_, _, _)
 RECURSIVE StringGetOwnProperty(_, _)
 RECURSIVE StringGetOwnIndex(_, _)
+RECURSIVE StringUnitsIndex(_, _)
 RECURSIVE IsCanonicalIntegerUnits(_)
 RECURSIVE StringDefineOwnProperty(_, _, _, _)
 RECURSIVE StringOwnPropertyKeys(_)
@@ -177,6 +180,8 @@ RECURSIVE IsLessThan(_, _, _, _)
 RECURSIVE CodeUnitLess(_, _)
 RECURSIVE Get(_, _, _)
 RECURSIVE GetValueProperty(_, _, _)
+RECURSIVE PrimitiveGet(_, _, _, _)
+RECURSIVE PrimitivePrototype(_)
 RECURSIVE GetMethod(_, _, _)
 RECURSIVE Set(_, _, _, _, _)
 RECURSIVE CreateDataProperty(_, _, _, _)
@@ -1264,6 +1269,8 @@ RECURSIVE BNShift(_, _)
 RECURSIVE FloatFromBits(_, _)
 RECURSIVE BigNatBytes(_, _)
 RECURSIVE BytesBigNat(_)
+RECURSIVE FloatBytes(_, _)
+RECURSIVE FloatFromBytes(_, _)
 RECURSIVE BigInt64Bits(_)
 RECURSIVE BigIntFromBits64(_)
 RECURSIVE NumericToRawBytes(_, _, _)
@@ -3376,7 +3383,8 @@ InitialState ==
              canSuspend |-> TRUE,
              waiters |-> <<>>,
              disposables |-> <<>>,
-             out |-> <<>>]
+             out |-> <<>>,
+             exitCode |-> Empty]
   IN AddRealmProperties(s0, RealmProperties)
 NoPrivateEnvironment == [outer |-> Null, names |-> <<>>]
 OneNum == NumFromInt(1)
@@ -5662,6 +5670,10 @@ Ok(s, v) == [s |-> s, c |-> NormalCompletion(v)]
 Abrupt(s, c) == [s |-> s, c |-> c]
 ThrowValue(s, v) == [s |-> s, c |-> ThrowCompletion(v)]
 IsAbrupt(r) == r.c.type # "normal"
+\* Whether the program called process.exit with the exit code s.exitCode, after which no code runs:
+\* a call returns Exited, a try runs neither its catch nor its finally, and no job runs.
+IsExiting(s) == s.exitCode # Empty
+Exited(s) == ThrowValue(s, Undefined)
 Val(r) == r.c.value
 UpdateEmpty(c, v) ==
   IF c.value # Empty THEN c ELSE [c EXCEPT !.value = v]
@@ -6142,12 +6154,13 @@ ArrayDeleteDown(o, indices, i) ==
 StringGetOwnProperty(o, k) ==
   LET own == OrdinaryGetOwnProperty(o, k) IN
   IF own # Absent THEN own ELSE StringGetOwnIndex(o, k)
-StringGetOwnIndex(o, k) ==
+StringGetOwnIndex(o, k) == StringUnitsIndex(o.slots.data, k)
+StringUnitsIndex(units, k) ==
   IF ~IsString(k) \/ ~IsCanonicalIntegerUnits(k.value) THEN Absent
   ELSE LET index == StrToNum(k.value) IN
-       IF NumLess(index, NumFromInt(Len(o.slots.data))) /\ ~NumLess(index, NumFromInt(0)) /\
+       IF NumLess(index, NumFromInt(Len(units))) /\ ~NumLess(index, NumFromInt(0)) /\
           index # NegZero
-       THEN DataDesc(Str(<<o.slots.data[NumToSmallInt(index) + 1]>>), FALSE, TRUE, FALSE)
+       THEN DataDesc(Str(<<units[NumToSmallInt(index) + 1]>>), FALSE, TRUE, FALSE)
        ELSE Absent
 \* CanonicalNumericIndexString for the integers a string index can be.
 IsCanonicalIntegerUnits(units) ==
@@ -6379,8 +6392,19 @@ Get(s, v, k) == GetV(s, v, k, v)
 \* GetV (§7.3.3) on any value, which reads a primitive's property from its prototype.
 GetValueProperty(s, v, k) ==
   IF IsObject(v) THEN GetV(s, v, k, v)
-  ELSE LET o == ToObject(s, v) IN
-       IF IsAbrupt(o) THEN o ELSE GetV(o.s, Val(o), k, v)
+  ELSE IF IsNullish(v) THEN ToObject(s, v)
+  ELSE PrimitiveGet(s, v, k, v)
+\* GetV on a primitive, which reads what its wrapper object would hold without allocating it.
+PrimitiveGet(s, v, k, receiver) ==
+  IF v.type = "string" /\ k = SV("length") THEN Ok(s, IntV(Len(v.value)))
+  ELSE LET d == IF v.type = "string" THEN StringUnitsIndex(v.value, k) ELSE Absent IN
+       IF d # Absent THEN Ok(s, d.value) ELSE GetV(s, Intrinsic(s, PrimitivePrototype(v)), k, receiver)
+PrimitivePrototype(v) ==
+  CASE v.type = "string" -> "StringPrototype"
+    [] v.type = "boolean" -> "BooleanPrototype"
+    [] v.type = "number" -> "NumberPrototype"
+    [] v.type = "bigint" -> "BigIntPrototype"
+    [] v.type = "symbol" -> "SymbolPrototype"
 GetMethod(s, v, k) ==
   LET f == GetValueProperty(s, v, k) IN
   IF IsAbrupt(f) THEN f
@@ -6840,6 +6864,9 @@ GetThisValue(ref) == IF ref.this = Empty THEN ref.base ELSE ref.this
 GetValue(s, v) ==
   IF v.type # "reference" THEN Ok(s, v)
   ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")
+  ELSE IF IsPropertyReference(v) /\ ~IsObject(v.base) /\ ~IsNullish(v.base) /\ v.name.type # "private" THEN
+    LET k == IF IsPropertyKey(v.name) THEN Ok(s, v.name) ELSE ToPropertyKey(s, v.name) IN
+    IF IsAbrupt(k) THEN k ELSE PrimitiveGet(k.s, v.base, Val(k), GetThisValue(v))
   ELSE IF IsPropertyReference(v) THEN
     LET base == ToObject(s, v.base) IN
     IF IsAbrupt(base) THEN base
@@ -6929,19 +6956,23 @@ SetFunctionLength(s, f, length) ==
 \* when it returns.
 CallObject(s, f, this, args) ==
   LET o == O(s, f) IN
-  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
+  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))
 \* Returns to the caller's realm and active calls after a call that started in state caller.
-InCallerRealm(caller, r) == [r EXCEPT !.s = [EnterRealm(r.s, caller.realmId) EXCEPT !.callers = caller.callers]]
+InCallerRealm(caller, r) ==
+  [r EXCEPT !.s = [EnterRealm(r.s, caller.realmId) EXCEPT !.callers = caller.callers],
+            !.c = IF IsExiting(r.s) THEN ThrowCompletion(Undefined) ELSE @]
 \* The active calls of built-in and ECMAScript functions, innermost first, for the caller and
 \* arguments properties of non-strict functions.
 PushCaller(s, f, args) == [s EXCEPT !.callers = [f |-> f, args |-> args, next |-> s.callers]]
 ConstructObject(s, f, args, newTarget) ==
   LET o == O(s, f) IN
-  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
@@ -8407,11 +8438,11 @@ CaseClauseThen(ctx, rest, v, r) ==
 \* The try statement (§14.15).
 TryBlockThen(ctx, n, r) ==
   IF IsSuspended(r) THEN Pass(r, "TryBlockThen", <<ctx, n>>) ELSE
-  IF Has(n.Catch) /\ r.c.type = "throw" THEN TryCatchThen(ctx, n, CatchClauseEvaluation(r.s, ctx, n.Catch, r.c.value))
+  IF Has(n.Catch) /\ r.c.type = "throw" /\ ~IsExiting(r.s) THEN TryCatchThen(ctx, n, CatchClauseEvaluation(r.s, ctx, n.Catch, r.c.value))
   ELSE TryCatchThen(ctx, n, r)
 TryCatchThen(ctx, n, r) ==
   IF IsSuspended(r) THEN Pass(r, "TryCatchThen", <<ctx, n>>) ELSE
-  IF ~Has(n.Finally) THEN UpdateEmptyThen(Undefined, r)
+  IF ~Has(n.Finally) \/ IsExiting(r.s) THEN UpdateEmptyThen(Undefined, r)
   ELSE TryFinallyThen(r.c, EvaluateBlock(r.s, ctx, n.Finally.StatementList))
 TryFinallyThen(c, r) ==
   IF IsSuspended(r) THEN Pass(r, "TryFinallyThen", <<c>>) ELSE IF IsAbrupt(r) THEN UpdateEmptyThen(Undefined, r) ELSE Abrupt(r.s, UpdateEmpty(c, Undefined))
@@ -8531,7 +8562,7 @@ CreateIterResultObject(s, value, done) ==
 \* CreateForInIterator (§14.7.5.10.1).
 CreateForInIterator(s, obj) ==
   LET a == Alloc(s, MakeObject(Intrinsic(s, "ForInIteratorPrototype"), "forInIterator",
-                               [object |-> obj, visited |-> FALSE, visitedKeys |-> <<>>, remaining |-> <<>>]))
+                               [object |-> obj, visited |-> FALSE, visitedKeys |-> {}, remaining |-> <<>>]))
   IN Ok(a.s, JsIterator(a.v, Intrinsic(a.s, "ForInIteratorPrototype_next")))
 \* InitializeBoundName (§8.6.3): initializes the binding in env, or assigns it when env is
 \* NoEnv.
@@ -9553,12 +9584,12 @@ ForInRemaining(s, this, object, remaining, visitedKeys) ==
                                                    !.slots.remaining = <<>>, !.slots.visitedKeys = visitedKeys])
     IN ForInIteratorNext(s1, this)
   ELSE LET r == Head(remaining) IN
-  IF r \in Range(visitedKeys) THEN ForInRemaining(s, this, object, Tail(remaining), visitedKeys)
+  IF r \in visitedKeys THEN ForInRemaining(s, this, object, Tail(remaining), visitedKeys)
   ELSE LET d == GetOwnProperty(s, object, r) IN IF IsAbrupt(d) THEN d
   ELSE IF Val(d) = Absent THEN ForInRemaining(d.s, this, object, Tail(remaining), visitedKeys)
-  ELSE IF Val(d).enumerable # True THEN ForInRemaining(d.s, this, object, Tail(remaining), Append(visitedKeys, r))
+  ELSE IF Val(d).enumerable # True THEN ForInRemaining(d.s, this, object, Tail(remaining), visitedKeys \cup {r})
   ELSE CreateIterResultObject(SetO(d.s, this, [O(d.s, this) EXCEPT !.slots.visited = TRUE, !.slots.remaining = Tail(remaining),
-                                                                   !.slots.visitedKeys = Append(visitedKeys, r)]), r, FALSE)
+                                                                   !.slots.visitedKeys = visitedKeys \cup {r}]), r, FALSE)
 \* Functions of the global object and the test262 host.
 GlobalBuiltin(s, f, m, this, args, nt) ==
   CASE m = "print" ->
@@ -13658,7 +13689,7 @@ DateBuiltin(s, f, m, this, args, nt) ==
     [] m = "UTC" ->
          LET v == DateToNumbers(s, DateArgs(args, 7), <<>>) IN
          IF IsAbrupt(v) THEN v ELSE Ok(v.s, Num(TimeClip(DateFromComponents(Val(v)))))
-    [] m \in DOMAIN DateGetters \cup DOMAIN DateUTCGetters ->
+    [] m \in DOMAIN DateGetters \/ m \in DOMAIN DateUTCGetters ->
          LET t == ThisTimeValue(s, this) IN
          IF IsAbrupt(t) \/ NumIsNaN(Val(t).value) THEN t
          ELSE Ok(t.s, IntV(IF m \in DOMAIN DateGetters THEN DateFields(LocalTime(Val(t).value))[DateGetters[m]]
@@ -15248,6 +15279,9 @@ FloatFromBits(bits, f) ==
 BigNatBytes(bits, n) == [i \in 1..n |-> BNToInt(BNLowBits(BNShiftRight(bits, 8 * (i - 1)), 8))]
 BytesBigNat(bytes) ==
   IF bytes = <<>> THEN <<>> ELSE BNAdd(BNFromInt(Head(bytes)), BNShiftLeft(BytesBigNat(Tail(bytes)), 8))
+\* The little-endian bytes of the Number x in format f, and the Number that such bytes encode.
+FloatBytes(x, f) == BigNatBytes(FloatBits(x, f), (f.precision + f.exponentBits) \div 8)
+FloatFromBytes(bytes, f) == FloatFromBits(BytesBigNat(bytes), f)
 \* A BigInt modulo 2^64, as the BigNat of its two's complement bits, and the BigInt that 64
 \* two's complement bits encode.
 BigInt64Bits(b) ==
@@ -15258,7 +15292,7 @@ BigIntFromBits64(bits) ==
 NumericToRawBytes(type, v, isLittleEndian) ==
   LET bytes ==
         CASE type \in {"float16", "float32", "float64"} ->
-               BigNatBytes(FloatBits(v.value, FloatFormat(type)), ElementSize(type))
+               FloatBytes(v.value, FloatFormat(type))
           [] type = "uint8clamped" -> <<NumToUint8Clamp(v.value)>>
           [] type \in {"int8", "uint8"} -> <<NumToUint8(v.value)>>
           [] type \in {"int16", "uint16"} -> LET low == NumToUint16(v.value) IN <<low % 256, low \div 256>>
@@ -15271,7 +15305,7 @@ NumericToRawBytes(type, v, isLittleEndian) ==
 RawBytesToNumeric(type, raw, isLittleEndian) ==
   LET bytes == IF isLittleEndian THEN raw ELSE Reverse(raw)
       halves == IF Len(bytes) = 4 THEN <<bytes[3] + 256 * bytes[4], bytes[1] + 256 * bytes[2]>> ELSE <<>>
-  IN CASE type \in {"float16", "float32", "float64"} -> Num(FloatFromBits(BytesBigNat(bytes), FloatFormat(type)))
+  IN CASE type \in {"float16", "float32", "float64"} -> Num(FloatFromBytes(bytes, FloatFormat(type)))
        [] type \in {"uint8", "uint8clamped"} -> IntV(bytes[1])
        [] type = "int8" -> IntV(IF bytes[1] >= 128 THEN bytes[1] - 256 ELSE bytes[1])
        [] type = "uint16" -> IntV(bytes[1] + 256 * bytes[2])
@@ -16618,7 +16652,8 @@ AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
 \* Runs the queued jobs in order until none are left (NewPromiseReactionJob §27.2.2.1 and
 \* NewPromiseResolveThenableJob §27.2.2.2), then the timeout jobs of the waits that can time out.
 RunJobs(s) ==
-  IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
+  IF IsExiting(s) THEN Exited(s)
+  ELSE IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
   ELSE IF s.jobs = <<>> THEN RunJobs(TimeOutWaiter(s))
   ELSE LET r == RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs)) IN
        IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)

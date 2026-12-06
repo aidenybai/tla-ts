@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { check, formatValue, TlaError, type CheckProgress, type CheckResult } from "../../src";
 import { printCheckProgress, printResult, type Timing } from "../../src/cli/tlc-output";
 import { getErrorExitCode, getUnexpectedException, STACK_OVERFLOW_MESSAGE } from "../../src/errors";
+import { checkWithClock } from "../../src/parallel";
 import type { MessagePrinter } from "../../src/tlc/messages";
 import type { TlcVersion } from "../../src/tlc/version";
 import { checkFixture, formatCallStackLines } from "./check-harness";
@@ -46,10 +47,6 @@ const getPrintedResult = (result: CheckResult, progress: CheckProgress[] = []) =
 const checkGithub710 = (configName: string, version?: TlcVersion) =>
   checkFixture("github710", "Github710d", configName, { version });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
 const TLC_VERDICTS: [string, string][] = [
   ["Unfair-ReachesLimit", "liveness-violation"],
   ["Unfair-StaysAtLimit", "liveness-violation"],
@@ -78,6 +75,18 @@ describe("liveness matches TLC", () => {
     expect([result.generatedStates, result.distinctStates]).toEqual([92, 36]);
   });
 
+  it("finds the liveness violation in SccResizeLiveness with the seed and polynomial of TLC's Github1523Test", async () => {
+    const result = await checkFixture("github1523", "SccResizeLiveness", "SccResizeLiveness", {
+      seed: 1n,
+      fingerprintPolynomial: 7,
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "liveness-violation",
+      97,
+      96,
+    ]);
+  });
+
   it("evaluates a fairness check that prints on each step, as TLC does", async () => {
     const printed: string[] = [];
     await check({
@@ -103,12 +112,14 @@ describe("liveness matches TLC", () => {
 
   it("finds a lasso in the part of the graph that TLC's periodic check sees", async () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 1));
-    const result = await check({
-      source:
-        "---- MODULE Tree ----\nEXTENDS Naturals\nVARIABLE x\nNext == x < 4000000 /\\ x' \\in {2 * x + 1, 2 * x + 2}\nSpec == x = 0 /\\ [][Next]_x\nProperty == TRUE ~> FALSE\n====",
-      config: "SPECIFICATION Spec\nPROPERTY Property",
-    });
+    const result = await checkWithClock(
+      {
+        source:
+          "---- MODULE Tree ----\nEXTENDS Naturals\nVARIABLE x\nNext == x < 4000000 /\\ x' \\in {2 * x + 1, 2 * x + 2}\nSpec == x = 0 /\\ [][Next]_x\nProperty == TRUE ~> FALSE\n====",
+        config: "SPECIFICATION Spec\nPROPERTY Property",
+      },
+      { now: () => (now += 1) },
+    );
     expect(result.status).toBe("liveness-violation");
   });
 
@@ -122,22 +133,24 @@ describe("liveness matches TLC", () => {
     "checks the partial graph each minute only while the runtime ratio TLC last recorded is below 0.2, when the initial states take %i ms and a check takes %i ms",
     async (initialDuration, checkDuration, expected) => {
       let now = 0;
-      vi.spyOn(performance, "now").mockImplementation(() => now);
       const checkedAt: number[] = [];
-      const result = await check({
-        source:
-          "---- MODULE Ticks ----\nEXTENDS Naturals, TLC\nVARIABLE x\nNext == x < 2500 /\\ PrintT(x) /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x\nProp == <>(x >= 0)\n====",
-        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
-        onPrint: () => {
-          now += 100;
+      const result = await checkWithClock(
+        {
+          source:
+            "---- MODULE Ticks ----\nEXTENDS Naturals, TLC\nVARIABLE x\nNext == x < 2500 /\\ PrintT(x) /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x\nProp == <>(x >= 0)\n====",
+          config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+          onPrint: () => {
+            now += 100;
+          },
+          onProgress: (progress) => {
+            if (progress.kind === "initial-states-computed") now += initialDuration;
+            if (progress.kind !== "liveness-started" || progress.isComplete) return;
+            checkedAt.push(now);
+            now += checkDuration;
+          },
         },
-        onProgress: (progress) => {
-          if (progress.kind === "initial-states-computed") now += initialDuration;
-          if (progress.kind !== "liveness-started" || progress.isComplete) return;
-          checkedAt.push(now);
-          now += checkDuration;
-        },
-      });
+        { now: () => now },
+      );
       expect([result.status, checkedAt]).toEqual(["success", expected]);
     },
   );
@@ -150,21 +163,23 @@ describe("liveness matches TLC", () => {
     async (periodic, expected) => {
       let now = 0;
       let stateDuration = 100;
-      vi.spyOn(performance, "now").mockImplementation(() => now);
       const checkedAt: number[] = [];
-      const result = await check({
-        source: CHAIN,
-        config: `SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE${periodic}`,
-        onPrint: () => {
-          now += stateDuration;
+      const result = await checkWithClock(
+        {
+          source: CHAIN,
+          config: `SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE${periodic}`,
+          onPrint: () => {
+            now += stateDuration;
+          },
+          onProgress: (progress) => {
+            if (progress.kind !== "liveness-started" || progress.isComplete) return;
+            checkedAt.push(now);
+            now += 750;
+            stateDuration = 30_000;
+          },
         },
-        onProgress: (progress) => {
-          if (progress.kind !== "liveness-started" || progress.isComplete) return;
-          checkedAt.push(now);
-          now += 750;
-          stateDuration = 30_000;
-        },
-      });
+        { now: () => now },
+      );
       expect([result.status, checkedAt]).toEqual(["success", expected]);
     },
   );
@@ -230,6 +245,35 @@ describe("liveness matches TLC", () => {
       ["Next line 12, col 6 to line 12, col 39 of module ViewLate", { x: 3, y: 1 }],
     ]);
   });
+
+  it.each([
+    ["a function of Nat", "[n \\in 0..2 |-> n]", "[i \\in 0..2 |-> 3]", "NatId"],
+    ["a filter of Nat", "{1}", "{3}", "{n \\in Nat : n > 5}"],
+  ])(
+    "skips a successor it can't compare with another under a VIEW, %s, as TLC's SetOfStates catches the TLCRuntimeException",
+    async (_label, initial, first, second) => {
+      const result = await check({
+        source: [
+          "---- MODULE Incomparable ----",
+          "EXTENDS Naturals",
+          "VARIABLES x, g",
+          "NatId[n \\in Nat] == IF n = 0 THEN 0 ELSE NatId[n - 1] + 1",
+          `Init == x = 0 /\\ g = ${initial}`,
+          `Next == (x' = x /\\ g' = ${first}) \\/ (x' = x /\\ g' = ${second})`,
+          "View == x",
+          "Spec == Init /\\ [][Next]_<<x, g>>",
+          "Prop == []<>(x = 0)",
+          "====",
+        ].join("\n"),
+        config: "SPECIFICATION Spec\nVIEW View\nPROPERTY Prop",
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        3,
+        1,
+      ]);
+    },
+  );
 
   it.each([
     ["ViewMerged", []],
@@ -538,8 +582,6 @@ describe("liveness matches TLC", () => {
   });
 
   it("levels a property's conjunct by the bound TLC finds through the operators it calls", async () => {
-    // TLCExt.tla defines PickSuccessor at the constant level, and its Java override at the action
-    // level, which TLC's getLevelBound reads through Test.
     const getCheck = (property: string) =>
       check({
         source: [
@@ -560,11 +602,9 @@ describe("liveness matches TLC", () => {
   });
 
   it("finds the level of a call from the levels SANY gives its operator, not by expanding it", async () => {
-    // Expanding each call to find its level would read each argument once for each place that
-    // names it, which doubles the work at each of the operators here.
     const operators = Array.from(
       { length: 14 },
-      (_, index) => `Op${index + 1}(n) == Op${index}(IF n = 0 THEN n ELSE n)`,
+      (_value, index) => `Op${index + 1}(n) == Op${index}(IF n = 0 THEN n ELSE n)`,
     );
     const getStatus = async (fairness: string) =>
       (
@@ -602,7 +642,7 @@ describe("liveness matches TLC", () => {
       const error = await check({
         source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\n${definitions}\n====`,
         config: `SPECIFICATION ${specification}\nPROPERTY Prop`,
-      }).catch((caught: unknown) => caught);
+      }).catch((innerError: unknown) => innerError);
       expect(error instanceof TlaError && [error.message, getErrorExitCode(error)]).toEqual([
         STACK_OVERFLOW_MESSAGE,
         255,
@@ -987,14 +1027,16 @@ describe("_PERIODIC matches TLC", () => {
     "stops at the first periodic work when _PERIODIC %s isn't TRUE and prints what TLC prints",
     async (name, status, exitCode, messages) => {
       let now = 0;
-      vi.spyOn(performance, "now").mockImplementation(() => now);
-      const result = await check({
-        source: CHAIN,
-        config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC ${name}`,
-        onPrint: () => {
-          now += 100;
+      const result = await checkWithClock(
+        {
+          source: CHAIN,
+          config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC ${name}`,
+          onPrint: () => {
+            now += 100;
+          },
         },
-      });
+        { now: () => now },
+      );
       expect([result.status, result.failure?.exitCode, getPrintedResult(result)]).toEqual([
         status,
         exitCode,
@@ -1009,22 +1051,24 @@ describe("_PERIODIC matches TLC", () => {
 
   it("evaluates _PERIODIC after the periodic liveness check and before the progress line", async () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
     const events: string[] = [];
-    await check({
-      source: CHAIN,
-      config: "SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE\n_PERIODIC Printed",
-      onPrint: (text) => {
-        now += 100;
-        if (text.startsWith("<<")) events.push(text);
+    await checkWithClock(
+      {
+        source: CHAIN,
+        config: "SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE\n_PERIODIC Printed",
+        onPrint: (text) => {
+          now += 100;
+          if (text.startsWith("<<")) events.push(text);
+        },
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started")
+            events.push(`${progress.kind} ${progress.states}`);
+          if (progress.kind === "liveness-finished" || progress.kind === "progress")
+            events.push(progress.kind);
+        },
       },
-      onProgress: (progress) => {
-        if (progress.kind === "liveness-started")
-          events.push(`${progress.kind} ${progress.states}`);
-        if (progress.kind === "liveness-finished" || progress.kind === "progress")
-          events.push(progress.kind);
-      },
-    });
+      { now: () => now },
+    );
     expect(events.slice(0, 4)).toEqual([
       "liveness-started 30",
       "liveness-finished",
@@ -1035,35 +1079,37 @@ describe("_PERIODIC matches TLC", () => {
 
   it("evaluates _PERIODIC in TLC's empty state, whose level is 1", async () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-    const result = await check({
-      source: CHAIN,
-      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC Leveled",
-      onPrint: () => {
-        now += 100;
+    const result = await checkWithClock(
+      {
+        source: CHAIN,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC Leveled",
+        onPrint: () => {
+          now += 100;
+        },
       },
-    });
+      { now: () => now },
+    );
     expect(result.status).toBe("success");
   });
 
   it("sets every worker's register from _PERIODIC with -workers 2, as TLC's main thread does, in TLCGet(\"all\")", async () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 1));
     const printed: string[] = [];
-    const result = await check({
-      source:
-        '---- MODULE P ----\nEXTENDS Naturals, TLC, TLCExt\nVARIABLE x\nASSUME TLCSet(1, 0)\nInit == x = 0\nNext == x\' = x + 1\nStop == x >= 0 /\\ (TLCGetOrDefault(2, 0) = 9 => TLCSet("exit", TRUE))\nPeriodic == TLCSet(2, 9)\nPost == PrintT(TLCGet("all"))\n====',
-      config:
-        "INIT Init\nNEXT Next\nINVARIANT Stop\n_PERIODIC Periodic\nPOSTCONDITION Post\nCHECK_DEADLOCK FALSE",
-      workers: 2,
-      onPrint: (text) => printed.push(text),
-    });
+    const result = await checkWithClock(
+      {
+        source:
+          '---- MODULE P ----\nEXTENDS Naturals, TLC, TLCExt\nVARIABLE x\nASSUME TLCSet(1, 0)\nInit == x = 0\nNext == x\' = x + 1\nStop == x >= 0 /\\ (TLCGetOrDefault(2, 0) = 9 => TLCSet("exit", TRUE))\nPeriodic == TLCSet(2, 9)\nPost == PrintT(TLCGet("all"))\n====',
+        config:
+          "INIT Init\nNEXT Next\nINVARIANT Stop\n_PERIODIC Periodic\nPOSTCONDITION Post\nCHECK_DEADLOCK FALSE",
+        workers: 2,
+        onPrint: (text) => printed.push(text),
+      },
+      { now: () => (now += 1) },
+    );
     expect([result.status, printed]).toEqual(["success", ["<<<<0, 0>>, <<9, 9>>>>"]]);
   });
 });
 
-// Next takes the steps of a fair action that is a call it splits into, and the checker reads
-// ENABLED and the action from those steps. Each expected result is TLC's.
 describe("a fair action that Next splits into matches TLC", () => {
   // TLC's default set bound, given explicitly, keeps the search on the interpreter.
   const checkFair = (definitions: string, config = "SPECIFICATION Spec\nPROPERTY Prop") =>
@@ -1157,8 +1203,6 @@ describe("a fair action that Next splits into matches TLC", () => {
     ]).toEqual([255, ["6.42-6.42", "4.6-4.24", "4.6-4.10", "4.15-4.24", "6.33-6.39"], 2, 2]);
   });
 
-  // A and B step from y = a to states that the symmetry or the view merges, so the step of B
-  // reaches A's state without being A's step.
   it.each([
     ["SYMMETRY Perms", 5, 2],
     ["VIEW OnlyZ", 5, 2],
@@ -1195,4 +1239,27 @@ describe("a fair action that Next splits into matches TLC", () => {
       ["7.37-7.37", "4.6-4.45", "4.6-4.15", "4.20-4.45"],
     ]);
   });
+
+  it.each([
+    ["A1", "a step another action took", "A1 \\/ A2"],
+    ["Next", "a step it took past a disjunct", "IF TRUE THEN A1 \\/ A2 ELSE FALSE"],
+  ])(
+    "evaluates the fair action %s on %s and fails where TLC's comparison does",
+    async (fair, _step, next) => {
+      const result = await checkFair(
+        `VARIABLES n, b\nvars == <<n, b>>\nA1 == n < 2 /\\ n' = n + 1 /\\ UNCHANGED b\nA2 == n < 2 /\\ n' = n + 1 /\\ b' = <<0, 0>>\nNext == ${next}\nSpec == n = 0 /\\ b = <<0, "a">> /\\ [][Next]_vars /\\ WF_vars(${fair})\nProp == <>(n = 2)`,
+      );
+      expect([
+        result.failure?.message,
+        result.failure?.exitCode,
+        result.generatedStates,
+        result.distinctStates,
+      ]).toEqual([
+        'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of string "a" with non-string:\n0',
+        255,
+        3,
+        3,
+      ]);
+    },
+  );
 });

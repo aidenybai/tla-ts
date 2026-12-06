@@ -5,7 +5,9 @@ import {
   getErrorExitCode,
   getUnexpectedException,
   isStackOverflow,
+  isVirtualMachineError,
   TlaEvaluationError,
+  TlaHeadedError,
   TlaStackOverflowError,
   TlaTooManyStatesError,
   UNEXPECTED_STACK_OVERFLOW,
@@ -22,13 +24,17 @@ import {
   type TraceSpecOutput,
 } from "./search";
 import { createLivenessDump, createStateWriter } from "./state-graph";
-import { forEachInitialState, forEachSuccessor, getSuccessors, type Successor } from "./successors";
+import {
+  findMatchingSuccessor,
+  forEachInitialState,
+  forEachSuccessor,
+  type Successor,
+} from "./successors";
 import {
   formatNestedMessage,
   formatTlcDate,
   getFailureMessage,
   isEvalException,
-  isHeadedError,
   MESSAGE_CODE,
   withUnexpectedException,
 } from "./tlc/messages";
@@ -47,7 +53,7 @@ import {
   type Value,
 } from "./values";
 
-export interface DepthFirstOptions extends CheckOptions {
+interface DepthFirstOptions extends CheckOptions {
   maxDepth: number;
   /** TLC's -difftrace, which prints each state of an invariant's behavior as its changes from the last. */
   isDiffTrace?: boolean;
@@ -98,17 +104,19 @@ const getFingerprintDistance = (fingerprints: bigint[], buckets: bigint) => {
     .map((value, index) => value - sorted[index])
     .filter((gap) => gap <= LONG_MAX);
   const ranges = new Map<bigint, { min: bigint; max: bigint }>();
-  fingerprints.forEach((fingerprint, index) => {
+  for (let index = 0; index < fingerprints.length; index++) {
+    const fingerprint = fingerprints[index];
+
     const bucket = fingerprint & (buckets - 1n);
     const range = ranges.get(bucket);
     const value = values[index];
     if (!range) {
       ranges.set(bucket, { min: value, max: value });
-      return;
+      continue;
     }
     range.min = value < range.min ? value : range.min;
     range.max = value > range.max ? value : range.max;
-  });
+  }
   const wraps = [...ranges.values()]
     .map((range) => range.max - range.min)
     .filter((difference) => difference > LONG_MAX)
@@ -201,10 +209,15 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const covered = coverage && addActionCoverage(coverage, environment, description);
   // Deviation from TLC: TLCExt#pickSuccessor casts the DFID checker to ModelChecker and fails, so tla-ts asks as model checking does.
   runtime.getSuccessorAction = (state, next) =>
-    nextActions.find((action) =>
-      getSuccessors(action.expression, state, environment, action.scope).some((successor) =>
-        successor.state.every((value, index) => isSameValue(value, next[index])),
-      ),
+    nextActions.find(
+      (action) =>
+        findMatchingSuccessor(
+          action.expression,
+          state,
+          environment,
+          (successor) => successor.state.every((value, index) => isSameValue(value, next[index])),
+          action.scope,
+        ) !== undefined,
     );
   const statuses = new Map<bigint, number>();
   const fingerprintSet = { level: 1, leveled: 0, buckets: INITIAL_BUCKETS };
@@ -430,7 +443,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         }
       );
     } catch (error) {
-      if (!(error instanceof TlaEvaluationError) || !isHeadedError(error)) throw error;
+      if (!(error instanceof TlaHeadedError)) throw error;
       return {
         code: getFailureMessage(error, true).code,
         text: error.message.slice(0, error.message.indexOf("\n")),
@@ -713,10 +726,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const initialFailure = tryInitialStates();
   if (initialFailure.error) {
     const failure = initialFailure.error;
-    const inner =
-      isHeadedError(failure) && failure.cause instanceof TlaEvaluationError
-        ? failure.cause
-        : failure;
+    const inner = failure instanceof TlaHeadedError ? failure.inner : failure;
     const initialState = errorState;
     const prefix = initialState ? "" : getUnexpectedMessage("computing initial states", inner);
     const suffix = initialState
@@ -725,7 +735,8 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     message(
       initialState ? MESSAGE_CODE.initialState : MESSAGE_CODE.general,
       `${prefix}${inner.message}${suffix}`,
-      `${prefix}${formatNestedMessage(inner.message, true)}${suffix}`,
+      // Deviation from TLC: MP#replaceString stops at a StackOverflowError's null message, so DFIDModelChecker prints %1% and %2%, where ModelChecker prints this text.
+      `${prefix}${initialState && inner instanceof TlaStackOverflowError ? inner.message : formatNestedMessage(inner.message, true)}${suffix}`,
     );
     generatedCount = 0;
     initialEntries.length = 0;
@@ -790,10 +801,19 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     isTerminated = checker.stopCode === "error" || !checker.isMoreLevel;
   }
   // Deviation from TLC: DFIDModelChecker checks no postconditions, and _Track throws a NullPointerException at a DFIDWorker it hasn't created, so TLC reports no POSTCONDITION or _POSSIBLE under -dfid.
-  const postcondition = checker.errorEntry
-    ? undefined
-    : reportPostconditionViolation(search, options.onPrint ?? console.log, message);
-  if (postcondition) return finish(postcondition.code);
+  if (!checker.errorEntry) {
+    try {
+      const postcondition = reportPostconditionViolation(
+        search,
+        options.onPrint ?? console.log,
+        message,
+      );
+      if (postcondition) return finish(postcondition.code);
+    } catch (error) {
+      if (isVirtualMachineError(error)) printSummary();
+      throw error;
+    }
+  }
   if (isSucceeded) reportSuccess();
   return finish(levelCode);
 };

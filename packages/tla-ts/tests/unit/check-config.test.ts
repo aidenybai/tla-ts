@@ -39,13 +39,12 @@ describe("parseConfig matches TLC", () => {
   });
 
   it("rejects keywords that appear twice", () => {
-    ["CHECK_DEADLOCK", "_PERIODIC", "_RL_REWARD"].forEach((keyword) =>
+    for (const keyword of ["CHECK_DEADLOCK", "_PERIODIC", "_RL_REWARD"])
       expect(() => parseConfig(`${keyword} FALSE\n${keyword} TRUE`)).toThrow(
         new TlaConfigError(
           `TLC found an error in the configuration file at line 2\nThe keyword ${keyword} appeared twice.`,
         ),
-      ),
-    );
+      );
   });
 
   it("reports TLC's errors for a file it can't read", () => {
@@ -98,9 +97,8 @@ describe("parseConfig matches TLC", () => {
       ),
     );
     expect(parseConfig('CONSTANT N <- "a"').substitutions[0].target).toBe('"a"');
-    ["CONSTANT N = -1", "CONSTANT S = {1,}"].forEach((source) =>
-      expect(() => parseConfig(source)).toThrow(TlaConfigError),
-    );
+    for (const source of ["CONSTANT N = -1", "CONSTANT S = {1,}"])
+      expect(() => parseConfig(source)).toThrow(TlaConfigError);
     expect(parseConfig("INVARIANT ℕ").invariants).toEqual(["ℕ"]);
   });
 

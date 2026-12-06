@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08015 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b12365 \in ({7, 7} \cup {2, <<1>>}) |-> Cardinality(UNION {{1, 2}, {1, 2}})] EXCEPT ![Len(SortSeq(Tail(<<1>>), LAMBDA p, q : p < q))] = ((CHOOSE r \in [a : 1..2] : TRUE)).a])
+Test == PrintT([[b12365 \in ({7, 7} \cup {2, <<1>>}) |-> Cardinality((UNION {{1, 2}, {1, 2}}))] EXCEPT ![Len(SortSeq(Tail(<<1>>), LAMBDA p, q : p < q))] = ((CHOOSE r \in [a : 1..2] : TRUE)).a])
 ====
 
 (*--- recorded

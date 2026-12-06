@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06809 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE ((0 = [a |-> 1]) <=> (SUBSET {1} \subseteq 2..1)) -> IF (FALSE <=> TRUE) THEN IF TRUE THEN 2147483647 ELSE 7 ELSE Cardinality({1, 2}) [] OTHER -> Len(<<0, 2147483647>>) + [[DOMAIN (1 :> 2) EXCEPT !.a = ([a |-> 1]).a] EXCEPT !.a = @ + (-(2 - (1 :> 2)))]))
+Test == PrintT((CASE ((0 = [a |-> 1]) <=> ((SUBSET {1}) \subseteq 2..1)) -> IF (FALSE <=> TRUE) THEN IF TRUE THEN 2147483647 ELSE 7 ELSE Cardinality({1, 2}) [] OTHER -> Len(<<0, 2147483647>>) + [[(DOMAIN (1 :> 2)) EXCEPT !.a = ([a |-> 1]).a] EXCEPT !.a = @ + (-(2 - (1 :> 2)))]))
 ====
 
 (*--- recorded

@@ -141,26 +141,24 @@ export const createInstanceChecker = (
       argParams: new Map(),
     };
     if (!levels.isConstant) {
-      module.constants.forEach((constant) => putConstraint(levels.constraints, constant.key, 0));
+      for (const constant of module.constants) putConstraint(levels.constraints, constant.key, 0);
     }
     const addLevels = (
       data: Pick<ModuleLevels, "constraints" | "argConstraints" | "argParams">,
       isKept: (operator: string, param: string) => boolean,
     ) => {
-      data.constraints.forEach((value, key) => putConstraint(levels.constraints, key, value));
-      data.argConstraints.forEach((value, key) =>
-        putArgConstraint(levels.argConstraints, key, value),
-      );
-      data.argParams.forEach((parameter, key) => {
+      for (const [key, value] of data.constraints) putConstraint(levels.constraints, key, value);
+      for (const [key, value] of data.argConstraints)
+        putArgConstraint(levels.argConstraints, key, value);
+      for (const [key, parameter] of data.argParams) {
         if (isKept(parameter.operator, parameter.param)) levels.argParams.set(key, parameter);
-      });
+      }
     };
-    definitions.forEach((definition) =>
+    for (const definition of definitions)
       addLevels(definition, (operator, param) =>
         definition.formals.every((formal) => formal.name !== operator && formal.name !== param),
-      ),
-    );
-    [...topLevel.theorems, ...topLevel.nodes].forEach((data) => addLevels(data, () => true));
+      );
+    for (const data of [...topLevel.theorems, ...topLevel.nodes]) addLevels(data, () => true);
     moduleLevels.set(name, levels);
     return levels;
   };
@@ -230,7 +228,7 @@ export const createInstanceChecker = (
     const getLevelMessage = (name: string, level: number) =>
       `Level error in instantiating module '${check.module}':\nThe level of the expression or operator substituted for '${name}' \nmust be at most ${level}.`;
     // SANY reports a level error of a substitute only when the substitute itself is level-correct.
-    substituted.forEach((item) => {
+    for (const item of substituted) {
       if (!levels.isConstant && item.level > item.maximumLevel && item.isCorrect) {
         addMessage(getLevelMessage(item.name, item.maximumLevel));
       }
@@ -239,13 +237,13 @@ export const createInstanceChecker = (
           `Error in instantiating module '${check.module}':\n A non-Leibniz operator substituted for '${item.name}'.`,
         );
       }
-    });
-    substituted.forEach((item) => {
+    }
+    for (const item of substituted) {
       const maximum = levels.constraints.get(item.key);
       if (maximum !== undefined && item.level > maximum && item.isCorrect)
         addMessage(getLevelMessage(item.name, maximum));
       const operator = item.operator;
-      if (!operator?.isCorrect) return;
+      if (!operator?.isCorrect) continue;
       for (let index = 0; index < item.arity; index++) {
         const minimum = levels.argConstraints.get(getArgumentKey(item.key, index));
         if (minimum !== undefined && getMaxLevel(operator, index) < minimum) {
@@ -254,18 +252,18 @@ export const createInstanceChecker = (
           );
         }
       }
-    });
-    levels.argParams.forEach((parameter) => {
+    }
+    for (const parameter of levels.argParams.values()) {
       const substitute = substituted.find((item) => item.key === parameter.operator);
       const argument = substituted.find((item) => item.key === parameter.param);
-      if (!substitute?.operator || !argument) return;
+      if (!substitute?.operator || !argument) continue;
       const maximum = getMaxLevel(substitute.operator, parameter.index);
       if (argument.level > maximum && substitute.operator.isCorrect && argument.isCorrect) {
         addMessage(
           `Level error when instantiating module '${check.module}':\nThe level of the argument ${parameter.index} of the operator ${substitute.name}' \nmust be at most ${maximum}.`,
         );
       }
-    });
+    }
     return [...errors.values()];
   };
 

@@ -47,7 +47,6 @@ interface TlapmArgument {
 
 const BLANK_ARGUMENT: TlapmArgument = { name: "", values: [], doc: " " };
 
-// The option list of tlapm_args.ml's init.
 const TLAPM_ARGUMENTS: TlapmArgument[] = [
   BLANK_ARGUMENT,
   { name: "(basic options)", values: [], doc: " " },
@@ -169,14 +168,13 @@ const TLAPM_ARGUMENTS: TlapmArgument[] = [
 
 const getMetavariableLength = (doc: string) => /^[^ ]* */.exec(doc)?.[0].length ?? 0;
 
-// OCaml's Arg.align and Arg.usage_string.
 const getArgumentUsage = () => {
   const width = Math.max(
     ...TLAPM_ARGUMENTS.map(
       (argument) => argument.name.length + getMetavariableLength(argument.doc),
     ),
   );
-  return `Usage: tla-ts tlapm <options> FILE ...\noptions are:\n${TLAPM_ARGUMENTS.filter(
+  return `Usage: tla tlapm <options> FILE ...\noptions are:\n${TLAPM_ARGUMENTS.filter(
     (argument) => argument.doc !== "",
   )
     .map((argument) => {
@@ -186,7 +184,6 @@ const getArgumentUsage = () => {
     .join("")}`;
 };
 
-// OCaml's Arg.parse_argv: the first argument it rejects, with the Arg.Bad of tlapm_args.ml's setters.
 const getArgumentError = (args: string[]) => {
   for (let index = 0; index < args.length; index++) {
     const name = args[index];
@@ -222,7 +219,7 @@ const getArgumentError = (args: string[]) => {
 
 const getLibraryDirectories = (parsed: ParsedArgs) => [
   ".",
-  ...getTlapmPaths()
+  ...getTlapmPaths(process.env)
     .map((path) => join(dirname(dirname(fileSystem.realpathSync(path))), "lib/tlapm/stdlib"))
     .filter(fileSystem.existsSync)
     .slice(0, 1),
@@ -241,16 +238,16 @@ const printObligationMessage = (obligation: PrintedObligation, status: string, f
     ...fields,
   ]);
 
-const quoteShellArgument = (arg: string) =>
-  /^[+,\-./0-9:=@A-Z_a-z]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`;
+const quoteShellArgument = (argument: string) =>
+  /^[+,\-./0-9:=@A-Z_a-z]+$/.test(argument) ? argument : `'${argument.replaceAll("'", "'\\''")}'`;
 
 const STRICT_EXIT_STATUS = { failed: 10, incomplete: 11, emptyTarget: 12 };
 
 const checkStrictly = (module: ModuleObligations, isTargeted: boolean, isSummary: boolean) => {
   const summary = module.summary;
   if (!isSummary) {
-    summary.absent.forEach((locus) => console.error(`Missing proof at ${getLocusText(locus)}`));
-    summary.omitted.forEach((locus) => console.error(`Omitted proof at ${getLocusText(locus)}`));
+    for (const locus of summary.absent) console.error(`Missing proof at ${getLocusText(locus)}`);
+    for (const locus of summary.omitted) console.error(`Omitted proof at ${getLocusText(locus)}`);
   }
   const isIncomplete = summary.absent.length + summary.omitted.length > 0;
   if (isIncomplete) {
@@ -420,7 +417,7 @@ const solveWith = (
     ? fileSystem.readFileSync(outputPath, "utf8")
     : "";
   if (!isKeepingFiles)
-    [path, outputPath].forEach((file) => fileSystem.rmSync(file, { force: true }));
+    for (const file of [path, outputPath]) fileSystem.rmSync(file, { force: true });
   const isProved = SMT_PROOF_MARKERS.some((marker) => marker.test(output));
   return {
     verdict: isProved ? "unsat" : output.startsWith("sat") ? "sat" : "unknown",
@@ -452,15 +449,15 @@ const proveModule = async (
         solveWith(solver, `${directory}/${file}`, text, timeLimitMs, settings.isKeepingFiles),
     }),
     onReport: (report, obligation) => {
-      report.attempts.forEach((attempt) => {
+      for (const attempt of report.attempts) {
         if (attempt.kind === "decided" && attempt.errorOutput !== undefined)
           process.stdout.write(attempt.errorOutput);
         if (attempt.kind === "unavailable") process.stderr.write(`${attempt.warning}\n`);
-      });
-      report.warnings.forEach((warning) => printWarning(warning, settings.isToolbox));
+      }
+      for (const warning of report.warnings) printWarning(warning, settings.isToolbox);
       if (!settings.isToolbox) return;
       if (obligation.kind.kind === "Error") return printFailedObligation(obligation, "user error");
-      report.attempts.forEach((attempt) => printAttempt(obligation, attempt, settings.printing));
+      for (const attempt of report.attempts) printAttempt(obligation, attempt, settings.printing);
       if (report.obligation.status === "trivial")
         printObligationMessage(obligation, "trivial", ["prover:tlapm", "already:false"]);
     },
@@ -478,18 +475,15 @@ const proveModule = async (
     "reason" in report.obligation ? [{ report, obligation: module.obligations[index] }] : [],
   );
   if (settings.isToolbox) {
-    unproved
-      .filter(
-        (entry) => entry.report.attempts.length === 0 && entry.obligation.kind.kind !== "Error",
-      )
-      .forEach((entry) => printFailedObligation(entry.obligation, "unexpected error"));
+    for (const entry of unproved.filter(
+      (innerEntry) =>
+        innerEntry.report.attempts.length === 0 && innerEntry.obligation.kind.kind !== "Error",
+    ))
+      printFailedObligation(entry.obligation, "unexpected error");
   }
-  unproved
-    .toReversed()
-    .forEach((entry) =>
-      console.error(
-        `${getAtPrefix(entry.obligation.locus)}${renderDoc(format("[ERROR]: @[<v2>Could not prove or check:@,%a@]", printSequent(entry.obligation.sequent, settings.printing)), 35)}`,
-      ),
+  for (const entry of unproved.toReversed())
+    console.error(
+      `${getAtPrefix(entry.obligation.locus)}${renderDoc(format("[ERROR]: @[<v2>Could not prove or check:@,%a@]", printSequent(entry.obligation.sequent, settings.printing)), 35)}`,
     );
   const total = `${module.obligations.length} obligation${module.obligations.length > 1 ? "s" : ""}`;
   console.error(
@@ -541,7 +535,7 @@ export const runTlapm = async (args: string[]) => {
       : [...debugFlags].find((flag) => !DEBUG_FLAGS.has(flag));
   const argumentError = getArgumentError(args);
   if (argumentError !== undefined) {
-    console.error(`tla-ts tlapm: ${argumentError}.\n${getArgumentUsage()}`);
+    console.error(`tla tlapm: ${argumentError}.\n${getArgumentUsage()}`);
     return TLAPM_USAGE_STATUS;
   }
   if (parsed.has("--version")) {
@@ -553,7 +547,7 @@ export const runTlapm = async (args: string[]) => {
     (isProcessing && parsed.has("--printallobs") ? "--printallobs" : undefined) ??
     (unsupportedFlag === undefined ? undefined : `--debug ${unsupportedFlag}`);
   if (unsupported !== undefined) {
-    console.error(`Error: tla-ts tlapm does not support the tlapm option ${unsupported}.`);
+    console.error(`Error: tla tlapm does not support the tlapm option ${unsupported}.`);
     return 1;
   }
   const files = getInputPaths(parsed.positionals).map((input) => input.path);
@@ -565,7 +559,7 @@ export const runTlapm = async (args: string[]) => {
   const isToolbox = parsed.has("--toolbox") || parsed.has("--line");
   if (isToolbox) {
     console.log(
-      `\n\\* TLAPM version ${TLAPM_VERSION}\n\\* launched at ${formatTlcDate(new Date())} with command line:\n\\* ${["tla-ts", "tlapm", ...args].map(quoteShellArgument).join(" ")}\n`,
+      `\n\\* TLAPM version ${TLAPM_VERSION}\n\\* launched at ${formatTlcDate(new Date())} with command line:\n\\* ${["tla", "tlapm", ...args].map(quoteShellArgument).join(" ")}\n`,
     );
   }
   const lines = parsed.options.reduce<LineRange>((range, option) => {
@@ -613,7 +607,6 @@ export const runTlapm = async (args: string[]) => {
   });
   if (generation.kind === "aborted") {
     const lastLocus = errorSettings.at(-1)?.locus;
-    // Errors.set keeps the last location and puts each message before the earlier ones.
     reportAbnormalEnding(
       generation.error,
       {
@@ -691,13 +684,12 @@ export const runTlapm = async (args: string[]) => {
     }
     if (parsed.has("--summary")) console.log(formatSummary(module));
     if (isToolbox) {
-      module.obligations.forEach((obligation) =>
+      for (const obligation of module.obligations)
         printObligationMessage(
           obligation,
           "to be proved",
           parsed.has("--printallobs") ? [`obl:${obligation.text}`] : [],
-        ),
-      );
+        );
       printToolboxMessage(["type:obligationsnumber", `count:${module.obligations.length}`]);
     }
     if (parsed.has("--strict"))

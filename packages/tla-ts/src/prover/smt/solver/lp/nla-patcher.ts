@@ -1,4 +1,4 @@
-import { Rational } from "../rational";
+import type { Rational } from "../rational";
 import type { Impq } from "./numeric-pair";
 import type { NlaCore } from "./nla-core";
 import type { Monic } from "./nla-emonics";

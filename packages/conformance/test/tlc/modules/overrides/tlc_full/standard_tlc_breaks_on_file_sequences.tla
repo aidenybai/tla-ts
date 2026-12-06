@@ -22,21 +22,21 @@ all:
     | *** Errors: 4
     | line 19, col 48 to line 19, col 50 of module FiniteSets
     | Unknown operator: `Len'.
-    | line 89, col 48 to line 89, col 50 of module TLC
+    | line 94, col 48 to line 94, col 50 of module TLC
     | Unknown operator: `Len'.
-    | line 90, col 34 to line 90, col 36 of module TLC
+    | line 95, col 34 to line 95, col 36 of module TLC
     | Unknown operator: `Len'.
-    | line 92, col 19 to line 92, col 21 of module TLC
+    | line 97, col 19 to line 97, col 21 of module TLC
     | Unknown operator: `Len'.
     | Semantic errors:
     | *** Errors: 4
     | line 19, col 48 to line 19, col 50 of module FiniteSets
     | Unknown operator: `Len'.
-    | line 89, col 48 to line 89, col 50 of module TLC
+    | line 94, col 48 to line 94, col 50 of module TLC
     | Unknown operator: `Len'.
-    | line 90, col 34 to line 90, col 36 of module TLC
+    | line 95, col 34 to line 95, col 36 of module TLC
     | Unknown operator: `Len'.
-    | line 92, col 19 to line 92, col 21 of module TLC
+    | line 97, col 19 to line 97, col 21 of module TLC
     | Unknown operator: `Len'.
     3002:1 Parsing or semantic analysis failed.
 ---*)

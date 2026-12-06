@@ -20,7 +20,8 @@ import { pickEquality, MbpContext } from "../mbp/mbp-plugin";
 import type { ProtoModel } from "../proto-model";
 import { Mbproj } from "../qe-mbp";
 import { RefVector } from "../ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../rewriter";
+import { Rewriter } from "../rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../rewriter-options";
 
 export const INFTY_LEVEL = 0xffffffff;
 
@@ -31,7 +32,6 @@ export const nextLevel = (level: number) => (isInftyLevel(level) ? level : level
 export const prevLevel = (level: number) =>
   isInftyLevel(level) ? INFTY_LEVEL : level === 0 ? 0 : level - 1;
 
-// Spacer keeps the expressions it makes alive until it is done.
 export const pin = (manager: AstManager, expr: number) => {
   manager.incRef(expr);
   return expr;
@@ -73,7 +73,6 @@ export const flattenAnd = (manager: AstManager, exprs: readonly number[]) => {
   return result;
 };
 
-// std::sort under ast_lt_proc, which orders by id.
 export const sortByAstLt = (manager: AstManager, exprs: number[]) =>
   exprs.sort((first, second) => manager.ids[first] - manager.ids[second]);
 
@@ -198,7 +197,8 @@ class ImplicantPicker {
         }
         return;
       case OP_EQ: {
-        const [left, right] = args;
+        const left = args[0];
+        const right = args[1];
         if (left === right || manager.areDistinct(left, right)) return;
         if (
           manager.sorts[left] === SORT_BOOL &&
@@ -209,7 +209,9 @@ class ImplicantPicker {
         return;
       }
       case OP_ITE: {
-        const [condition, thenExpr, elseExpr] = args;
+        const condition = args[0];
+        const thenExpr = args[1];
+        const elseExpr = args[2];
         if (thenExpr === elseExpr) this.todo.push(thenExpr);
         else if (isTrueIn(model, thenExpr) && isTrueIn(model, elseExpr))
           this.todo.push(thenExpr, elseExpr);
@@ -260,7 +262,6 @@ export const computeImplicantLiterals = (model: ProtoModel, formula: readonly nu
   return result;
 };
 
-// qe_project with spacer.native_mbp: the variables that remain come back in vars.
 export const qeProject = (
   manager: AstManager,
   vars: number[],
@@ -301,3 +302,5 @@ export class ZkConsts {
     return false;
   }
 }
+
+export const L_GAVE_UP = 2;

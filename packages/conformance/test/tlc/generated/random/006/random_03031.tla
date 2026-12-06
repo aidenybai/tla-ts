@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03031 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(Len(Tail(<<>>)) \div ((CHOOSE b4818 \in {1, 2} : FALSE) % ([x \in 1..2 |-> x])[-1])), ((CHOOSE b4819 \in ({1, 2} \ {1}) : (FALSE => FALSE)) + IF (\E b4820 \in Nat : TRUE) THEN Cardinality({1}) ELSE DOMAIN [x \in Nat |-> x + 1])})
+Test == PrintT({(Len(Tail(<<>>)) \div ((CHOOSE b4818 \in {1, 2} : FALSE) % ([x \in 1..2 |-> x])[-1])), ((CHOOSE b4819 \in ({1, 2} \ {1}) : (FALSE => FALSE)) + IF (\E b4820 \in Nat : TRUE) THEN Cardinality({1}) ELSE (DOMAIN [x \in Nat |-> x + 1]))})
 ====
 
 (*--- recorded

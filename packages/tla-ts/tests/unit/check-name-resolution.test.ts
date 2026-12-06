@@ -703,6 +703,19 @@ describe("name resolution matches SANY", () => {
       ],
     ],
     [
+      "op == WF_@(TRUE)",
+      [["line 2, col 10 to line 2, col 10", "@ used where its meaning is not defined."]],
+    ],
+    [
+      "f == <<1>>\nop == [f EXCEPT ![1] = WF_@(TRUE)]",
+      [
+        [
+          "line 3, col 7 to line 3, col 34",
+          "Level error in applying operator $Except:\nThe level of argument 2 exceeds the maximum level allowed by the operator.",
+        ],
+      ],
+    ],
+    [
       "f[a \\in f] == 1\nG == LET h[b \\in h] == 1 IN h\nRECURSIVE k\nk[c \\in k] == 1",
       [
         ["line 2, col 9 to line 2, col 9", "Unknown operator: `f'."],
@@ -1215,10 +1228,6 @@ describe("name resolution matches SANY", () => {
       ];
     }),
     ["A(A) == A", [["line 2, col 1 to line 2, col 9", "Operator A already defined or declared."]]],
-    [
-      "VARIABLE @",
-      [["line 2, col 10 to line 2, col 10", "Attempted to declare '@' as a variable."]],
-    ],
     [
       "f == =(1, 2, 3)",
       [["line 2, col 7 to line 2, col 15", "The operator = requires 2 arguments."]],
@@ -1873,7 +1882,7 @@ describe("name resolution matches SANY", () => {
   ])("reports %j at the range SANY reports", async (source, errors) => {
     await expect(checkNames(source)).rejects.toThrow(
       createSanyError(
-        errors.map(([location, message]) => ({ location: `${location} of module M`, message })),
+        errors.map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });
@@ -1922,7 +1931,7 @@ describe("name resolution matches SANY", () => {
             "line 4, col 37 to line 4, col 56",
             "Argument number 2 to operator 'S!SelectSeq' \nshould be a 1-parameter operator.",
           ],
-        ].map(([location, message]) => ({ location: `${location} of module M`, message })),
+        ].map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });
@@ -2923,7 +2932,7 @@ describe("name resolution matches SANY", () => {
     ],
   ])(
     "rejects a LAMBDA parameter of a substitution named after %s",
-    async (_, body, location, name, existing) => {
+    async (_value, body, location, name, existing) => {
       await expect(
         check({
           source: `---- MODULE M ----\nCONSTANT c\n${body}\n====\n`,
@@ -3387,6 +3396,23 @@ describe("name resolution matches SANY", () => {
           location: "line 3, col 1 to line 3, col 10 of module M",
           message:
             "Multiple declarations or definitions for symbol +.  \nThis duplicates the one at line 15, col 1 to line 15, col 19 of module Naturals.",
+        },
+      ],
+    ],
+    [
+      "an operator of TLC below its comment on TLCGet",
+      "EXTENDS TLC\na :> b == a",
+      [
+        {
+          location: "line 3, col 1 to line 3, col 11 of module M",
+          message: "Operator :> already defined or declared.",
+        },
+      ],
+      [
+        {
+          location: "line 3, col 1 to line 3, col 11 of module M",
+          message:
+            "Multiple declarations or definitions for symbol :>.  \nThis duplicates the one at line 83, col 1 to line 83, col 27 of module TLC.",
         },
       ],
     ],

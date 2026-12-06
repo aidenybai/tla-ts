@@ -8,7 +8,7 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 - Match SANY, tlapm, Z3, Zenon and Isabelle the same way. Read the reference source at the commit the port tracks, and compare output byte for byte.
 - Never copy a reference bug. Where the reference gives a wrong answer, crashes or hangs, keep tla-ts correct, add a one-line `// Deviation from <tool>: …` comment and a test, and list the deviation in the PR. Any other difference from the reference is a bug to fix.
 - Never port unsound reference behavior, such as Zenon's wrong rule for a subset of an intersection.
-- Never add a default or inference that lets a buggy spec pass. tla-ts doesn't infer `@initially`, because that would turn a buggy invariant into a filter.
+- Never add a default or inference that lets a buggy spec pass. tla-ts doesn't infer a top-level `process.exit()` that skips initial states, because that would turn a buggy invariant into a filter.
 - Never run an external solver from `PATH`. A prover without a port reports `tla-ts has no <prover> backend`.
 - Keep the public API small. Justify every new export.
 - Throw named errors from `src/errors.ts` and let them propagate. Do not wrap them in helpers such as `fail()`.

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03584 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b5650 \in (((2 .. 0) \cup ({} \cup 1..3)) \cap ((<<1, 2>> = [x \in 1..2 |-> x]) \cup DOMAIN <<5, 6>>)) : ((\A b5651 \in {1 : b5652 \in Nat} : (3 \in 1)) /\ (DOMAIN [x \in Nat |-> x + 1] \subseteq DOMAIN (1 :> 2)))))
+Test == PrintT((\A b5650 \in (((2 .. 0) \cup ({} \cup 1..3)) \cap ((<<1, 2>> = [x \in 1..2 |-> x]) \cup (DOMAIN <<5, 6>>))) : ((\A b5651 \in {1 : b5652 \in Nat} : (3 \in 1)) /\ ((DOMAIN [x \in Nat |-> x + 1]) \subseteq (DOMAIN (1 :> 2))))))
 ====
 
 (*--- recorded

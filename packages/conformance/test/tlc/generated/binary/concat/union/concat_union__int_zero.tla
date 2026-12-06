@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_union__int_zero ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \o (0))
+Test == PrintT(((UNION {{1}, {2}})) \o (0))
 ====
 
 (*--- recorded

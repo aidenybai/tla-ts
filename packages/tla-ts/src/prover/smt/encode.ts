@@ -1,6 +1,6 @@
 import {
   applyBuiltin,
-  at,
+  placeAt,
   mapChildren,
   type Expr,
   type Hyp,
@@ -68,7 +68,7 @@ const simplifyRecordEqualities = (expression: Expr): Expr => {
     inner.args[1].kind !== "Record"
   )
     return inner;
-  return at(decompose(inner.args[0], inner.args[1], inner), inner);
+  return placeAt(decompose(inner.args[0], inner.args[1], inner), inner);
 };
 
 // tlapm doesn't visit the field values, so a record inside a record keeps its written order.
@@ -104,8 +104,8 @@ const collectSymbols = (entries: Entry[], encoder: Encoder) => {
       if (symbols.has(next)) continue;
       const spec = getSymbolSpec(next, state);
       symbols.set(next, spec);
-      spec.deps.forEach((dep) => work.add(dep));
-      spec.axioms.forEach((entry) => axioms.set(getAxiomKey(entry), entry));
+      for (const dep of spec.deps) work.add(dep);
+      for (const entry of spec.axioms) axioms.set(getAxiomKey(entry), entry);
     }
   };
   const visit = (text: string) => {
@@ -129,10 +129,10 @@ const collectSymbols = (entries: Entry[], encoder: Encoder) => {
       return depth;
     }, 0);
   };
-  entries.forEach((entry) => {
+  for (const entry of entries) {
     if (typeof entry === "string") visit(entry);
     else if ("omitted" in entry) visit(entry.omitted);
-  });
+  }
   return { symbols, axioms };
 };
 
@@ -183,8 +183,6 @@ const encodeContext = (sequent: Sequent, encoder: Encoder) =>
           if (guard === undefined) return extend(binding, [declaration]);
           return extend(binding, [declaration, ...getEntries(encoder, `(assert ${guard})`)]);
         }
-        // Rewrite.elim_flex declares a variable and then its primed copy, so the hypotheses after
-        // it type both.
         case "Flex": {
           const symbol = getUniqueName(encoder, hyp.name);
           const primed = getUniqueName(encoder, `${hyp.name}_prime`);
@@ -231,7 +229,6 @@ const encodeContext = (sequent: Sequent, encoder: Encoder) =>
               [`; omitted declaration of '${definition.name}' (second-order)`],
             );
           const symbol = getUniqueName(encoder, definition.name);
-          // Type.Synthesize types a hidden constant definition as it types a NEW constant.
           const type =
             hyp.visibility === "Hidden" && body.kind !== "Lambda"
               ? searchDeclarationType(encoder, rest, true, state.env, HYPOTHESIS)

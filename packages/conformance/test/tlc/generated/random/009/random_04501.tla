@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04501 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(Append([<<2, 7>> EXCEPT ![1] = Len(<<3, 1, 2>>)], (CHOOSE b7069 \in {b7070 : b7070 \in 2..1} : (<<3, 1, 2>> = <<5, 6>>))), Tail(SortSeq([<<1>> EXCEPT ![1] = 2147483647], LAMBDA p, q : p < q)), [[SortSeq(<<>>, LAMBDA p, q : p < q) EXCEPT ![1] = (3 \div 2147483647)] EXCEPT ![1] = (CHOOSE b7071 \in UNION {{1, 2}, {2, 1, 3}} : (FALSE => <<3, 1, 2>>))]))
+Test == PrintT(SubSeq(Append([<<2, 7>> EXCEPT ![1] = Len(<<3, 1, 2>>)], (CHOOSE b7069 \in {b7070 : b7070 \in 2..1} : (<<3, 1, 2>> = <<5, 6>>))), Tail(SortSeq([<<1>> EXCEPT ![1] = 2147483647], LAMBDA p, q : p < q)), [[SortSeq(<<>>, LAMBDA p, q : p < q) EXCEPT ![1] = (3 \div 2147483647)] EXCEPT ![1] = (CHOOSE b7071 \in (UNION {{1, 2}, {2, 1, 3}}) : (FALSE => <<3, 1, 2>>))]))
 ====
 
 (*--- recorded

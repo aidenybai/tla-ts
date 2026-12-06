@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05080 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (((<<5, 6>> @@ <<5, 6>>) @@ (3 :> 3)))[(Cardinality(<<>>) % CASE TRUE -> 3 [] OTHER -> 0)], b |-> (((1..3 = {1, 2}) /\ (FALSE \/ TRUE)) \subseteq ((FALSE .. 1) \cap UNION {{1}, 1..3}))])
+Test == PrintT([a |-> (((<<5, 6>> @@ <<5, 6>>) @@ (3 :> 3)))[(Cardinality(<<>>) % CASE TRUE -> 3 [] OTHER -> 0)], b |-> (((1..3 = {1, 2}) /\ (FALSE \/ TRUE)) \subseteq ((FALSE .. 1) \cap (UNION {{1}, 1..3})))])
 ====
 
 (*--- recorded

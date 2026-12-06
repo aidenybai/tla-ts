@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07846 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SortSeq(SelectSeq(SubSeq(<<1>>, 2147483647, 7), LAMBDA e : e > 0), LAMBDA p, q : p < q), IF ((1 \in 2..1) <=> (0 < 0)) THEN (((1 :> 2))[7] % (0 - SUBSET {1})) ELSE ((-0) + [[a |-> 1] EXCEPT !.a = @ + 1])))
+Test == PrintT(Append(SortSeq(SelectSeq(SubSeq(<<1>>, 2147483647, 7), LAMBDA e : e > 0), LAMBDA p, q : p < q), IF ((1 \in 2..1) <=> (0 < 0)) THEN (((1 :> 2))[7] % (0 - (SUBSET {1}))) ELSE ((-0) + [[a |-> 1] EXCEPT !.a = @ + 1])))
 ====
 
 (*--- recorded

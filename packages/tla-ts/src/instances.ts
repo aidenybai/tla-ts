@@ -138,13 +138,10 @@ const mapBounds = (bounds: Bound[], map: (child: Expression) => Expression) =>
     return mapped;
   }, []);
 
-const sourceNames = new WeakMap<Definition, string>();
-
-export const getSourceName = (definition: Definition) =>
-  sourceNames.get(definition) ?? definition.name;
+export const getSourceName = (definition: Definition) => definition.sourceName ?? definition.name;
 
 const withSource = (definition: Definition, source: Definition) => {
-  if (getSourceName(source) !== definition.name) sourceNames.set(definition, getSourceName(source));
+  if (getSourceName(source) !== definition.name) definition.sourceName = getSourceName(source);
   return definition;
 };
 
@@ -374,14 +371,14 @@ export const forEachChild = (
       return;
     case "Let": {
       const names = expression.definitions.map((definition) => definition.name);
-      expression.definitions.forEach((definition) => {
+      for (const definition of expression.definitions) {
         if (definition.kind === "Function") {
           visitBoundSets(definition.bounds, (child) => visit(child, names));
           visit(definition.body, [...names, ...getBoundNames(definition.bounds)]);
         } else {
           visit(definition.body, [...names, ...definition.params.map((param) => param.name)]);
         }
-      });
+      }
       return visit(expression.body, names);
     }
     case "Forall":
@@ -441,9 +438,9 @@ export const forEachChild = (
     case "Label":
       return visit(expression.body, NO_NAMES);
     case "Subexpression":
-      expression.selectors.forEach((selector) => {
+      for (const selector of expression.selectors) {
         if ("args" in selector) visitAll(selector.args, visit);
-      });
+      }
   }
 };
 
@@ -562,7 +559,6 @@ const isBoundOnce = (replacement: Expression, instantiation: Instantiation): boo
       isBoundOnce(definition.body, instantiation)
     );
   }
-  // Spec#lookup gives a constant the configuration substitutes its substitute's OpDefNode, which Tool#evalImplSubstInKind binds as a cachable LazyValue.
   return (
     instantiation.isSubstitutedConstant(replacement.name) ||
     (definition?.kind === "Operator" &&
@@ -782,7 +778,7 @@ export const getInstanceOperator = (
   ];
   const body: Expression = { kind: "Apply", operator: key, args, location, resolution };
   untracedExpressions.add(body);
-  args.forEach((argument) => untracedExpressions.add(argument));
+  for (const argument of args) untracedExpressions.add(argument);
   const operator: Expression & { kind: "Lambda" } = {
     kind: "Lambda",
     params: names,
@@ -1153,13 +1149,13 @@ export const sortByDependencies = (definitions: Definition[]) => {
   const visit = (definition: Definition) => {
     if (visited.has(definition)) return;
     visited.add(definition);
-    getDefinitionFreeNames(definition).forEach((name) => {
+    for (const name of getDefinitionFreeNames(definition)) {
       const dependency = named.get(name);
       if (dependency) visit(dependency);
-    });
+    }
     sorted.push(definition);
   };
-  definitions.forEach(visit);
+  for (const item of definitions) visit(item);
   return sorted;
 };
 
@@ -1182,13 +1178,13 @@ export const createInstantiation = (instantiation: Instantiation) => {
       const definition = instantiation.getDefinition(next);
       const names = freeNames.get(next) ?? (definition ? getDefinitionFreeNames(definition) : []);
       freeNames.set(next, names);
-      names.forEach((name) => {
+      for (const name of names) {
         if (instantiation.substitutions.has(name)) reached.add(name);
         else if (!visited.has(name) && instantiation.isParameterized(name)) {
           visited.add(name);
           pending.push(name);
         }
-      });
+      }
     }
     return bound.filter((entry) => reached.has(entry[0]));
   };

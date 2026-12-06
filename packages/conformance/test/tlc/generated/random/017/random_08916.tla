@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08916 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<((Len(<<3, 1, 2>>) :> Head(<<3, 1, 2>>)))[(-Cardinality(TRUE))], ([[b13817 \in {1} |-> b13817] EXCEPT ![LET b13818 == 2147483647 IN 2147483647] = Cardinality({x \in 1..3 : x > 1})])[((CHOOSE b13819 \in 1..3 : TRUE) \in UNION {2..1, <<1, 2>>})]>>)
+Test == PrintT(<<((Len(<<3, 1, 2>>) :> Head(<<3, 1, 2>>)))[(-Cardinality(TRUE))], ([[b13817 \in {1} |-> b13817] EXCEPT ![LET b13818 == 2147483647 IN 2147483647] = Cardinality({x \in 1..3 : x > 1})])[((CHOOSE b13819 \in 1..3 : TRUE) \in (UNION {2..1, <<1, 2>>}))]>>)
 ====
 
 (*--- recorded

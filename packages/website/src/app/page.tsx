@@ -1,6 +1,5 @@
-import { Play } from "@phosphor-icons/react";
+import { IconBrandGithub, IconTriangleFill } from "@pierre/icons";
 import { Code } from "@/components/code";
-import { GitHubIcon } from "@/components/github-icon";
 import { BenchmarkChart } from "@/components/benchmark-chart";
 import { Example } from "@/components/example";
 import { Hero } from "@/components/hero";
@@ -8,11 +7,11 @@ import { Section } from "@/components/section";
 import { Prompt } from "@/components/prompt";
 import { Content } from "@/components/content";
 import { Footer } from "@/components/footer";
+import { CaseStudies, FoundBugs } from "@/components/found-bugs";
 import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Link } from "@/components/ui/link";
-import { cn } from "cn";
 import { install, prompt, reference } from "virtual:site-data";
 import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
 
@@ -28,13 +27,13 @@ const Page = () => (
         <div className="flex gap-2">
           <a
             href="https://github.com/aidenybai/tla-ts"
-            className={cn(buttonVariants({ variant: "primary" }), "pl-2")}
+            className={buttonVariants({ variant: "default" })}
           >
-            <GitHubIcon />
+            <IconBrandGithub aria-hidden data-icon="inline-start" className="size-4" />
             GitHub
           </a>
-          <a href="/playground" className={cn(buttonVariants(), "pl-2 text-foreground")}>
-            <Play weight="fill" className="size-3" />
+          <a href="/playground" className={buttonVariants()}>
+            <IconTriangleFill data-icon="inline-start" className="size-2.5 rotate-90" />
             Playground
           </a>
         </div>
@@ -45,7 +44,7 @@ const Page = () => (
         <Section.Title>How it works</Section.Title>
         <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-pretty marker:text-faint">
           <li>
-            Run <InlineCode>npx tla-ts [file].ts</InlineCode>
+            Run <InlineCode>npx tla [file].ts</InlineCode>
           </li>
           <li>TLA-ts converts it into TLA+ and formally checks every state</li>
           <li>Get any violations, with the steps that caused them</li>
@@ -56,7 +55,9 @@ const Page = () => (
             <Example.Preview />
           </Example.Source>
           <Example.Hint />
+          <Example.Tour />
         </Example.Root>
+        <FoundBugs />
       </Section.Root>
       <Section.Root>
         <Section.Title>Install</Section.Title>
@@ -70,8 +71,13 @@ const Page = () => (
           </Code.Actions>
         </Code.Root>
         <p className="text-pretty">
-          Or skip the install and run <InlineCode>npx tla-ts [file].ts</InlineCode> directly.
+          Or skip the install and run <InlineCode>npx tla [file].ts</InlineCode> directly.
         </p>
+      </Section.Root>
+      <Section.Root>
+        <Section.Title>Case studies</Section.Title>
+        <p className="text-pretty">TLA-ts found these bugs in popular TypeScript projects:</p>
+        <CaseStudies />
       </Section.Root>
       <Content sections={reference} />
       <Section.Root>

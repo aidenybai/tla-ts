@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07538 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality(({x \in 1..3 : x > 1} \cup SUBSET {1})) + (CHOOSE b11617 \in {0, 2} : (b11617 = b11617))) < LET b11618 == ([<<5, 6>> EXCEPT ![2147483647] = -1] * (-1 - 0)) IN (-IF TRUE THEN b11618 ELSE b11618)))
+Test == PrintT(((Cardinality(({x \in 1..3 : x > 1} \cup (SUBSET {1}))) + (CHOOSE b11617 \in {0, 2} : (b11617 = b11617))) < LET b11618 == ([<<5, 6>> EXCEPT ![2147483647] = -1] * (-1 - 0)) IN (-IF TRUE THEN b11618 ELSE b11618)))
 ====
 
 (*--- recorded

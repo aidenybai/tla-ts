@@ -17,7 +17,7 @@ export interface VarExpr extends ExprData {
   args: [];
 }
 
-export interface MetaExpr extends ExprData {
+interface MetaExpr extends ExprData {
   kind: "meta";
   symbol: "";
   args: [Expr];
@@ -35,13 +35,13 @@ export interface NotExpr extends ExprData {
   args: [Expr];
 }
 
-export interface BinaryExpr extends ExprData {
+interface BinaryExpr extends ExprData {
   kind: "and" | "or" | "imply" | "equiv";
   symbol: "";
   args: [Expr, Expr];
 }
 
-export interface ConstantExpr extends ExprData {
+interface ConstantExpr extends ExprData {
   kind: "true" | "false";
   symbol: "";
   args: [];
@@ -550,3 +550,6 @@ export const createExpressions = () => {
 };
 
 export type Expressions = ReturnType<typeof createExpressions>;
+
+export const getStringValue = (expression: Expr) =>
+  isApp(expression, "$string", 1) ? expression.args[0] : undefined;

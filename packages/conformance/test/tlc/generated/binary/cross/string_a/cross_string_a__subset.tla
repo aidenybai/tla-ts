@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_string_a__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(("a") \X (SUBSET {1, 2}))
+Test == PrintT(("a") \X ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

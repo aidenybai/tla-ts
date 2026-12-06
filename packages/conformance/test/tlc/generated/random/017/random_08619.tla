@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08619 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> (LET b13349 == 7 IN 2147483647 * Append(<<1>>, 3)), b |-> (\E b13350 \in (2147483647 .. 2) : ([a |-> 1] = [a |-> 1]))] \cap {((b13351 % b13351) * LET b13352 == b13351 IN 7) : b13351 \in (({1} \cup SUBSET {1}) \cup DOMAIN TRUE)}))
+Test == PrintT(([a |-> (LET b13349 == 7 IN 2147483647 * Append(<<1>>, 3)), b |-> (\E b13350 \in (2147483647 .. 2) : ([a |-> 1] = [a |-> 1]))] \cap {((b13351 % b13351) * LET b13352 == b13351 IN 7) : b13351 \in (({1} \cup (SUBSET {1})) \cup (DOMAIN TRUE))}))
 ====
 
 (*--- recorded

@@ -1,6 +1,6 @@
 import { TlaProofError } from "../errors";
 import {
-  at,
+  placeAt,
   mapAccumulate,
   mapBoundDomains,
   mapDefnBody,
@@ -40,16 +40,16 @@ export const bumpBy = (amount: number, substitution: Substitution): Substitution
 const applyIndex = (substitution: Substitution, index: number, from: Expr): Expr => {
   switch (substitution.kind) {
     case "Shift":
-      return at({ kind: "Ix", index: substitution.amount + index }, from);
+      return placeAt({ kind: "Ix", index: substitution.amount + index }, from);
     case "Cons":
       return index === 1
-        ? at(stripProps(substitution.expression), from)
+        ? placeAt(stripProps(substitution.expression), from)
         : applyIndex(substitution.rest, index - 1, from);
     case "Compose":
       return substituteExpr(substitution.outer, applyIndex(substitution.inner, index, from));
     case "Bump":
       return index <= substitution.amount
-        ? at({ kind: "Ix", index }, from)
+        ? placeAt({ kind: "Ix", index }, from)
         : substituteExpr(
             shift(substitution.amount),
             applyIndex(substitution.rest, index - substitution.amount, from),
@@ -134,7 +134,7 @@ export const substituteExpr = (substitution: Substitution, expression: Expr): Ex
     case "Ix":
       return applyIndex(substitution, expression.index, expression);
     case "Apply":
-      return at(
+      return placeAt(
         normalizeApply(
           recurse(expression.operator),
           substituteExprs(substitution, expression.args),

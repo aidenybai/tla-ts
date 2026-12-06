@@ -169,8 +169,7 @@ const mkNonQffp = (isLra: boolean) => (manager: AstManager, expr: number) => {
   return isLra ? sort !== SORT_REAL : !(sort === SORT_REAL && manager.isNumeral(expr));
 };
 
-// Z3 rejects every application of the basic family before it would accept one, so the goal must not
-// have a Boolean connective.
+// Z3 rejects every application of the basic family before it would accept one.
 const isNonFpQfnra = (manager: AstManager, expr: number) => {
   if (!isApp(manager, expr)) return true;
   const family = manager.getFamily(expr);
@@ -185,9 +184,6 @@ const isNonFpQfnra = (manager: AstManager, expr: number) => {
   );
 };
 
-// Z3 builds these probes into its tactics without registering them by name. memory is registered,
-// but it reads the megabytes Z3's allocator handed out, which the port has no counterpart for:
-// only the port's own strategies see it, as 0, so qfnra takes the branch Z3 takes on small goals.
 const INTERNAL_PROBES = new Map<string, Probe>([
   ["is-fp-qfnra", mkTest(isNonFpQfnra)],
   ["memory", () => 0],
@@ -518,7 +514,6 @@ const NARY_PROBES = new Map<string, (first: number, second: number) => number>([
 ]);
 
 export const compileProbe = (sexpr: SExpr, isInternal = false): Probe => {
-  // A decimal is a numeral of the s-expression, which is_int32 rejects unless it is whole.
   if (sexpr.kind === "numeral" || sexpr.kind === "decimal") {
     const [whole, fraction = ""] = sexpr.text.split(".");
     const value = Number(whole);
@@ -565,7 +560,6 @@ export const compileProbe = (sexpr: SExpr, isInternal = false): Probe => {
   return (goal) => probes.map((probe) => probe(goal)).reduce(nary);
 };
 
-// An ostream prints a double as %g does: its exact value to six digits, and a tie to even.
 export const formatDouble = (value: number) => {
   if (!Number.isFinite(value)) return Number.isNaN(value) ? "nan" : value < 0 ? "-inf" : "inf";
   const view = new DataView(new ArrayBuffer(8));

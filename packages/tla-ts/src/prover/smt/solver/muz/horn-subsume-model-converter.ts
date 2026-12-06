@@ -9,11 +9,12 @@ import {
   SORT_BOOL,
 } from "../ast";
 import { L_FALSE, L_TRUE } from "../lbool";
-import { FuncInterp, type ProtoModel } from "../proto-model";
+import type { ProtoModel } from "../proto-model";
+import { FuncInterp } from "../func-interp";
 import { RefVector } from "../ref-vector";
-import { VarSubst } from "../var-subst";
+import { VarSubst, getUsedVars } from "../var-subst";
 import type { DatalogContext } from "./dl-context";
-import { getUsedVars, type Rule } from "./dl-rule";
+import type { Rule } from "./dl-rule";
 
 export class HornSubsumeModelConverter {
   private delayHeads: number[] = [];
@@ -32,8 +33,6 @@ export class HornSubsumeModelConverter {
     this.delayBodies.push(conjunction);
   }
 
-  // The predicate of the head is the body with the head's arguments as the variables above the
-  // existentially bound ones. The result comes with a reference.
   mkHorn(head: number, body: number) {
     const manager = this.context.manager;
     const args = manager.getArgs(head);
@@ -45,17 +44,19 @@ export class HornSubsumeModelConverter {
     const conjs = new RefVector(manager);
     const subst = new RefVector(manager);
     conjs.push(body);
-    args.forEach((arg, index) => {
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index];
+
       const variable = manager.mkVar(sorts.length + index, manager.sorts[arg]);
       if (manager.kinds[arg] !== KIND_VAR) {
         conjs.push(manager.mkEq(variable, arg));
-        return;
+        continue;
       }
       const argIndex = manager.values[arg];
       if (subst.size <= argIndex) subst.resize(argIndex + 1);
       if (subst.items[argIndex] === -1) subst.set(argIndex, variable);
       else conjs.push(manager.mkEq(variable, subst.items[argIndex]));
-    });
+    }
     const conjunction = manager.mkApp(OP_AND, conjs.items, SORT_BOOL);
     manager.incRef(conjunction);
     const varSubst = new VarSubst(manager, false);
@@ -87,7 +88,6 @@ export class HornSubsumeModelConverter {
     return result;
   }
 
-  // add_default_proc under for_each_expr: the predicates the model leaves open are false.
   private addDefaultFalseInterpretation(root: number, model: ProtoModel) {
     const manager = this.context.manager;
     const visited = new Set<number>([root]);
@@ -136,10 +136,11 @@ export class HornSubsumeModelConverter {
 
   apply(model: ProtoModel) {
     const manager = this.context.manager;
-    this.delayHeads.forEach((head, index) => {
+    for (let index = 0; index < this.delayHeads.length; index++) {
+      const head = this.delayHeads[index];
       this.funcs.push(manager.decls[head]);
       this.bodies.push(this.mkHorn(head, this.delayBodies[index]));
-    });
+    }
     this.delayHeads = [];
     this.delayBodies = [];
     for (let index = this.funcs.length - 1; index >= 0; index--) {
@@ -168,7 +169,6 @@ export class HornSubsumeModelConverter {
     return model;
   }
 
-  // del_rule of dl_util.cpp.
   delRule(rule: Rule, unreachable: number) {
     const manager = this.context.manager;
     this.insert(

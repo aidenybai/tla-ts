@@ -10,8 +10,7 @@ import {
 } from "./equality-rules";
 import type { Expr, Expressions } from "./expr";
 import type { Index } from "./index-table";
-import { insertNode, type Node, type Priority, type Queue } from "./node";
-import type { Rule } from "./proof";
+import { insertAll, type Queue } from "./node";
 import {
   addAbsurd,
   addAlpha,
@@ -39,19 +38,6 @@ export type SearchRule = (
   formula: Expr,
   goalness: number,
 ) => RuleResult;
-
-export const makeNode = (
-  conclusions: Expr[],
-  rule: Rule,
-  priority: Priority,
-  goalness: number,
-  branches: Expr[][],
-): Node => ({ conclusions, rule, priority, goalness, branches });
-
-export const unequal = (exprs: Expressions, left: Expr, right: Expr) =>
-  exprs.enot(exprs.eapp("=", [left, right]));
-
-export const insertAll = (queue: Queue, nodes: Node[]) => nodes.reduce(insertNode, queue);
 
 const addExtensions: SearchRule = (context, queue, formula, goalness) => {
   const result = getExtensionNodes(context, formula, goalness);

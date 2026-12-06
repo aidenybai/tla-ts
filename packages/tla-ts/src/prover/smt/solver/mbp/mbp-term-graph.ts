@@ -2,6 +2,7 @@ import { type AstManager, KIND_APP, OP_AND, OP_DISTINCT, OP_EQ, SORT_BOOL } from
 import { getNumExprs, isAppOf } from "../ast-util";
 import { RefVector } from "../ref-vector";
 import { mkArithSolvePlugin, mkBasicSolvePlugin, type SolvePlugin } from "./mbp-solve-plugin";
+import { getPresent } from "../../../../get-present";
 
 class Term {
   root: Term = this;
@@ -13,10 +14,8 @@ class Term {
   readonly isDistinct: boolean;
   isNeqChild = false;
   isCgr = false;
-  // Maintained for roots only.
   readonly parents: Term[] = [];
   readonly children: Term[] = [];
-  // Class properties, meaningful at the root.
   isGrClass = false;
   classSize = 1;
 
@@ -30,7 +29,7 @@ class Term {
     this.isDistinct = isAppOf(manager, expr, OP_DISTINCT);
     if (manager.kinds[expr] !== KIND_APP) return;
     for (const arg of manager.getArgs(expr)) {
-      const child = app2Term.get(arg) as Term;
+      const child = getPresent(app2Term.get(arg));
       child.root.parents.push(this);
       this.children.push(child);
     }
@@ -44,8 +43,8 @@ class Term {
     return this.root.isGrClass;
   }
 
-  set isClassGr(value: boolean) {
-    this.root.isGrClass = value;
+  set isClassGr(isSet: boolean) {
+    this.root.isGrClass = isSet;
   }
 
   get isRepr() {
@@ -79,7 +78,6 @@ class Term {
   }
 }
 
-// With isExclude, the declarations are those of the variables.
 class IsVariableProc {
   private isExclude = true;
   private readonly decls = new Set<number>();
@@ -235,7 +233,6 @@ export class TermGraph {
     this.internalizeDeq(first, second);
   }
 
-  // Terms other than those under a disequality.
   getTerms() {
     return this.terms.filter((term) => !term.isNeqChild).map((term) => term.expr);
   }
@@ -294,13 +291,12 @@ export class TermGraph {
       if (size < todo.length) continue;
       todo.pop();
       result = this.mkTerm(expr);
-      // The term may be congruent to a term internalized in another syntactic form.
       const old = this.insertCg(result);
       if (result.isCgr) old.isCgr = true;
       if (old.root !== result.root) this.merges.push([result, old]);
     }
     this.mergeFlush();
-    return result as Term;
+    return getPresent(result);
   }
 
   private internalizeEq(first: number, second: number) {
@@ -339,7 +335,6 @@ export class TermGraph {
       const eq = manager.getArg(lit, 0);
       this.internalizeDeq(manager.getArg(eq, 0), manager.getArg(eq, 1));
     } else this.internalizeTerm(lit);
-    // A pure definition solves its variable.
     if (isAppOf(manager, lit, OP_EQ)) {
       const variable = manager.getArg(lit, 0);
       if (this.isVar.isVariable(variable) && this.isPure(manager.getArg(lit, 1)))
@@ -380,9 +375,7 @@ export class TermGraph {
 
   private mkAppCore(expr: number): number {
     const manager = this.manager;
-    // A constant rebuilt from its declaration is itself, and a numeral keeps its value this way.
     if (manager.kinds[expr] !== KIND_APP || manager.getNumArgs(expr) === 0) return expr;
-    // A value stays as it is, so a coefficient never becomes a variable that equals it.
     const kids = manager
       .getArgs(expr)
       .map((arg) => (manager.isValue(arg) ? arg : this.mkAppOfExpr(arg)));
@@ -400,7 +393,7 @@ export class TermGraph {
 
   private mkAppOfExpr(expr: number): number {
     const term = this.app2Term.get(expr);
-    return term === undefined ? expr : this.mkAppOfTerm(term.repr as Term);
+    return term === undefined ? expr : this.mkAppOfTerm(getPresent(term.repr));
   }
 
   private mkQeLiteEqualities(term: Term, out: number[], containsNc: (expr: number) => boolean) {
@@ -409,15 +402,12 @@ export class TermGraph {
     const repr = this.mkAppOfTerm(term);
     if (containsNc(repr)) return;
     for (let current = term.next; current !== term; current = current.next) {
-      // No equalities for the variables to eliminate.
       if (this.isVar.contains(manager.decls[current.expr])) continue;
       const member = this.mkAppCore(current.expr);
       if (repr !== member && !containsNc(member)) out.push(this.pin(manager.mkEq(repr, member)));
     }
   }
 
-  // Prefers constants over applications, uninterpreted constants over values, and smaller
-  // expressions over larger ones.
   private isTermLess(term1: Term, term2: Term) {
     const manager = this.manager;
     const numArgs1 = term1.children.length;
@@ -441,7 +431,6 @@ export class TermGraph {
     }
   }
 
-  // The class representative is c-ground when possible and least by isTermLess.
   private pickReprClass(term: Term) {
     let repr = term;
     for (let current = term.next; current !== term; current = current.next) {
@@ -466,7 +455,6 @@ export class TermGraph {
     this.pickReprPercolateUp(todo);
   }
 
-  // A variable representative gives way to a non-variable that makes no cycle.
   private refineReprClass(term: Term) {
     const manager = this.manager;
     const isVariable = (candidate: Term) => this.isVar.contains(manager.decls[candidate.expr]);
@@ -479,10 +467,10 @@ export class TermGraph {
 
   private makesCycle(term: Term) {
     const root = term.root;
-    const todo = term.children.map((child) => child.repr as Term);
+    const todo = term.children.map((child) => getPresent(child.repr));
     for (let current = todo.pop(); current !== undefined; current = todo.pop()) {
       if (current.root === root) return true;
-      for (const child of current.children) todo.push(child.repr as Term);
+      for (const child of current.children) todo.push(getPresent(child.repr));
     }
     return false;
   }
@@ -490,12 +478,11 @@ export class TermGraph {
   private refineRepr() {
     this.term2App.clear();
     for (const term of this.terms) {
-      const repr = term.repr as Term;
+      const repr = getPresent(term.repr);
       if (!repr.isCgr) this.refineReprClass(repr);
     }
   }
 
-  // Whether the graph implies that the expression equals a value.
   hasValInClass(expr: number) {
     const term = this.app2Term.get(expr);
     if (term === undefined) return false;
@@ -538,15 +525,15 @@ export class TermGraph {
     for (const term of this.terms)
       if (!term.isEqOrNeq && term.isRepr) this.mkQeLiteEqualities(term, lits, containsNc);
     for (const [first, second] of this.deqPairs) {
-      const expr1 = this.mkAppOfTerm(first.repr as Term);
-      const expr2 = this.mkAppOfTerm(second.repr as Term);
+      const expr1 = this.mkAppOfTerm(getPresent(first.repr));
+      const expr2 = this.mkAppOfTerm(getPresent(second.repr));
       if (nonCore === undefined || (!containsNc(expr1) && !containsNc(expr2)))
         lits.push(this.mkNeq(expr1, expr2));
     }
     for (const terms of this.deqDistinct) {
       const args: number[] = [];
       for (const term of terms) {
-        const arg = this.mkAppOfTerm(term.repr as Term);
+        const arg = this.mkAppOfTerm(getPresent(term.repr));
         if (nonCore === undefined || !containsNc(arg)) args.push(arg);
       }
       if (args.length < 2) continue;
@@ -559,8 +546,6 @@ export class TermGraph {
     return lits;
   }
 
-  // A quantifier reduction of the graph's formula: keeps in vars only the variables that have no
-  // ground representative and still occur in the result.
   qel(vars: RefVector, nonCore?: (expr: number) => boolean) {
     const manager = this.manager;
     filterRefVector(vars, (innerVar) => this.isInternalized(innerVar));
@@ -581,7 +566,6 @@ export class TermGraph {
 
   private percolateGroundUpFrom(term: Term) {
     let current = term;
-    // Every ground class has a c-ground term.
     while (!current.isCgr) current = current.next;
     this.percolateGroundUp([current]);
   }

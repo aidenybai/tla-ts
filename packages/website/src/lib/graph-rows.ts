@@ -8,8 +8,6 @@ export interface GraphRow {
   hasNextSibling: boolean;
 }
 
-// Each state hangs under the state whose step found it, so every state is connected. A state with
-// one next state continues straight down, and one with several branches one level to the right.
 export const getGraphRows = (search: Search, limit: number) => {
   const states = search.listedStates.slice(0, limit);
   const indexes = new Map(states.map((state, index) => [state.id, index]));
@@ -53,7 +51,6 @@ export const getGraphRows = (search: Search, limit: number) => {
   }
   return {
     rows,
-    // The states form one chain whose last state leads back to the first.
     isLoop:
       roots.length === 1 &&
       rows.every((row) => row.link !== "branch") &&

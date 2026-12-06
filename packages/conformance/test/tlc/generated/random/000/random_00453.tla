@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00453 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE f \in [{0} \cup {1} -> 2..1] : TRUE) @@ [b747 \in {b748 \in SUBSET {1} : TRUE} |-> (-b747)]) @@ (CHOOSE f \in [{0} \cup {1} -> {}] : TRUE)))
+Test == PrintT((((CHOOSE f \in [{0} \cup {1} -> 2..1] : TRUE) @@ [b747 \in {b748 \in (SUBSET {1}) : TRUE} |-> (-b747)]) @@ (CHOOSE f \in [{0} \cup {1} -> {}] : TRUE)))
 ====
 
 (*--- recorded

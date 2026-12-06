@@ -160,11 +160,10 @@ const tokenize = (
     line = [];
     column = 0;
   };
-  const throwTokenizingError = (message: string): never => {
-    throw new PcalError(
+  const createTokenizingError = (message: string) =>
+    new PcalError(
       `${message} \`${token}' found at\n    line ${reader.line + 1}, column ${column + 1}`,
     );
-  };
   const endExpression = () => {
     isExprEnd = true;
     state.delimiter = token;
@@ -177,7 +176,7 @@ const tokenize = (
       token = "";
       return;
     }
-    if (type > TOKEN_TYPE.ident) throwTokenizingError("Illegal token in an expression");
+    if (type > TOKEN_TYPE.ident) throw createTokenizingError("Illegal token in an expression");
     const isDelimiter =
       type !== TOKEN_TYPE.string &&
       ((DELIMITERS.has(token) &&
@@ -188,10 +187,10 @@ const tokenize = (
           parenDepth === 0));
     if (isDelimiter) {
       if (parenDepth !== 0) {
-        throwTokenizingError("Expression with an unmatched (, [, {, or << followed by");
+        throw createTokenizingError("Expression with an unmatched (, [, {, or << followed by");
       }
       if (isInQuantifier) {
-        throwTokenizingError("Expression with \\A or \\E but no following `:` followed by");
+        throw createTokenizingError("Expression with \\A or \\E but no following `:` followed by");
       }
       endExpression();
       if (line.length > 0) startNewLine();
@@ -200,7 +199,7 @@ const tokenize = (
     if (type === TOKEN_TYPE.builtin && LEFT_PARENS.has(token)) parenDepth += 1;
     if (type === TOKEN_TYPE.builtin && RIGHT_PARENS.has(token)) {
       parenDepth -= 1;
-      if (parenDepth < 0) throwTokenizingError("Extra (unmatching)");
+      if (parenDepth < 0) throw createTokenizingError("Extra (unmatching)");
     }
     previousToken = type === TOKEN_TYPE.string ? " " : token;
     if (["\\A", "∀", "\\E", "∃"].includes(token) && parenDepth === 0) {
@@ -255,7 +254,7 @@ const tokenize = (
           return;
         }
         addNextChar();
-        return throwTokenizingError("Illegal lexeme");
+        throw createTokenizingError("Illegal lexeme");
       case "id":
         if (token === "WF_" || token === "SF_") return outputToken(TOKEN_TYPE.builtin);
         if (isLetter(next) || isDigit(next)) return addNextChar();
@@ -285,20 +284,20 @@ const tokenize = (
         if (isDigit(next)) return addNextChar();
         if (!isLetter(next)) return outputToken(TOKEN_TYPE.number);
         addNextChar();
-        if (token.startsWith("\\")) throwTokenizingError("Illegal lexeme");
+        if (token.startsWith("\\")) throw createTokenizingError("Illegal lexeme");
         scanState = "id";
         return;
       case "bsBuiltIn":
         if (isLetter(next) && next !== "_") return addNextChar();
         if (BUILT_IN_SYMBOLS.has(token)) return outputToken(TOKEN_TYPE.builtin);
-        return throwTokenizingError("Illegal lexeme ");
+        throw createTokenizingError("Illegal lexeme ");
       case "builtIn":
         if (BUILT_IN_PREFIXES.has(token + next)) return addNextChar();
         if (!BUILT_IN_SYMBOLS.has(token)) {
           backspacePcalReader(reader);
           while (!BUILT_IN_SYMBOLS.has(token)) {
             backspacePcalReader(reader);
-            if (token.length === 0) throwTokenizingError("Illegal lexeme");
+            if (token.length === 0) throw createTokenizingError("Illegal lexeme");
             token = Array.from(token).slice(0, -1).join("");
           }
           skipNextChar();
@@ -310,7 +309,7 @@ const tokenize = (
         scanState = "builtIn";
         return;
       case "dash3":
-        if (next !== "-") throwTokenizingError("Illegal lexeme");
+        if (next !== "-") throw createTokenizingError("Illegal lexeme");
         return addAndGoto("dashes");
       case "dashes":
         return next === "-" ? addNextChar() : outputToken(TOKEN_TYPE.dashes);
@@ -320,7 +319,7 @@ const tokenize = (
         scanState = "builtIn";
         return;
       case "eq3":
-        if (next !== "=") throwTokenizingError("Illegal lexeme");
+        if (next !== "=") throw createTokenizingError("Illegal lexeme");
         return addAndGoto("eqs");
       case "eqs":
         return next === "=" ? addNextChar() : outputToken(TOKEN_TYPE.endModule);
@@ -339,12 +338,12 @@ const tokenize = (
           return outputToken(TOKEN_TYPE.string);
         }
         addNextChar();
-        if (!STRING_CHARS.has(next)) throwTokenizingError("Illegal character in string");
+        if (!STRING_CHARS.has(next)) throw createTokenizingError("Illegal character in string");
         return;
       case "escString":
         addNextChar();
         if (!['"', "\\", "t", "n", "f", "r"].includes(next)) {
-          throwTokenizingError("Illegal character following \\ in string");
+          throw createTokenizingError("Illegal character following \\ in string");
         }
         scanState = "string";
         return;

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06025 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b9279 \in {LET b9280 == 7 IN b9280, Len(<<1>>)} : (\A b9281 \in {-1, 1..3} : ({1, 2} \subseteq 2..1))} = {b9282 \in DOMAIN [b9283 \in {x \in 1..3 : x > 1} |-> 1..3] : ((TRUE <=> TRUE) \/ (\E b9284 \in FALSE : FALSE))}))
+Test == PrintT(({b9279 \in {LET b9280 == 7 IN b9280, Len(<<1>>)} : (\A b9281 \in {-1, 1..3} : ({1, 2} \subseteq 2..1))} = {b9282 \in (DOMAIN [b9283 \in {x \in 1..3 : x > 1} |-> 1..3]) : ((TRUE <=> TRUE) \/ (\E b9284 \in FALSE : FALSE))}))
 ====
 
 (*--- recorded

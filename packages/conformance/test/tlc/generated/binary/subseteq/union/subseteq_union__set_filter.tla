@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE subseteq_union__set_filter ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \subseteq ({x \in 1..3 : x > 1}))
+Test == PrintT(((UNION {{1}, {2}})) \subseteq ({x \in 1..3 : x > 1}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

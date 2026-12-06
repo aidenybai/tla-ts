@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01248 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality((UNION {{x \in 1..3 : x > 1}, SUBSET {1}} \ (7 .. 7))) = (-IF (TRUE /\ TRUE) THEN Head(<<1, 2>>) ELSE CASE FALSE -> 0 [] OTHER -> 2147483647)))
+Test == PrintT((Cardinality(((UNION {{x \in 1..3 : x > 1}, (SUBSET {1})}) \ (7 .. 7))) = (-IF (TRUE /\ TRUE) THEN Head(<<1, 2>>) ELSE CASE FALSE -> 0 [] OTHER -> 2147483647)))
 ====
 
 (*--- recorded

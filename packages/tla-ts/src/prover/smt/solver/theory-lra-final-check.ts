@@ -2,7 +2,8 @@ import { OP_POWER, OP_POWER0 } from "./ast";
 import { FC_CONTINUE, FC_DONE, FC_GIVEUP } from "./theory";
 import { TheoryJustification } from "./enode";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
-import { getVar, Literal, negate } from "./literal";
+import type { Literal } from "./literal";
+import { getVar, negate } from "./literal";
 import { Rational } from "./rational";
 import { mkBoundAtom, mkTermEqSides } from "./arith-terms";
 import { KIND_EQ, KIND_GE, KIND_GT, KIND_LT, KIND_NE } from "./lp/constraints";
@@ -16,7 +17,6 @@ import { TheoryLraModel } from "./theory-lra-model";
 export abstract class TheoryLraFinalCheck extends TheoryLraModel {
   private lia = new IntSolver(this.solver);
 
-  // Level 2 also runs nlsat's full check.
   override numFinalCheckLevels() {
     return 2;
   }
@@ -47,9 +47,9 @@ export abstract class TheoryLraFinalCheck extends TheoryLraModel {
     if (this.unsupportedTerms.length > 0) this.initVariableValues();
     for (const term of this.unsupportedTerms) {
       if (!context.isRelevant(term)) continue;
-      const status = this.evalUnsupported(term);
-      if (status === FC_CONTINUE) return FC_CONTINUE;
-      if (status === FC_GIVEUP) result = FC_GIVEUP;
+      const innerStatus = this.evalUnsupported(term);
+      if (innerStatus === FC_CONTINUE) return FC_CONTINUE;
+      if (innerStatus === FC_GIVEUP) result = FC_GIVEUP;
     }
     return result;
   }

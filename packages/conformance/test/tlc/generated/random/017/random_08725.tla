@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08725 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (IF TRUE THEN 2 ELSE 1 * Cardinality(SUBSET {1})), b |-> ((0)[7] .. (7 % 1))] EXCEPT !.a = @ + (-Cardinality({[a |-> 1, b |-> TRUE] : b13513 \in 1..3}))])
+Test == PrintT([[a |-> (IF TRUE THEN 2 ELSE 1 * Cardinality((SUBSET {1}))), b |-> ((0)[7] .. (7 % 1))] EXCEPT !.a = @ + (-Cardinality({[a |-> 1, b |-> TRUE] : b13513 \in 1..3}))])
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_08725 failed.
     A non-function (an integer) was applied as a function.
-    line 14, col 82 to line 14, col 87 of module random_08725
+    line 14, col 84 to line 14, col 89 of module random_08725
 ---*)

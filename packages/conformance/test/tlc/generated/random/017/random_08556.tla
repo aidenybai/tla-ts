@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08556 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b13258 \in DOMAIN ((7 :> 0) @@ [[x \in 1..2 |-> x] EXCEPT ![1] = 2]) : ((-IF FALSE THEN 2147483647 ELSE b13258) = (-(<<1, 2>> = [x \in Nat |-> x + 1])))})
+Test == PrintT({b13258 \in (DOMAIN ((7 :> 0) @@ [[x \in 1..2 |-> x] EXCEPT ![1] = 2])) : ((-IF FALSE THEN 2147483647 ELSE b13258) = (-(<<1, 2>> = [x \in Nat |-> x + 1])))})
 ====
 
 (*--- recorded

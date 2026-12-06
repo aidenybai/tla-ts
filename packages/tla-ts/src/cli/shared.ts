@@ -25,8 +25,8 @@ const GLOB_CHARACTERS = /[*?[{]/;
 
 export const isProgramPath = (path: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path);
 
-// A glob may match a program.
-export const isProgramArgument = (arg: string) => isProgramPath(arg) || GLOB_CHARACTERS.test(arg);
+export const isProgramArgument = (argument: string) =>
+  isProgramPath(argument) || GLOB_CHARACTERS.test(argument);
 
 interface InputPath {
   path: string;
@@ -34,18 +34,17 @@ interface InputPath {
 }
 
 export const getInputPaths = (paths: string[]): InputPath[] =>
-  paths.flatMap((arg): InputPath[] =>
-    GLOB_CHARACTERS.test(arg)
+  paths.flatMap((argument): InputPath[] =>
+    GLOB_CHARACTERS.test(argument) && !fileSystem.existsSync(argument)
       ? fileSystem
-          .globSync(arg)
+          .globSync(argument)
           .sort()
           .map((path) => ({ path, isGlobbed: true }))
-      : [{ path: arg, isGlobbed: false }],
+      : [{ path: argument, isGlobbed: false }],
   );
 
 export const getJavaPath = (path: string) => path.replace(/\/+/g, "/").replace(/(.)\/$/, "$1");
 
-// Java's Path#resolve keeps "." and "..", which the kernel resolves after a symlink.
 export const resolveModulePath = (directory: string, fileName: string) =>
   getJavaPath(directory === "" ? fileName : `${directory}/${fileName}`);
 

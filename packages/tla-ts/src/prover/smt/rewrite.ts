@@ -65,7 +65,6 @@ export interface SmtEncoding {
   isArithmetic: boolean;
   rewriteLevel: number;
   isSetExtensional: boolean;
-  // Type level 2, which --debug smarter_types turns on.
   isTyped: boolean;
 }
 
@@ -197,9 +196,7 @@ const getTyped = (symbol: string, type: Type | undefined) => {
   return type?.kind === "Bool" ? wrapBool(symbol) : wrapIdv(symbol, type);
 };
 
-// Type.Synthesize marks a component of a tuple or record as projected into its type, and only
-// Int has a projection at type level 2. tlapm leaves a Bool component an Idv it then uses as a
-// Bool, so it stays an individual here.
+// Deviation from tlapm: it leaves a Bool component an Idv that it then uses as a Bool.
 const project = (text: string, type: Type) => {
   if (type.kind === "Int") return { isBool: false, text, integer: `(${PROJ_INT} ${text})` };
   return wrapIdv(text, type.kind === "Bool" ? undefined : type);
@@ -247,8 +244,6 @@ const inferType = (
   }
 };
 
-// The type a later hypothesis gives a declaration with no domain, which the env doesn't bind yet.
-// A primed variable has no index of its own, so the hypotheses name it.
 export const searchDeclarationType = (
   encoder: Encoder,
   expression: Expr,
@@ -349,10 +344,7 @@ const bindVariables = (
   return { variables, env: inner, mode: { ...mode, depth: mode.depth + names.length } };
 };
 
-// Type.Synthesize types a variable bounded by a set of type Set(t) as a t. A Ditto has the
-// previous domain, though tlapm types it without a cast in its membership, or as Set(t) itself
-// when t isn't atomic, so Z3 rejects either. A variable with no domain gets the type a hypothesis
-// in the rest of the quantifier gives it.
+// Deviation from tlapm: it types a Ditto without a cast or as Set(t), and Z3 rejects either.
 const getBoundTypes = (
   encoder: Encoder,
   expression: Extract<Expr, { kind: "Quant" }>,
@@ -439,8 +431,6 @@ const encodeSetSt = (
   );
 };
 
-// At type level 2 tlapm also gives a set of values the types Standardize rejects, so it encodes
-// none.
 const encodeSetOf = (
   encoder: Encoder,
   expression: Extract<Expr, { kind: "SetOf" }>,
@@ -470,10 +460,7 @@ const encodeSetOf = (
   );
 };
 
-// tlapm binds the components of a function of several arguments in a LET. It builds every
-// component from Ix 1, which inside the LET is the previous component, doesn't shift the body past
-// the tuple, and indexes the tuple with untyped numbers that no axiom relates to the tuple's, so
-// this binds each component to its typed index.
+// Deviation from tlapm: it builds each component from Ix 1, which is the previous component.
 const encodeFunction = (
   encoder: Encoder,
   expression: Extract<Expr, { kind: "Fcn" }>,
@@ -502,7 +489,7 @@ const encodeFunction = (
     (component, index) =>
       `(${component} (${FUN_APP} ${variable} ${getNumeral(index + 1, encoder.encoding.isArithmetic)}))`,
   );
-  // Smtlib prints the definitions of a LET last first, and N_axiomatize visits them in order.
+  // tlapm prints a LET's definitions last first, and N_axiomatize visits them in order.
   const value =
     domains.length === 1 ? body : `(let (${definitions.toReversed().join(" ")}) ${body})`;
   const free = getFree(value, mode.depth);
@@ -523,8 +510,7 @@ const encodeFunction = (
   );
 };
 
-// At type level 2 tlapm sorts the variable of a CHOOSE over a set of type Set(Int) as an Int in
-// its body but an Idv in ChooseDef, which Z3 rejects, so it stays an Idv.
+// Deviation from tlapm: it sorts this variable Int in the body but Idv in ChooseDef.
 const encodeChoose = (
   encoder: Encoder,
   expression: Extract<Expr, { kind: "Choose" }>,
@@ -548,8 +534,6 @@ const encodeChoose = (
   return wrapIdv(call(symbol, free));
 };
 
-// Type.Synthesize compares values of the same type in their own sort only above type level 1,
-// and Standardize triggers set extensionality on any equality of two sets of one type.
 const encodeEquality = (
   encoder: Encoder,
   args: Expr[],
@@ -635,7 +619,7 @@ const encodeBuiltin = (
         builtin === "Lteq" || builtin === "Lt" ? operands : operands.toReversed();
       const operands = order(terms.map(toIdv));
       if (builtin === "Lteq" || builtin === "Gteq") return wrapBool(call(INT_LTEQ, operands));
-      // Rewrite copies the operands before Flatten, which flattens each copy again.
+      // tlapm's Rewrite copies the operands before Flatten, which flattens each copy again.
       return wrapBool(
         `(and ${call(INT_LTEQ, operands)} (distinct ${order(encodeArgs()).join(" ")}))`,
       );
@@ -756,7 +740,6 @@ const encodeOpaque = (
   env: Env | undefined,
   mode: Mode,
 ): Term => {
-  // Rewrite.simplify_sets writes IsAFcn for the functions in a set of functions.
   if (name === "IsAFcn" && args.length === 1)
     return wrapBool(`(${FUN_ISAFCN} ${encodeIdv(encoder, args[0], env, mode)})`);
   if (args.length === 0 && name.endsWith("#prime"))
@@ -787,7 +770,7 @@ const encodeExcept = (
             ? tla(`StrLit_${point.field}`)
             : encodeIdv(encoder, point.expression, env, mode);
         const key = encodeKey();
-        // Elab.desugar repeats the key in the value it updates, and Flatten counts both.
+        // tlapm's Elab.desugar repeats the key in the value it updates, and Flatten counts both.
         const inner = update(
           `(${FUN_APP} ${value} ${trail.length > 1 ? encodeKey() : key})`,
           trail.slice(1),
@@ -836,8 +819,6 @@ const encodeCase = (
   return { isBool, text, type: isUniform ? other.type : undefined };
 };
 
-// Type.Synthesize types a NEW constant by its visible domain, or else by a hypothesis in the rest
-// of the sequent. The guard is its membership in the domain the encoding asserts.
 export const declareConstant = (
   encoder: Encoder,
   hyp: Extract<Hyp, { kind: "Fresh" }>,
@@ -1061,7 +1042,6 @@ const encode = (encoder: Encoder, expression: Expr, env: Env | undefined, mode: 
       const values = expression.fields.map((field) =>
         encode(encoder, field.value, env, clearPolarity(mode)),
       );
-      // Type.Synthesize types a set of records only at type level 3.
       const type: Type = {
         kind: "Record",
         fields: names.map((name, index) => ({ name, type: getType(values[index]) })),
@@ -1088,8 +1068,7 @@ const encode = (encoder: Encoder, expression: Expr, env: Env | undefined, mode: 
       return wrapIdv(tla(`StrLit_${expression.value}`), getTypedOnly(encoder, STRING));
     case "Num":
       if (expression.fraction !== "") throw new TlaUnsupportedError("a real number");
-      // Deviation from tlapm: its int_of_string fails the obligation for a literal above 2^62 - 1.
-      // Type.Synthesize gives a number no type when arithmetic is off.
+      // Deviation from tlapm: int_of_string fails the obligation for a literal above 2^62 - 1.
       if (!encoder.encoding.isArithmetic)
         return wrapIdv(tla(`IntLit_${BigInt(expression.integer)}`));
       return {

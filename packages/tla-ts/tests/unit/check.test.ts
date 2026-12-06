@@ -345,6 +345,47 @@ describe("check matches TLC", () => {
     },
   );
 
+  // Deviation from TLC: it runs the body of a lazy function that an EXCEPT changed and drops the change, so it finds no error in these.
+  it("checks the Github1515 models as TLC's ignored tests for them expect", async () => {
+    const enabled = await checkFixture("github1515", "Github1515Enabled");
+    expect([
+      enabled.status,
+      enabled.violation?.trace.map((step) => formatState(step.state)),
+    ]).toEqual(["invariant-violation", ["pc = 0\n"]]);
+    const results = await Promise.all(
+      ["Initial", "Nested", "Successor", "Liveness"].map(async (name) => {
+        const result = await checkFixture("github1515", `Github1515${name}`);
+        return [
+          name,
+          result.status,
+          result.generatedStates,
+          result.distinctStates,
+          result.depth,
+          result.violation?.trace.map((step) => formatState(step.state)),
+          result.violation?.loopStart,
+        ];
+      }),
+    );
+    expect(results).toEqual([
+      ["Initial", "invariant-violation", 3, 3, 2, ["pc = 0\n", "pc = 2\n"], undefined],
+      ["Nested", "invariant-violation", 2, 2, 2, ["pc = 0\n", "pc = 1\n"], undefined],
+      [
+        "Successor",
+        "invariant-violation",
+        3,
+        3,
+        3,
+        [
+          "/\\ f = <<FALSE, FALSE>>\n/\\ pc = 0\n",
+          "/\\ f = <<FALSE, TRUE>>\n/\\ pc = 1\n",
+          "/\\ f = <<FALSE, TRUE>>\n/\\ pc = 2\n",
+        ],
+        undefined,
+      ],
+      ["Liveness", "liveness-violation", 2, 1, 1, ["pc = 0\n"], 0],
+    ]);
+  });
+
   it("selects the path of an EXCEPT through a lazy function without converting a lazy new value, as TLC's Value#select does", async () => {
     const prints: string[] = [];
     const result = await check({
@@ -1089,6 +1130,91 @@ IsTwo == x \\in {2, 3}
     ]);
   });
 
+  it.each([
+    [
+      "a function application",
+      "[n \\in {1, 2} |-> TRUE][s]",
+      "In applying the function\n<<TRUE, TRUE>>,\nthe first argument is:\n3which is not in its domain.\nline 6, col 40 to line 6, col 62 of module M",
+    ],
+    [
+      "an IF",
+      "IF s < 3 THEN TRUE ELSE s",
+      "In computing next states, TLC expected a boolean expression,\nbut instead found 3.\nline 6, col 64 to line 6, col 64 of module M",
+    ],
+    [
+      "an operator",
+      "Op(s)",
+      "In computing next states, TLC expected a boolean expression,\nbut instead found 3.\nline 4, col 34 to line 4, col 34 of module M",
+    ],
+  ])(
+    "runs %s in an action's \\A as an action on each element, as TLC's ActionItemList does",
+    async (_body, body, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(s) == IF s < 3 THEN TRUE ELSE s\nInit == x = 0\nNext == x = 0 /\\ (\\A s \\in {1, 2, 3} : ${body}) /\\ x' = 1\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual([
+        "error",
+        `${UNEXPECTED_EXCEPTION}${message}`,
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "x = 0",
+      "x = 0 /\\ (\\E s \\in {3} : LET t == s IN IF t < 3 THEN TRUE ELSE t) /\\ x' = 1",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 3.\nline 5, col 43 to line 5, col 43 of module M`,
+      "5:43-5:43",
+    ],
+    [
+      "x = 0",
+      "x = 0 /\\ (LET t == x + 3 IN t # 5 /\\ t) /\\ x' = 1",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 3.\nline 5, col 28 to line 5, col 32 of module M`,
+      "5:28-5:32",
+    ],
+    [
+      "LET t == 3 + 0 IN t # 5 /\\ t",
+      "UNCHANGED x",
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found 3.\nline 4, col 18 to line 4, col 22 of module M",
+      "4:18-4:22",
+    ],
+  ])(
+    "enters a LET definition again at each use in Init %s and Next %s, as TLC's getInitStates and getNextStates do",
+    async (init, next, message, innermost) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == ${init}\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      const range = result.failure?.callStack?.at(-1)?.location.range;
+      expect([
+        result.status,
+        result.failure?.message,
+        range && `${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`,
+      ]).toEqual(["error", message, innermost]);
+    },
+  );
+
+  it.each([
+    ["by default", undefined],
+    ["on the interpreter", 1000000],
+  ])(
+    "checks an action's \\A over 20,000 elements %s, where TLC's ActionItemList overflows its stack",
+    async (_tier, maxSetSize) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ (\\A i \\in 1 .. 20000 : i > 0) /\\ x' = 1\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        maxSetSize,
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        2,
+        2,
+      ]);
+    },
+  );
+
   it("runs every disjunct of an action before a label that doesn't match like TLC", async () => {
     const result = await check({
       source: [
@@ -1328,6 +1454,20 @@ IsTwo == x \\in {2, 3}
     },
   );
 
+  it("walks the subsets of a large power set backwards for an action's \\A on the interpreter, in TLC's order", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == \\/ x = 0 /\\ (\\A s \\in SUBSET (1 .. 21) : Cardinality(s) \\in {0, 19, 20, 21}) /\\ x' = 1\n        \\/ x = 0 /\\ x' = 2\n====",
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      maxSetSize: 1000000,
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      2,
+    ]);
+  });
+
   it.each([
     ["by default", "Init == y = 1 .. 3\nNext == y' = {1, 2, 3}", undefined],
     ["on the interpreter", "Init == y = 1 .. 3\nNext == y' = {1, 2, 3}", 1000000],
@@ -1522,6 +1662,20 @@ IsTwo == x \\in {2, 3}
     expect(result.violation?.trace.map((step) => formatValue(step.state.pick))).toEqual([
       '"zzq"',
       '"aaq"',
+    ]);
+  });
+
+  it("ranks a module's header and its lines of dashes and equal signs as written", async () => {
+    const printed: string[] = [];
+    await check({
+      source:
+        '------ MODULE M ------\nEXTENDS TLC, N\nVARIABLE x\nASSUME PrintT({"----", "M", "------ MODULE", "------", "N", "-----  MODULE", "-----", "======", "====="})\nASSUME PrintT(CHOOSE s \\in {"----", "M"} : TRUE)\nInit == x = 0\nNext == UNCHANGED x\n======\n-----  MODULE N -----\nZ == 1\n=====',
+      config: "INIT Init\nNEXT Next",
+      onPrint: (text) => printed.push(text),
+    });
+    expect(printed).toEqual([
+      '{ "------ MODULE",\n  "M",\n  "------",\n  "N",\n  "======",\n  "-----  MODULE",\n  "-----",\n  "=====",\n  "----" }',
+      '"M"',
     ]);
   });
 
@@ -1978,7 +2132,7 @@ ASSUME TLCFP(a) = -887695703
         source: `---- MODULE M ----\nEXTENDS Naturals, TLC, Json\nVARIABLE x\nInit == x = 0 /\\ ${expression}\nNext == x' = x\n====`,
         config: "INIT Init\nNEXT Next",
         readFile: createFileReader(files),
-        writeFile: (path, content) => files.set(path, String(content)),
+        writeFile: (innerPath, content) => files.set(innerPath, String(content)),
       });
       expect([result.status, files.get(path)]).toEqual(["error", contents]);
     },
@@ -2160,8 +2314,6 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
-  // C's lazy function keeps k, which Init forces first, where nothing is assigned, and ENABLED
-  // forces again under another control, as TLC's LazyValue evaluates again in its context.
   it("evaluates a LET definition again under ENABLED in its own context after it holds a value", async () => {
     const result = await check({
       source:
@@ -2267,7 +2419,6 @@ ASSUME TLCFP(a) = -887695703
       "error",
       'Attempted to check equality of integer 1 with non-integer:\n"a"',
     ]);
-    // The call stack is what the replay of the failure finds.
     expect(result.failure?.callStack?.length).toBeGreaterThan(0);
   });
 
@@ -2533,8 +2684,6 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
-  // Tool#getActionsAppl splits an action at the values of arguments that SANY gives constant level,
-  // each LET definition at the level of its own body, though the two LETs name the same k.
   it.each([
     ["x # 1", "A(1) line 4, col 9 to line 4, col 14 of module M"],
     ["x < 2", "A line 6, col 28 to line 6, col 31 of module M"],
@@ -2657,7 +2806,6 @@ ASSUME TLCFP(a) = -887695703
   });
 
   describe("evaluates a tuple of more values than a function takes parameters", () => {
-    // Each read of a definition's value is a value that the generated function takes.
     const tuple = `<<${Array.from({ length: 70_000 }, () => "One").join(", ")}, "last">>`;
 
     it("agrees with TLC", async () => {
@@ -2676,7 +2824,6 @@ ASSUME TLCFP(a) = -887695703
       expect(result.status).toBe("invariant-violation");
     });
 
-    // Under the limit the generated function evaluates the tuple, and over it the interpreter.
     const getReads = (count: number) =>
       `<<${Array.from({ length: count }, () => "One").join(", ")}, "last">>`;
     const definitions = `One == 1\nUnder == ${getReads(9_900)}\nOver == ${getReads(12_000)}`;
@@ -4529,6 +4676,45 @@ ASSUME TLCFP(a) = -887695703
     );
   });
 
+  // Deviation from TLC: it reads @' as the current value of @, so it finds no error in Github1521 and violates AllCorrect in every variant but J and K.
+  it.each([
+    ["the typed tier", undefined],
+    ["the interpreter", 1000000],
+  ])(
+    "checks the Github1521 configs as TLC's ignored tests for them expect, on %s",
+    async (_tier, maxSetSize) => {
+      const variants = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"];
+      const results = await Promise.all(
+        variants.map(async (variant) => {
+          const result = await checkFixture(
+            "github1521",
+            "Github1521Semantics",
+            `Github1521${variant}`,
+            { maxSetSize },
+          );
+          return [variant, result.status, result.generatedStates, result.distinctStates];
+        }),
+      );
+      expect(results).toEqual(variants.map((variant) => [variant, "success", 3, 2]));
+      const violation = await checkFixture("github1521", "Github1521", "Github1521", {
+        maxSetSize,
+      });
+      expect([
+        violation.status,
+        violation.generatedStates,
+        violation.distinctStates,
+        violation.depth,
+        violation.violation?.trace.map((step) => formatState(step.state)),
+      ]).toEqual([
+        "invariant-violation",
+        2,
+        2,
+        2,
+        ["/\\ f = <<FALSE>>\n/\\ x = FALSE\n", "/\\ f = <<TRUE>>\n/\\ x = TRUE\n"],
+      ]);
+    },
+  );
+
   it("rejects constant conjuncts of the specification and properties that aren't TRUE", async () => {
     const checkSpec = (definitions: string, config: string) =>
       check({
@@ -6331,6 +6517,22 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("counts the tuple and the record a Bags operator reads, as TLC's toFcnRcd counts them", async () => {
+    const lines = await getCoverageLines(
+      '---- MODULE M ----\nEXTENDS Integers, Bags\nVARIABLE x\nInit == x = 0\nNext == x\' = 1 - x /\\ BagCardinality(<<1, 2>>) > 0 /\\ CopiesIn("a", [a |-> 1]) = 1\n====',
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 5, col 9 to line 5, col 18 of module M: 2",
+      "line 5, col 23 to line 5, col 50 of module M: 2",
+      "|line 5, col 23 to line 5, col 46 of module M: 2",
+      "||line 5, col 38 to line 5, col 45 of module M: 2:4",
+      "line 5, col 55 to line 5, col 82 of module M: 2",
+      "|line 5, col 55 to line 5, col 78 of module M: 2",
+      "||line 5, col 69 to line 5, col 77 of module M: 2:2",
+    ]);
+  });
+
   it.each([
     [
       "a next-state failure",
@@ -6430,6 +6632,24 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("counts the initial states a constraint keeps again when TLC reruns an initial state that fails to evaluate it, as Tool#isInModel does", async () => {
+    expect(
+      await getCoverageCounts(
+        'Init == x \\in {1, 0, 2}\nNext == x\' = x\nCon == x # 2 \\/ x + "a" = 2',
+        "INIT Init\nNEXT Next\nCONSTRAINT Con",
+      ),
+    ).toEqual(["6:6 6 2", "0:0 0", "4:4 6 6 2"]);
+  });
+
+  it("counts a new state of an action again when TLC reruns the expansion whose invariant fails to evaluate, as ModelChecker#isSeenState does", async () => {
+    expect(
+      await getCoverageCounts(
+        "Init == x = 0\nPut(v) == x < 2 /\\ x' = x + 1 + 10 * v\nNext == \\E v \\in {0, 1} : Put(v)\nInv == x # 2 \\/ <<x>>[2] = 0",
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      ),
+    ).toEqual(["2:2 2", "4:7 6 7 6 7", "5 5 1"]);
+  });
+
   it.each([
     [
       "as TLC prints the trace",
@@ -6464,6 +6684,42 @@ ASSUME TLCFP(a) = -887695703
       expect(await getCoverageCounts(definitions, config)).toEqual(expected);
     },
   );
+
+  it.each([
+    [
+      "a successor",
+      "Init == x = 0 /\\ net = {}\nSend == x = 0 /\\ x' = 1 /\\ net' = net \\cup {[t |-> \"p\"]}\nRecv(m) == m \\in net /\\ x' = 2 /\\ net' = (net \\ {m}) \\cup {[t |-> \"a\"]}\nNext == Send \\/ \\E m \\in net : Recv(m)\nView == <<net>>",
+      [
+        "|line 4, col 24 to line 4, col 25 of module M: 3:1",
+        "||line 5, col 44 to line 5, col 56 of module M: 3:6",
+      ],
+    ],
+    [
+      "an initial state",
+      'Init == x = 0 /\\ net = {[t |-> "p"]}\nRecv(m) == m \\in net /\\ x\' = x + 1 /\\ net\' = (net \\ {m}) \\cup {[t |-> "a"]}\nNext == \\E m \\in net : Recv(m)\nView == <<x>>',
+      [
+        "|line 4, col 24 to line 4, col 36 of module M: 3:6",
+        "||line 5, col 63 to line 5, col 75 of module M: 6:6",
+      ],
+    ],
+  ])(
+    "charges the values of %s TLC rebuilds for a trace under a VIEW, as Tool#getState rebuilds it with the action's cost model",
+    async (_name, definitions, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, net\n${definitions}\nInv == x < 2\n====`,
+        "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.flat().filter((line) => /: \d+:\d+$/.test(line))).toEqual(expected);
+    },
+  );
+
+  it("charges the values of each state it expands, where TLC's DiskStateQueue drops the cost models of the states it spills to disk", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, s\nInit == x \\in 0..9000 /\\ s = {}\nNext == \\E m \\in s : x' = m /\\ s' = s\n====",
+      "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(lines?.[0]).toContain("|line 4, col 30 to line 4, col 31 of module M: 9001:9001");
+  });
 
   it("counts the coverage of the step TLC fails to rebuild as it can't fingerprint the successor", async () => {
     expect(
@@ -7165,13 +7421,13 @@ ASSUME TLCFP(a) = -887695703
     ],
     [
       "x' \\in draws from the intersection of two SUBSETs, whose member method draws",
-      "x' \\in SUBSET {1, 2} \\cap SUBSET {2, 3}",
+      "x' \\in (SUBSET {1, 2}) \\cap SUBSET {2, 3}",
       [
-        "line 5, col 9 to line 5, col 47 of module M: 6",
-        "|line 5, col 16 to line 5, col 47 of module M: 3",
-        "||line 5, col 16 to line 5, col 28 of module M: 3:15",
-        "|||line 5, col 23 to line 5, col 28 of module M: 3",
-        "||line 5, col 35 to line 5, col 47 of module M: 3",
+        "line 5, col 9 to line 5, col 49 of module M: 6",
+        "|line 5, col 16 to line 5, col 49 of module M: 3",
+        "||line 5, col 17 to line 5, col 29 of module M: 3:15",
+        "|||line 5, col 24 to line 5, col 29 of module M: 3",
+        "||line 5, col 37 to line 5, col 49 of module M: 3",
       ],
     ],
     [
@@ -17838,6 +18094,24 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("lists the actions of the root module before those of a module it extends, as Location#compareTo orders module names by when SANY interns them", async () => {
+    const result = await check({
+      source:
+        "---- MODULE Zed ----\nEXTENDS Abc\nMine == x = 0 /\\ x' = 1\nInit == x = 0\nNext == Mine \\/ Theirs\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      loadModule: (name) =>
+        name === "Abc"
+          ? "---- MODULE Abc ----\nVARIABLE x\nTheirs == x = 1 /\\ x' = 0\n===="
+          : undefined,
+    });
+    expect(result.coverage?.relations.map((relation) => relation.label)).toEqual([
+      "Init line 4, col 1 to line 4, col 4 of module Zed",
+      "Mine line 3, col 1 to line 3, col 4 of module Zed",
+      "Theirs line 3, col 1 to line 3, col 6 of module Abc",
+    ]);
+  });
+
   it("locates an invariant a configuration substitutes with an INSTANCE's definition at the INSTANCE, as TLC does", async () => {
     const result = await checkThroughInstance("x", "INSTANCE Inner\nMyInv == TRUE", {
       config: "SPECIFICATION Spec\nINVARIANT MyInv\nCONSTANT MyInv <- Inv\nCHECK_DEADLOCK FALSE",
@@ -18159,6 +18433,25 @@ ASSUME TLCFP(a) = -887695703
             : undefined,
       });
       expect(formatCoverage(result)?.at(-2)).toEqual(lines);
+    },
+  );
+
+  it.each([
+    ["(1 :> 0)", "[x \\in 1..1 |-> 0]", "UNCHANGED <<f, g>>", "(a :> 0) # g"],
+    ["(2 :> 0)", "[x \\in 2..2 |-> 0]", "g' = [g EXCEPT ![a] = 1] /\\ UNCHANGED f", "TRUE"],
+  ])(
+    "keeps g = %s apart from the equal f = %s in a state, as TLC keeps its array of keys",
+    async (keyedFunction, intervalFunction, next, invariant) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANT a\nVARIABLES f, g\nInit == f = ${intervalFunction} /\\ g = ${keyedFunction}\nNext == ${next}\nInv == ${invariant}\n====`,
+        config: "CONSTANT a = a\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.status,
+        result.violation?.message,
+        result.generatedStates,
+        result.distinctStates,
+      ]).toEqual(["success", undefined, 2, 1]);
     },
   );
 });
@@ -18625,6 +18918,18 @@ describe("initial predicate and next-state relation match TLC", () => {
     });
     expect(result.failure?.message).toContain("Attempted to apply function:\n<<2>>\nto argument 3");
     expect(prints).toEqual(['"p"', '"p"']);
+  });
+
+  it("evaluates a constant whose Assert of a string failed at startup once, where 2000 later constants read it", async () => {
+    const chain = Array.from({ length: 2000 }, (_value, index) => `F${index + 1} == F${index} + 1`);
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nF0 == IF Cardinality({n \\in 1..1000000 : n % 7 = 0}) > 0 THEN Assert(FALSE, "F0 fails") ELSE 0\n${chain.join("\n")}\nASSUME F2000 = 2000\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.violation?.message]).toEqual([
+      "assumption-violation",
+      'The first argument of Assert evaluated to FALSE; the second argument was:\n"F0 fails"',
+    ]);
   });
 
   it("checks a constant invariant on each state when it calls an operator whose parameter is named like a variable, as TLC does", async () => {
@@ -19583,7 +19888,7 @@ describe("initial predicate and next-state relation match TLC", () => {
       );
       return [result.generatedStates, result.distinctStates];
     };
-    expect(await getCounts("SUBSET {1} \\cup SUBSET {2}")).toEqual([7, 3]);
+    expect(await getCounts("(SUBSET {1}) \\cup SUBSET {2}")).toEqual([7, 3]);
     expect(await getCounts("(1..3) \\cup SUBSET {}")).toEqual([8, 4]);
     expect(await getCounts("{1} \\cup {1, 2}")).toEqual([4, 2]);
   });
@@ -19649,6 +19954,14 @@ describe("initial predicate and next-state relation match TLC", () => {
       expect(result.generatedStates).toBe(21);
     },
   );
+
+  it("evaluates a LET definition again at each reference in an operator that an action applies, as TLC's Tool#getNextStates does", async () => {
+    const result = await checkBody(
+      "EXTENDS Naturals, FiniteSets\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nPick(a) == LET u == UNION {UNION {0..2, {1}}, {a}} w == u IN Cardinality(w) > 0 /\\ y' \\in w\nNext == Pick(7) /\\ UNCHANGED x",
+      "INIT Init\nNEXT Next",
+    );
+    expect(result.generatedStates).toBe(21);
+  });
 
   it.each([
     ["", undefined],

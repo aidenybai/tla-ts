@@ -9,8 +9,8 @@ import type { SatParams } from "./config";
 import { Goal2Sat } from "./goal2sat";
 import { Sat2GoalConverter, sat2goal } from "./sat2goal";
 import { Solver } from "./solver";
+import { getPresent } from "../../../../get-present";
 
-// With a theory factory, the sat solver runs the euf solver of sat.euf as its extension.
 export const createSatTactic =
   (
     manager: AstManager,
@@ -53,7 +53,8 @@ export const createSatTactic =
           manager.falseExpr,
           goal.isCoresEnabled
             ? solver.core.reduce<Dependency | undefined>(
-                (core, lit) => joinDependencies(core, mkDependencyLeaf(asm2dep.get(lit) as number)),
+                (core, lit) =>
+                  joinDependencies(core, mkDependencyLeaf(getPresent(asm2dep.get(lit)))),
                 undefined,
               )
             : undefined,

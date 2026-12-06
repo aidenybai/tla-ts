@@ -11,7 +11,7 @@ import { CgTable, isCongruent } from "../../src/prover/smt/solver/cg-table";
 import { Context } from "../../src/prover/smt/solver/context";
 import { Enode, NO_ENODES } from "../../src/prover/smt/solver/enode";
 import { DtSolver } from "../../src/prover/smt/solver/euf/dt-solver";
-import { mkThSolver } from "../../src/prover/smt/solver/euf/th-solvers";
+import { mkSatThSolver } from "../../src/prover/smt/solver/sat/inc-sat-solver";
 import { mkFpaApp } from "../../src/prover/smt/solver/fpa-decl-plugin";
 import { NULL_LITERAL } from "../../src/prover/smt/solver/sat/clause";
 import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
@@ -112,7 +112,7 @@ describe("a theory explanation of sat.euf", () => {
   it("explains each equality from the node with the smaller id, as th_explain stores it", () => {
     const manager = new AstManager(new ResourceLimit(Infinity));
     const sat = new Solver(new Map(), manager.limit);
-    const factory = mkThSolver(new Map());
+    const factory = mkSatThSolver(manager, new Map());
     const euf = new Goal2Sat(manager, sat, false, false, factory).ensureEuf(factory);
     const sort = manager.mkUninterpretedSort("U", []);
     const nodes = [0, 1, 2, 3].map(() => euf.egraph.mk(manager.mkFreshConst(null, sort), 0, []));
@@ -158,11 +158,11 @@ describe("the reference counts of declarations", () => {
     const numAsts = manager.getNumAsts();
     const toReal = mkFpaApp(manager, OP_FPA_TO_REAL, [float]);
     manager.incRef(toReal);
-    const decl = manager.decls[toReal];
-    manager.incDeclRef(decl);
-    manager.decDeclRef(decl);
+    const declaration = manager.decls[toReal];
+    manager.incDeclRef(declaration);
+    manager.decDeclRef(declaration);
     const fresh = manager.mkFuncDecl("y", [], SORT_INT);
-    expect(manager.funcDecls[fresh].smallId).not.toBe(manager.funcDecls[decl].smallId);
+    expect(manager.funcDecls[fresh].smallId).not.toBe(manager.funcDecls[declaration].smallId);
     manager.decDeclRef(fresh);
     manager.decRef(toReal);
     expect(manager.getNumAsts()).toBe(numAsts);

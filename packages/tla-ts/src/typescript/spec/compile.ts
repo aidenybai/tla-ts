@@ -1,8 +1,26 @@
 import ts from "@typescript/typescript6";
-import { TlaLinkError, TlaStrippingError, TlaTypeScriptError } from "../../errors";
-import { createModulesParser, getNodeParses, rejectEarlyErrors } from "../early-errors";
+import {
+  TlaCommonJsLoadError,
+  TlaLinkError,
+  TlaStrippingError,
+  TlaTypeScriptError,
+  type TypelessModule,
+} from "../../errors";
+import {
+  createModulesParser,
+  getModuleSyntaxError,
+  getNodeParses,
+  hasPortedEarlyError,
+  rejectEarlyErrors,
+} from "../early-errors";
 import { isDeadCode } from "../common-js";
-import { getJsxText, getRunSourceFile, parseFile } from "../program";
+import {
+  getCompiledText,
+  getRunProgram,
+  getRunSourceFile,
+  getTypedFile,
+  parseFile,
+} from "../program";
 import {
   createModuleResolver,
   getModuleFormat,
@@ -11,8 +29,8 @@ import {
   isTypelessModule,
   type ResolutionFailure,
 } from "./resolve";
-import { getHostSystem, type ProgramSystem } from "../system";
-import type { ModuleTexts, PreparedModule } from "../../tlc/order";
+import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
+import type { PreparedModule } from "../../tlc/order";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
 import type { HostRealm } from "./realm";
@@ -25,27 +43,49 @@ import {
   getUnitsOf,
   LOCALE_METHODS,
 } from "./runtime";
-import type { Expression, Module } from "../../ast";
+import type { Expression, SourceRange } from "../../ast";
+import { parenthesizedRanges } from "../../parser";
 import {
-  apply,
   type CodeDefinition,
   CodeShapes,
-  defineOperator,
   forEachBodyName,
   forEachTextName,
-  getCodeLength,
   layOutModule,
-  num,
-  printCodeExpression,
-  ref,
-  string,
-  tuple,
+  getStoredCodeLength,
+  materializeCode,
+  materializeDefinition,
+  printCode,
   walkCode,
 } from "./code-tree";
+import {
+  apply,
+  caseOf,
+  CODE_KINDS,
+  type CodeNode,
+  type CodeStore,
+  codeUnits,
+  defineOperator,
+  getCodeStore,
+  INLINE_PLACEMENT,
+  installCodeStore,
+  isCodeUnitText,
+  numeral,
+  onLine,
+  recordOf,
+  ref,
+  StoredShapes,
+  string,
+  tuple,
+  walkStoredCode,
+  withInnerLines,
+} from "./code-store";
+import { layOutProgramCode } from "./program-code";
 import { getPatchedUnits, isTlaString } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
+import { DOM_MODEL, DOM_MODULE } from "./react";
 import { NODE_IMPORT } from "./node-import";
 import {
+  type FileWarning,
   getNumber,
   isHostProcess,
   type ProgramFile,
@@ -55,6 +95,7 @@ import {
 import { stripTypes } from "./strip-types";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
+import { DATE_VALUES, STRING_VALUES } from "./frame";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
 const pathToFileURL = (path: string) =>
@@ -68,64 +109,30 @@ export interface JsTlaSpec {
   regions: ProgramRegion[];
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
-  // The characters of the text of the program's code, which prints only on demand.
   codeLength: number;
+  typelessModules: readonly TypelessModule[];
 }
 
-export interface JsTlaSteps {
-  // The steps, or what makes them of the program's files, numbered from 1 as its code numbers them.
+interface JsTlaSteps {
   steps: string | ((files: readonly ProgramFile[]) => string);
   entries: readonly string[];
-  // The text of other modules the steps extend, whose reads of the runtime the spec keeps.
   reads?: string;
-  // Whether the host is test262's, which loads every file of code as an ES module rather than as
-  // Node does, and whose global has $262, which a new context's has none of (DefineContextHost262).
   isTest262Host?: boolean;
-  // The files that an import() of a computed string may load, which the program compiles though
-  // no literal names them, as test262's fixtures beside a test: an import() of "./" and one's name
-  // from a file in its directory loads it, and of a name that no file of the directory has
-  // rejects.
+  // Defines Node's process where a script reads it, as a model that runs as a script needs.
+  hasProcess?: boolean;
   candidates?: readonly string[];
-  // The modules besides the runtime that the code extends, and the assumptions after its steps.
   extensions?: readonly string[];
   assumptions?: readonly string[];
+  domDefinitions?: readonly CodeDefinition[];
 }
 
-// The most characters of a program's TLA+ code that a check parses, past which parsing alone would
-// pass 80% of Node's default heap, which Node 26 gives this machine as 4,192 MB
-// (v8.getHeapStatistics().heap_size_limit), 3,354 MB. A check that runs out of the heap within the
-// bound stops with a TlaHeapLimitError (see cli.ts), so the bound only stops early a program whose
-// parse would. The heap that compiling Effect's modules and parsing their code use before a
-// collection, as --trace-gc gives it, and the heap left after the largest, at a load of 30:
-//
-//                           characters   used       left
-//   Effect.ts               13.9 million    847 MB     618 MB
-//   Schema.ts               36.4 million  2,016 MB     982 MB
-//   Arbitrary.ts            40.0 million  2,360 MB   1,218 MB
-//   Config.ts               44.4 million  2,477 MB   1,476 MB
-//   RequestResolver.ts      47.3 million  2,551 MB   1,219 MB
-//   index.ts                61.9 million  3,644 MB   3,456 MB
-//
-// The heap used grows 75 MB a million characters past RequestResolver.ts's, as index.ts's does,
-// which reaches 3,354 MB at 58 million.
 const MOST_CODE_CHARACTERS = 55_000_000;
 
-// A program's definitions with each one whose text is another's but for its name and the names of
-// definitions merged before it merged into the first, but for the hooks, which the config names,
-// and with each literal sequence of numbers, such as a name's code units, a definition of its own,
-// so that a check reads each one once. A sequence of the code units of characters that a TLA+
-// string can hold is that string's units.
 const getStringUnits = (units: readonly number[]) => {
   const text = units.map((unit) => String.fromCharCode(unit)).join("");
   return isTlaString(text) ? apply("StringUnits", [string(text)]) : undefined;
 };
 
-// A long sequence of code units as runs of consecutive code points, the first of each and the code
-// unit where each ends, which CodeUnitsOfRuns makes the units of as a function: a few numbers that
-// TLA+ reads in place of a tuple of millions, as a string of every character of a Unicode property
-// holds. Each run's code points are all below 65536 or all from there, so that each takes one code
-// unit or two; a surrogate pair is one code point and a lone surrogate one code unit, which the
-// runs encode back to the units they came from.
 const getUnitRuns = (units: readonly number[]) => {
   if (units.length < 4096 || units.some((unit) => unit > 0xffff)) return undefined;
   const starts: number[] = [];
@@ -147,32 +154,67 @@ const getUnitRuns = (units: readonly number[]) => {
   }
   return starts.length * 16 > units.length
     ? undefined
-    : apply("CodeUnitsOfRuns", [tuple(starts.map(num)), tuple(ends.map(num))]);
+    : apply("CodeUnitsOfRuns", [tuple(starts.map(numeral)), tuple(ends.map(numeral))]);
 };
 
-// A long sequence of code units as its text's source string and the units that the string holds as
-// "?" (see getPatchedUnits), where that's shorter than the sequence.
-const getLongUnits = (units: readonly number[], sequence: string) => {
+const getLongUnits = (units: readonly number[], sequence: string | undefined) => {
   if (units.length < 4096) return undefined;
   const patched = getPatchedUnits(units.map((unit) => String.fromCharCode(unit)).join(""));
-  return printCodeExpression(patched).length < sequence.length ? patched : undefined;
+  return printCode(patched).length < (sequence ?? `<<${units.join(", ")}>>`).length
+    ? patched
+    : undefined;
 };
 
-// The units of a literal sequence of numbers, as the definition of its own that reads them.
-const getUnitsDefinition = (unitsName: string, sequence: string) => {
-  const units = (sequence.match(/\d+/g) ?? []).map(Number);
+interface UnitsSequence {
+  key: string;
+  isUnits: boolean;
+}
+
+const getSequenceNumbers = (sequence: UnitsSequence) =>
+  sequence.isUnits
+    ? Array.from({ length: sequence.key.length }, (_value, index) => sequence.key.charCodeAt(index))
+    : (sequence.key.match(/\d+/g) ?? []).map(Number);
+
+const getUnitsSequence = (texts: readonly string[]): UnitsSequence =>
+  texts.every(isCodeUnitText)
+    ? { key: texts.map((text) => String.fromCharCode(Number(text))).join(""), isUnits: true }
+    : { key: `<<${texts.join(", ")}>>`, isUnits: false };
+
+const getStoredUnitsDefinition = (unitsName: string, sequence: UnitsSequence) => {
+  const units = getSequenceNumbers(sequence);
   return defineOperator(
     unitsName,
     [],
     getStringUnits(units) ??
       getUnitRuns(units) ??
-      getLongUnits(units, sequence) ??
-      tuple(units.map(num)),
+      getLongUnits(units, sequence.isUnits ? undefined : sequence.key) ??
+      tuple(units.map(numeral)),
   );
 };
 
-// A node with the name of a hook, which the program's code takes the place of, as the program's
-// own, or a literal N or SV of a string as its units, as foldNames makes them.
+const createUnitsNames = () => {
+  const byUnits = new Map<string, string>();
+  const byText = new Map<string, string>();
+  const sequences: { name: string; sequence: UnitsSequence }[] = [];
+  const getName = (sequence: UnitsSequence) => {
+    const names = sequence.isUnits ? byUnits : byText;
+    const known = names.get(sequence.key);
+    if (known !== undefined) return known;
+    const name = `Units${sequences.length + 1}`;
+    names.set(sequence.key, name);
+    sequences.push({ name, sequence });
+    return name;
+  };
+  const renameText = (text: string) =>
+    text.replace(/<<[\d, ]+>>/g, (sequence) => {
+      const parts = sequence.slice(2, -2).split(", ");
+      return parts.every((part) => /^\d+$/.test(part))
+        ? getName(getUnitsSequence(parts))
+        : sequence;
+    });
+  return { sequences, getName, renameText };
+};
+
 const foldNode = (expression: Expression): Expression => {
   if (expression.kind === "Identifier" && HOOKS.has(expression.name)) {
     expression.name = `Program${expression.name}`;
@@ -184,12 +226,11 @@ const foldNode = (expression: Expression): Expression => {
     expression.args.length === 1 &&
     literal.kind === "String"
   ) {
-    const units = tuple(
-      Array.from({ length: literal.value.length }, (_, index) =>
-        num(literal.value.charCodeAt(index)),
-      ),
+    const units = codeUnits(literal.value);
+    return materializeCode(
+      getCodeStore(),
+      expression.operator === "N" ? units : apply("Str", [units]),
     );
-    return expression.operator === "N" ? units : apply("Str", [units]);
   }
   if (HOOKS.has(expression.operator)) expression.operator = `Program${expression.operator}`;
   return expression;
@@ -197,22 +238,17 @@ const foldNode = (expression: Expression): Expression => {
 
 const HOOK_NAMES = new RegExp(`\\b(?:${[...HOOKS.keys()].join("|")})\\b`, "g");
 
-// Whether an expression is a literal sequence of numbers, which compact makes a definition of its
-// own.
 const isUnits = (expression: Expression) =>
   expression.kind === "Tuple" &&
   expression.elements.length > 0 &&
   expression.elements.every((element) => element.kind === "Number");
 
-// A definition of the program's code with the capitalized words that name definitions in its text,
-// and those of its body outside strings, which it reads.
 interface NamedDefinition {
   definition: CodeDefinition;
   names: string[];
   reads: string[];
 }
 
-// The words of a definition of a tree whose body walkCode visits.
 const getTreeWords = (definition: CodeDefinition) => {
   const named: NamedDefinition = { definition, names: [], reads: [] };
   const tree = definition.tree;
@@ -228,7 +264,6 @@ const visitWord = (named: NamedDefinition) => (name: string, isInString: boolean
   if (!isInString) named.reads.push(name);
 };
 
-// The words of a definition of text.
 const getTextWords = (definition: CodeDefinition) => {
   const named: NamedDefinition = { definition, names: [], reads: [] };
   forEachTextName(definition.text ?? "", (name) => named.names.push(name));
@@ -238,15 +273,10 @@ const getTextWords = (definition: CodeDefinition) => {
   return named;
 };
 
-// The program's definitions with their hooks and literals folded, each that reads the same as one
-// before it merged into that one, and each literal sequence of numbers made a definition of its own:
-// the trees' in one walk to fold, rename and record their shapes, and in another to rename again,
-// replace their sequences and read their words.
 const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
   const merged = new Map<string, string>();
   const firsts = new Map<string, string>();
   const shapes = new CodeShapes();
-  // The trees that come first with their shape, by its hash, and where their shapes run.
   const firstTrees = new Map<number, { name: string; start: number; end: number }[]>();
   const rename = (text: string) =>
     text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => merged.get(name) ?? name);
@@ -300,18 +330,19 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
     }
     return { name, arity: definition.arity, tree };
   });
-  const sequences = new Map<string, string>();
-  const getUnitsName = (sequence: string) => {
-    const name = sequences.get(sequence) ?? `Units${sequences.size + 1}`;
-    sequences.set(sequence, name);
-    return name;
-  };
-  // A node renamed, or, for a literal sequence of numbers, its definition's name.
+  const unitsNames = createUnitsNames();
   const renameUnits = (expression: Expression) =>
     isUnits(expression) && expression.kind === "Tuple"
-      ? ref(
-          getUnitsName(
-            `<<${expression.elements.map((element) => (element.kind === "Number" ? (element.text ?? String(element.value)) : "")).join(", ")}>>`,
+      ? materializeCode(
+          getCodeStore(),
+          ref(
+            unitsNames.getName(
+              getUnitsSequence(
+                expression.elements.map((element) =>
+                  element.kind === "Number" ? (element.text ?? String(element.value)) : "",
+                ),
+              ),
+            ),
           ),
         )
       : renameNode(expression);
@@ -326,22 +357,16 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
       }
       return getTextWords({
         ...definition,
-        // The parts of a long sequence are split rather than matched by a repeated group, whose
-        // backtracking runs out of stack.
-        text: rename(definition.text ?? "").replace(/<<[\d, ]+>>/g, (sequence) =>
-          sequence
-            .slice(2, -2)
-            .split(", ")
-            .every((part) => /^\d+$/.test(part))
-            ? getUnitsName(sequence)
-            : sequence,
-        ),
+        text: unitsNames.renameText(rename(definition.text ?? "")),
       });
     });
   return [
-    ...[...sequences].map((entry) => {
-      const tree = getUnitsDefinition(entry[1], entry[0]);
-      const named = getTreeWords({ name: entry[1], arity: 0, tree });
+    ...unitsNames.sequences.map((entry) => {
+      const tree = materializeDefinition(
+        getCodeStore(),
+        getStoredUnitsDefinition(entry.name, entry.sequence),
+      );
+      const named = getTreeWords({ name: entry.name, arity: 0, tree });
       walkCode(tree.body, keepNode, visitWord(named));
       return named;
     }),
@@ -349,11 +374,215 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
   ];
 };
 
+const foldStoredNode = (store: CodeStore, node: CodeNode): CodeNode => {
+  const kind = store.kinds[node];
+  if (kind === CODE_KINDS.Identifier && HOOKS.has(store.getName(node))) {
+    store.names[node] = store.getTextId(`Program${store.getName(node)}`);
+  }
+  if (kind !== CODE_KINDS.Apply) return node;
+  const operator = store.getName(node);
+  const literal = store.getOperand(node, 0);
+  if (
+    (operator === "N" || operator === "SV") &&
+    store.counts[node] === 1 &&
+    store.kinds[literal] === CODE_KINDS.String
+  ) {
+    const units = codeUnits(store.getName(literal));
+    return operator === "N" ? units : apply("Str", [units]);
+  }
+  if (HOOKS.has(operator)) store.names[node] = store.getTextId(`Program${operator}`);
+  return node;
+};
+
+const getStoredWords = (store: CodeStore, definition: CodeDefinition) => {
+  const named: NamedDefinition = { definition, names: [], reads: [] };
+  const code = definition.code;
+  if (code === undefined) return named;
+  const params = store.counts[code] - 1;
+  forEachTextName(
+    [
+      definition.name,
+      ...Array.from({ length: params }, (_value, param) =>
+        store.getName(store.getOperand(code, param)),
+      ),
+    ].join(" "),
+    (name) => named.names.push(name),
+  );
+  return named;
+};
+
+const walkStoredBody = (
+  store: CodeStore,
+  definition: CodeNode,
+  replace: (node: CodeNode) => CodeNode,
+  visit?: (name: string, isInString: boolean) => void,
+) => {
+  const slot = store.firsts[definition] + store.counts[definition] - 1;
+  const body = walkStoredCode(store, store.operands[slot], replace, visit);
+  store.operands[slot] = body;
+};
+
+const keepStoredNode = (node: CodeNode) => node;
+
+const WORD = 0;
+const STRING_WORD = 1;
+const NAME_WORD = 2;
+const SEQUENCE = 3;
+
+const compactCode = (
+  definitions: readonly CodeDefinition[],
+  isRowsMoved: boolean,
+): NamedDefinition[] => {
+  const store = getCodeStore();
+  if (isRowsMoved) store.moveRows();
+  const merged = new Map<string, string>();
+  const firsts = new Map<string, string>();
+  const shapes = new StoredShapes();
+  const firstShapes = new Map<number, { name: string; start: number; end: number }[]>();
+  const rename = (text: string) =>
+    text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => merged.get(name) ?? name);
+  const renameNode = (node: CodeNode) => {
+    const kind = store.kinds[node];
+    if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) {
+      const name = merged.get(store.getName(node));
+      if (name !== undefined) store.names[node] = store.getTextId(name);
+    }
+    return node;
+  };
+  const isStoredNumbers = (node: CodeNode) => {
+    const count = store.counts[node];
+    if (store.kinds[node] !== CODE_KINDS.Tuple || count === 0) return false;
+    for (let position = 0; position < count; position++) {
+      if (store.kinds[store.getOperand(node, position)] !== CODE_KINDS.Number) return false;
+    }
+    return true;
+  };
+  const eventKinds: number[] = [];
+  const eventWords: string[] = [];
+  const eventNodes: CodeNode[] = [];
+  const named: CodeNode[] = [];
+  const eventEnds: number[] = [];
+  const namedEnds: number[] = [];
+  const addEvent = (kind: number, word: string, node: CodeNode) => {
+    eventKinds.push(kind);
+    eventWords.push(word);
+    eventNodes.push(node);
+  };
+  const record = (node: CodeNode) => {
+    const kind = store.kinds[node];
+    if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) named.push(node);
+    else if (kind === CODE_KINDS.Units || isStoredNumbers(node)) addEvent(SEQUENCE, "", node);
+    return node;
+  };
+  const recordWord = (word: string, isInString: boolean, node?: CodeNode) =>
+    node === undefined
+      ? addEvent(isInString ? STRING_WORD : WORD, word, -1)
+      : addEvent(NAME_WORD, "", node);
+  const foldAndShape = (node: CodeNode) => {
+    const folded = renameNode(foldStoredNode(store, node));
+    shapes.addNode(store, folded);
+    return record(folded);
+  };
+  const foldDefinition = (definition: CodeDefinition): CodeDefinition => {
+    const name = HOOKS.has(definition.name) ? `Program${definition.name}` : definition.name;
+    const code = definition.code;
+    if (code === undefined) {
+      const text = foldNames(
+        (definition.text ?? "").replace(HOOK_NAMES, (hook) => `Program${hook}`),
+      );
+      if (!HOOKS.has(name.replace(/^Program/, ""))) {
+        const key = `${definition.arity} ${rename(text).slice(name.length)}`;
+        const first = firsts.get(key);
+        if (first === undefined) firsts.set(key, name);
+        else merged.set(name, first);
+      }
+      return { name, arity: definition.arity, text };
+    }
+    store.names[code] = store.getTextId(name);
+    if (HOOKS.has(name.replace(/^Program/, ""))) {
+      walkStoredBody(store, code, (node) => record(foldStoredNode(store, node)), recordWord);
+      return { name, arity: definition.arity, code };
+    }
+    const start = shapes.length;
+    shapes.addHead(store, code);
+    walkStoredBody(store, code, foldAndShape, recordWord);
+    const hash = shapes.getHash(start);
+    const candidates = firstShapes.get(hash);
+    const first = candidates?.find((candidate) =>
+      shapes.isSame(candidate.start, candidate.end, start, shapes.length),
+    );
+    if (first !== undefined) {
+      merged.set(name, first.name);
+      shapes.length = start;
+    } else {
+      const shape = { name, start, end: shapes.length };
+      if (candidates === undefined) firstShapes.set(hash, [shape]);
+      else candidates.push(shape);
+    }
+    return { name, arity: definition.arity, code };
+  };
+  const folded = definitions.map((definition) => {
+    const result = foldDefinition(definition);
+    eventEnds.push(eventKinds.length);
+    namedEnds.push(named.length);
+    return result;
+  });
+  const unitsNames = createUnitsNames();
+  const nameSequence = (node: CodeNode) => {
+    if (store.kinds[node] === CODE_KINDS.Identifier) return store.getName(node);
+    const name = unitsNames.getName(
+      store.kinds[node] === CODE_KINDS.Units
+        ? { key: store.getName(node), isUnits: true }
+        : getUnitsSequence(
+            Array.from({ length: store.counts[node] }, (_value, position) =>
+              store.getName(store.getOperand(node, position)),
+            ),
+          ),
+    );
+    store.kinds[node] = CODE_KINDS.Identifier;
+    store.placements[node] = INLINE_PLACEMENT;
+    store.names[node] = store.getTextId(name);
+    store.counts[node] = 0;
+    return name;
+  };
+  if (isRowsMoved) store.moveRows();
+  const kept = folded.flatMap((definition, index) => {
+    if (merged.has(definition.name)) return [];
+    if (definition.code === undefined) {
+      return [
+        getTextWords({ ...definition, text: unitsNames.renameText(rename(definition.text ?? "")) }),
+      ];
+    }
+    const words = getStoredWords(store, definition);
+    for (
+      let position = index === 0 ? 0 : namedEnds[index - 1];
+      position < namedEnds[index];
+      position++
+    ) {
+      renameNode(named[position]);
+    }
+    const visit = visitWord(words);
+    for (let event = index === 0 ? 0 : eventEnds[index - 1]; event < eventEnds[index]; event++) {
+      const kind = eventKinds[event];
+      if (kind === WORD || kind === STRING_WORD) visit(eventWords[event], kind === STRING_WORD);
+      else if (kind === NAME_WORD) visit(store.getName(eventNodes[event]), false);
+      else visit(nameSequence(eventNodes[event]), false);
+    }
+    return [words];
+  });
+  return [
+    ...unitsNames.sequences.map((entry) => {
+      const code = getStoredUnitsDefinition(entry.name, entry.sequence);
+      const words = getStoredWords(store, { name: entry.name, arity: 0, code });
+      walkStoredBody(store, code, keepStoredNode, visitWord(words));
+      return words;
+    }),
+    ...kept,
+  ];
+};
+
 const keepNode = (expression: Expression) => expression;
 
-// A program's definitions in an order where each comes after those that it reads, unless they read
-// each other, and the names of the ones that a definition reads before they come, which TLA+ needs
-// declared RECURSIVE.
 const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
   const byName = new Map(definitions.map((named) => [named.definition.name, named]));
   const isVisited = new Map<string, boolean>();
@@ -361,7 +590,6 @@ const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
   const recursive = new Set<string>();
   const visit = (named: NamedDefinition) => {
     isVisited.set(named.definition.name, false);
-    // A name inside a string, such as SourceText's, is text rather than a read.
     for (const name of named.reads) {
       const read = byName.get(name);
       if (read === undefined) continue;
@@ -371,16 +599,13 @@ const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
     isVisited.set(named.definition.name, true);
     sorted.push(named.definition);
   };
-  definitions.forEach((named) => {
+  for (const named of definitions) {
     if (!isVisited.has(named.definition.name)) visit(named);
-  });
+  }
   return { sorted, recursive };
 };
 
-// The source file of a file's code as TypeScript parses it to transpile it, as a module where
-// isModule, of a program that reads the file alone, or of the run's program of the file, which
-// parses every file as a module, and stops at its first syntax error.
-const parseCode = (code: string, fileName: string, isModule: boolean) => {
+const parseCode = (code: string, fileName: string, isModule: boolean, isImported: boolean) => {
   const run = isModule ? getRunSourceFile(fileName, code) : undefined;
   const program =
     run === undefined
@@ -396,15 +621,10 @@ const parseCode = (code: string, fileName: string, isModule: boolean) => {
             moduleDetection: isModule
               ? ts.ModuleDetectionKind.Force
               : ts.ModuleDetectionKind.Legacy,
-            // A script runs in strict mode only where it says so, which TypeScript 6 deprecates.
             alwaysStrict: false,
             ignoreDeprecations: "6.0",
-            // A file of no extension that TypeScript knows, such as Node's async_hooks, parses as
-            // TypeScript, as transpileModule parses it.
             allowNonTsExtensions: true,
           },
-          // A host of the one file, which needs no file system, so that a browser parses it too,
-          // and which reads none of its JSDoc, as stripping its types reads none.
           host: {
             jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
             getSourceFile: (name, languageVersion) =>
@@ -427,7 +647,24 @@ const parseCode = (code: string, fileName: string, isModule: boolean) => {
   const error = (run?.errors ?? program?.getSyntacticDiagnostics(sourceFile))?.find(
     (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
   );
-  if (error !== undefined) {
+  if (
+    error !== undefined &&
+    (!isImported ||
+      /\.[cm]?tsx?$/.test(fileName) ||
+      !hasEarlyError(
+        ts.createSourceFile(
+          fileName,
+          code,
+          {
+            languageVersion: ts.ScriptTarget.ESNext,
+            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+          },
+          true,
+          ts.ScriptKind.JS,
+        ),
+        undefined,
+      ))
+  ) {
     throw new TlaTypeScriptError(
       ts.flattenDiagnosticMessageText(error.messageText, "\n"),
       sourceFile,
@@ -437,19 +674,19 @@ const parseCode = (code: string, fileName: string, isModule: boolean) => {
   return sourceFile;
 };
 
-// The JavaScript that Node runs of a file: a .ts file's code with its types replaced by whitespace,
-// as Node strips them, which keeps its positions and its functions' source texts, and a .js file's
-// code as it is, with the source file of the code that TypeScript parses, which is a .js file's
-// code where Node wraps it. A module is one where it neither imports nor exports too, where await
-// at its top level awaits, which its JavaScript marks with an empty export after its code. A
-// CommonJS module's JavaScript is in the function that Node wraps it in, where a .js file may
-// return.
-const transpile = (source: string, fileName: string, isModule: boolean, wrapper = ["", ""]) => {
+const transpile = (
+  source: string,
+  fileName: string,
+  isModule: boolean,
+  wrapper = ["", ""],
+  isImported = false,
+) => {
   const isTypeScript = /\.[cm]?ts$/.test(fileName);
   const sourceFile = parseCode(
     isTypeScript ? source : `${wrapper[0]}${source}${wrapper[1]}`,
     fileName,
     isModule,
+    isImported,
   );
   return {
     code: `${wrapper[0]}${isTypeScript ? stripTypes(sourceFile) : source}${wrapper[1]}`,
@@ -457,24 +694,17 @@ const transpile = (source: string, fileName: string, isModule: boolean, wrapper 
   };
 };
 
-// The files that tla-ts parses, by the names it parses them under, which name a TypeScript file's
-// code as JavaScript's: each one's path, and the names of those whose code Node's wrapper holds.
 interface ParsedNames {
   paths: Map<string, string>;
   wrapped: Set<string>;
 }
 
-// A parsed file of the file at path, whose name names records, as one that Node wraps where
-// isWrapped.
 const record = (sourceFile: ts.SourceFile, path: string, names: ParsedNames, isWrapped = false) => {
   names.paths.set(sourceFile.fileName, path);
   if (isWrapped) names.wrapped.add(sourceFile.fileName);
   return sourceFile;
 };
 
-// Where a let that a line break follows is a with statement's body, which TypeScript's parser reads
-// as a declaration, and JavaScript as the name let, with a semicolon after it by ASI: the end of
-// each such let.
 const findLineBrokenLets = (node: ts.Node): number[] => {
   const name = ts.isVariableStatement(node)
     ? node.declarationList.declarations.at(0)?.name
@@ -505,8 +735,6 @@ const parse = (code: string, fileName: string, isModule: boolean): ts.SourceFile
     jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
   };
   const sourceFile = ts.createSourceFile(name, code, options, true, ts.ScriptKind.JS);
-  // Each such let takes the semicolon that ASI gives it, in place of the space after it where there
-  // is one, so that the code keeps its positions.
   const lets = findLineBrokenLets(sourceFile);
   if (lets.length > 0) {
     return parse(
@@ -524,8 +752,7 @@ const parse = (code: string, fileName: string, isModule: boolean): ts.SourceFile
     : ts.createSourceFile(name, `${code}\nexport {};\n`, options, true, ts.ScriptKind.JS);
 };
 
-// What a call gives, or what it throws, which a load throws once it meets it in its order.
-const getOutcome = <T>(run: () => T): { value: T } | { error: unknown } => {
+const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
   try {
     return { value: run() };
   } catch (error) {
@@ -533,8 +760,6 @@ const getOutcome = <T>(run: () => T): { value: T } | { error: unknown } => {
   }
 };
 
-// Whether a file's code has an early error, for which Node throws a SyntaxError where it loads the
-// file, as tla-ts finds a program's.
 const hasEarlyError = (
   sourceFile: ts.SourceFile,
   nodeParse: ReturnType<typeof getNodeParses>[number],
@@ -551,8 +776,6 @@ const hasEarlyError = (
 const isImportCall = (node: ts.Node): node is ts.CallExpression =>
   ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword;
 
-// Whether a file requests a specifier only by import(), and not by an import or an export of a
-// module, or a require.
 const isOnlyImportCalled = (sourceFile: ts.SourceFile, specifier: string) => {
   const isRequested = (node: ts.Node): boolean =>
     ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -569,26 +792,24 @@ const isOnlyImportCalled = (sourceFile: ts.SourceFile, specifier: string) => {
   return !isRequested(sourceFile);
 };
 
-// The error that Node's link of a program's graph of ES modules throws first, where it's an
-// import's resolution's that the files alone decide: Node resolves and loads each request of a
-// module in order, and links each module that it loads anew before the next request (ModuleJob's
-// syncLink), so a depth-first walk from the entry meets the failures in Node's order, and Node runs
-// none of the program's code. The walk gives "linked" where no import fails, and "unknown" where a
-// module before the failure may fail to load, as a file with an early error, a JSON file that the
-// attributes don't type as one, a TypeScript file in node_modules, a file of JSX, a module's source
-// or deferred import, or a file that tla-ts doesn't load, does, or where Node warns, with its
-// process's id, as it loads a module (a file's warning), as where it detects a module's format.
-// Only Node's resolution fails so, so a walk with failures runs where Node is at hand.
-const getLinkFailure = (files: readonly ProgramFile[], system: ProgramSystem) => {
-  if (files.every((file) => (file.failures?.size ?? 0) === 0)) return "linked";
+interface Linking {
+  failure: ResolutionFailure | "linked" | "unknown";
+  loaded: readonly ProgramFile[];
+}
+
+const getLinking = (files: readonly ProgramFile[], system: ProgramSystem): Linking => {
+  const loaded: ProgramFile[] = [];
+  if (files.every((file) => (file.failures?.size ?? 0) === 0 && file.warning === undefined)) {
+    return { failure: "linked", loaded };
+  }
   const visited = new Set<number>();
   const visit = (number: number): ResolutionFailure | "linked" | "unknown" => {
     const file = files[number - 1];
     visited.add(number);
+    loaded.push(file);
     if (/\/node_modules\/.*\.[cm]?ts$|\.[jt]sx$/.test(file.path)) return "unknown";
-    if (file.warning !== undefined) return "unknown";
+    if (file.warning?.kind === "commonjs") return "unknown";
     if (file.kind !== "module") return "linked";
-    if (system.fileExists(file.path) && isTypelessModule(file.path, system)) return "unknown";
     const statements = file.sourceFile.statements.filter(
       (statement) => ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement),
     );
@@ -616,6 +837,24 @@ const getLinkFailure = (files: readonly ProgramFile[], system: ProgramSystem) =>
         ts.isStringLiteral(elements[0].value) &&
         elements[0].value.text === "json";
       if (
+        child?.isRejected === true &&
+        child.kind === "module" &&
+        elements.length === 0 &&
+        /\.m?js$/.test(child.path) &&
+        !isTypelessModule(child.path, system)
+      ) {
+        const error = getModuleSyntaxError(child.path, system.readFile(child.path) ?? "");
+        return error?.arrow === undefined
+          ? "unknown"
+          : {
+              name: "SyntaxError",
+              code: "",
+              message: error.message,
+              url: undefined,
+              stderr: `${process.getBuiltinModule("node:url").pathToFileURL(child.path).href}:${error.line}\n${error.arrow}\n\nSyntaxError: ${error.message}`,
+            };
+      }
+      if (
         child === undefined ||
         child.isRejected === true ||
         (child.kind === "json") !== isJsonType ||
@@ -629,11 +868,23 @@ const getLinkFailure = (files: readonly ProgramFile[], system: ProgramSystem) =>
     }
     return "linked";
   };
-  return visit(1);
+  return { failure: visit(1), loaded };
 };
 
-// The specifier of each import and export of a module, or each require of a string of a CommonJS
-// module but those that isSkipped skips, with the literal that names it.
+// Node warns once for each package.json, where it first loads a module of it.
+const getTypelessModules = (linking: Linking) => {
+  const placed = new Map<string, TypelessModule>();
+  const isPlaced =
+    linking.failure === "linked" ||
+    (typeof linking.failure === "object" && linking.failure.stderr !== undefined);
+  for (const file of isPlaced ? linking.loaded : []) {
+    if (file.warning?.kind === "typeless" && !placed.has(file.warning.manifest)) {
+      placed.set(file.warning.manifest, { path: file.path, manifest: file.warning.manifest });
+    }
+  }
+  return placed;
+};
+
 const getSpecifiers = (
   sourceFile: ts.SourceFile,
   kind: ProgramFile["kind"],
@@ -663,9 +914,6 @@ const getSpecifiers = (
   return specifiers;
 };
 
-// Whether a node runs its children only where something holds, or later, rather than each time it
-// runs: a function or a class, a branch of an if, a conditional, a switch or a short-circuiting
-// operator, a loop, an optional chain, or a try.
 const isConditional = (node: ts.Node) =>
   ts.isFunctionLike(node) ||
   ts.isClassLike(node) ||
@@ -688,20 +936,15 @@ const isConditional = (node: ts.Node) =>
 // The function that Node wraps a CommonJS module's code in, as its loader writes it.
 const WRAPPER = ["(function (exports, require, module, __filename, __dirname) { ", "\n});"];
 
-// Runs compile, whose stops name where they are in the code that tla-ts parses, as the file's own
-// code places them: in the file by its own name, the entry by the name the compile gives it, and a
-// file that Node wraps, as CommonJS, at its own columns, which the wrapper moves on its first line.
-const atSourceLocations = <T>(
+const atSourceLocations = <Result>(
   fileName: string,
   system: ProgramSystem,
-  compile: (names: ParsedNames) => T,
-): T => {
+  compile: (names: ParsedNames) => Result,
+): Result => {
   const names: ParsedNames = { paths: new Map(), wrapped: new Set() };
   try {
     return compile(names);
   } catch (error) {
-    // Node's stripping of a file's types reads the file's own code, which its error points into,
-    // and a failure of Node's link is at no place of the code.
     const found =
       error instanceof TlaTypeScriptError &&
       !(error instanceof TlaStrippingError) &&
@@ -725,77 +968,526 @@ const isJson = (text: string) => {
   try {
     JSON.parse(text);
     return true;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
     return false;
   }
 };
 
-// The names that Node's ModuleWrap of a CommonJS module exports: its lexer's, then default and
-// module.exports.
 const getWrapperNames = (names: ReadonlySet<string>) => [
   ...names,
   ...["default", "module.exports"].filter((name) => !names.has(name)),
 ];
 
-// A program's files: the script, or the module and each file that its imports and requires load,
-// as the model's resolver finds them, each once, by path. A require of a file that Node reads as
-// other than code, such as JSON, loads none.
-// Node's async_hooks as an ES module imports it: the module of the names that tla-ts models, which
-// Node's builtin module exports as the properties of the object that process.getBuiltinModule
-// gives, and that object as its default export.
-const ASYNC_HOOKS = "node:async_hooks";
-const ASYNC_HOOKS_NAMES = ["AsyncLocalStorage", "AsyncResource"];
-const ASYNC_HOOKS_FACADE = `const hooks = process.getBuiltinModule(${JSON.stringify(ASYNC_HOOKS)});\n${ASYNC_HOOKS_NAMES.map((name) => `export const ${name} = hooks.${name};\n`).join("")}export default hooks;\n`;
+const LIST_FORMAT = new Intl.ListFormat("en");
 
-// The specifier of Node's async_hooks that an ES module's import or export statement names, which
-// stops where the statement reads a name that tla-ts doesn't model, or every name.
-const getAsyncHooksSpecifier = (literal: ts.StringLiteralLike) => {
-  if (literal.text !== ASYNC_HOOKS && literal.text !== "async_hooks") return undefined;
+const PROCESS_EXPORTS = [
+  "arch",
+  "argv",
+  "cwd",
+  "env",
+  "execPath",
+  "exitCode",
+  "getBuiltinModule",
+  "hrtime",
+  "platform",
+  "stderr",
+  "stdout",
+  "version",
+  "versions",
+];
+
+const CHARACTER_CODES = new Map([
+  ["CHAR_UPPERCASE_A", 65],
+  ["CHAR_LOWERCASE_A", 97],
+  ["CHAR_UPPERCASE_Z", 90],
+  ["CHAR_LOWERCASE_Z", 122],
+  ["CHAR_DOT", 46],
+  ["CHAR_FORWARD_SLASH", 47],
+  ["CHAR_BACKWARD_SLASH", 92],
+  ["CHAR_COLON", 58],
+  ["CHAR_QUESTION_MARK", 63],
+]);
+
+const PRIMORDIAL_OWNERS = [
+  "Array",
+  "Boolean",
+  "Error",
+  "Function",
+  "Number",
+  "Object",
+  "Promise",
+  "Reflect",
+  "RegExp",
+  "String",
+  "Symbol",
+];
+
+const getDestructured = (source: string, from: string) =>
+  [...(new RegExp(`const \\{([^}]*)\\} = ${from};`).exec(source)?.[1] ?? "").matchAll(/\w+/g)].map(
+    (match) => match[0],
+  );
+
+// Node's primordials: a global, an uncurried method of its prototype, or a static member, bound for Promise.
+const getPrimordial = (name: string) => {
+  if (name === "AsyncIteratorPrototype") {
+    return `${name}: Reflect.getPrototypeOf(Reflect.getPrototypeOf(async function* () {}).prototype)`;
+  }
+  if (name === "ErrorCaptureStackTrace") return `${name}: leave`;
+  const owner = PRIMORDIAL_OWNERS.find((inner) => name.startsWith(inner));
+  if (owner === undefined) return undefined;
+  if (name === owner) return `${name}: ${owner}`;
+  const isPrototype = name.startsWith(`${owner}Prototype`);
+  const member = name.slice(owner.length + (isPrototype ? "Prototype".length : 0));
+  const key = /^[A-Z_]+$/.test(member) ? member : member.charAt(0).toLowerCase() + member.slice(1);
+  const holder: unknown = Reflect.get(globalThis, owner);
+  const symbolKey = key.startsWith("symbol") ? key.charAt(6).toLowerCase() + key.slice(7) : "";
+  const symbol: unknown = Reflect.get(Symbol, symbolKey);
+  if (
+    isPrototype &&
+    typeof symbol === "symbol" &&
+    typeof Reflect.get(Object(Reflect.get(Object(holder), "prototype")), symbol) === "function"
+  ) {
+    return `${name}: uncurryThis(${owner}.prototype[Symbol.${symbolKey}])`;
+  }
+  const value: unknown = Reflect.get(
+    Object(isPrototype ? Reflect.get(Object(holder), "prototype") : holder),
+    key,
+  );
+  if (isPrototype) {
+    return typeof value === "function"
+      ? `${name}: uncurryThis(${owner}.prototype.${key})`
+      : undefined;
+  }
+  if (typeof value === "function") {
+    return owner === "Promise"
+      ? `${name}: ${owner}.${key}.bind(${owner})`
+      : `${name}: ${owner}.${key}`;
+  }
+  return typeof value === "number" || typeof value === "symbol"
+    ? `${name}: ${owner}.${key}`
+    : undefined;
+};
+
+const getNodeSource = (id: string, system: ProgramSystem) => {
+  const binding: unknown = system.isHost ? Reflect.get(process, "binding") : undefined;
+  const source: unknown =
+    typeof binding === "function"
+      ? Reflect.get(Object(Reflect.apply(binding, process, ["natives"])), id)
+      : undefined;
+  return typeof source === "string" && process.platform !== "win32" ? source : undefined;
+};
+
+const VALIDATORS = `{
+    validateBoolean: (value) => { if (typeof value !== "boolean") stop(); },
+    validateFunction: (value) => { if (typeof value !== "function") stop(); },
+    validateString: (value) => { if (typeof value !== "string") stop(); },
+    validateObject: (value) => { if (value === null || typeof value !== "object" || Array.isArray(value)) stop(); },
+    validateNumber: (value, name, min = undefined, max) => {
+      if (typeof value !== "number") stop();
+      if ((min != null && value < min) || (max != null && value > max) || ((min != null || max != null) && Number.isNaN(value))) stop();
+    },
+    validateInteger: (value, name, min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER) => {
+      if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) stop();
+    },
+    validateAbortSignal: (signal) => {
+      if (signal !== undefined && (signal === null || typeof signal !== "object" || !("aborted" in signal))) stop();
+    },
+  }`;
+
+// Node's own lib/<id>.js, which runs on the primordials and the internal modules it requires.
+const getLibraryFacade = (id: string, source: string, internal: string) => {
+  const primordials = getDestructured(source, "primordials").map(getPrimordial);
+  if (primordials.some((primordial) => primordial === undefined)) return undefined;
+  const names = Object.keys(Object(process.getBuiltinModule(`node:${id}`)));
+  return {
+    kind: "commonjs" as const,
+    names,
+    isComplete: true,
+    text: `"use strict";
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+function leave() { process.getBuiltinModule("tla-ts:leave"); }
+const primordials = { ${primordials.join(", ")} };
+const internal = {
+${internal}
+};
+module.exports = ((require, module) => {
+${source}
+return module.exports;
+})((name) => (Object.hasOwn(internal, name) ? internal[name] : leave()), { exports: {} });
+0 && (${names.map((name) => `exports.${name} = 0`).join(", ")});
+`,
+  };
+};
+
+const getPathFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("path", system);
+  if (source === undefined) return undefined;
+  const constants = getDestructured(source, "require\\('internal/constants'\\)");
+  const requires = [...source.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1]);
+  if (
+    constants.some((name) => !CHARACTER_CODES.has(name)) ||
+    requires.some(
+      (name) =>
+        ![
+          "internal/constants",
+          "internal/validators",
+          "internal/util",
+          "internal/fs/glob",
+        ].includes(name),
+    )
+  ) {
+    return undefined;
+  }
+  return getLibraryFacade(
+    "path",
+    source,
+    `  "internal/constants": { ${constants.map((name) => `${name}: ${CHARACTER_CODES.get(name)}`).join(", ")} },
+  "internal/validators": ${VALIDATORS},
+  "internal/util": { isWindows: false, getLazy: () => stop },`,
+  );
+};
+
+const EVENTS_INTERNALS = `  "internal/util": {
+    kEmptyObject: Object.freeze({ __proto__: null }),
+    spliceOne: (list, index) => {
+      for (; index + 1 < list.length; index++) list[index] = list[index + 1];
+      list.pop();
+    },
+  },
+  "internal/util/inspect": { inspect: stop, identicalSequenceRange: stop },
+  "internal/errors": {
+    AbortError: leave,
+    codes: { ERR_INVALID_ARG_TYPE: stop, ERR_UNHANDLED_ERROR: stop },
+    genericNodeError: stop,
+    kEnhanceStackBeforeInspector: Symbol("kEnhanceStackBeforeInspector"),
+  },
+  "internal/validators": ${VALIDATORS},
+  "internal/events/abort_listener": { addAbortListener: leave },
+  "internal/event_target": {
+    isEventTarget: (obj) => obj?.constructor?.[Symbol.for("nodejs.event_target")],
+    kEvents: Symbol("kEvents"),
+    kResistStopPropagation: Symbol("kResistStopPropagation"),
+  },
+  async_hooks: {
+    AsyncResource: class AsyncResource {
+      constructor() {
+        leave();
+      }
+    },
+  },`;
+
+const EVENTS_REQUIRES = [
+  "internal/util",
+  "internal/util/inspect",
+  "internal/errors",
+  "internal/validators",
+  "internal/events/abort_listener",
+  "internal/event_target",
+  "internal/fixed_queue",
+  "internal/events/symbols",
+  "async_hooks",
+];
+
+const getEventsFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("events", system);
+  return source === undefined ||
+    [...source.matchAll(/require\('([^']+)'\)/g)].some(
+      (match) => !EVENTS_REQUIRES.includes(match[1]),
+    )
+    ? undefined
+    : getLibraryFacade("events", source, EVENTS_INTERNALS);
+};
+
+// The module that stands for a built-in module of Node that a program loads, by the module's name.
+const PROXY_TRAPS = [
+  "apply",
+  "construct",
+  "defineProperty",
+  "deleteProperty",
+  "get",
+  "getOwnPropertyDescriptor",
+  "getPrototypeOf",
+  "has",
+  "isExtensible",
+  "ownKeys",
+  "preventExtensions",
+  "set",
+  "setPrototypeOf",
+];
+
+const THREAD_DEPENDENT_EXPORTS = new Set([
+  "isMainThread",
+  "isInternalThread",
+  "threadId",
+  "threadName",
+  "parentPort",
+  "workerData",
+  "resourceLimits",
+]);
+
+const getHostFacade = (id: string) => (system: ProgramSystem) => {
+  if (!system.isHost) return undefined;
+  const host: object = Object(process.getBuiltinModule(`node:${id}`));
+  const values = Object.keys(host).map((key) => {
+    if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
+      return { key, text: undefined };
+    const value: unknown = Reflect.get(host, key);
+    const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
+    return {
+      key,
+      text:
+        value !== undefined && Reflect.get(globalThis, key) === value
+          ? `get ${key}() { return globalThis.${key}; }`
+          : value !== undefined && process.getBuiltinModule(`node:${id}/${key}`) === value
+            ? `get ${key}() { return require(${JSON.stringify(`node:${id}/${key}`)}); }`
+            : typeof value === "function"
+              ? `${key}: ${stub}, function () {})`
+              : typeof value === "object" && value !== null
+                ? `${key}: ${stub}, ${Array.isArray(value) ? "[]" : "{}"})`
+                : value === undefined ||
+                    typeof value === "string" ||
+                    typeof value === "number" ||
+                    typeof value === "boolean"
+                  ? `${key}: ${typeof value === "string" ? JSON.stringify(value) : Object.is(value, -0) ? "-0" : String(value)}`
+                  : undefined,
+    };
+  });
+  const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
+  return {
+    kind: "commonjs" as const,
+    names,
+    isComplete: names.length === values.length,
+    text: `"use strict";
+const stub = (name, target) => {
+  const stop = () => process.getBuiltinModule("tla-ts:host:" + name);
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+};
+const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
+const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:host:${id}`)});
+module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}"}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? "get: (_target, key) => (Object.hasOwn(values, key) ? values[key] : stop())" : `${trap}: stop`)).join(", ")} });
+`,
+  };
+};
+
+const LIBRARIES = new Map([
+  ["node:path", getPathFacade],
+  ["node:events", getEventsFacade],
+  ...[
+    "fs",
+    "fs/promises",
+    "os",
+    "perf_hooks",
+    "worker_threads",
+    "child_process",
+    "net",
+    "dns",
+    "dns/promises",
+    "http",
+    "https",
+    "module",
+    "tty",
+  ].map((id) => [`node:${id}`, getHostFacade(id)] as const),
+]);
+
+const getLibrary = (name: string) =>
+  LIBRARIES.get(name.endsWith(":commonjs") ? name.slice(0, -":commonjs".length) : name);
+
+// Node's own stripVTControlCharacters from lib/internal/util/inspect.js, on the primordials it reads.
+const getStripFunction = (system: ProgramSystem) => {
+  const source = getNodeSource("internal/util/inspect", system) ?? "";
+  const code = [
+    /\nconst ansi = new RegExp\([\s\S]*?\n\);\n/.exec(source)?.[0],
+    /\nfunction stripVTControlCharacters\(str\) \{\n[\s\S]*?\n\}\n/.exec(source)?.[0],
+  ];
+  const primordials = [
+    ...new Set(code.join("").match(/\b(?:String|RegExp)Prototype\w+/g) ?? []),
+  ].map(getPrimordial);
+  return code.some((part) => part === undefined) ||
+    primordials.some((primordial) => primordial === undefined)
+    ? undefined
+    : `const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+const { ${primordials.map((primordial) => primordial?.split(":")[0]).join(", ")} } = { ${primordials.join(", ")} };
+const validateString = (value) => { if (typeof value !== "string") stop(); };
+${code.join("")}export { stripVTControlCharacters };
+`;
+};
+
+const getUtilFacade = (system: ProgramSystem) => {
+  if (!system.isHost) return undefined;
+  const strip = getStripFunction(system);
+  const host: object = Object(process.getBuiltinModule("node:util"));
+  const stubbed = Object.keys(host).filter(
+    (key) => key !== "TextEncoder" && (key !== "stripVTControlCharacters" || strip === undefined),
+  );
+  return {
+    kind: "module" as const,
+    names: Object.keys(host),
+    isComplete: true,
+    text: `const host = process.getBuiltinModule("node:util");
+export const TextEncoder = host.TextEncoder;
+const stub = (name, target) => {
+  const stop = () => process.getBuiltinModule("tla-ts:unmodeled:util." + name);
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+};
+${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"});\n`).join("")}${strip ?? ""}export default host;
+`,
+  };
+};
+
+const getBuiltinFacade = (name: string, system: ProgramSystem) => {
+  if (name === "node:util") return getUtilFacade(system);
+  const names =
+    name === "node:async_hooks"
+      ? ["AsyncLocalStorage", "AsyncResource"]
+      : name === "node:process"
+        ? PROCESS_EXPORTS
+        : undefined;
+  const library = getLibrary(name)?.(system);
+  return names !== undefined
+    ? {
+        kind: "module" as const,
+        names,
+        isComplete: false,
+        text: `const host = process.getBuiltinModule(${JSON.stringify(name)});\n${names.map((inner) => `export const ${inner} = host.${inner};\n`).join("")}export default host;\n`,
+      }
+    : library === undefined || name.endsWith(":commonjs")
+      ? library
+      : {
+          kind: "module" as const,
+          names: library.names,
+          isComplete: library.isComplete,
+          text: `import library from ${JSON.stringify(`${name}:commonjs`)};\nexport default library;\nexport const { ${library.names.join(", ")} } = library;\n`,
+        };
+};
+
+const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
+  const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   const statement = literal.parent;
+  const name = ts.isCallExpression(statement) && LIBRARIES.has(named) ? `${named}:commonjs` : named;
+  const facade = getBuiltinFacade(name, system);
+  if (facade === undefined || (ts.isCallExpression(statement) && facade.kind === "module")) {
+    return undefined;
+  }
   const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
   const bindings = clause?.namedBindings;
   const exported = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
   const names = [
     ...(bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements : []),
     ...(exported !== undefined && ts.isNamedExports(exported) ? exported.elements : []),
-  ].map((element) => (element.propertyName ?? element.name).text);
+  ]
+    .filter((element) => !element.isTypeOnly)
+    .map((element) => (element.propertyName ?? element.name).text);
   const isEvery =
     (bindings !== undefined && ts.isNamespaceImport(bindings)) ||
     (ts.isExportDeclaration(statement) && exported === undefined) ||
     (exported !== undefined && ts.isNamespaceExport(exported));
-  const unmodeled = names.find((name) => name !== "default" && !ASYNC_HOOKS_NAMES.includes(name));
-  if (isEvery || unmodeled !== undefined) {
+  const unmodeled = names.find((inner) => inner !== "default" && !facade.names.includes(inner));
+  if ((isEvery && !facade.isComplete) || unmodeled !== undefined) {
     throw new TlaTypeScriptError(
-      `tla-ts can't import ${unmodeled ?? "every export"} of ${literal.text}, of which it models ${ASYNC_HOOKS_NAMES.join(" and ")}`,
+      `tla-ts can't import ${unmodeled ?? "every export"} of ${literal.text}, of which it models ${LIST_FORMAT.format(facade.names)}`,
       literal,
     );
   }
-  return ASYNC_HOOKS;
+  return name;
 };
+
+const isInnerModuleKind = (kind: ProgramFile["kind"]) => kind !== "script" && kind !== "commonjs";
+
+const transpileFile = (path: string, text: string, kind: ProgramFile["kind"], isEntry: boolean) =>
+  transpile(
+    // Node reads a hashbang as a comment.
+    text.replace(/^#!.*/, (line) => " ".repeat(line.length)),
+    path,
+    isInnerModuleKind(kind),
+    kind === "commonjs" ? WRAPPER : undefined,
+    !isEntry,
+  );
+
+const prepareFile = (
+  path: string,
+  text: string,
+  kind: ProgramFile["kind"],
+  transpiled: ReturnType<typeof transpile>,
+  names: ParsedNames,
+) => {
+  const isInnerModule = isInnerModuleKind(kind);
+  const written = getSpecifiers(
+    kind === "commonjs" && !/\.[cm]?ts$/.test(path) ? parseFile(path, text) : transpiled.sourceFile,
+    kind,
+  );
+  const sourceFile = record(
+    parse(transpiled.code, path, isInnerModule),
+    path,
+    names,
+    kind === "commonjs",
+  );
+  return { path, text, kind, written, sourceFile };
+};
+
+const getCommonJsLoadFailure = (
+  file: ReturnType<typeof prepareFile>,
+  nodeParse: ReturnType<typeof getNodeParses>[number],
+) =>
+  file.kind === "commonjs" &&
+  hasEarlyError(file.sourceFile, nodeParse) &&
+  hasModuleSyntax(file.path, file.text)
+    ? `tla-ts can't print the warning, with Node's process id, that Node prints where it fails to load the ES module ${file.path} as CommonJS`
+    : undefined;
+
+const rejectEntry = (
+  file: ReturnType<typeof prepareFile>,
+  nodeParse: ReturnType<typeof getNodeParses>[number],
+) => {
+  const failure = getCommonJsLoadFailure(file, nodeParse);
+  if (failure !== undefined) throw new TlaCommonJsLoadError(failure);
+  rejectEarlyErrors(file.sourceFile, nodeParse);
+};
+
+export const rejectModuleEntry = (source: string, fileName: string, system = getHostSystem()) =>
+  atSourceLocations(fileName, system, (names) => {
+    const isFile = system.fileExists(fileName);
+    const path = isFile ? system.realpath(system.resolvePath(fileName)) : fileName;
+    const text = getCompiledText(path, source.toWellFormed(), system);
+    if (system.isHost) getRunProgram(fileName);
+    const kind = isFile ? getModuleFormat(path, text, system) : "module";
+    const transpiled = transpileFile(path, text, kind, true);
+    if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code, true)) return;
+    const file = prepareFile(path, text, kind, transpiled, names);
+    const parser = createModulesParser();
+    try {
+      rejectEntry(file, getNodeParses([file.sourceFile], parser)[0]);
+    } finally {
+      parser?.close();
+    }
+  });
 
 const loadFiles = (
   source: string,
   fileName: string,
   isModule: boolean,
-  host: Pick<JsTlaSteps, "isTest262Host" | "candidates">,
+  host: Pick<JsTlaSteps, "isTest262Host" | "candidates" | "domDefinitions">,
   names: ParsedNames,
   system: ProgramSystem,
   isPruned: boolean,
 ): ProgramFile[] => {
-  // Whether the host loads a file as an ES module or as CommonJS (see getModuleFormat).
   const getKind = (path: string, text: string): ProgramFile["kind"] =>
     host.isTest262Host === true ? "module" : getModuleFormat(path, text, system);
-  // The text of a file that the program loads, which its resolution found.
   const readFile = (path: string) => {
     const text = system.readFile(path);
     if (text === undefined) throw new TlaTypeScriptError(`Can't read ${path}`);
     return text;
   };
-  // A script loads modules only where it calls import().
   const isScript = !isModule;
   if (isScript && !/\bimport\s*\(/.test(source)) {
     const sourceFile = record(
-      parse(transpile(getJsxText(fileName, source, system), fileName, false).code, fileName, false),
+      parse(
+        transpile(getCompiledText(fileName, source, system), fileName, false).code,
+        fileName,
+        false,
+      ),
       fileName,
       names,
     );
@@ -812,9 +1504,6 @@ const loadFiles = (
     ];
   }
   const resolveModule = createModuleResolver(fileName, system);
-  // The file that a literal of a file's code loads, as Node loads it: a require's in CommonJS's
-  // mode. TypeScript's program reads the types of the file that TypeScript resolves it to, so a
-  // literal that the two resolve to different files stops.
   const resolve = (literal: ts.StringLiteralLike) => {
     const resolved = resolveModule(
       literal,
@@ -822,10 +1511,11 @@ const loadFiles = (
         ts.isIdentifier(literal.parent.expression) &&
         literal.parent.expression.text === "require",
     );
+    const typed = resolved.file === undefined ? undefined : getTypedFile(literal, fileName, system);
     if (
       resolved.file !== undefined &&
-      resolved.typeScriptFile !== undefined &&
-      getRealPath(resolved.file) !== getRealPath(resolved.typeScriptFile)
+      typed !== undefined &&
+      getRealPath(resolved.file) !== getRealPath(typed)
     ) {
       throw new TlaTypeScriptError(
         "tla-ts can't read the types of a module that Node loads from another file than TypeScript reads",
@@ -836,20 +1526,15 @@ const loadFiles = (
   };
   const getRealPath = (path: string) => system.realpath(system.resolvePath(path));
   const entry = system.fileExists(fileName) ? getRealPath(fileName) : fileName;
-  // Each file's number, by its path, in the order the program finds them.
   const numbers = new Map([[entry, 1]]);
   const files: ProgramFile[] = [];
-  // cjsPreparseModuleExports of Node's ESM loader: the names that a CommonJS module exports, as its
-  // lexer finds them, with those of each module that it re-exports, which a require from it
-  // resolves to and Node reads as CommonJS or JavaScript. A module's names are read once, before
-  // its re-exports', so that a cycle of re-exports ends, as Node's loader keeps them.
   const preparsed = new Map<string, Set<string>>();
   const preparse = (path: string, text: string): Set<string> => {
     const found = preparsed.get(path);
     if (found !== undefined) return found;
     const analysis = parseCommonJs(text);
-    const names = new Set(analysis.exports);
-    preparsed.set(path, names);
+    const innerNames = new Set(analysis.exports);
+    preparsed.set(path, innerNames);
     for (const reexport of analysis.reexports) {
       const call = ts.createSourceFile(
         path,
@@ -868,81 +1553,58 @@ const loadFiles = (
       const target = getRealPath(resolved);
       const targetText = readFile(target);
       if (getKind(target, targetText) === "commonjs" || target.endsWith(".js")) {
-        preparse(target, targetText).forEach((name) => names.add(name));
+        for (const name of preparse(target, targetText)) innerNames.add(name);
       }
     }
-    return names;
+    return innerNames;
   };
-  // The facade of each ES module that a CommonJS module requires, by its path, as Node's
-  // createRequiredModuleFacade writes it, whose namespace a require gives where the module exports
-  // a default.
   const facades = new Map<string, string>();
-  // A file as the program loads it, before its requests: a JSON file's text, or another file's
-  // kind, the specifiers its code writes, and its code's source file.
   const prepare = (path: string) => {
     const original = facades.get(path);
+    const builtin = path.startsWith("node:") ? getBuiltinFacade(path, system) : undefined;
     const text =
-      path === ASYNC_HOOKS
-        ? ASYNC_HOOKS_FACADE
-        : original !== undefined
-          ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
-          : getJsxText(path, path === entry ? source : readFile(path), system);
+      builtin !== undefined
+        ? builtin.text
+        : path === DOM_MODULE
+          ? DOM_MODEL
+          : original !== undefined
+            ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
+            : getCompiledText(path, path === entry ? source : readFile(path), system);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
-    // A module entry that no file holds runs as an ES module, as no package's type or syntax
-    // makes it CommonJS for Node, but for a host without a file system, whose one file Node
-    // would load by its extension and syntax.
     const kind =
-      path === ASYNC_HOOKS
-        ? "module"
-        : path !== entry
-          ? getKind(path, text)
-          : isScript
-            ? "script"
-            : system.fileExists(entry)
-              ? getKind(path, text)
-              : "module";
-    // Node reads a hashbang as a comment.
-    const code = text.replace(/^#!.*/, (line) => " ".repeat(line.length));
-    const isModule = kind !== "script" && kind !== "commonjs";
-    const transpiled = transpile(code, path, isModule, kind === "commonjs" ? WRAPPER : undefined);
-    // The specifiers of the code that the file holds, which a JavaScript file that Node wraps parses
-    // outside the wrapper.
-    const written = getSpecifiers(
-      kind === "commonjs" && !/\.[cm]?ts$/.test(path)
-        ? parseFile(path, text)
-        : transpiled.sourceFile,
-      kind,
-    );
-    const sourceFile = record(
-      parse(transpiled.code, path, isModule),
-      path,
-      names,
-      kind === "commonjs",
-    );
-    return { path, text, kind, written, sourceFile };
+      builtin !== undefined
+        ? builtin.kind
+        : path === DOM_MODULE
+          ? "module"
+          : path !== entry
+            ? getKind(path, text)
+            : isScript
+              ? "script"
+              : system.fileExists(entry)
+                ? getKind(path, text)
+                : "module";
+    return prepareFile(path, text, kind, transpileFile(path, text, kind, path === entry), names);
   };
-  // The stop at each file where Node prints a warning that names its process id as it loads the
-  // file, which the entry's load stops at, and another file's where Node loads it (see warning).
-  const warnings = new Map<string, TlaTypeScriptError>();
-  const warn = (path: string, warning: TlaTypeScriptError) => {
-    if (path === entry) throw warning;
+  const warnings = new Map<string, FileWarning>();
+  const warn = (path: string, warning: FileWarning) => {
     if (!warnings.has(path)) warnings.set(path, warning);
   };
-  // Node's loader of ES modules, which loads the entry and each file that an import requests, but
-  // not one that a require does, warns where it reads a file of a package.json without a type as
-  // an ES module (see getTypelessManifest).
+  // Node warns once for each package.json, where it first reads a module of it.
+  const entryManifest = system.fileExists(entry)
+    ? getTypelessManifest(entry, source, system)
+    : undefined;
   const warnTypelessImport = (path: string, text: string, node?: ts.Node) => {
-    const manifest = getTypelessManifest(path, text, system);
-    if (manifest === undefined) return;
-    warn(
-      path,
-      new TlaTypeScriptError(
+    const manifest = path === entry ? undefined : getTypelessManifest(path, text, system);
+    if (manifest === undefined || manifest === entryManifest) return;
+    warn(path, {
+      kind: "typeless",
+      manifest,
+      stop: new TlaTypeScriptError(
         `tla-ts can't print the warning, with Node's process id, that Node prints where it reads ${path} as an ES module by its syntax, as ${manifest} names no type`,
         node,
       ),
-    );
+    });
   };
-  // A prepared file's requests, which number the files it loads, and the file itself.
   const load = (
     file: ReturnType<typeof prepare>,
     nodeParse: ReturnType<typeof getNodeParses>[number],
@@ -963,35 +1625,20 @@ const loadFiles = (
     const kind = file.kind;
     const written = file.written;
     const sourceFile = file.sourceFile;
-    // Node warns where it fails to load a file of an ES module's syntax as CommonJS, which the
-    // file's extension or package names.
-    if (
-      kind === "commonjs" &&
-      hasEarlyError(sourceFile, nodeParse) &&
-      hasModuleSyntax(path, text)
-    ) {
-      warn(
-        path,
-        new TlaTypeScriptError(
-          `tla-ts can't print the warning, with Node's process id, that Node prints where it fails to load the ES module ${path} as CommonJS`,
-        ),
-      );
-    }
-    if (path === entry) {
-      warnTypelessImport(path, text);
-      rejectEarlyErrors(sourceFile, nodeParse);
-    }
+    if (path === entry) rejectEntry(file, nodeParse);
+    const failure = path === entry ? undefined : getCommonJsLoadFailure(file, nodeParse);
+    if (failure !== undefined)
+      warn(path, { kind: "commonjs", stop: new TlaTypeScriptError(failure) });
     const isRejected = path !== entry && kind !== "script" && hasEarlyError(sourceFile, nodeParse);
-    // The candidates of the file's directory, each requested as an import() of "./" and its name
-    // would request it, which Node's resolution finds as it finds the file of a literal's.
     const directory = path.slice(0, path.lastIndexOf("/"));
     const candidates = isRejected
       ? []
       : (host.candidates ?? []).flatMap((candidate) => {
-          if (candidate.slice(0, candidate.lastIndexOf("/")) !== directory) return [];
+          const directoryEnd = candidate.lastIndexOf("/");
+          if (getRealPath(candidate.slice(0, directoryEnd)) !== directory) return [];
           const call = ts.createSourceFile(
             path,
-            `import(${JSON.stringify(`./${candidate.slice(directory.length + 1)}`)})`,
+            `import(${JSON.stringify(`./${candidate.slice(directoryEnd + 1)}`)})`,
             ts.ScriptTarget.ESNext,
             true,
           ).statements[0];
@@ -1004,32 +1651,36 @@ const loadFiles = (
             : [];
         });
     const requested = new Map([...written, ...candidates]);
-    // A require that never runs, where the files are pruned, loads nothing.
     const isDead = (call: ts.CallExpression) => isPruned && isDeadCode(call, false, system);
-    // The error that Node's resolution throws for each specifier of an import that it finds no file
-    // for, where the files alone decide it.
     const failures = new Map<string, ResolutionFailure>();
-    // The specifiers of the requires that Node's require finds no module for, where the files
-    // alone decide it.
     const missingRequires = new Set<string>();
+    const isFacade = path.startsWith("node:");
     const targets = new Map(
       [...(isRejected ? [] : getSpecifiers(sourceFile, kind, isDead)), ...candidates].flatMap(
-        ([specifier, parsed]) => {
-          const literal = requested.get(specifier);
+        (specifierEntry) => {
+          const literal = requested.get(specifierEntry[0]);
           const builtin =
-            literal !== undefined && kind === "module" && !ts.isCallExpression(literal.parent)
-              ? getAsyncHooksSpecifier(literal)
-              : undefined;
+            literal === undefined
+              ? undefined
+              : kind === "module" &&
+                  !ts.isCallExpression(literal.parent) &&
+                  literal.text === DOM_MODULE &&
+                  path === entry &&
+                  host.domDefinitions !== undefined
+                ? DOM_MODULE
+                : (
+                      ts.isCallExpression(literal.parent)
+                        ? kind === "commonjs" && !isImportCall(literal.parent)
+                        : kind === "module"
+                    )
+                  ? getBuiltinSpecifier(literal, system)
+                  : undefined;
           if (builtin !== undefined) {
             if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
-            return [[specifier, numbers.get(builtin) ?? 0] as const];
+            return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];
           }
+          if (isFacade) return [];
           const found = literal === undefined ? undefined : resolve(literal);
-          // A CommonJS module's require that Node finds no module for throws Node's error, where
-          // the files alone decide it, and else stops as an import of one does, where the module's
-          // code always requires it as it loads, rather than in a function, a class, a branch, a
-          // loop, or a try, which may not run it, at the require in the code that tla-ts parses,
-          // which Node's wrapper holds.
           const isRequired =
             found === undefined &&
             literal !== undefined &&
@@ -1037,13 +1688,16 @@ const loadFiles = (
             ts.isCallExpression(literal.parent) &&
             !isImportCall(literal.parent);
           if (isRequired && resolveModule(literal, true).failure !== undefined) {
-            missingRequires.add(specifier);
+            missingRequires.add(specifierEntry[0]);
           } else if (
             isRequired &&
             /^\.\.?\//.test(literal.text) &&
             ts.findAncestor(literal, isConditional) === undefined
           ) {
-            throw new TlaTypeScriptError(`tla-ts can't load the module ${literal.text}`, parsed);
+            throw new TlaTypeScriptError(
+              `tla-ts can't load the module ${literal.text}`,
+              specifierEntry[1],
+            );
           }
           const missing =
             found === undefined &&
@@ -1051,16 +1705,14 @@ const loadFiles = (
             (!ts.isCallExpression(literal.parent) || isImportCall(literal.parent))
               ? resolveModule(literal, false)
               : undefined;
-          if (missing?.failure !== undefined) failures.set(specifier, missing.failure);
-          // An import() of a string that Node's resolution rejects, which the file requests no
-          // other way, has the target 0, at which the host rejects the call as Node does.
+          if (missing?.failure !== undefined) failures.set(specifierEntry[0], missing.failure);
           if (
             literal !== undefined &&
             isImportCall(literal.parent) &&
-            isOnlyImportCalled(sourceFile, specifier) &&
+            isOnlyImportCalled(sourceFile, specifierEntry[0]) &&
             missing?.isMissing === true
           ) {
-            return [[specifier, 0] as const];
+            return [[specifierEntry[0], 0] as const];
           }
           if (found === undefined || !/\.([cm]?[jt]sx?|json)$/.test(found)) return [];
           const target = getRealPath(found);
@@ -1070,9 +1722,7 @@ const loadFiles = (
             !isImportCall(literal.parent);
           const targetText = target.endsWith(".json")
             ? undefined
-            : getJsxText(target, readFile(target), system);
-          // A require of a file that Node warns it fails to load as CommonJS (see warn) has no
-          // target, so that the require stops where it runs.
+            : getCompiledText(target, readFile(target), system);
           if (
             isRequire &&
             targetText !== undefined &&
@@ -1081,9 +1731,8 @@ const loadFiles = (
           ) {
             return [];
           }
-          // A require's facade of an ES module imports it as the require loads it.
           if (!isRequire && targetText !== undefined && !facades.has(path)) {
-            warnTypelessImport(target, targetText, parsed);
+            warnTypelessImport(target, targetText, specifierEntry[1]);
           }
           if (!numbers.has(target)) numbers.set(target, numbers.size + 1);
           const facade = `${target}.facade.mjs`;
@@ -1091,12 +1740,12 @@ const loadFiles = (
             kind === "commonjs" &&
             !target.endsWith(".json") &&
             !facades.has(facade) &&
-            getKind(target, getJsxText(target, readFile(target), system)) === "module"
+            getKind(target, getCompiledText(target, readFile(target), system)) === "module"
           ) {
             facades.set(facade, target);
             numbers.set(facade, numbers.size + 1);
           }
-          return [[specifier, numbers.get(target) ?? 0] as const];
+          return [[specifierEntry[0], numbers.get(target) ?? 0] as const];
         },
       ),
     );
@@ -1113,10 +1762,6 @@ const loadFiles = (
         candidates.length === 0 ? [] : process.getBuiltinModule("node:fs").readdirSync(directory),
     });
   };
-  // The files in waves, each of the files that the waves before it request: each one prepared,
-  // then parsed by V8 at once, as getNodeParses parses them, then its requests loaded in order,
-  // which number the next wave's files. A file that fails to prepare stops the program where
-  // loading the files before it hasn't stopped it first, as it would one file at a time.
   const loadWave = (start: number): void => {
     const wave = [...numbers.keys()].slice(start);
     if (wave.length === 0) return;
@@ -1126,8 +1771,6 @@ const loadFiles = (
       outcomes.push(outcome);
       if ("error" in outcome) break;
     }
-    // V8 parses the entry, which Node runs nothing of where it fails to parse, and each other file
-    // but a script, whose requests Node loads none of where it fails to parse.
     const parsed = outcomes.flatMap((outcome) =>
       "value" in outcome &&
       outcome.value.kind !== "json" &&
@@ -1178,15 +1821,8 @@ const loadFiles = (
     : withFacades;
 };
 
-// The frames of Node 26 below the top level of the ES module it runs as its entry, where V8's stack
-// trace ends: the module job that evaluates the module, and the async frames of the loader that
-// awaits it.
 const NAME = String.raw`[A-Za-z_][A-Za-z0-9_]*`;
 
-// The names that a spec's text binds below its top level, each where it binds it: a LET's
-// definitions and their parameters, an operator's parameters, a quantifier's, CHOOSE's, a set's or
-// a function's bound names, and LAMBDA's parameters. A definition at the top level starts its
-// line; one in a LET follows LET or an indent.
 const getBindings = (text: string) => {
   const list = String.raw`${NAME}(?:\s*,\s*${NAME})*`;
   const patterns = [
@@ -1214,8 +1850,6 @@ const ENTRY_MODULE_FRAMES = [
   "async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
 ];
 
-// Where Node places a file's code in a stack trace: a file URL, but for a JavaScript file that Node
-// loads as CommonJS, its path; none for a script, which tla-ts doesn't know how a host runs.
 const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
   file.kind === "script"
     ? "Empty"
@@ -1225,48 +1859,128 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
 
-// The program's HostParseDate, where it names Date: the time value that the host's Date.parse
-// gives each string that the program writes between quotes, and an ordinary object's string, for
-// those outside ECMA-262's formats, whose reading is the host's own. A host whose realm was
-// recorded reads none of them.
-const getHostParseDate = (text: string, words: ReadonlySet<string>, realm: HostRealm) => {
+const PROCESS_WORD = /\bprocess\b/;
+
+const REACT_PATH = /\/node_modules\/react(?:-dom)?\//;
+
+const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
+  const host = files.some((file) => PROCESS_WORD.test(file.sourceFile.text))
+    ? system.getProcess()
+    : undefined;
+  if (host === undefined) return `HostProcess(key) == IF key = "known" THEN FALSE ELSE Empty`;
+  const getPairs = (pairs: readonly [string, string][]) =>
+    `<<${pairs.map((pair) => `<<${getUnitsOf(pair[0])}, ${getUnitsOf(pair[1])}>>`).join(", ")}>>`;
+  const getStream = (stream: HostProcess["stdout"]) =>
+    `[isTTY |-> ${stream.isTTY ? "TRUE" : "FALSE"}, columns |-> ${stream.columns ?? -1}, rows |-> ${stream.rows ?? -1}]`;
+  return `HostProcess(key) ==
+  CASE key = "known" -> TRUE
+    [] key = "execPath" -> ${getUnitsOf(host.execPath)}
+    [] key = "entry" -> ${getUnitsOf(entry)}
+    [] key = "platform" -> ${getUnitsOf(host.platform)}
+    [] key = "arch" -> ${getUnitsOf(host.arch)}
+    [] key = "version" -> ${getUnitsOf(host.version)}
+    [] key = "cwd" -> ${getUnitsOf(host.cwd)}
+    [] key = "versions" -> ${getPairs(host.versions)}
+    [] key = "env" -> ${getPairs(host.env)}
+    [] key = "stdout" -> ${getStream(host.stdout)}
+    [] key = "stderr" -> ${getStream(host.stderr)}
+    [] key = "keys" -> {${host.keys.map(getUnitsOf).join(", ")}}`;
+};
+
+const getHostNavigator = (words: ReadonlySet<string>, system: ProgramSystem) => {
+  const host = words.has("navigator") ? system.getNavigator() : undefined;
+  return host === undefined
+    ? `HostNavigator(key) == IF key = "known" THEN FALSE ELSE Empty`
+    : `HostNavigator(key) ==
+  CASE key = "known" -> TRUE
+    [] key = "userAgent" -> ${getUnitsOf(host.userAgent)}
+    [] key = "platform" -> ${getUnitsOf(host.platform)}
+    [] key = "language" -> ${getUnitsOf(host.language)}`;
+};
+
+const getHostParseDate = (
+  text: string,
+  words: ReadonlySet<string>,
+  realm: HostRealm,
+): Pick<CodeDefinition, "code" | "text"> => {
   const parseDate = realm.parseDate;
-  if (!words.has("Date") || parseDate === undefined) return "HostParseDate(u) == [found |-> FALSE]";
+  if (!words.has("Date") || parseDate === undefined) {
+    return { text: "HostParseDate(u) == [found |-> FALSE]" };
+  }
   const strings = new Set([
     ...[...text.matchAll(/(["'`])((?:(?!\1)[^\\\n]){1,100})\1/g)].map((match) => match[2]),
     "[object Object]",
+    ...STRING_VALUES,
+    ...DATE_VALUES,
   ]);
-  return `HostParseDate(u) ==\n  CASE ${[...strings].map((string) => `u = ${getUnitsOf(string)} -> [found |-> TRUE, time |-> ${printCodeExpression(getNumber(parseDate(string)))}]`).join("\n    [] ")}\n    [] OTHER -> [found |-> FALSE]`;
+  return {
+    code: defineOperator(
+      "HostParseDate",
+      ["u"],
+      onLine(
+        withInnerLines(
+          caseOf(
+            [...strings].map(
+              (innerString) =>
+                [
+                  apply("=", ["u", codeUnits(innerString)]),
+                  recordOf([
+                    ["found", "TRUE"],
+                    ["time", getNumber(parseDate(innerString))],
+                  ]),
+                ] as const,
+            ),
+            recordOf([["found", "FALSE"]]),
+          ),
+          4,
+        ),
+        2,
+      ),
+    ),
+  };
 };
 
-// The groups of JS.tla's parts that a module runs on: its loading, linking, and evaluation, the
-// promise of its evaluation, and the proxies that stand for what of the host JS.tla lacks.
 const MODULE_GROUPS = new Set(["79-proxy.tla", "86-promise.tla", "88-modules.tla"]);
 
-// A scope of its own, so that V8's closure context for getText doesn't hold compileToJsTla's files.
-const getProgramCode = (module: Module, texts: ModuleTexts, getText: () => string) => {
-  const programCode: PreparedModule = {
-    name: "ProgramCode",
-    get text() {
-      return getText();
-    },
-    tokens: [],
-    module,
-    levels: undefined,
-    texts,
-  };
-  return {
-    programCode,
-    loadModule: (name: string) => (name === "ProgramCode" ? getText() : undefined),
-  };
+const getLaidOutText = (definition: unknown) => {
+  const ranges: WeakMap<object, SourceRange> = parenthesizedRanges;
+  return JSON.stringify(definition, (_key, value: unknown) =>
+    typeof value === "object" && value !== null && ranges.has(value)
+      ? { ...value, parenthesized: ranges.get(value) }
+      : value,
+  );
 };
 
-// Compiles a TypeScript script or module to a spec whose Init runs it as JS.tla runs a script or a
-// host its entry module: the realm, then the program, then the jobs it queued. An uncaught exception
-// fails Init's assertion. The spec's module ProgramCode holds the program's code and the spec's
-// steps, the variables and the definitions of Init and Next, and the runtime's prepared modules
-// the rest. A model gives its own steps, and the names of the functions they call, which the
-// program may name nowhere else.
+const checkReferenceLayout = (
+  laidOut: ReturnType<typeof layOutModule>,
+  reference: ReturnType<typeof layOutModule>,
+  named: readonly NamedDefinition[],
+  referenceNamed: readonly NamedDefinition[],
+) => {
+  const getWords = (items: readonly NamedDefinition[]) =>
+    JSON.stringify(items.map((item) => [item.definition.name, item.names, item.reads]));
+  const definitions = laidOut.module.definitions;
+  const referenceDefinitions = reference.module.definitions;
+  const differing =
+    getWords(named) !== getWords(referenceNamed)
+      ? "the words of its definitions"
+      : laidOut.length !== reference.length || laidOut.getText() !== reference.getText()
+        ? "its text"
+        : JSON.stringify(laidOut.texts) !== JSON.stringify(reference.texts)
+          ? "the texts it adds to TLC's order of strings"
+          : definitions.length !== referenceDefinitions.length
+            ? "its definitions"
+            : definitions.find(
+                (definition, position) =>
+                  getLaidOutText(definition) !== getLaidOutText(referenceDefinitions[position]),
+              )?.name;
+  if (differing !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts's stored code lays out differently from its trees: ${differing}`,
+    );
+  }
+};
+
 export const compileToJsTla = (
   source: string,
   fileName: string,
@@ -1275,33 +1989,31 @@ export const compileToJsTla = (
   model: JsTlaSteps = { steps: SCRIPT_STEPS, entries: [] },
   system = getHostSystem(),
 ): JsTlaSpec => {
-  // Node reads a program's file as UTF-8, where a lone surrogate, which a string in memory may
-  // hold, is U+FFFD.
-  const { files, program } = atSourceLocations(fileName, system, (names) => {
+  const compiled = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
       loadFiles(source.toWellFormed(), fileName, isModule, model, names, system, isPruned);
-    // The files that the program loads but those that only a require that never runs loads, where
-    // a condition on process.env skips it, as the branch of a package's index for the other
-    // NODE_ENV does, which holds where the program's process is Node's, whose env each file's code
-    // reads as a constant. Only a CommonJS file requires. A program that fails to load so loads
-    // them all, as it did before.
     const pruned = getOutcome(() => load(true));
     const loaded =
       "value" in pruned &&
       (isHostProcess(pruned.value) || !pruned.value.some((file) => file.kind === "commonjs"))
         ? pruned.value
         : load(false);
-    const failure = getLinkFailure(loaded, system);
+    const linking = getLinking(loaded, system);
+    const typeless = getTypelessModules(linking);
+    const failure = linking.failure;
     if (typeof failure === "object" && failure.stderr !== undefined) {
       throw new TlaLinkError(
-        `tla-ts can't run a program whose graph of ES modules Node fails to link: ${failure.name} [${failure.code}]: ${failure.message}`,
+        `tla-ts can't run a program whose graph of ES modules Node fails to link: ${failure.name}${failure.code === "" ? "" : ` [${failure.code}]`}: ${failure.message}`,
         failure.stderr,
+        [...typeless.values()],
       );
     }
-    // Node loads a file that it warns at where it links the program, or where the program's code
-    // requires or imports it as it runs, which may not run.
-    const warning = loaded.find((file) => file.warning !== undefined)?.warning;
-    if (warning !== undefined) throw warning;
+    const warning = loaded.find(
+      (file) =>
+        file.warning !== undefined &&
+        (file.warning.kind === "commonjs" || !typeless.has(file.warning.manifest)),
+    )?.warning;
+    if (warning !== undefined) throw warning.stop;
     return {
       files: loaded,
       program: specialize(
@@ -1309,10 +2021,12 @@ export const compileToJsTla = (
         new Set([...runtime.internalKeys, ...model.entries]),
         system.getEnvironmentVariable,
       ),
+      typelessModules: [...typeless.values()],
     };
   });
-  // The runtime's setTimeout gives a script undefined where Node gives a Timeout, so a script may
-  // only call it as a statement.
+  const files = compiled.files;
+  const program = compiled.program;
+  const words = new Set([...program.words, ...model.entries]);
   const findTimerValue = (node: ts.Node): ts.Node | undefined =>
     ts.isIdentifier(node) &&
     node.text === "setTimeout" &&
@@ -1330,12 +2044,10 @@ export const compileToJsTla = (
   if (timerValue !== undefined) {
     throw new TlaTypeScriptError("tla-ts can't read the value of setTimeout", timerValue);
   }
-  // A module program's host globals and built-ins' properties that JS.tla's realm lacks stop where
-  // its code reaches them, and a script's, where its code names them.
   const hostOnly = isModule
     ? undefined
     : (runtime.realm.scriptGlobals.find((name) => program.identifiers.has(name)) ??
-      runtime.realm.builtInProperties.find((property) => program.words.has(property.key))?.key);
+      runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
   if (hostOnly !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
@@ -1344,21 +2056,32 @@ export const compileToJsTla = (
   const isQueuing =
     isModule ||
     program.isAsync ||
-    program.words.has("Promise") ||
-    program.words.has("then") ||
+    words.has("Promise") ||
+    words.has("then") ||
     program.identifiers.has("setTimeout");
+  const hostProperties = isModule
+    ? [
+        ...runtime.realm.moduleGlobals.filter((global) => words.has(global.name)),
+        ...runtime.realm.builtInProperties.filter(
+          (property) =>
+            words.has(property.key) ||
+            (property.owner === "Error" && property.key === "stackTraceLimit"),
+        ),
+      ].flatMap((property) => property.record ?? [])
+    : model.hasProcess !== true || !program.identifiers.has("process")
+      ? []
+      : runtime.realm.moduleGlobals.flatMap((global) =>
+          global.name === "process" && global.record !== undefined ? [global.record] : [],
+        );
   const isIncluded = (gate: JsTlaRuntime["gates"][number]) =>
-    ((isModule || files.length > 1) && MODULE_GROUPS.has(gate.group)) ||
-    // A program that queues jobs runs them, as RunJobs of the promises' group does.
+    ((isModule || files.length > 1 || hostProperties.length > 0) &&
+      MODULE_GROUPS.has(gate.group)) ||
     (isQueuing && gate.group === "86-promise.tla") ||
-    // A JSON file's exports are what JSON.parse gives.
     (gate.group === "77-json.tla" && files.some((file) => file.kind === "json")) ||
-    // A TextEncoder's encode makes a Uint8Array.
-    (isModule && gate.group === "84" && program.words.has("TextEncoder")) ||
-    [...gate.triggers].some((word) => program.words.has(word));
+    (isModule && gate.group === "84" && words.has("TextEncoder")) ||
+    [...gate.triggers].some((word) => words.has(word));
   const included = runtime.gates.filter(isIncluded);
   const kept = new Set(included.flatMap((gate) => gate.reached));
-  // The operators of the groups that the program names none of the triggers of.
   const leaves = runtime.gates
     .filter((gate) => !isIncluded(gate))
     .flatMap((gate) => gate.stubs)
@@ -1366,7 +2089,6 @@ export const compileToJsTla = (
   const leftOut = new Set(
     runtime.gates.filter((gate) => !isIncluded(gate)).map((gate) => gate.group),
   );
-  // The host's globals, then, where the program calls import(), the host's code for it.
   const hostFile = files.findIndex((file) => file.kind === "host") + 1;
   const hostImport =
     hostFile === 0
@@ -1374,15 +2096,10 @@ export const compileToJsTla = (
       : `LET g == DefineHost(s, HostProperties) IN IF IsAbrupt(g) THEN g ELSE SetupHostImport(g.s, ${hostFile})`;
   const runJobs =
     "LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE";
-  // Node keeps running a program that leaves a MessagePort listening, which a model's steps call
-  // on, and a program alone never ends.
   const getEnd = (tasks: string) =>
-    model.entries.length === 0 && program.words.has("MessageChannel")
+    model.entries.length === 0 && words.has("MessageChannel")
       ? `LET w == ${tasks} IN IF ~IsAbrupt(w) /\\ IsPortListening(w.s) THEN Assert(FALSE, "tla-ts can't end a program whose MessagePort listens, which keeps Node running") ELSE w`
       : tasks;
-  // A host exits with an error where its entry module still awaits once nothing is left to run,
-  // which the completion's target marks, and reports the rejection of its entry module's
-  // evaluation as an uncaught exception, before any other promise's rejection, as Node does.
   const run =
     files[0].kind === "module"
       ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
@@ -1393,151 +2110,165 @@ export const compileToJsTla = (
           : isQueuing
             ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
             : "RunProgram(s) == Program(s)";
-  // test262's host first gives its global $262.
+  const hosted =
+    isModule || hostProperties.length === 0
+      ? run
+      : run.replace(
+          "RunProgram(s) ==",
+          "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
+        );
   const runProgram =
     model.isTest262Host === true
       ? run.replace(
           "RunProgram(s) ==",
           "RunProgram(start) == LET host == DefineContextHost262(start) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
         )
-      : run;
-  // A host whose realm was recorded answers none of Intl's questions, as if the program asked none.
+      : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const intl = getHostIntl(
     files.map((file) => file.sourceFile),
-    runtime.realm.getLocale === undefined ? new Set<string>() : program.words,
+    runtime.realm.getLocale === undefined ? new Set<string>() : words,
   );
-  const named = compact(
-    suspendDefinitions(
-      [
-        ...program.definitions,
-        {
-          name: "HostProperties",
-          arity: 0,
-          text: `HostProperties == <<${(isModule
-            ? [
-                ...runtime.realm.moduleGlobals.filter((global) => program.words.has(global.name)),
-                ...runtime.realm.builtInProperties
-                  // Error.stackTraceLimit, which an error's stack reads, is always the host's.
-                  .filter(
-                    (property) =>
-                      program.words.has(property.key) ||
-                      (property.owner === "Error" && property.key === "stackTraceLimit"),
-                  ),
-              ].flatMap((property) => property.record ?? [])
-            : []
-          ).join(", ")}>>`,
-        },
-        {
-          name: "HostTimeZone",
-          arity: 1,
-          // The zones of Temporal's objects and of Intl's timeZone option, which a program's code
-          // names and a model's steps may pass, as the strings its parameters take.
-          text:
-            program.words.has("Temporal") ||
-            files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
-              ? getHostTimeZone(
-                  [
-                    ...files.map((file) => file.sourceFile.text),
-                    // Each TLA+ string of the steps, on a line of its own.
-                    ...(typeof model.steps === "string"
-                      ? [...model.steps.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((found) =>
-                          JSON.stringify(found[1]),
-                        )
-                      : []),
-                  ].join("\n"),
-                  runtime.realm,
-                )
-              : `HostTimeZone(key) == [found |-> "unknown"]`,
-        },
-        {
-          name: "HostDateFormat",
-          arity: 1,
-          text: getHostDateFormat(program.words, runtime.realm),
-        },
-        {
-          name: "HostRealmFact",
-          arity: 1,
-          text: getHostRealmFacts(runtime.realm),
-        },
-        {
-          name: "HostParseDate",
-          arity: 1,
-          text: getHostParseDate(
-            files.map((file) => file.sourceFile.text).join("\n"),
-            program.words,
+  const hostDefinitions: CodeDefinition[] = [
+    {
+      name: "HostProperties",
+      arity: 0,
+      text: `HostProperties == <<${hostProperties.join(", ")}>>`,
+    },
+    {
+      name: "HostTimeZone",
+      arity: 1,
+      ...(words.has("Temporal") || files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
+        ? getHostTimeZone(
+            [
+              ...files.map((file) => file.sourceFile.text),
+              ...(typeof model.steps === "string"
+                ? [...model.steps.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((found) =>
+                    JSON.stringify(found[1]),
+                  )
+                : []),
+            ].join("\n"),
             runtime.realm,
-          ),
-        },
-        ...intl.definitions,
-        ...getHostCalendars(files.map((file) => file.sourceFile.text).join("\n"), program.words),
-        {
-          name: "HostLocale",
-          arity: 1,
-          text: getHostLocale(
-            files.map((file) => file.sourceFile.text).join("\n"),
-            program.words,
-            intl.strings,
-            intl.literals,
-            runtime.realm,
-          ),
-        },
-        {
-          name: "HostFileLocation",
-          arity: 1,
-          text: `HostFileLocation(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${getHostFileLocation(file, system)}`).join("\n    [] ")}`,
-        },
-        {
-          name: "HostFilePath",
-          arity: 1,
-          // The path of the file that the host loaded each module from, which import.meta gives.
-          text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
-        },
-        {
-          name: "HostDefaultStackTraceLimit",
-          arity: 1,
-          // A script, whose realm lacks the host's Error.stackTraceLimit, has Node's default.
-          text: `HostDefaultStackTraceLimit(file) == ${isModule ? -1 : 10}`,
-        },
-        {
-          name: "HostEntryFrames",
-          arity: 1,
-          text: `HostEntryFrames(file) == ${files[0].kind === "module" ? `<<${ENTRY_MODULE_FRAMES.map(getUnitsOf).join(", ")}>>` : "Empty"}`,
-        },
-        {
-          name: "RunProgram",
-          arity: 1,
-          text: runProgram,
-        },
-        {
-          name: "SettleJobs",
-          arity: 1,
-          // The jobs, the rejections, and the tasks that a model's call leaves, which a program
-          // that queues none has none of.
-          text: isQueuing
-            ? `SettleJobs(s) == ${runJobs.replaceAll("p.s", "s")} RunTasks(u.s)`
-            : "SettleJobs(s) == Ok(s, Undefined)",
-        },
-        {
-          name: "CallBuiltin",
-          arity: 6,
-          text: getCallBuiltin(
-            "CallBuiltin",
-            runtime.families.filter((family) => !leftOut.has(family.group)),
-            LOCALE_METHODS,
-          ),
-        },
-      ],
-      runtime.resumableSteps,
-    ),
+          )
+        : { text: `HostTimeZone(key) == [found |-> "unknown"]` }),
+    },
+    {
+      name: "HostDateFormat",
+      arity: 1,
+      text: getHostDateFormat(words, runtime.realm),
+    },
+    {
+      name: "HostRealmFact",
+      arity: 1,
+      text: getHostRealmFacts(runtime.realm),
+    },
+    {
+      name: "HostParseDate",
+      arity: 1,
+      ...getHostParseDate(
+        files.map((file) => file.sourceFile.text).join("\n"),
+        words,
+        runtime.realm,
+      ),
+    },
+    ...intl.definitions,
+    ...getHostCalendars(files.map((file) => file.sourceFile.text).join("\n"), words),
+    {
+      name: "HostLocale",
+      arity: 1,
+      ...getHostLocale(
+        files.map((file) => file.sourceFile.text).join("\n"),
+        words,
+        intl.strings,
+        intl.literals,
+        runtime.realm,
+      ),
+    },
+    {
+      name: "HostFileLocation",
+      arity: 1,
+      text: `HostFileLocation(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${getHostFileLocation(file, system)}`).join("\n    [] ")}`,
+    },
+    {
+      name: "HostProcess",
+      arity: 1,
+      text: getHostProcess(files, system.resolvePath(fileName), system),
+    },
+    {
+      name: "HostNavigator",
+      arity: 1,
+      text: getHostNavigator(program.words, system),
+    },
+    {
+      name: "HostFilePath",
+      arity: 1,
+      text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
+    },
+    {
+      name: "HostReactFile",
+      arity: 1,
+      text: `HostReactFile(file) == file \\in {${files.flatMap((file, index) => (REACT_PATH.test(system.resolvePath(file.path)) ? [index + 1] : [])).join(", ")}}`,
+    },
+    {
+      name: "HostDefaultStackTraceLimit",
+      arity: 1,
+      // A script, whose realm lacks the host's Error.stackTraceLimit, has Node's default.
+      text: `HostDefaultStackTraceLimit(file) == ${isModule ? -1 : 10}`,
+    },
+    {
+      name: "HostEntryFrames",
+      arity: 1,
+      text: `HostEntryFrames(file) == ${files[0].kind === "module" ? `<<${ENTRY_MODULE_FRAMES.map(getUnitsOf).join(", ")}>>` : "Empty"}`,
+    },
+    {
+      name: "RunProgram",
+      arity: 1,
+      text: runProgram,
+    },
+    ...(model.domDefinitions ?? [
+      { name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" },
+    ]),
+    {
+      name: "SettleJobs",
+      arity: 1,
+      text: isQueuing
+        ? `SettleJobs(s) == ${runJobs.replaceAll("p.s", "s")} RunTasks(u.s)`
+        : "SettleJobs(s) == Ok(s, Undefined)",
+    },
+    {
+      name: "CallBuiltin",
+      arity: 6,
+      text: getCallBuiltin(
+        "CallBuiltin",
+        runtime.families.filter((family) => !leftOut.has(family.group)),
+        LOCALE_METHODS,
+      ),
+    },
+  ];
+  const store = getCodeStore();
+  const referenceTrees =
+    globalThis.process?.env.TLA_TS_CODE_TREES === undefined
+      ? undefined
+      : [...program.definitions, ...hostDefinitions].map((definition): CodeDefinition =>
+          definition.code === undefined
+            ? definition
+            : {
+                name: definition.name,
+                arity: definition.arity,
+                tree: materializeDefinition(store, definition.code),
+              },
+        );
+  const named = compactCode(
+    suspendDefinitions([...program.definitions, ...hostDefinitions], runtime.resumableSteps),
+    referenceTrees !== undefined,
   );
   const definitions = named.map((item) => item.definition);
   const length = definitions.reduce(
     (total, definition) =>
       total +
       1 +
-      (definition.tree === undefined
+      (definition.code === undefined
         ? (definition.text ?? "").length
-        : getCodeLength(definition.tree)),
+        : getStoredCodeLength(definition.code)),
     -1,
   );
   if (length > MOST_CODE_CHARACTERS) {
@@ -1546,8 +2277,6 @@ export const compileToJsTla = (
     );
   }
   const steps = typeof model.steps === "string" ? model.steps : model.steps(files);
-  // A name that the program's code and its steps define twice, or that the runtime's modules
-  // declare, which TLA+ rejects as multiply defined.
   const seen = new Set<string>();
   const twice = [
     ...definitions.map((definition) => definition.name),
@@ -1564,9 +2293,6 @@ export const compileToJsTla = (
       `tla-ts can't name ${twice} in TLA+, which the program's spec defines twice or its runtime declares`,
     );
   }
-  // A name that the runtime declares, or that the program's code or its steps define before, which
-  // a LET, a parameter, or a bound of the steps binds again, as a LET of a step may bind an
-  // export's name, which TLA+ rejects too.
   const defined = new Set([...runtime.names, ...definitions.map((definition) => definition.name)]);
   const stepDefinitions = new Map(
     [...steps.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)(?:\([^)\n]*\))? ==/gm)]
@@ -1582,11 +2308,9 @@ export const compileToJsTla = (
       `tla-ts can't name ${rebound} in TLA+, which the program's spec binds again after it defines it`,
     );
   }
-  // The names that the code, its steps, the modules they extend and the root read, of which the
-  // runtime's view keeps the definitions.
   const names = new Set<string>();
   const addName = (name: string) => names.add(name);
-  named.forEach((item) => item.names.forEach(addName));
+  for (const item of named) for (const name of item.names) addName(name);
   forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${CONFIG}`, addName);
   const view = runtime.getView(
     [...names],
@@ -1594,9 +2318,10 @@ export const compileToJsTla = (
   );
   const viewed = new Set(view.module.definitions.map((definition) => definition.name));
   const stubs = leaves.filter((leaf) => viewed.has(leaf.name));
-  const ordered = sortDefinitions(named);
-  // The module's parts in order: its text and the trees of its definitions.
-  const parts = [
+  const getParts = <Tree>(
+    ordered: ReturnType<typeof sortDefinitions>,
+    getTree: (definition: CodeDefinition) => Tree | undefined,
+  ) => [
     "---- MODULE ProgramCode ----",
     `EXTENDS ${["ESRuntime", ...(model.extensions ?? [])].join(", ")}`,
     ...ordered.sorted
@@ -1605,18 +2330,32 @@ export const compileToJsTla = (
         (definition) =>
           `RECURSIVE ${definition.name}(${Array.from({ length: definition.arity }, () => "_").join(", ")})`,
       ),
-    ...ordered.sorted.map((definition) => definition.tree ?? definition.text ?? ""),
+    ...ordered.sorted.map((definition) => getTree(definition) ?? definition.text ?? ""),
     ...stubs.map(
       (stub) =>
-        `Stub${stub.name}(${Array.from({ length: stub.arity }, (_, index) => `p${index + 1}`).join(", ")}) == Assert(FALSE, "tla-ts can't run ${stub.name}, which this program's spec leaves out of JS.tla")`,
+        `Stub${stub.name}(${Array.from({ length: stub.arity }, (_value, index) => `p${index + 1}`).join(", ")}) == Assert(FALSE, "tla-ts can't run ${stub.name}, which this program's spec leaves out of JS.tla")`,
     ),
     steps,
     ...(model.assumptions ?? []),
     "====",
     "",
   ];
-  const laidOut = layOutModule("ProgramCode", parts);
-  const code = getProgramCode(laidOut.module, laidOut.texts, laidOut.getText);
+  const parts = getParts(sortDefinitions(named), (definition) => definition.code);
+  const code = layOutProgramCode(parts);
+  const laidOut = code.laidOut;
+  if (referenceTrees !== undefined) {
+    const reference = compact(suspendDefinitions(referenceTrees, runtime.resumableSteps));
+    checkReferenceLayout(
+      laidOut,
+      layOutModule(
+        "ProgramCode",
+        getParts(sortDefinitions(reference), (definition) => definition.tree),
+      ),
+      named,
+      reference,
+    );
+  }
+  installCodeStore();
   return {
     name: "Program",
     source: ROOT,
@@ -1627,5 +2366,6 @@ export const compileToJsTla = (
     loadModule: code.loadModule,
     codeLength: laidOut.length,
     preparedModules: [...runtime.modules, view, code.programCode],
+    typelessModules: compiled.typelessModules,
   };
 };

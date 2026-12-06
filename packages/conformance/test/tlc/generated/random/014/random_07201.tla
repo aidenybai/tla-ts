@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07201 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b11065 == (IF FALSE THEN 2 ELSE 3 - (-2)) IN Len(SubSeq(<<1>>, b11065, 2)) :> ((Len(<<1>>) * (3 \div -1)) % (Head(<<1, 2>>) % (CHOOSE b11066 \in SUBSET {1} : TRUE)))))
+Test == PrintT((LET b11065 == (IF FALSE THEN 2 ELSE 3 - (-2)) IN Len(SubSeq(<<1>>, b11065, 2)) :> ((Len(<<1>>) * (3 \div -1)) % (Head(<<1, 2>>) % (CHOOSE b11066 \in (SUBSET {1}) : TRUE)))))
 ====
 
 (*--- recorded

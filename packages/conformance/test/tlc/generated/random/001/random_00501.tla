@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00501 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b828 \in {(7 - 3) : b829 \in {b830 : b830 \in Nat}} : (Head(<<1>>) \in DOMAIN [x \in Nat |-> x + 1])) * Head(<<Head(<<1, 2>>), LET b831 == -1 IN 2>>)))
+Test == PrintT(((CHOOSE b828 \in {(7 - 3) : b829 \in {b830 : b830 \in Nat}} : (Head(<<1>>) \in (DOMAIN [x \in Nat |-> x + 1]))) * Head(<<Head(<<1, 2>>), LET b831 == -1 IN 2>>)))
 ====
 
 (*--- recorded

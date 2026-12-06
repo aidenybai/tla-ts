@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05597 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([a |-> 2, b |-> FALSE] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + -1]) <=> (({1} \cap {}) = ({1, 2} \ SUBSET {1}))) /\ (Head(Tail(<<>>)) < Cardinality({1 : b8666 \in Nat}))))
+Test == PrintT(((([a |-> 2, b |-> FALSE] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + -1]) <=> (({1} \cap {}) = ({1, 2} \ (SUBSET {1})))) /\ (Head(Tail(<<>>)) < Cardinality({1 : b8666 \in Nat}))))
 ====
 
 (*--- recorded

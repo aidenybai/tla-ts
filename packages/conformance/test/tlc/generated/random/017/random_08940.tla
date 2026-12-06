@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08940 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE b13867 \in 2..1 : FALSE) % (<<5, 6>> % -1)) .. ((0 + 2147483647) * (-1 * TRUE))) \subseteq (DOMAIN (3 :> 2147483647) \cup {b13868 \in (SUBSET {1} \ 1..3) : ({1} = SUBSET {1})})))
+Test == PrintT(((((CHOOSE b13867 \in 2..1 : FALSE) % (<<5, 6>> % -1)) .. ((0 + 2147483647) * (-1 * TRUE))) \subseteq ((DOMAIN (3 :> 2147483647)) \cup {b13868 \in ((SUBSET {1}) \ 1..3) : ({1} = (SUBSET {1}))})))
 ====
 
 (*--- recorded

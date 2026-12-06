@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00467 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(CHOOSE f \in [1..2 -> 2..1] : TRUE) EXCEPT ![([[x \in Nat |-> x + 1] EXCEPT ![0] = 2])[(1 \div TRUE)]] = Cardinality(UNION {{1, 2}, {x \in 1..3 : x > 1}})] @@ [(CHOOSE f \in [{} -> {}] : TRUE) EXCEPT ![IF (<<>> = <<5, 6>>) THEN Len(<<1, 2>>) ELSE {b771 \in {x \in 1..3 : x > 1} : TRUE}] = ([<<5, 6>> EXCEPT ![7] = 2])[([a |-> 1] * <<5, 6>>)]]))
+Test == PrintT(([(CHOOSE f \in [1..2 -> 2..1] : TRUE) EXCEPT ![([[x \in Nat |-> x + 1] EXCEPT ![0] = 2])[(1 \div TRUE)]] = Cardinality((UNION {{1, 2}, {x \in 1..3 : x > 1}}))] @@ [(CHOOSE f \in [{} -> {}] : TRUE) EXCEPT ![IF (<<>> = <<5, 6>>) THEN Len(<<1, 2>>) ELSE {b771 \in {x \in 1..3 : x > 1} : TRUE}] = ([<<5, 6>> EXCEPT ![7] = 2])[([a |-> 1] * <<5, 6>>)]]))
 ====
 
 (*--- recorded

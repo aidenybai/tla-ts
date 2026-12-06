@@ -3,8 +3,6 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll } from "vite-plus/test";
 
-// What the public compile gives for a file and what check finds of it, or the error that either
-// throws.
 export interface Checked {
   name?: string;
   status?: string;
@@ -17,8 +15,6 @@ export interface Checked {
   error?: string;
 }
 
-// JS.tla's evaluation nests deeper than a test's stack, so the public compile runs on a worker
-// with a 256 MB stack, which prepares JS.tla's runtime once.
 const WORKER = `const { register } = require("node:module");
 const { parentPort, workerData } = require("node:worker_threads");
 // HACK: Node strips the types of tla-ts's sources, whose imports leave out the extension.
@@ -89,8 +85,6 @@ const post = (request: object) =>
     pending.push(resolve);
   });
 
-// Compiles a file with the public compile, with TypeScript's declaration files where libraries
-// gives them, and checks the spec.
 export const compileAndCheck = (
   source: string,
   fileName: string,

@@ -2,6 +2,7 @@ import { RandomGen } from "../random-gen";
 import { Rational } from "../rational";
 import { Anum, type AlgebraicManager } from "./algebraic";
 import type { Clause } from "./types";
+import { getPresent } from "../../../../get-present";
 
 export interface Interval {
   isLowerOpen: boolean;
@@ -81,12 +82,12 @@ export class IntervalSetManager {
 
   private isAdjacent(current: Interval, next: Interval) {
     return (
-      this.am.compare(current.upper!, next.lower!) === 0 &&
+      this.am.compare(getPresent(current.upper), getPresent(next.lower)) === 0 &&
       (!current.isUpperOpen || !next.isLowerOpen)
     );
   }
 
-  // push_back drops the clause, so a union only keeps the clauses of a set it returns unchanged.
+  // Z3's push_back drops the clause, so a union only keeps those of a set it returns unchanged.
   private copyInterval(
     interval: Interval,
     isUpperOpen = interval.isUpperOpen,
@@ -245,23 +246,31 @@ export class IntervalSetManager {
       if (!isRandomized) return picked;
     }
     for (let index = 1; index < intervals.length; index++) {
-      if (this.am.compare(intervals[index - 1].upper!, intervals[index].lower!) < 0) {
+      if (
+        this.am.compare(
+          getPresent(intervals[index - 1].upper),
+          getPresent(intervals[index].lower),
+        ) < 0
+      ) {
         count++;
         if (count === 1 || this.rand.next() % count === 0)
-          picked = this.am.select(intervals[index - 1].upper!, intervals[index].lower!);
-        if (!isRandomized) return picked!;
+          picked = this.am.select(
+            getPresent(intervals[index - 1].upper),
+            getPresent(intervals[index].lower),
+          );
+        if (!isRandomized) return getPresent(picked);
       }
     }
     if (picked !== null) return picked;
     let irrational: Anum | null = null;
     for (let index = 1; index < intervals.length; index++) {
-      const upper = intervals[index - 1].upper!;
+      const upper = getPresent(intervals[index - 1].upper);
       if (intervals[index - 1].isUpperOpen && intervals[index].isLowerOpen) {
         if (this.am.isRational(upper)) return this.am.copy(upper);
         irrational ??= upper;
       }
     }
-    return this.am.copy(irrational!);
+    return this.am.copy(getPresent(irrational));
   }
 
   private compareIntervalWithZero(interval: Interval, zero: Anum) {
@@ -284,7 +293,7 @@ export class IntervalSetManager {
       const previous = index > 0 ? set.intervals[index - 1] : null;
       if (
         previous === null ||
-        this.am.compare(previous.upper!, current.lower) < 0 ||
+        this.am.compare(getPresent(previous.upper), current.lower) < 0 ||
         (current.isLowerOpen && previous.isUpperOpen)
       )
         return index;
@@ -294,16 +303,19 @@ export class IntervalSetManager {
   pickMaxInComplement(set: IntervalSet | null) {
     const index = this.findComplementSup(set);
     if (index === null) return null;
-    const current = set!.intervals[index];
-    if (current.isLowerOpen) return this.am.copy(current.lower!);
-    if (index === 0) return this.am.intLt(current.lower!);
-    return this.am.select(set!.intervals[index - 1].upper!, current.lower!);
+    const current = getPresent(set).intervals[index];
+    if (current.isLowerOpen) return this.am.copy(getPresent(current.lower));
+    if (index === 0) return this.am.intLt(getPresent(current.lower));
+    return this.am.select(
+      getPresent(getPresent(set).intervals[index - 1].upper),
+      getPresent(current.lower),
+    );
   }
 
   queryMaxInComplement(set: IntervalSet | null): ComplementMax | null {
     const index = this.findComplementSup(set);
     if (index === null) return null;
-    const current = set!.intervals[index];
-    return { sup: this.am.copy(current.lower!), isAttained: current.isLowerOpen };
+    const current = getPresent(set).intervals[index];
+    return { sup: this.am.copy(getPresent(current.lower)), isAttained: current.isLowerOpen };
   }
 }

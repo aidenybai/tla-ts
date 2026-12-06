@@ -254,7 +254,6 @@ export const betaEtaConversion = (term: Term) => {
   return transitive(beta, etaConversion(destEquals(beta.prop)[1]));
 };
 
-// f ?x1 ... ?xn == u becomes f == %x1 ... xn. u.
 export const absDef = (thm: Thm): Thm => {
   const contractLhs = (current: Thm) =>
     transitive(symmetric(betaEtaConversion(destEquals(current.prop)[0])), current);

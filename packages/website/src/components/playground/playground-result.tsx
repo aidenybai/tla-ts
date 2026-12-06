@@ -6,7 +6,6 @@ import { Result } from "./result";
 import { StateGraph } from "@/components/state-graph";
 import { Verdict } from "@/components/verdict";
 
-// The sidebar a run opens: its verdict, then the states it reached or the steps to the failure.
 export const PlaygroundResult = () => {
   const playground = usePlayground();
   const isResultShown = usePlaygroundView((view) => view.isResultShown);
@@ -18,7 +17,6 @@ export const PlaygroundResult = () => {
     search,
     usePlaygroundView((view) => view.hoveredStateId),
   );
-  // Selecting a state brings the code it came from into view in both panes.
   const reveal = (state: SearchState) => {
     const workspace = playground.workspaceRef.current;
     const name = getStateNames(state).at(0) ?? "";

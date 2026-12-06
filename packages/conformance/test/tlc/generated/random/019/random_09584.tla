@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09584 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(SubSeq(<<3, [x \in 1..2 |-> x]>>, LET b14883 == 3 IN <<1, 2>>, (CHOOSE b14884 \in {x \in 1..3 : x > 1} : FALSE))) % ((CHOOSE b14885 \in UNION {<<3, 1, 2>>, {x \in 1..3 : x > 1}} : (FALSE \/ FALSE)) * Cardinality((1 .. 2147483647)))))
+Test == PrintT((Len(SubSeq(<<3, [x \in 1..2 |-> x]>>, LET b14883 == 3 IN <<1, 2>>, (CHOOSE b14884 \in {x \in 1..3 : x > 1} : FALSE))) % ((CHOOSE b14885 \in (UNION {<<3, 1, 2>>, {x \in 1..3 : x > 1}}) : (FALSE \/ FALSE)) * Cardinality((1 .. 2147483647)))))
 ====
 
 (*--- recorded

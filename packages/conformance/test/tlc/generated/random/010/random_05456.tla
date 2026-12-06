@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05456 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[[[a |-> 1] EXCEPT !.a = 3] EXCEPT !.a = @ + Append(FALSE, -1)] EXCEPT !.a = (Cardinality(SUBSET {1}) * ([a |-> 1, b |-> TRUE]).a)] % Len(SelectSeq((<<1>> \o <<1>>), LAMBDA e : e > 0))))
+Test == PrintT(([[[[a |-> 1] EXCEPT !.a = 3] EXCEPT !.a = @ + Append(FALSE, -1)] EXCEPT !.a = (Cardinality((SUBSET {1})) * ([a |-> 1, b |-> TRUE]).a)] % Len(SelectSeq((<<1>> \o <<1>>), LAMBDA e : e > 0))))
 ====
 
 (*--- recorded

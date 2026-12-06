@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08080 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b12489 \in {Len(SortSeq(<<1>>, LAMBDA p, q : p < q)) : b12490 \in DOMAIN [<<5, 6>> EXCEPT ![1] = 7]} : (({b12491 \in Nat : TRUE} \cup (2 .. 7)) = {(b12492 + 3) : b12492 \in (2147483647 .. 2147483647)})))
+Test == PrintT((\E b12489 \in {Len(SortSeq(<<1>>, LAMBDA p, q : p < q)) : b12490 \in (DOMAIN [<<5, 6>> EXCEPT ![1] = 7])} : (({b12491 \in Nat : TRUE} \cup (2 .. 7)) = {(b12492 + 3) : b12492 \in (2147483647 .. 2147483647)})))
 ====
 
 (*--- recorded

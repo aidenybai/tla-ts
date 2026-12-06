@@ -22,7 +22,8 @@ import {
   SORT_REAL,
 } from "./ast";
 import { getExtendedNumeral } from "./ast-util";
-import { BoolVar, getVar, Literal } from "./literal";
+import type { BoolVar, Literal } from "./literal";
+import { getVar } from "./literal";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { type ConstraintKind, KIND_GE, KIND_LE } from "./lp/constraints";
@@ -31,6 +32,7 @@ import { NlaCore } from "./lp/nla-core";
 import type { Division } from "./lp/nla-divisions";
 import { TRANSCENDENTAL_OPS } from "./nlsat/transcendental-eval";
 import { TheoryLraAxioms } from "./theory-lra-axioms";
+import { getPresent } from "../../../get-present";
 
 export interface ApiBound {
   readonly boolVar: BoolVar;
@@ -38,7 +40,6 @@ export interface ApiBound {
   readonly column: number;
   readonly isInt: boolean;
   readonly value: Rational;
-  // The infinitesimal of the true literal's bound, value + eps*delta.
   readonly eps: Rational;
   readonly isLower: boolean;
   readonly constraintTrue: number;
@@ -367,7 +368,7 @@ export abstract class TheoryLraInternalize extends TheoryLraAxioms {
         addVar(index, this.internalizeMul(term));
         index++;
       } else if (op === OP_POWER && this.getPowerDegree(term) !== undefined) {
-        addVar(index, this.internalizePower(term, this.getPowerDegree(term)!));
+        addVar(index, this.internalizePower(term, getPresent(this.getPowerDegree(term))));
         index++;
       } else if (op === OP_NUM) {
         addVar(index, this.internalizeNumeral(term, manager.getRationalValue(term)));
@@ -443,7 +444,7 @@ export abstract class TheoryLraInternalize extends TheoryLraAxioms {
             this.internalizeTermCore(arg);
             const argVar = this.mkVar(arg);
             nla.transcendentals.add(
-              TRANSCENDENTAL_OPS.get(op)!,
+              getPresent(TRANSCENDENTAL_OPS.get(op)),
               this.registerVar(argVar),
               this.registerVar(thVar),
             );
@@ -486,9 +487,10 @@ export abstract class TheoryLraInternalize extends TheoryLraAxioms {
 
   private initLeftSide(vars: number[], coeffs: Rational[]) {
     const sums = new Map<number, Rational>();
-    vars.forEach((thVar, index) =>
-      sums.set(thVar, (sums.get(thVar) ?? Rational.zero).add(coeffs[index])),
-    );
+    for (let index = 0; index < vars.length; index++) {
+      const thVar = vars[index];
+      sums.set(thVar, (sums.get(thVar) ?? Rational.zero).add(coeffs[index]));
+    }
     const leftSide: [number, Rational][] = [];
     for (const thVar of vars) {
       const sum = sums.get(thVar);

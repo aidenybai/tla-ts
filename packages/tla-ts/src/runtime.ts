@@ -5,11 +5,19 @@ import type { EvalControl } from "./evaluate";
 import type { SpecAction } from "./spec-description";
 import type { TlcVersion } from "./tlc/version";
 
+export interface ExportChecks {
+  /** The startup definitions that check an export, by name, with the index of the export. */
+  tables: ReadonlyMap<string, number>;
+  /** Receives the index of the export whose check starts, or -1 once none runs. */
+  mark: (index: number) => void;
+}
+
 export interface CheckerRuntime {
   getLevel: (state: (Value | undefined)[]) => number;
   getBehavior: (state: Value[]) => Value[][];
   getSpecification: () => Value;
   counterExample: Value | undefined;
+  counterExamples: WeakSet<Value & object>;
   deferred: ((next: Value[]) => void) | undefined;
   setLivenessSource: (index: number | undefined) => void;
   getCurrentState: () => Value[] | undefined;
@@ -24,7 +32,7 @@ export interface CheckerRuntime {
     | undefined;
   setEveryWorkerRegister: ((key: number | string, value: Value) => void) | undefined;
   sumPossibleCounts: (() => Map<string, number>) | undefined;
-  evaluateAtStartup: <Result>(evaluate: () => Result) => Result;
+  evaluateAtStartup: <Result>(evaluate: () => Result, name: string) => Result;
   pause: (() => void) | undefined;
   readLine: (() => string | undefined) | undefined;
   printPrompt: (text: string, code?: number) => void;
@@ -56,7 +64,7 @@ export interface CheckerRuntime {
   evalControl: EvalControl;
 }
 
-export const createRuntime = (checkDeadlock: boolean, seed = 0n): CheckerRuntime => {
+export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerRuntime => {
   const startupRandom = createJavaRandom(seed);
   let workerRandom = createJavaRandom(seed);
   let seededState: Value[] | undefined;
@@ -68,6 +76,7 @@ export const createRuntime = (checkDeadlock: boolean, seed = 0n): CheckerRuntime
     getBehavior: () => [],
     getSpecification: () => createRecord([]),
     counterExample: undefined,
+    counterExamples: new WeakSet(),
     deferred: undefined,
     isSeen: () => false,
     markExplored: undefined,
@@ -82,7 +91,6 @@ export const createRuntime = (checkDeadlock: boolean, seed = 0n): CheckerRuntime
     getRandom: () => {
       if (isStartup) return startupRandom;
       const state = isWorkerStateSet ? workerState : runtime.getCurrentState();
-      // A worker without a current state, as AbstractChecker#setErrState leaves it, draws on from its random unseeded.
       if (state === undefined) return isWorkerStateSet ? workerRandom : startupRandom;
       if (state !== seededState) {
         workerRandom.setSeed(runtime.getFingerprint(state) ^ BigInt.asUintN(64, seed));
@@ -157,7 +165,7 @@ export const createRuntime = (checkDeadlock: boolean, seed = 0n): CheckerRuntime
     idleWorker: undefined,
     isStopped: false,
     isStarted: false,
-    checkDeadlock,
+    checkDeadlock: shouldCheckDeadlock,
     startedAt: Date.now(),
     evalControl: "Clear",
   };

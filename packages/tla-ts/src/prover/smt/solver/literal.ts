@@ -1,20 +1,23 @@
-declare const boolVarBrand: unique symbol;
-declare const literalBrand: unique symbol;
+export declare enum BoolVar {
+  True = 0,
+}
 
-export type BoolVar = number & { readonly [boolVarBrand]: true };
-export type Literal = number & { readonly [literalBrand]: true };
+export declare enum Literal {
+  True = 0,
+  False = 1,
+}
 
-export const TRUE_BOOL_VAR = 0 as BoolVar;
-export const TRUE_LITERAL = 0 as Literal;
-export const FALSE_LITERAL = 1 as Literal;
+export const TRUE_BOOL_VAR: BoolVar = 0;
+export const TRUE_LITERAL: Literal = 0;
+export const FALSE_LITERAL: Literal = 1;
 
-export const toBoolVar = (index: number) => index as BoolVar;
+export const toBoolVar = (index: number): BoolVar => index;
 
-export const mkLiteral = (boolVar: BoolVar, isNegated = false) =>
-  (boolVar * 2 + (isNegated ? 1 : 0)) as Literal;
+export const mkLiteral = (boolVar: BoolVar, isNegated = false): Literal =>
+  boolVar * 2 + (isNegated ? 1 : 0);
 
-export const negate = (literal: Literal) => (literal ^ 1) as Literal;
+export const negate = (literal: Literal): Literal => literal ^ 1;
 
-export const getVar = (literal: Literal) => (literal >> 1) as BoolVar;
+export const getVar = (literal: Literal): BoolVar => literal >> 1;
 
 export const isNegated = (literal: Literal) => (literal & 1) === 1;

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07417 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((Head(<<3, 1, 2>>) .. (SUBSET {1} \cup {1, 2})) \ (({2, 1, 3} \ {2, 1, 3}) \ {b11427 : b11427 \in {1, 2}})), ({b11428 \in ({1, 2} \ {}) : (TRUE => TRUE)} \ ((SUBSET {1} \ {2, 1, 3}) \cap ({x \in 1..3 : x > 1} \cap {1})))})
+Test == PrintT((UNION {((Head(<<3, 1, 2>>) .. ((SUBSET {1}) \cup {1, 2})) \ (({2, 1, 3} \ {2, 1, 3}) \ {b11427 : b11427 \in {1, 2}})), ({b11428 \in ({1, 2} \ {}) : (TRUE => TRUE)} \ (((SUBSET {1}) \ {2, 1, 3}) \cap ({x \in 1..3 : x > 1} \cap {1})))}))
 ====
 
 (*--- recorded

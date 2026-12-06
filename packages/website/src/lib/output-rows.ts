@@ -15,9 +15,7 @@ export interface OutputRowsInput {
   lineMarks: Mark[][];
   source: string;
   sourceMarks: Mark[];
-  // The folds that the reader opened, each by its first line.
   openFolds: ReadonlySet<string>;
-  // The lines that a run points at, whose folds open.
   pinnedLines: ReadonlySet<number>;
 }
 
@@ -32,8 +30,6 @@ interface Run {
   blocks: Block[];
 }
 
-// Most of a program's module is what every program needs to run. The rows keep the lines that
-// carry a mark, under the TypeScript the mark came from, and the model. The rest folds away.
 export const getOutputRows = (input: OutputRowsInput): OutputRow[] => {
   const texts = input.lines.map((tokens) => tokens.map((token) => token.content).join(""));
   const blocks = texts.reduce<Block[]>((found, text, index) => {
@@ -51,7 +47,6 @@ export const getOutputRows = (input: OutputRowsInput): OutputRow[] => {
       sourceMarks.has(block.name)
     );
   });
-  // A comment or a RECURSIVE line goes with the definition after it.
   for (let index = blocks.length - 1; index >= 0; index--)
     isShown[index] ??= isShown[index + 1] ?? false;
   const runs = blocks.reduce<Run[]>((found, block, index) => {

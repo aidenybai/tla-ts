@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07339 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Head((<<5, 6>>)[3]) * {IF TRUE THEN 0 ELSE 3, LET b11296 == 0 IN FALSE}) \in UNION {(((1 :> 2))[7] .. (2 % 3)), DOMAIN ([x \in 1..2 |-> x] @@ (1 :> 2))}))
+Test == PrintT(((Head((<<5, 6>>)[3]) * {IF TRUE THEN 0 ELSE 3, LET b11296 == 0 IN FALSE}) \in (UNION {(((1 :> 2))[7] .. (2 % 3)), (DOMAIN ([x \in 1..2 |-> x] @@ (1 :> 2)))})))
 ====
 
 (*--- recorded

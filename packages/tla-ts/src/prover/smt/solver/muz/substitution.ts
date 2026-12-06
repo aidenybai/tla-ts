@@ -11,8 +11,6 @@ const NUM_OFFSETS = 3;
 
 const getKey = (index: number, offset: number) => NUM_OFFSETS * index + offset;
 
-// Bindings of variables at offsets to expressions at offsets. Applying it renames each unbound
-// variable at offset i by deltas[i].
 export class Substitution {
   private bindings = new Map<number, Binding>();
   private vars: number[] = [];
@@ -81,8 +79,6 @@ export class Substitution {
     return expr;
   }
 
-  // unifier::operator(): a union-find over the (expression, offset) pairs, seeded with the
-  // bindings of variables to variables, where the larger class becomes the root.
   unify(first: number, firstOffset: number, second: number, secondOffset: number) {
     const manager = this.manager;
     const parents = new Map<number, Binding>();
@@ -240,7 +236,6 @@ export class Substitution {
     return this.keepNew(cache.get(getKey(expr, offset)) ?? expr);
   }
 
-  // The bindings move under the bound variables, by offset and then by variable.
   private applyQuantifier(expr: number, offset: number, deltas: readonly number[]) {
     const manager = this.manager;
     const quantifier = manager.getQuantifier(expr);

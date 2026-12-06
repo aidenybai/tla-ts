@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05632 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (IF ([a |-> 1] \/ TRUE) THEN Cardinality(SUBSET {1}) ELSE IF -1 THEN Nat ELSE 0 + (LET b8703 == 3 IN 1 \div CASE 2..1 -> -1 [] OTHER -> 0)), b |-> (Head(SortSeq(<<1>>, LAMBDA p, q : p < q)) \in {b8704 \in {b8705 \in SUBSET {1} : FALSE} : (\A b8706 \in {1, 2} : FALSE)})])
+Test == PrintT([a |-> (IF ([a |-> 1] \/ TRUE) THEN Cardinality((SUBSET {1})) ELSE IF -1 THEN Nat ELSE 0 + (LET b8703 == 3 IN 1 \div CASE 2..1 -> -1 [] OTHER -> 0)), b |-> (Head(SortSeq(<<1>>, LAMBDA p, q : p < q)) \in {b8704 \in {b8705 \in (SUBSET {1}) : FALSE} : (\A b8706 \in {1, 2} : FALSE)})])
 ====
 
 (*--- recorded

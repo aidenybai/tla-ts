@@ -16,7 +16,9 @@ import {
 } from "./ast";
 import type { Dependency, Goal } from "./goal";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
+import { getPresent } from "../../../get-present";
 
 const NO = 0;
 const CONT = 1;
@@ -103,9 +105,9 @@ export const tseitinCnf = (manager: AstManager, goal: Goal) => {
         isNeg = !isNeg;
         continue;
       }
-      if (op === OP_OR) return mkLit(cache.get(expr)!, isNeg);
+      if (op === OP_OR) return mkLit(getPresent(cache.get(expr)), isNeg);
       if ((op === OP_ITE || op === OP_EQ) && manager.sorts[manager.getArg(expr, 1)] === SORT_BOOL)
-        return mkLit(cache.get(expr)!, isNeg);
+        return mkLit(getPresent(cache.get(expr)), isNeg);
       return mkLit(expr, isNeg);
     }
   };

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02119 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b3364 \in DOMAIN ((CHOOSE f \in [{1, 2} -> 1..2] : TRUE) @@ (CHOOSE f \in [{1, 2} \cap {2} -> {0} \cup {1}] : TRUE)) |-> (((-1 + b3364) * (b3364 * b3364)) + ((-1 :> b3364))[Head(<<1>>)])])
+Test == PrintT([b3364 \in (DOMAIN ((CHOOSE f \in [{1, 2} -> 1..2] : TRUE) @@ (CHOOSE f \in [{1, 2} \cap {2} -> {0} \cup {1}] : TRUE))) |-> (((-1 + b3364) * (b3364 * b3364)) + ((-1 :> b3364))[Head(<<1>>)])])
 ====
 
 (*--- recorded

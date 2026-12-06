@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_04349 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE r \in [a : {1}] : TRUE) = [a |-> Cardinality(UNION {SUBSET {1}, {}}), b |-> (<<3, 7>> = (CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE))]))
+Test == PrintT(((CHOOSE r \in [a : {1}] : TRUE) = [a |-> Cardinality((UNION {(SUBSET {1}), {}})), b |-> (<<3, 7>> = (CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE))]))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

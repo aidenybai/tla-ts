@@ -49,10 +49,10 @@ export const FALSE_NAME = "*False*";
 
 const NO_TYPARGS: readonly BlastTerm[] = [];
 
-export const mkBlastConst = (name: string, typargs = NO_TYPARGS): BlastTerm => ({
+export const mkBlastConst = (name: string, innerTypargs = NO_TYPARGS): BlastTerm => ({
   kind: "Const",
   name,
-  typargs,
+  typargs: innerTypargs,
   args: undefined,
   ref: undefined,
   index: undefined,
@@ -250,10 +250,10 @@ export const norm = (term: BlastTerm): BlastTerm => {
     }
     case "Const": {
       if (term.typargs.length === 0) return term;
-      const typargs = term.typargs.map(norm);
-      return typargs.every((arg, index) => arg === term.typargs[index])
+      const innerTypargs = term.typargs.map(norm);
+      return innerTypargs.every((arg, index) => arg === term.typargs[index])
         ? term
-        : mkBlastConst(term.name, typargs);
+        : mkBlastConst(term.name, innerTypargs);
     }
     case "Var":
       return term.ref.value === undefined ? term : norm(term.ref.value);
@@ -428,10 +428,10 @@ export const toTemplate = (
       return slot >= 0 ? { kind: "skolem", slot } : { kind: "ground", term };
     }
     case "Const": {
-      const typargs = term.typargs.map((arg) => toTemplate(refs, skolems, arg));
-      return typargs.every(isGround)
+      const innerTypargs = term.typargs.map((arg) => toTemplate(refs, skolems, arg));
+      return innerTypargs.every(isGround)
         ? { kind: "ground", term }
-        : { kind: "const", name: term.name, typargs };
+        : { kind: "const", name: term.name, typargs: innerTypargs };
     }
     case "Abs": {
       const body = toTemplate(refs, skolems, term.body);

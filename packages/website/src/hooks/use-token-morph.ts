@@ -5,7 +5,6 @@ const RESIZE_DURATION_MS = 300;
 const RESIZE_EASING = "cubic-bezier(0.25, 1, 0.5, 1)";
 const HIGHLIGHT_DURATION_MS = 1400;
 const FADE_DURATION_MS = 300;
-// The old code leaves before the new code enters, so the two are never on screen together.
 const LEAVE_DURATION_MS = 150;
 const ENTER_DELAY_MS = 300;
 const EASING = "cubic-bezier(0.645, 0.045, 0.355, 1)";
@@ -28,8 +27,6 @@ interface CodeSnapshot {
 
 const getTokenSnapshots = (container: HTMLElement): TokenSnapshot[] => {
   const origin = container.getBoundingClientRect();
-  // The lines that the reader opened past the code's start take no part in a morph, and measuring
-  // hundreds of them on each change would be slow.
   return [
     ...container.querySelectorAll<HTMLElement>(":scope > :not([data-more]) [data-token]"),
   ].map((element) => {
@@ -47,8 +44,6 @@ const getTokenSnapshots = (container: HTMLElement): TokenSnapshot[] => {
 const getMoreLineCount = (container: HTMLElement) =>
   container.querySelector(":scope > [data-more]")?.childElementCount ?? 0;
 
-// JS.tla's code shares words with its TypeScript only by chance, and its comments quote the
-// TypeScript. So where code has comments, only their tokens match.
 const getMatchTexts = (tokens: TokenSnapshot[]) => {
   const hasComments = tokens.some((token) => token.isComment);
   return tokens.map((token, index) =>
@@ -125,9 +120,6 @@ export const useTokenMorph = (
         width,
         moreLineCount,
       };
-      // States come and go without a change of code, so the morph below never sees them. Lines
-      // that the reader opens come in hundreds, and a height that eased would lay them out anew
-      // on every frame.
       if (
         height !== snapshot.height &&
         width === snapshot.width &&
@@ -158,9 +150,13 @@ export const useTokenMorph = (
     };
     if (before === undefined || before.code === code) return;
 
-    const isReduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isReduced =
+      matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      Math.abs(container.getBoundingClientRect().width - container.offsetWidth) > 1;
     const matches = getMatches(getMatchTexts(before.tokens), getMatchTexts(tokens));
-    tokens.forEach((token, index) => {
+    for (let index = 0; index < tokens.length; index++) {
+      const token = tokens[index];
+
       const matched = before.tokens[matches.get(index) ?? -1];
       const color = colors[token.element.dataset.region ?? ""];
       if (color !== undefined) highlight(token.element, color, isReduced ? 0 : MORPH_DURATION_MS);
@@ -181,10 +177,9 @@ export const useTokenMorph = (
           ],
           { duration: MORPH_DURATION_MS, easing: EASING },
         );
-    });
+    }
     if (isReduced) return;
 
-    // The new code has its full height from the start, so it would lie over what is below it.
     container.animate(
       [
         { height: `${before.height}px`, overflowY: "clip" },

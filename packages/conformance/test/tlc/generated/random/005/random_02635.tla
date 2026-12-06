@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02635 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE) EXCEPT ![CASE (Cardinality(SUBSET {1}) < CASE FALSE -> 2147483647 [] OTHER -> 3) -> ((3 :> FALSE))[(0 * [a |-> 1])] [] OTHER -> ((1 :> 7))[([a |-> 1]).a]] = Head(SubSeq(LET b4159 == 2 IN 2147483647, CASE FALSE -> 2147483647 [] OTHER -> 0, IF {1} THEN 7 ELSE 1))])
+Test == PrintT([(CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE) EXCEPT ![CASE (Cardinality((SUBSET {1})) < CASE FALSE -> 2147483647 [] OTHER -> 3) -> ((3 :> FALSE))[(0 * [a |-> 1])] [] OTHER -> ((1 :> 7))[([a |-> 1]).a]] = Head(SubSeq(LET b4159 == 2 IN 2147483647, CASE FALSE -> 2147483647 [] OTHER -> 0, IF {1} THEN 7 ELSE 1))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03950 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b6214 \in UNION {{b6215 : b6215 \in 1..3}, ({1, 2} \cup Nat)} |-> ((\E b6216 \in {2, 1, 3} : FALSE) - Cardinality(1..3))] EXCEPT ![([a |-> (-2147483647), b |-> (1 \in {1})]).a] = (Len(Tail(<<1, 2>>)) + (Head(<<1>>) * (0 - 2)))])
+Test == PrintT([[b6214 \in (UNION {{b6215 : b6215 \in 1..3}, ({1, 2} \cup Nat)}) |-> ((\E b6216 \in {2, 1, 3} : FALSE) - Cardinality(1..3))] EXCEPT ![([a |-> (-2147483647), b |-> (1 \in {1})]).a] = (Len(Tail(<<1, 2>>)) + (Head(<<1>>) * (0 - 2)))])
 ====
 
 (*--- recorded

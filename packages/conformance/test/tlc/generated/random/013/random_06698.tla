@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06698 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Head(SelectSeq(<<>>, LAMBDA e : e > 0)) .. LET b10265 == (CHOOSE r \in [a : {0} \cup {1}] : TRUE) IN Len(<<1, 2>>)) \cup UNION {{b10266 \in {2, 2} : (b10266 < b10266)}, {{b10267 \in 2..1 : TRUE}, LET b10268 == 2 IN b10268}}))
+Test == PrintT(((Head(SelectSeq(<<>>, LAMBDA e : e > 0)) .. LET b10265 == (CHOOSE r \in [a : {0} \cup {1}] : TRUE) IN Len(<<1, 2>>)) \cup (UNION {{b10266 \in {2, 2} : (b10266 < b10266)}, {{b10267 \in 2..1 : TRUE}, LET b10268 == 2 IN b10268}})))
 ====
 
 (*--- recorded

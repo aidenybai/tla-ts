@@ -56,7 +56,7 @@ const SHARED_ARGUMENTS: UsageArgument[] = [
     name: "-dumpTrace",
     sampleValue: "format file",
     description:
-      'in case of a property violation, formats the TLA+ error trace\nas the given format and dumps the output to the specified\nfile.  The file is relative to the same directory as the\nmain spec. At the time of writing, TLC supports the "tla"\nand the "json" formats.  To dump to multiple formats, the\n-dumpTrace parameter may appear multiple times.\nThe git commits 1eb815620 and 386eaa19f show that adding new\nformats is easy.\n',
+      'in case of a property violation, formats the TLA+ error trace\nas the given format and dumps the output to the specified\nfile.  The file is relative to the same directory as the\nmain spec. The formats are "json", "tlc", "tla",\n"tlcplain", "tlcTESpec", "tlcaction", "dot", and "cbor".\nAll but "json" and "tlc" require the CommunityModules\n(https://github.com/tlaplus/CommunityModules) on the\nclasspath.  To dump to multiple formats, the -dumpTrace\nparameter may appear multiple times.\nThe git commits 1eb815620 and 386eaa19f show that adding new\nformats is easy.\n',
     isOptional: true,
   },
   {
@@ -268,7 +268,6 @@ const getItalic = (word: string) => `\u001b[3m${word}\u001b[0m`;
 const isDashArgument = (argument: UsageArgument) =>
   argument.name.startsWith("-") && !argument.name.startsWith("--");
 
-// Java's String.compareTo orders by UTF-16 code unit, as < does.
 const compareNames = (left: UsageArgument, right: UsageArgument) =>
   left.name < right.name ? -1 : left.name > right.name ? 1 : 0;
 

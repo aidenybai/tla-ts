@@ -65,10 +65,10 @@ const CHECKS = [
 const OPERATORS =
   "vars == <<x, y>>\nAssign(a, b) == x = a /\\ y = b\nSame(a, b) == a = a /\\ b = b";
 
-export const generateCheckerMatrix = () =>
-  INITS.forEach((init) =>
-    NEXTS.forEach((next) =>
-      CHECKS.forEach((check) =>
+export const generateCheckerMatrix = () => {
+  for (const init of INITS) {
+    for (const next of NEXTS) {
+      for (const check of CHECKS)
         writeTest(
           `state_space/${init.name}/${next.name}`,
           {
@@ -80,7 +80,7 @@ export const generateCheckerMatrix = () =>
           },
           `space_${init.name}__${next.name}__${check.name}`,
           `EXTENDS Integers\nVARIABLES x, y\n${OPERATORS}\nInit == ${init.text}\nNext == ${next.text}\n${check.definitions}`,
-        ),
-      ),
-    ),
-  );
+        );
+    }
+  }
+};

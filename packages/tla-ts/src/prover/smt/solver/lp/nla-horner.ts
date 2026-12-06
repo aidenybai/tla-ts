@@ -3,7 +3,8 @@ import { CrossNested } from "./cross-nested";
 import { type Dependency, mkJoin } from "./dependency";
 import { type Nex, getDegree } from "./nex";
 import { NexCreator } from "./nex-creator";
-import { NLA_PARAMS, type NlaCore } from "./nla-core";
+import type { NlaCore } from "./nla-core";
+import { NLA_PARAMS } from "./nla-params";
 import type { RowCell } from "./static-matrix";
 
 export class Horner {

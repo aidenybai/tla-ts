@@ -14,6 +14,7 @@ import { NULL_LITERAL } from "../sat/clause";
 import { type Enode, NULL_THEORY_VAR } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { ThSolver } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
 export const KIND_STORE = 0;
 export const KIND_SELECT = 1;
@@ -42,8 +43,6 @@ interface VarData {
 
 const PACKED_EXPR_LIMIT = 2 ** 24;
 
-// The kind, the node and the select or its only index in one exact integer, when both
-// expressions are small enough.
 const getAxiomKey = (record: AxiomRecord) => {
   const node = record.node.owner;
   const select = record.select;
@@ -197,7 +196,7 @@ export abstract class ArrayInternalize extends ThSolver {
     const manager = this.manager;
     if (!manager.isApp(expr) || manager.getFamily(expr) !== this.id) {
       this.ctx.internalizeTerm(expr);
-      this.ensureVar(this.expr2enode(expr) as Enode);
+      this.ensureVar(getPresent(this.expr2enode(expr)));
       return true;
     }
     this.stack.push({ expr, index: 0 });

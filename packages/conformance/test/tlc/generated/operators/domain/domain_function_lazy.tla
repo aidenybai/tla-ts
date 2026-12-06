@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE domain_function_lazy ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [x \in Nat |-> x])
+Test == PrintT(DOMAIN ([x \in Nat |-> x]))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| Nat"
+  transcript: '| Nat'
 ---*)

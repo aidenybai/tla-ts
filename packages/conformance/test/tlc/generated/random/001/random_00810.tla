@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00810 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(<<LET b1325 == (CHOOSE b1326 \in {2, 1, 3} : TRUE) IN Cardinality(SUBSET {1}), (IF FALSE THEN 1 ELSE -1 % (2 - 2))>>))
+Test == PrintT(Tail(<<LET b1325 == (CHOOSE b1326 \in {2, 1, 3} : TRUE) IN Cardinality((SUBSET {1})), (IF FALSE THEN 1 ELSE -1 % (2 - 2))>>))
 ====
 
 (*--- recorded

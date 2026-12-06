@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00210 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([[a |-> 1] EXCEPT !.a = @ + 3]).a * CASE (<<3, 1, 2>> = [x \in 1..2 |-> x]) -> (1 - [a |-> 1]) [] OTHER -> (-2147483647)) * (CHOOSE b344 \in DOMAIN [[a |-> 1, b |-> TRUE] EXCEPT !.a = <<1>>] : (\E b345 \in UNION {{2, 1, 3}, {1}} : (SUBSET {1} \/ FALSE)))))
+Test == PrintT(((([[a |-> 1] EXCEPT !.a = @ + 3]).a * CASE (<<3, 1, 2>> = [x \in 1..2 |-> x]) -> (1 - [a |-> 1]) [] OTHER -> (-2147483647)) * (CHOOSE b344 \in (DOMAIN [[a |-> 1, b |-> TRUE] EXCEPT !.a = <<1>>]) : (\E b345 \in (UNION {{2, 1, 3}, {1}}) : ((SUBSET {1}) \/ FALSE)))))
 ====
 
 (*--- recorded

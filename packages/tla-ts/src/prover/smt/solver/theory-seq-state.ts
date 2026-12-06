@@ -18,13 +18,15 @@ import { L_TRUE, L_UNDEF } from "./lbool";
 import { FALSE_LITERAL, type Literal, mkLiteral, negate, TRUE_LITERAL } from "./literal";
 import { type Dependency, linearize, mkJoin, mkLeaf } from "./lp/dependency";
 import { Rational } from "./rational";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { SeqAxioms } from "./seq-axioms";
 import { getConcatUnits, isEmptySeq, mkConcatOf, mkEmptySeq, mkSeqApp } from "./seq-decl-plugin";
 import { SeqEqSolver } from "./seq-eq-solver";
 import { SeqRewriter } from "./seq-rewriter";
 import type { SeqSkolem } from "./seq-skolem";
 import { Theory } from "./theory";
+import { getPresent } from "../../../get-present";
 
 interface Assumption {
   first: Enode | undefined;
@@ -365,7 +367,7 @@ export abstract class TheorySeqState extends Theory {
     this.exclude = new ExclusionTable(manager);
     this.rewriter = new Rewriter(manager, { ...TACTIC_REWRITER_OPTIONS, isCoalescingChars: false });
     this.strRewriter = new Rewriter(manager, TACTIC_REWRITER_OPTIONS);
-    this.seqRewriter = new SeqRewriter(manager);
+    this.seqRewriter = new SeqRewriter(manager, (options) => new Rewriter(manager, options));
     this.ax = new SeqAxioms(manager, {
       rewrite: (expr) => this.rewrite(expr),
       mkEqLiteral: (first, second) => this.mkEqLiteral(first, second, false),
@@ -510,7 +512,7 @@ export abstract class TheorySeqState extends Theory {
       const assumption = this.assumptions[index];
       if (assumption.literal !== undefined && assumption.literal !== TRUE_LITERAL)
         literals.push(assumption.literal);
-      if (assumption.first !== undefined) eqs.push(assumption.first, assumption.second!);
+      if (assumption.first !== undefined) eqs.push(assumption.first, getPresent(assumption.second));
     }
   }
 
@@ -615,7 +617,7 @@ export abstract class TheorySeqState extends Theory {
       if (value !== L_UNDEF) return manager.falseExpr;
     }
     if (!context.isEInternalized(expr)) return expr;
-    return context.getEnode(expr)!.root.owner;
+    return getPresent(context.getEnode(expr)).root.owner;
   }
 
   protected mkEqEmpty(expr: number, isPositive = true) {

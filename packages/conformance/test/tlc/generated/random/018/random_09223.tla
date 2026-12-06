@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09223 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([b14314 \in {} |-> b14314] \in {1, 7}) => (({1, 2} \ SUBSET {1}) \subseteq (1..3 \cup Nat))) <=> ((-(0 * 3)) = IF (7 < <<5, 6>>) THEN ([x \in Nat |-> x + 1])[2147483647] ELSE CASE TRUE -> -1 [] OTHER -> 3)))
+Test == PrintT(((([b14314 \in {} |-> b14314] \in {1, 7}) => (({1, 2} \ (SUBSET {1})) \subseteq (1..3 \cup Nat))) <=> ((-(0 * 3)) = IF (7 < <<5, 6>>) THEN ([x \in Nat |-> x + 1])[2147483647] ELSE CASE TRUE -> -1 [] OTHER -> 3)))
 ====
 
 (*--- recorded

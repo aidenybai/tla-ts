@@ -1,4 +1,5 @@
 import { gunzipSync } from "node:zlib";
+import { ValueFileError } from "./errors";
 
 const TAGS = {
   boolean: 0,
@@ -74,7 +75,7 @@ const decodeValues = (bytes: Uint8Array) => {
     const loc = readInt();
     const length = readInt();
     if (length < 0 || position + length > data.length) {
-      throw new Error(`The string at byte ${position} has length ${length}`);
+      throw new ValueFileError(`The string at byte ${position} has length ${length}`);
     }
     let text = "";
     for (let offset = 0; offset < length; offset++) {
@@ -87,7 +88,8 @@ const decodeValues = (bytes: Uint8Array) => {
   const readHandle = () => {
     const index = readNat();
     const handle = handles[index];
-    if (handle === undefined) throw new Error(`Value ${index} is used before it is defined`);
+    if (handle === undefined)
+      throw new ValueFileError(`Value ${index} is used before it is defined`);
     return handle;
   };
   const readFieldName = () => {
@@ -121,7 +123,7 @@ const decodeValues = (bytes: Uint8Array) => {
     }
     if (kind === TAGS.tuple)
       return openFrame({ kind: "tuple", index, count: readNat(), parts: [] });
-    if (kind !== TAGS.function) throw new Error(`Unknown value kind ${kind}`);
+    if (kind !== TAGS.function) throw new ValueFileError(`Unknown value kind ${kind}`);
     const count = readNat();
     if (readByte() !== 0)
       return openFrame({ kind: "function", index, count: 2 * count, parts: [] });

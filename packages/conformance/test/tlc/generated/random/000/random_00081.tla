@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00081 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality(UNION {Nat, SUBSET {1}}) + Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0))) - (((CHOOSE b125 \in SUBSET {1} : FALSE) % (0 % 2)) :> [[a |-> 3, b |-> FALSE] EXCEPT !.a = (-1 < 0)])))
+Test == PrintT(((Cardinality((UNION {Nat, (SUBSET {1})})) + Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0))) - (((CHOOSE b125 \in (SUBSET {1}) : FALSE) % (0 % 2)) :> [[a |-> 3, b |-> FALSE] EXCEPT !.a = (-1 < 0)])))
 ====
 
 (*--- recorded

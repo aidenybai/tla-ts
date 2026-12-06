@@ -1,6 +1,3 @@
-// Of Z3's nlsat parameters only seed and factor are ported, so nlsat_simplify and the bounds of
-// eliminated variables are not. The search counts its steps against the resource limit, but not the
-// memory, which Z3 also bounds by max_memory.
 import { SmtInvariantError } from "../../../../errors";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
 import { type Dependency, linearize, mkJoin, mkLeaf } from "../lp/dependency";
@@ -21,6 +18,7 @@ import {
 } from "./polynomial";
 import { NlsatTranscendentals } from "./transcendentals";
 import { type Clause, type IneqAtom, type IneqKind, isIneqAtom, type RootKind } from "./types";
+import { getPresent } from "../../../../get-present";
 
 const NULL_BOOL_VAR = Infinity;
 
@@ -614,7 +612,6 @@ export class NlsatSolver {
     return result;
   }
 
-  // Keeps in assumptions the ones in the core when unsatisfiable, and none otherwise.
   checkAssumptions(assumptions: number[]) {
     const tags = assumptions.map((literal) => {
       const tag = --this.nextTag;
@@ -675,7 +672,6 @@ export class NlsatSolver {
       seen.add(witness >> 1);
       cube.push(witness);
     }
-    // Strict sector bounds keep every point of the projection extensible.
     this.explain.isFullDimensional = false;
     const projected = new ScopedLiterals(this.atoms);
     try {
@@ -694,7 +690,7 @@ export class NlsatSolver {
     let infeasible: IntervalSet | null = null;
     for (const literal of cube.literals) {
       const excluded = this.evaluator.infeasibleIntervals(
-        this.atoms.getAtom(literal)!,
+        getPresent(this.atoms.getAtom(literal)),
         (literal & 1) === 1,
         null,
       );
@@ -795,8 +791,8 @@ export class NlsatSolver {
       for (const literal of clause.literals)
         if (
           best === null ||
-          this.atoms.getDegree(this.atoms.getAtom(literal)!) <
-            this.atoms.getDegree(this.atoms.getAtom(best)!)
+          this.atoms.getDegree(getPresent(this.atoms.getAtom(literal))) <
+            this.atoms.getDegree(getPresent(this.atoms.getAtom(best)))
         )
           best = literal;
     }
@@ -893,7 +889,7 @@ export class NlsatSolver {
           const boolVar = entry.boolVar;
           this.markCount--;
           this.marks[boolVar] = false;
-          const justification = this.justifications[boolVar]!;
+          const justification = getPresent(this.justifications[boolVar]);
           if (justification.kind === "clause") this.resolveClause(boolVar, justification.clause);
           else if (justification.kind === "lazy")
             this.resolveLazyJustification(boolVar, justification.literals, justification.clauses);
@@ -994,7 +990,7 @@ export class NlsatSolver {
       for (const literal of clause.literals) {
         const atom = this.atoms.getAtom(literal);
         if (atom === null) continue;
-        if (isIneqAtom(atom)) atom.polynomials.forEach(collect);
+        if (isIneqAtom(atom)) for (const item of atom.polynomials) collect(item);
         else collect(atom.polynomial);
       }
     const shuffle = Array.from({ length: count }, (_value, index) => index);

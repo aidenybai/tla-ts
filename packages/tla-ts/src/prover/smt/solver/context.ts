@@ -1,7 +1,7 @@
 import { SmtCanceledError, SmtDefaultError, SmtInvariantError } from "../../../errors";
 import type { AssertedFormulas } from "./asserted-formulas";
+import type { AstManager } from "./ast";
 import {
-  AstManager,
   FAMILY_ARITH,
   FAMILY_ARRAY,
   FAMILY_BASIC,
@@ -27,14 +27,14 @@ import {
 } from "./ast";
 import { CS_ACTIVITY_DELAY_NEW } from "./case-split-queue";
 import { getCongruenceJustification, isCongruent } from "./cg-table";
-import { BJustification, type Clause, CLS_LEARNED, CLS_TH_LEMMA, HEADER_SIZE } from "./clause";
+import type { BJustification } from "./clause";
+import { type Clause, CLS_LEARNED, CLS_TH_LEMMA, HEADER_SIZE } from "./clause";
 import { ConflictResolution } from "./conflict-resolution";
 import { DynAckManager } from "./dyn-ack";
 import { FingerprintSet } from "./fingerprints";
+import type { Enode, EqJustification } from "./enode";
 import {
-  Enode,
   EqConflictJustification,
-  EqJustification,
   EqPropagationJustification,
   EqRootPropagationJustification,
   MpIffJustification,
@@ -55,14 +55,21 @@ import {
 } from "./internalizer";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { MaxCliques } from "./max-cliques";
-import { BoolVar, getVar, isNegated, Literal, mkLiteral, negate, toBoolVar } from "./literal";
+import type { BoolVar, Literal } from "./literal";
+import { getVar, isNegated, mkLiteral, negate, toBoolVar } from "./literal";
 import type { MacroManager } from "./macro-finder";
 import { mkModel } from "./model-generator";
 import { TheoryRecfun } from "./theory-recfun";
 import type { GeneratedModel } from "./model-generator";
 import type { ProtoModel } from "./proto-model";
-import { DefaultQuantifierManager } from "./quantifier-manager";
-import { FC_CONTINUE, FC_DONE, FC_GIVEUP, Theory } from "./theory";
+import {
+  CHECK_MODEL_UNKNOWN,
+  CHECK_MODEL_SAT,
+  CHECK_MODEL_RESTART,
+  DefaultQuantifierManager,
+} from "./quantifier-manager";
+import type { Theory } from "./theory";
+import { FC_CONTINUE, FC_DONE, FC_GIVEUP } from "./theory";
 import { TheoryArray } from "./theory-array";
 import { TheoryArrayFull } from "./theory-array-full";
 import { TheoryBv } from "./theory-bv";
@@ -95,6 +102,7 @@ import {
   type SmtSetup,
 } from "./smt-setup";
 import type { KernelParams } from "./solver";
+import { getPresent } from "../../../get-present";
 
 const ACTIVITY_LIMIT = 1e100;
 const INV_ACTIVITY_LIMIT = 1e-100;
@@ -111,10 +119,6 @@ const OLD_CLAUSE_RELEVANCY = 6;
 const RESTART_AGILITY_THRESHOLD = 0.18;
 
 export const MBQI_MAX_ITERATIONS = 1000;
-
-export const CHECK_MODEL_SAT = 0;
-export const CHECK_MODEL_UNKNOWN = 1;
-export const CHECK_MODEL_RESTART = 2;
 
 const FAILURE_OK = 0;
 const FAILURE_THEORY = 1;
@@ -162,7 +166,6 @@ const THEORY_MAKERS = new Map<number, (context: Context) => Theory>([
   ],
 ]);
 
-// get_luby
 const getLuby = (index: number): number => {
   if (index === 1) return 1;
   const exponent = Math.log(index + 1) / Math.log(2);
@@ -179,7 +182,7 @@ const isValidAssumption = (manager: AstManager, expr: number) => {
   return manager.getFamily(expr) !== FAMILY_BASIC && manager.getNumArgs(expr) === 0;
 };
 
-export interface SmtParams {
+interface SmtParams {
   isMbqi: boolean;
   mbqiMaxIterations: number;
   isFindingMacros?: boolean;
@@ -203,7 +206,6 @@ export interface SmtParams {
   mbqiId?: string;
   isModelValidating?: boolean;
   isArrayExtensional?: boolean;
-  // The model checker's auxiliary context pretends every array operation is supported.
   isArrayFakeSupport?: boolean;
   isProofsEnabled?: boolean;
 }
@@ -293,6 +295,13 @@ export class Context extends Internalizer {
     };
   }
 
+  mkFresh(params: SmtParams) {
+    const fresh = new Context(this.manager, params);
+    fresh.config = { ...this.config, relevancyLevel: params.relevancyLevel };
+    for (const theory of this.theories) fresh.registerFamily(theory.id);
+    return fresh;
+  }
+
   release(asserted: AssertedFormulas) {
     const manager = this.manager;
     const state = this.modelState;
@@ -376,7 +385,6 @@ export class Context extends Internalizer {
     this.contextRelevancyLevel = this.relevancyLevel;
   }
 
-  // setup_context and setup_components. The setup's theories come in its order, then setup_card's.
   setupContext(
     setup: SmtSetup | undefined,
     isUsingStaticFeatures: boolean,
@@ -405,10 +413,9 @@ export class Context extends Internalizer {
     return true;
   }
 
-  // register_plugin keeps the theory a family already has.
   registerFamily(family: number) {
     if (this.getTheory(family) !== undefined) return;
-    const theory = THEORY_MAKERS.get(family)!(this);
+    const theory = getPresent(THEORY_MAKERS.get(family))(this);
     if (theory instanceof TheoryLra) this.arith = theory;
     this.theories.push(theory);
     this.theoryByFamily[theory.id] = theory;
@@ -428,7 +435,6 @@ export class Context extends Internalizer {
     return this.checkLimitCanceled();
   }
 
-  // theory_lra reads only the resource limit, not m_internal_completed.
   checkLimitCanceled(cost = 1) {
     if (this.manager.limit.inc(cost)) return false;
     this.lastSearchFailure = FAILURE_CANCELED;
@@ -501,7 +507,7 @@ export class Context extends Internalizer {
           data[first] = data[first + 1];
           data[first + 1] = notLiteral;
         }
-        const firstLiteral = data[first] as Literal;
+        const firstLiteral: Literal = data[first];
         const firstValue = this.assignment[firstLiteral];
         if (firstValue === L_TRUE) {
           list[kept++] = clause;
@@ -510,7 +516,7 @@ export class Context extends Internalizer {
         let isFound = false;
         const end = first + data[clause];
         for (let position = first + 2; position < end; position++) {
-          const candidate = data[position] as Literal;
+          const candidate: Literal = data[position];
           if (this.assignment[candidate] !== L_FALSE) {
             this.addWatch(negate(candidate), clause);
             data[first + 1] = candidate;
@@ -1316,8 +1322,9 @@ export class Context extends Internalizer {
     }
     const isPhaseAvailable = this.hasBoolVarFlag(boolVar, BV_PHASE_AVAILABLE);
     if (phaseSelection === PS_THEORY) {
-      const phase = this.getTheory(this.getBoolVarTheory(boolVar))?.getPhase(boolVar) ?? L_UNDEF;
-      if (phase !== L_UNDEF) return phase === L_TRUE;
+      const innerPhase =
+        this.getTheory(this.getBoolVarTheory(boolVar))?.getPhase(boolVar) ?? L_UNDEF;
+      if (innerPhase !== L_UNDEF) return innerPhase === L_TRUE;
       return isPhaseAvailable ? this.hasBoolVarFlag(boolVar, BV_PHASE) : this.phaseDefault;
     }
     // Deviation from Z3: it exits at a phase selection it rejected; tla-ts reads the phase cache.
@@ -1795,14 +1802,15 @@ export class Context extends Internalizer {
   }
 
   internalizeAndPush(asserted: AssertedFormulas) {
-    const wasConsistent = !this.isInconsistent();
+    const isInitiallyConsistent = !this.isInconsistent();
     this.internalizeAssertions(asserted);
     const limit = this.manager.limit;
     if (!limit.inc()) throw new SmtDefaultError("push canceled");
     const wasSuspended = limit.isSuspended;
     limit.isSuspended = true;
     if (!this.isInconsistent()) this.propagate();
-    if (wasConsistent && this.isInconsistent() && !asserted.isInconsistent) this.resolveConflict();
+    if (isInitiallyConsistent && this.isInconsistent() && !asserted.isInconsistent)
+      this.resolveConflict();
     limit.isSuspended = wasSuspended;
     this.push();
   }
@@ -1957,7 +1965,7 @@ export class Context extends Internalizer {
       }
     return cliques.cliques2(literals).map((mutex) =>
       mutex.map((index) => {
-        const literal = index as Literal;
+        const literal: Literal = index;
         if (literal === this.trueLiteral) return manager.trueExpr;
         if (literal === this.falseLiteral) return manager.falseExpr;
         const atom = this.boolVar2Expr[getVar(literal)];

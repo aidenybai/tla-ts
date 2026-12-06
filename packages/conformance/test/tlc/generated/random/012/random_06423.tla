@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06423 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({(2 + 0), CASE TRUE -> 3 [] OTHER -> 7} \cap DOMAIN (2147483647 :> 2)) \subseteq ((-LET b9887 == 0 IN 1) .. ([-1 EXCEPT !.a = <<5, 6>>]).a)))
+Test == PrintT((({(2 + 0), CASE TRUE -> 3 [] OTHER -> 7} \cap (DOMAIN (2147483647 :> 2))) \subseteq ((-LET b9887 == 0 IN 1) .. ([-1 EXCEPT !.a = <<5, 6>>]).a)))
 ====
 
 (*--- recorded

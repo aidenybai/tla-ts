@@ -14,7 +14,7 @@ config: |
 ---- MODULE concat_subset__model_value ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((SUBSET {1, 2}) \o (mv))
+Test == PrintT(((SUBSET {1, 2})) \o (mv))
 ====
 
 (*--- recorded

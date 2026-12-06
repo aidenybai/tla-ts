@@ -56,7 +56,7 @@ import {
   getSortedDifference,
   formatValue,
   getCardinality,
-  getDomain,
+  getDomainLikeTlc,
   getFunctionClass,
   getSortedIntersection,
   hasTypedModelValues,
@@ -246,14 +246,15 @@ export const CORE_OPERATORS: Builtin[] = [
               if (!isSorted) union.writtenElements = [...written, ...added];
               return union;
             }
-            if (merged === finiteLeft) return merged;
-            setNormalized(merged, isNormalizedReducible(finiteLeft));
+            if (merged === leftSet && isNormalizedSet(leftSet)) return merged;
+            const kept = merged === leftSet ? createSortedSet(merged.elements) : merged;
+            setNormalized(kept, isNormalizedReducible(finiteLeft));
             if (leftSet.writtenElements && !isNormalizedSet(leftSet)) {
-              merged.writtenElements = leftSet.writtenElements.filter((element) =>
-                isElementOf(element, merged),
+              kept.writtenElements = leftSet.writtenElements.filter((element) =>
+                isElementOf(element, kept),
               );
             }
-            return merged;
+            return kept;
           },
           (reducibleLeft, reducibleRight) =>
             combineReducible(operator, reducibleLeft, reducibleRight),
@@ -279,12 +280,16 @@ export const CORE_OPERATORS: Builtin[] = [
     if (!isEnumeratedSet(outer) || sets.length !== written.length) {
       return markStreamedSet(createUnion(outer, undefined));
     }
-    const added = sets.flatMap(getWrittenElements);
+    const added: Value[] = [];
+    for (let setIndex = 0; setIndex < sets.length; setIndex++) {
+      const elements = getWrittenElements(sets[setIndex]);
+      for (let index = 0; index < elements.length; index++) added.push(elements[index]);
+    }
     const getUnionLikeTlc = () => {
       const union: MixedSetValue = { kind: "MixedSet", elements: [] };
-      added.forEach((member) => {
+      for (const member of added) {
         if (!isElementOf(member, union)) addBoundedElement(union.elements, member);
-      });
+      }
       return createEnumeratedSet(union.elements);
     };
     if (isMixedSet(outer) || sets.some(isMixedSet)) return getUnionLikeTlc();
@@ -306,7 +311,7 @@ export const CORE_OPERATORS: Builtin[] = [
     if (!isFunctionValue(value)) {
       throw new TlaEvaluationError(`DOMAIN expects a function but received ${formatValue(value)}`);
     }
-    return getDomain(value);
+    return getDomainLikeTlc(value);
   }),
 ];
 
@@ -361,7 +366,7 @@ export const getTraceSpecArithmetic = (builtin: Builtin) => {
   return index === -1 ? undefined : INTEGERS_ARITHMETIC[index];
 };
 
-// Naturals#GEQ names itself > in its errors, and Integers#GT returns a BoolValue.
+// TLC's Naturals#GEQ names itself > in its errors.
 const createComparisonOperators = (module: string) => {
   const getSignature = (method: string, result = "tlc2.value.IBoolValue") =>
     `public static ${result} tlc2.module.${module}.${method}(tlc2.value.impl.Value,tlc2.value.impl.Value)`;
@@ -481,8 +486,6 @@ const createSequencesOperators = (version: TlcVersion) =>
       }
       return rankString(left + right);
     }),
-    // A copy by concat, which builds the long sequences of a loop that appends to one several times
-    // faster than a spread.
     defineOperator("Append", 2, (args) => {
       const message = getEvaluatingMessage(
         version === "1.7.4" ? "Append(v, s)" : "Append(s, v)",
@@ -596,21 +599,21 @@ const TRANSITIVE_CLOSURE_OPERATORS = [
         return [getNodeIndex(ends[0]), getNodeIndex(ends[1])];
       });
       const matrix = nodes.map(() => nodes.map(() => false));
-      edges.forEach((edge) => {
+      for (const edge of edges) {
         matrix[edge[0]][edge[1]] = true;
-      });
+      }
       for (let middle = 0; middle < nodes.length; middle++) {
         for (let from = 0; from < nodes.length; from++) {
           if (!matrix[from][middle]) continue;
-          for (let to = 0; to < nodes.length; to++) {
-            if (matrix[middle][to]) matrix[from][to] = true;
+          for (let target = 0; target < nodes.length; target++) {
+            if (matrix[middle][target]) matrix[from][target] = true;
           }
         }
       }
       return createEnumeratedSet(
         nodes.flatMap((from, fromIndex) =>
-          nodes.flatMap((to, toIndex) =>
-            matrix[fromIndex][toIndex] ? [createTuple([from, to])] : [],
+          nodes.flatMap((target, toIndex) =>
+            matrix[fromIndex][toIndex] ? [createTuple([from, target])] : [],
           ),
         ),
       );
@@ -627,8 +630,14 @@ export const getJavaOverrides = (
   evaluateReplaced: (name: string, args: Value[], context: Context | undefined) => Value,
   getVariableNames: () => string[],
   overriddenModules: ReadonlySet<string> | undefined,
+  environmentVariables: ReadonlyMap<string, string>,
 ) => {
-  const community = overriddenModules?.has(name) ? getCommunityOverrides(name) : undefined;
+  const community = overriddenModules?.has(name)
+    ? getCommunityOverrides(name, files, environmentVariables)
+    : undefined;
+  if (name === "IOUtils") {
+    return [...createIoUtilsOperators(files, evaluateReplaced), ...(community ?? [])];
+  }
   if (community) return community;
   if (name === "TransitiveClosure") return TRANSITIVE_CLOSURE_OPERATORS;
   if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
@@ -645,7 +654,6 @@ export const getJavaOverrides = (
       ),
     ];
   }
-  if (name === "IOUtils") return createIoUtilsOperators(files, evaluateReplaced);
   if (name === "_TLCTrace") {
     return [...createTlcTraceOperators(files, getVariableNames), createTraceStateOperator(runtime)];
   }

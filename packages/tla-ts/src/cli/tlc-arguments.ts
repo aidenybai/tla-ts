@@ -4,6 +4,7 @@ import type { ModuleOperator } from "../check";
 import { parseJavaDouble } from "../java-string";
 import type { ActionStatistics } from "../tlc/action-graph";
 import { MAXIMUM_INTEGER } from "../values";
+import { getErrorCode } from "../errors";
 
 export interface TlcArguments {
   specs: string[];
@@ -19,8 +20,8 @@ export interface TlcArguments {
   maxSetSize: number | undefined;
   isLazyValueExpanded: boolean;
   isViewPrinted: boolean;
-  // An extension: whether a TypeScript model's check prints its frame.
   isFramePrinted: boolean;
+  isStrictThrows: boolean;
   isShared: boolean;
   metadir: string | undefined;
   recoverDirectory: string | undefined;
@@ -35,6 +36,7 @@ export interface TlcArguments {
   isTool: boolean;
   isContinued: boolean;
   isDeadlockChecked: boolean;
+  isModuleDeadlockChecked: boolean;
   isWarningEnabled: boolean;
   isTraceSpecForced: boolean;
   isTraceSpecDisabled: boolean;
@@ -46,6 +48,7 @@ export interface TlcArguments {
   userFile: string | undefined;
   invariants: RuntimeInvariantTemplate[];
   moduleOperators: ModuleOperator[];
+  communityTraceModules: CommunityTraceModule[];
 }
 
 export interface SeededArguments extends TlcArguments {
@@ -59,7 +62,7 @@ export interface RuntimeInvariantTemplate {
   expression: string;
 }
 
-export interface TlcArgumentsError {
+interface TlcArgumentsError {
   kind: "command-line" | "uncaught";
   error: string;
   isTool: boolean;
@@ -122,26 +125,40 @@ interface TraceFormat {
   module: string;
   constant: string;
   operators: Pick<ModuleOperator, "kind" | "operator">[];
+  communityModule: string | undefined;
 }
 
-const getDumpedTrace = (module: string, operator: string, constant: string): TraceFormat => ({
+interface CommunityTraceModule {
+  format: string;
+  module: string;
+}
+
+const getDumpedTrace = (
+  module: string,
+  operator: string,
+  constant: string,
+  communityModule: string | undefined,
+): TraceFormat => ({
   module,
   constant,
   operators: [{ kind: "postcondition", operator }],
+  communityModule,
 });
 
 const DUMPED_TRACES: Record<string, TraceFormat> = {
-  json: getDumpedTrace("_JsonTrace", "_JsonTrace", "_JsonTraceFile"),
+  json: getDumpedTrace("_JsonTrace", "_JsonTrace", "_JsonTraceFile", undefined),
   tla: getDumpedTrace(
     "_TLAPlusCounterExample",
     "_TLAPlusCounterExample",
     "_TLAPlusCounterExampleFile",
+    "IOUtils",
   ),
-  tlc: getDumpedTrace("_TLCTrace", "_TLCTrace", "_TLCTraceFile"),
-  tlcplain: getDumpedTrace("_TLCTracePlain", "_TLCTrace", "_TLCTraceFile"),
-  tlctespec: getDumpedTrace("_TLCTESpec", "_TLCTrace", "_TLCTraceFile"),
-  tlcaction: getDumpedTrace("_TLCActionTrace", "_TLCTrace", "_TLCTraceFile"),
-  dot: getDumpedTrace("_DotTrace", "_DotTrace", "_DotTraceFile"),
+  tlc: getDumpedTrace("_TLCTrace", "_TLCTrace", "_TLCTraceFile", undefined),
+  tlcplain: getDumpedTrace("_TLCTracePlain", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
+  tlcTESpec: getDumpedTrace("_TLCTESpec", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
+  tlcaction: getDumpedTrace("_TLCActionTrace", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
+  dot: getDumpedTrace("_DotTrace", "_DotTrace", "_DotTraceFile", "GraphViz"),
+  cbor: getDumpedTrace("_CBORTrace", "_CBORTrace", "_CBORTraceFile", "CBOR"),
 };
 
 const getLoadedTrace = (module: string, prefix: string): TraceFormat => ({
@@ -151,6 +168,7 @@ const getLoadedTrace = (module: string, prefix: string): TraceFormat => ({
     { kind: "constraint", operator: `${prefix}Constraint` },
     { kind: "view", operator: `${prefix}View` },
   ],
+  communityModule: undefined,
 });
 
 const LOADED_TRACES: Record<string, TraceFormat> = {
@@ -181,7 +199,6 @@ const getDigitValue = (code: number) => {
   return offset % 10;
 };
 
-// Integer.parseInt and Long.parseLong read a decimal digit of any script, one UTF-16 unit at a time.
 const parseJavaInteger = (text: string, bits: 32 | 64) => {
   const digits = text.replace(/\p{Nd}/gu, (digit) =>
     digit.length === 1 ? String(getDigitValue(digit.charCodeAt(0))) : digit,
@@ -205,6 +222,7 @@ const createDefaults = (): TlcArguments => ({
   isLazyValueExpanded: true,
   isViewPrinted: false,
   isFramePrinted: false,
+  isStrictThrows: false,
   isShared: false,
   metadir: undefined,
   recoverDirectory: undefined,
@@ -219,6 +237,7 @@ const createDefaults = (): TlcArguments => ({
   isTool: false,
   isContinued: false,
   isDeadlockChecked: true,
+  isModuleDeadlockChecked: false,
   isWarningEnabled: true,
   isTraceSpecForced: false,
   isTraceSpecDisabled: false,
@@ -230,6 +249,7 @@ const createDefaults = (): TlcArguments => ({
   userFile: undefined,
   invariants: [],
   moduleOperators: [],
+  communityTraceModules: [],
 });
 
 const SWITCHES: Record<string, (parsed: TlcArguments) => void> = {
@@ -240,9 +260,15 @@ const SWITCHES: Record<string, (parsed: TlcArguments) => void> = {
   "-deadlock": (parsed) => {
     parsed.isDeadlockChecked = false;
   },
+  "-checkDeadlock": (parsed) => {
+    parsed.isModuleDeadlockChecked = true;
+  },
   "-cleanup": () => {},
   "-frame": (parsed) => {
     parsed.isFramePrinted = true;
+  },
+  "-strictThrows": (parsed) => {
+    parsed.isStrictThrows = true;
   },
   "-shared": (parsed) => {
     parsed.isShared = true;
@@ -311,7 +337,8 @@ const VALUE_FLAGS: Record<string, ValueFlag> = {
     apply: (parsed, path) => {
       try {
         fileSystem.closeSync(fileSystem.openSync(path, "w"));
-      } catch {
+      } catch (error) {
+        if (getErrorCode(error) === undefined) throw error;
         return "Error: Failed to create user output log file.";
       }
       parsed.userFile = path;
@@ -632,10 +659,16 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
       if (argumentIndex + 1 >= args.length) return reject(traceFlag.missing);
       const format = take();
       const path = take();
-      if (!Object.hasOwn(traceFlag.formats, format.toLowerCase())) {
+      const name = Object.keys(traceFlag.formats).find(
+        (key) => key.toLowerCase() === format.toLowerCase(),
+      );
+      if (name === undefined) {
         return reject(`Error: Unknown format ${format} given to ${traceFlag.name}.`);
       }
-      const trace = traceFlag.formats[format.toLowerCase()];
+      const trace = traceFlag.formats[name];
+      if (trace.communityModule !== undefined) {
+        parsed.communityTraceModules.push({ format: name, module: trace.communityModule });
+      }
       parsed.moduleOperators.push(
         ...trace.operators.map((operator) => ({
           ...operator,

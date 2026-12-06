@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07425 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({(CHOOSE b11440 \in {2, 1, 3} : FALSE) : b11439 \in (2..1 \ {1})} \cup {b11441 \in (SUBSET {1} \cap SUBSET {1}) : (TRUE => TRUE)}) .. ([b11442 \in DOMAIN [x \in Nat |-> x + 1] |-> IF FALSE THEN (1 :> 2) ELSE 2147483647])[(([a |-> 1, b |-> TRUE]).a % SortSeq(<<1>>, LAMBDA p, q : p < q))]))
+Test == PrintT((({(CHOOSE b11440 \in {2, 1, 3} : FALSE) : b11439 \in (2..1 \ {1})} \cup {b11441 \in ((SUBSET {1}) \cap (SUBSET {1})) : (TRUE => TRUE)}) .. ([b11442 \in (DOMAIN [x \in Nat |-> x + 1]) |-> IF FALSE THEN (1 :> 2) ELSE 2147483647])[(([a |-> 1, b |-> TRUE]).a % SortSeq(<<1>>, LAMBDA p, q : p < q))]))
 ====
 
 (*--- recorded

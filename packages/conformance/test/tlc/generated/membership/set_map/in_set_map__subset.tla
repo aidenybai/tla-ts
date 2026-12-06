@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_set_map__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \in ({x + 1 : x \in 1..2}))
+Test == PrintT(((SUBSET {1, 2})) \in ({x + 1 : x \in 1..2}))
 ====
 
 (*--- recorded

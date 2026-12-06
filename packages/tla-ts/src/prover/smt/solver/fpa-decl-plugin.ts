@@ -582,7 +582,6 @@ export const getRmNumeral = (manager: AstManager, expr: number) => {
             : undefined;
 };
 
-// fpa_util::is_considered_uninterpreted: the applications whose value the standard leaves open.
 export const isConsideredUninterpreted = (manager: AstManager, decl: number, args: number[]) => {
   const funcDecl = manager.funcDecls[decl];
   if (funcDecl.family !== FAMILY_FPA) return false;

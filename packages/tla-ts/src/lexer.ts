@@ -351,18 +351,18 @@ const IDENTIFIER = DIGIT | LETTER | UNDERSCORE;
 const LOWERCASE = "abcdefghijklmnopqrstuvwxyz";
 
 const CHARACTER_CLASSES = new Uint8Array(128);
-new Map([
+for (const [characters, characterClass] of new Map([
   ["0123456789", DIGIT | HEX_DIGIT],
   [LOWERCASE + LOWERCASE.toUpperCase(), LETTER],
   ["_", UNDERSCORE],
   ["01", BINARY_DIGIT],
   ["01234567", OCTAL_DIGIT],
   ["abcdefABCDEF", HEX_DIGIT],
-]).forEach((characterClass, characters) => {
+])) {
   for (const character of characters) {
     CHARACTER_CLASSES[character.charCodeAt(0)] |= characterClass;
   }
-});
+}
 
 const isInClass = (code: number, characterClass: number) =>
   code < 128 && (CHARACTER_CLASSES[code] & characterClass) !== 0;
@@ -379,12 +379,12 @@ interface OperatorMatch {
 }
 
 const SYMBOL_OPERATORS_BY_START = new Map<number, string[]>();
-SYMBOL_OPERATORS.forEach((symbol) => {
+for (const symbol of SYMBOL_OPERATORS) {
   const start = symbol.charCodeAt(0);
   const candidates = SYMBOL_OPERATORS_BY_START.get(start) ?? [];
   candidates.push(symbol);
   SYMBOL_OPERATORS_BY_START.set(start, candidates);
-});
+}
 
 const matchSymbolOperator = (source: string, index: number) => {
   const candidates = SYMBOL_OPERATORS_BY_START.get(source.charCodeAt(index));
@@ -472,7 +472,7 @@ const matchBasedNumber = (source: string, index: number, isTlapm = false) => {
   return end === index + 2 ? 0 : end - index;
 };
 
-// A call to a method stays optimized across lexers; a call to a per-call closure deopts on the next call.
+// V8 deoptimizes a call to a per-call closure on the next call, but not a call to a method.
 class Lexer {
   readonly tokens: Token[] = [];
   readonly source: string;
@@ -572,7 +572,6 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
   }
   const lineRest = /[^\n\r]*/y;
   const commentMark = /\(\*|\*\)|\n|\r(?!\n)/g;
-  // Each name is one string object, so looking a name up in a scope compares pointers.
   const names = new Map<string, string>();
   const prefixLines = source.slice(0, headerMatch.index).split(/\r\n?|\n/);
   const lexer = new Lexer(
@@ -626,8 +625,10 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
     if (code === CODE_DASH && source.startsWith("----", index)) {
       const length = skipWhile(source, index, (next) => next === "-") - index;
       const keyword = skipWhile(source, index + length, (next) => next === " ");
-      lexer.pushToken("Separator", "----", length);
-      if (!source.startsWith("MODULE", keyword)) continue;
+      const isHeader = source.startsWith("MODULE", keyword);
+      const image = source.slice(index, isHeader ? keyword + 6 : index + length);
+      lexer.pushToken("Separator", "----", length, image === "----" ? undefined : image);
+      if (!isHeader) continue;
       // SANY and tlapm lex a module header through MODULE, so a name may follow it without a space.
       moduleDepth++;
       lexer.advanceOver(keyword - lexer.index);
@@ -636,7 +637,12 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
     }
     if (code === CODE_EQUALS && source.startsWith("====", index)) {
       const length = skipWhile(source, index, (next) => next === "=") - index;
-      lexer.pushToken("ModuleEnd", "====", length);
+      lexer.pushToken(
+        "ModuleEnd",
+        "====",
+        length,
+        length === 4 ? undefined : source.slice(index, index + length),
+      );
       moduleDepth--;
       if (moduleDepth <= 0) break;
       continue;

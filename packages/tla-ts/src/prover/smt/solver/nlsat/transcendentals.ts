@@ -19,7 +19,6 @@ interface App {
   op: TranscendentalOp;
   arg: number;
   val: number;
-  // Refinements in a row, each of which widens the box the next one excludes.
   retries: number;
 }
 
@@ -32,8 +31,6 @@ interface Atan2App {
 
 const TWO = Rational.of(2n);
 
-// A box around the witness rather than the point alone, so that converging toward a point where
-// the function touches an axiom takes logarithmically many rounds.
 const getExclusionDelta = (scale: Rational, retries: number) =>
   Rational.of(1n << BigInt(Math.min(retries, 30)), 1000000n).mul(scale);
 
@@ -56,7 +53,6 @@ export class NlsatTranscendentals {
     return literal;
   }
 
-  // first * firstCoeff + second * secondCoeff kind bound.
   private mkLinearLiteral(
     first: number,
     firstCoeff: Rational,
@@ -120,7 +116,6 @@ export class NlsatTranscendentals {
     this.mkClause([aboveLower]);
   }
 
-  // The tangent lines exp(x) >= 1 + x and log(x) <= x - 1 hold on the whole domain.
   private addGlobalAxioms(op: TranscendentalOp, arg: number, val: number) {
     if (op === "exp") {
       this.mkClause([
@@ -151,8 +146,6 @@ export class NlsatTranscendentals {
     else if (op === "acos") this.addBounds(val, Rational.zero, PI_UPPER);
   }
 
-  // sin^2 + cos^2 = 1, cosh^2 - sinh^2 = 1 and cosh^2 (1 - tanh^2) = 1 for applications to the
-  // same argument.
   private addIdentityAxioms(op: TranscendentalOp, arg: number, val: number) {
     for (const other of this.apps.slice(0, -1)) {
       if (other.arg !== arg) continue;
@@ -196,8 +189,6 @@ export class NlsatTranscendentals {
     v1.reset();
   }
 
-  // Exact Taylor brackets: exp, log and atan are increasing where their series apply, and the
-  // bracket of sin and cos accounts for an extremum inside the box.
   private getExactBracket(op: TranscendentalOp, low: Rational, high: Rational) {
     if (op === "sin" || op === "cos") return getSinCosTaylorBracket(op, low, high);
     const getBracket =
@@ -214,7 +205,6 @@ export class NlsatTranscendentals {
     return { low: lowBracket.low, high: highBracket.high };
   }
 
-  // Excludes the box [low, high] of arg unless val lies in [valLow, valHigh].
   private excludeBox(app: App, low: Rational, high: Rational, valLow: Rational, valHigh: Rational) {
     const value = this.solver.getValue(app.val);
     if (this.compare(value, valLow) >= 0 && this.compare(value, valHigh) <= 0) {
@@ -257,8 +247,6 @@ export class NlsatTranscendentals {
     );
   }
 
-  // atan2(y, x) has the sign of y, and lies in the range of the open quadrant of a box around (y,
-  // x). A box that crosses an axis may span the branch cut, so it is left alone.
   private refineAtan2(app: Atan2App) {
     const solver = this.solver;
     const am = solver.am;
@@ -316,7 +304,6 @@ export class NlsatTranscendentals {
     return true;
   }
 
-  // exp is increasing, and so is log on positive arguments.
   private refineMonotonicityPair(first: App, second: App) {
     const solver = this.solver;
     const am = solver.am;
@@ -367,7 +354,6 @@ export class NlsatTranscendentals {
     return isAdded;
   }
 
-  // Called when the search finds a model: adds a clause for each application the model violates.
   refine() {
     let isAdded = false;
     for (const app of this.apps) if (this.refineApp(app)) isAdded = true;
@@ -376,7 +362,6 @@ export class NlsatTranscendentals {
     return isAdded;
   }
 
-  // The variables live outside polynomials, so a reorder of the solver renames them here.
   rename(permutation: readonly number[]) {
     for (const app of this.apps) {
       app.arg = permutation[app.arg];

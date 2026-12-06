@@ -43,7 +43,6 @@ interface PbArgs {
   k: Rational;
 }
 
-// pb_rewriter_util over literals. Only inequalities reach it: equalities split into two at internalization.
 const unique = (args: PbArgs) => {
   for (const arg of args.items)
     if (isNegated(arg.lit)) {
@@ -581,7 +580,6 @@ export class TheoryPb extends Theory {
       }
     if (next < bound) {
       let alit = card.args[next];
-      // The asserting literal has the highest level, so conflict resolution can start from it.
       for (let index = bound; index < size; index++)
         if (context.getAssignLevel(alit) < context.getAssignLevel(card.args[index])) {
           card.swap(next, index);
@@ -788,8 +786,7 @@ export class TheoryPb extends Theory {
       this.antecedents.push(card.lit);
   }
 
-  // Z3 never raises the level it compares against from 0, so this picks the last false active
-  // literal, not the one with the highest level.
+  // Z3 never raises the level it compares with from 0, so this picks the last false active literal.
   private getAssertingLiteral(input: Literal) {
     const context = this.context;
     const boolVar = getVar(input);
@@ -846,7 +843,7 @@ export class TheoryPb extends Theory {
     this.normalizeActiveCoeffs();
     for (const boolVar of this.activeVars)
       this.coeffs[boolVar] = Math.trunc(this.coeffs[boolVar] / gcd);
-    // The bound is added to the unsigned divisor as an unsigned number.
+    // Z3 adds the bound to the unsigned divisor as an unsigned number.
     this.bound = Math.floor(((this.bound + gcd - 1) >>> 0) / gcd) | 0;
   }
 

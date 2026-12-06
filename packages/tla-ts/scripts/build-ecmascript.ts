@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseConfig } from "../src/config";
 import { createEnvironment } from "../src/environment";
+import { SpecificationError } from "./errors";
 
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
 const PARTS_DIRECTORY = join(ECMASCRIPT_DIRECTORY, "parts");
@@ -43,7 +44,9 @@ const duplicates = operators.filter(
   (operator, index) => operators.findIndex((other) => other.name === operator.name) !== index,
 );
 if (duplicates.length > 0) {
-  throw new Error(`Defined twice: ${duplicates.map((operator) => operator.name).join(", ")}`);
+  throw new SpecificationError(
+    `Defined twice: ${duplicates.map((operator) => operator.name).join(", ")}`,
+  );
 }
 
 const names = [
@@ -57,9 +60,8 @@ const names = [
 ].toSorted();
 
 const getCodeUnits = (text: string) =>
-  Array.from({ length: text.length }, (_, index) => text.charCodeAt(index));
+  Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index));
 
-// A chain of @@ nests a level a name, deeper than a browser worker's stack lets a check load.
 const mergeBalanced = (entries: string[]): string[] => {
   if (entries.length === 1) return entries;
   const middle = Math.floor(entries.length / 2);
@@ -126,7 +128,7 @@ const resumeFrame = [
   ...steps.map(
     (step, index) =>
       `  ${index === 0 ? "CASE" : "  []"} frame.step = "${step.name}" -> ${step.name}(${[
-        ...step.args.map((_, argIndex) => `frame.args[${argIndex + 1}]`),
+        ...step.args.map((_value, argIndex) => `frame.args[${argIndex + 1}]`),
         "r",
       ].join(", ")})`,
   ),
@@ -179,11 +181,8 @@ writeFileSync(
 createEnvironment(parseConfig("CONSTANTS None = None Empty = Empty Absent = Absent"), {
   source: "---- MODULE Check ----\nEXTENDS JS\n====",
   loadModule: (name) => {
-    try {
-      return readFileSync(join(ECMASCRIPT_DIRECTORY, `${name}.tla`), "utf8");
-    } catch {
-      return undefined;
-    }
+    const path = join(ECMASCRIPT_DIRECTORY, `${name}.tla`);
+    return existsSync(path) ? readFileSync(path, "utf8") : undefined;
   },
   print: () => {},
   files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },

@@ -14,12 +14,10 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import ts from "@typescript/typescript6";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { type ExportCounts, getExportLines } from "../../src/typescript/spec/frame";
 import { createLibrary, readJsTlaFiles } from "../../src/typescript/spec/library";
-import { recordHostRealm } from "../../src/typescript/spec/realm";
+import { getRealmQuery, recordHostRealm } from "../../src/typescript/spec/realm";
 
-// What a compile and a check of a file give: the check's status, the violated name, the trace's
-// states and actions, a failure's message, and how many states the check found, or the named error
-// that either throws.
 interface Outcome {
   status?: string;
   distinctStates?: number;
@@ -28,11 +26,10 @@ interface Outcome {
   actions?: string[];
   message?: string;
   regions?: { name: string; start: number; end: number; definitions: string[] }[];
+  exportCounts?: ExportCounts;
   error?: { name: string; isTlaError: boolean; message: string };
 }
 
-// The texts of TypeScript's declaration files, by name, every one of them, as the website bundles
-// them.
 const getLibraries = () => {
   const directory = dirname(ts.getDefaultLibFilePath({}));
   return readdirSync(directory)
@@ -40,12 +37,6 @@ const getLibraries = () => {
     .map((fileName) => [fileName, readFileSync(join(directory, fileName), "utf8")] as const);
 };
 
-// JS.tla's evaluation nests deeper than a test's stack, so the API runs on a worker with a 256 MB
-// stack, or with 8 MB, as the CLI's thread has. A request compiles with the public compile, or on
-// JS.tla from a realm that Node recorded and that went through JSON, as a browser reads it, and, as
-// in a browser, without Node's built-in modules, which a browser's process, where it has one, lacks.
-// On a browser's worker, TypeScript also has no system to read files through, and the compile has
-// none of Node's own globals: its process, Buffer, global, and setImmediate.
 const createApi = (stackSizeMb: number, isBrowser = false) => {
   const worker = new Worker(
     `const { register } = require("node:module");
@@ -72,7 +63,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
     const [, , , , , library, prepare, realm] = modules;
     if (recorded === undefined) {
       const files = library.readJsTlaFiles(workerData.directory);
-      const host = { files, realm: realm.recordHostRealm(library.createLibrary(files)) };
+      const host = { files, realm: realm.recordHostRealm(realm.getRealmQuery(library.createLibrary(files))) };
       recorded = prepare.prepareHostRuntime(JSON.parse(JSON.stringify(host)));
     }
     return recorded;
@@ -115,6 +106,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
           message: result.failure?.message,
           distinctStates: result.distinctStates,
           regions: spec.regions,
+          exportCounts: spec.exportCounts,
         },
       });
     } catch (error) {
@@ -148,7 +140,6 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
     fileName: string,
     isRecorded = false,
     isLibraryPassed = true,
-    // The files that the compile runs the program on, by absolute path, in place of the host's.
     files?: Record<string, string>,
     isCheckedTwice = false,
   ) =>
@@ -172,30 +163,26 @@ const getCliStackOutcome = createApi(8);
 
 const getBrowserOutcome = createApi(256, true);
 
-// The worker prepares JS.tla's runtime before the first check, which takes longer than a check.
-beforeAll(
-  () =>
-    Promise.all([
-      getOutcome("", "empty.ts"),
-      getOutcome("", "empty.ts", true),
-      getBrowserOutcome("", "empty.ts", true),
-    ]),
-  120_000,
+beforeAll(() =>
+  Promise.all([
+    getOutcome("", "empty.ts"),
+    getOutcome("", "empty.ts", true),
+    getBrowserOutcome("", "empty.ts", true),
+  ]),
 );
 
-// The message of a run that fails: a check's failure, or the error that its check throws as the
-// spec starts, as a spec without variables fails.
 const getFailure = (outcome: Outcome) => outcome.message ?? outcome.error?.message;
 
-// What Node writes to stderr and the code it exits with as it runs a file, with others beside it,
-// in an environment of the variables given.
-const runNode = (files: Record<string, string>, entry: string, env = process.env) => {
+const runNode = (files: Record<string, string>, entry: string, environment = process.env) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-api-"));
-  Object.entries(files).forEach(([name, text]) => {
+  for (const [name, text] of Object.entries(files)) {
     mkdirSync(dirname(join(directory, name)), { recursive: true });
     writeFileSync(join(directory, name), text);
+  }
+  const result = spawnSync(process.execPath, [join(directory, entry)], {
+    encoding: "utf8",
+    env: environment,
   });
-  const result = spawnSync(process.execPath, [join(directory, entry)], { encoding: "utf8", env });
   rmSync(directory, { recursive: true });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 };
@@ -344,7 +331,6 @@ describe("compile and check a model whose actions Node runs", () => {
     ]);
   });
 
-  // The website compiles on a browser's worker, where TypeScript has no system.
   it("agrees with Node on a browser's worker", async () => {
     const outcome = await getBrowserOutcome(getSource(3), "counter.ts", true);
     expect(outcome).toEqual(await getOutcome(getSource(3), "counter.ts"));
@@ -358,8 +344,24 @@ describe("compile and check a model whose actions Node runs", () => {
   });
 });
 
-// A browser has no file system, so TypeScript reads a JavaScript model's types, and a module's
-// imports resolve, from the one file the page has.
+describe("leave a module's deadlocks unchecked on a browser's worker, as the CLI does", () => {
+  const getSource = (invariant: string) =>
+    `let done = false;\n\nexport const finish = () => {\n  if (done) throw new Error("twice");\n  done = true;\n};\n${invariant}`;
+
+  it("agrees with the CLI", async () => {
+    expect(await getBrowserOutcome(getSource(""), "once.ts", true)).toMatchObject({
+      status: "success",
+      distinctStates: 2,
+    });
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      await getBrowserOutcome(getSource("\nexport const open = () => !done;\n"), "once.ts", true),
+    ).toMatchObject({ status: "invariant-violation", name: "open" });
+  });
+});
+
 describe("compile a program on a browser's worker, which has no files", () => {
   const getSource = (limit: string) =>
     `${limit}\n\nlet count = 0;\n\nexport const increment = () => {\n  if (count < limit) count += 1;\n};\n\nexport const reset = () => {\n  count = 0;\n};\n\nexport const bounded = () => count <= 2;\n`;
@@ -415,8 +417,6 @@ describe("compile a program on a browser's worker, which has no files", () => {
     });
   });
 
-  // TypeScript reads its declaration files through its file system, so a host without one passes
-  // their texts.
   it("stops at a model's types without TypeScript's declaration files", async () => {
     const source = getSource("const limit = 3;");
     expect((await getBrowserOutcome(source, "counter.ts", true, false)).error).toEqual({
@@ -441,10 +441,7 @@ describe("compile a program on a browser's worker, which has no files", () => {
   });
 });
 
-// A browser has no file system, so it passes the files of the packages that a program imports, on
-// which the program runs as Node runs it from / in an environment of NODE_ENV=production alone.
 describe("run a program on the files that a host passes, as Node runs it on them", () => {
-  // The files of a package in a node_modules directory, by their path from the root.
   const getPackageFiles = (name: string, directory: string) =>
     Object.fromEntries(
       globSync("**/*", { cwd: directory, withFileTypes: true })
@@ -457,9 +454,8 @@ describe("run a program on the files that a host passes, as Node runs it on them
           ];
         }),
     );
-  // The files from the root, at their absolute paths, as a host passes them.
   const getHostFiles = (files: Record<string, string>) =>
-    Object.fromEntries(Object.entries(files).map(([name, text]) => [`/${name}`, text]));
+    Object.fromEntries(Object.entries(files).map((entry) => [`/${entry[0]}`, entry[1]]));
 
   describe("check the website's search box on React's files", () => {
     const WEBSITE = join(import.meta.dirname, "../../../website");
@@ -469,9 +465,6 @@ describe("run a program on the files that a host passes, as Node runs it on them
     };
     const SOURCE = readFileSync(join(WEBSITE, "src/examples/search-box.tsx"), "utf8");
     const RACE = ['type("t")', 'type("tl")', 'respond("tl")', 'respond("t")'];
-    // The invariant after each action that Node runs in turn, on the JavaScript that TypeScript
-    // writes for the file's JSX, in the environment that a page gives, which loads React's
-    // production build.
     const replay = (source: string, actions: string[]) =>
       JSON.parse(
         runNode(
@@ -503,9 +496,8 @@ describe("run a program on the files that a host passes, as Node runs it on them
       });
       expect(outcome.trace?.at(-1)).toMatchObject({ query: '"tl"', results: '"t"' });
       expect(replay(SOURCE, outcome.actions ?? [])).toEqual([true, true, true, true, false]);
-    }, 300_000);
+    });
 
-    // A box that shows only the response to its latest query.
     it("rejects another result", async () => {
       const source = SOURCE.replace("  results = text;", "  if (text === query) results = text;");
       expect(source).not.toBe(SOURCE);
@@ -513,11 +505,9 @@ describe("run a program on the files that a host passes, as Node runs it on them
         await getBrowserOutcome(source, "search-box.tsx", true, true, getHostFiles(REACT)),
       ).toMatchObject({ status: "success" });
       expect(replay(source, RACE)).toEqual([true, true, true, true, true]);
-    }, 300_000);
+    });
   });
 
-  // A package's exports name a file for each set of conditions, of which Node 26 matches node,
-  // import or require, module-sync, node-addons, and default.
   describe("load the file that a package's exports name for Node's conditions", () => {
     const PACKAGE = {
       "node_modules/pick/package.json": JSON.stringify({
@@ -565,8 +555,6 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
-  // Node reads a subpath's own key of a package's exports before any pattern, as Solid's exports
-  // give the package's index beside patterns of its files.
   describe("load the file of a package's export beside its patterns", () => {
     const PACKAGE = {
       "node_modules/patterned/package.json": JSON.stringify({
@@ -598,9 +586,6 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
-  // Node matches a subpath against the patterns of a package's exports, the most specific first, as
-  // Effect's exports give each of its modules by "./*" and leave out its internal ones by
-  // "./internal/*": null, and a # specifier against the imports of the file's own package.
   describe("load the file that a pattern of a package's exports or imports matches", () => {
     const PACKAGE = {
       "package.json": JSON.stringify({ name: "app", imports: { "#parts/*": "./parts/*.mjs" } }),
@@ -638,9 +623,6 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
-  // The program's process.env holds NODE_ENV=production alone, as a bundler gives a program that
-  // it builds for a browser, though the process that compiles it has NODE_ENV=test, which vitest
-  // sets, and HOME. A package's index then requires its production build, as React's does.
   describe("read process.env as Node does in a bundler's environment", () => {
     const PACKAGE = {
       "node_modules/build/package.json": JSON.stringify({ name: "build", exports: "./index.js" }),
@@ -678,8 +660,26 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
-  // Node loads only the build that a package's index requires for the program's NODE_ENV, as
-  // React's index does, so a program runs where the other build requires a file that isn't there.
+  describe("reject a time zone that Node rejects on a browser's worker, as the CLI does", () => {
+    const getSource = (expected: string) =>
+      `let named = "accepted";\ntry {\n  new Intl.DateTimeFormat("en-US", { timeZone: "Mars/Olympus" });\n} catch (error) {\n  named = error.name;\n}\nif (named !== ${JSON.stringify(expected)}) throw new Error(named);\n`;
+
+    it("agrees with Node", async () => {
+      const source = getSource("RangeError");
+      expect(runNode({ "zone.mjs": source }, "zone.mjs").status).toBe(0);
+      expect(await getOutcome(source, "zone.mjs")).toMatchObject({ status: "success" });
+      expect(await getBrowserOutcome(source, "zone.mjs", true)).toMatchObject({
+        status: "success",
+      });
+    });
+
+    it("rejects another result", async () => {
+      const source = getSource("accepted");
+      expect(runNode({ "zone.mjs": source }, "zone.mjs").stderr).toContain("Error: RangeError");
+      expect(getFailure(await getBrowserOutcome(source, "zone.mjs", true))).toContain("RangeError");
+    });
+  });
+
   describe("load only the build that a package's index requires for NODE_ENV", () => {
     const PACKAGE = {
       "node_modules/build/package.json": JSON.stringify({ name: "build", exports: "./index.js" }),
@@ -711,8 +711,6 @@ describe("run a program on the files that a host passes, as Node runs it on them
       ).toContain("production");
     });
 
-    // A file that declares process reads its own, so the program's code reads process.env as it
-    // runs, and loads both builds.
     it("stops where a file declares process", async () => {
       const source = `const process = {};\n${getSource("production")}`;
       expect(runNode({ ...PACKAGE, "main.cjs": source }, "main.cjs", ENVIRONMENT).status).toBe(0);
@@ -740,9 +738,6 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
-  // TypeScript resolves a target of a package's imports that is itself a specifier of imports by
-  // the imports again, without end where #* maps every one to another, which Node resolves as a
-  // package's name and doesn't find.
   it("stops at a specifier of imports whose package's imports hold a target of imports", async () => {
     const files = { "package.json": JSON.stringify({ name: "app", imports: { "#*": "#x" } }) };
     const source = 'require("#y");\n';
@@ -758,8 +753,6 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
-  // TypeScript's program reads the types of the files that a model imports among those that the
-  // host passes, as a package's that Node loads.
   describe("check a model whose file imports a package that the host passes", () => {
     const SOURCE = `import { limit } from "limit";\n\nlet count = 0;\n\nexport const increment = () => {\n  if (count < limit) count += 1;\n};\n\nexport const reset = () => {\n  count = 0;\n};\n\nexport const bounded = () => count <= 2;\n`;
     const getFiles = (limit: number) => ({
@@ -803,9 +796,6 @@ describe("run a program on the files that a host passes, as Node runs it on them
       expect(replay(2, 3)).toEqual([true, true, true, true]);
     });
 
-    // A second check of a model's spec, as the website runs where a search passes the states that
-    // it graphs, reads the operators that the first check resolved, such as HeapKept, which a
-    // check's call passes a LAMBDA, as the first check read them.
     describe("check a model's spec a second time as the first", () => {
       it("agrees with Node", async () => {
         const outcome = await getBrowserOutcome(
@@ -840,8 +830,6 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
-  // The project of a tsconfig.json among the files that the host passes compiles a file's JSX by
-  // its options, as TypeScript writes the JavaScript that Node runs.
   describe("compile a file by the project that the host passes", () => {
     const TSCONFIG = JSON.stringify({
       compilerOptions: { jsx: "react", jsxFactory: "tag", lib: ["ESNext"] },
@@ -892,9 +880,6 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
-  // A project's options name the declaration files that give the globals of its files, as Set,
-  // which the host passes the texts of, as the website bundles every one of them (see
-  // typescript-libraries.test.ts for a host that passes too few).
   describe("read a project's declaration files from the texts that the host passes", () => {
     const SOURCE = `const seen = new Set<number>();\n\nexport const add = () => {\n  if (seen.size < 3) seen.add(seen.size);\n};\n\nexport const reset = () => {\n  seen.clear();\n};\n\nexport const small = () => seen.size <= 2;\n`;
     const getTsconfig = (options: string) => `{ "compilerOptions": ${options} }\n`;
@@ -902,7 +887,7 @@ describe("run a program on the files that a host passes, as Node runs it on them
     it.each([
       ["the default library of its target", '{ "target": "ES2022" }'],
       ["the libraries that it names", '{ "target": "ES2022", "lib": ["ESNext"] }'],
-    ])("agrees with Node on %s", async (_, options) => {
+    ])("agrees with Node on %s", async (_value, options) => {
       const node = await getOutcome(SOURCE, "seen.ts");
       expect(node).toMatchObject({ status: "invariant-violation", name: "small" });
       const outcome = await getBrowserOutcome(
@@ -918,8 +903,6 @@ describe("run a program on the files that a host passes, as Node runs it on them
   });
 });
 
-// A browser has no package.json to name a file's type, so a file loads as Node loads one without:
-// a .mjs file as an ES module, a .cjs file as CommonJS, and another by its syntax.
 describe("load a file on a browser's worker as Node does without a package.json", () => {
   const COMMON_JS =
     'if (typeof module === "undefined" || this !== module.exports) throw new Error("not CommonJS");\n';
@@ -945,8 +928,32 @@ describe("load a file on a browser's worker as Node does without a package.json"
   });
 });
 
-// A browser prepares JS.tla's runtime from a realm that Node recorded, which holds no functions of
-// the host, so the spec is Node's but where the program asks the host about a locale tag.
+describe("say on a browser's worker that a check of a module's exports checks none, as the CLI does", () => {
+  const getUncalledLine = async (source: string) => {
+    const outcome = await getBrowserOutcome(source, "kinds.ts", true);
+    expect(outcome.status).toBe("success");
+    return outcome.exportCounts && getExportLines(outcome.exportCounts, "kinds.ts").uncalled;
+  };
+
+  it("agrees with the CLI", async () => {
+    expect(
+      await getUncalledLine(
+        'export type Kind = "a" | "b";\nexport declare const brand: unique symbol;\nconst label = (kind: Kind) => kind;\nexport default label;\n',
+      ),
+    ).toBe(
+      "tla-ts can't check any export of kinds.ts: it calls only the functions that a module exports by name, and kinds.ts exports none",
+    );
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      await getUncalledLine(
+        'export type Kind = "a" | "b";\nexport const label = (kind: Kind) => kind;\n',
+      ),
+    ).toBeUndefined();
+  });
+});
+
 describe("map a file's declarations to the program's code", () => {
   it("gives each top-level declaration its text and the definitions it compiles to", async () => {
     const source =
@@ -992,8 +999,6 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
     });
   });
 
-  // A script's spec keeps the state that the script ends in, as the CLI's does, so a check finds
-  // one state rather than none.
   describe("count the state that a script ends in, as the CLI does", () => {
     const getSource = (expected: number) =>
       `const kind = [0].length - 1;\nif (kind !== ${expected}) throw new RangeError("kind " + kind);\n`;
@@ -1014,9 +1019,6 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
     });
   });
 
-  // Without a Node to parse a file, as in a browser, tla-ts's port of V8's parser finds its early
-  // errors, where TypeScript's checker, which tla-ts ran before, inferred a long chain of JSDoc
-  // types past any stack.
   describe("check a file's early errors without a Node to parse it", () => {
     const getSource = (expected: number) =>
       `const kind = [0].length - 1;\nif (kind !== ${expected}) throw new RangeError("kind " + kind);\n`;
@@ -1045,21 +1047,15 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
       );
     });
 
-    // On the CLI's stack, TypeScript's checker ran out of stack on a chain of ten thousand types,
-    // which V8's parse reads as comments.
     it("agrees with Node on a chain of ten thousand JSDoc types", async () => {
-      const source = `${Array.from({ length: 10000 }, (_, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {10000} Kind10000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\n`;
+      const source = `${Array.from({ length: 10000 }, (_value, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {10000} Kind10000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\n`;
       expect(runNode({ "kinds.js": source }, "kinds.js").status).toBe(0);
       expect(await getCliStackOutcome(source, "kinds.js", true)).toMatchObject({
         status: "success",
       });
-    }, 120_000);
+    });
   });
 
-  // Under Bun, which records no host, the API compiles with a realm that Node recorded and that
-  // went through JSON, and with no Node to resolve a specifier, as on the website: a relative
-  // import that names its file loads it, as Node does, and any other stops, where Node may load
-  // another file or none, as for an extensionless name or a .js name of a TypeScript file.
   describe("resolve an import under Bun, without Node's resolution, as Node would or stop", () => {
     const directory = mkdtempSync(join(tmpdir(), "js-tla-api-bun-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -1079,11 +1075,14 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
     // The outcome of each program, compiled and checked under Bun, by its file's name.
     const outcomes: Record<string, { status: string; message?: string }> = {};
     beforeAll(() => {
-      Object.entries(files).forEach((entry) => writeFileSync(join(directory, entry[0]), entry[1]));
+      for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
       const jsTlaFiles = readJsTlaFiles(join(import.meta.dirname, "../../ecmascript"));
       writeFileSync(
         join(directory, "host.json"),
-        JSON.stringify({ files: jsTlaFiles, realm: recordHostRealm(createLibrary(jsTlaFiles)) }),
+        JSON.stringify({
+          files: jsTlaFiles,
+          realm: recordHostRealm(getRealmQuery(createLibrary(jsTlaFiles))),
+        }),
       );
       writeFileSync(
         join(directory, "run.ts"),
@@ -1115,10 +1114,11 @@ console.log(JSON.stringify(outcomes));
         ],
         { encoding: "utf8" },
       );
-      Object.entries(JSON.parse(run.stdout) as typeof outcomes).forEach((entry) => {
+      const read: typeof outcomes = JSON.parse(run.stdout);
+      for (const entry of Object.entries(read)) {
         outcomes[entry[0].slice(directory.length + 1)] = entry[1];
-      });
-    }, 300_000);
+      }
+    });
     const runFile = (name: string) =>
       spawnSync(process.execPath, [join(directory, name)], { encoding: "utf8" });
 

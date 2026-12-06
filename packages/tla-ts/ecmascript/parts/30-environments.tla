@@ -243,6 +243,9 @@ GetThisValue(ref) == IF ref.this = Empty THEN ref.base ELSE ref.this
 GetValue(s, v) ==
   IF v.type # "reference" THEN Ok(s, v)
   ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")
+  ELSE IF IsPropertyReference(v) /\ ~IsObject(v.base) /\ ~IsNullish(v.base) /\ v.name.type # "private" THEN
+    LET k == IF IsPropertyKey(v.name) THEN Ok(s, v.name) ELSE ToPropertyKey(s, v.name) IN
+    IF IsAbrupt(k) THEN k ELSE PrimitiveGet(k.s, v.base, Val(k), GetThisValue(v))
   ELSE IF IsPropertyReference(v) THEN
     LET base == ToObject(s, v.base) IN
     IF IsAbrupt(base) THEN base

@@ -128,12 +128,12 @@ const eqVar = (
 ) => {
   const checkFree = (
     terms: readonly Term[],
-    orientation: boolean,
+    isOriented: boolean,
     variable: Term,
   ): [boolean, boolean] => {
-    if (variable.kind !== "Free") return [orientation, false];
-    if (!isCheckingFrees || !orientation || terms.some((term) => occs(variable, term)))
-      return [orientation, true];
+    if (variable.kind !== "Free") return [isOriented, false];
+    if (!isCheckingFrees || !isOriented || terms.some((term) => occs(variable, term)))
+      return [isOriented, true];
     throw new NoMatch();
   };
   const visit = (
@@ -222,7 +222,8 @@ const instSubstTac = (context: HypsubstContext, isLeft: boolean, rule: Thm): Goa
       }
     })();
     if (sides === undefined) return noTac(state);
-    const [left, right] = sides;
+    const left = sides[0];
+    const right = sides[1];
     const params = stripParams(goal);
     const paramType = fastypeOf1(
       [...params].reverse().map((param) => param.type),

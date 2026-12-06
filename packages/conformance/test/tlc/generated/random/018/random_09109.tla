@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09109 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({([a |-> (b14155 * b14155), b |-> (FALSE < 2)]).a : b14155 \in {b14156 \in (DOMAIN (1 :> 2) \cup (Nat \ {2, 1, 3})) : ((CHOOSE f \in [1..2 -> {}] : TRUE) <=> (TRUE \/ TRUE))}})
+Test == PrintT({([a |-> (b14155 * b14155), b |-> (FALSE < 2)]).a : b14155 \in {b14156 \in ((DOMAIN (1 :> 2)) \cup (Nat \ {2, 1, 3})) : ((CHOOSE f \in [1..2 -> {}] : TRUE) <=> (TRUE \/ TRUE))}})
 ====
 
 (*--- recorded

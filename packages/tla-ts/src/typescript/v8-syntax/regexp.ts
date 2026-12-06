@@ -12,8 +12,7 @@ import {
 const END = 1 << 21;
 const INFINITY = 0x7fffffff;
 const MAX_CAPTURES = 32767;
-// V8 recurses once per nested class under the v flag and reports a stack overflow at a depth that
-// depends on the stack it was called with.
+// V8 overflows on nested classes at a depth that depends on the stack it was called with.
 const MAX_CLASS_DEPTH = 1000;
 const ID_START = /[$_\p{ID_Start}]/u;
 const ID_CONTINUE = /[$_\u200c\u200d\p{ID_Continue}]/u;
@@ -701,7 +700,6 @@ export const getRegExpError = (pattern: string, flags: string): string | undefin
     return first.hasStrings;
   };
 
-  // Returns whether the class may contain strings, which only a class under the v flag can.
   const parseCharacterClass = (): boolean => {
     advance();
     const isNegated = is(current, "^");

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00970 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (DOMAIN (2 :> 7) \subseteq ({b1563 : b1563 \in {1, 2}} \cap DOMAIN [a |-> 1])) THEN (((CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE) @@ (FALSE :> 0)))[([a |-> FALSE, b |-> <<1, 2>>]).a] ELSE ([[b1564 \in {x \in 1..3 : x > 1} |-> b1564] EXCEPT ![(-1 - -1)] = (2147483647)[2147483647]])[([b1565 \in {2, 1, 3} |-> b1565])[LET b1566 == 7 IN 7]])
+Test == PrintT(IF ((DOMAIN (2 :> 7)) \subseteq ({b1563 : b1563 \in {1, 2}} \cap (DOMAIN [a |-> 1]))) THEN (((CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE) @@ (FALSE :> 0)))[([a |-> FALSE, b |-> <<1, 2>>]).a] ELSE ([[b1564 \in {x \in 1..3 : x > 1} |-> b1564] EXCEPT ![(-1 - -1)] = (2147483647)[2147483647]])[([b1565 \in {2, 1, 3} |-> b1565])[LET b1566 == 7 IN 7]])
 ====
 
 (*--- recorded

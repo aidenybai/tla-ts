@@ -15,7 +15,6 @@ import { RandomGen } from "./random-gen";
 
 export interface AccessorDef {
   name: string;
-  // A sort, or -1 - i for the i-th datatype of the declaration until it exists.
   range: number;
 }
 
@@ -161,8 +160,10 @@ const isWellFounded = (manager: AstManager, defs: DatatypeDef[], sorts: number[]
   let numWellFounded = 0;
   for (let isChanged = true; isChanged && numWellFounded < defs.length;) {
     isChanged = false;
-    defs.forEach((def, index) => {
-      if (isWellFoundedDef[index]) return;
+    for (let index = 0; index < defs.length; index++) {
+      const def = defs[index];
+
+      if (isWellFoundedDef[index]) continue;
       const hasGroundedConstructor = def.constructors.some((constructor) =>
         constructor.accessors.every((accessor) => {
           for (const subsort of getSubsorts(manager, accessor.range, [])) {
@@ -174,11 +175,11 @@ const isWellFounded = (manager: AstManager, defs: DatatypeDef[], sorts: number[]
           return true;
         }),
       );
-      if (!hasGroundedConstructor) return;
+      if (!hasGroundedConstructor) continue;
       isChanged = true;
       isWellFoundedDef[index] = true;
       numWellFounded++;
-    });
+    }
   }
   return numWellFounded === defs.length;
 };
@@ -212,7 +213,7 @@ const isRecursiveDef = (manager: AstManager, start: DatatypeDef) => {
     const def = manager.datatypeDefs.get(name);
     if (def === undefined) return true;
     isBlack.set(name, false);
-    let canProcess = true;
+    let shouldProcess = true;
     for (const constructor of def.constructors)
       for (const accessor of constructor.accessors)
         for (const subsort of getSubsorts(manager, accessor.range, [])) {
@@ -221,9 +222,9 @@ const isRecursiveDef = (manager: AstManager, start: DatatypeDef) => {
           if (status === false && manager.sortNames[subsort] === start.name) return true;
           if (status !== undefined) continue;
           todo.push(subsort);
-          canProcess = false;
+          shouldProcess = false;
         }
-    if (!canProcess) continue;
+    if (!shouldProcess) continue;
     isBlack.set(name, true);
     todo.pop();
   }
@@ -289,7 +290,7 @@ const computeSizeFunctions = (manager: AstManager, names: string[]) => {
     }
     isBlack.set(name, false);
     let isInfinite = false;
-    let canProcess = true;
+    let shouldProcess = true;
     const def = manager.datatypeDefs.get(name);
     if (def === undefined) return;
     for (const constructor of def.constructors)
@@ -300,10 +301,10 @@ const computeSizeFunctions = (manager: AstManager, names: string[]) => {
         if (status === false) isInfinite = true;
         else if (status === undefined && names.includes(rangeName)) {
           todo.push(rangeName);
-          canProcess = false;
+          shouldProcess = false;
         }
       }
-    if (!canProcess) continue;
+    if (!shouldProcess) continue;
     todo.pop();
     isBlack.set(name, true);
     if (isInfinite) {

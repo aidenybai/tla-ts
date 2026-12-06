@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05706 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b8779 \in (-1 + 2147483647) : (b8779 < 3)} \cap DOMAIN (2 :> 3)) \cup UNION {((1 - 3) .. (<<5, 6>>)[7]), {(3 - b8780) : b8780 \in ({2, 1, 3} \cup 3)}}))
+Test == PrintT((({b8779 \in (-1 + 2147483647) : (b8779 < 3)} \cap (DOMAIN (2 :> 3))) \cup (UNION {((1 - 3) .. (<<5, 6>>)[7]), {(3 - b8780) : b8780 \in ({2, 1, 3} \cup 3)}})))
 ====
 
 (*--- recorded

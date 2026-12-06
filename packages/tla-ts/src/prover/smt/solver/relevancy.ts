@@ -50,15 +50,15 @@ export class RelevancyPropagator {
     else this.addHandler(source, () => this.markAsRelevant(target));
   }
 
-  addWatch(expr: number, value: boolean, handler: RelevancyHandler) {
+  addWatch(expr: number, isTrue: boolean, handler: RelevancyHandler) {
     if (!this.isEnabled) return;
-    const assignment = this.context.findAssignment(expr) * (value ? 1 : -1);
+    const assignment = this.context.findAssignment(expr) * (isTrue ? 1 : -1);
     if (assignment < 0) return;
     if (assignment > 0) {
       handler();
       return;
     }
-    this.pushTrail(value ? TRAIL_POS_WATCH : TRAIL_NEG_WATCH, expr, handler);
+    this.pushTrail(isTrue ? TRAIL_POS_WATCH : TRAIL_NEG_WATCH, expr, handler);
   }
 
   private pushTrail(kind: number, expr: number, handler: RelevancyHandler) {
@@ -228,13 +228,13 @@ export class RelevancyPropagator {
     this.isPropagating = false;
   }
 
-  assignEh(expr: number, value: boolean) {
+  assignEh(expr: number, isTrue: boolean) {
     if (this.isRelevant(expr)) {
       const op = this.context.manager.getOp(expr);
       if (op === OP_OR) this.propagateOr(expr);
       else if (op === OP_AND) this.propagateAnd(expr);
       else if (op === OP_IMPLIES) this.propagateImplies(expr);
     }
-    this.runList(value ? TRAIL_POS_WATCH : TRAIL_NEG_WATCH, expr);
+    this.runList(isTrue ? TRAIL_POS_WATCH : TRAIL_NEG_WATCH, expr);
   }
 }

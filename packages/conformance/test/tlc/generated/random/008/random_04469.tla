@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04469 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b7030 \in {b7031 \in (CASE FALSE -> 3 [] OTHER -> 0 < (3 + 3)) : (([a |-> 1, b |-> TRUE]).a \in UNION {{2, 1, 3}, {1, 2}})} : (DOMAIN (b7030 :> -1) = {b7032 \in DOMAIN [x \in 1..2 |-> x] : (<<3, 1, 2>> = (1 :> 2))})))
+Test == PrintT((\A b7030 \in {b7031 \in (CASE FALSE -> 3 [] OTHER -> 0 < (3 + 3)) : (([a |-> 1, b |-> TRUE]).a \in (UNION {{2, 1, 3}, {1, 2}}))} : ((DOMAIN (b7030 :> -1)) = {b7032 \in (DOMAIN [x \in 1..2 |-> x]) : (<<3, 1, 2>> = (1 :> 2))})))
 ====
 
 (*--- recorded

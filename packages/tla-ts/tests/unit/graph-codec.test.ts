@@ -1,5 +1,7 @@
+import { deepStrictEqual } from "node:assert/strict";
 import { describe, expect, it } from "vite-plus/test";
 import { parseModule } from "../../src";
+import { TlaGraphError } from "../../src/errors";
 import { decodeGraph, encodeGraph } from "../../src/graph-codec";
 import {
   createSortedFunction,
@@ -9,7 +11,7 @@ import {
   getDomainInterval,
   getFunctionDomain,
   getPlainValues,
-  readPlainValues,
+  PLAIN_VALUE_REVIVER,
   toFiniteFunction,
   valuesEqual,
   type Value,
@@ -26,16 +28,17 @@ describe("graphs", () => {
     };
     const decoded = decodeGraph(JSON.parse(JSON.stringify(encodeGraph(graph))));
     expect(decoded).toStrictEqual(graph);
-    expect(Object.keys(decoded as object)).toEqual(["first", "second", "absent", "map"]);
-    const read = decoded as typeof graph;
-    expect(read.second[0]).toBe(read.first);
-    expect([...read.map.keys()][0]).toBe(read.first);
+    deepStrictEqual(decoded, graph);
+    expect(Object.keys(decoded)).toEqual(["first", "second", "absent", "map"]);
+    expect(decoded.second[0]).toBe(decoded.first);
+    expect([...decoded.map.keys()][0]).toBe(decoded.first);
   });
 
   it("read back an object's own keys that name special properties", () => {
     const graph = [JSON.parse('{"__proto__": 1, "constructor": 2}'), { "a b": [3] }];
-    const decoded = decodeGraph(JSON.parse(JSON.stringify(encodeGraph(graph)))) as object[];
+    const decoded = decodeGraph(JSON.parse(JSON.stringify(encodeGraph(graph))));
     expect(decoded).toStrictEqual(graph);
+    deepStrictEqual(decoded, graph);
     expect(Object.getPrototypeOf(decoded[0])).toBe(Object.prototype);
     expect(Object.keys(decoded[0])).toEqual(["__proto__", "constructor"]);
   });
@@ -43,6 +46,17 @@ describe("graphs", () => {
   it("read back typed arrays", () => {
     const graph = [Int32Array.of(-1, 2), Uint32Array.of(2 ** 32 - 1), Uint8Array.of(0, 255)];
     expect(decodeGraph(JSON.parse(JSON.stringify(encodeGraph(graph))))).toStrictEqual(graph);
+  });
+
+  it("read back long typed arrays as views of the graph's bytes", () => {
+    const long = Int32Array.from({ length: 5000 }, (_value, index) => index * 7919 - 2 ** 30);
+    const graph = [Uint8Array.from({ length: 1999 }, (_value, index) => index % 256), long, long];
+    const encoded = JSON.parse(JSON.stringify(encodeGraph(graph)));
+    expect(encoded.stream.length).toBeLessThan(100);
+    const decoded = readArray(decodeGraph(encoded));
+    expect(decoded).toStrictEqual(graph);
+    expect(decoded[1]).toBe(decoded[2]);
+    expect(decoded[1].buffer).toBe(decoded[0].buffer);
   });
 
   it("read back a deferred value as its property is first read, sharing what the rest holds", () => {
@@ -54,8 +68,9 @@ describe("graphs", () => {
     const isDeferred = (_holder: object, key: string) => key === "body";
     const encoded = JSON.parse(JSON.stringify(encodeGraph(graph, isDeferred)));
     expect(encoded.tables[3]).toHaveLength(3);
-    const decoded = decodeGraph(encoded) as typeof graph;
+    const decoded = decodeGraph(encoded);
     expect(decoded).toStrictEqual(graph);
+    deepStrictEqual(decoded, graph);
     expect(decoded.first.body.inner.shared).toBe(decoded.kept);
     expect(decoded.first.body.own[0]).toBe(decoded.first.body.inner);
     expect(decoded.second.body.nested.body[0]).toBe(decoded.kept);
@@ -67,27 +82,33 @@ describe("graphs", () => {
   it("read back a module's locations, with the module's positions once", () => {
     const module = parseModule("---- MODULE M ----\nA == 1 + 2\nB == <<A, A>>\n====\n");
     const encoded = encodeGraph(module);
-    const read = decodeGraph(JSON.parse(JSON.stringify(encoded))) as typeof module;
+    const read = decodeGraph(JSON.parse(JSON.stringify(encoded)));
+    deepStrictEqual(read, module);
     const getPlace = (location: (typeof module)["location"]) => [
       location.line,
       location.column,
       location.range,
     ];
-    module.definitions.forEach((definition, index) => {
+    for (const [index, definition] of module.definitions.entries()) {
       const readDefinition = read.definitions[index];
       expect(getPlace(readDefinition.location)).toEqual(getPlace(definition.location));
       if (definition.kind === "Operator" && readDefinition.kind === "Operator") {
         expect(getPlace(readDefinition.body.location)).toEqual(getPlace(definition.body.location));
       }
-    });
+    }
     expect(encoded.tables[1].filter((keys) => keys.includes("endColumns"))).toHaveLength(1);
   });
 
   it("reject what JSON can't hold", () => {
-    expect(() => encodeGraph({ value: Number.NaN })).toThrow(TypeError);
-    expect(() => encodeGraph({ value: new Date(0) })).toThrow(TypeError);
+    expect(() => encodeGraph({ value: Number.NaN })).toThrow(TlaGraphError);
+    expect(() => encodeGraph({ value: new Date(0) })).toThrow(TlaGraphError);
   });
 });
+
+const readArray = (decoded: unknown) => {
+  if (!Array.isArray(decoded)) throw new TlaGraphError("The graph holds no array");
+  return decoded;
+};
 
 describe("values in a graph", () => {
   const tuple = createTuple([1, 2, 3]);
@@ -100,15 +121,22 @@ describe("values in a graph", () => {
     "text",
     true,
   ];
-  const read = readPlainValues(
-    decodeGraph(JSON.parse(JSON.stringify(encodeGraph(getPlainValues(values))))) as unknown[],
-  );
+  const readValues = (written: Value[]): Value[] =>
+    readArray(
+      decodeGraph(
+        JSON.parse(JSON.stringify(encodeGraph(getPlainValues(written)))),
+        PLAIN_VALUE_REVIVER,
+      ),
+    );
+  const read = readValues(values);
 
   it("read back equal, printed alike, and shared", () => {
-    read.forEach((value, index) => {
+    for (let index = 0; index < read.length; index++) {
+      const value = read[index];
+
       expect(valuesEqual(value, values[index])).toBe(true);
       expect(formatValue(value)).toBe(formatValue(values[index]));
-    });
+    }
     expect(toFiniteFunction(read[1]).range[1]).toBe(read[0]);
   });
 
@@ -123,14 +151,21 @@ describe("values in a graph", () => {
       getFunctionDomain({ kind: "Interval", low: 0, high: 2 }),
       [5, 6, 7],
     );
-    const [readFunction] = readPlainValues(
-      decodeGraph(
-        JSON.parse(JSON.stringify(encodeGraph(getPlainValues([zeroBased])))),
-      ) as unknown[],
-    );
+    const [readFunction] = readValues([zeroBased]);
     expect([
       formatValue(readFunction),
       getDomainInterval(toFiniteFunction(readFunction).domain),
     ]).toEqual([formatValue(zeroBased), { kind: "Interval", low: 0, high: 2 }]);
+  });
+
+  it("keep a domain 1..n that values share as an interval wherever they hold it", () => {
+    const shared = readValues([createTuple([1, 2]), createTuple([3, 4])]);
+    for (const value of shared) {
+      expect(getDomainInterval(toFiniteFunction(value).domain)).toEqual({
+        kind: "Interval",
+        low: 1,
+        high: 2,
+      });
+    }
   });
 });

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02098 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a .. [a |-> ((-1 \div -1) + (-3)), b |-> (DOMAIN [x \in Nat |-> x + 1] = ({1, 2} \ {x \in 1..3 : x > 1}))]))
+Test == PrintT((((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a .. [a |-> ((-1 \div -1) + (-3)), b |-> ((DOMAIN [x \in Nat |-> x + 1]) = ({1, 2} \ {x \in 1..3 : x > 1}))]))
 ====
 
 (*--- recorded

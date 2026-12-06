@@ -1,5 +1,4 @@
-// Z3 evaluates with the platform's libm, and V8's Math functions can differ from it in the last
-// bit.
+// V8's Math functions can differ in the last bit from the platform's libm, which Z3 uses.
 import {
   OP_ACOS,
   OP_ACOSH,
@@ -68,21 +67,17 @@ const EVALUATORS: Record<TranscendentalOp, (value: number) => number> = {
   log: Math.log,
 };
 
-// pi/2 and pi rounded outward by more than a double's rounding error.
 export const PI_2_UPPER = Rational.fromDouble(1.5707963267948968);
 export const PI_UPPER = Rational.fromDouble(3.1415926535897936);
 
-// A rational bracket of pi, tight to about 1e-14.
 export const PI_LOWER_BRACKET = Rational.of(314159265358979n, 10n ** 14n);
 export const PI_UPPER_BRACKET = Rational.of(314159265358980n, 10n ** 14n);
 
 const SAFETY = 64 * Number.EPSILON;
-// Near a pole or the boundary of the domain, where the derivative blows up.
 const BOUNDARY_SAFETY = 4096 * Number.EPSILON;
 
 export const evalTranscendental = (op: TranscendentalOp, value: number) => EVALUATORS[op](value);
 
-// A conservative bound on the round-off of evaluating op at value in double precision.
 export const getErrorBound = (op: TranscendentalOp, value: number, result: number) => {
   switch (op) {
     case "sin":
@@ -106,20 +101,15 @@ const getNextAfter = (from: number, to: number) => {
   const view = new DataView(new ArrayBuffer(8));
   view.setFloat64(0, from);
   const bits = view.getBigUint64(0);
-  // The bits of a double grow with its magnitude.
   const isGrowing = from > 0 ? from < to : from > to;
   view.setBigUint64(0, isGrowing ? bits + 1n : bits - 1n);
   return view.getFloat64(0);
 };
 
-// Whether some integer k puts phase + k * period in [low, high]. It can only err toward true.
 const containsMultipleOf = (low: number, high: number, phase: number, period: number) =>
   low <= high && phase + Math.ceil((low - phase) / period) * period <= high;
 
-// An enclosure of op over [low, high] that accounts for an extremum of sin, cos or cosh inside
-// it. Undefined when an endpoint or its value is not finite, or a pole of tan is strictly inside.
-// Z3 does not check the endpoints, and converts an infinite one to a rational with undefined
-// behavior.
+// Deviation from Z3: it converts an infinite endpoint to a rational, which is undefined.
 export const getWideIntervalEval = (op: TranscendentalOp, low: number, high: number) => {
   if (!(low <= high) || !Number.isFinite(low) || !Number.isFinite(high)) return undefined;
   const lowValue = evalTranscendental(op, low);
@@ -146,8 +136,6 @@ export const getWideIntervalEval = (op: TranscendentalOp, low: number, high: num
 const min = (first: Rational, second: Rational) => (second.compare(first) < 0 ? second : first);
 const max = (first: Rational, second: Rational) => (first.compare(second) < 0 ? second : first);
 
-// The partial sums of a series over a common denominator, since reducing every partial sum of
-// dozens of terms costs a gcd of numbers thousands of bits long.
 class Series {
   private den: bigint;
   private sum = 0n;
@@ -166,14 +154,12 @@ class Series {
     return Rational.of(this.term, this.den);
   }
 
-  // Adds sign * term / divisor.
   add(sign = 1n, divisor = 1n) {
     this.sum = this.sum * divisor + sign * this.term;
     this.term *= divisor;
     this.den *= divisor;
   }
 
-  // Multiplies the term by num / den, where den > 0.
   scale(num: bigint, den: bigint) {
     this.term *= num;
     this.sum *= den;
@@ -181,7 +167,6 @@ class Series {
   }
 }
 
-// Of the partial sums after each of numTerms terms, the bracket is the last two.
 const getLastTwoSums = (series: Series, numTerms: number, step: (index: number) => void) => {
   for (let index = 0; index < numTerms - 1; index++) step(index);
   const previous = series.value;
@@ -190,8 +175,6 @@ const getLastTwoSums = (series: Series, numTerms: number, step: (index: number) 
   return { low: min(previous, last), high: max(previous, last) };
 };
 
-// The Maclaurin series of exp is alternating for x <= 0 once n + 1 >= |x|, so consecutive partial
-// sums from there bracket it. For x > 0 a geometric series bounds the omitted tail.
 export const getExpTaylorBracket = (value: Rational) => {
   const numTerms = 40;
   const series = new Series(Rational.one);
@@ -210,7 +193,6 @@ export const getExpTaylorBracket = (value: Rational) => {
   return undefined;
 };
 
-// The Mercator series of log(1 + u) alternates for u in [0, 1].
 export const getLogTaylorBracket = (value: Rational) => {
   if (value.compare(Rational.one) < 0 || value.compare(Rational.of(2n)) > 0) return undefined;
   const offset = value.sub(Rational.one);
@@ -221,7 +203,6 @@ export const getLogTaylorBracket = (value: Rational) => {
   });
 };
 
-// The Maclaurin series of atan alternates for |x| <= 1.
 export const getAtanTaylorBracket = (value: Rational) => {
   if (value.compare(Rational.minusOne) < 0 || value.compare(Rational.one) > 0) return undefined;
   const series = new Series(value);
@@ -232,9 +213,6 @@ export const getAtanTaylorBracket = (value: Rational) => {
   });
 };
 
-// The terms (-1)^k x^(2k+b) / (2k+b)! of sin (b = 1) and cos (b = 0) shrink once x^2 <= (2k+b+1) *
-// (2k+b+2), and then keep shrinking, so consecutive partial sums from there bracket the value.
-// Undefined when that takes more than the term budget.
 const getSinCosTaylorBracketAt = (value: Rational, basePower: number) => {
   const numTerms = 60;
   const square = value.mul(value);
@@ -252,8 +230,6 @@ const getSinCosTaylorBracketAt = (value: Rational, basePower: number) => {
   });
 };
 
-// Whether phase + k * period may fall in [low, high] for some integer k, where phase and period are
-// only known up to brackets. A maybe counts as yes, and so does a range too wide to scan.
 const containsPeriodicPoint = (
   low: Rational,
   high: Rational,
@@ -279,8 +255,6 @@ const containsPeriodicPoint = (
   return false;
 };
 
-// An exact enclosure of sin or cos over [low, high], clamped to the extremal value when a
-// multiple of pi / 2 or pi may fall inside it.
 export const getSinCosTaylorBracket = (op: "sin" | "cos", low: Rational, high: Rational) => {
   const basePower = op === "sin" ? 1 : 0;
   const lowBracket = getSinCosTaylorBracketAt(low, basePower);

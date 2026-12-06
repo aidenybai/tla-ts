@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04872 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b7588 == Len(<<0, 2>>) IN CASE (2..1 = {2, 1, 3}) -> LET b7589 == 1 IN -1 [] OTHER -> (b7588 - 0) \div LET b7590 == CASE (3 = 7) -> (2 % 2147483647) [] OTHER -> (<<3, 1, 2>> \div -1) IN (CHOOSE b7591 \in UNION {{}, {2, 1, 3}} : ({x \in 1..3 : x > 1} = Nat))))
+Test == PrintT((LET b7588 == Len(<<0, 2>>) IN CASE (2..1 = {2, 1, 3}) -> LET b7589 == 1 IN -1 [] OTHER -> (b7588 - 0) \div LET b7590 == CASE (3 = 7) -> (2 % 2147483647) [] OTHER -> (<<3, 1, 2>> \div -1) IN (CHOOSE b7591 \in (UNION {{}, {2, 1, 3}}) : ({x \in 1..3 : x > 1} = Nat))))
 ====
 
 (*--- recorded

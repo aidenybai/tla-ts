@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08357 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((0 .. 2147483647) \cup DOMAIN [x \in Nat |-> x + 1]) \cup (Cardinality({1}) .. (2147483647 - 7))) = DOMAIN [[b12929 \in Nat |-> 7] EXCEPT ![Head(<<1, 2>>)] = Cardinality(SUBSET {1})]))
+Test == PrintT(((((0 .. 2147483647) \cup (DOMAIN [x \in Nat |-> x + 1])) \cup (Cardinality({1}) .. (2147483647 - 7))) = (DOMAIN [[b12929 \in Nat |-> 7] EXCEPT ![Head(<<1, 2>>)] = Cardinality((SUBSET {1}))])))
 ====
 
 (*--- recorded

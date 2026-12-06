@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02582 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[a |-> CASE FALSE -> 0 [] OTHER -> 1, b |-> UNION {SUBSET {1}, {x \in 1..3 : x > 1}}] EXCEPT !.a = @ + (Head(<<1>>) + ((1 :> 2))[1])] EXCEPT !.a = LET b4066 == Head(SubSeq(<<1>>, <<3, 1, 2>>, 2)) IN Cardinality({b4067 \in {1, 2} : FALSE})])
+Test == PrintT([[[a |-> CASE FALSE -> 0 [] OTHER -> 1, b |-> (UNION {(SUBSET {1}), {x \in 1..3 : x > 1}})] EXCEPT !.a = @ + (Head(<<1>>) + ((1 :> 2))[1])] EXCEPT !.a = LET b4066 == Head(SubSeq(<<1>>, <<3, 1, 2>>, 2)) IN Cardinality({b4067 \in {1, 2} : FALSE})])
 ====
 
 (*--- recorded

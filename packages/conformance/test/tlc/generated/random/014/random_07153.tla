@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07153 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(((0 + 2) - LET b10993 == 0 IN b10993) :> (CASE FALSE -> 2147483647 [] OTHER -> 0 - (CHOOSE b10994 \in Nat : FALSE))) EXCEPT ![Cardinality({([a |-> 1]).a : b10995 \in (SUBSET {1} \ 1..3)})] = (Cardinality(({1, 2} \ {x \in 1..3 : x > 1})) - ((CHOOSE b10996 \in {1, 2} : TRUE) % ([a |-> 1, b |-> TRUE] \div 3)))])
+Test == PrintT([(((0 + 2) - LET b10993 == 0 IN b10993) :> (CASE FALSE -> 2147483647 [] OTHER -> 0 - (CHOOSE b10994 \in Nat : FALSE))) EXCEPT ![Cardinality({([a |-> 1]).a : b10995 \in ((SUBSET {1}) \ 1..3)})] = (Cardinality(({1, 2} \ {x \in 1..3 : x > 1})) - ((CHOOSE b10996 \in {1, 2} : TRUE) % ([a |-> 1, b |-> TRUE] \div 3)))])
 ====
 
 (*--- recorded

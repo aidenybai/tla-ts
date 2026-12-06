@@ -21,11 +21,13 @@ export const WRONG_INVOCATION_EXCEPTION = getUnexpectedException("util.WrongInvo
 
 export const FILE_NOT_FOUND_EXCEPTION = getUnexpectedException("java.io.FileNotFoundException");
 
-// V8 words an overflow of the stack without the period that JavaScriptCore, which Bun runs on,
-// ends it with.
+// V8 words a stack overflow without the period that Bun's JavaScriptCore ends it with.
 export const isStackOverflow = (error: unknown) =>
   (error instanceof RangeError && /^Maximum call stack size exceeded\.?$/.test(error.message)) ||
   (error instanceof SyntaxError && error.message.endsWith(": Stack overflow"));
+
+export const getErrorCode = (error: unknown) =>
+  error instanceof Error && "code" in error ? String(error.code) : undefined;
 
 export class TlaError extends Error {
   constructor(message: string, cause?: unknown) {
@@ -181,10 +183,6 @@ export class TlaStackOverflowError extends TlaEvaluationError {
 export const createStackOverflowError = () =>
   setExitCode(new TlaStackOverflowError(), EXIT_STATUS.error);
 
-// A TypeScript program whose check needs more stack than tla-ts gives it, though Node may run it,
-// with the depth of the state graph where the check overflowed, when it got that far. The stack is
-// the CLI's, by its size in MB, or one whose size its host doesn't tell, such as a browser worker's,
-// by its name.
 export class TlaStackLimitError extends TlaError {
   constructor(stack: number | string, depth?: number) {
     super(
@@ -194,8 +192,6 @@ export class TlaStackLimitError extends TlaError {
   }
 }
 
-// A program whose check needs more heap than Node gives a process by default, though Node may run
-// it, as the check's thread ran out of its heap.
 export class TlaHeapLimitError extends TlaError {
   constructor(heapMb: number) {
     super(`tla-ts can't check this program within Node's default heap of ${heapMb} MB`);
@@ -203,8 +199,6 @@ export class TlaHeapLimitError extends TlaError {
   }
 }
 
-// A check whose states stored more values than its caller allows, as the website allows its worker,
-// whose heap the page can't bound, and whose running out of heap crashes the tab.
 export class TlaStoreLimitError extends TlaError {
   constructor(limit: number, states: number) {
     super(
@@ -214,7 +208,32 @@ export class TlaStoreLimitError extends TlaError {
   }
 }
 
+export class TlaDumpLimitError extends TlaError {
+  states: number;
+
+  constructor(limit: number, states: number) {
+    super(
+      `tla-ts can't dump a state graph within ${limit} characters: its dump passed them at ${states} states`,
+    );
+    this.name = "TlaDumpLimitError";
+    this.states = states;
+  }
+}
+
 export class TlaUncodedError extends TlaEvaluationError {}
+
+export class TlaHeadedError extends TlaEvaluationError {
+  messageCode: number;
+  headline: string;
+  inner: TlaEvaluationError;
+
+  constructor(messageCode: number, headline: string, inner: TlaEvaluationError) {
+    super(`${headline}\n${inner.message}`, inner);
+    this.messageCode = messageCode;
+    this.headline = headline;
+    this.inner = inner;
+  }
+}
 
 export class TlaBoundValueError extends TlaEvaluationError {}
 
@@ -251,6 +270,38 @@ export class TlaModuleError extends TlaEvaluationError {
   constructor(message: string | (() => string), exitCode: number = EXIT_STATUS.error) {
     super(message);
     this.exitCode = exitCode;
+  }
+}
+
+export class TlaAssertionError extends TlaModuleError {
+  isStringMessage: boolean;
+
+  constructor(message: string, isStringMessage: boolean) {
+    super(message, EXIT_STATUS.assertViolation);
+    this.isStringMessage = isStringMessage;
+  }
+}
+
+export class TlaNativeDifferenceError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaNativeDifferenceError";
+  }
+}
+
+/** A call reached what the step engine doesn't run natively, which JS.tla then runs. */
+export class TlaStepEngineFallback extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaStepEngineFallback";
+  }
+}
+
+/** The step engine's differential mode found a state or completion other than JS.tla's. */
+export class TlaStepEngineDifferenceError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaStepEngineDifferenceError";
   }
 }
 
@@ -548,8 +599,6 @@ export class PcalBugError extends TlaError {
   }
 }
 
-// A stop of a TypeScript or JavaScript file's compile, at a node of its code, or at start, a
-// position in the node's file, as a syntax error's.
 export class TlaTypeScriptError extends TlaError {
   constructor(message: string, node?: ts.Node, start = node?.getStart() ?? 0) {
     const sourceFile = node?.getSourceFile();
@@ -563,8 +612,6 @@ export class TlaTypeScriptError extends TlaError {
   }
 }
 
-// Syntax that Node's type stripping rejects, as Node's SyntaxError gives it: its code, its
-// message, and the span of the file's text that it points at.
 export class TlaStrippingError extends TlaTypeScriptError {
   code: string;
   reason: string;
@@ -582,20 +629,43 @@ export class TlaStrippingError extends TlaTypeScriptError {
   }
 }
 
-// An ES module graph that Node fails to link, where an import's resolution throws an error that
-// the files alone decide, so that Node runs none of the program, which a compile stops at: what
-// Node writes to stderr, but its stack's frames, which the CLI gives as Node's exit.
+export interface TypelessModule {
+  path: string;
+  manifest: string;
+}
+
 export class TlaLinkError extends TlaTypeScriptError {
   stderr: string;
-  constructor(message: string, stderr: string) {
+  typelessModules: readonly TypelessModule[];
+  constructor(message: string, stderr: string, typelessModules: readonly TypelessModule[]) {
     super(message);
     this.name = "TlaLinkError";
     this.stderr = stderr;
+    this.typelessModules = typelessModules;
   }
 }
 
-// A group of files that can't share one check of their common modules, or a file that can't start
-// from its group's: the code names the reason, which the output of -shared shows.
+export class TlaCommonJsLoadError extends TlaTypeScriptError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaCommonJsLoadError";
+  }
+}
+
+export class TlaGraphError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaGraphError";
+  }
+}
+
+export class TlaInvariantError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaInvariantError";
+  }
+}
+
 export class TlaSharedBaseError extends TlaError {
   readonly code: string;
 

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_union__int_minimum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \subseteq ((-2147483647 - 1)))
+Test == PrintT(((UNION {{1}, {2}})) \subseteq ((-2147483647 - 1)))
 ====
 
 (*--- recorded

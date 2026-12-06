@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02343 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((LET b3715 == -1 IN 1 + (2147483647 \div 0)) \div (LET b3716 == -1 IN b3716 * (CHOOSE b3717 \in SUBSET {1} : TRUE))) + Head((<<2147483647, 2147483647>> \o SelectSeq(<<1>>, LAMBDA e : e > 0)))))
+Test == PrintT((((LET b3715 == -1 IN 1 + (2147483647 \div 0)) \div (LET b3716 == -1 IN b3716 * (CHOOSE b3717 \in (SUBSET {1}) : TRUE))) + Head((<<2147483647, 2147483647>> \o SelectSeq(<<1>>, LAMBDA e : e > 0)))))
 ====
 
 (*--- recorded

@@ -10,9 +10,9 @@ import { runTlapmIn } from "./cli-harness";
 
 const directories: string[] = [];
 
-afterAll(() =>
-  directories.forEach((directory) => rmSync(directory, { recursive: true, force: true })),
-);
+afterAll(() => {
+  for (const directory of directories) rmSync(directory, { recursive: true, force: true });
+});
 
 const writeModule = (name: string, source: string) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-tlapm-messages-"));
@@ -22,7 +22,7 @@ const writeModule = (name: string, source: string) => {
 };
 
 const TLAPM_USAGE = [
-  "Usage: tla-ts tlapm <options> FILE ...",
+  "Usage: tla tlapm <options> FILE ...",
   "options are:",
   "                          ",
   "  (basic options)         ",
@@ -119,7 +119,7 @@ describe("tlapm rejects an argument as OCaml's Arg does", () => {
     ],
   ])("%j", (args, message) => {
     const result = runTlapmIn(directory, args);
-    expect(result.stderr).toBe(`tla-ts tlapm: ${message}.\n${TLAPM_USAGE}`);
+    expect(result.stderr).toBe(`tla tlapm: ${message}.\n${TLAPM_USAGE}`);
     expect(result.stdout).toBe("");
     expect(result.status).toBe(2);
   });
@@ -143,7 +143,7 @@ describe("tlapm rejects an argument as OCaml's Arg does", () => {
 });
 
 describe("tlapm reads TLAPM_FLATTEN as params.ml does", () => {
-  const getAssumptions = (env: Record<string, string>) => {
+  const getAssumptions = (environment: Record<string, string>) => {
     const directory = writeModule(
       "Flatten",
       `---- MODULE Flatten ----
@@ -153,7 +153,7 @@ THEOREM ASSUME NEW P, NEW Q, NEW R, (P /\\ Q) /\\ R PROVE (R /\\ Q) /\\ P
 ====
 `,
     );
-    runTlapmIn(directory, ["--toolbox", "0", "0", "--threads", "1", "Flatten.tla"], env);
+    runTlapmIn(directory, ["--toolbox", "0", "0", "--threads", "1", "Flatten.tla"], environment);
     return readFileSync(join(directory, ".tlacache/Flatten.tlaps/Flatten.thy"), "utf8")
       .split("\n")
       .filter((line) => line.startsWith("assumes ")).length;

@@ -57,6 +57,20 @@ describe("TLCExt matches TLC", () => {
     ]);
   });
 
+  it("fingerprints each state through a VIEW that reads Trace by the path to it, where TLC recurses until its stack overflows", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, Sequences, TLCExt\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' \\in {x + 1, 2}\nView == <<x, Len(Trace)>>\n====",
+      config: "INIT Init\nNEXT Next\nVIEW View\nCHECK_DEADLOCK FALSE",
+    });
+    expect([result.status, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+      "success",
+      4,
+      4,
+      3,
+    ]);
+  });
+
   it("rebuilds and ends Trace through the expanded state for a successor that liveness checking meets again, as TLCExt#getTrace does", async () => {
     const prints: string[] = [];
     const result = await check({

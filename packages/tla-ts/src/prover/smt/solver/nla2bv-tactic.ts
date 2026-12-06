@@ -28,8 +28,9 @@ import { ObjMap } from "./hashtable";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { SubstReplacer } from "./solve-eqs";
+import { getPresent } from "../../../get-present";
 
-export interface Nla2BvOptions {
+interface Nla2BvOptions {
   maxBvSize: number;
   bvSize: number;
   root: number;
@@ -187,7 +188,7 @@ class Nla2Bv {
         const top = exprs.length - 1;
         const child = children[top][nextChildren[top]++];
         if (child === undefined) {
-          visit(exprs.pop() as number);
+          visit(getPresent(exprs.pop()));
           children.pop();
           nextChildren.pop();
           continue;

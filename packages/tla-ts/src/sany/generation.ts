@@ -17,6 +17,7 @@ import {
   getDeclarations,
   getSymbolArity,
   type LabelNode,
+  type LetInNode,
   type LevelNode,
   type ModuleNode,
   type OpApplNode,
@@ -26,7 +27,7 @@ import {
   type SymbolNode,
   VARIABLE_DECL_KIND,
 } from "./nodes";
-import { createSelectorResolver } from "./selectors";
+import type { createSelectorResolver } from "./selectors";
 import {
   getExpressionSpan,
   getRangeSpan,
@@ -101,7 +102,7 @@ interface LabelScope {
   params: FormalParamNode[][];
 }
 
-export interface Recursion {
+interface Recursion {
   sectionCount: number;
   unresolvedCount: number[];
   unresolvedSum: number;
@@ -119,7 +120,6 @@ export interface ModuleGeneration {
   contexts: Context[];
   currentModule: ModuleNode;
   curLevel: number;
-  // A module's inner modules share its Generator, so its RECURSIVE counters too.
   recursion: Recursion;
   functions: { name: string; node: OpApplNode }[];
   exceptStack: OpApplNode[];
@@ -131,6 +131,7 @@ export interface ModuleGeneration {
   labelGoals: WeakMap<LabelNode, LabelGoal>;
   recursiveDeclarations: OpDefNode[];
   selectorToNode: ReturnType<typeof createSelectorResolver>;
+  generateLet: (expression: Expression & { kind: "Let" }) => LetInNode;
 }
 
 export const addSymbol = (generation: ModuleGeneration, symbol: SymbolNode) => {
@@ -368,7 +369,9 @@ export const matchArguments = (
     );
     return;
   }
-  params.forEach((param, index) => {
+  for (let index = 0; index < params.length; index++) {
+    const param = params[index];
+
     const operand = operands[index];
     if (param.arity === 0 && operand.kind === "OpArg") {
       generation.addError(
@@ -390,5 +393,5 @@ export const matchArguments = (
         `Argument number ${index + 1} to operator '${operator.name}' \nshould be a ${param.arity}-parameter operator.`,
       );
     }
-  });
+  }
 };

@@ -303,11 +303,11 @@ export class Fm {
       return;
     }
     let isIndexed = false;
-    constraint.xs.forEach((variable, index) => {
-      if (this.forbidden[variable]) return;
+    for (const [index, variable] of constraint.xs.entries()) {
+      if (this.forbidden[variable]) continue;
       isIndexed = true;
       (constraint.as[index] < 0n ? this.lowers : this.uppers)[variable].push(constraint);
-    });
+    }
     if (isIndexed) {
       if (!this.subTodo.includes(constraint)) this.subTodo.push(constraint);
       this.constraints.push(constraint);
@@ -366,9 +366,9 @@ export class Fm {
     if (first.c > second.c) return false;
     if (!first.isStrict && second.isStrict && first.c === second.c) return false;
     this.counter += first.lits.length + second.lits.length;
-    first.xs.forEach((variable, index) => {
+    for (const [index, variable] of first.xs.entries()) {
       this.var2pos[variable] = index;
-    });
+    }
     const isSamePol = second.xs.every((variable, index) => {
       const position = this.var2pos[variable];
       return position !== -1 && first.as[position] === second.as[index];
@@ -388,8 +388,8 @@ export class Fm {
     let best = -1;
     let bestSize = Infinity;
     let isBestLower = false;
-    constraint.xs.forEach((variable, index) => {
-      if (this.forbidden[variable]) return;
+    for (const [index, variable] of constraint.xs.entries()) {
+      if (this.forbidden[variable]) continue;
       const isLower = constraint.as[index] < 0n;
       const candidates = (isLower ? this.lowers : this.uppers)[variable];
       if (candidates.length < bestSize) {
@@ -397,7 +397,7 @@ export class Fm {
         bestSize = candidates.length;
         isBestLower = isLower;
       }
-    });
+    }
     if (bestSize === 0 || best === -1) return;
     const lists = isBestLower ? this.lowers : this.uppers;
     this.counter += lists[best].length;
@@ -420,10 +420,10 @@ export class Fm {
 
   private sortCandidates() {
     const costs: [number, number][] = [];
-    this.forbidden.forEach((isForbidden, variable) => {
-      if (!isForbidden)
+    for (let variable = 0; variable < this.forbidden.length; variable++) {
+      if (!this.forbidden[variable])
         costs.push([variable, this.lowers[variable].length * this.uppers[variable].length]);
-    });
+    }
     const isLess = (first: [number, number], second: [number, number]) => {
       if (first[1] === 0) return second[1] > 0 || first[0] < second[0];
       if (second[1] === 0) return false;
@@ -468,20 +468,20 @@ export class Fm {
     let isStrict = lower.isStrict || upper.isStrict;
     const xs: number[] = [];
     const as: bigint[] = [];
-    lower.xs.forEach((other, index) => {
-      if (other === variable) return;
+    for (const [index, other] of lower.xs.entries()) {
+      if (other === variable) continue;
       this.var2pos[other] = xs.length;
       xs.push(other);
       as.push(lower.as[index] * b);
-    });
-    upper.xs.forEach((other, index) => {
-      if (other === variable) return;
+    }
+    for (const [index, other] of upper.xs.entries()) {
+      if (other === variable) continue;
       const position = this.var2pos[other];
       if (position === -1) {
         xs.push(other);
         as.push(upper.as[index] * a);
       } else as[position] += upper.as[index] * a;
-    });
+    }
     const kept = as.flatMap((coefficient, index) => (coefficient === 0n ? [] : [index]));
     const newXs = kept.map((index) => xs[index]);
     const newAs = kept.map((index) => as[index]);

@@ -75,12 +75,10 @@ console.log(
   `median ratio to tlapm: ${getMedian(timed.map((timing) => timing.wall / timing.tlapm)).toFixed(2)}, CPU ${getMedian(timed.map((timing) => timing.cpu / timing.tlapm)).toFixed(2)}, over ${timed.length} modules`,
 );
 console.log("slowest:");
-timings
-  .toSorted((left, right) => right.wall - left.wall)
-  .slice(0, 10)
-  .forEach((timing) => console.log(describe(timing)));
+for (const timing of timings.toSorted((left, right) => right.wall - left.wall).slice(0, 10))
+  console.log(describe(timing));
 console.log("furthest behind tlapm:");
-timings
+for (const timing of timings
   .toSorted((left, right) => right.wall - right.tlapm - (left.wall - left.tlapm))
-  .slice(0, 10)
-  .forEach((timing) => console.log(describe(timing)));
+  .slice(0, 10))
+  console.log(describe(timing));

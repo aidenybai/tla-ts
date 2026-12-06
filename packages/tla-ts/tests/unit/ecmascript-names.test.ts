@@ -11,8 +11,6 @@ const REGISTER = `const { register } = require("node:module");
 const source = pathToFileURL(join(import.meta.dirname, "../../src")).href;
 const directory = join(import.meta.dirname, "../../ecmascript");
 
-// The status of a check of a spec that extends ESNames and reads a name's code units, on a worker
-// with a browser worker's stack of half a megabyte.
 const getStatus = () =>
   new Promise<string>((resolve, reject) => {
     const worker = new Worker(

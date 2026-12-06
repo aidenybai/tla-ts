@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_union__tuple ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \X (<<1, 2>>))
+Test == PrintT(((UNION {{1}, {2}})) \X (<<1, 2>>))
 ====
 
 (*--- recorded

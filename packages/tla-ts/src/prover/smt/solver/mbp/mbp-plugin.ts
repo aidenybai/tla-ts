@@ -16,8 +16,8 @@ import {
 import { isAppOf, mkNot } from "../ast-util";
 import type { ProtoModel } from "../proto-model";
 import { RefVector } from "../ref-vector";
+import { getPresent } from "../../../../get-present";
 
-// A model and the expressions an mbp call makes, which live until the call releases them.
 export class MbpContext {
   readonly pinned: RefVector;
   isCompletion = false;
@@ -77,7 +77,6 @@ export const markRec = (manager: AstManager, visited: Set<number>, expr: number)
   }
 };
 
-// Two arguments of a distinct term that is false in the model and are equal in it.
 export const pickEquality = (context: MbpContext, distinct: number) => {
   const manager = context.manager;
   const args = manager.getArgs(distinct);
@@ -108,7 +107,6 @@ export class ProjectPlugin {
   private boolVisited = new Set<number>();
   private toVisit: number[] = [];
 
-  // extract_literals evaluates without model completion.
   constructor(private context: MbpContext) {}
 
   private pushBack(lits: RefVector, expr: number) {
@@ -177,7 +175,6 @@ export class ProjectPlugin {
     return true;
   }
 
-  // Replaces the formulas by literals that are true in the model and imply them.
   extractLiterals(lits: RefVector) {
     const manager = this.context.manager;
     this.cache.clear();
@@ -209,7 +206,7 @@ export class ProjectPlugin {
     }
     this.toVisit.push(formula);
     this.visitApp(formula);
-    const result = this.cache.get(formula) as number;
+    const result = getPresent(this.cache.get(formula));
     if (result !== formula)
       lits.set(index, isPositive ? result : context.pin(mkNot(manager, result)));
   }

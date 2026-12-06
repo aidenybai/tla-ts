@@ -36,9 +36,11 @@ import { ObjMap } from "./hashtable";
 import { Rational } from "./rational";
 import { getSubterms } from "./recfun-decl-plugin";
 import { RefVector } from "./ref-vector";
-import { Rewriter, type RewriterOptions } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import { DependentExprState, finishSimplifier } from "./dependent-expr-state";
+import { getPresent } from "../../../get-present";
 
 interface SolveEqsOptions {
   isTheorySolver: boolean;
@@ -80,7 +82,6 @@ export class SubstReplacer extends RewriterTpl {
   }
 }
 
-// default_expr_replacer empties its cache after a rewrite that used a dependency.
 class DependentSubstReplacer extends SubstReplacer {
   dependency: Dependency | undefined = undefined;
   private usedDependency: Dependency | undefined = undefined;
@@ -587,7 +588,7 @@ export class SolveEqs {
     if (!this.goal.isProofsEnabled) {
       extract((form) => this.getBvEqs(form, eqs));
       extract((form) => this.getArrayEqs(form, eqs));
-      // ff_extract_eq finds no equations without finite fields, but its pass still counts steps.
+      // Z3's ff_extract_eq finds no equations without finite fields, but its pass still counts steps.
       state.forEachIndex(() => {});
     }
     return eqs;
@@ -614,7 +615,7 @@ export class SolveEqs {
     for (const eq of eqs) {
       if (!this.canBeVar(eq.variable)) continue;
       this.manager.incRef(eq.term);
-      this.next[this.var2id.get(eq.variable) as number].push(eq);
+      this.next[getPresent(this.var2id.get(eq.variable))].push(eq);
     }
   }
 
@@ -647,13 +648,13 @@ export class SolveEqs {
             if (manager.kinds[expr] === KIND_APP) manager.pushArgs(expr, stack);
             else if (manager.kinds[expr] === KIND_QUANTIFIER)
               stack.push(manager.getQuantifier(expr).body);
-            const id = this.var2id.get(expr);
-            if (id === undefined) continue;
-            if (this.id2level[id] < currLevel) {
+            const innerId = this.var2id.get(expr);
+            if (innerId === undefined) continue;
+            if (this.id2level[innerId] < currLevel) {
               isSafe = false;
               break;
             }
-            if (this.id2level[id] === Infinity) todo.push(id);
+            if (this.id2level[innerId] === Infinity) todo.push(innerId);
           }
           if (!isSafe) {
             todo.length = todoSize;
@@ -721,8 +722,6 @@ export class SolveEqs {
     return this.isConst(expr) && !this.unsafeVars.has(expr);
   }
 
-  // filter_unsafe_vars: the recfun theory unfolds a recursive definition, which a substitution
-  // does not reach, so the constants in its body stay.
   private runRound(getEqs: () => DependentEq[]) {
     const manager = this.manager;
     this.unsafeVars = new Set(

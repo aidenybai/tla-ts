@@ -1,4 +1,6 @@
 import type { ViewTables } from "../module-view";
+import type { CodeRows } from "../typescript/spec/code-store";
+import type { PlainRecord } from "../plain-module";
 import {
   type Definition,
   type Expression,
@@ -23,7 +25,7 @@ import {
   TLC_STARTUP_STRINGS,
 } from "./jar-data";
 import type { Value } from "../values";
-import type { PreparedFacts } from "../dependencies";
+import type { LetOwners, PreparedFacts } from "../dependencies";
 
 type SymbolKind = "builtin" | "constant" | "variable" | "definition" | "theorem" | "module";
 
@@ -40,20 +42,14 @@ export interface SymbolTable {
   inserted: SymbolEntry[];
   ownStart: number;
   enumerate: () => SymbolEntry[];
-  // A table that starts as this one is, which neither changes for what the other puts.
   fork: () => SymbolTable;
 }
 
-// The context of a module as its builtins and the modules it extends first leave it, which a check
-// of a group's base records for its root and its own module, so that the check of a file of the
-// group whose module extends the same modules first starts from a fork of it.
 interface ContextStart {
   extended: readonly string[];
   table: SymbolTable;
 }
 
-// The contexts that a group's base built, which the check of each file of the group reads: those
-// of the modules that every file's spec extends, by name, and the starts of the others.
 export interface SharedContexts {
   tables: ReadonlyMap<string, SymbolTable>;
   starts: ReadonlyMap<string, ContextStart>;
@@ -70,15 +66,11 @@ interface ParsedModule {
   texts?: ModuleTexts;
 }
 
-// The texts that a module's tokens add to TLC's order of strings: the texts it parses and its string
-// literals, in the order they come, either list free to leave out a text that came before.
 export interface ModuleTexts {
   parsed: readonly string[];
   strings: readonly string[];
 }
 
-// A module of the module set read once from its file, with its text and the text the loader gave
-// for it.
 interface ModuleFile extends ParsedModule {
   text: string | undefined;
   loaded: string | undefined;
@@ -86,10 +78,6 @@ interface ModuleFile extends ParsedModule {
 
 type ModuleLoader = ((name: string) => string | undefined) | undefined;
 
-// A module that a compiler hands a check already read into its tokens and syntax tree. When SANY's
-// checks accepted its names and levels, levels holds the levels they found for each of its
-// definitions, so that a check links it as it is. values holds what its definitions without
-// parameters evaluate to as a check starts, where every check that links it starts them alike.
 export interface PreparedModule {
   name: string;
   text: string;
@@ -101,10 +89,20 @@ export interface PreparedModule {
   values?: ReadonlyMap<Definition, Value>;
   /** @internal */
   facts?: ReadonlyMap<string, PreparedFacts>;
+  /** @internal */
+  letOwners?: LetOwners;
   /** @internal Whether a LET of the module instantiates a module, as the build found. */
   hasLetInstances?: boolean;
+  /** @internal The module's definitions whose literals are all TLC's integers, as a compile found. */
+  checkedLiterals?: ReadonlySet<Definition>;
   /** @internal The tables of the module's views, which the build records. */
   viewTables?: ViewTables;
+  /** @internal The names and leaves of a view of the runtime, which a check's worker views again. */
+  view?: { names: readonly string[]; leaves: readonly string[] };
+  /** @internal The code rows and text parts that ProgramCode was laid out from, for a worker. */
+  layout?: { rows: CodeRows; parts: readonly (string | number)[] };
+  /** @internal The main thread's plain check of ProgramCode, which a check's worker replays. */
+  plain?: PlainRecord;
 }
 
 interface ModuleUnit {
@@ -122,21 +120,19 @@ const CANONICAL_OPERATORS = new Map(
 
 const getCanonicalName = (name: string) => CANONICAL_OPERATORS.get(name) ?? name;
 
-// A table as SANY's Context's Java Hashtable holds it: each bucket's entries, the newest last, and
-// its keys. A fork shares the buckets and keys it starts with, and each table that shares a bucket
-// copies it before it puts into it.
+const NO_SHARED_KEYS: readonly ReadonlySet<string>[] = [];
+
 const createSymbolTable = (
   start = {
     buckets: Array.from({ length: 11 }, (): SymbolEntry[] => []),
     threshold: 8,
-    sharedKeys: [] as readonly ReadonlySet<string>[],
-    inserted: [] as SymbolEntry[],
+    sharedKeys: NO_SHARED_KEYS,
+    inserted: new Array<SymbolEntry>(),
     isForked: false,
   },
 ): SymbolTable => {
   let buckets = start.buckets;
   let threshold = start.threshold;
-  // Whether each bucket is this table's own, which it puts into without a copy.
   let ownBuckets = new Uint8Array(buckets.length).fill(start.isForked ? 0 : 1);
   let sharedKeys = start.sharedKeys;
   let keys = new Set<string>();
@@ -214,8 +210,6 @@ const TOKEN_KINDS: Token["kind"][] = [
   "End",
 ];
 
-// The tokens of a module as TLC's order reads them, by index, in flat arrays, which hold a
-// fraction of the memory that a module's millions of token objects take.
 class TokenList {
   readonly kinds: Uint8Array;
   readonly texts: string[];
@@ -266,7 +260,12 @@ class TokenList {
 
 const listTokens = (tokens: Token[]) => {
   const kinds = new Uint8Array(tokens.length);
-  const texts = tokens.map((token) => token.text);
+  // SANY interns a module's header through MODULE, and each line of dashes or equal signs, as written.
+  const texts = tokens.map((token) =>
+    token.kind === "Separator" || token.kind === "ModuleEnd"
+      ? (token.spelling ?? token.text)
+      : token.text,
+  );
   const lines = new Int32Array(tokens.length);
   const columns = new Int32Array(tokens.length);
   for (let index = 0; index < tokens.length; index++) {
@@ -303,7 +302,6 @@ const getDeclaredName = (tokens: TokenList, start: number) => {
   return { name: first, end: close + 1 };
 };
 
-// The kind of symbol that each declaring keyword declares.
 const DECLARATION_KINDS = new Map<string, SymbolKind>([
   ["CONSTANT", "constant"],
   ["CONSTANTS", "constant"],
@@ -371,7 +369,7 @@ const getModuleReferences = (
       if (text === "EXTENDS" && tokens.getText(index - 3) === "MODULE") {
         const names = getDeclarations(tokens, index + 1);
         references.extends.push(...names);
-        names.forEach((name) => allExtends.add(name));
+        for (const name of names) allExtends.add(name);
       } else if (text === "INSTANCE" && tokens.getKind(index + 1) === "Identifier") {
         references.instances.push(tokens.getText(index + 1) ?? "");
       }
@@ -424,7 +422,6 @@ export const getParsedTexts = (tokens: Token[]) => getTokenTexts(listTokens(toke
 
 const getModuleName = (tokens: TokenList) => tokens.getText(2);
 
-// The texts of a list's string literals, in their order.
 const getStrings = (tokens: TokenList) => {
   const strings: string[] = [];
   for (let index = 0; index < tokens.length; index++) {
@@ -479,9 +476,6 @@ const readModuleText = (
   };
 };
 
-// The modules TLC reads for a spec: the root module, TLC's standard modules, the files the loader
-// returns, the modules that follow the root module, and the modules nested in any of these. A
-// module without a source has no tokens.
 const createModuleSet = (
   source: string | Module,
   loadModule: ModuleLoader,
@@ -539,7 +533,6 @@ const createModuleSet = (
     const preparedModule = prepared.find((item) => item.name === name);
     const getLoaded = () =>
       name === undefined ? undefined : (preparedModule?.text ?? loadModule?.(name));
-    // A prepared module's text, which a tree prints only where something reads it.
     const getText = () =>
       name === undefined
         ? rootText
@@ -578,8 +571,8 @@ const createModuleSet = (
       texts: preparedModule?.texts,
     };
     files.set(name ?? "", file);
-    moduleText.ranges.forEach((nestedRange, nestedName) => {
-      if (nestedRange.start === range.start || nestedModules.has(nestedName)) return;
+    for (const [nestedName, nestedRange] of moduleText.ranges) {
+      if (nestedRange.start === range.start || nestedModules.has(nestedName)) continue;
       nestedModules.set(nestedName, {
         tokens: moduleText.tokens,
         ...nestedRange,
@@ -587,15 +580,13 @@ const createModuleSet = (
         isTreeOnly: false,
         getModule: () => findModule(file.getModule().modules, nestedName) ?? file.getModule(),
       });
-    });
+    }
     return file;
   };
   getFile(undefined);
   return {
     getParsed: (name: string | undefined): ParsedModule =>
       (name === undefined ? undefined : nestedModules.get(name)) ?? getFile(name),
-    // The module of the file read for name, or of another text for it, such as a version's
-    // standard module, read apart.
     getModule: (name: string | undefined, text: string) => {
       const file = getFile(name);
       return file.text === text ? file.getModule() : readModuleText(text).getModule();
@@ -614,22 +605,22 @@ type ModuleSet = ReturnType<typeof createModuleSet>["getParsed"];
 
 const internExpressionStrings = (expression: Expression, intern: (text: string) => void): void => {
   if (expression.kind === "String") intern(expression.value);
-  getChildren(expression).forEach((child) => internExpressionStrings(child, intern));
+  for (const child of getChildren(expression)) internExpressionStrings(child, intern);
 };
 
-const internStrings = (module: Module, intern: (text: string) => void) =>
-  module.units.forEach((unit) => {
+const internStrings = (module: Module, intern: (text: string) => void) => {
+  for (const unit of module.units) {
     if (unit.kind === "Definition") {
       const definition = unit.definition;
       if (definition.kind === "Function") {
-        definition.bounds.forEach((bound) => internExpressionStrings(bound.set, intern));
+        for (const bound of definition.bounds) internExpressionStrings(bound.set, intern);
       }
       internExpressionStrings(definition.body, intern);
     }
     if (unit.kind === "Assumption") internExpressionStrings(unit.assumption.expression, intern);
-  });
+  }
+};
 
-// The contexts of the modules, from those that a check of a group's base built.
 const createContexts = (
   getParsed: ModuleSet,
   shared: SharedContexts = { tables: new Map(), starts: new Map() },
@@ -643,7 +634,9 @@ const createContexts = (
       const names = getDeclarations(tokens, index + 1);
       units.push({
         location: getLocation(tokens, index),
-        apply: (table) => names.forEach((name) => table.put(createEntry(name, kind, false))),
+        apply: (table) => {
+          for (const name of names) table.put(createEntry(name, kind, false));
+        },
       });
     };
     const recursiveNames = new Set(
@@ -656,16 +649,14 @@ const createContexts = (
           : [],
       ),
     );
-    // A module without source text, such as one tla-ts compiles from TypeScript, declares what its
-    // units declare.
     if (tokens.length === 0) {
-      module.units.forEach((moduleUnit) => {
+      for (const moduleUnit of module.units) {
         if (
           moduleUnit.kind !== "Constants" &&
           moduleUnit.kind !== "Variables" &&
           moduleUnit.kind !== "Recursive"
         ) {
-          return;
+          continue;
         }
         const names = moduleUnit.declarations.map((declaration) => declaration.name);
         const kind =
@@ -674,12 +665,14 @@ const createContexts = (
             : moduleUnit.kind === "Variables"
               ? "variable"
               : "definition";
-        if (kind === "definition" && !names.every((name) => recursiveNames.has(name))) return;
+        if (kind === "definition" && !names.every((name) => recursiveNames.has(name))) continue;
         units.push({
           location: moduleUnit.location,
-          apply: (table) => names.forEach((name) => table.put(createEntry(name, kind, false))),
+          apply: (table) => {
+            for (const name of names) table.put(createEntry(name, kind, false));
+          },
         });
-      });
+      }
     }
     let depth = 0;
     for (let index = unit.start; index < unit.end; index++) {
@@ -722,42 +715,42 @@ const createContexts = (
         });
       }
     }
-    module.assumptions.forEach((assumption) => {
+    for (const assumption of module.assumptions) {
       statementLocations.push(assumption.location);
       const name = assumption.name;
-      if (name === undefined) return;
+      if (name === undefined) continue;
       units.push({
         location: assumption.location,
         apply: (table) => table.put(createEntry(name, "theorem", false)),
       });
-    });
+    }
     const isStatement = (location: SourceLocation) =>
       statementLocations.some(
         (statement) => statement.line === location.line && statement.column === location.column,
       );
-    module.definitions.forEach((definition) => {
-      if (isStatement(definition.location)) return;
+    for (const definition of module.definitions) {
+      if (isStatement(definition.location)) continue;
       const name = getCanonicalName(definition.name);
       units.push({
         location: definition.location,
         apply: (table) => table.put(createEntry(name, "definition", definition.isLocal)),
       });
-    });
-    module.instances.forEach((instance) => {
+    }
+    for (const instance of module.instances) {
       units.push({
         location: instance.location,
         apply: (table) => {
           const prefix = instance.name === undefined ? "" : `${instance.name}!`;
-          getInstancedEntries(getContext(instance.module)).forEach((entry) => {
-            if (entry.isLocal) return;
+          for (const entry of getInstancedEntries(getContext(instance.module))) {
+            if (entry.isLocal) continue;
             table.put(createEntry(`${prefix}${entry.name}`, entry.kind, instance.isLocal));
-          });
+          }
           if (instance.name !== undefined) {
             table.put(createEntry(instance.name, "definition", instance.isLocal));
           }
         },
       });
-    });
+    }
     return units.sort((left, right) =>
       isBefore(left.location, right.location)
         ? -1
@@ -768,21 +761,18 @@ const createContexts = (
   };
 
   const contexts = new Map<string, SymbolTable>();
-  // The number of entries that each context took from its group's start, by module name.
   const startLengths = new Map<string, number>();
-  // SANY copies the builtins into a file module's context, but an inner module's context starts
-  // empty, and then the contexts of the modules it extends.
+  // SANY copies the builtins into a file module's context, but not into an inner module's.
   const putStart = (table: SymbolTable, unit: ParsedModule, extended: readonly string[]) => {
     if (!unit.isNested) {
-      SANY_BUILTINS.toReversed().forEach((builtin) =>
-        table.put(createEntry(builtin, "builtin", false)),
-      );
+      for (const builtin of SANY_BUILTINS.toReversed())
+        table.put(createEntry(builtin, "builtin", false));
     }
-    extended.forEach((name) =>
-      getContext(name).inserted.forEach((entry) => {
+    for (const name of extended) {
+      for (const entry of getContext(name).inserted) {
         if (!entry.isLocal) table.put(entry);
-      }),
-    );
+      }
+    }
   };
   const getContext = (name: string | undefined): SymbolTable => {
     const cached =
@@ -802,7 +792,7 @@ const createContexts = (
       putStart(table, unit, extended.slice(start.extended.length));
     } else putStart(table, unit, extended);
     table.ownStart = table.inserted.length;
-    getUnits(unit).forEach((item) => item.apply(table));
+    for (const item of getUnits(unit)) item.apply(table);
     return table;
   };
   return {
@@ -811,9 +801,6 @@ const createContexts = (
       getContext(name);
       return startLengths.get(name ?? "");
     },
-    // The contexts that the check of each file of a group whose base this is reads: those of the
-    // modules but the root and ownModule, and the starts of those two, from their builtins and the
-    // modules they extend before ownModule.
     getSharedContexts: (ownModule: string): SharedContexts => {
       getContext(undefined);
       return {
@@ -853,14 +840,13 @@ const getStringOrder = (
   const internConfigValue = (value: ConfigValue): void => {
     if (value.kind === "ModelValue") intern(value.name);
     if (value.kind === "String") intern(value.value);
-    if (value.kind === "Set") value.elements.forEach(internConfigValue);
+    if (value.kind === "Set") for (const element of value.elements) internConfigValue(element);
   };
-  config.constants.forEach((constant) => {
-    constant.args?.forEach(internConfigValue);
+  for (const constant of config.constants) {
+    for (const argument of constant.args ?? []) internConfigValue(argument);
     internConfigValue(constant.value);
-  });
-  TLC_STARTUP_STRINGS.forEach(intern);
-  // A file that is one module, as a prepared module is, is its own unit.
+  }
+  for (const text of TLC_STARTUP_STRINGS) intern(text);
   const getUnitParsedTexts = (name: string | undefined) =>
     getParsed(name).texts?.parsed ?? getTokenTexts(getUnitTokens(name));
   const getUnitStrings = (name: string | undefined) =>
@@ -923,20 +909,21 @@ const getStringOrder = (
   const parsedUnits = new Set<string | undefined>([undefined]);
   const dependencies = new Map<string | undefined, string[]>();
   // Without source text, only string literals are interned, unlike TLC reading the text.
-  if (typeof source !== "string") SANY_NODE_NAMES.forEach(intern);
+  if (typeof source !== "string") for (const name of SANY_NODE_NAMES) intern(name);
   getParsed(undefined).getModule();
-  getTokenTexts(getUnitTokens(undefined)).forEach((text, index) => {
-    if (index === 3) SANY_NODE_NAMES.forEach(intern);
+  for (const [index, text] of getTokenTexts(getUnitTokens(undefined)).entries()) {
+    if (index === 3) for (const name of SANY_NODE_NAMES) intern(name);
     intern(text);
-  });
+  }
   const rootReferences = getUnitReferences(undefined);
   rootReferences.extends.push(...rootExtendees);
-  rootExtendees.forEach((name) => rootReferences.allExtends.add(name));
+  for (const name of rootExtendees) rootReferences.allExtends.add(name);
   while (true) {
     const found =
       findExtension(rootReferences, new Set()) ?? findInstantiation(rootReferences, new Set());
     if (!found) break;
-    const [module, name] = found;
+    const module = found[0];
+    const name = found[1];
     relations.add(`${module.key}>${name}`);
     dependencies.set(module.unit, [...(dependencies.get(module.unit) ?? []), name]);
     if (parsedUnits.has(name)) continue;
@@ -946,37 +933,38 @@ const getStringOrder = (
       throw createMissingModuleError(name, importer);
     }
     getParsed(name).getModule();
-    getUnitParsedTexts(name).forEach(intern);
+    for (const text of getUnitParsedTexts(name)) intern(text);
   }
-  SEMANTIC_PRELUDE.forEach(intern);
+  for (const text of SEMANTIC_PRELUDE) intern(text);
   const analyzed = new Set<string | undefined>();
   const analyze = (name: string | undefined) => {
     if (analyzed.has(name)) return;
     analyzed.add(name);
     const unitDependencies = dependencies.get(name) ?? [];
     const extendees = getUnitReferences(name).allExtends;
-    [
+    for (const dependency of [
       ...unitDependencies.filter((item) => extendees.has(item)),
       ...unitDependencies.filter((item) => !extendees.has(item)),
-    ].forEach(analyze);
+    ])
+      analyze(dependency);
     if (name === undefined && typeof source !== "string") {
       internStrings(source, intern);
       return;
     }
-    getUnitStrings(name).forEach(intern);
+    for (const text of getUnitStrings(name)) intern(text);
   };
   analyze(undefined);
-  runtimeModules.forEach((name) => {
+  for (const name of runtimeModules) {
     const tokens = getUnitTokens(name);
-    getTokenTexts(tokens).forEach(intern);
-    getStrings(tokens).forEach(intern);
-  });
+    for (const text of getTokenTexts(tokens)) intern(text);
+    for (const text of getStrings(tokens)) intern(text);
+  }
   return [...order];
 };
 
 export const getHashtableOrder = (names: string[]) => {
   const table = createSymbolTable();
-  names.forEach((name) => table.put(createEntry(name, "definition", false)));
+  for (const name of names) table.put(createEntry(name, "definition", false));
   return table.enumerate().map((entry) => entry.name);
 };
 
@@ -988,15 +976,12 @@ export interface TlcOrder {
   ) => string[];
   getDeclarationOrder: (kind: "variable" | "constant", module?: string) => string[];
   getDefinitionOrder: (module: string | undefined) => string[];
-  // The definitions of a module's context after those it took from its group's start, or undefined
-  // where it took none.
   getDefinitionsAfterStart: (module: string | undefined) => string[] | undefined;
   getInstanceDeclarations: (module: string) => string[];
   getInstanceDefinitions: (module: string) => string[];
   hasInstancedDefinition: (module: string) => boolean;
   getInnerModuleOrder: (module: string | undefined) => string[];
   createDefinitionOrder: () => (name: string | undefined) => string[];
-  // The contexts that the check of each file of a group whose base this check is reads.
   getSharedContexts: (ownModule: string) => SharedContexts;
   getModule: (name: string | undefined, source: string) => Module;
   parseFile: (source: string, name: string) => Module;
@@ -1004,8 +989,6 @@ export interface TlcOrder {
   getPreparedModule: (name: string) => PreparedModule | undefined;
 }
 
-// The orders of a spec's modules, with the contexts of a group's base's modules, which their own
-// modules make in each spec alike.
 export const createTlcOrder = (
   source: string | Module,
   loadModule: ModuleLoader,

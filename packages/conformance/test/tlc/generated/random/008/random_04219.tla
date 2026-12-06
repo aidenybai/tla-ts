@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04219 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([a |-> 1, b |-> FALSE] = [[a |-> 1] EXCEPT !.a = 7]) \/ (([x \in 1..2 |-> x])[1] = LET b6630 == 7 IN 0)) <=> (((CHOOSE f \in [{} -> 2..1] : TRUE))[Len(<<1, 2>>)] \in {({2, 1, 3} \cap SUBSET {1}) : b6631 \in (0 .. -1)})))
+Test == PrintT(((([a |-> 1, b |-> FALSE] = [[a |-> 1] EXCEPT !.a = 7]) \/ (([x \in 1..2 |-> x])[1] = LET b6630 == 7 IN 0)) <=> (((CHOOSE f \in [{} -> 2..1] : TRUE))[Len(<<1, 2>>)] \in {({2, 1, 3} \cap (SUBSET {1})) : b6631 \in (0 .. -1)})))
 ====
 
 (*--- recorded

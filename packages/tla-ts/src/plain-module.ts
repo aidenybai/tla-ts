@@ -5,6 +5,7 @@ import {
   type Expression,
   type Module,
 } from "./ast";
+import { forEachChild } from "./instances";
 import {
   addArgumentParam,
   AND_LEVELS,
@@ -38,28 +39,19 @@ import {
 } from "./levels";
 import { isDeserializer, isWideString } from "./dependencies";
 import { CORE_SYMBOLS, LOCAL_RESOLUTION, type Symbols } from "./resolve";
+import { shareNumbers } from "./transfer";
 
-// What a plain module reads of the modules it extends: their symbols, and the levels of what a
-// name resolves to there, as SANY's level checks resolve it: a definition's prepared levels, or
-// undefined where a definition has none, a builtin's signature, or "declared" for another name.
 export interface PlainContext {
   imported: Symbols;
-  // The key of one of the module's own definitions, by its name.
   getKey: (name: string) => string;
   getLevels: (name: string) => OperatorLevels | "declared" | undefined;
 }
 
-// A name the walk binds: a formal parameter or a bound variable, whose bit stands for it in a set
-// of parameters, or a LET definition, with the parameters its body reads.
 interface Local {
   name: string;
   data: PlainData;
 }
 
-// What the walk finds of an expression, as the full analysis does, each a set of bits: the
-// parameters its level depends on, all the parameters it reads, those it reads where Leibniz's
-// rule fails, and those it applies, or NO_APPLIED where it doesn't tell them apart from its
-// parameters.
 interface PlainData {
   params: number;
   all: number;
@@ -79,34 +71,40 @@ const NO_INDEXES: ReadonlySet<number> = new Set();
 
 const NO_LEVELS: readonly number[] = [];
 
-// A set of names, or NO_PARAMS where there are none, which the levels of the definitions share, so
-// that a module of many definitions holds no empty set of each.
 const toNames = (names: string[]) => (names.length === 0 ? NO_PARAMS : new Set(names));
 
-// The parameters whose levels the walk tracks are at most this many, each a bit of a number.
 const MAX_PARAMS = 30;
 
-// The kinds of symbol that a plain module's names resolve to: none of a variable, whose level isn't
-// constant.
 const PLAIN_KINDS = new Set(["Definition", "Builtin", "Constant"]);
 
-// The levels of the definitions of a module that SANY's name and level checks find in one pass
-// over its definitions in order, or undefined where the module isn't plain: where it declares or
-// assumes anything, instantiates a module, reads a definition before it comes or a variable, uses
-// a construct other than the constant ones the pass knows, binds a name twice, or holds what SANY's
-// checks report: a record with a field twice, a definition of a built-in operator, or a LET's
-// RECURSIVE declaration. Every constant expression has level 0, so a plain module has no level
-// error, and the pass finds the rest of each definition's levels as the full analysis does: its
-// weights, the maximum level of each parameter, and the parameters it reads, applies and passes to
-// the operators its callees apply. A module the pass doesn't take is checked in full,
-// which finds the errors the pass leaves to it. With isPrefix, the pass takes the definitions before
-// the first that isn't plain, whose levels it gives, and leaves that one and the rest to the full
-// checks.
+const hasFormal = (callee: OperatorLevels, name: string) => {
+  for (let index = 0; index < callee.formals.length; index++) {
+    if (callee.formals[index].name === name) return true;
+  }
+  return false;
+};
+
+export interface PlainModule {
+  levels: OperatorLevels[];
+  isWide: boolean;
+  hasQualifiedKey: boolean;
+}
+
+export interface PlainRecord {
+  isPrefix: boolean;
+  count: number;
+  strings: string[];
+  names: Int32Array;
+  levels: Int32Array;
+  isWide: boolean;
+  hasQualifiedKey: boolean;
+}
+
 export const checkPlainModule = (
   module: Module,
   context: PlainContext,
   isPrefix = false,
-): { levels: OperatorLevels[]; isWide: boolean } | undefined => {
+): PlainModule | undefined => {
   if (
     module.constants.length > 0 ||
     module.variables.length > 0 ||
@@ -119,9 +117,7 @@ export const checkPlainModule = (
   ) {
     return undefined;
   }
-  // An index for each parameter name of the definition being walked, as a bit of a set of them.
   const bits = new Map<string, number>();
-  // The name of each bit.
   const names: string[] = [];
   const getBit = (name: string) => {
     const found = bits.get(name);
@@ -133,23 +129,13 @@ export const checkPlainModule = (
     return bit < MAX_PARAMS ? bit : undefined;
   };
   const own = new Map<string, OperatorLevels>();
-  // Whether the module holds a wide string or reads a deserializer, as isWideDefinition tells.
   let isWide = false;
-  // The levels of each definition so far, by its index in the module.
   const levels: OperatorLevels[] = [];
-  // The references to global names, each with the key of what it names, which it takes once the
-  // module proves plain, as a module that's resolved in full does. A reference by key reads its
-  // definition wherever the module is instantiated, where the definition's name isn't visible.
-  const references: [Expression & { kind: "Identifier" | "Apply" }, string][] = [];
-  // The names that the definition being walked binds, innermost last.
+  const referenceExpressions: (Expression & { kind: "Identifier" | "Apply" })[] = [];
+  const referenceKeys: string[] = [];
   const locals: Local[] = [];
-  // The lowest maximum level that the definition being walked puts on each parameter.
   const maxima = new Uint8Array(MAX_PARAMS);
-  // The parameters that the definition being walked holds to a maximum level, if only the highest.
   let constrained = 0;
-  // The levels that the definition being walked puts on the arguments of operators that its
-  // callees apply, and the parameters of those arguments, which every callee's application, and
-  // every LET definition, adds to the definition's, as the full analysis merges them up.
   let argConstraints = new Map<string, number>();
   let argParams: ArgumentParams = new Map();
   const isNameFree = (name: string) =>
@@ -160,7 +146,6 @@ export const checkPlainModule = (
     locals.push({ name, data });
     return true;
   };
-  // Holds each parameter of params to a maximum level.
   const constrain = (params: number, maximum: number) => {
     constrained |= params;
     for (let rest = params; rest !== 0; rest &= rest - 1) {
@@ -168,7 +153,6 @@ export const checkPlainModule = (
       maxima[bit] = Math.min(maxima[bit], maximum);
     }
   };
-  // The bits of names, or undefined where they're too many.
   const getBits = (items: ReadonlySet<string>) => {
     if (items.size === 0) return 0;
     let found = 0;
@@ -179,10 +163,10 @@ export const checkPlainModule = (
     }
     return found;
   };
-  // The params of a callee's own levels, with its constraints on them, as the walk's bits.
   const getCalleeParams = (callee: OperatorLevels) => {
     const params = getBits(callee.params);
     if (params === undefined) return undefined;
+    if (callee.constraints.size === 0) return params;
     for (const [name, level] of callee.constraints) {
       const bit = getBit(name);
       if (bit === undefined) return undefined;
@@ -191,8 +175,6 @@ export const checkPlainModule = (
     }
     return params;
   };
-  // A callee whose levels a plain module can apply: constant, of value parameters, with no
-  // parameter whose level depends on another's.
   const isPlainCallee = (callee: OperatorLevels) =>
     callee.level === 0 &&
     callee.isCorrect &&
@@ -200,25 +182,21 @@ export const checkPlainModule = (
     callee.nonLeibniz.size === 0 &&
     callee.requiredLeibnizArgs.size === 0 &&
     callee.conditions.size === 0;
-  // Adds what an application of callee puts on the arguments of the operators it applies: its
-  // own, and for each parameter of such an argument that's the callee's, the parameters that the
-  // operand passed for it reads, each at the operand's level, which every constant has.
   const addArgumentLevels = (callee: OperatorLevels, operands: PlainData[]) => {
-    callee.argConstraints.forEach((value, key) => putArgConstraint(argConstraints, key, value));
-    callee.argParams.forEach((parameter, key) => {
+    for (const [key, value] of callee.argConstraints) putArgConstraint(argConstraints, key, value);
+    for (const [key, parameter] of callee.argParams) {
       const index = callee.formals.findIndex((formal) => formal.name === parameter.param);
       if (index === -1) {
         if (!argParams.has(key)) argParams.set(key, parameter);
-        return;
+        continue;
       }
       putArgConstraint(argConstraints, getArgumentKey(parameter.operator, parameter.index), 0);
       for (let rest = operands[index].params; rest !== 0; rest &= rest - 1) {
         const bit = 31 - Math.clz32(rest & -rest);
         addArgumentParam(argParams, parameter.operator, parameter.index, names[bit]);
       }
-    });
+    }
   };
-  // The levels of a global name of the given arity, or the bit of a constant that it names.
   const resolveGlobal = (
     name: string,
     arity: number,
@@ -241,10 +219,6 @@ export const checkPlainModule = (
     const bit = getBit(symbol.key);
     return bit === undefined ? undefined : { bit };
   };
-  // An application of callee to operands, whose ranges bind variables, as the full analysis
-  // applies it: the params of each operand of weight 1, held to its maximum level, and the
-  // callee's own; all that the operands, the ranges and the callee read; and the params that they
-  // apply, where one of them tells them apart.
   const apply = (
     callee: OperatorLevels,
     operands: PlainData[],
@@ -254,25 +228,28 @@ export const checkPlainModule = (
     const all = getBits(callee.allParams);
     const nonLeibniz = getBits(callee.nonLeibnizParams);
     let calleeApplied = 0;
-    for (const param of callee.appliedParams ?? NO_PARAMS) {
-      if (callee.formals.some((formal) => formal.name === param)) continue;
-      const bit = getBit(param);
-      if (bit === undefined) return undefined;
-      calleeApplied |= 1 << bit;
+    if (callee.appliedParams !== undefined && callee.appliedParams.size > 0) {
+      for (const param of callee.appliedParams) {
+        if (hasFormal(callee, param)) continue;
+        const bit = getBit(param);
+        if (bit === undefined) return undefined;
+        calleeApplied |= 1 << bit;
+      }
     }
     if (calleeParams === undefined || all === undefined || nonLeibniz === undefined) {
       return undefined;
     }
     let params = calleeParams;
-    const data = { params: 0, all, nonLeibniz, applied: NO_APPLIED };
+    let allParams = all;
+    let nonLeibnizParams = nonLeibniz;
     let applied = callee.appliedParams === undefined ? calleeParams : calleeApplied;
     let isApplied = callee.appliedParams !== undefined;
     for (let index = 0; index < operands.length; index++) {
       const operand = operands[index];
       if (getWeight(callee, index) === 1) params |= operand.params;
       constrain(operand.params, getMaxLevel(callee, index));
-      data.all |= operand.all;
-      data.nonLeibniz |= operand.nonLeibniz;
+      allParams |= operand.all;
+      nonLeibnizParams |= operand.nonLeibniz;
       const formal = callee.formals[index];
       const isAppliedAt =
         formal === undefined || callee.appliedParams === undefined
@@ -285,19 +262,23 @@ export const checkPlainModule = (
     for (let index = 0; index < ranges.length; index++) {
       const range = ranges[index];
       params |= range.params;
-      data.all |= range.all;
-      data.nonLeibniz |= range.nonLeibniz;
+      allParams |= range.all;
+      nonLeibnizParams |= range.nonLeibniz;
       applied |= range.applied === NO_APPLIED ? range.params : range.applied;
       if (range.applied !== NO_APPLIED) isApplied = true;
     }
-    data.params = params;
-    data.applied = isApplied ? applied : NO_APPLIED;
     if (callee.argConstraints.size > 0 || callee.argParams.size > 0) {
       addArgumentLevels(callee, operands);
     }
-    return data;
+    return params === 0 && allParams === 0 && nonLeibnizParams === 0 && !isApplied
+      ? EMPTY_DATA
+      : {
+          params,
+          all: allParams,
+          nonLeibniz: nonLeibnizParams,
+          applied: isApplied ? applied : NO_APPLIED,
+        };
   };
-  // The data of each expression, or undefined where one isn't plain.
   const walkEach = (expressions: Expression[], isInExcept: boolean) => {
     const operands: PlainData[] = [];
     for (let index = 0; index < expressions.length; index++) {
@@ -311,28 +292,24 @@ export const checkPlainModule = (
     const operands = walkEach(expressions, isInExcept);
     return operands && apply(callee, operands, []);
   };
-  // An application of callee to expressions, each bound to the variables names, whose sets are its
-  // ranges.
   const walkBound = (
     callee: OperatorLevels,
     expressions: Expression[],
     sets: Expression[],
-    names: (string | undefined)[],
+    innerNames: (string | undefined)[],
     isInExcept: boolean,
   ) => {
     const ranges = walkEach(sets, isInExcept);
     if (ranges === undefined) return undefined;
     const depth = locals.length;
-    const isBound = names.every((name) => name !== undefined && bind(name, EMPTY_DATA));
+    const isBound = innerNames.every((name) => name !== undefined && bind(name, EMPTY_DATA));
     const operands = isBound ? walkEach(expressions, isInExcept) : undefined;
     locals.length = depth;
     return operands && apply(callee, operands, ranges);
   };
   const getNames = (bounds: Bound[]) =>
     bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : undefined));
-  // What @ reads in an update of an EXCEPT: what the parts before it read.
   let exceptAt = EMPTY_DATA;
-  // The data of an expression, or undefined where the module isn't plain.
   const walk = (expression: Expression, isInExcept: boolean): PlainData | undefined => {
     switch (expression.kind) {
       case "Number":
@@ -355,10 +332,10 @@ export const checkPlainModule = (
         }
         const resolved = resolveGlobal(name, args.length);
         if (resolved === undefined) return undefined;
-        references.push([
-          expression,
+        referenceExpressions.push(expression);
+        referenceKeys.push(
           own.has(name) ? context.getKey(name) : (context.imported.get(name)?.key ?? name),
-        ]);
+        );
         if (!("bit" in resolved)) return walkAll(args, resolved, isInExcept);
         const bit = 1 << resolved.bit;
         return { params: bit, all: bit, nonLeibniz: 0, applied: NO_APPLIED };
@@ -460,11 +437,9 @@ export const checkPlainModule = (
           isInExcept,
         );
       case "Except": {
-        // The function and each update, as the full analysis applies $Except to them, each update
-        // a $Pair of its path's $Seq and its value, whose @ reads what the parts before it read.
-        const fn = walk(expression.function, isInExcept);
-        if (fn === undefined) return undefined;
-        const parts = [fn];
+        const applied = walk(expression.function, isInExcept);
+        if (applied === undefined) return undefined;
+        const parts = [applied];
         for (const update of expression.updates) {
           const steps: PlainData[] = [];
           for (const step of update.path) {
@@ -499,12 +474,12 @@ export const checkPlainModule = (
       }
       case "FunctionApplication": {
         if (expression.args.length === 0) return undefined;
-        const fn = walk(expression.function, isInExcept);
+        const applied = walk(expression.function, isInExcept);
         const args =
           expression.args.length === 1
             ? walk(expression.args[0], isInExcept)
             : walkAll(expression.args, TUPLE_LEVELS, isInExcept);
-        return fn && args && apply(APPLY_LEVELS, [fn, args], []);
+        return applied && args && apply(APPLY_LEVELS, [applied, args], []);
       }
       case "FieldAccess": {
         const record = walk(expression.record, isInExcept);
@@ -514,7 +489,6 @@ export const checkPlainModule = (
         return undefined;
     }
   };
-  // The levels of a definition, after those before it, or undefined where it isn't plain.
   const getDefinitionLevels = (definition: Definition): OperatorLevels | undefined => {
     if (
       definition.kind !== "Operator" ||
@@ -543,8 +517,6 @@ export const checkPlainModule = (
     if (body === undefined) return undefined;
     const formalBits = definition.params.map((param) => bits.get(param.name) ?? 0);
     const isFormal = (name: string) => definition.params.some((param) => param.name === name);
-    // The names of the bits of a set, in the order the walk met them, but the formals' where
-    // isFormalSkipped.
     const getParamNames = (set: number, isFormalSkipped = true) => {
       const found: string[] = [];
       for (let rest = set; rest !== 0; rest &= rest - 1) {
@@ -589,22 +561,183 @@ export const checkPlainModule = (
     return definitionLevels;
   };
   for (const definition of module.definitions) {
-    // A definition that isn't plain leaves its references and its strings to the full checks.
-    const referenceCount = references.length;
+    const referenceCount = referenceKeys.length;
     const wasWide = isWide;
     const definitionLevels = getDefinitionLevels(definition);
     if (definitionLevels === undefined && !isPrefix) return undefined;
     if (definitionLevels === undefined) {
-      references.length = referenceCount;
+      referenceExpressions.length = referenceCount;
+      referenceKeys.length = referenceCount;
       isWide = wasWide;
       break;
     }
     own.set(definition.name, definitionLevels);
     levels.push(definitionLevels);
   }
-  for (const reference of references) {
-    if (reference[0].kind === "Identifier") reference[0].name = reference[1];
-    else reference[0].operator = reference[1];
+  let hasQualifiedKey = false;
+  for (let index = 0; index < referenceKeys.length; index++) {
+    const expression = referenceExpressions[index];
+    const key = referenceKeys[index];
+    if (expression.kind === "Identifier") expression.name = key;
+    else expression.operator = key;
+    hasQualifiedKey ||= key.includes("!");
   }
-  return { levels, isWide };
+  return { levels, isWide, hasQualifiedKey };
+};
+
+const forEachName = (
+  definitions: readonly Definition[],
+  count: number,
+  visit: (expression: Expression & { kind: "Identifier" | "Apply" }) => void,
+) => {
+  const stack: Expression[] = [];
+  const push = (child: Expression) => {
+    stack.push(child);
+  };
+  for (const definition of definitions.slice(0, count + 1)) {
+    stack.push(definition.body);
+    for (let expression = stack.pop(); expression !== undefined; expression = stack.pop()) {
+      if (expression.kind === "Identifier" || expression.kind === "Apply") visit(expression);
+      forEachChild(expression, push);
+    }
+  }
+};
+
+export const recordPlainModule = (
+  checked: Module,
+  plain: PlainModule,
+  isPrefix: boolean,
+): PlainRecord => {
+  const ids = new Map<string, number>();
+  const strings: string[] = [];
+  const getId = (text: string) => {
+    const found = ids.get(text);
+    if (found !== undefined) return found;
+    ids.set(text, strings.length);
+    strings.push(text);
+    return strings.length - 1;
+  };
+  const names: number[] = [];
+  forEachName(checked.definitions, plain.levels.length, (expression) => {
+    const name = expression.kind === "Identifier" ? expression.name : expression.operator;
+    names.push(getId(name) * 2 + (expression.resolution === LOCAL_RESOLUTION ? 1 : 0));
+  });
+  const levels: number[] = [];
+  const pushNames = (items: ReadonlySet<string>) => {
+    levels.push(items.size);
+    for (const name of items) levels.push(getId(name));
+  };
+  const pushNumbers = (items: Iterable<number>, size: number) => {
+    levels.push(size);
+    for (const item of items) levels.push(item);
+  };
+  for (const definition of plain.levels) {
+    pushNames(definition.params);
+    levels.push(definition.constraints.size);
+    for (const [name, level] of definition.constraints) levels.push(getId(name), level);
+    levels.push(definition.argConstraints.size);
+    for (const [key, level] of definition.argConstraints) levels.push(getId(key), level);
+    levels.push(definition.argParams.size);
+    for (const [key, argument] of definition.argParams) {
+      levels.push(getId(key), getId(argument.operator), argument.index, getId(argument.param));
+    }
+    pushNames(definition.allParams);
+    pushNames(definition.nonLeibnizParams);
+    if (definition.appliedParams === undefined) levels.push(-1);
+    else pushNames(definition.appliedParams);
+    pushNumbers(definition.maxLevels, definition.maxLevels.length);
+    pushNumbers(definition.weights, definition.weights.length);
+    pushNumbers(definition.nonLeibniz, definition.nonLeibniz.size);
+  }
+  return {
+    isPrefix,
+    count: plain.levels.length,
+    strings,
+    names: shareNumbers(Int32Array, names),
+    levels: shareNumbers(Int32Array, levels),
+    isWide: plain.isWide,
+    hasQualifiedKey: plain.hasQualifiedKey,
+  };
+};
+
+export const replayPlainModule = (checked: Module, record: PlainRecord): PlainModule => {
+  const strings = record.strings;
+  const names = record.names;
+  let position = 0;
+  const definitions = checked.definitions.slice(0, record.count);
+  forEachName(checked.definitions, record.count, (expression) => {
+    const entry = names[position++];
+    const name = strings[entry >> 1];
+    if (expression.kind === "Identifier") expression.name = name;
+    else expression.operator = name;
+    if ((entry & 1) === 1) expression.resolution = LOCAL_RESOLUTION;
+  });
+  const pool = record.levels;
+  let offset = 0;
+  const readNames = () => {
+    const read: string[] = [];
+    for (let count = pool[offset++]; count > 0; count--) read.push(strings[pool[offset++]]);
+    return read;
+  };
+  const readNumbers = () => {
+    const numbers: number[] = [];
+    for (let count = pool[offset++]; count > 0; count--) numbers.push(pool[offset++]);
+    return numbers;
+  };
+  const readLevels = (definition: Definition & { kind: "Operator" }): OperatorLevels => {
+    const params = new Set(readNames());
+    const constraints = new Map<string, number>();
+    for (let count = pool[offset++]; count > 0; count--) {
+      constraints.set(strings[pool[offset]], pool[offset + 1]);
+      offset += 2;
+    }
+    const argConstraints = new Map<string, number>();
+    for (let count = pool[offset++]; count > 0; count--) {
+      argConstraints.set(strings[pool[offset]], pool[offset + 1]);
+      offset += 2;
+    }
+    const argParams: ArgumentParams = new Map();
+    for (let count = pool[offset++]; count > 0; count--) {
+      argParams.set(strings[pool[offset]], {
+        operator: strings[pool[offset + 1]],
+        index: pool[offset + 2],
+        param: strings[pool[offset + 3]],
+      });
+      offset += 4;
+    }
+    const allParams = toNames(readNames());
+    const nonLeibnizParams = toNames(readNames());
+    const isApplied = pool[offset] !== -1;
+    if (!isApplied) offset++;
+    const appliedParams = isApplied ? toNames(readNames()) : undefined;
+    const maxLevels = readNumbers();
+    const weights = readNumbers();
+    const nonLeibniz = readNumbers();
+    return {
+      level: 0,
+      isCorrect: true,
+      requiredLeibnizArgs: NO_REQUIRED_LEIBNIZ_ARGS,
+      params,
+      constraints,
+      argConstraints,
+      argParams,
+      allParams,
+      nonLeibnizParams,
+      appliedParams,
+      name: definition.name,
+      formals: definition.params,
+      maxLevels,
+      weights,
+      minMaxLevels: definition.params.map(() => NO_LEVELS),
+      conditions: NO_PARAMS,
+      nonLeibniz: nonLeibniz.length === 0 ? NO_INDEXES : new Set(nonLeibniz),
+    };
+  };
+  return {
+    levels: definitions.flatMap((definition) =>
+      definition.kind === "Operator" ? [readLevels(definition)] : [],
+    ),
+    isWide: record.isWide,
+    hasQualifiedKey: record.hasQualifiedKey,
+  };
 };

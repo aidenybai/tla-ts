@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07525 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-((-2) - [a |-> 0, b |-> TRUE])) \div (CHOOSE b11595 \in UNION {(Nat \cap {1}), ({1, 2} \cap SUBSET {1})} : ((~TRUE) \/ (\E b11596 \in 1..3 : TRUE)))))
+Test == PrintT(((-((-2) - [a |-> 0, b |-> TRUE])) \div (CHOOSE b11595 \in (UNION {(Nat \cap {1}), ({1, 2} \cap (SUBSET {1}))}) : ((~TRUE) \/ (\E b11596 \in 1..3 : TRUE)))))
 ====
 
 (*--- recorded

@@ -49,11 +49,6 @@ describe("level checking matches SANY", () => {
     },
   );
 
-  // A string's code units as a tuple, as a compiled program writes a long one, has more elements
-  // than a call's arguments can spread.
-  // SANY gives every member of a recursive section the parameters of its RECURSIVE operators, as
-  // nodes: X's own i weighs on X, which applies R, so TLC rejects X(x') in an invariant, but G's i,
-  // another parameter of the same name, doesn't, so TLC checks G(x').
   const getSectionSpec = (invariant: string) =>
     check({
       source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE R(_)\nX(i) == LET RECURSIVE Q(_)\n            Q(k) == IF k = 0 THEN i ELSE Q(k - 1)\n        IN R(1)\nR(n) == IF n = 0 THEN 0 ELSE R(n - 1)\nG(i) == R(1)\nInv == ${invariant}(x') = 0\nInit == x = 0\nNext == x' = x\n====`,
@@ -141,7 +136,7 @@ describe("level checking matches SANY", () => {
     ],
   ])(
     "locates a parenthesized operand at its parenthesis when %s has a LET INSTANCE",
-    async (_, definitions) => {
+    async (_value, definitions) => {
       await expect(
         check({
           source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n${definitions}\n====`,
@@ -246,7 +241,7 @@ describe("level checking matches SANY", () => {
     ],
   ])(
     "levels the definitions of an instance of %s through its substitutes like SANY",
-    async (_, inner, definitions, errors) => {
+    async (_value, inner, definitions, errors) => {
       await expect(
         check({
           source: `---- MODULE M ----\nVARIABLE x\n---- MODULE Inner ----\n${inner}\n====\n${definitions}\nInit == x = 0\nNext == x' = x\n====`,
@@ -453,7 +448,7 @@ describe("level checking matches SANY", () => {
         [20, 36, 0],
       ],
     ],
-  ])("constrains a module by %s, as SANY does", async (_, extended, body, errors) => {
+  ])("constrains a module by %s, as SANY does", async (_value, extended, body, errors) => {
     const modules = extended
       ? `---- MODULE L0 ----\nCONSTANT k\n${extended}\n====\n---- MODULE L ----\nEXTENDS L0\n====`
       : `---- MODULE L ----\nCONSTANT k\n${body}\n====`;
@@ -474,7 +469,7 @@ describe("level checking matches SANY", () => {
     ["a proof's DEFINE", "THEOREM TRUE\n<1> DEFINE N == INSTANCE L0\n<1> QED", 13],
   ])(
     "constrains a module through the implicit substitutes of %s, as SANY does",
-    async (_, body, line) => {
+    async (_value, body, line) => {
       await expect(
         check({
           source: `---- MODULE M ----\nVARIABLE x\n---- MODULE L0 ----\nCONSTANT k\nTHEOREM k' = k\n====\n---- MODULE L ----\nCONSTANT k\n${body}\n====\nI1 == INSTANCE L WITH k <- x\nI2 == INSTANCE L WITH k <- x'\nI3 == INSTANCE L WITH k <- [](x = 1)\nInit == x = 0\nNext == x' = x\n====`,
@@ -564,7 +559,7 @@ describe("level checking matches SANY", () => {
     ],
   ])(
     "reports the substitute errors of a proof's LET instance of a module %s where SANY does",
-    async (_, definitions, primes, instance) => {
+    async (_value, definitions, primes, instance) => {
       await expect(
         check({
           source: `---- MODULE M ----\nVARIABLE x\n---- MODULE P ----\nCONSTANT c\nVARIABLE v\n${definitions}====\nN == INSTANCE P WITH c <- 1, v <- x\nTHEOREM TRUE\n<1>1. LET D1 == (x')'\n          K == INSTANCE P WITH c <- x, v <- (x')'\n          D2 == (x')'\n      IN TRUE\n  OBVIOUS\n<1> QED\nInit == x = 0\nNext == x' = x\n====`,
@@ -1514,7 +1509,7 @@ describe("level checking matches SANY", () => {
       }),
     ).rejects.toThrow(
       createSanyError(
-        errors.map(([location, message]) => ({ location: `${location} of module M`, message })),
+        errors.map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });
@@ -1542,7 +1537,7 @@ describe("level checking matches SANY", () => {
             "line 6, col 9 to line 6, col 22",
             "Non-constant TAKE, WITNESS, or HAVE for temporal goal.",
           ],
-        ].map(([location, message]) => ({ location: `${location} of module M`, message })),
+        ].map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });
@@ -1570,7 +1565,7 @@ describe("level checking matches SANY", () => {
             "Non-constant TAKE, WITNESS, or HAVE for temporal goal.",
           ],
           ["line 18, col 7 to line 18, col 16", "Non-constant CASE for temporal goal."],
-        ].map(([location, message]) => ({ location: `${location} of module M`, message })),
+        ].map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });
@@ -1595,7 +1590,7 @@ describe("level checking matches SANY", () => {
           ["line 14, col 7 to line 14, col 11", prime],
           ["line 10, col 43 to line 10, col 47", prime],
           ["line 10, col 5 to line 10, col 47", constant],
-        ].map(([location, message]) => ({ location: `${location} of module M`, message })),
+        ].map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });
@@ -3426,8 +3421,6 @@ describe("level checking matches SANY", () => {
   });
 });
 
-// Tool.getLevelBound reads through every definition that a formula calls, which a check reads once
-// each, those it calls first, so that a long chain of calls takes no deeper stack than one does.
 describe("read the level bound of a long chain of calls, as TLC does", () => {
   const getChain = (length: number, bound: number) =>
     [
@@ -3437,7 +3430,7 @@ describe("read the level bound of a long chain of calls, as TLC does", () => {
       "D1(a) == a",
       ...Array.from(
         { length: length - 1 },
-        (_, index) => `D${index + 2}(a) == IF a = 0 THEN 0 ELSE D${index + 1}(a)`,
+        (_value, index) => `D${index + 2}(a) == IF a = 0 THEN 0 ELSE D${index + 1}(a)`,
       ),
       `Init == x = D${length}(0)`,
       "Next == UNCHANGED x",
@@ -3485,6 +3478,28 @@ describe("levels the constant definitions before a prepared module's other units
     await expect(checkPrepared("Twice(x) = 2")).rejects.toThrow(
       "Level error: assumptions must be level 0 (Constant), \nbut this one has level 1.",
     );
+  });
+});
+
+describe("resolves the subexpressions of a prepared module's definitions after its plain ones", () => {
+  const checkPrepared = (assumption: string) => {
+    const text = `---- MODULE Tree ----\nEXTENDS Naturals\nInc(a) == a + 1\nBoth == Inc(1) = 2 /\\ Inc(2) = 4\nFirst == Both!1\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nASSUME ${assumption}\n====`;
+    return check({
+      source: "---- MODULE M ----\nEXTENDS Tree\n====",
+      config: "INIT Init\nNEXT Next",
+      preparedModules: [
+        { name: "Tree", text, tokens: [], module: parseModule(text), levels: undefined },
+      ],
+    });
+  };
+
+  it("checks an assumption that selects a conjunct", async () => {
+    const result = await checkPrepared("First");
+    expect([result.status, result.distinctStates]).toEqual(["success", 1]);
+  });
+
+  it("rejects one that holds the other conjunct", async () => {
+    expect((await checkPrepared("Both")).status).toBe("assumption-violation");
   });
 });
 

@@ -15,7 +15,7 @@ import {
 import { mkArrayApp } from "./array-decl-plugin";
 import { flattenAndVector, isAppOf } from "./ast-util";
 import { getConstructorAccessors } from "./datatype-decl-plugin";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace } from "./var-subst";
 import { ArithProjectPlugin } from "./mbp/mbp-arith";
 import { markRec, MbpContext, ProjectPlugin } from "./mbp/mbp-plugin";
 import { MbpQel } from "./mbp/mbp-qel";
@@ -25,7 +25,8 @@ import type { ProtoModel } from "./proto-model";
 import { applyQel } from "./qel";
 import { hasSubterm } from "./recfun-decl-plugin";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 
 class AppConstArrRewriter extends RewriterTpl {
@@ -87,8 +88,6 @@ export class Mbproj {
     this.rewriter.release();
   }
 
-  // Projects the variables out of the literals, which hold in the model. With isForceElim, the
-  // variables that remain get their values; without, they stay in vars.
   apply(isForceElim: boolean, vars: RefVector, model: ProtoModel, fmls: RefVector) {
     const manager = this.manager;
     const context = new MbpContext(manager, model);
@@ -117,7 +116,6 @@ export class Mbproj {
     return this.rewrite(context, result);
   }
 
-  // qel_project rewrites the projection while mbp_qel still holds its term graph.
   private qelProject(context: MbpContext, vars: RefVector, formula: number) {
     const projection = new MbpQel(context);
     const result = this.rewrite(context, projection.apply(vars, this.flattenAnd(context, formula)));
@@ -144,7 +142,6 @@ export class Mbproj {
 
   private spacerQel(context: MbpContext, vars: RefVector, formula: number, isDontSub: boolean) {
     const manager = this.manager;
-    // The term graph's rules for arrays and datatypes, and spacer_qe_lite, are not ported.
     if (
       hasSubterm(manager, [formula], (expr) =>
         hasSortFamily(manager, expr, [FAMILY_ARRAY, FAMILY_DATATYPE]),
@@ -161,7 +158,6 @@ export class Mbproj {
       throw new SmtUnsupportedError("model-based projection falling back to qe_lite");
     const otherVars = new RefVector(manager);
     for (const innerVar of vars.items) otherVars.push(innerVar);
-    // A variable reported eliminated may still occur after a simplification.
     for (const innerVar of origVars)
       if (
         !vars.items.includes(innerVar) &&
@@ -194,7 +190,6 @@ export class Mbproj {
     return result;
   }
 
-  // Replaces a variable by a term it equals in the model, from an equality of the formula.
   private projectVars(context: MbpContext, vars: RefVector, formula: number) {
     const manager = this.manager;
     let result = formula;
@@ -318,7 +313,6 @@ export class Mbproj {
   }
 }
 
-// for_each_expr's order: each subterm after its arguments.
 const getPostOrder = (manager: AstManager, root: number) => {
   const order: number[] = [];
   const visited = new Set<number>();

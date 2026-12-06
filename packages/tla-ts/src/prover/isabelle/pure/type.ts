@@ -95,7 +95,7 @@ export const substType = (tyenv: TyEnv, type: Typ): Typ => {
   return args.every((arg, index) => arg === type.args[index]) ? type : mkType(type.name, args);
 };
 
-// Isabelle2025's Type.unified compares each argument with itself, so arguments never differ.
+// Isabelle's Type.unified compares each argument with itself, so arguments never differ.
 export const unifiedTypes = (tyenv: TyEnv, left: Typ, right: Typ): boolean => {
   if (isEmptyTable(tyenv)) return eqTyp(left, right);
   const leftType = devar(tyenv, left);

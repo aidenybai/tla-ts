@@ -1,12 +1,9 @@
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 import { formatValue } from "../../src";
+import type { Clock } from "../../src/check";
 import { printSimulation } from "../../src/cli/tlc-output";
 import { simulate, type SimulationStatistics } from "../../src/simulate";
 import { formatMessage, MESSAGE_LEVEL } from "../../src/tlc/messages";
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 const SAFETY_CONFIG = "INIT Init\nNEXT Next\nINVARIANT Inv";
 
@@ -705,9 +702,8 @@ const getDiffTraceOutputs = (definitions: string, isDiffTrace: boolean) => {
         outputs.push(output.message);
       }
       if (output.kind === "behavior") {
-        output.trace.forEach((step, index) =>
-          outputs.push(`${output.levels[index]}: ${formatValue(step.state.y)}`),
-        );
+        for (const [index, step] of output.trace.entries())
+          outputs.push(`${output.levels[index]}: ${formatValue(step.state.y)}`);
       }
     },
   });
@@ -832,7 +828,7 @@ it("prints a state whose function the RL scheduler fails to fingerprint, where T
       if (output.kind === "message" && output.level === MESSAGE_LEVEL.error)
         outputs.push(output.message);
       if (output.kind === "behavior") {
-        output.trace.forEach((step) => outputs.push(formatValue(step.state.x)));
+        for (const step of output.trace) outputs.push(formatValue(step.state.x));
       }
     },
   });
@@ -1351,7 +1347,7 @@ it("reports the liveness violation another worker finds after the first worker's
 const SIM =
   '---- MODULE Sim ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' \\in {x + 1, x + 2}\nInv == x < 5\nFalse == FALSE\nNumber == 42\nDivided == 1 \\div 0\nState == x > 0\nPrinted == PrintT(<<"periodic", TLCGet("diameter")>>)\nRand == PrintT(<<RandomElement(1..1000000), RandomElement(1..1000000)>>)\nStepped == x\' = x + RandomElement({1, 2})\nLeveled == PrintT(<<"level", TLCGet("level")>>)\n====';
 
-const getSimulatedLines = (config: string, traceCount: bigint) => {
+const getSimulatedLines = (config: string, traceCount: bigint, clock?: Clock) => {
   const lines: string[] = [];
   const status = simulate({
     source: SIM,
@@ -1359,6 +1355,7 @@ const getSimulatedLines = (config: string, traceCount: bigint) => {
     seed: 4n,
     traceDepth: 10,
     traceCount,
+    clock,
     aril: 0n,
     isGenerating: false,
     scheduler: "random",
@@ -1429,11 +1426,12 @@ it("evaluates _PERIODIC after the summary of a behavior that violates an invaria
 
 it("stops at the progress report every minute that finds _PERIODIC FALSE and reports again, as TLC's Simulator does, and exits 10 as model checking does", () => {
   let now = 0;
-  vi.spyOn(performance, "now").mockImplementation(() => (now += 60000));
   const progress =
     "Progress: 199 states checked, 10 traces generated (trace length: mean=10, var(x)=0, sd=0)";
   const error = "Error: Assumption line 7, col 10 to line 7, col 14 of module Sim is false.";
-  expect(getSimulatedLines("NEXT Next\n_PERIODIC False", 10n)).toEqual([
+  expect(
+    getSimulatedLines("NEXT Next\n_PERIODIC False", 10n, { now: () => (now += 60000) }),
+  ).toEqual([
     10,
     [
       progress,
@@ -1447,8 +1445,9 @@ it("stops at the progress report every minute that finds _PERIODIC FALSE and rep
 
 it("reports no more progress once _PERIODIC fails to evaluate to a boolean, as TLC's ProgressReport dies, and exits 255 as model checking does", () => {
   let now = 0;
-  vi.spyOn(performance, "now").mockImplementation(() => (now += 60000));
-  expect(getSimulatedLines("NEXT Next\n_PERIODIC Number", 10n)).toEqual([
+  expect(
+    getSimulatedLines("NEXT Next\n_PERIODIC Number", 10n, { now: () => (now += 60000) }),
+  ).toEqual([
     255,
     [
       "Progress: 199 states checked, 10 traces generated (trace length: mean=10, var(x)=0, sd=0)",
@@ -1460,9 +1459,9 @@ it("reports no more progress once _PERIODIC fails to evaluate to a boolean, as T
 
 it("reads the first worker's register and sets every worker's in a progress report's _PERIODIC with -workers 2, as TLC's ProgressReport thread does", () => {
   let now = 0;
-  vi.spyOn(performance, "now").mockImplementation(() => (now += 60000));
   const printed: string[] = [];
   const status = simulate({
+    clock: { now: () => (now += 60000) },
     source:
       '---- MODULE SR ----\nEXTENDS Naturals, TLC, TLCExt\nVARIABLE x\nInit == x = 0 /\\ TLCSet(1, 0)\nNext == x\' = x + 1 /\\ TLCSet(1, TLCGet("stats").worker + 10)\nInv == x >= 0 /\\ (TLCGetOrDefault(2, 0) > 0 => TLCSet("exit", TRUE))\nPeriodic == TLCSet(2, TLCGet(1))\nPost == PrintT(TLCGet("all"))\n====',
     config:
@@ -1482,8 +1481,9 @@ it("reads the first worker's register and sets every worker's in a progress repo
 
 it("reads TLCGet(\"diameter\") as 0 in a progress report during a behavior, as TLC's ProgressReport thread isn't a SimulationWorker", () => {
   let now = 0;
-  vi.spyOn(performance, "now").mockImplementation(() => (now += 60000));
-  expect(getSimulatedLines("NEXT Next\n_PERIODIC Printed", 10n)).toEqual([
+  expect(
+    getSimulatedLines("NEXT Next\n_PERIODIC Printed", 10n, { now: () => (now += 60000) }),
+  ).toEqual([
     0,
     [
       "Progress: 199 states checked, 10 traces generated (trace length: mean=10, var(x)=0, sd=0)",
@@ -1497,9 +1497,9 @@ it("reads TLCGet(\"diameter\") as 0 in a progress report during a behavior, as T
 
 it("prints the coverage with every second progress report under -coverage 2, as TLC's ProgressReport counts down", () => {
   let now = 0;
-  vi.spyOn(performance, "now").mockImplementation(() => (now += 60000));
   const kinds: string[] = [];
   simulate({
+    clock: { now: () => (now += 60000) },
     source: SIM,
     config: "INIT Init\nNEXT Next",
     seed: 4n,
@@ -1522,9 +1522,9 @@ const STALL =
 
 const getStalledLines = (config: string, isDiffTrace: boolean) => {
   let now = 0;
-  vi.spyOn(performance, "now").mockImplementation(() => (now += 60000));
   const lines: string[] = [];
   const status = simulate({
+    clock: { now: () => (now += 60000) },
     source: STALL,
     config: `CONSTANT N = 1\nINIT Init\nNEXT Next\nINVARIANT Inv${config}`,
     seed: 4n,

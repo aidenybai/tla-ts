@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE diff_set_filter__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({x \in 1..3 : x > 1}) \ (SUBSET {1, 2}))
+Test == PrintT(({x \in 1..3 : x > 1}) \ ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

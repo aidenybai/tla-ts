@@ -65,6 +65,7 @@ import {
   processRecursive,
 } from "./generator-definitions";
 import { generateArgument, generateExpression } from "./generator-expressions";
+import { generateLet } from "./generator-let";
 import { generateUseOrHide, processAssumption, processTheorem } from "./generator-proofs";
 
 export interface SanySpecification {
@@ -97,7 +98,6 @@ interface SanyGenerationOptions {
   onModule?: (module: ModuleNode, messages: SanyMessage[]) => void;
   version?: TlcVersion;
   rootExtendees?: string[];
-  // Modules a caller already parsed, by name, which the generator reads instead of parsing their text again.
   parsedSources?: ReadonlyMap<string, ParsedSource>;
 }
 
@@ -112,16 +112,16 @@ const getKindName = (symbol: SymbolNode) =>
 
 const addInstances = (instances: Instance[], instance: Instance) => {
   instances.push(instance);
-  instance.substitutions.forEach((substitution) =>
-    addLetInstances(instances, substitution.expression),
-  );
+  for (const substitution of instance.substitutions)
+    addLetInstances(instances, substitution.expression);
 };
 
 const addLetInstances = (instances: Instance[], expression: Expression) => {
   if (expression.kind === "Let") {
-    [...expression.definitions, ...(expression.instances ?? [])]
-      .sort((left, right) => compareLocations(left.location, right.location))
-      .forEach((definition) => addDefinitionInstances(instances, definition));
+    for (const definition of [...expression.definitions, ...(expression.instances ?? [])].sort(
+      (left, right) => compareLocations(left.location, right.location),
+    ))
+      addDefinitionInstances(instances, definition);
     return addLetInstances(instances, expression.body);
   }
   const children = getChildren(expression);
@@ -132,17 +132,16 @@ const addLetInstances = (instances: Instance[], expression: Expression) => {
 
 const addDefinitionInstances = (instances: Instance[], definition: Definition | Instance) => {
   if (definition.kind === "Instance") return addInstances(instances, definition);
-  getDefinitionExpressions(definition).forEach((expression) =>
-    addLetInstances(instances, expression),
-  );
+  for (const expression of getDefinitionExpressions(definition))
+    addLetInstances(instances, expression);
 };
 
 const addFactInstances = (instances: Instance[], use: { facts: Fact[]; defs: Fact[] }) => {
   const addFact = (fact: Fact) => {
     if (fact.kind !== "ModuleFact") addLetInstances(instances, fact);
   };
-  use.facts.forEach(addFact);
-  use.defs.forEach(addFact);
+  for (const item of use.facts) addFact(item);
+  for (const item of use.defs) addFact(item);
 };
 
 const addStatementInstances = (
@@ -154,7 +153,7 @@ const addStatementInstances = (
     return;
   }
   if (statement.kind !== "AssumeProve") return addLetInstances(instances, statement);
-  statement.assumptions.forEach((assumption) => addStatementInstances(instances, assumption));
+  for (const assumption of statement.assumptions) addStatementInstances(instances, assumption);
   addStatementInstances(instances, statement.conclusion);
 };
 
@@ -166,18 +165,19 @@ const addStepInstances = (instances: Instance[], body: StepBody) => {
     case "Instance":
       return addInstances(instances, body);
     case "Define":
-      return body.definitions.forEach((definition) =>
-        addDefinitionInstances(instances, definition),
-      );
+      for (const definition of body.definitions) addDefinitionInstances(instances, definition);
+      return;
     case "Have":
     case "Case":
       return addLetInstances(instances, body.expression);
     case "Witness":
-      return body.expressions.forEach((expression) => addLetInstances(instances, expression));
+      for (const expression of body.expressions) addLetInstances(instances, expression);
+      return;
     case "Take":
-      return body.bounds.forEach((bound) => addLetInstances(instances, bound.set));
+      for (const bound of body.bounds) addLetInstances(instances, bound.set);
+      return;
     case "Pick":
-      body.bounds.forEach((bound) => addLetInstances(instances, bound.set));
+      for (const bound of body.bounds) addLetInstances(instances, bound.set);
       return addLetInstances(instances, body.body);
     case "Assert":
       return addStatementInstances(instances, body.statement);
@@ -189,10 +189,10 @@ const addStepInstances = (instances: Instance[], body: StepBody) => {
 const addProofInstances = (instances: Instance[], proof: Proof | undefined) => {
   if (proof?.kind === "By") return addFactInstances(instances, proof);
   if (proof?.kind !== "Steps") return;
-  proof.steps.forEach((step) => {
+  for (const step of proof.steps) {
     addStepInstances(instances, step.body);
     addProofInstances(instances, step.proof);
-  });
+  }
 };
 
 const isInternalInstance = (module: Module, instance: Instance) => {
@@ -214,24 +214,35 @@ const getDependencies = (module: Module) => {
   const instancees: string[] = [];
   const importers = new Map<string, string>();
   const visit = (current: Module, context: Map<string, Module>) => {
-    const addImports = (names: string[], imports: string[]) =>
-      names.forEach((name) => {
+    const addImports = (names: string[], imports: string[]) => {
+      for (const name of names) {
         imports.push(name);
         if (!importers.has(name)) importers.set(name, current.name);
-      });
+      }
+    };
     const isExternal = (name: string) => !context.has(name);
     addImports(current.extends.filter(isExternal), extendees);
     const instances: Instance[] = [];
-    current.units.forEach((unit) => {
-      if (unit.kind === "Instance") return addInstances(instances, unit.instance);
-      if (unit.kind === "Definition") return addDefinitionInstances(instances, unit.definition);
+    for (const unit of current.units) {
+      if (unit.kind === "Instance") {
+        addInstances(instances, unit.instance);
+        continue;
+      }
+      if (unit.kind === "Definition") {
+        addDefinitionInstances(instances, unit.definition);
+        continue;
+      }
       if (unit.kind === "Theorem") {
         addStatementInstances(instances, unit.theorem.statement);
-        return addProofInstances(instances, unit.theorem.proof);
+        addProofInstances(instances, unit.theorem.proof);
+        continue;
       }
-      if (unit.kind === "Assumption") return addLetInstances(instances, unit.assumption.expression);
+      if (unit.kind === "Assumption") {
+        addLetInstances(instances, unit.assumption.expression);
+        continue;
+      }
       if (unit.kind === "Use") addFactInstances(instances, unit.use);
-    });
+    }
     addImports(
       instances
         .filter((instance) => isExternal(instance.module) && !isInternalInstance(current, instance))
@@ -239,27 +250,27 @@ const getDependencies = (module: Module) => {
       instancees,
     );
     const peers = new Map(context);
-    current.modules.forEach((inner) => {
+    for (const inner of current.modules) {
       const innerContext = new Map(peers);
       const extenders = new Set<Module>();
       const addExtendedInnerModules = (extender: Module) => {
         if (extenders.has(extender)) return;
         extenders.add(extender);
-        extender.extends.forEach((name) => {
+        for (const name of extender.extends) {
           const extendee = innerContext.get(name);
-          if (extendee === undefined) return;
-          extendee.modules.forEach((extendeeInner) => {
+          if (extendee === undefined) continue;
+          for (const extendeeInner of extendee.modules) {
             if (!innerContext.has(extendeeInner.name)) {
               innerContext.set(extendeeInner.name, extendeeInner);
             }
-          });
+          }
           addExtendedInnerModules(extendee);
-        });
+        }
       };
       addExtendedInnerModules(inner);
       visit(inner, innerContext);
       peers.set(inner.name, inner);
-    });
+    }
   };
   visit(module, new Map());
   return { extendees, instancees, importers };
@@ -298,8 +309,7 @@ export const parseSanySpecification = (
     if (lexicalError !== undefined) throw getParseFailure(lexicalError);
     const parsed = options.parsedSources?.get(name);
     if (parsed?.text === text) return parsed;
-    // HACK: the parser's errors are not SANY's, so a module that fails to parse gets the report of
-    // SANY's parser, or the parser's own where SANY's parser would accept the module.
+    // HACK: the parser's errors are not SANY's, so a failing module gets SANY's parser's report.
     try {
       const tokens = tokenize(text);
       return { module: parseSanyModule(text, tokens), tokens };
@@ -350,9 +360,8 @@ export const parseSanySpecification = (
     visiting.add(name);
     path.push(name);
     const dependencies = getSource(name, text, importer).dependencies;
-    [...dependencies.extendees, ...dependencies.instancees].forEach((dependency) =>
-      calculateDependencies(dependency, loadModule(dependency), name),
-    );
+    for (const dependency of [...dependencies.extendees, ...dependencies.instancees])
+      calculateDependencies(dependency, loadModule(dependency), name);
     path.pop();
     order.push(name);
   };
@@ -397,9 +406,9 @@ export const parseSanySpecification = (
     const dependencies = getDependencies(module);
     if (name !== rootName || options.rootExtendees === undefined) return dependencies;
     dependencies.extendees.splice(module.extends.length, 0, ...options.rootExtendees);
-    options.rootExtendees.forEach((extendee) => {
+    for (const extendee of options.rootExtendees) {
       if (!dependencies.importers.has(extendee)) dependencies.importers.set(extendee, name);
-    });
+    }
     return dependencies;
   };
   loadSpecification(rootName);
@@ -463,6 +472,7 @@ export const parseSanySpecification = (
       assumeProveScopes,
       labelGoals,
       recursiveDeclarations: [],
+      generateLet: (expression) => generateLet(generation, expression),
       selectorToNode: createSelectorResolver({
         version: options.version,
         resolveSymbol: (name) => resolveSymbol(contexts, name),
@@ -523,18 +533,18 @@ export const parseSanySpecification = (
       }),
     };
 
-    ast.extends.forEach((name) => {
+    for (const name of ast.extends) {
       const extendee = getModule(generation, name);
       currentModule.extendees.push(extendee);
       const context = getTopContext(contexts);
-      extendee.context.symbols.forEach((symbol) => {
+      for (const symbol of extendee.context.symbols) {
         if (
           symbol.kind !== "Module" &&
           symbol.kind !== "FormalParam" &&
           symbol.kind !== "OpDecl" &&
           symbol.isLocal
         ) {
-          return;
+          continue;
         }
         const existing =
           symbol.kind === "Module"
@@ -547,29 +557,27 @@ export const parseSanySpecification = (
             `The ${getKindName(symbol)} of '${symbol.name}' conflicts with \nits ${getKindName(existing)} at ${formatSanyLocation(existing.location)}.`,
           );
         } else if (existing !== symbol && !isSameOrigin(existing, symbol)) {
-          // Context.mergeExtendContext names the kind of the existing symbol twice.
+          // SANY's Context.mergeExtendContext names the kind of the existing symbol twice.
           addWarning(
             symbol.location,
             `Warning: the ${getKindName(existing)} of '${symbol.name}' conflicts with \nits ${getKindName(existing)} at ${formatSanyLocation(existing.location)}.`,
           );
         }
-      });
-      extendee.topLevel.forEach((definition) => currentModule.topLevel.push(definition));
-    });
+      }
+      for (const definition of extendee.topLevel) currentModule.topLevel.push(definition);
+    }
 
-    ast.units.forEach((unit) => {
+    for (const unit of ast.units) {
       switch (unit.kind) {
         case "Variables":
           checkRecursiveSection(generation, unit.location, "A VARIABLE declaration");
-          unit.declarations.forEach((declaration) =>
-            createDeclaration(generation, declaration, VARIABLE_DECL_KIND),
-          );
+          for (const declaration of unit.declarations)
+            createDeclaration(generation, declaration, VARIABLE_DECL_KIND);
           break;
         case "Constants":
           checkRecursiveSection(generation, unit.location, "A declaration");
-          unit.declarations.forEach((declaration) =>
-            createDeclaration(generation, declaration, CONSTANT_DECL_KIND),
-          );
+          for (const declaration of unit.declarations)
+            createDeclaration(generation, declaration, CONSTANT_DECL_KIND);
           break;
         case "Recursive":
           processRecursive(generation, unit.declarations);
@@ -604,9 +612,8 @@ export const parseSanySpecification = (
             [...contexts, createContext()],
             generation.recursion,
           );
-          inner.opDefsInRecursiveSection.forEach((definition) =>
-            currentModule.opDefsInRecursiveSection.push(definition),
-          );
+          for (const definition of inner.opDefsInRecursiveSection)
+            currentModule.opDefsInRecursiveSection.push(definition);
           const binding = resolveModule(generation, inner.name);
           if (binding === undefined) addToContext(getTopContext(contexts), inner);
           else if (binding !== inner) {
@@ -618,7 +625,7 @@ export const parseSanySpecification = (
           break;
         }
       }
-    });
+    }
 
     checkForUndefinedRecursiveOps(generation);
 
@@ -628,11 +635,11 @@ export const parseSanySpecification = (
   const generate = () => {
     const modules = order.map((name) => {
       options.onAnalyze?.(name);
-      // Each module's Generator creates its nullODN, nullOAN, nullOpArg and nullLabelNode.
+      // SANY's Generator creates nullODN, nullOAN, nullOpArg and nullLabelNode for each module.
       nullApplicationId = Array.from({ length: 4 }, getId)[1];
       const entry = getSource(name, undefined);
       const context = createContext();
-      builtins.toReversed().forEach((builtin) => addToContext(context, builtin));
+      for (const builtin of builtins.toReversed()) addToContext(context, builtin);
       const module = generateModule(entry.module, entry.file, undefined, [context]);
       externalModules.set(name, module);
       options.onModule?.(module, messages);

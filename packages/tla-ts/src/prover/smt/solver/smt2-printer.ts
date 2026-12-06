@@ -113,7 +113,6 @@ export type SortInfo = AppSortInfo | IndexedSortInfo;
 export interface PrintEnvironment {
   options: PrintOptions;
   isUsed: (name: string) => boolean;
-  // Another declaration of the same name takes the same arguments, so the name needs its sort.
   isClashing: (decl: number) => boolean;
   sortInfos: ReadonlyMap<number, SortInfo>;
   shouldPrintDeclaredSortArguments: boolean;
@@ -797,7 +796,6 @@ const createPrinter = (manager: AstManager, environment: PrintEnvironment) => {
     return formatLet(formats[formats.length - 1]).format;
   };
 
-  // The free variables are named prefix!0, prefix!1 and so on, the first for the variable 0.
   return (root: number, numVars = 0, prefix = "x") => {
     const counter = { index: 0 };
     const names = Array.from({ length: numVars }, () => {

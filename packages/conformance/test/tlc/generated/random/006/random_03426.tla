@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03426 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (Head(<<1, 2>>) + (3 \div TRUE)), b |-> ({b5432 \in Nat : TRUE} = (<<1, 2>> = <<5, 6>>))] EXCEPT !.a = ([b5433 \in DOMAIN [x \in Nat |-> x + 1] |-> (1 + 3)])[Cardinality((0 .. 1))]])
+Test == PrintT([[a |-> (Head(<<1, 2>>) + (3 \div TRUE)), b |-> ({b5432 \in Nat : TRUE} = (<<1, 2>> = <<5, 6>>))] EXCEPT !.a = ([b5433 \in (DOMAIN [x \in Nat |-> x + 1]) |-> (1 + 3)])[Cardinality((0 .. 1))]])
 ====
 
 (*--- recorded

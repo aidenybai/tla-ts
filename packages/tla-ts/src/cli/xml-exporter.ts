@@ -169,18 +169,18 @@ export const exportXml174 = (args: string[], jar: string | undefined) => {
   const fileName = `${name.replace(/\.tla$/i, "")}.tla`;
   const libraries = (parsed.includes.length === 0 ? ["/"] : parsed.includes).map(toLibraryPath);
   const directories = [".", ...libraries];
-  const printMissingFile = (moduleFileName: string) =>
+  const innerPrintMissingFile = (moduleFileName: string) =>
     printMissingFile174(`${libraries[libraries.length - 1]}${moduleFileName}`, libraries, jar);
   const path = directories
     .map((directory) => resolve(directory, fileName))
     .find(fileSystem.existsSync);
   if (path === undefined && !SANY_174_STANDARD_MODULES.has(basename(fileName, ".tla"))) {
-    printMissingFile(fileName);
+    innerPrintMissingFile(fileName);
     return EXIT_STATUS.success;
   }
   const sany = getSanyReport(
     path ?? fileName,
-    reportMissingModules174(createModuleLoader(directories), printMissingFile),
+    reportMissingModules174(createModuleLoader(directories), innerPrintMissingFile),
     {
       fileName: name,
       isXmlExport: true,

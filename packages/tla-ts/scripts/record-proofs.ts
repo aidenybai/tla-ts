@@ -29,6 +29,7 @@ import {
   type ObligationRecord,
   type ObligationStatus,
 } from "./proof-records";
+import { RecordingError } from "./errors";
 
 const CONCURRENCY = Math.max(1, Math.floor(availableParallelism() / 2));
 
@@ -53,7 +54,8 @@ const isObligationStatus = (status: string): status is ObligationStatus =>
 const getObligationRecord = (id: number, fields: Map<string, string>): ObligationRecord => {
   const loc = fields.get("loc") ?? "";
   const status = fields.get("status") ?? "";
-  if (!isObligationStatus(status)) throw new Error(`tlapm sent unknown status "${status}"`);
+  if (!isObligationStatus(status))
+    throw new RecordingError(`tlapm sent unknown status "${status}"`);
   if (status !== "proved" && status !== "failed") return { id, loc, status };
   const timeUsed = fields.get("meth")?.match(/time-used: ([\d.]+)/)?.[1];
   const decided = {
@@ -97,18 +99,17 @@ const recordModule = async (module: CorpusModule): Promise<ModuleProofRecord> =>
   mkdirSync(inputsDirectory, { recursive: true });
 
   const fieldsById = new Map<number, Map<string, string>>();
-  parseToolboxMessages(run.output)
+  for (const fields of parseToolboxMessages(run.output)
     .map(
-      (fields) =>
-        new Map([...fields].map(([name, value]): [string, string] => [name, value.trim()])),
+      (innerFields) =>
+        new Map([...innerFields].map((entry): [string, string] => [entry[0], entry[1].trim()])),
     )
-    .filter((fields) => fields.get("type") === "obligation")
-    .forEach((fields) => {
-      const id = Number(fields.get("id"));
-      fieldsById.set(id, new Map([...(fieldsById.get(id) ?? []), ...fields]));
-    });
+    .filter((innerFields) => innerFields.get("type") === "obligation")) {
+    const id = Number(fields.get("id"));
+    fieldsById.set(id, new Map([...(fieldsById.get(id) ?? []), ...fields]));
+  }
   const obligations = new Map(
-    [...fieldsById].map(([id, fields]) => [id, getObligationRecord(id, fields)]),
+    [...fieldsById].map((entry) => [entry[0], getObligationRecord(entry[0], entry[1])]),
   );
 
   const files = listFiles(cacheDirectory);
@@ -132,40 +133,46 @@ const recordModule = async (module: CorpusModule): Promise<ModuleProofRecord> =>
   const saveRun = (
     name: string,
     extension: string,
-    run: { text: string; backendOutput: string },
+    innerRun: { text: string; backendOutput: string },
   ) => {
-    writeFileSync(join(inputsDirectory, `${name}${extension}`), run.text);
-    writeFileSync(join(inputsDirectory, `${name}${extension}.out`), run.backendOutput);
+    writeFileSync(join(inputsDirectory, `${name}${extension}`), innerRun.text);
+    writeFileSync(join(inputsDirectory, `${name}${extension}.out`), innerRun.backendOutput);
   };
   const getObligationRuns = <Verdict extends BackendVerdict>(
     extension: string,
     getDigest: (text: string) => string,
     getVerdict: (output: string) => Verdict,
   ) =>
-    getBackendRecords(extension, getDigest, getVerdict).map((run) => {
-      const header = run.text.match(OBLIGATION_HEADER);
-      if (!header) throw new Error(`${run.path} doesn't name its obligation`);
-      saveRun(header[1], extension, run);
+    getBackendRecords(extension, getDigest, getVerdict).map((innerRun) => {
+      const header = innerRun.text.match(OBLIGATION_HEADER);
+      if (!header) throw new RecordingError(`${innerRun.path} doesn't name its obligation`);
+      saveRun(header[1], extension, innerRun);
       const obligation = obligations.get(Number(header[1]));
-      return { obligation: obligation && "prover" in obligation ? obligation : undefined, ...run };
+      return {
+        obligation: obligation && "prover" in obligation ? obligation : undefined,
+        ...innerRun,
+      };
     });
 
-  getObligationRuns(".smt", getInputDigest, getSmtVerdict).forEach((run) => {
-    if (run.obligation) run.obligation.smt = run.record;
-  });
-  getObligationRuns(".smt2", getInputDigest, getSmtVerdict).forEach((run) => {
-    if (run.obligation) run.obligation.z3 = run.record;
-  });
-  getObligationRuns(".znn", getInputDigest, getZenonVerdict).forEach((run) => {
-    if (run.obligation) run.obligation.zenon = run.record;
-  });
-  getObligationRuns(".thy", getIsabelleDigest, getIsabelleVerdict).forEach((run) => {
-    if (run.obligation) run.obligation.isabelle = run.record;
-  });
+  for (const innerRun of getObligationRuns(".smt", getInputDigest, getSmtVerdict)) {
+    if (innerRun.obligation) innerRun.obligation.smt = innerRun.record;
+  }
+  for (const innerRun of getObligationRuns(".smt2", getInputDigest, getSmtVerdict)) {
+    if (innerRun.obligation) innerRun.obligation.z3 = innerRun.record;
+  }
+  for (const innerRun of getObligationRuns(".znn", getInputDigest, getZenonVerdict)) {
+    if (innerRun.obligation) innerRun.obligation.zenon = innerRun.record;
+  }
+  for (const innerRun of getObligationRuns(".thy", getIsabelleDigest, getIsabelleVerdict)) {
+    if (innerRun.obligation) innerRun.obligation.isabelle = innerRun.record;
+  }
   const ls4Runs = getBackendRecords(".ls4", getLs4Digest, getLs4Verdict).sort((left, right) =>
     left.record.input < right.record.input ? -1 : 1,
   );
-  ls4Runs.forEach((run, index) => saveRun(String(index), ".ls4", run));
+  for (let index = 0; index < ls4Runs.length; index++) {
+    const innerRun = ls4Runs[index];
+    saveRun(String(index), ".ls4", innerRun);
+  }
   rmSync(cacheDirectory, { recursive: true, force: true });
 
   const error = run.output
@@ -176,7 +183,7 @@ const recordModule = async (module: CorpusModule): Promise<ModuleProofRecord> =>
     id: module.id,
     ...(error !== undefined && { error }),
     obligations: [...obligations.values()].sort((left, right) => left.id - right.id),
-    ls4: ls4Runs.map((run) => run.record),
+    ls4: ls4Runs.map((innerRun) => innerRun.record),
   };
 };
 

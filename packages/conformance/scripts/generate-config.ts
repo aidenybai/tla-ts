@@ -46,10 +46,10 @@ const FORMS = [
   { name: "override", render: (value: string) => `CONSTANT c <- ${value}` },
 ];
 
-export const generateConfigMatrix = () =>
-  FORMS.forEach((form) =>
-    CONFIG_VALUES.forEach((value) =>
-      USES.forEach((use) => {
+export const generateConfigMatrix = () => {
+  for (const form of FORMS) {
+    for (const value of CONFIG_VALUES) {
+      for (const use of USES) {
         const hasBehavior = use.text.startsWith("VARIABLE");
         writeTest(
           `config_values/${form.name}/${value.name}`,
@@ -67,6 +67,7 @@ export const generateConfigMatrix = () =>
           `cfg_${form.name}__${value.name}__${use.name}`,
           `EXTENDS Integers, Sequences, FiniteSets, TLC\nCONSTANTS c, m, n, t_a, t_b\nDef == 7\n${use.text}`,
         );
-      }),
-    ),
-  );
+      }
+    }
+  }
+};

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01746 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<Head(Tail(<<3, 1, 2>>)), ((0 - 3) + LET b2772 == 1 IN b2772)>> = [b2773 \in (({1, 2} \cap {x \in 1..3 : x > 1}) \ ({x \in 1..3 : x > 1} \ SUBSET {1})) |-> (IF <<>> THEN b2773 ELSE b2773 * (1 - 7))]))
+Test == PrintT((<<Head(Tail(<<3, 1, 2>>)), ((0 - 3) + LET b2772 == 1 IN b2772)>> = [b2773 \in (({1, 2} \cap {x \in 1..3 : x > 1}) \ ({x \in 1..3 : x > 1} \ (SUBSET {1}))) |-> (IF <<>> THEN b2773 ELSE b2773 * (1 - 7))]))
 ====
 
 (*--- recorded

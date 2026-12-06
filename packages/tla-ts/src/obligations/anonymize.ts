@@ -6,7 +6,7 @@ import {
   adjoin,
   adjoinAll,
   applyBuiltin,
-  at,
+  placeAt,
   exprifySequent,
   findNamed,
   getScopeHyps,
@@ -102,11 +102,14 @@ export const createAnonymizer = (
         spec.trail,
         (current, point): [Expr, ExceptPoint] => {
           if (point.kind === "Dot") {
-            return [at({ kind: "Dot", expression: current, field: point.field }, current), point];
+            return [
+              placeAt({ kind: "Dot", expression: current, field: point.field }, current),
+              point,
+            ];
           }
           const key = anonymizeExpr(context, point.expression);
           return [
-            at({ kind: "FcnApp", function: current, args: [key] }, current),
+            placeAt({ kind: "FcnApp", function: current, args: [key] }, current),
             { kind: "Apply", expression: key },
           ];
         },
@@ -115,13 +118,13 @@ export const createAnonymizer = (
       currentAt = { expression: path, size: getSize(context) };
       const value = anonymizeExpr(context, spec.value);
       currentAt = saved;
-      return at({ kind: "Except", function: result, specs: [{ trail, value }] }, expression);
+      return placeAt({ kind: "Except", function: result, specs: [{ trail, value }] }, expression);
     }, base);
   };
 
   const createAnonApply = (index: number, args: Expr[], from: Expr): Expr => {
-    const indexed = at({ kind: "Ix", index }, from);
-    return args.length === 0 ? indexed : at({ kind: "Apply", operator: indexed, args }, from);
+    const indexed = placeAt({ kind: "Ix", index }, from);
+    return args.length === 0 ? indexed : placeAt({ kind: "Apply", operator: indexed, args }, from);
   };
 
   const createStandardForm = (
@@ -133,7 +136,7 @@ export const createAnonymizer = (
   ): Expr => {
     if (whereDefined !== "Builtin") return createAnonApply(index, args, from);
     const shifted = shiftExpr(index, body);
-    return at(args.length === 0 ? shifted : normalizeApply(shifted, args), from);
+    return placeAt(args.length === 0 ? shifted : normalizeApply(shifted, args), from);
   };
 
   const resolveName = (context: AnonContext, name: string, args: Expr[], from: Expr): Expr => {
@@ -165,7 +168,7 @@ export const createAnonymizer = (
           throw new TlapmBugError(
             'File "src/expr/e_anon.ml", line 224, characters 24-30: Assertion failed',
           );
-        return at({ kind: "Ix", index }, from);
+        return placeAt({ kind: "Ix", index }, from);
       case "Fact":
         throw new TlapmBugError(
           'File "src/expr/e_anon.ml", line 230, characters 24-36: Assertion failed',
@@ -185,7 +188,7 @@ export const createAnonymizer = (
     if (!found) {
       const [selector, ...rest] = selectors;
       if (selector?.kind === "Label") {
-        const labelArgs = selector.args.map((arg) => anonymizeExpr(context, arg));
+        const labelArgs = selector.args.map((argument) => anonymizeExpr(context, argument));
         return resolveBang(
           context,
           `${prefix}!${selector.label}`,
@@ -219,7 +222,7 @@ export const createAnonymizer = (
     const index = found.depth + 1;
     if (selectors.length === 0 && isInstance) {
       return args.length === 0
-        ? at({ kind: "Ix", index }, from)
+        ? placeAt({ kind: "Ix", index }, from)
         : createStandardForm(index, hyp.whereDefined, hyp.definition.body, args, from);
     }
     const body = withLocus(shiftExpr(index, hyp.definition.body), from);
@@ -233,15 +236,15 @@ export const createAnonymizer = (
         const inner = expression.expression;
         if (inner.kind === "Apply" && inner.operator.kind === "Opaque") {
           const selectors = expression.selectors.map((selector) =>
-            mapSelectorArgs(selector, (arg) => anonymizeExpr(context, arg)),
+            mapSelectorArgs(selector, (argument) => anonymizeExpr(context, argument)),
           );
-          const args = inner.args.map((arg) => anonymizeExpr(context, arg));
+          const args = inner.args.map((argument) => anonymizeExpr(context, argument));
           const bangContext = getContext(context.scope);
           return resolveBang(bangContext, inner.operator.name, args, selectors, false, expression);
         }
         return anonymizeExpr(context, {
           ...expression,
-          expression: at({ kind: "Apply", operator: inner, args: [] }, inner),
+          expression: placeAt({ kind: "Apply", operator: inner, args: [] }, inner),
         });
       }
       case "Apply": {
@@ -254,13 +257,13 @@ export const createAnonymizer = (
           });
           return getTrue(expression);
         }
-        const args = expression.args.map((arg) => anonymizeExpr(context, arg));
+        const args = expression.args.map((argument) => anonymizeExpr(context, argument));
         return resolveName(context, name, args, expression);
       }
       case "Opaque":
         return anonymizeExpr(
           context,
-          at({ kind: "Apply", operator: expression, args: [] }, expression),
+          placeAt({ kind: "Apply", operator: expression, args: [] }, expression),
         );
       case "Parens":
         if (expression.form.kind === "Syntax") return anonymizeExpr(context, expression.expression);
@@ -332,10 +335,13 @@ export const createAnonymizer = (
       inner,
     );
     if (!isRecursive) return { ...definition, body: shiftExpr(-1, inner) };
-    const equation = applyBuiltin("Eq", [at({ kind: "Ix", index: 1 }, inner), inner], inner);
+    const equation = applyBuiltin("Eq", [placeAt({ kind: "Ix", index: 1 }, inner), inner], inner);
     return {
       ...definition,
-      body: at({ kind: "Choose", name: definition.name, domain: undefined, body: equation }, inner),
+      body: placeAt(
+        { kind: "Choose", name: definition.name, domain: undefined, body: equation },
+        inner,
+      ),
     };
   };
 
@@ -411,7 +417,7 @@ export const createAnonymizer = (
       if (entry.kind !== "Fresh" || !entry.domain) return BAD_EXPRESSION;
       const membership = applyBuiltin(
         "Mem",
-        [at({ kind: "Ix", index: 0 }, entry.domain), entry.domain],
+        [placeAt({ kind: "Ix", index: 0 }, entry.domain), entry.domain],
         entry.domain,
       );
       return shiftExpr(amount, membership);
@@ -427,7 +433,7 @@ export const createAnonymizer = (
     facts: item.facts.map((fact) => anonymizeExpr(context, fact)),
     defs: item.defs.flatMap((def): UseDef[] => {
       if (def.kind === "Dx") return [def];
-      const resolved = anonymizeExpr(context, at({ kind: "Opaque", name: def.name }, def));
+      const resolved = anonymizeExpr(context, placeAt({ kind: "Opaque", name: def.name }, def));
       if (resolved.kind !== "Ix") {
         onWarning({
           text: `${getLocusPrefix(def.location)}Ignored unexpandable identifier ${JSON.stringify(def.name)} in BY DEF.`,
@@ -480,36 +486,47 @@ export const createAnonymizer = (
         const [, mapped] = anonymizeSequent(context, item.sequent);
         const assumptions = mapped.context.reduce(adjoinContext, context);
         const withTuple = bumpContext(
-          adjoinStep(bumpContext(assumptions, 1), number, at(getTupleForm(mapped), item), item),
+          adjoinStep(
+            bumpContext(assumptions, 1),
+            number,
+            placeAt(getTupleForm(mapped), item),
+            item,
+          ),
           1,
         );
         const inner = mapped.context.length === 0 ? pushWarnedStep(withTuple, number) : withTuple;
         const result: Step = { ...item, sequent: mapped, proof: anonymizeProof(inner, item.proof) };
         return [
-          bumpContext(adjoinStep(context, number, at(exprifySequent(mapped), item), item), 1),
+          bumpContext(adjoinStep(context, number, placeAt(exprifySequent(mapped), item), item), 1),
           result,
         ];
       }
       case "Pcase": {
         const expression = anonymizeExpr(context, item.expression);
-        const tuple = at({ kind: "Tuple", elements: [shiftExpr(2, expression)] }, item);
+        const tuple = placeAt({ kind: "Tuple", elements: [shiftExpr(2, expression)] }, item);
         const inner = bumpContext(adjoinStep(bumpContext(context, 2), number, tuple, item), 1);
         const result: Step = { ...item, expression, proof: anonymizeProof(inner, item.proof) };
         const after = adjoinStep(
           context,
           number,
-          at({ kind: "Tuple", elements: [expression] }, item),
+          placeAt({ kind: "Tuple", elements: [expression] }, item),
           item,
         );
         return [bumpContext(after, 1), result];
       }
       case "Suffices": {
         const [, mapped] = anonymizeSequent(context, item.sequent);
-        const fact = at({ kind: "Tuple", elements: [at(exprifySequent(mapped), item)] }, item);
+        const fact = placeAt(
+          { kind: "Tuple", elements: [placeAt(exprifySequent(mapped), item)] },
+          item,
+        );
         const inner = bumpContext(adjoinStep(context, number, fact, item), 1);
         const result: Step = { ...item, sequent: mapped, proof: anonymizeProof(inner, item.proof) };
         const assumptions = mapped.context.reduce(adjoinContext, context);
-        const tuple = at({ kind: "Tuple", elements: [at(getTupleForm(mapped), item)] }, item);
+        const tuple = placeAt(
+          { kind: "Tuple", elements: [placeAt(getTupleForm(mapped), item)] },
+          item,
+        );
         return [
           bumpContext(adjoinStep(bumpContext(assumptions, 1), number, tuple, item), 1),
           result,
@@ -517,7 +534,7 @@ export const createAnonymizer = (
       }
       case "Have": {
         const expression = anonymizeExpr(context, item.expression);
-        const tuple = at({ kind: "Tuple", elements: [shiftExpr(2, expression)] }, item);
+        const tuple = placeAt({ kind: "Tuple", elements: [shiftExpr(2, expression)] }, item);
         return [
           bumpContext(adjoinStep(bumpContext(context, 2), number, tuple, item), 1),
           { ...item, expression },
@@ -525,7 +542,7 @@ export const createAnonymizer = (
       }
       case "Take": {
         const [inner, mapped] = anonymizeBounds(context, item.bounds);
-        const universal = at(
+        const universal = placeAt(
           { kind: "Quant", quantifier: "Forall", bounds: mapped, body: BAD_EXPRESSION },
           item,
         );
@@ -538,7 +555,7 @@ export const createAnonymizer = (
         const expressions = item.expressions.map((expression) =>
           anonymizeExpr(context, expression),
         );
-        const tuple = at({ kind: "Tuple", elements: expressions }, item);
+        const tuple = placeAt({ kind: "Tuple", elements: expressions }, item);
         return [
           bumpContext(adjoinStep(bumpContext(context, 1), number, tuple, item), 1),
           { ...item, expressions },
@@ -547,7 +564,7 @@ export const createAnonymizer = (
       case "Pick": {
         const [boundContext, mapped] = anonymizeBounds(context, item.bounds);
         const expression = anonymizeExpr(boundContext, item.expression);
-        const existential = at(
+        const existential = placeAt(
           { kind: "Quant", quantifier: "Exists", bounds: mapped, body: expression },
           item,
         );

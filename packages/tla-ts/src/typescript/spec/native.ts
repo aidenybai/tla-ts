@@ -1,14 +1,17 @@
 import ts from "@typescript/typescript6";
-import { printCodeExpression } from "./code-tree";
+import { printCode } from "./code-tree";
 import { getNumber } from "./specialize";
+import { getPresent } from "../../get-present";
+import { TlaInvariantError } from "../../errors";
 
-// The methods LMethod runs, which change the receiver where they're in MUTATORS. JS.tla's step
-// counts a call of a mutator on what existed before it as a write, as ModelCallBuiltin does.
+const getIdentifierText = (node: ts.Node) => {
+  if (!ts.isIdentifier(node)) throw new TlaInvariantError("A name must be an identifier");
+  return node.text;
+};
+
 const METHODS = new Set(["push", "pop", "shift", "includes", "has", "add", "delete", "get", "set"]);
 const MUTATORS = new Set(["push", "pop", "shift", "add", "delete", "set"]);
 
-// The order of a comparator (a, b) => a - b, "ascending", or (a, b) => b - a, "descending", which
-// read only their parameters and change nothing, or undefined for any other.
 const getComparatorOrder = (node: ts.Expression) => {
   if (!ts.isArrowFunction(node) || node.parameters.length !== 2) return undefined;
   const names = node.parameters.map((parameter) =>
@@ -32,7 +35,6 @@ const getComparatorOrder = (node: ts.Expression) => {
       : undefined;
 };
 
-// The built-in methods that change nothing, whose receiver a read-only parameter may give.
 const READING_METHODS = new Set([
   "every",
   "some",
@@ -48,7 +50,6 @@ const READING_METHODS = new Set([
   "keys",
 ]);
 
-// The binary operators that read their operands and give a new value.
 const READING_OPERATORS = new Set([
   ts.SyntaxKind.EqualsEqualsEqualsToken,
   ts.SyntaxKind.ExclamationEqualsEqualsToken,
@@ -66,7 +67,6 @@ const READING_OPERATORS = new Set([
   ts.SyntaxKind.AsteriskAsteriskToken,
 ]);
 
-// The array methods that call an arrow function on each element, by their operators.
 const CALLBACK_METHODS = new Map([
   ["every", "LEvery"],
   ["some", "LSome"],
@@ -75,7 +75,6 @@ const CALLBACK_METHODS = new Map([
   ["find", "LFind"],
 ]);
 
-// The methods of a Set that take another Set, and those of them that make a Set.
 const SET_METHODS = new Set([
   "union",
   "intersection",
@@ -87,7 +86,6 @@ const SET_METHODS = new Set([
 ]);
 const SET_MAKERS = new Set(["union", "intersection", "difference", "symmetricDifference"]);
 
-// The functions of Math that MathOf gives of one Number.
 const MATH_FUNCTIONS = new Set(
   "abs acos acosh asin asinh atan atanh cbrt ceil clz32 cos cosh exp expm1 f16round floor fround log log2 log10 log1p round sign sin sinh sqrt tan tanh trunc".split(
     " ",
@@ -118,7 +116,6 @@ const RELATIONS = new Map([
   [ts.SyntaxKind.GreaterThanEqualsToken, ">="],
 ]);
 
-// The plain forms of the operators of two "int" Numbers, and the kind of what each gives.
 const PLAIN_OPERATORS = new Map<ts.SyntaxKind, { name: string; kind: PlainKind }>([
   [ts.SyntaxKind.PlusToken, { name: "PlainAdd", kind: "int" }],
   [ts.SyntaxKind.MinusToken, { name: "PlainSub", kind: "int" }],
@@ -131,7 +128,6 @@ const PLAIN_OPERATORS = new Map<ts.SyntaxKind, { name: string; kind: PlainKind }
   [ts.SyntaxKind.GreaterThanEqualsToken, { name: "PlainGe", kind: "bool" }],
 ]);
 
-// ESNumber's IntLimit, within which an "int" Number's integer lies.
 const PLAIN_LIMIT = 2 ** 30;
 
 type PlainKind = "int" | "bool";
@@ -150,40 +146,29 @@ interface PlainFunction {
 }
 
 const getUnits = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)).join(", ")}>>`;
+  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
 
-// Whether a key names an array index, whose place in an object's keys isn't the order it came in.
 export const isIndexKey = (text: string) =>
   /^(?:0|[1-9][0-9]*)$/.test(text) && Number(text) < 2 ** 32 - 1;
 
 interface Scope {
-  // The TLA+ expressions of the lowered state and of whether the call wrote, so far.
   m: string;
   w: string;
-  // The TLA+ names of the parameters and constants of the function's code, by name.
   locals: ReadonlyMap<string, string>;
-  // The function whose code this is.
   body: ts.Node;
-  // The TLA+ names of the constants that hold an object or array that nothing else holds.
   fresh: ReadonlySet<string>;
-  // The TLA+ names of the fields that a function's twin takes in place of a parameter it only reads
-  // fields of, by the parameter's name and the field's.
   fields?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }
 
 interface Value {
   text: string;
-  // Whether the value is an object or array that the expression made, which nothing else holds.
   isFresh: boolean;
 }
 
-// The text of what follows a statement, given the state and written flag it leaves.
-type Rest = (m: string, w: string) => string | undefined;
+type Rest = (mName: string, wName: string) => string | undefined;
 
 type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
-// A function's twin: its operator, and the fields it takes of each parameter it reads only fields
-// of, in place of the object.
 interface Twin {
   operator: string;
   fields: (string[] | undefined)[];
@@ -192,25 +177,16 @@ interface Twin {
 
 interface Compiled {
   operator: string;
-  // Whether a call writes nothing, so that an expression may call it.
   isPure: boolean;
-  // Whether every return gives a composite that the function's own body just made, which nothing
-  // else holds, so that a caller may own the result.
   isFresh: boolean;
 }
 
-export interface NativeFunctions {
+interface NativeFunctions {
   definitions: string[];
-  // The operator that runs a module function natively, Native(m, w, p1, ..., pn), if it can.
   getOperator: (name: string) => string | undefined;
-  // The operator that evaluates an expression of the module natively, as a function of the
-  // parameters named would, Native(m, w, p1, ..., pn), if it can.
   getExpressionOperator: (node: ts.Expression, parameters: string[]) => string | undefined;
 }
 
-// The native operators of a lowered model's module functions, by the module's top-level
-// declarations: its functions, and the bindings that the state lowers, of which let ones are
-// mutable.
 export const getNativeFunctions = (
   file: ts.SourceFile,
   lowered: readonly string[],
@@ -222,9 +198,9 @@ export const getNativeFunctions = (
       ts.isVariableStatement(statement) &&
       (statement.declarationList.flags & ts.NodeFlags.Let) !== 0
     ) {
-      statement.declarationList.declarations.forEach((declaration) => {
+      for (const declaration of statement.declarationList.declarations) {
         if (ts.isIdentifier(declaration.name)) mutable.add(declaration.name.text);
-      });
+      }
     }
     if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
       functions.set(statement.name.text, statement);
@@ -245,33 +221,25 @@ export const getNativeFunctions = (
   const bindings = new Set(lowered);
   const definitions: string[] = [];
   const compiled = new Map<string, Compiled | undefined>();
-  // The functions that compileFunction is compiling, innermost last.
   const compiling: { name: string; operator: string; isRecursive: boolean }[] = [];
   let count = 0;
-  // A name of the generated code's own, which no definition of JS.tla's takes.
   const fresh = (prefix: string) => {
     count += 1;
     return `${prefix === "Native" ? prefix : `nv${prefix}`}${count}`;
   };
   const isBinding = (name: string, scope: Scope) => !scope.locals.has(name) && bindings.has(name);
-  // Whether a function only reads a parameter: each use of it, and of each property or element it
-  // reads of it, ends in a comparison, an operation, a condition, an index, the receiver of a method
-  // that changes nothing, or a read-only parameter of another module function. A store, a return,
-  // an update, a delete, a use in a nested function, `arguments`, or any other use makes it
-  // not read-only.
   const isReadOnlyParameter = (
-    fn: FunctionNode,
+    functionNode: FunctionNode,
     index: number,
-    visiting: Set<FunctionNode> = new Set(),
+    visiting = new Set<FunctionNode>(),
   ): boolean => {
-    const param = fn.parameters[index];
+    const param = functionNode.parameters[index];
     if (param === undefined || !ts.isIdentifier(param.name) || param.dotDotDotToken !== undefined) {
       return false;
     }
-    if (param.initializer !== undefined || fn.body === undefined) return false;
-    // A function that calls itself passes the parameter on to a parameter this check reads.
-    if (visiting.has(fn)) return true;
-    const inner = new Set([...visiting, fn]);
+    if (param.initializer !== undefined || functionNode.body === undefined) return false;
+    if (visiting.has(functionNode)) return true;
+    const inner = new Set([...visiting, functionNode]);
     const name = param.name.text;
     let isReadOnly = true;
     const visit = (node: ts.Node, isNested: boolean) => {
@@ -284,7 +252,6 @@ export const getNativeFunctions = (
         ts.isBindingElement(node)
           ? node.name
           : undefined;
-      // A destructuring, or a declaration of the name, could bind the name again.
       const isRedeclared =
         declared !== undefined &&
         node !== param &&
@@ -303,10 +270,9 @@ export const getNativeFunctions = (
         ),
       );
     };
-    visit(fn.body, false);
+    visit(functionNode.body, false);
     return isReadOnly;
   };
-  // An identifier that names a property, not a binding.
   const isNameOnly = (node: ts.Identifier) => {
     const parent = node.parent;
     return (
@@ -315,11 +281,8 @@ export const getNativeFunctions = (
       (ts.isMethodDeclaration(parent) && parent.name === node)
     );
   };
-  // The fields a function reads of a parameter as `p.name`, in the order it first reads them. A
-  // twin binds no name for the parameter, so another use of it compiles to no twin, and owns what it
-  // keeps of a field as it owns what it keeps of a parameter.
-  const getFieldReads = (fn: FunctionNode, index: number): string[] | undefined => {
-    const param = fn.parameters[index];
+  const getFieldReads = (functionNode: FunctionNode, index: number): string[] | undefined => {
+    const param = functionNode.parameters[index];
     if (param === undefined || !ts.isIdentifier(param.name)) return undefined;
     const name = param.name.text;
     const fields: string[] = [];
@@ -335,10 +298,9 @@ export const getNativeFunctions = (
       }
       ts.forEachChild(node, visit);
     };
-    if (fn.body !== undefined) visit(fn.body);
+    if (functionNode.body !== undefined) visit(functionNode.body);
     return fields.length > 0 ? fields : undefined;
   };
-  // Whether a use of a read-only parameter, followed through the reads it makes, only reads.
   const isReadUse = (node: ts.Expression, visiting: Set<FunctionNode>): boolean => {
     const parent = node.parent;
     if (
@@ -393,7 +355,6 @@ export const getNativeFunctions = (
         parent.expression === node)
     );
   };
-  // A literal's value, defined once as a constant of its own, before the code that reads it.
   const constants = new Map<string, string>();
   const getConstant = (text: string) => {
     const known = constants.get(text);
@@ -404,7 +365,6 @@ export const getNativeFunctions = (
     return name;
   };
 
-  // The function of a call's callee, where it names one of the module's functions.
   const getCallee = (node: ts.Expression, scope: Scope) =>
     ts.isIdentifier(node) && !scope.locals.has(node.text) && !bindings.has(node.text)
       ? compileFunction(node.text)
@@ -415,7 +375,7 @@ export const getNativeFunctions = (
     scope: Scope,
     isOwned: boolean,
   ): string[] | undefined => {
-    const values = args.map((arg) => compileExpression(arg, scope));
+    const values = args.map((argument) => compileExpression(argument, scope));
     return values.some((value) => value === undefined)
       ? undefined
       : values.map((value) =>
@@ -425,9 +385,6 @@ export const getNativeFunctions = (
         );
   };
 
-  // An arrow function or a module function that a method calls on each element and its index, as
-  // a TLA+ LAMBDA of them that gives its result, owned where the method keeps it, and writes
-  // nothing. A module function reads as many of them as it has parameters.
   const compileCallback = (
     node: ts.Expression | undefined,
     scope: Scope,
@@ -435,12 +392,17 @@ export const getNativeFunctions = (
   ): string | undefined => {
     if (node !== undefined && ts.isIdentifier(node)) {
       const callee = getCallee(node, scope);
-      const fn = functions.get(node.text);
-      if (callee === undefined || fn === undefined || !callee.isPure || fn.parameters.length > 2) {
+      const functionNode = functions.get(node.text);
+      if (
+        callee === undefined ||
+        functionNode === undefined ||
+        !callee.isPure ||
+        functionNode.parameters.length > 2
+      ) {
         return undefined;
       }
       const params = [fresh("p"), fresh("p")];
-      const call = `LValue(${callee.operator}(${[scope.m, scope.w, ...params.slice(0, fn.parameters.length)].join(", ")}))`;
+      const call = `LValue(${callee.operator}(${[scope.m, scope.w, ...params.slice(0, functionNode.parameters.length)].join(", ")}))`;
       return `LAMBDA ${params.join(", ")} : ${isOwned && !callee.isFresh ? `LOwn(${call})` : call}`;
     }
     if (
@@ -459,9 +421,8 @@ export const getNativeFunctions = (
     }
     const params = [fresh("p"), fresh("p")];
     const locals = new Map(scope.locals);
-    node.parameters.forEach((parameter, index) =>
-      locals.set((parameter.name as ts.Identifier).text, params[index]),
-    );
+    for (const [index, parameter] of node.parameters.entries())
+      locals.set(getIdentifierText(parameter.name), params[index]);
     const inner = { ...scope, locals };
     const state = { isPure: true, isFresh: true };
     const body = ts.isBlock(node.body)
@@ -469,7 +430,7 @@ export const getNativeFunctions = (
           const text = compileStatements(
             node.body.statements,
             inner,
-            (m, w) => result(m, w, "Undefined"),
+            (mName, wName) => result(mName, wName, "Undefined"),
             state,
           );
           return text === undefined ? undefined : { text: `LValue(${text})`, isFresh: false };
@@ -480,13 +441,9 @@ export const getNativeFunctions = (
       : `LAMBDA ${params.join(", ")} : ${isOwned && !body.isFresh ? `LOwn(${body.text})` : body.text}`;
   };
 
-  // Whether a name is the realm's global, which no local, binding or function of the module takes.
   const isRealmGlobal = (name: string, scope: Scope) =>
     !scope.locals.has(name) && !bindings.has(name) && !functions.has(name);
 
-  // The values an iterator gives, as an array, where it's a Set's, an array's or a Map's values(), a
-  // Set's or a Map's keys(), or an iterator helper's filter or map of one, which calls its callback
-  // on each value and its index in turn, as the iterator that reads it asks.
   const compileIterator = (node: ts.Expression, scope: Scope): Value | undefined => {
     if (
       !ts.isCallExpression(node) ||
@@ -518,34 +475,30 @@ export const getNativeFunctions = (
         };
   };
 
-  // A call whose argument for each parameter that the callee's twin takes fields of is an object
-  // literal, of properties and shorthands with plain keys, that sets each field the twin reads: the
-  // literal's values in source order, the last of a key's, and the twin's call where none bails, or
-  // the callee's own call with the literal built of them, as LPut bails on it, where one does.
   const compileTwinCall = (
     node: ts.CallExpression,
-    fn: FunctionNode,
+    functionNode: FunctionNode,
     callee: Compiled,
     padded: string[],
     scope: Scope,
   ): Value | undefined => {
-    const twin = getTwin((node.expression as ts.Identifier).text);
+    const twin = getTwin(getIdentifierText(node.expression));
     if (twin === undefined) return undefined;
     const lets: string[] = [];
     const bails: string[] = [];
     const calleeArgs = [...padded];
     const twinArgs: string[] = [];
-    for (let index = 0; index < fn.parameters.length; index++) {
+    for (let index = 0; index < functionNode.parameters.length; index++) {
       const read = twin.fields[index];
-      const arg = node.arguments[index];
+      const argument = node.arguments[index];
       if (read === undefined) {
         twinArgs.push(padded[index]);
         continue;
       }
-      if (arg === undefined || !ts.isObjectLiteralExpression(arg)) return undefined;
+      if (argument === undefined || !ts.isObjectLiteralExpression(argument)) return undefined;
       const locals = new Map<string, string>();
       let literal = "LEmptyObject";
-      for (const property of arg.properties) {
+      for (const property of argument.properties) {
         const isPlain =
           ts.isPropertyAssignment(property) ||
           (ts.isShorthandPropertyAssignment(property) &&
@@ -578,30 +531,33 @@ export const getNativeFunctions = (
     };
   };
 
-  // A call of a module function that writes nothing, whose parameters it's given in order.
   const compileCall = (node: ts.CallExpression, scope: Scope): Value | undefined => {
     const callee = getCallee(node.expression, scope);
     if (callee !== undefined) {
-      const fn = functions.get((node.expression as ts.Identifier).text);
-      const values = node.arguments.map((arg, index) =>
-        ts.isObjectLiteralExpression(arg) && fn !== undefined && isReadOnlyParameter(fn, index)
-          ? compileObjectLiteral(arg, scope, true)
-          : compileExpression(arg, scope),
+      const functionNode = functions.get(getIdentifierText(node.expression));
+      const values = node.arguments.map((argument, index) =>
+        ts.isObjectLiteralExpression(argument) &&
+        functionNode !== undefined &&
+        isReadOnlyParameter(functionNode, index)
+          ? compileObjectLiteral(argument, scope, true)
+          : compileExpression(argument, scope),
       );
       const args = values.some((value) => value === undefined)
         ? undefined
         : values.map((value) => value?.text ?? "");
-      if (!callee.isPure || args === undefined || fn === undefined) return undefined;
-      if (args.length > fn.parameters.length) return undefined;
-      const padded = [...args, ...fn.parameters.slice(args.length).map(() => "Undefined")];
+      if (!callee.isPure || args === undefined || functionNode === undefined) return undefined;
+      if (args.length > functionNode.parameters.length) return undefined;
+      const padded = [
+        ...args,
+        ...functionNode.parameters.slice(args.length).map(() => "Undefined"),
+      ];
       return (
-        compileTwinCall(node, fn, callee, padded, scope) ?? {
+        compileTwinCall(node, functionNode, callee, padded, scope) ?? {
           text: `LValue(${callee.operator}(${[scope.m, scope.w, ...padded].join(", ")}))`,
           isFresh: callee.isFresh,
         }
       );
     }
-    // Array.from({ length }, callback), where Array is the realm's.
     const source = node.arguments[0];
     if (
       ts.isPropertyAccessExpression(node.expression) &&
@@ -625,8 +581,6 @@ export const getNativeFunctions = (
         ? undefined
         : { text: `LFrom(${length.text}, ${callback})`, isFresh: true };
     }
-    // Math's functions of one Number, where Math is the realm's, which read only their first
-    // argument.
     if (
       ts.isPropertyAccessExpression(node.expression) &&
       ts.isIdentifier(node.expression.expression) &&
@@ -640,7 +594,6 @@ export const getNativeFunctions = (
         ? undefined
         : { text: `LMath("${node.expression.name.text}", ${args[0]})`, isFresh: false };
     }
-    // Object.values(o), where Object is the realm's.
     if (
       ts.isPropertyAccessExpression(node.expression) &&
       ts.isIdentifier(node.expression.expression) &&
@@ -656,8 +609,6 @@ export const getNativeFunctions = (
     }
     if (ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.name)) {
       const method = node.expression.name.text;
-      // A Set's method of another Set, whose Set holds primitives alone, so that nothing else
-      // holds what it holds.
       if (SET_METHODS.has(method) && node.arguments.length === 1) {
         const receiver = compileExpression(node.expression.expression, scope);
         const other = compileExpression(node.arguments[0], scope);
@@ -670,8 +621,6 @@ export const getNativeFunctions = (
       }
       const iterating = CALLBACK_METHODS.get(method);
       if (iterating !== undefined || method === "slice") {
-        // An iterator's every, some and find give a value, and its filter and map an iterator,
-        // which only compileIterator reads.
         const iterator = compileIterator(node.expression.expression, scope);
         if (iterator !== undefined && (method === "filter" || method === "map")) return undefined;
         const receiver = iterator ?? compileExpression(node.expression.expression, scope);
@@ -698,8 +647,6 @@ export const getNativeFunctions = (
               isFresh: method === "map",
             };
       }
-      // sort on an array that the expression just made, which nothing else holds, by a comparator
-      // that only subtracts its parameters, or by none.
       if (method === "sort") {
         const receiver = compileExpression(node.expression.expression, scope);
         const order =
@@ -718,7 +665,6 @@ export const getNativeFunctions = (
           ? undefined
           : { text: `LWith(${receiver.text}, ${args[0]}, ${args[1]})`, isFresh: true };
       }
-      // A method that doesn't change its receiver, on any lowered value.
       if (!METHODS.has(method) || MUTATORS.has(method)) return undefined;
       const receiver = compileExpression(node.expression.expression, scope);
       const args = compileArguments(node.arguments, scope, false);
@@ -731,8 +677,6 @@ export const getNativeFunctions = (
     return undefined;
   };
 
-  // An object literal, which owns each composite it holds unless it's borrowed: passed to a
-  // parameter that only reads it, so that no two places can write one object.
   const compileObjectLiteral = (
     node: ts.ObjectLiteralExpression,
     scope: Scope,
@@ -776,7 +720,7 @@ export const getNativeFunctions = (
     }
     if (ts.isNumericLiteral(node)) {
       return {
-        text: getConstant(`Num(${printCodeExpression(getNumber(Number(node.text)))})`),
+        text: getConstant(`Num(${printCode(getNumber(Number(node.text)))})`),
         isFresh: false,
       };
     }
@@ -878,8 +822,6 @@ export const getNativeFunctions = (
     if (ts.isObjectLiteralExpression(node)) return compileObjectLiteral(node, scope, false);
     if (ts.isArrayLiteralExpression(node)) {
       if (node.elements.some(ts.isOmittedExpression)) return undefined;
-      // A spread of an array or a Set gives its elements, and each run of other elements
-      // between spreads gives them.
       const parts: string[] = [];
       for (const [index, element] of node.elements.entries()) {
         if (ts.isSpreadElement(element)) {
@@ -888,7 +830,7 @@ export const getNativeFunctions = (
           parts.push(`LSpreadElems(${spread.text})`);
         } else if (index === 0 || ts.isSpreadElement(node.elements[index - 1])) {
           const end = node.elements.findIndex(
-            (other, at) => at > index && ts.isSpreadElement(other),
+            (other, otherIndex) => otherIndex > index && ts.isSpreadElement(other),
           );
           const owned = compileArguments(
             node.elements.slice(index, end === -1 ? undefined : end),
@@ -906,7 +848,6 @@ export const getNativeFunctions = (
     }
     if (ts.isCallExpression(node) && node.questionDotToken === undefined)
       return compileCall(node, scope);
-    // new Set(iterable), where Set is the realm's, of primitives alone, which nothing else holds.
     if (
       ts.isNewExpression(node) &&
       ts.isIdentifier(node.expression) &&
@@ -924,8 +865,6 @@ export const getNativeFunctions = (
     return undefined;
   };
 
-  // A path to a value the state holds: a binding the state lowers and the keys from it, which
-  // an assignment or a mutator changes. Each step gives the TLA+ of its container and key.
   const getPath = (
     node: ts.Expression,
     scope: Scope,
@@ -960,13 +899,11 @@ export const getNativeFunctions = (
     return undefined;
   };
 
-  // The text that replaces the value at a path with change(value), where change gives the new
-  // value's text, or a record [c, v] of it and a result, and continues with rest.
   const updatePath = (
     path: { root: string; keys: string[] },
     scope: Scope,
     change: (value: string) => string,
-    rest: (m: string, result: string) => string | undefined,
+    rest: (mName: string, result: string) => string | undefined,
   ): string | undefined => {
     const names = path.keys.map(() => fresh("k"));
     const containers = [`${scope.m}.${path.root}`, ...path.keys.map(() => fresh("o"))];
@@ -976,19 +913,17 @@ export const getNativeFunctions = (
     );
     const changed = fresh("r");
     const rebuilt = path.keys.reduceRight(
-      (inner, _, index) => `LAssign(${containers[index]}, ${names[index]}, ${inner})`,
+      (inner, _index, index) => `LAssign(${containers[index]}, ${names[index]}, ${inner})`,
       `${changed}.c`,
     );
     const updated = fresh("u");
-    const m = fresh("m");
-    const next = rest(m, `${changed}.v`);
+    const mName = fresh("m");
+    const next = rest(mName, `${changed}.v`);
     return next === undefined
       ? undefined
-      : `LET ${[...reads, `${changed} == ${change(containers.at(-1) ?? "")}`, `${updated} == ${rebuilt}`].join("\n  ")}\n  IN IF ${updated}.type = "bail" THEN LBail ELSE\n  LET ${m} == [${scope.m} EXCEPT !.${path.root} = ${updated}] IN\n  ${next}`;
+      : `LET ${[...reads, `${changed} == ${change(containers.at(-1) ?? "")}`, `${updated} == ${rebuilt}`].join("\n  ")}\n  IN IF ${updated}.type = "bail" THEN LBail ELSE\n  LET ${mName} == [${scope.m} EXCEPT !.${path.root} = ${updated}] IN\n  ${next}`;
   };
 
-  // The binding and the depth of the object that an expression's path of properties ends in, or
-  // undefined for a path from anything but a name.
   const getPathRoot = (node: ts.Expression): { root: string; depth: number } | undefined => {
     if (
       ts.isParenthesizedExpression(node) ||
@@ -1004,8 +939,6 @@ export const getNativeFunctions = (
     return base === undefined ? undefined : { root: base.root, depth: base.depth + 1 };
   };
 
-  // The object that a node changes in place, as the binding and depth of its path, "any" where it
-  // may change any, or undefined where it changes none.
   const getChange = (node: ts.Node): { root: string; depth: number } | "any" | undefined => {
     if (
       ts.isBinaryExpression(node) &&
@@ -1040,9 +973,6 @@ export const getNativeFunctions = (
     return undefined;
   };
 
-  // Whether code after a position in a function may change in place the object at a depth of a
-  // binding's path, or one that it holds: a change of a binding's object holds of no deeper one, as
-  // no object of the state is held twice.
   const isChangedAfter = (body: ts.Node, position: number, root: string, depth: number) => {
     const isChanged = (node: ts.Node): boolean => {
       if (node.getStart() >= position) {
@@ -1060,7 +990,6 @@ export const getNativeFunctions = (
     return isChanged(body);
   };
 
-  // Whether a name is read after a position in a function.
   const isReadAfter = (body: ts.Node, position: number, name: string) => {
     const isRead = (node: ts.Node): boolean =>
       (ts.isIdentifier(node) && node.text === name && node.getStart() >= position) ||
@@ -1068,21 +997,20 @@ export const getNativeFunctions = (
     return isRead(body);
   };
 
-  // Whether a function declares a name once, so that each of its reads names that declaration.
   const isDeclaredOnce = (body: ts.Node, name: string) => {
-    let count = 0;
+    let innerCount = 0;
     const visit = (node: ts.Node): void => {
       if (
         (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) &&
         ts.isIdentifier(node.name) &&
         node.name.text === name
       ) {
-        count += 1;
+        innerCount += 1;
       }
       ts.forEachChild(node, visit);
     };
     visit(body);
-    return count === 1;
+    return innerCount === 1;
   };
 
   const isExiting = (statement: ts.Statement): boolean =>
@@ -1093,10 +1021,9 @@ export const getNativeFunctions = (
       isExiting(statement.thenStatement) &&
       isExiting(statement.elseStatement));
 
-  const result = (m: string, w: string, value: string) =>
-    `[type |-> "ok", m |-> ${m}, w |-> ${w}, v |-> ${value}]`;
+  const result = (mName: string, wName: string, value: string) =>
+    `[type |-> "ok", m |-> ${mName}, w |-> ${wName}, v |-> ${value}]`;
 
-  // The statements from index on, which a function's code runs in turn, and then rest.
   const compileStatements = (
     statements: readonly ts.Statement[],
     scope: Scope,
@@ -1106,7 +1033,8 @@ export const getNativeFunctions = (
     if (statements.length === 0) return rest(scope.m, scope.w);
     const statement = statements[0];
     const after = statements.slice(1);
-    const next: Rest = (m, w) => compileStatements(after, { ...scope, m, w }, rest, state);
+    const next: Rest = (mName, wName) =>
+      compileStatements(after, { ...scope, m: mName, w: wName }, rest, state);
     if (ts.isEmptyStatement(statement)) return next(scope.m, scope.w);
     if (ts.isReturnStatement(statement)) {
       const value =
@@ -1114,8 +1042,6 @@ export const getNativeFunctions = (
           ? { text: "Undefined", isFresh: false }
           : compileExpression(statement.expression, scope);
       if (value === undefined) return undefined;
-      // A constant that holds what the body just made gives it, as a store of it before the
-      // return, which reads it again, owns a copy.
       const local =
         statement.expression !== undefined && ts.isIdentifier(statement.expression)
           ? scope.locals.get(statement.expression.text)
@@ -1125,7 +1051,12 @@ export const getNativeFunctions = (
       return `LET ${name} == ${value.text} IN IF ${name}.type = "bail" THEN LBail ELSE ${result(scope.m, scope.w, name)}`;
     }
     if (ts.isBlock(statement)) {
-      return compileStatements(statement.statements, scope, (m, w) => next(m, w), state);
+      return compileStatements(
+        statement.statements,
+        scope,
+        (mName, wName) => next(mName, wName),
+        state,
+      );
     }
     if (ts.isVariableStatement(statement)) {
       const isBlockScoped = (statement.declarationList.flags & ts.NodeFlags.BlockScoped) !== 0;
@@ -1143,14 +1074,12 @@ export const getNativeFunctions = (
       const held = new Set(scope.fresh);
       const lines: string[] = [];
       for (const declaration of declarations) {
-        const initializer = declaration.initializer as ts.Expression;
+        const initializer = getPresent(declaration.initializer);
         const inner = { ...scope, locals };
         const value = compileExpression(initializer, inner);
         if (value === undefined) return undefined;
         const name = fresh("l");
-        const text = (declaration.name as ts.Identifier).text;
-        // A constant holds an object that an expression just made, or one that the state holds
-        // where nothing that follows changes it in place, and otherwise no object at all.
+        const text = getIdentifierText(declaration.name);
         const path = value.isFresh ? undefined : getPath(initializer, inner);
         const isHeld =
           value.isFresh ||
@@ -1173,10 +1102,9 @@ export const getNativeFunctions = (
       const isJoined =
         !isExiting(statement.thenStatement) ||
         (statement.elseStatement !== undefined && !isExiting(statement.elseStatement));
-      // A branch that may run to its end returns to what follows through a record of its state.
       const joined = fresh("j");
       const branchRest: Rest = isJoined
-        ? (m, w) => `[type |-> "next", m |-> ${m}, w |-> ${w}, v |-> Undefined]`
+        ? (mName, wName) => `[type |-> "next", m |-> ${mName}, w |-> ${wName}, v |-> Undefined]`
         : next;
       const whenTrue = compileStatements([statement.thenStatement], scope, branchRest, state);
       const whenFalse =
@@ -1197,17 +1125,15 @@ export const getNativeFunctions = (
     return undefined;
   };
 
-  // An expression statement: an assignment to what the state holds, a call of a mutator on it or
-  // of a module function, or an expression whose value the statement drops.
   const compileEffect = (
     node: ts.Expression,
     scope: Scope,
     next: Rest,
     state: { isPure: boolean; isFresh: boolean },
   ): string | undefined => {
-    const written = (m: string) => {
+    const written = (mName: string) => {
       state.isPure = false;
-      return next(m, "TRUE");
+      return next(mName, "TRUE");
     };
     if (ts.isParenthesizedExpression(node))
       return compileEffect(node.expression, scope, next, state);
@@ -1218,26 +1144,25 @@ export const getNativeFunctions = (
       const value = compileExpression(node.right, scope);
       const target = node.left;
       if (value === undefined) return undefined;
-      // A constant that holds what nothing else holds gives it to the state where nothing that
-      // follows reads the constant again.
       const local = ts.isIdentifier(node.right) ? scope.locals.get(node.right.text) : undefined;
       const isGiven =
         local !== undefined &&
+        ts.isIdentifier(node.right) &&
         scope.fresh.has(local) &&
-        !isReadAfter(scope.body, node.getEnd(), (node.right as ts.Identifier).text);
+        !isReadAfter(scope.body, node.getEnd(), node.right.text);
       const owned = value.isFresh || isGiven ? value.text : `LOwn(${value.text})`;
       if (ts.isIdentifier(target)) {
         if (!isBinding(target.text, scope) || !mutable.has(target.text)) return undefined;
         const name = fresh("v");
-        const m = fresh("m");
+        const mName = fresh("m");
         const assigned =
           operator === undefined
             ? owned
             : `LArith("${operator}", ${scope.m}.${target.text}, ${value.text})`;
-        const body = written(m);
+        const body = written(mName);
         return body === undefined
           ? undefined
-          : `LET ${name} == ${assigned} IN IF ${name}.type = "bail" THEN LBail ELSE\n  LET ${m} == [${scope.m} EXCEPT !.${target.text} = ${name}] IN\n  ${body}`;
+          : `LET ${name} == ${assigned} IN IF ${name}.type = "bail" THEN LBail ELSE\n  LET ${mName} == [${scope.m} EXCEPT !.${target.text} = ${name}] IN\n  ${body}`;
       }
       const path =
         ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)
@@ -1251,7 +1176,7 @@ export const getNativeFunctions = (
         scope,
         (object) =>
           `LET ${key} == ${path.keys.at(-1)} IN [c |-> LAssign(${object}, ${key}, ${operator === undefined ? owned : `LArith("${operator}", LIndex(${object}, ${key}), ${value.text})`}), v |-> Undefined]`,
-        (m) => written(m),
+        (mName) => written(mName),
       );
     }
     if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
@@ -1266,11 +1191,11 @@ export const getNativeFunctions = (
       if (ts.isIdentifier(target)) {
         if (!isBinding(target.text, scope) || !mutable.has(target.text)) return undefined;
         const name = fresh("v");
-        const m = fresh("m");
-        const body = written(m);
+        const mName = fresh("m");
+        const body = written(mName);
         return body === undefined
           ? undefined
-          : `LET ${name} == LIncrement(${scope.m}.${target.text}, ${delta}) IN IF ${name}.type = "bail" THEN LBail ELSE\n  LET ${m} == [${scope.m} EXCEPT !.${target.text} = ${name}] IN\n  ${body}`;
+          : `LET ${name} == LIncrement(${scope.m}.${target.text}, ${delta}) IN IF ${name}.type = "bail" THEN LBail ELSE\n  LET ${mName} == [${scope.m} EXCEPT !.${target.text} = ${name}] IN\n  ${body}`;
       }
       const path = getPath(target, scope);
       if (path === undefined || path.keys.length === 0) return undefined;
@@ -1280,16 +1205,21 @@ export const getNativeFunctions = (
         scope,
         (object) =>
           `LET ${key} == ${path.keys.at(-1)} IN [c |-> LAssign(${object}, ${key}, LIncrement(LIndex(${object}, ${key}), ${delta})), v |-> Undefined]`,
-        (m) => written(m),
+        (mName) => written(mName),
       );
     }
     if (ts.isCallExpression(node) && node.questionDotToken === undefined) {
       const callee = getCallee(node.expression, scope);
-      const fn = ts.isIdentifier(node.expression) ? functions.get(node.expression.text) : undefined;
-      if (callee !== undefined && fn !== undefined) {
+      const functionNode = ts.isIdentifier(node.expression)
+        ? functions.get(node.expression.text)
+        : undefined;
+      if (callee !== undefined && functionNode !== undefined) {
         const args = compileArguments(node.arguments, scope, !callee.isPure);
-        if (args === undefined || args.length > fn.parameters.length) return undefined;
-        const padded = [...args, ...fn.parameters.slice(args.length).map(() => "Undefined")];
+        if (args === undefined || args.length > functionNode.parameters.length) return undefined;
+        const padded = [
+          ...args,
+          ...functionNode.parameters.slice(args.length).map(() => "Undefined"),
+        ];
         const name = fresh("r");
         if (!callee.isPure) state.isPure = false;
         const body = next(`${name}.m`, `${name}.w`);
@@ -1300,14 +1230,12 @@ export const getNativeFunctions = (
       if (ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.name)) {
         const method = node.expression.name.text;
         const path = getPath(node.expression.expression, scope);
-        const values = node.arguments.map((arg) => compileExpression(arg, scope));
+        const values = node.arguments.map((argument) => compileExpression(argument, scope));
         const args = values.some((value) => value === undefined)
           ? undefined
           : values.map((value) =>
               value === undefined || value.isFresh ? (value?.text ?? "") : `LOwn(${value.text})`,
             );
-        // A composite that the expression just made becomes a Map's value or a Set's element,
-        // which the collection then owns; a key stays a primitive.
         const owned =
           (method === "set" && values.length === 2 && values[1]?.isFresh === true) ||
           (method === "add" && values.length === 1 && values[0]?.isFresh === true)
@@ -1318,7 +1246,7 @@ export const getNativeFunctions = (
             path,
             scope,
             (object) => `LMethod(${object}, "${owned}", <<${args.join(", ")}>>)`,
-            (m) => written(m),
+            (mName) => written(mName),
           );
         }
       }
@@ -1332,11 +1260,6 @@ export const getNativeFunctions = (
       : `LET ${name} == ${value.text} IN IF ${name}.type = "bail" THEN LBail ELSE\n  ${body}`;
   };
 
-  // A module function's operator, compiled once, or undefined where its code goes beyond what
-  // runs natively.
-  // A module function's plain form, over the integers of "int" Numbers, as a TLA+ operator of
-  // them that gives an integer, 1 or 0 for a boolean, or PlainBail where JavaScript's Numbers would
-  // leave what "int" Numbers hold, which gives the call back to the function's lowered form.
   const plainCompiled = new Map<string, PlainFunction | undefined>();
   const plainCompiling: PlainFunction[] = [];
 
@@ -1427,7 +1350,6 @@ export const getNativeFunctions = (
       return undefined;
     }
     if (!ts.isCallExpression(node) || node.questionDotToken !== undefined) return undefined;
-    // Math.floor(x / y), where Math is the realm's.
     const quotient = node.arguments[0];
     if (
       ts.isPropertyAccessExpression(node.expression) &&
@@ -1451,16 +1373,17 @@ export const getNativeFunctions = (
     const callee = ts.isIdentifier(node.expression) ? node.expression.text : undefined;
     if (callee === undefined || locals.has(callee) || bindings.has(callee)) return undefined;
     const plain = compilePlainFunction(callee);
-    const args = node.arguments.map((arg) => compilePlain(arg, locals));
+    const args = node.arguments.map((argument) => compilePlain(argument, locals));
     return plain === undefined ||
       args.length !== plain.arity ||
-      args.some((arg) => arg?.kind !== "int")
+      args.some((argument) => argument?.kind !== "int")
       ? undefined
-      : { text: `${plain.operator}(${args.map((arg) => arg?.text).join(", ")})`, kind: plain.kind };
+      : {
+          text: `${plain.operator}(${args.map((argument) => argument?.text).join(", ")})`,
+          kind: plain.kind,
+        };
   };
 
-  // The plain form of a module function whose parameters are "int" Numbers and whose body is an
-  // expression of them, or the returns of its ifs, as compilePlain compiles them.
   const compilePlainFunction = (name: string): PlainFunction | undefined => {
     if (plainCompiled.has(name)) return plainCompiled.get(name);
     const innermost = plainCompiling.at(-1);
@@ -1469,14 +1392,14 @@ export const getNativeFunctions = (
       return innermost;
     }
     if (plainCompiling.some((entry) => entry.name === name)) return undefined;
-    const fn = functions.get(name);
-    const body = fn?.body;
+    const functionNode = functions.get(name);
+    const body = functionNode?.body;
     if (
-      fn === undefined ||
+      functionNode === undefined ||
       body === undefined ||
-      fn.asteriskToken !== undefined ||
-      (ts.getModifiers(fn) ?? []).length > 0 ||
-      fn.parameters.some(
+      functionNode.asteriskToken !== undefined ||
+      (ts.getModifiers(functionNode) ?? []).length > 0 ||
+      functionNode.parameters.some(
         (parameter) =>
           !ts.isIdentifier(parameter.name) ||
           parameter.initializer !== undefined ||
@@ -1487,14 +1410,13 @@ export const getNativeFunctions = (
       plainCompiled.set(name, undefined);
       return undefined;
     }
-    const params = fn.parameters.map(() => fresh("pp"));
+    const params = functionNode.parameters.map(() => fresh("pp"));
     const locals = new Map(
-      fn.parameters.map((parameter, index) => [
-        (parameter.name as ts.Identifier).text,
+      functionNode.parameters.map((parameter, index) => [
+        getIdentifierText(parameter.name),
         params[index],
       ]),
     );
-    // A function that calls itself is first taken to give an integer, and then a boolean.
     for (const kind of ["int", "bool"] as const) {
       const entry: PlainFunction = {
         name,
@@ -1522,7 +1444,6 @@ export const getNativeFunctions = (
     return undefined;
   };
 
-  // The value of statements that each are an if whose branch returns, followed by a return.
   const compilePlainReturns = (
     statements: readonly ts.Statement[],
     locals: ReadonlyMap<string, string>,
@@ -1558,61 +1479,57 @@ export const getNativeFunctions = (
     };
   };
 
-  // A function's code, as the TLA+ of what a call of it gives, noting in state whether it writes
-  // and whether it gives a composite of its own.
   const compileBody = (
-    fn: FunctionNode,
+    functionNode: FunctionNode,
     scope: Scope,
     state: { isPure: boolean; isFresh: boolean },
   ) => {
-    const body = fn.body;
+    const body = functionNode.body;
     if (body === undefined) return undefined;
     if (ts.isBlock(body)) {
       return compileStatements(
         body.statements,
         scope,
-        (m, w) => {
-          // A path that runs to the end returns undefined, which isn't what the body made.
+        (mName, wName) => {
           state.isFresh = false;
-          return result(m, w, "Undefined");
+          return result(mName, wName, "Undefined");
         },
         state,
       );
     }
     const value = compileExpression(body, scope);
-    const v = fresh("v");
+    const vName = fresh("v");
     if (value?.isFresh !== true) state.isFresh = false;
     return value === undefined
       ? undefined
-      : `LET ${v} == ${value.text} IN IF ${v}.type = "bail" THEN LBail ELSE ${result("m", "w", v)}`;
+      : `LET ${vName} == ${value.text} IN IF ${vName}.type = "bail" THEN LBail ELSE ${result("m", "w", vName)}`;
   };
 
-  // A function's twin, which takes the fields it reads of each parameter that it only reads fields
-  // of in place of the object, so that a call that passes an object literal there passes the
-  // literal's values and builds no object. It writes nothing, as a call in an expression must not.
   const twins = new Map<string, Twin | undefined>();
   const getTwin = (name: string): Twin | undefined => {
     if (twins.has(name)) return twins.get(name);
     twins.set(name, undefined);
-    const fn = functions.get(name);
+    const functionNode = functions.get(name);
     const generic = compiled.get(name);
     if (
-      fn === undefined ||
+      functionNode === undefined ||
       generic === undefined ||
       compiling.some((entry) => entry.name === name)
     ) {
       return undefined;
     }
-    const fields = fn.parameters.map((_parameter, index) => getFieldReads(fn, index));
+    const fields = functionNode.parameters.map((_parameter, index) =>
+      getFieldReads(functionNode, index),
+    );
     if (fields.every((read) => read === undefined)) return undefined;
-    const formals = fn.parameters.map((_parameter, index) =>
+    const formals = functionNode.parameters.map((_parameter, index) =>
       (fields[index] ?? [undefined]).map(() => fresh("p")),
     );
-    const names = fn.parameters.map((parameter) => (parameter.name as ts.Identifier).text);
+    const names = functionNode.parameters.map((parameter) => getIdentifierText(parameter.name));
     const scope: Scope = {
       m: "m",
       w: "w",
-      body: fn,
+      body: functionNode,
       fresh: new Set(),
       locals: new Map(
         names.flatMap((paramName, index) =>
@@ -1634,7 +1551,7 @@ export const getNativeFunctions = (
       ),
     };
     const state = { isPure: true, isFresh: true };
-    const text = compileBody(fn, scope, state);
+    const text = compileBody(functionNode, scope, state);
     if (text === undefined || !state.isPure) return undefined;
     const operator = `${generic.operator}Fields`;
     definitions.push(`${operator}(${["m", "w", ...formals.flat()].join(", ")}) ==\n  ${text}`);
@@ -1645,39 +1562,40 @@ export const getNativeFunctions = (
 
   const compileFunction = (name: string): Compiled | undefined => {
     if (compiled.has(name)) return compiled.get(name);
-    // A function that calls itself takes its operator as it compiles, as one that writes nothing,
-    // which it must turn out to be; one that another function it calls calls runs on JS.tla.
     const innermost = compiling.at(-1);
     if (innermost?.name === name) {
       innermost.isRecursive = true;
       return { operator: innermost.operator, isPure: true, isFresh: false };
     }
     if (compiling.some((entry) => entry.name === name)) return undefined;
-    const fn = functions.get(name);
+    const functionNode = functions.get(name);
     compiled.set(name, undefined);
     if (
-      fn === undefined ||
-      fn.asteriskToken !== undefined ||
-      (ts.getModifiers(fn) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword)
+      functionNode === undefined ||
+      functionNode.asteriskToken !== undefined ||
+      (ts.getModifiers(functionNode) ?? []).some(
+        (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword,
+      )
     ) {
       return undefined;
     }
     const usesThis = (node: ts.Node): boolean =>
       node.kind === ts.SyntaxKind.ThisKeyword ||
       (ts.isIdentifier(node) && node.text === "arguments") ||
-      ((!ts.isFunctionLike(node) || node === fn) && (ts.forEachChild(node, usesThis) ?? false));
+      ((!ts.isFunctionLike(node) || node === functionNode) &&
+        (ts.forEachChild(node, usesThis) ?? false));
     if (
-      fn.parameters.some(
+      functionNode.parameters.some(
         (parameter) =>
           !ts.isIdentifier(parameter.name) ||
           parameter.initializer !== undefined ||
           parameter.dotDotDotToken !== undefined,
       ) ||
-      usesThis(fn)
+      usesThis(functionNode)
     ) {
       return undefined;
     }
-    const params = fn.parameters.map(() => fresh("p"));
+    const params = functionNode.parameters.map(() => fresh("p"));
     const operator = fresh("Native");
     const entry = { name, operator, isRecursive: false };
     compiled.delete(name);
@@ -1685,25 +1603,23 @@ export const getNativeFunctions = (
     const scope: Scope = {
       m: "m",
       w: "w",
-      body: fn,
+      body: functionNode,
       fresh: new Set(),
       locals: new Map(
-        fn.parameters.map((parameter, index) => [
-          (parameter.name as ts.Identifier).text,
+        functionNode.parameters.map((parameter, index) => [
+          getIdentifierText(parameter.name),
           params[index],
         ]),
       ),
     };
     const state = { isPure: true, isFresh: true };
-    const text = compileBody(fn, scope, state);
+    const text = compileBody(functionNode, scope, state);
     compiling.pop();
     if (text === undefined || (entry.isRecursive && !state.isPure)) {
       compiled.set(name, undefined);
       return undefined;
     }
     const formals = ["m", "w", ...params];
-    // A call whose arguments are all "int" Numbers runs the plain form first, and the lowered one
-    // where the plain one bails.
     const plain = params.length === 0 ? undefined : compilePlainFunction(name);
     const plainValue = fresh("pv");
     const plainText =
@@ -1730,9 +1646,9 @@ export const getNativeFunctions = (
     const value = compileExpression(node, scope);
     if (value === undefined) return undefined;
     const operator = fresh("Native");
-    const v = fresh("v");
+    const vName = fresh("v");
     definitions.push(
-      `${operator}(${["m", "w", ...params].join(", ")}) ==\n  LET ${v} == ${value.text} IN IF ${v}.type = "bail" THEN LBail ELSE ${result("m", "w", v)}`,
+      `${operator}(${["m", "w", ...params].join(", ")}) ==\n  LET ${vName} == ${value.text} IN IF ${vName}.type = "bail" THEN LBail ELSE ${result("m", "w", vName)}`,
     );
     return operator;
   };

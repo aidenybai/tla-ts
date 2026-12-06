@@ -6,8 +6,8 @@
   TLA-ts
 </h1>
 
-[![version](https://img.shields.io/npm/v/tla-ts?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla-ts)
-[![downloads](https://img.shields.io/npm/dt/tla-ts.svg?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla-ts)
+[![version](https://img.shields.io/npm/v/tla?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla)
+[![downloads](https://img.shields.io/npm/dt/tla.svg?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla-ts)
 
 Formally verify TypeScript code with [TLA+](https://github.com/tlaplus/tlaplus).
 
@@ -17,7 +17,7 @@ Under the hood, TLA-ts is a transpiler that turns TypeScript/JavaScript into TLA
 
 ## How it works
 
-1. Run `npx tla-ts [file].ts`.
+1. Run `npx tla [file].ts`.
 2. TLA-ts transpiles TypeScript into TLA+.
 3. TLA-ts model checks TypeScript code and finds violations.
 
@@ -61,10 +61,10 @@ Read https://tla-ts.com/llms.txt, then use TLA-ts to formally verify the TypeScr
 Or install it yourself:
 
 ```shell
-npm install tla-ts
+npm install tla
 ```
 
-You can also skip the install and run `npx tla-ts [file].ts`.
+You can also skip the install and run `npx tla [file].ts`.
 
 ## CLI
 
@@ -72,18 +72,87 @@ Pass a TypeScript file, a TLA+ spec, or a TLA+ module with proofs:
 
 ```shell
 # transpile TypeScript to TLA+ and check it
-npx tla-ts counter.ts
+npx tla counter.ts
 
 # check a TLA+ spec
-npx tla-ts Counter.tla
+npx tla Counter.tla
 
 # prove a TLA+ module with TLAPM
-npx tla-ts tlapm Module.tla
+npx tla tlapm Module.tla
 ```
 
 For a TLA+ spec, TLA-ts reads `Counter.cfg` from the same folder and takes TLC's options.
 
+Name a TypeScript model that's separate from your code `[name].tla.ts`, such as `counter.tla.ts`.
+
 ## API
+
+### `let`
+
+```ts
+let balances = { alice: 2, bob: 2 };
+let bit: 0 | 1;
+```
+
+| Declaration     | Description                                             |
+| --------------- | ------------------------------------------------------- |
+| With a value    | A state variable that starts at the value               |
+| Without a value | A state variable that starts at every value of its type |
+
+Only a top-level `let` is state.
+
+### `export`
+
+```ts
+export const transfer = (from: "alice" | "bob", to: "alice" | "bob", amount: 1 | 2) => {
+  if (balances[from] < amount) return;
+  balances[from] -= amount;
+  balances[to] += amount;
+};
+
+export const noOverdraft = () => balances.alice >= 0 && balances.bob >= 0;
+```
+
+| Exported function                         | Description                                                                            |
+| ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| Changes state                             | An action. TLA-ts calls it from every state, with every value of its parameters' types |
+| Takes no parameters and returns a boolean | An invariant. The check fails in a state where it returns `false`                      |
+| Returns any other value                   | A check. TLA-ts calls it in every state, and the check fails where it throws           |
+
+A call that returns without changing state isn't a step, so `if (…) return;` says when an action can run.
+
+### Types
+
+| Type                         | Values                    |
+| ---------------------------- | ------------------------- |
+| A union of literals          | Each literal              |
+| `boolean`                    | `true` and `false`        |
+| `number`                     | The integers from -3 to 3 |
+| `string`                     | `""`, `"a"` and `"b"`     |
+| `T[]`                        | Every array up to 3 long  |
+| An object or a tuple of them | Every combination         |
+
+### Tags
+
+```ts
+/** @fair */
+export const step = (by: 1 | 2) => {
+  if (count < 4) count += by;
+};
+
+/** @always */
+export const neverDecreases = (before: { count: number }) => count >= before.count;
+```
+
+| Tag                    | Description                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `@always`              | The function returns `true` for every step. It takes the state before the step |
+| `@eventually`          | The function returns `true` at some point                                      |
+| `@alwaysEventually`    | The function returns `true` again and again, forever                           |
+| `@eventuallyAlways`    | From some point on, the function returns `true` forever                        |
+| `@leadsTo other`       | After the function returns `true`, `other` returns `true` too                  |
+| `@fair`, `@strongFair` | TLA-ts ignores runs that could call the action forever but never do            |
+| `@constraint`          | TLA-ts doesn't search past states where the function returns `false`           |
 
 ### `compile`
 
@@ -197,8 +266,8 @@ pnpm dev
 Run the conformance suite against TLC's recorded results:
 
 ```shell
-pnpm --filter tla-ts conformance:fetch
-pnpm --filter tla-ts conformance
+pnpm --filter tla conformance:fetch
+pnpm --filter tla conformance
 ```
 
 Run the TLC and tlapm conformance suites in `packages/conformance` against the built CLI:
@@ -210,13 +279,24 @@ pnpm --filter @tla-ts/conformance fetch-tlapm
 pnpm --filter @tla-ts/conformance conformance
 ```
 
+Run every tracked JavaScript and TypeScript source/test file from the 100 selected npm packages at pinned upstream revisions:
+
+```shell
+pnpm --filter @tla-ts/conformance fetch-npm
+pnpm --filter @tla-ts/conformance conformance:npm
+```
+
+Both commands accept `--package <name>`. Install each upstream project's dependencies before checking it. Results in `packages/conformance/.results/npm` include failure notes and incomplete export coverage. Known gaps are in `packages/conformance/npm-notes.json`. Checks use finite input domains and report thrown exceptions.
+
 Rerun the benchmarks with `TLA2TOOLS_JAR` set to the path of `tla2tools.jar`:
 
 ```shell
-pnpm --filter tla-ts bench
-pnpm --filter tla-ts bench:corpus
+pnpm --filter tla bench
+pnpm --filter tla bench:corpus
 ```
 
 ## License
 
 MIT
+
+Thanks to [Tierney Cyren](https://bnb.im/) for donating the `tla` package name.

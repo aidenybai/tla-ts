@@ -1,14 +1,7 @@
-// Records the Chinese and Dangi calendars, which Node computes astronomically, into
-// src/typescript/calendars.ts, as the Node that runs it gives them: each year from 1800 through 2200,
-// and each year outside them that test262's tests that name the calendar write, with the years
-// either side, where the whole year is within Temporal's limits; and for each month code and day,
-// the ISO reference date and the month code and day of the month-day that Temporal.PlainMonthDay
-// constrains it to.
-// Usage: bun scripts/run.ts record-calendars (with a Node that has Temporal)
-
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { listTest262Files, TEST262_DIRECTORY } from "./corpora";
+import { RecordingError } from "./errors";
 
 const CALENDARS = ["chinese", "dangi"];
 const FIRST_YEAR = 1800;
@@ -31,15 +24,13 @@ const getNamedYears = (calendar: string) =>
     )
     .filter((year) => year < FIRST_YEAR || year > LAST_YEAR);
 
-// A year's ISO start as epoch days, the ordinal of its leap month or 0, and its months of 30 days
-// as bits from the first month's, or undefined where part of it is outside the limits.
 const getYear = (calendar: string, year: number) => {
   try {
     const first = Temporal.PlainDate.from(
       { calendar, year, month: 1, day: 1 },
       { overflow: "reject" },
     );
-    const months = Array.from({ length: first.monthsInYear }, (_, index) =>
+    const months = Array.from({ length: first.monthsInYear }, (_value, index) =>
       first.with({ month: index + 1, day: 1 }),
     );
     const last = months[months.length - 1];
@@ -50,15 +41,16 @@ const getYear = (calendar: string, year: number) => {
       0,
     );
     return [year, getEpochDays(first), leap, long];
-  } catch {
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
     return undefined;
   }
 };
 
 const getMonthDays = (calendar: string) =>
-  Array.from({ length: 24 }, (_, index) => {
+  Array.from({ length: 24 }, (_value, index) => {
     const monthCode = `M${String((index >> 1) + 1).padStart(2, "0")}${index % 2 === 1 ? "L" : ""}`;
-    return Array.from({ length: 30 }, (_, position) => {
+    return Array.from({ length: 30 }, (_innerValue, position) => {
       const day = position + 1;
       const result = Temporal.PlainMonthDay.from({ calendar, monthCode, day });
       const isKept = result.monthCode === monthCode && result.day === day;
@@ -66,12 +58,13 @@ const getMonthDays = (calendar: string) =>
         try {
           Temporal.PlainMonthDay.from({ calendar, monthCode, day }, { overflow: "reject" });
           return false;
-        } catch {
+        } catch (error) {
+          if (!(error instanceof RangeError)) throw error;
           return true;
         }
       })();
       if (isKept === isRejected)
-        throw new Error(`${calendar} ${monthCode} ${day} rejects a kept day`);
+        throw new RecordingError(`${calendar} ${monthCode} ${day} rejects a kept day`);
       const date = Temporal.PlainDate.from(result.toString({ calendarName: "never" }));
       return [
         getEpochDays(date),
@@ -85,7 +78,7 @@ const getMonthDays = (calendar: string) =>
 const entries = CALENDARS.map((calendar) => {
   const named = new Set(getNamedYears(calendar).flatMap((year) => [year - 1, year, year + 1]));
   const years = [
-    ...Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, index) => FIRST_YEAR + index),
+    ...Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_value, index) => FIRST_YEAR + index),
     ...[...named]
       .filter((year) => year < FIRST_YEAR || year > LAST_YEAR)
       .sort((left, right) => left - right),

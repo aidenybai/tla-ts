@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04606 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CASE (<<3, 1, 2>> = (1 :> 2)) -> (7 + 3) [] OTHER -> SubSeq(<<1, 2>>, 0, 0) :> ((-1 :> 7))[(2147483647 * -1)]) @@ [[a |-> (7 + -1), b |-> (FALSE => TRUE)] EXCEPT !.a = @ + Cardinality(UNION {2..1, {2, 1, 3}})]))
+Test == PrintT(((CASE (<<3, 1, 2>> = (1 :> 2)) -> (7 + 3) [] OTHER -> SubSeq(<<1, 2>>, 0, 0) :> ((-1 :> 7))[(2147483647 * -1)]) @@ [[a |-> (7 + -1), b |-> (FALSE => TRUE)] EXCEPT !.a = @ + Cardinality((UNION {2..1, {2, 1, 3}}))]))
 ====
 
 (*--- recorded

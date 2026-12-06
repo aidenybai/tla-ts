@@ -92,10 +92,10 @@ describe("getContexts", () => {
       "invariant",
       "property",
     ]);
-    contexts.forEach((context) => {
+    for (const context of contexts) {
       expect(context.source.split("\n")[6]).toBe("Test == TRUE");
       expect(context.source.trimEnd().endsWith("====")).toBe(true);
-    });
+    }
   });
 
   it("keeps only the contexts a test names", () => {

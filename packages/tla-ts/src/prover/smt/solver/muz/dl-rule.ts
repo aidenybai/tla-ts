@@ -8,25 +8,24 @@ import {
   OP_AND,
   OP_IMPLIES,
   SORT_BOOL,
-  QUANTIFIER_EXISTS,
   QUANTIFIER_FORALL,
 } from "../ast";
-import { flattenAndVector, forEachExpr } from "../ast-util";
+import { flattenAndVector, forEachExpr, mkForall, mkExists } from "../ast-util";
 import { assign, assignOwned, release } from "../expr-ref";
 import { LabelRewriter } from "../label-rewriter";
 import { RefVector } from "../ref-vector";
 import { DEFAULT_PRINT_ENVIRONMENT, printExpr } from "../smt2-printer";
-import { getFreeVarSorts, VarSubst } from "../var-subst";
+import { getUsedVars, VarSubst } from "../var-subst";
 import { simplifyQuantifiers } from "../qe";
 import { QuantifierHoister } from "../quant-hoist";
 import type { DatalogContext } from "./dl-context";
 import { Hnf } from "./hnf";
 import type { RuleSet } from "./dl-rule-set";
+import { getPresent } from "../../../../get-present";
 
 export const mkPp = (manager: AstManager, expr: number) =>
   printExpr(manager, DEFAULT_PRINT_ENVIRONMENT, expr);
 
-// output_predicate of src/muz/base/dl_util.cpp.
 const outputPredicate = (manager: AstManager, predicate: number) =>
   `${getSymbolName(manager.funcDecls[manager.decls[predicate]].name)}(${manager
     .getArgs(predicate)
@@ -35,7 +34,6 @@ const outputPredicate = (manager: AstManager, predicate: number) =>
     )
     .join(",")})`;
 
-// The tail lists the positive predicates, then the negated ones, then the interpreted formulas.
 export class Rule {
   refCount = 0;
   parent: Rule | undefined;
@@ -86,42 +84,8 @@ export class Rule {
   }
 }
 
-// The sorts of the free variables of the expressions, by index, as Z3's used_vars collects them.
-export const getUsedVars = (manager: AstManager, exprs: readonly number[]) => {
-  const used: (number | undefined)[] = [];
-  for (const expr of exprs)
-    getFreeVarSorts(manager, expr, manager.freeVarBounds[expr]).forEach((sort, index) => {
-      if (sort !== undefined && used[index] === undefined) used[index] = sort;
-    });
-  return Array.from(used);
-};
-
 export const getRuleVars = (manager: AstManager, rule: Rule) =>
   getUsedVars(manager, [rule.head, ...rule.tail]);
-
-export const mkForall = (manager: AstManager, sorts: number[], names: string[], body: number) =>
-  manager.mkQuantifier({
-    kind: QUANTIFIER_FORALL,
-    sorts,
-    names,
-    body,
-    patterns: [],
-    noPatterns: [],
-    weight: 0,
-    qid: "",
-  });
-
-export const mkExists = (manager: AstManager, sorts: number[], names: string[], body: number) =>
-  manager.mkQuantifier({
-    kind: QUANTIFIER_EXISTS,
-    sorts,
-    names,
-    body,
-    patterns: [],
-    noPatterns: [],
-    weight: 0,
-    qid: "",
-  });
 
 export class BindVariables {
   private vars: number[] = [];
@@ -528,7 +492,7 @@ export class RuleManager {
     }
     if (manager.kinds[body] !== KIND_APP) throw new SmtTacticError("Query body is not well-formed");
     while (vars.length > names.length) names.push(String(names.length));
-    const domain = (vars as number[]).slice().reverse();
+    const domain = vars.map(getPresent).reverse();
     names.reverse();
     const queryPredicate = this.context.mkFreshHeadPredicate("query", "", domain);
     rules.setOutputPredicate(queryPredicate);
@@ -572,12 +536,12 @@ export class RuleManager {
     for (let index = reduced.uninterpretedSize; index < reduced.tail.length; index++) {
       const literal = reduced.tail[index];
       let hasUnbound = false;
-      getUsedVars(manager, [literal]).forEach((sort, varIndex) => {
+      for (const [varIndex, sort] of getUsedVars(manager, [literal]).entries()) {
         if (sort !== undefined && counted[varIndex] === undefined) {
           hasUnbound = true;
           unbound.add(varIndex);
         }
-      });
+      }
       if (hasUnbound) withUnbound.push(literal);
       else {
         tail.push(literal);
@@ -590,13 +554,13 @@ export class RuleManager {
     const subst: number[] = [];
     const sorts: number[] = [];
     let quantifiedIndex = 0;
-    getRuleVars(manager, reduced).forEach((sort, index) => {
-      if (sort === undefined) return;
+    for (const [index, sort] of getRuleVars(manager, reduced).entries()) {
+      if (sort === undefined) continue;
       if (unbound.has(index)) sorts.push(sort);
       subst.push(
         manager.mkVar(unbound.has(index) ? quantifiedIndex++ : index + unbound.size, sort),
       );
-    });
+    }
     const varSubst = new VarSubst(manager, false);
     const preQuant = this.pin(varSubst.apply(unboundTail, subst));
     varSubst.release();
@@ -616,6 +580,5 @@ export class RuleManager {
   }
 }
 
-// rule_manager::to_formula names the variables A, B, ..., Z, A1, ...
 const getVarName = (index: number) =>
   `${String.fromCharCode(65 + (index % 26))}${index < 26 ? "" : Math.floor(index / 26)}`;

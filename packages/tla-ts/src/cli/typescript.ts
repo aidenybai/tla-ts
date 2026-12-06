@@ -1,8 +1,8 @@
 import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import type { PreparedModule } from "../tlc/order";
 import { fileSystem } from "../file-system";
-import { availableParallelism, totalmem } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { availableParallelism, tmpdir, totalmem } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
@@ -17,17 +17,30 @@ import {
 } from "../exit-codes";
 import { getJsTlaRuntime } from "../compile";
 import { parseConfig } from "../config";
-import { TlaError, TlaLinkError, TlaSharedBaseError, TlaStrippingError } from "../errors";
+import {
+  isStackOverflow,
+  TlaCommonJsLoadError,
+  TlaError,
+  TlaLinkError,
+  TlaSharedBaseError,
+  TlaStrippingError,
+  type TypelessModule,
+} from "../errors";
 import { KEY_SEPARATOR } from "../resolve";
 import type { CheckBase } from "../search";
 import type { TlcVersion } from "../tlc/version";
+import { getClockRuns } from "../typescript/spec/clock";
 import { foldNames } from "../typescript/spec/library";
-import { printCodeExpression } from "../typescript/spec/code-tree";
+import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { ExportCounts } from "../typescript/spec/frame";
 
-// A spec tla-ts compiled from the TypeScript file at path. specPath is where its module would be
-// if it were a file, though tla-ts checks it without writing one.
+interface NodeWarning {
+  message: string;
+  code: string | undefined;
+}
+
 export interface CompiledInput {
   path: string;
   specPath: string;
@@ -37,16 +50,14 @@ export interface CompiledInput {
   preparedModules: PreparedModule[];
   isScript: boolean;
   notes: string[];
-  // The frame of a model, which a script has none of.
+  warnings?: readonly NodeWarning[];
+  exportCounts?: ExportCounts;
   frame?: string;
-  // The base of the group of files whose program this file's spec shares, which its check starts
-  // from, and the strings in the order the check ranks them.
   base?: CheckBase;
   strings?: readonly string[];
+  exportTables?: ReadonlyMap<string, number>;
 }
 
-// Whether a path names a file that Node runs, TypeScript or JavaScript, which tla-ts compiles.
-// The escapes of a string that TLC prints.
 const TLC_ESCAPES = new Map([
   ["n", "\n"],
   ["t", "\t"],
@@ -60,9 +71,6 @@ const TLA_ESCAPES = new Map([
   ["\t", "\\t"],
 ]);
 
-// Whether a TLA+ string holds a text as Node writes it, which TLC prints as it holds it: a text of
-// no control character but a tab or a line feed, and of no surrogate without its pair, which Node
-// writes as U+FFFD.
 const isNodeText = (text: string) =>
   text.isWellFormed() &&
   [...text].every((character) => {
@@ -70,13 +78,76 @@ const isNodeText = (text: string) =>
     return code === 9 || code === 10 || (code >= 32 && code < 127) || code > 159;
   });
 
-// The TLA+ string literal of a text.
 const getTlaString = (text: string) =>
   `"${text.replace(/["\\\n\t]/g, (character) => TLA_ESCAPES.get(character) ?? character)}"`;
 
-// What Node writes to stderr and the code it exits with, for the script at path whose spec fails an
-// Assert with what Node reports: a top-level await that never settles, or a throw or a rejection
-// that nothing handles.
+const MISSING_REQUIRE_PREFIX =
+  "tla-ts can't print Node's CommonJS error without its loader frames\n";
+
+const getMissingRequireText = (text: string) => {
+  if (
+    process.env.NODE_OPTIONS ||
+    process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument))
+  ) {
+    return undefined;
+  }
+  const separator = text.indexOf("\n\n");
+  const [position, request, ...requireStack] = (
+    separator === -1 ? text : text.slice(0, separator)
+  ).split("\n");
+  const location = separator === -1 ? undefined : text.slice(separator + 2);
+  if (!/^\d+:\d+$/.test(position) || !request || requireStack.length === 0) return undefined;
+
+  const directory = fileSystem.mkdtempSync(
+    join(fileSystem.realpathSync(tmpdir()), "tla-ts-require-"),
+  );
+  const entry = join(directory, "entry.cjs");
+  try {
+    fileSystem.writeFileSync(entry, 'require("./missing.cjs");\n', { flag: "wx" });
+    const reference = process
+      .getBuiltinModule("node:child_process")
+      .spawnSync(process.execPath, [entry], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+    if (reference.status !== 1) return undefined;
+    const lines = reference.stderr.split("\n");
+    const frames = lines.filter((line) => line.startsWith("    at "));
+    const wrapper = frames.at(-2);
+    const compile = frames.at(-1);
+    if (
+      !/^node:internal\/modules\/cjs\/loader:\d+$/.test(lines[0]) ||
+      frames.length !== 10 ||
+      wrapper !== `    at Object.<anonymous> (${entry}:1:1)` ||
+      !compile?.startsWith("    at Module._compile (node:internal/modules/cjs/loader:")
+    ) {
+      return undefined;
+    }
+    const error = new Error(
+      `Cannot find module '${request}'\nRequire stack:\n${requireStack.map((path) => `- ${path}`).join("\n")}`,
+    );
+    Object.defineProperty(error, "stack", {
+      value: [
+        `Error: ${error.message}`,
+        ...frames.slice(0, -2),
+        `    at Object.<anonymous> (${requireStack[0]}:${position})`,
+        compile.replace(/ \{$/, ""),
+      ].join("\n"),
+      configurable: true,
+      writable: true,
+    });
+    Object.assign(error, { code: "MODULE_NOT_FOUND", requireStack });
+    const inspect = process.getBuiltinModule("node:util").inspect;
+    return `${location ?? lines.slice(0, 3).join("\n")}\n\n${inspect(error, {
+      colors: false,
+      customInspect: false,
+      depth: Math.max(inspect.defaultOptions.depth ?? 2, 5),
+    })}\n\nNode.js ${process.version}\n`;
+  } finally {
+    fileSystem.rmSync(directory, { recursive: true, force: true });
+  }
+};
+
 export const getNodeExit = (message: string) => {
   const quoted = message
     .split('The first argument of Assert evaluated to FALSE; the second argument was:\n"')
@@ -84,12 +155,16 @@ export const getNodeExit = (message: string) => {
   if (quoted === undefined) return undefined;
   const text = quoted
     .slice(0, -1)
-    .replace(/\\(.)/g, (_, character: string) => TLC_ESCAPES.get(character) ?? character);
+    .replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
+  if (text.startsWith(MISSING_REQUIRE_PREFIX)) {
+    const stderr = getMissingRequireText(text.slice(MISSING_REQUIRE_PREFIX.length));
+    return stderr === undefined ? undefined : { code: UNCAUGHT_EXCEPTION_EXIT_CODE, stderr };
+  }
+  const exited = /^the program exits with code (\d+)$/.exec(text);
+  if (exited !== null) return { code: Number(exited[1]), stderr: "" };
   if (text.startsWith(UNSETTLED_AWAIT_WARNING)) {
     return { code: UNSETTLED_AWAIT_EXIT_CODE, stderr: `Warning: ${text}\n\n\n\n` };
   }
-  // Node's text starts where it says the exception is, in a file of the program, by its path or
-  // its URL, or in Node's own code.
   const isNodeLocation = /^(?:file:\/\/|\/|[A-Za-z]:\\|node:internal\/)[^\n]*:\d+\n/.test(
     text.replace(/^\n/, ""),
   );
@@ -98,8 +173,6 @@ export const getNodeExit = (message: string) => {
     : undefined;
 };
 
-// The prototypes whose objects Node's inspect names by the constructor it knows, whatever their
-// constructor property says (wellKnownPrototypes of lib/internal/util/inspect.js).
 const WELL_KNOWN_PROTOTYPES = [
   "Array",
   "ArrayBuffer",
@@ -123,14 +196,6 @@ const WELL_KNOWN_PROTOTYPES = [
   "WeakSet",
 ];
 
-// What Node prints of an error that nothing caught, but the lines of its stack's frames, which
-// tla-ts doesn't print: the inspection of the error that a fatal exception prints (afterInspector
-// of lib/internal/errors.js, and formatError of lib/internal/util/inspect.js), of an error whose
-// properties are data and whose own keys Node hides, or Empty where tla-ts can't tell what Node
-// prints. An error's stack that no read wrote yet is its header and, where V8 captured a frame, a
-// frame, which is all that Node's inspect reads of it but for the frames.
-// What Node shows of a file of a program: its number in the program, its URL, its lines by number,
-// and the location of each of its throw statements by its number, from 1, in the file's order.
 interface NodeFile {
   number: number;
   url: string;
@@ -233,54 +298,43 @@ NodeErrorSource(s, v) ==
      ELSE FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<10>> \o line \o <<10>>
           \o [i \in 1..(column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32] \o <<94>>`;
 
-// The steps of a script's spec as the CLI checks it on JS.tla: where the script leaves an exception
-// uncaught, Init fails with what Node prints, as getNodeExit reads it, for an error or a primitive
-// that a throw statement of siteLocations throws, that the entry module's evaluation rejects with,
-// or that another promise rejects with, which Node says it threw where the entry's code made an
-// error, and Node's warning where the entry module's top-level await never settles,
-// unsettledText, where it has one. It stops at a throw that Node says it threw in code that
-// siteLocations leaves out, at an await it can't tell, and at an object whose text it can't tell.
-const getJsTlaScriptSteps = (files: readonly NodeFile[], unsettledText: string | undefined) => {
+const getJsTlaScriptSteps = (
+  files: readonly NodeFile[],
+  unsettledText: string | undefined,
+  hasMissingRequires: boolean,
+) => {
   const getUnits = (text: string) =>
-    `<<${Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)).join(", ")}>>`;
-  // A line's units as its string's, where that's shorter than their tuple, as it is for most lines.
+    `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
   const getLineUnits = (line: string) => {
     const units = getUnits(line);
-    const patched = printCodeExpression(getPatchedUnits(line));
+    const patched = printCode(getPatchedUnits(line));
     return patched.length < units.length ? patched : units;
   };
   const getFunction = (pairs: string[]) =>
     pairs.length === 0 ? "[key \\in {} |-> Empty]" : pairs.join(" @@ ");
   const stop = getTlaString("tla-ts can't print what Node prints for this uncaught exception");
-  // The characters that Node's text may hold: a tab, a line feed, the printable ASCII, and the
-  // characters of the files' code, by code unit, or by the pair of surrogates of one past U+FFFF.
   const characters = [
     ...new Set([
       "\t",
       "\n",
-      ...Array.from({ length: 95 }, (_, index) => String.fromCharCode(index + 32)),
+      ...Array.from({ length: 95 }, (_value, index) => String.fromCharCode(index + 32)),
       ...files.flatMap((file) => [...[...file.lines.values(), ...file.sites.values()].join("")]),
     ]),
   ].filter(isNodeText);
-  // A line's padding, which has a tab where the line's UTF-8 has one, where a tab's place in its
-  // UTF-8 isn't its place in its code units, or Empty.
   const getPad = (line: string) => {
     const bytes = Buffer.from(line, "utf8");
-    const pad = Array.from({ length: line.length }, (_, position) =>
+    const pad = Array.from({ length: line.length }, (_value, position) =>
       bytes[position] === 9 ? 9 : 32,
     );
     return pad.some((unit, position) => (unit === 9) !== (line.charCodeAt(position) === 9))
       ? `<<${pad.join(", ")}>>`
       : "Empty";
   };
-  // The files' texts by number, and each file's lines' by number, with Empty where a number names
-  // no file of code or a line that FileLines leaves out, as sequences, which TLA+ reads without
-  // nesting as deep as a file is long.
   const numbered = new Map(files.map((file) => [file.number, file]));
   const getByFile = (text: (file: NodeFile) => string) =>
     `<<${Array.from(
       { length: [...numbered.keys()].reduce((most, number) => Math.max(most, number), 0) },
-      (_, index) => {
+      (_value, index) => {
         const file = numbered.get(index + 1);
         return file === undefined ? "Empty" : text(file);
       },
@@ -288,14 +342,14 @@ const getJsTlaScriptSteps = (files: readonly NodeFile[], unsettledText: string |
   const getByLine = (file: NodeFile, text: (line: string) => string) =>
     `<<${Array.from(
       { length: [...file.lines.keys()].reduce((most, number) => Math.max(most, number), 0) },
-      (_, index) => {
+      (_value, index) => {
         const line = file.lines.get(index + 1);
         return line === undefined ? "Empty" : text(line);
       },
     ).join(", ")}>>`;
   return `VARIABLE programDone
 ThrowSiteLocation(site) ==
-  CASE ${files.flatMap((file) => [...file.sites].map(([index, text]) => `site = <<${file.number}, ${index}>> -> ${getTlaString(text)}\n    [] `)).join("")}OTHER -> Empty
+  CASE ${files.flatMap((file) => [...file.sites].map((entry) => `site = <<${file.number}, ${entry[0]}>> -> ${getTlaString(entry[1])}\n    [] `)).join("")}OTHER -> Empty
 FileUrls == ${getByFile((file) => getUnits(file.url))}
 FileLines == ${getByFile((file) => getByLine(file, getLineUnits))}
 FilePads == ${getByFile((file) => getByLine(file, getPad))}
@@ -314,13 +368,66 @@ IsNodeText(units) ==
   \\/ Head(units) \\in DOMAIN UnitCharacters /\\ IsNodeText(Tail(units))
 NodeText(units) == IF units # Empty /\\ IsNodeText(units) THEN UnitsToText(units) ELSE Empty
 ${foldNames(ERROR_TEXT)}
+${
+  hasMissingRequires
+    ? `RECURSIVE JoinRequireFields(_)
+JoinRequireFields(fields) ==
+  IF fields = <<>> THEN "" ELSE "\\n" \\o UnitsToText(Head(fields)) \\o JoinRequireFields(Tail(fields))
+${foldNames(`NodeRequireErrorUnchanged(s, v, where) ==
+  LET o == O(s, v)
+      stack == OrdinaryGetOwnProperty(o, SV("stack"))
+      message == OrdinaryGetOwnProperty(o, SV("message"))
+      code == OrdinaryGetOwnProperty(o, SV("code"))
+      paths == OrdinaryGetOwnProperty(o, SV("requireStack"))
+  IN IF o.class # "error" \\/ o.proto # Intrinsic(s, "ErrorPrototype")
+        \\/ "stack" \\in DOMAIN o.slots \\/ "trace" \\in DOMAIN o.slots
+        \\/ OwnKeysOf(o) # <<SV("stack"), SV("message"), SV("code"), SV("requireStack")>>
+        \\/ ~IsAccessorDescriptor(stack)
+        \\/ ~IsDataDescriptor(message) \\/ ~IsDataDescriptor(code) \\/ ~IsDataDescriptor(paths) THEN FALSE
+     ELSE IF code # DataDesc(SV("MODULE_NOT_FOUND"), TRUE, TRUE, TRUE)
+             \\/ stack.get # O(s, Intrinsic(s, "ErrorPrototype")).slots.stackGet
+             \\/ message # DataDesc(Str(N("Cannot find module '") \\o where.request \\o <<39, 10>>
+                   \\o N("Require stack:") \\o RequireStackText(where.paths)), TRUE, FALSE, TRUE)
+             \\/ paths # DataDesc(paths.value, TRUE, TRUE, TRUE) \\/ ~IsObject(paths.value) THEN FALSE
+     ELSE LET a == O(s, paths.value)
+          IN a.class = "array" /\\ a.proto = Intrinsic(s, "ArrayPrototype")
+             /\\ NodeDataGet(s, paths.value, SV("constructor")) = Intrinsic(s, "Array")
+             /\\ NodeDataGet(s, paths.value, SymToStringTag) = Undefined
+             /\\ Len(OwnKeysOf(a)) = Len(where.paths) + 1
+             /\\ OrdinaryGetOwnProperty(a, SV("length")).value = IntV(Len(where.paths))
+             /\\ (\\A i \\in DOMAIN where.paths :
+                   OrdinaryGetOwnProperty(a, Str(NumToString(NumFromInt(i - 1)))) =
+                   DataDesc(Str(where.paths[i]), TRUE, TRUE, TRUE))
+NodeMissingRequireText(s, v, where, location) ==
+  IF where.site = <<>>
+     \\/ NodeDataGet(s, Intrinsic(s, "GlobalObject"), SV("Error")) # Intrinsic(s, "Error")
+     \\/ NodeDataGet(s, Intrinsic(s, "Error"), SV("prepareStackTrace")) # Undefined
+     \\/ NodeDataGet(s, v, SV("name")) # SV("Error")
+     \\/ NodeDataGet(s, v, SV("constructor")) # Intrinsic(s, "Error")
+     \\/ NodeDataGet(s, v, SymToStringTag) # Undefined
+     \\/ (location # Empty /\\ ~NodeRequireErrorUnchanged(s, v, where)) THEN ${stop}
+  ELSE LET data == <<where.request>> \\o where.paths
+       IN IF \\E i \\in DOMAIN data : ~IsNodeText(data[i]) \\/ NodeIncludes(data[i], <<10>>)
+          THEN ${stop}
+          ELSE ${getTlaString(MISSING_REQUIRE_PREFIX)} \\o ToString(where.site[2]) \\o ":" \\o ToString(where.site[3])
+               \\o JoinRequireFields(data) \\o (IF location = Empty THEN "" ELSE "\\n\\n" \\o location)`)}`
+    : ""
+}
 NodeUncaughtText(r) ==
   LET where == r.c.target
       v == r.c.value
       text == IF IsObject(v) \\/ IsSymbol(v) THEN Empty ELSE NodeText(PrimitiveToUnits(v))
       errorText == IF IsObject(v) THEN NodeText(NodeErrorText(r.s, v)) ELSE Empty
       source == IF IsObject(v) /\\ where # Empty /\\ where.kind \\in {"module", "rejection"} THEN NodeText(NodeErrorSource(r.s, v)) ELSE Empty
-  IN CASE where # Empty /\\ where.kind = "unsettled" -> ${unsettledText === undefined ? stop : getTlaString(unsettledText)}
+  IN CASE ${
+    hasMissingRequires
+      ? `where # Empty /\\ where.kind = "requireNotFound" -> NodeMissingRequireText(r.s, v, where, Empty)
+       [] where # Empty /\\ where.kind = "throw" /\\ IsObject(v) /\\ "requireFailure" \\in DOMAIN O(r.s, v).slots
+          /\\ ThrowSiteLocation(where.site) # Empty ->
+            NodeMissingRequireText(r.s, v, O(r.s, v).slots.requireFailure, ThrowSiteLocation(where.site))
+       [] `
+      : ""
+  }where # Empty /\\ where.kind = "unsettled" -> ${unsettledText === undefined ? stop : getTlaString(unsettledText)}
        [] where = Empty \\/ (IsObject(v) /\\ errorText = Empty) \\/ (~IsObject(v) /\\ text = Empty) -> ${stop}
        [] IsObject(v) /\\ where.kind \\in {"module", "rejection"} /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
        [] IsObject(v) /\\ where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> ThrowSiteLocation(where.site) \\o "\\n\\n" \\o errorText
@@ -330,60 +437,67 @@ NodeUncaughtText(r) ==
             ${getTlaString(`${UNHANDLED_REJECTION_LOCATION}\n\n${UNHANDLED_REJECTION_PREFIX}"`)} \\o text \\o ${getTlaString(`"${UNHANDLED_REJECTION_SUFFIX}`)}
        [] where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> "\\n" \\o ThrowSiteLocation(where.site) \\o "\\n" \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
        [] OTHER -> ${stop}
+${getClockRuns("ApplyTo(RunProgram, t)")}
 Init ==
-  LET r == ApplyTo(RunProgram, InitialState) IN
-  /\\ IF r.c.type = "throw" THEN Assert(FALSE, NodeUncaughtText(r)) ELSE TRUE
+  /\\ \\A r \\in ClockRuns(<<>>, InitialState) :
+       IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ Assert(FALSE, NodeUncaughtText(r)) ELSE TRUE
   /\\ programDone = TRUE
 Next == UNCHANGED programDone`;
 };
 
-// A TypeScript or JavaScript file compiled by specializing JS.tla: a script with the steps above,
-// and a model as compileModelToJsTla compiles one. Node says where a script's throw statement
-// threw by the file's URL, as it runs a TypeScript file, and an ES module's at its own code, but
-// for a throw in a function, which a timer might have called.
-const compileJsTlaEntry = async (path: string, setBound?: number): Promise<CompiledInput> => {
-  // The TypeScript compiler takes a while to load, so only a TypeScript or JavaScript input loads
-  // it.
+const getTypelessWarnings = async (
+  path: string,
+  text: string,
+  modules: readonly TypelessModule[],
+): Promise<NodeWarning[]> => {
+  const { getTypelessManifest } = await import("../typescript/spec/resolve");
+  const { getHostSystem } = await import("../typescript/system");
+  const realPath = fileSystem.realpathSync(path);
+  const manifest = getTypelessManifest(realPath, text, getHostSystem());
+  return [...(manifest === undefined ? [] : [{ path: realPath, manifest }]), ...modules].map(
+    (module) => ({
+      message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${module.manifest}.`,
+      code: "MODULE_TYPELESS_PACKAGE_JSON",
+    }),
+  );
+};
+
+const compileJsTlaEntry = async (
+  path: string,
+  setBound?: number,
+  isStrictThrows = false,
+  heldExports: ReadonlyMap<number, string> = new Map(),
+): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
-  const { compileToJsTla } = await import("../typescript/spec/compile");
-  const { compileModelToJsTla } = await import("../typescript/spec/model");
+  const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
   const { isScript } = await import("../typescript/context");
+  const { getExportCounts } = await import("../typescript/spec/frame");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
-  const { getJsxText, parseFile } = await import("../typescript/program");
+  const system = (await import("../typescript/system")).getHostSystem();
+  const { getCompiledText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
   const source = fileSystem.readFileSync(path, "utf8");
-  // The code that Node runs, whose lines it shows: a file of JSX's as TypeScript writes it, and
-  // another TypeScript file's text with its types stripped, which keeps every position.
-  const text = getJsxText(path, source);
+  const text = getCompiledText(path, source, system);
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const code = /\.[cm]?ts$/.test(path) ? stripTypes(sourceFile) : text;
   const lines = code.split(/\r\n|[\n\r\u2028\u2029]/);
-  // Node runs a file as an ES module or as CommonJS, as TypeScript and the file's syntax tell, and
-  // names it by its URL, but a CommonJS file of JavaScript, as TypeScript writes JSX, by its path.
   const isModule = getModuleFormat(path, text) === "module";
   const url =
     isModule || /\.[cm]?ts$/.test(path)
       ? pathToFileURL(fileSystem.realpathSync(path)).href
       : fileSystem.realpathSync(path);
-  // Where Node says code is: the file's URL and the line, then the line, with a caret under the
-  // node, whose padding has a tab where the line's UTF-8 has one (GetErrorSource of
-  // src/node_errors.cc).
   const getLocationIn =
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
       const bytes = Buffer.from(fileLines[start.line], "utf8");
-      const padding = Array.from({ length: start.character }, (_, index) =>
+      const padding = Array.from({ length: start.character }, (_value, index) =>
         bytes[index] === 9 ? "\t" : " ",
       ).join("");
       const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${padding}^`;
       return isNodeText(location) ? location : undefined;
     };
   const getLocation = getLocationIn(url, lines, sourceFile);
-  // What Node shows of a file of the program, the entry first: its URL, the lines where it may say
-  // an error was made, every line of the entry's and those of another file's that name an error,
-  // and where each throw statement of a script or a CommonJS file threw, as Node says, where an ES
-  // module's error was made instead.
   const getNodeFile = (file: ProgramFile, index: number): NodeFile[] => {
     const isEntry = index === 0;
     if (
@@ -394,7 +508,7 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
     }
     const fileText = isEntry
       ? text
-      : getJsxText(file.path, fileSystem.readFileSync(file.path, "utf8"));
+      : getCompiledText(file.path, fileSystem.readFileSync(file.path, "utf8"), system);
     const parsed = isEntry ? sourceFile : parseFile(file.path, fileText);
     const fileLines = isEntry
       ? lines
@@ -433,8 +547,6 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
       },
     ];
   };
-  // Node says where the entry module awaits once nothing is left to run, which tla-ts tells where
-  // its top level awaits at one place.
   const awaits: Node[] = [];
   const collectAwaits = (node: Node): void => {
     if (ts.isFunctionLike(node)) return;
@@ -451,18 +563,40 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
   collectAwaits(sourceFile);
   const awaited = awaits.length === 1 ? getLocation(awaits[0]) : undefined;
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
-  // A module whose exported functions the model calls none of runs as a script.
+  if (!isScript(sourceFile)) rejectModuleEntry(source, path);
   const model = isScript(sourceFile)
     ? undefined
-    : compileModelToJsTla(source, path, runtime, undefined, true, setBound);
+    : (await import("../typescript/spec/model")).compileModelToJsTla(
+        source,
+        path,
+        runtime,
+        undefined,
+        true,
+        setBound,
+        system,
+        isStrictThrows,
+        heldExports,
+      );
   const isScriptFile = model === undefined || model.isScript;
   const spec =
     model !== undefined && !model.isScript
       ? model
-      : compileToJsTla(source, path, runtime, true, {
-          steps: (files) => getJsTlaScriptSteps(files.flatMap(getNodeFile), unsettledText),
-          entries: [],
-        });
+      : compileToJsTla(
+          source,
+          path,
+          runtime,
+          true,
+          {
+            steps: (files) =>
+              getJsTlaScriptSteps(
+                files.flatMap(getNodeFile),
+                unsettledText,
+                files.some((file) => (file.missingRequires?.size ?? 0) > 0),
+              ),
+            entries: [],
+          },
+          system,
+        );
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
@@ -472,15 +606,13 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
     preparedModules: spec.preparedModules,
     isScript: isScriptFile,
     notes: model?.notes ?? [],
+    warnings: await getTypelessWarnings(path, text, spec.typelessModules),
+    exportCounts: getExportCounts(sourceFile, model),
     frame: model?.isScript === false ? model.frame : undefined,
+    exportTables: model?.isScript === false ? model.exportTables : undefined,
   };
 };
 
-// Where Node's type stripping rejects the syntax of a file that it loads as CommonJS, the spec of a
-// program that fails as Node does, with Node's SyntaxError: where the file's code is, with the
-// line before and the line after, a caret under each character of the syntax, and the error's
-// code. A file that Node loads as an ES module fails in Node's own code, whose place in Node's
-// text tla-ts can't tell, and the error stops there, as does one at syntax across lines.
 const compileRejection = async (path: string, error: TlaStrippingError) => {
   const ts = (await import("@typescript/typescript6")).default;
   const text = fileSystem.readFileSync(path, "utf8");
@@ -512,8 +644,6 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
   return compileNodeExit(path, message);
 };
 
-// The spec of a program that fails as Node does, before it runs any of its code, with what Node
-// writes to stderr, but its stack's frames.
 const compileNodeExit = async (path: string, stderr: string) => {
   const { compileToJsTla } = await import("../typescript/spec/compile");
   const spec = compileToJsTla("", path, await getJsTlaRuntime(), false, {
@@ -533,17 +663,9 @@ const compileNodeExit = async (path: string, stderr: string) => {
   };
 };
 
-// A program whose code module holds this many definitions or more checks on several workers
-// unless -workers says otherwise. Each worker compiles the program and starts its spec again before
-// it takes a state, which takes about as long as the check took to start: about 5 s for one of the
-// example models, of 400 to 600 definitions, whose searches take under a second, and 2 to 3 min for
-// Effect's Config.ts, whose search takes hours. Effect's smallest modules hold about 2,800.
 const LARGE_PROGRAM_DEFINITIONS = 1000;
 const PROGRAM_WORKERS = 4;
 
-// The workers that check a compiled file by default: one, or several for a large program that
-// checks alone, rather than from a group's base, as many as the cores and the memory hold, as each
-// worker's heap may grow as large as the check's.
 export const getProgramWorkers = (compiled: CompiledInput) => {
   const code = compiled.preparedModules.find((prepared) => prepared.name === "ProgramCode");
   const heaps = Math.floor(totalmem() / getHeapStatistics().heap_size_limit) - 1;
@@ -553,49 +675,86 @@ export const getProgramWorkers = (compiled: CompiledInput) => {
     : 1;
 };
 
-// A TypeScript or JavaScript file compiled by specializing JS.tla (see compileJsTlaEntry), or,
-// where Node's type stripping rejects it, or Node fails to link its graph of ES modules, a program
-// that fails as Node does.
-export const compileTypeScriptFile = (path: string, setBound?: number): Promise<CompiledInput> =>
-  compileJsTlaEntry(path, setBound).catch((error: unknown) =>
-    error instanceof TlaStrippingError
-      ? compileRejection(path, error)
-      : error instanceof TlaLinkError && isNodeText(error.stderr)
-        ? compileNodeExit(path, error.stderr)
-        : Promise.reject(error),
+const compileLinkFailure = async (path: string, error: TlaLinkError) => {
+  const { getCompiledText } = await import("../typescript/program");
+  const warnings = await getTypelessWarnings(
+    path,
+    getCompiledText(path, fileSystem.readFileSync(path, "utf8")),
+    error.typelessModules,
   );
+  return { ...(await compileNodeExit(path, error.stderr)), warnings };
+};
 
-// The definitions of a program shared by several files' models: what its entry's run leaves, which
-// each model starts from, and whether the run threw.
+const compileCommonJsLoadFailure = async (path: string, error: TlaCommonJsLoadError) => {
+  const ts = (await import("@typescript/typescript6")).default;
+  const { getCompiledText } = await import("../typescript/program");
+  const { stripTypes } = await import("../typescript/spec/strip-types");
+  const { getCommonJsErrorSource } = await import("../typescript/early-errors");
+  const realPath = fileSystem.realpathSync(path);
+  const text = getCompiledText(path, fileSystem.readFileSync(path, "utf8"));
+  const source = getCommonJsErrorSource(
+    realPath,
+    /\.[cm]?ts$/.test(path)
+      ? stripTypes(ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true))
+      : text,
+  );
+  if (source === undefined || !isNodeText(source)) throw error;
+  return {
+    ...(await compileNodeExit(path, source)),
+    warnings: [
+      {
+        message: `Failed to load the ES module: ${realPath}. Make sure to set "type": "module" in the nearest package.json file or use the .mjs extension.`,
+        code: undefined,
+      },
+    ],
+  };
+};
+
+export const compileTypeScriptFile = (
+  path: string,
+  setBound?: number,
+  isStrictThrows = false,
+  heldExports?: ReadonlyMap<number, string>,
+): Promise<CompiledInput> =>
+  import("../typescript/program").then((program) => {
+    const realPath = fileSystem.realpathSync(path);
+    const resolvedPath = realPath === resolve(path) ? path : realPath;
+    return program
+      .shareParsedFiles([resolvedPath], () =>
+        compileJsTlaEntry(resolvedPath, setBound, isStrictThrows, heldExports),
+      )
+      .catch((error: unknown) =>
+        error instanceof TlaStrippingError
+          ? compileRejection(resolvedPath, error)
+          : error instanceof TlaLinkError && isNodeText(error.stderr)
+            ? compileLinkFailure(resolvedPath, error)
+            : error instanceof TlaCommonJsLoadError
+              ? compileCommonJsLoadFailure(resolvedPath, error)
+              : Promise.reject(error),
+      );
+  });
+
 const SHARED_STEPS = `SharedRun == ApplyTo(RunProgram, InitialState)
 SharedThrew == SharedRun.c.type = "throw"`;
 
-// The start of each file's own module in a shared program, which a group's base links in its place
-// so that its strings rank as the files' do.
 const OWN_MODULE_HEADER = `---- MODULE ProgramModel ----
 EXTENDS ProgramCode, ESCanonical
 CONSTANTS TsNull, TsUndefined
 `;
 
-// The steps of a file of a shared program whose functions its model calls none of, which hold
-// where the program runs without a throw, as a script's do.
 const SHARED_SCRIPT = `${OWN_MODULE_HEADER}VARIABLE programDone
 Init == ~SharedThrew /\\ programDone = TRUE
 Next == UNCHANGED programDone
 ====
 `;
 
-// The settings of a run that each file's check of a shared program has alike, which its group's
-// base starts with.
-export interface SharedSettings {
+interface SharedSettings {
   maxSetSize: number | undefined;
   seed: bigint | undefined;
   fingerprintPolynomial: number | undefined;
   version: TlcVersion;
 }
 
-// A file's spec of a shared program, as texts: its root, which extends its own module after the
-// shared ones, its config, and its own module.
 interface SharedFile {
   path: string;
   specPath: string;
@@ -604,14 +763,10 @@ interface SharedFile {
   ownModule: string | undefined;
   isScript: boolean;
   notes: string[];
+  exportCounts: ExportCounts | undefined;
   frame?: string;
 }
 
-// A group's shared program as the run compiles it, in texts alone, which the group's worker starts
-// and checks: the program's code, the text and leaves of the runtime's view that the code extends,
-// which the worker makes again, and each file's spec, or undefined for a file that compiles alone,
-// with the lines that the compile shows. A program above the budget gives its size alone, and a
-// group whose files all compile alone gives the lines that the compile shows.
 export type SharedProgram =
   | { kind: "alone"; shown: string[] }
   | { kind: "oversize"; characters: number }
@@ -625,8 +780,6 @@ export type SharedProgram =
       shown: string[];
     };
 
-// The loader of the modules of a file's spec of a shared program, which holds their texts alone, so
-// that a check keeps nothing of the compile.
 const getSharedLoader =
   (ownModule: string | undefined, programText: string, canonical: string) => (name: string) =>
     name === "ProgramModel"
@@ -637,34 +790,40 @@ const getSharedLoader =
           ? canonical
           : undefined;
 
-// The program that a group's TypeScript files share, compiled where the run parses each file's
-// TypeScript once for every group: an entry that imports the files in their order, and each file's
-// model, which starts from the state that the entry's run leaves, with its own checks, frame and
-// trace. A file without a model that can start there has none, and compiles alone, as every file
-// does where the program stops.
 export const compileSharedProgram = async (
   paths: readonly string[],
   setBound: number | undefined,
   budget: number,
+  isStrictThrows = false,
 ): Promise<SharedProgram> => {
-  const { compileToJsTla } = await import("../typescript/spec/compile");
+  const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
   const { getAugmentedNote, getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
     await import("../typescript/spec/model");
   const { isScript } = await import("../typescript/context");
-  const { getJsxText, parseFile } = await import("../typescript/program");
+  const { getCompiledText, parseFile } = await import("../typescript/program");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
+  const system = (await import("../typescript/system")).getHostSystem();
   const runtime = await getJsTlaRuntime();
   const plans = paths.map((path) => {
     const source = fileSystem.readFileSync(path, "utf8");
-    const text = getJsxText(path, source);
+    const text = getCompiledText(path, source, system);
     if (isScript(parseFile(path, text))) return undefined;
-    // A file whose model stops compiles alone, which reports the stop as the file's.
     try {
-      const plan = planModel(source, path, runtime, undefined, true, setBound);
-      // An ES module whose functions the model calls none of checks that the program runs.
+      rejectModuleEntry(source, path);
+      const plan = planModel(
+        source,
+        path,
+        runtime,
+        undefined,
+        true,
+        setBound,
+        system,
+        isStrictThrows,
+      );
       if (plan.isScript) return getModuleFormat(path, text) === "module" ? plan : undefined;
       return plan.isShareable ? plan : undefined;
-    } catch {
+    } catch (error) {
+      if (!(error instanceof TlaError) && !isStackOverflow(error)) throw error;
       return undefined;
     }
   });
@@ -672,8 +831,6 @@ export const compileSharedProgram = async (
   if (members.length < 2) return { kind: "alone", shown: [] };
   const models = plans.flatMap((plan) => (plan === undefined || plan.isScript ? [] : [plan]));
   const numbered: string[] = [];
-  // The text and leaves of the runtime's view that the code extends, from which the group's worker
-  // makes the view again.
   const views: { names: readonly string[]; leaves: readonly string[] }[] = [];
   try {
     const spec = compileToJsTla(
@@ -695,7 +852,17 @@ export const compileSharedProgram = async (
         entries: [...new Set(models.flatMap((plan) => [...plan.entries]))],
         reads: models.flatMap((plan) => [plan.reads, plan.getSteps(1)]).join("\n"),
       },
+      system,
     );
+    const typeless = spec.typelessModules[0];
+    if (typeless !== undefined) {
+      return {
+        kind: "alone",
+        shown: [
+          `tla-ts checks each file alone [program-stops]: tla-ts can't print the warning, with Node's process id, that Node prints where it reads ${typeless.path} as an ES module by its syntax, as ${typeless.manifest} names no type`,
+        ],
+      };
+    }
     const code = spec.loadModule("ProgramCode") ?? "";
     if (code.length > budget) return { kind: "oversize", characters: code.length };
     const shown = paths.flatMap((path, index) =>
@@ -716,13 +883,13 @@ export const compileSharedProgram = async (
           ownModule: SHARED_SCRIPT,
           isScript: true,
           notes: plan.notes,
+          exportCounts: plan.exportCounts,
         };
       }
       const target = fileSystem.realpathSync(path);
       const file = numbered.findIndex(
         (other) => fileSystem.existsSync(other) && fileSystem.realpathSync(other) === target,
       );
-      // The file's model holds the definitions its group's program holds in place of each one's.
       if (!plan.getSteps(file + 1).includes(SHARED_MODEL_DEFINITIONS)) {
         shown.push(
           `tla-ts checks ${basename(path)} alone [model-definitions]: its model defines CallBuiltin's substitute other than its group's program does`,
@@ -738,6 +905,7 @@ export const compileSharedProgram = async (
         ownModule: model.loadModule("ProgramModel"),
         isScript: false,
         notes: model.notes,
+        exportCounts: model.exportCounts,
         frame: model.frame,
       };
     });
@@ -759,12 +927,6 @@ export const compileSharedProgram = async (
   }
 };
 
-// The specs of the files of a group's shared program, which the group's worker starts: the
-// program's code, checked by SANY's checks and prepared, and the group's base, its modules that
-// every file's spec extends linked, started and run once, which each file's check starts from
-// where it ranks their strings and reads their definitions as the base did, and otherwise checks
-// alone. A file without a spec, or every file where the program stops or its run throws, compiles
-// alone.
 export const compileSharedFiles = async (
   program: Exclude<SharedProgram, { kind: "oversize" }>,
   settings: SharedSettings,
@@ -774,13 +936,12 @@ export const compileSharedFiles = async (
   const { createCheckBase } = await import("../search");
   const { createTlcOrder } = await import("../tlc/order");
   if (program.kind === "alone") {
-    program.shown.forEach((line) => console.log(line));
+    for (const line of program.shown) console.log(line);
     return [];
   }
   const runtime = await getJsTlaRuntime();
   const getConstants = (config: string) =>
     config.split("\n").filter((line) => line.startsWith("CONSTANT"));
-  // The group's base, from which each file's check starts, and the strings it ranked.
   const getBase = (sample: CompiledInput) => {
     const config = parseConfig([...getConstants(sample.config), ""].join("\n"));
     const base = (() => {
@@ -810,23 +971,20 @@ export const compileSharedFiles = async (
     }
     return base;
   };
-  // The strings of a file's spec in the order its check ranks them: its own, then the group's.
   const getRanked = (input: CompiledInput, base: CheckBase) => {
     const ranked = new Map<string, number>();
-    [
+    for (const text of [
       ...createTlcOrder(input.source, input.loadModule, input.preparedModules).getStringOrder(
         parseConfig(input.config),
         [],
         [],
       ),
       ...base.strings,
-    ].forEach((text) => {
+    ]) {
       if (!ranked.has(text)) ranked.set(text, ranked.size);
-    });
+    }
     return ranked;
   };
-  // Why a file's check can't start from its group's base, as a code and a reason, or undefined
-  // where it can.
   const getAloneReason = (
     input: CompiledInput,
     base: CheckBase,
@@ -837,7 +995,6 @@ export const compileSharedFiles = async (
       return ["config", "its config's CONSTANT lines differ from the group's"];
     }
     const strings = new Set(base.strings);
-    // The strings that the base's values hold keep the order the base gave them.
     const order = [...ranked.keys()].filter((text) => base.valueStrings.has(text));
     const baseOrder = base.strings.filter((text) => base.valueStrings.has(text));
     if (order.some((text, index) => text !== baseOrder[index])) {
@@ -863,7 +1020,7 @@ export const compileSharedFiles = async (
       prepareProgram({ config: program.config, loadModule: loadProgram, preparedModules: shared }),
       ...["ESCanonical"].flatMap((name) => runtime.getExtension(name) ?? []),
     ];
-    program.shown.forEach((line) => console.log(line));
+    for (const line of program.shown) console.log(line);
     const inputs = program.files.map((file): CompiledInput | undefined =>
       file === undefined
         ? undefined
@@ -876,6 +1033,7 @@ export const compileSharedFiles = async (
             preparedModules,
             isScript: file.isScript,
             notes: file.notes,
+            exportCounts: file.exportCounts,
             frame: file.frame,
           },
     );

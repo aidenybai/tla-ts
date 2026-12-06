@@ -1,4 +1,4 @@
-import type { Bound, BoundPattern, Definition, ExceptPathStep, Expression, Module } from "./ast";
+import type { Bound, BoundPattern, Definition, ExceptPathStep, Expression } from "./ast";
 import { TlaUnsupportedError } from "./errors";
 import { INFIX_OPERATORS } from "./parser";
 
@@ -31,8 +31,6 @@ const ESCAPES = new Map([
 export const formatString = (value: string) =>
   `"${value.replace(/[\\"\n\t\r\f]/g, (character) => ESCAPES.get(character) ?? character)}"`;
 
-// Appends to the lines in place, as copying them for each part takes time quadratic in a long
-// list's length.
 const concat = (...parts: (string | string[])[]) =>
   parts.reduce<string[]>(
     (lines, part) => {
@@ -40,7 +38,7 @@ const concat = (...parts: (string | string[])[]) =>
       const last = lines.pop() ?? "";
       const padding = next.length > 1 ? " ".repeat(last.length) : "";
       lines.push(last + next[0]);
-      next.slice(1).forEach((line) => lines.push(padding + line));
+      for (const line of next.slice(1)) lines.push(padding + line);
       return lines;
     },
     [""],
@@ -135,9 +133,6 @@ const printAtom = (expression: Expression) =>
     ? print(expression)
     : parenthesize(print(expression));
 
-// A part that is itself a LET, an IF, or an existential quantifier starts a line after its keyword,
-// at its parent's column, or indented under a definition, so that a long chain of them, as a
-// compiled script's code is, doesn't indent once per link.
 const printPart = (prefix: string[], expression: Expression, lines: string[], indent = "") =>
   lines.length > 1 &&
   (expression.kind === "Let" || expression.kind === "If" || expression.kind === "Exists")
@@ -359,31 +354,3 @@ const formatParameter = (parameter: { name: string; arity: number }) =>
   parameter.arity === 0
     ? parameter.name
     : `${parameter.name}(${Array.from({ length: parameter.arity }, () => "_").join(", ")})`;
-
-export const printModule = (module: Module) =>
-  [
-    `---- MODULE ${module.name} ----`,
-    ...(module.extends.length > 0 ? [`EXTENDS ${module.extends.join(", ")}`] : []),
-    ...module.units.flatMap((unit) => {
-      switch (unit.kind) {
-        case "Constants":
-          return [`CONSTANTS ${unit.declarations.map(formatParameter).join(", ")}`];
-        case "Variables":
-          return [`VARIABLES ${unit.declarations.map(formatParameter).join(", ")}`];
-        case "Recursive":
-          return [`RECURSIVE ${unit.declarations.map(formatParameter).join(", ")}`];
-        case "Definition":
-          return printDefinition(unit.definition);
-        case "Assumption": {
-          const name = unit.assumption.name;
-          return concat(
-            name === undefined ? "ASSUME " : `ASSUME ${name} == `,
-            print(unit.assumption.expression),
-          );
-        }
-        default:
-          throw new TlaUnsupportedError(`tla-ts can't print a module's ${unit.kind}`);
-      }
-    }),
-    "====",
-  ].join("\n");

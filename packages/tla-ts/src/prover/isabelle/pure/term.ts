@@ -636,9 +636,9 @@ const mapAbsVars = (rename: (name: string) => string, term: Term): Term => {
 
 export const renameAbs = (pattern: Term, object: Term, term: Term): Term | undefined => {
   const renaming = new Map<string, string>();
-  matchBvs(pattern, object, []).forEach((pair) => {
+  for (const pair of matchBvs(pattern, object, [])) {
     if (!renaming.has(pair[0])) renaming.set(pair[0], pair[1]);
-  });
+  }
   if ([...renaming].every((pair) => pair[0] === pair[1])) return undefined;
   const renamed = mapAbsVars((name) => renaming.get(name) ?? name, term);
   return renamed === term ? undefined : renamed;

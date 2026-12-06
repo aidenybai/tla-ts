@@ -12,16 +12,17 @@ import { type Enode, getClass, NULL_THEORY_VAR } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { getGroundSubterms, Mam } from "./mam";
 import type { QSolver } from "./q-solver";
+import { getPresent } from "../../../../get-present";
+import { TlaInvariantError } from "../../../../errors";
+import type { ConstraintData } from "./th-solver";
 
-// q::lit: lhs = rhs, or lhs != rhs when sign is set.
-export interface QLit {
+interface QLit {
   readonly lhs: number;
   readonly rhs: number;
   readonly sign: boolean;
 }
 
-// q::binding: a match of a clause's quantifier, in a circular list of the clause's bindings.
-export class Binding {
+class Binding {
   next: Binding = this;
   prev: Binding = this;
 
@@ -32,7 +33,7 @@ export class Binding {
   ) {}
 }
 
-export class Clause {
+class Clause {
   watch = 0;
   bindings: Binding | null = null;
 
@@ -45,13 +46,18 @@ export class Clause {
   ) {}
 }
 
-// q::justification: the evidence for a propagation from a binding.
-interface Justification {
+export interface QuantifierJustification {
   readonly generation: number;
   readonly explain: readonly number[];
   readonly clause: Clause;
   readonly binding: readonly Enode[];
 }
+
+const getJustification = (data: ConstraintData | null) => {
+  if (data === null || !("explain" in data))
+    throw new TlaInvariantError("A quantifier's constraint has no justification");
+  return data;
+};
 
 const pushToFront = (clause: Clause, binding: Binding) => {
   const list = clause.bindings;
@@ -72,7 +78,7 @@ const pushToFront = (clause: Clause, binding: Binding) => {
 };
 
 const removeFrom = (clause: Clause, binding: Binding) => {
-  const list = clause.bindings as Binding;
+  const list = getPresent(clause.bindings);
   if (list.next === list) {
     clause.bindings = null;
     return;
@@ -176,7 +182,7 @@ class Eval {
     const wasFreezingSwap = this.isFreezingSwap;
     this.isFreezingSwap = true;
     const isSwapped = tn === null;
-    const node = (isSwapped ? sn : tn) as Enode;
+    const node = getPresent(isSwapped ? sn : tn);
     const s = isSwapped ? inputT : inputS;
     const size = evidence.length;
     for (const member of getClass(node)) {
@@ -266,7 +272,7 @@ class Eval {
       const args: Enode[] = [];
       for (const arg of manager.getArgs(term)) {
         const evaluated = evals.get(arg);
-        if (evaluated !== undefined) args.push(evaluated as Enode);
+        if (evaluated !== undefined) args.push(getPresent(evaluated));
         else todo.push(arg);
       }
       if (args.length !== manager.getNumArgs(term)) continue;
@@ -293,14 +299,12 @@ interface QueueEntry {
   isInstantiated: boolean;
 }
 
-// q::queue, with the default cost "(+ weight generation)" and new generation "cost".
 class Queue {
   private newEntries: QueueEntry[] = [];
   private delayedEntries: QueueEntry[] = [];
   private subst: VarSubst;
   private readonly eagerCostThreshold: number;
 
-  // queue::setup reads the eager threshold once, and lazy_propagate reads the lazy one each time.
   constructor(
     private ematch: Ematch,
     private ctx: EufSolver,
@@ -437,7 +441,6 @@ export class Ematch {
     }
   }
 
-  // mk_justification: the explanation of the evidence, taken while it is created.
   private mkJustification(generation: number, clause: Clause, binding: readonly Enode[]) {
     const ctx = this.ctx;
     const explain: number[] = [];
@@ -447,7 +450,7 @@ export class Ematch {
       else ctx.explainDiseq(explain, pair[0], pair[1]);
     }
     ctx.egraph.endExplain();
-    const justification: Justification = {
+    const justification: QuantifierJustification = {
       generation,
       explain,
       clause,
@@ -456,8 +459,8 @@ export class Ematch {
     return ctx.mkConstraint(this.qs, justification);
   }
 
-  getAntecedents(data: unknown, antecedents: number[]) {
-    const justification = data as Justification;
+  getAntecedents(data: ConstraintData | null, antecedents: number[]) {
+    const justification = getJustification(data);
     for (const payload of justification.explain) this.ctx.addExplain(payload);
     antecedents.push(justification.clause.literal);
   }
@@ -510,7 +513,7 @@ export class Ematch {
       if (marked.has(term)) continue;
       marked.add(term);
       if (manager.isGroundApp(term)) {
-        this.addWatch(this.ctx.egraph.find(term) as Enode, clauseIndex);
+        this.addWatch(getPresent(this.ctx.egraph.find(term)), clauseIndex);
         continue;
       }
       if (!manager.isApp(term)) continue;
@@ -554,7 +557,7 @@ export class Ematch {
     nodes: readonly Enode[],
     maxGeneration: number,
   ) => {
-    const clause = this.clauses[this.q2clauses.get(quantifier) as number];
+    const clause = this.clauses[getPresent(this.q2clauses.get(quantifier))];
     const binding = this.allocBinding(clause, nodes, maxGeneration);
     if (binding === null) return;
     if (this.propagate(false, nodes, maxGeneration, clause).isDone) return;
@@ -565,8 +568,6 @@ export class Ematch {
     });
   };
 
-  // propagate(is_owned, ...): whether the binding needs no instantiation, and whether it
-  // propagated.
   propagate(isOwned: boolean, binding: readonly Enode[], maxGeneration: number, clause: Clause) {
     const ctx = this.ctx;
     if (ctx.s.isInconsistent) return { isDone: true, isPropagated: false };
@@ -588,7 +589,7 @@ export class Ematch {
   }
 
   private propagateJustification(index: number) {
-    const justification = this.ctx.constraintData(index) as Justification;
+    const justification = getJustification(this.ctx.constraintData(index));
     const clause = justification.clause;
     const lits = [clause.literal ^ 1];
     for (const lit of clause.lits)
@@ -665,7 +666,6 @@ export class Ematch {
     this.ctx.trail.push(() => this.clauseQueue.pop());
   }
 
-  // clausify: a basic clausifier, for a normalized quantifier.
   private clausify(quantifier: number) {
     const ctx = this.ctx;
     const manager = ctx.manager;
@@ -730,10 +730,9 @@ export class Ematch {
     return lit;
   }
 
-  // attach_ground_pattern_terms: the ground subterms of patterns appear shared.
   private attachGroundPatternTerms(pattern: number) {
     for (const ground of getGroundSubterms(this.ctx.manager, pattern)) {
-      const node = this.ctx.egraph.find(ground) as Enode;
+      const node = getPresent(this.ctx.egraph.find(ground));
       if (node.getThVar(this.qs.id) === NULL_THEORY_VAR) this.qs.mkVar(node);
     }
   }
@@ -760,7 +759,7 @@ export class Ematch {
     this.clauses.push(clause);
     this.q2clauses.set(q, clause.index);
     ctx.trail.push(() => {
-      const last = this.clauses.pop() as Clause;
+      const last = getPresent(this.clauses.pop());
       this.q2clauses.delete(last.q);
       this.releaseClause(last);
     });

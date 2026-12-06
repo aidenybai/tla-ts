@@ -2,7 +2,7 @@ import {
   adjoin,
   adjoinAll,
   applyBuiltin,
-  at,
+  placeAt,
   getFresh,
   getLocalDefn,
   getScopeAt,
@@ -32,7 +32,7 @@ export const rewriteUnchanged = (expression: Expr): Expr => {
   const items = flatten(expression);
   if (items.length === 0) return getTrue(expression);
   if (items.length === 1) return getEquality(items[0]);
-  return at({ kind: "List", bullet: "And", items: items.map(getEquality) }, expression);
+  return placeAt({ kind: "List", bullet: "And", items: items.map(getEquality) }, expression);
 };
 
 const rewrite =
@@ -67,7 +67,7 @@ export const expandFairness = rewrite((expression) => {
   const subscript = expression.subscript;
   const enabled = applyBuiltin(
     "ENABLED",
-    [at({ kind: "Sub", modal: "Dia", action, subscript }, action)],
+    [placeAt({ kind: "Sub", modal: "Dia", action, subscript }, action)],
     action,
   );
   const outer = expression.fairness === "Weak" ? "Diamond" : "BoxTrue";
@@ -78,7 +78,7 @@ export const expandFairness = rewrite((expression) => {
       applyBuiltin(outer, [applyBuiltin(inner, [enabled], action)], action),
       applyBuiltin(
         "BoxTrue",
-        [at({ kind: "Tsub", modal: "Dia", action, subscript }, action)],
+        [placeAt({ kind: "Tsub", modal: "Dia", action, subscript }, action)],
         action,
       ),
     ],
@@ -298,7 +298,8 @@ const isClosed = (scope: Scope | undefined, expression: Expr, isBox: boolean): b
         isClosed(scope, args[1], isBox === isFlipped),
     );
   return (
-    isClosed(scope, expression.operator, isBox) && args.every((arg) => isClosed(scope, arg, isBox))
+    isClosed(scope, expression.operator, isBox) &&
+    args.every((argument) => isClosed(scope, argument, isBox))
   );
 };
 

@@ -17,8 +17,6 @@ type Bits = readonly number[];
 export class BitBlaster {
   private rewriter: Rewriter;
 
-  // isBlasterCfg: the blaster_cfg of bit_blaster_rewriter, whose bool_rewriter eliminates and and
-  // whose xor3 and carry don't sort their arguments.
   constructor(
     private manager: AstManager,
     private isBlasterCfg = false,
@@ -238,7 +236,6 @@ export class BitBlaster {
     release(manager, carryIn);
   }
 
-  // The carry out of the last bit, which it returns, is first >= second.
   mkSubtracter(first: Bits, second: Bits, out: number[]) {
     const manager = this.manager;
     let carryIn = this.own(manager.trueExpr);
@@ -335,7 +332,7 @@ export class BitBlaster {
   }
 
   private mkConstCaseMultiplierCore(
-    inputIsFirst: boolean,
+    isInputFirst: boolean,
     start: number,
     first: number[],
     second: number[],
@@ -343,7 +340,7 @@ export class BitBlaster {
   ) {
     const manager = this.manager;
     const size = first.length;
-    let isFirst = inputIsFirst;
+    let isFirst = isInputFirst;
     let index = start;
     while (isFirst && index < size && this.isBoolConst(first[index])) index++;
     if (isFirst && index === size) {

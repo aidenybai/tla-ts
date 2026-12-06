@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09731 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Head(<<Len(<<1, 2>>), (0 * 1)>>) : b15103 \in (((1 .. 2147483647) \cup {b15104 : b15104 \in {1}}) \ (UNION {{2, 1, 3}, {2, 1, 3}} \cup {-1 : b15105 \in 2..1}))})
+Test == PrintT({Head(<<Len(<<1, 2>>), (0 * 1)>>) : b15103 \in (((1 .. 2147483647) \cup {b15104 : b15104 \in {1}}) \ ((UNION {{2, 1, 3}, {2, 1, 3}}) \cup {-1 : b15105 \in 2..1}))})
 ====
 
 (*--- recorded

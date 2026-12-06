@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cross_cross__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({1, 2} \X {3}) \X (UNION {{1}, {2}}))
+Test == PrintT(({1, 2} \X {3}) \X ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {<<<<1, 3>>, 1>>, <<<<1, 3>>, 2>>, <<<<2, 3>>, 1>>, <<<<2, 3>>, 2>>}"
+  transcript: '| {<<<<1, 3>>, 1>>, <<<<1, 3>>, 2>>, <<<<2, 3>>, 1>>, <<<<2, 3>>, 2>>}'
 ---*)

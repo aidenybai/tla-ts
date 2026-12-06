@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_subset__function_pair_domain ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \o ([x \in {1}, y \in {2} |-> x + y]))
+Test == PrintT(((SUBSET {1, 2})) \o ([x \in {1}, y \in {2} |-> x + y]))
 ====
 
 (*--- recorded

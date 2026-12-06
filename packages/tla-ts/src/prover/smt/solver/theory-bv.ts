@@ -60,7 +60,8 @@ import {
 import { BitBlaster } from "./bit-blaster";
 import { mkBvApp } from "./bv-decl-plugin";
 import type { Context } from "./context";
-import { type Antecedents, Enode, Justification, TheoryJustification } from "./enode";
+import type { Enode } from "./enode";
+import { type Antecedents, Justification, TheoryJustification } from "./enode";
 import { combineHash, hashU } from "./hash";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import {
@@ -76,7 +77,8 @@ import {
 } from "./literal";
 import { UnionFind } from "./lp/union-find";
 import type { ProtoModel } from "./proto-model";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { Theory } from "./theory";
 
 const NULL_THEORY_ID = -1;
@@ -154,7 +156,6 @@ export const BINARY_BLASTS = new Map<number, Blast>([
   [OP_BCOMP, (blaster, bits, _parameter, out) => blaster.mkComp(bits[0], bits[1], out)],
 ]);
 
-// MK_AC_BINARY: folded from the last argument to the first.
 export const AC_BLASTS = new Map<number, Blast>([
   [OP_BADD, (blaster, bits, _parameter, out) => blaster.mkAdder(bits[0], bits[1], out)],
   [OP_BMUL, (blaster, bits, _parameter, out) => blaster.mkMultiplier(bits[0], bits[1], out)],
@@ -177,7 +178,6 @@ const DIVREM_OPS: ReadonlySet<number> = new Set([
   OP_BSDIV_I,
 ]);
 
-// The division by zero, which the model interprets, and the divisions that hi_div0 rewrote.
 const UNINTERPRETED_OPS: ReadonlySet<number> = new Set([
   OP_BSDIV0,
   OP_BUDIV0,
@@ -738,7 +738,6 @@ export class TheoryBv extends Theory {
     const manager = this.manager;
     const op = manager.getOp(term);
     if (UNINTERPRETED_OPS.has(op)) return false;
-    // scoped_suspend_rlimit: the circuits count their steps but are never canceled.
     const limit = manager.limit;
     const wasSuspended = limit.isSuspended;
     limit.isSuspended = true;
@@ -1050,7 +1049,6 @@ export class TheoryBv extends Theory {
     this.propagateBits();
   }
 
-  // int2bv(bv2int(x)) = x when the int2bv has the sort of x.
   private propagateBv2int(rootVar: number) {
     const manager = this.manager;
     const node = this.getEnode(rootVar);

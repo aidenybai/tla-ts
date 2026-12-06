@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04825 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-([a |-> 2, b |-> TRUE]).a) :> (Cardinality(UNION {SUBSET {1}, {1}}) * (-CASE FALSE -> 1 [] OTHER -> 2))))
+Test == PrintT(((-([a |-> 2, b |-> TRUE]).a) :> (Cardinality((UNION {(SUBSET {1}), {1}})) * (-CASE FALSE -> 1 [] OTHER -> 2))))
 ====
 
 (*--- recorded

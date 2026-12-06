@@ -10,6 +10,9 @@ const licenseBanner = `/**
  * LICENSE file in the root directory of this source tree.
  */`;
 
+const SLOW_TESTS =
+  "tests/unit/{compile,ecmascript-number,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,shared-base,step-engine,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-projects,typescript-react,typescript-react-components,typescript-react-events,typescript-react-hooks,typescript-react-trees}.test.ts";
+
 export default defineConfig({
   pack: {
     banner: licenseBanner,
@@ -21,6 +24,7 @@ export default defineConfig({
       "parallel-worker": "./src/parallel-worker.ts",
       "prove-worker": "./src/prover/prove-worker.ts",
       "successor-worker": "./src/successor-worker.ts",
+      "typed-tier-worker": "./src/typed-tier-worker.ts",
     },
     format: ["esm", "cjs"],
     hash: false,
@@ -33,8 +37,24 @@ export default defineConfig({
   } satisfies PackUserConfig,
   test: {
     globalSetup: ["./tests/setup/build.ts"],
-    include: ["tests/unit/**/*.test.ts"],
     passWithNoTests: true,
-    testTimeout: 30_000,
+    projects: [
+      {
+        test: {
+          name: "unit",
+          include: ["tests/unit/**/*.test.ts"],
+          exclude: [SLOW_TESTS],
+          testTimeout: 30_000,
+        },
+      },
+      {
+        test: {
+          name: "slow",
+          include: [SLOW_TESTS],
+          hookTimeout: 600_000,
+          testTimeout: 900_000,
+        },
+      },
+    ],
   },
 });

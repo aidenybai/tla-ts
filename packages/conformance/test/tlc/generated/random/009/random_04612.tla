@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04612 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(UNION {{2147483647, <<3, 1, 2>>}, UNION {1..3, {x \in 1..3 : x > 1}}}) + LET b7222 == ([[a |-> 1] EXCEPT !.a = -1]).a IN ((CHOOSE b7223 \in {} : TRUE) \div (-2))))
+Test == PrintT((Cardinality((UNION {{2147483647, <<3, 1, 2>>}, (UNION {1..3, {x \in 1..3 : x > 1}})})) + LET b7222 == ([[a |-> 1] EXCEPT !.a = -1]).a IN ((CHOOSE b7223 \in {} : TRUE) \div (-2))))
 ====
 
 (*--- recorded

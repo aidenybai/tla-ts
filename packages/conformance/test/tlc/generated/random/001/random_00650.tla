@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00650 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({3, 2147483647} \subseteq ({} \ [a |-> 1])) \/ (([a |-> 1, b |-> TRUE] \subseteq 2..1) /\ (<<1, 2>> = [x \in Nat |-> x + 1]))) => (UNION {UNION {{x \in 1..3 : x > 1}, {1, 2}}, ([a |-> 1] .. 2147483647)} = {Head(<<1, 2>>) : b1087 \in {b1088 \in {1} : FALSE}})))
+Test == PrintT(((({3, 2147483647} \subseteq ({} \ [a |-> 1])) \/ (([a |-> 1, b |-> TRUE] \subseteq 2..1) /\ (<<1, 2>> = [x \in Nat |-> x + 1]))) => ((UNION {(UNION {{x \in 1..3 : x > 1}, {1, 2}}), ([a |-> 1] .. 2147483647)}) = {Head(<<1, 2>>) : b1087 \in {b1088 \in {1} : FALSE}})))
 ====
 
 (*--- recorded

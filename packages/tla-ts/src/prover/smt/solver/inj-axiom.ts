@@ -10,7 +10,6 @@ import {
 } from "./ast";
 import { isAppOf } from "./ast-util";
 
-// The result comes with a reference, which the caller releases.
 export const simplifyInjAxiom = (manager: AstManager, quantifier: number) => {
   const data = manager.getQuantifier(quantifier);
   const body = data.body;
@@ -60,7 +59,7 @@ export const simplifyInjAxiom = (manager: AstManager, quantifier: number) => {
       return undefined;
   }
   if (index === -1 || !manager.isGround(quantifier)) return undefined;
-  return manager.withTemporaries(() => {
+  return manager.withTemporary(() => {
     const domain = manager.funcDecls[decl].domain;
     const sorts: number[] = [];
     const names: number[] = [];

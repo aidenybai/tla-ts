@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02786 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([a |-> (-[x \in 1..2 |-> x]), b |-> (1 < 1)] :> (LET b4404 == -1 IN TRUE + ([a |-> 1]).a)))[(CHOOSE b4405 \in {(CHOOSE b4407 \in {1, 2} : TRUE) : b4406 \in UNION {{x \in 1..3 : x > 1}, Nat}} : ((b4405 \div b4405) < ([x \in Nat |-> x + 1])[b4405]))])
+Test == PrintT((([a |-> (-[x \in 1..2 |-> x]), b |-> (1 < 1)] :> (LET b4404 == -1 IN TRUE + ([a |-> 1]).a)))[(CHOOSE b4405 \in {(CHOOSE b4407 \in {1, 2} : TRUE) : b4406 \in (UNION {{x \in 1..3 : x > 1}, Nat})} : ((b4405 \div b4405) < ([x \in Nat |-> x + 1])[b4405]))])
 ====
 
 (*--- recorded

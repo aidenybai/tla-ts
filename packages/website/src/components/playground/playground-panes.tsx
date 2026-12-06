@@ -13,7 +13,6 @@ import { Connector } from "@/components/connector";
 import { usePlayground } from "./playground-context";
 import { Resizable } from "@/components/ui/resizable";
 
-// The height of a line of code that fits its pane, and of the pane before it is measured.
 const LINE_HEIGHT_PX = 22;
 const BUILT_PANE_HEIGHT_PX = 900;
 const NO_MARKS: Mark[] = [];
@@ -44,7 +43,7 @@ export const PlaygroundSource = () => {
   const isArrowsShown = usePlaygroundView((view) => view.isArrowsShown);
   const steps = useSearchPath(
     playground.result?.search,
-    usePlaygroundView((view) => view.hoveredStateId),
+    usePlaygroundView((view) => (view.mode === "code" ? view.hoveredStateId : undefined)),
   );
   const focusedNames = useMemo(() => steps.flatMap(getStateNames), [steps]);
   return (
@@ -74,9 +73,8 @@ export const PlaygroundOutput = () => {
   const search = playground.result?.search;
   const steps = useSearchPath(
     search,
-    usePlaygroundView((view) => view.hoveredStateId),
+    usePlaygroundView((view) => (view.mode === "code" ? view.hoveredStateId : undefined)),
   );
-  // JS.tla's code of a program runs to a thousand lines, so the pane holds only the lines in view.
   const virtualizer = useVirtualizer({
     count: playground.outputRows.length,
     getScrollElement: () => paneRef.current,
@@ -108,8 +106,6 @@ export const PlaygroundOutput = () => {
       <code
         aria-hidden={playground.isSkeleton || undefined}
         data-skeleton={playground.isSkeleton ? "" : undefined}
-        // The space between two words of a name is not a word of it, so the pointer there takes
-        // the name of its line. Otherwise the name would drop and come back on each word crossed.
         onPointerOver={(event) => {
           if (!(event.target instanceof HTMLElement)) return hoverName(undefined);
           const line = Number(event.target.closest<HTMLElement>("[data-line]")?.dataset.line);
@@ -118,17 +114,13 @@ export const PlaygroundOutput = () => {
           );
         }}
         onPointerLeave={() => hoverName(undefined)}
-        // The lines in view flow as the page lays them out, so a line that wraps is as tall on the
-        // built page as it is once the pane has measured it. Padding stands for the rest.
         style={{
           paddingTop: rows.at(0)?.start ?? 0,
           paddingBottom: virtualizer.getTotalSize() - (rows.at(-1)?.end ?? 0),
         }}
         className={cn(
           "@container block font-mono text-[13px]/[1.7] pointer-coarse:text-[16px]/[1.7] transition-opacity duration-150 ease-out",
-          playground.isSkeleton
-            ? "animate-pulse text-transparent select-none motion-reduce:animate-none"
-            : "text-foreground",
+          playground.isSkeleton ? "shimmer text-transparent select-none" : "text-foreground",
           playground.isOutputStale && "opacity-50 delay-200",
         )}
       >
@@ -187,16 +179,15 @@ export const PlaygroundOutput = () => {
   );
 };
 
-// Arrows from each piece of the source to the TLA+ it compiles to.
 export const PlaygroundArrows = () => {
   const playground = usePlayground();
   const hoveredName = usePlaygroundView((view) => view.hoveredName);
   const isArrowsShown = usePlaygroundView((view) => view.isArrowsShown);
   const outputLines = useMemo(() => {
     const lines: Record<string, number> = {};
-    playground.outputLineMarks.forEach((marks, index) => {
+    for (const [index, marks] of playground.outputLineMarks.entries()) {
       for (const mark of marks) lines[mark.name] ??= index + 1;
-    });
+    }
     return lines;
   }, [playground.outputLineMarks]);
   return (
@@ -220,8 +211,6 @@ interface PanesProps {
   output: ReactNode;
 }
 
-// The panes sit side by side on a wide screen and stacked on a narrow one. The built page cannot
-// know which, so it lays them out with CSS until the resizable group takes over.
 export const PlaygroundPanes = (props: PanesProps) => {
   const playground = usePlayground();
   const isHydrated = useIsHydrated();

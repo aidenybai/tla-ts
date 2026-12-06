@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06520 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (((TRUE => <<1>>) < Cardinality(Nat)) => ((2 = 3) /\ (2147483647 < 0))) THEN LET b10019 == [(<<>> % 7) EXCEPT !.a = @ + Len(<<1>>)] IN Cardinality(<<b10019, b10019>>) ELSE [b10020 \in UNION {UNION {Nat, {2, 1, 3}}, ({1} \ {1})} |-> Len((<<>> \o <<1, 2>>))])
+Test == PrintT(IF (((TRUE => <<1>>) < Cardinality(Nat)) => ((2 = 3) /\ (2147483647 < 0))) THEN LET b10019 == [(<<>> % 7) EXCEPT !.a = @ + Len(<<1>>)] IN Cardinality(<<b10019, b10019>>) ELSE [b10020 \in (UNION {(UNION {Nat, {2, 1, 3}}), ({1} \ {1})}) |-> Len((<<>> \o <<1, 2>>))])
 ====
 
 (*--- recorded

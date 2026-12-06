@@ -5,7 +5,7 @@ import { getHeapStatistics } from "node:v8";
 import { version } from "../../package.json";
 import type { Expression } from "../ast";
 import type { CoverageReport } from "../coverage";
-import { describeRange } from "../evaluate";
+import { describeRange } from "../describe-expression";
 import type {
   CheckProgress,
   InitialStateViolation,
@@ -64,21 +64,32 @@ const getInitialViolationHeadline = (
         text: `Property ${name} is violated by the initial state:`,
       };
 
-const printTraceOutput = (printer: MessagePrinter, lines: OutputLine[] | undefined) =>
-  lines?.forEach((line) => {
-    if (typeof line === "string") return printer.printOutput(line);
-    if (line.kind === "initial-states-progress") {
-      return printInitialStatesProgress(printer, line.count);
+const printTraceOutput = (printer: MessagePrinter, lines: OutputLine[] | undefined) => {
+  for (const line of lines ?? []) {
+    if (typeof line === "string") {
+      printer.printOutput(line);
+      continue;
     }
-    if (line.kind === "warning") return printer.print(line.code, MESSAGE_LEVEL.warning, line.text);
-    if (line.kind === "violation") return printViolation(line.status, line.violation, printer);
+    if (line.kind === "initial-states-progress") {
+      printInitialStatesProgress(printer, line.count);
+      continue;
+    }
+    if (line.kind === "warning") {
+      printer.print(line.code, MESSAGE_LEVEL.warning, line.text);
+      continue;
+    }
+    if (line.kind === "violation") {
+      printViolation(line.status, line.violation, printer);
+      continue;
+    }
     const headline = getInitialViolationHeadline(line.status, line.name);
     printer.print(
       headline.code,
       MESSAGE_LEVEL.error,
       `${headline.text}\n${formatState(line.state)}`,
     );
-  });
+  }
+};
 
 const BEHAVIOR = {
   code: MESSAGE_CODE.behaviorUpToThisPoint,
@@ -111,7 +122,9 @@ const printTrace = (
   const isRebuiltAfterHeading = mode === "counter-example" && printer.version === "1.7.4";
   if (trace.length > 0) printer.print(heading.code, MESSAGE_LEVEL.error, heading.text);
   try {
-    trace.forEach((step, index) => {
+    for (let index = 0; index < trace.length; index++) {
+      const step = trace[index];
+
       if (index > 0 || isRebuiltAfterHeading) printTraceOutput(printer, step.output);
       printTraceOutput(printer, step.aliasOutput);
       const isDiffed =
@@ -127,14 +140,14 @@ const printTrace = (
           isDiffed ? getDiffBase(step.state, trace[index - 1].state) : undefined,
         ),
       );
-    });
+    }
   } catch (error) {
     printer.print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, getTracePrintFailure(error));
   }
 };
 
-const getTemporalHeadline = (names: string[], version: TlcVersion) =>
-  version === "1.7.4" || names.length === 0
+const getTemporalHeadline = (names: string[], innerVersion: TlcVersion) =>
+  innerVersion === "1.7.4" || names.length === 0
     ? "Temporal properties were violated.\n"
     : names.length === 1
       ? `Temporal property ${names[0]} was violated.\n`
@@ -150,13 +163,15 @@ const formatFingerprintTrace = (sources: Expression[]) =>
 const formatCallStack = (expressions: Expression[]) => {
   if (expressions.length === 0) return "    The error call stack is empty.\n";
   const lines: string[] = [];
-  expressions.forEach((expression, index) => {
+  for (let index = 0; index < expressions.length; index++) {
+    const expression = expressions[index];
+
     const range = expression.location.range;
-    if (expression === expressions[index - 1] || !range) return;
+    if (expression === expressions[index - 1] || !range) continue;
     lines.push(
       `${lines.length}. Line ${range.start.line}, column ${range.start.column} to line ${range.end.line}, column ${range.end.column} in ${range.module}\n`,
     );
-  });
+  }
   return `${lines.join("")}\n`;
 };
 
@@ -218,10 +233,9 @@ const printCoverage = (printer: MessagePrinter, coverage: CoverageReport, startT
     MESSAGE_CODE.coverageStart,
     `The coverage statistics at ${formatTlcDate(new Date())} (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).`,
   );
-  coverage.variables.forEach((variable) =>
-    print(MESSAGE_CODE.coverageVariable, `<${variable.label}>: ${variable.distinct}`),
-  );
-  coverage.relations.forEach((relation) => {
+  for (const variable of coverage.variables)
+    print(MESSAGE_CODE.coverageVariable, `<${variable.label}>: ${variable.distinct}`);
+  for (const relation of coverage.relations) {
     const code = COVERAGE_CODES[relation.kind];
     print(
       code,
@@ -229,7 +243,7 @@ const printCoverage = (printer: MessagePrinter, coverage: CoverageReport, startT
         ? `<${relation.label}>`
         : `<${relation.label}>: ${relation.distinct}:${relation.generated}`,
     );
-    relation.expressions.forEach((expression) => {
+    for (const expression of relation.expressions) {
       const location = `  ${"|".repeat(expression.depth)}${expression.location}`;
       if (expression.cost > 0) {
         print(
@@ -237,8 +251,8 @@ const printCoverage = (printer: MessagePrinter, coverage: CoverageReport, startT
           `${location}: ${expression.count}:${expression.cost}`,
         );
       } else print(MESSAGE_CODE.coverageValue, `${location}: ${expression.count}`);
-    });
-  });
+    }
+  }
   if (Date.now() - startTime > COVERAGE_OVERHEAD) {
     print(
       MESSAGE_CODE.coverageEndOverhead,
@@ -445,7 +459,7 @@ const printViolation = (status: CheckStatus, violation: Violation, printer: Mess
         printer.isTool,
       ),
     },
-    // ModelChecker#doPeriodicWork returns TLC_ASSUMPTION_FALSE for a FALSE _PERIODIC without printing its message.
+    // TLC returns TLC_ASSUMPTION_FALSE for a FALSE _PERIODIC without printing its message.
     "periodic-violation": undefined,
   }[status];
   const isProperty = status === "property-violation";
@@ -530,11 +544,12 @@ export const printDepthFirst = (
       printCoverage(printer, output.coverage, startTime);
       return;
     case "behavior":
-      output.states.forEach((state, index) =>
-        output.isInvariant
-          ? printer.print(MESSAGE_CODE.statePrint2, MESSAGE_LEVEL.state, `${index + 1}: \n${state}`)
-          : printer.print(MESSAGE_CODE.statePrint1, MESSAGE_LEVEL.state, `${index + 1}:\n${state}`),
-      );
+      for (const [index, state] of output.states.entries())
+        printer.print(
+          output.isInvariant ? MESSAGE_CODE.statePrint2 : MESSAGE_CODE.statePrint1,
+          MESSAGE_LEVEL.state,
+          output.isInvariant ? `${index + 1}: \n${state}` : `${index + 1}:\n${state}`,
+        );
       return;
     case "nested-expressions":
       printNestedExpressions(printer, output.callStack);
@@ -550,9 +565,10 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
   const printCallStack = () => {
     const fingerprint = failure.fingerprint;
     if (fingerprint) {
+      const callStack = failure.isCallStackFirst ? undefined : failure.callStack;
       const trace =
-        failure.callStack?.length && printer.version !== "1.7.4"
-          ? formatCallStack(failure.callStack)
+        callStack?.length && printer.version !== "1.7.4"
+          ? formatCallStack(callStack)
           : formatFingerprintTrace(fingerprint.sources);
       print(
         MESSAGE_CODE.fingerprintFailed,
@@ -561,9 +577,13 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
       );
       return;
     }
-    if (failure.callStack) printNestedExpressions(printer, failure.callStack);
+    if (failure.callStack && !failure.isCallStackFirst) {
+      printNestedExpressions(printer, failure.callStack);
+    }
   };
-  if (failure.isCallStackFirst) printCallStack();
+  if (failure.isCallStackFirst && failure.callStack) {
+    printNestedExpressions(printer, failure.callStack);
+  }
   const initialState =
     failure.initialState &&
     `While working on the initial state:\n${formatErrorState(failure.initialState)}`;
@@ -578,14 +598,17 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
   printTraceOutput(printer, failure.traceOutput);
   printPostcondition(printer, failure.postcondition);
   printTraceOutput(printer, failure.trailingOutput);
-  if (!failure.isCallStackFirst) printCallStack();
+  printCallStack();
 };
 
 export const printResult = (result: CheckResult, printer: MessagePrinter, timing: Timing) => {
   const print = printer.print;
   if (result.failure) {
     // TLC's DoInitFunctor prints each initial state that runs out of memory as it finds it, which the check reports as progress.
-    if (result.failure.code !== MESSAGE_CODE.outOfMemoryTooManyInit) {
+    if (
+      result.failure.code !== MESSAGE_CODE.outOfMemoryTooManyInit &&
+      result.failure.statistics !== "first"
+    ) {
       printFailure(result.failure, printer);
     }
   } else if (result.violation) {
@@ -603,7 +626,7 @@ export const printResult = (result: CheckResult, printer: MessagePrinter, timing
         : getActualProbability(result.fingerprintDistance),
     );
   }
-  if (result.failure?.isWithoutStatistics) return;
+  if (result.failure?.statistics === "omitted") return;
   if (result.status !== "success") printLivenessEnd(printer, timing);
   if (result.coverage) printCoverage(printer, result.coverage, timing.startTime);
   if (printer.isTool) {
@@ -629,13 +652,18 @@ export const printResult = (result: CheckResult, printer: MessagePrinter, timing
   }
   const outDegree = outDegrees && getOutDegreeSummary(outDegrees);
   if (outDegree) print(MESSAGE_CODE.stateGraphOutdegree, MESSAGE_LEVEL.none, outDegree);
+  if (result.failure?.statistics === "first") printFailure(result.failure, printer);
 };
 
 export const printWelcome = (printer: MessagePrinter) =>
   printer.print(MESSAGE_CODE.version, MESSAGE_LEVEL.none, `TLC2 Version ${version} (rev: tla-ts)`);
 
-export const printCommandLineError = (isTool: boolean, version: TlcVersion, message: string) => {
-  const printer = createMessagePrinter({ isTool, version });
+export const printCommandLineError = (
+  isTool: boolean,
+  innerVersion: TlcVersion,
+  message: string,
+) => {
+  const printer = createMessagePrinter({ isTool, version: innerVersion });
   printWelcome(printer);
   printer.print(
     MESSAGE_CODE.commandLineError,
@@ -686,12 +714,12 @@ export const printSimulation = (
       return;
     case "behavior":
       if (output.trace.length > 0) print(BEHAVIOR.code, MESSAGE_LEVEL.error, BEHAVIOR.text);
-      output.trace.forEach((step, index) => {
+      for (const [index, step] of output.trace.entries()) {
         printTraceOutput(printer, step.aliasOutput);
         if (index < output.printedStates.length) {
           printTraceState(printer, output.levels[index], step, output.printedStates[index]);
         }
-      });
+      }
       if (output.printFailure !== undefined) {
         print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, output.printFailure);
       }

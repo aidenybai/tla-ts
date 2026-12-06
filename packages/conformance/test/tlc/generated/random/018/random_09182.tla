@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09182 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Cardinality(((<<>> \ {1}) \cup DOMAIN (1 :> 2))), ((-IF [x \in Nat |-> x + 1] THEN 7 ELSE 3) * ((0 \div 7) * (7 - 7)))})
+Test == PrintT({Cardinality(((<<>> \ {1}) \cup (DOMAIN (1 :> 2)))), ((-IF [x \in Nat |-> x + 1] THEN 7 ELSE 3) * ((0 \div 7) * (7 - 7)))})
 ====
 
 (*--- recorded

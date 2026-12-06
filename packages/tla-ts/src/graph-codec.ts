@@ -1,20 +1,7 @@
+import { TlaGraphError } from "./errors";
 import { TokenLocation, type PositionTable } from "./source-location";
+import { getPresent } from "./get-present";
 
-// Writes a graph of plain objects, arrays, maps, sets, and primitives as JSON-ready tables and a
-// stream, and reads it back with the same keys in the same order and the same objects shared, so
-// that a build can prepare a structure once that each process reads rather than computes.
-
-// The stream is a string of variable-length integers, five bits to a character with a sixth that
-// marks one more character. A value is a tag, or a small integer stored as itself plus SMALL_START.
-// SHARED comes before an object the graph holds more than once, which REFERENCE then names by the
-// order in which such objects come. A typed array is its class's tag, its length, and its elements
-// as numbers. A node's location is its line, its column, its module's table of positions, and the
-// tokens of its range, each one past its index, as a location without a range has none.
-//
-// A deferred value, which a graph holds once, is DEFERRED and the index of a segment that the
-// stream holds after the graph, which a read of the value's property first decodes. The objects
-// that two segments, or a segment and the rest, both hold come first, in a pool, so that each
-// segment's REFERENCE names an object of the rest, and LOCAL names one of its own.
 const UNDEFINED = 0;
 const NULL = 1;
 const FALSE = 2;
@@ -34,19 +21,17 @@ const UINT8_ARRAY = 15;
 const DEFERRED = 16;
 const LOCAL = 17;
 const LOCATION = 18;
-const SMALL_START = 19;
+const BYTES = 19;
+const SMALL_START = 20;
+const BYTES_LENGTH = 1024;
 const SMALL_END = 1 << 28;
 
-// The characters of the stream, none of which JSON or a JavaScript string escapes, and each one's
-// digit.
 const DIGITS = Array.from({ length: 65 }, (_value, index) => String.fromCharCode(35 + index))
   .filter((character) => character !== "\\")
   .join("");
 const DIGIT_VALUES = new Int8Array(128).fill(-1);
 for (let digit = 0; digit < 64; digit++) DIGIT_VALUES[DIGITS.charCodeAt(digit)] = digit;
 
-// The tables of a graph, and the stream that reads them: where each segment starts in it, and the
-// shapes whose objects hold a deferred value.
 export interface EncodedGraph {
   tables: [
     strings: string[],
@@ -56,9 +41,9 @@ export interface EncodedGraph {
     deferredShapes?: number[],
   ];
   stream: string;
+  bytes?: string;
 }
 
-// Whether a property of an object holds a value that a graph decodes where it's first read.
 type IsDeferred = (holder: object, key: string) => boolean;
 
 const getChildren = (value: object): unknown[] =>
@@ -79,7 +64,8 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   const shapeIds = new Map<string, number>();
   const numbers: number[] = [];
   const stream: number[] = [];
-  // How many times the graph holds each object.
+  const byteArrays: { offset: number; bytes: Uint8Array }[] = [];
+  let byteLength = 0;
   const counts = new Map<object, number>();
   const pending: unknown[] = [root];
   while (pending.length > 0) {
@@ -90,21 +76,18 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     if (seen > 0) continue;
     for (const child of getChildren(value)) pending.push(child);
   }
-  // Whether an object's property holds a value that the graph defers.
   const isDeferredValue = (holder: object, key: string, value: unknown) =>
     typeof value === "object" &&
     value !== null &&
     counts.get(value) === 1 &&
     Object.getPrototypeOf(holder) === Object.prototype &&
     isDeferred(holder, key);
-  // The segment that holds each object, by the deferred value that starts it, or root for the rest;
-  // an object that two hold goes in the pool.
   const owners = new Map<object, unknown>();
   const pool: object[] = [];
   const pooled = new Set<object>();
   const owned: [value: unknown, owner: unknown][] = [[root, root]];
   while (owned.length > 0) {
-    const [value, owner] = owned.pop() as [unknown, unknown];
+    const [value, owner] = getPresent(owned.pop());
     if (typeof value !== "object" || value === null) continue;
     const known = owners.get(value);
     if (known !== undefined) {
@@ -127,7 +110,6 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   const segments: unknown[] = [];
   const segmentStarts: number[] = [];
   const deferredShapes = new Set<number>();
-  // The shared objects of the rest, and of the segment being written.
   const sharedIds = new Map<object, number>();
   let localIds = new Map<object, number>();
   let isSegment = false;
@@ -160,7 +142,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
           return;
         }
         if (!Number.isFinite(value) || Object.is(value, -0)) {
-          throw new TypeError(`A graph can't hold the number ${value}`);
+          throw new TlaGraphError(`A graph can't hold the number ${value}`);
         }
         stream.push(NUMBER, numbers.push(value) - 1);
         return;
@@ -173,7 +155,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       case "object":
         break;
       default:
-        throw new TypeError(`A graph can't hold a ${typeof value}`);
+        throw new TlaGraphError(`A graph can't hold a ${typeof value}`);
     }
     if (value === null) {
       stream.push(NULL);
@@ -202,15 +184,15 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     }
     if (prototype === Map.prototype && value instanceof Map) {
       stream.push(MAP, value.size);
-      value.forEach((item, key) => {
+      for (const [key, item] of value) {
         write(key);
         write(item);
-      });
+      }
       return;
     }
     if (prototype === Set.prototype && value instanceof Set) {
       stream.push(SET, value.size);
-      value.forEach(write);
+      for (const item of value) write(item);
       return;
     }
     if (
@@ -218,14 +200,23 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       value instanceof Uint32Array ||
       value instanceof Uint8Array
     ) {
-      stream.push(
+      const tag =
         value instanceof Int32Array
           ? INT32_ARRAY
           : value instanceof Uint32Array
             ? UINT32_ARRAY
-            : UINT8_ARRAY,
-        value.length,
-      );
+            : UINT8_ARRAY;
+      if (value.length >= BYTES_LENGTH) {
+        const offset = Math.ceil(byteLength / 4) * 4;
+        byteArrays.push({
+          offset,
+          bytes: new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
+        });
+        byteLength = offset + value.byteLength;
+        stream.push(BYTES, tag, offset, value.length);
+        return;
+      }
+      stream.push(tag, value.length);
       for (let index = 0; index < value.length; index++) write(value[index]);
       return;
     }
@@ -238,7 +229,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       write(value.endToken + 1);
       return;
     }
-    if (prototype !== Object.prototype) throw new TypeError("A graph holds only plain objects");
+    if (prototype !== Object.prototype) throw new TlaGraphError("A graph holds only plain objects");
     const keys = Object.keys(value);
     const shape = getShapeId(keys);
     stream.push(OBJECT, shape);
@@ -253,7 +244,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     }
   };
   stream.push(pool.length);
-  pool.forEach(write);
+  for (let index = 0; index < pool.length; index++) write(pool[index]);
   write(root);
   isSegment = true;
   for (let segment = 0; segment < segments.length; segment++) {
@@ -261,27 +252,29 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     segmentStarts.push(stream.length);
     write(segments[segment]);
   }
+  const bytes = new Uint8Array(byteLength);
+  for (const array of byteArrays) bytes.set(array.bytes, array.offset);
   const digits: string[] = [];
-  // Where each segment starts among the digits.
   const starts: number[] = [];
-  stream.forEach((value, index) => {
+  for (let index = 0; index < stream.length; index++) {
+    const value = stream[index];
     if (index === segmentStarts[starts.length]) starts.push(digits.length);
     for (let rest = value; ; rest = Math.floor(rest / 32)) {
       const isLast = rest < 32;
       digits.push(DIGITS[(rest % 32) + (isLast ? 0 : 32)]);
       if (isLast) break;
     }
-  });
+  }
   return {
     tables:
       segments.length === 0
         ? [strings, shapes, numbers]
         : [strings, shapes, numbers, starts, [...deferredShapes]],
     stream: digits.join(""),
+    ...(byteLength === 0 ? {} : { bytes: bytes.toBase64() }),
   };
 };
 
-// The segment of a deferred value, which read gives in its place, until its object takes it.
 class Deferred {
   readonly segment: number;
   constructor(segment: number) {
@@ -289,31 +282,60 @@ class Deferred {
   }
 }
 
-export const decodeGraph = (encoded: EncodedGraph): unknown => {
+const isPositionTable = (value: unknown): value is PositionTable =>
+  typeof value === "object" &&
+  value !== null &&
+  "lines" in value &&
+  value.lines instanceof Int32Array;
+
+export interface GraphReviver {
+  keys: readonly string[];
+  revive: (object: object) => unknown;
+}
+
+class Revived {
+  readonly object: object;
+  constructor(object: object) {
+    this.object = object;
+  }
+}
+
+export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unknown => {
   const [strings, shapes, numbers, segmentStarts = [], deferredShapes = []] = encoded.tables;
   const isDeferredShape = new Uint8Array(shapes.length);
   for (const shape of deferredShapes) isDeferredShape[shape] = 1;
-  // Each segment's value, in its own slot, once a read of its property decoded it.
+  const revivedKeys = reviver?.keys.join("\n");
+  const isRevivedShape = Uint8Array.from(shapes, (keys, shape) =>
+    keys.join("\n") === revivedKeys && isDeferredShape[shape] === 0 ? 1 : 0,
+  );
+  const getRead = (value: unknown) =>
+    value instanceof Revived ? reviver?.revive(value.object) : value;
   const segmentValues: unknown[] = Array.from({ length: segmentStarts.length });
   const isDecoded = new Uint8Array(segmentStarts.length);
   const digits = encoded.stream;
-  // An object of each shape for the objects of that shape to copy, which JSON gives room for its
-  // keys, so that each copy holds its values in itself.
   const templates = shapes.map((keys): object =>
     JSON.parse(`{${keys.map((key) => `${JSON.stringify(key)}:0`).join(",")}}`),
   );
-  // A function of each shape that makes an object that no other object shares, reading its values
-  // in its keys' order, which a literal makes with its keys in place, faster than a copy of the
-  // template that each key then fills. V8 gives a literal whose keys are written, not computed, the
-  // hidden class of the source's literals with those keys, so the checker's reads of a decoded
-  // value stay monomorphic. A written __proto__ would set the prototype, so it stays computed.
   const makers = shapes.map(
     (keys) =>
       new Function(
         "read",
         `return {${keys.map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: read()`).join(", ")}};`,
-      ) as (read: () => unknown) => object,
+      ),
   );
+  let bytes: ArrayBufferLike | undefined;
+  const fromBase64: ((text: string) => Uint8Array) | undefined = Reflect.get(
+    Uint8Array,
+    "fromBase64",
+  );
+  const getBytes = () => {
+    const text = encoded.bytes ?? "";
+    bytes ??= (
+      fromBase64?.call(Uint8Array, text) ??
+      Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
+    ).buffer;
+    return bytes;
+  };
   const shared: unknown[] = [];
   let local: unknown[] = shared;
   let position = 0;
@@ -346,9 +368,9 @@ export const decodeGraph = (encoded: EncodedGraph): unknown => {
       case BIGINT:
         return BigInt(strings[next()]);
       case REFERENCE:
-        return shared[next()];
+        return getRead(shared[next()]);
       case LOCAL:
-        return local[next()];
+        return getRead(local[next()]);
       case DEFERRED:
         return new Deferred(next());
       case SHARED:
@@ -388,21 +410,33 @@ export const decodeGraph = (encoded: EncodedGraph): unknown => {
               ? new Uint32Array(length)
               : new Uint8Array(length);
         if (isShared) local.push(array);
-        // An element is almost always a small integer, which the loop reads as itself.
         for (let index = 0; index < length; index++) {
           const element = next();
           array[index] = element >= SMALL_START ? element - SMALL_START : numbers[next()];
         }
         return array;
       }
+      case BYTES: {
+        const arrayTag = next();
+        const offset = next();
+        const length = next();
+        const array =
+          arrayTag === INT32_ARRAY
+            ? new Int32Array(getBytes(), offset, length)
+            : arrayTag === UINT32_ARRAY
+              ? new Uint32Array(getBytes(), offset, length)
+              : new Uint8Array(getBytes(), offset, length);
+        if (isShared) local.push(array);
+        return array;
+      }
       case LOCATION: {
-        // A location's table, which it reads, comes after it in the order of shared objects.
         const slots = local;
         const slot = slots.length;
         if (isShared) slots.push(undefined);
         const line = Number(read());
         const column = Number(read());
-        const table = read() as PositionTable;
+        const table = read();
+        if (!isPositionTable(table)) throw new TlaGraphError("A location has no position table");
         const location = new TokenLocation(line, column, table);
         const startToken = Number(read()) - 1;
         location.setRange(startToken, Number(read()) - 1);
@@ -411,6 +445,13 @@ export const decodeGraph = (encoded: EncodedGraph): unknown => {
       }
       case OBJECT: {
         const shape = next();
+        if (isRevivedShape[shape] === 1 && reviver !== undefined) {
+          const slot = local.length;
+          if (isShared) local.push(undefined);
+          const object = makers[shape](read);
+          if (isShared) local[slot] = new Revived(object);
+          return reviver.revive(object);
+        }
         if (!isShared && isDeferredShape[shape] === 0) return makers[shape](read);
         const keys = shapes[shape];
         const object: Record<string, unknown> = { ...templates[shape] };
@@ -423,10 +464,9 @@ export const decodeGraph = (encoded: EncodedGraph): unknown => {
         return object;
       }
       default:
-        throw new TypeError(`A graph has no tag ${tag}`);
+        throw new TlaGraphError(`A graph has no tag ${tag}`);
     }
   };
-  // A property whose value a read first decodes from its segment, after which it holds the value.
   const defer = (object: Record<string, unknown>, key: string, segment: number) =>
     Object.defineProperty(object, key, {
       get: () => {

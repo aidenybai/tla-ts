@@ -1,7 +1,7 @@
-import { ArrowCounterClockwise, Play } from "@phosphor-icons/react";
+import { IconReload, IconTriangleFill } from "@pierre/icons";
 import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
-import { Spinner } from "./spinner";
+import { Spinner } from "@/components/ui/spinner";
 
 const HIDDEN = { opacity: 0, scale: 0.5, filter: "blur(4px)" };
 
@@ -19,19 +19,19 @@ export const RunIcon = (props: RunIconProps) => {
     <AnimatePresence mode="popLayout" initial={false}>
       <m.span
         key={state}
-        // The animation engine loads after the page, and would play the first icon's entrance then.
         initial={hasChanged ? HIDDEN : false}
         animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
         exit={HIDDEN}
         transition={{ type: "spring", duration: 0.3, bounce: 0 }}
+        data-icon="inline-start"
         className="flex size-4 items-center justify-center"
       >
         {props.isRunning ? (
           <Spinner />
         ) : props.isDone ? (
-          <ArrowCounterClockwise className="size-4" />
+          <IconReload className="size-4" />
         ) : (
-          <Play weight="fill" className="size-3.5" />
+          <IconTriangleFill className="size-3 rotate-90" />
         )}
       </m.span>
     </AnimatePresence>

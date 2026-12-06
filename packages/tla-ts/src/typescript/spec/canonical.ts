@@ -1,16 +1,3 @@
-// The canonical form of JS.tla's state at the end of a model's step, as the module ESCanonical,
-// whose CanonicalStateOf tla-ts runs natively (see js-tla-canonical.ts) and TLC runs as written. A
-// call leaves behind the objects and environments that nothing reaches any more, and numbers the
-// ones it makes in the order it made them, so that states that are equal to JavaScript differ as
-// values. The canonical form keeps the realm's objects and environments where they are, drops
-// every other one that the realm's objects, the global environments, the template registry, and
-// the host's handler and import don't reach, and numbers the rest in the order a breadth-first
-// walk from those roots visits them, which only the graph decides: the realm's changed objects by
-// id, an object's prototype, its properties in OrdinaryOwnPropertyKeys order, its private elements
-// and its internal slots, an environment's outer one and its bindings by name. A Map's or a Set's deleted entries go, as
-// no iterator can read them once a step ends, and so do the buckets of properties that deletes
-// emptied, which no lookup tells from a bucket never made. Where a state holds what the walk can't number,
-// such as a suspended generator or a pending job, the check stops.
 export const CANONICAL_MODULE = String.raw`---- MODULE ESCanonical ----
 EXTENDS ESRuntime
 \* The objects that a value refers to beyond the r.objects of the realm, and the environments
@@ -32,28 +19,41 @@ ValueRefs(seq, r) == ConcatMap(seq, LAMBDA x : MaybeRef(x, r))
 PlainClasses == {"ordinary", "array", "error", "boolean", "number", "string", "date", "bigint", "symbol", "namespace", "regexp", "arrayBuffer"}
 \* The classes that view an ArrayBuffer, which their slots' buffer holds.
 ViewClasses == {"typedArray", "dataView"}
+\* The classes of Intl's objects, whose slots hold their locales and options as strings and records
+\* of them, and the objects of IntlSlots: a format's bound format, a collator's bound compare, and
+\* the segmenter of segments and of their iterator.
+IntlClasses ==
+  {"intlCollator", "intlDateTimeFormat", "intlDisplayNames", "intlDurationFormat", "intlListFormat",
+   "intlLocale", "intlNumberFormat", "intlPluralRules", "intlRelativeTimeFormat", "intlSegmenter",
+   "intlSegments", "intlSegmentIterator"}
+IntlSlots == <<"boundFormat", "boundCompare", "segmenter">>
 \* The built-in functions whose data is a value: the cell of a promise's resolving functions or
 \* capability, and the host's: console.createTask's function that runs a task, the getter of a
 \* global's value, and the traps of the proxies that stand for process.hrtime, an AsyncResource, and
 \* a TextEncoder, of the value each one reads, the call of performance.now, of performance, the
 \* calls of a replaceable accessor's getter and setter, of the cell that holds its value, the read
 \* of an AbortController's signal, of the signal, and the construct of a MessageChannel and the
-\* reads of its ports, of the object of its ports' methods.
+\* reads of its ports, of the object of its ports' methods, and process.getBuiltinModule, of the process.
 ObjectDataBuiltins ==
   {<<"Promise", "resolveFunction">>, <<"Promise", "rejectFunction">>, <<"Promise", "capabilityExecutor">>,
    <<"Module", "createTask">>, <<"Module", "hostGlobal">>,
    <<"Module", "hrtimeGet">>, <<"Module", "asyncResourceGet">>, <<"Module", "textEncoderGet">>, <<"Module", "performanceNow">>,
    <<"Module", "replaceableGet">>, <<"Module", "replaceableSet">>, <<"Module", "abortControllerGet">>,
-   <<"Module", "messageChannelConstruct">>, <<"Module", "messagePortGet">>}
+   <<"Module", "messageChannelConstruct">>, <<"Module", "messagePortGet">>,
+   <<"Intl", "DateTimeFormat.boundFormat">>, <<"Intl", "NumberFormat.boundFormat">>, <<"Intl", "Collator.boundCompare">>, <<"Module", "getBuiltinModule">>}
 \* The host's AsyncResource constructor, whose data is a record of the functions run and destroy.
 AsyncResourceBuiltin == <<"Module", "asyncResource">>
 BuiltinSlots == {"id", "constructor", "data", "realm", "initialName"}
 \* The built-in functions whose data refers to nothing: the host's that stop, and the reads of a
 \* host method's name and length, whose data is a name,
-\* a CommonJS module's require, whose data is its file's number, and the RegExp constructor, whose
-\* data is the strings of its last match, as RegExp.$1 reads.
+\* a CommonJS module's require, whose data is its file's number, the reads of process.stdout and
+\* process.stderr, whose data is the stream's name, and the RegExp constructor, whose
+\* data is the strings of its last match, as RegExp.$1 reads, and the DOM model's traps, whose data
+\* names the objects they trap for.
 NamedBuiltins ==
-  {<<"Module", "hostStop">>, <<"Module", "hostMethodGet">>, <<"Module", "hostQuietConstructor">>, <<"Module", "require">>, <<"RegExp", "constructor">>}
+  {<<"Module", "hostStop">>, <<"Module", "hostMethodGet">>, <<"Module", "hostQuietConstructor">>, <<"Module", "require">>,
+   <<"Module", "streamGet">>, <<"RegExp", "constructor">>, <<"Module", "domGet">>, <<"Module", "domSet">>,
+   <<"Module", "domHas">>}
 \* The slots of a class's default constructor, a built-in that holds the class's elements.
 DefaultConstructorSlots == BuiltinSlots \cup {"ctorKind", "sourceText", "privateMethods", "fields", "initializers"}
 SlotRefs(o, r) ==
@@ -69,8 +69,10 @@ SlotRefs(o, r) ==
          ConcatMap(o.slots.mapData, LAMBDA e : IF e = Empty THEN <<>> ELSE MaybeRef(e.key, r) \o MaybeRef(e.value, r))
     [] o.class = "set" -> ValueRefs(o.slots.setData, r)
     [] o.class \in ViewClasses -> MaybeRef(o.slots.buffer, r)
+    [] o.class \in IntlClasses ->
+         ConcatMap(IntlSlots, LAMBDA k : IF k \in DOMAIN o.slots THEN MaybeRef(o.slots[k], r) ELSE <<>>)
     [] o.class \in {"weakMap", "weakSet", "weakRef"} -> <<>>
-    \* A registry holds no cell, as the runtime stops where a program registers a target.
+    \* A registry that holds a cell stops, as a step can't tell whether the host collected its target.
     [] o.class = "finalizationRegistry" /\ o.slots.cells = <<>> -> ObjectRef(o.slots.cleanupCallback, r)
     [] o.class = "proxy" -> MaybeRef(o.slots.target, r) \o MaybeRef(o.slots.handler, r)
     [] o.class = "promise" ->
@@ -195,6 +197,8 @@ RenameSlots(o, number, r) ==
                [k \in {RenameValue(x, number, r) : x \in keys} |->
                   RenameMaybe(data[CHOOSE x \in keys : RenameValue(x, number, r) = k], number, r)]]
     [] o.class \in ViewClasses -> [o.slots EXCEPT !.buffer = RenameMaybe(@, number, r)]
+    [] o.class \in IntlClasses ->
+         [k \in DOMAIN o.slots |-> IF k \in {"boundFormat", "boundCompare", "segmenter"} THEN RenameMaybe(o.slots[k], number, r) ELSE o.slots[k]]
     [] o.class = "weakRef" ->
          IF IsWeakKeyReached(o.slots.weakRefTarget, number, r)
          THEN [o.slots EXCEPT !.weakRefTarget = RenameValue(@, number, r)]

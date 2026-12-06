@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05232 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(DOMAIN ((CHOOSE f \in [{0} \cup {1} -> {1, 2}] : TRUE) @@ [2..1 EXCEPT !.a = 1])))
+Test == PrintT(Cardinality((DOMAIN ((CHOOSE f \in [{0} \cup {1} -> {1, 2}] : TRUE) @@ [2..1 EXCEPT !.a = 1]))))
 ====
 
 (*--- recorded

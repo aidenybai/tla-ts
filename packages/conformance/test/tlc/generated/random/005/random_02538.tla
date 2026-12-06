@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02538 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([b4000 \in UNION {<<1>>, {1}} |-> (CHOOSE b4001 \in 1..3 : TRUE)] @@ ([[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 7] @@ (CHOOSE f \in [{1, 2} \ {1} -> {}] : TRUE))))[(Len(SelectSeq(TRUE, LAMBDA e : e > 0)) * CASE ({1, 2} = {1, 2}) -> (TRUE \div 0) [] OTHER -> (2 + 0))])
+Test == PrintT((([b4000 \in (UNION {<<1>>, {1}}) |-> (CHOOSE b4001 \in 1..3 : TRUE)] @@ ([[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 7] @@ (CHOOSE f \in [{1, 2} \ {1} -> {}] : TRUE))))[(Len(SelectSeq(TRUE, LAMBDA e : e > 0)) * CASE ({1, 2} = {1, 2}) -> (TRUE \div 0) [] OTHER -> (2 + 0))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03878 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((\E b6106 \in <<(-1 * 1), LET b6107 == 0 IN b6107>> : (\E b6108 \in UNION {Nat, 2..1} : (~TRUE))) <=> ((~(~[a |-> 1, b |-> TRUE])) => ((\A b6109 \in Nat : FALSE) \in {b6110 \in SUBSET {1} : TRUE}))))
+Test == PrintT(((\E b6106 \in <<(-1 * 1), LET b6107 == 0 IN b6107>> : (\E b6108 \in (UNION {Nat, 2..1}) : (~TRUE))) <=> ((~(~[a |-> 1, b |-> TRUE])) => ((\A b6109 \in Nat : FALSE) \in {b6110 \in (SUBSET {1}) : TRUE}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09194 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b14264 \in ({Head(<<3, 1, 2>>), IF TRUE THEN 1 ELSE 1} \cap {(-1 \div 2147483647), (CHOOSE b14265 \in {1} : TRUE)}) : ((({1} \cup {1}) = DOMAIN [x \in Nat |-> x + 1]) => ((TRUE => FALSE) \/ [[a |-> 1] EXCEPT !.a = 1]))})
+Test == PrintT({b14264 \in ({Head(<<3, 1, 2>>), IF TRUE THEN 1 ELSE 1} \cap {(-1 \div 2147483647), (CHOOSE b14265 \in {1} : TRUE)}) : ((({1} \cup {1}) = (DOMAIN [x \in Nat |-> x + 1])) => ((TRUE => FALSE) \/ [[a |-> 1] EXCEPT !.a = 1]))})
 ====
 
 (*--- recorded

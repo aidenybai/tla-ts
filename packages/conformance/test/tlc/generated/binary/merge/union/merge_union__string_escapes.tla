@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_union__string_escapes ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) @@ ("a\"b\\c\n"))
+Test == PrintT(((UNION {{1}, {2}})) @@ ("a\"b\\c\n"))
 ====
 
 (*--- recorded

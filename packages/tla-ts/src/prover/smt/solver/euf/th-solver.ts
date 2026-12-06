@@ -6,6 +6,10 @@ import { NULL_LITERAL } from "../sat/clause";
 import { CR_DONE } from "../sat/solver";
 import { type Enode, NULL_THEORY_VAR, type ThEq } from "./egraph";
 import type { EufSolver } from "./euf-solver";
+import { getPresent } from "../../../../get-present";
+import { TlaInvariantError } from "../../../../errors";
+import type { BvJustification } from "./bv-solver";
+import type { QuantifierJustification } from "./q-ematch";
 
 export class TrailStack {
   private undos: (() => void)[] = [];
@@ -23,17 +27,18 @@ export class TrailStack {
     if (numScopes === 0) return;
     const lim = this.scopes[this.scopes.length - numScopes];
     this.scopes.length -= numScopes;
-    while (this.undos.length > lim) (this.undos.pop() as () => void)();
+    while (this.undos.length > lim) getPresent(this.undos.pop())();
   }
 }
 
-// A th_explain: the literals and equalities that explain a propagation or a conflict.
 export interface ThExplain {
   readonly lits: readonly number[];
   readonly eqs: readonly (readonly [Enode, Enode])[];
   readonly consequent: number;
   readonly eq: readonly [Enode, Enode] | null;
 }
+
+export type ConstraintData = BvJustification | QuantifierJustification | ThExplain;
 
 export type Dependencies = Map<Enode, Enode[] | null>;
 
@@ -80,8 +85,10 @@ export abstract class ThSolver {
     return CR_DONE;
   }
   asserted(_lit: number) {}
-  getAntecedents(_lit: number, data: unknown, antecedents: number[]) {
-    this.ctx.getThAntecedents(data as ThExplain, antecedents);
+  getAntecedents(_lit: number, data: ConstraintData | null, antecedents: number[]) {
+    if (data === null || !("eqs" in data))
+      throw new TlaInvariantError("A theory's constraint has no explanation");
+    this.ctx.getThAntecedents(data, antecedents);
   }
   getPhase(_boolVar: number) {
     return L_UNDEF;
@@ -231,7 +238,7 @@ export abstract class ThSolver {
     const manager = this.manager;
     const args = isSuppressingArgs
       ? []
-      : manager.getArgs(expr).map((arg) => this.expr2enode(arg) as Enode);
+      : manager.getArgs(expr).map((arg) => getPresent(this.expr2enode(arg)));
     const node = this.ctx.mkEnode(expr, args);
     this.ctx.attachNode(node);
     return node;
@@ -254,7 +261,7 @@ export abstract class ThSolver {
   }
 
   literal2expr(lit: number) {
-    const expr = this.ctx.boolVar2expr(lit >> 1) as number;
+    const expr = getPresent(this.ctx.boolVar2expr(lit >> 1));
     return (lit & 1) === 1 ? mkNot(this.manager, expr) : expr;
   }
 
@@ -278,10 +285,10 @@ export abstract class ThSolver {
   }
 
   addClause(lits: number[], isRedundant = false) {
-    let wasTrue = false;
-    for (const lit of lits) wasTrue ||= this.isTrue(lit);
+    let didHold = false;
+    for (const lit of lits) didHold ||= this.isTrue(lit);
     this.ctx.addClause(lits, isRedundant);
-    return !wasTrue;
+    return !didHold;
   }
 
   addEquiv(first: number, second: number) {

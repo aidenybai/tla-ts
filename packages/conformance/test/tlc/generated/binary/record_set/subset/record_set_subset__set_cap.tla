@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_subset__set_cap ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (SUBSET {1, 2}), g : ({1, 2} \cap {2, 3})])
+Test == PrintT([f : ((SUBSET {1, 2})), g : ({1, 2} \cap {2, 3})])
 ====
 
 (*--- recorded

@@ -1,3 +1,5 @@
+import type { DefEntryError } from "./sany/generator-def-entries";
+
 interface LocalResolution {
   kind: "Local";
   isSelf?: boolean;
@@ -379,6 +381,7 @@ export interface OperatorParam {
 export interface OperatorDefinition {
   kind: "Operator";
   name: string;
+  sourceName?: string;
   params: OperatorParam[];
   body: Expression;
   bodyRange?: SourceRange;
@@ -392,6 +395,7 @@ export interface OperatorDefinition {
 export interface FunctionDefinition {
   kind: "Function";
   name: string;
+  sourceName?: string;
   bounds: Bound[];
   body: Expression;
   isLocal: boolean;
@@ -401,15 +405,15 @@ export interface FunctionDefinition {
 }
 
 // An ASSUME/PROVE theorem as an operator: its body is TLC's runtime form, and SANY levels its whole statement.
-export interface TheoremDefinition extends OperatorDefinition {
+interface TheoremDefinition extends OperatorDefinition {
   statement: AssumeProve;
 }
 
-export interface LetSubstituteDefinition extends OperatorDefinition {
+interface LetSubstituteDefinition extends OperatorDefinition {
   isLetSubstitute: true;
 }
 
-export interface StandardAliasDefinition extends OperatorDefinition {
+interface StandardAliasDefinition extends OperatorDefinition {
   standardDefinition: Definition;
 }
 
@@ -433,7 +437,7 @@ export interface Assumption {
   location: SourceLocation;
 }
 
-export interface InstanceSubstitution {
+interface InstanceSubstitution {
   name: string;
   nameRange: SourceRange;
   expression: Expression;
@@ -484,6 +488,7 @@ export interface UseOrHide {
   isOnly: boolean;
   facts: Fact[];
   defs: Fact[];
+  defErrors?: ReadonlyMap<number, DefEntryError[]>;
   keyword: SourceRange;
   location: SourceLocation;
 }
@@ -495,6 +500,7 @@ export type Proof =
       isOnly: boolean;
       facts: Fact[];
       defs: Fact[];
+      defErrors?: ReadonlyMap<number, DefEntryError[]>;
       keyword: SourceRange;
       location: SourceLocation;
     }
@@ -571,8 +577,6 @@ export interface Module {
   uses: UseOrHide[];
   units: ModuleUnit[];
   hasRecursiveLet: boolean;
-  // The field names of the records the parser read, those of parses it backtracked from too, sorted
-  // and without repeats.
   recordFields: string[];
 }
 
@@ -700,6 +704,30 @@ export const isLocallyResolved = (expression: Expression) =>
   expression.resolution?.kind === "Local";
 
 export const getArgumentName = (index: number) => `#${index}`;
+
+export const getExceptAtExpression = (
+  expression: Expression & { kind: "Except" },
+  position: number,
+) =>
+  expression.updates[position].path.reduce<Expression>(
+    (base, step) =>
+      step.kind === "Field"
+        ? { kind: "FieldAccess", record: base, field: step.name, location: expression.location }
+        : {
+            kind: "FunctionApplication",
+            function: base,
+            args: step.args,
+            location: expression.location,
+          },
+    position === 0
+      ? expression.function
+      : {
+          kind: "Except",
+          function: expression.function,
+          updates: expression.updates.slice(0, position),
+          location: expression.location,
+        },
+  );
 
 const ASSUME_PROVE_OPERATOR = "$AssumeProve";
 

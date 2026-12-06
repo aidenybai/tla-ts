@@ -56,12 +56,12 @@ describe("Java module overrides match TLC", () => {
         ["Name", "()", true],
         ["Small", "()", true],
         ["Twice", "(tlc2.value.impl.Value)", true],
-      ].map(([operator, parameters, isMatched]) => ({
+      ].map((entry) => ({
         kind: "java-override",
         module: "Overrides",
-        operator,
-        signature: `public static tlc2.value.impl.Value Overrides.${operator}${parameters}`,
-        isMatched,
+        operator: entry[0],
+        signature: `public static tlc2.value.impl.Value Overrides.${entry[0]}${entry[1]}`,
+        isMatched: entry[2],
       })),
     );
   });

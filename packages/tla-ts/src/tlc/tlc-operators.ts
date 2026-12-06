@@ -1,5 +1,4 @@
-import { TlaModuleError } from "../errors";
-import { EXIT_STATUS } from "../exit-codes";
+import { TlaAssertionError, TlaModuleError } from "../errors";
 import type { Builtin, Context } from "../evaluate";
 import { prettyPrint, prettyPrintT } from "../pretty-print";
 import {
@@ -33,6 +32,7 @@ import {
   combineFunctions,
   formatNormalizedCopies,
   formatValue,
+  getFunctionClass,
   getSequenceElements,
   isFunctionValue,
   normalizeDeeply,
@@ -224,9 +224,10 @@ export const createTlcOperators = (
   }),
   defineOperator("Assert", 2, (args) => {
     if (getValue(args, 0, "Assert") !== true) {
-      throw new TlaModuleError(
-        `The first argument of Assert evaluated to FALSE; the second argument was:\n${prettyPrint(formatValue(getValue(args, 1, "Assert")))}`,
-        EXIT_STATUS.assertViolation,
+      const message = getValue(args, 1, "Assert");
+      throw new TlaAssertionError(
+        `The first argument of Assert evaluated to FALSE; the second argument was:\n${prettyPrint(formatValue(message))}`,
+        typeof message === "string",
       );
     }
     return true;
@@ -274,17 +275,19 @@ export const createTlcOperators = (
     const elements = getSequenceElements(sequence);
     if (!elements) throw createModuleArgumentError("first", "SortSeq", "natural number", sequence);
     const operator = getOperator(args, 1, "SortSeq");
+    // TLC's SortSeq returns an empty TupleValue itself, which keeps the source the call stack replay gave it.
+    if (elements.length === 0 && getFunctionClass(sequence) === "tuple") return sequence;
     const precedes = (left: Value, right: Value) => {
       const result = operator.call([left, right]);
       if (typeof result === "boolean") return result;
       throw createModuleArgumentError("second", "SortSeq", "boolean function", result);
     };
     const sorted = elements.slice(0, 1);
-    elements.slice(1).forEach((element) => {
+    for (const element of elements.slice(1)) {
       let position = sorted.length;
       while (position > 0 && precedes(element, sorted[position - 1])) position--;
       sorted.splice(position, 0, element);
-    });
+    }
     return createTuple(sorted);
   }),
   runtime.version === "1.7.4"

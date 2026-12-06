@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03081 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(-Cardinality(1..3)) : b4895 \in {Head(<<3, 1, 2>>) : b4896 \in UNION {SUBSET {1}, {1}}}} \ ({b4897 \in {2, (1 :> 2)} : (\E b4898 \in b4897 : FALSE)} \ {b4899 \in {b4900 \in {} : TRUE} : (\A b4901 \in 2..1 : TRUE)})))
+Test == PrintT(({(-Cardinality(1..3)) : b4895 \in {Head(<<3, 1, 2>>) : b4896 \in (UNION {(SUBSET {1}), {1}})}} \ ({b4897 \in {2, (1 :> 2)} : (\E b4898 \in b4897 : FALSE)} \ {b4899 \in {b4900 \in {} : TRUE} : (\A b4901 \in 2..1 : TRUE)})))
 ====
 
 (*--- recorded

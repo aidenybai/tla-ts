@@ -11,16 +11,16 @@ import {
   SORT_BOOL,
   QUANTIFIER_FORALL,
 } from "../ast";
-import { flattenOrVector } from "../ast-util";
+import { flattenOrVector, mkForall } from "../ast-util";
 import { assign, assignOwned, release } from "../expr-ref";
 import type { Goal } from "../goal";
 import { L_FALSE, L_TRUE } from "../lbool";
 import { RefVector } from "../ref-vector";
-import type { RewriterOptions } from "../rewriter";
+import type { RewriterOptions } from "../rewriter-options";
 import { getFreeVarSorts } from "../var-subst";
 import { Bmc } from "./dl-bmc-engine";
 import { DatalogContext, ENGINE_BMC, ENGINE_DATALOG } from "./dl-context";
-import { mkForall, mkPp } from "./dl-rule";
+import { mkPp } from "./dl-rule";
 import { SpacerDlInterface } from "./spacer-dl-interface";
 
 export const createDatalogContext = (
@@ -31,7 +31,6 @@ export const createDatalogContext = (
   new DatalogContext(manager, parameters, rewriterOptions, (context, engine) => {
     if (engine === ENGINE_DATALOG)
       return {
-        // rel_context::query checks the rules with the query's before the saturation the port lacks.
         query: (query) => {
           context.ruleManager.mkQuery(query, context.getRules());
           context.ensureClosed();
@@ -120,7 +119,6 @@ class HornTactic {
     }
   }
 
-  // The rule or query the formula is, or undefined when it is neither.
   private getFormulaKind(formula: number) {
     const manager = this.manager;
     const visited = new Set<number>();

@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { CheckProgress } from "../../src";
 import { checkDepthFirst, type DepthFirstOutput } from "../../src/dfid";
+import { TlaOutOfMemoryError } from "../../src/errors";
 import { formatProbability } from "../../src/tlc/summary";
 
 const searchDepthFirst = (body: string, coverage?: number) => {
@@ -228,13 +229,13 @@ it("sorts the records of the states it fingerprints and prints a successor outsi
   ]);
 });
 
-const dumpDepthFirst = (body: string, config: string, colorize: boolean) => {
+const dumpDepthFirst = (body: string, config: string, shouldColorize: boolean) => {
   const written = new Map<string, string>();
   checkDepthFirst({
     source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n${body}\n====`,
     config,
     maxDepth: 4,
-    dump: { path: "M.dot", dot: true, colorize, actionLabels: true },
+    dump: { path: "M.dot", dot: true, colorize: shouldColorize, actionLabels: true },
     writeFile: (path, content) => written.set(path, String(content)),
     onOutput: () => {},
   });
@@ -303,6 +304,24 @@ it("exits with 75 after an initial state's invariant fails to evaluate, unlike T
       "3 states generated, 3 distinct states found.",
     ],
   ]);
+});
+
+// Deviation from TLC: MP#replaceString stops at the StackOverflowError's null message, so DFIDModelChecker prints "%1%\nWhile working on the initial state:\n%2%".
+it("reports a stack overflow in an initial state's invariant with the text TLC's ModelChecker prints, unlike its DFIDModelChecker", () => {
+  const outputs: DepthFirstOutput[] = [];
+  checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nRECURSIVE Spin(_)\nSpin(n) == IF n = -1 THEN 0 ELSE Spin(n + 1)\nInit == x = 0\nNext == x' = x\nInv == Spin(x) = 0\n====",
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    maxDepth: 3,
+    isTool: true,
+    onOutput: (output) => outputs.push(output),
+  });
+  expect(outputs.find((output) => output.kind === "message")).toMatchObject({
+    code: 2102,
+    toolMessage:
+      "This was a Java StackOverflowError. It was probably the result\nof an incorrect recursive function definition that caused TLC to enter\nan infinite loop when trying to compute the function or its application\nto an element in its putative domain.\nWhile working on the initial state:\nx = 0\n",
+  });
 });
 
 it("leaves the header of the liveness graph that TLC opens before it refuses to check liveness", () => {
@@ -678,6 +697,27 @@ it.each([
   "fails %s under -dfid %i as model checking does, where TLC's DFIDModelChecker checks no postconditions",
   (config, maxDepth, prints, messages) => {
     expect(checkPostcondition(config, maxDepth)).toEqual([10, prints, [...LEVELS, ...messages]]);
+  },
+);
+
+it.each([
+  ["overflows the stack", "Rec(0) = 1", RangeError],
+  ["runs out of memory", "[i \\in 1 .. 134217729 |-> 0] # <<>>", TlaOutOfMemoryError],
+])(
+  "prints the statistics before a postcondition that %s under -dfid, as model checking does",
+  (_title, post, error) => {
+    const messages: string[] = [];
+    expect(() =>
+      checkDepthFirst({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Rec(_)\nRec(n) == Rec(n + 1) + 1\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nPost == ${post}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nPOSTCONDITION Post",
+        maxDepth: 9,
+        onOutput: (output) => {
+          if (output.kind === "message") messages.push(output.message);
+        },
+      }),
+    ).toThrow(error);
+    expect(messages).toEqual([...LEVELS, LEVEL_4, "6 states generated, 3 distinct states found."]);
   },
 );
 

@@ -1,6 +1,3 @@
-// A small WebGL2 renderer with one shader for a light sandbox look: a pale void, white boxes
-// with crisp blue outlines, grids, fog and blob shadows. From the Crucible app's tutorial game.
-
 import { cross, type Frame, type Shape, type Vec3 } from "./sandbox-figure";
 
 export const KIND = {
@@ -17,7 +14,6 @@ export const KIND = {
 
 export const isDark = () => document.documentElement.classList.contains("dark");
 
-// The void things fade into, and every line's colour, in the light and in the dark.
 const THEMES = {
   light: { void: [1, 1, 1], line: [0.0103, 0.513, 0.9595] },
   dark: { void: [0.098, 0.098, 0.094], line: [0.3, 0.631, 1.0] },
@@ -239,7 +235,6 @@ interface Mesh {
   readonly mode: number;
 }
 
-// A wireframe: the shape filled, drawn flat and a hair behind, and its grid of edges as lines.
 export interface Wire {
   readonly fill: Mesh;
   readonly lines: Mesh;
@@ -249,17 +244,11 @@ export interface Look {
   readonly tone: number[];
   readonly kind?: number;
   readonly alpha?: number;
-  // How far the eyes are smiling, from 0 to 1.
   readonly cheer?: number;
-  // A visor on the front, left clear of a wireframe's lines: centre height, half width, half
-  // height and corner.
   readonly visor?: number[];
-  // Drawn flat and unlit, as a wireframe's fill is.
   readonly isFlat?: boolean;
 }
 
-// The edges of a surface made of `around` columns: the rings and the lines from pole to pole,
-// not the diagonals.
 const getGridEdges = (shape: Shape, around: number) => {
   const rows = shape.positions.length / 3 / around;
   const edges: number[] = [];
@@ -272,7 +261,6 @@ const getGridEdges = (shape: Shape, around: number) => {
   return edges;
 };
 
-// A flat view with no vanishing point: `reach` is half the height of what it shows.
 const getParallel = (reach: number, aspect: number, near: number, far: number) =>
   new Float32Array([
     1 / (reach * aspect),
@@ -319,7 +307,6 @@ const getPerspective = (
     0,
   ]);
 
-// The camera's own axes: to its right, up, and back from what it looks at.
 export const getCameraAxes = (eye: Vec3, target: Vec3) => {
   const away = { x: eye.x - target.x, y: eye.y - target.y, z: eye.z - target.z };
   const length = Math.hypot(away.x, away.y, away.z);
@@ -367,68 +354,64 @@ const multiply = (first: Float32Array, second: Float32Array) => {
   return product;
 };
 
-export type Renderer = NonNullable<ReturnType<typeof createRenderer>>;
-
-// Returns nothing where the browser has no WebGL2, or cannot build the shader.
 export const createRenderer = (canvas: HTMLCanvasElement) => {
-  // See-through where nothing is drawn, so the page shows behind.
-  const gl = canvas.getContext("webgl2", {
+  const webgl = canvas.getContext("webgl2", {
     antialias: true,
     alpha: true,
     premultipliedAlpha: true,
   });
-  if (!gl) return undefined;
-  const program = gl.createProgram();
-  const vertex = gl.createShader(gl.VERTEX_SHADER);
-  const fragment = gl.createShader(gl.FRAGMENT_SHADER);
+  if (!webgl) return undefined;
+  const program = webgl.createProgram();
+  const vertex = webgl.createShader(webgl.VERTEX_SHADER);
+  const fragment = webgl.createShader(webgl.FRAGMENT_SHADER);
   if (!vertex || !fragment) return undefined;
-  gl.shaderSource(vertex, VERTEX);
-  gl.shaderSource(fragment, FRAGMENT);
-  gl.compileShader(vertex);
-  gl.compileShader(fragment);
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return undefined;
-  gl.useProgram(program);
-  gl.enable(gl.DEPTH_TEST);
-  gl.clearColor(0, 0, 0, 0);
+  webgl.shaderSource(vertex, VERTEX);
+  webgl.shaderSource(fragment, FRAGMENT);
+  webgl.compileShader(vertex);
+  webgl.compileShader(fragment);
+  webgl.attachShader(program, vertex);
+  webgl.attachShader(program, fragment);
+  webgl.linkProgram(program);
+  if (!webgl.getProgramParameter(program, webgl.LINK_STATUS)) return undefined;
+  webgl.useProgram(program);
+  webgl.enable(webgl.DEPTH_TEST);
+  webgl.clearColor(0, 0, 0, 0);
 
   const uniforms = {
-    viewProjection: gl.getUniformLocation(program, "uViewProjection"),
-    model: gl.getUniformLocation(program, "uModel"),
-    normals: gl.getUniformLocation(program, "uNormals"),
-    kind: gl.getUniformLocation(program, "uKind"),
-    tone: gl.getUniformLocation(program, "uTone"),
-    alpha: gl.getUniformLocation(program, "uAlpha"),
-    cheer: gl.getUniformLocation(program, "uCheer"),
-    blink: gl.getUniformLocation(program, "uBlink"),
-    dizzy: gl.getUniformLocation(program, "uDizzy"),
-    flat: gl.getUniformLocation(program, "uFlat"),
-    visor: gl.getUniformLocation(program, "uVisor"),
-    camera: gl.getUniformLocation(program, "uCamera"),
-    fog: gl.getUniformLocation(program, "uFog"),
-    void: gl.getUniformLocation(program, "uVoid"),
-    line: gl.getUniformLocation(program, "uLine"),
-    genie: gl.getUniformLocation(program, "uGenie"),
-    genieAt: gl.getUniformLocation(program, "uGenieAt"),
-    genieFrom: gl.getUniformLocation(program, "uGenieFrom"),
-    genieWay: gl.getUniformLocation(program, "uGenieWay"),
+    viewProjection: webgl.getUniformLocation(program, "uViewProjection"),
+    model: webgl.getUniformLocation(program, "uModel"),
+    normals: webgl.getUniformLocation(program, "uNormals"),
+    kind: webgl.getUniformLocation(program, "uKind"),
+    tone: webgl.getUniformLocation(program, "uTone"),
+    alpha: webgl.getUniformLocation(program, "uAlpha"),
+    cheer: webgl.getUniformLocation(program, "uCheer"),
+    blink: webgl.getUniformLocation(program, "uBlink"),
+    dizzy: webgl.getUniformLocation(program, "uDizzy"),
+    flat: webgl.getUniformLocation(program, "uFlat"),
+    visor: webgl.getUniformLocation(program, "uVisor"),
+    camera: webgl.getUniformLocation(program, "uCamera"),
+    fog: webgl.getUniformLocation(program, "uFog"),
+    void: webgl.getUniformLocation(program, "uVoid"),
+    line: webgl.getUniformLocation(program, "uLine"),
+    genie: webgl.getUniformLocation(program, "uGenie"),
+    genieAt: webgl.getUniformLocation(program, "uGenieAt"),
+    genieFrom: webgl.getUniformLocation(program, "uGenieFrom"),
+    genieWay: webgl.getUniformLocation(program, "uGenieWay"),
   };
 
   const store = (shape: Shape, lines?: number[]): Mesh => {
     const indices = lines ?? shape.indices;
-    const vertexArray = gl.createVertexArray();
-    gl.bindVertexArray(vertexArray);
-    [shape.positions, shape.normals].forEach((values, location) => {
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(location);
-      gl.vertexAttribPointer(location, 3, gl.FLOAT, false, 0, 0);
-    });
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
-    return { vertexArray, count: indices.length, mode: lines ? gl.LINES : gl.TRIANGLES };
+    const vertexArray = webgl.createVertexArray();
+    webgl.bindVertexArray(vertexArray);
+    for (const [location, values] of [shape.positions, shape.normals].entries()) {
+      webgl.bindBuffer(webgl.ARRAY_BUFFER, webgl.createBuffer());
+      webgl.bufferData(webgl.ARRAY_BUFFER, new Float32Array(values), webgl.STATIC_DRAW);
+      webgl.enableVertexAttribArray(location);
+      webgl.vertexAttribPointer(location, 3, webgl.FLOAT, false, 0, 0);
+    }
+    webgl.bindBuffer(webgl.ELEMENT_ARRAY_BUFFER, webgl.createBuffer());
+    webgl.bufferData(webgl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), webgl.STATIC_DRAW);
+    return { vertexArray, count: indices.length, mode: lines ? webgl.LINES : webgl.TRIANGLES };
   };
 
   const storeWire = (shape: Shape, around: number): Wire => ({
@@ -439,16 +422,14 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
   let viewProjection = new Float32Array(16);
 
   const project = (point: Vec3) => {
-    const at = (row: number) =>
+    const getCell = (row: number) =>
       viewProjection[row] * point.x +
       viewProjection[4 + row] * point.y +
       viewProjection[8 + row] * point.z +
       viewProjection[12 + row];
-    return { x: 0.5 + (0.5 * at(0)) / at(3), y: 0.5 - (0.5 * at(1)) / at(3) };
+    return { x: 0.5 + (0.5 * getCell(0)) / getCell(3), y: 0.5 - (0.5 * getCell(1)) / getCell(3) };
   };
 
-  // Clears the canvas at its size on the page and sets the camera. Returns its width over its
-  // height.
   const begin = (eye: Vec3, target: Vec3, reach: number, isPerspective = false, fog = [22, 70]) => {
     const ratio = Math.min(devicePixelRatio, 2);
     const width = Math.round(canvas.clientWidth * ratio);
@@ -457,8 +438,8 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
       canvas.width = width;
       canvas.height = height;
     }
-    gl.viewport(0, 0, width, height);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    webgl.viewport(0, 0, width, height);
+    webgl.clear(webgl.COLOR_BUFFER_BIT | webgl.DEPTH_BUFFER_BIT);
     const aspect = width / Math.max(height, 1);
     viewProjection = multiply(
       isPerspective
@@ -472,36 +453,36 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
         : getParallel(reach, aspect, 0.3, 120),
       getView(eye, target),
     );
-    gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
-    gl.uniform3f(uniforms.camera, eye.x, eye.y, eye.z);
-    gl.uniform2f(uniforms.fog, fog[0], fog[1]);
-    gl.uniform2f(uniforms.genie, 0, 0);
-    gl.uniform2f(uniforms.genieWay, 1, 0);
+    webgl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
+    webgl.uniform3f(uniforms.camera, eye.x, eye.y, eye.z);
+    webgl.uniform2f(uniforms.fog, fog[0], fog[1]);
+    webgl.uniform2f(uniforms.genie, 0, 0);
+    webgl.uniform2f(uniforms.genieWay, 1, 0);
     const theme = isDark() ? THEMES.dark : THEMES.light;
-    gl.uniform3fv(uniforms.void, theme.void);
-    gl.uniform3fv(uniforms.line, theme.line);
-    gl.disable(gl.BLEND);
-    gl.depthMask(true);
+    webgl.uniform3fv(uniforms.void, theme.void);
+    webgl.uniform3fv(uniforms.line, theme.line);
+    webgl.disable(webgl.BLEND);
+    webgl.depthMask(true);
     return aspect;
   };
 
   const pour = (genie: Genie) => {
-    gl.uniform3f(uniforms.genieFrom, genie.from[0], genie.from[1], genie.mouth);
-    gl.uniform2f(uniforms.genie, genie.bend, genie.length);
-    gl.uniform3f(uniforms.genieAt, genie.bent, genie.poured, genie.narrow);
+    webgl.uniform3f(uniforms.genieFrom, genie.from[0], genie.from[1], genie.mouth);
+    webgl.uniform2f(uniforms.genie, genie.bend, genie.length);
+    webgl.uniform3f(uniforms.genieAt, genie.bent, genie.poured, genie.narrow);
   };
 
-  const turn = (way: number[]) => gl.uniform2f(uniforms.genieWay, way[0], way[1]);
+  const turn = (way: number[]) => webgl.uniform2f(uniforms.genieWay, way[0], way[1]);
 
   const draw = (mesh: Mesh, frame: Frame, look: Look) => {
-    gl.uniformMatrix4fv(uniforms.model, false, [
+    webgl.uniformMatrix4fv(uniforms.model, false, [
       ...[frame.right, frame.up, frame.forward].flatMap((axis) => [axis.x, axis.y, axis.z, 0]),
       frame.origin.x,
       frame.origin.y,
       frame.origin.z,
       1,
     ]);
-    gl.uniformMatrix3fv(
+    webgl.uniformMatrix3fv(
       uniforms.normals,
       false,
       [
@@ -510,38 +491,36 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
         cross(frame.right, frame.up),
       ].flatMap((axis) => [axis.x, axis.y, axis.z]),
     );
-    gl.uniform1i(uniforms.kind, look.kind ?? KIND.plain);
-    gl.uniform3fv(uniforms.tone, look.tone);
-    gl.uniform1f(uniforms.alpha, look.alpha ?? 1);
-    gl.uniform1f(uniforms.cheer, look.cheer ?? 0);
-    gl.uniform1f(uniforms.blink, 0);
-    gl.uniform1f(uniforms.dizzy, 0);
-    gl.uniform1f(uniforms.flat, look.isFlat ? 1 : 0);
-    gl.uniform4fv(uniforms.visor, look.visor ?? [0, 0, 0, 0]);
-    gl.bindVertexArray(mesh.vertexArray);
-    gl.drawElements(mesh.mode, mesh.count, gl.UNSIGNED_SHORT, 0);
+    webgl.uniform1i(uniforms.kind, look.kind ?? KIND.plain);
+    webgl.uniform3fv(uniforms.tone, look.tone);
+    webgl.uniform1f(uniforms.alpha, look.alpha ?? 1);
+    webgl.uniform1f(uniforms.cheer, look.cheer ?? 0);
+    webgl.uniform1f(uniforms.blink, 0);
+    webgl.uniform1f(uniforms.dizzy, 0);
+    webgl.uniform1f(uniforms.flat, look.isFlat ? 1 : 0);
+    webgl.uniform4fv(uniforms.visor, look.visor ?? [0, 0, 0, 0]);
+    webgl.bindVertexArray(mesh.vertexArray);
+    webgl.drawElements(mesh.mode, mesh.count, webgl.UNSIGNED_SHORT, 0);
   };
 
-  // A wireframe's fill goes a hair back, so only the lines in front of it show over it.
   const drawWire = (shape: Wire, frame: Frame, look: Look) => {
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(1, 1);
+    webgl.enable(webgl.POLYGON_OFFSET_FILL);
+    webgl.polygonOffset(1, 1);
     draw(shape.fill, frame, { ...look, isFlat: true });
-    gl.disable(gl.POLYGON_OFFSET_FILL);
+    webgl.disable(webgl.POLYGON_OFFSET_FILL);
     draw(shape.lines, frame, { ...look, kind: KIND.wire });
   };
 
-  // See-through things go last, over what is solid, without writing depth.
   const drawBlended = (paint: () => void) => {
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.depthMask(false);
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(-1, -1);
+    webgl.enable(webgl.BLEND);
+    webgl.blendFunc(webgl.ONE, webgl.ONE_MINUS_SRC_ALPHA);
+    webgl.depthMask(false);
+    webgl.enable(webgl.POLYGON_OFFSET_FILL);
+    webgl.polygonOffset(-1, -1);
     paint();
-    gl.disable(gl.POLYGON_OFFSET_FILL);
-    gl.depthMask(true);
-    gl.disable(gl.BLEND);
+    webgl.disable(webgl.POLYGON_OFFSET_FILL);
+    webgl.depthMask(true);
+    webgl.disable(webgl.BLEND);
   };
 
   return { store, storeWire, begin, pour, turn, project, draw, drawWire, drawBlended };

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE equals_true__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((TRUE) = (UNION {{1}, {2}}))
+Test == PrintT((TRUE) = ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

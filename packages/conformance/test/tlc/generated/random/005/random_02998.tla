@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02998 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [a |-> LET b4760 == LET b4761 == 7 IN 0 IN (TRUE \/ <<5, 6>>), b |-> (\A b4762 \in (SUBSET {1} \ {2, 1, 3}) : ({1, 2} < b4762))])
+Test == PrintT((DOMAIN [a |-> LET b4760 == LET b4761 == 7 IN 0 IN (TRUE \/ <<5, 6>>), b |-> (\A b4762 \in ((SUBSET {1}) \ {2, 1, 3}) : ({1, 2} < b4762))]))
 ====
 
 (*--- recorded

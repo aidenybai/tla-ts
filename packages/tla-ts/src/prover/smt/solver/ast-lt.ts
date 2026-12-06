@@ -130,7 +130,6 @@ const getDeclKey = (manager: AstManager, expr: number): DeclKey => {
     };
   if (decl.family === FAMILY_ARRAY)
     return { name: decl.name, parameters: [], domain: decl.domain, range };
-  // A case predicate has the parameters (index, definition), and the others an integer.
   if (decl.family === FAMILY_RECFUN)
     return {
       name: decl.name,

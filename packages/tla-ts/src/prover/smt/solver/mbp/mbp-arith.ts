@@ -22,7 +22,7 @@ import {
   SORT_REAL,
 } from "../ast";
 import { getExtendedNumeral, mkNot } from "../ast-util";
-import { ExprSafeReplace } from "../expr-safe-replace";
+import { ExprSafeReplace } from "../var-subst";
 import { ObjMap } from "../hashtable";
 import {
   DEF_ADD,
@@ -43,6 +43,7 @@ import {
 import { getEuclideanDiv, getEuclideanMod, Rational } from "../rational";
 import type { RefVector } from "../ref-vector";
 import { getBinaryArgs, getNumeral, markRec, type MbpContext } from "./mbp-plugin";
+import { getPresent } from "../../../../get-present";
 
 const isArith = (manager: AstManager, expr: number) =>
   manager.sorts[expr] === SORT_INT || manager.sorts[expr] === SORT_REAL;
@@ -93,8 +94,6 @@ export class ArithProjectPlugin {
         : this.manager.mkApp(OP_ADD, terms, this.manager.sorts[terms[0]]);
   }
 
-  // Extracts the linear inequalities of a literal into mbo. It picks the branches of conditionals
-  // by the model, and gives mbo the values of the subterms that it treats as variables.
   private linearizeLit(
     mbo: ModelBasedOpt,
     lit: number,
@@ -151,7 +150,6 @@ export class ArithProjectPlugin {
       }
       return true;
     } else if (op === OP_DISTINCT && isNot && isArith(manager, manager.getArg(atom, 0))) {
-      // Linearizes two arguments that are equal.
       const values: { value: Rational; expr: number }[] = [];
       for (const arg of manager.getArgs(atom)) {
         const value = getNumeral(manager, context.eval(arg, true));
@@ -185,7 +183,6 @@ export class ArithProjectPlugin {
     return true;
   }
 
-  // Adds a linear arithmetic term to the inequality for mbo.
   private linearize(
     mbo: ModelBasedOpt,
     mul: Rational,
@@ -237,11 +234,9 @@ export class ArithProjectPlugin {
         recurse(mul, manager.getArg(term, 2));
       } else throw new SmtUnsupportedError("mbp evaluation didn't produce a truth value");
     } else if (op === OP_MOD && divisor !== undefined && divisor.isPositive()) {
-      // v = t1 mod divisor
       const definition = addDef(manager.getArg(term, 0));
       tids.set(term, mbo.addMod(definition.coeffs, definition.value, divisor));
     } else if (op === OP_IDIV && divisor !== undefined && divisor.isPositive()) {
-      // v = t1 div divisor
       const definition = addDef(manager.getArg(term, 0));
       tids.set(term, mbo.addDiv(definition.coeffs, definition.value, divisor));
     } else insertMul(terms, term, mul);
@@ -272,7 +267,6 @@ export class ArithProjectPlugin {
     return this.project(vars, lits) && vars.length === 0;
   }
 
-  // Projects the arithmetic variables it can out of the literals, and leaves the others in vars.
   project(vars: number[], fmls: RefVector) {
     const context = this.context;
     const manager = this.manager;
@@ -282,7 +276,6 @@ export class ArithProjectPlugin {
     let kept = 0;
     for (let index = 0; index < fmls.size; index++) {
       const formula = fmls.items[index];
-      // The linearized formulas hold the terms of tids.
       if (this.linearizeLit(mbo, formula, fmls, tids)) context.pin(formula);
       else fmls.set(kept++, formula);
     }
@@ -295,7 +288,6 @@ export class ArithProjectPlugin {
         throw new SmtUnsupportedError("evaluation did not produce a numeral");
       tids.set(innerVar, mbo.addVar(value, manager.sorts[innerVar] === SORT_INT));
     }
-    // Variables in non-linear subterms stay.
     const isPure = (expr: number) => {
       const op = manager.getOp(expr);
       if (op === OP_MOD && manager.getNumArgs(expr) === 2)
@@ -319,7 +311,7 @@ export class ArithProjectPlugin {
     let keptVars = 0;
     for (const innerVar of vars) {
       if (isArith(manager, innerVar) && !fmlsMark.has(innerVar))
-        realVars.push(tids.get(innerVar) as number);
+        realVars.push(getPresent(tids.get(innerVar)));
       else vars[keptVars++] = innerVar;
     }
     vars.length = keptVars;
@@ -363,8 +355,6 @@ export class ArithProjectPlugin {
       : this.mkBinary(OP_MUL, this.mkNumeral(def.v.coeff, isInt), term);
   }
 
-  // apply_projection: substitutes the definitions into the formulas, and fails on a formula the
-  // model falsifies.
   private applyProjection(definitions: Definition[], fmls: RefVector) {
     const context = this.context;
     if (fmls.size === 0 || definitions.length === 0) return true;

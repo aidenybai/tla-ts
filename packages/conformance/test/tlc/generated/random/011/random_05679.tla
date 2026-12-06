@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05679 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((0 .. 1) \cap Len(<<>>)) \cup (DOMAIN <<5, 6>> \ ({} \ 1..3))) = ((({x \in 1..3 : x > 1} \cup {2, 1, 3}) \ {-1, 1}) \cap ((0 .. 7) \ (1 .. 3)))))
+Test == PrintT(((((0 .. 1) \cap Len(<<>>)) \cup ((DOMAIN <<5, 6>>) \ ({} \ 1..3))) = ((({x \in 1..3 : x > 1} \cup {2, 1, 3}) \ {-1, 1}) \cap ((0 .. 7) \ (1 .. 3)))))
 ====
 
 (*--- recorded

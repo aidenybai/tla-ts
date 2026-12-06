@@ -11,13 +11,19 @@ export type TlapmResult =
   | { status: "trivial" }
   | { status: "failed"; reason: string };
 
+export interface TlapmHost {
+  environment: NodeJS.ProcessEnv;
+  temporaryDirectory: string;
+}
+
 interface TlapmOptions {
+  host?: TlapmHost;
   signal?: AbortSignal;
   onResult?: (id: number, result: TlapmResult) => void;
 }
 
-export const getTlapmPaths = () =>
-  (process.env.PATH ?? "")
+export const getTlapmPaths = (environment: NodeJS.ProcessEnv) =>
+  (environment.PATH ?? "")
     .split(path.delimiter)
     .map((directory) => path.join(directory, "tlapm"))
     .filter((tlapm) => fileSystem.existsSync(tlapm));
@@ -32,13 +38,10 @@ const parseToolboxMessages = (text: string) =>
       const end = block.indexOf(MESSAGE_END);
       if (end === -1) return [];
       const fields = new Map<string, string>();
-      block
-        .slice(0, end)
-        .split(/\n(?=@!!)/)
-        .forEach((line) => {
-          const separator = line.indexOf(":");
-          fields.set(line.slice(3, separator), line.slice(separator + 1).replace(/\n$/, ""));
-        });
+      for (const line of block.slice(0, end).split(/\n(?=@!!)/)) {
+        const separator = line.indexOf(":");
+        fields.set(line.slice(3, separator), line.slice(separator + 1).replace(/\n$/, ""));
+      }
       return [fields];
     });
 
@@ -56,18 +59,20 @@ export const proveWithTlapm = async (
   modules: Map<string, string>,
   options: TlapmOptions,
 ) => {
-  const tlapm = getTlapmPaths()[0];
+  const environment = options.host?.environment ?? process.env;
+  const tlapm = getTlapmPaths(environment)[0];
   if (tlapm === undefined)
     throw new TlaUnsupportedError("The tlapm backend needs tlapm on your PATH.");
-  const directory = fileSystem.mkdtempSync(path.join(operatingSystem.tmpdir(), "tla-ts-"));
-  modules.forEach((source, moduleName) =>
-    fileSystem.writeFileSync(path.join(directory, `${moduleName}.tla`), source),
+  const directory = fileSystem.mkdtempSync(
+    path.join(options.host?.temporaryDirectory ?? operatingSystem.tmpdir(), "tla-ts-"),
   );
+  for (const [moduleName, source] of modules)
+    fileSystem.writeFileSync(path.join(directory, `${moduleName}.tla`), source);
   const results = new Map<number, TlapmResult>();
   const child = childProcess.spawn(
     tlapm,
     ["--toolbox", "0", "0", "--cache-dir", path.join(directory, ".tlacache"), `${name}.tla`],
-    { cwd: directory, stdio: ["ignore", "ignore", "pipe"] },
+    { cwd: directory, env: environment, stdio: ["ignore", "ignore", "pipe"] },
   );
   const kill = () => child.kill();
   options.signal?.addEventListener("abort", kill);
@@ -77,13 +82,13 @@ export const proveWithTlapm = async (
     const end = text.lastIndexOf(MESSAGE_END);
     const parsedLength = end === -1 ? 0 : end + MESSAGE_END.length;
     unparsed = text.slice(parsedLength);
-    parseToolboxMessages(text.slice(0, parsedLength)).forEach((fields) => {
+    for (const fields of parseToolboxMessages(text.slice(0, parsedLength))) {
       const result = getResult(fields);
       const id = Number(fields.get("id"));
-      if (fields.get("type") !== "obligation" || !result) return;
+      if (fields.get("type") !== "obligation" || !result) continue;
       results.set(id, result);
       options.onResult?.(id, result);
-    });
+    }
   });
   const failure = await new Promise<Error | undefined>((resolve) => {
     child.on("error", resolve);

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07003 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((SelectSeq((<<3, 1, 2>> \o <<1>>), LAMBDA e : e > 0) .. ((CHOOSE b10733 \in 1..3 : FALSE) * CASE FALSE -> -1 [] OTHER -> 2)) \ DOMAIN (Cardinality({1}) :> (CHOOSE b10734 \in {x \in 1..3 : x > 1} : TRUE))))
+Test == PrintT(((SelectSeq((<<3, 1, 2>> \o <<1>>), LAMBDA e : e > 0) .. ((CHOOSE b10733 \in 1..3 : FALSE) * CASE FALSE -> -1 [] OTHER -> 2)) \ (DOMAIN (Cardinality({1}) :> (CHOOSE b10734 \in {x \in 1..3 : x > 1} : TRUE)))))
 ====
 
 (*--- recorded

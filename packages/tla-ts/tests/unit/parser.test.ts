@@ -102,7 +102,7 @@ describe("parseModule reads operators like SANY", () => {
     },
   );
 
-  it.each(["SUBSET a + b", "DOMAIN a \\o b", "- a \\X b", "[]a = b", "<>a \\cdot b", "[]a'"])(
+  it.each(["UNION a \\cup b", "DOMAIN a .. b", "- a \\X b", "[]a = b", "<>a \\cdot b", "[]a'"])(
     "rejects an operator after the operand of a prefix operator it overlaps in %s",
     (expression) => {
       expect(() =>
@@ -112,8 +112,9 @@ describe("parseModule reads operators like SANY", () => {
   );
 
   it.each([
-    ["SUBSET 0..2", ".."],
-    ["UNION a \\cup b", "\\cup"],
+    ["SUBSET 0..2", "SUBSET"],
+    ["SUBSET a + b", "SUBSET"],
+    ["DOMAIN a \\o b", "DOMAIN"],
     ["SUBSET a ^ b", "SUBSET"],
     ["~a = b", "~"],
   ])("groups %s under %s as SANY does", (expression, operator) => {
@@ -170,6 +171,48 @@ describe("parseModule reads operators like SANY", () => {
     expect(result.status).toBe("success");
   });
 
+  it("reads {e \\in S : x \\in T} as a set of all when e binds no name, which SANY rejects", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nf == <<1>>\nASSUME {1 \\in {1} : y \\in {2}} = {TRUE}\nASSUME [f EXCEPT ![1] = {@ \\in {1} : y \\in {2}}] = <<{TRUE}>>\n====",
+      config: "",
+    });
+    expect(result.status).toBe("success");
+  });
+
+  it("evaluates the uses of @ that SANY keeps legal as TLC does", async () => {
+    const result = await check({
+      source: `---- MODULE M ----
+EXTENDS Naturals
+f == <<1>>
+r == [foo |-> 1]
+KeywordField == [THEN |-> 1]
+StringKey == [x \\in {"@"} |-> 1]
+Apply(P(_)) == P(1)
+Quantified == \\A x \\in {1} : x = 1
+Labeled == \\A x \\in {1} : lab(x) :: x = 1
+ASSUME [f EXCEPT ![1] = @] = <<1>>
+ASSUME [f EXCEPT ![1] = @ + 1] = <<2>>
+ASSUME [f EXCEPT ![1] = {@ \\in {1}}] = <<{TRUE}>>
+ASSUME [f EXCEPT ![1] = {@ \\in {1}, FALSE}] = <<{TRUE, FALSE}>>
+ASSUME [f EXCEPT ![1] = {<<@>> \\in {<<1>>}}] = <<{TRUE}>>
+ASSUME [f EXCEPT ![1] = {FALSE, @ \\in {1}}] = <<{FALSE, TRUE}>>
+ASSUME [f EXCEPT ![1] = {<<0, @>> \\in {<<0, 1>>}}] = <<{TRUE}>>
+ASSUME [f EXCEPT ![1] = {<<0, <<@>>>> \\in {<<0, <<1>>>>}}] = <<{TRUE}>>
+ASSUME r.foo = 1
+ASSUME [r EXCEPT !.foo = @ + 1] = [foo |-> 2]
+ASSUME KeywordField.THEN = 1
+ASSUME [KeywordField EXCEPT !.THEN = @] = KeywordField
+ASSUME StringKey["@"] = 1
+ASSUME [StringKey EXCEPT !["@"] = @] = StringKey
+ASSUME Apply(Quantified!@)
+ASSUME Apply(Labeled!lab)
+====`,
+      config: "",
+    });
+    expect(result.status).toBe("success");
+  });
+
   it("reads a function definition with a LET in its bounds, which SANY rejects", async () => {
     const result = await check({
       source:
@@ -207,7 +250,7 @@ describe("parseModule reads operators like SANY", () => {
   it.each([
     ["the root module", "---- MODULE M ----\nA == 1\n"],
     ["a nested module", `---- MODULE M ----\n---- MODULE Inner ----\nA == 1\n`],
-  ])("rejects %s without ====", (_, source) => {
+  ])("rejects %s without ====", (_value, source) => {
     expect(() => parseModule(source)).toThrow(TlaSyntaxError);
   });
 
@@ -386,15 +429,11 @@ describe("parseModule reads proofs like SANY", () => {
     ["a step number outside a proof", "THEOREM <1>1"],
     ["a proof without a QED step", "THEOREM TRUE\n<1>1. TRUE"],
     ["a bounded NEW operator", "THEOREM ASSUME NEW P(_) \\in {} PROVE TRUE"],
-  ])("rejects %s", (_, proof) => {
+  ])("rejects %s", (_value, proof) => {
     expect(() => parseProof(proof)).toThrow(TlaSyntaxError);
   });
 });
 
-// A location that a check derives from a node's, with another end, as an error that names part of
-// a conjunction does, reads the node's line and column, and the node's range starts where SANY's
-// does. SANY's XML export of Numbered places Sum's IF at line 5, columns 11 to 45, and its ELSE
-// operand n + Sum(n - 1) at columns 32 to 45, with its own location at the + at column 34.
 describe("parseModule reads a location derived from a node's as SANY places the node", () => {
   const source = readFileSync(
     join(import.meta.dirname, "../fixtures/xml-export/Numbered.tla"),

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05826 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((\A b8985 \in 1..3 : FALSE) \/ (0 \in Nat)) <=> ([a |-> 3, b |-> TRUE] => (3 = FALSE))) <=> (((Nat = SUBSET {1}) \/ (Nat = {x \in 1..3 : x > 1})) \/ ((SUBSET {1} = [a |-> 1]) => (TRUE \/ TRUE)))))
+Test == PrintT(((((\A b8985 \in 1..3 : FALSE) \/ (0 \in Nat)) <=> ([a |-> 3, b |-> TRUE] => (3 = FALSE))) <=> (((Nat = (SUBSET {1})) \/ (Nat = {x \in 1..3 : x > 1})) \/ (((SUBSET {1}) = [a |-> 1]) => (TRUE \/ TRUE)))))
 ====
 
 (*--- recorded

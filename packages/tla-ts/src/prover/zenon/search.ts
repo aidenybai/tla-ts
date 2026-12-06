@@ -125,8 +125,7 @@ interface SearchStatistics {
 
 export type SearchFailure = "exhausted" | "time limit" | "memory limit" | "aborted";
 
-// Zenon gives up once its heap passes 1 GB. Modeled as a 2M-word formula table, 20 words per formula
-// created and 1.1 per word of queued nodes, the heap is within 8% of Zenon's past 600 MB on the corpus.
+// Zenon gives up once its heap passes 1 GB, which this estimate models.
 const getHeapWords = (context: SearchContext, queue: Queue) =>
   2_000_000 + 20 * context.exprs.getCreatedCount() + 1.1 * queue.nodeWords;
 
@@ -140,7 +139,8 @@ export const search = (
   statistics: SearchStatistics,
 ): Proof | SearchFailure => {
   const index = context.index;
-  definitions.forEach(index.addDefinition);
+  for (let position = 0; position < definitions.length; position++)
+    index.addDefinition(definitions[position]);
   const initial: [Expr, number][] = [];
   for (const hypothesis of hypotheses)
     if (!initial.some((entry) => entry[0] === hypothesis.formula))
@@ -154,14 +154,16 @@ export const search = (
   const makeResult = (searchNode: Node, states: BranchState[]): Proof => {
     let conclusions: Expr[] = [];
     const subproofs: Proof[] = [];
-    states.forEach((state, branchIndex) => {
+    for (let branchIndex = 0; branchIndex < states.length; branchIndex++) {
+      const state = states[branchIndex];
+
       if (state === "open") throw new TlaZenonError("Zenon: an open branch in a closed node");
       subproofs.push(state);
       conclusions = union(
         difference(state.conclusions, searchNode.branches[branchIndex]),
         conclusions,
       );
-    });
+    }
     statistics.proofNodes++;
     const proof: Proof = {
       conclusions: union(searchNode.conclusions, conclusions),

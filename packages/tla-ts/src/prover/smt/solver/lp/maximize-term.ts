@@ -307,8 +307,6 @@ const maximizeTermOnFeasibleRSolver = (solver: LarSolver, term: LarTerm) => {
     : { value: term.apply(core.x), reducedCosts };
 };
 
-// Every column with a positive reduced cost sits at its upper bound, and every column with a
-// negative one at its lower bound, so those bounds prove the maximum.
 const getDependenciesOfMaximum = (solver: LarSolver, reducedCosts: readonly Rational[]) => {
   let dependency: Dependency = null;
   for (const [column, reducedCost] of reducedCosts.entries()) {
@@ -321,7 +319,6 @@ const getDependenciesOfMaximum = (solver: LarSolver, reducedCosts: readonly Rati
   return dependency;
 };
 
-// Integer columns that maximization left fractional move out of the basis, if they can.
 const adjustIntegerColumns = (solver: LarSolver, term: LarTerm, previous: Impq, maximum: Impq) => {
   const core = solver.core;
   const restore = () => {

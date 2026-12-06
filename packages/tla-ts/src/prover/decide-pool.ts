@@ -45,8 +45,7 @@ export const createDecidePool = async (workerCount: number): Promise<DecidePool>
       workers[index].postMessage(decision.request);
     }
   };
-  const onResponse = (index: number, message: unknown) => {
-    const response = message as DecideResponse;
+  const onResponse = (index: number, response: DecideResponse) => {
     const decision = running.get(index);
     running.delete(index);
     idle.push(index);
@@ -57,16 +56,16 @@ export const createDecidePool = async (workerCount: number): Promise<DecidePool>
   const terminate = (reason: unknown) => {
     if (failure) return;
     failure = { reason };
-    [...queue.splice(0), ...running.values()].forEach((decision) => decision.reject(reason));
+    for (const decision of [...queue.splice(0), ...running.values()]) decision.reject(reason);
     running.clear();
-    workers.forEach((worker) => worker.terminate());
+    for (const worker of workers) worker.terminate();
   };
   workers.push(
     ...(await Promise.all(
       Array.from({ length: workerCount }, (_value, index) =>
         spawnWorker(
           new URL("./prove-worker.js", import.meta.url),
-          (message) => onResponse(index, message),
+          (response: DecideResponse) => onResponse(index, response),
           terminate,
         ),
       ),

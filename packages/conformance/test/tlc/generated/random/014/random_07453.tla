@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07453 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b11491 \in ({1, 2} \cap 2..1) : (<<>> = <<5, 6>>)} \subseteq (~(~TRUE))) <=> ((([a |-> 1]).a \in (SUBSET {1} \ {x \in 1..3 : x > 1})) /\ (\A b11492 \in {b11493 : b11493 \in {2, 1, 3}} : (-1 < b11492)))))
+Test == PrintT((({b11491 \in ({1, 2} \cap 2..1) : (<<>> = <<5, 6>>)} \subseteq (~(~TRUE))) <=> ((([a |-> 1]).a \in ((SUBSET {1}) \ {x \in 1..3 : x > 1})) /\ (\A b11492 \in {b11493 : b11493 \in {2, 1, 3}} : (-1 < b11492)))))
 ====
 
 (*--- recorded

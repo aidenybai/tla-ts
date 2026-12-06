@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09244 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([2 EXCEPT !.a = @ + -1]).a .. (CASE TRUE -> 1 [] OTHER -> 0 - LET b14351 == 2147483647 IN 1)) \subseteq DOMAIN [b14352 \in {b14353 \in 1..3 : TRUE} |-> IF TRUE THEN 1 ELSE 2147483647]))
+Test == PrintT(((([2 EXCEPT !.a = @ + -1]).a .. (CASE TRUE -> 1 [] OTHER -> 0 - LET b14351 == 2147483647 IN 1)) \subseteq (DOMAIN [b14352 \in {b14353 \in 1..3 : TRUE} |-> IF TRUE THEN 1 ELSE 2147483647])))
 ====
 
 (*--- recorded

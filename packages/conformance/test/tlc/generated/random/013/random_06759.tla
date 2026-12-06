@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06759 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([((-(2 % 2147483647)) - Cardinality(DOMAIN [x \in Nat |-> x + 1])) EXCEPT !.a = LET b10360 == ((0 + 0) * Head(<<>>)) IN ([b10361 \in {2, 1, 3} |-> 2])[LET b10362 == b10360 IN b10362]])
+Test == PrintT([((-(2 % 2147483647)) - Cardinality((DOMAIN [x \in Nat |-> x + 1]))) EXCEPT !.a = LET b10360 == ((0 + 0) * Head(<<>>)) IN ([b10361 \in {2, 1, 3} |-> 2])[LET b10362 == b10360 IN b10362]])
 ====
 
 (*--- recorded

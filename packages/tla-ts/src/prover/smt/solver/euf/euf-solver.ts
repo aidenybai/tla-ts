@@ -16,8 +16,9 @@ import {
 import { ObjHashtable, ObjMap } from "../hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
 import type { ProtoModel } from "../proto-model";
-import { FuncInterp } from "../proto-model";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../rewriter";
+import { FuncInterp } from "../func-interp";
+import { Rewriter } from "../rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../rewriter-options";
 import { NULL_LITERAL } from "../sat/clause";
 import {
   CR_CONTINUE,
@@ -31,10 +32,12 @@ import { Egraph, type Enode, getClass, mkExternal, NULL_BOOL_VAR, type ThEq } fr
 import {
   addDependency,
   type Dependencies,
+  type ConstraintData,
   type ThExplain,
   type ThSolver,
   TrailStack,
 } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
 export interface EufInternalizer {
   internalize(expr: number): number;
@@ -49,7 +52,6 @@ export interface EufInternalizer {
   setExpr2VarReplay(replay: Map<number, number> | null): void;
 }
 
-// A theory solver for the family of a declaration, created on first use like euf::solver::get_solver.
 export type ThSolverFactory = (ctx: EufSolver, family: number) => ThSolver | null;
 
 export interface UnhandledFun {
@@ -66,10 +68,9 @@ interface Constraint {
   readonly owner: ThSolver | null;
   readonly kind: number;
   readonly node: Enode | null;
-  readonly data: unknown;
+  readonly data: ConstraintData | null;
 }
 
-// The external justification of an egraph merge: a literal, or the index of a theory constraint.
 const literalPayload = (lit: number) => lit * 2;
 const constraintPayload = (index: number) => index * 2 + 1;
 const isLiteralPayload = (payload: number) => (payload & 1) === 0;
@@ -132,7 +133,7 @@ export class EufSolver implements SatExtension {
   }
 
   expr2literal(expr: number) {
-    return 2 * (this.egraph.find(expr) as Enode).boolVar;
+    return 2 * getPresent(this.egraph.find(expr)).boolVar;
   }
 
   rewrite(expr: number) {
@@ -295,7 +296,7 @@ export class EufSolver implements SatExtension {
   private postVisit(expr: number, isSign: boolean, isRoot: boolean) {
     const manager = this.manager;
     const args = manager.isApp(expr)
-      ? manager.getArgs(expr).map((arg) => this.egraph.find(arg) as Enode)
+      ? manager.getArgs(expr).map((arg) => getPresent(this.egraph.find(arg)))
       : [];
     if (isRoot && this.internalizeRoot(expr, isSign, args)) return false;
     const solver = this.expr2solver(expr);
@@ -506,7 +507,7 @@ export class EufSolver implements SatExtension {
     const existing = this.egraph.find(expr);
     if (existing !== undefined) return existing;
     this.internalizeTerm(expr);
-    return this.egraph.find(expr) as Enode;
+    return getPresent(this.egraph.find(expr));
   }
 
   mkEnode(expr: number, args: readonly Enode[]) {
@@ -525,7 +526,7 @@ export class EufSolver implements SatExtension {
     this.s.mkClause(lits, isRedundant, true);
   }
 
-  mkConstraint(owner: ThSolver, data: unknown) {
+  mkConstraint(owner: ThSolver, data: ConstraintData) {
     return this.pushConstraint({ owner, kind: K_LIT, node: null, data });
   }
 
@@ -592,7 +593,7 @@ export class EufSolver implements SatExtension {
       if (isLiteralPayload(payload)) antecedents.push(payload >> 1);
       else {
         const constraint = this.constraints[payload >> 1];
-        (constraint.owner as ThSolver).getAntecedents(NULL_LITERAL, constraint.data, antecedents);
+        getPresent(constraint.owner).getAntecedents(NULL_LITERAL, constraint.data, antecedents);
       }
     }
   }
@@ -619,12 +620,12 @@ export class EufSolver implements SatExtension {
       egraph.explain(this.explanation);
       return;
     }
-    const node = egraph.find(this.boolVar2exprs[lit >> 1] as number) as Enode;
+    const node = getPresent(egraph.find(getPresent(this.boolVar2exprs[lit >> 1])));
     if (constraint.kind === K_EQ) {
       egraph.explainEq(this.explanation, node.getArg(0), node.getArg(1));
       return;
     }
-    const ante = constraint.node as Enode;
+    const ante = getPresent(constraint.node);
     egraph.explainEq(this.explanation, node, ante);
     const manager = this.manager;
     if (!manager.isTrue(ante.owner) && !manager.isFalse(ante.owner))
@@ -661,7 +662,7 @@ export class EufSolver implements SatExtension {
         this.propagate(otherLit, this.litConstraint(node));
         if (this.s.value(otherLit) === L_FALSE) return;
       }
-    for (const thVar of node.thVars) (this.id2solver.get(thVar.id) as ThSolver).asserted(lit);
+    for (const thVar of node.thVars) getPresent(this.id2solver.get(thVar.id)).asserted(lit);
     if (node.mergeTf)
       egraph.merge(node, isSign ? this.mkFalse() : this.mkTrue(), literalPayload(lit));
     if (node.isEquality) {
@@ -743,7 +744,7 @@ export class EufSolver implements SatExtension {
       egraph.nextThEq()
     ) {
       const eq = egraph.getThEq();
-      const solver = this.id2solver.get(eq.id) as ThSolver;
+      const solver = getPresent(this.id2solver.get(eq.id));
       if (eq.root === null) solver.newDiseqEh(eq);
       else if (!this.isSelfPropagated(eq)) solver.newEqEh(eq);
     }
@@ -751,12 +752,12 @@ export class EufSolver implements SatExtension {
 
   mkTrue() {
     this.visit(this.manager.trueExpr);
-    return this.egraph.find(this.manager.trueExpr) as Enode;
+    return getPresent(this.egraph.find(this.manager.trueExpr));
   }
 
   mkFalse() {
     this.visit(this.manager.falseExpr);
-    return this.egraph.find(this.manager.falseExpr) as Enode;
+    return getPresent(this.egraph.find(this.manager.falseExpr));
   }
 
   check() {
@@ -839,7 +840,6 @@ export class EufSolver implements SatExtension {
     this.scopes.length -= numScopes;
   }
 
-  // user_push: the scope literal of the sat solver gets a fresh constant, out of the egraph.
   userPush() {
     this.push();
     const manager = this.manager;
@@ -879,7 +879,6 @@ export class EufSolver implements SatExtension {
     const replay = new Map<number, number>();
     for (const reinit of this.reinits) replay.set(reinit.expr, reinit.boolVar);
     si.setExpr2VarReplay(replay);
-    // scoped_suspend_rlimit: the replay runs to its end even when the limit is spent.
     const limit = manager.limit;
     const wasSuspended = limit.isSuspended;
     limit.isSuspended = true;
@@ -888,7 +887,7 @@ export class EufSolver implements SatExtension {
         const expr = reinit.expr;
         const oldGeneration = this.generation;
         this.generation = reinit.generation;
-        const lit = si.isBoolOp(expr) ? 2 * (replay.get(expr) as number) : si.internalize(expr);
+        const lit = si.isBoolOp(expr) ? 2 * getPresent(replay.get(expr)) : si.internalize(expr);
         const isConnective =
           manager.getFamily(expr) === FAMILY_BASIC &&
           (si.isBoolOp(expr) ||
@@ -970,7 +969,6 @@ export class EufSolver implements SatExtension {
 
   findMutexes() {}
 
-  // Every theory solver but pb's returns false from to_formulas, which ends the walk.
   toFormulas(_lit2expr: (lit: number) => number, formulas: number[]) {
     if (this.solvers.length > 0) return;
     for (const node of this.egraph.nodes)
@@ -1001,8 +999,7 @@ export class EufSolver implements SatExtension {
     return model;
   }
 
-  // validate_model, for its side effect: evaluating an application of a partial theory function,
-  // such as a division by zero, completes its interpretation with some value.
+  // In Z3, evaluating a partial function's application completes its interpretation.
   private validateModel(model: ProtoModel) {
     if (
       this.hasUnhandled() ||
@@ -1123,7 +1120,7 @@ export class EufSolver implements SatExtension {
       }
       const args = manager
         .getArgs(expr)
-        .map((arg) => values[(this.getEnode(arg) as Enode).root.owner] as number);
+        .map((arg) => getPresent(values[getPresent(this.getEnode(arg)).root.owner]));
       if (interp.getEntry(args) === undefined) interp.insertNewEntry(args, value);
     }
   }
@@ -1151,8 +1148,6 @@ export class EufSolver implements SatExtension {
   }
 }
 
-// euf::solver::user_sort: the universe of each uninterpreted sort, with fresh values from a
-// user_sort_factory.
 class UserSortValues {
   private sort2values: ObjMap<number[]>;
   private registered = new Map<number, Set<number>>();
@@ -1197,7 +1192,6 @@ class UserSortValues {
   }
 }
 
-// top_sort<enode>: the nodes ordered so that each comes after the nodes it depends on.
 class EnodeTopSort {
   readonly deps: Dependencies = new Map();
   readonly sorted: Enode[] = [];
@@ -1246,7 +1240,6 @@ class EnodeTopSort {
   }
 }
 
-// An obj_hashtable<enode> iterates its nodes by hash, which is the id of their expression.
 const sortByExprId = (manager: AstManager, nodes: readonly Enode[]) => {
   const table = new ObjHashtable((expr) => manager.ids[expr]);
   const byId = new Map<number, Enode>();
@@ -1254,5 +1247,5 @@ const sortByExprId = (manager: AstManager, nodes: readonly Enode[]) => {
     table.add(node.owner);
     byId.set(node.owner, node);
   }
-  return [...table].map((id) => byId.get(id) as Enode);
+  return [...table].map((id) => getPresent(byId.get(id)));
 };

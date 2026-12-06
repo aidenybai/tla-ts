@@ -43,7 +43,6 @@ const OLD_PARAMETER_NAMES =
 const PARAMETER_RENAMES =
   "proof_mode proof soft_timeout timeout mbqi smt.mbqi relevancy smt.relevancy ematching smt.ematching macro_finder smt.macro_finder delay_units smt.delay_units case_split smt.case_split phase_selection smt.phase_selection restart_strategy smt.restart_strategy restart_factor smt.restart_factor arith_random_initial_value smt.arith.random_initial_value bv_reflect smt.bv.reflect bv_enable_int2bv_propagation smt.bv.enable_int2bv qi_cost smt.qi.cost qi_eager_threshold smt.qi.eager_threshold nl_arith smt.arith.nl pull_nested_quantifiers smt.pull_nested_quantifiers nnf_sk_hack nnf.sk_hack model_v2 model.v2 pi_non_nested_arith_weight pi.non_nested_arith_weight pi_warnings pi.warnings pp_decimal pp.decimal pp_decimal pp.decimal_precision pp_bv_literals pp.bv_literals pp_bv_neg pp.bv_neg pp_max_depth pp.max_depth pp_min_alias_size pp.min_alias_size";
 
-// smt.arith.nl.rounds only bounds arith.solver 2, which the port does not use.
 const PORTED_PARAMETERS = new Map([
   [
     "rewriter",

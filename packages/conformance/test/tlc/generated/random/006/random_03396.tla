@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03396 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Append(Head(<<7, 0>>), Cardinality(UNION {FALSE, SUBSET {1}})) = ((IF TRUE THEN 1 ELSE 3 :> (7 * 7)) @@ [(3 :> 7) EXCEPT ![CASE FALSE -> <<3, 1, 2>> [] OTHER -> 3] = ((1 :> 2))[(1 :> 2)]])))
+Test == PrintT((Append(Head(<<7, 0>>), Cardinality((UNION {FALSE, (SUBSET {1})}))) = ((IF TRUE THEN 1 ELSE 3 :> (7 * 7)) @@ [(3 :> 7) EXCEPT ![CASE FALSE -> <<3, 1, 2>> [] OTHER -> 3] = ((1 :> 2))[(1 :> 2)]])))
 ====
 
 (*--- recorded

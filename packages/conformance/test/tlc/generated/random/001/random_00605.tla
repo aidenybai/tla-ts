@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00605 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Tail(<<(-3), Cardinality({1, 2})>>) EXCEPT ![1] = ((([a |-> 1]).a + (CHOOSE b1016 \in SUBSET {1} : TRUE)) * ([a |-> -1, b |-> TRUE]).a)])
+Test == PrintT([Tail(<<(-3), Cardinality({1, 2})>>) EXCEPT ![1] = ((([a |-> 1]).a + (CHOOSE b1016 \in (SUBSET {1}) : TRUE)) * ([a |-> -1, b |-> TRUE]).a)])
 ====
 
 (*--- recorded

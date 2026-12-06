@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02298 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> IF (~(TRUE <=> TRUE)) THEN ([[a |-> 1, b |-> TRUE] EXCEPT !.a = -1])[([x \in 1..2 |-> x] * 1)] ELSE (Cardinality({1}) % [[x \in Nat |-> x + 1] EXCEPT ![1] = {x \in 1..3 : x > 1}]), b |-> (({1 : b3631 \in {2, 1, 3}} = ([a |-> 1, b |-> TRUE] \cap SUBSET {1})) <=> ((FALSE => TRUE) <=> (1 \in {2, 1, 3})))])
+Test == PrintT([a |-> IF (~(TRUE <=> TRUE)) THEN ([[a |-> 1, b |-> TRUE] EXCEPT !.a = -1])[([x \in 1..2 |-> x] * 1)] ELSE (Cardinality({1}) % [[x \in Nat |-> x + 1] EXCEPT ![1] = {x \in 1..3 : x > 1}]), b |-> (({1 : b3631 \in {2, 1, 3}} = ([a |-> 1, b |-> TRUE] \cap (SUBSET {1}))) <=> ((FALSE => TRUE) <=> (1 \in {2, 1, 3})))])
 ====
 
 (*--- recorded

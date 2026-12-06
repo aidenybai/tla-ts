@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00283 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(Head(<<>>) + (7 + 2)), (CHOOSE b478 \in SortSeq(<<>>, LAMBDA p, q : p < q) : (TRUE <=> TRUE))} \cup {b479 \in ((CHOOSE r \in [a : {2, 1, 3}] : TRUE) .. Head(<<1>>)) : (\A b480 \in (SUBSET {1} \cup 1..3) : (SUBSET {1} \subseteq {}))}))
+Test == PrintT(({(Head(<<>>) + (7 + 2)), (CHOOSE b478 \in SortSeq(<<>>, LAMBDA p, q : p < q) : (TRUE <=> TRUE))} \cup {b479 \in ((CHOOSE r \in [a : {2, 1, 3}] : TRUE) .. Head(<<1>>)) : (\A b480 \in ((SUBSET {1}) \cup 1..3) : ((SUBSET {1}) \subseteq {}))}))
 ====
 
 (*--- recorded

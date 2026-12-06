@@ -5,7 +5,7 @@ import {
   adjoin,
   adjoinAll,
   applyBuiltin,
-  at,
+  placeAt,
   getAtPrefix,
   getErrorNote,
   getLocationText,
@@ -232,13 +232,15 @@ const getOcamlHash = (text: string) => {
 
 const getHashtblKeys = (names: string[]) => {
   let buckets: string[][] = Array.from({ length: 16 }, () => []);
-  names.forEach((name, index) => {
+  for (let index = 0; index < names.length; index++) {
+    const name = names[index];
+
     buckets[getOcamlHash(name) & (buckets.length - 1)].unshift(name);
-    if (index + 1 <= buckets.length * 2) return;
+    if (index + 1 <= buckets.length * 2) continue;
     const resized: string[][] = Array.from({ length: buckets.length * 2 }, () => []);
-    buckets.flat().forEach((key) => resized[getOcamlHash(key) & (resized.length - 1)].push(key));
+    for (const key of buckets.flat()) resized[getOcamlHash(key) & (resized.length - 1)].push(key);
     buckets = resized;
-  });
+  }
   return buckets.flat();
 };
 
@@ -257,13 +259,14 @@ const bindVariables = (
       names: [],
       depth: Math.max(current?.depth ?? 0, primed?.depth ?? 0) + 1,
     };
-    const [first, second] = args;
+    const first = args[0];
+    const second = args[1];
     const bound = [
       bindVariables(options, onWarning, current, fresh, scope, first),
       ...(second ? [bindVariables(options, onWarning, fresh, primed, scope, second)] : []),
     ];
     const params = fresh.names.length === 0 ? ["r#0"] : getHashtblKeys(fresh.names);
-    return at(
+    return placeAt(
       {
         kind: "Apply",
         operator,
@@ -296,8 +299,15 @@ const bindVariables = (
       throw new TlaProverError("Expr.Action");
     }
     if (builtin === "Prime" && expression.args.length === 1) {
-      const arg = bindVariables(options, onWarning, primed, undefined, scope, expression.args[0]);
-      return primed ? arg : { ...expression, args: [arg] };
+      const argument = bindVariables(
+        options,
+        onWarning,
+        primed,
+        undefined,
+        scope,
+        expression.args[0],
+      );
+      return primed ? argument : { ...expression, args: [argument] };
     }
     if (builtin === "UNCHANGED" && isInScope) return recurse(expandPropositional(expression));
   }
@@ -309,7 +319,7 @@ const bindVariables = (
     if (hyp.kind !== "Flex") return expression;
     const name = `${hyp.name}#enabled#prime${current.depth}`;
     if (!current.names.includes(name)) current.names.push(name);
-    return at({ kind: "Opaque", name }, expression);
+    return placeAt({ kind: "Opaque", name }, expression);
   }
   if (expression.kind === "Apply" && expression.operator.kind === "Opaque") {
     onWarning(
@@ -350,10 +360,10 @@ const shiftIndices = (substitution: Substitution, expression: Expr): Expr => {
   }
   if (expression.kind === "Ix") return substituteExpr(substitution, expression);
   if (expression.kind === "Apply") {
-    return at(
+    return placeAt(
       normalizeApply(
         shiftIndices(substitution, expression.operator),
-        expression.args.map((arg) => shiftIndices(substitution, arg)),
+        expression.args.map((argument) => shiftIndices(substitution, argument)),
       ),
       expression,
     );
@@ -370,7 +380,7 @@ const renameParams = (isKeepingNames: boolean, expression: Expr): Expr => {
     const name = expression.operator.builtin === "Cdot" ? CDOT_WRAPPER : ENABLED_WRAPPER;
     return {
       kind: "Apply",
-      operator: at({ kind: "Opaque", name }, expression.operator),
+      operator: placeAt({ kind: "Opaque", name }, expression.operator),
       args: [
         {
           kind: "Lambda",
@@ -509,7 +519,7 @@ const commuteExistsDisjunction = (expression: Expr): Expr => {
       if (body.args.length !== 2) throw new TlapmBugError();
       return commuteExistsDisjunction({
         ...body,
-        args: body.args.map((arg) => ({ ...expression, body: arg })),
+        args: body.args.map((argument) => ({ ...expression, body: argument })),
       });
     }
   }

@@ -71,9 +71,6 @@ const NODE_MODULES = new Set([
 const IMPORT_CONDITIONS = new Set(["node", "import", "module-sync", "default"]);
 const REQUIRE_CONDITIONS = new Set(["node", "require", "module-sync", "default"]);
 
-// The directory that holds a path, which Node finds from the absolute path, as it resolves a relative
-// one from the working directory, which a host without a file system, such as a browser, takes as
-// the root.
 const getDirectory = (system: ProgramSystem, path: string) => {
   const absolute = system.resolvePath(path).replaceAll("\\", "/");
   return absolute.slice(0, Math.max(absolute.lastIndexOf("/"), 1));
@@ -96,7 +93,7 @@ export const joinPath = (directory: string, relative: string) =>
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const readPackage = (
+export const readPackage = (
   system: ProgramSystem,
   directory: string,
 ): Record<string, unknown> | undefined => {
@@ -105,8 +102,6 @@ const readPackage = (
   return isObject(parsed) ? parsed : undefined;
 };
 
-// PACKAGE_TARGET_RESOLVE of Node's resolver: a target of a package's exports, with what a pattern
-// matched in place of each star.
 const resolveTarget = (
   directory: string,
   target: unknown,
@@ -125,9 +120,11 @@ const resolveTarget = (
   }
   if (!isObject(target)) return undefined;
   return Object.entries(target).reduce<string | undefined>(
-    (found, [condition, inner]) =>
+    (found, entry) =>
       found ??
-      (conditions.has(condition) ? resolveTarget(directory, inner, match, conditions) : undefined),
+      (conditions.has(entry[0])
+        ? resolveTarget(directory, entry[1], match, conditions)
+        : undefined),
     undefined,
   );
 };
@@ -192,10 +189,6 @@ const getNodeModuleDirectories = (system: ProgramSystem, directory: string): str
         ...getNodeModuleDirectories(system, getDirectory(system, directory)),
       ];
 
-// The file of the first package of the node_modules directories that a subpath names: the one
-// that it exports, or, for a package with no exports, the one that the subpath names as a path,
-// where Node looks on in the next directory if there's none. Node finds no file where a package
-// doesn't export the subpath.
 const resolvePackage = (
   system: ProgramSystem,
   specifier: string,
@@ -253,9 +246,7 @@ const isRelative = (specifier: string) =>
 export const isNodeModule = (specifier: string) =>
   specifier.startsWith("node:") || NODE_MODULES.has(specifier);
 
-// The file that a require of a specifier loads, as Node's require resolves it from a module, or
-// undefined where it loads none, or a module that Node builds in or a package's import.
-const resolveRequire = (system: ProgramSystem, specifier: string, fileName: string) => {
+export const resolveRequire = (system: ProgramSystem, specifier: string, fileName: string) => {
   if (isNodeModule(specifier) || specifier.startsWith("#")) return undefined;
   const directory = getDirectory(system, fileName);
   const found = isRelative(specifier)
@@ -270,7 +261,6 @@ const resolveRequire = (system: ProgramSystem, specifier: string, fileName: stri
   return found === undefined ? undefined : system.realpath(found);
 };
 
-// A name that a node declares, rather than one that it reads or a property's name.
 const isBindingName = (node: ts.Identifier) => {
   const parent = node.parent;
   return (
@@ -284,6 +274,21 @@ const isBindingName = (node: ts.Identifier) => {
   );
 };
 
+export const isProcessExit = (node: ts.Node) => {
+  const call = ts.isExpressionStatement(node) ? node.expression : node;
+  return (
+    ts.isCallExpression(call) &&
+    ts.isPropertyAccessExpression(call.expression) &&
+    ts.isIdentifier(call.expression.expression) &&
+    call.expression.expression.text === "process" &&
+    call.expression.name.text === "exit" &&
+    (call.arguments.length === 0 ||
+      (call.arguments.length === 1 &&
+        ts.isNumericLiteral(call.arguments[0]) &&
+        call.arguments[0].text === "0"))
+  );
+};
+
 // Whether a file declares process, which process.env then doesn't read Node's.
 export const isProcessDeclared = (file: ts.SourceFile) => {
   const visit = (node: ts.Node): boolean =>
@@ -292,22 +297,20 @@ export const isProcessDeclared = (file: ts.SourceFile) => {
   return visit(file);
 };
 
-// The value of an expression that only compares literals and the environment variables that
-// process.env names, as the system's environment gives them, or undefined for another.
 const getConstant = (
   node: ts.Expression,
-  isProcessDeclared: boolean,
+  isInnerProcessDeclared: boolean,
   system: ProgramSystem,
 ): { value: unknown } | undefined => {
   if (ts.isParenthesizedExpression(node)) {
-    return getConstant(node.expression, isProcessDeclared, system);
+    return getConstant(node.expression, isInnerProcessDeclared, system);
   }
   if (ts.isStringLiteralLike(node)) return { value: node.text };
   if (node.kind === ts.SyntaxKind.TrueKeyword) return { value: true };
   if (node.kind === ts.SyntaxKind.FalseKeyword) return { value: false };
   if (node.kind === ts.SyntaxKind.NullKeyword) return { value: null };
   if (
-    !isProcessDeclared &&
+    !isInnerProcessDeclared &&
     ts.isPropertyAccessExpression(node) &&
     ts.isPropertyAccessExpression(node.expression) &&
     node.expression.name.text === "env" &&
@@ -317,12 +320,12 @@ const getConstant = (
     return { value: system.getEnvironmentVariable(node.name.text) };
   }
   if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) {
-    const operand = getConstant(node.operand, isProcessDeclared, system);
+    const operand = getConstant(node.operand, isInnerProcessDeclared, system);
     return operand === undefined ? undefined : { value: !operand.value };
   }
   if (!ts.isBinaryExpression(node)) return undefined;
-  const left = getConstant(node.left, isProcessDeclared, system);
-  const right = getConstant(node.right, isProcessDeclared, system);
+  const left = getConstant(node.left, isInnerProcessDeclared, system);
+  const right = getConstant(node.right, isInnerProcessDeclared, system);
   if (left === undefined || right === undefined) return undefined;
   const kind = node.operatorToken.kind;
   return kind === ts.SyntaxKind.EqualsEqualsEqualsToken
@@ -336,17 +339,15 @@ const getConstant = (
           : undefined;
 };
 
-// Code that never runs, as a condition that only compares constants skips it, such as the branch
-// of a package's index for the other NODE_ENV, whose requires load nothing.
 export const isDeadCode = (
   node: ts.Node,
-  isProcessDeclared: boolean,
+  isInnerProcessDeclared: boolean,
   system: ProgramSystem,
 ): boolean => {
   const parent = node.parent;
   if (parent === undefined) return false;
   const getTruth = (condition: ts.Expression) => {
-    const constant = getConstant(condition, isProcessDeclared, system);
+    const constant = getConstant(condition, isInnerProcessDeclared, system);
     return constant === undefined ? undefined : Boolean(constant.value);
   };
   const isSkipped =
@@ -360,12 +361,10 @@ export const isDeadCode = (
             getTruth(parent.left) === false) ||
             (parent.operatorToken.kind === ts.SyntaxKind.BarBarToken &&
               getTruth(parent.left) === true));
-  return isSkipped || isDeadCode(parent, isProcessDeclared, system);
+  return isSkipped || isDeadCode(parent, isInnerProcessDeclared, system);
 };
 
-// The file that an import of a specifier loads, as Node's import resolves it, or undefined where
-// it loads none, or a module that Node builds in or a package's import.
-const resolveImport = (system: ProgramSystem, specifier: string, fileName: string) => {
+export const resolveImport = (system: ProgramSystem, specifier: string, fileName: string) => {
   if (isNodeModule(specifier) || specifier.startsWith("#")) return undefined;
   const directory = getDirectory(system, fileName);
   const loadExact = (path: string) => (system.fileExists(path) ? path : undefined);
@@ -393,9 +392,6 @@ const isRequireCall = (node: ts.Node): node is ts.CallExpression =>
   node.arguments.length === 1 &&
   ts.isStringLiteralLike(node.arguments[0]);
 
-// The file that Node loads for a module's specifier, which a require or an import names, among the
-// system's files, or undefined for a require that never runs, where a condition that only compares
-// constants skips it, such as the one of a package's index for the other NODE_ENV.
 export const resolveModule = (
   specifier: ts.StringLiteralLike,
   fileName: string,
@@ -410,7 +406,6 @@ export const resolveModule = (
   return resolveImport(system, specifier.text, fileName);
 };
 
-// The type that the package.json nearest a directory gives its JavaScript files.
 const getPackageType = (system: ProgramSystem, directory: string): unknown => {
   const found = readPackage(system, directory);
   return found !== undefined || directory === "/"
@@ -418,8 +413,15 @@ const getPackageType = (system: ProgramSystem, directory: string): unknown => {
     : getPackageType(system, getDirectory(system, directory));
 };
 
-// Syntax that only an ES module has, which makes Node load a .js file of a package with no type as
-// one.
+export const findPackageDirectory = (system: ProgramSystem, path: string): string | undefined => {
+  const directory = getDirectory(system, path);
+  return system.fileExists(`${directory}/package.json`)
+    ? directory
+    : directory === "/"
+      ? undefined
+      : findPackageDirectory(system, directory);
+};
+
 const hasModuleSyntax = (node: ts.Node): boolean =>
   ts.isImportDeclaration(node) ||
   ts.isExportDeclaration(node) ||
@@ -433,8 +435,6 @@ const hasModuleSyntax = (node: ts.Node): boolean =>
   (ts.isForOfStatement(node) && node.awaitModifier !== undefined) ||
   (!ts.isFunctionLike(node) && (ts.forEachChild(node, hasModuleSyntax) ?? false));
 
-// A JavaScript file, which Node loads as an ES module where its extension or its package's type
-// makes it one, or, for a .js file of a package with no type, its syntax, and else as CommonJS.
 export const createJavaScriptFile = (
   fileName: string,
   text: string,

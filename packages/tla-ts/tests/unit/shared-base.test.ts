@@ -15,11 +15,10 @@ import type { CheckBase, CliSettings } from "../../src/search";
 
 const directories: string[] = [];
 
-afterAll(() => directories.forEach((directory) => rmSync(directory, { recursive: true })));
+afterAll(() => {
+  for (const directory of directories) rmSync(directory, { recursive: true });
+});
 
-// Modules that bump a counter they share as they load: second.ts sees 2 where first.ts loads
-// before it, as Node sees once it imports both, and late.ts, which sees 3, asserts it sees 1. The
-// state of counted.ts changes at each step, so its model has a variable, where the others have none.
 const writeModules = () => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-shared-"));
   directories.push(directory);
@@ -38,11 +37,10 @@ const writeModules = () => {
     "replay.mjs":
       'await import("./first.ts");\nconst second = await import("./second.ts");\nconst late = await import("./late.ts");\nconsole.log(second.isSecond(), late.isFirst());\n',
   };
-  Object.entries(files).forEach((entry) => writeFileSync(join(directory, entry[0]), entry[1]));
+  for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
   return directory;
 };
 
-// The result of a check of a file's spec, or the message of the error that stops it.
 const checkInput = (input: CompiledInput, base?: CheckBase) => {
   const options: CheckOptions & CliSettings = {
     source: input.source,
@@ -58,7 +56,6 @@ const checkInput = (input: CompiledInput, base?: CheckBase) => {
   );
 };
 
-// What a group's base holds, which no check of a file of the group changes.
 const getBaseState = (base: CheckBase) => {
   const environment = base.environment;
   return {
@@ -108,8 +105,7 @@ describe("checks of the files of a group from its base", () => {
       expect(shared).toEqual(await checkInput(input));
       results.push(typeof shared === "string" ? shared : shared.status);
     }
-    // late.ts has no state, so its check reads isFirst as an ASSUME.
     expect(results).toEqual(["success", "success", "assumption-violation", "success"]);
     expect(getBaseState(base)).toEqual(before);
-  }, 300_000);
+  });
 });

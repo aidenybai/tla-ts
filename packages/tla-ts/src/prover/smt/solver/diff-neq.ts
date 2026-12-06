@@ -12,9 +12,7 @@ interface Diseq {
   offset: number;
 }
 
-const throwNotSupported = (): never => {
-  throw new SmtTacticError("goal is not diff neq");
-};
+const createNotSupportedError = () => new SmtTacticError("goal is not diff neq");
 
 class DiffNeq {
   private var2expr: number[] = [];
@@ -58,7 +56,7 @@ class DiffNeq {
 
   private processLe(lhs: number, rhs: number) {
     const manager = this.manager;
-    if (manager.sorts[lhs] !== SORT_INT) throwNotSupported();
+    if (manager.sorts[lhs] !== SORT_INT) throw createNotSupportedError();
     const rhsValue = manager.isUninterpretedConst(lhs) ? this.getSmallNumeral(rhs) : undefined;
     if (rhsValue !== undefined) {
       const variable = this.mkVar(lhs);
@@ -66,7 +64,7 @@ class DiffNeq {
       return;
     }
     const lhsValue = manager.isUninterpretedConst(rhs) ? this.getSmallNumeral(lhs) : undefined;
-    if (lhsValue === undefined) return throwNotSupported();
+    if (lhsValue === undefined) throw createNotSupportedError();
     const variable = this.mkVar(rhs);
     this.lowers[variable] = Math.max(this.lowers[variable], lhsValue);
   }
@@ -74,21 +72,22 @@ class DiffNeq {
   private processNeqCore(first: number, second: number, offset: number) {
     const firstVar = this.mkVar(first);
     const secondVar = this.mkVar(second);
-    if (firstVar === secondVar) throwNotSupported();
+    if (firstVar === secondVar) throw createNotSupportedError();
     if (firstVar < secondVar) this.diseqs[secondVar].push({ other: firstVar, offset: -offset });
     else this.diseqs[firstVar].push({ other: secondVar, offset });
   }
 
   private processNeq(inputLhs: number, inputRhs: number) {
     const manager = this.manager;
-    if (manager.sorts[inputLhs] !== SORT_INT) throwNotSupported();
+    if (manager.sorts[inputLhs] !== SORT_INT) throw createNotSupportedError();
     if (manager.isUninterpretedConst(inputLhs) && manager.isUninterpretedConst(inputRhs))
       return this.processNeqCore(inputLhs, inputRhs, 0);
     const [lhs, rhs] = manager.isNumeral(inputLhs) ? [inputRhs, inputLhs] : [inputLhs, inputRhs];
-    if (!manager.isNumeral(rhs)) throwNotSupported();
+    if (!manager.isNumeral(rhs)) throw createNotSupportedError();
     const offset = this.getSmallNumeral(rhs);
-    if (offset === undefined) return throwNotSupported();
-    if (manager.getOp(lhs) !== OP_ADD || manager.getNumArgs(lhs) !== 2) return throwNotSupported();
+    if (offset === undefined) throw createNotSupportedError();
+    if (manager.getOp(lhs) !== OP_ADD || manager.getNumArgs(lhs) !== 2)
+      throw createNotSupportedError();
     const [first, second] = manager.getArgs(lhs);
     const negatedSecond = manager.getTimesMinusOneArg(second);
     if (
@@ -104,7 +103,7 @@ class DiffNeq {
       manager.isUninterpretedConst(negatedFirst)
     )
       return this.processNeqCore(second, negatedFirst, offset);
-    throwNotSupported();
+    throw createNotSupportedError();
   }
 
   compile(goal: Goal) {
@@ -116,12 +115,12 @@ class DiffNeq {
       else if (manager.isNot(form) && manager.getOp(manager.getArg(form, 0)) === OP_EQ) {
         const atom = manager.getArg(form, 0);
         this.processNeq(manager.getArg(atom, 0), manager.getArg(atom, 1));
-      } else throwNotSupported();
+      } else throw createNotSupportedError();
     }
     for (let variable = 0; variable < this.uppers.length; variable++) {
       if (this.lowers[variable] === INT_MIN || this.uppers[variable] === INT_MAX)
-        throwNotSupported();
-      if (this.lowers[variable] !== 0) throwNotSupported();
+        throw createNotSupportedError();
+      if (this.lowers[variable] !== 0) throw createNotSupportedError();
     }
   }
 

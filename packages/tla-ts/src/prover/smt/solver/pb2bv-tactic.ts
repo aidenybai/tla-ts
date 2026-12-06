@@ -29,14 +29,14 @@ import { type Definition, type Dependency, type Goal, joinDependencies } from ".
 import { ObjMap } from "./hashtable";
 import { getGcd, Rational } from "./rational";
 import { RefVector } from "./ref-vector";
-import { Rewriter, type RewriterOptions } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import { DEFAULT_PRINT_ENVIRONMENT, printExpr } from "./smt2-printer";
+import { getPresent } from "../../../get-present";
 
 const LINEAR_OPS = [OP_LE, OP_GE, OP_LT, OP_GT, OP_ADD, OP_NUM];
 
-// only_01_visitor, which visits each subterm after its arguments: the first expression outside
-// pseudo-Boolean constraints over Booleans and 0-1 integers, or undefined.
 export const findNonPb = (manager: AstManager, forms: number[], bounds: BoundManager) => {
   const isNonPb = (expr: number) => {
     if (manager.kinds[expr] !== KIND_APP) return true;
@@ -403,7 +403,7 @@ class Pb2Bv {
         this.addBoundsDependencies(monomial);
         return { coeff: Rational.one, lit: { variable: monomial, isSigned: false } };
       }
-      const [coeffExpr, variable] = getMulArgs(monomial) as number[];
+      const [coeffExpr, variable] = getPresent(getMulArgs(monomial));
       this.addBoundsDependencies(variable);
       const coeff = manager.getRationalValue(coeffExpr);
       if (!coeff.isNegative()) return { coeff, lit: { variable, isSigned: false } };
@@ -417,12 +417,12 @@ class Pb2Bv {
           second.monomial.coeff.compare(first.monomial.coeff) || first.index - second.index,
       )
       .map((entry) => entry.monomial);
-    const negate = (monomials: Monomial[], total: Rational) => ({
-      polynomial: monomials.map((monomial) => ({
+    const negate = (innerMonomials: Monomial[], total: Rational) => ({
+      polynomial: innerMonomials.map((monomial) => ({
         coeff: monomial.coeff,
         lit: { variable: monomial.lit.variable, isSigned: !monomial.lit.isSigned },
       })),
-      bound: monomials.reduce((sum, monomial) => sum.add(monomial.coeff), total.neg()),
+      bound: innerMonomials.reduce((sum, monomial) => sum.add(monomial.coeff), total.neg()),
     });
     if (kind === GE) return this.mkPbc(sorted, bound, isRoot);
     if (kind === LE) {

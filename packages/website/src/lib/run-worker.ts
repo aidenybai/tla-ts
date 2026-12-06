@@ -1,7 +1,8 @@
-import { check, formatValue, parseModule, TlaError, type CheckResult, type Value } from "tla-ts";
+import { check, formatValue, parseModule, TlaError, type CheckResult, type Value } from "tla";
 import {
   isStackOverflow,
   STACK_OVERFLOW_MESSAGE,
+  TlaDumpLimitError,
   TlaStackLimitError,
   TlaStackOverflowError,
 } from "../../../tla-ts/src/errors";
@@ -16,7 +17,6 @@ export interface RunRequest {
   config: string;
   modules?: Record<string, string>;
   isSearchShown?: boolean;
-  // The TypeScript file that the spec was compiled from, which the worker checks instead.
   typescript?: CompileRequest;
 }
 
@@ -32,25 +32,15 @@ export interface RunResult {
   activeLine: number | undefined;
   notes: LineNote[];
   search?: Search;
-  // The most states of a search that the run kept no graph of, as it passed them.
   graphOmittedPast?: number;
 }
 
-// The most states whose graph a run keeps. The graph holds the text of every state it reaches, which
-// for a model of a large heap runs to megabytes a state: Solid's solid.js reached 600 states and
-// 2.8 GB in six minutes, and filled the worker's memory in nine. The page lists far fewer.
-const MOST_GRAPH_STATES = 100;
+const MOST_GRAPH_STATES = 500;
 
-// The most values that a check stores, as maxStoredValues counts them. A browser crashes the tab
-// whose worker runs out of heap, and a page can't bound that heap, so a check that would store more
-// stops first. The heap a state holds varies, from 7.6 KB for Solid's solid.js to 160 KB for Effect's
-// Schema.ts in Node, but the heap a value holds doesn't: about 21 bytes for both. In headless
-// Chromium 131, whose renderer gives the worker 4,096 MB, solid.js stops at the bound at 135,598
-// states with 1,203 MB of live heap, its program's included. With the 1,400 MB that a program at the
-// most characters the page checks needs to start its check, that leaves 1,500 MB to spare.
+const MOST_GRAPH_LENGTH = 10_000_000;
+
 const MOST_STORED_VALUES = 50_000_000;
 
-// What stops a check whose graph passed the most states that a run keeps.
 class GraphOmittedError extends Error {}
 
 const getTitle = (result: CheckResult) => {
@@ -80,14 +70,9 @@ const getNote = (line: number, text: string, tone: LineNote["tone"]): LineNote =
 
 const getStateText = (state: Record<string, Value>) =>
   Object.entries(state)
-    .map(([name, value]) => `${name} = ${formatValue(value)}`)
+    .map((entry) => `${entry[0]} = ${formatValue(entry[1])}`)
     .join(", ");
 
-// The worker compiles as well as checks: it prepares JS.tla's runtime from the host that
-// the build recorded, the realm of the Node that built the site, which it fetches as it starts,
-// while it loads the compiler, and parses TypeScript's declaration files, for every compile and
-// run. A run compiles its TypeScript file again, which costs less than keeping the specs it
-// compiled.
 const host: Promise<JsTlaHost> = fetch(
   new URL(`${import.meta.env.BASE_URL}js-tla-host.json`, import.meta.url),
 ).then((response) => response.json());
@@ -98,16 +83,16 @@ const jsTla = Promise.all([
   import("../../../tla-ts/src/typescript/program"),
   import("../../../tla-ts/src/typescript/spec/api"),
   import("../../../tla-ts/src/typescript/spec/prepare"),
-]).then(async ([loaded, libraries, packageFiles, program, api, prepare]) => ({
-  library: program.createLibrary(libraries.default),
-  files: packageFiles.default,
-  runtime: prepare.prepareHostRuntime(await host),
-  compile: api.compileJsTla,
-  getCompilation: loaded.getJsTlaCompilation,
+  import("../../../tla-ts/src/typescript/spec/frame"),
+]).then(async (entry) => ({
+  library: entry[3].createLibrary(entry[1].default),
+  files: entry[2].default,
+  runtime: entry[5].prepareHostRuntime(await host),
+  compile: entry[4].compileJsTla,
+  getCompilation: entry[0].getJsTlaCompilation,
+  getExportLines: entry[6].getExportLines,
 }));
 
-// The spec that a run checks, and the module that the page shows of it, whose lines a result marks:
-// on JS.tla, the module of the program's code, as the compile laid out its tree.
 const getRun = async (request: RunRequest) => {
   const loaded = await jsTla;
   if (request.typescript === undefined) {
@@ -118,19 +103,24 @@ const getRun = async (request: RunRequest) => {
         loadModule: (name: string) => request.modules?.[name],
       },
       shown: parseModule(request.source),
+      uncalledLine: undefined,
     };
   }
   const files = request.typescript.files ?? loaded.files;
   const spec = loaded.compile({ ...request.typescript, files }, loaded.runtime, loaded.library);
   checkCodeLength(spec.codeLength);
+  const fileName = request.typescript.fileName;
   return {
     spec,
     shown: spec.preparedModules.find((prepared) => prepared.name === "ProgramCode")?.module,
+    uncalledLine:
+      spec.exportCounts === undefined
+        ? undefined
+        : loaded.getExportLines(spec.exportCounts, fileName.slice(fileName.lastIndexOf("/") + 1))
+            .uncalled,
   };
 };
 
-// A check of the spec, with the graph of its search where it's shown, which the check stops keeping
-// past the most states, as its progress, once a minute, tells.
 const checkRun = async (
   spec: Awaited<ReturnType<typeof getRun>>["spec"],
   isSearchShown: boolean,
@@ -139,7 +129,9 @@ const checkRun = async (
   const result = await check({
     ...spec,
     maxStoredValues: MOST_STORED_VALUES,
-    dump: isSearchShown ? { path: "search.dot", dot: true, actionLabels: true } : undefined,
+    dump: isSearchShown
+      ? { path: "search.dot", dot: true, actionLabels: true, maxLength: MOST_GRAPH_LENGTH }
+      : undefined,
     writeFile: (_path, content) =>
       graphs.push(typeof content === "string" ? content : new TextDecoder().decode(content)),
     onProgress: (progress) => {
@@ -153,22 +145,33 @@ const checkRun = async (
     },
   });
   const isGraphOmitted = isSearchShown && result.distinctStates > MOST_GRAPH_STATES;
-  return { result, graphs: isGraphOmitted ? [] : graphs, isGraphOmitted };
+  return {
+    result,
+    graphs: isGraphOmitted ? [] : graphs,
+    omittedPast: isGraphOmitted ? MOST_GRAPH_STATES : undefined,
+  };
 };
 
 const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
   const run = await getRun(request);
   const config = run.spec.config;
-  // A search that passes the most states checks again without its graph.
   const checked = await checkRun(run.spec, request.isSearchShown === true).catch(
     (error: unknown) => {
-      if (!(error instanceof GraphOmittedError)) throw error;
-      return checkRun(run.spec, false).then((rerun) => ({ ...rerun, isGraphOmitted: true }));
+      if (!(error instanceof GraphOmittedError) && !(error instanceof TlaDumpLimitError)) {
+        throw error;
+      }
+      return checkRun(run.spec, false).then((rerun) => ({
+        ...rerun,
+        omittedPast: error instanceof TlaDumpLimitError ? error.states : MOST_GRAPH_STATES,
+      }));
     },
   );
   const result = checked.result;
   if (request.typescript !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {
     throw new TlaStackLimitError(WORKER_STACK, result.depth);
+  }
+  if (result.status === "success" && run.uncalledLine !== undefined) {
+    return getErrorResult(run.uncalledLine);
   }
   const graphs = checked.graphs;
   const lastStep = result.violation?.trace.at(-1);
@@ -193,11 +196,11 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
             call === undefined ? initLine : getDefinitionLine(call.replace(/\(.*$/, "")),
           )
         : undefined,
-    graphOmittedPast: checked.isGraphOmitted ? MOST_GRAPH_STATES : undefined,
+    graphOmittedPast: checked.omittedPast,
     notes: [
       ...(lastStep === undefined ||
       variableLine === undefined ||
-      (request.isSearchShown && !checked.isGraphOmitted)
+      (request.isSearchShown && checked.omittedPast === undefined)
         ? []
         : [getNote(variableLine, getStateText(lastStep.state), "neutral")]),
       ...(lastStep === undefined || violatedLine === undefined
@@ -212,10 +215,6 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
 // The stack that a browser gives its worker, about half of Node's, whose size it doesn't tell.
 const WORKER_STACK = "the browser worker's stack";
 
-// The message that the page shows of an error: an overflow of the worker's stack, which for a
-// TypeScript program tla-ts can't check, as the CLI says, and is TLC's verdict only on a spec of
-// TLA+; a stop's, as tla-ts gives it; or another error's, which a bug throws, by its name, so that
-// the page reports it rather than wait for an answer.
 const getErrorMessage = (error: unknown, isTypeScript: boolean) =>
   isStackOverflow(error) || error instanceof TlaStackOverflowError
     ? isTypeScript
@@ -258,7 +257,6 @@ self.onmessage = async (event: MessageEvent<JsTlaRequest>) => {
   }
 };
 
-// A promise that rejects with no handler answers nothing, so it fails what the page waits for.
 self.addEventListener("unhandledrejection", (event) => {
   self.postMessage({ failed: getErrorMessage(event.reason, true) } satisfies JsTlaResponse);
 });

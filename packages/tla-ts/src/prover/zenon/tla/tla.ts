@@ -492,7 +492,7 @@ export const getExtensionNodes = (
   formula: Expr,
   goalness: number,
 ): ExtensionNodes => {
-  // OCaml evaluates the operands of @ right to left, so the last rules run first, which decides the names of fresh variables.
+  // Zenon's OCaml evaluates the operands of @ right to left, so the last rules run first.
   const bounded = getBoundedInstances(context, formula, goalness);
   const right = getEqualityPropositionNodes(context, formula, false);
   const left = getEqualityPropositionNodes(context, formula, true);

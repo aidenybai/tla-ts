@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08469 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN [b13101 \in DOMAIN [x \in 1..2 |-> x] |-> (b13101 % 0)] \subseteq (((<<1, 2>> \o <<>>) \cap (1..3 \cap {})) \cup (DOMAIN [x \in Nat |-> x + 1] .. ({1})[2]))))
+Test == PrintT(((DOMAIN [b13101 \in (DOMAIN [x \in 1..2 |-> x]) |-> (b13101 % 0)]) \subseteq (((<<1, 2>> \o <<>>) \cap (1..3 \cap {})) \cup ((DOMAIN [x \in Nat |-> x + 1]) .. ({1})[2]))))
 ====
 
 (*--- recorded

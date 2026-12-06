@@ -1,12 +1,11 @@
-// This strategy skips elim-uncnstr's elimination and the simplifier's local_ctx option, as they
-// change almost none of tlapm's obligations.
 import type { AstManager } from "./ast";
 import { ctxSimplify } from "./ctx-simplify";
 import { collectUnconstrained, disableQuantified } from "./elim-uncnstr";
 import { Goal } from "./goal";
 import { propagateValues } from "./propagate-values";
 import { applyQeLite } from "./qe-lite";
-import { Rewriter, type RewriterOptions, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { type RewriterOptions, TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { RefVector } from "./ref-vector";
 import { RewriterTpl } from "./rewriter-tpl";
 

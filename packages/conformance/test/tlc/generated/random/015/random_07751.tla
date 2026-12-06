@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07751 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Cardinality({1}) - SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0)) \div (IF FALSE THEN 7 ELSE -1 * Cardinality(2..1))) % CASE ((SUBSET {1} = 2..1) => (\E b11954 \in SUBSET {1} : TRUE)) -> {(CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE), (3 % -1)} [] OTHER -> Len(SubSeq(<<1>>, 2, 2))))
+Test == PrintT((((Cardinality({1}) - SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0)) \div (IF FALSE THEN 7 ELSE -1 * Cardinality(2..1))) % CASE (((SUBSET {1}) = 2..1) => (\E b11954 \in (SUBSET {1}) : TRUE)) -> {(CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE), (3 % -1)} [] OTHER -> Len(SubSeq(<<1>>, 2, 2))))
 ====
 
 (*--- recorded

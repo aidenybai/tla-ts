@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04028 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(<<LET b6330 == (3 % 0) IN (<<5, 6>>)[-1], (CHOOSE b6331 \in (SUBSET {1} \ 1..3) : Tail(<<1>>))>>))
+Test == PrintT(Tail(<<LET b6330 == (3 % 0) IN (<<5, 6>>)[-1], (CHOOSE b6331 \in ((SUBSET {1}) \ 1..3) : Tail(<<1>>))>>))
 ====
 
 (*--- recorded

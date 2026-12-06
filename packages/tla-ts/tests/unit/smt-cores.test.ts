@@ -7,9 +7,7 @@ const run = (lines: string[]) => {
   return output.join("\n").split("\n");
 };
 
-// Each expected value is what z3 5.3.2 prints for the script.
 describe("runSmtlibScript orders cores and terms as Z3 does", () => {
-  // context::mk_unsat_core maps each literal of the conflict to its own assumption.
   it("keeps both polarities of an assumed variable in the unsat core", () => {
     expect(
       run([
@@ -44,7 +42,6 @@ describe("runSmtlibScript orders cores and terms as Z3 does", () => {
     ]);
   });
 
-  // pb_rewriter's compare: q is parsed before p here, and p has the smaller id.
   it("orders the arguments of a pseudo-Boolean constraint by ast id", () => {
     expect(
       run([
@@ -65,7 +62,6 @@ describe("runSmtlibScript orders cores and terms as Z3 does", () => {
     ]);
   });
 
-  // arith_qe_util::normalize_sum sorts by mul_lt, which compares ids.
   it("orders the terms of an equality that qe solves by ast id", () => {
     expect(
       run([
@@ -88,7 +84,6 @@ describe("runSmtlibScript orders cores and terms as Z3 does", () => {
     ]);
   });
 
-  // tseitin_cnf_tactic's swap_if_gt compares ids.
   it("orders the atoms of an or of three ands by ast id", () => {
     expect(
       run([
@@ -113,7 +108,6 @@ describe("runSmtlibScript orders cores and terms as Z3 does", () => {
     ]);
   });
 
-  // propagate_values_tactic::run only eliminates redundancies under proofs.
   it("leaves the goal to propagate-values as it is when proofs are on", () => {
     expect(
       run([

@@ -59,7 +59,7 @@ const encodeNumber = (value: number) => {
 };
 
 const encodeString = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)).join(", ")}>>`;
+  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
 
 const encodeLessThan = (left: number, right: number) =>
   Number.isNaN(left) || Number.isNaN(right) ? '"undefined"' : `${left < right}`.toUpperCase();
@@ -188,7 +188,7 @@ const VALUES = [...SPECIAL_VALUES, ...RANDOM_VALUES];
 
 const PAIR_VALUES = [
   ...SPECIAL_VALUES.slice(0, 28),
-  ...RANDOM_VALUES.filter((_, index) => index % 4 === 0),
+  ...RANDOM_VALUES.filter((_value, index) => index % 4 === 0),
 ];
 
 const PAIRS = PAIR_VALUES.flatMap((left) => PAIR_VALUES.map((right) => [left, right] as const));
@@ -201,7 +201,7 @@ const loadModule = (name: string) => {
 const getFailures = async (checks: NumberCheck[]) => {
   const assumptions = Array.from(
     { length: Math.ceil(checks.length / CHECKS_PER_ASSUME) },
-    (_, index) =>
+    (_value, index) =>
       `ASSUME PrintT(<<${checks
         .slice(index * CHECKS_PER_ASSUME, (index + 1) * CHECKS_PER_ASSUME)
         .map((innerCheck) => `${innerCheck.actual} = ${innerCheck.expected}`)
@@ -218,7 +218,7 @@ const getFailures = async (checks: NumberCheck[]) => {
   const outcomes = printed.join("\n").match(/TRUE|FALSE/g) ?? [];
   expect(outcomes).toHaveLength(checks.length);
   return checks
-    .filter((_, index) => outcomes[index] === "FALSE")
+    .filter((_value, index) => outcomes[index] === "FALSE")
     .map((innerCheck) => innerCheck.name);
 };
 
@@ -238,14 +238,12 @@ const createBinaryChecks = (
   getExpected: (left: number, right: number) => string,
   pairs: (readonly [number, number])[] = PAIRS,
 ) =>
-  pairs.map(([left, right]) => ({
-    name: `${operator}(${Object.is(left, -0) ? "-0" : left}, ${Object.is(right, -0) ? "-0" : right})`,
-    actual: `${operator}(${encodeNumber(left)}, ${encodeNumber(right)})`,
-    expected: getExpected(left, right),
+  pairs.map((entry) => ({
+    name: `${operator}(${Object.is(entry[0], -0) ? "-0" : entry[0]}, ${Object.is(entry[1], -0) ? "-0" : entry[1]})`,
+    actual: `${operator}(${encodeNumber(entry[0])}, ${encodeNumber(entry[1])})`,
+    expected: getExpected(entry[0], entry[1]),
   }));
 
-// What a module that extends another prints: ESNumber or ESBigNat, whose operators tla-ts runs
-// natively where it can, or its copy named with Plain, the same TLA+ under a name tla-ts doesn't know.
 const getPrintedResults = async (module: string, results: string[]) => {
   const printed: string[] = [];
   const result = await check({
@@ -262,8 +260,6 @@ const getPrintedResults = async (module: string, results: string[]) => {
   return [result.status, result.violation?.message, ...printed];
 };
 
-// Doubles at the edges that the native arithmetic must keep: subnormals, the largest finite
-// doubles, the integers about 2^53, and the 2^30 bound of an "int" Number.
 const EDGE_VALUES = [
   2 ** -1060,
   -(2 ** -1074) * 5,
@@ -281,7 +277,6 @@ const ARITHMETIC_PAIRS = [...PAIR_VALUES, ...EDGE_VALUES].flatMap((left) =>
   [...PAIR_VALUES, ...EDGE_VALUES].map((right) => [left, right] as const),
 );
 
-// Bases and exponents whose powers PowFinite computes exactly, and others that fall back.
 const POWER_PAIRS = [...SPECIAL_VALUES.slice(0, 28), 1024, 2 ** 29, 3 ** 20, -2, 0.75].flatMap(
   (base) =>
     [1, 2, 3, 5, 10, 31, 52, 53, 100, -1, -2, 0.5, 0, -0].map(
@@ -289,7 +284,7 @@ const POWER_PAIRS = [...SPECIAL_VALUES.slice(0, 28), 1024, 2 ** 29, 3 ** 20, -2,
     ),
 );
 
-describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, () => {
+describe("ESNumber matches JavaScript's Number semantics", () => {
   it("encodes constants and integers in the canonical form", async () => {
     const failures = await getFailures([
       { name: "NaN", actual: "NaN", expected: encodeNumber(NaN) },
@@ -536,20 +531,16 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     expect(failures).toEqual([]);
   });
 
-  // tla-ts runs StrToNum natively for a string of decimal digits, so it must give the record
-  // StringToNumber builds, printed in the same order of fields.
-  // tla-ts runs ESNumber's arithmetic natively where JavaScript's doubles give a finite nonzero
-  // result of finite nonzero operands, which must be the record the TLA+ builds, printed alike.
-  it("computes the arithmetic natively as its TLA+ does", { timeout: 300_000 }, async () => {
+  it("computes the arithmetic natively as its TLA+ does", async () => {
     const results = [
       ...["NumAdd", "NumSubtract", "NumMultiply", "NumDivide", "NumRemainder"].flatMap((operator) =>
         ARITHMETIC_PAIRS.map(
-          ([left, right]) => `ToString(${operator}(${encodeNumber(left)}, ${encodeNumber(right)}))`,
+          (entry) => `ToString(${operator}(${encodeNumber(entry[0])}, ${encodeNumber(entry[1])}))`,
         ),
       ),
       ...POWER_PAIRS.map(
-        ([base, exponent]) =>
-          `ToString(NumExponentiate(${encodeNumber(base)}, ${encodeNumber(exponent)}))`,
+        (entry) =>
+          `ToString(NumExponentiate(${encodeNumber(entry[0])}, ${encodeNumber(entry[1])}))`,
       ),
       ...[...VALUES, ...EDGE_VALUES].map((value) => `ToString(MathFloor(${encodeNumber(value)}))`),
     ];
@@ -558,8 +549,57 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     expect(await getPrintedResults("ESNumber", results)).toEqual(expected);
   });
 
-  // BigNats across limb boundaries, and one with a zero limb at the top, which ESBigNat's operators
-  // keep or drop as their TLA+ does.
+  it("compares Numbers natively as its TLA+ does", async () => {
+    const results = ARITHMETIC_PAIRS.filter(
+      (entry) => !Number.isNaN(entry[0]) && !Number.isNaN(entry[1]),
+    ).map((entry) => `NumCompare(${encodeNumber(entry[0])}, ${encodeNumber(entry[1])})`);
+    const expected = await getPrintedResults("ESNumberPlain", results);
+    expect(expected[0]).toBe("success");
+    expect(await getPrintedResults("ESNumber", results)).toEqual(expected);
+  });
+
+  it("computes the 32-bit integer operators and integer strings natively as its TLA+ does", async () => {
+    const operands = [
+      0,
+      -0,
+      1,
+      -1,
+      31,
+      2 ** 30,
+      -(2 ** 31),
+      2 ** 31 - 1,
+      2 ** 31,
+      2 ** 32 - 1,
+      2166136261,
+      16777619,
+      -1.5,
+      1e21,
+      Number.NaN,
+      -Infinity,
+    ];
+    const results = [
+      ...[
+        "NumBitwiseAND",
+        "NumBitwiseOR",
+        "NumBitwiseXOR",
+        "NumLeftShift",
+        "NumSignedRightShift",
+        "NumUnsignedRightShift",
+        "MathImul",
+      ].flatMap((operator) =>
+        operands.flatMap((left) =>
+          operands.map(
+            (right) => `ToString(${operator}(${encodeNumber(left)}, ${encodeNumber(right)}))`,
+          ),
+        ),
+      ),
+      ...[...operands, ...VALUES].map((value) => `NumToString(${encodeNumber(value)})`),
+    ];
+    const expected = await getPrintedResults("ESNumberPlain", results);
+    expect(expected[0]).toBe("success");
+    expect(await getPrintedResults("ESNumber", results)).toEqual(expected);
+  });
+
   it("runs ESBigNat's operators natively as its TLA+ does", async () => {
     const bigNats = [
       "<<>>",
@@ -588,8 +628,7 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     expect(await getPrintedResults("ESBigNat", results)).toEqual(expected);
   });
 
-  // A zero result is the TLA+'s constant PosZero or NegZero, which keeps its sign.
-  it("keeps the sign of a zero as its TLA+ does", { timeout: 120_000 }, async () => {
+  it("keeps the sign of a zero as its TLA+ does", async () => {
     const results = (
       [
         ["NumMultiply", 3, -0],
@@ -604,11 +643,18 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
         ["NumAdd", -0, -0],
         ["NumAdd", 2.5, -2.5],
         ["NumSubtract", -0, 0],
+        ["NumSubtract", 5, 5],
+        ["NumSubtract", 0, 2 ** 40],
+        ["NumAdd", 0, -0],
+        ["NumAdd", -0, 1.5],
+        ["NumMultiply", 0, -3],
+        ["NumMultiply", -0, -0],
+        ["NumDivide", -0, 60000],
+        ["NumDivide", 0, -2.5],
+        ["NumRemainder", 0, -1],
+        ["NumRemainder", -0, -0.5],
       ] as const
-    ).map(
-      ([operator, left, right]) =>
-        `ToString(${operator}(${encodeNumber(left)}, ${encodeNumber(right)}))`,
-    );
+    ).map((entry) => `ToString(${entry[0]}(${encodeNumber(entry[1])}, ${encodeNumber(entry[2])}))`);
     const floors = [-0.5, -0.25, 0.25, -0, -Number.MIN_VALUE].map(
       (value) => `ToString(MathFloor(${encodeNumber(value)}))`,
     );
@@ -619,10 +665,10 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
 
   it("reads strings with StrToNum as StringToNumber does", async () => {
     const strings = [
-      ...Array.from({ length: 1500 }, (_, index) => String(index)),
-      ...Array.from({ length: 200 }, (_, index) => String(index * 5_368_709)),
-      ...Array.from({ length: 300 }, (_, index) => `-${index * 3_578_183}`),
-      ...Array.from({ length: 100 }, (_, index) => `+${index}`),
+      ...Array.from({ length: 1500 }, (_value, index) => String(index)),
+      ...Array.from({ length: 200 }, (_value, index) => String(index * 5_368_709)),
+      ...Array.from({ length: 300 }, (_value, index) => `-${index * 3_578_183}`),
+      ...Array.from({ length: 100 }, (_value, index) => `+${index}`),
       ...[
         2 ** 30 - 1,
         2 ** 30,
@@ -683,7 +729,6 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     expect(await getPrinted('"k", "neg", "i", "m", "e"')).toEqual(["<<TRUE, TRUE>>"]);
   });
 
-  // StrToNum reads only a finite function natively, so a lazy one fails as StringToNumber fails.
   it.each(["[i \\in Nat |-> 49]", "[i \\in Nat |-> CHOOSE x \\in {} : TRUE]"])(
     "fails in StrToNum as StringToNumber does on %s",
     async (argument) => {
@@ -728,7 +773,7 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     ],
     ["half-integral", [0.5, -0.5, 1.5, 2.5, -2.5]],
     ["other nonintegral", [0.1, 1 / 3, -2 / 3, 0.25, Number.EPSILON, 1e-300]],
-  ])("exponentiates with %s exponents", async (_, exponents) => {
+  ])("exponentiates with %s exponents", async (_value, exponents) => {
     const bases = [
       ...SPECIAL_VALUES.slice(0, 22),
       Number.MAX_VALUE,
@@ -855,12 +900,12 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
       ['MathLogarithm("log10",', 0.9999, -0.000043431619807505604],
     ];
     const failures = await getFailures(
-      expectations.map(([operator, value, expected]) => ({
-        name: `${operator}(${value})`,
-        actual: operator.endsWith(",")
-          ? `${operator} ${encodeNumber(value)})`
-          : `${operator}(${encodeNumber(value)})`,
-        expected: encodeNumber(expected),
+      expectations.map((entry) => ({
+        name: `${entry[0]}(${entry[1]})`,
+        actual: entry[0].endsWith(",")
+          ? `${entry[0]} ${encodeNumber(entry[1])})`
+          : `${entry[0]}(${encodeNumber(entry[1])})`,
+        expected: encodeNumber(entry[2]),
       })),
     );
     expect(failures).toEqual([]);
@@ -889,13 +934,13 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     ];
     const values = [0, -0, NaN, Infinity, -Infinity, 2 ** -40, -(2 ** -60), 5e-324];
     const failures = await getFailures(
-      operators.flatMap(([operator, compute]) =>
+      operators.flatMap((entry) =>
         values.map((value) => ({
-          name: `${operator}(${Object.is(value, -0) ? "-0" : value})`,
-          actual: operator.endsWith(",")
-            ? `${operator} ${encodeNumber(value)})`
-            : `${operator}(${encodeNumber(value)})`,
-          expected: encodeNumber(compute(value)),
+          name: `${entry[0]}(${Object.is(value, -0) ? "-0" : value})`,
+          actual: entry[0].endsWith(",")
+            ? `${entry[0]} ${encodeNumber(value)})`
+            : `${entry[0]}(${encodeNumber(value)})`,
+          expected: encodeNumber(entry[1](value)),
         })),
       ),
     );
@@ -934,7 +979,6 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
         actual: `MathHypot(<<${numbers.map(encodeNumber).join(", ")}>>)`,
         expected: encodeNumber(Math.hypot(...numbers)),
       })),
-      // sqrt(14), which Math.hypot rounds wrongly.
       {
         name: "MathHypot(1, 2, 3)",
         actual: `MathHypot(<<${[1, 2, 3].map(encodeNumber).join(", ")}>>)`,
@@ -1033,10 +1077,10 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
         actual: `ParseFloatUnits(${encodeString(text)})`,
         expected: encodeNumber(parseFloat(text)),
       })),
-      ...integers.map(([text, radix]) => ({
-        name: `parseInt(${JSON.stringify(text)}, ${radix})`,
-        actual: `ParseIntUnits(${encodeString(text)}, ${radix})`,
-        expected: encodeNumber(parseInt(text, radix)),
+      ...integers.map((entry) => ({
+        name: `parseInt(${JSON.stringify(entry[0])}, ${entry[1]})`,
+        actual: `ParseIntUnits(${encodeString(entry[0])}, ${entry[1]})`,
+        expected: encodeNumber(parseInt(entry[0], entry[1])),
       })),
     ]);
     expect(failures).toEqual([]);

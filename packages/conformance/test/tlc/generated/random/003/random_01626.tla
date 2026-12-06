@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01626 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((<<([a |-> 1]).a, Head(<<1>>)>> = ({1, 1} \cup ([x \in 1..2 |-> x] .. 2))) <=> (((Nat \cup {1, 2}) \cup DOMAIN [x \in Nat |-> x + 1]) = {CASE TRUE -> 1 [] OTHER -> 7, (CHOOSE b2597 \in -1 : FALSE)})))
+Test == PrintT(((<<([a |-> 1]).a, Head(<<1>>)>> = ({1, 1} \cup ([x \in 1..2 |-> x] .. 2))) <=> (((Nat \cup {1, 2}) \cup (DOMAIN [x \in Nat |-> x + 1])) = {CASE TRUE -> 1 [] OTHER -> 7, (CHOOSE b2597 \in -1 : FALSE)})))
 ====
 
 (*--- recorded

@@ -47,7 +47,6 @@ const ITERATING_METHODS = new Set([
   "findIndex",
 ]);
 
-// The loop body or iterating callback a node runs in, before the nearest function that is not one.
 export const getEnclosingLoop = (node: ESTree.Node): ESTree.Node | null => {
   let child: ESTree.Node = node;
   let ancestor: ESTree.Node | null = node.parent;

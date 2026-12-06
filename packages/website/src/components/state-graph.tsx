@@ -26,7 +26,6 @@ interface StateRowProps {
   isButton: boolean;
 }
 
-// Memoized so hovering a state re-renders only the rows that dim or brighten.
 const StateRow = memo((props: StateRowProps) => {
   const Box = props.isButton ? "button" : "span";
   return (
@@ -124,8 +123,6 @@ const StateGraphRoot = (props: StateGraphProps) => {
   });
   const [fadeAbove, setFadeAbove] = useState(0);
   const [fadeBelow, setFadeBelow] = useState(0);
-  // The list fades toward an edge that hides more states, growing in over the first pixels
-  // scrolled, so the top stays crisp until the list moves.
   const updateFade = () => {
     const scroller = scrollRef.current;
     if (scroller === null) return;
@@ -145,7 +142,6 @@ const StateGraphRoot = (props: StateGraphProps) => {
   const items = virtualizer.getVirtualItems();
   const gutter = graph.isLoop ? LOOP_WIDTH_PX : 0;
   const maxDepth = Math.max(0, ...items.map((item) => graph.rows[item.index].depth));
-  // As in React DevTools, the indent shrinks so the deepest row on screen still has room.
   const indent =
     maxDepth === 0
       ? INDENT_PX
@@ -171,8 +167,6 @@ const StateGraphRoot = (props: StateGraphProps) => {
       }}
       className={cn("overflow-auto overscroll-none text-xs text-faint", props.className)}
     >
-      {/* One listener each on the list keeps the rows free of handlers, and so memoized. The
-          hover clears only on leaving the list, so crossing between two states dims nothing. */}
       <ol
         onPointerOver={(event) => {
           const stateId = getStateId(event.target);
@@ -225,7 +219,6 @@ const SKELETON_ROWS = [
   { box: "w-24", call: "w-14" },
 ];
 
-// A chain of states with bars for its text, drawn with the sizes of the real rows.
 const StateGraphSkeleton = () => (
   <ol aria-hidden className="flex flex-col items-start">
     {SKELETON_ROWS.map((row, index) => (

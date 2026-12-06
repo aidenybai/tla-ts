@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02504 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((2 - 2) - [a |-> 1, b |-> FALSE]) - (CHOOSE b3940 \in {b3941 \in {} : TRUE} : (\A b3942 \in {x \in 1..3 : x > 1} : TRUE))) :> ((LET b3943 == 1 IN b3943 - IF TRUE THEN 3 ELSE 2) - LET b3944 == (7 % 2) IN Cardinality(SUBSET {1}))))
+Test == PrintT(((((2 - 2) - [a |-> 1, b |-> FALSE]) - (CHOOSE b3940 \in {b3941 \in {} : TRUE} : (\A b3942 \in {x \in 1..3 : x > 1} : TRUE))) :> ((LET b3943 == 1 IN b3943 - IF TRUE THEN 3 ELSE 2) - LET b3944 == (7 % 2) IN Cardinality((SUBSET {1})))))
 ====
 
 (*--- recorded

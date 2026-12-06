@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04014 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [b6302 \in DOMAIN (2147483647 :> 2) |-> ((1 \div 3) - (b6302 * b6302))])
+Test == PrintT((DOMAIN [b6302 \in (DOMAIN (2147483647 :> 2)) |-> ((1 \div 3) - (b6302 * b6302))]))
 ====
 
 (*--- recorded

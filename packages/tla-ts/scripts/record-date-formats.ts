@@ -1,10 +1,3 @@
-// Records how Temporal's toLocaleString, and an Intl.DateTimeFormat's format of a Date in UTC and
-// of a Temporal object, format each kind of object in English into src/typescript/date-formats.ts:
-// for each option bag of
-// a set it enumerates, the error that Node throws, or the pattern of parts that its output follows,
-// where the pattern gives Node's output for every sample date and time that it checks.
-// Usage: bun scripts/run.ts record-date-formats (with a Node that has Temporal)
-
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -50,8 +43,8 @@ const BAGS: Record<string, Value>[] = [
   ...STYLES.map((dateStyle) => ({ dateStyle })),
   ...STYLES.map((timeStyle) => ({ timeStyle })),
   ...STYLES.flatMap((dateStyle) => STYLES.map((timeStyle) => ({ dateStyle, timeStyle }))),
-  ...Object.entries(COMPONENTS).flatMap(([key, values]) =>
-    values.map((value) => ({ [key]: value })),
+  ...Object.entries(COMPONENTS).flatMap((entry) =>
+    entry[1].map((value) => ({ [entry[0]]: value })),
   ),
   ...CYCLES,
   ...CYCLES.flatMap((cycle) => [
@@ -60,8 +53,6 @@ const BAGS: Record<string, Value>[] = [
   ]),
 ];
 
-// The bags that a DateTimeFormat takes beyond those: its flexible day periods, and the minutes and
-// seconds of a time with their fraction.
 const FORMAT_BAGS: Record<string, Value>[] = [
   ...["long", "short", "narrow"].flatMap((dayPeriod) => [
     { dayPeriod },
@@ -84,7 +75,6 @@ const KINDS = [
   "PlainMonthDay",
   "Instant",
   "DateTimeFormat",
-  // An Intl.DateTimeFormat's format of a Temporal object of each kind but an instant.
   ...["PlainDate", "PlainTime", "PlainDateTime", "PlainYearMonth", "PlainMonthDay"].map(
     (kind) => `DateTimeFormat.${kind}`,
   ),
@@ -101,20 +91,24 @@ interface Sample {
   millisecond: number;
 }
 
+const makeDate = (calendar: string, sample: Sample) =>
+  new Temporal.PlainDate(sample.year, sample.month, sample.day, calendar);
+
+const makeTime = (sample: Sample) =>
+  new Temporal.PlainTime(sample.hour, sample.minute, sample.second, sample.millisecond);
+
+const makeInstant = (calendar: string, sample: Sample) =>
+  makeDate(calendar, sample).toPlainDateTime(makeTime(sample)).toZonedDateTime("UTC").toInstant();
+
 const make = (kind: string, calendar: string, sample: Sample) => {
-  const date = new Temporal.PlainDate(sample.year, sample.month, sample.day, calendar);
-  const time = new Temporal.PlainTime(
-    sample.hour,
-    sample.minute,
-    sample.second,
-    sample.millisecond,
-  );
+  const date = makeDate(calendar, sample);
+  const time = makeTime(sample);
   if (kind === "PlainDate") return date;
   if (kind === "PlainTime") return time;
   if (kind === "PlainDateTime") return date.toPlainDateTime(time);
   if (kind === "PlainYearMonth") return date.toPlainYearMonth();
   if (kind === "PlainMonthDay") return date.toPlainMonthDay();
-  return date.toPlainDateTime(time).toZonedDateTime("UTC").toInstant();
+  return makeInstant(calendar, sample);
 };
 
 const format = (kind: string, calendar: string, sample: Sample, bag: Record<string, Value>) => {
@@ -132,12 +126,9 @@ const format = (kind: string, calendar: string, sample: Sample, bag: Record<stri
       return { text: new Intl.DateTimeFormat("en", { timeZone: "UTC", ...bag }).format(time) };
     }
     if (kind.startsWith("DateTimeFormat.")) {
+      const formatter = new Intl.DateTimeFormat("en", { timeZone: "UTC", ...bag });
       const object = make(kind.slice("DateTimeFormat.".length), calendar, sample);
-      return {
-        text: new Intl.DateTimeFormat("en", { timeZone: "UTC", ...bag }).format(
-          object as Temporal.PlainDate,
-        ),
-      };
+      return { text: String(Reflect.apply(formatter.format, formatter, [object])) };
     }
     return { text: make(kind, calendar, sample).toLocaleString("en", bag) };
   } catch (error) {
@@ -161,7 +152,6 @@ const MONTHS = [
 ];
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-// The text of a field of a sample in a style.
 const render = (field: string, style: string, sample: Sample) => {
   const pad = (value: number) =>
     style === "2-digit" ? String(value).padStart(2, "0").slice(-2) : String(value);
@@ -229,7 +219,6 @@ const renderAll = (parts: Part[], sample: Sample) =>
     .map((part) => (part.field === "literal" ? part.style : render(part.field, part.style, sample)))
     .join("");
 
-// The patterns that a sample's output may follow: each way to read its fields from the text.
 const FIRST: Sample = {
   year: 2001,
   month: 11,
@@ -239,12 +228,8 @@ const FIRST: Sample = {
   second: 47,
   millisecond: 987,
 };
-const TOKENS: Part[][] = [
-  ["weekday", ["long", "short", "narrow"]],
-  ["month", ["long", "short", "narrow"]],
-  ["era", ["long", "short", "narrow"]],
-].flatMap(([field, styles]) =>
-  (styles as string[]).map((style) => [{ field: field as string, style }]),
+const TOKENS: Part[][] = ["weekday", "month", "era"].flatMap((entry) =>
+  ["long", "short", "narrow"].map((style) => [{ field: entry, style }]),
 );
 
 const getCandidates = (text: string): Part[][] => {
@@ -287,7 +272,6 @@ const getCandidates = (text: string): Part[][] => {
     );
   }
   const literal = /^[^\dA-Z]+|^[A-Za-z]+/.exec(text)?.[0] ?? text.charAt(0);
-  // A literal ends where a flexible day period starts, which it would otherwise take in.
   const periodStart = ["in the", "noon", "at night", "n"]
     .map((word) => literal.indexOf(` ${word}`))
     .filter((position) => position >= 0)
@@ -300,15 +284,13 @@ const getCandidates = (text: string): Part[][] => {
   );
 };
 
-// A deterministic generator of samples, from 1583, as Node writes an earlier date in the Julian
-// calendar, to 9999.
 const getSamples = () => {
   let seed = 12345;
   const next = (limit: number) => {
     seed = (seed * 1103515245 + 12345) % 2147483648;
     return seed % limit;
   };
-  return Array.from({ length: 200 }, (_, position): Sample => {
+  return Array.from({ length: 200 }, (_value, position): Sample => {
     const year = position < 3 ? [1583, 2000, 9999][position] : 1583 + next(8417);
     const month = 1 + next(12);
     return {
@@ -382,13 +364,10 @@ for (const kind of KINDS) {
         }
         continue;
       }
-      // A pattern that the time zone option doesn't change, where the object's own fields, or an
-      // instant's in the time zone, give it.
       const isZoned = SAMPLES.slice(0, 40).every((sample) => {
         const zoned = format(kind, calendar, sample, { ...bag, timeZone: "America/New_York" });
         if (kind !== "Instant") return zoned.text === renderAll(pattern, sample);
-        const local = make(kind, calendar, sample) as Temporal.Instant;
-        const shifted = local.toZonedDateTimeISO("America/New_York");
+        const shifted = makeInstant(calendar, sample).toZonedDateTimeISO("America/New_York");
         return (
           zoned.text ===
           renderAll(pattern, {

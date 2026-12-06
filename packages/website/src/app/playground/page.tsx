@@ -9,8 +9,11 @@ const Page = () => (
     </Playground.Header>
     <Playground.Workspace>
       <Playground.Result />
-      <Playground.Arrows />
-      <Playground.Panes source={<Playground.Source />} output={<Playground.Output />} />
+      <Playground.Code>
+        <Playground.Arrows />
+        <Playground.Panes source={<Playground.Source />} output={<Playground.Output />} />
+      </Playground.Code>
+      <Playground.Chart />
     </Playground.Workspace>
   </Playground.Root>
 );

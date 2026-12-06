@@ -24,8 +24,7 @@ export const getGcd = (first: bigint, second: bigint) => {
 
 const isBigInt = (value: bigint) => value <= -2147483648n || value > 2147483647n;
 
-// mpz's get_double sums the 32-bit digits of a bignum from the least significant one, which rounds
-// differently from Number.
+// Z3 sums a bignum's digits from the least significant one, which rounds unlike Number.
 const getDouble = (value: bigint) => {
   if (!isBigInt(value)) return Number(value);
   let result = 0;
@@ -107,7 +106,6 @@ const getIntSquareRoot = (value: bigint) => {
   }
 };
 
-// rational::mult_inverse: the inverse of the value modulo 2^bits, which only an odd value has.
 export const getMultInverse = (value: bigint, bits: number) => {
   if (value === 1n) return 1n;
   if (value % 2n === 0n) return undefined;

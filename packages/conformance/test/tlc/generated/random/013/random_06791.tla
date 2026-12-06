@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06791 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality((DOMAIN [x \in 1..2 |-> x] \ {b10417 : b10417 \in 2..1})) :> Head(SubSeq(Append(<<>>, 0), (-1 - 1), (SUBSET {1} \cup 1..3)))))
+Test == PrintT((Cardinality(((DOMAIN [x \in 1..2 |-> x]) \ {b10417 : b10417 \in 2..1})) :> Head(SubSeq(Append(<<>>, 0), (-1 - 1), ((SUBSET {1}) \cup 1..3)))))
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_06791 failed.
     2169:0 The third argument of SubSeq should be a natural number, but instead it is:
-    1..3 \cup {{}, {1}}
+    (1..3) \cup ({{}, {1}})
 ---*)

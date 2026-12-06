@@ -176,7 +176,6 @@ export class Maxcore extends MaxsmtSolverBase {
     return L_TRUE;
   }
 
-  // The SAT core extracts a model while it computes a core; mus keeps no model for opt.
   private updateMusModel() {
     if (!this.context.isSatEnabled) return;
     const model = this.solver.getModel();

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01367 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{b2182 \in ((-1) .. Head(<<3, 1, 2>>)) : ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 3] = [(1 :> 2) EXCEPT !.a = @ + b2182])}, ((LET b2183 == 2 IN 0 .. Cardinality(Nat)) \cup UNION {{2 : b2184 \in {1, 2}}, (<<1>> \ {})})})
+Test == PrintT((UNION {{b2182 \in ((-1) .. Head(<<3, 1, 2>>)) : ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 3] = [(1 :> 2) EXCEPT !.a = @ + b2182])}, ((LET b2183 == 2 IN 0 .. Cardinality(Nat)) \cup (UNION {{2 : b2184 \in {1, 2}}, (<<1>> \ {})}))}))
 ====
 
 (*--- recorded

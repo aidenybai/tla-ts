@@ -16,9 +16,11 @@ import {
 import type { Goal } from "./goal";
 import { ObjMap } from "./hashtable";
 import { RefVector } from "./ref-vector";
-import { Rewriter, type RewriterOptions } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import { runSimplifier } from "./dependent-expr-state";
+import { getPresent } from "../../../get-present";
 
 const SIMPLIFIED_FAMILIES = [
   FAMILY_BASIC,
@@ -29,8 +31,6 @@ const SIMPLIFIED_FAMILIES = [
   FAMILY_FPA,
 ];
 
-// Rewrites with mk_simplified_app, which has the theory rewriters but none of th_rewriter's
-// extras, and substitutes the cofactor atom by true or false.
 class CofactorRewriter extends RewriterTpl {
   private atom = -1;
   private isNegated = false;
@@ -121,7 +121,6 @@ class CofactorElimTermIte {
     );
   }
 
-  // The term if-then-else condition of least depth, then most occurrences, preferring equalities.
   private getBest(expr: number) {
     const manager = this.manager;
     const occs = new ObjMap<number>((key) => manager.hashes[key]);
@@ -215,7 +214,6 @@ class CofactorElimTermIte {
     );
   }
 
-  // The result comes with a reference, which the caller releases.
   apply(root: number) {
     const manager = this.manager;
     const frames = [{ expr: root, isFirst: true }];
@@ -243,7 +241,7 @@ class CofactorElimTermIte {
           }
         if (!isVisited) continue;
       }
-      const newArgs = args.map((arg) => this.cache.get(arg) as number);
+      const newArgs = args.map((arg) => getPresent(this.cache.get(arg)));
       const hasNewArgs = newArgs.some((newArg, index) => newArg !== args[index]);
       let hasTermIte =
         newArgs.some((newArg) => this.hasTermIte.has(newArg)) || this.isTermIte(expr);
@@ -264,7 +262,7 @@ class CofactorElimTermIte {
       this.cacheDomain.pushOwned(newExpr);
       frames.pop();
     }
-    const result = this.cache.get(root) as number;
+    const result = getPresent(this.cache.get(root));
     manager.incRef(result);
     return result;
   }

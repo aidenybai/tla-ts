@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06869 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b10535 \in UNION {([[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] \ {0 : b10536 \in {1}}), (({1, 2} \cap Nat) \cap {2 : b10537 \in {}})} : (~([a |-> 3, b |-> TRUE] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 1]))))
+Test == PrintT((\A b10535 \in (UNION {([[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] \ {0 : b10536 \in {1}}), (({1, 2} \cap Nat) \cap {2 : b10537 \in {}})}) : (~([a |-> 3, b |-> TRUE] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 1]))))
 ====
 
 (*--- recorded

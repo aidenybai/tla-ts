@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00342 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SubSeq(<<(<<5, 6>>)[3], (2147483647 \div -1)>>, (Cardinality(SUBSET {1}) * Len(<<1>>)), (IF FALSE THEN 2147483647 ELSE -1 - ([a |-> 1]).a)), LET b576 == IF ([a |-> 1, b |-> TRUE] = [a |-> 1]) THEN (2 * -1) ELSE IF TRUE THEN 2 ELSE 2 IN (CASE FALSE -> 2147483647 [] OTHER -> b576 % (b576 % b576))))
+Test == PrintT(Append(SubSeq(<<(<<5, 6>>)[3], (2147483647 \div -1)>>, (Cardinality((SUBSET {1})) * Len(<<1>>)), (IF FALSE THEN 2147483647 ELSE -1 - ([a |-> 1]).a)), LET b576 == IF ([a |-> 1, b |-> TRUE] = [a |-> 1]) THEN (2 * -1) ELSE IF TRUE THEN 2 ELSE 2 IN (CASE FALSE -> 2147483647 [] OTHER -> b576 % (b576 % b576))))
 ====
 
 (*--- recorded

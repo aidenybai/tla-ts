@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE equals_set_of_records__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a : {1, 2}]) = (SUBSET {1, 2}))
+Test == PrintT(([a : {1, 2}]) = ((SUBSET {1, 2})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

@@ -70,6 +70,7 @@ import { BvAckerman } from "./bv-ackerman";
 import { type Enode, NULL_THEORY_VAR } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { ThSolver } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
 interface ZeroOneBit {
   readonly owner: number;
@@ -89,7 +90,7 @@ export interface EqOccurs {
   prev: EqOccurs | null;
 }
 
-export interface VarPosOcc {
+interface VarPosOcc {
   readonly thVar: number;
   readonly index: number;
   readonly next: VarPosOcc | null;
@@ -128,7 +129,6 @@ const DIVREM_I_OPS: ReadonlySet<number> = new Set([
   OP_BSMOD_I,
 ]);
 
-// The divisions that hi_div0 defines through their _i counterparts.
 const INTERP_OPS = new Map<number, number>([
   [OP_BUDIV, OP_BUDIV_I],
   [OP_BSDIV, OP_BSDIV_I],
@@ -316,7 +316,7 @@ export abstract class BvInternalize extends ThSolver {
   }
 
   private getArgVar(node: Enode, index: number) {
-    return this.getVar(this.expr2enode(this.manager.getArg(node.owner, index)) as Enode);
+    return this.getVar(getPresent(this.expr2enode(this.manager.getArg(node.owner, index))));
   }
 
   private getBits(thVar: number) {
@@ -329,7 +329,7 @@ export abstract class BvInternalize extends ThSolver {
   }
 
   private getArgBits(expr: number, index: number) {
-    return this.getBits(this.getVar(this.expr2enode(this.manager.getArg(expr, index)) as Enode));
+    return this.getBits(this.getVar(getPresent(this.expr2enode(this.manager.getArg(expr, index)))));
   }
 
   private dropAll(exprs: readonly number[]) {
@@ -348,7 +348,7 @@ export abstract class BvInternalize extends ThSolver {
     const index = this.bits[thVar].length;
     this.bits[thVar].push(lit);
     this.s.setExternal(lit >> 1);
-    const node = this.boolVar2enode(lit >> 1) as Enode;
+    const node = getPresent(this.boolVar2enode(lit >> 1));
     if (node.getThVar(this.id) === NULL_THEORY_VAR) this.mkVar(node);
     this.setBitEh(thVar, lit, index);
   }
@@ -377,18 +377,20 @@ export abstract class BvInternalize extends ThSolver {
 
   private initBits(expr: number, bitExprs: readonly number[]) {
     const ctx = this.ctx;
-    const thVar = (this.expr2enode(expr) as Enode).getThVar(this.id);
+    const thVar = getPresent(this.expr2enode(expr)).getThVar(this.id);
     const bits = this.bits[thVar];
     if (bits.length > 0) {
-      bitExprs.forEach((bitExpr, index) => {
+      for (let index = 0; index < bitExprs.length; index++) {
+        const bitExpr = bitExprs[index];
+
         const lit = ctx.internalize(bitExpr, false, false);
         this.addClause([lit ^ 1, bits[index]]);
         this.addClause([lit, bits[index] ^ 1]);
-      });
+      }
       return;
     }
     for (const bitExpr of bitExprs) this.addBit(thVar, ctx.internalize(bitExpr, false, false));
-    for (const bitExpr of bitExprs) this.getVar(this.expr2enode(bitExpr) as Enode);
+    for (const bitExpr of bitExprs) this.getVar(getPresent(this.expr2enode(bitExpr)));
     this.findWpos(thVar);
   }
 
@@ -405,7 +407,7 @@ export abstract class BvInternalize extends ThSolver {
   private internalizeNum(expr: number) {
     const manager = this.manager;
     const value = manager.getBvNumeralValue(expr);
-    const thVar = (this.expr2enode(expr) as Enode).getThVar(this.id);
+    const thVar = getPresent(this.expr2enode(expr)).getThVar(this.id);
     const trueLit = this.mkTrue();
     for (let index = 0; index < this.getBvSize(thVar); index++) {
       this.bits[thVar].push(((value >> BigInt(index)) & 1n) === 1n ? trueLit : trueLit ^ 1);
@@ -414,30 +416,30 @@ export abstract class BvInternalize extends ThSolver {
     this.fixedVarEh(thVar);
   }
 
-  // n = bv2int(k) = ite(bit2bool(k[sz-1]), 2^{sz-1}, 0) + ... + ite(bit2bool(k[0]), 1, 0)
   private assertBv2intAxiom(expr: number) {
     const manager = this.manager;
-    const wordBits = this.getBits(this.getVar(this.expr2enode(manager.getArg(expr, 0)) as Enode));
+    const wordBits = this.getBits(
+      this.getVar(getPresent(this.expr2enode(manager.getArg(expr, 0)))),
+    );
     const zero = manager.mkNumeral(0n);
     const terms = wordBits.map((bit, index) =>
       manager.mkApp(OP_ITE, [bit, manager.mkNumeral(1n << BigInt(index)), zero], SORT_INT),
     );
     const sum = terms.length === 1 ? terms[0] : manager.mkApp(OP_ADD, terms, SORT_INT);
     const lit = this.eqInternalize(expr, sum);
-    this.bv2ints.push(this.expr2enode(expr) as Enode);
+    this.bv2ints.push(getPresent(this.expr2enode(expr)));
     this.ctx.trail.push(() => this.bv2ints.pop());
     this.addUnit(lit);
     this.dropAll(wordBits);
   }
 
   private internalizeInt2bv(expr: number) {
-    const node = this.expr2enode(expr) as Enode;
+    const node = getPresent(this.expr2enode(expr));
     this.mkBits(node.getThVar(this.id));
     this.getVar(node.getArg(0));
     this.assertInt2bvAxiom(expr);
   }
 
-  // bv2int(n) = e mod 2^bit_width, and bit2bool(i, n) = ((e div 2^i) mod 2 = 1), where n = int2bv(e)
   private assertInt2bvAxiom(expr: number) {
     const manager = this.manager;
     const arg = manager.getArg(expr, 0);
@@ -447,7 +449,7 @@ export abstract class BvInternalize extends ThSolver {
     this.addUnit(
       this.eqInternalize(mkBvApp(manager, OP_UBV2INT, [expr]), mkMod(arg, 1n << BigInt(size))),
     );
-    const bits = this.getBits(this.getVar(this.expr2enode(expr) as Enode));
+    const bits = this.getBits(this.getVar(getPresent(this.expr2enode(expr))));
     for (let index = 0; index < size; index++) {
       const quotient =
         index === 0
@@ -508,7 +510,7 @@ export abstract class BvInternalize extends ThSolver {
 
   private internalizeInterp(expr: number, op: number) {
     const manager = this.manager;
-    this.mkBits((this.expr2enode(expr) as Enode).getThVar(this.id));
+    this.mkBits(getPresent(this.expr2enode(expr)).getThVar(this.id));
     if (!manager.isHiDiv0)
       throw new SmtUnsupportedError(`sat.euf ${manager.getDeclName(expr)} without hi_div0`);
     this.addUnit(this.eqInternalize(expr, mkBvApp(manager, op, manager.getArgs(expr))));
@@ -613,7 +615,7 @@ export abstract class BvInternalize extends ThSolver {
   }
 
   private internalizeConcat(expr: number) {
-    const node = this.expr2enode(expr) as Enode;
+    const node = getPresent(this.expr2enode(expr));
     const thVar = node.getThVar(this.id);
     this.bits[thVar].length = 0;
     for (let index = node.numArgs - 1; index >= 0; index--)
@@ -634,7 +636,7 @@ export abstract class BvInternalize extends ThSolver {
   }
 
   private internalizeExtract(expr: number) {
-    const node = this.expr2enode(expr) as Enode;
+    const node = getPresent(this.expr2enode(expr));
     const thVar = node.getThVar(this.id);
     const argVar = this.getArgVar(node, 0);
     this.bits[thVar].length = 0;
@@ -650,7 +652,7 @@ export abstract class BvInternalize extends ThSolver {
     const args: number[] = [];
     for (let index = 0; index < count; index++) args.push(arg);
     const concat = mkBvApp(manager, OP_CONCAT, args);
-    this.mkBits((this.expr2enode(expr) as Enode).getThVar(this.id));
+    this.mkBits(getPresent(this.expr2enode(expr)).getThVar(this.id));
     this.addUnit(this.eqInternalize(expr, concat));
   }
 
@@ -658,7 +660,7 @@ export abstract class BvInternalize extends ThSolver {
     const manager = this.manager;
     const index = this.getParameter(expr, 0);
     const arg = manager.getArg(expr, 0);
-    const argNode = this.expr2enode(arg) as Enode;
+    const argNode = getPresent(this.expr2enode(arg));
     if (argNode.getThVar(this.id) === NULL_THEORY_VAR) this.mkVar(argNode);
     const argVar = argNode.getThVar(this.id);
     const lit = this.expr2literal(expr);
@@ -717,7 +719,7 @@ export abstract class BvInternalize extends ThSolver {
   ) {
     const atom = this.mkAtom(bv1);
     this.ctx.trail.push(() => {
-      atom.eqs = (atom.eqs as EqOccurs).next;
+      atom.eqs = getPresent(atom.eqs).next;
       if (atom.eqs !== null) atom.eqs.prev = null;
     });
     const next = atom.eqs;

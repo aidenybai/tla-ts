@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02069 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((~FALSE) => (\E b3294 \in {2, 1, 3} : FALSE)))[CASE (-2147483647) -> ([a |-> 1, b |-> TRUE] + 3) [] OTHER -> (2147483647 % 1)] \div LET b3295 == ((2147483647 * 3) * CASE FALSE -> 1 [] OTHER -> 7) IN Cardinality(UNION {{1, 2}, {1}})))
+Test == PrintT(((((~FALSE) => (\E b3294 \in {2, 1, 3} : FALSE)))[CASE (-2147483647) -> ([a |-> 1, b |-> TRUE] + 3) [] OTHER -> (2147483647 % 1)] \div LET b3295 == ((2147483647 * 3) * CASE FALSE -> 1 [] OTHER -> 7) IN Cardinality((UNION {{1, 2}, {1}}))))
 ====
 
 (*--- recorded

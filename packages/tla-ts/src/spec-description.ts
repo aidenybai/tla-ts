@@ -29,7 +29,6 @@ import { formatRange, TlaError, TlaEvaluationError, UNEXPECTED_EXCEPTION } from 
 import {
   bindOperatorArguments,
   bindUncachedArguments,
-  describeNode,
   evaluate,
   evaluateOperatorValue,
   forEachBinding,
@@ -39,7 +38,6 @@ import {
   getDefinition,
   getLookupValue,
   mapBoundSets,
-  getRootKey,
   getStartupValue,
   lookupScope,
   resolveGlobalOperator,
@@ -47,6 +45,8 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
+import { getRootKey } from "./root-key";
+import { describeNode } from "./describe-expression";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { bindLetDefinitions, getLevelBound, getSanyLevel } from "./liveness";
 import { getKeyName, untracedExpressions } from "./resolve";
@@ -162,7 +162,7 @@ const hasConstantArguments = (
   args: Expression[],
   scope: Scope | undefined,
   environment: Environment,
-) => args.every((arg) => getSanyLevel(arg, scope, environment) === CONSTANT_LEVEL);
+) => args.every((argument) => getSanyLevel(argument, scope, environment) === CONSTANT_LEVEL);
 
 const getOperatorName = (expression: Expression) =>
   expression.kind === "Identifier"
@@ -277,11 +277,10 @@ const getBoundValues = (names: string[], scope: Scope | undefined) =>
     return binding?.kind === "Value" ? [[name, binding.value]] : [];
   });
 
-// The operator whose body an action splits from, which names a step that calls no other.
 export const getStepName = (action: SpecAction) =>
   action.name === UNNAMED_ACTION ? undefined : action.name;
 
-// Action#getParameters counts the OpLambdaValue that Tool#getActionsAppl binds to an operator argument as a value.
+// TLC's Action#getParameters counts an operator argument's OpLambdaValue as a value.
 const getParameters = (closure: Closure | undefined, scope: Scope | undefined) =>
   (closure?.params ?? []).flatMap((param): [string, Value][] => {
     const binding = lookupScope(scope, param.name);
@@ -297,15 +296,20 @@ const bindSplitArguments = (
   scope: Scope | undefined,
   environment: Environment,
 ) =>
-  args.reduce<Scope | undefined>((current, arg, index) => {
+  args.reduce<Scope | undefined>((current, argument, index) => {
     const param = called.params[index];
     const context = getSplitContext(environment, scope);
     return {
       name: param.name,
       binding:
         param.arity > 0
-          ? { kind: "Operator", operator: evaluateOperatorValue(arg, context) }
-          : { kind: "Value", value: evaluate(arg, context), argument: undefined, isSelf: false },
+          ? { kind: "Operator", operator: evaluateOperatorValue(argument, context) }
+          : {
+              kind: "Value",
+              value: evaluate(argument, context),
+              argument: undefined,
+              isSelf: false,
+            },
       parent: current,
     };
   }, called.scope);
@@ -383,7 +387,7 @@ const getActions = (
   definition?: Definition,
 ): void => {
   const actions = description.actions;
-  // Tool#getActionsAppl keeps the actions it added before an exception and adds the call after them.
+  // TLC keeps the actions it added before an exception and adds the call after them.
   const splitCall = (split: () => void, getAction: () => SpecAction) => {
     const count = actions.length;
     tryCollect(split, () => {
@@ -453,7 +457,7 @@ const getActions = (
       actions.push(createSplitAction());
       return;
     case "Or":
-      expression.operands.forEach((operand) =>
+      for (const operand of expression.operands)
         getActions(
           operand,
           scope,
@@ -463,8 +467,7 @@ const getActions = (
           context,
           description,
           definition,
-        ),
-      );
+        );
       return;
     case "Exists": {
       const count = actions.length;
@@ -474,7 +477,6 @@ const getActions = (
             bound.pattern.kind === "Name" ? [bound.pattern.name] : bound.pattern.names,
           );
           const splitContext = getSplitContext(environment, scope);
-          // Tool#getActionsAppl lists each bound with toSetEnum, so an interval past the heap falls back to one action.
           const sets = mapBoundSets(expression.bounds, (set) =>
             getContextElements(evaluate(set, splitContext), set, environment.runtime.version),
           );
@@ -501,7 +503,7 @@ const getActions = (
       return;
     }
   }
-  // Tool#getActionsAppl throws a ClassCastException at a parameter in action position.
+  // TLC's getActionsAppl throws a ClassCastException at a parameter in action position.
   if (
     expression.kind === "Identifier" &&
     isLocallyResolved(expression) &&
@@ -517,10 +519,9 @@ const getActions = (
   // Deviation from TLC: Tool#getActionsAppl casts a theorem to an OpDefNode, and the ClassCastException crashes TLC unless an enclosing \E or operator catches it.
   if (theorem) throw createRelationError(theorem);
   const args = getArguments(expression);
-  if (called && args.some((arg) => arg.kind === "Number" || arg.kind === "String")) {
+  if (called && args.some((argument) => argument.kind === "Number" || argument.kind === "String")) {
     description.hasLiteralArgument = true;
   }
-  // SymbolNodeValueLookupProvider#lookup takes a module override on the body over the instance's SubstInNode.
   if (instanceAction && !(called && untracedExpressions.has(called.body))) {
     actions.push(
       ...getInstanceActions(instanceAction, expression, scope, called, environment, context),
@@ -536,7 +537,6 @@ const getActions = (
       ...getDefinitionRanges(letDefinition),
       parameters: [],
     });
-    // Tool#getActionsAppl doesn't enter a LET definition whose lookup finds its literal body's value.
     if (getBodyLiteral(thunk.expression, environment) !== undefined) {
       actions.push(getLetAction());
       return;
@@ -581,7 +581,6 @@ const getActions = (
     ? called.name
     : (environment.instanceNames.get(operatorName) ?? called.name);
   const calledDefinition = getCalledDefinition(expression, scope, environment);
-  // Tool#getActionsAppl names an action it doesn't enter by the definition the call names, not by the one a configuration override puts in its place.
   const namedDefinition = isLocallyResolved(expression)
     ? undefined
     : environment.definitions.get(operatorName);
@@ -609,7 +608,6 @@ const getActions = (
   if (
     isConstantDefinition(called, expression, scope, environment) ||
     !hasConstantArguments(args, scope, environment) ||
-    // Tool#getActionsAppl doesn't enter a call whose lookup finds a Java override.
     (untracedExpressions.has(called.body) &&
       resolveClosure(called.body, called.scope, environment) === undefined)
   ) {
@@ -631,8 +629,6 @@ const getActions = (
   }, getCallAction);
 };
 
-// The actions Next splits into that are each the whole body of a call of this operator, to the
-// same constant arguments, so each takes every step that the call takes.
 export const findCallActions = (
   expression: Expression,
   scope: Scope | undefined,
@@ -676,7 +672,9 @@ export const findCallActions = (
   }
   return tryCollect(
     () => {
-      const values = args.map((arg) => evaluate(arg, getSplitContext(environment, scope)));
+      const values = args.map((argument) =>
+        evaluate(argument, getSplitContext(environment, scope)),
+      );
       const isCalled = (action: SpecAction) => {
         let bound = action.scope;
         for (let index = values.length - 1; index >= 0; index--) {
@@ -825,7 +823,6 @@ const describeSpecification = (
     recurse(called.body, calledScope, calledFrames);
     return;
   }
-  // SpecProcessor#processConfigSpec takes an application apart only outside an instance's substitutions.
   if (
     called &&
     !isTlc174 &&
@@ -842,7 +839,7 @@ const describeSpecification = (
     return;
   }
   if (expression.kind === "And") {
-    expression.operands.forEach((operand) => recurse(operand, scope));
+    for (const operand of expression.operands) recurse(operand, scope);
     return;
   }
   if (expression.kind === "Always") {
@@ -854,7 +851,7 @@ const describeSpecification = (
     return;
   }
   const level = getLevelBound(expression, scope, environment);
-  // SpecProcessor#processConfigSpec drops a name whose value is TRUE, though it keeps a formula such as 1 = 1.
+  // TLC drops a name whose value is TRUE, though it keeps a formula such as 1 = 1.
   if (
     expression.kind === "Identifier" &&
     level === CONSTANT_LEVEL &&
@@ -913,7 +910,7 @@ const describeProperty = (
     if (isEnumerated) return;
   }
   if (expression.kind === "And") {
-    expression.operands.forEach((operand) => recurse(operand, scope));
+    for (const operand of expression.operands) recurse(operand, scope);
     return;
   }
   if (expression.kind === "Always") {
@@ -942,7 +939,6 @@ const getOperatorDefinition = (name: string, environment: Environment) => {
     : undefined;
 };
 
-// Tool's constructor describes the specification once, so a caller keeps the description and never walks it again.
 export const getSpecDescription = (
   config: ModelConfig,
   environment: Environment,
@@ -970,7 +966,7 @@ export const getSpecDescription = (
       next,
       substitutionFrames.get(specification.body),
     );
-    next.forEach((item) => {
+    for (const item of next) {
       if (item.frames.length === 0) {
         getActions(
           item.expression,
@@ -981,7 +977,7 @@ export const getSpecDescription = (
           [],
           description,
         );
-        return;
+        continue;
       }
       description.actions.push({
         name: UNNAMED_ACTION,
@@ -991,7 +987,7 @@ export const getSpecDescription = (
         expression: withSubstitutionFrames(item.expression, item.frames),
         scope: item.scope,
       });
-    });
+    }
   }
   const initKey = config.init === undefined ? undefined : getRootKey(config.init, environment);
   const init = initKey === undefined ? undefined : resolveGlobalOperator(initKey, environment);
@@ -1025,7 +1021,7 @@ export const getSpecDescription = (
     );
   }
   // TLC creates the checker, which interns these, once Tool's constructor has split the next-state relation.
-  TLC_RUNTIME_STRINGS.forEach(rankString);
+  for (const text of TLC_RUNTIME_STRINGS) rankString(text);
   return description;
 };
 
@@ -1100,14 +1096,14 @@ export const getSpecificationValue = (
     impliedActions: [],
     impliedTemporals: [],
   };
-  config.invariants.forEach((name) => {
+  for (const name of config.invariants) {
     const definition = getOperatorDefinition(name, environment);
     if (definition) properties.invariants.push(createAction(name, definition.body));
-  });
-  config.properties.forEach((name) => {
+  }
+  for (const name of config.properties) {
     const definition = getOperatorDefinition(name, environment);
     if (definition) describeProperty(name, definition.body, undefined, environment, properties);
-  });
+  }
   const coverage = environment.coverage;
   const toSet = (actions: SpecAction[], kind?: CoverageKind) =>
     createSet(

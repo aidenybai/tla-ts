@@ -15,14 +15,9 @@ import {
   type Expr,
   type Hyp,
   type Level,
+  type LevelInfo,
   type Scope,
 } from "./expression";
-
-interface LevelInfo {
-  level: number;
-  weights: boolean[];
-  params: Set<string>;
-}
 
 const getInfo = (level: number, arity = 0): LevelInfo => ({
   level,
@@ -120,8 +115,6 @@ const combineLevels = (infos: LevelInfo[]): LevelInfo => ({
   params: getUnion(infos.map((info) => info.params)),
 });
 
-const hypLevels = new WeakMap<Scope, LevelInfo>();
-
 const computeHypLevel = (scope: Scope): LevelInfo => {
   const hyp = scope.hyp;
   switch (hyp.kind) {
@@ -142,11 +135,8 @@ const computeHypLevel = (scope: Scope): LevelInfo => {
 };
 
 const getHypLevel = (scope: Scope): LevelInfo => {
-  const cached = hypLevels.get(scope);
-  if (cached) return cached;
-  const info = computeHypLevel(scope);
-  hypLevels.set(scope, info);
-  return info;
+  scope.hypLevel ??= computeHypLevel(scope);
+  return scope.hypLevel;
 };
 
 const getBoundsLevel = (scope: Scope | undefined, bounds: Bound[], body: Expr) => {
@@ -168,9 +158,9 @@ const applyOperator = (operator: LevelInfo, args: LevelInfo[], from: Expr): Leve
   }
   const weighted = args.filter((_arg, index) => operator.weights[index]);
   return {
-    level: Math.max(operator.level, ...weighted.map((arg) => arg.level)),
+    level: Math.max(operator.level, ...weighted.map((argument) => argument.level)),
     weights: [],
-    params: getUnion([operator.params, ...weighted.map((arg) => arg.params)]),
+    params: getUnion([operator.params, ...weighted.map((argument) => argument.params)]),
   };
 };
 
@@ -224,30 +214,30 @@ export const getLevelInfo = (scope: Scope | undefined, expression: Expr): LevelI
         );
       }
       if (operator.kind === "Internal" && expression.args.length === 1) {
-        const arg = expression.args[0];
+        const argument = expression.args[0];
         switch (operator.builtin) {
           case "Prime":
           case "StrongPrime":
-            if (recurse(arg).level > 1) throw new TlapmBugError();
+            if (recurse(argument).level > 1) throw new TlapmBugError();
             return getInfo(2, 1);
           case "ENABLED": {
-            const info = recurse(arg);
+            const info = recurse(argument);
             if (info.level > 2) throw new TlapmBugError();
             return { level: 1, weights: [], params: info.params };
           }
           case "UNCHANGED": {
-            const info = recurse(arg);
+            const info = recurse(argument);
             if (info.level > 1) throw new TlapmBugError();
             return { level: 2, weights: [], params: info.params };
           }
         }
       }
       if (operator.kind === "Internal" && operator.builtin === "Cdot") {
-        expression.args.forEach(recurse);
+        for (const item of expression.args) recurse(item);
         return getInfo(2);
       }
       if (operator.kind === "Internal" && operator.builtin === "Leadsto") {
-        expression.args.forEach(recurse);
+        for (const item of expression.args) recurse(item);
         return getInfo(3, 2);
       }
       return applyOperator(recurse(operator), expression.args.map(recurse), expression);

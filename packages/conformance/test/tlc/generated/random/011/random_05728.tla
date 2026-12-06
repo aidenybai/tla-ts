@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05728 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b8812 \in (({1 : b8813 \in 1..3} \cap {7, 3}) \cup ((2 * TRUE) .. CASE TRUE -> 1 [] OTHER -> 0)) : ({b8814 \in (b8812 .. 7) : (FALSE \/ TRUE)} = UNION {{b8815 \in SUBSET {1} : TRUE}, DOMAIN <<5, 6>>})})
+Test == PrintT({b8812 \in (({1 : b8813 \in 1..3} \cap {7, 3}) \cup ((2 * TRUE) .. CASE TRUE -> 1 [] OTHER -> 0)) : ({b8814 \in (b8812 .. 7) : (FALSE \/ TRUE)} = (UNION {{b8815 \in (SUBSET {1}) : TRUE}, (DOMAIN <<5, 6>>)}))})
 ====
 
 (*--- recorded

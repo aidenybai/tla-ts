@@ -451,9 +451,9 @@ it.each([
   ["C", "CONSTANT C <- Lit", "A(1) line 9, col 9 to line 9, col 49 of module M"],
 ])(
   "splits Next == A(%s) by the level SANY gives the declaration the model replaces, as TLC's Tool does",
-  async (arg, constants, label) => {
+  async (argument, constants, label) => {
     const result = await check({
-      source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANT C\nVARIABLE x\nInit == x = 0\nDef == x\nAlt == 1\nLit == IF FALSE THEN x ELSE 1\nA(p) == x < 1 /\\ x' = x + 1 /\\ PrintT(<<"A", p>>)\nNext == A(${arg})\nInv == x < 1\n====`,
+      source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANT C\nVARIABLE x\nInit == x = 0\nDef == x\nAlt == 1\nLit == IF FALSE THEN x ELSE 1\nA(p) == x < 1 /\\ x' = x + 1 /\\ PrintT(<<"A", p>>)\nNext == A(${argument})\nInv == x < 1\n====`,
       config: `${constants}\nINIT Init\nNEXT Next\nINVARIANT Inv`,
       onPrint: () => {},
     });
@@ -494,6 +494,21 @@ it('reads TLCGet("generated") from 0 again as it replays the initial predicate f
   });
   expect([result.failure?.exitCode, result.generatedStates, result.distinctStates]).toEqual([
     75, 1, 1,
+  ]);
+});
+
+it('reads TLCGet("stats").initial from 0 again as it replays the initial predicate for an error, as TLC\'s ModelChecker does', async () => {
+  const printed: string[] = [];
+  const result = await check({
+    source:
+      '---- MODULE M ----\nEXTENDS TLC\nVARIABLES x\nInit == x = 0 /\\ PrintT(<<TLCGet("stats").initial, TLCGet("stats").generated>>)\nNext == x\' = x\nInv == TLCGet("s:r") = 0\n====',
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    onPrint: (text) => printed.push(text),
+  });
+  expect([result.failure?.exitCode, printed, result.failure?.trailingOutput]).toEqual([
+    75,
+    ["<<0, 0>>"],
+    ["<<0, 0>>"],
   ]);
 });
 
@@ -553,9 +568,8 @@ it.each([
       onPrint: (text) => printed.push(text),
       onSimulation: (output) => {
         if (output.kind !== "behavior") return;
-        output.trace.forEach((step) =>
-          states.push([formatValue(step.state.x), formatValue(step.state.d)]),
-        );
+        for (const step of output.trace)
+          states.push([formatValue(step.state.x), formatValue(step.state.d)]);
       },
     });
     expect([printed, states]).toEqual([expectedPrinted, expectedStates]);
@@ -599,7 +613,7 @@ it("rates each periodic report by the states since the last one, as TLC does", (
     livenessStartTime: undefined,
     lastProgress: undefined,
   };
-  [8133, 179_596, 382_442].forEach((count) =>
+  for (const count of [8133, 179_596, 382_442])
     printCheckProgress(
       printer,
       {
@@ -613,8 +627,7 @@ it("rates each periodic report by the states since the last one, as TLC does", (
       },
       timing,
       ".",
-    ),
-  );
+    );
   expect(printed).toEqual([
     "Progress(8133) at _: 8,133 states generated (8,133 s/min), 8,133 distinct states found (8,133 ds/min), 0 states left on queue.",
     "Progress(179596) at _: 179,596 states generated (171,463 s/min), 179,596 distinct states found (171,463 ds/min), 0 states left on queue.",

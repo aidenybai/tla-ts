@@ -68,7 +68,7 @@ describe("ClauseStore", () => {
 
   it("keeps the clauses when the store grows", () => {
     const store = new ClauseStore();
-    const clauses = Array.from({ length: 20_000 }, (_, index) =>
+    const clauses = Array.from({ length: 20_000 }, (_value, index) =>
       store.mk([mkLiteral(toBoolVar(index)), third], CLS_AUX, null, null, null),
     );
     expect(store.getLiteral(clauses[0], 0)).toBe(mkLiteral(toBoolVar(0)));

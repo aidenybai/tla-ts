@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05402 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((\A b8362 \in DOMAIN (CHOOSE f \in [2..1 -> 2..1] : TRUE) : (((1 :> 2))[Nat] \in {FALSE, -1})) => (\E b8363 \in ((TRUE + 1) .. Head(<<3, 1, 2>>)) : ((0 = b8363) => (b8363 = b8363)))))
+Test == PrintT(((\A b8362 \in (DOMAIN (CHOOSE f \in [2..1 -> 2..1] : TRUE)) : (((1 :> 2))[Nat] \in {FALSE, -1})) => (\E b8363 \in ((TRUE + 1) .. Head(<<3, 1, 2>>)) : ((0 = b8363) => (b8363 = b8363)))))
 ====
 
 (*--- recorded

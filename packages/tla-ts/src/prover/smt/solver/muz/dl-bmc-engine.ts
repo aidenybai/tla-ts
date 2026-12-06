@@ -5,11 +5,12 @@ import { assign, assignOwned, release } from "../expr-ref";
 import { FdSolver } from "../fd-solver";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
 import { RefVector } from "../ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../rewriter";
+import { Rewriter } from "../rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../rewriter-options";
 import { UINT_MAX } from "../sat/clause";
 import { getGlobalSmtParams, SmtKernel } from "../smt-kernel";
 import type { KernelParams } from "../solver";
-import { getSatParams } from "../tactic";
+import { getSatParams } from "../tactic-params";
 import { VarSubst } from "../var-subst";
 import type { DatalogContext, Engine } from "./dl-context";
 import { RuleUnifier } from "./dl-mk-rule-inliner";
@@ -215,7 +216,7 @@ class Linear {
     const solver = this.solver;
     const result =
       solver.kind === "fd" ? solver.solver.check([assumption]) : solver.kernel.check([assumption]);
-    // solver::check_sat counts a step to see whether the limit stopped a search that gave up.
+    // Z3's check_sat counts a step to see whether the limit stopped a search that gave up.
     if (solver.kind === "smt" && result === L_UNDEF) manager.limit.inc();
     release(manager, assumption);
     return result;
@@ -258,22 +259,24 @@ class Linear {
     sub.reset();
     sub.resize(sorts.length);
     const decl = rule.getDecl(manager);
-    manager.getArgs(rule.head).forEach((arg, index) => {
+    for (const [index, arg] of manager.getArgs(rule.head).entries()) {
       if (manager.isVar(arg) && sub.items[manager.values[arg]] === -1)
         sub.set(manager.values[arg], this.mkLevelArg(decl, index, level));
-    });
+    }
     for (let tailIndex = 0; tailIndex < rule.uninterpretedSize; tailIndex++) {
       const pred = rule.getTailDecl(manager, tailIndex);
-      manager.getArgs(rule.tail[tailIndex]).forEach((arg, index) => {
+      for (const [index, arg] of manager.getArgs(rule.tail[tailIndex]).entries()) {
         if (manager.isVar(arg) && sub.items[manager.values[arg]] === -1)
           sub.set(manager.values[arg], this.mkLevelArg(pred, index, level - 1));
-      });
+      }
     }
     let next = 0;
-    sorts.forEach((sort, index) => {
+    for (let index = 0; index < sorts.length; index++) {
+      const sort = sorts[index];
+
       if (sub.items[index] === -1)
         sub.set(index, this.mkLevelVar(decl, sort, ruleId, next++, level));
-    });
+    }
   }
 
   private compile(level: number) {

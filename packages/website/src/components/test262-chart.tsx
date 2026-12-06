@@ -20,13 +20,9 @@ const LINE = TEST262_RUNS.map((run, index) => {
   return `C${middle} ${getY(TEST262_RUNS[index - 1])} ${middle} ${getY(run)} ${getX(index)} ${getY(run)}`;
 }).join(" ");
 
-// The least room between two dates' ticks, as a share of the chart's width, where it is wide and
-// where it is a phone's.
 const WIDE_GAP_PERCENT = 13;
 const NARROW_GAP_PERCENT = 26;
 
-// The dates whose labels fit: the latest, then each earlier one that is far enough from the one
-// kept after it.
 const getSpacedLabels = (ticks: { label: string; index: number }[], gapPercent: number) =>
   ticks.reduceRight<{ label: string; index: number }[]>(
     (kept, tick) =>

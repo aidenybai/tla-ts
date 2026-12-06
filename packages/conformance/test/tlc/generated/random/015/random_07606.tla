@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07606 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(Tail(Append(Append(<<1>>, 2147483647), (7 + <<5, 6>>))), ((-(7 % 3)) \div ((<<1>> \div -1) % DOMAIN [x \in 1..2 |-> x]))))
+Test == PrintT(Append(Tail(Append(Append(<<1>>, 2147483647), (7 + <<5, 6>>))), ((-(7 % 3)) \div ((<<1>> \div -1) % (DOMAIN [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

@@ -121,7 +121,6 @@ export const BUILTIN_SYMBOLS: Partial<Record<Builtin, string>> = {
 export const getNames = (prefix: string, count: number) =>
   Array.from({ length: count }, (_value, index) => `${prefix}${index + 1}`);
 
-// A bound variable is name#depth, or name:Sort#depth when Type.Synthesize sorts it Int or Bool.
 export const getVariable = (name: string, depth: number, sort = "Idv") =>
   `${name}${sort === "Idv" ? "" : `:${sort}`}#${depth}`;
 

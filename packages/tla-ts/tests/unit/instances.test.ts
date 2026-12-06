@@ -1496,6 +1496,75 @@ describe("INSTANCE matches TLC", () => {
     },
   );
 
+  const SUBSTITUTED_UNCHANGED =
+    "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, g\n---- MODULE Sub ----\nVARIABLE v\nKeep == UNCHANGED v\n====\nR == INSTANCE Sub WITH v <- x\nInit == x = 0 /\\ g = 0\nNext == (x' = 1 /\\ R!Keep /\\ g' = g) \\/ UNCHANGED <<x, g>>\nFail == R!Keep /\\ g' = 1 \\div x\nInv == (ENABLED (x' = 1 /\\ R!Keep)) \\/ x = 0\nBad == (ENABLED (R!Keep /\\ 1 \\div x = 0)) \\/ TRUE\n====";
+
+  it.each([
+    ["a step", "INIT Init\nNEXT Next", 1],
+    ["a step and ENABLED", "INIT Init\nNEXT Next\nINVARIANT Inv", 2],
+  ])(
+    "warns at the variable an instance substitutes under UNCHANGED in %s, as TLC's getVar resolves it to the variable",
+    async (_label, config, count) => {
+      const warnings: string[] = [];
+      await check({
+        source: SUBSTITUTED_UNCHANGED,
+        config,
+        onProgress: (progress) => {
+          if (progress.kind === "warning") warnings.push(progress.text);
+        },
+      });
+      expect(warnings).toEqual(
+        Array.from({ length: count }, () =>
+          getChangedWarning("x", "line 6, col 19 to line 6, col 19"),
+        ),
+      );
+    },
+  );
+
+  it.each([
+    [
+      "a step",
+      "INIT Init\nNEXT Fail",
+      [
+        "Line 11, column 9 to line 11, column 31 in M",
+        "Line 11, column 9 to line 11, column 14 in M",
+      ],
+      [
+        "Line 11, column 19 to line 11, column 31 in M",
+        "Line 11, column 24 to line 11, column 31 in M",
+      ],
+    ],
+    [
+      "ENABLED",
+      "INIT Init\nNEXT Next\nINVARIANT Bad",
+      [
+        "Line 9, column 9 to line 9, column 22 in M",
+        "Line 9, column 9 to line 9, column 13 in M",
+        "Line 9, column 18 to line 9, column 22 in M",
+        "Line 13, column 8 to line 13, column 49 in M",
+        "Line 13, column 9 to line 13, column 40 in M",
+        "Line 13, column 18 to line 13, column 39 in M",
+        "Line 13, column 18 to line 13, column 23 in M",
+      ],
+      [
+        "Line 13, column 28 to line 13, column 39 in M",
+        "Line 13, column 28 to line 13, column 35 in M",
+      ],
+    ],
+  ])(
+    "keeps the variable an instance substitutes under UNCHANGED in %s out of the call stack, as TLC's getVar resolves it to the variable",
+    async (_label, config, before, after) => {
+      const result = await check({ source: SUBSTITUTED_UNCHANGED, config });
+      expect(formatCallStackLines(result)).toEqual([
+        ...before,
+        "Line 8, column 1 to line 8, column 29 in M",
+        "Line 6, column 9 to line 6, column 19 in M",
+        "Line 6, column 19 to line 6, column 19 in M",
+        ...after,
+      ]);
+    },
+  );
+
   it.each([
     [
       "after the step changes one",
@@ -1688,33 +1757,33 @@ const getShapeModuleLoader = (next: string) => (name: string) =>
 const checkActionShape = async (shape: ActionShape) => {
   const variable = shape.names[2];
   const source = `---- MODULE Outer ----\nEXTENDS Naturals, TLC\n${shape.lines}\nInv == ${variable} < 2\nProp == <>[](${variable} = 3)\nASSUME PrintT({<<a.name, a.location.beginLine, a.location.beginColumn, a.location.endLine, a.location.endColumn, a.location.module>> : a \\in TLCGet("spec").actions})\n====`;
-  const loadModule = getShapeModuleLoader(shape.next);
+  const innerLoadModule = getShapeModuleLoader(shape.next);
   const getConfig = (loop: string, property: string) =>
     `SPECIFICATION ${shape.specification}\nCONSTANTS\n${shape.names[0]} = 3\n${shape.names[1]} = ${loop}\n${property}`;
   const printed: string[] = [];
   const violated = await check({
     source,
     config: getConfig("TRUE", "INVARIANT Inv"),
-    loadModule,
+    loadModule: innerLoadModule,
     onPrint: (text) => printed.push(text),
   });
   const deadlocked = await check({
     source,
     config: getConfig("FALSE", ""),
-    loadModule,
+    loadModule: innerLoadModule,
     onPrint: () => {},
   });
   const lasso = await check({
     source,
     config: getConfig("TRUE", "PROPERTY Prop"),
-    loadModule,
+    loadModule: innerLoadModule,
     onPrint: () => {},
   });
   const covered = await check({
     source,
     config: getConfig("TRUE", ""),
     coverage: 1,
-    loadModule,
+    loadModule: innerLoadModule,
     onPrint: () => {},
   });
   const generated = [
@@ -1725,7 +1794,7 @@ const checkActionShape = async (shape: ActionShape) => {
     simulate({
       source,
       config: getConfig("TRUE", ""),
-      loadModule,
+      loadModule: innerLoadModule,
       seed: run.seed,
       traceCount: run.traceCount,
       traceDepth: run.traceDepth,
@@ -2405,8 +2474,6 @@ describe("Leibniz checks where tla-ts deviates from SANY", () => {
     },
   );
 
-  // The ENABLED of R(1) makes its parameters non-Leibniz in F, among them X's i, which reaches R
-  // from Q, but F's i is another parameter of the same name, so TLC accepts F as Op.
   it.each(["i", "j"])(
     "accepts an operator whose formal shares a recursive member's parameter's name, as TLC does, where X's is %s",
     async (name) => {

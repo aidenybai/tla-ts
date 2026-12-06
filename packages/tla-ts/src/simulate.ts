@@ -1,10 +1,17 @@
-import { PROGRESS_INTERVAL, type CheckOptions, type TraceStep, type Violation } from "./check";
+import {
+  PROGRESS_INTERVAL,
+  type CheckOptions,
+  type Clock,
+  type TraceStep,
+  type Violation,
+} from "./check";
 import type { CoverageOutput } from "./coverage";
 import {
   FILE_NOT_FOUND_EXCEPTION,
   getTracePrintFailure,
   isStackOverflow,
   TlaEvaluationError,
+  TlaHeadedError,
   TlaFileError,
   TlaIncompleteSuccessorError,
   TlaModuleError,
@@ -15,7 +22,8 @@ import {
   UNEXPECTED_EXCEPTION,
   WRONG_INVOCATION_EXCEPTION,
 } from "./errors";
-import { describeNode, type State } from "./evaluate";
+import type { State } from "./evaluate";
+import { describeNode } from "./describe-expression";
 import { EXIT_STATUS, getMessageExitStatus, withLivenessChecksExitCode } from "./exit-codes";
 import { getHashMapOrder, getJavaHashCode } from "./java-hash";
 import { createLivenessChecks } from "./liveness-checker";
@@ -41,7 +49,6 @@ import {
   getCodedMessage,
   getFailureMessage,
   isEvalException,
-  isHeadedError,
   MESSAGE_CODE,
   MESSAGE_LEVEL,
   withUnexpectedException,
@@ -74,7 +81,7 @@ import {
   type Value,
 } from "./values";
 
-export interface SimulationOptions extends CheckOptions {
+interface SimulationOptions extends CheckOptions {
   traceDepth: number;
   traceCount: bigint | undefined;
   aril: bigint;
@@ -87,6 +94,7 @@ export interface SimulationOptions extends CheckOptions {
   /** TLC's -simulate file=, which writes each behavior that ends without an error to <file>_0_<n> through writeFile. */
   behaviorFile?: string;
   onSimulation: (output: SimulationOutput) => void;
+  clock?: Clock;
 }
 
 export interface SimulationStatistics {
@@ -184,10 +192,12 @@ const getTrace = (last: TraceNode, order: number[]) => {
     trace.push(node);
   }
   trace.reverse();
-  trace.forEach((node, index) => {
+  for (let index = 0; index < trace.length; index++) {
+    const node = trace[index];
+
     node.predecessor = trace[index - 1];
     node.level = index + 1;
-  });
+  }
   return trace;
 };
 
@@ -207,9 +217,9 @@ const createScheduler = (
         return Math.floor(random.nextDouble() * nextActions.length);
       }
       const key = getQualityKey(node);
-      qualities.forEach((quality) => {
+      for (const quality of qualities) {
         if (!quality.has(key)) quality.set(key, 0);
-      });
+      }
       const weights = qualities.map((quality) => Math.exp(quality.get(key) ?? 0));
       const total = weights.reduce((sum, weight) => sum + weight, 0);
       const ranked = weights
@@ -250,6 +260,7 @@ const createScheduler = (
 
 export const simulate = (options: SimulationOptions & CliSettings): number => {
   const output = options.onSimulation;
+  const clock = options.clock ?? performance;
   const capture = createOutputCapture(options.onPrint ?? console.log);
   const prepared = prepareSearch({ ...options, onPrint: capture.print });
   const config = prepared.config;
@@ -483,7 +494,6 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const toTraceSteps = (
     trace: TraceNode[],
     positions = trace.map((_node, index) => index),
-    isAliased = true,
   ): TraceStep[] =>
     positions.map((position) => {
       const node = trace[position];
@@ -492,7 +502,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         action: node.action.name,
         label: getActionLabel(node.action, options.version, node.level === 1),
         state:
-          config.alias === undefined || !isAliased
+          config.alias === undefined
             ? toRecord(node.state)
             : search.evaluateAlias(
                 config.alias,
@@ -508,13 +518,14 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     loop?: CounterExampleLoop,
   ) =>
     createCounterExample(
+      runtime,
       steps.map((step) => step.state),
       trace.slice(1).map((node) => toActionValue(node.action)),
       loop,
     );
   // TLC's Simulator binds CounterExample to an initial state that violates an invariant, not to its alias.
   const getInitialCounterExample = (node: TraceNode) =>
-    createCounterExample([toRecord(node.state)], [], undefined);
+    createCounterExample(runtime, [toRecord(node.state)], [], undefined);
 
   const initialStates: TraceNode[] = [];
   const isComplete = (state: (Value | undefined)[]): state is Value[] =>
@@ -648,8 +659,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     MESSAGE_LEVEL.none,
   );
   // TLC's Simulator deep-normalizes the initial states, which sorts their records.
-  initialStates.forEach((node) => node.state.forEach(markNormalized));
-  let reportAt = performance.now() + PROGRESS_INTERVAL;
+  for (const node of initialStates) for (const item of node.state) markNormalized(item);
+  let reportAt = clock.now() + PROGRESS_INTERVAL;
   let stepsUntilClock = REPORT_CLOCK_STEPS;
   let coverageCount = Math.trunc(options.coverage ?? 0);
   let isReporterDead = false;
@@ -697,7 +708,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   };
   const isStoppedByReport = () => {
     stepsUntilClock = REPORT_CLOCK_STEPS;
-    if (isReporterDead || stoppedStates !== undefined || performance.now() < reportAt) {
+    if (isReporterDead || stoppedStates !== undefined || clock.now() < reportAt) {
       return false;
     }
     if (flushedErrorCount < errors.length) {
@@ -715,7 +726,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       runtime.setEveryWorkerRegister = undefined;
     }
     reportProgress();
-    reportAt = performance.now() + PROGRESS_INTERVAL;
+    reportAt = clock.now() + PROGRESS_INTERVAL;
     return periodicStatus === EXIT_STATUS.assumptionViolation;
   };
 
@@ -762,7 +773,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           return true;
         }
       } catch (error) {
-        if (!(error instanceof TlaEvaluationError) || !isHeadedError(error)) throw error;
+        if (!(error instanceof TlaHeadedError)) throw error;
         const text = getFailureMessage(error, true);
         failure = {
           ...toWorkerError(text.code, text.message, node),
@@ -840,8 +851,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     const back = found.backPosition === undefined ? undefined : trace[found.backPosition];
     const lasso = found.positions.map((position) => trace[position]);
     const loopStart = back ? found.cyclePosition - 1 : lasso.length - 1;
-    // Deviation from TLC: LiveCheck1#printErrorTrace gives the ALIAS each state's predecessor as its successor, which throws a NullPointerException at the initial state.
-    // Deviation from TLC: LiveCheck1#printErrorTrace rebuilds the cycle from aliased states, which throws a NullPointerException for an ALIAS that drops a variable.
+    // Deviation from TLC: LiveCheck1#printErrorTrace can throw a NullPointerException on an ALIAS.
     const steps = toTraceSteps(lasso);
     const loopAction = back ? toActionValue(back.action) : createActionRecord(undefined);
     return {
@@ -1031,9 +1041,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
 
   const printError = (error: WorkerError) => {
     if (error.violation) {
-      error.failures?.forEach((failure) =>
-        reportMessage(failure.code, failure.message, failure.toolMessage),
-      );
+      for (const failure of error.failures ?? [])
+        reportMessage(failure.code, failure.message, failure.toolMessage);
       options.onProgress?.({
         kind: "violation",
         status: "liveness-violation",
@@ -1095,7 +1104,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     started.traceId = statistics.traces;
   };
   // TLC's workers race, so tla-ts starts every worker's first behavior and then finishes one behavior per worker in turn, as workers of the same speed would.
-  workers.forEach(startTrace);
+  for (const item of workers) startTrace(item);
   while (true) {
     runtime.getRandom = worker.getRandom;
     useRegisters(worker.id);

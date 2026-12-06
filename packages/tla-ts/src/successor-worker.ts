@@ -1,26 +1,36 @@
 import type { MessagePort } from "node:worker_threads";
-import { compileTypeScriptFile } from "./cli/typescript";
+import { getJsTlaRuntime } from "./compile";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
 import {
   CLAIM,
-  EXPANDING,
+  LIMIT,
   getClaimWord,
+  getThreadTime,
   getStatusWord,
   notify,
   PUBLISHED,
   RESULTS,
   SIGNAL,
+  STARTED,
   STOPPED,
   WORKER_GONE,
   WORKER_READY,
+  addTableObjects,
+  createObjectTable,
+  extendStringOrder,
+  type ObjectTable,
   type WorkerResult,
   type WorkerStart,
+  type WorkerStartup,
   type WorkerUpdate,
 } from "./successor-workers";
+import { getStateHash, hasSeenFingerprint, writeStateFingerprint } from "./fingerprints";
 import { forEachSuccessor, type Successor } from "./successors";
+import { installWorkerValues, readWorkerProgram } from "./typescript/spec/worker-program";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import {
   freezeStringOrder,
+  getFingerprintError,
   getModelValueCount,
   getRankedCount,
   getRankedStrings,
@@ -33,9 +43,6 @@ import {
 } from "./values";
 import { CHECK_STACK_MB } from "./worker";
 
-// A thread of a check's successor workers (see successor-workers.ts): the supervisor, which starts
-// the workers and marks each one gone as it ends, out of memory too, which the search, blocked as it
-// waits, can't hear of itself; or a worker.
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
 
@@ -53,12 +60,11 @@ interface WorkerData {
 
 const supervise = (data: SupervisorData) => {
   const control = data.start.control;
-  data.ports.forEach((port, worker) => {
+  const spawn = (worker: number, port: MessagePort) => {
     const thread = new threads.Worker(new URL(import.meta.url), {
       workerData: { start: data.start, port, worker } satisfies WorkerData,
       transferList: [port],
       resourceLimits: { stackSizeMb: CHECK_STACK_MB, maxOldGenerationSizeMb: data.heapLimitMb },
-      // The check prints what the program prints, so a worker's own output goes nowhere.
       stdout: true,
       stderr: true,
     });
@@ -70,7 +76,8 @@ const supervise = (data: SupervisorData) => {
     };
     thread.on("error", end);
     thread.on("exit", end);
-  });
+  };
+  for (let worker = 0; worker < data.ports.length; worker++) spawn(worker, data.ports[worker]);
 };
 
 const work = async (data: WorkerData) => {
@@ -83,19 +90,20 @@ const work = async (data: WorkerData) => {
     notify(control, RESULTS);
     process.exit(0);
   };
-  const compiled = await compileTypeScriptFile(start.programPath, start.settings.maxSetSize);
+  const preparedModules = readWorkerProgram(start.program, await getJsTlaRuntime());
   const modules = new Map(start.modules);
   const classes = new Map(start.classes);
-  // Whether the expansion under way printed, or warned, which the search would show as it expands.
   let isShown = false;
   const created = createCheckEnvironment(
     start.config,
     {
       ...start.settings,
-      source: compiled.source,
-      loadModule: (name) => (modules.has(name) ? modules.get(name) : compiled.loadModule(name)),
+      source: start.source,
+      rankedStrings: start.strings,
+      loadModule: (name) => modules.get(name),
       loadClass: (name) => classes.get(name),
-      preparedModules: compiled.preparedModules,
+      preparedModules,
+      localFacts: start.program.localFacts,
     },
     () => {
       isShown = true;
@@ -103,6 +111,14 @@ const work = async (data: WorkerData) => {
   );
   const specification = created.specification;
   const environment = specification.environment;
+  Atomics.wait(control, STARTED, 0);
+  const received = threads.receiveMessageOnPort(port);
+  if (Atomics.load(control, STOPPED) === 1 || received === undefined) return end();
+  const startup: WorkerStartup = received.message;
+  for (const entry of startup.modules) modules.set(entry[0], entry[1]);
+  for (const entry of startup.classes) classes.set(entry[0], entry[1]);
+  if (!extendStringOrder(startup.strings)) return end();
+  const seeds = installWorkerValues(startup.values, preparedModules, environment);
   reportStartup(specification, start.config, (progress) => {
     if (progress.kind === "warning") isShown = true;
   });
@@ -116,30 +132,30 @@ const work = async (data: WorkerData) => {
     specification.instanceActions,
   );
   const next = search.spec.next;
-  // The worker ranked the strings that the search ranked as it started, before those it ranked
-  // since, unless their starts differ, where the worker leaves the search to itself.
-  const ranked = getRankedStrings();
-  if (
-    next === undefined ||
-    ranked.length > start.strings.length ||
-    ranked.some((text, rank) => start.strings[rank] !== text)
-  ) {
-    return end();
-  }
-  start.strings.slice(ranked.length).forEach(rankString);
-  raiseValueFlags(start.flags);
-  if (getValueFlags() !== start.flags) return end();
+  if (next === undefined || getRankedCount() > startup.strings.length) return end();
+  raiseValueFlags(startup.flags);
+  if (getValueFlags() !== startup.flags) return end();
   const decode = createStateDecoder(environment.variables.length);
-  const queued = new Map<number, { state: EncodedStates; level: number }>();
+  const queued = new Map<
+    number,
+    { state: Value[] | undefined; level: number; table: ObjectTable }
+  >();
+  let table = createObjectTable(-1);
+  let seenSlots = new Int32Array(start.seen);
   const receive = () => {
     let received = threads.receiveMessageOnPort(port);
     while (received) {
       const update: WorkerUpdate = received.message;
-      update.strings.forEach(rankString);
+      for (const item of update.strings) rankString(item);
       raiseValueFlags(update.flags);
-      update.states.forEach((state, offset) =>
-        queued.set(update.first + offset, { state, level: update.levels[offset] }),
-      );
+      if (update.seen !== undefined) seenSlots = new Int32Array(update.seen);
+      if (update.epoch !== table.epoch) table = createObjectTable(update.epoch, seeds);
+      for (let offset = 0; offset < update.states.length; offset++) {
+        const objectLists: object[][] = [];
+        const state = decode(update.states[offset], table.objects, objectLists)[0];
+        if (state !== undefined) addTableObjects(table, objectLists[0] ?? []);
+        queued.set(update.first + offset, { state, level: update.levels[offset], table });
+      }
       received = threads.receiveMessageOnPort(port);
     }
   };
@@ -148,16 +164,12 @@ const work = async (data: WorkerData) => {
     Atomics.store(control, claimWord, -1);
     notify(control, RESULTS);
   };
-  // The next state that no one has taken, once the search publishes it, or -1 once it stops.
   const claim = () => {
     for (;;) {
       if (Atomics.load(control, STOPPED) === 1) return -1;
       const signal = Atomics.load(control, SIGNAL);
       const index = Atomics.load(control, CLAIM);
-      const bound = Math.min(
-        Atomics.load(control, PUBLISHED),
-        Atomics.load(control, EXPANDING) + start.window,
-      );
+      const bound = Math.min(Atomics.load(control, PUBLISHED), Atomics.load(control, LIMIT));
       if (index < bound) {
         Atomics.store(control, claimWord, index);
         if (Atomics.compareExchange(control, CLAIM, index, index + 1) === index) return index;
@@ -175,10 +187,20 @@ const work = async (data: WorkerData) => {
     if (entry === undefined) return end();
     const flags = getValueFlags();
     const modelValueCount = getModelValueCount();
-    const objectLists: object[][] = [];
-    const parent: Value[] | undefined = decode(entry.state, [], objectLists)[0];
+    const parent = entry.state;
     if (parent === undefined) {
-      return send({ index, successors: undefined, actions: [], strings: [], marks: [], flags });
+      return send({
+        index,
+        epoch: entry.table.epoch,
+        overhead: 0,
+        successors: undefined,
+        hashes: undefined,
+        fingerprints: undefined,
+        actions: [],
+        strings: [],
+        marks: [],
+        flags,
+      });
     }
     const rankedCount = getRankedCount();
     freezeStringOrder();
@@ -205,6 +227,7 @@ const work = async (data: WorkerData) => {
         return true;
       }
     })();
+    const expandedAt = getThreadTime();
     const strings = getRankedStrings(rankedCount);
     const isOrdered = getUnorderedString() === undefined;
     truncateStringOrder(rankedCount);
@@ -214,20 +237,50 @@ const work = async (data: WorkerData) => {
       isOrdered &&
       getValueFlags() === flags &&
       getModelValueCount() === modelValueCount;
-    const encoder = createStateEncoder();
-    const numbers = new Map(objectLists[0]?.map((object, number) => [object, number]));
+    const hashes = new Int32Array(successors.length).fill(-1);
+    const fingerprints = new Int32Array(2 * successors.length);
+    if (isKept) {
+      for (const [position, successor] of successors.entries()) {
+        if (successor.state.some((value) => getFingerprintError(value) !== undefined)) continue;
+        hashes[position] = getStateHash(successor.state);
+        writeStateFingerprint(successor.state, fingerprints.subarray(2 * position));
+      }
+    }
+    const numbers = entry.table.numbers;
+    const encoded: (EncodedStates | undefined)[] = [];
     const isEncoded =
-      isKept && successors.every((successor) => encoder.encode(successor.state, numbers));
+      isKept &&
+      successors.every((successor, position) => {
+        if (
+          hashes[position] !== -1 &&
+          hasSeenFingerprint(
+            seenSlots,
+            hashes[position],
+            fingerprints[2 * position],
+            fingerprints[2 * position + 1],
+          )
+        ) {
+          encoded.push(undefined);
+          return true;
+        }
+        const encoder = createStateEncoder();
+        if (!encoder.encode(successor.state, numbers)) return false;
+        encoded.push(encoder.finish());
+        return true;
+      });
     const result: WorkerResult = {
       index,
-      successors: isEncoded ? encoder.finish() : undefined,
+      epoch: entry.table.epoch,
+      overhead: getThreadTime() - expandedAt,
+      successors: isEncoded ? encoded : undefined,
+      hashes: isEncoded ? hashes : undefined,
+      fingerprints: isEncoded ? fingerprints : undefined,
       actions: successors.map((successor) => successor.action),
       strings,
       marks,
       flags,
     };
     send(result);
-    // An evaluation that threw may leave what it cached half made, and ends the search anyway.
     if (isThrown) end();
   };
   Atomics.store(control, getStatusWord(data.worker), WORKER_READY);

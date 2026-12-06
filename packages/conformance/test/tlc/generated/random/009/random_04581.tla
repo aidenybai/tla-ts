@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04581 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE) EXCEPT ![((([a |-> 1]).a % (TRUE % 2)) - (IF FALSE THEN 0 ELSE 3 * (0 * 1)))] = (CHOOSE b7182 \in DOMAIN [b7183 \in {1, 2} |-> b7183] : (CASE FALSE -> b7182 [] OTHER -> b7182 < LET b7184 == b7182 IN b7184))])
+Test == PrintT([(CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE) EXCEPT ![((([a |-> 1]).a % (TRUE % 2)) - (IF FALSE THEN 0 ELSE 3 * (0 * 1)))] = (CHOOSE b7182 \in (DOMAIN [b7183 \in {1, 2} |-> b7183]) : (CASE FALSE -> b7182 [] OTHER -> b7182 < LET b7184 == b7182 IN b7184))])
 ====
 
 (*--- recorded

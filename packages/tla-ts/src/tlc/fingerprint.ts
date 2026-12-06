@@ -148,10 +148,6 @@ const POLYNOMIALS = [
   0x91f5a5fa9c5515a5n,
 ];
 
-let selectedPolynomial = POLYNOMIALS[0];
-
-export const getFingerprintPolynomial = () => selectedPolynomial;
-
 const SLICE_HIGH_0 = new Int32Array(256);
 const SLICE_HIGH_1 = new Int32Array(256);
 const SLICE_HIGH_2 = new Int32Array(256);
@@ -160,10 +156,12 @@ const SLICE_LOW_0 = new Int32Array(256);
 const SLICE_LOW_1 = new Int32Array(256);
 const SLICE_LOW_2 = new Int32Array(256);
 const SLICE_LOW_3 = new Int32Array(256);
-let initialHigh = 0;
-let initialLow = 0;
+const POLYNOMIAL_BYTE = 0x80;
 let high = 0;
 let low = 0;
+
+export const getFingerprintPolynomial = () =>
+  (BigInt(SLICE_HIGH_0[POLYNOMIAL_BYTE] >>> 0) << 32n) | BigInt(SLICE_LOW_0[POLYNOMIAL_BYTE] >>> 0);
 
 const extendByte = (byte: number) => {
   const index = (byte ^ low) & 0xff;
@@ -173,7 +171,6 @@ const extendByte = (byte: number) => {
 
 export const setFingerprintPolynomial = (index: number) => {
   const polynomial = POLYNOMIALS[index];
-  selectedPolynomial = polynomial;
   const powers: bigint[] = [];
   for (let power = 1n << 63n; powers.length < 72;) {
     powers.push(power);
@@ -194,14 +191,12 @@ export const setFingerprintPolynomial = (index: number) => {
     const previousHigh = highs[zeros - 1];
     const previousLow = lows[zeros - 1];
     for (let byte = 0; byte < 256; byte++) {
-      const index = previousLow[byte] & 0xff;
+      const innerIndex = previousLow[byte] & 0xff;
       lows[zeros][byte] =
-        ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
-      highs[zeros][byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
+        ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[innerIndex];
+      highs[zeros][byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[innerIndex];
     }
   }
-  initialHigh = Number(BigInt.asIntN(32, polynomial >> 32n));
-  initialLow = Number(BigInt.asIntN(32, polynomial));
 };
 
 setFingerprintPolynomial(0);
@@ -254,9 +249,6 @@ const extendScalar = (value: boolean | number | string | ModelValue) => {
   return 5;
 };
 
-// TLC's fingerprint is linear in the bytes it extends by. A value extends it as zero bytes of its
-// length would, and then by its fingerprint from zero, so code may extend by a value it knows
-// without inspecting it.
 export const getExtension = (value: Value) => {
   const outerHigh = high;
   const outerLow = low;
@@ -268,8 +260,6 @@ export const getExtension = (value: Value) => {
   return extension;
 };
 
-// Code that extends a fingerprint in the locals h and l as the functions here extend theirs, with
-// a local m and the tables FINGERPRINT_TABLES gives as H0 to H3 and L0 to L3.
 const getByteCode = (byte: string) =>
   `m = (${byte} ^ l) & 255; l = ((l >>> 8) | (h << 24)) ^ L0[m]; h = (h >>> 8) ^ H0[m];`;
 const getWordCode = (word: string) =>
@@ -286,37 +276,33 @@ export const FINGERPRINT_CODE = {
     `${getByteCode(String(BOOL_VALUE))} ${getByteCode(`(${value} ? 116 : 102)`)}`,
   set: (length: string) => `${getByteCode(String(SET_ENUM_VALUE))} ${getWordCode(length)}`,
   function: (length: string) => `${getByteCode(String(FCN_RCD_VALUE))} ${getWordCode(length)}`,
-  // A value of the extension getExtension gives.
   scalar: (length: string, scalarHigh: string, scalarLow: string) =>
     `${getZeroBytesCode(length)} h ^= ${scalarHigh}; l ^= ${scalarLow};`,
-  // A scalar whose zero bytes extend at once by table, the one getZeroRunTables makes for its length.
   scalarRun: (table: string, scalarHigh: string, scalarLow: string) =>
     `{ const z = ${table}; ${getZeroRunCode("z")} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
-  // A scalar whose zero bytes extend at once by Z's table for its length, unless that is empty.
   scalarLookup: (length: string, scalarHigh: string, scalarLow: string) =>
     `{ const z = Z[${length}]; if (z.length !== 0) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
 };
 
-// Tables, by length, that extend by that many zero bytes at once. A table's row for the fingerprint's
-// byte at position p is that of a byte followed by length - 1 - p zero bytes, low words then high.
 export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => {
   const empty = new Int32Array(0);
   const tables = Array.from({ length: longest + 1 }, () => empty);
   const lows = [SLICE_LOW_0];
   const highs = [SLICE_HIGH_0];
-  runs.forEach((length) => {
+  for (const length of runs) {
     while (lows.length < length) {
       const previousLow = lows[lows.length - 1];
       const previousHigh = highs[highs.length - 1];
-      const low = new Int32Array(256);
-      const high = new Int32Array(256);
+      const innerLow = new Int32Array(256);
+      const innerHigh = new Int32Array(256);
       for (let byte = 0; byte < 256; byte++) {
         const index = previousLow[byte] & 0xff;
-        low[byte] = ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
-        high[byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
+        innerLow[byte] =
+          ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
+        innerHigh[byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
       }
-      lows.push(low);
-      highs.push(high);
+      lows.push(innerLow);
+      highs.push(innerHigh);
     }
     const table = new Int32Array(4096);
     for (let position = 0; position < 8; position++) {
@@ -324,7 +310,7 @@ export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => 
       table.set(highs[length - 1 - position], 2048 + position * 256);
     }
     tables[length] = table;
-  });
+  }
   return tables;
 };
 
@@ -337,11 +323,10 @@ export const getFingerprintTables = () => ({
   L1: SLICE_LOW_1,
   L2: SLICE_LOW_2,
   L3: SLICE_LOW_3,
-  initialHigh,
-  initialLow,
+  initialHigh: SLICE_HIGH_0[POLYNOMIAL_BYTE],
+  initialLow: SLICE_LOW_0[POLYNOMIAL_BYTE],
 });
 
-// Extends the fingerprint held in state, as low and high words, by a value.
 export const extendFingerprint = (state: Int32Array, value: Value) => {
   const outerHigh = high;
   const outerLow = low;
@@ -405,8 +390,8 @@ const extendValue = (value: Value): number => {
 export const getTlcFingerprint = (state: Value[]) => {
   const outerHigh = high;
   const outerLow = low;
-  high = initialHigh;
-  low = initialLow;
+  high = SLICE_HIGH_0[POLYNOMIAL_BYTE];
+  low = SLICE_LOW_0[POLYNOMIAL_BYTE];
   for (const value of state) extendValue(value);
   const fingerprint = (BigInt(high >>> 0) << 32n) | BigInt(low >>> 0);
   high = outerHigh;
@@ -414,15 +399,14 @@ export const getTlcFingerprint = (state: Value[]) => {
   return fingerprint;
 };
 
-// Fingerprints each of count states from the values extend adds for it.
 const getExtendedFingerprints = (count: number, extend: (position: number) => void) => {
   const fingerprints = new BigInt64Array(count);
   const words = new Int32Array(fingerprints.buffer);
   const outerHigh = high;
   const outerLow = low;
   for (let position = 0; position < count; position++) {
-    high = initialHigh;
-    low = initialLow;
+    high = SLICE_HIGH_0[POLYNOMIAL_BYTE];
+    low = SLICE_LOW_0[POLYNOMIAL_BYTE];
     extend(position);
     words[2 * position] = low;
     words[2 * position + 1] = high;

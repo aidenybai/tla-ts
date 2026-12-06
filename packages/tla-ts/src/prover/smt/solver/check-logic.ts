@@ -142,8 +142,7 @@ export const createLogicChecker = (manager: AstManager, logic: string | undefine
   const known = logic === undefined ? undefined : LOGICS.get(logic);
   const flags = { ...NO_FLAGS, ...known };
 
-  // Z3 rejects only the uninterpreted sorts of its null family, but declare-sort makes the sorts of
-  // its user sort family, which every logic accepts.
+  // Z3 rejects only its null family's sorts, so every logic accepts those of declare-sort.
   const checkSort = (sort: number): string | undefined => {
     if (sort === SORT_BOOL) return undefined;
     if (sort === SORT_INT) return flags.isInts ? undefined : "logic does not support integers";
@@ -222,7 +221,7 @@ export const createLogicChecker = (manager: AstManager, logic: string | undefine
       : NON_DIFF;
   };
 
-  // check_diff_args tests the application itself once for each argument.
+  // Z3's check_diff_args tests the application itself once for each argument.
   const checkDiffArgs = (expr: number) =>
     manager.getNumArgs(expr) > 0 && isArith(expr) && !isDiffArg(expr) ? NON_DIFF : undefined;
 

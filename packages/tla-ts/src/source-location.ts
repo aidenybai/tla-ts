@@ -1,7 +1,5 @@
 import type { SourceLocation, SourceRange } from "./ast";
 
-// The positions of a module's tokens, by token: the line and column where each starts, as a node's
-// location gives them, and the column where each ends.
 export interface PositionTable {
   readonly module: string;
   readonly lines: Int32Array;
@@ -9,9 +7,6 @@ export interface PositionTable {
   readonly endColumns: Int32Array;
 }
 
-// A node's location, whose range runs from one token of its module to another, which it reads from
-// the module's table rather than holding, so that a node holds one object for its position. The
-// parser sets the range once it reads the node's last token.
 export class TokenLocation implements SourceLocation {
   readonly line: number;
   readonly column: number;

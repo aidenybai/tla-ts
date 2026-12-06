@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00238 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b391 \in (DOMAIN ([a |-> 1] :> -1) \cup {Cardinality({}) : b392 \in ({} \ {1, 2})}) |-> (CHOOSE b393 \in {((1 :> 2))[b391], (1 * <<1, 2>>)} : (\E b394 \in DOMAIN [x \in Nat |-> x + 1] : (SUBSET {1} \subseteq Nat)))])
+Test == PrintT([b391 \in ((DOMAIN ([a |-> 1] :> -1)) \cup {Cardinality({}) : b392 \in ({} \ {1, 2})}) |-> (CHOOSE b393 \in {((1 :> 2))[b391], (1 * <<1, 2>>)} : (\E b394 \in (DOMAIN [x \in Nat |-> x + 1]) : ((SUBSET {1}) \subseteq Nat)))])
 ====
 
 (*--- recorded

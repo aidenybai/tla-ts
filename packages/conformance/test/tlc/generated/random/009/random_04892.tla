@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04892 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({((CHOOSE r \in [a : {2, 1, 3}] : TRUE)).a, ((CHOOSE r \in [a : {1}] : TRUE)).a} = UNION {(UNION {7, {}} \ (0 .. 2)), ((Nat \ 1..3) \cap {2, 2})}))
+Test == PrintT(({((CHOOSE r \in [a : {2, 1, 3}] : TRUE)).a, ((CHOOSE r \in [a : {1}] : TRUE)).a} = (UNION {((UNION {7, {}}) \ (0 .. 2)), ((Nat \ 1..3) \cap {2, 2})})))
 ====
 
 (*--- recorded

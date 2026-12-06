@@ -22,8 +22,6 @@ export const usePlaygroundState = () => {
   const compiler = useCompile(file.source, file.fileName);
   const runner = useRun(true);
 
-  // A tab that crashed as the worker compiled or checked loads again with the note that the page
-  // left, which it shows as the result. A crash fires no pagehide, which leaving the page does.
   useEffect(() => {
     addEventListener("pagehide", clearCrashNotes);
     const crash = takeCrashNote();
@@ -42,8 +40,6 @@ export const usePlaygroundState = () => {
   const isMapped = !compiler.isCompiling && compiler.error === undefined;
   const sourceMarks = (isMapped && compilation?.sourceMarks) || NO_MARKS;
   const outputMarks = (isMapped && compilation?.outputMarks) || NO_MARKS;
-  // Until the first compilation lands, the output is the outline of what it will hold, in the
-  // rows that the build wrote: see getOutline in vite.config.ts.
   const isSkeleton = compiler.tla === undefined && compiler.error === undefined;
   const outlineText = outlines[file.fileName];
   const outline = useMemo(
@@ -72,7 +68,6 @@ export const usePlaygroundState = () => {
     () => getLineMarks(tlaLines, outputMarks),
     [tlaLines, outputMarks],
   );
-  // An edit that is still compiling shows the last output without its marks, but keeps its folds.
   const foldLineMarks = useMemo(
     () => getLineMarks(tlaLines, compilation?.outputMarks ?? NO_MARKS),
     [tlaLines, compilation],
@@ -102,10 +97,10 @@ export const usePlaygroundState = () => {
           }),
     [tla, compilation, isSkeleton, outline, foldLineMarks, openFolds, pinnedLines],
   );
-  const canRun =
+  const isRunnable =
     !runner.isRunning && compilation !== undefined && !compiler.isCompiling && !compiler.error;
   const run = () => {
-    if (!canRun) return;
+    if (!isRunnable) return;
     usePlaygroundView.getState().setIsResultShown(true);
     runner.run({
       source: compilation.tla,
@@ -122,6 +117,11 @@ export const usePlaygroundState = () => {
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || (event.key !== "Enter" && event.key !== "b")) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="menu"], [role="listbox"]')
+      )
+        return;
       event.preventDefault();
       if (event.key === "Enter") run();
       else usePlaygroundView.setState((view) => ({ isResultShown: !view.isResultShown }));
@@ -154,7 +154,7 @@ export const usePlaygroundState = () => {
     isWide,
     isRunning: runner.isRunning,
     result,
-    canRun,
+    canRun: isRunnable,
     run,
     workspaceRef,
     runButtonRef,

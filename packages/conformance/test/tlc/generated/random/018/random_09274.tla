@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09274 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Append({b14399 \in (1 .. 7) : (TRUE \/ SUBSET {1})}, (IF TRUE THEN 2 ELSE 0 \in (2..1 \cap {}))) = (CHOOSE f \in [{1} -> {1}] : TRUE)))
+Test == PrintT((Append({b14399 \in (1 .. 7) : (TRUE \/ (SUBSET {1}))}, (IF TRUE THEN 2 ELSE 0 \in (2..1 \cap {}))) = (CHOOSE f \in [{1} -> {1}] : TRUE)))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07849 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b12128 == Cardinality((UNION {{x \in 1..3 : x > 1}, {}} \ {(1 :> 2), 0})) IN (([[a |-> 1, b |-> TRUE] EXCEPT !.a = b12128]).a \div ((b12128 :> 3))[(b12128 * b12128)]))
+Test == PrintT(LET b12128 == Cardinality(((UNION {{x \in 1..3 : x > 1}, {}}) \ {(1 :> 2), 0})) IN (([[a |-> 1, b |-> TRUE] EXCEPT !.a = b12128]).a \div ((b12128 :> 3))[(b12128 * b12128)]))
 ====
 
 (*--- recorded

@@ -5,7 +5,7 @@ import { checkEnabledAxioms } from "./enabled-axioms";
 import { isEqualHyp } from "./equality";
 import {
   adjoinAll,
-  at,
+  placeAt,
   exprifySequent,
   findNamed,
   getAtPrefix,
@@ -141,14 +141,14 @@ const getLocalSubstitution = (
   location: Locus | undefined,
 ): Substitution => {
   const args = Array.from({ length: argumentCount }, (_item, index) =>
-    at({ kind: "Ix", index: argumentCount - index }, { location }),
+    placeAt({ kind: "Ix", index: argumentCount - index }, { location }),
   );
   const parameters = Array.from({ length: argumentCount }, (_item, index) =>
-    at({ kind: "Ix", index: index + 1 }, { location }),
+    placeAt({ kind: "Ix", index: index + 1 }, { location }),
   );
   const locals = Array.from({ length: count }, (_item, index): Expr => {
-    const operator = at({ kind: "Ix", index: index + argumentCount + 1 }, { location });
-    return argumentCount > 0 ? at({ kind: "Apply", operator, args }, { location }) : operator;
+    const operator = placeAt({ kind: "Ix", index: index + argumentCount + 1 }, { location });
+    return argumentCount > 0 ? placeAt({ kind: "Apply", operator, args }, { location }) : operator;
   });
   return consAll([...locals, ...parameters].reverse(), shift(count + argumentCount));
 };
@@ -159,7 +159,7 @@ const addParameters = (expression: Expr, args: string[]): Expr => {
     return { ...expression, params: [...params, ...expression.params] };
   return args.length === 0
     ? expression
-    : at({ kind: "Lambda", params, body: expression }, expression);
+    : placeAt({ kind: "Lambda", params, body: expression }, expression);
 };
 
 const localize = (
@@ -228,7 +228,7 @@ const localize = (
         complain(
           `${getAtPrefix(location)}Warning: Instancing produces parametric theorems.\nSuch theorems will be forcibly hidden and cannot be cited.\n(This warning appears at-most once per INSTANCE declaration.)`,
         );
-        const expression = localizeExpr(at(exprifySequent(unit.sequent), unit));
+        const expression = localizeExpr(placeAt(exprifySequent(unit.sequent), unit));
         body.push({
           ...unit,
           name: unit.name === undefined ? undefined : getLocalizedName(unit.name),
@@ -275,7 +275,9 @@ const localizeAxioms = (units: ModuleUnit[]) => {
       });
     }
     const hyp = getFact(
-      unit.name === undefined ? shiftExpr(1, unit.expression) : at({ kind: "Ix", index: 2 }, unit),
+      unit.name === undefined
+        ? shiftExpr(1, unit.expression)
+        : placeAt({ kind: "Ix", index: 2 }, unit),
       "Visible",
       "Always",
       location,
@@ -348,7 +350,7 @@ const instantiate = (
       });
       throw new TlaProofError(message, { failure: "Module.Elab.complete_with_statement_params" });
     }
-    substitutes.set(name, at({ kind: "Opaque", name }, { location }));
+    substitutes.set(name, placeAt({ kind: "Opaque", name }, { location }));
   }
   const anonymized = new Map(
     [...substitutes].map((entry) => [entry[0], pipeline.anonymizer.expr(instanceScope, entry[1])]),
@@ -472,7 +474,7 @@ export const normalize = (
           if (isMerged) {
             const rest = queue.slice(index + 1);
             const substituted = substituteUnits(
-              consSubstitution(at({ kind: "Ix", index: found.depth + 1 }, unit), shift(0)),
+              consSubstitution(placeAt({ kind: "Ix", index: found.depth + 1 }, unit), shift(0)),
               rest.map((entry) => entry.unit),
             );
             queue.splice(

@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE union_of_set_nested ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{1}, {}})
+Test == PrintT(UNION ({{1}, {}}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {1}"
+  transcript: '| {1}'
 ---*)

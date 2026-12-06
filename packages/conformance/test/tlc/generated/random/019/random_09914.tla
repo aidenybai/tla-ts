@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09914 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<([b15418 \in {-1, -1} |-> ([a |-> 1]).a])[((CHOOSE b15419 \in {x \in 1..3 : x > 1} : FALSE) % LET b15420 == 2 IN 2)], IF ((Nat \cap {1}) = DOMAIN <<5, 6>>) THEN ((TRUE + 2) + Cardinality({})) ELSE CASE (\E b15421 \in 1..3 : FALSE) -> (-1 * 2) [] OTHER -> [a |-> 2, b |-> FALSE]>>)
+Test == PrintT(<<([b15418 \in {-1, -1} |-> ([a |-> 1]).a])[((CHOOSE b15419 \in {x \in 1..3 : x > 1} : FALSE) % LET b15420 == 2 IN 2)], IF ((Nat \cap {1}) = (DOMAIN <<5, 6>>)) THEN ((TRUE + 2) + Cardinality({})) ELSE CASE (\E b15421 \in 1..3 : FALSE) -> (-1 * 2) [] OTHER -> [a |-> 2, b |-> FALSE]>>)
 ====
 
 (*--- recorded

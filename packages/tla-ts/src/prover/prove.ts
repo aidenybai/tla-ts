@@ -31,7 +31,7 @@ import { encodePtl } from "./ptl/encode";
 import { encodeSmt } from "./smt/encode";
 import type { EncodingSession, SmtEncoding } from "./smt/rewrite";
 import { encodeZenon } from "./zenon/encode";
-import type { TlapmResult } from "./tlapm/tlapm";
+import type { TlapmHost, TlapmResult } from "./tlapm/tlapm";
 import { TLAPM_LIBRARY } from "./tlapm-library";
 import { isBackend, type Backend, type Decision, type Verdict } from "./verdict";
 
@@ -85,7 +85,6 @@ export type ProofAttempt =
       errorOutput?: string;
     }
   | { kind: "error"; method: Method }
-  // A frontend whose soundness check failed, or a backend whose encoding failed.
   | { kind: "refused" | "unencoded"; method: Method; reason: string }
   // Cooper's method, which tlapm warns it no longer has.
   | { kind: "unavailable"; method: Method; warning: string; shipped: string }
@@ -110,7 +109,6 @@ interface ProofReport extends ProofResult {
 // tlapm checks a backend's time limit only once its --wait period has passed.
 const BACKEND_WAIT_MS = 3000;
 
-// The frontends in the order Prep.normalize_expand names the one whose soundness check failed.
 const FAILING_FRONTENDS: Method["prover"][] = [
   "expandenabled",
   "expandcdot",
@@ -139,6 +137,7 @@ interface ProveRun {
   lastByFingerprint: Map<string, number>;
   decide: DecidePool["decide"];
   settings: ProverSettings;
+  incompleteCaseHyps: WeakMap<Hyp, boolean>;
 }
 
 export const TLAPM_VERSION = "b91fb6c";
@@ -234,15 +233,11 @@ const getNote = (method: Method, decision: Decision) =>
     ? `\n(* SMT failed with status = ${decision.output} *)\n`
     : undefined;
 
-// The frontends and Prep.flatten add no CASE without OTHER, so checking after Prep.normalize_expand
-// suffices.
 const hasIncompleteCase = (expression: Expr): boolean =>
   (expression.kind === "Case" && expression.other === undefined) ||
   getChildren(expression).some(hasIncompleteCase);
 
-const incompleteCaseHyps = new WeakMap<Hyp, boolean>();
-
-const isIncompleteCaseHyp = (hyp: Hyp) => {
+const isIncompleteCaseHyp = (hyp: Hyp, incompleteCaseHyps: ProveRun["incompleteCaseHyps"]) => {
   const known = incompleteCaseHyps.get(hyp);
   if (known !== undefined) return known;
   const expressions: Expr[] = [];
@@ -295,8 +290,6 @@ export const getFailureReason = (attempt: ProofAttempt) => {
   }
 };
 
-// A failed obligation as tlapm prints it: Prep.normalize_expand for a new failure, as far as
-// normalize_expr for a frontend's, and Toolbox.normalize, which keeps pragmas, for a reused one.
 export const formatNormalized = (
   obligation: PrintedObligation,
   attempt: ProofAttempt,
@@ -443,9 +436,7 @@ const proveWithBackends = async (
       method: { prover, timeLimitMs: Infinity },
       reason: expanded.message,
     });
-    // Prep.ship goes on with the obligation normalize_expand left, whose goal is FALSE: it checks
-    // that for triviality, then each method still answers from the fingerprints file. A stored
-    // failure prints that obligation when ExpandENABLED is cited.
+    // tlapm's Prep.ship goes on with the obligation normalize_expand left, whose goal is FALSE.
     const falsified: Sequent = {
       ...normalizeSequent(expandDefs(obligation.sequent)),
       active: { kind: "Internal", builtin: "FALSE" },
@@ -491,7 +482,6 @@ const proveWithBackends = async (
       continue;
     }
     if (!run.isProving) continue;
-    // Prep.prove_with: the Trivial method stops without a result, and the Fail method proves nothing.
     if (method.prover === "trivial")
       return getUnprovedReport(obligation, "failed", "the trivial method", attempts);
     if (method.prover === "fail") {
@@ -517,7 +507,8 @@ const proveWithBackends = async (
       const encoder = ENCODERS[method.prover];
       const isCaseNumbered =
         encoder.isCaseNumbered &&
-        (sequent.context.some(isIncompleteCaseHyp) || hasIncompleteCase(sequent.active));
+        (sequent.context.some((hyp) => isIncompleteCaseHyp(hyp, run.incompleteCaseHyps)) ||
+          hasIncompleteCase(sequent.active));
       const session = isCaseNumbered ? await getSession(run, index) : { caseErrors: 0 };
       const name = getTemporaryName();
       const file = `${name}${encoder.suffix}`;
@@ -540,7 +531,6 @@ const proveWithBackends = async (
         }
       })();
       const text = chunks.join("");
-      // A failed encoding leaves the file as far as it got.
       run.settings.onInput?.(file, text);
       if (encodingError instanceof TlaProverError) {
         record({ kind: "unencoded", method, reason: encodingError.message });
@@ -643,6 +633,7 @@ export const proveObligations = async (
     isFingerprinted: options.isFingerprinted ?? (() => true),
     isProving: options.isProving ?? true,
     lastByFingerprint: new Map(),
+    incompleteCaseHyps: new WeakMap(),
     decide:
       pool?.decide ?? (async (prover, text, decideOptions) => decide(prover, text, decideOptions)),
     settings: {
@@ -708,7 +699,13 @@ const getTlapmObligation = (
   ...(result ?? { status: "unsupported", reason: "tlapm reported no result" }),
 });
 
-export const prove = async (options: ProveOptions): Promise<ProveResult> => {
+export const prove = (options: ProveOptions): Promise<ProveResult> =>
+  proveOnHost(options, undefined);
+
+export const proveOnHost = async (
+  options: ProveOptions,
+  host: TlapmHost | undefined,
+): Promise<ProveResult> => {
   const name = getModuleName(options.source);
   const modules = new Map<string, string>();
   const results = getObligations(
@@ -734,6 +731,7 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
       name,
       new Map([[name, options.source], ...modules]),
       {
+        host,
         signal: options.signal,
         onResult: (id, result) => {
           const obligation = byId.get(id);

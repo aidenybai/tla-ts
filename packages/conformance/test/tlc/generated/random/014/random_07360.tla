@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07360 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(SubSeq((<<3, 1, 2>> \o <<>>), Cardinality(1..3), LET b11322 == 7 IN b11322)) :> (((SUBSET {1} \cap {x \in 1..3 : x > 1}) @@ ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1])))[((7 * 2) - (1 - 2))]))
+Test == PrintT((Head(SubSeq((<<3, 1, 2>> \o <<>>), Cardinality(1..3), LET b11322 == 7 IN b11322)) :> ((((SUBSET {1}) \cap {x \in 1..3 : x > 1}) @@ ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1])))[((7 * 2) - (1 - 2))]))
 ====
 
 (*--- recorded

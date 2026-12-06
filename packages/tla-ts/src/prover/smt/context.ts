@@ -10,7 +10,6 @@ interface LetScope {
   names: number[];
 }
 
-// The index of each name a LET binds, and of the parenthesis that closes its definitions.
 const getLetNames = (tokens: RegExpMatchArray[], start: number) => {
   const names: number[] = [];
   let position = start;
@@ -108,20 +107,16 @@ export const createPrinter = (declared: Map<string, Identifier>) => {
       if (token === "(") depth++;
       if (token === ")") {
         if (scopes.at(-1)?.depth === depth)
-          scopes
-            .pop()
-            ?.exits.toReversed()
-            .forEach((exit) => exit());
+          for (const exit of scopes.pop()?.exits.toReversed() ?? []) exit();
         depth--;
       }
       const name = renames.get(token)?.at(-1);
       if (name !== undefined) replacements.set(position, name);
-      // Smtlib names a LET's definitions in order, though it prints them last first, and only its
-      // body sees them.
+      // tlapm names a LET's definitions in order, though it prints them last first.
       const letScope = lets.get(position);
       if (letScope !== undefined) {
         const scope: QuantifierScope = { depth: letScope.depth, exits: [] };
-        letScope.names.toReversed().forEach((index) => bindName(index, scope));
+        for (const index of letScope.names.toReversed()) bindName(index, scope);
         scopes.push(scope);
       }
       position++;

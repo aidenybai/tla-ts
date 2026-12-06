@@ -4,6 +4,7 @@ import { type DependentExprState, runSimplifier } from "./dependent-expr-state";
 import type { Goal } from "./goal";
 import { ObjMap } from "./hashtable";
 import { RefVector } from "./ref-vector";
+import { getPresent } from "../../../get-present";
 
 const MAX_DEPTH = 1024;
 
@@ -60,15 +61,15 @@ class ExprDominators {
   private intersect(first: number, second: number) {
     let x = first;
     let y = second;
-    let n1 = this.exprToPost.get(x) as number;
-    let n2 = this.exprToPost.get(y) as number;
+    let n1 = getPresent(this.exprToPost.get(x));
+    let n2 = getPresent(this.exprToPost.get(y));
     while (n1 !== n2) {
       if (n1 < n2) {
-        x = this.doms.get(x) as number;
-        n1 = this.exprToPost.get(x) as number;
+        x = getPresent(this.doms.get(x));
+        n1 = getPresent(this.exprToPost.get(x));
       } else {
-        y = this.doms.get(y) as number;
-        n2 = this.exprToPost.get(y) as number;
+        y = getPresent(this.doms.get(y));
+        n2 = getPresent(this.exprToPost.get(y));
       }
     }
     return x;
@@ -83,7 +84,7 @@ class ExprDominators {
       isChanged = false;
       for (let index = 0; index + 1 < this.postToExpr.length; index++) {
         const child = this.postToExpr[index];
-        const parents = this.parents.get(child) as number[];
+        const parents = getPresent(this.parents.get(child));
         let newIdom: number | undefined;
         for (const parent of parents)
           if (this.doms.has(parent))
@@ -125,7 +126,7 @@ class ExprDominators {
   }
 
   idom(expr: number) {
-    return this.doms.get(expr) as number;
+    return getPresent(this.doms.get(expr));
   }
 }
 
@@ -237,7 +238,7 @@ class ExprSubstitutionSimplifier {
     const oldSize = this.trailLimits[newSize];
     const sources = this.scopedTrail.splice(oldSize);
     for (const source of sources) {
-      this.manager.decRef(this.subst.get(source) as number);
+      this.manager.decRef(getPresent(this.subst.get(source)));
       this.subst.delete(source);
       this.manager.decRef(source);
     }
@@ -255,7 +256,6 @@ class ExprSubstitutionSimplifier {
   }
 }
 
-// Each simplify method returns its result with a reference, which the caller releases.
 class DominatorSimplifier {
   private simplifier: ExprSubstitutionSimplifier;
   private dominators: ExprDominators;

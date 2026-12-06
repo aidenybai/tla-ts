@@ -3,8 +3,8 @@ import { type AstManager, getSymbolName, KIND_APP, KIND_QUANTIFIER } from "../as
 import { ObjHashtable } from "../hashtable";
 import type { DatalogContext } from "./dl-context";
 import type { Rule } from "./dl-rule";
+import { getPresent } from "../../../../get-present";
 
-// For each predicate, the predicates its rules depend on. Every predicate in a set is a key.
 class RuleDependencies {
   readonly data = new Map<number, Set<number>>();
 
@@ -53,8 +53,6 @@ class RuleDependencies {
 
 const EMPTY_SET: ReadonlySet<number> = new Set();
 
-// Strongly connected components of the dependencies, topologically sorted so that later strata
-// depend only on earlier ones.
 class RuleStratifier {
   readonly strats: Set<number>[] = [];
   private predStrats = new Map<number, number>();
@@ -93,7 +91,7 @@ class RuleStratifier {
     const component = new Set<number>();
     this.components.push(component);
     for (;;) {
-      const popped = this.stackS.pop() as number;
+      const popped = getPresent(this.stackS.pop());
       component.add(popped);
       this.componentNums.set(popped, componentNum);
       if (popped === element) break;
@@ -110,21 +108,22 @@ class RuleStratifier {
     }
     const inDegrees = this.components.map(() => 0);
     for (const [element, outEdges] of deps) {
-      const elementComponent = this.componentNums.get(element) as number;
+      const elementComponent = getPresent(this.componentNums.get(element));
       for (const target of outEdges) {
-        const targetComponent = this.componentNums.get(target) as number;
+        const targetComponent = getPresent(this.componentNums.get(target));
         if (elementComponent !== targetComponent) inDegrees[targetComponent]++;
       }
     }
-    this.components.forEach((component, index) => {
-      if (inDegrees[index] !== 0 || component === undefined) return;
+    for (let index = 0; index < this.components.length; index++) {
+      const component = this.components[index];
+      if (inDegrees[index] !== 0 || component === undefined) continue;
       this.strats.push(component);
       this.components[index] = undefined;
-    });
+    }
     for (let index = 0; index < this.strats.length; index++)
       for (const element of this.strats[index])
         for (const target of this.deps.getDeps(element)) {
-          const targetComponent = this.componentNums.get(target) as number;
+          const targetComponent = getPresent(this.componentNums.get(target));
           const component = this.components[targetComponent];
           if (component === undefined) continue;
           inDegrees[targetComponent]--;
@@ -133,9 +132,8 @@ class RuleStratifier {
           this.components[targetComponent] = undefined;
         }
     this.strats.reverse();
-    this.strats.forEach((component, index) => {
-      for (const element of component) this.predStrats.set(element, index);
-    });
+    for (let index = 0; index < this.strats.length; index++)
+      for (const element of this.strats[index]) this.predStrats.set(element, index);
   }
 }
 

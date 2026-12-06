@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04061 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(UNION {(1 :> 2), (1 .. 2)}) \in UNION {DOMAIN [b6393 \in SUBSET {1} |-> 1], ((3 .. 0) \ ({} \cap SUBSET {1}))}))
+Test == PrintT((Cardinality((UNION {(1 :> 2), (1 .. 2)})) \in (UNION {(DOMAIN [b6393 \in (SUBSET {1}) |-> 1]), ((3 .. 0) \ ({} \cap (SUBSET {1})))})))
 ====
 
 (*--- recorded

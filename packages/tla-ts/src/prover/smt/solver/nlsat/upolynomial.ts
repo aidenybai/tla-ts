@@ -1,5 +1,6 @@
 import { SmtCanceledError, SmtInvariantError } from "../../../../errors";
-import { getGcd, Rational } from "../rational";
+import type { Rational } from "../rational";
+import { getGcd } from "../rational";
 import type { ResourceLimit } from "../rlimit";
 import { getLog2, Mpbq, refineLower, refineUpper } from "./mpbq";
 
@@ -229,10 +230,10 @@ export class UpolynomialManager {
     const isField = this.isField;
     if (divisor.length === 1) {
       const quotient = isField ? this.divConst(dividend, divisor[0]) : this.set(dividend);
-      return { quotient, remainder: [] as bigint[], power: 0 };
+      return { quotient, remainder: new Array<bigint>(), power: 0 };
     }
     const remainder = this.set(dividend);
-    if (dividend.length <= 1) return { quotient: [] as bigint[], remainder, power: 0 };
+    if (dividend.length <= 1) return { quotient: new Array<bigint>(), remainder, power: 0 };
     const quotientSize =
       dividend.length >= divisor.length ? dividend.length - divisor.length + 1 : 0;
     const quotient = Array.from({ length: quotientSize }, () => 0n);
@@ -273,7 +274,7 @@ export class UpolynomialManager {
   }
 
   remWithPower(dividend: Upolynomial, divisor: Upolynomial) {
-    if (divisor.length === 1) return { remainder: [] as bigint[], power: 0 };
+    if (divisor.length === 1) return { remainder: new Array<bigint>(), power: 0 };
     const remainder = this.set(dividend);
     if (dividend.length <= 1) return { remainder, power: 0 };
     const isField = this.isField;
@@ -797,7 +798,7 @@ export class UpolynomialManager {
     const signUpper = this.evalSignAtBq(coeffs, upper);
     if (signLower !== 0 && signUpper !== 0) return { isInterval: true, lower, upper };
     if (signLower === 0 && signUpper !== 0) {
-      let a = lower;
+      const a = lower;
       let b = upper;
       let newA = a.add(b).div2();
       while (true) {
@@ -810,7 +811,7 @@ export class UpolynomialManager {
     }
     if (signLower !== 0 && signUpper === 0) {
       let a = lower;
-      let b = upper;
+      const b = upper;
       let newB = a.add(b).div2();
       while (true) {
         this.limit.checkpoint();

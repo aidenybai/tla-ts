@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01073 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((7 \div 1) \div Cardinality({2, 1, 3})) .. ((CHOOSE f \in [{1} -> {1, 2}] : TRUE))[Len(<<1, 2>>)]) \ DOMAIN ((-1 + 3) :> (7 + 1))))
+Test == PrintT(((((7 \div 1) \div Cardinality({2, 1, 3})) .. ((CHOOSE f \in [{1} -> {1, 2}] : TRUE))[Len(<<1, 2>>)]) \ (DOMAIN ((-1 + 3) :> (7 + 1)))))
 ====
 
 (*--- recorded

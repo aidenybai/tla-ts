@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06941 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b10623 \in DOMAIN [b10624 \in (1..3 \cup 2..1) |-> (2147483647 - FALSE)] |-> (CHOOSE b10625 \in {b10626 \in (CHOOSE f \in [{} -> {0} \cup {1}] : TRUE) : (~TRUE)} : (\E b10627 \in ({2, 1, 3} \cup 1..3) : (TRUE \/ TRUE)))])
+Test == PrintT([b10623 \in (DOMAIN [b10624 \in (1..3 \cup 2..1) |-> (2147483647 - FALSE)]) |-> (CHOOSE b10625 \in {b10626 \in (CHOOSE f \in [{} -> {0} \cup {1}] : TRUE) : (~TRUE)} : (\E b10627 \in ({2, 1, 3} \cup 1..3) : (TRUE \/ TRUE)))])
 ====
 
 (*--- recorded

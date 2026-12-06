@@ -44,7 +44,6 @@ interface Visited {
   readonly concl: Term;
 }
 
-// orderlist_no_weight sorts by tag alone.
 const orderContextRules = (rules: readonly ContextRule[], isWeighted: boolean) => {
   const sorted = [...rules].sort(
     (left, right) => (isWeighted ? left.weight - right.weight : 0) || left.tag - right.tag,
@@ -60,8 +59,6 @@ const orderContextRules = (rules: readonly ContextRule[], isWeighted: boolean) =
 const orderRules = (rules: ContextRule[]): BiresRule[] =>
   orderContextRules(rules, true).map((rule) => ({ isElim: rule.isElim, rule: rule.rule }));
 
-// Context_Rules.find_rules_netpair: the elimination rules for the first fact, then the
-// introduction rules for the goal.
 export const findRulesNetpair = (
   isWeighted: boolean,
   facts: readonly Thm[],
@@ -95,8 +92,8 @@ const remdupsTac = (limits: Limits): GoalTactic =>
 
 const stepTac = (context: IntuitionisticContext): GoalTactic => {
   const limits = context.limits;
-  const biresTac = (match: boolean, netpair: NetPair<ContextRule>) =>
-    biresolutionFromNetsTac(limits, orderRules, match, netpair);
+  const biresTac = (isMatch: boolean, netpair: NetPair<ContextRule>) =>
+    biresolutionFromNetsTac(limits, orderRules, isMatch, netpair);
   const safeStepTac = thenAllNew(
     orElseGoal(eqAssumeTac, biresTac(true, context.safeRules)),
     remdupsTac(limits),

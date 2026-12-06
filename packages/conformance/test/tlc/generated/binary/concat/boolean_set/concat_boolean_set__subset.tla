@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_boolean_set__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((BOOLEAN) \o (SUBSET {1, 2}))
+Test == PrintT((BOOLEAN) \o ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

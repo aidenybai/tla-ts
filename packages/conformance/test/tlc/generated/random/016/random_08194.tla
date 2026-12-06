@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08194 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(IF (CHOOSE r \in [a : 2..1] : TRUE) THEN ([x \in Nat |-> x + 1])[1] ELSE ([a |-> 1]).a = ([<<5, 6>> EXCEPT ![1] = 2147483647])[(CHOOSE b12673 \in SUBSET {1} : TRUE)])))
+Test == PrintT((~(IF (CHOOSE r \in [a : 2..1] : TRUE) THEN ([x \in Nat |-> x + 1])[1] ELSE ([a |-> 1]).a = ([<<5, 6>> EXCEPT ![1] = 2147483647])[(CHOOSE b12673 \in (SUBSET {1}) : TRUE)])))
 ====
 
 (*--- recorded

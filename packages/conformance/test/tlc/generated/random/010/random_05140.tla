@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05140 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE f \in [{0} \cup {1} -> {1}] : TRUE))[Cardinality(UNION {{1, 2}, 1..3})] = ((UNION {{2, 1, 3}, TRUE} @@ (2 :> 2147483647)))[([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 0]).a]))
+Test == PrintT((((CHOOSE f \in [{0} \cup {1} -> {1}] : TRUE))[Cardinality((UNION {{1, 2}, 1..3}))] = (((UNION {{2, 1, 3}, TRUE}) @@ (2 :> 2147483647)))[([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 0]).a]))
 ====
 
 (*--- recorded

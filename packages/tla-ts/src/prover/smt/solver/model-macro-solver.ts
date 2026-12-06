@@ -17,7 +17,8 @@ import {
   QUANTIFIER_FORALL,
 } from "./ast";
 import { assign, release } from "./expr-ref";
-import { FuncInterp, type ProtoModel } from "./proto-model";
+import type { ProtoModel } from "./proto-model";
+import { FuncInterp } from "./func-interp";
 import { Rational } from "./rational";
 import type { Rewriter } from "./rewriter";
 import { VarSubst } from "./var-subst";
@@ -99,14 +100,16 @@ export const normalizeMacroDef = (
   const args = manager.getArgs(head);
   if (args.every((arg, index) => manager.values[arg] === index)) return assign(manager, -1, expr);
   const mapping = Array.from({ length: numDecls }, () => -1);
-  args.forEach((arg, index) => {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+
     const varIndex = manager.values[arg];
     mapping[numDecls - varIndex - 1] = assign(
       manager,
       -1,
       varIndex === index ? arg : manager.mkVar(index, manager.sorts[arg]),
     );
-  });
+  }
   const subst = new VarSubst(manager, true);
   const result = subst.apply(expr, mapping);
   subst.release();
@@ -165,7 +168,7 @@ export const collectMacroCandidates = (
   const qa =
     data.kind === QUANTIFIER_FORALL
       ? quantifier
-      : manager.withTemporaries(() =>
+      : manager.withTemporary(() =>
           manager.mkQuantifier({
             ...data,
             kind: QUANTIFIER_FORALL,
@@ -302,7 +305,7 @@ const collectCandidates = (manager: AstManager, rewriter: Rewriter, quantifier: 
         ? null
         : cond === null
           ? extraCond
-          : manager.withTemporaries(() => mkAnd([cond, extraCond]));
+          : manager.withTemporary(() => mkAnd([cond, extraCond]));
     if (newCond === extraCond && extraCond !== null) manager.incRef(extraCond);
     insertMacro(converted.newHead, converted.numDecls, def, newCond, isHint);
     if (newCond !== null) manager.decRef(newCond);
@@ -490,15 +493,15 @@ const hintMacroSolver =
       const acyclic = new Set<number>();
       const isAcyclic = (def: number) => {
         const visited = new Set<number>();
-        const visit = (current: number): boolean => {
-          if (visited.has(current)) return true;
-          visited.add(current);
-          const kind = manager.kinds[current];
+        const visit = (innerCurrent: number): boolean => {
+          if (visited.has(innerCurrent)) return true;
+          visited.add(innerCurrent);
+          const kind = manager.kinds[innerCurrent];
           if (kind === KIND_VAR) return true;
-          if (kind === KIND_QUANTIFIER) return visit(manager.getQuantifier(current).body);
-          const decl = manager.decls[current];
+          if (kind === KIND_QUANTIFIER) return visit(manager.getQuantifier(innerCurrent).body);
+          const decl = manager.decls[innerCurrent];
           if (fs.has(decl) && !acyclic.has(decl)) return false;
-          return manager.everyArg(current, (arg) => visit(arg));
+          return manager.everyArg(innerCurrent, (arg) => visit(arg));
         };
         return visit(def);
       };

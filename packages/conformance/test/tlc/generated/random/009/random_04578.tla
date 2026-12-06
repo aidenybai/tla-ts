@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04578 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(DOMAIN [b7179 \in SUBSET {1} |-> 2147483647] \ ((7 .. 3) \cup (3 .. 3))), DOMAIN ((CHOOSE f \in [{1, 2} \cap {2} -> {}] : TRUE) @@ (CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE))})
+Test == PrintT((UNION {((DOMAIN [b7179 \in (SUBSET {1}) |-> 2147483647]) \ ((7 .. 3) \cup (3 .. 3))), (DOMAIN ((CHOOSE f \in [{1, 2} \cap {2} -> {}] : TRUE) @@ (CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE)))}))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_04578 failed.
     Attempted to compute the value of an expression of form
     CHOOSE x \in S: P, but no element of S satisfied P.
-    line 14, col 107 to line 14, col 149 of module random_04578
+    line 14, col 113 to line 14, col 155 of module random_04578
 ---*)

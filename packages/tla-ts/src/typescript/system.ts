@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { listProcessKeys } from "../worker";
 import { joinPath } from "./common-js";
 
 interface DirectoryEntries {
@@ -6,8 +7,7 @@ interface DirectoryEntries {
   directories: string[];
 }
 
-// HACK: TypeScript's own matching of a directory's files to a project's include and exclude
-// patterns, which its system's readDirectory runs, and which its types leave out.
+// HACK: TypeScript's types leave out matchFiles, which its system's readDirectory runs.
 const matchFiles: (
   path: string,
   extensions: readonly string[] | undefined,
@@ -20,11 +20,36 @@ const matchFiles: (
   realpath: (path: string) => string,
 ) => string[] = Reflect.get(ts, "matchFiles");
 
-// The files and the environment that a program runs on, as Node runs it: the host's own, where the
-// host has a file system, or, for a host without one, such as a browser, the texts of the files
-// that it holds, by absolute path, in a Node that runs from / in the environment that a bundler,
-// such as Vite, gives a program that it builds for a browser: NODE_ENV=production, and no other
-// variable.
+interface HostStream {
+  isTTY: boolean;
+  columns: number | undefined;
+  rows: number | undefined;
+}
+
+export interface HostProcess {
+  execPath: string;
+  platform: string;
+  arch: string;
+  version: string;
+  cwd: string;
+  env: [string, string][];
+  versions: [string, string][];
+  stdout: HostStream;
+  stderr: HostStream;
+  keys: string[];
+}
+
+interface HostNavigator {
+  userAgent: string;
+  platform: string;
+  language: string;
+}
+
+export interface ParsedProject {
+  project: ts.ParsedCommandLine;
+  fileNames: ReadonlySet<string>;
+}
+
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
@@ -32,8 +57,6 @@ export interface ProgramSystem {
   fileExists: (path: string) => boolean;
   directoryExists: (path: string) => boolean;
   getDirectories: (path: string) => string[];
-  // The files under a directory that a project's include and exclude patterns match, as
-  // TypeScript's system reads them for a tsconfig.json.
   readDirectory: (
     path: string,
     extensions?: readonly string[],
@@ -46,9 +69,48 @@ export interface ProgramSystem {
   resolvePath: (path: string) => string;
   getCurrentDirectory: () => string;
   getEnvironmentVariable: (name: string) => string | undefined;
+  // The process that Node gives a program it runs here, or undefined where no Node runs it.
+  getProcess: () => HostProcess | undefined;
+  // The navigator that Node gives a program it runs here, or undefined where no Node runs it.
+  getNavigator: () => HostNavigator | undefined;
+  projects: Map<string, ParsedProject>;
 }
 
-// The host's files, through TypeScript's system, and the environment of the process.
+const getHostStream = (descriptor: number, stream: NodeJS.WriteStream): HostStream => {
+  const isTTY = process.getBuiltinModule("node:tty").isatty(descriptor);
+  return {
+    isTTY,
+    columns: isTTY ? stream.columns : undefined,
+    rows: isTTY ? stream.rows : undefined,
+  };
+};
+
+// A Node worker's process lacks some of the main thread's methods, such as _debugProcess.
+const getProcessKeys = () => {
+  const mainKeys: unknown = Reflect.get(
+    Object(process.getBuiltinModule("node:worker_threads").workerData),
+    "mainProcessKeys",
+  );
+  return Array.isArray(mainKeys) ? mainKeys : listProcessKeys();
+};
+
+const getHostProcess = (): HostProcess => ({
+  execPath: process.execPath,
+  platform: process.platform,
+  arch: process.arch,
+  version: process.version,
+  cwd: process.cwd(),
+  env: Object.entries(process.env).flatMap((entry): [string, string][] =>
+    entry[1] === undefined ? [] : [[entry[0], entry[1]]],
+  ),
+  versions: Object.entries(process.versions).flatMap((entry): [string, string][] =>
+    entry[1] === undefined ? [] : [[entry[0], entry[1]]],
+  ),
+  stdout: getHostStream(1, process.stdout),
+  stderr: getHostStream(2, process.stderr),
+  keys: getProcessKeys(),
+});
+
 export const getHostSystem = (): ProgramSystem => {
   const system = ts.sys;
   return {
@@ -63,14 +125,24 @@ export const getHostSystem = (): ProgramSystem => {
     resolvePath: system.resolvePath,
     getCurrentDirectory: system.getCurrentDirectory,
     getEnvironmentVariable: (name) => process.env[name],
+    getProcess: getHostProcess,
+    getNavigator: () => ({
+      userAgent: navigator.userAgent,
+      platform: navigator.platform,
+      language: navigator.language,
+    }),
+    projects: new Map(),
   };
 };
 
-// The files of a program that a host passes, with the entry's text at its path, where the host has
-// no file system to hold them or passes files in place of its own.
+interface EntryFile {
+  fileName: string;
+  source: string;
+}
+
 export const createMemorySystem = (
   files: ReadonlyMap<string, string>,
-  entry: { fileName: string; source: string },
+  entry: EntryFile,
 ): ProgramSystem => {
   const texts = new Map(
     [...files, [entry.fileName, entry.source] as const].map((file) => [
@@ -78,16 +150,17 @@ export const createMemorySystem = (
       file[1],
     ]),
   );
-  // Each directory's files and directories, by name, from the root's.
   const entries = new Map([["/", { files: new Set<string>(), directories: new Set<string>() }]]);
   for (const path of texts.keys()) {
     const segments = path.split("/").slice(1);
-    segments.forEach((segment, index) => {
+    for (let index = 0; index < segments.length; index++) {
+      const segment = segments[index];
+
       const directory = `/${segments.slice(0, index).join("/")}`;
       const parent = entries.get(directory) ?? { files: new Set(), directories: new Set() };
       entries.set(directory, parent);
       (index === segments.length - 1 ? parent.files : parent.directories).add(segment);
-    });
+    }
   }
   const resolveFromRoot = (path: string) => joinPath("/", path);
   return {
@@ -116,5 +189,8 @@ export const createMemorySystem = (
     resolvePath: resolveFromRoot,
     getCurrentDirectory: () => "/",
     getEnvironmentVariable: (name) => (name === "NODE_ENV" ? "production" : undefined),
+    getProcess: () => undefined,
+    getNavigator: () => undefined,
+    projects: new Map(),
   };
 };

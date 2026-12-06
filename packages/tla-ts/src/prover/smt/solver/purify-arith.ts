@@ -44,6 +44,7 @@ import { ObjMap } from "./hashtable";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { RewriterTpl } from "./rewriter-tpl";
+import { getPresent } from "../../../get-present";
 
 interface BinDef {
   x: number;
@@ -177,7 +178,8 @@ class PurifyRewriter extends RewriterTpl {
     if (processed !== undefined) return processed;
     const fresh = this.mkFreshVar(false);
     this.cacheResult(expr, fresh);
-    const [x, y] = args;
+    const x = args[0];
+    const y = args[1];
     const yIsZero = this.mk(OP_EQ, [y, this.mkNumeral(Rational.zero, false)]);
     this.pushConstraint(
       this.mk(OP_OR, [yIsZero, this.mk(OP_EQ, [this.mk(OP_MUL, [y, fresh], SORT_REAL), x])]),
@@ -205,7 +207,8 @@ class PurifyRewriter extends RewriterTpl {
     const quotient = this.mkFreshVar(true);
     this.cacheResult(divApp, quotient);
     const remainder = this.mkFreshVar(true);
-    const [x, y] = args;
+    const x = args[0];
+    const y = args[1];
     const modApp = this.mk(OP_MOD, [x, y], SORT_INT);
     this.cacheResult(modApp, remainder);
     state.mods.push({ x, y, d: remainder });
@@ -253,7 +256,7 @@ class PurifyRewriter extends RewriterTpl {
     const processed = this.state.appToFresh.get(expr);
     if (processed !== undefined) return processed;
     this.processIdiv(decl, args);
-    return this.state.appToFresh.get(expr) as number;
+    return getPresent(this.state.appToFresh.get(expr));
   }
 
   private processToInt(decl: number, args: number[]) {
@@ -376,8 +379,6 @@ class PurifyRewriter extends RewriterTpl {
     return -1;
   }
 
-  // Inside [-1, 1], k is asin on its principal range. Outside it, k is asin-u when the
-  // purification is complete.
   private processAsin(decl: number, x: number) {
     const state = this.state;
     if (!state.options.isElimInverses) return -1;
@@ -413,8 +414,6 @@ class PurifyRewriter extends RewriterTpl {
     return fresh;
   }
 
-  // Inside [-1, 1], k is acos on its principal range. Outside it, k is acos-u when the
-  // purification is complete.
   private processAcos(decl: number, x: number) {
     const state = this.state;
     if (!state.options.isElimInverses) return -1;
@@ -541,8 +540,6 @@ const mkCongruence = (state: PurifyState, defs: BinDef[], goal: Goal) => {
     }
 };
 
-// The interpretation of an unspecified operator that maps the arguments of each purified
-// application to its fresh constant.
 const mkTable = (state: PurifyState, defs: BinDef[], sort: number) => {
   const manager = state.manager;
   const pin = (expr: number) => state.pin(expr);

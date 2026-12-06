@@ -5,6 +5,7 @@ import type { Enode } from "./enode";
 import { type BoolVar, FALSE_LITERAL, type Literal, negate, TRUE_LITERAL } from "./literal";
 import type { ProtoModel } from "./proto-model";
 import { L_UNDEF } from "./lbool";
+import { getPresent } from "../../../get-present";
 
 export const FC_DONE = 0;
 export const FC_CONTINUE = 1;
@@ -46,7 +47,6 @@ export abstract class Theory {
     return this.varEnodes.length;
   }
 
-  // The variable of the node itself, not one an equality moved to its list.
   isAttachedToVar(node: Enode) {
     const thVar = node.getThVar(this.id);
     return thVar >= 0 && this.varEnodes[thVar] === node;
@@ -80,7 +80,7 @@ export abstract class Theory {
     const context = this.context;
     if (!context.isEInternalized(expr)) context.internalize(expr, false);
     if (!this.manager.isBool(expr)) context.internalizeTerm(expr);
-    const node = context.getEnode(expr)!;
+    const node = getPresent(context.getEnode(expr));
     context.markAsRelevant(expr);
     return node;
   }
@@ -182,7 +182,6 @@ export abstract class Theory {
     return false;
   }
 
-  // undefined stands for a fresh value of the sort.
   mkValue(_node: Enode): number | DependentValue | undefined {
     return undefined;
   }

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06910 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(Tail([<<2, -1>> EXCEPT ![1] = (CHOOSE b10576 \in 1..3 : TRUE)]), IF (~(FALSE /\ FALSE)) THEN CASE (SUBSET {1} = Nat) -> (2147483647 + <<3, 1, 2>>) [] OTHER -> Head(<<3, 1, 2>>) ELSE ((2 + -1) - ((1 :> 2) + Nat))))
+Test == PrintT(Append(Tail([<<2, -1>> EXCEPT ![1] = (CHOOSE b10576 \in 1..3 : TRUE)]), IF (~(FALSE /\ FALSE)) THEN CASE ((SUBSET {1}) = Nat) -> (2147483647 + <<3, 1, 2>>) [] OTHER -> Head(<<3, 1, 2>>) ELSE ((2 + -1) - ((1 :> 2) + Nat))))
 ====
 
 (*--- recorded

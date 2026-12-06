@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06771 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b10382 \in (((Nat \cup {2, 1, 3}) \ (2..1 \cap {2, 1, 3})) \ CASE ({1, 2} = SUBSET {1}) -> (<<>>).a [] OTHER -> (CHOOSE f \in [1..2 -> {0} \cup {1}] : TRUE)) |-> Len(Tail((<<1>> \o <<>>)))])
+Test == PrintT([b10382 \in (((Nat \cup {2, 1, 3}) \ (2..1 \cap {2, 1, 3})) \ CASE ({1, 2} = (SUBSET {1})) -> (<<>>).a [] OTHER -> (CHOOSE f \in [1..2 -> {0} \cup {1}] : TRUE)) |-> Len(Tail((<<1>> \o <<>>)))])
 ====
 
 (*--- recorded

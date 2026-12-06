@@ -18,6 +18,10 @@
       "destination": "https://raw.githubusercontent.com/aidenybai/tla-ts/main/README.md"
     },
     {
+      "source": "/version",
+      "destination": "/version.txt"
+    },
+    {
       "source": "/playground",
       "destination": "/playground.html"
     },

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06763 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b10368 \in ((DOMAIN <<5, 6>> \cap ({x \in 1..3 : x > 1} \cup 2..1)) \cup {b10369 \in UNION {2..1, 1..3} : (2 \in {1})}) : (((b10368 + b10368) .. (b10368 * b10368)) = (({1, 2} \cup {1}) \ UNION {Nat, {1, 2}}))})
+Test == PrintT({b10368 \in (((DOMAIN <<5, 6>>) \cap ({x \in 1..3 : x > 1} \cup 2..1)) \cup {b10369 \in (UNION {2..1, 1..3}) : (2 \in {1})}) : (((b10368 + b10368) .. (b10368 * b10368)) = (({1, 2} \cup {1}) \ (UNION {Nat, {1, 2}})))})
 ====
 
 (*--- recorded

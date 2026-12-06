@@ -72,11 +72,13 @@ export const makeHnfCut = (lia: IntSolver): LiaMove => {
   }
   if (columns.every((column) => solver.getValue(column).isInt())) return { kind: "undef" };
   const matrix = new GeneralMatrix(tightTerms.length, columns.length);
-  tightTerms.forEach((tight, row) => {
+  for (let row = 0; row < tightTerms.length; row++) {
+    const tight = tightTerms[row];
+
     const sign = tight.isUpper ? Rational.one : Rational.minusOne;
     for (const entry of tight.term.coeffs)
       matrix.data[row][localColumns.get(entry[0]) ?? 0] = sign.mul(entry[1]);
-  });
+  }
   const basisRows: number[] = [];
   const bigNumber = absMax.mul(absMax).mul(absMax);
   const determinant = getDeterminantOfRectangularMatrix(matrix, basisRows, bigNumber);

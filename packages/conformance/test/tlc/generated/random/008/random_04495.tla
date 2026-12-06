@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04495 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{b7064 \in ((7 .. 1) \cup SubSeq(<<>>, 0, 1)) : (Len(<<1>>) < (b7064 * b7064))}, (({b7065 \in Nat : TRUE} = (TRUE \ {})) \ {b7066 \in ({1, 2} \ {1, 2}) : (TRUE <=> TRUE)})})
+Test == PrintT((UNION {{b7064 \in ((7 .. 1) \cup SubSeq(<<>>, 0, 1)) : (Len(<<1>>) < (b7064 * b7064))}, (({b7065 \in Nat : TRUE} = (TRUE \ {})) \ {b7066 \in ({1, 2} \ {1, 2}) : (TRUE <=> TRUE)})}))
 ====
 
 (*--- recorded

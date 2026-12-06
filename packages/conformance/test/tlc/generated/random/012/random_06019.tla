@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06019 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b9272 \in (UNION {{b9273 \in {1, 2} : FALSE}, ({1} \ {x \in 1..3 : x > 1})} \ {Cardinality({1, 2}), ([a |-> 1, b |-> TRUE] + 7)}) : (Cardinality(({1} \cap Nat)) = (LET b9274 == b9272 IN b9272 - (CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE)))))
+Test == PrintT((CHOOSE b9272 \in ((UNION {{b9273 \in {1, 2} : FALSE}, ({1} \ {x \in 1..3 : x > 1})}) \ {Cardinality({1, 2}), ([a |-> 1, b |-> TRUE] + 7)}) : (Cardinality(({1} \cap Nat)) = (LET b9274 == b9272 IN b9272 - (CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE)))))
 ====
 
 (*--- recorded

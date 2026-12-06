@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
-import { createPartsContext } from "@/lib/utils";
+import { APPLE_PLATFORM, createPartsContext } from "@/lib/utils";
 import type { LineNote } from "@/lib/run-worker";
 import type { Search, SearchState } from "@/lib/search";
 import { getLineHoveredName } from "@/lib/line-marks";
@@ -13,12 +13,13 @@ import { CopyButton } from "./copy-button";
 import { RunIcon } from "./run-icon";
 import { SearchCell } from "./search-cell";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
 
 const NO_MARKS: Mark[] = [];
 const NO_COLORS = {};
 const NO_PATH: SearchState[] = [];
-// Hundreds of rows added at once hold the page still for half a second.
+const NO_LINES: number[] = [];
 const MORE_ROWS_PER_FRAME = 40;
 
 interface Expanded {
@@ -42,18 +43,17 @@ interface CodeState {
   search: Search | undefined;
   path: SearchState[];
   onHoverState: (stateId: string | undefined) => void;
+  morphKey: string;
+  scrubLines: number[];
 }
 
 const codeContext = createPartsContext<CodeState>("Code.Root");
 
 interface RootProps {
   source: Source;
-  // The rows shown of the source, where they are not its lines one by one.
   rows?: OutputRow[];
-  // The most rows shown until the reader asks for the rest with Code.More.
   limit?: number;
   onToggleFold?: (name: string) => void;
-  // Each line's marks, which tint on hover and flash as code comes into view.
   lineMarks?: Mark[][];
   colors?: Record<string, string>;
   activeLine?: number;
@@ -61,6 +61,10 @@ interface RootProps {
   search?: Search;
   path?: SearchState[];
   onHoverState?: (stateId: string | undefined) => void;
+  /** Lines whose numbers can be dragged. Each carries `data-scrub`. */
+  /** Morphs the old tokens into the new ones when it changes. Defaults to the code. */
+  morphKey?: string;
+  scrubLines?: number[];
   children: ReactNode;
 }
 
@@ -74,7 +78,6 @@ const CodeRoot = (props: RootProps) => {
     [props.rows, lines],
   );
   const limit = props.limit ?? rows.length;
-  // Other code starts within the limit again.
   const [expanded, setExpanded] = useState<Expanded>();
   if (expanded && expanded.code !== code) setExpanded(undefined);
   const isExpanded = expanded?.code === code;
@@ -107,6 +110,8 @@ const CodeRoot = (props: RootProps) => {
         search: props.search,
         path: props.path ?? NO_PATH,
         onHoverState: props.onHoverState ?? (() => {}),
+        morphKey: props.morphKey ?? props.source.code,
+        scrubLines: props.scrubLines ?? NO_LINES,
       }}
     >
       <div
@@ -125,7 +130,7 @@ const CodeContent = () => {
   const code = codeContext.useParts();
   const contentRef = useRef<HTMLElement>(null);
   const [hoveredName, setHoveredName] = useState<string>();
-  useTokenMorph(contentRef, code.source.code, code.colors);
+  useTokenMorph(contentRef, code.morphKey, code.colors);
   if (!code.isMultiline)
     return (
       <code className="min-w-0 flex-1 truncate font-mono text-[13px]/[1.7] text-foreground">
@@ -167,6 +172,7 @@ const CodeContent = () => {
         colors={code.colors}
         note={code.notes.find((note) => note.line === row.number)}
         isActive={activeLine === row.number}
+        isScrubbable={code.scrubLines.includes(row.number)}
         isDimmed={code.path.length > 0 && code.path.every((state) => state.line !== row.number)}
         aside={
           code.search && (
@@ -187,7 +193,6 @@ const CodeContent = () => {
     <code
       ref={contentRef}
       data-hovering-name={hoveredName === undefined ? undefined : ""}
-      // Code that grows under a pointer at rest is not hovered until the pointer moves.
       onPointerMove={(event) => {
         if (event.movementX === 0 && event.movementY === 0) return;
         if (!(event.target instanceof HTMLElement)) return setHoveredName(undefined);
@@ -258,7 +263,6 @@ const CodeActions = (props: ActionsProps) => {
 interface RunProps {
   isRunning: boolean;
   isDone: boolean;
-  // Whether running is the next thing to do, which draws the eye to the button.
   isSuggested?: boolean;
   onRun: () => void;
 }
@@ -277,6 +281,7 @@ const CodeRun = (props: RunProps) => {
             aria-label={label}
             disabled={!isHydrated}
             aria-disabled={props.isRunning}
+            aria-busy={props.isRunning}
             onClick={() => !props.isRunning && props.onRun()}
             className={cn(
               props.isSuggested &&
@@ -288,7 +293,14 @@ const CodeRun = (props: RunProps) => {
       >
         <RunIcon isRunning={props.isRunning} isDone={props.isDone} />
       </Tooltip.Trigger>
-      <Tooltip.Content>{label}</Tooltip.Content>
+      <Tooltip.Content>
+        {label}
+        {isHydrated && !props.isRunning && (
+          <Kbd className="h-5 min-w-5 rounded-md border-0 bg-current/15 px-1 text-xs text-inherit">
+            {APPLE_PLATFORM.test(navigator.platform) ? "⌘↵" : "Ctrl ↵"}
+          </Kbd>
+        )}
+      </Tooltip.Content>
     </Tooltip.Root>
   );
 };

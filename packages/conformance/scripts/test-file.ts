@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, extname, join, relative } from "node:path";
+import { basename, dirname, extname, join, relative } from "node:path";
 import { dump, load } from "js-yaml";
 import { BACKEND_VERDICTS, getBackend, TLAPM_OUTCOME_EXITS } from "./tlapm";
+import { SuiteFileError } from "./errors";
 
 export const SUITE_DIRECTORY = join(import.meta.dirname, "../test");
 
@@ -19,7 +20,7 @@ export const OUTCOME_EXITS = {
   "config-error": [151],
   "state-space-too-large": [152],
   "system-error": [153],
-  "tlc-error": [255],
+  "tlc-error": [1, 255],
 };
 
 export type Outcome = keyof typeof OUTCOME_EXITS;
@@ -36,7 +37,6 @@ export interface TestMetadata {
   config?: string;
   args?: string[];
   includes?: string[];
-  // Exact paths, not globs, of files the run writes, relative to its directory.
   files?: string[];
   stack?: string;
   correct?: Record<string, Recording>;
@@ -93,8 +93,34 @@ const EXPRESSION_CONTEXTS = [
 
 const appendToModule = (source: string, text: string) => {
   const end = [...source.matchAll(new RegExp(MODULE_END, "gm"))].at(-1)?.index;
-  if (end === undefined) throw new Error("The test has no module end line");
+  if (end === undefined) throw new SuiteFileError("The test has no module end line");
   return `${source.slice(0, end)}${text}\n${source.slice(end)}`;
+};
+
+const isTestMetadata = (metadata: unknown): metadata is TestMetadata =>
+  typeof metadata === "object" &&
+  metadata !== null &&
+  "description" in metadata &&
+  "outcome" in metadata;
+
+const isRecordings = (recordings: unknown): recordings is Record<string, Recording> =>
+  typeof recordings === "object" &&
+  recordings !== null &&
+  Object.values(recordings).every(
+    (recording) => typeof recording === "object" && recording !== null && "exit" in recording,
+  );
+
+const readMetadata = (text: string) => {
+  const metadata = load(text);
+  if (!isTestMetadata(metadata))
+    throw new SuiteFileError("The test's header has no description or outcome");
+  return metadata;
+};
+
+const readRecordings = (text: string) => {
+  const recordings = load(text);
+  if (!isRecordings(recordings)) throw new SuiteFileError("A recording of the test has no exit");
+  return recordings;
 };
 
 export const parseTest = (path: string, text: string): SuiteTest | undefined => {
@@ -110,9 +136,9 @@ export const parseTest = (path: string, text: string): SuiteTest | undefined => 
     path,
     fileName: basename(path),
     moduleName: basename(path, extname(path)),
-    metadata: load(header[1]) as TestMetadata,
+    metadata: readMetadata(header[1]),
     source: `${(recording ? text.slice(0, recording.index) : text).trimEnd()}\n`,
-    recordings: recording ? (load(recording[1]) as Record<string, Recording>) : undefined,
+    recordings: recording ? readRecordings(recording[1]) : undefined,
   };
 };
 
@@ -126,7 +152,11 @@ export const listFiles = (directory: string, isSorted = true): string[] => {
 
 export const findTests = (filters: string[]) =>
   listFiles(SUITE_DIRECTORY)
-    .filter((path) => filters.length === 0 || filters.some((filter) => path.includes(filter)))
+    .filter(
+      (path) =>
+        filters.length === 0 ||
+        filters.some((filter) => relative(dirname(SUITE_DIRECTORY), path).includes(filter)),
+    )
     .flatMap((path) => parseTest(path, readFileSync(path, "utf8")) ?? []);
 
 export const getBackendInput = (test: SuiteTest) => test.source.replace(HEADER, "");

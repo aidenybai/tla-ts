@@ -175,19 +175,19 @@ export interface OpApplNode extends LevelFields {
 export const isAbsent = (node: LevelNode | SymbolNode | undefined) =>
   node?.kind === "OpAppl" && node.nullKind === "absent";
 
-export interface NumeralNode extends LevelFields {
+interface NumeralNode extends LevelFields {
   kind: "Numeral";
   value: string;
   location: SanyLocation;
 }
 
-export interface StringNode extends LevelFields {
+interface StringNode extends LevelFields {
   kind: "String";
   value: string;
   location: SanyLocation;
 }
 
-export interface DecimalNode extends LevelFields {
+interface DecimalNode extends LevelFields {
   kind: "Decimal";
   mantissa: string;
   exponent: string;
@@ -221,7 +221,7 @@ export interface OpArgNode extends LevelFields {
   location: SanyLocation;
 }
 
-export interface AtNode extends LevelFields {
+interface AtNode extends LevelFields {
   kind: "At";
   except: OpApplNode;
   component: OpApplNode;
@@ -372,9 +372,8 @@ const rehash = (table: JavaHashtable) => {
   const capacity = table.buckets.length * 2 + 1;
   const buckets: HashtableEntry[][] = Array.from({ length: capacity }, () => []);
   for (let index = table.buckets.length - 1; index >= 0; index--) {
-    table.buckets[index].forEach((entry) =>
-      buckets[getBucketIndex(entry.hash, capacity)].unshift(entry),
-    );
+    for (const entry of table.buckets[index])
+      buckets[getBucketIndex(entry.hash, capacity)].unshift(entry);
   }
   table.buckets = buckets;
   table.threshold = Math.floor(capacity * 0.75);

@@ -106,7 +106,6 @@ const HEX_FLOAT =
 const DECIMAL_FLOAT = /^[\t-\r ]*[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 const SPECIAL_FLOAT = /^[\t-\r ]*[+-]?(?:(inf(?:inity)?)|nan(?:\([^)]*\))?)$/i;
 
-// OCaml's float_of_string_opt: caml_float_of_string drops underscores, then reads a C99 float.
 export const parseOcamlFloat = (text: string) => {
   const digits = text.replaceAll("_", "");
   const sign = digits.trimStart().startsWith("-") ? -1 : 1;
@@ -123,7 +122,6 @@ export const parseOcamlFloat = (text: string) => {
 const OCAML_INT =
   /^([+-]?)(?:0x([\da-f][\da-f_]*)|0o([0-7][0-7_]*)|0b([01][01_]*)|(0u)?(\d[\d_]*))$/i;
 
-// OCaml's int_of_string_opt: only an unprefixed decimal is range-checked as a signed 63-bit integer.
 export const parseOcamlInt = (text: string) => {
   const match = OCAML_INT.exec(text);
   if (!match) return undefined;
@@ -162,7 +160,6 @@ interface MethodValues {
   tactic?: string;
 }
 
-// Each @ takes the next argument the pragma is applied to at the use.
 const computeMethod = (settings: PragmaSetting[], args: Expr[], use: Locus | undefined): Method => {
   const values = settings.reduce<MethodValues>(
     (state, setting) => {
@@ -238,26 +235,26 @@ const getCitedMethods = (sequent: Sequent) => {
   const cited: Cited[] = [];
   let methods: Method[] = [];
   let useLocation: Locus | undefined | null = null;
-  sequent.context.forEach((hyp, index) => {
+  for (const [index, hyp] of sequent.context.entries()) {
     const expression = hyp.kind === "Fact" && hyp.visibility === "Visible" && hyp.expression;
     if (expression && expression.kind === "With") {
       methods.push(getOldMethod(expression.method));
       cited.push(undefined);
-      return;
+      continue;
     }
     if (hyp.kind === "Defn" && hyp.definition.kind === "Bpragma") {
       cited.push({ kind: "Premeth", groups: hyp.definition.methods });
-      return;
+      continue;
     }
     if (hyp.kind === "Defn" && hyp.definition.kind === "Operator" && hyp.visibility === "Visible") {
       const body = hyp.definition.body;
       cited.push(body.kind === "With" ? { kind: "Meth", method: body.method } : undefined);
-      return;
+      continue;
     }
     cited.push(undefined);
-    if (!expression || hyp.kind !== "Fact") return;
+    if (!expression || hyp.kind !== "Fact") continue;
     const operator = expression.kind === "Apply" ? expression.operator : expression;
-    if (operator.kind !== "Ix") return;
+    if (operator.kind !== "Ix") continue;
     const entry = cited[index - operator.index];
     if (entry?.kind === "Premeth") {
       if (hyp.useLocation !== useLocation) {
@@ -266,19 +263,21 @@ const getCitedMethods = (sequent: Sequent) => {
       }
       const args = expression.kind === "Apply" ? expression.args : [];
       methods.push(...entry.groups.map((group) => computeMethod(group, args, expression.location)));
-      return;
+      continue;
     }
-    if (entry?.kind !== "Meth") return;
+    if (entry?.kind !== "Meth") continue;
     if (expression.kind === "Apply") throw new TlapmBugError();
     methods.push(getOldMethod(entry.method));
-  });
+  }
   return methods;
 };
 
-export const findMethods = (
-  obligation: { sequent: Sequent; method?: OldMethod },
-  defaultMethods = DEFAULT_METHODS,
-) => {
+export interface MethodObligation {
+  sequent: Sequent;
+  method?: OldMethod;
+}
+
+export const findMethods = (obligation: MethodObligation, defaultMethods = DEFAULT_METHODS) => {
   const methods =
     obligation.method === undefined
       ? getCitedMethods(obligation.sequent)

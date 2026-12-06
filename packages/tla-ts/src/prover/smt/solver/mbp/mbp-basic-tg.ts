@@ -12,7 +12,6 @@ export class MbpBasicTg {
     private seen: Set<number>,
   ) {}
 
-  // Splits on the ite terms, whether or not they contain variables.
   apply() {
     const context = this.context;
     const manager = context.manager;

@@ -99,8 +99,8 @@ const createGenerator = (getNext: () => number) => {
         () => `(${getChild("set")} \\ ${getChild("set")})`,
         () => `{${getChild("int")}, ${getChild("int")}}`,
         () => `(${getChild("int")} .. ${getChild("int")})`,
-        () => `DOMAIN ${getChild("function")}`,
-        () => `UNION {${getChild("set")}, ${getChild("set")}}`,
+        () => `(DOMAIN ${getChild("function")})`,
+        () => `(UNION {${getChild("set")}, ${getChild("set")}})`,
         () => {
           const binder = getBinder();
           return `{${binder} \\in ${getChild("set")} : ${getChild("bool", [binder])}}`;
@@ -154,7 +154,7 @@ const createGenerator = (getNext: () => number) => {
         "2..1",
         "Nat",
         "{x \\in 1..3 : x > 1}",
-        "SUBSET {1}",
+        "(SUBSET {1})",
       ],
       seq: ["<<>>", "<<1>>", "<<1, 2>>", "<<3, 1, 2>>"],
       record: ["[a |-> 1]", "[a |-> 1, b |-> TRUE]"],
@@ -174,7 +174,7 @@ const TLC_BUG_INDEXES = new Set([
 
 export const generateRandomExpressions = () => {
   const generator = createGenerator(createRandom(SEED));
-  Array.from({ length: TEST_COUNT }).forEach((_value, index) => {
+  for (const [index, _value] of Array.from({ length: TEST_COUNT }).entries()) {
     const type = generator.pick(TYPES);
     const shard = String(Math.floor(index / TESTS_PER_DIRECTORY)).padStart(3, "0");
     writeTest(
@@ -192,5 +192,5 @@ export const generateRandomExpressions = () => {
       `random_${String(index).padStart(5, "0")}`,
       `EXTENDS ${MODULES}\nTest == PrintT(${generator.getExpression(type, MAXIMUM_DEPTH, [])})`,
     );
-  });
+  }
 };

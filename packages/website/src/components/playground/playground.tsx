@@ -14,10 +14,9 @@ import {
   PlaygroundPanes,
   PlaygroundSource,
 } from "./playground-panes";
+import { PlaygroundChart, PlaygroundCode } from "./playground-chart";
 import { PlaygroundResult } from "./playground-result";
 
-// Runs as the page is parsed, before React loads. The page is built with one file, so a link to
-// another hides the built one.
 const SHARED_SCRIPT = `if (/[#&](file|code)=/.test(location.hash)) document.documentElement.dataset.shared = "";`;
 
 interface PartProps {
@@ -58,6 +57,8 @@ export const Playground = {
   Run: PlaygroundRun,
   Workspace: PlaygroundWorkspace,
   Result: PlaygroundResult,
+  Code: PlaygroundCode,
+  Chart: PlaygroundChart,
   Arrows: PlaygroundArrows,
   Panes: PlaygroundPanes,
   Source: PlaygroundSource,

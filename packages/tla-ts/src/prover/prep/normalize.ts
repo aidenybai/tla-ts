@@ -4,7 +4,7 @@ import { createAnonymizer } from "../../obligations/anonymize";
 import { isEqualExpr } from "../../obligations/equality";
 import {
   applyBuiltin,
-  at,
+  placeAt,
   createContextMap,
   getChildren,
   mapChildren,
@@ -27,10 +27,10 @@ import {
   substituteHyp,
   type Substitution,
 } from "../../obligations/substitution";
-import type { OldMethod } from "../../obligations/pragma";
 import { implicationToEnabled } from "./enabled-axioms";
 import { checkLevelChange } from "./level-comparison";
 import { findMethods } from "./methods";
+import type { MethodObligation } from "./methods";
 
 const createDefinitionExpander = (isPragmaExpanded: boolean) =>
   createContextMap(shift(0), (current, hyp) => {
@@ -108,8 +108,8 @@ const normalizeLet = (expression: Expr): Expr => {
 
 const getAccess = (base: Expr, point: ExceptPoint): Expr =>
   point.kind === "Dot"
-    ? at({ kind: "Dot", expression: base, field: point.field }, base)
-    : at({ kind: "FcnApp", function: base, args: [point.expression] }, base);
+    ? placeAt({ kind: "Dot", expression: base, field: point.field }, base)
+    : placeAt({ kind: "FcnApp", function: base, args: [point.expression] }, base);
 
 const isSameHead = (left: ExceptPoint, right: ExceptPoint) =>
   left.kind === "Dot"
@@ -136,11 +136,14 @@ const normalizeExcept = (expression: Expr): Expr => {
   const update = (base: Expr, point: ExceptPoint, value: Expr): Expr => {
     const field = getRecordField(base, point);
     if (base.kind !== "Record" || !field)
-      return at({ kind: "Except", function: base, specs: [{ trail: [point], value }] }, except);
+      return placeAt(
+        { kind: "Except", function: base, specs: [{ trail: [point], value }] },
+        except,
+      );
     const fields = base.fields.map((entry) =>
       entry.name === field.name ? { name: entry.name, value } : entry,
     );
-    return at({ kind: "Record", fields }, base);
+    return placeAt({ kind: "Record", fields }, base);
   };
   const apply = (base: Expr, specs: ExceptSpec[]): Expr => {
     const first = specs[0];
@@ -201,7 +204,6 @@ const expandEnabledCdot = (
       throw new TlaProverError("ENABLEDaxioms depends on assumptions of level > 1 \n\n");
     return implicationToEnabled(sequent, locus, onWarning);
   }
-  // An obligation has no proof step to label and no instance to expand.
   const anonymizer = createAnonymizer(
     () => {
       throw new TlapmBugError();
@@ -228,13 +230,13 @@ const expandEnabledCdot = (
   return result.sequent;
 };
 
+interface ExpandedObligation extends MethodObligation {
+  locus?: Locus;
+  isEnabledAxiomsSound?: boolean;
+}
+
 export const normalizeExpand = (
-  obligation: {
-    sequent: Sequent;
-    method?: OldMethod;
-    locus?: Locus;
-    isEnabledAxiomsSound?: boolean;
-  },
+  obligation: ExpandedObligation,
   methods = findMethods(obligation),
   onWarning: Warn = () => {},
 ) =>
@@ -287,7 +289,10 @@ const extractEqualities = (expression: Expr): [Expr[], Expr | undefined] => {
   ) {
     const extracted = extractEqualities(expression.body);
     const quantify = (inner: Expr, from: Expr) =>
-      at({ kind: "Quant", quantifier: "Forall", bounds: expression.bounds, body: inner }, from);
+      placeAt(
+        { kind: "Quant", quantifier: "Forall", bounds: expression.bounds, body: inner },
+        from,
+      );
     return [
       extracted[0].map((equality) => quantify(equality, equality)),
       extracted[1] && quantify(extracted[1], expression),
@@ -305,9 +310,10 @@ export const flatten = (sequent: Sequent): Sequent => {
     }
     const extracted = extractEqualities(hyp.expression);
     const facts = [...(extracted[1] ? [extracted[1]] : []), ...extracted[0]];
-    facts.forEach((fact, index) =>
-      context.push({ ...hyp, expression: shiftExpr(index, substituteExpr(current, fact)) }),
-    );
+    for (let index = 0; index < facts.length; index++) {
+      const fact = facts[index];
+      context.push({ ...hyp, expression: shiftExpr(index, substituteExpr(current, fact)) });
+    }
     return { kind: "Compose", outer: shift(facts.length - 1), inner: bumpBy(1, current) };
   }, shift(0));
   return { context, active: substituteExpr(substitution, sequent.active) };

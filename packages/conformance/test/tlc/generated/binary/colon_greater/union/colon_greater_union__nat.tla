@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_union__nat ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) :> (Nat))
+Test == PrintT(((UNION {{1}, {2}})) :> (Nat))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| ({1, 2} :> Nat)"
+  transcript: '| ({1, 2} :> Nat)'
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03888 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((({x \in 1..3 : x > 1} \ SUBSET {1}) \cap DOMAIN <<5, 6>>) \cap {b6120 \in ({x \in 1..3 : x > 1} \cup {1}) : (FALSE \/ FALSE)}), {b6121 \in ((2 .. TRUE) \ {-1 : b6122 \in SUBSET {1}}) : ((CHOOSE b6123 \in {x \in 1..3 : x > 1} : TRUE) \in {b6121, b6121})}})
+Test == PrintT((UNION {((({x \in 1..3 : x > 1} \ (SUBSET {1})) \cap (DOMAIN <<5, 6>>)) \cap {b6120 \in ({x \in 1..3 : x > 1} \cup {1}) : (FALSE \/ FALSE)}), {b6121 \in ((2 .. TRUE) \ {-1 : b6122 \in (SUBSET {1})}) : ((CHOOSE b6123 \in {x \in 1..3 : x > 1} : TRUE) \in {b6121, b6121})}}))
 ====
 
 (*--- recorded

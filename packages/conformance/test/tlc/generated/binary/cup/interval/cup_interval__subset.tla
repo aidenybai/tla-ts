@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_interval__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((1..3) \cup (SUBSET {1, 2}))
+Test == PrintT((1..3) \cup ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

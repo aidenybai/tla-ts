@@ -1,12 +1,11 @@
 import type { Compilation } from "./compilation";
 import { getErrorResult } from "./run-error";
 import type { RunRequest, RunResult } from "./run-worker";
+import { createPartsContext } from "./utils";
 
 export interface CompileRequest {
   source: string;
   fileName: string;
-  // The files that the program runs on, by absolute path, which a page that has them passes in
-  // place of the packages that the site bundles (see CompileOptions.files).
   files?: ReadonlyMap<string, string>;
 }
 
@@ -17,17 +16,10 @@ export interface CompileResponse {
   error?: string;
 }
 
-// What the page asks the worker, which compiles as well as checks.
 export type JsTlaRequest = RunRequest | { compile: CompileRequest };
 
-// What the worker answers: a compile's response, a run's result, or an error that ended whatever
-// it was doing.
 export type JsTlaResponse = RunResult | { compiled: CompileResponse } | { failed: string };
 
-// The note that the page leaves in the tab's session while the worker compiles or checks a file,
-// until the page shows the answer. Chromium runs a worker in its page's renderer, so running out of
-// memory, in the page or in the worker, crashes the tab, which keeps the note for the page that
-// loads again to show.
 type CrashPhase = "compile" | "run";
 
 interface CrashNote {
@@ -44,10 +36,10 @@ const CRASH_PHASES: CrashPhase[] = ["run", "compile"];
 
 export const clearCrashNote = (phase: CrashPhase) => sessionStorage.removeItem(getCrashKey(phase));
 
-// A page that the visitor leaves, rather than one that crashes, ends what it was doing.
-export const clearCrashNotes = () => CRASH_PHASES.forEach(clearCrashNote);
+export const clearCrashNotes = () => {
+  for (const item of CRASH_PHASES) clearCrashNote(item);
+};
 
-// The message of a crash that a note tells of, the run's before the compile's, which clears both.
 export const takeCrashNote = () => {
   const found = CRASH_PHASES.map((phase) => ({
     phase,
@@ -59,82 +51,81 @@ export const takeCrashNote = () => {
   return `The tab crashed as tla-ts ${found.phase === "run" ? "checked" : "compiled"} ${note.fileName}, of ${note.characters.toLocaleString()} characters, most likely out of memory`;
 };
 
-// One worker compiles and checks, so the page loads TypeScript's compiler, fetches the
-// host, and prepares JS.tla's runtime once, and keeps the runtime between runs. A run that the page
-// stops ends the worker, and the next request starts another.
-let worker: Worker | undefined;
-const compileListeners = new Set<(response: CompileResponse) => void>();
-let runListener: ((result: RunResult) => void) | undefined;
-// The file that the page last asked the worker to compile, whose compile an error ends.
-let lastCompile: CompileRequest | undefined;
+export const createJsTlaWorker = () => {
+  let worker: Worker | undefined;
+  const compileListeners = new Set<(response: CompileResponse) => void>();
+  let runListener: ((result: RunResult) => void) | undefined;
+  let lastCompile: CompileRequest | undefined;
 
-// Ends what the page waits for with an error's message: the last compile and the run.
-const fail = (message: string) => {
-  compileListeners.forEach((listener) =>
-    listener({
-      source: lastCompile?.source ?? "",
-      fileName: lastCompile?.fileName ?? "",
-      error: message,
-    }),
-  );
-  const listener = runListener;
-  runListener = undefined;
-  listener?.(getErrorResult(message));
-};
-
-const getWorker = () => {
-  if (worker !== undefined) return worker;
-  const started = new Worker(new URL("./run-worker.ts", import.meta.url), { type: "module" });
-  started.onmessage = (event: MessageEvent<JsTlaResponse>) => {
-    if ("failed" in event.data) {
-      fail(event.data.failed);
-      return;
-    }
-    if ("compiled" in event.data) {
-      const compiled = event.data.compiled;
-      compileListeners.forEach((listener) => listener(compiled));
-      return;
-    }
+  const fail = (message: string) => {
+    for (const listener of compileListeners)
+      listener({
+        source: lastCompile?.source ?? "",
+        fileName: lastCompile?.fileName ?? "",
+        error: message,
+      });
     const listener = runListener;
     runListener = undefined;
-    listener?.(event.data);
+    listener?.(getErrorResult(message));
   };
-  started.onerror = (event) => fail(event.message);
-  worker = started;
-  return started;
-};
 
-export const startJsTlaWorker = () => {
-  getWorker();
-};
+  const getWorker = () => {
+    if (worker !== undefined) return worker;
+    const started = new Worker(new URL("./run-worker.ts", import.meta.url), { type: "module" });
+    started.onmessage = (event: MessageEvent<JsTlaResponse>) => {
+      if ("failed" in event.data) {
+        fail(event.data.failed);
+        return;
+      }
+      if ("compiled" in event.data) {
+        const compiled = event.data.compiled;
+        for (const listener of compileListeners) listener(compiled);
+        return;
+      }
+      const listener = runListener;
+      runListener = undefined;
+      listener?.(event.data);
+    };
+    started.onerror = (event) => fail(event.message);
+    worker = started;
+    return started;
+  };
 
-export const listenToCompiles = (listener: (response: CompileResponse) => void) => {
-  compileListeners.add(listener);
-  return () => {
-    compileListeners.delete(listener);
+  return {
+    start: () => {
+      getWorker();
+    },
+    listenToCompiles: (listener: (response: CompileResponse) => void) => {
+      compileListeners.add(listener);
+      return () => {
+        compileListeners.delete(listener);
+      };
+    },
+    compile: (request: CompileRequest) => {
+      lastCompile = request;
+      leaveCrashNote("compile", {
+        fileName: request.fileName,
+        characters: request.source.length,
+      });
+      getWorker().postMessage({ compile: request } satisfies JsTlaRequest);
+    },
+    run: (request: RunRequest, onResult: (result: RunResult) => void) => {
+      runListener = onResult;
+      leaveCrashNote("run", {
+        fileName: request.typescript?.fileName ?? "the spec",
+        characters: (request.typescript?.source ?? request.source).length,
+      });
+      getWorker().postMessage(request satisfies JsTlaRequest);
+    },
+    stopRun: () => {
+      if (runListener === undefined) return;
+      runListener = undefined;
+      clearCrashNote("run");
+      worker?.terminate();
+      worker = undefined;
+    },
   };
 };
 
-export const compileOnJsTla = (request: CompileRequest) => {
-  lastCompile = request;
-  leaveCrashNote("compile", { fileName: request.fileName, characters: request.source.length });
-  getWorker().postMessage({ compile: request } satisfies JsTlaRequest);
-};
-
-export const runOnJsTla = (request: RunRequest, onResult: (result: RunResult) => void) => {
-  runListener = onResult;
-  leaveCrashNote("run", {
-    fileName: request.typescript?.fileName ?? "the spec",
-    characters: (request.typescript?.source ?? request.source).length,
-  });
-  getWorker().postMessage(request satisfies JsTlaRequest);
-};
-
-// Stops a run that the worker is checking, which only ending the worker does.
-export const stopJsTlaRun = () => {
-  if (runListener === undefined) return;
-  runListener = undefined;
-  clearCrashNote("run");
-  worker?.terminate();
-  worker = undefined;
-};
+export const jsTlaWorkerContext =
+  createPartsContext<ReturnType<typeof createJsTlaWorker>>("JsTlaWorkerContext");

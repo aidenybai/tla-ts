@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_set_mixed__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({1, "a"}) :> (UNION {{1}, {2}}))
+Test == PrintT(({1, "a"}) :> ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

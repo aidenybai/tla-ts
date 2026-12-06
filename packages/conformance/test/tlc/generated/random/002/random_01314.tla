@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01314 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b2094 \in DOMAIN (([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1]) @@ ([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1])) : (SubSeq([<<1>> EXCEPT ![1] = b2094], (b2094 + 7), (7 % b2094)) = [b2095 \in (1..3 \cup FALSE) |-> (FALSE /\ TRUE)])))
+Test == PrintT((\A b2094 \in (DOMAIN (([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1]) @@ ([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1]))) : (SubSeq([<<1>> EXCEPT ![1] = b2094], (b2094 + 7), (7 % b2094)) = [b2095 \in (1..3 \cup FALSE) |-> (FALSE /\ TRUE)])))
 ====
 
 (*--- recorded

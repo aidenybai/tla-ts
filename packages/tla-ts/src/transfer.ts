@@ -1,5 +1,11 @@
 import { TlaError } from "./errors";
-import { makeRecord } from "./js-tla-canonical";
+import {
+  attachWalkLogs,
+  CanonicalOut,
+  createCanonicalOut,
+  getCanonicalOutNumbers,
+  makeRecord,
+} from "./js-tla-canonical";
 import {
   applyFunction,
   CanonicalPage,
@@ -14,15 +20,9 @@ import {
   type LazyFunctionValue,
   setFunctionClass,
   type Value,
+  type ObjectValue,
 } from "./values";
 
-// Writes states as words that another thread reads back as the same values: each set's and
-// function's flags, hash, fingerprint and written order as they are, each canonical page with its
-// tables and the records it has made, and an object that a state holds twice as one object. A
-// state's objects are numbered in the order it first holds them, and a state written against a
-// base, the numbered objects of another state, writes each object of the base as its number, so
-// that a reader that holds its own base, the same state's objects by the same numbers, shares them
-// with the state it reads as the writer's state shares them with the writer's base.
 const FALSE_TAG = 0;
 const TRUE_TAG = 1;
 const INTEGER_TAG = 2;
@@ -38,15 +38,28 @@ const BASE_TAG = 11;
 const INTERVAL_TAG = 12;
 const UNDEFINED_TAG = 13;
 const LIST_TAG = 14;
+const CANONICAL_OUT_TAG = 15;
 
 const FUNCTION_CLASSES: FunctionValue["functionClass"][] = [undefined, "tuple", "record"];
 
-// The fields of a set and of a function, which a value made by spreading one holds as its own.
 const SET_FIELD_COUNT = 6;
-const FUNCTION_FIELD_COUNT = 8;
+const FUNCTION_FIELD_COUNT = 9;
 
-// The slot of an object being read, which the object takes once it's made.
 const PENDING = {};
+
+interface NumbersType<Numbers> {
+  new (buffer: SharedArrayBuffer): Numbers;
+  readonly BYTES_PER_ELEMENT: number;
+}
+
+export const shareNumbers = <Numbers extends Uint8Array | Uint16Array | Int32Array | Uint32Array>(
+  ArrayType: NumbersType<Numbers>,
+  numbers: ArrayLike<number>,
+) => {
+  const shared = new ArrayType(new SharedArrayBuffer(numbers.length * ArrayType.BYTES_PER_ELEMENT));
+  shared.set(numbers);
+  return shared;
+};
 
 export interface EncodedStates {
   words: Int32Array;
@@ -55,9 +68,8 @@ export interface EncodedStates {
 }
 
 interface StateEncoder {
-  // Writes a state, against base, the numbers of another state's objects, if given.
   encode: (state: Value[], base?: ReadonlyMap<object, number>) => boolean;
-  // The objects of the state that encode last wrote, by their numbers.
+  encodeEach: (values: readonly Value[]) => number[];
   getObjects: () => object[];
   finish: () => EncodedStates;
 }
@@ -71,6 +83,7 @@ export const createStateEncoder = (): StateEncoder => {
   const strings: string[] = [];
   const stringIndexes = new Map<string, number>();
   let objects = new Map<object, number>();
+  let objectList: object[] = [];
   let base: ReadonlyMap<object, number> | undefined;
   const pushWord = (word: number) => {
     if (length === words.length) {
@@ -87,7 +100,6 @@ export const createStateEncoder = (): StateEncoder => {
     pushWord(strings.length);
     strings.push(value);
   };
-  // Writes an object as its number in the base or in the state, or else numbers it and writes it.
   const pushObject = (object: object, write: () => boolean) => {
     const based = base?.get(object);
     if (based !== undefined) {
@@ -102,6 +114,7 @@ export const createStateEncoder = (): StateEncoder => {
       return true;
     }
     objects.set(object, objects.size);
+    objectList.push(object);
     return write();
   };
   const pushList = <Item>(list: ArrayLike<Item>, pushItem: (item: Item) => boolean) =>
@@ -178,6 +191,16 @@ export const createStateEncoder = (): StateEncoder => {
       });
     }
     if (value instanceof CanonicalPage) return pushObject(value, () => encodePage(value));
+    if (value instanceof CanonicalOut) {
+      return pushObject(value, () => {
+        pushWord(CANONICAL_OUT_TAG);
+        return (
+          pushInts(getCanonicalOutNumbers(value)) &&
+          pushInts(value.log.weakMaps) &&
+          pushInts(value.log.weakNodes)
+        );
+      });
+    }
     if (value.kind === "Function") {
       if (isPlain(value) && Object.keys(value).length !== FUNCTION_FIELD_COUNT) return false;
       return pushObject(value, () => encodeFunction(value));
@@ -215,8 +238,6 @@ export const createStateEncoder = (): StateEncoder => {
     if (interval === undefined && !encodeValues(value.domain)) return false;
     return encodeValues(value.range) && encodeKeys(value.writtenKeys);
   };
-  // The pages made from a page hold its tables as the same objects. Its records are made as they're
-  // read, and a slot without one yet is written as such.
   const encodePage = (page: CanonicalPage) => {
     if (page.makeRecord !== makeRecord || page.writtenKeys !== undefined) return false;
     pushWord(PAGE_TAG);
@@ -226,6 +247,7 @@ export const createStateEncoder = (): StateEncoder => {
     return (
       pushInts(page.edges) &&
       pushInts(page.hashes) &&
+      pushInts(page.fingerprints) &&
       pushInts(page.writtenSlots) &&
       pushList(page.locations, pushInts) &&
       pushList(page.plans, pushInts) &&
@@ -241,6 +263,7 @@ export const createStateEncoder = (): StateEncoder => {
     encode: (state, stateBase) => {
       const start = length;
       objects = new Map();
+      objectList = [];
       base = stateBase;
       for (let index = 0; index < state.length; index++) {
         if (!encodeValue(state[index])) {
@@ -251,13 +274,37 @@ export const createStateEncoder = (): StateEncoder => {
       count++;
       return true;
     },
-    getObjects: () => [...objects.keys()],
+    encodeEach: (values) => {
+      objects = new Map();
+      objectList = [];
+      base = undefined;
+      const kept: number[] = [];
+      for (let index = 0; index < values.length; index++) {
+        const start = length;
+        const known = objectList.length;
+        if (encodeValue(values[index])) {
+          kept.push(index);
+          continue;
+        }
+        length = start;
+        for (let object = known; object < objectList.length; object++) {
+          objects.delete(objectList[object]);
+        }
+        objectList.length = known;
+      }
+      count++;
+      return kept;
+    },
+    getObjects: () => objectList,
     finish: () => ({ words: words.slice(0, length), strings, count }),
   };
 };
 
-// Reads the states that createStateEncoder wrote, against base where they were written against
-// one, and adds each state's objects, by their numbers, to objectLists.
+const isInt32Array = (object: object) => object instanceof Int32Array;
+
+const isObjectValue = (object: object): object is ObjectValue =>
+  !Array.isArray(object) && !isInt32Array(object);
+
 export const createStateDecoder =
   (width: number) =>
   (
@@ -269,9 +316,8 @@ export const createStateDecoder =
     const strings = encoded.strings;
     let cursor = 0;
     let objects: object[] = [];
-    // Reads an object written as its number, or else numbers the object that read makes, before
-    // read reads what it holds, as the writer numbered it.
     const readObject = <Read extends object>(
+      isRead: (object: object) => object is Read,
       read: (keep: <Made extends Read>(made: Made) => Made) => Read,
     ): Read => {
       const tag = words[cursor];
@@ -281,8 +327,9 @@ export const createStateDecoder =
         if (object === undefined) {
           throw new TlaError("A state written against a base was read without it.");
         }
-        // HACK: the writer numbered an object of the kind it writes in this place.
-        return object as Read;
+        if (!isRead(object))
+          throw new TlaError("A state refers to an object of another kind than it holds there.");
+        return object;
       }
       const slot = objects.push(PENDING) - 1;
       return read((made) => {
@@ -291,7 +338,7 @@ export const createStateDecoder =
       });
     };
     const readList = <Item>(readItem: () => Item): Item[] =>
-      readObject<Item[]>((keep) => {
+      readObject<Item[]>(Array.isArray, (keep) => {
         const length = words[cursor + 1];
         cursor += 2;
         const list: Item[] = keep([]);
@@ -303,7 +350,7 @@ export const createStateDecoder =
         cursor++;
         return undefined;
       }
-      return readObject<Int32Array>((keep) => {
+      return readObject<Int32Array>(isInt32Array, (keep) => {
         const length = words[cursor + 1];
         cursor += 2 + length;
         return keep(words.slice(cursor - length, cursor));
@@ -314,14 +361,13 @@ export const createStateDecoder =
         cursor++;
         return undefined;
       }
-      return readObject<number[]>((keep) => {
+      return readObject<number[]>(Array.isArray, (keep) => {
         const length = words[cursor + 1];
         cursor += 2 + length;
         return keep(Array.from(words.subarray(cursor - length, cursor)));
       });
     };
-    // Lists that the reader pushes to, which V8 keeps packed, as the writer's lists are, where a
-    // list made at its length would hold holes that every read of it then checks for.
+    // V8 keeps a list that is pushed to packed, where one made at its length would hold holes.
     const decodeValues = (length: number) => {
       const values: Value[] = [];
       for (let index = 0; index < length; index++) values.push(decodeValue());
@@ -359,6 +405,7 @@ export const createStateDecoder =
       const isMade = words[cursor++] === 1;
       const edges = readInts() ?? new Int32Array(0);
       const hashes = readInts() ?? new Int32Array(0);
+      const fingerprints = readInts() ?? new Int32Array(0);
       const writtenSlots = readInts();
       const locations = readList(readNumbers);
       const plans = readList(readInts);
@@ -375,6 +422,7 @@ export const createStateDecoder =
         sources,
         records,
         hashes,
+        fingerprints,
         hash,
         makeRecord,
         writtenSlots,
@@ -382,12 +430,11 @@ export const createStateDecoder =
       page.functionClass = functionClass;
       page.flags = flags;
       page.fingerprint = fingerprint;
-      // A page that has made its records reads its range from them.
       if (isMade) page.made = page.range;
       return page;
     };
     const decodeObject = (tag: number) =>
-      readObject<Exclude<Value, boolean | number | string>>((keep) => {
+      readObject<ObjectValue>(isObjectValue, (keep) => {
         cursor++;
         if (tag === SET_TAG) {
           const set = keep(createSortedSet([]));
@@ -399,6 +446,11 @@ export const createStateDecoder =
           return set;
         }
         if (tag === PAGE_TAG) return keep(decodePage());
+        if (tag === CANONICAL_OUT_TAG) {
+          const numbers = readInts() ?? new Int32Array(4);
+          const weakMaps = readInts() ?? new Int32Array(0);
+          return keep(createCanonicalOut(numbers, weakMaps, readInts() ?? new Int32Array(0)));
+        }
         if (tag !== LAZY_FUNCTION_TAG) return keep(decodeFunction(tag));
         const flags = words[cursor++];
         const count = words[cursor++];
@@ -450,6 +502,7 @@ export const createStateDecoder =
     return Array.from({ length: encoded.count }, () => {
       objects = [];
       const state = decodeValues(width);
+      attachWalkLogs(state);
       objectLists.push(objects);
       return state;
     });

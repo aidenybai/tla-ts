@@ -14,17 +14,12 @@ import type { TacticEnvironment } from "./tactic";
 const MODEL_BOUND_SCALE = Rational.of(10n ** 12n);
 
 export interface MaximizeResult {
-  // The no-model path accepts the hint without validating it.
   isBoundValid: boolean;
   hint: InfEps;
-  // L_TRUE: accepted; L_FALSE: obj >= hint refuted; L_UNDEF: undecided or unchecked.
   hintStatus: number;
-  // Independent of the hint, it holds over the current assertions.
   upperBound: Rational | null;
 }
 
-// An irrational value gives the requested side of an isolating interval, rounded outward to
-// twelve decimals.
 export const getModelValueBound = (
   manager: AstManager,
   am: AlgebraicManager,
@@ -46,7 +41,6 @@ export class OptSolver {
   private objectiveValues: InfEps[] = [];
   private objectiveModels: (ProtoModel | null)[] = [];
   private objectiveTerms: number[] = [];
-  // Every model and bound the search makes lives until the solver is released.
   private models: ProtoModel[] = [];
   private pinned: RefVector;
   private isFirst = true;
@@ -81,7 +75,6 @@ export class OptSolver {
     return this.hold(this.kernel.context.getSatModel());
   }
 
-  // get_optimizer makes an arithmetic theory when the setup made none.
   private get arith() {
     const context = this.kernel.context;
     context.registerFamily(FAMILY_ARITH);
@@ -184,10 +177,6 @@ export class OptSolver {
     return bound;
   }
 
-  // The arithmetic relaxation only hints at the optimum, so a finite hint is checked against
-  // the other theories before it becomes the objective's value. With isDual, the relaxation of
-  // nonlinear arithmetic also yields an upper bound; one that holds only on the current branch is
-  // probed across all branches when isProbing.
   maximizeObjective(index: number, isDual = false, isProbing = true) {
     this.model = null;
     const maximized = this.arith.maximize(this.objectiveVars[index], isDual);
@@ -227,7 +216,6 @@ export class OptSolver {
     return outcome;
   }
 
-  // Whether the objective can exceed the value at all, within a small resource budget.
   private checkUpperBound(index: number, value: Rational) {
     const limit = this.manager.limit;
     if (!limit.inc()) return L_UNDEF;
@@ -285,7 +273,6 @@ export class OptSolver {
   }
 }
 
-// The pareto search runs on the solver of the hard constraints.
 export class OptParetoSolver implements ParetoSolver {
   reasonUnknown = "";
 

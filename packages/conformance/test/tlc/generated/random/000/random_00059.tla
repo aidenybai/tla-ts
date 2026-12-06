@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00059 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ([[[a |-> 1] EXCEPT !.a = @ + 2] EXCEPT !.a = @ + (CHOOSE b84 \in Nat : FALSE)]).a, b |-> ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647] EXCEPT !.a = @ + ([a |-> 1]).a] \subseteq {b85 \in UNION {{2, 1, 3}, 2..1} : (Nat \subseteq {1})})])
+Test == PrintT([a |-> ([[[a |-> 1] EXCEPT !.a = @ + 2] EXCEPT !.a = @ + (CHOOSE b84 \in Nat : FALSE)]).a, b |-> ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647] EXCEPT !.a = @ + ([a |-> 1]).a] \subseteq {b85 \in (UNION {{2, 1, 3}, 2..1}) : (Nat \subseteq {1})})])
 ====
 
 (*--- recorded

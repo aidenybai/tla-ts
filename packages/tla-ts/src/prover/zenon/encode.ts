@@ -167,11 +167,11 @@ export const encodeZenon = (id: number, sequent: Sequent) => {
     );
   };
 
-  const printNestedSequent = (sequent: Sequent): Doc => {
-    if (sequent.context.length === 0) return printExpr(sequent.active);
-    const hyp = sequent.context[0];
+  const printNestedSequent = (innerSequent: Sequent): Doc => {
+    if (innerSequent.context.length === 0) return printExpr(innerSequent.active);
+    const hyp = innerSequent.context[0];
     const printRest = () =>
-      printNestedSequent({ context: sequent.context.slice(1), active: sequent.active });
+      printNestedSequent({ context: innerSequent.context.slice(1), active: innerSequent.active });
     if (hyp.kind === "Fact") {
       const fact = hyp.visibility === "Visible" ? printExpr(hyp.expression) : undefined;
       bump();

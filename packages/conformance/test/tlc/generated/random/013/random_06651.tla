@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06651 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((3 % 3) \in UNION {1..3, {}}) = (Head(<<>>) :> (0 + 2147483647))) => (IF (\E b10203 \in SUBSET {1} : TRUE) THEN Cardinality({2, 1, 3}) ELSE ((1 :> 2))[-1] < (((1 :> 2))[2147483647] * Head(<<1>>)))))
+Test == PrintT(((((3 % 3) \in (UNION {1..3, {}})) = (Head(<<>>) :> (0 + 2147483647))) => (IF (\E b10203 \in (SUBSET {1}) : TRUE) THEN Cardinality({2, 1, 3}) ELSE ((1 :> 2))[-1] < (((1 :> 2))[2147483647] * Head(<<1>>)))))
 ====
 
 (*--- recorded

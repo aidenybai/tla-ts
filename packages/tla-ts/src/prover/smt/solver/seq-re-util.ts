@@ -50,7 +50,7 @@ const getGcd = (first: number, second: number): number => {
   return a;
 };
 
-export interface LenAbs {
+interface LenAbs {
   lo: number;
   hi: number;
   period: number;
@@ -480,8 +480,6 @@ const getInfoRec = (manager: AstManager, table: (ReInfo | undefined)[], expr: nu
   return result;
 };
 
-// Each seq_util of Z3 caches the infos and pins the expressions it computed them for, until it is
-// destroyed.
 export class ReInfoCache {
   private infos: (ReInfo | undefined)[] = [];
   private pins: RefVector;
@@ -561,7 +559,7 @@ export const getRangeChars = (manager: AstManager, expr: number) => {
   return [lo[0], hi[0]] as const;
 };
 
-export interface LoopBounds {
+interface LoopBounds {
   body: number;
   lo: number;
   hi: number;
@@ -680,7 +678,7 @@ export const canBeMember = (infos: ReInfoCache, seq: number, regex: number) => {
 const isCharLe = (manager: AstManager, expr: number) =>
   manager.getOp(expr) === OP_CHAR_LE && manager.getNumArgs(expr) === 2;
 
-export interface CharRange {
+interface CharRange {
   lo: number;
   hi: number;
   isNegated: boolean;

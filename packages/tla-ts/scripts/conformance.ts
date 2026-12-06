@@ -118,7 +118,7 @@ const counts = results.reduce<Record<string, number>>((tally, result) => {
 }, {});
 console.log(
   `\n${Object.entries(counts)
-    .map(([verdict, count]) => `${verdict}: ${count}`)
+    .map((entry) => `${entry[0]}: ${entry[1]}`)
     .join(", ")}`,
 );
 

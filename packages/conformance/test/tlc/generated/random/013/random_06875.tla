@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06875 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((-2) % ((1 :> 2))[b10538]) \div ((0 \div 2) * (b10538 - b10538))) : b10538 \in ((UNION {{x \in 1..3 : x > 1}, Nat} \cap (2147483647 .. -1)) \cup {CASE TRUE -> b10539 [] OTHER -> -1 : b10539 \in {b10540 \in Nat : TRUE}})})
+Test == PrintT({(((-2) % ((1 :> 2))[b10538]) \div ((0 \div 2) * (b10538 - b10538))) : b10538 \in (((UNION {{x \in 1..3 : x > 1}, Nat}) \cap (2147483647 .. -1)) \cup {CASE TRUE -> b10539 [] OTHER -> -1 : b10539 \in {b10540 \in Nat : TRUE}})})
 ====
 
 (*--- recorded

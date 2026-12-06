@@ -1,4 +1,5 @@
 import { type Upolynomial, UpolynomialManager } from "./upolynomial";
+import { getPresent } from "../../../../get-present";
 
 const UINT_MAX = 4294967295;
 
@@ -14,7 +15,7 @@ export const DEFAULT_FACTOR_PARAMS: FactorParams = {
   maxSearchSize: UINT_MAX,
 };
 
-export interface UpolynomialFactors {
+interface UpolynomialFactors {
   constant: bigint;
   factors: bigint[][];
   degrees: number[];
@@ -247,7 +248,7 @@ const henselLiftQuadratic = (
   let currentB = [...b];
   for (let k = 1; k < e; k *= 2) {
     z.limit.checkpoint();
-    const modulus = zpe.zp as bigint;
+    const modulus = getPresent(zpe.zp);
     const lifted = henselLiftOnce(z, modulus, modulus, {
       u,
       a: currentA,
@@ -279,7 +280,7 @@ const henselLiftFactors = (
   e: number,
   zpe: UpolynomialManager,
 ) => {
-  const prime = zp.zp as bigint;
+  const prime = getPresent(zp.zp);
   const zpeFs = mkFactors();
   zpe.setZp(prime);
   let parts = z.set(f);
@@ -496,12 +497,12 @@ export const factorSquareFree = (
   fPp = z.mulConst(fPp, leading);
   const iterator = new CombinationIterator(zpe, zpeFs, degreeSet);
   const halfDegree = Math.floor(getTotalDegree(zpFs) / 2);
-  let result = true;
+  let isResult = true;
   let isRemoving = false;
   for (let counter = 1; iterator.next(isRemoving); counter++) {
     z.limit.checkpoint();
     if (counter > params.maxSearchSize) {
-      result = false;
+      isResult = false;
       break;
     }
     const isUsingLeft = iterator.getCurrentDegree() <= halfDegree;
@@ -525,7 +526,7 @@ export const factorSquareFree = (
     isRemoving = true;
   }
   if (fPp.length > 1) pushFactor(z, fs, z.divConst(fPp, leading), k);
-  return result;
+  return isResult;
 };
 
 const factorQuadratic = (
@@ -567,11 +568,16 @@ const flipFactorSignIfLmNeg = (p: Upolynomial, fs: UpolynomialFactors, k: number
   return p.map((coeff) => -coeff);
 };
 
+interface UpolynomialFactorization {
+  isComplete: boolean;
+  factors: UpolynomialFactors;
+}
+
 export const factorUpolynomial = (
   z: UpolynomialManager,
   p: Upolynomial,
   params: FactorParams,
-): { isComplete: boolean; factors: UpolynomialFactors } => {
+): UpolynomialFactorization => {
   const fs = mkFactors();
   if (p.length <= 1) {
     fs.constant = p.length === 0 ? 0n : p[0];
@@ -585,18 +591,18 @@ export const factorUpolynomial = (
     return { isComplete, factors: fs };
   }
   let isComplete = true;
-  let product = z.exactDiv(primitive, square) as bigint[];
+  let product = getPresent(z.exactDiv(primitive, square));
   for (let multiplicity = 1; product.length > 1; multiplicity++) {
     z.limit.checkpoint();
     const next = z.gcd(product, square);
-    const factor = z.exactDiv(product, next) as bigint[];
+    const factor = getPresent(z.exactDiv(product, next));
     if (factor.length > 1) {
       if (
         !factorSqfPp(z, flipFactorSignIfLmNeg(factor, fs, multiplicity), fs, multiplicity, params)
       )
         isComplete = false;
     } else if (factor[0] === -1n && multiplicity % 2 === 1) fs.constant = -fs.constant;
-    square = z.exactDiv(square, next) as bigint[];
+    square = getPresent(z.exactDiv(square, next));
     product = next;
   }
   return { isComplete, factors: fs };

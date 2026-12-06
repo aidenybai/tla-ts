@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09193 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality({2147483647, -1}) :> ((Nat - -1) \div (3 - -1))) @@ (Cardinality(({1, 2} \cup {2, 1, 3})) :> (CHOOSE b14262 \in UNION {1..3, {x \in 1..3 : x > 1}} : (\E b14263 \in {x \in 1..3 : x > 1} : TRUE)))))
+Test == PrintT(((Cardinality({2147483647, -1}) :> ((Nat - -1) \div (3 - -1))) @@ (Cardinality(({1, 2} \cup {2, 1, 3})) :> (CHOOSE b14262 \in (UNION {1..3, {x \in 1..3 : x > 1}}) : (\E b14263 \in {x \in 1..3 : x > 1} : TRUE)))))
 ====
 
 (*--- recorded

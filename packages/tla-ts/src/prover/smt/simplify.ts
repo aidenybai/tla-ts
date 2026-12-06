@@ -1,9 +1,6 @@
-// encode/n_rewrite.ml: elim_notmem, elim_bounds, apply_ext and simplify_sets, the rewrites of sets
-// that tlapm's --debug flags rwsetext, rw and rw+ turn on.
-
 import {
   applyBuiltin,
-  at,
+  placeAt,
   mapChildren,
   mapHyp,
   type Bound,
@@ -42,10 +39,9 @@ const mapHypExpressions = (hyp: Hyp, map: (expression: Expr) => Expr) => mapHyp(
 const elimNotmem = (expression: Expr): Expr => {
   const inner = mapChildren(expression, elimNotmem);
   if (inner.kind !== "Apply" || getBuiltin(inner) !== "Notmem") return inner;
-  return at(builtin("Neg", [builtin("Mem", inner.args)]), inner);
+  return placeAt(builtin("Neg", [builtin("Mem", inner.args)]), inner);
 };
 
-// Each bound's domain becomes a membership after the quantifier, the first bound's the farthest.
 const elimBoundsQuantifier = (expression: Extract<Expr, { kind: "Quant" }>): Expr => {
   const count = expression.bounds.length;
   const domains = expression.bounds.reduce<(Expr | undefined)[]>((found, bound) => {
@@ -144,7 +140,6 @@ const isSet = (expression: Expr) => {
 const invert = (polarity: Polarity): Polarity =>
   polarity === "Positive" ? "Negative" : polarity === "Negative" ? "Positive" : "Neither";
 
-// Rewrite.rewrite_by_extensionality: \A x : x \in left <=> x \in right, or => for a subset.
 const getExtensional = (connective: Builtin, left: Expr, right: Expr): Expr => ({
   kind: "Quant",
   quantifier: "Forall",
@@ -157,8 +152,6 @@ const getExtensional = (connective: Builtin, left: Expr, right: Expr): Expr => (
 
 type Visit = (polarity: Polarity, expression: Expr) => Expr;
 
-// The visits of Expr.Visit.map that apply_ext and simplify_sets share: a sequent's hypotheses take
-// the opposite polarity, and the arguments of an application take neither.
 const visitLogic = (visit: Visit, polarity: Polarity, expression: Expr): Expr => {
   if (expression.kind === "Sequent") {
     const sequent = expression.sequent;
@@ -174,7 +167,7 @@ const visitLogic = (visit: Visit, polarity: Polarity, expression: Expr): Expr =>
     case "Implies":
       return { ...expression, args: [visit(invert(polarity), args[0]), visit(polarity, args[1])] };
     case "Equiv":
-      return at(
+      return placeAt(
         builtin("Conj", [
           builtin("Implies", [visit(invert(polarity), args[0]), visit(polarity, args[1])]),
           builtin("Implies", [visit(invert(polarity), args[1]), visit(polarity, args[0])]),
@@ -188,9 +181,7 @@ const visitLogic = (visit: Visit, polarity: Polarity, expression: Expr): Expr =>
   }
 };
 
-// Rewrite.apply_ext_visitor. Synthesize gives every equality the sort Idv, which apply_ext reads
-// back as its type parameter. It finds none on \subseteq and raises an internal error, so this
-// rewrites \subseteq over Idv.
+// Deviation from tlapm: apply_ext raises an internal error on \subseteq.
 const applyExt: Visit = (polarity, expression) => {
   if (expression.kind === "Apply" && expression.args.length === 2) {
     const left = expression.args[0];
@@ -198,19 +189,19 @@ const applyExt: Visit = (polarity, expression) => {
     const isSetEquality = isSet(left) || isSet(right);
     const kind = getBuiltin(expression);
     if (kind === "Eq" && polarity === "Positive" && isSetEquality)
-      return at(
+      return placeAt(
         getExtensional("Equiv", applyExt(polarity, left), applyExt(polarity, right)),
         expression,
       );
     if (kind === "Neq" && polarity === "Negative" && isSetEquality)
-      return at(
+      return placeAt(
         builtin("Neg", [
           getExtensional("Equiv", applyExt(polarity, left), applyExt(polarity, right)),
         ]),
         expression,
       );
     if (kind === "Subseteq" && polarity === "Positive")
-      return at(
+      return placeAt(
         getExtensional("Implies", applyExt(polarity, left), applyExt(polarity, right)),
         expression,
       );
@@ -389,31 +380,29 @@ const getMembership = (polarity: Polarity, element: Expr, set: Expr): Expr | und
   }
 };
 
-// Rewrite.simplify_sets_visitor, which rewrites a set equality where it must be proved by both
-// inclusions. tlapm writes only the first one there, so its rewrite proves equalities that are
-// false.
+// Deviation from tlapm: it writes only the first inclusion, which proves false equalities.
 const simplifySet: Visit = (polarity, expression) => {
   if (expression.kind === "Apply" && expression.args.length === 2) {
     const left = expression.args[0];
     const right = expression.args[1];
     const kind = getBuiltin(expression);
     const membership = kind === "Mem" ? getMembership(polarity, left, right) : undefined;
-    if (membership !== undefined) return at(membership, expression);
+    if (membership !== undefined) return placeAt(membership, expression);
     const isSetEquality = isSet(left) || isSet(right);
     if (kind === "Eq" && polarity === "Positive" && isSetEquality)
-      return at(
+      return placeAt(
         getExtensional("Equiv", simplifySet(polarity, left), simplifySet(polarity, right)),
         expression,
       );
     if (kind === "Neq" && polarity === "Negative" && isSetEquality)
-      return at(
+      return placeAt(
         builtin("Neg", [
           getExtensional("Equiv", simplifySet(polarity, left), simplifySet(polarity, right)),
         ]),
         expression,
       );
     if (kind === "Subseteq" && polarity === "Positive")
-      return at(
+      return placeAt(
         getExtensional("Implies", simplifySet(polarity, left), simplifySet(polarity, right)),
         expression,
       );
@@ -421,8 +410,6 @@ const simplifySet: Visit = (polarity, expression) => {
   return visitLogic(simplifySet, polarity, expression);
 };
 
-// Smtlib.preprocess runs elim_notmem and elim_bounds always, but they only change the encoding
-// once a rewrite of sets can see the memberships they make.
 export const simplifySets = (sequent: Sequent, rewriteLevel: number): Sequent => {
   if (rewriteLevel === 0) return sequent;
   const bounded = elimBoundsSequent({

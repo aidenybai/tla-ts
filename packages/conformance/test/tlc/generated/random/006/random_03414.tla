@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03414 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b5417 == (CHOOSE b5418 \in (SubSeq(<<>>, Nat, 0) .. Head(<<>>)) : (Head(<<1>>) = CASE FALSE -> b5418 [] OTHER -> b5418)) IN ((CASE FALSE -> 2147483647 [] OTHER -> b5417 * (-b5417)) - (CHOOSE b5419 \in DOMAIN (1 :> 2) : (\A b5420 \in TRUE : <<1, 2>>))))
+Test == PrintT(LET b5417 == (CHOOSE b5418 \in (SubSeq(<<>>, Nat, 0) .. Head(<<>>)) : (Head(<<1>>) = CASE FALSE -> b5418 [] OTHER -> b5418)) IN ((CASE FALSE -> 2147483647 [] OTHER -> b5417 * (-b5417)) - (CHOOSE b5419 \in (DOMAIN (1 :> 2)) : (\A b5420 \in TRUE : <<1, 2>>))))
 ====
 
 (*--- recorded

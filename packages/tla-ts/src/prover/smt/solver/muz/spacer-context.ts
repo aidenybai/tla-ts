@@ -3,18 +3,19 @@ import { type AstManager, getSymbolName, KIND_VAR, OP_AND, OP_IMPLIES, SORT_BOOL
 import { flattenOrVector, pushNotOwned } from "../ast-util";
 import { ObjMap } from "../hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
-import { ExprSafeReplace } from "../expr-safe-replace";
-import { FuncInterp, ProtoModel } from "../proto-model";
+import { ExprSafeReplace, getFreeVarSorts, VarSubst } from "../var-subst";
+import { ProtoModel } from "../proto-model";
+import { FuncInterp } from "../func-interp";
 import { RefVector } from "../ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../rewriter";
-import { getFreeVarSorts, VarSubst } from "../var-subst";
+import { Rewriter } from "../rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../rewriter-options";
 import type { DatalogContext, FpParams } from "./dl-context";
 import { blastTermIte } from "./dl-mk-elim-term-ite";
 import type { Rule } from "./dl-rule";
 import type { RuleSet } from "./dl-rule-set";
 import { mkLemmaGeneralizers, type LemmaGeneralizer } from "./spacer-generalizers";
 import { SpacerManager } from "./spacer-manager";
-import { gpdrCreateSplitChildren, gpdrSolveCore } from "./spacer-pdr";
+import { gpdrSolveCore } from "./spacer-pdr";
 import { IucSolver, PropSolver } from "./spacer-prop-solver";
 import {
   computeImplicantLiterals,
@@ -32,9 +33,10 @@ import {
   SpacerNormalizer,
   sortByAstLt,
   ZkConsts,
+  L_GAVE_UP,
 } from "./spacer-util";
-
-export const L_GAVE_UP = 2;
+import { getPresent } from "../../../../get-present";
+import type { ModelHolder } from "./spacer-prop-solver";
 
 class ReachFact {
   tag = -1;
@@ -202,8 +204,6 @@ const isPobLess = (manager: AstManager, first: Pob, second: Pob) => {
   return firstHead !== secondHead ? firstHead < secondHead : first.id < second.id;
 };
 
-// A binary heap by isPobLess, which orders the proof obligations totally and reads nothing that
-// changes while they are queued.
 class PobQueue {
   root: Pob | undefined;
   maxLevel = 0;
@@ -459,10 +459,10 @@ class PredTransformer {
       randomSeed,
       context.datalogContext.parameters,
     );
-    manager.funcDecls[head].domain.forEach((sort, index) => {
+    for (const [index, sort] of manager.funcDecls[head].domain.entries()) {
       const decl = spacer.mkFuncDecl(`${this.getHeadName()}_${index}`, [], sort);
       this.sig.push(spacer.getOPred(decl, 0));
-    });
+    }
     const ext = spacer.mkFuncDecl(`${this.getHeadName()}_ext0`, [], SORT_BOOL);
     this.extendLit = pin(manager, manager.mkNot(spacer.constOf(spacer.getNPred(ext))));
   }
@@ -480,11 +480,11 @@ class PredTransformer {
   }
 
   getTransition(rule: Rule) {
-    return (this.ptRules.get(rule) as PtRule).trans;
+    return getPresent(this.ptRules.get(rule)).trans;
   }
 
   getAuxVars(rule: Rule) {
-    return (this.ptRules.get(rule) as PtRule).auxs;
+    return getPresent(this.ptRules.get(rule)).auxs;
   }
 
   ensureLevel(level: number) {
@@ -495,7 +495,6 @@ class PredTransformer {
     }
   }
 
-  // The model of the state when it is reachable.
   isMustReachable(state: number) {
     const manager = this.manager;
     if (this.reachFacts.length === 0) return undefined;
@@ -723,8 +722,8 @@ class PredTransformer {
     this.ensureLevel(pob.level);
     const solver = this.solver;
     return solver.withLevel(pob.level, () => {
-      const modelHolder = isWantingModel
-        ? { value: undefined as ProtoModel | undefined }
+      const modelHolder: ModelHolder | undefined = isWantingModel
+        ? { value: undefined }
         : undefined;
       solver.core = core;
       solver.model = modelHolder;
@@ -766,7 +765,7 @@ class PredTransformer {
         model,
         rule: undefined,
         isConcrete: false,
-        reachPredUsed: [] as boolean[],
+        reachPredUsed: new Array<boolean>(),
         usesLevel: solver.usesLevel,
       };
     });
@@ -774,7 +773,7 @@ class PredTransformer {
 
   private isCtpBlocked(lemma: Lemma) {
     if (!this.context.isUsingCtp || !lemma.hasCtp()) return false;
-    const ctp = lemma.ctp as ProtoModel;
+    const ctp = getPresent(lemma.ctp);
     const rule = this.findRuleOf(ctp);
     if (rule === undefined) {
       lemma.isBlocked = true;
@@ -789,15 +788,14 @@ class PredTransformer {
     return true;
   }
 
-  // The level the lemma is invariant at, or undefined.
   isInvariant(level: number, lemma: Lemma) {
     if (lemma.isBlocked || this.isCtpBlocked(lemma)) return undefined;
     const manager = this.manager;
     const candidate = flattenAnd(manager, [pushNotOwned(manager, lemma.getExpr())]);
     const solver = this.solver;
     return solver.withLevel(level, () => {
-      const modelHolder = this.context.isUsingCtp
-        ? { value: undefined as ProtoModel | undefined }
+      const modelHolder: ModelHolder | undefined = this.context.isUsingCtp
+        ? { value: undefined }
         : undefined;
       solver.core = undefined;
       solver.model = modelHolder;
@@ -814,7 +812,6 @@ class PredTransformer {
     });
   }
 
-  // Shrinks the state to a core and returns the level it is inductive at, or undefined.
   checkInductive(level: number, state: number[]) {
     const manager = this.manager;
     const conj = this.mkAssumptions(
@@ -839,11 +836,11 @@ class PredTransformer {
     const manager = this.manager;
     const result: number[] = [];
     for (const ptRule of this.ptRules.values())
-      this.getPredecessors(ptRule.rule).forEach((predicate, index) => {
-        if (predicate !== head) return;
+      for (const [index, predicate] of this.getPredecessors(ptRule.rule).entries()) {
+        if (predicate !== head) continue;
         const implication = manager.mkApp(OP_IMPLIES, [ptRule.tag, fml], SORT_BOOL);
         result.push(pin(manager, this.spacer.formulaN2o(pin(manager, implication), index)));
-      });
+      }
     return result;
   }
 
@@ -904,15 +901,19 @@ class PredTransformer {
       this.initAtom(pts, rule.tail[index], varReprs, side, index);
     }
     let trans = mkAndOf(manager, rule.tail.slice(rule.uninterpretedSize));
-    getFreeVarSorts(manager, trans, manager.freeVarBounds[trans]).forEach((sort, index) => {
-      if (sort === undefined || (varReprs[index] ?? -1) !== -1) return;
+    for (const [index, sort] of getFreeVarSorts(
+      manager,
+      trans,
+      manager.freeVarBounds[trans],
+    ).entries()) {
+      if (sort === undefined || (varReprs[index] ?? -1) !== -1) continue;
       const fresh = manager.mkFreshFuncDecl("aux", [], sort);
       manager.incDeclRef(fresh);
       const variable = this.spacer.constOf(this.spacer.getNPred(fresh));
       while (varReprs.length <= index) varReprs.push(-1);
       varReprs[index] = variable;
       auxVars.push(variable);
-    });
+    }
     const subst = new VarSubst(manager, false);
     const substituted = pin(manager, subst.apply(trans, varReprs));
     subst.release();
@@ -935,20 +936,20 @@ class PredTransformer {
   ) {
     const manager = this.manager;
     const spacer = this.spacer;
-    const pt = pts.get(manager.decls[atom]) as PredTransformer;
-    manager.getArgs(atom).forEach((arg, index) => {
+    const pt = getPresent(pts.get(manager.decls[atom]));
+    for (const [index, arg] of manager.getArgs(atom).entries()) {
       const rep = spacer.constOf(
         tailIndex === -1 ? spacer.o2n(pt.sig[index]) : spacer.o2o(pt.sig[index], tailIndex),
       );
       if (manager.kinds[arg] !== KIND_VAR) {
         side.push(pin(manager, manager.mkEq(rep, arg)));
-        return;
+        continue;
       }
       const varIndex = manager.values[arg];
       while (varReprs.length <= varIndex) varReprs.push(-1);
       if (varReprs[varIndex] !== -1) side.push(pin(manager, manager.mkEq(rep, varReprs[varIndex])));
       else varReprs[varIndex] = rep;
-    });
+    }
   }
 
   private extendInitial(expr: number) {
@@ -968,14 +969,14 @@ class PredTransformer {
     const spacer = this.spacer;
     const pathCons = [this.getTransition(rule)];
     const vars: number[] = [];
-    this.getPredecessors(rule).forEach((predicate, index) => {
+    for (const [index, predicate] of this.getPredecessors(rule).entries()) {
       const pt = context.getPredTransformer(predicate);
       const kid = pt.getUsedOriginRf(model, index);
       pathCons.push(spacer.formulaN2o(kid.fact, index));
       for (const decl of pt.sig) vars.push(spacer.constOf(spacer.o2o(decl, index)));
       for (const variable of kid.auxVars)
         vars.push(spacer.constOf(spacer.n2o(manager.decls[variable], index)));
-    });
+    }
     const auxVars = this.getAuxVars(rule);
     const isElimAux = context.params.getBool("spacer.elim_aux", true);
     if (isElimAux) vars.push(...auxVars);
@@ -1088,7 +1089,7 @@ export class SpacerContext {
   }
 
   getPredTransformer(decl: number) {
-    return this.rels.get(decl) as PredTransformer;
+    return getPresent(this.rels.get(decl));
   }
 
   setQuery(queryPred: number) {
@@ -1112,7 +1113,7 @@ export class SpacerContext {
     const rels = new Map(table);
     for (const [predicate, pt] of rels)
       for (const dependency of rules.deps.getDeps(predicate)) {
-        const user = rels.get(dependency) as PredTransformer;
+        const user = getPresent(rels.get(dependency));
         if (!user.uses.includes(pt)) user.uses.push(pt);
       }
     for (const pt of rels.values()) pt.initialize(rels);
@@ -1159,18 +1160,18 @@ export class SpacerContext {
         const node: Pob = lastReachable;
         lastReachable = undefined;
         if (queue.isRoot(node)) return L_TRUE;
-        const parent = node.parent as Pob;
+        const parent = getPresent(node.parent);
         if (this.isReachablePob(parent)) {
           lastReachable = parent;
           parent.close();
         } else if (!parent.isClosed()) parent.weakness++;
       }
-      while ((queue.top() as Pob).isClosed()) {
-        const closed = queue.top() as Pob;
+      while (getPresent(queue.top()).isClosed()) {
+        const closed = getPresent(queue.top());
         queue.pop();
         if (queue.isRoot(closed)) return L_TRUE;
       }
-      const node = queue.top() as Pob;
+      const node = getPresent(queue.top());
       queue.pop();
       switch (this.expandPob(node, newPobs)) {
         case L_TRUE:
@@ -1198,7 +1199,7 @@ export class SpacerContext {
     pob.level = saved;
     if (reach.result !== L_TRUE || !reach.isConcrete) return false;
     if (reach.rule !== undefined && reach.rule.uninterpretedSize > 0)
-      pob.pt.addRf(pob.pt.mkRf(reach.model as ProtoModel, reach.rule));
+      pob.pt.addRf(pob.pt.mkRf(getPresent(reach.model), reach.rule));
     const derivation = pob.derivation;
     pob.derivation = undefined;
     pob.close();
@@ -1245,7 +1246,7 @@ export class SpacerContext {
     this.manager.limit.checkpoint();
     switch (result) {
       case L_TRUE: {
-        const model = reach.model as ProtoModel;
+        const model = getPresent(reach.model);
         if (reach.isConcrete) {
           const isRoot = this.pobQueue.isRoot(pob);
           if (reach.rule !== undefined && (reach.rule.uninterpretedSize > 0 || isRoot))
@@ -1260,7 +1261,7 @@ export class SpacerContext {
           }
           return next !== undefined ? L_UNDEF : L_TRUE;
         }
-        if (this.createChildren(pob, reach.rule as Rule, model, reach.reachPredUsed, out)) {
+        if (this.createChildren(pob, getPresent(reach.rule), model, reach.reachPredUsed, out)) {
           out.push(pob);
           return L_UNDEF;
         }
@@ -1287,9 +1288,7 @@ export class SpacerContext {
         if (pob.weakness < 10) {
           if (reach.rule !== undefined && reach.rule.uninterpretedSize > 0) {
             const reachPredUsed = reach.reachPredUsed.map(() => false);
-            if (
-              this.createChildren(pob, reach.rule, reach.model as ProtoModel, reachPredUsed, out)
-            ) {
+            if (this.createChildren(pob, reach.rule, getPresent(reach.model), reachPredUsed, out)) {
               out.push(pob);
               return L_UNDEF;
             }
@@ -1317,8 +1316,6 @@ export class SpacerContext {
     }
   }
 
-  // context::get_model with get_level_property and inductive_property::to_model, before the
-  // model converter.
   getModel() {
     const manager = this.manager;
     const model = new ProtoModel(manager);
@@ -1336,12 +1333,13 @@ export class SpacerContext {
         return fixed;
       });
       const replace = new ExprSafeReplace(manager);
-      pt.sig.forEach((decl, index) =>
+      for (let index = 0; index < pt.sig.length; index++) {
+        const decl = pt.sig[index];
         replace.insert(
           this.spacerManager.constOf(decl),
           pin(manager, manager.mkVar(index, manager.funcDecls[decl].range)),
-        ),
-      );
+        );
+      }
       const property = replace.apply(pin(manager, rewriter.mkAnd(clauses)));
       replace.release();
       if (pt.sig.length === 0) model.registerConst(pt.head, property);
@@ -1373,7 +1371,8 @@ export class SpacerContext {
       ...pt.getAuxVars(rule),
     ];
     phi = pt.mbp(vars, phi, model, this.isUsingGroundPob);
-    if (this.isUsingGpdr && predicates.length > 1) return gpdrCreateSplitChildren();
+    if (this.isUsingGpdr && predicates.length > 1)
+      throw new SmtUnsupportedError("gpdr on rules with several predecessors");
     const derivation = new Derivation(pob, phi, vars);
     for (let index = 0; index < predicates.length; index++) {
       const premisePt = this.getPredTransformer(predicates[index]);

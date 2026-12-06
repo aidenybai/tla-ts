@@ -12,7 +12,8 @@ import {
 import { Fpa2BvConverter } from "../../src/prover/smt/solver/fpa2bv-converter";
 import { Optsmt } from "../../src/prover/smt/solver/optsmt";
 import { getMultInverse, Rational } from "../../src/prover/smt/solver/rational";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter";
+import { Rewriter } from "../../src/prover/smt/solver/rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter-options";
 import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
 import { createCommandReader, createSmtlibReader } from "../../src/prover/smt/solver/smtlib-parser";
 import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
@@ -128,8 +129,6 @@ describe("tactics keep the dependencies Z3 keeps", () => {
     ]);
   });
 
-  // lia2card_tactic passes g->dep(i) to update and asserts its axioms without one, so the bounds
-  // it folds into the sum leave the core.
   it("lia2card keeps the dependency of each formula it rewrites", () => {
     expect(
       run([
@@ -1000,7 +999,6 @@ describe("the resource limit, as the simplifiers of Z3 5.3.2 stop at it", () => 
 });
 
 describe("the logic check names a theory as Z3 does", () => {
-  // check_logic prints m.get_family_name(fid), and the label family is a builtin it accepts.
   it("names the recfun family and accepts a label", () => {
     expect(
       run([
@@ -1017,8 +1015,6 @@ describe("the logic check names a theory as Z3 does", () => {
 });
 
 describe("the floating-point conversions round as Z3 does", () => {
-  // mk_to_fp_real maps a rounding-mode numeral other than 0 to 4 to MPF_ROUND_TOWARD_ZERO, which
-  // rounds 10^30 to the largest finite number where the nearest modes give infinity.
   it("rounds toward zero for the rounding-mode numerals 5 to 7", () => {
     const manager = new AstManager(new ResourceLimit(Infinity));
     const converter = new Fpa2BvConverter(manager, new Rewriter(manager, TACTIC_REWRITER_OPTIONS));
@@ -1318,7 +1314,6 @@ describe("conflict_resolution, as Z3 5.3.2 orders the antecedents of a justifica
 });
 
 describe("the optimizer releases what Z3 releases", () => {
-  // optsmt::add rewrites with a local th_rewriter, whose cache dies with it.
   it("keeps no term of the objective rewriter's cache", () => {
     const manager = new AstManager(new ResourceLimit(Infinity));
     const mkInt = (name: string) =>
@@ -1366,8 +1361,6 @@ describe("the optimizer releases what Z3 releases", () => {
 });
 
 describe("recursive definitions fold the ites Z3 folds", () => {
-  // Z3's (get-proof) prints the definitions: fold-rec-1 is the ite on (> a 108), fold-rec-2 the one
-  // on (> a 109), fold-rec-3 the one on (> a 107) and fold-rec-4 the one on (> a 106).
   it("takes the tied ite that comes first in the hash table and numbers the folds from 1", () => {
     const manager = new AstManager(new ResourceLimit(Infinity));
     const command = createCommandReader(
@@ -1414,7 +1407,6 @@ describe("rationals", () => {
     expect(Rational.fromDouble(0.1).toString()).toBe("3602879701896397/36028797018963968");
   });
 
-  // rational::mult_inverse: 171 * 3 = 513 = 2 * 256 + 1.
   it("inverts an odd value modulo a power of two", () => {
     expect(getMultInverse(3n, 8)).toBe(171n);
     expect(getMultInverse(1n, 8)).toBe(1n);
@@ -2438,7 +2430,7 @@ describe("the models check-sat-using leaves, as Z3 5.3.2 makes them", () => {
   });
 
   it("builds no model converter in the tactics that skip it when the goal has no models", () => {
-    const fm = [
+    const formula = [
       "(declare-const x Real)",
       "(declare-const y Real)",
       "(declare-const z Real)",
@@ -2483,7 +2475,7 @@ describe("the models check-sat-using leaves, as Z3 5.3.2 makes them", () => {
     ];
     const getRlimit = (lines: string[]) =>
       run(["(set-option :produce-models false)", ...lines, "(get-info :rlimit)"]);
-    expect(getRlimit(fm)).toEqual(["sat", "(:rlimit 33)"]);
+    expect(getRlimit(formula)).toEqual(["sat", "(:rlimit 33)"]);
     expect(getRlimit(lia2pb)).toEqual(["sat", "(:rlimit 519)"]);
     expect(getRlimit(normalizeBounds)).toEqual(["sat", "(:rlimit 145)"]);
     expect(getRlimit(purifyArith)).toEqual(["sat", "(:rlimit 392)"]);

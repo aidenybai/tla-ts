@@ -14,8 +14,6 @@ export class FingerprintSet {
 
   constructor(private manager: AstManager) {}
 
-  // The hash comes from the bindings themselves, and the set is searched with the bindings and
-  // then with their roots.
   insert(data: number, dataHash: number, bindings: Enode[]) {
     const manager = this.manager;
     const bindingHashes = this.bindingHashes;

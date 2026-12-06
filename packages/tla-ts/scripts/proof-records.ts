@@ -168,7 +168,6 @@ export const printResults = <Result extends { verdict: string }>(
     verdicts.map((verdict) => `${counts.get(verdict)?.length ?? 0} ${verdict}`).join(", "),
   );
   const listed = results.filter((result) => shown.includes(result.verdict));
-  (process.argv.includes("--verbose") ? listed : listed.slice(0, 20)).forEach((result) =>
-    console.log(describe(result)),
-  );
+  for (const result of process.argv.includes("--verbose") ? listed : listed.slice(0, 20))
+    console.log(describe(result));
 };

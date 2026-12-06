@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06444 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b9917 \in (({-1, 7} \cap {0, 0}) \cup {(0 - {}), ([a |-> 1, b |-> TRUE]).a}) : (((CHOOSE b9918 \in 1..3 : TRUE) < (-b9917)) <=> (\E b9919 \in DOMAIN [x \in Nat |-> x + 1] : (7 \in {})))))
+Test == PrintT((CHOOSE b9917 \in (({-1, 7} \cap {0, 0}) \cup {(0 - {}), ([a |-> 1, b |-> TRUE]).a}) : (((CHOOSE b9918 \in 1..3 : TRUE) < (-b9917)) <=> (\E b9919 \in (DOMAIN [x \in Nat |-> x + 1]) : (7 \in {})))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05624 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (((<<5, 6>> @@ (1 :> 2)) @@ ([x \in Nat |-> x + 1] @@ (1 :> 2))))[((0 - 7) \div (-2))], b |-> (((2 % 2) .. (-1 \div 0)) \cup UNION {UNION {Nat, SUBSET {1}}, ({x \in 1..3 : x > 1} \cap {x \in 1..3 : x > 1})})])
+Test == PrintT([a |-> (((<<5, 6>> @@ (1 :> 2)) @@ ([x \in Nat |-> x + 1] @@ (1 :> 2))))[((0 - 7) \div (-2))], b |-> (((2 % 2) .. (-1 \div 0)) \cup (UNION {(UNION {Nat, (SUBSET {1})}), ({x \in 1..3 : x > 1} \cap {x \in 1..3 : x > 1})}))])
 ====
 
 (*--- recorded

@@ -72,7 +72,6 @@ export const getActualProbability = (distance: bigint) => {
   return Number(`${quotient + (isRoundedUp ? 1n : 0n)}e-${exponent + 1}`);
 };
 
-// The fingerprints come in runs, each of which holds only fingerprints below those of the next.
 export const getFingerprintDistance = (
   distinctStates: number,
   generatedStates: number,

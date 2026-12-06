@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03233 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-Cardinality((({x \in 1..3 : x > 1} \ 1..3) \cup DOMAIN [x \in Nat |-> x + 1]))))
+Test == PrintT((-Cardinality((({x \in 1..3 : x > 1} \ 1..3) \cup (DOMAIN [x \in Nat |-> x + 1])))))
 ====
 
 (*--- recorded

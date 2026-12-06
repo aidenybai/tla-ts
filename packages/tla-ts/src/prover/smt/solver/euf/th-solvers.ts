@@ -19,19 +19,21 @@ import { BvSolver } from "./bv-solver";
 import { DtSolver } from "./dt-solver";
 import { FpaSolver } from "./fpa-solver";
 import type { EufSolver } from "./euf-solver";
+import type { SatSolverFactory } from "./q-mbi";
 import { QSolver } from "./q-solver";
 import { RecfunSolver } from "./recfun-solver";
 import type { ThSolver } from "./th-solver";
 
-// euf::solver::get_solver: the theory solver of a family, or of quantifiers for family -1. A goal
-// that needs a theory the port lacks goes back to the smt kernel.
-export const mkThSolver = (parameters: ReadonlyMap<string, string>) => {
+export const mkThSolver = (
+  parameters: ReadonlyMap<string, string>,
+  mkSatSolver: SatSolverFactory,
+) => {
   checkSmtNumerals(parameters);
   if (Number(parameters.get("smt.relevancy") ?? "2") > 2)
     throw new SmtUnsupportedError("an smt.relevancy above 2 under sat.euf");
   const config = getGlobalSmtParams(parameters);
   return (ctx: EufSolver, family: number): ThSolver | null => {
-    if (family === -1) return new QSolver(ctx, parameters);
+    if (family === -1) return new QSolver(ctx, parameters, mkSatSolver);
     if (family === FAMILY_ARITH)
       return new ArithSolver(
         ctx,

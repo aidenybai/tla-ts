@@ -11,31 +11,32 @@ import {
   SORT_BOOL,
 } from "../ast";
 import { flattenAndVector, flattenOrVector, mkNot } from "../ast-util";
-import { ExprSafeReplace } from "../expr-safe-replace";
+import { ExprSafeReplace, VarSubst } from "../var-subst";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
 import { ArithProjectPlugin } from "../mbp/mbp-arith";
 import { MbpContext, ProjectPlugin } from "../mbp/mbp-plugin";
 import { ProtoModel } from "../proto-model";
 import { RefVector } from "../ref-vector";
-import { IncSatSolver } from "../sat/inc-sat-solver";
+import type { SatParams } from "../sat/config";
+import type { IncSatSolver } from "../sat/inc-sat-solver";
 import { MBQI_MAX_ITERATIONS } from "../context";
 import { getGlobalSmtParams, SmtKernel } from "../smt-kernel";
-import { getSatParams } from "../tactic";
-import { VarSubst } from "../var-subst";
+import { getSatParams } from "../tactic-params";
 import { type Enode, getClass } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { getSubterms, isUninterpretedApp, ModelFixer } from "./q-model-fixer";
 import type { QSolver } from "./q-solver";
+import { getPresent } from "../../../../get-present";
+
+export type SatSolverFactory = (params: SatParams) => IncSatSolver;
 
 const UINT_MAX = 4294967295;
 const MAX_QUICK_CHECK_ROUNDS = 100;
 const MAX_UNBOUNDED_EQUALITIES = 10;
 const MAX_CHOOSE_CANDIDATES = 10;
 
-// The families of the arith, datatype and array project plugins of mbqi.
 const PLUGIN_FAMILIES = new Set([FAMILY_ARITH, FAMILY_DATATYPE, FAMILY_ARRAY]);
 
-// mbqi::q_body: the fresh constants of q's variables and its negated body over them.
 interface QBody {
   readonly vars: RefVector;
   readonly freeVars: Set<number>;
@@ -68,6 +69,7 @@ export class Mbqi {
     private readonly ctx: EufSolver,
     private readonly qs: QSolver,
     private readonly parameters: ReadonlyMap<string, string>,
+    private readonly mkSatSolver: SatSolverFactory,
   ) {
     this.manager = ctx.manager;
     this.modelFixer = new ModelFixer(
@@ -117,7 +119,7 @@ export class Mbqi {
     this.instantiations = [];
     for (const lit of this.qs.universal) {
       this.initModel();
-      const checked = this.checkForall(ctx.boolVar2expr(lit >> 1) as number);
+      const checked = this.checkForall(getPresent(ctx.boolVar2expr(lit >> 1)));
       this.pinned.reset();
       if (checked === L_FALSE) result = L_FALSE;
       else if (checked === L_UNDEF && result === L_TRUE) result = L_UNDEF;
@@ -137,8 +139,6 @@ export class Mbqi {
     return result;
   }
 
-  // restrict_to_universe: sk is one of the universe's values made by at most generationBound
-  // instantiations.
   private restrictToUniverse(sk: number, universe: readonly number[]) {
     const manager = this.manager;
     const values2root = this.ctx.values2root();
@@ -300,8 +300,6 @@ export class Mbqi {
     return qb;
   }
 
-  // q2body: fresh constants for the variables of q, which, unlike skolem constants, models of
-  // the sub-solver interpret.
   private getBody(quantifier: number) {
     const existing = this.q2body.get(quantifier);
     if (existing !== undefined) return existing;
@@ -315,11 +313,10 @@ export class Mbqi {
       domainEqs: new RefVector(manager),
       varArgs: [],
     };
-    data.sorts.forEach((sort, index) =>
+    for (const [index, sort] of data.sorts.entries())
       qb.vars.push(
         manager.mkApp(manager.mkFreshFuncDecl(data.names[index], [], sort, false), [], sort),
-      ),
-    );
+      );
     const fml = this.substitute(data.body, qb);
     qb.vbody.push(data.kind === QUANTIFIER_FORALL ? manager.mkApp(OP_NOT, [fml], SORT_BOOL) : fml);
     flattenAndVector(manager, qb.vbody);
@@ -338,9 +335,6 @@ export class Mbqi {
     return qb;
   }
 
-  // The variables of the plugins' families go through the plugins' projections; the array and
-  // datatype plugins have no projection without definitions, and leave their variables to the
-  // model values.
   private solverProject(model: ProtoModel, qb: QBody, eqs: number[], isUsingInst: boolean) {
     const manager = this.manager;
     const qmodel = this.getModel();
@@ -391,9 +385,6 @@ export class Mbqi {
     return result;
   }
 
-  // add_domain_eqs: an argument of an uninterpreted function is one of the terms its ground
-  // applications have, and a variable that some positive equality binds takes one of at most
-  // MAX_UNBOUNDED_EQUALITIES ground values.
   private addDomainEqs(qb: QBody) {
     const manager = this.manager;
     qb.domainEqs.reset();
@@ -444,8 +435,6 @@ export class Mbqi {
     this.manager.decRef(expr);
   }
 
-  // add_domain_bounds: the model of the sub-solver gives the variables their values, and the
-  // arguments of uninterpreted functions get the bounds of the projections around their values.
   private addDomainBounds(model: ProtoModel, qb: QBody) {
     const manager = this.manager;
     const qmodel = this.getModel();
@@ -464,8 +453,6 @@ export class Mbqi {
     }
   }
 
-  // eliminate_nested_vars: F[g(t)] becomes F[s] and g(t) = s, for the ground s that g(t) evaluates
-  // to.
   private eliminateNestedVars(fmls: RefVector, qb: QBody) {
     if (qb.varArgs.length === 0) return;
     const manager = this.manager;
@@ -488,24 +475,22 @@ export class Mbqi {
     for (const eq of eqs) fmls.push(eq);
   }
 
-  // extract_var_args: the arguments of uninterpreted functions that hold bound variables.
   private extractVarArgs(expr: number, qb: QBody) {
     const manager = this.manager;
     for (const subterm of getSubterms(manager, expr)) {
       if (manager.isGroundApp(subterm) || !manager.isApp(subterm)) continue;
       if (manager.getNumArgs(subterm) === 0 || !manager.isUninterpreted(subterm)) continue;
-      manager.getArgs(subterm).forEach((arg, index) => {
+      for (const [index, arg] of manager.getArgs(subterm).entries()) {
         if (
           !manager.isGroundApp(arg) &&
           !isUninterpretedApp(manager, arg) &&
           !(manager.isVar(arg) && qb.freeVars.has(manager.values[arg]))
         )
           qb.varArgs.push([subterm, index]);
-      });
+      }
     }
   }
 
-  // extract_free_vars: the variables of positive equalities with a term that is not a variable.
   private extractFreeVars(quantifier: number, qb: QBody) {
     const manager = this.manager;
     const data = manager.getQuantifier(quantifier);
@@ -577,8 +562,6 @@ export class Mbqi {
     return binding;
   }
 
-  // next_offset: the next binding, which also restarts every earlier variable and the variable
-  // itself when it runs out.
   private nextOffset(offsets: number[], vars: readonly number[]) {
     for (let index = 0; index < vars.length; index++) {
       if (this.nextOffsetAt(offsets, vars, index, offsets[index] + 1)) return true;
@@ -605,10 +588,8 @@ export class Mbqi {
     const ctx = this.ctx;
     const parameters = this.parameters;
     const satParams = getSatParams(parameters);
-    if (satParams.get("smt") === true)
-      return new IncSatSolver(ctx.manager, ctx.s.params, parameters, true);
-    if (satParams.get("euf") === true)
-      return new IncSatSolver(ctx.manager, satParams, parameters, true);
+    if (satParams.get("smt") === true) return this.mkSatSolver(ctx.s.params);
+    if (satParams.get("euf") === true) return this.mkSatSolver(satParams);
     return new SmtKernel(ctx.manager, {
       isMbqi: true,
       mbqiMaxIterations: MBQI_MAX_ITERATIONS,

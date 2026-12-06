@@ -1,6 +1,6 @@
 import { TlaProofError, TlapmBugError } from "../errors";
 import {
-  at,
+  placeAt,
   exprifySequent,
   getDefinitionHyp,
   getFact,
@@ -197,7 +197,7 @@ export const getUnitHyps = (unit: ModuleUnit): Hyp[] => {
       const expression =
         unit.kind === "Axiom"
           ? unit.expression
-          : at(
+          : placeAt(
               exprifySequent(
                 substituteSequent(shift(-unit.axiomCount), {
                   ...unit.sequent,
@@ -286,10 +286,10 @@ export const getDependencies = (module: Mule) => {
   const addDependency = (name: string, location: Locus | undefined) => {
     if (!dependencies.has(name)) dependencies.set(name, location);
   };
-  const addExtendees = (extending: Mule) =>
-    extending.extendees.forEach((name, index) =>
-      addDependency(name, extending.extendeeLocations?.[index]),
-    );
+  const addExtendees = (extending: Mule) => {
+    for (const [index, name] of extending.extendees.entries())
+      addDependency(name, extending.extendeeLocations?.[index]);
+  };
   const locals = new Set<string>();
   const submodules = new Map<string, Mule>();
   const addInstances = (value: unknown) => {
@@ -297,7 +297,7 @@ export const getDependencies = (module: Mule) => {
     if ("instance" in value && isInstanceDefinition(value.instance)) {
       addDependency(value.instance.module, value.instance.location);
     }
-    Object.values(value).forEach(addInstances);
+    for (const item of Object.values(value)) addInstances(item);
   };
   const visit = (unit: ModuleUnit) => {
     if (unit.kind !== "Submod") {
@@ -307,10 +307,10 @@ export const getDependencies = (module: Mule) => {
     locals.add(unit.module.name);
     submodules.set(unit.module.name, unit.module);
     addExtendees(unit.module);
-    unit.module.body.forEach(visit);
+    for (const item of unit.module.body) visit(item);
   };
-  module.body.forEach(visit);
-  locals.forEach((name) => dependencies.delete(name));
+  for (const item of module.body) visit(item);
+  for (const name of locals) dependencies.delete(name);
   addExtendees(module);
   return {
     dependencies: [...dependencies.keys()].sort(compareNames),
@@ -397,17 +397,27 @@ const substituteUnit = (
 export const substituteUnits = (substitution: Substitution, units: ModuleUnit[]) =>
   mapAccumulate(substitution, units, substituteUnit)[1];
 
+interface NamedSequent {
+  hyps: Hyp[];
+  sequent: Sequent;
+}
+
 export const bindTheoremName = (
   name: string | undefined,
   sequent: Sequent,
   location: Locus | undefined,
-): { hyps: Hyp[]; sequent: Sequent } =>
+): NamedSequent =>
   name === undefined
     ? { hyps: [], sequent }
     : {
         hyps: [
           getDefinitionHyp(
-            { kind: "Operator", name, body: at(exprifySequent(sequent), { location }), location },
+            {
+              kind: "Operator",
+              name,
+              body: placeAt(exprifySequent(sequent), { location }),
+              location,
+            },
             { kind: "Proof", time: "Always" },
             "Visible",
             false,

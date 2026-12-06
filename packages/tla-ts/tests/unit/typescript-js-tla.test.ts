@@ -13,10 +13,7 @@ interface ScriptResult {
   prints: string[];
 }
 
-// JS.tla's evaluation nests deeper than a test's stack, so checks run on one worker with the
-// stack that test262-engine262 gives JS.tla, which prepares JS.tla's runtime once for them all.
-const worker = new Worker(
-  `const { register } = require("node:module");
+const WORKER = `const { register } = require("node:module");
   const { parentPort, workerData } = require("node:worker_threads");
   // HACK: Node strips the types of tla-ts's sources, whose imports leave out the extension.
   register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
@@ -53,30 +50,57 @@ const worker = new Worker(
     } catch (error) {
       parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, prints: [] });
     }
-  });`,
-  {
-    eval: true,
-    workerData: {
-      source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
-      directory: join(import.meta.dirname, "../../ecmascript"),
-    },
-    resourceLimits: { stackSizeMb: 256 },
-  },
+  });`;
+
+const workers = Array.from(
+  { length: Number(process.env.JS_TLA_WORKERS ?? 1) },
+  () =>
+    new Worker(WORKER, {
+      eval: true,
+      workerData: {
+        source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
+        directory: join(import.meta.dirname, "../../ecmascript"),
+      },
+      resourceLimits: { stackSizeMb: 256 },
+    }),
 );
-worker.unref();
-afterAll(() => worker.terminate());
+for (const worker of workers) worker.unref();
+afterAll(() => Promise.all(workers.map((worker) => worker.terminate())));
 
 const pending: ((result: ScriptResult) => void)[] = [];
-const ready = new Promise((resolve) => {
-  worker.on("message", (result: ScriptResult & { id: number }) =>
-    result.id === -1 ? resolve(undefined) : pending[result.id](result),
-  );
-});
-// The worker prepares the runtime before the first check, which takes longer than a check.
-beforeAll(() => ready, 60_000);
+const idle: Worker[] = [];
+const queued: ((worker: Worker) => void)[] = [];
+const ready = Promise.all(
+  workers.map(
+    (worker) =>
+      new Promise((resolve) => {
+        worker.on("message", (result: ScriptResult & { id: number }) => {
+          (result.id === -1 ? resolve : pending[result.id])(result);
+          const post = queued.shift();
+          return post === undefined ? idle.push(worker) : post(worker);
+        });
+      }),
+  ),
+);
+beforeAll(() => ready);
 
-// Checks a script, with the definitions in appended added to the module of its code, on Node's
-// host or on test262's.
+interface Spec {
+  source: string;
+  fileName: string;
+  isModule: boolean;
+  appended: string;
+  isTest262Host?: boolean;
+}
+
+const checkSpec = (spec: Spec) =>
+  new Promise<ScriptResult>((resolve) => {
+    const id = pending.length;
+    pending.push(resolve);
+    const post = (worker: Worker) => worker.postMessage({ ...spec, id });
+    const worker = idle.pop();
+    return worker === undefined ? queued.push(post) : post(worker);
+  });
+
 const checkScript = (
   source: string,
   isStrict = true,
@@ -84,36 +108,21 @@ const checkScript = (
   fileName = "spec.ts",
   isTest262Host = false,
 ) =>
-  new Promise<ScriptResult>((resolve) => {
-    worker.postMessage({
-      id: pending.length,
-      source: `${isStrict ? '"use strict";' : ""}\n${source}`,
-      fileName,
-      isModule: false,
-      appended,
-      isTest262Host,
-    });
-    pending.push(resolve);
+  checkSpec({
+    source: `${isStrict ? '"use strict";' : ""}\n${source}`,
+    fileName,
+    isModule: false,
+    appended,
+    isTest262Host,
   });
 
 // Checks an ES module at fileName, the entry Node runs, as node /tla-ts/stack.ts would.
 const checkModule = (source: string, fileName = "/tla-ts/stack.ts") =>
-  new Promise<ScriptResult>((resolve) => {
-    worker.postMessage({
-      id: pending.length,
-      source,
-      fileName,
-      isModule: true,
-      appended: "",
-    });
-    pending.push(resolve);
-  });
+  checkSpec({ source, fileName, isModule: true, appended: "" });
 
 const THREW = "the script threw an exception";
 
-describe("compiles scripts by specializing JS.tla", () => {
-  // Each operation on two finite nonzero doubles runs natively in ESNumber, and each with a zero, an
-  // infinity, or a zero result runs its TLA+.
+describe.concurrent("compiles scripts by specializing JS.tla", () => {
   describe("computes doubles, their powers and floors, and signed zeros", () => {
     const getSource = (expected: string) => `
       const values = [0.1, -2.5, 3, 2 ** 53 + 2, 1e-310];
@@ -141,8 +150,82 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each lookup reads an object's own property with OrdinaryGetOwnProperty, which tla-ts runs
-  // natively, and a missing one goes on to the prototype.
+  describe("reads the code units of strings and keys", () => {
+    const getSource = (expected: string) => `
+      const words = ["", "a", "\u00e9", "\\ud800", "\\u{1F600}", "h\u00e9\\u{1F600}\\udc00", "constructor"];
+      const object = { "\u00e9": 1, "\\ud800x": 2, constructor: 3 };
+      let text = words
+        .map((word) => \`\${word.length}:\${[...word].length}:\${word.split("").map((unit) => unit.charCodeAt(0)).join(".")}\`)
+        .join(";");
+      text += \`;\${Object.keys(object).map((key) => key.length).join(",")};\${[1, 2, 70000].join(",")}\`;
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected =
+      "0:0:;1:1:97;1:1:233;1:1:55296;2:1:55357.56832;5:4:104.233.55357.56832.56320;11:11:99.111.110.115.116.114.117.99.116.111.114;1,2,11;1,2,70000";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("1:1:233", "1:1:234");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("resolves the locale tags that the program writes as the host does", () => {
+    const getSource = (expected: string) => `
+      const tags = ["en-us", "EN", "x", "en-\u00df", "fr-FR"].map((tag) => {
+        try {
+          return new Intl.Collator(tag).resolvedOptions().locale;
+        } catch (error) {
+          return error.name;
+        }
+      });
+      const text = \`\${tags.join(",")};\${Intl.Collator.supportedLocalesOf(["en-US", "fr", "zz"]).join("|")}\`;
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "en-US,en,RangeError,RangeError,fr;en-US|fr";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("en-US,en,", "en-US,EN,");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("resolves the time zones that the program writes as the host does", () => {
+    const getSource = (expected: string) => `
+      const zones = ["America/New_York", "asia/tokyo", "Mars/Base", "UTC"].map((zone) => {
+        try {
+          return new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone;
+        } catch (error) {
+          return error.name;
+        }
+      });
+      if (zones.join(",") !== "${expected}") throw new Error(zones.join(","));
+    `;
+    const expected = "America/New_York,Asia/Tokyo,RangeError,UTC";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("Asia/Tokyo", "asia/tokyo");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
   describe("reads own and inherited properties", () => {
     const getSource = (expected: string) => `
       const base: Record<string, number> = { a: 1 };
@@ -179,8 +262,34 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // CanonicalNumericIndexString, which tla-ts runs natively, tells the keys that a typed array
-  // keeps as its own properties from those it reads as indices.
+  describe("finds keys and names among many of an object's and a scope's", () => {
+    const getSource = (expected: string) => `
+      const object: Record<string, number> = {};
+      for (let index = 0; index < 40; index++) object["k" + index] = index;
+      for (let index = 0; index < 300; index += 7) object[index] = index * 2;
+      const read = (key: string | number) => (key in object ? object[key] : "-");
+      const scope = () => {
+        const v0 = 0, v1 = 1, v2 = 2, v3 = 3, v4 = 4, v5 = 5, v6 = 6, v7 = 7, v8 = 8, v9 = 9, v10 = 10, v11 = 11;
+        return () => [v11, v0, v7, typeof v12].join(":");
+      };
+      const v12 = 12;
+      const text = [read("k0"), read("k39"), read("k40"), read("k17"), read(7), read(294), read(150), read(299), scope()()].join(",");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "0,39,-,17,14,588,-,-,11:0:7:number";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("17,14", "17,-");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
   describe("keeps a typed array's keys that aren't canonical numeric strings", () => {
     const getSource = (expected: string) => `
       const array = new Uint8Array(3);
@@ -210,8 +319,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each key goes in the bucket that PropBucket gives it, and each object in the page of the heap
-  // that HeapGet reads, which tla-ts runs natively.
   describe("orders an object's keys and reads objects past a page of the heap", () => {
     const getSource = (expected: string) => `
       const object: Record<string, number> = {};
@@ -240,8 +347,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each key of the typed array is a string that CanonicalNumericIndexString reads with StrToNum,
-  // which tla-ts runs natively for a string of decimal digits.
   describe("reads the keys of a typed array that are canonical numeric strings", () => {
     const getSource = (expected: string) => `
       const array = new Uint8Array(4);
@@ -272,8 +377,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each set puts a key into a WeakMap's table with @@, which finds an object's key without
-  // comparing it with each key the table holds.
   describe("sets and gets the keys of a WeakMap that grows a key at a time", () => {
     const getSource = (expected: string) => `
       const map = new WeakMap<object, object>();
@@ -658,8 +761,8 @@ describe("compiles scripts by specializing JS.tla", () => {
 
   describe("holds a long string of runs of consecutive code points as the runs", () => {
     const literal = `${[
-      ...Array.from({ length: 5000 }, (_, index) => 0x4e00 + index),
-      ...Array.from({ length: 3000 }, (_, index) => 0x1f000 + index),
+      ...Array.from({ length: 5000 }, (_value, index) => 0x4e00 + index),
+      ...Array.from({ length: 3000 }, (_value, index) => 0x1f000 + index),
     ]
       .map((codePoint) => `\\u{${codePoint.toString(16)}}`)
       .join("")}\\uD800\\uDBFF`;
@@ -684,13 +787,13 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect(
         (await checkScript(getSource("11002,24967,55356,56320,129975,56319,true,5000"))).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
         (await checkScript(getSource("11002,24967,55356,56320,129975,56320,true,5000"))).message,
       ).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("repeats a character class and searches a long string as RepeatMatcher does", () => {
@@ -722,7 +825,7 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
@@ -732,7 +835,7 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("repeats a class of strings over a long string as RepeatMatcher does", () => {
@@ -762,7 +865,7 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
@@ -772,10 +875,8 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toContain(THREW);
-    }, 600_000);
+    });
 
-    // The script's run reaches JS.tla's Asserts, so the check's LET of it evaluates at each
-    // reference, as TLC's does, rather than run the script again at each reference to what it kept.
     it("rejects another result over a shorter string in a check's time", async () => {
       expect(
         (
@@ -821,17 +922,17 @@ describe("compiles scripts by specializing JS.tla", () => {
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource("196610,a[bbac]c"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("196610,a[bbac]"))).message).toContain(THREW);
-    }, 600_000);
+    });
 
     it("stops at a replacement of millions of code units", async () => {
       expect(
         (await checkScript('"ab".repeat(1 << 15).replace(/(.+)/, "$1".repeat(65));')).message,
       ).toContain("tla-ts can't");
-    }, 600_000);
+    });
   });
 
   describe("reads RegExp's legacy static properties after a match, and stops where V8 differs", () => {
@@ -905,7 +1006,7 @@ describe("compiles scripts by specializing JS.tla", () => {
       );
     });
 
-    const getMerged = (expected: string) => `
+    const getMerged = (innerExpected: string) => `
       let calls = 0;
       let hash = 0;
       const sorted = Array.from({ length: 150 }, (_, index) => (index * 37) % 101).sort((a, b) => {
@@ -914,20 +1015,18 @@ describe("compiles scripts by specializing JS.tla", () => {
         return a - b;
       });
       const result = calls + ":" + hash + ":" + sorted.slice(0, 5).join(",");
-      if (result !== "${expected}") throw new Error(result);
+      if (result !== "${innerExpected}") throw new Error(result);
     `;
 
     it("agrees with Node where TimSort merges runs", async () => {
       expect((await checkScript(getMerged("889:821657304:0,0,1,2,2"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result where TimSort merges runs", async () => {
       expect((await checkScript(getMerged("888:821657304:0,0,1,2,2"))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // MergeElements merges by index into chunks of 64 values, so the sizes around a chunk and a
-  // comparator that throws partway pin the order and the arguments of its calls.
   describe("calls a typed array's sort comparator on the pairs that V8's merge sort compares, in its order", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -961,18 +1060,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:769:469886", "129:769:469887");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // JSON.parse reads a string's units, an array's items and an object's members into chunks, and
-  // evaluates the items by index, so the sizes around a chunk and a reviver that logs its calls pin
-  // what it reads and the order in which it evaluates and revives them.
   describe("parses JSON arrays, strings and objects across chunks, reviving in order", () => {
     const getSource = (expected: string) => `
       const quote = String.fromCharCode(34);
@@ -1007,17 +1103,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("281:4386", "281:4387");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // Array.prototype.join collects each element's units, and each separator, as parts in chunks,
-  // so the sizes around a chunk and elements that log their toString pin the text and the order.
   describe("joins arrays across chunks of parts, converting the elements in order", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1041,17 +1135,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("300:1190:686128", "300:1190:686129");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // ReadThrough reads an array's elements into chunks and SetElements writes them by index, so the
-  // sizes around a chunk pin what toReversed, toSpliced, with, sort and push read and write.
   describe("reads and writes an array's elements across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1077,17 +1169,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:129:130:130:134:539989", "129:129:130:130:134:539988");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // SplitFrom collects the substrings in chunks, so sizes and limits around a chunk pin where split
-  // stops, and the calls pin that it converts the limit before the separator.
   describe("splits a string into substrings across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1116,7 +1206,7 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace(
@@ -1125,11 +1215,9 @@ describe("compiles scripts by specializing JS.tla", () => {
       );
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // ListFromArrayLike reads an array-like into chunks, so sizes around a chunk and a proxy that logs
-  // its gets pin what apply, Reflect.apply, Reflect.construct and a proxy's ownKeys read, in order.
   describe("reads an array-like's elements into a list across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1169,17 +1257,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:390:367503", "129:390:367504");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // A TypedArray's join builds its parts in halves and its toLocaleString in chunks, so sizes around
-  // a chunk, a logging separator and a toLocaleString that throws partway pin their calls and order.
   describe("joins a typed array's elements across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1219,17 +1305,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:692:512630", "129:692:512631");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // String.fromCharCode and String.fromCodePoint read their arguments by index into chunks, so sizes
-  // around a chunk and a RangeError partway pin which arguments they convert, in order.
   describe("makes a string from thousands of code units and code points across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1268,18 +1352,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("RangeError:71", "RangeError:72");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // JSONEvaluateMembers evaluates an object's members by index into chunks and maps each key to its
-  // last member's record in halves, so sizes around a chunk and repeated keys pin the reviver's
-  // calls, their order, and the source each one sees.
   describe("parses a JSON object's members across chunks, reviving each key's last member", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1307,18 +1388,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:50:816072:67:412439", "129:50:816072:67:412438");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // AddIndexProps makes the buckets of 100 index properties that a new array or arguments object
-  // reaches at once, so sizes around a bucket, a store into a later bucket and a push pin the
-  // properties, their order and their attributes.
   describe("gives a new array and an arguments object their elements across buckets", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1357,17 +1435,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("250:489248:420040", "250:489248:420041");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // JSON.parse makes the parse records that a reviver reads only where the reviver is callable, so
-  // revivers that are missing, plain objects, functions and proxies pin the result and the calls.
   describe("parses JSON with and without a callable reviver", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1395,18 +1471,15 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("267604:143:567419", "267604:143:567418");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
-  // A store replaces each byte page it reaches once, and fill, reverse, sort, slice, toSorted and
-  // toReversed store their elements' bytes at once, so stores across pages, unaligned DataView
-  // stores, and a buffer that shrinks before the stores pin the bytes.
   describe("stores a typed array's elements across byte pages", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1448,13 +1521,13 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("150:655352", "150:655353");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("compares values of different types as unequal", () => {
@@ -1661,7 +1734,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // A program that names no Intl still reads the host's locale data through a case mapping.
   describe("maps case in a locale that tailors it as Node does", () => {
     const getSource = (expected: string) => `
       const result = [
@@ -2180,7 +2252,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // The realm has Temporal only where the host that compiles the script has it.
   describe.runIf(Reflect.has(globalThis, "Temporal"))(
     "runs a named time zone from the host's recorded table",
     () => {
@@ -2612,9 +2683,8 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(source)).message).toContain("tla-ts can't");
     });
 
-    // Strings the program writes that aren't structurally valid tags, such as the empty one.
     describe("rejects a string that isn't a tag as Node does", () => {
-      const getSource = (expected: string) => `
+      const getInnerSource = (expected: string) => `
         let names = "";
         for (const tag of ["", "en-ß", " en"]) {
           try {
@@ -2628,14 +2698,14 @@ describe("compiles scripts by specializing JS.tla", () => {
 
       it("agrees with Node", async () => {
         const expected = "RangeError;RangeError;RangeError;";
-        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
-        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+        expect(() => runInNewContext(stripTypeScriptTypes(getInnerSource(expected)))).not.toThrow();
+        expect((await checkScript(getInnerSource(expected))).message).toBeUndefined();
       });
 
       it("rejects another error", async () => {
         const expected = "RangeError;RangeError;TypeError;";
-        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).toThrow();
-        expect((await checkScript(getSource(expected))).message).toContain(THREW);
+        expect(() => runInNewContext(stripTypeScriptTypes(getInnerSource(expected)))).toThrow();
+        expect((await checkScript(getInnerSource(expected))).message).toContain(THREW);
       });
     });
   });
@@ -2692,13 +2762,10 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // The formats of 412 numbers, their negations, and the seven a program always may take are 831
-  // answers, so the default and five of the tags that a program computes fill HostIntl's table
-  // with the options of all fourteen.
   describe("constructs a DurationFormat whose answers a full table leaves out", () => {
     const getSource = (expected: string) => `
       const tags = ["en", "de", "fr", "es", "it", "ja", "ko", "nl", "pt", "ru", "sv", "tr"];
-      const values = [${Array.from({ length: 412 }, (_, index) => index + 0.5).join(", ")}];
+      const values = [${Array.from({ length: 412 }, (_value, index) => index + 0.5).join(", ")}];
       new Intl.NumberFormat(tags[0]).format(values[0]);
       const result = new Intl.DurationFormat("en").resolvedOptions().style;
       if (result !== "${expected}") throw new Error(result);
@@ -2712,6 +2779,20 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("rejects another result", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource("long")))).toThrow();
       expect((await checkScript(getSource("long"))).message).toContain(THREW);
+    });
+  });
+
+  describe("formats the duration strings that a program writes, of either case and sign", () => {
+    const getSource = (expected: string) => `
+      const format = new Intl.DurationFormat("en", { style: "long" });
+      const result = ["p1dt2h", "+PT1H30M", "-P2D"].map((text) => format.format(text)).join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = "1 day, 2 hours|1 hour, 30 minutes|-2 days";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
     });
   });
 
@@ -2761,7 +2842,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each pair of 80 strings is more answers than HostIntl's table holds, and their ranks aren't.
   describe("compares the strings that a program writes by their ranks in the host's order", () => {
     const words = [
       "a",
@@ -2970,10 +3050,8 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(source)).message).toContain("tla-ts can't");
     });
 
-    // The host's table holds a Collator's rank of each string a program writes, within its 5,000
-    // entries: 80 strings make 80 ranks, whose 6,400 pairs it couldn't hold, and 5,001 make more.
     const getCompareSource = (count: number) => `
-      const words = [${Array.from({ length: count }, (_, index) => `"w${index}"`).join(", ")}];
+      const words = [${Array.from({ length: count }, (_value, index) => `"w${index}"`).join(", ")}];
       if (new Intl.Collator("en").compare(words[1], words[2]) !== -1) throw new Error("compare");`;
 
     it("compares the strings of a program whose ranks the table holds", async () => {
@@ -3022,9 +3100,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     },
   );
 
-  // The host's answers for many locales and options, as Effect's DateTime records them, repeat the
-  // same options and the same answers, which the table names once each, and a lookup of any of them
-  // gives Node's answer.
   describe.runIf(Reflect.has(globalThis, "Temporal"))(
     "answers each locale and options of a DateTimeFormat as Node does, from a shared table",
     () => {
@@ -3041,18 +3116,19 @@ describe("compiles scripts by specializing JS.tla", () => {
         .join("|");
       if (result !== "${expected}") throw new Error(result);
     `;
+      const bags: Intl.DateTimeFormatOptions[] = [
+        {},
+        { hour: "numeric" },
+        { timeZone: "UTC" },
+        { hour12: false, timeZone: "UTC" },
+      ];
       const getExpected = () =>
         ["en-US", "en-GB", "de", "fr", "ja"]
           .flatMap((locale) =>
-            [{}, { hour: "numeric" }, { timeZone: "UTC" }, { hour12: false, timeZone: "UTC" }].map(
-              (option) => {
-                const resolved = new Intl.DateTimeFormat(
-                  locale,
-                  option as Intl.DateTimeFormatOptions,
-                ).resolvedOptions();
-                return [resolved.locale, resolved.hourCycle ?? "-", resolved.timeZone].join(" ");
-              },
-            ),
+            bags.map((option) => {
+              const resolved = new Intl.DateTimeFormat(locale, option).resolvedOptions();
+              return [resolved.locale, resolved.hourCycle ?? "-", resolved.timeZone].join(" ");
+            }),
           )
           .join("|");
 
@@ -3252,13 +3328,9 @@ describe("compiles scripts by specializing JS.tla", () => {
     },
   );
 
-  // HostIntl's table holds at most 5,000 answers, and an object's answers go in only where all of
-  // them fit, so a range of every pair of a program's numbers, for each locale it may take, stops
-  // past 32 of them. Past the bound the compile computes no more of an object's answers, which for
-  // thousands of numbers took more memory than the compile has.
   describe("records the host's Intl answers to its table's bound, and stops past it", () => {
     const getSource = (count: number, expected: string) => `
-      const values = [${Array.from({ length: count }, (_, index) => index + 1).join(", ")}];
+      const values = [${Array.from({ length: count }, (_value, index) => index + 1).join(", ")}];
       const range = new Intl.NumberFormat().formatRange(1, values.length > 1 ? 2 : 1);
       if (range !== "${expected}") throw new Error(range);
     `;
@@ -3471,7 +3543,7 @@ describe("compiles scripts by specializing JS.tla", () => {
       it(`rejects another result for ${entry.name}`, async () => {
         const wrong = entry.expected.replace(
           /:(\d+)\b(?!.*:\d+:\d+)/s,
-          (_, column) => `:${Number(column) + 1}`,
+          (_value, column) => `:${Number(column) + 1}`,
         );
         expect((await checkModule(getSource(entry.program, wrong))).message).toContain(THREW);
       });
@@ -3553,8 +3625,6 @@ describe("compiles scripts by specializing JS.tla", () => {
       }
     });
 
-    // The runner reports the name of the constructor of an uncaught value, which test262 matches
-    // against a negative test's type, without reading the message.
     it("names the constructor of such an error left uncaught, as Node does", async () => {
       const getName = (source: string) => {
         try {
@@ -3719,6 +3789,38 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("hoists a block's plain function, labelled or declared twice, but no generator, as V8 does", () => {
+    const getSource = (expected: string) => `
+      const log = [];
+      { function twice() { return 3; } function twice() { return 4; } }
+      log.push(twice());
+      { label: function labelled() { return 1; } }
+      log.push(labelled());
+      { function nested() { return 1; } { function nested() { return 2; } } }
+      log.push(nested());
+      { function* generator() {} }
+      { async function asynchronous() {} }
+      log.push(typeof generator, typeof asynchronous);
+      log.push((function () { { function inner() { return 1; } function inner() { return 2; } } return inner(); })());
+      switch (1) { case 1: outer: function cased() { return 6; } }
+      log.push(cased());
+      log.push((function () { { let blocking = 1; { function blocking() {} } } return typeof blocking; })());
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected = "4,1,2,undefined,undefined,2,6,undefined";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect((await checkScript(getSource(expected), false)).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("4,1,2,undefined", "4,1,1,undefined");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false)).message).toContain(THREW);
+    });
+  });
+
   // A .js file, as Node's type stripping rejects a function declaration that an if clause is.
   describe("scopes an if clause's function declaration to a block of its own outside strict mode", () => {
     const getSource = (expected: string) => `
@@ -3841,8 +3943,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Node runs a .ts file with its types stripped to whitespace, as its stripTypeScriptTypes gives,
-  // and rejects the syntax that only a transform could remove.
   describe("starts a static method's source text after static, as V8 does", () => {
     const getSource = (expected: string) => `
       class Point {
@@ -4101,10 +4201,11 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
   });
 
   describe("stops where a program reads what the host picks at random or reads from its clock", () => {
-    const RANDOM = "tla-ts can't run Math.random, whose value the host picks at random";
+    const RANDOM =
+      "tla-ts can't read a value made from Math.random, which the host picks at random";
     const CLOCK = "tla-ts can't read the host's clock, whose time each run reads anew";
 
-    it("stops at Math.random, which Node's runs of this script throw at about half of the time", async () => {
+    it("stops at a read of Math.random's draw, which Node's runs of this script throw at about half of the time", async () => {
       const result = await checkScript('if (Math.random() >= 0.5) throw new Error("high");');
       expect(result.message).toContain(RANDOM);
     });
@@ -4113,7 +4214,7 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       ["Date.now", "Date.now() % 2 === 0"],
       ["the time of a Date that new Date makes", "new Date().getTime() % 2 === 0"],
       ["Date called as a function", 'Date().includes(":00 ")'],
-    ])("stops at %s, which reads the time of the run", async (_, condition) => {
+    ])("stops at %s, which reads the time of the run", async (_value, condition) => {
       const result = await checkScript(`if (${condition}) throw new Error("even");`);
       expect(result.message).toContain(CLOCK);
     });
@@ -4174,15 +4275,36 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
     it.each([
       ["a comparison", "Date.now() > 0"],
       ["arithmetic", "Date.now() + 1 === 0"],
+      ["an equality", "Date.now() === Date.now()"],
+      ["a Date's time value", "new Date(Date.now()).getTime() === 0"],
+    ])("throws in a run where %s of the time Date.now gives holds", async (_value, condition) => {
+      const result = await checkScript(`if (${condition}) throw new Error("read");`);
+      expect(result.message).toContain(THREW);
+    });
+
+    it.each([
+      ["a comparison", "time > time"],
+      ["arithmetic", "time + 1 === time"],
+      ["an equality", "time !== time"],
+      ["a Date's time value", "new Date(time).getTime() !== time"],
+    ])(
+      "runs a program where %s of the time Date.now gives never holds",
+      async (_value, condition) => {
+        const result = await checkScript(
+          `const time = Date.now();\nif (${condition}) throw new Error("read");`,
+        );
+        expect(result.message).toBeUndefined();
+      },
+    );
+
+    it.each([
       ["an increment", "(() => { let time = Date.now(); time++; return time === 0; })()"],
       ["a string", '`${Date.now()}` === ""'],
       ["a branch", "Date.now() ? false : true"],
-      ["an equality", "Date.now() === Date.now()"],
       ["JSON", 'JSON.stringify([Date.now()]) === "[0]"'],
       ["a property key", '({ [Date.now()]: 1 }).hasOwnProperty("0")'],
       ["Number.isInteger", "!Number.isInteger(Date.now())"],
-      ["a Date's time value", "new Date(Date.now()).getTime() === 0"],
-    ])("stops where %s reads the time Date.now gives", async (_, condition) => {
+    ])("stops where %s reads the time Date.now gives", async (_value, condition) => {
       const result = await checkScript(`if (${condition}) throw new Error("read");`);
       expect(result.message).toContain(CLOCK);
     });
@@ -4237,6 +4359,68 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
         "tla-ts can't tell when the host collects a registered target, which runs the registry's callback",
       );
     });
+
+    describe.each(["() => {}", "function () {}"])(
+      "registers a target where the callback %s does nothing when the host collects it",
+      (callback) => {
+        const getSource = (expected: string) => `
+          const registry = new FinalizationRegistry(${callback});
+          const token = {};
+          const result = [
+            registry.register({}, "held", token),
+            registry.register(token, "token"),
+            registry.unregister(token),
+            registry.unregister(token),
+          ].join();
+          if (result !== "${expected}") throw new Error(result);
+        `;
+
+        it("agrees with Node", async () => {
+          expect((await checkScript(getSource(",,true,false"))).message).toBeUndefined();
+        });
+
+        it("rejects another result", async () => {
+          expect((await checkScript(getSource(",,true,true"))).message).toContain(THREW);
+        });
+      },
+    );
+
+    it.each([
+      "(held: unknown) => {}",
+      "(held = 0) => {}",
+      "({}) => {}",
+      "async () => {}",
+      "function* () {}",
+      "() => { 0; }",
+      "() => 0",
+      "({ method() {} }).method",
+      "(() => {}).bind(null)",
+    ])("stops where a registry whose callback is %s holds a target", async (callback) => {
+      const result = await checkScript(`
+        const registry = new FinalizationRegistry(${callback});
+        registry.register({}, "held");
+      `);
+      expect(result.message).toContain(
+        "tla-ts can't tell when the host collects a registered target, which runs the registry's callback",
+      );
+    });
+
+    it.each(["setTimeout", "queueMicrotask"])(
+      "stops where a %s callback unregisters a target, which the host may have collected",
+      async (schedule) => {
+        const result = await checkModule(`
+          const registry = new FinalizationRegistry(() => {});
+          const token = {};
+          registry.register({}, "held", token);
+          ${schedule}(() => {
+            if (!registry.unregister(token)) throw new Error("collected");
+          });
+        `);
+        expect(result.message).toContain(
+          "tla-ts can't tell whether the host collected a registered target before a later job unregisters it",
+        );
+      },
+    );
 
     describe("throws the TypeError of a registry's register that holds no target", () => {
       const getSource = (expected: string) => `
@@ -4311,6 +4495,291 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
     });
   });
 
+  describe("keeps what Math.random gives as values made from its draw", () => {
+    const READ = "tla-ts can't read a value made from Math.random, which the host picks at random";
+    const EQUAL =
+      "tla-ts can't tell whether a value made from Math.random equals another, as the host picks its value at random";
+    const KEY =
+      "tla-ts can't tell which property a key made from Math.random names, as the host picks its value at random";
+    const KEYS =
+      "tla-ts can't list the keys of an object with a key made from Math.random, as the host picks its value at random";
+
+    describe("keys an object's properties with strings made from draws, as React DOM does", () => {
+      const getSource = (expected: string) => `
+        class FakeNode { childNodes: FakeNode[] = []; get firstChild() { return this.childNodes[0] ?? null; } }
+        class FakeElement extends FakeNode { tagName = "DIV"; }
+        const randomKey = Math.random().toString(36).slice(2);
+        const fiberKey = "__reactFiber$" + randomKey;
+        const listeningKey = "_reactListening" + Math.random().toString(36).slice(2);
+        const node: any = new FakeElement();
+        node[fiberKey] = { tag: 5 };
+        const before = node[listeningKey];
+        node[listeningKey] = true;
+        const result = [
+          node[fiberKey].tag, before, node[listeningKey], node.firstChild, node.tagName, fiberKey in node,
+          Object.prototype.hasOwnProperty.call(node, listeningKey), delete node[fiberKey], node[fiberKey],
+          { [fiberKey]: 1 }[fiberKey], typeof randomKey, randomKey.slice === String.prototype.slice, fiberKey === listeningKey,
+          randomKey.toString() === randomKey, randomKey.valueOf() === randomKey,
+          String.prototype.slice.apply(randomKey, [1]) === randomKey.slice(1), String.prototype.slice.bind(randomKey)(1) === randomKey.slice(1),
+          { [Symbol.iterator]: 1, [fiberKey]: 2 }[fiberKey], 0 in { [randomKey + "-" + randomKey]: 1 },
+        ].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        const expected =
+          "5,,true,,DIV,true,true,true,,1,string,true,false,true,true,true,true,2,false";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong =
+          "5,,true,,DIV,false,true,true,,1,string,true,false,true,true,true,true,2,false";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    });
+
+    describe("tells strings made from draws apart by the code units they start and end with", () => {
+      const getSource = (expected: string) => `
+        const key = Math.random().toString(36).slice(2);
+        const other = Math.random().toString(36).slice(2);
+        const result = [
+          "a" + key === "b" + key, "ab" + key === "a", key + "x" === key + "y", "a" + key + "b" === "a" + key + "b",
+          ("p" + key) + "q" === "p" + (key + "q"), "a" + key == "b" + key, key == null, "x" + key === "y" + other,
+          key.slice(1, 3) === key.slice(1, 3), "a" === "ab" + key, key === undefined, "" + key === key,
+          "a" + ("b" + key) === "ab" + key, (() => { const draw = Math.random(); return draw.toString() === draw.toString(10); })(),
+        ].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        const expected =
+          "false,false,false,true,true,false,false,false,true,false,false,true,true,true";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong =
+          "false,false,false,true,true,false,false,true,true,false,false,true,true,true";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    });
+
+    describe("converts a draw to a string in a radix, and throws a RangeError for another", () => {
+      const getSource = (expected: string) => `
+        function box() { return this; }
+        let isRangeError = false;
+        try { Math.random().toString(37); } catch (error) { isRangeError = error instanceof RangeError; }
+        const result = [typeof Math.random().toString(), typeof Math.random().toString(2), typeof box.call(Math.random()).toString(36), isRangeError].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        expect(() => runInNewContext(getSource("string,string,string,true"))).not.toThrow();
+        expect(
+          (await checkScript(getSource("string,string,string,true"), false)).message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(getSource("string,string,string,false"))).toThrow();
+        expect(
+          (await checkScript(getSource("string,string,string,false"), false)).message,
+        ).toContain(THREW);
+      });
+    });
+
+    describe("sorts an array-like that a string made from a draw keys", () => {
+      const getSource = (expected: string) => `
+        const items: any = { length: 3, 0: "c", 2: "a" };
+        items["k" + Math.random().toString(36).slice(2)] = 1;
+        Array.prototype.sort.call(items);
+        const result = [items[0], items[1], 2 in items].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource("a,c,false")))).not.toThrow();
+        expect((await checkScript(getSource("a,c,false"))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource("a,c,true")))).toThrow();
+        expect((await checkScript(getSource("a,c,true"))).message).toContain(THREW);
+      });
+    });
+
+    it("stops where a string made from a draw may equal another, as its digits may be none", async () => {
+      expect((0).toString(36).slice(2)).toBe("");
+      const result = await checkScript(
+        'const key = Math.random().toString(36).slice(2); if ("x" + key === "x") throw new Error("none");',
+      );
+      expect(result.message).toContain(EQUAL);
+    });
+
+    it.each([
+      ["its length", "key.length > 100", READ],
+      ["a code unit of it", 'key[0] === "z"', READ],
+      ["its truthiness", "!key", READ],
+      ["a template literal of it", '`${key}` === "z"', READ],
+      ["a property it would set", "((key as any).z = 1) === 1", READ],
+      ["a relational comparison", 'key < "m"', READ],
+      ["a loose comparison with a number", "(key as any) == 0", READ],
+      ["a built-in that takes it", "new Date(key).getTime() === 1", READ],
+      [
+        "a built-in that takes it as this",
+        'Object.prototype.toLocaleString.call(key) === "z"',
+        READ,
+      ],
+      [
+        "a built-in's conversion of an object to it",
+        "new Date({ toString: () => key } as any).getTime() === 1",
+        READ,
+      ],
+      [
+        "a built-in's read of an object's property",
+        'Object.prototype.toString.call({ [Symbol.toStringTag]: key }) === "z"',
+        READ,
+      ],
+      [
+        "a value that Object.assign copies",
+        "(Object.assign({}, { a: 1, b: key }) as any).a === 2",
+        READ,
+      ],
+      ["what JSON.stringify's replacer gives", 'JSON.stringify(1, () => key) === "z"', READ],
+      [
+        "a draw that JSON.stringify's replacer gives",
+        'JSON.stringify(1, () => Math.random()) === "z"',
+        READ,
+      ],
+      ["a property of it that a string made from a draw keys", "(key as any)[key] === 1", READ],
+      [
+        "a slice of a string with code units before the draw's",
+        '("x" + key).slice(1) === "z"',
+        READ,
+      ],
+      ["a slice past the integers JS.tla holds", 'key.slice(2 ** 40) === "z"', READ],
+      ["two slices of a draw's digits", "key.slice(1) === key.slice(1, 3)", EQUAL],
+      [
+        "a draw's increment",
+        "(() => { let draw = Math.random(); draw++; return draw > 5; })()",
+        READ,
+      ],
+      [
+        "a function that a string made from a draw names",
+        'typeof { ["k" + key]: function () {} } === "z"',
+        READ,
+      ],
+      ["two draws", "Math.random() === Math.random()", EQUAL],
+      [
+        "a key that the object's own key may equal",
+        '({ __reactFiber$z: 1 } as any)["__reactFiber$" + key] === 1',
+        EQUAL,
+      ],
+      [
+        "an object's key that a key may equal",
+        '(() => { const o: any = {}; o["__reactFiber$" + key] = 1; return o.__reactFiber$z === 1; })()',
+        EQUAL,
+      ],
+      [
+        "a key that may be an array index",
+        "(() => { const o: any = {}; o[key] = 1; return o[0] === 1; })()",
+        KEY,
+      ],
+      [
+        "the keys of an object that it keys",
+        '(() => { const o: any = {}; o["k" + key] = 1; return Object.keys(o).length === 2; })()',
+        KEYS,
+      ],
+      ["a String object's property", 'new String("z")["k" + key] === 1', KEY],
+      ["a typed array's property", 'new Uint8Array(1)["k" + key] === 1', KEY],
+      [
+        "a typed array's property that it sets",
+        '((new Uint8Array(1) as any)["k" + key] = 1) === 2',
+        KEY,
+      ],
+      ["a typed array's property that it tests", '"k" + key in new Uint8Array(1)', KEY],
+      [
+        "a typed array's property that it deletes",
+        'delete (new Uint8Array(1) as any)["k" + key]',
+        KEY,
+      ],
+      [
+        "a typed array's own property",
+        'Object.prototype.hasOwnProperty.call(new Uint8Array(1), "k" + key)',
+        KEY,
+      ],
+      [
+        "a typed array's field",
+        '(() => { class Bytes extends Uint8Array { ["k" + key] = 1; } return new Bytes(1).length === 2; })()',
+        KEY,
+      ],
+    ])("stops at %s", async (_name, condition, message) => {
+      const result = await checkScript(
+        `const key = Math.random().toString(36).slice(2); if (${condition}) throw new Error("observed");`,
+      );
+      expect(result.message).toContain(message);
+    });
+
+    it.each([
+      [
+        "a class's default constructor",
+        "class Named { static name = key; static stack() { return new Error().stack; } }",
+        "Named.stack()",
+      ],
+      [
+        "a class's constructor",
+        "class Named { constructor() {} static name = key; static stack() { return new Error().stack; } }",
+        "Named.stack()",
+      ],
+      [
+        "an object's class",
+        "const tagged = { [Symbol.toStringTag]: key, stack() { return new Error().stack; } };",
+        "tagged.stack()",
+      ],
+      [
+        "a function that a key holds",
+        'const holder: any = {}; holder["k" + key] = function () { return new Error().stack; };',
+        'holder["k" + key]()',
+      ],
+      [
+        "a renamed function without a name of its own that a key holds",
+        'const fns = [function () { return new Error().stack; }]; Object.defineProperty(fns[0], "name", { value: "named" }); const holder: any = {}; holder["k" + key] = fns[0];',
+        'holder["k" + key]()',
+      ],
+      [
+        "a named function that a key holds",
+        'function named() { return new Error().stack; } const holder: any = {}; holder["k" + key] = named;',
+        'holder["k" + key]()',
+      ],
+    ])("stops at the name a stack trace gives %s", async (_name, declarations, call) => {
+      const result = await checkScript(
+        `const key = Math.random().toString(36).slice(2); ${declarations} if (${call} === "z") throw new Error("observed");`,
+      );
+      expect(result.message).toContain(READ);
+    });
+
+    // A module reads Error.stackTraceLimit as V8 does where an error captures its stack.
+    it("stops at a stack trace limit that a draw gives", async () => {
+      const result = await checkModule(
+        '(Error as any).stackTraceLimit = Math.random(); if (new Error().stack === "z") throw new Error("observed");',
+      );
+      expect(result.message).toContain(READ);
+    });
+
+    it("stops at a method of a draw's Number object, which a sloppy function's this boxes", async () => {
+      const result = await checkScript(
+        'function box() { return this; } if (box.call(Math.random()).toFixed(2) === "0.50") throw new Error("half");',
+        false,
+      );
+      expect(result.message).toContain(READ);
+    });
+  });
+
   describe("stops at a call to a function that its script names nowhere else", () => {
     it("runs a script that never calls it", async () => {
       expect(
@@ -4329,6 +4798,16 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       expect((await checkScript(getSource(",got!"))).message).toContain(THREW);
     });
 
+    it("runs a function of an object that a call takes, which reads it by a name it makes", async () => {
+      const getSource = (expected: string) => `
+        const call = (handlers: Record<string, () => string>, name: string) => handlers["on" + name]();
+        const result = call({ onSubmit: () => "sent" }, "Submit");
+        if (result !== "${expected}") throw new Error(result);
+      `;
+      expect((await checkScript(getSource("sent"))).message).toBeUndefined();
+      expect((await checkScript(getSource("sent!"))).message).toContain(THREW);
+    });
+
     it("stops where the script reaches it by a name it makes", async () => {
       expect(
         (await checkScript('function unused() { return 1; } (globalThis as any)["un" + "used"]();'))
@@ -4337,10 +4816,6 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
     });
   });
 
-  // Node runs no JSX, which a bundler compiles to the calls that TypeScript emits for it, here by
-  // the factories that the file's pragmas name.
-  // TypeScript writes a file of JSX under React's runtime as an ES module, though a pragma names a
-  // factory of its own.
   describe("runs a file of JSX as the ES module that TypeScript emits for it", () => {
     const getSource = (expected: string) => `/** @jsxRuntime classic */
 /** @jsx h */
@@ -4373,7 +4848,6 @@ if (view !== "${expected}") throw new Error(view);
     });
   });
 
-  // A .jsx file is JavaScript with JSX, which compiles as a .tsx file does.
   describe("runs a file of JavaScript's JSX as the ES module that TypeScript emits for it", () => {
     const getSource = (expected: string) => `/** @jsxRuntime classic */
 /** @jsx h */
@@ -4392,7 +4866,7 @@ if (view !== "${expected}") throw new Error(view);
   });
 
   describe("runs an array literal of thousands of elements", () => {
-    const elements = Array.from({ length: 5000 }, (_, index) =>
+    const elements = Array.from({ length: 5000 }, (_value, index) =>
       index === 2500 ? '...["x", "y"]' : index === 100 ? "" : String(index % 10),
     ).join(", ");
     const getSource = (expected: string) => `
@@ -4403,33 +4877,33 @@ if (view !== "${expected}") throw new Error(view);
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource("5001,9,false,x,y,1,8"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("5001,9,false,x,y,2,8"))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("joins an array of thousands of elements", () => {
     const getSource = (expected: string) => `
-      const list = [${Array.from({ length: 5000 }, (_, index) => index % 7).join(", ")}];
+      const list = [${Array.from({ length: 5000 }, (_value, index) => index % 7).join(", ")}];
       const result = [list.join("-").length, list.join().slice(-9)].join();
       if (result !== "${expected}") throw new Error(result);
     `;
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource("9999,4,5,6,0,1"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("9999,4,5,6,0,2"))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("defines a class of thousands of elements", () => {
     const body = Array.from(
       { length: 1000 },
-      (_, index) =>
+      (_value, index) =>
         `f${index} = ${index}; #p${index} = ${index * 2}; m${index}() { return this.#p${index}; } static s${index}() { return ${index * 3}; }`,
     ).join("\n");
     const getSource = (expected: string) => `
@@ -4449,13 +4923,13 @@ if (view !== "${expected}") throw new Error(view);
       expect(
         (await checkScript(getSource("7,0,999,1000,2997,2997,1000,1002"))).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("7,0,999,1000,2997,2997,1000,1001"))).message).toContain(
         THREW,
       );
-    }, 600_000);
+    });
   });
 
   describe("serializes thousands of keys, elements, and replacer names to JSON", () => {
@@ -4482,14 +4956,14 @@ if (view !== "${expected}") throw new Error(view);
         (await checkScript(getSource('{"4093":17},14263,20264,36781,k2999":2999},[null,1,2,nu')))
           .message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
         (await checkScript(getSource('{"4093":17},14263,20264,36782,k2999":2999},[null,1,2,nu')))
           .message,
       ).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("fills an array of thousands of elements", () => {
@@ -4502,11 +4976,11 @@ if (view !== "${expected}") throw new Error(view);
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource("5000,3,1,1,3,5000,3333"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("5000,3,1,1,1,5000,3333"))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("visits the present elements of an array of thousands", () => {
@@ -4531,13 +5005,13 @@ if (view !== "${expected}") throw new Error(view);
       expect(
         (await checkScript(getSource("9996,9996,11,3999,4998,10000,true,true"))).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
         (await checkScript(getSource("9996,9996,11,4000,4998,10000,true,true"))).message,
       ).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("gives a static method's source text from the token after static", () => {
@@ -4585,22 +5059,20 @@ if (view !== "${expected}") throw new Error(view);
   describe("runs a script of thousands of statements and global vars", () => {
     const getSource = (expected: number) => `
       let count = 0;
-      ${Array.from({ length: 3000 }, (_, index) => `var global${index};\ncount += ${index % 3};`).join("\n")}
+      ${Array.from({ length: 3000 }, (_value, index) => `var global${index};\ncount += ${index % 3};`).join("\n")}
       if (count !== ${expected} || global2999 !== undefined) throw new Error(String(count));
     `;
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource(3000), false)).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource(2999), false)).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("compiles a program whose strings run to a million characters", () => {
-    // Escapes in a string's source and characters that a TLA+ string can't hold, so that the
-    // program's source text and the code units of a string are each one long definition.
     const getSource = (escapes: number, wides: number, expected: number) => `
       const escaped = "${'ab\\n\\"'.repeat(escapes)}";
       const wide = "${"é".repeat(wides)}";
@@ -4609,11 +5081,11 @@ if (view !== "${expected}") throw new Error(view);
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource(300_000, 20_000, 1_220_000))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource(300_000, 20_000, 1_220_001))).message).toContain(THREW);
-    }, 600_000);
+    });
 
     it("compiles it on the stack that test262's runner gives Node", async () => {
       const compiler = new Worker(
@@ -4645,7 +5117,7 @@ if (view !== "${expected}") throw new Error(view);
       const message = await new Promise((resolve) => compiler.once("message", resolve));
       await compiler.terminate();
       expect(message).toBe("compiled");
-    }, 600_000);
+    });
   });
 
   describe("checks the names and levels of a program's code", () => {
@@ -4670,7 +5142,6 @@ if (view !== "${expected}") throw new Error(view);
 
   // Node throws a SyntaxError as it parses a program with an early error, and runs nothing of it.
   describe("rejects the early errors of the program's own file, as Node does", () => {
-    // A program whose last statement throws where total holds other than 1.
     const getSource = (statement: string) =>
       `"use strict";\nconst box = { total: 1 };\nlet total = 1;\n${statement};\nif (total !== 1) throw new Error("total");\n`;
 
@@ -4702,8 +5173,6 @@ if (view !== "${expected}") throw new Error(view);
       });
     });
 
-    // Node's verdict on a script's or a module's syntax, as it loads it: whether it strips its
-    // types and parses it.
     const isNodeParsed = (source: string, isModule: boolean) => {
       try {
         const stripped = stripTypeScriptTypes(source);
@@ -4721,8 +5190,6 @@ if (view !== "${expected}") throw new Error(view);
       }
     };
 
-    // The programs that today's compiler's tests rejected as SyntaxErrors, each a script or a
-    // module, which V8's parse rejects as Node loads them.
     const REJECTED: [string, string, boolean][] = [
       ["a malformed regular expression", "const pattern = /[$$]/v;", false],
       [
@@ -4821,9 +5288,7 @@ if (view !== "${expected}") throw new Error(view);
       ["a with statement in strict mode", '"use strict";\nwith ({}) {}', false],
     ];
 
-    // Of a TypeScript file, Node's type stripping rejects a with statement and a function as an
-    // if's branch before V8 parses it, with its own SyntaxError.
-    describe.each(REJECTED)("rejects %s, as V8's parse does", (_, source, isModule) => {
+    describe.each(REJECTED)("rejects %s, as V8's parse does", (_value, source, isModule) => {
       it("agrees with Node", async () => {
         expect(isNodeParsed(source, isModule)).toBe(false);
         const result = isModule ? await checkModule(source) : await checkScript(source, false);
@@ -4833,70 +5298,67 @@ if (view !== "${expected}") throw new Error(view);
 
     // V8 places this SyntaxError on line 0, outside the file.
     describe("rejects a rest element's initializer in a for-await-of, as V8's parse does", () => {
-      const getSource = (pattern: string) =>
+      const getInnerSource = (pattern: string) =>
         `async function walk() {\n  for await (const [...${pattern}] of []) {}\n}\nwalk();\n`;
 
       it("agrees with Node", async () => {
-        expect(isNodeParsed(getSource("[x] = []"), false)).toBe(false);
-        expect((await checkScript(getSource("[x] = []"), false)).message).toContain(
+        expect(isNodeParsed(getInnerSource("[x] = []"), false)).toBe(false);
+        expect((await checkScript(getInnerSource("[x] = []"), false)).message).toContain(
           "SyntaxError: Invalid left-hand side in for-await-of loop: Must have a single binding.",
         );
       });
 
       it("runs the rest element without one", async () => {
-        expect(isNodeParsed(getSource("[x]"), false)).toBe(true);
-        expect((await checkScript(getSource("[x]"), false)).message).toBeUndefined();
+        expect(isNodeParsed(getInnerSource("[x]"), false)).toBe(true);
+        expect((await checkScript(getInnerSource("[x]"), false)).message).toBeUndefined();
       });
     });
 
     describe("runs a module that V8's parse accepts", () => {
-      const getSource = (expected: number) =>
+      const getInnerSource = (expected: number) =>
         `export {};\nvar box = { await: 1 };\nbox.await = box.await + 1;\nif (box.await !== ${expected}) throw new Error("seen " + box.await);\n`;
 
       it("agrees with Node", async () => {
-        expect(isNodeParsed(getSource(2), true)).toBe(true);
-        expect((await checkModule(getSource(2))).message).toBeUndefined();
+        expect(isNodeParsed(getInnerSource(2), true)).toBe(true);
+        expect((await checkModule(getInnerSource(2))).message).toBeUndefined();
       });
 
       it("rejects another result", async () => {
-        expect((await checkModule(getSource(3))).message).toContain(THREW);
+        expect((await checkModule(getInnerSource(3))).message).toContain(THREW);
       });
     });
 
     describe("runs a script that V8's parse accepts", () => {
-      const getSource = (expected: number) =>
+      const getInnerSource = (expected: number) =>
         `function make() {\n  function step() { return 1; }\n  var step = 2;\n  return step;\n}\nif (make() !== ${expected}) throw new Error("make");\n`;
 
       it("agrees with Node", async () => {
-        expect(isNodeParsed(getSource(2), false)).toBe(true);
-        expect(() => runInNewContext(getSource(2))).not.toThrow();
-        expect((await checkScript(getSource(2), false)).message).toBeUndefined();
+        expect(isNodeParsed(getInnerSource(2), false)).toBe(true);
+        expect(() => runInNewContext(getInnerSource(2))).not.toThrow();
+        expect((await checkScript(getInnerSource(2), false)).message).toBeUndefined();
       });
 
       it("rejects another result", async () => {
-        expect(() => runInNewContext(getSource(1))).toThrow("make");
-        expect((await checkScript(getSource(1), false)).message).toContain(THREW);
+        expect(() => runInNewContext(getInnerSource(1))).toThrow("make");
+        expect((await checkScript(getInnerSource(1), false)).message).toContain(THREW);
       });
     });
 
-    // TypeScript reports a var in a catch block that redeclares the catch's parameter, which Annex
-    // B allows and Node runs.
-    // TypeScript's parser reads a let that a line break follows as a declaration, where it's a with
-    // statement's body, which JavaScript reads as the name let.
-    // A .js file, as Node's type stripping rejects a with statement.
     describe("reads a let that a line break follows in a with statement as a name", () => {
-      const getSource = (expected: string) =>
+      const getInnerSource = (expected: string) =>
         `var seen = [];\nvar scope = { get let() { seen.push("read"); return 1; } };\nwith (scope) let // ASI\n{}\nwith (scope) let\nx = 2;\nif (seen.join() + x !== "${expected}") throw new Error(seen.join() + x);\n`;
 
       it("agrees with Node", async () => {
-        expect(() => runInNewContext(getSource("read,read2"))).not.toThrow();
+        expect(() => runInNewContext(getInnerSource("read,read2"))).not.toThrow();
         expect(
-          (await checkScript(getSource("read,read2"), false, "", "spec.js")).message,
+          (await checkScript(getInnerSource("read,read2"), false, "", "spec.js")).message,
         ).toBeUndefined();
       });
 
       it("rejects another result", async () => {
-        expect((await checkScript(getSource("2"), false, "", "spec.js")).message).toContain(THREW);
+        expect((await checkScript(getInnerSource("2"), false, "", "spec.js")).message).toContain(
+          THREW,
+        );
       });
     });
 
@@ -4916,7 +5378,6 @@ if (view !== "${expected}") throw new Error(view);
     });
   });
 
-  // The realm's recursions over its intrinsics run as loops, so it starts within a small stack.
   it("starts JS.tla's realm within a 1 MB stack", async () => {
     const shallow = new Worker(
       `const { register } = require("node:module");
@@ -4946,24 +5407,14 @@ if (view !== "${expected}") throw new Error(view);
     );
     await shallow.terminate();
     expect(thrown).toEqual({ name: undefined, message: undefined });
-  }, 300_000);
+  });
 });
 
-// test262's includes that tla-ts compiles from a TypeScript port, run on JS.tla and in Node, where
-// the port must behave as the include does. A port that reads its error's stack runs in a module,
-// whose location in a stack Node gives as test262's runner does, and one that passes its global
-// this runs in a script.
-// test262's host gives its global $262, whose createRealm makes a realm as Node's vm makes a new
-// context (DONT_CONTEXTIFY), and gives its global.
-describe("gives test262's host a $262 whose createRealm makes a new context's realm", () => {
-  // The own keys of a global, each with its kind of value and its attributes, which typeof reads
-  // of a value that stops at each use without stopping.
+describe.concurrent("gives test262's host a $262 whose createRealm makes a new context's realm", () => {
   const DESCRIBE = `(global) => Reflect.ownKeys(global).map((key) => {
     const d = Reflect.getOwnPropertyDescriptor(global, key);
     return String(key) + ":" + ("value" in d ? typeof d.value : "accessor") + ":" + (d.writable ? "w" : "") + (d.enumerable ? "e" : "") + (d.configurable ? "c" : "");
   }).join(" ")`;
-  // The globals of a new V8 context that JS.tla lacks, which tla-ts's realm has as values that stop
-  // at each use: the diff of the two realms' own keys, which are otherwise the same.
   const STOPPING = ["console", "WebAssembly"];
   const nodeKeys: string = runInContext(
     `(${DESCRIBE})(globalThis)`,
@@ -4997,7 +5448,6 @@ describe("gives test262's host a $262 whose createRealm makes a new context's re
     }
   });
 
-  // A realm of its own intrinsics, whose objects are other than the first realm's.
   const getRealmSource = (expected: string) => `
     const other = Reflect.get(globalThis, "$262").createRealm();
     const result = [other === globalThis, other.Array === Array, Object.getPrototypeOf(other.Array.prototype) === other.Object.prototype, other.Array.isArray(new Array()), new other.Array() instanceof Array].join();
@@ -5025,7 +5475,7 @@ describe("gives test262's host a $262 whose createRealm makes a new context's re
   });
 });
 
-describe("ports test262's harness includes", () => {
+describe.concurrent("ports test262's harness includes", () => {
   const readPort = (name: string) =>
     readFileSync(join(import.meta.dirname, "../conformance", name), "utf8");
   const getNodeError = (source: string) => {
@@ -5037,7 +5487,6 @@ describe("ports test262's harness includes", () => {
     }
   };
 
-  // The part of test262's assert that the shells call.
   const ASSERT = `
     const assert = {
       sameValue(actual: unknown, expected: unknown, message?: string) {
@@ -5108,9 +5557,10 @@ describe("ports test262's harness includes", () => {
 
   describe("testIntl.js", () => {
     const port =
-      "class Test262Error extends Error {}\n" +
-      "function assert(value: unknown, message?: string) { if (value !== true) throw new Test262Error(message); }\n" +
-      readPort("test262-test-intl.ts");
+      `class Test262Error extends Error {}\n` +
+      `function assert(value: unknown, message?: string) { if (value !== true) throw new Test262Error(message); }\n${readPort(
+        "test262-test-intl.ts",
+      )}`;
     const uses = `
       const names: string[] = [];
       testWithIntlConstructors((Constructor: { name: string }) => names.push(Constructor.name));
@@ -5124,14 +5574,14 @@ describe("ports test262's harness includes", () => {
     it("runs a test on each service constructor and tells canonical language tags", async () => {
       expect(getNodeError(port + uses)).toBeUndefined();
       expect((await checkScript(port + uses)).message).toBeUndefined();
-    }, 120_000);
+    });
 
     it("rejects a tag that isn't canonical", async () => {
       const wrong =
         'if (!isCanonicalizedStructurallyValidLanguageTag("de-de")) throw new Error("de-de");';
       expect(getNodeError(port + wrong)).toContain("de-de");
       expect((await checkScript(port + wrong)).message).toContain(THREW);
-    }, 120_000);
+    });
   });
 
   describe("propertyHelper.js", () => {
@@ -5167,8 +5617,7 @@ describe("ports test262's harness includes", () => {
   });
 
   describe("wellKnownIntrinsicObjects.js", () => {
-    const port =
-      "class Test262Error extends Error {}\n" + readPort("test262-well-known-intrinsic-objects.ts");
+    const port = `class Test262Error extends Error {}\n${readPort("test262-well-known-intrinsic-objects.ts")}`;
     const uses = `
       if (Object.getPrototypeOf(async () => {}) !== getWellKnownIntrinsicObject("%AsyncFunction%").prototype) throw new Error("AsyncFunction");
       if (getWellKnownIntrinsicObject("%ArrayIteratorPrototype%") !== Object.getPrototypeOf([].values())) throw new Error("ArrayIteratorPrototype");
@@ -5185,7 +5634,7 @@ describe("ports test262's harness includes", () => {
     it("gets each intrinsic that code can reach", async () => {
       expect(getNodeError(port + uses)).toBeUndefined();
       expect((await checkScript(port + uses)).message).toBeUndefined();
-    }, 120_000);
+    });
 
     it("rejects a name that names no intrinsic and tells intrinsics apart", async () => {
       const unknown = 'getWellKnownIntrinsicObject("%NotSoWellKnownIntrinsicObject%");';
@@ -5195,7 +5644,7 @@ describe("ports test262's harness includes", () => {
         'if (getWellKnownIntrinsicObject("%GeneratorFunction%") === (async function () {}).constructor) throw new Error("same");';
       expect(getNodeError(port + other)).toBeUndefined();
       expect((await checkScript(port + other)).message).toBeUndefined();
-    }, 120_000);
+    });
   });
 
   describe("testIntlNumberFormat.js", () => {
@@ -5210,18 +5659,16 @@ describe("ports test262's harness includes", () => {
     it("reads the separators around a unit", async () => {
       expect(getNodeError(port + uses)).toBeUndefined();
       expect((await checkScript(port + uses)).message).toBeUndefined();
-    }, 120_000);
+    });
 
     it("rejects a separator that the format leaves out", async () => {
       const wrong =
         'if (getUnitSeparators("ja-JP", "short").suffix !== "") throw new Error("short");';
       expect(getNodeError(port + wrong)).toContain("short");
       expect((await checkScript(port + wrong)).message).toContain(THREW);
-    }, 120_000);
+    });
   });
 
-  // A part of the shell's run checks every sequence of four of its 39 timestamps, too many for a
-  // unit test, so these run its parts past the last, which check none or read past the timestamps.
   describe("SpiderMonkey's Date shell", () => {
     const port = ASSERT + readPort("test262-sm-date-shell.ts");
 
@@ -5229,13 +5676,13 @@ describe("ports test262's harness includes", () => {
       const uses = "runDSTOffsetCachingTestsFraction(1, 40);";
       expect(getNodeError(port + uses)).toBeUndefined();
       expect((await checkScript(port + uses)).message).toBeUndefined();
-    }, 120_000);
+    });
 
     it("rejects the offset of a timestamp past the last", async () => {
       const past = "runDSTOffsetCachingTestsFraction(9, 8);";
       expect(getNodeError(port + past)).toContain("NaN !== undefined");
       expect((await checkScript(port + past)).message).toContain(THREW);
-    }, 120_000);
+    });
   });
 
   describe("SpiderMonkey's Math shell", () => {

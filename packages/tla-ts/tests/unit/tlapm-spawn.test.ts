@@ -9,9 +9,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { prove } from "../../src";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import { TlaProverError } from "../../src/errors";
+import { proveOnHost } from "../../src/prover/prove";
+import type { TlapmHost } from "../../src/prover/tlapm/tlapm";
 
 const FIXTURES = join(import.meta.dirname, "../fixtures/prove");
 
@@ -28,22 +29,23 @@ const stubTlapm = (name: string, script: string, mode: number) => {
   mkdirSync(binaries, { recursive: true });
   mkdirSync(scratch);
   writeFileSync(join(binaries, "tlapm"), script, { mode });
-  vi.stubEnv("PATH", `${binaries}:/bin:/usr/bin`);
-  vi.stubEnv("TMPDIR", scratch);
-  return { binaries, scratch };
+  const host: TlapmHost = {
+    environment: { ...process.env, PATH: `${binaries}:/bin:/usr/bin`, TMPDIR: scratch },
+    temporaryDirectory: scratch,
+  };
+  return { binaries, scratch, host };
 };
 
-const proveWithTlapm = (onObligation?: (id: number) => void) =>
-  prove({
-    source: loadModule("HourClock_proof") ?? "",
-    loadModule,
-    backend: "tlapm",
-    onObligation: (obligation) => onObligation?.(obligation.id),
-  });
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+const proveWithTlapm = (host: TlapmHost, onObligation?: (id: number) => void) =>
+  proveOnHost(
+    {
+      source: loadModule("HourClock_proof") ?? "",
+      loadModule,
+      backend: "tlapm",
+      onObligation: (obligation) => onObligation?.(obligation.id),
+    },
+    host,
+  );
 
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
@@ -65,7 +67,7 @@ describe("prove with the tlapm backend", () => {
       0o755,
     );
     const reported: number[] = [];
-    const result = await proveWithTlapm((id) => reported.push(id));
+    const result = await proveWithTlapm(paths.host, (id) => reported.push(id));
     expect(reported).toEqual([1, 2, 3]);
     expect(result.obligations.slice(0, 4).map((obligation) => [obligation.id, obligation])).toEqual(
       [
@@ -80,7 +82,7 @@ describe("prove with the tlapm backend", () => {
 
   it("cleans up and throws when tlapm can't start", async () => {
     const paths = stubTlapm("unstartable", "", 0o644);
-    await expect(proveWithTlapm()).rejects.toThrow(
+    await expect(proveWithTlapm(paths.host)).rejects.toThrow(
       new TlaProverError(`spawn ${join(paths.binaries, "tlapm")} EACCES`),
     );
     expect(readdirSync(paths.scratch)).toEqual([]);

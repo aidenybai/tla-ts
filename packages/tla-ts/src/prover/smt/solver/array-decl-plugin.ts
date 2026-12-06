@@ -64,9 +64,14 @@ const getConstSignature = (
   return { name: "const", domain: argSorts, range: sort };
 };
 
+interface MappedFunction {
+  domain: readonly number[];
+  range: number;
+}
+
 export const getMapSignature = (
   manager: AstManager,
-  mapped: { domain: readonly number[]; range: number },
+  mapped: MappedFunction,
   argSorts: number[],
 ): ArraySignature | string => {
   if (argSorts.length !== mapped.domain.length)
@@ -115,8 +120,6 @@ const getExtSignature = (
   return { name: "array-ext", domain: argSorts, range: parameters[index] };
 };
 
-// The parameter of const is its array sort, of map the declaration it maps, and of array-ext the
-// index of its domain.
 export const getArraySignature = (
   manager: AstManager,
   op: number,

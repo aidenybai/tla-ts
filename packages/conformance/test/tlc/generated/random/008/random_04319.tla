@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04319 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SortSeq(Tail(SubSeq(<<1, 2>>, 2, 7)), LAMBDA p, q : p < q), Cardinality((DOMAIN [x \in Nat |-> x + 1] \cup (1..3 \cap 2..1)))))
+Test == PrintT(Append(SortSeq(Tail(SubSeq(<<1, 2>>, 2, 7)), LAMBDA p, q : p < q), Cardinality(((DOMAIN [x \in Nat |-> x + 1]) \cup (1..3 \cap 2..1)))))
 ====
 
 (*--- recorded

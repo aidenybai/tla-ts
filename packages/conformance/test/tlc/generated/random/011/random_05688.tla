@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05688 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(-([a |-> 1]).a), (([x \in 1..2 |-> x])[2147483647] - (1 + 3))} \subseteq (({2, 3} \cup {b8765 \in 1 : FALSE}) \cap UNION {(Nat \cap 1..3), {b8766 \in {1, 2} : FALSE}})))
+Test == PrintT(({(-([a |-> 1]).a), (([x \in 1..2 |-> x])[2147483647] - (1 + 3))} \subseteq (({2, 3} \cup {b8765 \in 1 : FALSE}) \cap (UNION {(Nat \cap 1..3), {b8766 \in {1, 2} : FALSE}}))))
 ====
 
 (*--- recorded

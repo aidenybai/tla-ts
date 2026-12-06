@@ -205,10 +205,10 @@ export class Basics {
     const monicVar = monic.variable;
     const monicSign = Rational.fromNumber(getRatSign(core.val(monicVar)));
     lemma.addIneq(mkIneq(new LarTerm([[monicVar, monicSign]]), KIND_LT, 0));
-    monic.vars.forEach((lpVar, index) => {
+    for (const [index, lpVar] of monic.vars.entries()) {
       if (index !== factorIndex) {
         lemma.addIneq(mkIneq(lpVar, KIND_EQ, 0));
-        return;
+        continue;
       }
       const varSign = Rational.fromNumber(getRatSign(core.val(lpVar)));
       lemma.addIneq(
@@ -221,7 +221,7 @@ export class Basics {
           0,
         ),
       );
-    });
+    }
   }
 
   private generatePl(monic: Monic, factorization: Factorization, factorIndex: number) {
@@ -234,10 +234,10 @@ export class Basics {
     const monicSign = Rational.fromNumber(getRatSign(core.varVal(monic)));
     const monicVar = monic.variable;
     lemma.addIneq(mkIneq(new LarTerm([[monicVar, monicSign]]), KIND_LT, 0));
-    factorization.factors.forEach((factor, index) => {
+    for (const [index, factor] of factorization.factors.entries()) {
       if (index !== factorIndex) {
         lemma.addIneq(mkIneq(factor.variable, KIND_EQ, 0));
-        return;
+        continue;
       }
       const varSign = Rational.fromNumber(getRatSign(core.val(factor.variable)));
       lemma.addIneq(
@@ -250,7 +250,7 @@ export class Basics {
           0,
         ),
       );
-    });
+    }
     lemma.explainFactorization(factorization);
     lemma.explainMonic(monic);
   }

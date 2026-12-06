@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03489 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {UNION {(UNION {{}, 1..3} \cap {0, 2147483647}), ({b5514 \in 1..3 : TRUE} \cap UNION {{1}, Nat})}, ({Len(<<3, 1, 2>>) : b5515 \in (1..3 \cap {})} \cup DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {1, 2} \cap {2}] : TRUE))})
+Test == PrintT((UNION {(UNION {((UNION {{}, 1..3}) \cap {0, 2147483647}), ({b5514 \in 1..3 : TRUE} \cap (UNION {{1}, Nat}))}), ({Len(<<3, 1, 2>>) : b5515 \in (1..3 \cap {})} \cup (DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {1, 2} \cap {2}] : TRUE)))}))
 ====
 
 (*--- recorded

@@ -1,8 +1,10 @@
 import { KIND_APP, OP_AND, OP_EQ, OP_ITE, OP_OR, type AstManager } from "./ast";
 import type { Goal } from "./goal";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { shrink } from "./array";
+import { getPresent } from "../../../get-present";
 
 interface CachedResult {
   to: number;
@@ -151,8 +153,8 @@ export class CtxSimplifier {
     const keys = this.cacheUndo[level];
     if (keys === undefined) return;
     for (let index = keys.length - 1; index >= 0; index--) {
-      const results = this.cache.get(keys[index]) as CachedResult[];
-      manager.decRef((results.pop() as CachedResult).to);
+      const results = getPresent(this.cache.get(keys[index]));
+      manager.decRef(getPresent(results.pop()).to);
       if (results.length > 0) continue;
       this.cache.delete(keys[index]);
       manager.decRef(keys[index]);
@@ -179,7 +181,7 @@ export class CtxSimplifier {
   }
 
   private mkApp(decl: number, args: number[], sort: number) {
-    return this.manager.withTemporaries(() => this.rewriter.mkApp(decl, args, sort));
+    return this.manager.withTemporary(() => this.rewriter.mkApp(decl, args, sort));
   }
 
   private simplify(expr: number): number {

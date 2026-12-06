@@ -572,7 +572,6 @@ describe("runSmtlibScript prints what Z3 prints", () => {
     ).toEqual(["unsat", "(c f b a)", "unsat", "(f e a b)"]);
   });
 
-  // z3test's regressions/smt2/3042.smt2, then an unsat core and a parallel parameter.
   it("decides with psmt, the parallel smt tactic", () => {
     expect(
       run([
@@ -631,8 +630,6 @@ describe("runSmtlibScript prints what Z3 prints", () => {
     ]);
   });
 
-  // z3test's regressions/smt2/sine9.smt2, then the bounds Z3 puts on other transcendental
-  // functions, and a Taylor bound of nlsat.
   it("bounds the values of transcendental functions", () => {
     expect(
       run([
@@ -681,8 +678,6 @@ describe("runSmtlibScript prints what Z3 prints", () => {
     ).toEqual(["unsat", "sat", "((x 2.0))"]);
   });
 
-  // From z3test's string-ops.smt2. The second check goes on from the unfolding depth the first
-  // raised, and sees the string literals as units, as Z3's one incremental kernel does.
   it("keeps one kernel across incremental checks, as in z3test's string-ops.smt2", () => {
     expect(
       run([
@@ -1204,7 +1199,6 @@ describe("runSmtlibScript prints what Z3 prints", () => {
     ]);
   });
 
-  // The first case is z3test's regressions/issues/5454.smt2.
   it("answers recursive functions with sat.euf's recfun solver", () => {
     const header = ["(set-option :sat.euf true)", "(set-option :tactic.default_tactic smt)"];
     expect(
@@ -1629,8 +1623,6 @@ describe("runSmtlibScript prints what Z3 prints", () => {
     ).toEqual(["sat", "((x U!val!1)\n (y U!val!0)\n ((select a x) U!val!0))"]);
   });
 
-  // z3test's regressions/issues/5482.smt2, and quantifiers whose model-based instantiation projects
-  // its variables, with what Z3 prints for them.
   it("projects sat.euf's model-based instantiations through the theories", () => {
     const header = [
       "(set-option :sat.euf true)",

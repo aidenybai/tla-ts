@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09264 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([((CHOOSE b14378 \in UNION {{1, 2}, {}} : ({} \subseteq {1})) :> Head(Append(<<1, 2>>, 2147483647))) EXCEPT ![(CHOOSE b14379 \in UNION {{1, 7}, ({1} \ 2..1)} : (DOMAIN (1 :> 2) \subseteq CASE TRUE -> b14379 [] OTHER -> 7))] = ((Cardinality(2..1) + (2 % 0)) * Len(<<2147483647, 3>>))])
+Test == PrintT([((CHOOSE b14378 \in (UNION {{1, 2}, {}}) : ({} \subseteq {1})) :> Head(Append(<<1, 2>>, 2147483647))) EXCEPT ![(CHOOSE b14379 \in (UNION {{1, 7}, ({1} \ 2..1)}) : ((DOMAIN (1 :> 2)) \subseteq CASE TRUE -> b14379 [] OTHER -> 7))] = ((Cardinality(2..1) + (2 % 0)) * Len(<<2147483647, 3>>))])
 ====
 
 (*--- recorded

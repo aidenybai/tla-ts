@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09372 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(\A b14548 \in {b14549 \in ({} \cup 1..3) : (TRUE /\ TRUE)} : (((1 :> 2))[2] \in DOMAIN (1 :> 2)))))
+Test == PrintT((~(\A b14548 \in {b14549 \in ({} \cup 1..3) : (TRUE /\ TRUE)} : (((1 :> 2))[2] \in (DOMAIN (1 :> 2))))))
 ====
 
 (*--- recorded

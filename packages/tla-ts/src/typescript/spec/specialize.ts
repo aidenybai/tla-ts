@@ -1,84 +1,73 @@
 import ts from "@typescript/typescript6";
-import { type Expression, getChildren, type OperatorDefinition } from "../../ast";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
-import { getLocals, type Locals } from "./locals";
+import { getLocals, isReference, type Locals } from "./locals";
 import type { ResolutionFailure } from "./resolve";
 import {
   afterBlankLine,
   apply,
   boundIn,
-  type CodeDefinition,
+  CODE_KINDS,
+  codeUnits,
+  type CodeNode,
   defineOperator,
   dot,
   except,
   exceptAt,
   exists,
   functionOf,
+  getCodeStore,
+  getDefinitionArity,
+  getDefinitionName,
   ifThen,
+  installCodeStore,
   letIn,
-  num,
+  numeral,
   onLine,
   type Operand,
   parenthesized,
   pathTo,
-  printCodeExpression,
   recordOf,
   ref,
   setOf,
   string,
   subscript,
-  toExpression,
+  toCode,
   tuple,
   withInnerLines,
-} from "./code-tree";
+} from "./code-store";
+import { type CodeDefinition, printCode } from "./code-tree";
 import { getPatches, getSourceString } from "./units";
 
-// Specializes JS.tla's evaluation rules to a program: each syntax node gives the TLA+ that JS.tla's
-// Evaluate rule for its kind leaves once the node is known, with the evaluation of each child in
-// place of Evaluate(s, ctx, child). The runtime values still go through JS.tla's operators, so
-// only what the syntax says folds away.
-
-// The TLA+ of an evaluation in the state and context that the two operands give, whose result is
-// a record [s, c].
 interface Code {
-  (state: Operand, context: Operand): Expression;
+  (state: Operand, context: Operand): CodeNode;
 }
 
-// The TLA+ of ArrayAccumulation into an array from an index, in a state and the context ctx, whose
-// result is a record [s, c] with the next index.
 interface ElementsCode {
-  (state: Operand, array: Operand, index: Operand): Expression;
+  (state: Operand, array: Operand, index: Operand): CodeNode;
 }
 
 interface Scope {
   isStrict: boolean;
-  // The code ids of the functions that the scope's code is in, outermost first.
   isClassBody: boolean;
-  // Whether the scope's code is an async generator's, whose return awaits its value.
   isAsyncGenerator: boolean;
-  // The bindings of the scope's function that its frame holds.
   locals?: Locals;
 }
 
 interface NamedCode {
-  (state: Operand, context: Operand, name: Operand): Expression;
+  (state: Operand, context: Operand, name: Operand): CodeNode;
 }
 
-// The TLA+ of binding the value that the third operand gives to a binding's names, in the
-// environment the fourth gives, or by assignment where it's NoEnv.
 interface BindingCode {
-  (state: Operand, context: Operand, value: Operand, env: Operand): Expression;
+  (state: Operand, context: Operand, value: Operand, env: Operand): CodeNode;
 }
 
-// The TLA+ of assigning the value the third operand gives to a destructuring pattern.
 interface PatternCode {
-  (state: Operand, context: Operand, value: Operand): Expression;
+  (state: Operand, context: Operand, value: Operand): CodeNode;
 }
 
-// The TLA+ of a step that goes on with the rest of its operator's steps.
 interface Step {
-  (rest: Expression): Expression;
+  (rest: CodeNode): CodeNode;
 }
 
 interface FunctionLike {
@@ -90,93 +79,88 @@ interface FunctionLike {
 
 interface LexicalDeclaration {
   names: string[];
-  // The identifier that declares each name.
   nodes: ts.Node[];
   isConst: boolean;
   fn: ts.FunctionDeclaration | undefined;
 }
 
-// A file of a program at its path: a script, an ES module, or a CommonJS module, whose code is the
-// function that Node wraps it in, its only statement. A module's requests and requires load the
-// files at the indices of the program's files that targets gives by specifier, starting at 1.
+export type FileWarning =
+  | { kind: "typeless"; manifest: string; stop: Error }
+  | { kind: "commonjs"; stop: Error };
+
 export interface ProgramFile {
   sourceFile: ts.SourceFile;
   path: string;
-  // A JSON file's sourceFile is empty, and its text is its JSON, where JSON.parse reads it.
   kind: "script" | "module" | "commonjs" | "json" | "host";
   json?: string;
   targets: ReadonlyMap<string, number>;
-  // The error that Node's resolution throws for each specifier of an import that it finds no file
-  // for, where the files alone decide it.
   failures?: ReadonlyMap<string, ResolutionFailure>;
-  // The specifiers of a CommonJS module's requires that Node's require finds no module for, where
-  // the files alone decide it.
   missingRequires?: ReadonlySet<string>;
   // The names that Node's ModuleWrap of a CommonJS module exports, which its lexer finds.
   exportNames: readonly string[];
-  // The file of an ES module's facade, which a require of it gives the namespace of.
   facade?: number;
   // Whether the file has an early error, for which Node throws a SyntaxError where it loads it.
   isRejected?: boolean;
-  // A stop where Node prints a warning that names its process id as it loads the file.
-  warning?: Error;
-  // The names of the files of its directory, where an import() of a computed string may name one
-  // of its candidates (JsTlaSteps), and else none.
+  // A warning that names Node's process id, which Node prints as it loads the file.
+  warning?: FileWarning;
   names?: readonly string[];
 }
 
-// A declaration at the top level of the program's first file, with the definitions of the program's
-// code that it compiles to, which a host shows beside it.
 export interface ProgramRegion {
   names: string[];
   definitions: string[];
 }
 
-export interface SpecializedProgram {
+interface SpecializedProgram {
   definitions: CodeDefinition[];
   regions: ProgramRegion[];
   words: Set<string>;
-  // The names the program's identifiers resolve, which may be the global object's.
   identifiers: Set<string>;
-  // Whether the program has an async function, whose awaits queue jobs.
   isAsync: boolean;
 }
 
-const getUnits = (text: string) =>
-  tuple(Array.from({ length: text.length }, (_, index) => num(text.charCodeAt(index))));
+const getStr = (text: string) => apply("Str", [codeUnits(text)]);
 
-const getStr = (text: string) => apply("Str", [getUnits(text)]);
-
-// A state that no code names, which a code's text holds where the code reads its state.
 const NO_STATE = "NoState";
 
-// Whether an expression names a name, as a word of its text.
-const isNaming = (expression: Expression, names: ReadonlySet<string>): boolean =>
-  (expression.kind === "Identifier" && names.has(expression.name)) ||
-  (expression.kind === "Apply" && names.has(expression.operator)) ||
-  (expression.kind === "FieldAccess" && names.has(expression.field)) ||
-  ((expression.kind === "Record" || expression.kind === "RecordSet") &&
-    expression.fields.some((field) => names.has(field.name))) ||
-  getChildren(expression).some((child) => isNaming(child, names));
+const isNaming = (node: CodeNode, names: ReadonlySet<string>): boolean => {
+  const store = getCodeStore();
+  const kind = store.kinds[node];
+  if (
+    (kind === CODE_KINDS.Identifier ||
+      kind === CODE_KINDS.Apply ||
+      kind === CODE_KINDS.FieldAccess ||
+      kind === CODE_KINDS.Field) &&
+    names.has(store.getName(node))
+  ) {
+    return true;
+  }
+  const count = store.counts[node];
+  for (let position = 0; position < count; position++) {
+    if (isNaming(store.getOperand(node, position), names)) return true;
+  }
+  return false;
+};
 
 const CONTEXT_NAMES = new Set([NO_STATE, "ctx"]);
 
-// The value of code that evaluates to the same value in every state, if it does.
 const getConstant = (code: Code) => {
   const result = code(NO_STATE, "ctx");
-  return result.kind === "Apply" &&
-    result.operator === "Ok" &&
-    result.args[0].kind === "Identifier" &&
-    result.args[0].name === NO_STATE &&
-    !isNaming(result.args[1], CONTEXT_NAMES)
-    ? result.args[1]
+  const store = getCodeStore();
+  if (store.kinds[result] !== CODE_KINDS.Apply || store.getName(result) !== "Ok") return undefined;
+  const state = store.getOperand(result, 0);
+  const value = store.getOperand(result, 1);
+  return store.kinds[state] === CODE_KINDS.Identifier &&
+    store.getName(state) === NO_STATE &&
+    !isNaming(value, CONTEXT_NAMES)
+    ? value
     : undefined;
 };
 
 const getLimbs = (value: bigint) => {
   const limbs: number[] = [];
   for (let rest = value; rest > 0n; rest >>= 15n) limbs.push(Number(rest & 32767n));
-  return tuple(limbs.map(num));
+  return tuple(limbs.map(numeral));
 };
 
 const getNumberRecord = (
@@ -189,12 +173,11 @@ const getNumberRecord = (
   recordOf([
     ["k", string(kind)],
     ["neg", getBool(isNegative)],
-    ["i", num(integer)],
+    ["i", numeral(integer)],
     ["m", getLimbs(mantissa)],
-    ["e", num(exponent)],
+    ["e", numeral(exponent)],
   ]);
 
-// A Number as ESNumber's canonical record, the record that a numeric literal gives.
 export const getNumber = (value: number) => {
   const view = new DataView(new ArrayBuffer(8));
   view.setFloat64(0, value);
@@ -223,17 +206,14 @@ export const getNumber = (value: number) => {
   );
 };
 
-const getBool = (value: boolean) => ref(value ? "TRUE" : "FALSE");
+const getBool = (isTrue: boolean) => ref(isTrue ? "TRUE" : "FALSE");
 
 const getCompletion = (type: string, value: Operand, target: Operand) =>
   apply("Completion", [string(type), value, target]);
 
-// A step that names a result, whose abrupt completion ends the steps: LET name == result IN IF
-// IsAbrupt(name) THEN abrupt ELSE rest.
 const checked = (name: string, result: Operand, rest: Operand, abrupt: Operand = name) =>
   letIn([defineOperator(name, [], result)], ifThen(apply("IsAbrupt", [name]), abrupt, rest));
 
-// A step that names values: LET name == value ... IN rest.
 const letStep =
   (...named: (readonly [string, Operand])[]): Step =>
   (rest) =>
@@ -242,11 +222,9 @@ const letStep =
       rest,
     );
 
-// Steps, each going on with the next on a line of its own at an indent, and then last.
 const chain = (steps: readonly Step[], last: Operand, indent = 2) =>
-  steps.reduceRight((rest, step) => step(onLine(rest, indent)), toExpression(last));
+  steps.reduceRight((rest, step) => step(onLine(rest, indent)), toCode(last));
 
-// An expression that stops the check with a message where it's evaluated.
 const getUnreachable = (message: string) => apply("Assert", ["FALSE", string(message)]);
 
 const BINARY_OPERATORS = new Map([
@@ -295,12 +273,9 @@ const EQUALITY_OPERATORS = new Map([
   [ts.SyntaxKind.ExclamationEqualsToken, "!="],
 ]);
 
-// The test that decides whether a logical operator, or its assignment, keeps the left value.
-// Whether a value is truthy, or falsy.
-const isTruthy = (value: Expression) => apply("ToBooleanValue", [value]);
-const isFalsy = (value: Expression) => apply("~", [apply("ToBooleanValue", [value])]);
-// Whether a value is neither undefined nor null.
-const isPresent = (value: Expression) => apply("~", [apply("IsNullish", [value])]);
+const isTruthy = (value: CodeNode) => apply("ToBooleanValue", [value]);
+const isFalsy = (value: CodeNode) => apply("~", [apply("ToBooleanValue", [value])]);
+const isPresent = (value: CodeNode) => apply("~", [apply("IsNullish", [value])]);
 
 const LOGICAL_TESTS = new Map([
   [ts.SyntaxKind.AmpersandAmpersandToken, isFalsy],
@@ -320,7 +295,6 @@ const hasUseStrict = (statements: readonly ts.Statement[]) => {
   return false;
 };
 
-// BoundNames (§8.2.1) of a binding: its name, or the names its pattern binds, in order.
 const getBoundNames = (name: ts.BindingName): string[] =>
   ts.isIdentifier(name)
     ? [name.text]
@@ -328,7 +302,6 @@ const getBoundNames = (name: ts.BindingName): string[] =>
         ts.isOmittedExpression(element) ? [] : getBoundNames(element.name),
       );
 
-// The identifiers that declare a binding's names, in order.
 const getBoundIdentifiers = (name: ts.BindingName): ts.Identifier[] =>
   ts.isIdentifier(name)
     ? [name]
@@ -336,11 +309,9 @@ const getBoundIdentifiers = (name: ts.BindingName): ts.Identifier[] =>
         ts.isOmittedExpression(element) ? [] : getBoundIdentifiers(element.name),
       );
 
-// The names a declaration list binds, in order.
 const getDeclaredNames = (list: ts.VariableDeclarationList) =>
   list.declarations.flatMap((declaration) => getBoundNames(declaration.name));
 
-// Whether a binding holds an initializer or a computed key (ContainsExpression, §8.5.2).
 const containsExpression = (node: ts.Node): boolean =>
   ts.isBindingElement(node) &&
   (node.initializer !== undefined ||
@@ -356,11 +327,9 @@ const isUsing = (list: ts.VariableDeclarationList) => {
   return kind === ts.NodeFlags.Using || kind === ts.NodeFlags.AwaitUsing;
 };
 
-// IsConstantDeclaration (§8.2.4): a const, using, or await using declaration.
 const isConst = (list: ts.VariableDeclarationList) =>
   (list.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const || isUsing(list);
 
-// The kind of the resources that a declaration's bindings add (DeclarationKind in JS.tla).
 const getResourceKind = (list: ts.VariableDeclarationList) =>
   (list.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.AwaitUsing
     ? "async-dispose"
@@ -368,15 +337,11 @@ const getResourceKind = (list: ts.VariableDeclarationList) =>
       ? "sync-dispose"
       : "normal";
 
-// Whether a statement list declares resources in the environment that it runs in (HasUsing in
-// JS.tla).
 const hasUsing = (statements: readonly ts.Statement[]) =>
   statements.some(
     (statement) => ts.isVariableStatement(statement) && isUsing(statement.declarationList),
   );
 
-// VarScopedDeclarations (§8.2.7) of a function body or script: the var names, and the function
-// declarations at its top level, in order.
 const getVarScoped = (statements: readonly ts.Statement[]) => {
   const names: string[] = [];
   const functions: ts.FunctionDeclaration[] = [];
@@ -430,15 +395,22 @@ const getVarScoped = (statements: readonly ts.Statement[]) => {
       } else if (ts.isStatement(child)) visitStatement(child, false);
     });
   };
-  statements.forEach((statement) => visitStatement(statement, true));
+  for (const statement of statements) visitStatement(statement, true);
   return { names, functions };
 };
 
-// LexicallyScopedDeclarations (§8.2.5) of a statement list: each let, const, or class declaration,
-// with a function declaration too where the list is a block's.
+const getLabeledItem = (statement: ts.Statement): ts.Statement =>
+  ts.isLabeledStatement(statement) ? getLabeledItem(statement.statement) : statement;
+
+const isPlainFunction = (node: ts.Node | undefined): node is ts.FunctionDeclaration =>
+  node !== undefined &&
+  ts.isFunctionDeclaration(node) &&
+  node.asteriskToken === undefined &&
+  !hasModifier(node, ts.SyntaxKind.AsyncKeyword);
+
 const getLexicalDeclarations = (statements: readonly ts.Statement[], isBlock: boolean) =>
   statements.flatMap((statement): LexicalDeclaration[] => {
-    const inner = ts.isLabeledStatement(statement) ? statement.statement : statement;
+    const inner = getLabeledItem(statement);
     if (ts.isVariableStatement(inner) && isLexical(inner.declarationList)) {
       return [
         {
@@ -467,22 +439,21 @@ const getLexicalDeclarations = (statements: readonly ts.Statement[], isBlock: bo
     return [];
   });
 
-// The function declarations in blocks that Annex B hoists to the var scope of a function body or
-// script outside strict mode (HoistableFunctions in JS.tla, §B.3.2.1), each one whose name nothing
-// around it declares lexically, as replacing it with a var wouldn't be an early error.
 const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
   const inList = (
     items: readonly ts.Statement[],
     blocked: ReadonlySet<string>,
   ): ts.FunctionDeclaration[] => {
-    const names = getLexicalDeclarations(items, true).flatMap((declaration) => declaration.names);
-    const around = new Set([...blocked, ...names]);
+    const around = new Set([
+      ...blocked,
+      ...getLexicalDeclarations(items, true).flatMap((declaration) =>
+        isPlainFunction(declaration.fn) ? [] : declaration.names,
+      ),
+    ]);
     return items.flatMap((item) => {
-      if (!ts.isFunctionDeclaration(item)) return inStatement(item, around);
-      const name = item.name?.text ?? "*default*";
-      return !blocked.has(name) && names.filter((other) => other === name).length === 1
-        ? [item]
-        : [];
+      const inner = getLabeledItem(item);
+      if (!ts.isFunctionDeclaration(inner)) return inStatement(item, around);
+      return isPlainFunction(inner) && !around.has(inner.name?.text ?? "*default*") ? [inner] : [];
     });
   };
   const inClause = (clause: ts.Statement, blocked: ReadonlySet<string>) =>
@@ -520,7 +491,6 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
     }
     if (ts.isTryStatement(node)) {
       const parameter = node.catchClause?.variableDeclaration;
-      // §B.3.4: a var may repeat a catch parameter that is a lone identifier.
       const caught =
         parameter === undefined || ts.isIdentifier(parameter.name)
           ? []
@@ -541,14 +511,12 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
   return statements.flatMap((statement) => inStatement(statement, blocked));
 };
 
-// Whether a declaration has a modifier of the kind given, as export or default.
 const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
   ts.canHaveModifiers(node) &&
   (ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false);
 
 const isExported = (node: ts.Node) => hasModifier(node, ts.SyntaxKind.ExportKeyword);
 
-// Syntax that only a module has: an import or export declaration, or a declaration it exports.
 const isModuleItem = (node: ts.Statement) =>
   ts.isImportDeclaration(node) ||
   ts.isImportEqualsDeclaration(node) ||
@@ -556,12 +524,9 @@ const isModuleItem = (node: ts.Statement) =>
   ts.isExportAssignment(node) ||
   isExported(node);
 
-// The name a module's declaration binds, *default* for a default export without a name.
 const getDeclaredName = (node: ts.FunctionDeclaration | ts.ClassDeclaration) =>
   node.name?.text ?? "*default*";
 
-// Whether a module's code awaits outside its functions (HasTopLevelAwait, §16.2.1.7.1), where a
-// computed key of a method or a field still runs.
 const hasTopLevelAwait = (node: ts.Node): boolean => {
   if (
     ts.isAwaitExpression(node) ||
@@ -579,8 +544,6 @@ const hasTopLevelAwait = (node: ts.Node): boolean => {
   return ts.forEachChild(node, (child) => (hasTopLevelAwait(child) ? true : undefined)) ?? false;
 };
 
-// The function declarations to initialize (§10.2.11 step 15): the last of each name, in the order
-// of the last ones.
 const getFunctionsToInitialize = (functions: ts.FunctionDeclaration[]) => {
   const seen = new Set<string>();
   const picked: ts.FunctionDeclaration[] = [];
@@ -637,10 +600,8 @@ const isOperand = (node: ts.Expression) => {
   );
 };
 
-// Whether code may read the arguments object: it names arguments, outside a nested function
-// that isn't an arrow, or it calls eval.
 const getMayUseArguments = (node: ts.Node): boolean => {
-  if (ts.isIdentifier(node)) return node.text === "arguments";
+  if (ts.isIdentifier(node)) return node.text === "arguments" && isReference(node);
   if (
     (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) ||
     ts.isClassStaticBlockDeclaration(node)
@@ -655,30 +616,25 @@ const getMayUseArguments = (node: ts.Node): boolean => {
   return ts.forEachChild(node, (child) => (getMayUseArguments(child) ? true : undefined)) ?? false;
 };
 
-// The lexical environment of a context that a TLA+ expression gives.
 const getLex = (context: Operand) => {
   const expression = typeof context === "string" ? ref(context) : context;
   return dot(
-    typeof context === "string" || /^[\w.]+(?:\(.*\))?$/s.test(printCodeExpression(expression))
+    typeof context === "string" || /^[\w.]+(?:\(.*\))?$/s.test(printCode(expression))
       ? context
       : parenthesized(expression),
     "lex",
   );
 };
 
-// Whether a with statement holds a node, whose object environment may then resolve its names, in
-// the functions that close over it too.
 const hasWithAround = (node: ts.Node): boolean =>
   node.parent !== undefined && (ts.isWithStatement(node.parent) || hasWithAround(node.parent));
 
-// Whether code reads its function's this value, its home object, or new.target.
 const readsThis = (node: ts.Node): boolean =>
   node.kind === ts.SyntaxKind.ThisKeyword ||
   node.kind === ts.SyntaxKind.SuperKeyword ||
   ts.isMetaProperty(node) ||
   (ts.forEachChild(node, (child) => (readsThis(child) ? true : undefined)) ?? false);
 
-// Whether code makes a function or a class, whose closure keeps the environment it runs in.
 const hasClosure = (node: ts.Node): boolean =>
   ts.isFunctionDeclaration(node) ||
   ts.isFunctionExpression(node) ||
@@ -688,14 +644,16 @@ const hasClosure = (node: ts.Node): boolean =>
   ts.isClassLike(node) ||
   (ts.forEachChild(node, (child) => (hasClosure(child) ? true : undefined)) ?? false);
 
-const isAnonymousFunctionDefinition = (node: ts.Expression): boolean => {
-  const inner = ts.isParenthesizedExpression(node) ? node.expression : node;
-  if (ts.isParenthesizedExpression(node)) return isAnonymousFunctionDefinition(inner);
-  return (
-    ((ts.isFunctionExpression(inner) || ts.isClassExpression(inner)) && inner.name === undefined) ||
-    ts.isArrowFunction(inner)
-  );
-};
+const isAnonymousFunction = (
+  node: ts.Expression,
+): node is ts.ArrowFunction | ts.ClassExpression | ts.FunctionExpression =>
+  ((ts.isFunctionExpression(node) || ts.isClassExpression(node)) && node.name === undefined) ||
+  ts.isArrowFunction(node);
+
+const isAnonymousFunctionDefinition = (node: ts.Expression): boolean =>
+  ts.isParenthesizedExpression(node)
+    ? isAnonymousFunctionDefinition(node.expression)
+    : isAnonymousFunction(node);
 
 const getLiteralKey = (name: ts.PropertyName) => {
   if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name))
@@ -705,8 +663,6 @@ const getLiteralKey = (name: ts.PropertyName) => {
   return undefined;
 };
 
-// A dispatch on an id from low to high as a balanced tree of comparisons, which TLC and tla-ts
-// evaluate in log n steps where a CASE takes n.
 const getDispatch = (
   id: string,
   low: number,
@@ -716,18 +672,17 @@ const getDispatch = (
   if (low === high) return getArm(low);
   const middle = Math.floor((low + high) / 2);
   return ifThen(
-    apply("<=", [id, num(middle)]),
+    apply("<=", [id, numeral(middle)]),
     getDispatch(id, low, middle, getArm),
     getDispatch(id, middle + 1, high, getArm),
   );
 };
 
-// The name that a function is reached by, other than as a value where it's written: a declaration's
-// or method's, or that of the property or variable a function expression initializes. An accessor
-// runs wherever its property is read or written, by keys that JS.tla may compute, as an array's
-// operators compute indices, so it has none, nor has a function under an index.
+const isPassed = (object: ts.ObjectLiteralExpression) =>
+  (ts.isCallExpression(object.parent) || ts.isNewExpression(object.parent)) &&
+  (object.parent.arguments ?? []).some((argument) => argument === object);
+
 const getFunctionKey = (node: ts.Node) => {
-  // A module's namespace object reaches what the module exports by any key.
   if (
     isExported(node) ||
     (ts.isVariableDeclaration(node.parent) && isExported(node.parent.parent.parent))
@@ -738,7 +693,8 @@ const getFunctionKey = (node: ts.Node) => {
     ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)
       ? node.name
       : (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) &&
-          (ts.isPropertyAssignment(node.parent) || ts.isVariableDeclaration(node.parent)) &&
+          ((ts.isPropertyAssignment(node.parent) && !isPassed(node.parent.parent)) ||
+            ts.isVariableDeclaration(node.parent)) &&
           node.parent.initializer === node
         ? node.parent.name
         : undefined;
@@ -749,8 +705,6 @@ const getFunctionKey = (node: ts.Node) => {
     : undefined;
 };
 
-// The reserved words that V8's scanner gives tokens of their own, which, as a callee's last token,
-// make a call's position in a stack trace its ( rather than the callee's name.
 const RESERVED_WORDS = new Set([
   "break",
   "case",
@@ -789,8 +743,6 @@ const RESERVED_WORDS = new Set([
   "with",
 ]);
 
-// The words that V8's scanner gives tokens of their own among its identifiers, which a tagged
-// template's position doesn't take as its tag's name.
 const CONTEXTUAL_WORDS = new Set([
   "get",
   "set",
@@ -813,10 +765,6 @@ const CONTEXTUAL_WORDS = new Set([
 const isCallableName = (node: ts.Node | undefined): node is ts.Identifier =>
   node !== undefined && ts.isIdentifier(node) && !RESERVED_WORDS.has(node.text);
 
-// The offset that V8 gives a call, new, or tagged template as its position in a stack trace
-// (ParserBase::ParseLeftHandSideContinuation): a call's callee's last token where that is an
-// identifier or super, and its ( otherwise; a new's new; a tagged template's tag's name where its
-// last token is an identifier, and its template otherwise. A tag that calls has none here.
 const getCallOffset = (
   node: ts.CallExpression | ts.NewExpression | ts.TaggedTemplateExpression,
 ): number | undefined => {
@@ -847,8 +795,6 @@ const getCallOffset = (
     ?.getStart();
 };
 
-// Whether an expression holds syntax at which V8's FuncNameInferrer may name the functions it
-// waits on: a function, class, object literal, or assignment.
 const hasNamingSyntax = (node: ts.Node): boolean =>
   ts.isFunctionLike(node) ||
   ts.isClassLike(node) ||
@@ -858,8 +804,6 @@ const hasNamingSyntax = (node: ts.Node): boolean =>
     node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
   ts.forEachChild(node, hasNamingSyntax) === true;
 
-// The names that V8's FuncNameInferrer gathers of an assignment's target, a property path of
-// identifiers and this, without prototype, where the target is one.
 const getTargetNames = (node: ts.Expression): string[] | undefined => {
   if (ts.isIdentifier(node)) return [node.text];
   if (node.kind === ts.SyntaxKind.ThisKeyword) return [];
@@ -880,12 +824,7 @@ const getTargetNames = (node: ts.Expression): string[] | undefined => {
   return undefined;
 };
 
-// The name V8 infers for an anonymous function or class where it's sure (FuncNameInferrer): none
-// as a call's callee or argument, which the call takes out of those to name, where no later
-// argument names it first, and the target's path where a statement assigns it to a property in
-// code that V8 parses on its own, as it does a function that isn't parenthesized, and so not
-// called at once.
-const getInferredName = (node: ts.Node): string | undefined => {
+const getInferredName = (node: ts.Node, wrappers: ReadonlySet<ts.Node>): string | undefined => {
   const value =
     ts.findAncestor(node, (ancestor) => !ts.isParenthesizedExpression(ancestor.parent)) ?? node;
   const outer = value.parent;
@@ -908,7 +847,9 @@ const getInferredName = (node: ts.Node): string | undefined => {
   }
   const enclosing = ts.findAncestor(
     outer.parent,
-    (ancestor) => ts.isFunctionLike(ancestor) || ts.isClassStaticBlockDeclaration(ancestor),
+    (ancestor) =>
+      (ts.isFunctionLike(ancestor) && !wrappers.has(ancestor)) ||
+      ts.isClassStaticBlockDeclaration(ancestor),
   );
   if (
     enclosing !== undefined &&
@@ -919,8 +860,6 @@ const getInferredName = (node: ts.Node): string | undefined => {
   return getTargetNames(outer.left)?.join(".");
 };
 
-// The name that a function or class has as its literal's in V8, which its syntax gives it, or none,
-// and whether a computed key names it as it runs instead.
 interface LiteralName {
   name: string | undefined;
   isComputed: boolean;
@@ -935,8 +874,6 @@ const getKeyName = (name: ts.PropertyName): LiteralName => ({
   isComputed: ts.isComputedPropertyName(name),
 });
 
-// The name that the context of a function or class gives it as NamedEvaluation does: a binding's,
-// a property's, a field's, or default.
 const getContextName = (node: ts.Node): LiteralName => {
   const value =
     ts.findAncestor(node, (ancestor) => !ts.isParenthesizedExpression(ancestor.parent)) ?? node;
@@ -974,7 +911,6 @@ const getContextName = (node: ts.Node): LiteralName => {
   return named(ts.isExportAssignment(outer) ? "default" : undefined);
 };
 
-// Whether a function is a generator, async, or both, as JS.tla's function kinds name it.
 type Flavor = "normal" | "generator" | "async" | "asyncGenerator";
 
 const getFlavor = (
@@ -986,7 +922,6 @@ const getFlavor = (
   return isGenerator ? (isAsync ? "asyncGenerator" : "generator") : isAsync ? "async" : "normal";
 };
 
-// The intrinsic that a function of each flavor has as its prototype (FunctionPrototypeFor).
 const FUNCTION_PROTOTYPES = {
   normal: "FunctionPrototype",
   generator: "GeneratorFunctionPrototype",
@@ -994,7 +929,6 @@ const FUNCTION_PROTOTYPES = {
   asyncGenerator: "AsyncGeneratorFunctionPrototype",
 };
 
-// The productions of a function declaration or expression of each flavor, as JS.tla names them.
 const FUNCTION_PRODUCTIONS = {
   normal: "Function",
   generator: "Generator",
@@ -1002,7 +936,6 @@ const FUNCTION_PRODUCTIONS = {
   asyncGenerator: "AsyncGenerator",
 };
 
-// The productions of a method of each flavor.
 const METHOD_PRODUCTIONS = {
   normal: "MethodDefinition",
   generator: "GeneratorMethod",
@@ -1010,15 +943,9 @@ const METHOD_PRODUCTIONS = {
   asyncGenerator: "AsyncGeneratorMethod",
 };
 
-// Whether the program's process is Node's, whose env a module's code reads as the constant that the
-// system's environment gives, where no file declares process and a module runs in Node's context,
-// whose global object has it.
 export const isHostProcess = (files: readonly ProgramFile[]) =>
   files[0].kind !== "script" && !files.some((file) => isProcessDeclared(file.sourceFile));
 
-// The range of a file's text that a function's or a class's source text spans, which starts at
-// async where the code says it, after the modifiers that ECMAScript's syntax leaves out of it, such
-// as static and export, and the ones whose text Node strips, such as private.
 const getSourceRange = (node: ts.Node) => {
   const modifiers = ts.canHaveModifiers(node) ? (ts.getModifiers(node) ?? []) : [];
   const async = modifiers.find((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
@@ -1034,19 +961,14 @@ const getSourceRange = (node: ts.Node) => {
   return { start, end: node.getEnd() };
 };
 
-// Specializes JS.tla to a script. A function reached only by a name that the script never writes
-// elsewhere, and that JS.tla's own operators don't use as a key, has a body that stops the check,
-// as a call to it can only come by reflection.
 export const specialize = (
   files: readonly ProgramFile[],
   internalKeys: ReadonlySet<string>,
-  // The variables of the environment that the program's process.env holds.
   getEnvironmentVariable: (name: string) => string | undefined,
 ): SpecializedProgram => {
-  // The names of the bindings of the function that Node wraps the entry module in, which the
-  // environment holds rather than its frame.
+  installCodeStore();
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
-  // How many times the program writes each name, as an identifier or a string.
+  const commonJsWrappers = new Set<ts.Node>();
   const occurrences = new Map<string, number>();
   const countNames = (node: ts.Node): void => {
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
@@ -1054,10 +976,8 @@ export const specialize = (
     }
     ts.forEachChild(node, countNames);
   };
-  files.forEach((file) => countNames(file.sourceFile));
+  for (const file of files) countNames(file.sourceFile);
   const isProcessNode = isHostProcess(files);
-  // Each file's number, from 1, and where its text starts in the program's texts, one after
-  // another, which makes the sites of the program's nodes distinct.
   const fileNumbers = new Map(files.map((file, index) => [file.sourceFile, index + 1]));
   const fileStarts = new Map(
     files.map((file, index) => [
@@ -1065,10 +985,6 @@ export const specialize = (
       files.slice(0, index).reduce((start, other) => start + other.sourceFile.text.length, 0),
     ]),
   );
-  // The segments of each file's text that hold the source text of its functions and classes, each
-  // where its text starts in the file's SourceText, which holds them one after another and leaves
-  // out the text between them, such as the comments between a module's declarations, which no
-  // function's source text holds. A function's or class's text spans one segment.
   const sourceSegments = new Map(
     files.map((file) => {
       const ranges: { start: number; end: number }[] = [];
@@ -1087,8 +1003,6 @@ export const specialize = (
       return [file.sourceFile, segments] as const;
     }),
   );
-  // Each throw statement's number in its file, from 1, in the order of the file's text, which
-  // stays the order of the throws in the file the program was transpiled from.
   const throwIndexes = new Map(
     files.flatMap((file) => {
       const throws: ts.Node[] = [];
@@ -1100,20 +1014,19 @@ export const specialize = (
       return throws.map((node, index) => [node, index + 1] as const);
     }),
   );
-  const definitions: CodeDefinition[] = [];
+  const definitions: CodeNode[] = [];
   const words = new Set<string>();
   const argumentCounts = new Set<ts.PropertyAccessExpression>();
   const identifiers = new Set<string>();
-  const codes: { id: number; definition?: OperatorDefinition }[] = [];
-  // The bodies of the generators, which RunBody runs by their number.
+  const codes: { id: number; definition?: CodeNode }[] = [];
+  const emptyFunctionCodes: number[] = [];
   const bodies: Code[] = [];
   let isAsync = false;
-  const loops: { id: number; body?: Expression }[] = [];
+  const loops: { id: number; body?: CodeNode }[] = [];
   let count = 0;
   let templateSites = 0;
   const regions: ProgramRegion[] = [];
   let isInRegion = false;
-  // Records the definitions that compiling a declaration at the top of the first file adds.
   const inRegion = <Compiled>(node: ts.Node, compile: () => Compiled): Compiled => {
     const names = ts.isVariableStatement(node)
       ? getDeclaredNames(node.declarationList)
@@ -1126,25 +1039,17 @@ export const specialize = (
     const compiled = compile();
     isInRegion = false;
     const added = [
-      ...definitions.slice(first.definition).map((definition) => definition.name),
+      ...definitions.slice(first.definition).map(getDefinitionName),
       ...codes.slice(first.code).map((code) => `Code${code.id}`),
       ...loops.slice(first.loop).map((loop) => `Loop${loop.id}`),
     ];
-    // A function declaration compiles where its scope instantiates it, and adds nothing where
-    // its statement runs.
     if (added.length > 0) regions.push({ names, definitions: added });
     return compiled;
   };
-  // The names that the top level of the module being compiled declares, which its code never
-  // resolves to the global object's.
   let moduleNames: ReadonlySet<string> = new Set();
 
-  // A function declaration's site, which the state's hoisted pairs with a var environment: where
-  // the declaration starts in the program.
   const getSite = (node: ts.Node) => (fileStarts.get(node.getSourceFile()) ?? 0) + node.getStart();
 
-  // The position V8 gives a call, new, or tagged template in a stack trace, as <<file, line, column>>
-  // of its file as Node runs it, or <<>> where tla-ts can't tell it.
   const getCallSite = (
     node: ts.CallExpression | ts.NewExpression | ts.TaggedTemplateExpression,
   ) => {
@@ -1152,8 +1057,6 @@ export const specialize = (
     return offset === undefined ? tuple([]) : getPosition(node, offset);
   };
 
-  // The position of an offset of a node's file as V8 gives it, whose CommonJS code starts after the
-  // function that wraps it here, and which a class's default constructor has as its frame's.
   const getPosition = (node: ts.Node, offset: number) => {
     const sourceFile = node.getSourceFile();
     const file = fileNumbers.get(sourceFile) ?? 1;
@@ -1162,16 +1065,13 @@ export const specialize = (
       position.line === 0 && files[file - 1].kind === "commonjs"
         ? sourceFile.text.indexOf("{ ") + 2
         : 0;
-    return tuple([num(file), num(position.line + 1), num(position.character + 1 - wrapper)]);
+    return tuple([
+      numeral(file),
+      numeral(position.line + 1),
+      numeral(position.character + 1 - wrapper),
+    ]);
   };
 
-  // A node's source text, as its file's number and the range of the file's text it spans, which
-  // SourceUnits makes code units of when a program reads it.
-  // The call or new of a callee that V8 names by its source text where the callee isn't callable,
-  // as a name or a chain of property names, and otherwise the call that JS.tla's message leaves
-  // to the host.
-  // The text that V8 prints of an expression in a message, a name or a chain of property names,
-  // or undefined for another.
   const getPrintedText = (node: ts.Expression) =>
     /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(node.getText()) &&
     !/^super\b/.test(node.getText())
@@ -1181,12 +1081,10 @@ export const specialize = (
     getPrintedText(callee) !== undefined
       ? apply(call === "CallArgumentsAt" ? "CallNamedAt" : "NewNamedAt", [
           ...args,
-          getUnits(callee.getText()),
+          codeUnits(callee.getText()),
         ])
       : apply(call, args);
 
-  // A function's or a class's source text, as its file's number and the range of the file's
-  // SourceText it spans, which SourceUnits makes code units of when a program reads it.
   const getSourceText = (node: ts.Node) => {
     const range = getSourceRange(node);
     const segment = sourceSegments
@@ -1196,20 +1094,18 @@ export const specialize = (
       throw new TlaTypeScriptError("tla-ts can't find the source text of this code", node);
     }
     return tuple([
-      num(fileNumbers.get(node.getSourceFile()) ?? 0),
-      num(segment.at + range.start - segment.start + 1),
-      num(segment.at + range.end - segment.start),
+      numeral(fileNumbers.get(node.getSourceFile()) ?? 0),
+      numeral(segment.at + range.start - segment.start + 1),
+      numeral(segment.at + range.end - segment.start),
     ]);
   };
 
-  // A function's code record, which the module evaluates once, as it has no parameters.
-  // A bare code runs without the environment that a call makes for it (OrdinaryCallRun).
   const defineRecord = (
     id: number,
     isStrict: boolean,
     length: number,
-    sourceText: Expression,
-    naming: Expression,
+    sourceText: CodeNode,
+    naming: CodeNode,
     flavor: Flavor = "normal",
     isBare = false,
   ) => {
@@ -1218,10 +1114,10 @@ export const specialize = (
         `CodeRecord${id}`,
         [],
         recordOf([
-          ["id", num(id)],
+          ["id", numeral(id)],
           ["strict", getBool(isStrict)],
           ["kind", string(flavor)],
-          ["length", num(length)],
+          ["length", numeral(length)],
           ["sourceText", sourceText],
           ["naming", naming],
           ["bare", getBool(isBare)],
@@ -1231,9 +1127,6 @@ export const specialize = (
     return `CodeRecord${id}`;
   };
 
-  // How V8 names a function in a stack trace: by the name its literal has (sfi), or, without one,
-  // the name its parser infers, Empty where tla-ts can't tell; by the name a computed key gave it
-  // as it ran, which its name property holds; and a class's initializers by names of their own.
   const getNaming = (node: ts.Node, kind: string, literal: LiteralName) => {
     if (literal.isComputed) {
       return recordOf([
@@ -1245,36 +1138,38 @@ export const specialize = (
     if (literal.name !== undefined && literal.name !== "") {
       return recordOf([
         ["naming", string(kind)],
-        ["sfi", getUnits(literal.name)],
+        ["sfi", codeUnits(literal.name)],
         ["inferred", "Empty"],
       ]);
     }
-    const inferred = getInferredName(node);
+    const inferred = getInferredName(node, commonJsWrappers);
     return recordOf([
       ["naming", string("anonymous")],
       ["sfi", tuple([])],
-      ["inferred", inferred === undefined ? "Empty" : getUnits(inferred)],
+      ["inferred", inferred === undefined ? "Empty" : codeUnits(inferred)],
     ]);
   };
 
-  const getFunctionNaming = (fn: FunctionLike) => {
-    const node = fn.node;
-    if (fn.kind === "staticBlock") {
+  const getFunctionNaming = (functionNode: FunctionLike) => {
+    const node = functionNode.node;
+    if (functionNode.kind === "staticBlock") {
       return getNaming(node, "staticInit", { name: "<static_initializer>", isComputed: false });
     }
     if (
-      (fn.kind === "method" || fn.kind === "get" || fn.kind === "set") &&
+      (functionNode.kind === "method" ||
+        functionNode.kind === "get" ||
+        functionNode.kind === "set") &&
       (ts.isMethodDeclaration(node) || ts.isAccessor(node) || ts.isConstructorDeclaration(node))
     ) {
       const key = ts.isConstructorDeclaration(node)
         ? { name: "constructor", isComputed: false }
         : getKeyName(node.name);
       return getNaming(node, "static", {
-        name: fn.kind === "method" ? key.name : `${fn.kind} ${key.name ?? ""}`,
+        name: functionNode.kind === "method" ? key.name : `${functionNode.kind} ${key.name ?? ""}`,
         isComputed: key.isComputed,
       });
     }
-    if (fn.kind === "constructor" && ts.isClassLike(node.parent)) {
+    if (functionNode.kind === "constructor" && ts.isClassLike(node.parent)) {
       const name = node.parent.name?.text;
       return getNaming(
         node.parent,
@@ -1293,14 +1188,13 @@ export const specialize = (
     );
   };
 
-  const addDefinition = (definition: OperatorDefinition) => {
-    definitions.push({ name: definition.name, arity: definition.params.length, tree: definition });
+  const addDefinition = (definition: CodeNode) => {
+    definitions.push(definition);
   };
-  // An operator of the next number with the prefix, whose body starts a line of its own.
   const define = (prefix: string, parameters: string[], body: Operand) => {
     count += 1;
     const name = `${prefix}${count}`;
-    addDefinition(defineOperator(name, parameters, onLine(toExpression(body), 2)));
+    addDefinition(defineOperator(name, parameters, onLine(toCode(body), 2)));
     return name;
   };
   const defineCode = (prefix: string, body: Operand): Code => {
@@ -1308,8 +1202,6 @@ export const specialize = (
     return (state, context) => apply(name, [state, context]);
   };
 
-  // The lexical bindings of a scope's declarations, which CreateLexicalDeclarations of the runtime
-  // makes in their order, in a loop rather than in calls nested as deep as they are many.
   const createLexicalDeclarations = (
     declarations: readonly { names: readonly string[]; isConst: boolean }[],
     state: Operand,
@@ -1323,17 +1215,14 @@ export const specialize = (
           tuple(
             declarations.map((declaration) =>
               recordOf([
-                ["names", tuple(declaration.names.map(getUnits))],
+                ["names", tuple(declaration.names.map(codeUnits))],
                 ["isConst", getBool(declaration.isConst)],
               ]),
             ),
           ),
-          num(1),
+          numeral(1),
         ]);
 
-  // The functions that the declarations of a scope instantiate, by the number that
-  // InstantiateCode dispatches on, which InstantiateDeclarations of the runtime runs in turn, in a
-  // loop rather than a chain of states as deep as the scope's declarations are many.
   const instantiations: Code[] = [];
   const instantiateDeclarations = (
     entries: readonly {
@@ -1350,16 +1239,21 @@ export const specialize = (
     const records = entries.map((entry) => {
       instantiations.push(entry.instantiate);
       return recordOf([
-        ["code", num(instantiations.length)],
+        ["code", numeral(instantiations.length)],
         ["mode", string(entry.mode)],
-        ["name", getUnits(entry.name)],
-        ["slot", num(entry.slot)],
+        ["name", codeUnits(entry.name)],
+        ["slot", numeral(entry.slot)],
       ]);
     });
-    return apply("InstantiateDeclarations", [state, context, environment, tuple(records), num(1)]);
+    return apply("InstantiateDeclarations", [
+      state,
+      context,
+      environment,
+      tuple(records),
+      numeral(1),
+    ]);
   };
 
-  // Evaluate (§13): a result whose value may be a Reference Record.
   const reference = (node: ts.Expression, scope: Scope): Code => {
     if (ts.isIdentifier(node)) {
       words.add(node.text);
@@ -1374,46 +1268,40 @@ export const specialize = (
     return value(node, scope);
   };
 
-  // The reference of a name, which a local's frame slot holds.
   const nameReference = (node: ts.Identifier, scope: Scope): Code => {
     const slot = scope.locals?.slots.get(node);
     return slot === undefined
       ? (state, context) =>
-          apply("ResolveBinding", [state, context, getUnits(node.text), getBool(scope.isStrict)])
+          apply("ResolveBinding", [state, context, codeUnits(node.text), getBool(scope.isStrict)])
       : (state) =>
           apply("Ok", [
             state,
             apply("LocalReference", [
-              num(slot),
+              numeral(slot),
               getBool(scope.locals?.constant[slot - 1] ?? false),
-              getUnits(node.text),
+              codeUnits(node.text),
               getBool(scope.isStrict),
             ]),
           ]);
   };
 
-  // The names of those that nodes declare that an environment holds rather than a frame.
   const getBound = (names: readonly string[], nodes: readonly ts.Node[], scope: Scope) =>
-    names.filter((_, index) => scope.locals?.slots.get(nodes[index]) === undefined);
+    names.filter((_value, index) => scope.locals?.slots.get(nodes[index]) === undefined);
 
-  // A state whose frame holds no value yet at slots, as a binding is before its declaration runs.
   const resetSlots = (state: Operand, slots: readonly number[]) =>
     slots.length === 0
       ? state
       : except(
           state,
-          slots.map((slot) => [[pathTo("frame"), pathTo([num(slot)])], "Empty"] as const),
+          slots.map((slot) => [[pathTo("frame"), pathTo([numeral(slot)])], "Empty"] as const),
         );
 
-  // The frame slots of those that nodes declare.
   const getSlots = (nodes: readonly ts.Node[], scope: Scope) =>
     nodes.flatMap((node) => {
       const slot = scope.locals?.slots.get(node);
       return slot === undefined ? [] : [slot];
     });
 
-  // A node that ends an optional chain turns the chain's short circuit, a completion of type
-  // "nullish", into undefined (§13.3.9.1).
   const chainRoot = (node: ts.Expression, code: Code): Code => {
     const isChain = (node.flags & ts.NodeFlags.OptionalChain) !== 0;
     const parent = node.parent;
@@ -1434,8 +1322,6 @@ export const specialize = (
     );
   };
 
-  // The base of a member access: its value, short-circuiting where the link is ?. and the value
-  // is nullish.
   const chainBase = (node: ts.Expression, isOptional: boolean, scope: Scope): Code => {
     const base = value(node, scope);
     if (!isOptional) return base;
@@ -1453,7 +1339,6 @@ export const specialize = (
     );
   };
 
-  // Property accessors (§13.3.2) and super properties (§13.3.7).
   const member = (
     node: ts.PropertyAccessExpression | ts.ElementAccessExpression,
     scope: Scope,
@@ -1486,10 +1371,9 @@ export const specialize = (
         })()
       : value(node.argumentExpression, scope);
     if (node.expression.kind === ts.SyntaxKind.SuperKeyword) {
+      const propertyName = ts.isPropertyAccessExpression(node) ? node.name.text : "";
       const keyCode: Code =
-        key === undefined
-          ? (state) => apply("Ok", [state, getStr((node as ts.PropertyAccessExpression).name.text)])
-          : key;
+        key === undefined ? (state) => apply("Ok", [state, getStr(propertyName)]) : key;
       return defineCode(
         "Super",
         letIn(
@@ -1541,21 +1425,19 @@ export const specialize = (
     );
   };
 
-  // ArgumentListEvaluation (§13.3.8.1): a result whose value is the list of arguments. An
-  // argument whose evaluation is a value whatever the state, such as a literal's, is that value in
-  // the list, and a list of such arguments needs no definition of its own.
   const argumentList = (args: readonly ts.Expression[], scope: Scope): Code => {
     if (args.length === 0) return (state) => apply("Ok", [state, tuple([])]);
     const steps: Step[] = [];
     let state = "s";
-    // The list's parts, each a run of single values or a spread's list.
-    const parts: (Expression[] | string)[] = [];
-    const addValue = (item: Expression) => {
+    const parts: (CodeNode[] | string)[] = [];
+    const addValue = (item: CodeNode) => {
       const last = parts.at(-1);
       if (last === undefined || typeof last === "string") parts.push([item]);
       else last.push(item);
     };
-    args.forEach((argument, index) => {
+    for (let index = 0; index < args.length; index++) {
+      const argument = args[index];
+
       const name = `a${index + 1}`;
       if (ts.isSpreadElement(argument)) {
         const spread = value(argument.expression, scope)(state, "ctx");
@@ -1576,20 +1458,19 @@ export const specialize = (
         );
         parts.push(`${name}l`);
         state = `${name}l.s`;
-        return;
+        continue;
       }
       const code = value(argument, scope);
       const constant = getConstant(code);
       if (constant !== undefined) {
         addValue(constant);
-        return;
+        continue;
       }
       const evaluated = code(state, "ctx");
       steps.push((rest) => checked(name, evaluated, rest));
       addValue(apply("Val", [name]));
       state = `${name}.s`;
-    });
-    // The list, with runs of single values as one sequence.
+    }
     const getList = () =>
       parts
         .map((part) => (typeof part === "string" ? apply("Val", [part]) : tuple(part)))
@@ -1598,7 +1479,6 @@ export const specialize = (
     return defineCode("Arguments", chain(steps, apply("Ok", [state, getList()])));
   };
 
-  // Function calls (§13.3.6) and super calls (§13.3.7.1).
   const call = (node: ts.CallExpression, scope: Scope): Code => {
     const args = argumentList(node.arguments, scope);
     if (node.expression.kind === ts.SyntaxKind.SuperKeyword) {
@@ -1616,8 +1496,6 @@ export const specialize = (
         ),
       );
     }
-    // EvaluateImportCall (§13.3.10.2), whose specifier and options the host takes, as V8 gives
-    // them to Node's import, with the file of the code that calls it as the referrer.
     if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       if (!files.some((file) => file.kind === "host")) {
         throw new TlaTypeScriptError("tla-ts can't compile import() outside a module", node);
@@ -1637,7 +1515,7 @@ export const specialize = (
             options("r.s", "ctx"),
             apply("HostImportCall", [
               "o.s",
-              num(fileNumbers.get(node.getSourceFile()) ?? 0),
+              numeral(fileNumbers.get(node.getSourceFile()) ?? 0),
               apply("Val", ["r"]),
               apply("Val", ["o"]),
             ]),
@@ -1645,8 +1523,6 @@ export const specialize = (
         ),
       );
     }
-    // EvaluateImportCall of an import.source() call, of the source phase imports proposal, whose
-    // one argument is the specifier.
     if (
       ts.isMetaProperty(node.expression) &&
       node.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
@@ -1668,8 +1544,7 @@ export const specialize = (
     if (ts.isIdentifier(callee) && callee.text === "eval") {
       throw new TlaTypeScriptError("tla-ts can't run eval", node);
     }
-    // A short circuit of an optional call where the callee is nullish.
-    const getShortCircuit = (calleeValue: Expression, rest: Expression) =>
+    const getShortCircuit = (calleeValue: CodeNode, rest: CodeNode) =>
       node.questionDotToken === undefined
         ? rest
         : ifThen(
@@ -1677,11 +1552,9 @@ export const specialize = (
             apply("Abrupt", ["c.s", getCompletion("nullish", "Undefined", "Empty")]),
             rest,
           );
-    // A name's this value is undefined (EvaluateCall, §13.3.6.2) but where a with statement's object
-    // environment holds it.
     if (ts.isIdentifier(callee) && !hasWithAround(node)) {
-      const fn = value(callee, scope);
-      const evaluated = fn("s", "ctx");
+      const functionNode = value(callee, scope);
+      const evaluated = functionNode("s", "ctx");
       const site = getCallSite(node);
       const list = args("c.s", "ctx");
       return defineCode(
@@ -1723,19 +1596,15 @@ export const specialize = (
     );
   };
 
-  // NamedEvaluation (§8.4.5) where the node is an anonymous function definition, with the name
-  // that the TLA+ expression gives, and otherwise the node's value.
   const named = (node: ts.Expression, scope: Scope, name: Operand): Code => {
     if (ts.isParenthesizedExpression(node)) return named(node.expression, scope, name);
-    if (!isAnonymousFunctionDefinition(node)) return value(node, scope);
+    if (!isAnonymousFunction(node)) return value(node, scope);
     const make = ts.isClassExpression(node)
       ? classDefinition(node, undefined)
-      : functionExpression(node as ts.FunctionExpression | ts.ArrowFunction, scope);
+      : functionExpression(node, scope);
     return (state, context) => make(state, context, name);
   };
 
-  // The value of an initializer for a binding target where the value v is undefined: named by
-  // the target when the target is a single name.
   const initialized = (
     initializer: ts.Expression | undefined,
     target: ts.Node,
@@ -1753,42 +1622,40 @@ export const specialize = (
     );
   };
 
-  // BindingInitialization (§8.6.2): a result once a binding's names hold the value.
   const binding = (name: ts.BindingName, scope: Scope): BindingCode => {
     const strict = scope.isStrict;
     if (ts.isIdentifier(name)) {
       words.add(name.text);
       const slot = scope.locals?.slots.get(name);
       return slot === undefined
-        ? (state, context, bound, env) =>
+        ? (state, context, bound, environment) =>
             apply("InitializeBoundName", [
               state,
               context,
-              getUnits(name.text),
+              codeUnits(name.text),
               bound,
-              env,
+              environment,
               getBool(strict),
             ])
-        : (state, _context, bound) => apply("LocalInitialize", [state, num(slot), bound]);
+        : (state, _context, bound) => apply("LocalInitialize", [state, numeral(slot), bound]);
     }
     const steps: Step[] = [];
     let last: Operand;
     if (ts.isObjectBindingPattern(name)) {
       steps.push((rest) => checked("c", apply("RequireObjectCoercible", ["s", "value"]), rest));
       let state = "c.s";
-      const keys: Expression[] = [];
-      name.elements.forEach((element, index) => {
+      const keys: CodeNode[] = [];
+      for (const [index, element] of name.elements.entries()) {
         const id = index + 1;
         const push = (result: string, step: Operand) => {
           steps.push((rest) => checked(result, step, rest));
           state = `${result}.s`;
         };
         if (element.dotDotDotToken !== undefined) {
-          // RestBindingInitialization (§14.3.3.2).
           const units = getBoundNames(element.name)[0];
           push(
             `l${id}`,
-            apply("ResolveBindingIn", [state, "ctx", getUnits(units), "env", getBool(strict)]),
+            apply("ResolveBindingIn", [state, "ctx", codeUnits(units), "env", getBool(strict)]),
           );
           const objectState = state;
           steps.push(
@@ -1818,7 +1685,7 @@ export const specialize = (
               "env",
             ]),
           );
-          return;
+          continue;
         }
         const key: Code =
           element.propertyName === undefined
@@ -1826,7 +1693,6 @@ export const specialize = (
             : propertyKey(element.propertyName, scope);
         push(`k${id}`, key(state, "ctx"));
         keys.push(apply("Val", [`k${id}`]));
-        // KeyedBindingInitialization (§14.3.3.3).
         if (ts.isIdentifier(element.name)) {
           words.add(element.name.text);
           push(
@@ -1834,7 +1700,7 @@ export const specialize = (
             apply("ResolveBindingIn", [
               state,
               "ctx",
-              getUnits(element.name.text),
+              codeUnits(element.name.text),
               "env",
               getBool(strict),
             ]),
@@ -1850,17 +1716,15 @@ export const specialize = (
               "env",
             ]),
           );
-          return;
+          continue;
         }
         const nested = binding(element.name, scope);
         push(`v${id}`, apply("GetValueProperty", [state, "value", apply("Val", [`k${id}`])]));
         push(`w${id}`, initialized(element.initializer, element.name, scope, `v${id}`));
         push(`b${id}`, nested(state, "ctx", apply("Val", [`w${id}`]), "env"));
-      });
+      }
       last = apply("Ok", [state, "Empty"]);
     } else {
-      // IteratorBindingInitialization (§8.6.4) over the pattern's elements, which closes the
-      // iterator that the elements leave undone.
       steps.push(
         (rest) => checked("it", apply("GetIterator", ["s", "value", string("sync")]), rest),
         letStep([
@@ -1873,10 +1737,10 @@ export const specialize = (
         ]),
       );
       let previous = "e0";
-      name.elements.forEach((element, index) => {
+      for (const [index, element] of name.elements.entries()) {
         const id = index + 1;
         const withIt = (result: Operand, it: Operand) => apply("WithIt", [result, it]);
-        const step = ((): Expression => {
+        const step = ((): CodeNode => {
           if (ts.isOmittedExpression(element)) {
             return checked(
               `n${id}`,
@@ -1885,7 +1749,7 @@ export const specialize = (
             );
           }
           if (element.dotDotDotToken !== undefined) {
-            const collect = (current: string, rest: Expression) =>
+            const collect = (current: string, rest: CodeNode) =>
               letIn(
                 [
                   defineOperator(
@@ -1893,7 +1757,7 @@ export const specialize = (
                     [],
                     apply("ArrayCreate", [
                       current,
-                      num(0),
+                      numeral(0),
                       apply("Intrinsic", [current, string("ArrayPrototype")]),
                     ]),
                   ),
@@ -1904,7 +1768,7 @@ export const specialize = (
                       `a${id}.s`,
                       apply("Val", [`a${id}`]),
                       `${previous}.it`,
-                      num(0),
+                      numeral(0),
                     ]),
                   ),
                 ],
@@ -1916,7 +1780,7 @@ export const specialize = (
                 apply("ResolveBindingIn", [
                   `${previous}.s`,
                   "ctx",
-                  getUnits(element.name.text),
+                  codeUnits(element.name.text),
                   "env",
                   getBool(strict),
                 ]),
@@ -1948,7 +1812,7 @@ export const specialize = (
             const resolved = apply("ResolveBindingIn", [
               `${previous}.s`,
               "ctx",
-              getUnits(element.name.text),
+              codeUnits(element.name.text),
               "env",
               getBool(strict),
             ]);
@@ -1981,60 +1845,57 @@ export const specialize = (
         })();
         steps.push((rest) => checked(`e${id}`, step, rest, apply("IteratorEndThen", [`e${id}`])));
         previous = `e${id}`;
-      });
+      }
       last = apply("IteratorEndThen", [previous]);
     }
     const operator = define("Pattern", ["s", "ctx", "value", "env"], chain(steps, last));
-    return (state, context, bound, env) => apply(operator, [state, context, bound, env]);
+    return (state, context, bound, environment) =>
+      apply(operator, [state, context, bound, environment]);
   };
 
-  // The target of a destructuring assignment: a pattern, or what its reference evaluates to.
   const getTarget = (node: ts.Expression) => {
-    const target =
+    const assignment =
       ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
-        ? node.left
-        : node;
-    const initializer = target === node ? undefined : (node as ts.BinaryExpression).right;
+        ? node
+        : undefined;
+    const target = assignment === undefined ? node : assignment.left;
     const inner = ts.isParenthesizedExpression(target) ? target.expression : target;
     return {
       target,
-      initializer,
-      isPattern: ts.isObjectLiteralExpression(inner) || ts.isArrayLiteralExpression(inner),
+      initializer: assignment?.right,
+      pattern:
+        ts.isObjectLiteralExpression(inner) || ts.isArrayLiteralExpression(inner)
+          ? inner
+          : undefined,
       inner,
     };
   };
 
-  // DestructuringAssignmentEvaluation (§13.15.5.2): a result once the pattern's targets hold
-  // the value.
   const destructuring = (
     node: ts.ObjectLiteralExpression | ts.ArrayLiteralExpression,
     scope: Scope,
   ): PatternCode => {
     const strict = scope.isStrict;
     const evaluateTarget = (target: ReturnType<typeof getTarget>): Code =>
-      target.isPattern
+      target.pattern !== undefined
         ? (current) => apply("Ok", [current, "Empty"])
         : reference(target.target, scope);
-    // AssignTargetThen: a pattern destructures the value, and a reference gets it.
     const assign = (
       target: ReturnType<typeof getTarget>,
       state: string,
-      ref: Operand,
+      innerRef: Operand,
       assigned: Operand,
     ) =>
-      target.isPattern
-        ? destructuring(
-            target.inner as ts.ObjectLiteralExpression | ts.ArrayLiteralExpression,
-            scope,
-          )(state, "ctx", assigned)
-        : apply("PutValue", [state, ref, assigned]);
+      target.pattern !== undefined
+        ? destructuring(target.pattern, scope)(state, "ctx", assigned)
+        : apply("PutValue", [state, innerRef, assigned]);
     const steps: Step[] = [];
     let last: Operand;
     if (ts.isObjectLiteralExpression(node)) {
       steps.push((rest) => checked("c", apply("RequireObjectCoercible", ["s", "value"]), rest));
       let state = "c.s";
-      const keys: Expression[] = [];
-      node.properties.forEach((property, index) => {
+      const keys: CodeNode[] = [];
+      for (const [index, property] of node.properties.entries()) {
         const id = index + 1;
         const push = (result: string, step: Operand) => {
           steps.push((rest) => checked(result, step, rest));
@@ -2043,7 +1904,7 @@ export const specialize = (
         if (ts.isShorthandPropertyAssignment(property)) {
           const name = property.name.text;
           words.add(name);
-          push(`l${id}`, apply("ResolveBinding", [state, "ctx", getUnits(name), getBool(strict)]));
+          push(`l${id}`, apply("ResolveBinding", [state, "ctx", codeUnits(name), getBool(strict)]));
           push(`v${id}`, apply("GetValueProperty", [state, "value", getStr(name)]));
           push(
             `p${id}`,
@@ -2053,7 +1914,7 @@ export const specialize = (
             ]),
           );
           keys.push(getStr(name));
-          return;
+          continue;
         }
         if (ts.isSpreadAssignment(property)) {
           const target = getTarget(property.expression);
@@ -2081,7 +1942,7 @@ export const specialize = (
             `p${id}`,
             apply("PutValue", [state, apply("Val", [`r${id}`]), apply("Val", [`o${id}`])]),
           );
-          return;
+          continue;
         }
         if (!ts.isPropertyAssignment(property)) {
           throw new TlaTypeScriptError(
@@ -2091,16 +1952,14 @@ export const specialize = (
         }
         push(`k${id}`, propertyKey(property.name, scope)(state, "ctx"));
         keys.push(apply("Val", [`k${id}`]));
-        // KeyedDestructuringAssignmentEvaluation (§13.15.5.6).
         const target = getTarget(property.initializer);
         push(`r${id}`, evaluateTarget(target)(state, "ctx"));
         push(`v${id}`, apply("GetValueProperty", [state, "value", apply("Val", [`k${id}`])]));
         push(`w${id}`, initialized(target.initializer, target.inner, scope, `v${id}`));
         push(`p${id}`, assign(target, state, apply("Val", [`r${id}`]), apply("Val", [`w${id}`])));
-      });
+      }
       last = apply("Ok", [state, "Empty"]);
     } else {
-      // IteratorDestructuringAssignmentEvaluation (§13.15.5.5).
       steps.push(
         (rest) => checked("it", apply("GetIterator", ["s", "value", string("sync")]), rest),
         letStep([
@@ -2113,10 +1972,10 @@ export const specialize = (
         ]),
       );
       let previous = "e0";
-      node.elements.forEach((element, index) => {
+      for (const [index, element] of node.elements.entries()) {
         const id = index + 1;
         const withIt = (result: Operand, it: Operand) => apply("WithIt", [result, it]);
-        const step = ((): Expression => {
+        const step = ((): CodeNode => {
           if (ts.isOmittedExpression(element)) {
             return checked(
               `n${id}`,
@@ -2143,7 +2002,7 @@ export const specialize = (
                     [],
                     apply("ArrayCreate", [
                       `r${id}.s`,
-                      num(0),
+                      numeral(0),
                       apply("Intrinsic", [`r${id}.s`, string("ArrayPrototype")]),
                     ]),
                   ),
@@ -2154,7 +2013,7 @@ export const specialize = (
                       `a${id}.s`,
                       apply("Val", [`a${id}`]),
                       `${previous}.it`,
-                      num(0),
+                      numeral(0),
                     ]),
                   ),
                 ],
@@ -2194,14 +2053,13 @@ export const specialize = (
         })();
         steps.push((rest) => checked(`e${id}`, step, rest, apply("IteratorEndThen", [`e${id}`])));
         previous = `e${id}`;
-      });
+      }
       last = apply("IteratorEndThen", [previous]);
     }
     const operator = define("Destructure", ["s", "ctx", "value"], chain(steps, last));
     return (state, context, assigned) => apply(operator, [state, context, assigned]);
   };
 
-  // The value of an expression (Evaluate, then GetValue).
   const value = (node: ts.Expression, scope: Scope): Code => {
     switch (node.kind) {
       case ts.SyntaxKind.NullKeyword:
@@ -2235,8 +2093,6 @@ export const specialize = (
       words.add(node.text);
       return (state) => apply("Ok", [state, getStr(node.text)]);
     }
-    // A read of process.env.NAME, of Node's process, is the environment's value as the program's
-    // system has it: the process's that compiles, or none of a host's files.
     if (
       isProcessNode &&
       ts.isPropertyAccessExpression(node) &&
@@ -2257,10 +2113,10 @@ export const specialize = (
             apply("IdentifierValue", [
               state,
               getLex(context),
-              getUnits(node.text),
+              codeUnits(node.text),
               getBool(scope.isStrict),
             ])
-        : (state) => apply("LocalValue", [state, num(slot), getUnits(node.text)]);
+        : (state) => apply("LocalValue", [state, numeral(slot), codeUnits(node.text)]);
     }
     if (ts.isPropertyAccessExpression(node) && argumentCounts.has(node)) {
       return value(node.expression, scope);
@@ -2380,7 +2236,6 @@ export const specialize = (
     if (ts.isBinaryExpression(node)) return binary(node, scope);
     if (ts.isSpreadElement(node))
       throw new TlaTypeScriptError("tla-ts can't compile a spread here", node);
-    // Yield (§15.5.5) and Await (§15.8.5), whose results suspend the body.
     if (ts.isYieldExpression(node)) {
       const operand = node.expression === undefined ? undefined : value(node.expression, scope);
       return defineCode(
@@ -2396,7 +2251,6 @@ export const specialize = (
     }
     if (ts.isTaggedTemplateExpression(node)) return taggedTemplate(node, scope);
     if (ts.isRegularExpressionLiteral(node)) {
-      // RegExpCreateLiteral (§13.2.7.3) of the literal's body and flags, as written.
       const text = node.text;
       const end = text.lastIndexOf("/");
       words.add("RegExp");
@@ -2419,7 +2273,6 @@ export const specialize = (
       return assignment(node, scope);
     }
     if (ts.isPrivateIdentifier(node.left)) {
-      // #x in o (§13.10.1), with PrivateInThen's steps.
       const right = value(node.right, scope);
       const name = node.left;
       return defineCode(
@@ -2489,7 +2342,6 @@ export const specialize = (
     );
   };
 
-  // Assignment operators (§13.15.2).
   const assignment = (node: ts.BinaryExpression, scope: Scope): Code => {
     const operator = node.operatorToken.kind;
     const target = node.left;
@@ -2497,7 +2349,6 @@ export const specialize = (
       operator === ts.SyntaxKind.EqualsToken &&
       (ts.isObjectLiteralExpression(target) || ts.isArrayLiteralExpression(target))
     ) {
-      // DestructuringAssignmentEvaluation, whose value is the right side's.
       const pattern = destructuring(target, scope);
       const evaluated = value(node.right, scope)("s", "ctx");
       return defineCode(
@@ -2515,7 +2366,7 @@ export const specialize = (
         ? named(node.right, scope, getStr(target.text))
         : value(node.right, scope);
     const evaluated = left("s", "ctx");
-    const head = (rest: Expression) =>
+    const head = (rest: CodeNode) =>
       checked(
         "t",
         evaluated,
@@ -2532,7 +2383,7 @@ export const specialize = (
       );
     }
     // GetValue and PutValue each convert the key, as V8 does (§13.15.2).
-    const old = (rest: Expression) =>
+    const old = (rest: CodeNode) =>
       checked("old", apply("GetValue", ["t.s", apply("Val", ["t"])]), rest);
     const test = LOGICAL_TESTS.get(operator);
     if (test !== undefined) {
@@ -2565,24 +2416,20 @@ export const specialize = (
     );
   };
 
-  // Tagged templates (§13.3.11): the tag called with its site's template object, which
-  // GetTemplateObject makes once per site, and the substitutions, as TagThen does.
   const taggedTemplate = (node: ts.TaggedTemplateExpression, scope: Scope): Code => {
     const tag = reference(node.tag, scope);
     const template = node.template;
     const parts = ts.isNoSubstitutionTemplateLiteral(template)
       ? [template]
       : [template.head, ...template.templateSpans.map((span) => span.literal)];
-    // The parser marks a part whose escapes have no cooked value, which TemplateCookedList holds
-    // as None (TokenFlags.ContainsInvalidEscape).
     const cooked = parts.map((part) => {
       const flags: unknown = Reflect.get(part, "templateFlags");
-      return typeof flags === "number" && (flags & 2048) !== 0 ? ref("None") : getUnits(part.text);
+      return typeof flags === "number" && (flags & 2048) !== 0 ? ref("None") : codeUnits(part.text);
     });
     const raw = parts.map((part) => {
       const text = part.getText();
       const end = text.endsWith("${") ? text.length - 2 : text.length - 1;
-      return getUnits(text.slice(1, end).replace(/\r\n?/g, "\n"));
+      return codeUnits(text.slice(1, end).replace(/\r\n?/g, "\n"));
     });
     templateSites += 1;
     const args = argumentList(
@@ -2603,7 +2450,7 @@ export const specialize = (
             "object",
             apply("GetTemplateObject", [
               "f.s",
-              tuple([num(0), num(templateSites)]),
+              tuple([numeral(0), numeral(templateSites)]),
               recordOf([
                 ["TemplateCookedList", tuple(cooked)],
                 ["TemplateRawList", tuple(raw)],
@@ -2625,12 +2472,11 @@ export const specialize = (
     );
   };
 
-  // Template literals (§13.2.8.6).
   const template = (node: ts.TemplateExpression, scope: Scope): Code => {
     const steps: Step[] = [];
     let state = "s";
-    let text = getUnits(node.head.text);
-    node.templateSpans.forEach((span, index) => {
+    let text = codeUnits(node.head.text);
+    for (const [index, span] of node.templateSpans.entries()) {
       const name = `t${index + 1}`;
       const evaluated = value(span.expression, scope)(state, "ctx");
       steps.push(
@@ -2639,14 +2485,13 @@ export const specialize = (
       );
       text = apply("\\o", [
         apply("\\o", [text, dot(apply("Val", [name]), "value")]),
-        getUnits(span.literal.text),
+        codeUnits(span.literal.text),
       ]);
       state = `${name}.s`;
-    });
+    }
     return defineCode("Template", chain(steps, apply("Ok", [state, apply("Str", [text])])));
   };
 
-  // Array initializers (§13.2.4).
   const arrayLiteral = (node: ts.ArrayLiteralExpression, scope: Scope): Code =>
     defineCode(
       "Array",
@@ -2657,7 +2502,7 @@ export const specialize = (
             [],
             apply("ArrayCreate", [
               "s",
-              num(0),
+              numeral(0),
               apply("Intrinsic", ["s", string("ArrayPrototype")]),
             ]),
           ),
@@ -2665,16 +2510,13 @@ export const specialize = (
         onLine(
           apply("ArrayLiteralThen", [
             apply("Val", ["a"]),
-            arrayElements(node.elements, scope, 0)("a.s", apply("Val", ["a"]), num(0)),
+            arrayElements(node.elements, scope, 0)("a.s", apply("Val", ["a"]), numeral(0)),
           ]),
           2,
         ),
       ),
     );
 
-  // ArrayAccumulation (§13.2.4.1) of the elements into array from index, whose result is the next
-  // index. start is the index when it's known before the code runs. A list of more than 64 runs as
-  // its halves, each a list, so that thousands of elements nest log n deep rather than n.
   const arrayElements = (
     elements: readonly ts.Expression[],
     scope: Scope,
@@ -2701,16 +2543,17 @@ export const specialize = (
       const steps: Step[] = [];
       let state = initialState;
       let staticIndex = start;
-      let index: Operand = start === undefined ? initialIndex : num(start);
-      // The index after one at a known position, or one past the index before.
+      let index: Operand = start === undefined ? initialIndex : numeral(start);
       const getNext = (before: Operand) =>
-        staticIndex === undefined ? apply("+", [before, num(1)]) : num(staticIndex + 1);
-      elements.forEach((element, position) => {
+        staticIndex === undefined ? apply("+", [before, numeral(1)]) : numeral(staticIndex + 1);
+      for (let position = 0; position < elements.length; position++) {
+        const element = elements[position];
+
         const name = `e${position + 1}`;
         if (ts.isOmittedExpression(element)) {
           index = getNext(index);
           staticIndex = staticIndex === undefined ? undefined : staticIndex + 1;
-          return;
+          continue;
         }
         if (ts.isSpreadElement(element)) {
           const evaluated = value(element.expression, scope)(state, "ctx");
@@ -2726,7 +2569,7 @@ export const specialize = (
                   : apply("GetIteratorNamed", [
                       `${name}.s`,
                       apply("Val", [name]),
-                      getUnits(printed),
+                      codeUnits(printed),
                     ]),
                 rest,
               ),
@@ -2745,7 +2588,7 @@ export const specialize = (
           state = `${name}p.s`;
           index = apply("Val", [`${name}p`]);
           staticIndex = undefined;
-          return;
+          continue;
         }
         const key =
           staticIndex === undefined
@@ -2758,12 +2601,11 @@ export const specialize = (
         state = `${name}.s`;
         index = getNext(index);
         staticIndex = staticIndex === undefined ? undefined : staticIndex + 1;
-      });
+      }
       return chain(steps, apply("Ok", [state, index]));
     };
   };
 
-  // Object initializers (§13.2.5).
   const objectLiteral = (node: ts.ObjectLiteralExpression, scope: Scope): Code => {
     const steps: Step[] = [
       letStep([
@@ -2772,16 +2614,16 @@ export const specialize = (
       ]),
     ];
     let state = "o.s";
-    node.properties.forEach((property, position) => {
+    for (const [position, property] of node.properties.entries()) {
       const name = `p${position + 1}`;
-      const push = (result: Expression) => {
+      const push = (result: CodeNode) => {
         steps.push((rest) => checked(name, result, rest));
         state = `${name}.s`;
       };
       if (ts.isShorthandPropertyAssignment(property)) {
         if (property.objectAssignmentInitializer !== undefined) {
           push(apply("ThrowError", [state, string("SyntaxError")]));
-          return;
+          continue;
         }
         push(
           apply("CreateDataThen", [
@@ -2790,7 +2632,7 @@ export const specialize = (
             value(property.name, scope)(state, "ctx"),
           ]),
         );
-        return;
+        continue;
       }
       if (ts.isSpreadAssignment(property)) {
         push(
@@ -2799,7 +2641,7 @@ export const specialize = (
             value(property.expression, scope)(state, "ctx"),
           ]),
         );
-        return;
+        continue;
       }
       if (ts.isPropertyAssignment(property)) {
         const literal = getLiteralKey(property.name);
@@ -2812,7 +2654,7 @@ export const specialize = (
                 value(property.initializer, scope)(state, "ctx"),
               ]),
             );
-            return;
+            continue;
           }
           push(
             apply("CreateDataThen", [
@@ -2821,7 +2663,7 @@ export const specialize = (
               named(property.initializer, scope, getStr(literal))(state, "ctx"),
             ]),
           );
-          return;
+          continue;
         }
         if (!ts.isComputedPropertyName(property.name)) {
           throw new TlaTypeScriptError(
@@ -2841,14 +2683,13 @@ export const specialize = (
             named(property.initializer, scope, apply("Val", [`${name}k`]))(state, "ctx"),
           ]),
         );
-        return;
+        continue;
       }
       if (
         ts.isMethodDeclaration(property) ||
         ts.isGetAccessorDeclaration(property) ||
         ts.isSetAccessorDeclaration(property)
       ) {
-        // MethodDefinitionEvaluation (§15.4.5), which makes the method an enumerable property.
         push(
           apply("DefineElementOn", [
             apply("Val", ["o"]),
@@ -2856,14 +2697,13 @@ export const specialize = (
             "TRUE",
           ]),
         );
-        return;
+        continue;
       }
       throw new TlaTypeScriptError("tla-ts can't compile this property", property);
-    });
+    }
     return defineCode("Object", chain(steps, apply("Ok", [state, apply("Val", ["o"])])));
   };
 
-  // The property key of a class element or an object literal's method (§13.2.5.4).
   const propertyKey = (name: ts.PropertyName, scope: Scope): Code => {
     const literal = getLiteralKey(name);
     if (literal !== undefined) {
@@ -2880,14 +2720,9 @@ export const specialize = (
     throw new TlaTypeScriptError("tla-ts can't compile this property name to JS.tla yet", name);
   };
 
-  // The Private Name of a private identifier in the running private environment
-  // (ResolvePrivateIdentifier, §9.2.1.1), whose names JS.tla holds without the #.
   const getPrivateName = (name: ts.PrivateIdentifier, state: Operand, context: Operand) =>
-    apply("ResolvePrivateIdentifier", [state, context, getUnits(name.text.slice(1))]);
+    apply("ResolvePrivateIdentifier", [state, context, codeUnits(name.text.slice(1))]);
 
-  // ClassElementEvaluation (§15.7.13) of a method, getter, or setter: its element record, with
-  // the closure's home object home. TypeScript parses a static method named constructor as a
-  // constructor.
   const classElement = (
     node:
       | ts.MethodDeclaration
@@ -2958,8 +2793,6 @@ export const specialize = (
     return (state: Operand, context: Operand, home: Operand) => apply(name, [state, context, home]);
   };
 
-  // ClassFieldDefinitionEvaluation (§15.7.10): a field's element record, with its initializer a
-  // method of home whose body gives the initializer's value.
   const classField = (node: ts.PropertyDeclaration, scope: Scope) => {
     if (node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AccessorKeyword)) {
       throw new TlaTypeScriptError("tla-ts can't compile an auto-accessor to JS.tla yet", node);
@@ -3009,8 +2842,6 @@ export const specialize = (
     return (state: Operand, context: Operand, home: Operand) => apply(name, [state, context, home]);
   };
 
-  // A field initializer's code, whose body gives the initializer's value, named by the field's
-  // key (§15.7.10, EvaluateFieldInitializer).
   const fieldCode = (node: ts.PropertyDeclaration, initializer: ts.Expression) => {
     const id = codes.length + 1;
     codes.push({ id });
@@ -3051,8 +2882,6 @@ export const specialize = (
     );
   };
 
-  // InstantiateOrdinaryFunctionExpression (§15.2.5) and InstantiateArrowFunctionExpression
-  // (§15.3.4), with the name that NamedEvaluation gives, or EmptyStr.
   const functionExpression = (
     node: ts.FunctionExpression | ts.ArrowFunction,
     scope: Scope,
@@ -3069,14 +2898,13 @@ export const specialize = (
       },
       scope,
     );
-    // CodeFunctionCreate of the code in state, its environment env.
-    const create = (state: string, isArrow: boolean, env: string) =>
+    const create = (state: string, isArrow: boolean, environment: string) =>
       apply("CodeFunctionCreate", [
         state,
         apply("Intrinsic", [state, string(prototype)]),
         code,
         getBool(isArrow),
-        env,
+        environment,
         "ctx.priv",
       ]);
     const name = ts.isArrowFunction(node)
@@ -3102,7 +2930,7 @@ export const specialize = (
                     apply("CreateImmutableBinding", [
                       "env.s",
                       "env.e",
-                      getUnits(node.name.text),
+                      codeUnits(node.name.text),
                       "FALSE",
                     ]),
                     "s",
@@ -3121,7 +2949,7 @@ export const specialize = (
               ],
               apply("Ok", [
                 dot(
-                  apply("InitializeBinding", ["s2", "env.e", getUnits(node.name.text), "f.v"]),
+                  apply("InitializeBinding", ["s2", "env.e", codeUnits(node.name.text), "f.v"]),
                   "s",
                 ),
                 "f.v",
@@ -3146,7 +2974,6 @@ export const specialize = (
     return (state, context, functionName) => apply(name, [state, context, functionName]);
   };
 
-  // InstantiateFunctionObject (§15.2.4): a result [s, c] with the function object.
   const instantiateFunction = (node: ts.FunctionDeclaration, scope: Scope): Code =>
     inRegion(node, () => {
       const flavor = getFlavor(node);
@@ -3188,19 +3015,15 @@ export const specialize = (
       );
     });
 
-  // A function's code: the record that its function objects hold as their body, whose id
-  // CallCode dispatches on to the body that FunctionDeclarationInstantiation (§10.2.11) and the
-  // body's evaluation specialize to.
-  const functionCode = (fn: FunctionLike, outer: Scope): string => {
-    const node = fn.node;
+  const functionCode = (functionNode: FunctionLike, outer: Scope): string => {
+    const node = functionNode.node;
     const flavor = getFlavor(node);
     if (flavor === "async" || flavor === "asyncGenerator") isAsync = true;
-    // The machinery of generators and async functions reaches the promise group's operators.
     if (flavor !== "normal") words.add("Promise");
-    const body = fn.body;
+    const body = functionNode.body;
     const statements = body !== undefined && ts.isBlock(body) ? body.statements : [];
     const isStrict = outer.isStrict || outer.isClassBody || hasUseStrict(statements);
-    const parameters = fn.parameters;
+    const parameters = functionNode.parameters;
     const parameterNames = parameters.flatMap((parameter) => getBoundNames(parameter.name));
     const hasDuplicates = new Set(parameterNames).size < parameterNames.length;
     const isSimple = parameters.every(
@@ -3218,17 +3041,15 @@ export const specialize = (
     const functions = getFunctionsToInitialize(varScoped.functions);
     const functionNames = functions.map((declaration) => declaration.name?.text ?? "*default*");
     const argumentsNeeded =
-      fn.kind !== "arrow" &&
-      fn.kind !== "staticBlock" &&
+      functionNode.kind !== "arrow" &&
+      functionNode.kind !== "staticBlock" &&
       ((body !== undefined && getMayUseArguments(body)) || parameters.some(getMayUseArguments)) &&
       !parameterNames.includes("arguments") &&
       (hasExpressions ||
         (!functionNames.includes("arguments") && !lexicalNames.includes("arguments")));
-    // An ordinary function's bindings that only its own code reaches are its frame's, which its
-    // code makes each time it runs.
     const isFrameable =
       flavor === "normal" &&
-      ["normal", "arrow", "method", "get", "set"].includes(fn.kind) &&
+      ["normal", "arrow", "method", "get", "set"].includes(functionNode.kind) &&
       body !== undefined &&
       isSimple &&
       !hasDuplicates &&
@@ -3254,7 +3075,7 @@ export const specialize = (
         : undefined;
     const countedLocals = countReads === undefined ? undefined : getFrameLocals(true);
     const isCounted = (countedLocals?.top.get("arguments") ?? 0) !== 0;
-    if (isCounted) countReads?.forEach((read) => argumentCounts.add(read));
+    if (isCounted) for (const read of countReads ?? []) argumentCounts.add(read);
     const isArgumentsMade = argumentsNeeded && !isCounted;
     const parameterBindings = isArgumentsMade ? [...parameterNames, "arguments"] : parameterNames;
     const locals = isCounted
@@ -3271,8 +3092,6 @@ export const specialize = (
     };
     const id = codes.length + 1;
     codes.push({ id });
-    // A function whose parameters are names that its body declares nothing beside instantiates
-    // through one shared operator, as the steps below fold to the same few for all of them.
     const isPlain =
       isSimple &&
       !hasDuplicates &&
@@ -3283,7 +3102,6 @@ export const specialize = (
       (isStrict || getHoistableFunctions(statements).length === 0);
     const getSteps = () => {
       const steps: Step[] = [];
-      // Step 19-20: the environment that holds the parameters.
       steps.push(
         !isStrict && hasExpressions
           ? letStep(
@@ -3294,7 +3112,7 @@ export const specialize = (
                 apply("CreateBindings", [
                   "pe.s",
                   "env",
-                  tuple(parameterNames.map(getUnits)),
+                  tuple(parameterNames.map(codeUnits)),
                   getBool(isStrict),
                   getBool(hasDuplicates),
                 ]),
@@ -3307,14 +3125,13 @@ export const specialize = (
                 apply("CreateBindings", [
                   "s",
                   "env",
-                  tuple(parameterNames.filter((name) => !isLocal(name)).map(getUnits)),
+                  tuple(parameterNames.filter((name) => !isLocal(name)).map(codeUnits)),
                   getBool(isStrict),
                   getBool(hasDuplicates),
                 ]),
               ],
             ),
       );
-      // Step 22: the arguments object.
       if (isArgumentsMade) {
         steps.push(
           letStep([
@@ -3324,7 +3141,7 @@ export const specialize = (
               : apply("CreateMappedArgumentsObjectOf", [
                   "s1",
                   "f",
-                  tuple(parameterNames.map(getUnits)),
+                  tuple(parameterNames.map(codeUnits)),
                   "args",
                   "env",
                 ]),
@@ -3352,10 +3169,11 @@ export const specialize = (
           ]),
         );
       }
-      // Steps 24-26: each parameter bound to its argument, or its initializer's value.
       const paramContext = () => except("ctx", [[[pathTo("lex")], "env"]]);
       let state = isArgumentsMade ? "s2" : "s1";
-      parameters.forEach((parameter, index) => {
+      for (let index = 0; index < parameters.length; index++) {
+        const parameter = parameters[index];
+
         if (
           ts.isIdentifier(parameter.name) &&
           parameter.initializer === undefined &&
@@ -3364,28 +3182,28 @@ export const specialize = (
           const bound = binding(parameter.name, scope)(
             state,
             paramContext(),
-            apply("Arg", ["args", num(index + 1)]),
+            apply("Arg", ["args", numeral(index + 1)]),
             hasDuplicates ? "NoEnv" : "env",
           );
           steps.push((rest) => checked(`b${index + 1}`, bound, rest));
           state = `b${index + 1}.s`;
-          return;
+          continue;
         }
         const argument =
           parameter.dotDotDotToken !== undefined
             ? apply("CreateArrayFromList", [
                 state,
                 ifThen(
-                  apply(">", [num(index + 1), apply("Len", ["args"])]),
+                  apply(">", [numeral(index + 1), apply("Len", ["args"])]),
                   tuple([]),
-                  apply("SubSeq", ["args", num(index + 1), apply("Len", ["args"])]),
+                  apply("SubSeq", ["args", numeral(index + 1), apply("Len", ["args"])]),
                 ),
               ])
             : apply("Ok", [
                 state,
                 ifThen(
-                  apply("<=", [num(index + 1), apply("Len", ["args"])]),
-                  subscript("args", [num(index + 1)]),
+                  apply("<=", [numeral(index + 1), apply("Len", ["args"])]),
+                  subscript("args", [numeral(index + 1)]),
                   "Undefined",
                 ),
               ]);
@@ -3416,8 +3234,7 @@ export const specialize = (
           (rest) => checked(`b${index + 1}`, bindingCode, rest),
         );
         state = `b${index + 1}.s`;
-      });
-      // Steps 27-28: the var bindings, in their own environment when parameters have expressions.
+      }
       const varNames = dedupe(varScoped.names);
       if (!hasExpressions) {
         steps.push(
@@ -3431,7 +3248,7 @@ export const specialize = (
                 tuple(
                   varNames
                     .filter((name) => !parameterBindings.includes(name) && !isLocal(name))
-                    .map(getUnits),
+                    .map(codeUnits),
                 ),
                 "env",
                 "FALSE",
@@ -3450,22 +3267,18 @@ export const specialize = (
               apply("CreateVarBindings", [
                 "ve.s",
                 "ve.e",
-                tuple(varNames.map(getUnits)),
+                tuple(varNames.map(codeUnits)),
                 "env",
                 "TRUE",
                 setOf(
-                  parameterBindings.filter((name) => !functionNames.includes(name)).map(getUnits),
+                  parameterBindings.filter((name) => !functionNames.includes(name)).map(codeUnits),
                 ),
               ]),
             ],
           ),
         );
       }
-      // Step 32.a (§B.3.2.1): outside strict mode, var bindings for the block functions that no
-      // parameter names, and the sites whose evaluation then sets them.
       const hoistable = isStrict ? [] : getHoistableFunctions(statements);
-      // JS.tla keeps the earlier editions' reading, where a block function named arguments
-      // leaves the arguments object, and Node, as the current edition, makes it the function.
       if (
         isArgumentsMade &&
         hoistable.some((declaration) => declaration.name?.text === "arguments")
@@ -3491,7 +3304,7 @@ export const specialize = (
             apply("CreateVarBindings", [
               "s4",
               "varEnv",
-              tuple(hoistedNames.map(getUnits)),
+              tuple(hoistedNames.map(codeUnits)),
               "varEnv",
               "FALSE",
               setOf([]),
@@ -3506,7 +3319,9 @@ export const specialize = (
                   apply("\\cup", [
                     exceptAt(),
                     setOf(
-                      hoisted.map((declaration) => tuple(["varEnv", num(getSite(declaration))])),
+                      hoisted.map((declaration) =>
+                        tuple(["varEnv", numeral(getSite(declaration))]),
+                      ),
                     ),
                   ]),
                 ],
@@ -3516,7 +3331,6 @@ export const specialize = (
         );
       }
       const varState = hoisted.length > 0 ? "s4a" : "s4";
-      // Steps 30-34: the lexical environment and its bindings.
       if (!isStrict) {
         steps.push(letStep(["le", apply("NewDeclarativeEnvironment", [varState, "varEnv"])]));
       }
@@ -3545,7 +3359,6 @@ export const specialize = (
           ]),
         );
       }
-      // Step 36: the functions.
       const functionState = lexical.length > 0 ? "s6" : isStrict ? varState : "le.s";
       const instantiated = instantiateDeclarations(
         functions.map((declaration) => {
@@ -3567,14 +3380,12 @@ export const specialize = (
     const key = getFunctionKey(node);
     const isUnnamed =
       key !== undefined && (occurrences.get(key) ?? 0) <= 1 && !internalKeys.has(key);
-    // A generator's code makes the generator, whose body RunBody runs from the context that
-    // instantiation gives, and an async function's starts the driver of its body.
     const isGenerator = flavor === "generator" || flavor === "asyncGenerator";
     if (isGenerator && !isUnnamed) {
       bodies.push(statementList(statements, scope));
     }
     const bodyNumber = bodies.length;
-    const getEvaluation = (state: string, context: string): Expression =>
+    const getEvaluation = (state: string, context: string): CodeNode =>
       isGenerator
         ? checked(
             "g",
@@ -3583,7 +3394,7 @@ export const specialize = (
               "f",
               string(flavor === "generator" ? "GeneratorPrototype" : "AsyncGeneratorPrototype"),
               string(flavor),
-              apply("GeneratorSlots", [context, recordOf([["code", num(bodyNumber)]])]),
+              apply("GeneratorSlots", [context, recordOf([["code", numeral(bodyNumber)]])]),
             ]),
             apply("Abrupt", ["g.s", getCompletion("return", apply("Val", ["g"]), "Empty")]),
           )
@@ -3597,18 +3408,15 @@ export const specialize = (
                 apply("Abrupt", ["e.s", getCompletion("return", apply("Val", ["e"]), "Empty")]),
               );
     const slotCount = locals?.constant.length ?? 0;
-    // Where the frame holds each binding the body declares, its environment would hold none.
     const isFramed =
       slotCount > 0 &&
       [...parameterNames, ...varScoped.names, ...lexicalNames].every((name) => isLocal(name));
-    // Each slot's value as the code starts: a parameter's argument where the frame holds them all,
-    // undefined for a var or a function, and no value for a lexical declaration's.
     const getFrame = () =>
       tuple(
-        Array.from({ length: slotCount }, (_, index) => {
+        Array.from({ length: slotCount }, (_value, index) => {
           const name = [...(locals?.top ?? [])].find((entry) => entry[1] === index + 1)?.[0];
           const parameter = name === undefined ? -1 : parameterNames.indexOf(name);
-          if (isFramed && parameter !== -1) return apply("Arg", ["args", num(parameter + 1)]);
+          if (isFramed && parameter !== -1) return apply("Arg", ["args", numeral(parameter + 1)]);
           if (isCounted && name === "arguments") return apply("IntV", [apply("Len", ["args"])]);
           return name !== undefined && varScoped.names.includes(name) && parameter === -1
             ? "Undefined"
@@ -3653,7 +3461,7 @@ export const specialize = (
                   apply("PlainInstantiation", [
                     "s",
                     "ctx",
-                    tuple(parameterNames.map(getUnits)),
+                    tuple(parameterNames.map(codeUnits)),
                     "args",
                     getBool(isStrict),
                   ]),
@@ -3722,43 +3530,49 @@ export const specialize = (
     const length = parameters.findIndex(
       (parameter) => parameter.initializer !== undefined || parameter.dotDotDotToken !== undefined,
     );
-    // A function whose frame holds all its bindings, which makes no closure and, unless it's an
-    // arrow, whose this an arrow would find in an outer function, reads no this, super, or
-    // new.target, can't observe the environment a call makes for it, which holds nothing.
     const isBare =
       isFramed &&
       !isUnnamed &&
       body !== undefined &&
       !hasClosure(body) &&
-      (fn.kind === "arrow" || !readsThis(body));
+      (functionNode.kind === "arrow" || !readsThis(body));
+    if (
+      (functionNode.kind === "normal" || functionNode.kind === "arrow") &&
+      flavor === "normal" &&
+      parameters.length === 0 &&
+      body !== undefined &&
+      ts.isBlock(body) &&
+      body.statements.length === 0
+    ) {
+      emptyFunctionCodes.push(id);
+    }
     return defineRecord(
       id,
       isStrict,
       length === -1 ? parameters.length : length,
-      fn.kind === "staticBlock" ? tuple([]) : getSourceText(node),
-      getFunctionNaming(fn),
+      functionNode.kind === "staticBlock" ? tuple([]) : getSourceText(node),
+      getFunctionNaming(functionNode),
       flavor,
       isBare,
     );
   };
 
-  // ClassDefinitionEvaluation (§15.7.14) of a class whose elements are methods, accessors,
-  // fields, and static blocks: a result with the class's constructor, named by binding or else by
-  // the name it's called with.
   const classDefinition = (
     node: ts.ClassLikeDeclaration,
-    binding: string | undefined,
+    innerBinding: string | undefined,
   ): NamedCode => {
     const scope: Scope = { isStrict: true, isClassBody: true, isAsyncGenerator: false };
     const heritage = node.heritageClauses?.find(
       (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
     )?.types[0]?.expression;
-    // TypeScript parses a static method named constructor as a constructor.
-    const isConstructor = (member: ts.ClassElement): member is ts.ConstructorDeclaration =>
-      ts.isConstructorDeclaration(member) && !hasModifier(member, ts.SyntaxKind.StaticKeyword);
+    const isConstructor = (
+      innerMember: ts.ClassElement,
+    ): innerMember is ts.ConstructorDeclaration =>
+      ts.isConstructorDeclaration(innerMember) &&
+      !hasModifier(innerMember, ts.SyntaxKind.StaticKeyword);
     const constructor = node.members.find(isConstructor);
     const elements = node.members.filter(
-      (member) => !isConstructor(member) && !ts.isSemicolonClassElement(member),
+      (innerMember) => !isConstructor(innerMember) && !ts.isSemicolonClassElement(innerMember),
     );
     for (const element of elements) {
       if (ts.canHaveDecorators(element) && ts.getDecorators(element)?.length)
@@ -3766,8 +3580,7 @@ export const specialize = (
     }
     if (ts.getDecorators(node)?.length)
       throw new TlaTypeScriptError("tla-ts can't compile a decorator to JS.tla yet", node);
-    const getClassName = () => (binding === undefined ? ref("name") : getStr(binding));
-    // PrivateBoundIdentifiers (§15.7.3): the class's private names, each once.
+    const getClassName = () => (innerBinding === undefined ? ref("name") : getStr(innerBinding));
     const privateNames = dedupe(
       elements.flatMap((element) =>
         element.name !== undefined && ts.isPrivateIdentifier(element.name)
@@ -3791,7 +3604,7 @@ export const specialize = (
                   apply("BuiltinObject", [
                     dot(apply("Val", ["parents"]), "ctor"),
                     tuple([string("Class"), string("default")]),
-                    num(0),
+                    numeral(0),
                     apply("FunctionNameUnits", ["proto.s", getClassName()]),
                     "TRUE",
                     getPosition(node, node.getStart()),
@@ -3848,13 +3661,13 @@ export const specialize = (
               defineOperator(
                 "s0",
                 [],
-                binding === undefined
+                innerBinding === undefined
                   ? "env.s"
                   : dot(
                       apply("CreateImmutableBinding", [
                         "env.s",
                         "env.e",
-                        getUnits(binding),
+                        codeUnits(innerBinding),
                         "TRUE",
                       ]),
                       "s",
@@ -3869,7 +3682,7 @@ export const specialize = (
                 apply("NewPrivateEnvironment", [
                   "s0",
                   "ctx.priv",
-                  tuple(privateNames.map(getUnits)),
+                  tuple(privateNames.map(codeUnits)),
                 ]),
               ),
               6,
@@ -3889,7 +3702,6 @@ export const specialize = (
           ],
           rest,
         ),
-      // The heritage runs in the class's scope with the outer private environment.
       (rest) => checked("h", heritageValue, rest),
       (rest) =>
         checked(
@@ -3974,7 +3786,7 @@ export const specialize = (
             ?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword) ??
             false));
       const home = isStatic ? "F" : apply("Val", ["proto"]);
-      const name = subscript(apply("Val", ["els"]), [num(index + 1)]);
+      const name = subscript(apply("Val", ["els"]), [numeral(index + 1)]);
       if (
         ts.isMethodDeclaration(element) ||
         ts.isGetAccessorDeclaration(element) ||
@@ -4039,7 +3851,6 @@ export const specialize = (
       );
     });
     const getRecords = (list: typeof records) => tuple(list.map((record) => record.name));
-    // The methods, getters, and setters, static ones first, as DecorateElements defines them.
     const methods = records.filter((record) => record.kind === "method");
     const elementList = classElements(records.map((record) => record.getCode))("s4");
     steps.push(
@@ -4068,8 +3879,6 @@ export const specialize = (
     const state = "di.s";
     const instanceFields = records.filter((record) => record.kind === "field" && !record.isStatic);
     const statics = records.filter((record) => record.kind !== "method" && record.isStatic);
-    // The private methods and accessors go on each instance as it's made, and the static ones on
-    // the class now (§15.7.14 steps 30-34).
     steps.push(
       letStep([
         "sf",
@@ -4112,9 +3921,9 @@ export const specialize = (
         ),
       letStep([
         "sb",
-        binding === undefined
+        innerBinding === undefined
           ? "sm.s"
-          : dot(apply("InitializeBinding", ["sm.s", "env.e", getUnits(binding), "F"]), "s"),
+          : dot(apply("InitializeBinding", ["sm.s", "env.e", codeUnits(innerBinding), "F"]), "s"),
       ]),
     );
     const name = define(
@@ -4132,13 +3941,9 @@ export const specialize = (
     return (current, context, className) => apply(name, [current, context, className]);
   };
 
-  // The records of a class's elements in order, from ClassElementEvaluation (§15.7.14 step 26),
-  // as the value of the result, in the class's cctx with its constructor F and prototype proto. A
-  // list of more than 64 runs as its halves, each a list, so that thousands of elements nest log n
-  // deep rather than n.
   const classElements = (
-    elements: ((state: string) => Expression)[],
-  ): ((state: string) => Expression) => {
+    elements: ((state: string) => CodeNode)[],
+  ): ((state: string) => CodeNode) => {
     if (elements.length > 64) {
       const middle = Math.ceil(elements.length / 2);
       const first = classElements(elements.slice(0, middle));
@@ -4161,41 +3966,41 @@ export const specialize = (
     return (initial) => {
       const steps = elements.map((getCode, index) => {
         const evaluated = getCode(index === 0 ? initial : `c${index}.s`);
-        return (rest: Expression) => checked(`c${index + 1}`, evaluated, rest);
+        return (rest: CodeNode) => checked(`c${index + 1}`, evaluated, rest);
       });
       const state = elements.length === 0 ? initial : `c${elements.length}.s`;
       return chain(
         steps,
-        apply("Ok", [state, tuple(elements.map((_, index) => apply("Val", [`c${index + 1}`])))]),
+        apply("Ok", [
+          state,
+          tuple(elements.map((_value, index) => apply("Val", [`c${index + 1}`]))),
+        ]),
       );
     };
   };
 
-  // The completion of a statement (§14).
   const statement = (node: ts.Statement, scope: Scope, labels: string[]): Code =>
     inRegion(node, () => declaredStatement(node, scope, labels));
   const declaredStatement = (node: ts.Statement, scope: Scope, labels: string[]): Code => {
     if (ts.isExpressionStatement(node)) return value(node.expression, scope);
     if (ts.isVariableStatement(node)) return declarationList(node.declarationList, scope);
     if (ts.isFunctionDeclaration(node)) {
-      // §B.3.2.1: a block's function that the var scope's instantiation hoisted sets the var
-      // binding as its declaration runs.
       if (scope.isStrict) return (state) => apply("Ok", [state, "Empty"]);
       return (state, context) =>
         ifThen(
-          apply("\\in", [tuple([dot(context, "var"), num(getSite(node))]), dot(state, "hoisted")]),
+          apply("\\in", [
+            tuple([dot(context, "var"), numeral(getSite(node))]),
+            dot(state, "hoisted"),
+          ]),
           apply("HoistedFunctionEvaluation", [
             state,
             context,
-            getUnits(node.name?.text ?? "*default*"),
+            codeUnits(node.name?.text ?? "*default*"),
           ]),
           apply("Ok", [state, "Empty"]),
         );
     }
     if (ts.isClassDeclaration(node)) {
-      // BindingClassDeclarationEvaluation (§15.7.15) binds the class in the running context too,
-      // and a module's default export of a class without a name binds *default* to the class that
-      // it names default (§16.2.3.7).
       const definition = classDefinition(node, node.name?.text);
       const evaluated = definition(
         "s",
@@ -4212,13 +4017,13 @@ export const specialize = (
             node.name !== undefined && scope.locals?.slots.has(node.name)
               ? apply("LocalInitialize", [
                   "r.s",
-                  num(scope.locals.slots.get(node.name) ?? 0),
+                  numeral(scope.locals.slots.get(node.name) ?? 0),
                   apply("Val", ["r"]),
                 ])
               : apply("InitializeBinding", [
                   "r.s",
                   "ctx.lex",
-                  getUnits(getDeclaredName(node)),
+                  codeUnits(getDeclaredName(node)),
                   apply("Val", ["r"]),
                 ]),
             apply("Ok", ["b.s", "Empty"]),
@@ -4226,10 +4031,8 @@ export const specialize = (
         ),
       );
     }
-    // An import, and an export of names, evaluate to empty (§16.2.2.7, §16.2.3.7).
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
       return (state) => apply("Ok", [state, "Empty"]);
-    // export default of an expression, which binds *default* (§16.2.3.7).
     if (ts.isExportAssignment(node) && node.isExportEquals !== true) {
       const exported = named(node.expression, scope, getStr("default"));
       return defineCode(
@@ -4242,7 +4045,6 @@ export const specialize = (
     if (ts.isBlock(node)) return block(node.statements, scope);
     if (ts.isIfStatement(node)) {
       const test = value(node.expression, scope);
-      // §B.3.4: a function declaration as a clause runs as a block that holds it.
       const getClause = (clause: ts.Statement) =>
         ts.isFunctionDeclaration(clause) ? block([clause], scope) : statement(clause, scope, []);
       const whenTrue = getClause(node.thenStatement);
@@ -4276,7 +4078,7 @@ export const specialize = (
       const thrown = value(node.expression, scope);
       const site = [fileNumbers.get(node.getSourceFile()) ?? 0, throwIndexes.get(node) ?? 0];
       return (state, context) =>
-        apply("ThrowAtThen", [tuple(site.map(num)), thrown(state, context)]);
+        apply("ThrowAtThen", [tuple(site.map(numeral)), thrown(state, context)]);
     }
     if (ts.isBreakStatement(node) || ts.isContinueStatement(node)) {
       const type = ts.isBreakStatement(node) ? "break" : "continue";
@@ -4284,7 +4086,7 @@ export const specialize = (
       return (state) =>
         apply("Abrupt", [
           state,
-          getCompletion(type, "Empty", label === undefined ? "Empty" : getUnits(label.text)),
+          getCompletion(type, "Empty", label === undefined ? "Empty" : codeUnits(label.text)),
         ]);
     }
     if (ts.isLabeledStatement(node)) {
@@ -4297,7 +4099,7 @@ export const specialize = (
       const code = isBreakable
         ? statement(inner, scope, [...labels, label])
         : statement(inner, scope, []);
-      return (state, context) => apply("LabelThen", [getUnits(label), code(state, context)]);
+      return (state, context) => apply("LabelThen", [codeUnits(label), code(state, context)]);
     }
     if (ts.isWhileStatement(node) || ts.isDoStatement(node) || ts.isForStatement(node))
       return loop(node, scope, labels);
@@ -4339,21 +4141,17 @@ export const specialize = (
     );
   };
 
-  // Variable statements (§14.3.2.1) and let and const declarations (§14.3.1.2).
   const declarationList = (list: ts.VariableDeclarationList, scope: Scope): Code => {
     const isLet = isLexical(list);
     const kind = getResourceKind(list);
-    // A using declaration reads its values' @@dispose or @@asyncDispose.
     if (kind !== "normal") words.add(kind === "sync-dispose" ? "dispose" : "asyncDispose");
     const steps: Step[] = [];
     let state = "s";
-    list.declarations.forEach((declaration, index) => {
+    for (const [index, declaration] of list.declarations.entries()) {
       const initializer = declaration.initializer;
       const result = `d${index + 1}`;
       if (!ts.isIdentifier(declaration.name)) {
-        // A pattern binds the initializer's value, in the running lexical environment for let
-        // and const, and by assignment for var (§14.3.2.1, §14.3.1.2).
-        if (initializer === undefined) return;
+        if (initializer === undefined) continue;
         const pattern = binding(declaration.name, scope);
         const evaluated = value(initializer, scope)(state, "ctx");
         const bound = pattern(
@@ -4367,11 +4165,11 @@ export const specialize = (
           (rest) => checked(result, bound, rest),
         );
         state = `${result}.s`;
-        return;
+        continue;
       }
       const name = declaration.name.text;
       words.add(name);
-      if (initializer === undefined && !isLet) return;
+      if (initializer === undefined && !isLet) continue;
       const lhs = `l${index + 1}`;
       const referenced = nameReference(declaration.name, scope)(state, "ctx");
       steps.push((rest) => checked(lhs, referenced, rest));
@@ -4388,24 +4186,18 @@ export const specialize = (
         : apply("PutValueThen", [apply("Val", [lhs]), assigned ?? "Undefined"]);
       steps.push((rest) => checked(result, initialization, rest));
       state = `${result}.s`;
-    });
+    }
     if (steps.length === 0) return (current) => apply("Ok", [current, "Empty"]);
     return defineCode("Declare", chain(steps, apply("Ok", [state, "Empty"])));
   };
 
-  // A statement list's evaluation (§14.2.2): the completion of the last statement that has a
-  // value, each statement in its own operator.
   const statementList = (statements: readonly ts.Statement[], scope: Scope): Code => {
     const list = statementSequence(statements, scope);
-    // A block's, function body's, or module's resources are disposed of once its statements
-    // complete (EvaluateDisposing in JS.tla).
     return hasUsing(statements)
       ? (state, context) => apply("DisposeThen", [dot(context, "lex"), list(state, context)])
       : list;
   };
 
-  // The statements in order, each in an operator of its own. A list of more than 64 runs as its
-  // halves, each a list, so that thousands of statements nest log n deep rather than n.
   const statementSequence = (statements: readonly ts.Statement[], scope: Scope): Code => {
     if (statements.length === 0) return (state) => apply("Ok", [state, "Empty"]);
     if (statements.length > 64) {
@@ -4423,7 +4215,6 @@ export const specialize = (
       );
     }
     const statementCodes = statements.map((current) => statement(current, scope, []));
-    // Each statement's result, its value Empty's where it has none, of the statement before it.
     const results = statementCodes.map((code, index) =>
       apply("StatementResult", [
         code(index === 0 ? "s" : `q${index}.s`, "ctx"),
@@ -4436,15 +4227,13 @@ export const specialize = (
       chain(
         results
           .slice(0, -1)
-          .map((result, index) => (rest: Expression) => checked(`q${index + 1}`, result, rest)),
+          .map((result, index) => (rest: CodeNode) => checked(`q${index + 1}`, result, rest)),
         results[results.length - 1],
       ),
     );
     return (state, context) => apply(name, [state, context]);
   };
 
-  // Blocks (§14.2.2) and BlockDeclarationInstantiation (§14.2.3). A block that declares nothing
-  // runs in its context, as a new environment without bindings changes nothing it can observe.
   const block = (statements: readonly ts.Statement[], scope: Scope): Code => {
     const declarations = getLexicalDeclarations(statements, true);
     const list = statementList(statements, scope);
@@ -4465,19 +4254,17 @@ export const specialize = (
     );
   };
 
-  // Whether declarations bind a name that an environment holds rather than a frame.
   const hasBound = (declarations: readonly LexicalDeclaration[], scope: Scope) =>
     declarations.some(
       (declaration) => getBound(declaration.names, declaration.nodes, scope).length > 0,
     );
 
-  // BlockDeclarationInstantiation (§14.2.3, §B.3.2.6): the state once the declarations have their
-  // bindings in the environment that the context's lexical environment is, and each function its
-  // object.
   const blockDeclarations = (declarations: LexicalDeclaration[], scope: Scope): Code => {
     const steps: Step[] = [];
     let state = "s";
-    declarations.forEach((declaration, index) => {
+    for (let index = 0; index < declarations.length; index++) {
+      const declaration = declarations[index];
+
       const bound = getBound(declaration.names, declaration.nodes, scope);
       steps.push(
         letStep([
@@ -4488,7 +4275,7 @@ export const specialize = (
               : apply("BlockBindNames", [
                   state,
                   "ctx.lex",
-                  tuple(bound.map(getUnits)),
+                  tuple(bound.map(codeUnits)),
                   getBool(declaration.isConst),
                 ]),
             getSlots(declaration.nodes, scope),
@@ -4508,14 +4295,14 @@ export const specialize = (
             slot === undefined
               ? ifThen(
                   dot(
-                    subscript(dot(apply("E", [`${object}.s`, "ctx.lex"]), "b"), [getUnits(units)]),
+                    subscript(dot(apply("E", [`${object}.s`, "ctx.lex"]), "b"), [codeUnits(units)]),
                     "init",
                   ),
                   dot(
                     apply("SetMutableBinding", [
                       `${object}.s`,
                       "ctx.lex",
-                      getUnits(units),
+                      codeUnits(units),
                       apply("Val", [object]),
                       "FALSE",
                     ]),
@@ -4525,23 +4312,21 @@ export const specialize = (
                     apply("InitializeBinding", [
                       `${object}.s`,
                       "ctx.lex",
-                      getUnits(units),
+                      codeUnits(units),
                       apply("Val", [object]),
                     ]),
                     "s",
                   ),
                 )
               : dot(
-                  apply("LocalInitialize", [`${object}.s`, num(slot), apply("Val", [object])]),
+                  apply("LocalInitialize", [`${object}.s`, numeral(slot), apply("Val", [object])]),
                   "s",
                 ),
           ]),
         );
         state = `fb${index + 1}`;
       }
-    });
-    // A list of no declarations has a line of two spaces before its state, as the steps' text
-    // joined to it had.
+    }
     const operator = define(
       "Declarations",
       ["s", "ctx"],
@@ -4550,8 +4335,6 @@ export const specialize = (
     return (current, context) => apply(operator, [current, context]);
   };
 
-  // The while, do-while, and for statements (§14.7), whose iterations JS.tla's LoopFrom runs: a
-  // loop is [id, labels, lets], and LoopIteration runs the iteration of the loop id.
   const loop = (
     node: ts.WhileStatement | ts.DoStatement | ts.ForStatement,
     scope: Scope,
@@ -4559,16 +4342,15 @@ export const specialize = (
   ): Code => {
     const id = loops.length + 1;
     loops.push({ id });
-    const getLabels = () => setOf(labels.map(getUnits));
+    const getLabels = () => setOf(labels.map(codeUnits));
     const getLoop = (lets: Operand) =>
       recordOf([
-        ["id", num(id)],
+        ["id", numeral(id)],
         ["labels", getLabels()],
         ["lets", lets],
       ]);
     const body = statement(node.statement, scope, []);
-    // The end of an iteration whose body completed abruptly, or the rest.
-    const getIterationEnd = (rest: Expression) =>
+    const getIterationEnd = (rest: CodeNode) =>
       ifThen(
         apply("#", [apply("IterationEnd", ["b", "loop.labels", "v"]), "Empty"]),
         apply("IterationEnd", ["b", "loop.labels", "v"]),
@@ -4576,7 +4358,7 @@ export const specialize = (
       );
     const getLoopFrom = (): Code => (state, context) =>
       apply("BreakTargetThen", [
-        apply("LoopFrom", [state, context, getLoop(tuple([])), "Undefined", num(0)]),
+        apply("LoopFrom", [state, context, getLoop(tuple([])), "Undefined", numeral(0)]),
       ]);
     if (ts.isWhileStatement(node)) {
       const test = value(node.expression, scope);
@@ -4667,11 +4449,8 @@ export const specialize = (
       const nodes = initializer.declarations.flatMap((item) => getBoundIdentifiers(item.name));
       const names = getBound(getDeclaredNames(initializer), nodes, scope);
       const slots = getSlots(nodes, scope);
-      // CreatePerIterationEnvironment (§14.7.4.4) copies the let bindings so that each closure an
-      // iteration makes keeps its own. Where the statement makes no closure, nothing can tell the
-      // copies from the bindings they copy, so the iterations share one environment.
       const lets =
-        isConst(initializer) || !hasClosure(node) ? tuple([]) : tuple(names.map(getUnits));
+        isConst(initializer) || !hasClosure(node) ? tuple([]) : tuple(names.map(codeUnits));
       const declaration = declarationList(initializer, scope);
       if (names.length === 0) {
         return defineCode(
@@ -4693,7 +4472,7 @@ export const specialize = (
             apply("BlockBindNames", [
               "env.s",
               "env.e",
-              tuple(names.map(getUnits)),
+              tuple(names.map(codeUnits)),
               getBool(isConst(initializer)),
             ]),
             slots,
@@ -4730,27 +4509,22 @@ export const specialize = (
     );
   };
 
-  // The for-in and for-of statements (§14.7.5): ForIn/OfHeadEvaluation, then JS.tla's LoopFrom
-  // over the iteration LoopIteration gives for the loop's id.
   const forInOf = (
     node: ts.ForInStatement | ts.ForOfStatement,
     scope: Scope,
     labels: string[],
   ): Code => {
     const isEnumerate = ts.isForInStatement(node);
-    // A for-await statement awaits each result of its async iterator's next.
     const isAwait = ts.isForOfStatement(node) && node.awaitModifier !== undefined;
     if (isAwait) isAsync = true;
     const id = loops.length + 1;
     loops.push({ id });
     const initializer = node.initializer;
     const body = statement(node.statement, scope, []);
-    let bind: Expression;
+    let bind: CodeNode;
     let tdz: string[] = [];
     let tdzSlots: number[] = [];
     if (ts.isVariableDeclarationList(initializer) && initializer.declarations.length === 0) {
-      // TypeScript parses the identifier let as the head of a for-in statement outside strict
-      // mode as a let declaration of no names.
       if (!isEnumerate || scope.isStrict) {
         throw new TlaTypeScriptError("tla-ts can't compile a declaration of no names", node);
       }
@@ -4760,7 +4534,7 @@ export const specialize = (
         "ctx",
         apply("AssignToThen", [
           apply("Val", ["value"]),
-          apply("ResolveBinding", ["value.s", "ctx", getUnits("let"), "FALSE"]),
+          apply("ResolveBinding", ["value.s", "ctx", codeUnits("let"), "FALSE"]),
         ]),
       ]);
     } else if (ts.isVariableDeclarationList(initializer)) {
@@ -4784,11 +4558,10 @@ export const specialize = (
         tdzSlots = [slot];
         bind = apply("ResultThen", [
           "ctx",
-          apply("LocalInitialize", ["value.s", num(slot), apply("Val", ["value"])]),
+          apply("LocalInitialize", ["value.s", numeral(slot), apply("Val", ["value"])]),
         ]);
       } else if (isLexical(initializer)) {
         tdz = names;
-        // A using declaration's binding adds its value's resource first (ForInOfBind in JS.tla).
         const kind = getResourceKind(initializer);
         if (kind !== "normal") words.add(kind === "sync-dispose" ? "dispose" : "asyncDispose");
         bind = letIn(
@@ -4801,7 +4574,7 @@ export const specialize = (
               apply("BlockBindNames", [
                 "env.s",
                 "env.e",
-                tuple(names.map(getUnits)),
+                tuple(names.map(codeUnits)),
                 getBool(isConst(initializer)),
               ]),
             ),
@@ -4861,7 +4634,6 @@ export const specialize = (
           ])
         : body("bound.s", apply("Val", ["bound"]));
     const next = apply("Call", ["s", "it.next", "it.iterator", tuple([])]);
-    // The iteration of the iterator it that the loop holds.
     loops[id - 1].body = letIn(
       [defineOperator("it", [], "loop.it")],
       chain(
@@ -4895,21 +4667,20 @@ export const specialize = (
       ),
     );
     const expression = value(node.expression, scope);
-    // §B.3.5: a var's initializer in a for-in head assigns the var before the head's expression.
-    const initialized =
+    const innerInitialized =
       ts.isVariableDeclarationList(initializer) &&
       initializer.declarations[0]?.initializer !== undefined
         ? declarationList(initializer, scope)
         : undefined;
     const head =
-      initialized !== undefined
-        ? checked("d", initialized("s", "ctx"), expression("d.s", "ctx"))
+      innerInitialized !== undefined
+        ? checked("d", innerInitialized("s", "ctx"), expression("d.s", "ctx"))
         : tdz.length === 0
           ? expression(resetSlots("s", tdzSlots), "ctx")
           : letIn(
               [defineOperator("env", [], apply("NewDeclarativeEnvironment", ["s", "ctx.lex"]))],
               expression(
-                apply("BlockBindNames", ["env.s", "env.e", tuple(tdz.map(getUnits)), "FALSE"]),
+                apply("BlockBindNames", ["env.s", "env.e", tuple(tdz.map(codeUnits)), "FALSE"]),
                 apply("WithLex", ["ctx", "env.e"]),
               ),
             );
@@ -4920,8 +4691,8 @@ export const specialize = (
         apply("ForInOfHeadThen", [
           "ctx",
           recordOf([
-            ["id", num(id)],
-            ["labels", setOf(labels.map(getUnits))],
+            ["id", numeral(id)],
+            ["labels", setOf(labels.map(codeUnits))],
             ["lets", tuple([])],
             ["it", "Empty"],
             [
@@ -4929,7 +4700,10 @@ export const specialize = (
               string(isEnumerate ? "enumerate" : isAwait ? "async-iterate" : "iterate"),
             ],
             ["iteratorKind", string(isAwait ? "async" : "sync")],
-            ["text", isEnumerate || isAwait || printed === undefined ? "Empty" : getUnits(printed)],
+            [
+              "text",
+              isEnumerate || isAwait || printed === undefined ? "Empty" : codeUnits(printed),
+            ],
           ]),
           head,
         ]),
@@ -4937,8 +4711,6 @@ export const specialize = (
     );
   };
 
-  // The switch statement (§14.12): CaseBlockEvaluation searches the clauses before the default,
-  // then those after it, and runs every clause from the one that matches, or from the default.
   const switchStatement = (node: ts.SwitchStatement, scope: Scope): Code => {
     const clauses = node.caseBlock.clauses;
     const defaultIndex = clauses.findIndex(ts.isDefaultClause);
@@ -4961,14 +4733,15 @@ export const specialize = (
         ),
       );
     }
-    const order = clauses.map((_, index) => index).filter((index) => index !== defaultIndex);
-    let search: Expression =
+    const order = clauses.map((_value, index) => index).filter((index) => index !== defaultIndex);
+    let search: CodeNode =
       defaultIndex === -1
         ? apply("Ok", ["s", "Undefined"])
         : apply(runs[defaultIndex], ["s", "ctx", "Undefined"]);
     for (let position = order.length - 1; position >= 0; position--) {
       const index = order[position];
-      const clause = clauses[index] as ts.CaseClause;
+      const clause = clauses[index];
+      if (!ts.isCaseClause(clause)) continue;
       const selector = value(clause.expression, scope);
       const rest = define("CaseSearch", ["s", "ctx", "input"], search);
       search = checked(
@@ -5020,7 +4793,6 @@ export const specialize = (
     );
   };
 
-  // The try statement (§14.15).
   const tryStatement = (node: ts.TryStatement, scope: Scope): Code => {
     const tryBlock = block(node.tryBlock.statements, scope);
     const clause = node.catchClause;
@@ -5033,7 +4805,10 @@ export const specialize = (
         parameter === undefined
           ? catchBlock("r.s", "ctx")
           : slot !== undefined
-            ? catchBlock(dot(apply("LocalInitialize", ["r.s", num(slot), "r.c.value"]), "s"), "ctx")
+            ? catchBlock(
+                dot(apply("LocalInitialize", ["r.s", numeral(slot), "r.c.value"]), "s"),
+                "ctx",
+              )
             : letIn(
                 [
                   defineOperator("env", [], apply("NewCatchEnvironment", ["r.s", "ctx.lex"])),
@@ -5045,7 +4820,7 @@ export const specialize = (
                       apply("BlockBindNames", [
                         "env.s",
                         "env.e",
-                        tuple(getBoundNames(parameter.name).map(getUnits)),
+                        tuple(getBoundNames(parameter.name).map(codeUnits)),
                         "FALSE",
                       ]),
                       "cctx",
@@ -5056,7 +4831,16 @@ export const specialize = (
                 ],
                 ifThen(apply("IsAbrupt", ["b"]), "b", catchBlock("b.s", "cctx")),
               );
-      steps.push(letStep(["c", ifThen(apply("=", ["r.c.type", string("throw")]), handler, "r")]));
+      steps.push(
+        letStep([
+          "c",
+          ifThen(
+            apply("=", ["r.c.type", string("throw")]),
+            ifThen(apply("IsExiting", ["r.s"]), "r", handler),
+            "r",
+          ),
+        ]),
+      );
     } else steps.push(letStep(["c", "r"]));
     return defineCode(
       "Try",
@@ -5064,15 +4848,18 @@ export const specialize = (
         steps,
         node.finallyBlock === undefined
           ? apply("UpdateEmptyThen", ["Undefined", "c"])
-          : apply("TryFinallyThen", [
-              "c.c",
-              block(node.finallyBlock.statements, scope)("c.s", "ctx"),
-            ]),
+          : ifThen(
+              apply("IsExiting", ["c.s"]),
+              apply("UpdateEmptyThen", ["Undefined", "c"]),
+              apply("TryFinallyThen", [
+                "c.c",
+                block(node.finallyBlock.statements, scope)("c.s", "ctx"),
+              ]),
+            ),
       ),
     );
   };
 
-  // ScriptEvaluation (§16.1.6) with GlobalDeclarationInstantiation (§16.1.7).
   const script = (sourceFile: ts.SourceFile) => {
     const statements = sourceFile.statements;
     const isStrict = hasUseStrict(statements);
@@ -5096,7 +4883,7 @@ export const specialize = (
       (rest) =>
         ifThen(
           exists(
-            [boundIn("n", setOf([...lexicalNames, ...dedupe(varScoped.names)].map(getUnits)))],
+            [boundIn("n", setOf([...lexicalNames, ...dedupe(varScoped.names)].map(codeUnits)))],
             apply("HasLexicalDeclaration", ["s", "env", "n"]),
           ),
           apply("ThrowError", ["s", string("SyntaxError")]),
@@ -5105,7 +4892,7 @@ export const specialize = (
       (rest) =>
         checked(
           "restricted",
-          apply("AnyRestrictedGlobal", ["s", "env", tuple(lexicalNames.map(getUnits))]),
+          apply("AnyRestrictedGlobal", ["s", "env", tuple(lexicalNames.map(codeUnits))]),
           ifThen(
             apply("Val", ["restricted"]),
             apply("ThrowError", ["restricted.s", string("SyntaxError")]),
@@ -5118,7 +4905,7 @@ export const specialize = (
           apply("CheckGlobalNames", [
             "restricted.s",
             "env",
-            tuple([...functionNames].reverse().map(getUnits)),
+            tuple([...functionNames].reverse().map(codeUnits)),
             "TRUE",
           ]),
           rest,
@@ -5129,14 +4916,12 @@ export const specialize = (
           apply("CheckGlobalNames", [
             "fnCheck.s",
             "env",
-            tuple(declaredVarNames.map(getUnits)),
+            tuple(declaredVarNames.map(codeUnits)),
             "FALSE",
           ]),
           rest,
         ),
     ];
-    // Step 12 (§B.3.2.2): outside strict mode, var bindings for the block functions that the
-    // global object can take.
     const hoisted = isStrict ? [] : getHoistableFunctions(statements);
     if (hoisted.length > 0) {
       steps.push((rest) =>
@@ -5148,29 +4933,33 @@ export const specialize = (
             tuple(
               hoisted.map((declaration) =>
                 recordOf([
-                  ["name", getUnits(declaration.name?.text ?? "*default*")],
-                  ["site", num(getSite(declaration))],
+                  ["name", codeUnits(declaration.name?.text ?? "*default*")],
+                  ["site", numeral(getSite(declaration))],
                 ]),
               ),
             ),
-            setOf([...functionNames, ...declaredVarNames].map(getUnits)),
+            setOf([...functionNames, ...declaredVarNames].map(codeUnits)),
           ]),
           rest,
         ),
       );
     }
     let state = hoisted.length > 0 ? "hoist.s" : "varCheck.s";
-    lexical.forEach((declaration, index) => {
+    for (let index = 0; index < lexical.length; index++) {
+      const declaration = lexical[index];
+
       const created = apply("CreateGlobalLexicalNames", [
         state,
         "env",
-        tuple(declaration.names.map(getUnits)),
+        tuple(declaration.names.map(codeUnits)),
         getBool(declaration.isConst),
       ]);
       steps.push((rest) => checked(`x${index + 1}`, created, rest));
       state = `x${index + 1}.s`;
-    });
-    functions.forEach((declaration, index) => {
+    }
+    for (let index = 0; index < functions.length; index++) {
+      const declaration = functions[index];
+
       const instantiate = instantiateFunction(declaration, scope);
       const instantiated = instantiate(state, apply("ScriptContext", ["s"]));
       steps.push(letStep([`g${index + 1}`, instantiated]), (rest) =>
@@ -5179,7 +4968,7 @@ export const specialize = (
           apply("CreateGlobalFunctionBinding", [
             `g${index + 1}.s`,
             "env",
-            getUnits(declaration.name?.text ?? "default"),
+            codeUnits(declaration.name?.text ?? "default"),
             apply("Val", [`g${index + 1}`]),
             "FALSE",
           ]),
@@ -5187,12 +4976,12 @@ export const specialize = (
         ),
       );
       state = `h${index + 1}.s`;
-    });
+    }
     const varState = state;
     steps.push((rest) =>
       checked(
         "i",
-        apply("CreateGlobalVars", [varState, "env", tuple(declaredVarNames.map(getUnits))]),
+        apply("CreateGlobalVars", [varState, "env", tuple(declaredVarNames.map(codeUnits))]),
         rest,
       ),
     );
@@ -5203,17 +4992,13 @@ export const specialize = (
     );
   };
 
-  // The files of a module's specifiers, as a function from each specifier's code units.
   const getTargets = (file: ProgramFile) =>
     file.targets.size === 0
       ? tuple([])
       : [...file.targets]
-          .map((target) => parenthesized(apply(":>", [getUnits(target[0]), num(target[1])])))
+          .map((target) => parenthesized(apply(":>", [codeUnits(target[0]), numeral(target[1])])))
           .reduce((left, right) => apply("@@", [left, right]));
-  const getNames = (file: ProgramFile) => setOf((file.names ?? []).map(getUnits));
-  // The error that Node's resolution throws for each specifier that only an import() of the file
-  // requests, which the host's code for import() throws, as a function from each specifier's code
-  // units.
+  const getNames = (file: ProgramFile) => setOf((file.names ?? []).map(codeUnits));
   const getFailures = (file: ProgramFile) => {
     const failures = [...(file.failures ?? [])].filter(
       (failure) => file.targets.get(failure[0]) === 0,
@@ -5224,13 +5009,13 @@ export const specialize = (
           .map((failure) =>
             parenthesized(
               apply(":>", [
-                getUnits(failure[0]),
+                codeUnits(failure[0]),
                 recordOf([
-                  ["name", getUnits(failure[1].name)],
-                  ["code", getUnits(failure[1].code)],
-                  ["message", getUnits(failure[1].message)],
+                  ["name", codeUnits(failure[1].name)],
+                  ["code", codeUnits(failure[1].code)],
+                  ["message", codeUnits(failure[1].message)],
                   ["hasUrl", getBool(failure[1].url !== undefined)],
-                  ["url", getUnits(failure[1].url ?? "")],
+                  ["url", codeUnits(failure[1].url ?? "")],
                 ]),
               ]),
             ),
@@ -5238,16 +5023,9 @@ export const specialize = (
           .reduce((left, right) => apply("@@", [left, right]));
   };
 
-  // A Source Text Module Record's fields that ParseModule (§16.2.1.7.1) reads of the module's code,
-  // as JS.tla's ImportEntries, ExportEntries, ModuleRequests, and ModuleRequestPhases give them, the
-  // file of each request, and the module's body, which RunBody runs; and the declarations that
-  // InitializeEnvironment (§16.2.1.7.3.1) instantiates once the module binds its imports.
   const moduleCode = (file: ProgramFile, number: number) => {
     const statements = file.sourceFile.statements;
     const scope: Scope = { isStrict: true, isClassBody: false, isAsyncGenerator: false };
-    // ModuleRequest (§16.2.1.4), with the attributes of its with clause (WithClauseToAttributes,
-    // §16.2.2.4), a function from each key to its value, and its text, by which requests that
-    // read alike are one.
     const getRequest = (node: ts.ImportDeclaration | ts.ExportDeclaration) => {
       const specifier = node.moduleSpecifier;
       if (specifier === undefined || !ts.isStringLiteral(specifier)) return undefined;
@@ -5256,14 +5034,16 @@ export const specialize = (
       }
       const attributes = (node.attributes?.elements ?? []).map((element) =>
         ts.isStringLiteral(element.value)
-          ? parenthesized(apply(":>", [getUnits(element.name.text), getUnits(element.value.text)]))
+          ? parenthesized(
+              apply(":>", [codeUnits(element.name.text), codeUnits(element.value.text)]),
+            )
           : undefined,
       );
       if (attributes.some((attribute) => attribute === undefined)) {
         throw new TlaTypeScriptError("tla-ts can't read this import attribute", node);
       }
       const request = recordOf([
-        ["specifier", getUnits(specifier.text)],
+        ["specifier", codeUnits(specifier.text)],
         [
           "attributes",
           attributes.length === 0
@@ -5273,45 +5053,47 @@ export const specialize = (
                 .reduce((left, right) => apply("@@", [left, right])),
         ],
       ]);
-      return { request, text: printCodeExpression(request) };
+      return { request, text: printCode(request) };
     };
-    const imports: Expression[] = [];
+    const imports: CodeNode[] = [];
     const importedNames: string[] = [];
-    const exports: Expression[] = [];
-    const requests: { request: Expression; text: string }[] = [];
-    for (const statement of statements) {
+    const exports: CodeNode[] = [];
+    const requests: { request: CodeNode; text: string }[] = [];
+    for (const innerStatement of statements) {
       if (
-        ts.isImportEqualsDeclaration(statement) ||
-        (ts.isExportAssignment(statement) && statement.isExportEquals === true)
+        ts.isImportEqualsDeclaration(innerStatement) ||
+        (ts.isExportAssignment(innerStatement) && innerStatement.isExportEquals === true)
       ) {
         throw new TlaTypeScriptError(
           "tla-ts can't compile TypeScript's CommonJS syntax to JS.tla",
-          statement,
+          innerStatement,
         );
       }
-      const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
-      if (ts.isImportDeclaration(statement)) {
-        const request = getRequest(statement);
+      const clause = ts.isImportDeclaration(innerStatement)
+        ? innerStatement.importClause
+        : undefined;
+      if (ts.isImportDeclaration(innerStatement)) {
+        const request = getRequest(innerStatement);
         if (request === undefined) continue;
         requests.push(request);
         if (clause?.phaseModifier !== undefined) {
           throw new TlaTypeScriptError(
             "tla-ts can't import a module's source or defer it yet",
-            statement,
+            innerStatement,
           );
         }
-        const getEntry = (importName: Expression, localName: string) => {
+        const getEntry = (importName: CodeNode, localName: string) => {
           importedNames.push(localName);
           return recordOf([
             ["request", request.request],
             ["isNamespace", "FALSE"],
             ["isSource", "FALSE"],
             ["importName", importName],
-            ["localName", getUnits(localName)],
+            ["localName", codeUnits(localName)],
           ]);
         };
         if (clause?.name !== undefined)
-          imports.push(getEntry(getUnits("default"), clause.name.text));
+          imports.push(getEntry(codeUnits("default"), clause.name.text));
         const bindings = clause?.namedBindings;
         if (bindings !== undefined && ts.isNamespaceImport(bindings)) {
           importedNames.push(bindings.name.text);
@@ -5322,25 +5104,23 @@ export const specialize = (
               ["isSource", "FALSE"],
               ["isDeferred", "FALSE"],
               ["importName", tuple([])],
-              ["localName", getUnits(bindings.name.text)],
+              ["localName", codeUnits(bindings.name.text)],
             ]),
           );
         }
         if (bindings !== undefined && ts.isNamedImports(bindings)) {
-          bindings.elements.forEach((element) =>
+          for (const element of bindings.elements)
             imports.push(
-              getEntry(getUnits((element.propertyName ?? element.name).text), element.name.text),
-            ),
-          );
+              getEntry(codeUnits((element.propertyName ?? element.name).text), element.name.text),
+            );
         }
         continue;
       }
-      if (ts.isExportDeclaration(statement)) {
-        const request = getRequest(statement);
+      if (ts.isExportDeclaration(innerStatement)) {
+        const request = getRequest(innerStatement);
         if (request !== undefined) requests.push(request);
-        const clause = statement.exportClause;
-        // An export entry of the request, which a statement with a clause has.
-        const getExportEntry = (exportName: Expression, kind: string, importName: Expression) =>
+        const innerClause = innerStatement.exportClause;
+        const getExportEntry = (exportName: CodeNode, kind: string, importName: CodeNode) =>
           apply("ExportEntry", [
             exportName,
             request?.request ?? "Empty",
@@ -5348,83 +5128,82 @@ export const specialize = (
             importName,
             tuple([]),
           ]);
-        if (request === undefined && clause !== undefined && ts.isNamedExports(clause)) {
-          clause.elements.forEach((element) =>
+        if (request === undefined && innerClause !== undefined && ts.isNamedExports(innerClause)) {
+          for (const element of innerClause.elements)
             exports.push(
               apply("LocalExport", [
-                getUnits(element.name.text),
-                getUnits((element.propertyName ?? element.name).text),
+                codeUnits(element.name.text),
+                codeUnits((element.propertyName ?? element.name).text),
               ]),
-            ),
-          );
-        } else if (clause === undefined) {
+            );
+        } else if (innerClause === undefined) {
           exports.push(getExportEntry(tuple([]), "star", tuple([])));
-        } else if (ts.isNamespaceExport(clause)) {
-          exports.push(getExportEntry(getUnits(clause.name.text), "namespace", tuple([])));
+        } else if (ts.isNamespaceExport(innerClause)) {
+          exports.push(getExportEntry(codeUnits(innerClause.name.text), "namespace", tuple([])));
         } else {
-          clause.elements.forEach((element) =>
+          for (const element of innerClause.elements)
             exports.push(
               getExportEntry(
-                getUnits(element.name.text),
+                codeUnits(element.name.text),
                 "name",
-                getUnits((element.propertyName ?? element.name).text),
+                codeUnits((element.propertyName ?? element.name).text),
               ),
-            ),
-          );
+            );
         }
         continue;
       }
-      if (ts.isExportAssignment(statement)) {
-        exports.push(apply("LocalExport", [getUnits("default"), getUnits("*default*")]));
+      if (ts.isExportAssignment(innerStatement)) {
+        exports.push(apply("LocalExport", [codeUnits("default"), codeUnits("*default*")]));
         continue;
       }
-      if (!isExported(statement)) continue;
-      if (ts.isVariableStatement(statement)) {
-        getDeclaredNames(statement.declarationList).forEach((name) =>
-          exports.push(apply("LocalExport", [getUnits(name), getUnits(name)])),
-        );
-      } else if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) {
-        const name = getDeclaredName(statement);
+      if (!isExported(innerStatement)) continue;
+      if (ts.isVariableStatement(innerStatement)) {
+        for (const name of getDeclaredNames(innerStatement.declarationList))
+          exports.push(apply("LocalExport", [codeUnits(name), codeUnits(name)]));
+      } else if (
+        ts.isFunctionDeclaration(innerStatement) ||
+        ts.isClassDeclaration(innerStatement)
+      ) {
+        const name = getDeclaredName(innerStatement);
         exports.push(
           apply("LocalExport", [
-            getUnits(hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ? "default" : name),
-            getUnits(name),
+            codeUnits(hasModifier(innerStatement, ts.SyntaxKind.DefaultKeyword) ? "default" : name),
+            codeUnits(name),
           ]),
         );
       } else {
         throw new TlaTypeScriptError(
-          `tla-ts can't export ${ts.SyntaxKind[statement.kind]} from a module to JS.tla`,
-          statement,
+          `tla-ts can't export ${ts.SyntaxKind[innerStatement.kind]} from a module to JS.tla`,
+          innerStatement,
         );
       }
     }
-    // LexicallyScopedDeclarations (§16.2.1.4) of the module: its let, const, class, and function
-    // declarations, and *default* for a default export of an expression.
-    const lexical = statements.flatMap((statement): LexicalDeclaration[] =>
-      ts.isFunctionDeclaration(statement)
+    const lexical = statements.flatMap((innerStatement): LexicalDeclaration[] =>
+      ts.isFunctionDeclaration(innerStatement)
         ? [
             {
-              names: [getDeclaredName(statement)],
-              nodes: [statement],
+              names: [getDeclaredName(innerStatement)],
+              nodes: [innerStatement],
               isConst: false,
-              fn: statement,
+              fn: innerStatement,
             },
           ]
-        : ts.isClassDeclaration(statement)
+        : ts.isClassDeclaration(innerStatement)
           ? [
               {
-                names: [getDeclaredName(statement)],
-                nodes: [statement],
+                names: [getDeclaredName(innerStatement)],
+                nodes: [innerStatement],
                 isConst: false,
                 fn: undefined,
               },
             ]
-          : ts.isExportAssignment(statement)
-            ? [{ names: ["*default*"], nodes: [statement], isConst: false, fn: undefined }]
-            : getLexicalDeclarations([statement], false),
+          : ts.isExportAssignment(innerStatement)
+            ? [{ names: ["*default*"], nodes: [innerStatement], isConst: false, fn: undefined }]
+            : getLexicalDeclarations([innerStatement], false),
     );
     const varNames = dedupe(
-      getVarScoped(statements.filter((statement) => !ts.isFunctionDeclaration(statement))).names,
+      getVarScoped(statements.filter((innerStatement) => !ts.isFunctionDeclaration(innerStatement)))
+        .names,
     );
     moduleNames = new Set([
       ...varNames,
@@ -5455,7 +5234,7 @@ export const specialize = (
               apply("CreateVarBindings", [
                 "s",
                 "env",
-                tuple(varNames.map(getUnits)),
+                tuple(varNames.map(codeUnits)),
                 "env",
                 "FALSE",
                 setOf([]),
@@ -5479,10 +5258,10 @@ export const specialize = (
         `ModuleNode${number}`,
         [],
         recordOf([
-          ["file", num(number)],
+          ["file", numeral(number)],
           ["kind", string("module")],
-          ["facade", num(file.facade ?? 0)],
-          ["body", recordOf([["code", num(bodies.length)]])],
+          ["facade", numeral(file.facade ?? 0)],
+          ["body", recordOf([["code", numeral(bodies.length)]])],
           ["hasTopLevelAwait", getBool(hasTopLevelAwait(file.sourceFile))],
           ["imports", tuple(imports)],
           ["exports", tuple(exports)],
@@ -5507,10 +5286,6 @@ export const specialize = (
     return declarations;
   };
 
-  // A CommonJS module's code: the function that Node wraps the module's code in, which RequireFile
-  // calls with the module's exports, require, module, __filename and __dirname, as Node's loader
-  // does (lib/internal/modules/cjs/loader.js). Its code may not read the wrapper's arguments
-  // object, whose callee is the runtime's function rather than Node's.
   const commonJsCode = (file: ProgramFile, number: number) => {
     const directory = file.path.slice(0, Math.max(file.path.lastIndexOf("/"), 1));
     const addNode = (code: Operand) =>
@@ -5519,16 +5294,16 @@ export const specialize = (
           `ModuleNode${number}`,
           [],
           recordOf([
-            ["file", num(number)],
+            ["file", numeral(number)],
             ["kind", string("commonjs")],
             ["code", code],
-            ["filename", getUnits(file.path)],
-            ["dirname", getUnits(directory)],
+            ["filename", codeUnits(file.path)],
+            ["dirname", codeUnits(directory)],
             ["targets", getTargets(file)],
             ["names", getNames(file)],
             ["failures", getFailures(file)],
-            ["exportNames", tuple(file.exportNames.map(getUnits))],
-            ["missing", setOf([...(file.missingRequires ?? [])].map(getUnits))],
+            ["exportNames", tuple(file.exportNames.map(codeUnits))],
+            ["missing", setOf([...(file.missingRequires ?? [])].map(codeUnits))],
           ]),
         ),
       );
@@ -5537,22 +5312,23 @@ export const specialize = (
       addNode("None");
       return undefined;
     }
-    const statement = file.sourceFile.statements[0];
+    const innerStatement = file.sourceFile.statements[0];
     const wrapper =
-      ts.isExpressionStatement(statement) && ts.isParenthesizedExpression(statement.expression)
-        ? statement.expression.expression
+      ts.isExpressionStatement(innerStatement) &&
+      ts.isParenthesizedExpression(innerStatement.expression)
+        ? innerStatement.expression.expression
         : undefined;
     if (wrapper === undefined || !ts.isFunctionExpression(wrapper)) {
-      throw new TlaTypeScriptError("tla-ts can't read this CommonJS module", statement);
+      throw new TlaTypeScriptError("tla-ts can't read this CommonJS module", innerStatement);
     }
     if (getMayUseArguments(wrapper.body)) {
       throw new TlaTypeScriptError(
         "tla-ts can't read the arguments of the function that Node wraps a CommonJS module in",
-        statement,
+        innerStatement,
       );
     }
-    // The entry's bindings that a model's steps read, which its environment holds.
     if (number === 1) keptByWrapper.set(wrapper, internalKeys);
+    commonJsWrappers.add(wrapper);
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
       { isStrict: false, isClassBody: false, isAsyncGenerator: false },
@@ -5562,14 +5338,13 @@ export const specialize = (
   };
 
   const entry = files[0];
-  // A script that calls import() loads the files of its specifiers.
   if (entry.kind === "script" && files.length > 1) {
     addDefinition(
       defineOperator(
         "ModuleNode1",
         [],
         recordOf([
-          ["file", num(1)],
+          ["file", numeral(1)],
           ["kind", string("script")],
           ["targets", getTargets(entry)],
           ["names", getNames(entry)],
@@ -5585,10 +5360,10 @@ export const specialize = (
         `ModuleNode${number}`,
         [],
         recordOf([
-          ["file", num(number)],
+          ["file", numeral(number)],
           ["kind", string("json")],
           ["isValid", getBool(file.json !== undefined)],
-          ["text", getUnits((file.json ?? "").replace(/^\uFEFF/, ""))],
+          ["text", codeUnits((file.json ?? "").replace(/^\uFEFF/, ""))],
         ]),
       ),
     );
@@ -5601,22 +5376,25 @@ export const specialize = (
         `ModuleNode${number}`,
         [],
         recordOf([
-          ["file", num(number)],
+          ["file", numeral(number)],
           ["kind", string("rejected")],
         ]),
       ),
     );
     return undefined;
   };
-  // The host's code for import(), the function that NODE_IMPORT is, which SetupHostImport calls.
   const hostCode = (file: ProgramFile, number: number) => {
-    const statement = file.sourceFile.statements[0];
+    const innerStatement = file.sourceFile.statements[0];
     const wrapper =
-      ts.isExpressionStatement(statement) && ts.isParenthesizedExpression(statement.expression)
-        ? statement.expression.expression
+      ts.isExpressionStatement(innerStatement) &&
+      ts.isParenthesizedExpression(innerStatement.expression)
+        ? innerStatement.expression.expression
         : undefined;
     if (wrapper === undefined || !ts.isFunctionExpression(wrapper)) {
-      throw new TlaTypeScriptError("tla-ts can't read the host's code for import()", statement);
+      throw new TlaTypeScriptError(
+        "tla-ts can't read the host's code for import()",
+        innerStatement,
+      );
     }
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
@@ -5627,7 +5405,7 @@ export const specialize = (
         `ModuleNode${number}`,
         [],
         recordOf([
-          ["file", num(number)],
+          ["file", numeral(number)],
           ["kind", string("host")],
           ["code", code],
         ]),
@@ -5650,16 +5428,15 @@ export const specialize = (
   );
   const program =
     entry.kind === "module"
-      ? apply("RunModuleNode", ["s", apply("ModuleNode", [num(1)])])
+      ? apply("RunModuleNode", ["s", apply("ModuleNode", [numeral(1)])])
       : entry.kind === "commonjs"
-        ? apply("RequireFile", ["s", num(1), num(0)])
+        ? apply("RequireFile", ["s", numeral(1), numeral(0)])
         : apply(script(entry.sourceFile), ["s"]);
-  // A dispatch on an id to its arms, or, where it has none, a stop with the message.
   const defineDispatch = (
     name: string,
     params: string[],
     id: string,
-    count: number,
+    innerCount: number,
     getArm: (id: number) => Operand,
     message: string,
   ) =>
@@ -5668,7 +5445,9 @@ export const specialize = (
         name,
         params,
         onLine(
-          toExpression(count === 0 ? getUnreachable(message) : getDispatch(id, 1, count, getArm)),
+          toCode(
+            innerCount === 0 ? getUnreachable(message) : getDispatch(id, 1, innerCount, getArm),
+          ),
           2,
         ),
       ),
@@ -5697,9 +5476,9 @@ export const specialize = (
     (number) => bodies[number - 1]("s", "ctx"),
     "tla-ts can't run a generator the program doesn't define",
   );
-  codes.forEach((code) => {
+  for (const code of codes) {
     if (code.definition !== undefined) addDefinition(code.definition);
-  });
+  }
   defineDispatch(
     "LoopIteration",
     ["s", "ctx", "loop", "v"],
@@ -5708,13 +5487,13 @@ export const specialize = (
     (id) => apply(`Loop${id}`, ["s", "ctx", "loop", "v"]),
     "tla-ts can't run a loop the program doesn't have",
   );
-  loops.forEach((current) => {
+  for (const current of loops) {
     if (current.body !== undefined) {
       addDefinition(
         defineOperator(`Loop${current.id}`, ["s", "ctx", "loop", "v"], onLine(current.body, 2)),
       );
     }
-  });
+  }
   defineDispatch(
     "ModuleNode",
     ["id"],
@@ -5737,6 +5516,13 @@ export const specialize = (
     "",
   );
   addDefinition(defineOperator("Program", ["s"], program));
+  addDefinition(
+    defineOperator(
+      "IsEmptyFunctionCode",
+      ["id"],
+      apply("\\in", ["id", setOf(emptyFunctionCodes.map(numeral))]),
+    ),
+  );
   const sources = files.map((file) =>
     getSourceString(
       (sourceSegments.get(file.sourceFile) ?? [])
@@ -5744,10 +5530,8 @@ export const specialize = (
         .join(""),
     ),
   );
-  // The position in its file of the unit at an offset of the source text that t gives, which TLA+
-  // reads as t[2] + (offset - 1), as - binds tighter than +.
   const getSourcePosition = (offset: string) =>
-    apply("+", [subscript("t", [num(2)]), apply("-", [offset, num(1)])]);
+    apply("+", [subscript("t", [numeral(2)]), apply("-", [offset, numeral(1)])]);
   const sourceDefinitions = [
     ...sources.map((source, position) =>
       defineOperator(`SourceText${position + 1}`, [], string(source.value)),
@@ -5765,16 +5549,17 @@ export const specialize = (
                 [],
                 apply("StringUnits", [
                   apply("SubSeq", [
-                    subscript(tuple(sources.map((_, position) => `SourceText${position + 1}`)), [
-                      subscript("t", [num(1)]),
-                    ]),
-                    subscript("t", [num(2)]),
-                    subscript("t", [num(3)]),
+                    subscript(
+                      tuple(sources.map((_value, position) => `SourceText${position + 1}`)),
+                      [subscript("t", [numeral(1)])],
+                    ),
+                    subscript("t", [numeral(2)]),
+                    subscript("t", [numeral(3)]),
                   ]),
                 ]),
               ),
               onLine(
-                defineOperator("p", [], subscript("SourcePatches", [subscript("t", [num(1)])])),
+                defineOperator("p", [], subscript("SourcePatches", [subscript("t", [numeral(1)])])),
                 6,
               ),
             ],
@@ -5794,10 +5579,11 @@ export const specialize = (
     ),
   ];
   return {
-    definitions: [
-      ...sourceDefinitions.map((tree) => ({ name: tree.name, arity: tree.params.length, tree })),
-      ...definitions,
-    ],
+    definitions: [...sourceDefinitions, ...definitions].map((definition): CodeDefinition => ({
+      name: getDefinitionName(definition),
+      arity: getDefinitionArity(definition),
+      code: definition,
+    })),
     regions,
     words,
     identifiers,

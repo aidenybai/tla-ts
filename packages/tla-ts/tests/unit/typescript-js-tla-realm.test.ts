@@ -6,8 +6,6 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
-// What a compile and a check of a file on JS.tla give: the program's code and config, the check's
-// status and trace, and a failure's message, or the error that either throws.
 interface Outcome {
   code?: string;
   config?: string;
@@ -21,8 +19,6 @@ const REGISTER = `const { register } = require("node:module");
   register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
     next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context) : Promise.reject(error)));\`));`;
 
-// A worker that compiles and checks a request's file on JS.tla with the runtime that prepare gives
-// from its modules, and posts the outcome.
 const getChecker = (prepare: string) => `${REGISTER}
   const { parentPort, workerData } = require("node:worker_threads");
   const loading = Promise.all([
@@ -57,8 +53,6 @@ const getChecker = (prepare: string) => `${REGISTER}
 const source = pathToFileURL(join(import.meta.dirname, "../../src")).href;
 const directory = join(import.meta.dirname, "../../ecmascript");
 
-// Node records the host that a browser prepares JS.tla's runtime from, with the runtime's graph, on
-// a worker with the stack that test262-engine262 gives JS.tla, which starting JS.tla's realm needs.
 const recordHost = () =>
   new Promise<string>((resolve, reject) => {
     const recorder = new Worker(
@@ -98,10 +92,7 @@ const createChecker = (prepare: string, stackSizeMb: number, host?: string) => {
 
 // The live realm, Node's own, which a worker with JS.tla's deep stack prepares.
 const live = createChecker("(prepare) => prepare.prepareRuntime(workerData.directory)", 256);
-// The recorded host, read from JSON on a worker with the stack of a browser's worker, half a
-// megabyte, which only the graph's started realm fits in.
 let recorded: ReturnType<typeof createChecker> | undefined;
-// The same host in New York's time zone and a German locale, whose runtime the graph still gives.
 let zoned: ReturnType<typeof createChecker> | undefined;
 beforeAll(async () => {
   const host = await recordHost();
@@ -125,7 +116,7 @@ beforeAll(async () => {
     }),
   );
   await Promise.all([live.getOutcome("", "empty.ts"), recorded.getOutcome("", "empty.ts")]);
-}, 300_000);
+});
 afterAll(() =>
   Promise.all([
     live.checker.terminate(),
@@ -188,15 +179,9 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
     });
   });
 
-  // A recorded realm holds no functions of the host, but the answers of the tags it recorded
-  // (RECORDED_LOCALE_TAGS), so a program that asks the host about another tag stops where Node's
-  // realm answers.
   const getLocaleSource = (tag: string, expected: number) =>
     `const supported = Intl.Collator.supportedLocalesOf(["${tag}"]);\nif (supported.length !== ${expected}) throw new Error(String(supported));\n`;
 
-  // A program that names an Intl service, such as Collator, has Node's realm answer what the
-  // service resolves of its literals (HostIntl), which a recorded realm leaves out, so only a
-  // program that names none compiles to the same spec on both.
   const getCanonicalSource = (tag: string, expected: number) =>
     `const canonical = Intl.getCanonicalLocales(["${tag}"]);\nif (canonical.length !== ${expected}) throw new Error(String(canonical));\n`;
 
@@ -209,10 +194,13 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
       expect(outcome.status).toBe("success");
       const supported = getLocaleSource("en-US", 1);
       expect(runNode(supported, "locale.ts").status).toBe(0);
-      const recorded = await getRecorded(supported, "locale.ts");
+      const innerRecorded = await getRecorded(supported, "locale.ts");
       const answered = await live.getOutcome(supported, "locale.ts");
-      expect([recorded.status, recorded.message]).toEqual([answered.status, answered.message]);
-      expect(recorded.status).toBe("success");
+      expect([innerRecorded.status, innerRecorded.message]).toEqual([
+        answered.status,
+        answered.message,
+      ]);
+      expect(innerRecorded.status).toBe("success");
     });
 
     it("rejects another result", async () => {
@@ -223,10 +211,13 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
       expect(outcome.message).toContain("the script threw an exception");
       const supported = getLocaleSource("en-US", 0);
       expect(runNode(supported, "locale.ts").stderr).toContain("Error: en-US");
-      const recorded = await getRecorded(supported, "locale.ts");
+      const innerRecorded = await getRecorded(supported, "locale.ts");
       const answered = await live.getOutcome(supported, "locale.ts");
-      expect([recorded.status, recorded.message]).toEqual([answered.status, answered.message]);
-      expect(recorded.message).toContain("the script threw an exception");
+      expect([innerRecorded.status, innerRecorded.message]).toEqual([
+        answered.status,
+        answered.message,
+      ]);
+      expect(innerRecorded.message).toContain("the script threw an exception");
     });
   });
 
@@ -248,8 +239,6 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
     });
   });
 
-  // Nor does it answer what the host's Intl formats of the program's literals, or how its
-  // Date.parse reads a date string outside ECMA-262's formats.
   describe("stop where the program formats through the host's Intl", () => {
     const getSource = (expected: string) =>
       `const formatted = new Intl.NumberFormat("en-US").format(1234.5);\nif (formatted !== "${expected}") throw new Error(formatted);\n`;
@@ -290,9 +279,6 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
     });
   });
 
-  // The runtime reads the host's time zone and locale from each program's code, so the graph that
-  // a build prepared starts the realm on a small stack wherever the host's time zone or locale
-  // differs from the build's.
   describe("start the realm that the graph gives in another time zone and locale", () => {
     const getSource = (expected: number) =>
       `const total = [1, 2].length;\nif (total !== ${expected}) throw new Error("total " + total);\n`;
@@ -318,9 +304,6 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
     });
   });
 
-  // Node warns where code reads localStorage without --localstorage-file, as it does in every run
-  // of the CLI that records Node's realm by reading each global, so tla-ts reads only its
-  // descriptor, and a program that reads it stops.
   describe("record Node's realm without reading localStorage", () => {
     it("prints no warning", () => {
       const result = spawnSync(
@@ -329,7 +312,7 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
           "-e",
           `${REGISTER}
           Promise.all([import(${JSON.stringify(`${source}/typescript/spec/library.ts`)}), import(${JSON.stringify(`${source}/typescript/spec/realm.ts`)})])
-            .then(([library, realm]) => realm.recordHostRealm(library.createLibrary(library.readJsTlaFiles(${JSON.stringify(directory)}))))
+            .then(([library, realm]) => realm.recordHostRealm(realm.getRealmQuery(library.createLibrary(library.readJsTlaFiles(${JSON.stringify(directory)})))))
             .then(() => console.log("recorded"));`,
         ],
         { encoding: "utf8" },
@@ -346,8 +329,6 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
   });
 });
 
-// The recorded graph defers each definition's body until a read of it, which then gives what the
-// live runtime parsed, for every definition of the runtime and its extensions.
 describe("reads each body of the recorded graph as the live runtime parsed it", () => {
   it("gives every body alike, and the views the live runtime gives", async () => {
     const host = await recordHost();
@@ -409,13 +390,9 @@ describe("reads each body of the recorded graph as the live runtime parsed it", 
     expect(compared.different).toEqual([]);
     expect(compared.isViewAlike).toBe(true);
     expect(compared.count).toBeGreaterThan(2500);
-  }, 600_000);
+  });
 });
 
-// A check reads the facts of each prepared definition's LET definitions by where they come in its
-// body, which the graph notes as it decodes the body: each LET definition of every definition the
-// check links has the effects that a walk of every definition, as a check numbers them without
-// prepared facts, gives it.
 describe("numbers the LET definitions of the recorded graph by where they come in their bodies", () => {
   it("gives each LET definition the effects a walk of every definition gives it", async () => {
     const host = await recordHost();
@@ -453,5 +430,5 @@ describe("numbers the LET definitions of the recorded graph by where they come i
     await comparer.terminate();
     expect(compared.different).toEqual([]);
     expect(compared.count).toBeGreaterThan(1500);
-  }, 600_000);
+  });
 });

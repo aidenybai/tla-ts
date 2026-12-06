@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09209 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality((UNION {SUBSET {1}, 1..3} \cap DOMAIN [x \in Nat |-> x + 1])) \in {IF (~[a |-> 1, b |-> TRUE]) THEN Head(<<>>) ELSE LET b14295 == 7 IN 0, (-(-1 - 3))}))
+Test == PrintT((Cardinality(((UNION {(SUBSET {1}), 1..3}) \cap (DOMAIN [x \in Nat |-> x + 1]))) \in {IF (~[a |-> 1, b |-> TRUE]) THEN Head(<<>>) ELSE LET b14295 == 7 IN 0, (-(-1 - 3))}))
 ====
 
 (*--- recorded

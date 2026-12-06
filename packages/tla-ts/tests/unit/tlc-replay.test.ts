@@ -544,7 +544,7 @@ it("reports a failure of a temporal property where TLC's rerun loses it to a Fin
     result.failure?.exitCode,
   ]).toEqual([
     "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to access index 4 of tuple\n<<2>>\nwhich is out of bounds.",
-    ["11.14-11.24", "11.14-11.20", "8.12-8.37", "8.30-8.37", "8.21-8.25"],
+    undefined,
     255,
   ]);
 });

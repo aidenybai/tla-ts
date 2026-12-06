@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03246 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b5161 \in ((({1} \ {2, 1, 3}) \ {-1, 0}) \cap (LET b5162 == 0 IN 3 .. ([x \in 1..2 |-> x])[-1])) : ({([x \in Nat |-> x + 1])[7] : b5163 \in {b5164 \in {} : TRUE}} \subseteq (Cardinality({1}) \cup UNION {{x \in 1..3 : x > 1}, 1..3}))))
+Test == PrintT((\E b5161 \in ((({1} \ {2, 1, 3}) \ {-1, 0}) \cap (LET b5162 == 0 IN 3 .. ([x \in 1..2 |-> x])[-1])) : ({([x \in Nat |-> x + 1])[7] : b5163 \in {b5164 \in {} : TRUE}} \subseteq (Cardinality({1}) \cup (UNION {{x \in 1..3 : x > 1}, 1..3})))))
 ====
 
 (*--- recorded

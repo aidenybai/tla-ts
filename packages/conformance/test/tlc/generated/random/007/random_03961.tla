@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03961 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN (CHOOSE f \in [2..1 -> {2, 1, 3}] : TRUE) = (((0 % 2147483647) \div (2147483647 \div 2)) \div LET b6233 == (7 + 1) IN LET b6234 == b6233 IN b6233)))
+Test == PrintT(((DOMAIN (CHOOSE f \in [2..1 -> {2, 1, 3}] : TRUE)) = (((0 % 2147483647) \div (2147483647 \div 2)) \div LET b6233 == (7 + 1) IN LET b6234 == b6233 IN b6233)))
 ====
 
 (*--- recorded

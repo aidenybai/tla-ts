@@ -36,7 +36,7 @@ const pendingScripts = scripts.filter((script) => {
   skipped.push(`${relative(checkout, script)}: sets a time limit`);
   return false;
 });
-pendingScripts.forEach((script) => {
+for (const script of pendingScripts) {
   const firstLine = getExpectedOutput(script).split("\n")[0];
   const metadata = {
     description: `z3test's regression ${relative(checkout, script)}.`,
@@ -46,7 +46,7 @@ pendingScripts.forEach((script) => {
   };
   mkdirSync(dirname(getTestPath(script)), { recursive: true });
   writeFileSync(getTestPath(script), renderTest(metadata, readFileSync(script, "utf8")));
-});
+}
 
 const host = getHost("tlapm");
 let keptCount = 0;
@@ -79,5 +79,5 @@ await runPool(pendingScripts, WORKERS, async (script) => {
   keptCount++;
 });
 
-skipped.sort().forEach((line) => console.log(`SKIPPED ${line}`));
+for (const line of skipped.sort()) console.log(`SKIPPED ${line}`);
 console.log(`Imported ${keptCount} of ${scripts.length} z3test regressions`);

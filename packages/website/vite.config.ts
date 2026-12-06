@@ -27,6 +27,13 @@ import type {
 const SITE_DATA = "virtual:site-data";
 const README_URL = new URL("../../README.md", import.meta.url);
 const EXAMPLE_PATHS = ["./src/examples/maze.ts"];
+const EXAMPLE_TEST = `test("the heart is safe", () => {
+  move("up");
+  move("up");
+  move("up");
+  expect(heartIsSafe()).toBe(true);
+});
+// ✓ 1 test passed`;
 const PLAYGROUND_PATHS = [
   "./src/examples/*.{ts,tsx}",
   "../tla-ts/tests/fixtures/typescript/examples/two-phase/*.ts",
@@ -36,24 +43,17 @@ const BENCHMARK_ROW =
 
 const getFileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-// The site's programs, the examples and the playground's files, by absolute path.
 const getProgramPaths = () =>
   globSync([...EXAMPLE_PATHS, ...PLAYGROUND_PATHS], {
     cwd: fileURLToPath(new URL(".", import.meta.url)),
   }).map((path) => fileURLToPath(new URL(path, import.meta.url)));
 
-// JS.tla's runtime, which the build prepares once, from the host it records, for the files it
-// compiles ahead of time.
 let jsTlaRuntime: JsTlaRuntime | undefined;
 const getJsTlaRuntime = () => (jsTlaRuntime ??= prepareHostRuntime(JSON.parse(getJsTlaHost())));
 
 const compileOnJsTla = (source: string, fileName: string) =>
   getJsTlaCompilation(source, fileName, getJsTlaRuntime(), getPackageFiles());
 
-// The code that builds a source, from the code of an expression of its text: each distinct style
-// once, and each run of tokens of one style as its text with the style's number. JS.tla's code of
-// a program runs to a thousand lines, whose tokens each with its own style would be most of what a
-// page loads.
 const packSource = (source: Source, code: string) => {
   const styles: string[] = [];
   const lines = source.lines.map((tokens) => {
@@ -70,18 +70,17 @@ const packSource = (source: Source, code: string) => {
   return `((styles) => ({ code: ${code}, lines: ${JSON.stringify(lines)}.map((line) => line.map((run) => ({ content: run[0], style: styles[run[1]] }))) }))([${styles.join(",")}])`;
 };
 
-// An example as the home page shows it before it runs, whose TLA+ the page loads with the
-// playground's compilation of the file, as the TLA+ of a program on React runs to megabytes.
 const getExample = (
   path: string,
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
 ): CompiledExample => {
-  const typescript = readFileSync(path, "utf8").trim();
+  const innerTypescript = readFileSync(path, "utf8").trim();
   const fileName = getFileName(path);
   return {
     fileName,
-    typescript: highlight(typescript, getSourceLanguage(fileName)),
-    sourceMarks: compileOnJsTla(typescript, fileName).sourceMarks,
+    typescript: highlight(innerTypescript, getSourceLanguage(fileName)),
+    test: highlight(EXAMPLE_TEST, "typescript"),
+    sourceMarks: compileOnJsTla(innerTypescript, fileName).sourceMarks,
   };
 };
 
@@ -91,9 +90,6 @@ const maskText = (text: string) =>
     .replace(/\d/g, "0")
     .replace(/[^\sa0]/g, ".");
 
-// The shape of the rows that the playground shows of a file's TLA+, with their text masked: a
-// line as its number and tokens, split by tabs, a comment after an empty cell, and a fold's count
-// of lines after a plus. The playground draws it while its compiler loads.
 const getOutline = (path: string, highlight: Awaited<ReturnType<typeof createHighlighter>>) => {
   const compiled = compileOnJsTla(readFileSync(path, "utf8").trim(), getFileName(path));
   return getOutputRows({
@@ -183,7 +179,7 @@ const siteData = (): Plugin => ({
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
-      `export const install = ${JSON.stringify(highlight("npm install tla-ts", "shellscript"))};`,
+      `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,
       `export const reference = ${JSON.stringify(getReference(highlight))};`,
     ].join("\n");
   },
@@ -209,8 +205,6 @@ const JS_TLA_DIRECTORY = fileURLToPath(new URL("../tla-ts/ecmascript", import.me
 
 const JS_TLA_HOST = "js-tla-host.json";
 
-// The host that the page prepares JS.tla's runtime from, as JSON, which Node records, with a stack
-// deep enough to start JS.tla's realm, from a bundle of tla-ts's script, as tla-ts's scripts run.
 const recordJsTlaHost = () => {
   const directory = fileURLToPath(new URL("./node_modules/.js-tla-host/", import.meta.url));
   const steps = [
@@ -239,11 +233,8 @@ const recordJsTlaHost = () => {
   return readFileSync(join(directory, JS_TLA_HOST), "utf8");
 };
 
-// The file of the host that this process recorded, which the build's prerender servers, which
-// load this config again, read rather than record it again.
 const RECORDED_HOST = "TLA_TS_JS_TLA_HOST";
 
-// The host, recorded once a process.
 let jsTlaHost: string | undefined;
 const getJsTlaHost = () => {
   const recorded = process.env[RECORDED_HOST];
@@ -251,8 +242,6 @@ const getJsTlaHost = () => {
   return jsTlaHost;
 };
 
-// The page fetches the host beside its scripts: a build writes it, and a dev server records it
-// when the page first asks.
 const hostFile = (): Plugin => ({
   name: "js-tla-host",
   configureServer(server) {
@@ -268,31 +257,33 @@ const hostFile = (): Plugin => ({
 
 const COMPILATIONS = "virtual:compilations";
 const COMPILATION = "virtual:compilation/";
+const INITIAL_COMPILATION = "virtual:initial-compilation";
 const INITIAL_FILE_NAME = "likes.ts";
 
-// Every example compiled ahead of time. The playground's first file ships with the page, and
-// each other file is a chunk of its own, fetched when it is opened.
+const getCompilationId = (fileName: string) =>
+  fileName === INITIAL_FILE_NAME ? INITIAL_COMPILATION : COMPILATION + fileName;
+
 const compilations = (): Plugin => ({
   name: "compilations",
-  resolveId: (id) => (id === COMPILATIONS || id.startsWith(COMPILATION) ? `\0${id}` : undefined),
+  resolveId: (id) =>
+    id === COMPILATIONS || id === INITIAL_COMPILATION || id.startsWith(COMPILATION)
+      ? `\0${id}`
+      : undefined,
   async load(id) {
-    if (!id.startsWith("\0virtual:compilation")) return undefined;
+    if (!id.startsWith("\0virtual:compilation") && id !== `\0${INITIAL_COMPILATION}`) {
+      return undefined;
+    }
     const paths = getProgramPaths();
     if (id === `\0${COMPILATIONS}`) {
-      return [
-        `import initial from ${JSON.stringify(COMPILATION + INITIAL_FILE_NAME)};`,
-        "export { initial };",
-        `export const compilations = {${paths
-          .map(getFileName)
-          .map((fileName) =>
-            fileName === INITIAL_FILE_NAME
-              ? `${JSON.stringify(fileName)}: () => Promise.resolve(initial)`
-              : `${JSON.stringify(fileName)}: () => import(${JSON.stringify(COMPILATION + fileName)}).then((loaded) => loaded.default)`,
-          )
-          .join(",")}};`,
-      ].join("\n");
+      return `export const compilations = {${paths
+        .map(getFileName)
+        .map(
+          (fileName) =>
+            `${JSON.stringify(fileName)}: () => import(${JSON.stringify(getCompilationId(fileName))}).then((loaded) => loaded.default)`,
+        )
+        .join(",")}};`;
     }
-    const path = paths.find((found) => getFileName(found) === id.slice(COMPILATION.length + 1));
+    const path = paths.find((found) => `\0${getCompilationId(getFileName(found))}` === id);
     if (path === undefined) return undefined;
     this.addWatchFile(path);
     const highlight = await createHighlighter();
@@ -308,12 +299,10 @@ const compilations = (): Plugin => ({
   },
 });
 
-// The packages that the site's programs import, from the root's node_modules.
 const PACKAGES = ["react", "react-dom"];
 
 const PACKAGE_FILES = "virtual:package-files";
 
-// Every file of the packages, by its path from the root.
 const getEveryPackageFile = () =>
   new Map(
     PACKAGES.flatMap((name) => {
@@ -330,11 +319,6 @@ const getEveryPackageFile = () =>
     }),
   );
 
-// The files of the packages that compiling the site's programs reads, which the page passes as the
-// files that a program runs on, as a browser has no file system: the files that JS.tla loads as
-// Node's resolution finds them, and those that their resolution and the names of their exports
-// read. The rest, such as React's development builds and react-dom's client, no program loads.
-// Each program compiles on these as on every file of the packages, which the build checks.
 const readPackageFiles = () => {
   const files = getEveryPackageFile();
   const read = new Set<string>();
@@ -372,15 +356,16 @@ const readPackageFiles = () => {
     });
   });
   const loaded = new Map([...files].filter((file) => read.has(file[0])));
-  programs.forEach((program, index) => {
+  for (let index = 0; index < programs.length; index++) {
+    const program = programs[index];
+
     if (getCode(program, loaded) !== codes[index]) {
       throw new Error(`${program.fileName} compiles otherwise on the package files that it reads`);
     }
-  });
+  }
   return loaded;
 };
 
-// The files, read once a process.
 let packageFileMap: Map<string, string> | undefined;
 const getPackageFiles = () => (packageFileMap ??= readPackageFiles());
 
@@ -395,8 +380,6 @@ const packageFiles = (): Plugin => ({
 
 const TYPESCRIPT_LIBRARIES = "virtual:typescript-libraries";
 
-// Every declaration file of TypeScript's library, as a project's options may name any of them, as its
-// target's default library does.
 const getLibraries = (directory: string) =>
   new Map(
     readdirSync(directory)
@@ -431,15 +414,21 @@ const logoFiles = (): Plugin => ({
   },
 });
 
-// Each route but / is built from the HTML file of its name.
 const ROUTES = ["/playground", "/notes"];
 const ORIGIN = "https://tla-ts.com";
 const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
+const PRELOADED_FONTS = ["allo.woff2", "open-mono.woff2"];
+
+const VERSION_FILE = "version.txt";
+
+const getVersion = () =>
+  `${JSON.parse(readFileSync(new URL("../tla-ts/package.json", import.meta.url), "utf8")).version}\n`;
 
 const pages = (): Plugin => ({
   name: "pages",
   generateBundle() {
+    this.emitFile({ type: "asset", fileName: VERSION_FILE, source: getVersion() });
     this.emitFile({
       type: "asset",
       fileName: "sitemap.xml",
@@ -447,6 +436,10 @@ const pages = (): Plugin => ({
     });
   },
   configureServer(server) {
+    server.middlewares.use("/version", (_request, response) => {
+      response.setHeader("Content-Type", "text/plain; charset=utf-8");
+      response.end(getVersion());
+    });
     server.middlewares.use((request, _response, next) => {
       const route = request.url?.replace(/\/$/, "");
       if (route !== undefined && ROUTES.includes(route)) request.url = `${route}.html`;
@@ -457,7 +450,6 @@ const pages = (): Plugin => ({
     order: "post",
     async handler(html, context) {
       if (context.server) return html;
-      // Its own cache, so a build does not overwrite the modules a running dev server serves.
       const server = await createServer({
         server: { middlewareMode: true },
         appType: "custom",
@@ -470,16 +462,25 @@ const pages = (): Plugin => ({
       const page = Object.values(context.bundle ?? {}).find(
         (chunk) => chunk.type === "chunk" && chunk.facadeModuleId?.endsWith(pageFile),
       );
-      // The entry imports the route's page by its path, so the page's chunks are named here to
-      // load beside the entry, not after it.
-      const preloads = (page?.type === "chunk" ? [page.fileName, ...page.imports] : [])
-        .map((fileName) => `<link rel="modulepreload" crossorigin href="/${fileName}">`)
-        .join("");
+      const fontPreloads = Object.values(context.bundle ?? {})
+        .filter(
+          (asset) =>
+            asset.type === "asset" && asset.names.some((name) => PRELOADED_FONTS.includes(name)),
+        )
+        .map(
+          (asset) =>
+            `<link rel="preload" as="font" type="font/woff2" crossorigin href="/${asset.fileName}">`,
+        );
+      const preloads = [
+        ...fontPreloads,
+        ...(page?.type === "chunk" ? [page.fileName, ...page.imports] : []).map(
+          (fileName) => `<link rel="modulepreload" crossorigin href="/${fileName}">`,
+        ),
+      ].join("");
       return html
         .replace("</head>", `${preloads}</head>`)
         .replace(STYLESHEET, (link, fileName) => {
           const styles = context.bundle?.[fileName];
-          // The styles ride in the HTML, so the first paint does not wait on a second request.
           return styles?.type === "asset" ? `<style>${styles.source}</style>` : link;
         })
         .replace(EMPTY_ROOT, `<div id="root">${prerender.getHtml(route)}</div>`);
@@ -510,8 +511,10 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
-      "tla-ts": fileURLToPath(new URL("../tla-ts/src/index.ts", import.meta.url)),
+      tla: fileURLToPath(new URL("../tla-ts/src/index.ts", import.meta.url)),
     },
   },
+  // @pierre/icons imports its own files without extensions, which Node's ESM loader rejects.
+  ssr: { noExternal: ["@pierre/icons"] },
   worker: { format: "es", plugins: () => [typescriptLibraries(), packageFiles()] },
 });

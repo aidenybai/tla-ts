@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01993 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [(CHOOSE f \in [{0} \cup {1} -> {}] : TRUE) EXCEPT ![(Cardinality(Nat) + ((1 :> 2))[2147483647])] = Len([<<>> EXCEPT ![1] = 2147483647])])
+Test == PrintT((DOMAIN [(CHOOSE f \in [{0} \cup {1} -> {}] : TRUE) EXCEPT ![(Cardinality(Nat) + ((1 :> 2))[2147483647])] = Len([<<>> EXCEPT ![1] = 2147483647])]))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_01993 failed.
     Attempted to compute the value of an expression of form
     CHOOSE x \in S: P, but no element of S satisfied P.
-    line 14, col 25 to line 14, col 64 of module random_01993
+    line 14, col 26 to line 14, col 65 of module random_01993
 ---*)

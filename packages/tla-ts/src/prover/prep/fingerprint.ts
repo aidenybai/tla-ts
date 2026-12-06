@@ -149,8 +149,9 @@ const getFingerprintText = (sequent: Sequent) => {
     if (!entry) throw new TlapmBugError();
     return entry;
   };
-  const pushVariables = (count: number) =>
-    Array.from({ length: count }).forEach(() => push({ kind: "Var" }));
+  const pushVariables = (count: number) => {
+    for (let index = 0; index < count; index++) push({ kind: "Var" });
+  };
   const popVariables = (count: number) => Array.from({ length: count }, pop);
   const getVariableNumber = (entry: Entry) => {
     if (entry.ident.kind === "VarIndex") return entry.ident.index;
@@ -240,7 +241,7 @@ const getFingerprintText = (sequent: Sequent) => {
         popVariables(definitions.length);
         return `${definitions.join("")}${body}`;
       }
-      // fp_expr pairs a quantifier's bounds with its variables from the last one down.
+      // tlapm's fp_expr pairs a quantifier's bounds with its variables from the last one down.
       case "Quant": {
         const bound = printBound(expression.bounds.length, expression.body);
         return `$Quant(${QUANTIFIERS[expression.quantifier]};${printBounds(bound.entries, expression.bounds)}.${bound.text})`;

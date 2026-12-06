@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06720 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b10301 \in UNION {{b10302 \in (7 .. -1) : ({} = 1..3)}, ((2147483647 .. -1) \cup {TRUE, 7})} : ((-((1 :> 2))[b10301]) \in [(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = (b10301 \div 2)])))
+Test == PrintT((CHOOSE b10301 \in (UNION {{b10302 \in (7 .. -1) : ({} = 1..3)}, ((2147483647 .. -1) \cup {TRUE, 7})}) : ((-((1 :> 2))[b10301]) \in [(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = (b10301 \div 2)])))
 ====
 
 (*--- recorded

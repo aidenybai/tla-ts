@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09748 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![[a |-> 1]] = -1] \cup ({3, 1} \cap (0 .. 7))), DOMAIN ((-1 * 7) :> Cardinality({1, 2}))})
+Test == PrintT((UNION {((DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![[a |-> 1]] = -1]) \cup ({3, 1} \cap (0 .. 7))), (DOMAIN ((-1 * 7) :> Cardinality({1, 2})))}))
 ====
 
 (*--- recorded

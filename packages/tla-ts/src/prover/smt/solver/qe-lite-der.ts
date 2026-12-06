@@ -16,7 +16,8 @@ import {
 import { flattenAndVector, mkNot } from "./ast-util";
 import { isOccurring } from "./der";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { BetaReducer } from "./rewriter-tpl";
 import { assign, assignOwned, release } from "./expr-ref";
 
@@ -102,13 +103,17 @@ export class EqDer {
     this.pos2var = args.map(() => -1);
     this.var2pos = [];
     this.inx2var = [];
-    args.forEach((arg, position) => {
+    for (let position = 0; position < args.length; position++) {
+      const arg = args[position];
+
       manager.limit.checkpoint();
       const vars: number[] = [];
       const terms = new RefVector(manager);
       let term = -1;
       if (this.getVarEq(arg, vars, terms))
-        vars.forEach((variable, index) => {
+        for (let index = 0; index < vars.length; index++) {
+          const variable = vars[index];
+
           term = assign(manager, term, terms.items[index]);
           term = assignOwned(manager, term, this.rewriter.rewrite(term));
           if (term !== terms.items[index]) this.newExprs.push(term);
@@ -129,7 +134,7 @@ export class EqDer {
               manager.isUninterpretedConst(term)
             )
           )
-            return;
+            continue;
           else {
             this.pos2var[this.var2pos[varIndex]] = -1;
             this.pos2var[position] = varIndex;
@@ -138,10 +143,10 @@ export class EqDer {
           }
           this.newExprs.pushOwned(term);
           term = -1;
-        });
+        }
       release(manager, term);
       terms.reset();
-    });
+    }
     return { numDefs, largestIndex };
   }
 

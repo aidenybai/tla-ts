@@ -40,15 +40,15 @@ import {
 } from "../mam-compiler";
 import { type Egraph, type Enode, getClass } from "./egraph";
 import type { TrailStack } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
-// euf::mam_solver: the solver whose trail undoes the matcher.
 interface MamSolver {
   readonly manager: AstManager;
   readonly egraph: Egraph;
   readonly trail: TrailStack;
 }
 
-export type OnBinding = (
+type OnBinding = (
   quantifier: number,
   pattern: number,
   bindings: readonly Enode[],
@@ -121,7 +121,7 @@ class Interpreter {
       if (curr.isCgr && matchingCgr === null) matchingCgr = curr;
       if (minGenMatch === null || minGenMatch.generation > curr.generation) minGenMatch = curr;
     }
-    if (matchingCgr !== null) this.updateMaxGeneration(minGenMatch as Enode);
+    if (matchingCgr !== null) this.updateMaxGeneration(getPresent(minGenMatch));
     return matchingCgr;
   }
 
@@ -308,7 +308,7 @@ class Interpreter {
           instr.label,
           instr.numArgs,
           this.registers[instr.reg],
-          point.curr as Enode,
+          getPresent(point.curr),
         );
         if (node === null) {
           this.top--;
@@ -371,7 +371,7 @@ class Interpreter {
           if (registers[instr.reg].root === registers[instr.reg2].root) pc = instr.next;
           break;
         case OP_CHECK:
-          if (registers[instr.reg].root === (instr.enode as Enode).root) pc = instr.next;
+          if (registers[instr.reg].root === getPresent(instr.enode).root) pc = instr.next;
           break;
         case OP_CFILTER:
         case OP_FILTER:
@@ -414,7 +414,7 @@ class Interpreter {
           break;
         }
         case OP_GET_ENODE:
-          registers[instr.oreg] = instr.enode as Enode;
+          registers[instr.oreg] = getPresent(instr.enode);
           pc = instr.next;
           break;
         case OP_GET_CGR: {
@@ -514,7 +514,6 @@ interface MultiPattern {
   patterns: number[];
 }
 
-// euf::mam::ground_subterms: the maximal ground applications of an expression.
 export const getGroundSubterms = (manager: AstManager, expr: number) => {
   const ground: number[] = [];
   if (!manager.isApp(expr)) return ground;
@@ -742,9 +741,9 @@ export class Mam implements LabelHasher<Enode> {
       const key = inputFirstHash * 65;
       const entry = this.pp.get(key);
       if (entry !== undefined) {
-        this.insertPath(entry[0] as PathTree, inputFirst, mp);
+        this.insertPath(getPresent(entry[0]), inputFirst, mp);
         if (!isEqualPath(inputFirst, inputSecond))
-          this.insertPath(entry[0] as PathTree, inputSecond, mp);
+          this.insertPath(getPresent(entry[0]), inputSecond, mp);
         return;
       }
       const tree = this.mkPathTree(inputFirst, mp);
@@ -761,8 +760,8 @@ export class Mam implements LabelHasher<Enode> {
     const key = firstHash * 64 + secondHash;
     const entry = this.pp.get(key);
     if (entry !== undefined) {
-      this.insertPath(entry[0] as PathTree, first, mp);
-      this.insertPath(entry[1] as PathTree, second, mp);
+      this.insertPath(getPresent(entry[0]), first, mp);
+      this.insertPath(getPresent(entry[1]), second, mp);
       return;
     }
     this.pp.set(key, [this.mkPathTree(first, mp), this.mkPathTree(second, mp)]);
@@ -840,20 +839,25 @@ export class Mam implements LabelHasher<Enode> {
     const mp: MultiPattern = { quantifier, pattern, patterns };
     const numDecls = manager.getQuantifier(quantifier).sorts.length;
     const varPaths: Path[][] = Array.from({ length: numDecls }, () => []);
-    patterns.forEach((arg, index) => this.updateFilters(arg, null, index, varPaths, mp));
+    for (let index = 0; index < patterns.length; index++) {
+      const arg = patterns[index];
+      this.updateFilters(arg, null, index, varPaths, mp);
+    }
     this.newPatterns.push(mp);
     this.pushTrail(() => this.newPatterns.pop());
-    patterns.forEach((arg, firstIndex) => {
-      if (manager.isGroundApp(arg)) return;
+    for (let firstIndex = 0; firstIndex < patterns.length; firstIndex++) {
+      const arg = patterns[firstIndex];
+
+      if (manager.isGroundApp(arg)) continue;
       const label = manager.decls[arg];
       const tree = this.trees.get(label);
       if (tree !== undefined) {
         this.compiler.insert(tree, quantifier, patterns, firstIndex, false, pattern);
-        return;
+        continue;
       }
       this.trees.set(label, this.compiler.mkTree(quantifier, patterns, firstIndex, false, pattern));
       this.pushTrail(() => this.trees.delete(label));
-    });
+    }
   }
 
   private addCandidateTo(tree: CodeTree<Enode>, node: Enode) {

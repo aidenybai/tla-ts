@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02911 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(Head([<<1>> EXCEPT ![1] = -1]) .. Head(SelectSeq(<<1>>, LAMBDA e : e > 0))), DOMAIN [[[a |-> 1, b |-> TRUE] EXCEPT !.a = -1] EXCEPT !.a = ([a |-> 1, b |-> TRUE]).a]})
+Test == PrintT((UNION {(Head([<<1>> EXCEPT ![1] = -1]) .. Head(SelectSeq(<<1>>, LAMBDA e : e > 0))), (DOMAIN [[[a |-> 1, b |-> TRUE] EXCEPT !.a = -1] EXCEPT !.a = ([a |-> 1, b |-> TRUE]).a])}))
 ====
 
 (*--- recorded

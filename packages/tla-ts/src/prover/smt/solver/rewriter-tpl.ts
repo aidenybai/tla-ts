@@ -937,10 +937,10 @@ export class BetaReducer extends SubstCore {
   private openFrame(expr: number, isCaching: boolean) {
     const index = this.numFrames;
     if (index === this.frameExprs.length) {
-      this.frameExprs = grow(this.frameExprs);
-      this.frameChildIndexes = grow(this.frameChildIndexes);
-      this.frameStarts = grow(this.frameStarts);
-      this.frameFlags = grow(this.frameFlags);
+      this.frameExprs = grow(this.frameExprs, Int32Array);
+      this.frameChildIndexes = grow(this.frameChildIndexes, Int32Array);
+      this.frameStarts = grow(this.frameStarts, Int32Array);
+      this.frameFlags = grow(this.frameFlags, Uint8Array);
     }
     this.frameExprs[index] = expr;
     this.frameChildIndexes[index] = 0;
@@ -1097,3 +1097,6 @@ export class BetaReducer extends SubstCore {
     for (const pattern of patterns) manager.decRef(pattern);
   }
 }
+
+export const getResultExpr = (result: number | Rewrite) =>
+  typeof result === "number" ? result : result.expr;

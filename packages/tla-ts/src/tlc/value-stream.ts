@@ -144,10 +144,9 @@ const serializeValue = (value: Value, variableNames: string[]) => {
   const writeString = (text: string) => {
     writeByte(TAGS.string);
     writeInt(0);
-    // UniqueString#getVarLoc gives the index of a root module variable's name, and -1 for any other string.
     writeInt(variableNames.indexOf(text));
     writeInt(text.length);
-    text.split("").forEach((unit) => writeByte(unit.charCodeAt(0)));
+    for (const unit of text.split("")) writeByte(unit.charCodeAt(0));
   };
   const writeHandle = (index: number) => {
     writeByte(TAGS.handle);
@@ -194,7 +193,7 @@ const serializeValue = (value: Value, variableNames: string[]) => {
       const elements = toFiniteSet(inner).elements;
       writeByte(TAGS.set);
       writeInt(elements.length);
-      elements.forEach((element) => write(element, getInnerDepth(depth, "element")));
+      for (const element of elements) write(element, getInnerDepth(depth, "element"));
       return;
     }
     const functionValue = toFiniteFunction(inner);
@@ -202,7 +201,8 @@ const serializeValue = (value: Value, variableNames: string[]) => {
     if (functionClass === "tuple") {
       writeByte(TAGS.tuple);
       writeNat(functionValue.range.length);
-      functionValue.range.forEach((element, index) => write(element, getInnerDepth(depth, index)));
+      for (const [index, element] of functionValue.range.entries())
+        write(element, getInnerDepth(depth, index));
       return;
     }
     if (functionClass === "record") {
@@ -214,7 +214,7 @@ const serializeValue = (value: Value, variableNames: string[]) => {
       });
       writeByte(TAGS.record);
       writeInt(fields.length);
-      fields.forEach((index) => {
+      for (const index of fields) {
         const fieldName = String(functionValue.domain[index]);
         const nameHandle = nameHandles.get(fieldName);
         if (nameHandle === undefined) {
@@ -224,16 +224,16 @@ const serializeValue = (value: Value, variableNames: string[]) => {
           writeHandle(nameHandle);
         }
         write(functionValue.range[index], getInnerDepth(depth, fieldName));
-      });
+      }
       return;
     }
     writeByte(TAGS.function);
     writeNat(functionValue.domain.length);
     writeByte(1);
-    functionValue.domain.forEach((key, index) => {
+    for (const [index, key] of functionValue.domain.entries()) {
       write(key);
       write(functionValue.range[index]);
-    });
+    }
   };
   write(value, 0);
   return process.getBuiltinModule("node:zlib").gzipSync(Uint8Array.from(bytes));
@@ -243,7 +243,7 @@ const serializeValue = (value: Value, variableNames: string[]) => {
 const createCutShortError = (path: string) =>
   new TlaCorruptTraceError(`The trace file ${path} is cut short.`);
 
-// FcnRcdValue#sort and RecordValue#sort insertion-sort the keys and report the one at the position where they find a key twice.
+// TLC insertion-sorts the keys and reports a repeated one at the position where it finds it.
 const getRepeatedKey = (written: Value[]) => {
   const keys = [...written];
   for (let index = 1; index < keys.length; index++) {
@@ -334,7 +334,7 @@ const hasDataError = (bytes: Uint8Array, start: number, end: number) => {
   }
 };
 
-// GZIPInputStream inflates 512 input bytes at a time into reads of at most 8192 bytes, and a read that meets bad data returns none of it.
+// TLC reads through GZIPInputStream, whose read that meets bad data returns none of it.
 const getOutputBeforeDataError = (bytes: Uint8Array, start: number, bufferStart: number) => {
   let low = start;
   let high = bytes.length;
@@ -362,9 +362,11 @@ const inflateMember = (
   bufferStart: number,
 ): CompleteMember | FailedMember => {
   try {
-    const member = process.getBuiltinModule("node:zlib").inflateRawSync(bytes.subarray(start), {
-      info: true,
-    }) as unknown as InflatedMember;
+    const zlib: object = process.getBuiltinModule("node:zlib");
+    const member: InflatedMember = Reflect.apply(Reflect.get(zlib, "inflateRawSync"), zlib, [
+      bytes.subarray(start),
+      { info: true },
+    ]);
     return { kind: "Complete", output: member.buffer, end: start + member.engine.bytesWritten };
   } catch (error) {
     if (isZlibError(error, "Z_BUF_ERROR")) {
@@ -427,7 +429,6 @@ const deserializeValue = (bytes: Uint8Array, path: string) => {
   const stream = gunzipLikeJava(bytes, path);
   const data = stream.data;
   const failure = stream.failure;
-  // ValueInputStream reads through two BufferedDataInputStreams, which fill 8192 bytes at a time and refill as they read the last.
   const failureEnd =
     STREAM_BUFFER_SIZE * Math.max(0, Math.ceil(data.length / STREAM_BUFFER_SIZE) - 1);
   if (failure !== undefined && failureEnd === 0) throw failure;

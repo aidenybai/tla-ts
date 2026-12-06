@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_03514 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail([Tail(Append(<<1, 2>>, -1)) EXCEPT ![1] = Cardinality({b5555 : b5555 \in SUBSET {1}})]))
+Test == PrintT(Tail([Tail(Append(<<1, 2>>, -1)) EXCEPT ![1] = Cardinality({b5555 : b5555 \in (SUBSET {1})})]))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| <<-1>>"
+  transcript: '| <<-1>>'
 ---*)

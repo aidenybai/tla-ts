@@ -1,7 +1,9 @@
 import { BinJustification, type BJustification } from "./clause";
 import type { Context } from "./context";
-import { Enode, EqJustification, Justification } from "./enode";
-import { BoolVar, getVar, Literal, negate } from "./literal";
+import type { Enode, EqJustification } from "./enode";
+import { Justification } from "./enode";
+import type { BoolVar, Literal } from "./literal";
+import { getVar, negate } from "./literal";
 import { RefVector } from "./ref-vector";
 import { shrink } from "./array";
 

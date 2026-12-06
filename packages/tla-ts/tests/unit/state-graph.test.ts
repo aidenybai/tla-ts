@@ -3,8 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { check, type CheckOptions } from "../../src";
+import { TlaDumpLimitError } from "../../src/errors";
 import { checkFixture, FIXTURES, getModuleLoader } from "./check-harness";
-import { runCliWith } from "./cli-harness";
+import { createCliHarness } from "./cli-harness";
+
+const cli = createCliHarness();
 
 const readTlcDump = (name: string) => readFileSync(join(FIXTURES, "state-graph", name), "utf8");
 
@@ -34,6 +37,32 @@ describe("check dumps the state graph like TLC's -dump", () => {
     });
     expect(dump.result.status).toBe("deadlock");
     expect(dump.written.get("Counter.dot")).toBe(readTlcDump("Counter.dot"));
+  });
+
+  it("writes a dump within its most characters as TLC does", async () => {
+    const tlcDump = readTlcDump("Counter.dot");
+    const dump = await dumpFixture("counter", "Counter", {
+      path: "Counter.dot",
+      dot: true,
+      actionLabels: true,
+      maxLength: tlcDump.length,
+    });
+    expect(dump.written.get("Counter.dot")).toBe(tlcDump);
+  });
+
+  it("stops at a dump past its most characters and writes none of it", async () => {
+    const written = new Map<string, string>();
+    const checked = checkFixture("counter", "Counter", "Counter", {
+      loadModule: getModuleLoader("counter"),
+      onPrint: () => {},
+      writeFile: (path, content) => written.set(path, String(content)),
+      dump: { path: "Counter.dot", dot: true, actionLabels: true, maxLength: 100 },
+    });
+    await expect(checked).rejects.toThrow(TlaDumpLimitError);
+    await expect(checked).rejects.toThrow(
+      "tla-ts can't dump a state graph within 100 characters: its dump passed them at 1 states",
+    );
+    expect(written.size).toBe(0);
   });
 
   it("fingerprints the states with the polynomial that -fp picks", async () => {
@@ -238,13 +267,13 @@ describe("check dumps the state graph like TLC's -dump", () => {
   });
 });
 
-const runCli = (args: string[]) => runCliWith("counter", ["Counter.tla", "-fp", "0", ...args]);
+const runCli = (args: string[]) => cli.runCliWith("counter", ["Counter.tla", "-fp", "0", ...args]);
 
 const directories: string[] = [];
 
-afterAll(() =>
-  directories.forEach((directory) => rmSync(directory, { recursive: true, force: true })),
-);
+afterAll(() => {
+  for (const directory of directories) rmSync(directory, { recursive: true, force: true });
+});
 
 const createDirectory = () => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-dump-"));
@@ -295,7 +324,7 @@ describe("the CLI takes TLC's -dump flag", () => {
 
   it("labels the successors in the dot file by what changes with -difftrace", () => {
     const directory = createDirectory();
-    runCliWith("state-graph", [
+    cli.runCliWith("state-graph", [
       "Changes.tla",
       "-fp",
       "0",
@@ -309,7 +338,7 @@ describe("the CLI takes TLC's -dump flag", () => {
 
   it("names the liveness graph after the dot file", () => {
     const directory = createDirectory();
-    runCliWith("state-graph", [
+    cli.runCliWith("state-graph", [
       "LeadsTo.tla",
       "-fp",
       "0",

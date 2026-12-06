@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08671 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([((CHOOSE f \in [{2, 1, 3} -> {1, 2}] : TRUE) @@ (CASE FALSE -> 7 [] OTHER -> 2 :> (-1 + -1))) EXCEPT ![(((TRUE .. 7) \div LET b13416 == 3 IN 0) - Cardinality({7 : b13417 \in SUBSET {1}}))] = (-Tail(Tail(<<1>>)))])
+Test == PrintT([((CHOOSE f \in [{2, 1, 3} -> {1, 2}] : TRUE) @@ (CASE FALSE -> 7 [] OTHER -> 2 :> (-1 + -1))) EXCEPT ![(((TRUE .. 7) \div LET b13416 == 3 IN 0) - Cardinality({7 : b13417 \in (SUBSET {1})}))] = (-Tail(Tail(<<1>>)))])
 ====
 
 (*--- recorded

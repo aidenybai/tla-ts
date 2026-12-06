@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02898 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({2, 2} \cup {b4587 \in 1..3 : FALSE}) \cap (({1} \ SUBSET {1}) \cup UNION {1..3, 2..1})) \cap DOMAIN ((CHOOSE b4588 \in {1} : TRUE) :> (-7))))
+Test == PrintT(((({2, 2} \cup {b4587 \in 1..3 : FALSE}) \cap (({1} \ (SUBSET {1})) \cup (UNION {1..3, 2..1}))) \cap (DOMAIN ((CHOOSE b4588 \in {1} : TRUE) :> (-7)))))
 ====
 
 (*--- recorded

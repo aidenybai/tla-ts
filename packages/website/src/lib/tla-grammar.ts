@@ -1,6 +1,5 @@
 import type { registerCustomLanguage } from "@pierre/diffs";
 
-// Shiki's grammar type, which `@pierre/diffs` takes without exporting it.
 type LanguageRegistration = Awaited<
   ReturnType<Parameters<typeof registerCustomLanguage>[1]>
 >["default"][number];

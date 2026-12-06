@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04965 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b7732 == (CASE TRUE -> 1 [] OTHER -> 2 + (CHOOSE b7733 \in {x \in 1..3 : x > 1} : 3)) IN Head(Append(<<1, 2>>, b7732)) \in ((([a |-> 1]).a .. SortSeq(<<>>, LAMBDA p, q : p < q)) \cup {Len(<<1, 2>>) : b7734 \in DOMAIN <<5, 6>>})))
+Test == PrintT((LET b7732 == (CASE TRUE -> 1 [] OTHER -> 2 + (CHOOSE b7733 \in {x \in 1..3 : x > 1} : 3)) IN Head(Append(<<1, 2>>, b7732)) \in ((([a |-> 1]).a .. SortSeq(<<>>, LAMBDA p, q : p < q)) \cup {Len(<<1, 2>>) : b7734 \in (DOMAIN <<5, 6>>)})))
 ====
 
 (*--- recorded

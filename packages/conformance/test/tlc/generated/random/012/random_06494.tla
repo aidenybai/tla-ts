@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06494 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(<<CASE (Nat = 2..1) -> (7 * 1) [] OTHER -> (3 - 3), Cardinality(UNION {SUBSET {1}, {1}})>>, LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(<<CASE (Nat = 2..1) -> (7 * 1) [] OTHER -> (3 - 3), Cardinality((UNION {(SUBSET {1}), {1}}))>>, LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

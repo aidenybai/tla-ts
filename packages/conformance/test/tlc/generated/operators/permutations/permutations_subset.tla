@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE permutations_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Permutations(SUBSET {1, 2}))
+Test == PrintT(Permutations((SUBSET {1, 2})))
 ====
 
 (*--- recorded

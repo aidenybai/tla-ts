@@ -19,6 +19,11 @@ describe("check matches TLC 1.7.4", () => {
       version: "1.7.4",
     });
 
+  it("reads SUBSET 1..2 as the power set of 1..2, where SANY 1.7.4 reads (SUBSET 1)..2", async () => {
+    const result = await check174("Init == x \\in SUBSET 1..2\nNext == x' = x");
+    expect([result.status, result.distinctStates]).toEqual(["success", 4]);
+  });
+
   it("keeps the outdegree of the states it expanded before a violation, a deadlocked state among them", async () => {
     const invariant = await check174(
       "Init == x = 0\nNext == x' = x + 1\nInv == x < 2",
@@ -364,7 +369,7 @@ describe("check matches TLC 1.7.4", () => {
       source:
         "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 1 - x\nSpec == Init /\\ [][Next]_x\nP == \\A k \\in {1 \\div 0} : <>(x = k)\n====",
       config: "SPECIFICATION Spec\nPROPERTY P",
-    }).catch((caught: unknown) => caught);
+    }).catch((innerError: unknown) => innerError);
     expect(error).toEqual(
       new TlaEvaluationError(
         `${getUnexpectedException("tlc2.tool.EvalException")}The second argument of \\div is 0.`,
@@ -493,4 +498,25 @@ describe("check matches TLC 1.7.4", () => {
       ]);
     },
   );
+
+  it('locates the definition of :> in TLC 1.7.4\'s TLC, which has no note on TLCGet("all"), as SANY 1.7.4 does', async () => {
+    await expect(
+      check({
+        source:
+          "---- MODULE M ----\nEXTENDS TLC\na :> b == a\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====",
+        config: "INIT Init\nNEXT Next",
+        version: "1.7.4",
+      }),
+    ).rejects.toMatchObject({
+      sany: {
+        warnings: [
+          {
+            location: "line 3, col 1 to line 3, col 11 of module M",
+            message:
+              "Multiple declarations or definitions for symbol :>.  \nThis duplicates the one at line 78, col 1 to line 78, col 27 of module TLC.",
+          },
+        ],
+      },
+    });
+  });
 });

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03795 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Head(SelectSeq(SelectSeq([a |-> 1, b |-> TRUE], LAMBDA e : e > 0), LAMBDA e : e > 0)), (CHOOSE b5985 \in UNION {{b5986 : b5986 \in {1}}, DOMAIN <<5, 6>>} : ((b5985 \subseteq [x \in Nat |-> x + 1]) /\ (3 < 2147483647)))})
+Test == PrintT({Head(SelectSeq(SelectSeq([a |-> 1, b |-> TRUE], LAMBDA e : e > 0), LAMBDA e : e > 0)), (CHOOSE b5985 \in (UNION {{b5986 : b5986 \in {1}}, (DOMAIN <<5, 6>>)}) : ((b5985 \subseteq [x \in Nat |-> x + 1]) /\ (3 < 2147483647)))})
 ====
 
 (*--- recorded

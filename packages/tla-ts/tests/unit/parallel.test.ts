@@ -11,6 +11,7 @@ import {
   getSharedFingerprintBuffers,
   insertSharedFingerprint,
 } from "../../src/fingerprints";
+import { checkWithClock } from "../../src/parallel";
 import { createStateDecoder, createStateEncoder } from "../../src/transfer";
 import { formatValue } from "../../src/values";
 
@@ -236,7 +237,9 @@ describe("check with workers matches TLC", () => {
         (statistics) => statistics.distinctStates > 500 && statistics.distinctStates < 1000,
       ),
     ).toBe(true);
-    reported.forEach((statistics, index) => {
+    for (let index = 0; index < reported.length; index++) {
+      const statistics = reported[index];
+
       const previous = reported[index - 1] ?? statistics;
       expect(statistics.distinctStates).toBeGreaterThanOrEqual(previous.distinctStates);
       expect(statistics.generatedStates).toBeGreaterThanOrEqual(previous.generatedStates);
@@ -247,7 +250,7 @@ describe("check with workers matches TLC", () => {
         statistics.queuedStates >= 0 && statistics.queuedStates <= 500 - 2,
         statistics.depth >= 1 && statistics.depth <= 2,
       ]).toEqual([true, true, true, true]);
-    });
+    }
   });
 
   it.each([
@@ -258,7 +261,6 @@ describe("check with workers matches TLC", () => {
       [177, 143, 10],
     ],
     [
-      // The typed tier compiles no ToString, so the interpreter checks the spec on its workers.
       "a property of an instance",
       '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 1\nNext == x < 512 /\\ ToString(x) # "" /\\ x\' \\in {2 * x, 2 * x + 1}\nI == INSTANCE Inner WITH y <- 2 * x\nProp == I!Grows\n====',
       "INIT Init\nNEXT Next\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
@@ -520,13 +522,15 @@ describe("check with workers matches TLC", () => {
   it("stops at a FALSE _PERIODIC with workers as with one, as TLC does", async () => {
     const getResult = async (workers: number) => {
       let now = 0;
-      vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
-      const result = await tlaTs.check({
-        source:
-          "---- MODULE Counter ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x < 1000 /\\ x' = x + 1\nFalse == FALSE\n====",
-        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC False",
-        workers,
-      });
+      const result = await checkWithClock(
+        {
+          source:
+            "---- MODULE Counter ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x < 1000 /\\ x' = x + 1\nFalse == FALSE\n====",
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC False",
+          workers,
+        },
+        { now: () => (now += 1000) },
+      );
       return [result.status, result.generatedStates];
     };
     const sequential = await getResult(1);
@@ -546,6 +550,37 @@ describe("check with workers matches TLC", () => {
       isEncoded,
       decoded.map((innerValue) => [getJavaClassName(innerValue), formatValue(innerValue)]),
     ]).toEqual([true, [["FcnLambdaValue", "({} :> 0 @@ {1} :> 0 @@ {2} :> 0 @@ {1, 2} :> 0)"]]]);
+  });
+});
+
+const TOGGLES =
+  "---- MODULE Toggles ----\nEXTENDS Naturals\nVARIABLE f\nInit == f = [i \\in 1..16 |-> 0]\nNext == \\E i \\in 1..16 : f[i] = 0 /\\ f' = [f EXCEPT ![i] = 1]\nNotAllSet == \\E i \\in 1..16 : f[i] = 0\n====";
+
+const checkToggles = (config: string, workers: number) =>
+  tlaTs.check({ source: TOGGLES, config, workers });
+
+describe("compiled checks on several workers", () => {
+  it("explore the states TLC explores", async () => {
+    const result = await checkToggles("INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE", 4);
+    expect([result.status, ...getCounts(result)]).toEqual(["success", 524289, 65536, 17]);
+  });
+
+  it("report the violation, its trace and the states one worker reports", async () => {
+    const config = "INIT Init\nNEXT Next\nINVARIANT NotAllSet";
+    const one = await checkToggles(config, 1);
+    const several = await checkToggles(config, 4);
+    expect(several).toEqual(one);
+    expect([several.violation?.trace.length, ...getCounts(several), several.queuedStates]).toEqual([
+      17, 524274, 65536, 17, 15,
+    ]);
+  });
+
+  it("report the deadlock and its trace that one worker reports", async () => {
+    const config = "INIT Init\nNEXT Next";
+    const one = await checkToggles(config, 1);
+    const several = await checkToggles(config, 4);
+    expect(several).toEqual(one);
+    expect([several.status, ...getCounts(several)]).toEqual(["deadlock", 524289, 65536, 17]);
   });
 });
 

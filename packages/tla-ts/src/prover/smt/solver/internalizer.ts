@@ -1,6 +1,6 @@
 import { SmtInvariantError, SmtUnsupportedError } from "../../../errors";
+import type { AstManager } from "./ast";
 import {
-  AstManager,
   FAMILY_BASIC,
   FAMILY_USER,
   isDeclared,
@@ -38,9 +38,9 @@ import {
   RelCaseSplitQueue,
   RelGoalCaseSplitQueue,
 } from "./rel-case-split-queue";
+import type { BJustification } from "./clause";
 import {
   BinJustification,
-  BJustification,
   CLS_AUX,
   CLS_LEARNED,
   CLS_TH_AXIOM,
@@ -48,24 +48,22 @@ import {
   type Clause,
   ClauseStore,
 } from "./clause";
+import type { EqJustification, Justification } from "./enode";
 import {
   AXIOM_EQ_JUSTIFICATION,
   Enode,
-  EqJustification,
   EqPropagationJustification,
-  Justification,
   NO_ENODES,
   UnitResolutionJustification,
 } from "./enode";
 import { isCommutativeDecl } from "./euf/egraph";
 import { ObjMap } from "./hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
+import type { BoolVar, Literal } from "./literal";
 import {
-  BoolVar,
   FALSE_LITERAL,
   getVar,
   isNegated,
-  Literal,
   mkLiteral,
   negate,
   TRUE_BOOL_VAR,
@@ -74,7 +72,8 @@ import {
 } from "./literal";
 import type { DefaultQuantifierManager } from "./quantifier-manager";
 import { RelevancyPropagator } from "./relevancy";
-import { KERNEL_REWRITER_OPTIONS, Rewriter } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { KERNEL_REWRITER_OPTIONS } from "./rewriter-options";
 import { sortNumbers } from "./sort";
 import type { Theory } from "./theory";
 import { setAt, shrink } from "./array";
@@ -108,8 +107,6 @@ export const BV_THEORY = 1 << 31;
 export const UNDO_ADD_EQ = 8;
 export const UNDO_TH_VAR = 9;
 
-// func_decl_info::is_flat_associative of a commutative declaration. cg_table::mk_table_for gives
-// such a declaration the n-ary table, not the binary commutative one.
 const isFlatAssociativeDecl = (manager: AstManager, decl: number) => {
   switch (manager.funcDecls[decl].op) {
     case OP_AND:
@@ -560,9 +557,9 @@ export abstract class Internalizer {
     return (this.boolVarData[2 * boolVar] & flag) !== 0;
   }
 
-  protected setBoolVarFlag(boolVar: number, flag: number, value: boolean) {
+  protected setBoolVarFlag(boolVar: number, flag: number, isSet: boolean) {
     const index = 2 * boolVar;
-    this.boolVarData[index] = value
+    this.boolVarData[index] = isSet
       ? this.boolVarData[index] | flag
       : this.boolVarData[index] & ~flag;
   }
@@ -571,8 +568,8 @@ export abstract class Internalizer {
     return this.hasBoolVarFlag(boolVar, BV_MARK);
   }
 
-  setMark(boolVar: number, value: boolean) {
-    this.setBoolVarFlag(boolVar, BV_MARK, value);
+  setMark(boolVar: number, isSet: boolean) {
+    this.setBoolVarFlag(boolVar, BV_MARK, isSet);
   }
 
   private resetWatches(literal: number) {
@@ -742,7 +739,6 @@ export abstract class Internalizer {
     return family === FAMILY_BASIC || family === FAMILY_USER;
   }
 
-  // Internalizes bottom up in topological order, so the recursion of internalizeRec stays shallow.
   private internalizeDeep(exprs: readonly number[]) {
     const manager = this.manager;
     const isDeep = (expr: number) =>

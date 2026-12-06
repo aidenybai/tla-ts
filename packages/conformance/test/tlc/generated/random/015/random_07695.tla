@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07695 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<((((1 :> 2))[2147483647] - Head(<<1>>)) % Append(Append([x \in Nat |-> x + 1], -1), (7 * 7))), IF ({b11852 \in {2, 1, 3} : TRUE} = (SUBSET {1} \ 2..1)) THEN ([<<5, 6>> EXCEPT ![2] = 1] @@ ([x \in Nat |-> x + 1])[2147483647]) ELSE LET b11853 == (3 % 0) IN (-2)>>)
+Test == PrintT(<<((((1 :> 2))[2147483647] - Head(<<1>>)) % Append(Append([x \in Nat |-> x + 1], -1), (7 * 7))), IF ({b11852 \in {2, 1, 3} : TRUE} = ((SUBSET {1}) \ 2..1)) THEN ([<<5, 6>> EXCEPT ![2] = 1] @@ ([x \in Nat |-> x + 1])[2147483647]) ELSE LET b11853 == (3 % 0) IN (-2)>>)
 ====
 
 (*--- recorded

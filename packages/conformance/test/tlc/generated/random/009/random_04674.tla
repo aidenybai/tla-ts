@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04674 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({IF (7 \in {1}) THEN (-1 % 0) ELSE IF FALSE THEN 1 ELSE -1, CASE (SUBSET {1} = 1..3) -> (2 \div 3) [] OTHER -> (-1 \div 7)} \cup ((Len(<<3, 1, 2>>) * (0 \div 3)) .. SubSeq(({2, 1, 3} \o <<3, 1, 2>>), Head(<<3, 1, 2>>), ([x \in 1..2 |-> x])[-1]))))
+Test == PrintT(({IF (7 \in {1}) THEN (-1 % 0) ELSE IF FALSE THEN 1 ELSE -1, CASE ((SUBSET {1}) = 1..3) -> (2 \div 3) [] OTHER -> (-1 \div 7)} \cup ((Len(<<3, 1, 2>>) * (0 \div 3)) .. SubSeq(({2, 1, 3} \o <<3, 1, 2>>), Head(<<3, 1, 2>>), ([x \in 1..2 |-> x])[-1]))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04320 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(Cardinality(UNION {Nat, {x \in 1..3 : x > 1}}) - (CHOOSE r \in [a : {}] : TRUE)), (((-1 + 0) + ([a |-> 1] * 3)) \div Len([<<1, 2>> EXCEPT ![1] = 2]))})
+Test == PrintT({(Cardinality((UNION {Nat, {x \in 1..3 : x > 1}})) - (CHOOSE r \in [a : {}] : TRUE)), (((-1 + 0) + ([a |-> 1] * 3)) \div Len([<<1, 2>> EXCEPT ![1] = 2]))})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00700 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \ {1}] : TRUE) @@ [b1164 \in 2..1 |-> 7]) EXCEPT ![CASE (FALSE \/ TRUE) -> ([x \in 1..2 |-> x])[3] [] OTHER -> (CHOOSE b1165 \in {1, 2} : TRUE)] = (Cardinality((1 :> 2)) * ([a |-> 1]).a)] EXCEPT ![(Cardinality({2 : b1166 \in SUBSET {1}}) \div (([x \in Nat |-> x + 1])[-1] % Head(<<1, 2>>)))] = Cardinality(((<<5, 6>>).a .. ([a |-> 1]).a))])
+Test == PrintT([[((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \ {1}] : TRUE) @@ [b1164 \in 2..1 |-> 7]) EXCEPT ![CASE (FALSE \/ TRUE) -> ([x \in 1..2 |-> x])[3] [] OTHER -> (CHOOSE b1165 \in {1, 2} : TRUE)] = (Cardinality((1 :> 2)) * ([a |-> 1]).a)] EXCEPT ![(Cardinality({2 : b1166 \in (SUBSET {1})}) \div (([x \in Nat |-> x + 1])[-1] % Head(<<1, 2>>)))] = Cardinality(((<<5, 6>>).a .. ([a |-> 1]).a))])
 ====
 
 (*--- recorded

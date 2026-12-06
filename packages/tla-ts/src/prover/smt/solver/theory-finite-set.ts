@@ -1,5 +1,3 @@
-// Only Z3's final check on problems without finite sets is kept, which inits the plugin and draws
-// a value.
 import { FAMILY_FINITE_SET } from "./ast";
 import type { Context } from "./context";
 import { FC_DONE, Theory } from "./theory";

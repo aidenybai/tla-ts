@@ -6,7 +6,6 @@ const STATUS_OPEN = 0;
 const STATUS_CLOSED = 1;
 const STATUS_ACTIVE = 2;
 
-// A literal is an expression, and -1 stands for the root's null literal.
 export class SearchNode {
   left: SearchNode | undefined;
   right: SearchNode | undefined;
@@ -161,7 +160,6 @@ export class SearchTree {
     );
   }
 
-  // m_min_tree_size is 0, so the throttle always applies.
   private shouldSplit(node: SearchNode) {
     if (node.status !== STATUS_ACTIVE || !node.isLeaf) return false;
     const numActiveNodes = this.countActiveNodes(this.root);
@@ -230,7 +228,6 @@ export class SearchTree {
     return true;
   }
 
-  // The conflict's literals are on the path from the root to the node, or are assumptions.
   backtrack(node: SearchNode, conflict: number[]) {
     if (conflict.length === 0) {
       this.closeWithCore(this.root, conflict);

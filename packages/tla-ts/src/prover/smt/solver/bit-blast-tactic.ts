@@ -60,10 +60,12 @@ import type { Goal } from "./goal";
 import { ObjMap } from "./hashtable";
 import { ProtoModel } from "./proto-model";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { type Rewrite, RewriterTpl, VarShifter } from "./rewriter-tpl";
+import { getPresent } from "../../../get-present";
 
-export interface BitBlastParams {
+interface BitBlastParams {
   isBlastingMul: boolean;
   isBlastingAdd: boolean;
   isBlastingQuant: boolean;
@@ -259,7 +261,6 @@ export class BitBlasterRewriter extends RewriterTpl {
     );
   }
 
-  // A numeral's declaration carries no value here, so reduce_num substitutes the numeral.
   getSubst(expr: number) {
     const manager = this.manager;
     if (!manager.isBvNumeral(expr)) return undefined;
@@ -511,7 +512,6 @@ export class BitBlasterRewriter extends RewriterTpl {
     return result;
   }
 
-  // ~blaster_rewriter_cfg, after the tactic's cleanup of the rewriter.
   releaseCfg() {
     const manager = this.manager;
     for (const decl of this.newbits) manager.decDeclRef(decl);
@@ -530,7 +530,7 @@ const convertModel = (manager: AstManager, consts: BlastedConst[], source: Proto
   for (const blasted of consts)
     for (const bit of manager.getArgs(blasted.bits)) bitDecls.add(manager.decls[bit]);
   for (const decl of source.getConstDecls())
-    if (!bitDecls.has(decl)) target.registerConst(decl, source.constInterps.get(decl) as number);
+    if (!bitDecls.has(decl)) target.registerConst(decl, getPresent(source.constInterps.get(decl)));
   for (const entry of source.funcInterps) target.registerFunc(entry[0], entry[1].copy());
   for (const sort of source.getUninterpretedSorts())
     for (const value of source.getKnownUniverse(sort)) target.registerValue(value);
@@ -565,8 +565,6 @@ const convertModel = (manager: AstManager, consts: BlastedConst[], source: Proto
   return target;
 };
 
-// inc_sat_solver passes a rewriter that keeps its bits across calls; each call converts the
-// constants it blasts.
 export const runBitBlast =
   (manager: AstManager, params: BitBlastParams, persistent?: BitBlasterRewriter) =>
   (goal: Goal) => {

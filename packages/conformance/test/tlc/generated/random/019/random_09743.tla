@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09743 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SelectSeq(SubSeq(Tail(<<3, 1, 2>>), Len(<<>>), (-2147483647)), LAMBDA e : e > 0) \o SubSeq(SortSeq((<<>> \o <<1>>), LAMBDA p, q : p < q), Cardinality({b15130 \in SUBSET {1} : FALSE}), Cardinality((SUBSET {1} \cap {1, 2})))))
+Test == PrintT((SelectSeq(SubSeq(Tail(<<3, 1, 2>>), Len(<<>>), (-2147483647)), LAMBDA e : e > 0) \o SubSeq(SortSeq((<<>> \o <<1>>), LAMBDA p, q : p < q), Cardinality({b15130 \in (SUBSET {1}) : FALSE}), Cardinality(((SUBSET {1}) \cap {1, 2})))))
 ====
 
 (*--- recorded

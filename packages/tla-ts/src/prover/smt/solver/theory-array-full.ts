@@ -124,7 +124,6 @@ export class TheoryArrayFull extends TheoryArray {
     this.pushBack(this.parentMaps[this.unionFind.find(inputVar)], map);
   }
 
-  // add_const and add_as_array take the variable as it is, the root that merge_eh passes.
   private addConst(thVar: number, constArray: Enode) {
     this.setPropUpwardStores(thVar);
     this.pushBack(this.consts[thVar], constArray);
@@ -204,18 +203,18 @@ export class TheoryArrayFull extends TheoryArray {
   }
 
   private instantiateAxiomMapFor(thVar: number) {
-    let result = false;
+    let isResult = false;
     for (const map of this.parentMaps[thVar])
       for (const select of this.parentSelects[thVar])
-        if (this.instantiateSelectMapAxiom(select, map)) result = true;
-    return result;
+        if (this.instantiateSelectMapAxiom(select, map)) isResult = true;
+    return isResult;
   }
 
   private instantiateParentStoresDefault(inputVar: number) {
-    let result = false;
+    let isResult = false;
     for (const store of this.parentStores[this.unionFind.find(inputVar)])
-      if (this.instantiateDefaultStoreAxiom(store)) result = true;
-    return result;
+      if (this.instantiateDefaultStoreAxiom(store)) isResult = true;
+    return isResult;
   }
 
   protected assertDelayedAxioms() {

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04136 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b6511 \in ((Cardinality(Nat) .. LET b6512 == 3 IN b6512) \ DOMAIN [b6513 \in <<>> |-> b6513]) : (DOMAIN (b6511 :> b6511) = ((b6511 \div 7) .. (b6511 \div {1})))))
+Test == PrintT((\A b6511 \in ((Cardinality(Nat) .. LET b6512 == 3 IN b6512) \ (DOMAIN [b6513 \in <<>> |-> b6513])) : ((DOMAIN (b6511 :> b6511)) = ((b6511 \div 7) .. (b6511 \div {1})))))
 ====
 
 (*--- recorded

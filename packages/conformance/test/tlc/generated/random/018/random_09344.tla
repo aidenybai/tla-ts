@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09344 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b14499 \in DOMAIN [b14500 \in {0 : b14501 \in 1..3} |-> ((1 :> 2))[b14500]] : (((1 % b14499) * (b14499 * b14499)) \in (CHOOSE b14502 \in {b14499, b14499} : ([a |-> 1] = [a |-> 1, b |-> TRUE])))))
+Test == PrintT((CHOOSE b14499 \in (DOMAIN [b14500 \in {0 : b14501 \in 1..3} |-> ((1 :> 2))[b14500]]) : (((1 % b14499) * (b14499 * b14499)) \in (CHOOSE b14502 \in {b14499, b14499} : ([a |-> 1] = [a |-> 1, b |-> TRUE])))))
 ====
 
 (*--- recorded

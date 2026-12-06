@@ -48,7 +48,7 @@ import {
   getDatatypeConstructors,
 } from "./datatype-decl-plugin";
 import type { Definition, Goal } from "./goal";
-import { getManagerSomeValue } from "./proto-model";
+import { getManagerSomeValue } from "./some-value";
 import { getMultInverse, Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { RewriterTpl } from "./rewriter-tpl";
@@ -197,7 +197,8 @@ class UncnstrRewriter extends RewriterTpl {
 
   private processEq(decl: number, args: number[]) {
     const manager = this.manager;
-    const [first, second] = args;
+    const first = args[0];
+    const second = args[1];
     const isFirst = this.isUncnstr(first);
     if (!isFirst && !this.isUncnstr(second)) return -1;
     const variable = isFirst ? first : second;
@@ -219,7 +220,9 @@ class UncnstrRewriter extends RewriterTpl {
     const manager = this.manager;
     switch (manager.funcDecls[decl].op) {
       case OP_ITE: {
-        const [condition, thenExpr, elseExpr] = args;
+        const condition = args[0];
+        const thenExpr = args[1];
+        const elseExpr = args[2];
         const isBranches = this.isUncnstr(thenExpr) && this.isUncnstr(elseExpr);
         const isThen = this.isUncnstr(condition) && this.isUncnstr(thenExpr);
         const isElse = this.isUncnstr(condition) && this.isUncnstr(elseExpr);
@@ -282,7 +285,8 @@ class UncnstrRewriter extends RewriterTpl {
     const op = manager.funcDecls[decl].op;
     if (op === OP_ADD) return this.processAdd(decl, args, sort, OP_SUB);
     if (op === OP_LE || op === OP_GE) {
-      const [first, second] = args;
+      const first = args[0];
+      const second = args[1];
       const isFirst = this.isUncnstr(first);
       if (!isFirst && !this.isUncnstr(second)) return -1;
       const isLe = isFirst === (op === OP_LE);
@@ -328,7 +332,8 @@ class UncnstrRewriter extends RewriterTpl {
   private processBvLe(decl: number, args: number[], isSigned: boolean) {
     const manager = this.manager;
     if (this.isProofsEnabled) return -1;
-    const [first, second] = args;
+    const first = args[0];
+    const second = args[1];
     const isFirst = this.isUncnstr(first);
     if (!isFirst && !this.isUncnstr(second)) return -1;
     const width = manager.getBvSize(manager.sorts[first]);
@@ -473,7 +478,6 @@ class UncnstrRewriter extends RewriterTpl {
     return found.fresh;
   }
 
-  // head(x) -> fresh, x := cons(fresh, arb)
   private processDatatype(decl: number, args: number[], sort: number) {
     const manager = this.manager;
     if (manager.funcDecls[decl].op !== OP_DT_ACCESSOR || !this.isUncnstr(args[0])) return -1;

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00416 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(((7 % 3) - ([a |-> 1, b |-> TRUE] + 7)) .. CASE (-1 < 7) -> IF FALSE THEN 1 ELSE 2 [] OTHER -> (-1 \div 1)), UNION {{b680 \in {b681 \in {1} : FALSE} : (<<>> => FALSE)}, (({2, 1, 3} \ {2, 1, 3}) \cup DOMAIN <<5, 6>>)}})
+Test == PrintT((UNION {(((7 % 3) - ([a |-> 1, b |-> TRUE] + 7)) .. CASE (-1 < 7) -> IF FALSE THEN 1 ELSE 2 [] OTHER -> (-1 \div 1)), (UNION {{b680 \in {b681 \in {1} : FALSE} : (<<>> => FALSE)}, (({2, 1, 3} \ {2, 1, 3}) \cup (DOMAIN <<5, 6>>))})}))
 ====
 
 (*--- recorded

@@ -7,22 +7,18 @@ import type { Expression } from "../../src/ast";
 import { parseConfig } from "../../src/config";
 import { createProgram } from "../../src/typescript/program";
 import { frameModel } from "../../src/typescript/spec/frame";
+import { getPresent } from "../../src/get-present";
 
-// What a breadth-first search of a model finds as Node runs its module: the verdict on its
-// invariants and deadlocks, the states it generates and the distinct ones, and its depth.
-export interface Explored {
+interface Explored {
   status: string;
   generatedStates: number;
   distinctStates: number;
   depth: number;
 }
 
-// A step that the search takes: an exported function, with the guarded sets of its parameters,
-// and the values of each parameter.
 interface Step {
   name: string;
   domains: (unknown[] | { guard: string })[];
-  isTerminating: boolean;
 }
 
 const MUTATORS = new Map<string, Set<string>>([
@@ -50,8 +46,6 @@ const getKind = (value: object) =>
         ? "Array"
         : "Object";
 
-// Every value of a domain that the model's frame gives, in JavaScript, as the model's converters
-// make them.
 const getValues = (domain: Expression): unknown[] => {
   switch (domain.kind) {
     case "Identifier":
@@ -98,12 +92,9 @@ const getValues = (domain: Expression): unknown[] => {
       if (domain.operator === "..") {
         const low = Number(getScalar(args[0]));
         const high = Number(getScalar(args[1]));
-        return Array.from({ length: high - low + 1 }, (_, offset) => low + offset);
+        return Array.from({ length: high - low + 1 }, (_value, offset) => low + offset);
       }
       if (domain.operator === "\\cup") return args.flatMap(getValues);
-      // TLC enumerates SUBSET S in its normalized order: the smaller subsets first, and subsets
-      // of one size by their elements in S's order. That order is numeric for numbers, and for
-      // strings the order TLC first meets them in, which the search takes as the order S lists them.
       if (domain.operator === "SUBSET") {
         const listed = getValues(args[0]);
         const elements = listed.every((value) => typeof value === "number")
@@ -111,7 +102,10 @@ const getValues = (domain: Expression): unknown[] => {
           : listed;
         return elements
           .reduce<number[][]>(
-            (subsets, _, index) => [...subsets, ...subsets.map((subset) => [...subset, index])],
+            (subsets, _index, index) => [
+              ...subsets,
+              ...subsets.map((subset) => [...subset, index]),
+            ],
             [[]],
           )
           .sort((left, right) => {
@@ -136,7 +130,7 @@ const getValues = (domain: Expression): unknown[] => {
           );
         if (set.domain.kind === "Apply" && set.domain.operator === "..") {
           return getValues(bound).flatMap((length) =>
-            getFunctions(Array.from({ length: Number(length) }, (_, index) => index)).map(
+            getFunctions(Array.from({ length: Number(length) }, (_value, index) => index)).map(
               (entries) => entries.map((entry) => entry[1]),
             ),
           );
@@ -173,29 +167,25 @@ const getScalar = (expression: Expression): unknown => {
   throw new Error(`The search can't read a ${expression.kind} as a value`);
 };
 
-// The steps of Next, each of the exported function it calls with the domains of its parameters.
 const getSteps = (next: Expression, guards: Map<string, string>): Step[] => {
   const visit = (expression: Expression, bounds: Map<string, Expression>): Step[] => {
     if (expression.kind === "Or")
       return expression.operands.flatMap((inner) => visit(inner, bounds));
     if (expression.kind === "Exists") {
       const inner = new Map(bounds);
-      expression.bounds.forEach((bound) => {
+      for (const bound of expression.bounds) {
         if (bound.pattern.kind === "Name") inner.set(bound.pattern.name, bound.set);
-      });
+      }
       return visit(expression.body, inner);
     }
-    if (expression.kind === "And" && expression.operands[0].kind === "Identifier") {
-      return [{ name: expression.operands[0].name, domains: [], isTerminating: true }];
-    }
-    if (expression.kind === "Identifier")
-      return [{ name: expression.name, domains: [], isTerminating: false }];
+    if (expression.kind === "Identifier") return [{ name: expression.name, domains: [] }];
     if (expression.kind === "Apply") {
       return [
         {
           name: expression.operator,
-          domains: expression.args.map((arg, index) => {
-            const set = arg.kind === "Identifier" ? bounds.get(arg.name) : undefined;
+          domains: expression.args.map((innerArgument, index) => {
+            const set =
+              innerArgument.kind === "Identifier" ? bounds.get(innerArgument.name) : undefined;
             if (set === undefined)
               throw new Error(`The search can't bind ${expression.operator}'s argument`);
             const guard = guards.get(`${expression.operator} ${index}`);
@@ -203,7 +193,6 @@ const getSteps = (next: Expression, guards: Map<string, string>): Step[] => {
               ? { guard }
               : getValues(set);
           }),
-          isTerminating: false,
         },
       ];
     }
@@ -212,8 +201,6 @@ const getSteps = (next: Expression, guards: Map<string, string>): Step[] => {
   return next.kind === "Identifier" && next.name === "FALSE" ? [] : visit(next, new Map());
 };
 
-// A copy of a state's values, read through the proxies that watch them, with each object once,
-// so that two names of one object stay one object.
 const copy = (
   value: unknown,
   targets: WeakMap<object, object>,
@@ -223,18 +210,17 @@ const copy = (
   const target = targets.get(value) ?? value;
   if (copies.has(target)) return copies.get(target);
   const kind = getKind(target);
-  if (kind === "Map") {
+  if (target instanceof Map) {
     const made = new Map();
     copies.set(target, made);
-    (target as Map<unknown, unknown>).forEach((inner, key) =>
-      made.set(copy(key, targets, copies), copy(inner, targets, copies)),
-    );
+    for (const [key, inner] of target)
+      made.set(copy(key, targets, copies), copy(inner, targets, copies));
     return made;
   }
-  if (kind === "Set") {
+  if (target instanceof Set) {
     const made = new Set();
     copies.set(target, made);
-    (target as Set<unknown>).forEach((inner) => made.add(copy(inner, targets, copies)));
+    for (const inner of target) made.add(copy(inner, targets, copies));
     return made;
   }
   if (
@@ -246,20 +232,14 @@ const copy = (
     throw new Error("The search can't copy a function or an instance of a class");
   }
   const made: Record<string, unknown> | unknown[] =
-    kind === "Array" ? Object.assign([], { length: (target as unknown[]).length }) : {};
+    kind === "Array" ? Object.assign([], { length: Reflect.get(target, "length") }) : {};
   copies.set(target, made);
-  Object.keys(target).forEach((key) => {
-    (made as Record<string, unknown>)[key] = copy(
-      (target as Record<string, unknown>)[key],
-      targets,
-      copies,
-    );
-  });
+  for (const key of Object.keys(target)) {
+    Reflect.set(made, key, copy(Reflect.get(target, key), targets, copies));
+  }
   return made;
 };
 
-// The encoding of a state that tells states apart as the model's canonical state does: each
-// collection in its order, and each object by the first place it's reached.
 const encode = (value: unknown, seen = new Map<object, number>()): string => {
   if (!isObject(value)) {
     return value === undefined
@@ -272,20 +252,14 @@ const encode = (value: unknown, seen = new Map<object, number>()): string => {
   if (known !== undefined) return `#${known}`;
   seen.set(value, seen.size);
   const kind = getKind(value);
-  if (kind === "Map") {
-    return `M(${[...(value as Map<unknown, unknown>)].map((entry) => `${encode(entry[0], seen)}=${encode(entry[1], seen)}`).join(",")})`;
+  if (value instanceof Map) {
+    return `M(${[...value].map((entry) => `${encode(entry[0], seen)}=${encode(entry[1], seen)}`).join(",")})`;
   }
-  if (kind === "Set")
-    return `S(${[...(value as Set<unknown>)].map((inner) => encode(inner, seen)).join(",")})`;
+  if (value instanceof Set) return `S(${[...value].map((inner) => encode(inner, seen)).join(",")})`;
   const keys = Object.keys(value);
-  return `${kind === "Array" ? `A${(value as unknown[]).length}` : "O"}(${keys.map((key) => `${key}:${encode((value as Record<string, unknown>)[key], seen)}`).join(",")})`;
+  return `${kind === "Array" ? `A${Reflect.get(value, "length")}` : "O"}(${keys.map((key) => `${key}:${encode(Reflect.get(value, key), seen)}`).join(",")})`;
 };
 
-// Searches the model of a module breadth first, as TLC searches the model's spec, running the
-// module itself in Node. The frame gives the state variables, the steps and their parameters'
-// values. A call is a step where it writes what existed before it, as the model's step is: its
-// module's text marks each write to a state variable, and a Proxy each write to an object or a
-// collection that the state holds, though the write stores the value that was there.
 export const exploreModel = async (source: string, fileName: string): Promise<Explored> => {
   const frame = frameModel(source, fileName);
   const config = parseConfig(frame.config);
@@ -300,14 +274,14 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
   const file = program.sourceFile;
   const checker = program.checker;
   const declarations = new Map<string, ts.VariableDeclaration>();
-  file.statements.forEach((statement) => {
-    if (!ts.isVariableStatement(statement)) return;
-    statement.declarationList.declarations.forEach((declaration) => {
+  for (const statement of file.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
       if (ts.isIdentifier(declaration.name) && names.includes(declaration.name.text)) {
         declarations.set(declaration.name.text, declaration);
       }
-    });
-  });
+    }
+  }
   const symbols = new Set(
     [...declarations.values()].map((declaration) => checker.getSymbolAtLocation(declaration.name)),
   );
@@ -328,7 +302,6 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
           ? getRoots(target.expression)
           : [target];
   const edits: { start: number; end: number; text: string }[] = [];
-  // Each write to a state variable's binding marks a write.
   const visit = (node: ts.Node): void => {
     const written =
       ts.isBinaryExpression(node) &&
@@ -348,11 +321,21 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       });
       edits.push({ start: node.getEnd(), end: node.getEnd(), text: ")" });
     }
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "process" &&
+      node.name.text === "exit"
+    ) {
+      edits.push({
+        start: node.expression.getStart(),
+        end: node.expression.getEnd(),
+        text: "globalThis.__tlaTsProcess",
+      });
+    }
     ts.forEachChild(node, visit);
   };
   visit(file);
-  // A state variable is a let, which the search sets, and one without an initializer starts at
-  // a value of $tlaTsInitial.
   const init = definitions.get("Init");
   const conjuncts =
     init?.kind === "Operator" ? (init.body.kind === "And" ? init.body.operands : [init.body]) : [];
@@ -363,7 +346,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       ? [{ name: conjunct.args[0].name, values: getValues(conjunct.args[1]) }]
       : [],
   );
-  declarations.forEach((declaration, name) => {
+  for (const [name, declaration] of declarations) {
     const list = declaration.parent;
     if ((list.flags & ts.NodeFlags.Const) !== 0) {
       const keyword = list.getFirstToken();
@@ -378,12 +361,11 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         text: `${name} = globalThis.__tlaTsInitial[${index}]`,
       });
     }
-  });
-  // The guards that choose a parameter from a set, as the model's steps read them.
+  }
   const guards = new Map<string, string>();
   const appended: string[] = [];
-  file.statements.forEach((statement) => {
-    const fn = ts.isVariableStatement(statement)
+  for (const statement of file.statements) {
+    const functionNode = ts.isVariableStatement(statement)
       ? statement.declarationList.declarations[0]?.initializer
       : ts.isFunctionDeclaration(statement)
         ? statement
@@ -394,14 +376,18 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         ? statement.name?.text
         : undefined;
     if (
-      fn === undefined ||
+      functionNode === undefined ||
       name === undefined ||
-      !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) || ts.isFunctionDeclaration(fn))
+      !(
+        ts.isArrowFunction(functionNode) ||
+        ts.isFunctionExpression(functionNode) ||
+        ts.isFunctionDeclaration(functionNode)
+      )
     )
-      return;
-    const parameters = fn.parameters.map((parameter) => parameter.name.getText());
-    const body = fn.body;
-    if (body === undefined || !ts.isBlock(body)) return;
+      continue;
+    const parameters = functionNode.parameters.map((parameter) => parameter.name.getText());
+    const body = functionNode.body;
+    if (body === undefined || !ts.isBlock(body)) continue;
     for (const inner of body.statements) {
       if (!ts.isIfStatement(inner) || !ts.isPrefixUnaryExpression(inner.expression)) break;
       const operand = inner.expression.operand;
@@ -420,7 +406,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       );
       guards.set(`${name} ${position}`, guard);
     }
-  });
+  }
   appended.push(`export const __tlaTsGet = () => ({ ${names.join(", ")} });`);
   appended.push(
     `export const __tlaTsSet = (state) => { ${names.map((name) => `${name} = state.${name};`).join(" ")} };`,
@@ -436,15 +422,13 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
     directory,
     fileName.slice(fileName.lastIndexOf("/") + 1).replace(/\.[cm]?[jt]sx?$/, ".ts"),
   );
-  // The search writes each state's values back before each call.
   writeFileSync(path, `${text}\n${appended.join("\n")}\n`);
   const steps = getSteps(
     definitions.get("Next")?.kind === "Operator"
-      ? (definitions.get("Next") as { body: Expression }).body
+      ? getPresent(definitions.get("Next")).body
       : { kind: "Identifier", name: "FALSE", location: frame.source.location },
     guards,
   );
-  // The tags of each top-level function, by its name.
   const tags = file.statements.flatMap((statement) => {
     const name = ts.isVariableStatement(statement)
       ? statement.declarationList.declarations[0]?.name.getText()
@@ -455,9 +439,9 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       ? []
       : ts.getJSDocTags(statement).map((tag) => [name, tag.tagName.text] as const);
   });
-  let wrote = false;
+  let didWrite = false;
   Reflect.set(globalThis, "__tlaTsWrote", () => {
-    wrote = true;
+    didWrite = true;
   });
   const targets = new WeakMap<object, object>();
   const proxies = new WeakMap<object, object>();
@@ -472,7 +456,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         if (typeof found !== "function") return watch(found);
         if (typeof key === "string" && mutators.has(key)) {
           return (...args: unknown[]) => {
-            wrote = true;
+            didWrite = true;
             return found.apply(target, args);
           };
         }
@@ -483,8 +467,10 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
           return (...args: unknown[]) => {
             const result = found.apply(
               target,
-              args.map((arg) =>
-                typeof arg === "function" ? (...inner: unknown[]) => arg(...inner.map(watch)) : arg,
+              args.map((argument) =>
+                typeof argument === "function"
+                  ? (...inner: unknown[]) => argument(...inner.map(watch))
+                  : argument,
               ),
             );
             return isIterator(result) ? Iterator.from(result).map(watch) : result;
@@ -492,16 +478,16 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         }
         return found.bind(target);
       },
-      set: (target, key, value) => {
-        wrote = true;
-        return Reflect.set(target, key, value, target);
+      set: (target, key, innerValue) => {
+        didWrite = true;
+        return Reflect.set(target, key, innerValue, target);
       },
       defineProperty: (target, key, descriptor) => {
-        wrote = true;
+        didWrite = true;
         return Reflect.defineProperty(target, key, descriptor);
       },
       deleteProperty: (target, key) => {
-        wrote = true;
+        didWrite = true;
         return Reflect.deleteProperty(target, key);
       },
     });
@@ -523,15 +509,20 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       isAssumed: tags.some((entry) => entry[0] === name && entry[1] === "assume"),
     };
   });
-  const initially = tags.filter((entry) => entry[1] === "initially").map((entry) => entry[0]);
   type Module = Record<string, (...args: unknown[]) => unknown>;
-  const loaded = new Map<string, Module>();
-  // A module of each initial choice, whose top level ran with the choice's values.
+  const exit = new Error("process.exit");
+  Reflect.set(globalThis, "__tlaTsProcess", {
+    exit: () => {
+      throw exit;
+    },
+  });
   const load = async (choice: unknown[], index: number) => {
     Reflect.set(globalThis, "__tlaTsInitial", choice);
-    const module: Module = await import(`${pathToFileURL(path).href}?choice=${index}`);
-    loaded.set(String(index), module);
-    return module;
+    const imported: Promise<Module> = import(`${pathToFileURL(path).href}?choice=${index}`);
+    return imported.catch((error: unknown) => {
+      if (error === exit) return undefined;
+      throw error;
+    });
   };
   const states = new Map<string, { state: unknown; level: number; module: Module }>();
   const queue: string[] = [];
@@ -544,10 +535,12 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       return module[invariant.name]() === true;
     });
   const restore = (module: Module, state: unknown) => {
-    const fresh = copy(state, targets) as Record<string, unknown>;
-    module.__tlaTsSet(Object.fromEntries(names.map((name) => [name, watch(fresh[name])])));
+    const fresh = copy(state, targets);
+    if (!isObject(fresh)) throw new Error("The search can't restore a state that isn't an object");
+    module.__tlaTsSet(
+      Object.fromEntries(names.map((name) => [name, watch(Reflect.get(fresh, name))])),
+    );
   };
-  // A state that a constraint fails is generated, and the search goes no further from it.
   const add = (state: unknown, level: number, module: Module): string | undefined => {
     const key = encode(state);
     if (states.has(key)) return undefined;
@@ -558,12 +551,12 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
     queue.push(key);
     return key;
   };
-  // The assumptions, which read no state, hold as the module's top level leaves it.
   const assumptions = frame.source.assumptions.flatMap((assumption) =>
     assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
   );
   for (const [index, choice] of choicesProduct.entries()) {
     const module = await load(choice, index);
+    if (module === undefined) continue;
     if (!assumptions.every((name) => module[name]() !== false)) {
       return { status: "assumption-violation", generatedStates: 0, distinctStates: 0, depth: 0 };
     }
@@ -571,7 +564,6 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
     if (names.length === 0 && steps.length === 0) {
       return { status: "success", generatedStates: 0, distinctStates: 0, depth: 0 };
     }
-    if (!initially.every((name) => module[name]() === true)) continue;
     generated += 1;
     const state = copy(module.__tlaTsGet(), targets);
     if (add(state, 1, module) !== undefined && !holds(module, true)) {
@@ -589,28 +581,22 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
     if (entry === undefined) continue;
     let successors = 0;
     for (const step of steps) {
-      if (step.isTerminating) {
-        restore(entry.module, entry.state);
-        if (entry.module[step.name]() === true) {
-          generated += 1;
-          successors += 1;
-        }
-        continue;
-      }
       const getArguments = (position: number, chosen: unknown[]): unknown[][] => {
         if (position === step.domains.length) return [chosen];
         const domain = step.domains[position];
         if (Array.isArray(domain))
           return domain.flatMap((value) => getArguments(position + 1, [...chosen, value]));
         restore(entry.module, entry.state);
-        const set = entry.module[domain.guard](...chosen) as Set<unknown>;
+        const set = entry.module[domain.guard](...chosen);
+        if (!(set instanceof Set))
+          throw new Error("The search can't read a guard that isn't a set");
         return [...set].flatMap((value) =>
           getArguments(position + 1, [...chosen, copy(value, targets)]),
         );
       };
       for (const args of getArguments(0, [])) {
         restore(entry.module, entry.state);
-        wrote = false;
+        didWrite = false;
         try {
           entry.module[step.name](...args);
         } catch {
@@ -621,7 +607,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
             depth,
           };
         }
-        if (!wrote) continue;
+        if (!didWrite) continue;
         generated += 1;
         successors += 1;
         const next = copy(entry.module.__tlaTsGet(), targets);

@@ -8,10 +8,11 @@ import {
   type Expression,
 } from "./ast";
 import { TlaSharedBaseError } from "./errors";
-import type { Environment } from "./evaluate";
+import type { Closure, Environment } from "./evaluate";
 import { hasSubstitutedName } from "./instances";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getBoundNames } from "./resolve";
+import { shareNumbers } from "./transfer";
 
 interface DefinitionNames extends Pick<
   Environment,
@@ -36,27 +37,25 @@ export interface DefinitionFacts {
   ids: Map<Definition, number>;
   rows: Uint32Array;
   words: number;
-  // The effects of a LET definition in the definitions, which a check reads for each LET of an
-  // action it compiles.
   getLetEffects: (definition: Definition) => number | undefined;
   isVaryingBody: (body: Expression) => boolean;
   isStreamedBody: (body: Expression) => boolean;
-  // The facts of a group's base, where these facts are the base's.
   base: BaseFacts | undefined;
 }
 
-// What the walk for varying bodies finds: the bodies that vary, those that vary only where an
-// effectful value exists, whether one does, and the bodies that stream.
 interface VaryingParts {
   bodies: ReadonlySet<Expression>;
-  parameterBodies: ReadonlySet<Expression>;
   hasEffectfulValue: boolean;
+  getWalked: () => WalkedBodies;
+}
+
+interface WalkedBodies {
+  parameterBodies: ReadonlySet<Expression>;
   streamedBodies: ReadonlySet<Expression>;
 }
 
-// The facts of a group's base: its definitions, which hold ids 0 to B - 1 in each file's facts, with
-// their rows and effects as the base closed them, which no definition of a file changes, as none of
-// the base's reads one. A row holds one word, as the base declares no variables.
+const NO_WALKED_BODIES: WalkedBodies = { parameterBodies: new Set(), streamedBodies: new Set() };
+
 export interface BaseFacts {
   definitions: readonly Definition[];
   ids: ReadonlyMap<Definition, number>;
@@ -86,6 +85,8 @@ const RANDOM = 256;
 const ABOVE_CONSTANT_BOUND = 512;
 const TLC_EVAL = 1024;
 const REEVALUATION_SHOWN = 2048;
+const LEVEL_READ = 4096;
+const TRACE_READ = 8192;
 
 const PARAMETER_REACH = 1;
 const EFFECT_REACH = 2;
@@ -137,29 +138,21 @@ const STREAMED_BUILTINS = new Set(["UNION", "\\cup"]);
 const RANDOM_BUILTINS = new Set(["RandomSubset", "RandomSetOfSubsets", "RandomSubsetSet"]);
 
 interface Edge {
-  // The name that the reference reads, which a substitution may give another definition.
   name: string;
   callee: Definition;
   isOverridden: boolean;
   isLevelCounted: boolean;
   isBoundCounted: boolean;
-  // Spec#lookup gives a substituted constant or definition its substitute's OpDefNode, whose body
-  // Tool#evalAppl evaluates at each reference.
   isSubstitute: boolean;
-  // The innermost LET definition around the reference, or -1.
   owner: number;
 }
 
-// A reference to a definition that a builtin replaces, which a check's substitution may give
-// another definition.
 interface ReplacedReference {
   name: string;
   flags: number;
   owner: number;
 }
 
-// The LET definitions that the walk of the definitions meets, numbered as it meets them: each
-// one's innermost enclosing LET definition and the effects of the builtins in its expressions.
 interface LetColumns {
   numbers: Map<Definition, number>;
   parents: number[];
@@ -229,7 +222,7 @@ const collectLocalFacts = (
     const isInnerLevelCounted = isLevelCounted && ownLevelFlags === undefined;
     const name = getReferencedName(node);
     const isLocal = name !== undefined && isLocallyResolved(node);
-    // SymbolNodeValueLookupProvider#getLevelBoundAppl returns 1 for a name a root variable shares (opName.getVarLoc() >= 0), such as a parameter's or a substituted declaration's.
+    // TLC's getLevelBoundAppl returns 1 for a name that a root variable shares.
     if (
       (isLocal && environment.variableIndex.has(name)) ||
       hasSubstitutedName(node, environment.variableIndex)
@@ -291,7 +284,6 @@ const collectLocalFacts = (
         }
         const builtinName = builtin?.name ?? target;
         const isImpure = IMPURE_BUILTINS.has(builtinName) || builtin?.isStateLevel === true;
-        // Reading the level of the state being checked shows nothing and reads the same again.
         const isLevelRead =
           builtinName === "TLCGet" &&
           node.kind === "Apply" &&
@@ -299,7 +291,11 @@ const collectLocalFacts = (
           node.args[0].kind === "String" &&
           node.args[0].value === "level";
         if (isImpure) {
-          addEffects(IMPURE | (builtinName === "Assert" || isLevelRead ? 0 : REPEATED_EFFECT));
+          addEffects(
+            IMPURE |
+              (builtinName === "Assert" ? 0 : isLevelRead ? LEVEL_READ : REPEATED_EFFECT) |
+              (builtinName === "Trace" ? TRACE_READ : 0),
+          );
         }
         if (STREAMED_BUILTINS.has(builtinName)) addEffects(STREAMED);
         const isRandom = builtin !== undefined && RANDOM_BUILTINS.has(builtin.name);
@@ -331,25 +327,23 @@ const collectLocalFacts = (
     ) {
       const isBound = environment.boundSubstitutions.lets.has(node);
       const innerSubstitutes = new Map(substitutes);
-      node.definitions.forEach((definition) => {
+      for (const definition of node.definitions) {
         if (isBound || isLetSubstitute(definition)) {
           innerSubstitutes.set(definition.name, { body: definition.body, substitutes });
         }
-      });
-      node.definitions.forEach((definition) => {
-        if (isBound || isLetSubstitute(definition)) return;
+      }
+      for (const definition of node.definitions) {
+        if (isBound || isLetSubstitute(definition)) continue;
         // TLC's getLevelBound reads a standard operator's TLA+ definition, not the builtin a LET instance's alias forwards to.
         if ("standardDefinition" in definition) {
           visit(definition.body, isInnerLevelCounted, true, innerSubstitutes);
-          getDefinitionExpressions(definition.standardDefinition).forEach((expression) =>
-            visit(expression, false, isOperatorArgument, undefined),
-          );
-          return;
+          for (const expression of getDefinitionExpressions(definition.standardDefinition))
+            visit(expression, false, isOperatorArgument, undefined);
+          continue;
         }
-        getDefinitionExpressions(definition).forEach((child) =>
-          visit(child, isInnerLevelCounted, isOperatorArgument, innerSubstitutes),
-        );
-      });
+        for (const child of getDefinitionExpressions(definition))
+          visit(child, isInnerLevelCounted, isOperatorArgument, innerSubstitutes);
+      }
       visit(node.body, isInnerLevelCounted, isOperatorArgument, innerSubstitutes);
       return;
     }
@@ -362,18 +356,17 @@ const collectLocalFacts = (
       return;
     }
     const outer = owner;
-    node.definitions.forEach((definition) => {
+    for (const definition of node.definitions) {
       owner = lets.parents.push(outer) - 1;
       lets.effects.push(0);
       lets.numbers.set(definition, owner);
-      getDefinitionExpressions(definition).forEach((child) =>
-        visit(child, isInnerLevelCounted, isOperatorArgument, substitutes),
-      );
+      for (const child of getDefinitionExpressions(definition))
+        visit(child, isInnerLevelCounted, isOperatorArgument, substitutes);
       owner = outer;
-    });
+    }
     visit(node.body, isInnerLevelCounted, isOperatorArgument, substitutes);
   };
-  expressions.forEach((expression) => visit(expression, true, false, undefined));
+  for (const expression of expressions) visit(expression, true, false, undefined);
   return { row, edges, replacedReferences };
 };
 
@@ -397,8 +390,6 @@ const isWideExpression = (expression: Expression, checked: Set<Expression>): boo
   );
 };
 
-// Whether a definition holds a string with a character above U+00FF or reads a deserializer, for
-// which TLC fingerprints strings by the low byte of each character.
 export const isWideDefinition = (definition: Definition, checked: Set<Expression>) =>
   isWideExpression(definition.body, checked) ||
   (definition.kind === "Function" &&
@@ -412,14 +403,9 @@ const SUBSTITUTE_EDGE = 8;
 const getEdgeFlags = (edge: Edge) =>
   (edge.isLevelCounted ? LEVEL_EDGE : 0) | (edge.isBoundCounted ? BOUND_EDGE : 0);
 
-// What a definition of a prepared module shows of itself: its own row of facts, the names it reads
-// in place of the definitions they resolve to, and its LET definitions, numbered from 0, so that a
-// check that links the definition reads them rather than walk the definition again. They hold for
-// a check whose variables, constants, and builtins are those of the check they were collected in.
 export interface PreparedFacts {
   row: Uint32Array;
   names: string[];
-  // The LEVEL_EDGE and BOUND_EDGE bits of each reference.
   edgeFlags: Uint8Array;
   owners: Int32Array;
   letParents: Int32Array;
@@ -460,9 +446,6 @@ export const getPreparedFacts = (
   };
 };
 
-// The local row of a prepared definition in a check, whose edges go to addEdge with the
-// definitions that its names resolve to there, and whose LET definitions are numbered after those
-// already in lets, in the order the walk of its expressions meets them.
 const readPreparedFacts = (
   prepared: PreparedFacts,
   environment: DefinitionNames,
@@ -470,13 +453,13 @@ const readPreparedFacts = (
   addEdge: (callee: Definition, flags: number, owner: number) => void,
 ) => {
   const base = lets.parents.length;
-  prepared.letParents.forEach((parent, index) => {
+  for (const [index, parent] of prepared.letParents.entries()) {
     lets.parents.push(parent === -1 ? -1 : base + parent);
     lets.effects.push(prepared.letEffects[index]);
-  });
-  prepared.names.forEach((name, index) => {
+  }
+  for (const [index, name] of prepared.names.entries()) {
     const callee = environment.definitions.get(environment.substitutions.get(name) ?? name);
-    if (callee === undefined) return;
+    if (callee === undefined) continue;
     const owner = prepared.owners[index];
     addEdge(
       callee,
@@ -485,18 +468,15 @@ const readPreparedFacts = (
         (environment.substitutions.has(name) ? SUBSTITUTE_EDGE : 0),
       owner === -1 ? -1 : base + owner,
     );
-  });
+  }
   return prepared.row;
 };
 
-// The edges of each node, those of node n from targets[starts[n]] up to targets[starts[n + 1]].
 interface EdgeLists {
   starts: Int32Array;
   targets: Int32Array;
 }
 
-// The rows closed over the edges, where the rows of the nodes below offset are closed already and
-// those nodes call no other.
 const closeRows = (
   local: Uint32Array,
   words: number,
@@ -552,35 +532,31 @@ const closeRows = (
       while (stack[bottom] !== node) bottom--;
       const top = stack.length - 1;
       const first = stack[top];
-      for (let position = top; position >= bottom; position--) {
-        component[stack[position]] = componentCount;
+      for (let innerPosition = top; innerPosition >= bottom; innerPosition--) {
+        component[stack[innerPosition]] = componentCount;
       }
       componentCount++;
-      for (let position = top; position >= bottom; position--) {
-        const member = stack[position];
+      for (let innerPosition = top; innerPosition >= bottom; innerPosition--) {
+        const member = stack[innerPosition];
         if (member !== first) orRow(first, member);
         for (let edge = starts[member]; edge < starts[member + 1]; edge++) {
           if (component[targets[edge]] !== component[first]) orRow(first, targets[edge]);
         }
       }
-      for (let position = top - 1; position >= bottom; position--) orRow(stack[position], first);
+      for (let innerPosition = top - 1; innerPosition >= bottom; innerPosition--)
+        orRow(stack[innerPosition], first);
       stack.length = bottom;
     }
   }
   return closed;
 };
 
-const PURITY_MASK = IMPURE | REPEATED_EFFECT | STREAMED | RANDOM | TLC_EVAL;
-// FcnLambdaValue#apply evaluates the body again at each application, as an uncached LazyValue
-// evaluates its expression again at each reference. Only what a second evaluation shows tells that
-// apart from keeping the first result: output, TLCSet's registers, TLCGet and JavaTime read again,
-// or other random draws. An Assert that holds holds again, and one that fails throws its
-// EvalException the first time, as any error does.
+const PURITY_MASK =
+  IMPURE | REPEATED_EFFECT | STREAMED | RANDOM | TLC_EVAL | LEVEL_READ | TRACE_READ;
 const EFFECT_MASK = REPEATED_EFFECT | RANDOM;
 // TLC streams a fresh \cup or UNION as it streams the startup value.
 const SHOWN_MASK = IMPURE | REPEATED_EFFECT | RANDOM | TLC_EVAL;
 
-// The local row of a definition, whose edges go to addEdge.
 const collectEdges = (
   definition: Definition,
   environment: DefinitionNames,
@@ -594,15 +570,14 @@ const collectEdges = (
     words,
     lets,
   );
-  facts.edges.forEach((edge) =>
+  for (const edge of facts.edges)
     addEdge(
       edge.callee,
       getEdgeFlags(edge) |
         (edge.isOverridden ? OVERRIDDEN_EDGE : 0) |
         (edge.isSubstitute ? SUBSTITUTE_EDGE : 0),
       edge.owner,
-    ),
-  );
+    );
   return facts.row;
 };
 const READ_MASK = NONCONSTANT | READS_IMPURE;
@@ -611,26 +586,21 @@ const STARTUP_MASK = NONCONSTANT | ABOVE_CONSTANT_BOUND;
 const isEvaluatedOnce = (definition: Definition, flags: number) =>
   definition.kind === "Operator" && definition.params.length === 0 && (flags & STARTUP_MASK) === 0;
 
-// The definition of a prepared module whose body holds each LET definition, which a graph notes as
-// it decodes the body, so that the facts of a check number its LET definitions only where it asks
-// for one, and a graph holds the LET definitions only in their bodies.
-const letOwners = new WeakMap<Definition, Definition>();
+export type LetOwners = WeakMap<Definition, Definition>;
 
-export const noteLetOwners = (definition: Definition) => {
+export const noteLetOwners = (definition: Definition, letOwners: LetOwners) => {
   const visit = (node: Expression): void => {
     if (node.kind === "Let") {
-      node.definitions.forEach((inner) => {
+      for (const inner of node.definitions) {
         letOwners.set(inner, definition);
-        getDefinitionExpressions(inner).forEach(visit);
-      });
+        for (const item of getDefinitionExpressions(inner)) visit(item);
+      }
     }
-    getChildren(node).forEach(visit);
+    for (const item of getChildren(node)) visit(item);
   };
-  getDefinitionExpressions(definition).forEach(visit);
+  for (const item of getDefinitionExpressions(definition)) visit(item);
 };
 
-// A definition's LET definitions at the numbers from 0 that the walk of its expressions gives them,
-// as the walk of a build numbered them.
 const collectLetDefinitions = (
   definition: Definition,
   environment: DefinitionNames,
@@ -639,14 +609,12 @@ const collectLetDefinitions = (
   const lets: LetColumns = { numbers: new Map(), parents: [], effects: [] };
   collectLocalFacts(getFactExpressions(definition, environment), environment, words, lets);
   const numbered: (Definition | undefined)[] = Array.from({ length: lets.parents.length });
-  lets.numbers.forEach((number, inner) => {
+  for (const [inner, number] of lets.numbers) {
     numbered[number] = inner;
-  });
+  }
   return numbered;
 };
 
-// The base's closed row of each pass, as the base's rows and effects keep it: the bits of the pass's
-// mask, and, for the pass of what a substitute shows again, a bit of it where the row shows it.
 const getBaseRows = (base: BaseFacts, words: number, count: number) => {
   const length = base.definitions.length;
   const getRows = (getWord: (id: number) => number) => {
@@ -670,24 +638,30 @@ const EMPTY_BASE: BaseFacts = {
   rows: new Uint32Array(0),
   effects: new Uint32Array(0),
   getLetEffects: () => undefined,
-  varying: {
-    bodies: new Set(),
-    parameterBodies: new Set(),
-    hasEffectfulValue: false,
-    streamedBodies: new Set(),
-  },
+  varying: { bodies: new Set(), hasEffectfulValue: false, getWalked: () => NO_WALKED_BODIES },
   assumptions: new Set(),
 };
 
-// The facts of the definitions. Those of a group's base come first, with the ids and rows the base
-// gave them, and only the others are walked and closed. A check that starts a base names its
-// definitions, whose facts it keeps.
+export interface LocalFacts {
+  rows: Uint32Array;
+  edgeStarts: Int32Array;
+  callees: Int32Array;
+  edgeFlags: Uint8Array;
+  owners: Int32Array;
+  letStarts: Int32Array;
+  letParents: Int32Array;
+  letEffects: Uint32Array;
+}
+
 export const createDefinitionFacts = (
   environment: DefinitionNames,
   assumptions: Expression[],
   prepared: ReadonlyMap<Definition, PreparedFacts> = new Map(),
   base: BaseFacts = EMPTY_BASE,
   baseDefinitions?: readonly Definition[],
+  letOwners: readonly LetOwners[] = [],
+  shared?: LocalFacts,
+  onLocalFacts?: (local: LocalFacts) => void,
 ): DefinitionFacts => {
   const definitions = [...new Set(environment.definitions.values())];
   const offset = base.definitions.length;
@@ -707,42 +681,73 @@ export const createDefinitionFacts = (
     );
   }
   const ids = new Map(base.ids);
-  definitions.forEach((definition, id) => {
+  for (let id = 0; id < definitions.length; id++) {
+    const definition = definitions[id];
+
     if (id >= offset) ids.set(definition, id);
-  });
+  }
   const baseRows = getBaseRows(base, words, definitions.length);
   const local = baseRows.reads;
   const localImpurity = baseRows.purity;
-  const lets: LetColumns = { numbers: new Map(), parents: [], effects: [] };
-  // Where the LET numbers of each prepared definition start, or -1 for a definition this walk
-  // numbers itself.
-  const letStarts = new Int32Array(definitions.length).fill(-1);
-  // Each reference from a definition, from edgeStarts[id] on: the callee's id, whether a constant
-  // overrides it, it counts toward the level and toward the level bound, and the LET definition
-  // around it.
-  const edgeStarts = new Int32Array(definitions.length + 1);
-  const callees: number[] = [];
-  const edgeFlags: number[] = [];
-  const owners: number[] = [];
-  const addEdge = (callee: Definition, flags: number, owner: number) => {
-    callees.push(ids.get(callee) ?? -1);
-    edgeFlags.push(flags);
-    owners.push(owner);
+  const lets: LetColumns = {
+    numbers: new Map(),
+    parents: shared === undefined ? [] : Array.from(shared.letParents),
+    effects: shared === undefined ? [] : Array.from(shared.letEffects),
   };
-  definitions.forEach((definition, id) => {
-    edgeStarts[id] = callees.length;
-    if (id < offset) return;
-    const preparedFacts = prepared.get(definition);
-    const isPrepared = preparedFacts !== undefined && preparedFacts.row.length === words;
-    if (isPrepared) letStarts[id] = lets.parents.length;
-    const row = isPrepared
-      ? readPreparedFacts(preparedFacts, environment, lets, addEdge)
-      : collectEdges(definition, environment, words, lets, addEdge);
-    local.set(row, id * words);
-    localImpurity[id * words] = row[0] & PURITY_MASK;
-  });
-  edgeStarts[definitions.length] = callees.length;
-  // The edges for which isIncluded holds, as lists for each definition.
+  const letStarts = shared?.letStarts ?? new Int32Array(definitions.length).fill(-1);
+  const collectLocalEdges = () => {
+    const letFirsts = new Int32Array(definitions.length);
+    const edgeStarts = new Int32Array(definitions.length + 1);
+    const callees: number[] = [];
+    const edgeFlags: number[] = [];
+    const owners: number[] = [];
+    const addEdge = (callee: Definition, flags: number, owner: number) => {
+      callees.push(ids.get(callee) ?? -1);
+      edgeFlags.push(flags);
+      owners.push(owner);
+    };
+    for (let id = 0; id < definitions.length; id++) {
+      const definition = definitions[id];
+
+      edgeStarts[id] = callees.length;
+      letFirsts[id] = lets.parents.length;
+      if (id < offset) continue;
+      const preparedFacts = prepared.get(definition);
+      const isPrepared = preparedFacts !== undefined && preparedFacts.row.length === words;
+      if (isPrepared) letStarts[id] = lets.parents.length;
+      const row = isPrepared
+        ? readPreparedFacts(preparedFacts, environment, lets, addEdge)
+        : collectEdges(definition, environment, words, lets, addEdge);
+      local.set(row, id * words);
+      localImpurity[id * words] = row[0] & PURITY_MASK;
+    }
+    edgeStarts[definitions.length] = callees.length;
+    if (onLocalFacts !== undefined && offset === 0) {
+      onLocalFacts({
+        rows: shareNumbers(Uint32Array, local),
+        edgeStarts: shareNumbers(Int32Array, edgeStarts),
+        callees: shareNumbers(Int32Array, callees),
+        edgeFlags: shareNumbers(Uint8Array, edgeFlags),
+        owners: shareNumbers(Int32Array, owners),
+        letStarts: shareNumbers(Int32Array, letFirsts),
+        letParents: shareNumbers(Int32Array, lets.parents),
+        letEffects: shareNumbers(Uint32Array, lets.effects),
+      });
+    }
+    return { edgeStarts, callees, edgeFlags, owners };
+  };
+  const readLocalEdges = (read: LocalFacts) => {
+    local.set(read.rows);
+    for (let id = 0; id < definitions.length; id++) {
+      localImpurity[id * words] = local[id * words] & PURITY_MASK;
+    }
+    return read;
+  };
+  const localEdges = shared === undefined ? collectLocalEdges() : readLocalEdges(shared);
+  const edgeStarts = localEdges.edgeStarts;
+  const callees = localEdges.callees;
+  const edgeFlags = localEdges.edgeFlags;
+  const owners = localEdges.owners;
   const getEdgeLists = (isIncluded: (edge: number) => boolean): EdgeLists => {
     const starts = new Int32Array(definitions.length + 1);
     const targets: number[] = [];
@@ -755,7 +760,6 @@ export const createDefinitionFacts = (
     starts[definitions.length] = targets.length;
     return { starts, targets: Int32Array.from(targets) };
   };
-  // Each pass closes the rows of the definitions after the base's, from the base's closed rows.
   const getPassRows = (passRows: Uint32Array, from: Uint32Array) => {
     passRows.set(from.subarray(offset * words), offset * words);
     return passRows;
@@ -776,8 +780,6 @@ export const createDefinitionFacts = (
     ABOVE_CONSTANT_BOUND,
     offset,
   );
-  // SpecProcessor#processConstantDefns evaluates a substitute before it stores the definitions the
-  // substitute reads, so their draws and output can show again.
   const shown = getPassRows(baseRows.shown, localImpurity);
   const closedShown =
     environment.substitutions.size > 0
@@ -811,8 +813,6 @@ export const createDefinitionFacts = (
           ((closedShown[position] & SHOWN_MASK) === 0 ? 0 : REEVALUATION_SHOWN)
         : word,
   );
-  // A LET definition's effects are those of its builtins and of the definitions it calls, and with
-  // them those of the LET definitions in it, which come after it in the numbering.
   for (let edge = 0; edge < callees.length; edge++) {
     if (owners[edge] === -1) continue;
     const callee = rows[callees[edge] * words];
@@ -827,11 +827,9 @@ export const createDefinitionFacts = (
     const parent = lets.parents[number];
     if (parent !== -1) lets.effects[parent] |= lets.effects[number];
   }
-  // The LET definitions of each prepared definition at the numbers its walk gives them, which a
-  // check walks again where it first asks for one of them, once the definition's body is decoded.
   const preparedLets: ((Definition | undefined)[] | undefined)[] = [];
   const getPreparedLetNumber = (definition: Definition) => {
-    const owner = letOwners.get(definition);
+    const owner = letOwners.find((noted) => noted.has(definition))?.get(definition);
     const id = owner === undefined ? undefined : ids.get(owner);
     if (owner === undefined || id === undefined || letStarts[id] === -1) return undefined;
     const position = (preparedLets[id] ??= collectLetDefinitions(
@@ -871,9 +869,11 @@ export const createDefinitionFacts = (
       base.varying.bodies.has(body) ||
       varying.bodies.has(body) ||
       (hasEffectfulValue &&
-        (base.varying.parameterBodies.has(body) || varying.parameterBodies.has(body))),
+        (base.varying.getWalked().parameterBodies.has(body) ||
+          varying.getWalked().parameterBodies.has(body))),
     isStreamedBody: (body) =>
-      base.varying.streamedBodies.has(body) || varying.streamedBodies.has(body),
+      base.varying.getWalked().streamedBodies.has(body) ||
+      varying.getWalked().streamedBodies.has(body),
     base:
       baseDefinitions &&
       (() => {
@@ -903,7 +903,7 @@ const getExpressionsRow = (expressions: Expression[], environment: Environment) 
   const words = environment.facts.words;
   const local = collectLocalFacts(expressions, environment, words);
   const row = local.row;
-  local.edges.forEach((edge) => {
+  for (const edge of local.edges) {
     const callee = getRow(edge.callee, environment);
     if (!edge.isOverridden) {
       row[0] |= callee[0] & READ_MASK;
@@ -912,7 +912,7 @@ const getExpressionsRow = (expressions: Expression[], environment: Environment) 
       for (let word = 1; word < words; word++) row[word] |= callee[word];
     }
     if (isPurityInherited(edge, callee[0])) row[0] |= callee[0] & PURITY_MASK;
-  });
+  }
   return row;
 };
 
@@ -930,9 +930,9 @@ const getOuterReach = (
     if (name !== undefined && (isLocallyResolved(node) || node.kind === "OperatorReference")) {
       reach |= scope.get(name) ?? 0;
     }
-    getChildren(node).forEach(visit);
+    for (const item of getChildren(node)) visit(item);
   };
-  if (scope.size > 0) expressions.forEach(visit);
+  if (scope.size > 0) for (const item of expressions) visit(item);
   return reach & mask;
 };
 
@@ -961,8 +961,6 @@ const isOperatorName = (
     : isParameterized(definition);
 };
 
-// The bodies that vary or stream among the definitions from offset on and the assumptions, and,
-// where isComplete holds or an effectful value exists, those that vary only where one does.
 const collectReachedBodies = (
   definitions: Definition[],
   assumptions: Expression[],
@@ -973,7 +971,7 @@ const collectReachedBodies = (
 ): VaryingParts => {
   const varyingBodies = new Set<Expression>();
   const streamedBodies = new Set<Expression>();
-  const parameterBodies: Expression[] = [];
+  const parameterBodies = new Set<Expression>();
   let hasEffectfulValue = false;
   const words = effectRows.words;
   const isEffectfulDefinition = (id: number) =>
@@ -1027,7 +1025,7 @@ const collectReachedBodies = (
   ) => {
     const reach = getOuterReach(expressions, scope);
     if ((reach & EFFECT_REACH) !== 0) varyingBodies.add(body);
-    else if (reach !== 0) parameterBodies.push(body);
+    else if (reach !== 0) parameterBodies.add(body);
     addValue(expressions, scope, isEffectful);
   };
   const visitBounds = (
@@ -1038,7 +1036,7 @@ const collectReachedBodies = (
     isEffectful: boolean,
   ) => {
     const sets = bounds.map((bound) => bound.set);
-    sets.forEach((set) => visit(set, scope, isEffectful));
+    for (const set of sets) visit(set, scope, isEffectful);
     const boundReach = reach | getReach(sets, scope, isEffectful);
     visit(body, bindNames(scope, getBoundNames(bounds), boundReach), isEffectful);
   };
@@ -1062,9 +1060,9 @@ const collectReachedBodies = (
     isEffectful: boolean,
   ): void => {
     if (isEffectful && node.kind === "Apply") {
-      node.args.forEach((arg) => {
-        if (isOperatorName(arg, scope, environment)) addValue([arg], scope, true);
-      });
+      for (const argument of node.args) {
+        if (isOperatorName(argument, scope, environment)) addValue([argument], scope, true);
+      }
     }
     switch (node.kind) {
       case "Lambda":
@@ -1080,7 +1078,7 @@ const collectReachedBodies = (
             )
           : 0;
         let inner: Map<string, number> | undefined;
-        node.definitions.forEach((definition) => {
+        for (const definition of node.definitions) {
           const reach = isRecursive
             ? sharedReach
             : getDefinitionReach(getDefinitionExpressions(definition), inner ?? scope, isEffectful);
@@ -1092,11 +1090,10 @@ const collectReachedBodies = (
             inner ??= new Map(scope);
             inner.set(definition.name, isParameterized(definition) ? reach | OPERATOR_NAME : reach);
           }
-        });
+        }
         const bodyScope = inner ?? scope;
-        node.definitions.forEach((definition) =>
-          visitDefinition(definition, bodyScope, isEffectful),
-        );
+        for (const definition of node.definitions)
+          visitDefinition(definition, bodyScope, isEffectful);
         return visit(node.body, bodyScope, isEffectful);
       }
       case "FunctionConstruction":
@@ -1121,34 +1118,35 @@ const collectReachedBodies = (
             )
           : visit(node.body, scope, isEffectful);
       default:
-        return getChildren(node).forEach((child) => visit(child, scope, isEffectful));
+        for (const child of getChildren(node)) visit(child, scope, isEffectful);
+        return;
     }
   };
-  // A definition that reaches no effect makes no body vary but one that reaches a parameter, which
-  // varies only where an effectful value exists, so its body is walked only then, or where it
-  // streams, for the LET definitions that stream in it.
   const isStreamedDefinition = (id: number) => (effectRows.rows[id * words] & STREAMED) !== 0;
   const visitBody = (definition: Definition, isEffectful: boolean) => {
     if (!environment.bodyValues.has(definition.body)) {
       visitDefinition(definition, new Map(), isEffectful);
     }
   };
-  const own = definitions.slice(offset);
-  own.forEach((definition, index) => {
-    if (isEffectfulDefinition(offset + index)) visitBody(definition, true);
-  });
-  assumptions.forEach((assumption) => visit(assumption, new Map(), hasEffect([assumption])));
+  for (let id = offset; id < definitions.length; id++) {
+    if (isEffectfulDefinition(id)) visitBody(definitions[id], true);
+  }
+  for (const assumption of assumptions) visit(assumption, new Map(), hasEffect([assumption]));
   const isEveryBodyWalked = hasEffectfulValue || isComplete;
-  own.forEach((definition, index) => {
-    const id = offset + index;
-    if (isEffectfulDefinition(id)) return;
-    if (isEveryBodyWalked || isStreamedDefinition(id)) visitBody(definition, false);
-  });
+  const walked = { parameterBodies, streamedBodies };
+  let walkedCount = offset;
   return {
     bodies: varyingBodies,
-    parameterBodies: new Set(parameterBodies),
     hasEffectfulValue,
-    streamedBodies,
+    getWalked: () => {
+      for (; walkedCount < definitions.length; walkedCount++) {
+        if (isEffectfulDefinition(walkedCount)) continue;
+        if (isEveryBodyWalked || isStreamedDefinition(walkedCount)) {
+          visitBody(definitions[walkedCount], false);
+        }
+      }
+      return walked;
+    },
   };
 };
 
@@ -1167,10 +1165,9 @@ const EFFECT_FLAGS = {
   streamed: STREAMED,
   replayed: EFFECT_MASK,
   varying: EFFECT_MASK,
-  // An action's LET definition that reaches any effect, an Assert among them, evaluates again at
-  // each reference, as TLC's does. A kept value of one that runs a program on JS.tla misses its
-  // cache in the operators it's passed to, which then ran the program again, under KeepLazy.
   reevaluated: IMPURE | RANDOM,
+  rethrown: REPEATED_EFFECT | RANDOM | TLC_EVAL | LEVEL_READ,
+  traced: TRACE_READ,
 };
 
 export const isExpressionImpure = (
@@ -1245,3 +1242,11 @@ export const getReadVariables = (
 
 export const isNonconstant = (expression: Expression, environment: Environment) =>
   (getExpressionsRow([expression], environment)[0] & NONCONSTANT) !== 0;
+
+export const isActionLevel = (expression: Expression, environment: Environment) =>
+  (getExpressionsRow([expression], environment)[0] & ACTION_LEVEL_FLAGS) === ACTION_LEVEL_FLAGS;
+
+export const isNonconstantOperator = (closure: Closure, environment: Environment) =>
+  closure.definition === undefined || environment.bodyValues.has(closure.body)
+    ? isNonconstant(closure.body, environment)
+    : (getRow(closure.definition, environment)[0] & NONCONSTANT) !== 0;

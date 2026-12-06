@@ -1,4 +1,4 @@
-import { makeElim } from "./drule";
+import { forallIntrVars, compIncr, makeElim, revcutRl } from "./drule";
 import { checkInterrupt, type Limits } from "./interrupt";
 import { stripAssumsConcl, stripAssumsHyp } from "./logic";
 import { insertTermNet, unifyTermNet, type Net } from "./net";
@@ -15,7 +15,15 @@ import {
   type BiresRule,
   type Thm,
 } from "./thm";
-import { allTac, primitive, primSeq, subgoal, type GoalTactic, type Tactic } from "./tactical";
+import {
+  allTac,
+  every,
+  primitive,
+  primSeq,
+  subgoal,
+  type GoalTactic,
+  type Tactic,
+} from "./tactical";
 
 export const assumeTac =
   (limits: Limits): GoalTactic =>
@@ -41,11 +49,11 @@ export const composeTac =
     );
 
 const biresolveTac =
-  (limits: Limits, match: boolean, rules: readonly BiresRule[]): GoalTactic =>
+  (limits: Limits, isMatch: boolean, rules: readonly BiresRule[]): GoalTactic =>
   (index) =>
     primSeq((state) => {
       checkInterrupt(limits);
-      return biresolution(limits, match, rules, index, state);
+      return biresolution(limits, isMatch, rules, index, state);
     });
 
 export const resolveTac = (limits: Limits, rules: readonly Thm[]) =>
@@ -120,7 +128,7 @@ export const orderList = <Item>(items: readonly { tag: number; item: Item }[]): 
 export const biresolutionFromNetsTac = <Tagged extends BiresRule>(
   limits: Limits,
   order: (rules: Tagged[]) => BiresRule[],
-  match: boolean,
+  isMatch: boolean,
   netpair: NetPair<Tagged>,
 ): GoalTactic =>
   subgoal((goal, index) => {
@@ -132,7 +140,7 @@ export const biresolutionFromNetsTac = <Tagged extends BiresRule>(
     ];
     return primSeq((state) => {
       checkInterrupt(limits);
-      return biresolution(limits, match, order(rules), index, state);
+      return biresolution(limits, isMatch, order(rules), index, state);
     });
   });
 
@@ -154,3 +162,6 @@ export const rotateTac =
   (count: number): GoalTactic =>
   (index) =>
     count === 0 ? allTac : primitive((state) => rotateRule(count, index, state));
+
+export const insertTac = (limits: Limits, facts: readonly Thm[], index: number): Tactic =>
+  every(facts.map((fact) => resolveTac(limits, [compIncr(forallIntrVars(fact), revcutRl)])(index)));

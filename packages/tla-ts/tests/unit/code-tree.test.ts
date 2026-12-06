@@ -8,28 +8,39 @@ import {
   apply,
   boundIn,
   caseOf,
-  CodeShapes,
+  CODE_KINDS,
+  type CodeNode,
+  CodeStore,
+  codeUnits,
   defineOperator,
   except,
   exceptAt,
   functionOf,
-  getCodeLength,
+  getCodeStore,
+  getDefinitionName,
   ifThen,
-  layOutModule,
+  installCodeStore,
   letIn,
-  num,
+  numeral,
   onLine,
   parenthesized,
   pathTo,
-  printCodeDefinition,
-  printCodeExpression,
   recordOf,
   setOf,
+  StoredShapes,
   string,
   subscript,
   tuple,
-  walkCode,
+  walkStoredCode,
   withInnerLines,
+} from "../../src/typescript/spec/code-store";
+import {
+  getStoredCodeLength,
+  layOutModule,
+  layOutStoredModule,
+  materializeDefinition,
+  printCode,
+  printCodeDefinition,
 } from "../../src/typescript/spec/code-tree";
 import { getPatchedUnits, getPatches } from "../../src/typescript/spec/units";
 
@@ -45,17 +56,18 @@ const POSITIONS = new Set([
   "range",
 ]);
 
-// A definition's syntax without the positions of its nodes.
+const getTree = (definition: CodeNode) => materializeDefinition(getCodeStore(), definition);
+const printStored = (definition: CodeNode) => printCodeDefinition(getTree(definition));
+
 const getSyntax = (definition: Definition) =>
   JSON.parse(JSON.stringify(definition, (key, value) => (POSITIONS.has(key) ? undefined : value)));
 
 const parseDefinition = (text: string) =>
   parseModule(`---- MODULE M ----\n${text}\n====`).definitions[0];
 
-// The units of the source text that t gives, as a program's code reads them.
 const getSourceUnits = () => {
-  // TLA+ reads t[2] + i - 1 as t[2] + (i - 1), as - binds tighter than +.
-  const getPosition = () => apply("+", [subscript("t", [num(2)]), apply("-", ["i", num(1)])]);
+  const getPosition = () =>
+    apply("+", [subscript("t", [numeral(2)]), apply("-", ["i", numeral(1)])]);
   return defineOperator(
     "SourceUnits",
     ["t"],
@@ -64,7 +76,10 @@ const getSourceUnits = () => {
         letIn(
           [
             defineOperator("u", [], apply("StringUnits", [subscript("Texts", ["t"])])),
-            onLine(defineOperator("p", [], subscript("Patches", [subscript("t", [num(1)])])), 6),
+            onLine(
+              defineOperator("p", [], subscript("Patches", [subscript("t", [numeral(1)])])),
+              6,
+            ),
           ],
           functionOf(
             [boundIn("i", apply("DOMAIN", ["u"]))],
@@ -83,16 +98,27 @@ const getSourceUnits = () => {
 };
 
 describe("the syntax trees of a program's code", () => {
+  // A check reads none of the stored code's literals again, where they're all TLC's integers.
+  it("finds a number that TLC rejects among the stored code's", () => {
+    const store = new CodeStore();
+    const addNumber = (text: string) => store.add(CODE_KINDS.Number, 0, store.getTextId(text), []);
+    addNumber("0");
+    addNumber(String(2 ** 31 - 1));
+    expect(store.isEveryNumberTlc()).toBe(true);
+    addNumber(String(2 ** 31));
+    expect(store.isEveryNumberTlc()).toBe(false);
+  });
+
   it("prints a text's units as a string with its patches", () => {
-    expect(printCodeExpression(getPatchedUnits('aĀb"\n'))).toBe(
+    expect(printCode(getPatchedUnits('aĀb"\n'))).toBe(
       'LET u == StringUnits("a?b\\"\\n") p == (2 :> 256) IN [i \\in DOMAIN u |-> IF i \\in DOMAIN p THEN p[i] ELSE u[i]]',
     );
-    expect(printCodeExpression(getPatchedUnits("plain"))).toBe('StringUnits("plain")');
+    expect(printCode(getPatchedUnits("plain"))).toBe('StringUnits("plain")');
   });
 
   it("prints patches joined in halves", () => {
     expect(
-      printCodeExpression(
+      printCode(
         getPatches([
           [1, 10],
           [2, 20],
@@ -100,17 +126,17 @@ describe("the syntax trees of a program's code", () => {
         ]),
       ),
     ).toBe("((1 :> 10) @@ ((2 :> 20) @@ (3 :> 30)))");
-    expect(printCodeExpression(getPatches([]))).toBe("<<>>");
+    expect(printCode(getPatches([]))).toBe("<<>>");
   });
 
   it("prints a line of nothing but spaces before a node", () => {
     expect(
-      printCodeDefinition(defineOperator("Declarations", ["s"], onLine(afterBlankLine("s", 2), 2))),
+      printStored(defineOperator("Declarations", ["s"], onLine(afterBlankLine("s", 2), 2))),
     ).toBe("Declarations(s) ==\n  \n  s");
   });
 
   it("prints the lines that a definition's nodes start", () => {
-    expect(printCodeDefinition(getSourceUnits())).toBe(
+    expect(printStored(getSourceUnits())).toBe(
       [
         "SourceUnits(t) ==",
         "  LET u == StringUnits(Texts[t])",
@@ -125,29 +151,35 @@ describe("the syntax trees of a program's code", () => {
     ["a definition on lines", getSourceUnits()],
     [
       "a negative number",
-      defineOperator("Limit", ["file"], tuple([num(-1), string("x"), apply("Val", ["r.s"])])),
+      defineOperator("Limit", ["file"], tuple([numeral(-1), string("x"), apply("Val", ["r.s"])])),
     ],
     [
       "a parenthesized difference",
-      defineOperator("D", [], apply("-", [num(1), parenthesized(apply("-", [num(2), num(3)]))])),
+      defineOperator(
+        "D",
+        [],
+        apply("-", [numeral(1), parenthesized(apply("-", [numeral(2), numeral(3)]))]),
+      ),
     ],
-  ])("parses what it prints of %s as the same tree", (_, definition) => {
-    expect(getSyntax(parseDefinition(printCodeDefinition(definition)))).toEqual(
-      getSyntax(definition),
+  ])("parses what it prints of %s as the same tree", (_value, definition) => {
+    expect(getSyntax(parseDefinition(printStored(definition)))).toEqual(
+      getSyntax(getTree(definition)),
     );
   });
 
   it("parses a difference that it prints without its parentheses as another tree", () => {
-    const definition = defineOperator("D", [], apply("-", [num(1), apply("-", [num(2), num(3)])]));
-    expect(printCodeDefinition(definition)).toBe("D == 1 - 2 - 3");
-    expect(getSyntax(parseDefinition(printCodeDefinition(definition)))).not.toEqual(
-      getSyntax(definition),
+    const definition = defineOperator(
+      "D",
+      [],
+      apply("-", [numeral(1), apply("-", [numeral(2), numeral(3)])]),
+    );
+    expect(printStored(definition)).toBe("D == 1 - 2 - 3");
+    expect(getSyntax(parseDefinition(printStored(definition)))).not.toEqual(
+      getSyntax(getTree(definition)),
     );
   });
 });
 
-// A module's syntax with each node's position, its keys in order, as the parser and the layout
-// give it.
 const getPlacedSyntax = (value: unknown) =>
   JSON.stringify(value, (_key, item: unknown) => {
     if (item === null || typeof item !== "object" || Array.isArray(item)) return item;
@@ -158,7 +190,6 @@ const getPlacedSyntax = (value: unknown) =>
     );
   });
 
-// A module's text and its parts: a definition of each kind of node, on lines of their own, and text.
 const getModuleParts = () => [
   "---- MODULE Code ----",
   "EXTENDS Naturals",
@@ -168,13 +199,13 @@ const getModuleParts = () => [
     "Units1",
     ["x"],
     letIn(
-      [defineOperator("r", [], apply("F", ["x.s", num(-1)]))],
+      [defineOperator("r", [], apply("F", ["x.s", numeral(-1)]))],
       ifThen(
         apply("IsAbrupt", ["r"]),
         "r",
         onLine(
           except("x", [
-            [[pathTo("a"), pathTo([num(1)])], apply("\\cup", [exceptAt(), setOf([])])],
+            [[pathTo("a"), pathTo([numeral(1)])], apply("\\cup", [exceptAt(), setOf([])])],
             [[pathTo("b")], recordOf([["c", string('d"e')]])],
           ]),
           2,
@@ -183,12 +214,22 @@ const getModuleParts = () => [
     ),
   ),
   "Text == <<1, 2>>",
+  defineOperator("Name", [], apply("Str", [codeUnits("\u00e9\ud800a")])),
+  defineOperator(
+    "Numbers",
+    [],
+    tuple([
+      tuple([numeral(1), onLine(numeral(2), 4)]),
+      tuple([numeral(70000), numeral(1)]),
+      codeUnits(""),
+    ]),
+  ),
   defineOperator("Declarations", ["s"], onLine(afterBlankLine("s", 2), 2)),
   defineOperator(
     "Dispatch",
     ["id"],
     parenthesized(
-      withInnerLines(caseOf([[apply("=", ["id", num(1)]), string("one")]], "Empty"), 4),
+      withInnerLines(caseOf([[apply("=", ["id", numeral(1)]), string("one")]], "Empty"), 4),
     ),
   ),
   "====",
@@ -198,12 +239,10 @@ const getModuleParts = () => [
 describe("the layout of a program's code", () => {
   it("places each node where the parser reads it in the text it prints as", () => {
     const parts = getModuleParts();
-    const laidOut = layOutModule("Code", parts);
+    const laidOut = layOutStoredModule("Code", parts);
     const text = laidOut.getText();
     expect(text).toBe(
-      getModuleParts()
-        .map((part) => (typeof part === "string" ? part : printCodeDefinition(part)))
-        .join("\n"),
+      parts.map((part) => (typeof part === "string" ? part : printStored(part))).join("\n"),
     );
     const tokens = tokenize(text);
     const parsed = parseModule(text);
@@ -224,7 +263,7 @@ describe("the layout of a program's code", () => {
 
   it("gives each node the properties that the parser gives it, in its order", () => {
     const parts = getModuleParts();
-    const laidOut = layOutModule("Code", parts);
+    const laidOut = layOutStoredModule("Code", parts);
     const text = laidOut.getText();
     // Each object's keys in order, with the shape of each value, as V8 gives objects their maps.
     const getShape = (value: unknown): unknown =>
@@ -237,31 +276,53 @@ describe("the layout of a program's code", () => {
   });
 
   it("measures each definition's text as it prints it", () => {
-    const trees = getModuleParts().filter((part) => typeof part !== "string");
-    expect(trees.map(getCodeLength)).toEqual(
-      trees.map((definition) => printCodeDefinition(definition).length),
+    const definitions = getModuleParts().filter((part) => typeof part !== "string");
+    expect(definitions.map(getStoredCodeLength)).toEqual(
+      definitions.map((definition) => printStored(definition).length),
     );
   });
 
   it("measures the module's text without printing it", () => {
-    const laidOut = layOutModule("Code", getModuleParts());
+    const laidOut = layOutStoredModule("Code", getModuleParts());
     expect(laidOut.length).toBe(laidOut.getText().length);
   });
 
+  it("lays out stored code as it lays out the code's syntax trees", () => {
+    const parts = getModuleParts();
+    const stored = layOutStoredModule("Code", parts);
+    const trees = layOutModule(
+      "Code",
+      parts.map((part) => (typeof part === "string" ? part : getTree(part))),
+    );
+    expect(getPlacedSyntax(stored.module)).toBe(getPlacedSyntax(trees.module));
+    expect(stored.texts).toEqual(trees.texts);
+    expect(stored.getText()).toBe(trees.getText());
+    const getParenthesized = (definitions: Definition[]) =>
+      definitions.map((definition) =>
+        getPlacedSyntax(
+          definition.kind === "Operator" ? parenthesizedRanges.get(definition.body) : undefined,
+        ),
+      );
+    expect(getParenthesized(stored.module.definitions)).toEqual(
+      getParenthesized(trees.module.definitions),
+    );
+  });
+
   it("gives definitions that print the same text after their names the same shape", () => {
-    const shapes = new CodeShapes();
-    const getShape = (definition: Definition) => {
+    const store = getCodeStore();
+    const shapes = new StoredShapes();
+    const getShape = (definition: CodeNode) => {
       const start = shapes.length;
-      if (definition.kind !== "Operator") return [];
-      shapes.addHead(definition);
-      walkCode(definition.body, (expression) => {
-        shapes.addNode(expression);
-        return expression;
+      shapes.addHead(store, definition);
+      walkStoredCode(store, store.getOperand(definition, store.counts[definition] - 1), (node) => {
+        shapes.addNode(store, node);
+        return node;
       });
       return Array.from(shapes.items.subarray(start, shapes.length));
     };
     const renamed = getSourceUnits();
-    renamed.name = "Renamed";
+    store.names[renamed] = store.getTextId("Renamed");
+    expect(getDefinitionName(renamed)).toBe("Renamed");
     const indented = defineOperator("SourceUnits", ["t"], onLine(apply("StringUnits", ["t"]), 4));
     expect(getShape(renamed)).toEqual(getShape(getSourceUnits()));
     expect(getShape(indented)).not.toEqual(
@@ -272,11 +333,25 @@ describe("the layout of a program's code", () => {
     );
   });
 
+  it("keeps a tuple of code units in one row", () => {
+    const store = installCodeStore();
+    const units = codeUnits("\u00e9\ud800a");
+    expect(store.size).toBe(1);
+    const numbers = tuple([numeral(233), numeral(0xd800), numeral(97)]);
+    expect([store.kinds[numbers], store.getName(numbers)]).toEqual([
+      CODE_KINDS.Units,
+      store.getName(units),
+    ]);
+    expect(printCode(units)).toBe("<<233, 55296, 97>>");
+    expect(store.kinds[tuple([numeral(1), onLine(numeral(2), 4)])]).toBe(CODE_KINDS.Tuple);
+    expect(store.kinds[tuple([numeral(70000)])]).toBe(CODE_KINDS.Tuple);
+  });
+
   it("places a node of a tree at another line than its text puts it", () => {
     const parts = getModuleParts();
-    const laidOut = layOutModule("Code", parts);
+    const laidOut = layOutStoredModule("Code", parts);
     const text = parts
-      .map((part) => (typeof part === "string" ? part : printCodeDefinition(part)))
+      .map((part) => (typeof part === "string" ? part : printStored(part).replaceAll("\n", " ")))
       .join("\n");
     expect(getPlacedSyntax(laidOut.module)).not.toBe(getPlacedSyntax(parseModule(text)));
   });

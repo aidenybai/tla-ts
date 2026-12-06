@@ -7,7 +7,7 @@ import type { Claset } from "../classical";
 import type { RuleTemplate } from "./rules";
 import { blastAconv, varOccur, wkNorm, type BlastTerm, type ConstType, type VarRef } from "./term";
 
-export interface BlastData {
+interface BlastData {
   readonly trueprop: string;
   readonly equalityName: string;
   readonly notName: string;
@@ -44,7 +44,7 @@ export interface Branch {
   readonly lim: number;
 }
 
-export interface Choice {
+interface Choice {
   readonly ntrl: number;
   readonly nbrs: number;
   readonly token: object | undefined;
@@ -56,22 +56,17 @@ export interface BlastState {
   readonly trail: VarRef[];
 }
 
-// Not an Error: backtracking is frequent and needs no stack trace.
-class Backtrack {
+export type Choices = List<Choice> | undefined;
+
+export class Backtrack {
   readonly token: object | undefined;
-  constructor(token: object | undefined) {
-    this.token = token;
+  constructor(choices: Choices) {
+    this.token = choices?.head.token;
   }
 }
 
-export type Choices = List<Choice> | undefined;
-
 export const isBacktrackTo = (error: unknown, token: object | undefined) =>
   error instanceof Backtrack && error.token === token;
-
-export const backtrack = (choices: Choices): never => {
-  throw new Backtrack(choices?.head.token);
-};
 
 export const gensym = (state: BlastState, name: string) => {
   const names = state.names;

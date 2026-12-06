@@ -2,9 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 import { SmtTacticError } from "../../src/errors";
 import { AstManager, OP_IMPLIES, SORT_BOOL, SORT_INT } from "../../src/prover/smt/solver/ast";
 import { Goal } from "../../src/prover/smt/solver/goal";
-import { mkForall } from "../../src/prover/smt/solver/muz/dl-rule";
+import { mkForall } from "../../src/prover/smt/solver/ast-util";
 import { runHorn } from "../../src/prover/smt/solver/muz/horn-tactic";
-import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter-options";
 import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
 import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
 
@@ -14,7 +14,6 @@ const run = (lines: string[]) => {
   return output;
 };
 
-// A random 3-SAT instance over x0 to x69: 1 is x0 and -1 is (not x0).
 const LUBY_CLAUSES = [
   [-13, -29, 17],
   [46, -34, -18],
@@ -319,7 +318,7 @@ describe("the SAT solver searches as Z3's does", () => {
   it("restarts on Z3's Luby sequence, so the model is the one Z3 finds", () => {
     expect(
       run([
-        ...LUBY_MODEL.map((_, index) => `(declare-const x${index} Bool)`),
+        ...LUBY_MODEL.map((_value, index) => `(declare-const x${index} Bool)`),
         ...LUBY_CLAUSES.map(
           (clause) =>
             `(assert (or ${clause.map((literal) => (literal < 0 ? `(not ${getName(literal)})` : getName(literal))).join(" ")}))`,
@@ -341,8 +340,6 @@ describe("the SAT solver searches as Z3's does", () => {
 });
 
 describe("the Horn engine reports what Z3 reports", () => {
-  // Z3 prints a numerical symbol n as k!n (symbol.cpp), and rule_properties::check_uninterpreted_free
-  // prints the function's symbol.
   it("names an uninterpreted function with a numerical symbol as Z3 does", () => {
     const manager = new AstManager(new ResourceLimit(Infinity));
     const variable = manager.mkVar(0, SORT_INT);

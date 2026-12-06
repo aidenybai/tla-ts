@@ -69,8 +69,12 @@ export interface Solution {
   promises: LiveUnary[];
   stateChecks: LiveExpression[];
   actionChecks: LiveExpression[];
+  actionKeys: string[];
   models: ErrorModel[];
+  isFulfilling: (particle: LiveExpression[], promise: LiveUnary) => boolean;
 }
+
+type GetTermKey = (expression: LiveExpression) => string;
 
 interface Classification {
   eventuallyAlways: LiveExpression[];
@@ -95,7 +99,7 @@ const MAXIMUM_DISJUNCTS = 2147483647;
 const TRUE: LiveBoolean = { kind: "Boolean", value: true };
 const FALSE: LiveBoolean = { kind: "Boolean", value: false };
 
-export const createBoolean = (value: boolean) => (value ? TRUE : FALSE);
+export const createBoolean = (isTrue: boolean) => (isTrue ? TRUE : FALSE);
 
 const isAtom = (expression: LiveExpression) =>
   expression.kind === "State" || expression.kind === "Enabled" || expression.kind === "Action";
@@ -167,35 +171,37 @@ const containsAction = (expression: LiveExpression): boolean => {
   }
 };
 
-const termKeys = new WeakMap<LiveExpression, string>();
-let atomCount = 0;
-
-export const getTermKey = (expression: LiveExpression): string => {
-  const cached = termKeys.get(expression);
-  if (cached !== undefined) return cached;
-  const key = (() => {
-    switch (expression.kind) {
-      case "Boolean":
-        return String(expression.value);
-      case "State":
-      case "Enabled":
-      case "Action":
-        return `#${atomCount++}`;
-      case "And":
-      case "Or":
-        return `${expression.kind}(${expression.operands.map(getTermKey).join(",")})`;
-      default:
-        return `${expression.kind}(${getTermKey(expression.body)})`;
-    }
-  })();
-  termKeys.set(expression, key);
-  return key;
+const createTermKeys = (): GetTermKey => {
+  const termKeys = new WeakMap<LiveExpression, string>();
+  let atomCount = 0;
+  const getTermKey = (expression: LiveExpression): string => {
+    const cached = termKeys.get(expression);
+    if (cached !== undefined) return cached;
+    const key = (() => {
+      switch (expression.kind) {
+        case "Boolean":
+          return String(expression.value);
+        case "State":
+        case "Enabled":
+        case "Action":
+          return `#${atomCount++}`;
+        case "And":
+        case "Or":
+          return `${expression.kind}(${expression.operands.map(getTermKey).join(",")})`;
+        default:
+          return `${expression.kind}(${getTermKey(expression.body)})`;
+      }
+    })();
+    termKeys.set(expression, key);
+    return key;
+  };
+  return getTermKey;
 };
 
-const isEqual = (left: LiveExpression, right: LiveExpression) =>
+const isEqual = (left: LiveExpression, right: LiveExpression, getTermKey: GetTermKey) =>
   left === right || getTermKey(left) === getTermKey(right);
 
-const isMember = (items: LiveExpression[], expression: LiveExpression) => {
+const isMember = (items: LiveExpression[], expression: LiveExpression, getTermKey: GetTermKey) => {
   const key = getTermKey(expression);
   return items.some((item) => item === expression || getTermKey(item) === key);
 };
@@ -249,14 +255,14 @@ const simplify = (expression: LiveExpression): LiveExpression => {
   switch (expression.kind) {
     case "And":
     case "Or": {
-      const absorbing = expression.kind === "Or";
+      const isAbsorbing = expression.kind === "Or";
       const operands: LiveExpression[] = [];
       for (const operand of expression.operands) {
         const simplified = simplify(operand);
         if (simplified.kind !== "Boolean") operands.push(simplified);
-        else if (simplified.value === absorbing) return createBoolean(absorbing);
+        else if (simplified.value === isAbsorbing) return createBoolean(isAbsorbing);
       }
-      if (operands.length === 0) return createBoolean(!absorbing);
+      if (operands.length === 0) return createBoolean(!isAbsorbing);
       return operands.length === 1 ? operands[0] : createJunction(expression.kind, operands);
     }
     case "Not": {
@@ -305,7 +311,7 @@ const toDisjunctiveNormalForm = (expression: LiveExpression): LiveExpression => 
       let repeat = total;
       for (const item of items) {
         if (item.kind !== "Or") {
-          conjunctions.forEach((conjunction) => conjunction.push(item));
+          for (const conjunction of conjunctions) conjunction.push(item);
           continue;
         }
         repeat /= item.operands.length;
@@ -393,13 +399,17 @@ const makeBinary = (expression: LiveExpression): LiveExpression => {
   }
 };
 
-const extractPromises = (expression: LiveExpression, promises: LiveUnary[]) => {
-  if (expression.kind === "Eventually" && !isMember(promises, expression)) {
+const extractPromises = (
+  expression: LiveExpression,
+  promises: LiveUnary[],
+  getTermKey: GetTermKey,
+) => {
+  if (expression.kind === "Eventually" && !isMember(promises, expression, getTermKey)) {
     promises.push(expression);
   }
-  if ("body" in expression) extractPromises(expression.body, promises);
+  if ("body" in expression) extractPromises(expression.body, promises, getTermKey);
   if ("operands" in expression) {
-    expression.operands.forEach((operand) => extractPromises(operand, promises));
+    for (const operand of expression.operands) extractPromises(operand, promises, getTermKey);
   }
 };
 
@@ -460,14 +470,12 @@ const getTriples = (
     return parts ? [{ whole: term, first: parts.first, second: parts.second }] : [];
   });
 
-// A particle's terms in the order they joined it, and the set of their ids as a bitset.
 interface Particle {
   terms: LiveExpression[];
   bits: number[];
 }
 
-// Gives each distinct term of a tableau an id, by its key.
-const createTermIds = () => {
+const createTermIds = (getTermKey: GetTermKey) => {
   const ids = new Map<string, number>();
   return (term: LiveExpression) => {
     const key = getTermKey(term);
@@ -484,7 +492,6 @@ const setBit = (bits: number[], id: number) => {
   bits[id >>> 5] |= 1 << (id & 31);
 };
 
-// The same key for particles with the same terms.
 const getParticleKey = (particle: Particle) => {
   let end = particle.bits.length;
   while (end > 0 && particle.bits[end - 1] === 0) end--;
@@ -510,22 +517,20 @@ const getParticleClosure = (
     }));
   const alphas = getIds(getTriples(closure, "Always", "And"));
   const betas = getIds(getTriples(closure, "Eventually", "Or"));
-  // The expansion of each term of the closure that has one, by its id. A particle holds only terms
-  // with the keys of the closure's terms.
   const alphaOf: (typeof alphas)[number][] = [];
-  alphas.forEach((triple) => (alphaOf[triple.wholeId] = triple));
+  for (const triple of alphas) alphaOf[triple.wholeId] = triple;
   const betaOf: (typeof betas)[number][] = [];
-  betas.forEach((triple) => (betaOf[triple.wholeId] = triple));
-  const isMember = (particle: Particle, term: LiveExpression) => hasBit(particle.bits, getId(term));
+  for (const triple of betas) betaOf[triple.wholeId] = triple;
+  const isInnerMember = (particle: Particle, term: LiveExpression) =>
+    hasBit(particle.bits, getId(term));
   const extend = (particle: Particle, term: LiveExpression): Particle => {
     const bits = [...particle.bits];
     setBit(bits, getId(term));
     return { terms: [...particle.terms, term], bits };
   };
-  // A particle is inconsistent where it holds a state atom and its negation.
   const isLocallyConsistent = (particle: Particle) =>
     !particle.terms.some(
-      (term) => term.kind === "Not" && isStateAtom(term.body) && isMember(particle, term.body),
+      (term) => term.kind === "Not" && isStateAtom(term.body) && isInnerMember(particle, term.body),
     );
 
   const expandBeta = (particle: Particle): Particle[] => {
@@ -578,7 +583,7 @@ const getParticleClosure = (
   };
 
   const initial: Particle = { terms, bits: [] };
-  terms.forEach((term) => setBit(initial.bits, getId(term)));
+  for (const term of terms) setBit(initial.bits, getId(term));
   return expand(initial);
 };
 
@@ -589,16 +594,18 @@ const createTableauNode = (particle: LiveExpression[]): TableauNode => ({
   statePredicates: particle.filter((term) => getLiveLevel(term) <= VARIABLE_LEVEL),
 });
 
-const createTableau = (formula: LiveExpression) => {
-  const getId = createTermIds();
+const createTableau = (formula: LiveExpression, getTermKey: GetTermKey) => {
+  const getId = createTermIds(getTermKey);
   const particles = getParticleClosure([formula], getId);
   const nodes = particles.map((particle) => createTableauNode(particle.terms));
   const initialCount = nodes.length;
   const indices = new Map<string, number>();
-  particles.forEach((particle, index) => {
+  for (let index = 0; index < particles.length; index++) {
+    const particle = particles[index];
+
     const key = getParticleKey(particle);
     if (!indices.has(key)) indices.set(key, index);
-  });
+  }
   for (let index = 0; index < nodes.length; index++) {
     const implied = nodes[index].particle.flatMap((term) =>
       term.kind === "Next" ? [term.body] : [],
@@ -615,9 +622,6 @@ const createTableau = (formula: LiveExpression) => {
   }
   return { nodes, initialCount };
 };
-
-export const isFulfilling = (particle: LiveExpression[], promise: LiveUnary) =>
-  !isMember(particle, promise) || isMember(particle, promise.body);
 
 const classify = (expression: LiveExpression, classification: Classification) => {
   if (
@@ -648,8 +652,8 @@ const classify = (expression: LiveExpression, classification: Classification) =>
   classification.formulas.push(expression);
 };
 
-const addToBin = (bin: LiveExpression[], expression: LiveExpression) => {
-  const index = bin.findIndex((item) => isEqual(item, expression));
+const addToBin = (bin: LiveExpression[], expression: LiveExpression, getTermKey: GetTermKey) => {
+  const index = bin.findIndex((item) => isEqual(item, expression, getTermKey));
   if (index !== -1) return index;
   bin.push(expression);
   return bin.length - 1;
@@ -658,6 +662,7 @@ const addToBin = (bin: LiveExpression[], expression: LiveExpression) => {
 export const getSolutions = (formula: LiveExpression): Solution[] => {
   const normal = toDisjunctiveNormalForm(simplify(pushNegation(formula, false)));
   if (normal.kind === "Boolean" && !normal.value) return [];
+  const getTermKey = createTermKeys();
   const groups: SolutionGroup[] = [];
   for (const disjunct of normal.kind === "Or" ? normal.operands : [normal]) {
     const flattened = flattenSingleJunctions(disjunct);
@@ -680,7 +685,7 @@ export const getSolutions = (formula: LiveExpression): Solution[] => {
     const group = groups.find((candidate) =>
       candidate.formula === undefined || temporal === undefined
         ? candidate.formula === temporal
-        : isEqual(candidate.formula, temporal),
+        : isEqual(candidate.formula, temporal, getTermKey),
     );
     if (group) group.classifications.push(classification);
     else groups.push({ formula: temporal, classifications: [classification] });
@@ -688,26 +693,29 @@ export const getSolutions = (formula: LiveExpression): Solution[] => {
   return groups.map((group) => {
     const binary = group.formula && makeBinary(group.formula);
     const promises: LiveUnary[] = [];
-    if (binary) extractPromises(binary, promises);
+    if (binary) extractPromises(binary, promises, getTermKey);
     const stateChecks: LiveExpression[] = [];
     const actionChecks: LiveExpression[] = [];
     const models = group.classifications.map((classification) => ({
       infinitelyOftenActions: classification.infinitelyOftenActions.map((check) =>
-        addToBin(actionChecks, check),
+        addToBin(actionChecks, check, getTermKey),
       ),
       infinitelyOftenStates: classification.infinitelyOftenStates.map((check) =>
-        addToBin(stateChecks, check),
+        addToBin(stateChecks, check, getTermKey),
       ),
       eventuallyAlways: classification.eventuallyAlways.map((check) =>
-        addToBin(actionChecks, check),
+        addToBin(actionChecks, check, getTermKey),
       ),
     }));
     return {
-      tableau: binary && createTableau(binary),
+      tableau: binary && createTableau(binary, getTermKey),
       promises,
       stateChecks,
       actionChecks,
+      actionKeys: actionChecks.map(getTermKey),
       models,
+      isFulfilling: (particle, promise) =>
+        !isMember(particle, promise, getTermKey) || isMember(particle, promise.body, getTermKey),
     };
   });
 };

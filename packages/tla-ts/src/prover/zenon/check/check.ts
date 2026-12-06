@@ -64,10 +64,10 @@ export const checkProof = (root: Proof<Term>, context: CheckContext, limits: Lim
     const spec = getRuleSpec(proof, checker);
     ensure(spec.branches.length === proof.subproofs.length);
     const result = new Set(spec.premises.map(keys.getTopKey));
-    proof.subproofs.forEach((subproof, index) => {
+    for (const [index, subproof] of proof.subproofs.entries()) {
       const branch = new Set(spec.branches[index].map(keys.getTopKey));
       for (const key of needed.get(subproof) ?? []) if (!branch.has(key)) result.add(key);
-    });
+    }
     return result;
   };
   try {

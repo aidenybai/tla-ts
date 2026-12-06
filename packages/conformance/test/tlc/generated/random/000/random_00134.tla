@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00134 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b210 \in {LET b211 == ([a |-> 1, b |-> TRUE]).a IN (CHOOSE b212 \in {2, 1, 3} : TRUE), (-(-7))} |-> (CHOOSE b213 \in UNION {(2 .. 7), UNION {{}, Nat}} : (CASE FALSE -> 1 [] OTHER -> b210 \in ({} \cup [x \in Nat |-> x + 1])))])
+Test == PrintT([b210 \in {LET b211 == ([a |-> 1, b |-> TRUE]).a IN (CHOOSE b212 \in {2, 1, 3} : TRUE), (-(-7))} |-> (CHOOSE b213 \in (UNION {(2 .. 7), (UNION {{}, Nat})}) : (CASE FALSE -> 1 [] OTHER -> b210 \in ({} \cup [x \in Nat |-> x + 1])))])
 ====
 
 (*--- recorded

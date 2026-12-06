@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__tuple_mixed ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, <<1, "a", {TRUE}>>))
+Test == PrintT(Append((SUBSET {1, 2}), <<1, "a", {TRUE}>>))
 ====
 
 (*--- recorded

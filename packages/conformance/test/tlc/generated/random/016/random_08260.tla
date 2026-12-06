@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08260 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b12791 \in (Cardinality({2147483647 : b12792 \in Nat}) .. ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a) : ((\E b12793 \in (SUBSET {1} \ {x \in 1..3 : x > 1}) : (b12791 < 0)) /\ (\E b12794 \in ({} \ {2, 1, 3}) : (2147483647 < b12791)))))
+Test == PrintT((\E b12791 \in (Cardinality({2147483647 : b12792 \in Nat}) .. ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a) : ((\E b12793 \in ((SUBSET {1}) \ {x \in 1..3 : x > 1}) : (b12791 < 0)) /\ (\E b12794 \in ({} \ {2, 1, 3}) : (2147483647 < b12791)))))
 ====
 
 (*--- recorded

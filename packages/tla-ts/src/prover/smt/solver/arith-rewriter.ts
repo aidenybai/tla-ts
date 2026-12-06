@@ -756,7 +756,6 @@ export class ArithRewriter extends PolyRewriter {
               ? 3
               : -1;
       if (quarter !== -1) {
-        // sin(x + q pi/2) is sin, cos, -sin, -cos, and cos(x + q pi/2) is cos, -sin, -cos, sin.
         const shifted = isSin ? quarter : quarter + 1;
         return this.mkWithoutTerm(
           shifted % 2 === 0 ? OP_SIN : OP_COS,
@@ -1320,8 +1319,8 @@ export class ArithRewriter extends PolyRewriter {
     }
     if (manager.getOp(left) === OP_ITE && this.manager.isNumeral(right)) {
       const condition = manager.getArg(left, 0);
-      const rightValue = this.getValue(right);
-      const holds = (value: Rational) => this.isHolding(value, rightValue, kind);
+      const innerRightValue = this.getValue(right);
+      const holds = (value: Rational) => this.isHolding(value, innerRightValue, kind);
       // Z3 makes the negated condition even when unused, and only its conjunctions use arith_util::mk_eq.
       const mkConjunct = (other: number) =>
         kind === KIND_EQ ? this.mkArithEq(other, right) : this.mkAtom(other, right, kind);
@@ -1407,7 +1406,6 @@ export class ArithRewriter extends PolyRewriter {
     );
   }
 
-  // x^k = 0 has the roots of x, and x^k <= 0 those of x or of x^2 by the parity of k.
   private reducePower(expr: number, isEq: boolean) {
     const manager = this.manager;
     if (this.isZero(expr)) return expr;

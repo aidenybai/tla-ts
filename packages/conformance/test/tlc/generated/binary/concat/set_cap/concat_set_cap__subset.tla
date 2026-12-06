@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_set_cap__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({1, 2} \cap {2, 3}) \o (SUBSET {1, 2}))
+Test == PrintT(({1, 2} \cap {2, 3}) \o ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

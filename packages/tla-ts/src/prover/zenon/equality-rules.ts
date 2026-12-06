@@ -10,11 +10,15 @@ import {
   type NotExpr,
   type RelationExpr,
   type Expressions,
+  getStringValue,
 } from "./expr";
 import { getHead } from "./index-table";
-import { insertNode, type Priority, type Queue } from "./node";
+import { insertNode, type Priority, type Queue, insertAll, makeNode } from "./node";
 import { makeRelationRule, makeRule } from "./proof";
-import { insertAll, makeNode, unequal, type SearchContext, type SearchRule } from "./rules";
+import type { SearchContext, SearchRule } from "./rules";
+
+const unequal = (exprs: Expressions, left: Expr, right: Expr) =>
+  exprs.enot(exprs.eapp("=", [left, right]));
 
 const makeInstance = (
   exprs: Expressions,
@@ -124,9 +128,6 @@ const makeNotEquiv = (
     ),
   );
 };
-
-export const getStringValue = (expression: Expr) =>
-  isApp(expression, "$string", 1) ? expression.args[0] : undefined;
 
 export const addStringEqualities: SearchRule = (context, queue, formula, goalness) => {
   const exprs = context.exprs;

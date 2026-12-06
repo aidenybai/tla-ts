@@ -165,7 +165,7 @@ describe("nested module scoping matches SANY", () => {
         checkSource(`${use}\nASSUME DOMAIN EmptyBag = {} /\\ Mine = 5`, { Bags: bags }),
       ),
     );
-    results.forEach((result) => expect(result.status).toBe("success"));
+    for (const result of results) expect(result.status).toBe("success");
   });
 
   it("reads a Naturals that loadModule gives, for the standard modules that use it too", async () => {
@@ -189,7 +189,7 @@ describe("nested module scoping matches SANY", () => {
         version,
       });
     const results = await Promise.all([checkJson("master", '"1"'), checkJson("1.7.4", '"mine"')]);
-    results.forEach((result) => expect(result.status).toBe("success"));
+    for (const result of results) expect(result.status).toBe("success");
   });
 
   it("orders the variables of a user's TLCExt module as TLC 1.7.4 does", async () => {
@@ -254,7 +254,7 @@ describe("nested module scoping matches SANY", () => {
       "a nested module named after a module loaded from the same file",
       "I == INSTANCE Inner\n---- MODULE Inner ----\nA == 1\n====",
     ],
-  ])("rejects %s", async (_, body) => {
+  ])("rejects %s", async (_value, body) => {
     await expect(checkSource(body)).rejects.toThrow(TlaSyntaxError);
   });
 
@@ -334,7 +334,7 @@ describe("nested module scoping matches SANY", () => {
       "the LET of an unnamed theorem",
       "---- MODULE Inner ----\nA == TRUE\n====\nTHEOREM LET M == INSTANCE Inner IN M!A",
     ],
-  ])("instantiates a nested module inside %s", async (_, body) => {
+  ])("instantiates a nested module inside %s", async (_value, body) => {
     expect((await checkSource(body)).status).toBe("success");
   });
 

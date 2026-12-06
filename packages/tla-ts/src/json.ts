@@ -124,7 +124,7 @@ const writeConverted = (
   write("");
   const texts: string[] = [];
   try {
-    elements.forEach((element) => texts.push(toText(element)));
+    for (const element of elements) texts.push(toText(element));
   } catch (error) {
     write(texts.join(""));
     throw error instanceof TlaEvaluationError ? toConversionError(error) : error;
@@ -203,22 +203,23 @@ const getJavaExceptionClass = (error: TlaEvaluationError) => {
     : "util.Assert$TLCRuntimeException";
 };
 
+export const getNioException = (error: TlaFileError) =>
+  error.code === "ENOENT"
+    ? `java.nio.file.NoSuchFileException: ${error.path}`
+    : error.code === "EACCES"
+      ? `java.nio.file.AccessDeniedException: ${error.path}`
+      : `java.nio.file.FileSystemException: ${error.path}: ${error.reason}`;
+
 const openLikeNio = <Result>(open: () => Result) => {
   try {
     return open();
   } catch (error) {
     if (!(error instanceof TlaFileError)) throw error;
-    throw new TlaEvaluationError(
-      error.code === "ENOENT"
-        ? `java.nio.file.NoSuchFileException: ${error.path}`
-        : error.code === "EACCES"
-          ? `java.nio.file.AccessDeniedException: ${error.path}`
-          : `java.nio.file.FileSystemException: ${error.path}: ${error.reason}`,
-    );
+    throw new TlaEvaluationError(getNioException(error));
   }
 };
 
-// Files.newBufferedWriter writes the text over the start of a file that it neither truncates nor appends to.
+// TLC writes over the start of a file that it neither truncates nor appends to.
 const serializeWithOptions = (
   files: FileSystem,
   path: string,
@@ -268,7 +269,7 @@ const serializeWithOptions = (
   );
 };
 
-const makeParentDirectory = (files: FileSystem, path: string) => {
+export const makeParentDirectory = (files: FileSystem, path: string) => {
   const separator = path.lastIndexOf("/");
   if (separator !== -1) files.makeDirectory?.(path.slice(0, Math.max(separator, 1)));
 };

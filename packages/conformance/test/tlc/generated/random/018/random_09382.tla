@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09382 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(SelectSeq(SelectSeq(<<>>, LAMBDA e : e > 0), LAMBDA e : e > 0)) :> CASE (UNION {Nat, Nat} \ ([a |-> 1] \cup 2..1)) -> Cardinality((-1 .. 2147483647)) [] OTHER -> ([b14559 \in {1} |-> 3])[Head(<<1, 2>>)]))
+Test == PrintT((Head(SelectSeq(SelectSeq(<<>>, LAMBDA e : e > 0), LAMBDA e : e > 0)) :> CASE ((UNION {Nat, Nat}) \ ([a |-> 1] \cup 2..1)) -> Cardinality((-1 .. 2147483647)) [] OTHER -> ([b14559 \in {1} |-> 3])[Head(<<1, 2>>)]))
 ====
 
 (*--- recorded

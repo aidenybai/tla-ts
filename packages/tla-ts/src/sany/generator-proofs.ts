@@ -10,7 +10,7 @@ import type {
   UseOrHide,
 } from "../ast";
 import { TlaSyntaxError } from "../errors";
-import { defEntryErrors, getAtSteps, getDefEntryBinder } from "../parser";
+import { getAtSteps, getDefEntryBinder } from "../parser";
 import { createLevelFields } from "./builtins";
 import {
   addToContext,
@@ -114,11 +114,14 @@ const generateFacts = (generation: ModuleGeneration, facts: Fact[]) =>
     return [node];
   });
 
-const generateDefs = (generation: ModuleGeneration, defs: Fact[]) =>
-  defs.flatMap((fact): UseOrHideNode["defs"] => {
+const generateDefs = (
+  generation: ModuleGeneration,
+  statement: Pick<UseOrHide, "defs" | "defErrors">,
+) =>
+  statement.defs.flatMap((fact, index): UseOrHideNode["defs"] => {
     if (fact.kind === "ModuleFact") return getFactModules(generation, fact);
-    const entryErrors = defEntryErrors.get(fact) ?? [];
-    entryErrors.forEach((error) => generation.addError(error.location, error.message));
+    const entryErrors = statement.defErrors?.get(index) ?? [];
+    for (const error of entryErrors) generation.addError(error.location, error.message);
     if (entryErrors.length > 0) return [];
     const location = getLocation(generation.file, fact);
     // Deviation from SANY: Generator#genIdToSelector throws an internal error on the arguments of a name after a prefix, as in DEF A!B(1); tla-ts passes them to the selector, which rejects them.
@@ -155,18 +158,17 @@ export const generateUseOrHide = (generation: ModuleGeneration, use: UseOrHide):
   const location = getUnitLocation(generation.file, use.location);
   checkKeywordOnly(generation, use, location);
   const facts = generateFacts(generation, use.facts);
-  const defs = generateDefs(generation, use.defs);
+  const defs = generateDefs(generation, use);
   if (facts.length + defs.length === 0)
     generation.addError(location, "Empty USE or HIDE statement.");
   if (use.kind === "Hide") {
     // Deviation from SANY: UseOrHideNode#factCheck crashes on a fact whose operator Generator#generateExpression could not resolve, where tla-ts reports it like a null node.
-    facts
-      .filter((fact) => fact.kind === "OpAppl" && fact.operator.kind !== "ThmOrAssumpDef")
-      .forEach((fact) =>
-        generation.addError(
-          fact.location,
-          "The only expression allowed as a fact in a HIDE is \nthe name of a theorem, assumption, or step.",
-        ),
+    for (const fact of facts.filter(
+      (innerFact) => innerFact.kind === "OpAppl" && innerFact.operator.kind !== "ThmOrAssumpDef",
+    ))
+      generation.addError(
+        fact.location,
+        "The only expression allowed as a fact in a HIDE is \nthe name of a theorem, assumption, or step.",
       );
   }
   return {
@@ -324,7 +326,7 @@ const generateLeafProof = (
   const location = getUnitLocation(generation.file, proof.location);
   if (proof.kind === "By") checkKeywordOnly(generation, proof, location);
   const facts = proof.kind === "By" ? generateFacts(generation, proof.facts) : [];
-  const defs = proof.kind === "By" ? generateDefs(generation, proof.defs) : [];
+  const defs = proof.kind === "By" ? generateDefs(generation, proof) : [];
   // The UseOrHideNode SANY makes of a BY proof's facts and definitions.
   if (proof.kind === "By") generation.getId();
   if (proof.kind === "By" && facts.length + defs.length === 0)
@@ -550,7 +552,7 @@ const generateProof = (
       sufficesContexts.push(assumeContext);
       generation.contexts.push(assumeContext);
     }
-    pickContext?.symbols.forEach((symbol) => addSymbol(generation, symbol));
+    for (const symbol of pickContext?.symbols ?? []) addSymbol(generation, symbol);
     return {
       ...createLevelFields(generation.getId()),
       kind: "Theorem",
@@ -561,9 +563,9 @@ const generateProof = (
       location: getSpanLocation(generation.file, stepSpan),
     };
   });
-  sufficesContexts.forEach(() => {
-    generation.contexts.pop()?.symbols.forEach((symbol) => addToContext(proofContext, symbol));
-  });
+  for (const _context of sufficesContexts)
+    for (const symbol of generation.contexts.pop()?.symbols ?? [])
+      addToContext(proofContext, symbol);
   generation.contexts.pop();
   return {
     ...createLevelFields(generation.getId()),

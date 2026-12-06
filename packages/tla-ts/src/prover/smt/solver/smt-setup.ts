@@ -1,6 +1,3 @@
-// Of the parameters a setup picks, the port takes those in SmtConfig and the MBQI that setup_AUFLIA
-// and setup_AUFLIRA turn on. The port has one arithmetic solver, so it stands in for the legacy
-// ones the setups for difference logic pick.
 import {
   type AstManager,
   FAMILY_ARITH,
@@ -62,16 +59,12 @@ const STATIC_FEATURE_LOGICS = new Set([
 export interface SmtSetup {
   logic: string | undefined;
   isAutoConfig: boolean;
-  // opt_solver sets arith.auto_config_simplex, which keeps setup_QF_IDL off the dense solver.
   isArithAutoConfigSimplex?: boolean;
 }
 
-// setup_default, which an incremental check takes.
 export const isMbqiByLogic = (setup: SmtSetup) =>
   setup.isAutoConfig && (AUFLIA_LOGICS.has(setup.logic ?? "") || setup.logic === "UFLRA");
 
-// setup_auto_config, which the smt tactic takes. Without a logic it names, setup_unknown picks
-// setup_AUFLIA or setup_AUFLIRA once the formulas have a quantifier.
 export const isMbqiByFeatures = (setup: SmtSetup, hasQuantifiers: boolean) =>
   setup.isAutoConfig &&
   (AUFLIA_LOGICS.has(setup.logic ?? "") ||
@@ -112,11 +105,7 @@ export const IA_RANDOM_WHEN_SEARCHING = 1;
 export const IA_RANDOM = 2;
 
 export interface SmtConfig {
-  // The families of the theories in the order the setup makes them. FAMILY_POLY makes
-  // theory_polymorphism only once there are type variables, and setup_card's pseudo-Boolean theory
-  // comes after them all.
   theories: number[];
-  // A setup that leaves it keeps the relevancy the context was made with.
   relevancyLevel: number | undefined;
   phaseSelection: number;
   restartStrategy: number;
@@ -162,7 +151,6 @@ const UNKNOWN_THEORIES = [
   FAMILY_POLY,
 ];
 
-// The smt_params defaults. A setup changes the parameters the context already has.
 export const DEFAULT_CONFIG: SmtConfig = {
   theories: [],
   relevancyLevel: undefined,
@@ -194,7 +182,6 @@ export const DEFAULT_CONFIG: SmtConfig = {
   isArraySimple: false,
 };
 
-// setup_unknown(), which closes with setup_relevancy.
 const setupUnknown = (config: SmtConfig, features: StaticFeatures) => {
   config.theories.push(...UNKNOWN_THEORIES);
   if (features.hasBv && features.numQuantifiers === 0) config.relevancyLevel = 0;
@@ -617,9 +604,6 @@ const AUTO_SETUPS = new Map<
   ["QF_FFA", setupFf],
 ]);
 
-// setup::operator(), which changes the parameters of base. A context without a setup runs as with
-// auto_config false. setup_and_check configures by the static features of the asserted formulas,
-// and any other check by the logic alone.
 export const getSmtConfig = (
   manager: AstManager,
   setup: SmtSetup | undefined,
@@ -637,7 +621,6 @@ export const getSmtConfig = (
   )
     setupUnknown(config, collectStaticFeatures(manager, formulas));
   else if (defaultSetup !== undefined) defaultSetup(config);
-  // setup_auto_config skips the static features of the logics whose setups ignore them.
   else if (logic === "QF_BV") setupQfBv(config);
   else if (logic === "QF_AUFBV" || logic === "QF_ABV" || logic === "QF_UFBV") setupQfAufBv(config);
   else

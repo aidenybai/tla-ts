@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__boolean_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, BOOLEAN))
+Test == PrintT(Append((SUBSET {1, 2}), BOOLEAN))
 ====
 
 (*--- recorded

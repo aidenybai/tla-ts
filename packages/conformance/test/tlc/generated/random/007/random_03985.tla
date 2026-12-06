@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03985 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {DOMAIN [b6273 \in Nat |-> b6273], (([a |-> 1] = [a |-> 1]) \cap UNION {1..3, Nat})} \ {b6274 \in ((3 \ {1, 2}) \ ({x \in 1..3 : x > 1} \cap SUBSET {1})) : ((<<3, 1, 2>> \o <<1>>) = (b6274 :> b6274))}))
+Test == PrintT(((UNION {(DOMAIN [b6273 \in Nat |-> b6273]), (([a |-> 1] = [a |-> 1]) \cap (UNION {1..3, Nat}))}) \ {b6274 \in ((3 \ {1, 2}) \ ({x \in 1..3 : x > 1} \cap (SUBSET {1}))) : ((<<3, 1, 2>> \o <<1>>) = (b6274 :> b6274))}))
 ====
 
 (*--- recorded

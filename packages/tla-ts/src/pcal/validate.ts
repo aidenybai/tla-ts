@@ -20,7 +20,6 @@ type PcalValidationResult =
   | "ERROR_ENCOUNTERED"
   | "NO_DIVERGENCE";
 
-// Java's \s, which unlike JavaScript's matches no Unicode spaces.
 const SPACE = "[ \\t\\n\\x0B\\f\\r]";
 
 const CHECKSUM_PATTERN = new RegExp(
@@ -341,7 +340,6 @@ export const validatePcalModule = (
   let isFair = false;
   for (; beginLine < lines.length; beginLine++) {
     const line = lines[beginLine];
-    // TLAConstants.MODULE_CLOSING_REGEX never matches: removeTabs adds a trailing space.
     if (/^=+$/.test(line)) break;
     const algorithmColumn = line.indexOf("--algorithm");
     const fairColumn = line.indexOf("--fair");
@@ -371,8 +369,7 @@ export const validatePcalModule = (
     return new Set(["ERROR_ENCOUNTERED"]);
   }
   let ast: PcalAlgorithm | undefined;
-  // HACK: Validator reports the exceptions of ParseAlgorithm.getAlgorithm and PCalTLAGenerator
-  // and goes on to compare the checksums.
+  // HACK: Validator reports these exceptions and goes on to compare the checksums.
   try {
     const result = parsePcalAlgorithm(
       session,

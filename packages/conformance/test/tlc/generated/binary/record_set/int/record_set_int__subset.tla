@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_int__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (Int), g : (SUBSET {1, 2})])
+Test == PrintT([f : (Int), g : ((SUBSET {1, 2}))])
 ====
 
 (*--- recorded

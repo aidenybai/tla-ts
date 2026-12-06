@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03336 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({((IF TRUE THEN b5301 ELSE 2 + (b5301 \div b5301)) % LET b5302 == ([a |-> 1, b |-> TRUE]).a IN (--1)) : b5301 \in {CASE (FALSE <=> FALSE) -> LET b5303 == 7 IN 2 [] OTHER -> [[a |-> 1] EXCEPT !.a = @ + 3], Cardinality({SUBSET {1}, FALSE})}})
+Test == PrintT({((IF TRUE THEN b5301 ELSE 2 + (b5301 \div b5301)) % LET b5302 == ([a |-> 1, b |-> TRUE]).a IN (--1)) : b5301 \in {CASE (FALSE <=> FALSE) -> LET b5303 == 7 IN 2 [] OTHER -> [[a |-> 1] EXCEPT !.a = @ + 3], Cardinality({(SUBSET {1}), FALSE})}})
 ====
 
 (*--- recorded

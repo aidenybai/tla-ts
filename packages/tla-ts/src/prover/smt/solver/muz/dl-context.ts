@@ -11,16 +11,19 @@ import {
 } from "../ast";
 import type { Definition } from "../goal";
 import type { ProtoModel } from "../proto-model";
-import { type RewriterOptions, Rewriter } from "../rewriter";
+import { Rewriter } from "../rewriter";
+import type { RewriterOptions } from "../rewriter-options";
 import { RefVector } from "../ref-vector";
 import { QeLite } from "../qe-lite";
-import { applyDefinitions } from "../tactic";
-import { BindVariables, mkExists, type Rule, RuleManager, getUsedVars } from "./dl-rule";
+import { applyDefinitions } from "../goal-converters";
+import { BindVariables, type Rule, RuleManager } from "./dl-rule";
+import { mkExists } from "../ast-util";
+import { getUsedVars } from "../var-subst";
 import { RuleSet } from "./dl-rule-set";
 import { RuleProperties } from "./rule-properties";
 
 export const ENGINE_DATALOG = 0;
-export const ENGINE_SPACER = 1;
+const ENGINE_SPACER = 1;
 export const ENGINE_BMC = 2;
 const ENGINE_QBMC = 3;
 const ENGINE_TAB = 4;
@@ -46,9 +49,9 @@ export class FpParams {
     this.parameters = new Map(parameters);
   }
 
-  getBool(name: string, defaultValue: boolean) {
+  getBool(name: string, isDefaultTrue: boolean) {
     const value = this.parameters.get(`fp.${name}`);
-    return value === undefined ? defaultValue : value === "true";
+    return value === undefined ? isDefaultTrue : value === "true";
   }
 
   getUint(name: string, defaultValue: number) {
@@ -90,7 +93,6 @@ export class DatalogContext {
   private engineType = ENGINE_LAST;
   private engine: Engine | undefined;
   readonly rewriter: Rewriter;
-  // m_mc: the converters since the last query, or undefined before one.
   modelConverters: ModelConverter[] | undefined;
   status: ExecutionResult = "ok";
   readonly params: FpParams;
@@ -152,7 +154,6 @@ export class DatalogContext {
     this.rewriter.release();
   }
 
-  // th_rewriter: the result comes with a reference.
   simplify(expr: number) {
     return this.rewriter.rewrite(expr);
   }
@@ -328,7 +329,6 @@ export class DatalogContext {
     this.engineType = engine;
   }
 
-  // engine_type_proc
   private isSpacerTerm(expr: number) {
     const manager = this.manager;
     const sort = manager.sorts[expr];
@@ -377,7 +377,6 @@ export class DatalogContext {
     return this.ensureEngine().getModel();
   }
 
-  // engine_base::query over one relation.
   relQuery(relation: number) {
     const manager = this.manager;
     const engine = this.ensureEngine();
@@ -400,16 +399,16 @@ export class DatalogContext {
     return engine.query(query);
   }
 
-  // rule_manager::reduce_unbound_vars: qe_lite eliminates the variables of the interpreted tail
-  // that the head and the predicates leave unbound.
   reduceUnboundVars(rule: Rule) {
     const manager = this.manager;
     if (rule.uninterpretedSize === rule.tail.length) return rule;
     const bound = getUsedVars(manager, [rule.head, ...rule.tail.slice(0, rule.uninterpretedSize)]);
     const indexSet = new Set<number>();
-    bound.forEach((sort, index) => {
+    for (let index = 0; index < bound.length; index++) {
+      const sort = bound[index];
+
       if (sort !== undefined) indexSet.add(index);
-    });
+    }
     const conjs = new RefVector(manager);
     for (const literal of rule.tail.slice(rule.uninterpretedSize)) conjs.push(literal);
     this.qe.reduceConjs((index) => !indexSet.has(index), conjs);

@@ -77,7 +77,6 @@ export const bytesHash = (data: Uint8Array, initValue: number) => {
     rest -= 12;
   }
   state[2] += data.length;
-  // The low byte of c is reserved for the length.
   const shifts = [0, 8, 16, 24, 0, 8, 16, 24, 8, 16, 24];
   for (let index = rest - 1; index >= 0; index--)
     state[index < 4 ? 0 : index < 8 ? 1 : 2] += data[offset + index] << shifts[index];

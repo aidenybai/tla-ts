@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09259 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = (CHOOSE b14369 \in ({b14370 \in SUBSET {1} : TRUE} \cup UNION {2..1, [a |-> 1]}) : {b14371 \in {b14369, 1} : (\A b14372 \in {1} : TRUE)})])
+Test == PrintT([(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = (CHOOSE b14369 \in ({b14370 \in (SUBSET {1}) : TRUE} \cup (UNION {2..1, [a |-> 1]})) : {b14371 \in {b14369, 1} : (\A b14372 \in {1} : TRUE)})])
 ====
 
 (*--- recorded

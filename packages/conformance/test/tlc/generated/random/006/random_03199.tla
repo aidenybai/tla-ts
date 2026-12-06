@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03199 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b5084 \in (((0 :> 2))[Cardinality(1..3)] .. (IF FALSE THEN 3 ELSE 1 - (2 * <<1, 2>>))) |-> (DOMAIN ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1]) \cup {(b5084 + 0), ([x \in Nat |-> x + 1])[3]})])
+Test == PrintT([b5084 \in (((0 :> 2))[Cardinality(1..3)] .. (IF FALSE THEN 3 ELSE 1 - (2 * <<1, 2>>))) |-> ((DOMAIN ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1])) \cup {(b5084 + 0), ([x \in Nat |-> x + 1])[3]})])
 ====
 
 (*--- recorded

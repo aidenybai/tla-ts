@@ -1934,9 +1934,9 @@ export class PolynomialManager {
   private isSquareFreeIn(polynomial: Polynomial, x: number) {
     const r = new PolynomialRef(this);
     this.squareFreeIn(polynomial, x, r);
-    const result = polynomial === r.get();
+    const isResult = polynomial === r.get();
     r.reset();
-    return result;
+    return isResult;
   }
 
   pw(polynomial: Polynomial, k: number, r: PolynomialRef) {

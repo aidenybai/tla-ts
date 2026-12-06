@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE subseteq_interval__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((1..3) \subseteq (UNION {{1}, {2}}))
+Test == PrintT((1..3) \subseteq ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

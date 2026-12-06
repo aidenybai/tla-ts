@@ -179,7 +179,7 @@ const FALSE_GOALS = {
 };
 
 describe("Zenon finds no proof of a false goal", () => {
-  it.each(Object.entries(FALSE_GOALS))("%s", (_, text) => {
+  it.each(Object.entries(FALSE_GOALS))("%s", (_value, text) => {
     expect(decideZenon(text, { timeLimitMs: 1000 }).verdict).toBe("unknown");
   });
 
@@ -197,7 +197,7 @@ describe("Zenon's input", () => {
     ["an unclosed parenthesis", "$goal (= a b"],
     ["an unknown phrase", "$sig a"],
     ["a bad string escape", '$goal (= "\\q" a)'],
-  ])("rejects %s", (_, text) => {
+  ])("rejects %s", (_value, text) => {
     expect(() => decideZenon(text, { timeLimitMs: TIME_LIMIT_MS })).toThrow(TlaZenonError);
   });
 

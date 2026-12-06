@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06246 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((<<(CHOOSE r \in [a : 2..1] : TRUE), Cardinality({1})>> \o (Tail(<<1, 2>>) \o Append(<<1>>, -1))) \cup (UNION {[[a |-> 1] EXCEPT !.a = @ + TRUE], {b9618 \in {1, 2} : TRUE}} \cup {b9619 \in UNION {{}, SUBSET {1}} : ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])})))
+Test == PrintT(((<<(CHOOSE r \in [a : 2..1] : TRUE), Cardinality({1})>> \o (Tail(<<1, 2>>) \o Append(<<1>>, -1))) \cup ((UNION {[[a |-> 1] EXCEPT !.a = @ + TRUE], {b9618 \in {1, 2} : TRUE}}) \cup {b9619 \in (UNION {{}, (SUBSET {1})}) : ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])})))
 ====
 
 (*--- recorded

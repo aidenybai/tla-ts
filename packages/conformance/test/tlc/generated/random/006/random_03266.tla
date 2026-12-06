@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03266 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(<<Cardinality((SUBSET {1} \ Nat)), ((CHOOSE b5200 \in {2, 1, 3} : TRUE) - (2 * 0))>>))
+Test == PrintT(Tail(<<Cardinality(((SUBSET {1}) \ Nat)), ((CHOOSE b5200 \in {2, 1, 3} : TRUE) - (2 * 0))>>))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09547 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-([((1 :> 2) @@ (1 :> 2)) EXCEPT ![(7 % 2147483647)] = IF 2..1 THEN 1 ELSE 0])[((2 * SUBSET {1}) + LET b14830 == 2 IN b14830)]))
+Test == PrintT((-([((1 :> 2) @@ (1 :> 2)) EXCEPT ![(7 % 2147483647)] = IF 2..1 THEN 1 ELSE 0])[((2 * (SUBSET {1})) + LET b14830 == 2 IN b14830)]))
 ====
 
 (*--- recorded

@@ -31,7 +31,7 @@ export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[])
   output,
 });
 
-export interface ReplayFailure {
+interface ReplayFailure {
   callStack: Expression[];
   fingerprint: FingerprintFailure | undefined;
   replayError?: TlaEvaluationError;
@@ -43,6 +43,7 @@ export interface FailureOptions {
   initialState?: Value[];
   outDegrees?: number[];
   callStack?: Expression[];
+  isReplaySkipped?: boolean;
   fingerprint?: FingerprintFailure;
   replayError?: TlaEvaluationError;
   traceFailure?: TraceFailure;
@@ -70,7 +71,8 @@ export const getFailureExitCode = (
   failureOptions: FailureOptions,
   is174: boolean,
 ) => {
-  const isReplayed = failureOptions.callStack !== undefined;
+  const isReplayed =
+    failureOptions.callStack !== undefined || failureOptions.isReplaySkipped === true;
   switch (failureOptions.phase) {
     case "initial":
       if (isReplayed) return EXIT_STATUS.specEvaluationFailure;
@@ -78,6 +80,7 @@ export const getFailureExitCode = (
     case "behavior-graph":
       return getCodeExitCode(error);
     case "liveness":
+      if (failureOptions.fingerprint) return EXIT_STATUS.specEvaluationFailure;
       return error instanceof TlaModuleError ? error.exitCode : getErrorExitCode(error);
     default:
       if (!isReplayed && failureOptions.phase === "next" && !is174) return getCodeExitCode(error);
@@ -126,8 +129,6 @@ export const fingerprintReplayed = (
           runUncounted(coverage, () => getFingerprintReceivers(value)),
         )
       : [];
-    // TLC's call stack keeps no expression for a set past the bound: the WrongInvocationException
-    // isn't one it records, so its stack unwinds before TLC reports it.
     if (callStack && (sources.length > 0 || error instanceof TlaSetBoundError)) {
       callStack.expressions.length = 0;
       callStack.isFrozen = true;

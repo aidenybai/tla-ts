@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06331 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-((3 - 3) * (3 \div 1))) - LET b9730 == ([<<5, 6>> EXCEPT ![3] = 7])[IF FALSE THEN 0 ELSE 1] IN [((1 :> 2) @@ [x \in 1..2 |-> x]) EXCEPT ![({} \ SUBSET {1})] = (-b9730)]))
+Test == PrintT(((-((3 - 3) * (3 \div 1))) - LET b9730 == ([<<5, 6>> EXCEPT ![3] = 7])[IF FALSE THEN 0 ELSE 1] IN [((1 :> 2) @@ [x \in 1..2 |-> x]) EXCEPT ![({} \ (SUBSET {1}))] = (-b9730)]))
 ====
 
 (*--- recorded

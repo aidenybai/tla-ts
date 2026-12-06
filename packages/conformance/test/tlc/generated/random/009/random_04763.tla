@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04763 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b7433 \in ((CHOOSE b7434 \in (CHOOSE f \in [{} -> {2, 1, 3}] : TRUE) : (~FALSE)) .. Cardinality(({1, 2} \cup SUBSET {1}))) |-> (CHOOSE b7435 \in UNION {({1, 2} \cap [a |-> 1, b |-> TRUE]), {2147483647 : b7436 \in [x \in Nat |-> x + 1]}} : ((7 \div b7433) \in ({} \cap 2..1)))])
+Test == PrintT([b7433 \in ((CHOOSE b7434 \in (CHOOSE f \in [{} -> {2, 1, 3}] : TRUE) : (~FALSE)) .. Cardinality(({1, 2} \cup (SUBSET {1})))) |-> (CHOOSE b7435 \in (UNION {({1, 2} \cap [a |-> 1, b |-> TRUE]), {2147483647 : b7436 \in [x \in Nat |-> x + 1]}}) : ((7 \div b7433) \in ({} \cap 2..1)))])
 ====
 
 (*--- recorded

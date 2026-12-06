@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09829 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[a |-> Head(<<1>>), b |-> (-1 < 0)] EXCEPT !.a = @ + (-(7 * 2147483647))] = [(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = CASE {b15259 \in SUBSET {1} : TRUE} -> (0 * 2147483647) [] OTHER -> (2 % 0)]))
+Test == PrintT(([[a |-> Head(<<1>>), b |-> (-1 < 0)] EXCEPT !.a = @ + (-(7 * 2147483647))] = [(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = CASE {b15259 \in (SUBSET {1}) : TRUE} -> (0 * 2147483647) [] OTHER -> (2 % 0)]))
 ====
 
 (*--- recorded

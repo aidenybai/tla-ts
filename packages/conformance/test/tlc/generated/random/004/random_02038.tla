@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02038 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b3236 \in DOMAIN (<<1>> :> 0) |-> Cardinality(UNION {{}, {1}})])[(-LET b3237 == (1 - -1) IN CASE FALSE -> -1 [] OTHER -> -1)])
+Test == PrintT(([b3236 \in (DOMAIN (<<1>> :> 0)) |-> Cardinality((UNION {{}, {1}}))])[(-LET b3237 == (1 - -1) IN CASE FALSE -> -1 [] OTHER -> -1)])
 ====
 
 (*--- recorded

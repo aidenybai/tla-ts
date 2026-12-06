@@ -1,6 +1,6 @@
 {
-  "name": "tla-ts",
-  "version": "0.0.10",
+  "name": "tla",
+  "version": "0.0.11",
   "description": "A TLA+ interpreter and model checker in TypeScript, 2× faster than TLC",
   "keywords": [
     "formal verification",
@@ -24,7 +24,7 @@
     "url": "git+https://github.com/aidenybai/tla-ts.git"
   },
   "bin": {
-    "tla-ts": "./dist/cli.js"
+    "tla": "./dist/cli.js"
   },
   "files": [
     "dist",
@@ -56,7 +56,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "NODE_ENV=production vp pack && bun scripts/dist-graph.ts",
+    "build": "NODE_ENV=production vp pack && bun scripts/dist-runtime.ts",
     "dev": "NODE_ENV=development vp pack --watch",
     "prepack": "cp ../../README.md ../../LICENSE .",
     "prepublishOnly": "nr build",
@@ -91,8 +91,10 @@
   },
   "devDependencies": {
     "@types/node": "^22",
+    "@types/react": "19.3.3",
     "publint": "^0.3.0",
     "react": "19.3.1",
+    "react-dom": "19.3.1",
     "react-reconciler": "0.33.0",
     "typescript": "^7.0.2",
     "vite-plus": "1.4.0"

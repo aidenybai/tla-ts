@@ -53,7 +53,6 @@ const getMalformedLength = (bytes: Uint8Array, sp: number, nb: 3 | 4) => {
   return isNotContinuation(bytes[sp + 2]) ? 2 : 3;
 };
 
-// Java's UTF-8 decoder replaces ED A0..BF, the start of an encoded surrogate, and a continuation byte after it with one U+FFFD, where TextDecoder writes one per byte.
 export const decodeJavaUtf8 = (bytes: Uint8Array) => {
   const units = new Uint16Array(bytes.length);
   const sl = bytes.length;

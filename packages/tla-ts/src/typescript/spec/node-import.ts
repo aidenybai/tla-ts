@@ -1,13 +1,3 @@
-// The code that Node 26 runs for import() without loader hooks, which a program that calls import()
-// runs as its own, so that each step that awaits takes the jobs that Node's takes: a port of
-// importModuleDynamicallyCallback (lib/internal/modules/esm/utils.js), ModuleLoader's import and
-// getOrCreateModuleJob (esm/loader.js), ModuleJob's syncLink, #instantiate, and run
-// (esm/module_job.js), and SafePromiseAllReturnVoid (per_context/primordials.js). The host's
-// functions that it takes load a module and its requests, link and evaluate one, and give one's
-// namespace, as JS.tla's module semantics do, which a module index names, and give the error that
-// Node's resolution throws for a specifier, where the files alone decide it, whose class
-// makeNodeErrorWithCode (lib/internal/errors.js) makes, which the port writes as Node does, and
-// whose stack, which V8 writes with Node's frames, tla-ts can't read.
 export const NODE_IMPORT = `(function (hostLoad, hostDependencies, hostIsInstantiated, hostInstantiate, hostEvaluate, hostNamespace, hostFailure, hostUntrace) {
   "use strict";
   // Node's primordials: the built-ins as the realm first has them, which the program's code can't

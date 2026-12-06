@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06330 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b9728 \in (((3 \div 1) % (0 \div 7)) .. (CASE TRUE -> 1 [] OTHER -> -1 + (CHOOSE b9729 \in 2..1 : FALSE))) : (~DOMAIN (<<5, 6>> @@ [x \in Nat |-> x + 1]))))
+Test == PrintT((\E b9728 \in (((3 \div 1) % (0 \div 7)) .. (CASE TRUE -> 1 [] OTHER -> -1 + (CHOOSE b9729 \in 2..1 : FALSE))) : (~(DOMAIN (<<5, 6>> @@ [x \in Nat |-> x + 1])))))
 ====
 
 (*--- recorded

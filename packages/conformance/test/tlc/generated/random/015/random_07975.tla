@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07975 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((-1 * 1))[Cardinality(2..1)], b |-> (\A b12319 \in (0 \cap {x \in 1..3 : x > 1}) : (<<3, 1, 2>> \subseteq SUBSET {1}))] EXCEPT !.a = (((1 + 1) - Cardinality({1, 2})) % Head((<<1>> \o <<1>>)))])
+Test == PrintT([[a |-> ((-1 * 1))[Cardinality(2..1)], b |-> (\A b12319 \in (0 \cap {x \in 1..3 : x > 1}) : (<<3, 1, 2>> \subseteq (SUBSET {1})))] EXCEPT !.a = (((1 + 1) - Cardinality({1, 2})) % Head((<<1>> \o <<1>>)))])
 ====
 
 (*--- recorded

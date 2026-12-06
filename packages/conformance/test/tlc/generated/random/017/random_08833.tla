@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08833 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(-Head([a |-> 1, b |-> TRUE])) : b13680 \in (({2, 1, 3} \ 1..3) \cup (3 \in 1..3))} \cup (DOMAIN (CHOOSE f \in [1..2 -> 2..1] : TRUE) \cap [[a |-> 0, b |-> FALSE] EXCEPT !.a = Cardinality({1, 2})])))
+Test == PrintT(({(-Head([a |-> 1, b |-> TRUE])) : b13680 \in (({2, 1, 3} \ 1..3) \cup (3 \in 1..3))} \cup ((DOMAIN (CHOOSE f \in [1..2 -> 2..1] : TRUE)) \cap [[a |-> 0, b |-> FALSE] EXCEPT !.a = Cardinality({1, 2})])))
 ====
 
 (*--- recorded

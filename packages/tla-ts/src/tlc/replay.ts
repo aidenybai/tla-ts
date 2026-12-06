@@ -31,8 +31,6 @@ import {
   bindDefinitions,
   bindLazyArguments,
   bindOperatorArguments,
-  describeNode,
-  describeRange,
   evaluate,
   forEachBoundElement,
   freezeCallStack,
@@ -61,6 +59,7 @@ import {
   toUnspecifiedSubscriptError,
   type UnchangedVariable,
 } from "../evaluate";
+import { describeNode, describeRange } from "../describe-expression";
 import {
   applyFunctionWith,
   createTuple,
@@ -205,7 +204,7 @@ const getPrefixNode = (replay: Replay, node: number) =>
 const getIdentifierName = (expression: Expression) =>
   expression.kind === "Identifier" ? expression.name : undefined;
 
-// Spec#collectPrimedLocs ignores the substitutions of an instance it enters, so a declaration there names a state variable only by its own name.
+// TLC's Spec#collectPrimedLocs ignores the substitutions of an instance it enters.
 const getNamedOccurrence = (expression: Expression, frames: Expression[]) => {
   const substitution = substitutedExpressions.get(expression);
   if (substitution && !frames.includes(substitution.frame)) return undefined;
@@ -312,7 +311,7 @@ const getPrimedVariable = (
     : undefined;
 };
 
-export const getComputation = (run: RunKind) =>
+const getComputation = (run: RunKind) =>
   run.isInit ? "initial states" : run.isEnabled ? "ENABLED" : "next states";
 
 const setRunExitCode = (run: RunKind, error: TlaEvaluationError) =>
@@ -399,7 +398,7 @@ export const holdsValue = (run: RunKind, expression: Expression, value: Value, i
     : createRunError(run, message);
 };
 
-// Tool#lookup gives an unassigned variable as its declaration, which Tool#getInitStatesAppl prints as the value it found.
+// TLC looks up an unassigned variable as its declaration and prints that as the value it found.
 export const createUnassignedConjunctError = (
   run: Pick<Replay, "environment" | "isInit" | "isEnabled">,
   expression: Expression,
@@ -514,7 +513,7 @@ const isChanged = (replay: Replay, item: ActionItem, partial: State) => {
     state: replay.current,
     next: undefined,
   });
-  // Tool#getNextStates evaluates a CHANGED item in s1 with TLCState.Empty, and Tool#enabled with TLCState.Null.
+  // TLC evaluates CHANGED items with TLCState.Empty in getNextStates, TLCState.Null in enabled.
   const after = evaluateInPartial(
     replay,
     item.node,
@@ -638,7 +637,6 @@ const visitFramed = (
     const entered = substitution && getEnteredReplacement(expression, substitution.replacement);
     const substitutionNode =
       coverage && substitution && entered ? getSubstitutionNode(coverage, substitution, true) : -1;
-    // Tool#getNextStatesAppl enters the expression of a substitution's LazyValue at the LazyValue's cost model.
     if (entered && substitutionNode !== -1 && substitutionNode !== node) {
       return visitApplication(replay, entered, items, scope, partial, substitutionNode);
     }
@@ -662,7 +660,13 @@ const visitFramed = (
               context,
               replay.isEnabled
                 ? undefined
-                : { impure: new Set(), streamed: new Set(), isFunctionRebuilt: true },
+                : {
+                    impure: new Set(
+                      definitions.filter((definition) => definition.kind === "Operator"),
+                    ),
+                    streamed: new Set(),
+                    isFunctionRebuilt: true,
+                  },
             );
         return visit(replay, expression.body, items, bound, partial, node);
       }
@@ -722,7 +726,7 @@ const visitDefined = (
   const context = getContext(replay, scope, partial);
   if (expression.kind === "Identifier") {
     const binding = lookupScope(scope, expression.name);
-    // Tool#enabledApplImpl enters a LazyValue that holds a value, where Tool#getNextStatesAppl takes the value but enters a LET definition without a literal body.
+    // TLC's enabled enters a LazyValue that holds a value, where getNextStates takes the value.
     if (
       binding?.kind === "Thunk" &&
       (replay.isEnabled
@@ -887,7 +891,7 @@ const visitAssignment = (
     if (isKept) return isKeptProduced;
   }
   if (generator && Array.isArray(elements)) {
-    const order = getRandomOrder(replay, set, elements);
+    const order = getRandomOrder(replay, set, elements.length);
     for (let position = 0; position < order.length; position++) {
       const isKeptProduced = proceed(replay, items, assign(partial, index, order[position]), node);
       if (generator.kept > 0) return isKeptProduced;
@@ -935,10 +939,10 @@ export const getEnabledFailure = (expression: Expression) => {
   return undefined;
 };
 
-const getRandomOrder = (replay: Replay, set: Value, elements: Value[]) => {
+const getRandomOrder = (replay: Replay, set: Value, count: number) => {
   const runtime = replay.environment.runtime;
-  const order = getRandomSubset(elements.length, set, runtime.getRandom(), runtime.version);
-  if (replay.coverage) chargeRandomOrder(replay.coverage, set, elements.length);
+  const order = getRandomSubset(count, set, runtime.getRandom(), runtime.version);
+  if (replay.coverage) chargeRandomOrder(replay.coverage, set, count);
   return order;
 };
 
@@ -972,7 +976,7 @@ const evaluateArgument = (
   expression: Expression & { kind: "FunctionApplication" },
   context: Context,
 ) => {
-  const args = expression.args.map((arg) => evaluate(arg, context));
+  const args = expression.args.map((argument) => evaluate(argument, context));
   return args.length === 1 ? args[0] : createTuple(args);
 };
 
@@ -1090,9 +1094,9 @@ const visitApplication = (
           mapBoundSets(expression.bounds, (set) => evaluate(set, context)),
         ).map((set, position) => {
           const elements = getQuantifierElements(set, expression.bounds[position].set, version);
-          return Array.isArray(elements)
-            ? getRandomOrder(replay, set, elements)
-            : createRandomInterval(elements, replay.environment.runtime.getRandom(), version);
+          return !Array.isArray(elements) && elements.kind === "Interval"
+            ? createRandomInterval(elements, replay.environment.runtime.getRandom(), version)
+            : getRandomOrder(replay, set, getElementCount(elements));
         });
         let isProduced = false;
         forEachBoundElement(expression.bounds, orders, context.scope, (bound) => {
@@ -1102,20 +1106,21 @@ const visitApplication = (
         return isProduced;
       }
       const bound = getBindings(replay, expression, context, node);
-      return bound.bindings.reduce((isProduced, scope) => {
+      return bound.bindings.reduce((isProduced, innerScope) => {
         bound.charge?.();
-        return visit(replay, expression.body, items, scope, partial, node) || isProduced;
+        return visit(replay, expression.body, items, innerScope, partial, node) || isProduced;
       }, false);
     }
     case "Forall": {
       const bound = getBindings(replay, expression, context, node);
       const bounds = bound.bindings;
-      bounds.forEach(() => bound.charge?.());
+      for (let index = 0; index < bounds.length; index++) bound.charge?.();
       if (bounds.length === 0) return proceed(replay, items, partial, node);
       const rest = bounds
         .slice(1)
         .reduce<ActionItem | undefined>(
-          (tail, bound) => createItem(replay, "Predicate", expression.body, bound, node, tail),
+          (tail, innerBound) =>
+            createItem(replay, "Predicate", expression.body, innerBound, node, tail),
           items,
         );
       return visit(replay, expression.body, rest, bounds[0], partial, node);
@@ -1141,7 +1146,7 @@ const visitApplication = (
         }
         return visit(replay, body, items, scope, partial, node);
       };
-      // Tool#enabled evaluates a CASE's guards and arms in the CASE's CostModel, not their $Pair's, so OpApplNodeWrapper#get reports their costs into the CASE.
+      // TLC's enabled reports the costs of a CASE's guards and arms into the CASE, not their $Pair.
       return replay.isEnabled && replay.coverage && node >= 0
         ? runReportedInto(replay.coverage, node, visitArm)
         : visitArm();
@@ -1187,7 +1192,7 @@ const visitApplication = (
       const bound = runAt(replay, node, () =>
         bindLazyArguments(lambda, expression, argument, isMember),
       );
-      // Tool#getNextStates runs the body with the function's cost model, but getInitStates and enabled with the application's.
+      // TLC's getNextStates uses the function's cost model, unlike getInitStates and enabled.
       return visit(
         replay,
         lambda.body,
@@ -1252,7 +1257,7 @@ export const warnChangedUnchanged = (
     getKeyName([...environment.variableIndex].find((entry) => entry[1] === index)?.[0] ?? "");
   environment.runtime.warn(
     MESSAGE_CODE.unchangedVariableChanged,
-    `The variable ${name} was changed while it is specified as UNCHANGED at\n${describeRange(expression)}`,
+    `The variable ${name} was changed while it is specified as UNCHANGED at\n${describeRange(getSubstitutedOccurrence(expression) ?? expression)}`,
   );
 };
 
@@ -1281,10 +1286,13 @@ const visitUnchanged = (
   scope: Scope | undefined,
   partial: State,
   parent: number,
-): boolean =>
-  withFrame(replay, expression, () => {
+): boolean => {
+  const index = getVariable(replay.environment, expression, scope);
+  // TLC's getVar resolves a substitute to its variable, so only the occurrence it replaced enters the call stack.
+  const framed =
+    index === undefined ? expression : (getSubstitutedOccurrence(expression) ?? expression);
+  return withFrame(replay, framed, () => {
     const node = getNode(replay, parent, expression);
-    const index = getVariable(replay.environment, expression, scope);
     if (index !== undefined) {
       const value = replay.isEnabled
         ? evaluateAt(replay, node, expression, {
@@ -1370,6 +1378,7 @@ const visitUnchanged = (
     }
     return visitUnchanged(replay, application.body, items, application.scope, partial, node);
   });
+};
 
 const createReplay = (
   environment: Environment,
@@ -1401,11 +1410,18 @@ export const replayEnabled = (
   state: State | undefined,
   environment: Environment,
 ) => {
-  const found = () => {
-    throw ENABLED_FOUND;
-  };
   const node = environment.coverage?.current ?? -1;
-  const replay = createReplay(environment, "enabled", state, found, found);
+  const replay = createReplay(
+    environment,
+    "enabled",
+    state,
+    () => {
+      throw ENABLED_FOUND;
+    },
+    () => {
+      throw ENABLED_FOUND;
+    },
+  );
   const callStack = replay.callStack;
   const depth = callStack?.expressions.length ?? 0;
   try {
@@ -1447,18 +1463,18 @@ export const replaySuccessors = <Action extends ReplayAction & { node?: number }
   actions: Action[],
   state: Value[],
   environment: Environment,
-  onState: (state: Value[], action: Action) => void,
+  onState: (state: Value[], action: Action, node: number) => void,
 ) => {
   if (actions.some((action) => LITERAL_KINDS.has(action.expression.kind))) return;
   const coverage = environment.coverage;
-  actions.forEach((action) => {
+  for (const action of actions) {
     const successors: Value[][] = [];
     const node = action.node ?? -1;
     walkSuccessors(action, node, state, environment, (next) => successors.push(next));
-    // Tool#getNextStates counts an action's successors only once the action returns.
     if (coverage && node !== -1) coverage.primary[node] += successors.length;
-    successors.forEach((successor) => onState(successor, action));
-  });
+    for (let index = 0; index < successors.length; index++)
+      onState(successors[index], action, node);
+  }
 };
 
 export const walkSuccessors = (
@@ -1497,13 +1513,12 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
       return;
     }
     if (expression.kind === "Tuple") {
-      expression.elements.forEach((element) => collectUnchanged(element, scope));
+      for (const element of expression.elements) collectUnchanged(element, scope);
       return;
     }
     if (expression.kind !== "Identifier") return;
     const binding = lookupScope(scope, expression.name);
     const operator = binding ? undefined : resolveGlobalOperator(expression.name, environment);
-    // Spec#collectUnchangedLocs stops at the SubstInNode of a definition an instance copies.
     if (
       operator?.kind === "Closure" &&
       operator.params.length === 0 &&
@@ -1549,12 +1564,12 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
         collect(expression.alternative, scope, visited);
         return;
       case "Case":
-        expression.arms.forEach((arm) => collect(arm.body, scope, visited));
+        for (const arm of expression.arms) collect(arm.body, scope, visited);
         if (expression.other) collect(expression.other, scope, visited);
         return;
       case "And":
       case "Or":
-        expression.operands.forEach((operand) => collect(operand, scope, visited));
+        for (const operand of expression.operands) collect(operand, scope, visited);
         return;
       case "Exists":
       case "Forall":
@@ -1574,7 +1589,7 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
       case "Apply": {
         if (expression.kind === "Apply") {
           if (expression.operator === "=>") {
-            expression.args.forEach((arg) => collect(arg, scope, visited));
+            for (const argument of expression.args) collect(argument, scope, visited);
             return;
           }
           if (expression.operator === "=" || expression.operator === "\\in") {
@@ -1613,6 +1628,6 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
       }
     }
   };
-  actions.forEach((action) => collect(action.expression, action.scope, new Set()));
+  for (const action of actions) collect(action.expression, action.scope, new Set());
   return ranges.flatMap((expression) => expression.location.range ?? []);
 };

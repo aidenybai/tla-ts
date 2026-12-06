@@ -32,7 +32,7 @@ interface Expansion {
   canonicalize: (state: Value[]) => Value[];
 }
 
-const runWorker = (start: StartMessage, parent: Port) => {
+const runWorker = (start: StartMessage, parent: Port<CoordinatorMessage | StartMessage>) => {
   const modules = new Map(start.modules);
   const loadModule = (name: string) => modules.get(name);
   const classes = new Map(start.classes);
@@ -68,10 +68,10 @@ const runWorker = (start: StartMessage, parent: Port) => {
   const fingerprint = new Int32Array(2);
   let resumeLevel = () => {};
   let receiveLoot = (_states: EncodedStates) => {};
-  start.ports.forEach((port) => {
-    port?.addEventListener("message", (event) => receiveLoot(event.data as EncodedStates));
+  for (const port of start.ports) {
+    port?.addEventListener("message", (event) => receiveLoot(event.data));
     port?.start?.();
-  });
+  }
   let frontier = decode(start.frontier).map(createCanonicalizer());
   let isDrawnAfterNext = false;
   let isWarned = false;
@@ -249,7 +249,7 @@ const runWorker = (start: StartMessage, parent: Port) => {
     );
   };
   parent.addEventListener("message", (event) => {
-    const message = event.data as CoordinatorMessage;
+    const message = event.data;
     if (message.type === "level") startLevel();
     if (message.type === "resize") {
       sharedFingerprints = createSharedFingerprintsFromBuffers(message.fingerprints);
@@ -260,9 +260,9 @@ const runWorker = (start: StartMessage, parent: Port) => {
   report({ type: "ready" });
 };
 
-void getParentPort().then((parent) => {
-  const onStart = (event: { data: unknown }) => {
-    const message = event.data as StartMessage;
+void getParentPort<CoordinatorMessage | StartMessage>().then((parent) => {
+  const onStart = (event: { data: CoordinatorMessage | StartMessage }) => {
+    const message = event.data;
     if (message.type !== "start") return;
     parent.removeEventListener?.("message", onStart);
     try {

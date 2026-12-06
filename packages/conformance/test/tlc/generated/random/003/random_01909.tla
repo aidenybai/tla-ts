@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01909 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = @ + [(<<3, 1, 2>> :> -1) EXCEPT ![(2147483647 - 7)] = Cardinality(SUBSET {1})]] EXCEPT !.a = (LET b2997 == (7 % 7) IN (b2997 % [a |-> 1]) - ([[a |-> 1] EXCEPT !.a = {1}]).a)])
+Test == PrintT([[(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = @ + [(<<3, 1, 2>> :> -1) EXCEPT ![(2147483647 - 7)] = Cardinality((SUBSET {1}))]] EXCEPT !.a = (LET b2997 == (7 % 7) IN (b2997 % [a |-> 1]) - ([[a |-> 1] EXCEPT !.a = {1}]).a)])
 ====
 
 (*--- recorded

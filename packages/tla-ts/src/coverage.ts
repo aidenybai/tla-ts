@@ -20,16 +20,20 @@ import {
   type Substitution,
 } from "./instances";
 import { isInstantiated, SELECTION_NAME, untracedExpressions } from "./resolve";
-import { describeNode, getRootKey, type Environment, type Scope } from "./evaluate";
+import type { Environment, Scope } from "./evaluate";
+import { getRootKey } from "./root-key";
+import { describeNode } from "./describe-expression";
 import { getJavaHashCode } from "./java-hash";
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import {
+  compareValues,
   createSetOperation,
   drainChargedSet,
   getCardinality,
   getChargedSet,
   getEnumeratedDomainSize,
   getDrawnSet,
+  getLazySubsetCount,
   getStreamedElements,
   getValueNode,
   isChargedMember,
@@ -43,6 +47,7 @@ import {
   someStreamedElement,
   type CostedSetValue,
   type IntervalValue,
+  type LazySubsets,
   type SetOperationValue,
   type SetValue,
   type SubsetValue,
@@ -105,7 +110,7 @@ interface AppliedBody {
   node: number;
 }
 
-export interface CoverageFrame {
+interface CoverageFrame {
   frame: Expression;
   root: number;
   isCached: boolean;
@@ -340,7 +345,6 @@ export const getCoverageLabel = (
       : (environment.instanceNames.get(key) ?? definition?.name);
   if (label === undefined || !head) {
     const predicate = getActionPredicate(expression);
-    // ActionWrapper prints an undeclared Action by Action#toString, which gives a NumeralNode as its image.
     if (predicate.kind === "Number") return `Action ${describeNode(predicate)}`;
     return `Action ${actual ? formatRange(actual) : "Unknown location"}`;
   }
@@ -366,18 +370,19 @@ const getStartRange = (location: SourceLocation, last: SourceRange | undefined) 
 
 const getHashtableOrder = (definitions: Definition[]) => {
   let buckets = Array.from({ length: 11 }, (): Definition[] => []);
-  definitions.forEach((definition, count) => {
+  for (let count = 0; count < definitions.length; count++) {
+    const definition = definitions[count];
+
     if (count >= Math.floor(buckets.length * 0.75)) {
       const grown = Array.from({ length: buckets.length * 2 + 1 }, (): Definition[] => []);
       for (let index = buckets.length - 1; index >= 0; index--) {
-        buckets[index].forEach((entry) =>
-          grown[(getJavaHashCode(entry.name) & 0x7fffffff) % grown.length].unshift(entry),
-        );
+        for (const entry of buckets[index])
+          grown[(getJavaHashCode(entry.name) & 0x7fffffff) % grown.length].unshift(entry);
       }
       buckets = grown;
     }
     buckets[(getJavaHashCode(definition.name) & 0x7fffffff) % buckets.length].unshift(definition);
-  });
+  }
   return buckets.toReversed().flat();
 };
 
@@ -444,18 +449,18 @@ const getChildNodes = (coverage: Coverage, node: number) => {
 // CostModelNode#children is keyed by SemanticNode, and the instances of one module share SANY's instanced body, so TLC keeps one node for the copies of each expression in it.
 const pairTwins = (coverage: Coverage, sources: number[], copies: number[]) => {
   const paired = new Set<number>();
-  copies.forEach((copy) => {
+  for (const copy of copies) {
     const range = coverage.ranges[copy];
     const source = sources.find(
       (candidate) =>
         !paired.has(candidate) &&
         (coverage.ranges[candidate] === range || isSameRange(coverage.ranges[candidate], range)),
     );
-    if (source === undefined) return;
+    if (source === undefined) continue;
     paired.add(source);
     coverage.twins[copy] = source;
     pairTwins(coverage, getChildNodes(coverage, source), getChildNodes(coverage, copy));
-  });
+  }
 };
 
 export const getEnteredFrames = (expression: Expression, frames: Expression[]) =>
@@ -511,17 +516,18 @@ export const buildCoverage = (
     coverage.isPrimed[node] = range !== undefined && primed.has(getRangeKey(range));
     const applied =
       expression === unadopted ? undefined : expression && applications.get(expression);
-    applied?.forEach((application) => {
+    for (const application of applied ?? []) {
       const bodies = (coverage.appliedBodies[application] ??= []);
       const adopted = bodies.find((item) => coverage.expressions[item.node] === expression);
       if (adopted) adopted.node = node;
       else bodies.push({ after: coverage.lastChild[application], node });
-    });
+    }
     const body = expression && letBodies.get(expression);
     if (body) {
-      stack.forEach((outer) => {
+      for (let index = 0; index < stack.length; index++) {
+        const outer = stack[index];
         if (coverage.expressions[outer] === body) (coverage.lets[outer] ??= []).push(node);
-      });
+      }
     }
     if (definition?.kind === "Operator" && definition.isRecursive) {
       const outer = stack.findLast((item) => definitions[item] === definition);
@@ -545,7 +551,7 @@ export const buildCoverage = (
     if (definition.kind === "Function") {
       enter(getFunctionConstruction(definition), definition.location.range, () => {
         walk(definition.body, bindNames(names, resolved.scope));
-        getBoundSets(definition.bounds).forEach((set) => walk(set, resolved.scope));
+        for (const set of getBoundSets(definition.bounds)) walk(set, resolved.scope);
       });
     } else walk(definition.body, bindNames(names, resolved.scope, operatorBodies));
     walking.pop();
@@ -620,7 +626,7 @@ export const buildCoverage = (
           walk(operands[count - 1], locals);
           return;
         }
-        operands.slice(0, count).forEach((operand) => walk(operand, locals));
+        for (const operand of operands.slice(0, count)) walk(operand, locals);
       },
       count < expression.operands.length,
     );
@@ -628,19 +634,17 @@ export const buildCoverage = (
   const walkSubstitutions = (expression: Expression, locals: Local | undefined) => {
     const entered = getEnteredFrames(expression, frames);
     const parent = stack.at(-1) ?? -1;
-    entered.forEach((frame) => {
-      frameSubstitutions
-        .get(frame)?.()
-        .forEach((substitution) => {
-          walk(substitution.replacement, locals);
-          const node = parent === -1 ? -1 : coverage.lastChild[parent];
-          if (node === -1 || coverage.expressions[node] !== substitution.replacement) return;
-          const root = coverage.roots[node];
-          const nodes = coverage.substitutionNodes.get(root) ?? new Map<Substitution, number>();
-          coverage.substitutionNodes.set(root, nodes.set(substitution, node));
-        });
+    for (const frame of entered) {
+      for (const substitution of frameSubstitutions.get(frame)?.() ?? []) {
+        walk(substitution.replacement, locals);
+        const node = parent === -1 ? -1 : coverage.lastChild[parent];
+        if (node === -1 || coverage.expressions[node] !== substitution.replacement) continue;
+        const root = coverage.roots[node];
+        const nodes = coverage.substitutionNodes.get(root) ?? new Map<Substitution, number>();
+        coverage.substitutionNodes.set(root, nodes.set(substitution, node));
+      }
       frames.push(frame);
-    });
+    }
     return entered.length;
   };
 
@@ -652,8 +656,9 @@ export const buildCoverage = (
 
   const walkExpression = (expression: Expression, locals: Local | undefined): void => {
     const range = expression.location.range;
-    const walkAll = (expressions: Expression[]) =>
-      expressions.forEach((item) => walk(item, locals));
+    const walkAll = (expressions: Expression[]) => {
+      for (const item of expressions) walk(item, locals);
+    };
     const substitution = substitutedExpressions.get(expression);
     if (substitution && substitution.replacement !== expression) {
       enter(expression, getSubstitutedRange(expression), () => undefined);
@@ -684,19 +689,19 @@ export const buildCoverage = (
         return;
       case "Let": {
         const inner = bindLocalDefinitions(expression.definitions, locals);
-        expression.definitions.forEach((definition) => {
+        for (const definition of expression.definitions) {
           if (definition.kind === "Operator" || definition.kind === "Function") {
             letBodies.set(getOpDefBody(definition), expression.body);
           }
-        });
+        }
         if (!environment.boundSubstitutions.lets.has(expression)) {
           const instanced: number[] = [];
-          getHashtableOrder(expression.definitions).forEach((definition) => {
+          for (const definition of getHashtableOrder(expression.definitions)) {
             // SANY's LetInNode holds the definitions a LET instance exports, not the copies they call.
-            if (definition.name === SELECTION_NAME || isCalledCopy(definition)) return;
+            if (definition.name === SELECTION_NAME || isCalledCopy(definition)) continue;
             const start = coverage.expressions.length;
             walkDefinition({ definition, scope: inner });
-            if (!isInstantiated(definition)) return;
+            if (!isInstantiated(definition)) continue;
             const tops: number[] = [];
             for (
               let node = start;
@@ -707,7 +712,7 @@ export const buildCoverage = (
             }
             pairTwins(coverage, instanced, tops);
             instanced.push(...tops.filter((node) => coverage.twins[node] === -1));
-          });
+          }
         }
         walk(expression.body, inner);
         return;
@@ -738,7 +743,6 @@ export const buildCoverage = (
           : undefined;
         const walkApplication = () => {
           if (resolved && !expression.hasSubstitutedOperator) {
-            // CostModelCreator walks the definition the config substitutes with a CostModelCreator of its own, whose Context binds no operator argument.
             const isConfigSubstitute =
               !isLocallyResolved(expression) && environment.substitutions.has(expression.operator);
             walkDefinition(
@@ -748,11 +752,11 @@ export const buildCoverage = (
                 : expression.args.map((argument) => getOperatorBody(argument, locals)),
             );
           }
-          expression.args.forEach((argument, index) => {
+          for (const [index, argument] of expression.args.entries()) {
             if (!syntheticIdentifiers.has(argument)) {
               walkArgument(argument, index, resolved?.definition, locals);
             }
-          });
+          }
         };
         if (isGenerated) {
           walkApplication();
@@ -764,7 +768,6 @@ export const buildCoverage = (
           (node) => {
             if (operatorBody) {
               const applied = applications.get(operatorBody) ?? [];
-              // CostModelCreator#node2Wrapper is a set of OpApplNodeWrappers, which are equal when their locations are.
               if (!applied.some((other) => isSameRange(coverage.ranges[other], range))) {
                 applications.set(operatorBody, [...applied, node]);
               }
@@ -782,30 +785,28 @@ export const buildCoverage = (
         return;
       case "Case":
         enter(expression, range, () => {
-          expression.arms.forEach((arm) =>
+          for (const arm of expression.arms)
             enter(
               undefined,
               spanRanges(arm.condition.location.range, arm.body.location.range),
               () => walkAll([arm.condition, arm.body]),
               true,
-            ),
-          );
+            );
           const other = expression.other;
           if (other) enter(undefined, expression.otherRange, () => walk(other, locals), true);
         });
         return;
       case "Record":
       case "RecordSet":
-        enter(expression, range, () =>
-          expression.fields.forEach((field) =>
+        enter(expression, range, () => {
+          for (const field of expression.fields)
             enter(
               undefined,
               getStartRange(field.location, field.value.location.range),
               () => walk(field.value, locals),
               true,
-            ),
-          ),
-        );
+            );
+        });
         return;
       case "FunctionApplication":
         enter(expression, range, () => {
@@ -852,7 +853,7 @@ export const buildCoverage = (
         enter(expression, range, () => {
           walk(expression.function, locals);
           // SANY locates an update's $Pair and the $Seq of its selectors both at its ExceptSpec.
-          expression.updates.forEach((update) =>
+          for (const update of expression.updates)
             enter(
               undefined,
               update.range,
@@ -860,19 +861,19 @@ export const buildCoverage = (
                 enter(
                   undefined,
                   update.range,
-                  () =>
-                    update.path.forEach((step) => {
-                      if (step.kind !== "Index") return;
+                  () => {
+                    for (const step of update.path) {
+                      if (step.kind !== "Index") continue;
                       if (step.args.length === 1) walkAll(step.args);
                       else enter(undefined, step.tupleRange, () => walkAll(step.args), true);
-                    }),
+                    }
+                  },
                   true,
                 );
                 walk(update.value, locals);
               },
               true,
-            ),
-          );
+            );
         });
         return;
       case "Prime":
@@ -919,12 +920,13 @@ export const buildCoverage = (
     return bindLocalDefinitions(scoped, undefined);
   };
 
-  coverage.relations.forEach((relation) => {
+  for (let index = 0; index < coverage.relations.length; index++) {
+    const relation = coverage.relations[index];
     applications.clear();
     stack.push(relation.node);
     walk(relation.expression, getScopeLocals(relation.scope));
     stack.pop();
-  });
+  }
 };
 
 const findChild = (coverage: Coverage, node: number, expression: Expression) =>
@@ -944,7 +946,6 @@ export const getCoverageNode = (coverage: Coverage, node: number, expression: Ex
   return coverage.lets[node]?.findLast((item) => coverage.expressions[item] === expression) ?? node;
 };
 
-// LazyValue takes the CostModel its body gets, and ActionWrapper#get gives a LetInNode the child for the LET's body.
 export const getLazyValueNode = (coverage: Coverage, node: number, expression: Expression) =>
   getCoverageNode(
     coverage,
@@ -998,7 +999,7 @@ export const runReportedInto = <Result>(
     ) {
       addDescendant(child);
     }
-    coverage.appliedBodies[parent]?.forEach((body) => addDescendant(body.node));
+    for (const body of coverage.appliedBodies[parent] ?? []) addDescendant(body.node);
   }
   try {
     return run();
@@ -1087,7 +1088,6 @@ export const getSubstitutionNode = (
   if (!entry) return -1;
   const substitutionNode = coverage.substitutionNodes.get(entry.root)?.get(substitution) ?? -1;
   if (!entry.isCached || isPrimed) return substitutionNode;
-  // LazyValue#getValue reuses a value cached without a next state for any next state, but not the reverse.
   if (entry.countedWithoutNext.includes(substitution)) return -1;
   if (coverage.nextState === "empty") {
     entry.countedWithoutNext.push(substitution);
@@ -1134,7 +1134,6 @@ export const chargeSetOperation = (
   if (operator === "\\cup") {
     if (isEmptySet(receiver)) return result;
     if (!isReducibleSet(other)) {
-      // IntervalValue#cup and SetEnumValue#cup give a union they can't reduce the receiver's cost model.
       const unionNode = getValueNode(coverage, receiver);
       return result.kind === "SetOperation" &&
         (unionNode !== undefined || isCostedSet(coverage, other))
@@ -1205,10 +1204,10 @@ const createProductEnumerator = (
       return true;
     },
     reset: () => {
-      enumerators.forEach((enumerator) => {
+      for (const enumerator of enumerators) {
         enumerator.reset();
         enumerator.next();
-      });
+      }
       isDone = false;
     },
   };
@@ -1249,7 +1248,6 @@ const createProductSetEnumerator = (coverage: Coverage, set: Value, size: number
   if (set.kind !== "RecordSet" && set.kind !== "ProductSet" && set.kind !== "FunctionSet") {
     return undefined;
   }
-  // A set that convertAndCache converted enumerates the SetEnumValue it keeps.
   if (set.cost?.charges === undefined) return undefined;
   if (set.kind === "FunctionSet" && size === 0) {
     chargeIsEmpty(coverage, set);
@@ -1264,14 +1262,12 @@ const createProductSetEnumerator = (coverage: Coverage, set: Value, size: number
   const sizes = getComponentSizes(sets, size);
   if (sizes === undefined) return undefined;
   chargeIsEmpty(coverage, set);
-  // SetOfFcnsValue's enumerator converts a domain that isn't an interval with toSetEnum.
   const domain =
     set.kind === "FunctionSet" && !sizes.includes(0) ? getChargedSet(set.domain) : undefined;
   if (domain) chargeSetEnumeration(coverage, domain);
   return createProductEnumerator(coverage, node, sets, sizes);
 };
 
-// A pass that converts the filter draws its base to the end, and the SetEnumValue a converted set keeps charges that last call too.
 export const createFilterBaseEnumerator = (
   coverage: Coverage,
   set: Value,
@@ -1429,7 +1425,7 @@ const createUnionOfSetsEnumerator = (
   let inner = outer.next() ? createEnumerator(coverage, sets[0], sizes[0], false) : undefined;
   return {
     next: () => {
-      // UnionValue's enumerator recurses into the next set and charges once per frame.
+      // TLC's UnionValue enumerator recurses into the next set and charges once per frame.
       let frames = 0;
       let isDrawn = false;
       while (inner !== undefined && !isDrawn) {
@@ -1536,7 +1532,7 @@ export const chargeRandomOrder = (coverage: Coverage, set: Value, size: number) 
   if (node !== undefined) coverage.secondary[node] += size;
 };
 
-// EnumerableValue#isSubsetEq draws from elements() until an element isn't a member, or once past the end.
+// TLC's isSubsetEq draws elements until one isn't a member, or once past the end.
 export const isChargedSubset = (coverage: Coverage, set: Value, superset: Value) => {
   const size = getKnownSize(set);
   const draws = size === undefined ? undefined : createEnumerator(coverage, set, size, false);
@@ -1564,7 +1560,7 @@ const convertCharged = (
   isSortedRead: boolean,
 ) => {
   if (set.kind === "Subset") {
-    // SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
+    // TLC's SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
     chargeSize(coverage, set);
     chargeSubsetElements(coverage, set);
     const converted = convert(set, isSortedRead);
@@ -1577,7 +1573,6 @@ const convertCharged = (
     return convert(set, isSortedRead);
   }
   const converted = convert(set, isSortedRead);
-  // SetOfTuplesValue, SetOfRcdsValue and SetOfFcnsValue draw a filter they hold, whose size is known only once it converts.
   const size = converted.elements.length;
   const node = getValueNode(coverage, set);
   const draws =
@@ -1601,7 +1596,6 @@ const chargeIsEmpty = (coverage: Coverage, set: Value): boolean | undefined => {
     case "Subset":
       return false;
     case "FilteredSet": {
-      // A converted SetPredValue's isEmpty draws from the SetEnumValue it keeps.
       if (!set.isCached) return undefined;
       const size = getCardinality(set);
       createEnumerator(coverage, set, size, false).next();
@@ -1634,7 +1628,6 @@ const chargeIsEmpty = (coverage: Coverage, set: Value): boolean | undefined => {
   }
 };
 
-// SetCupValue#size, SetCapValue#size, SetDiffValue#size and UnionValue#size convert with convertAndCache.
 export const chargeSize = (coverage: Coverage, set: Value): void => {
   if (typeof set !== "object") return;
   switch (set.kind) {
@@ -1644,7 +1637,6 @@ export const chargeSize = (coverage: Coverage, set: Value): void => {
       const isKnown = getKnownSize(set) !== undefined;
       chargeSetEnumeration(coverage, set);
       set.cost.charges = undefined;
-      // convertAndCache keeps the SetEnumValue it converts, so a later size() reads it.
       if (isKnown) getCardinality(set);
       return;
     }
@@ -1701,13 +1693,17 @@ const chargePrintedSize = (coverage: Coverage, set: Value) => {
 export const createChargedEnumerator = (
   coverage: Coverage,
   set: Value,
-  list: Value[] | IntervalValue,
+  list: Value[] | IntervalValue | LazySubsets,
   isNormalized: boolean,
 ) =>
   createEnumerator(
     coverage,
     set,
-    Array.isArray(list) ? list.length : list.high - list.low + 1,
+    Array.isArray(list)
+      ? list.length
+      : list.kind === "LazySubsets"
+        ? getLazySubsetCount(list)
+        : list.high - list.low + 1,
     isNormalized,
   );
 
@@ -1725,7 +1721,7 @@ const chargeBindings = (enumerators: ChargedEnumerator[]) => {
 interface ListedBound {
   kind: "Listed";
   value: Value;
-  elements: Value[] | IntervalValue;
+  elements: Value[] | IntervalValue | LazySubsets;
 }
 
 interface DrainedBound {
@@ -1740,7 +1736,7 @@ export const getChargedBound = (
   coverage: Coverage,
   value: Value,
   isNormalized: boolean,
-  getElements: () => Value[] | IntervalValue,
+  getElements: () => Value[] | IntervalValue | LazySubsets,
 ): ChargedBound => {
   const drained = isNormalized ? drainChargedSet(coverage, value, false) : undefined;
   return drained === undefined
@@ -1763,7 +1759,6 @@ export const chargeFunctionConstruction = (
   isDrained?: boolean[],
 ) => {
   const sizes = sets.map((set) => getCardinality(set));
-  // Sizing a filter converts it, as SetPredValue#size does.
   const advance = chargeBindings(
     sets.map((set, index) =>
       isDrained?.[index]
@@ -1790,11 +1785,10 @@ const COMPOSITE_SET_KINDS = new Set<string>([
   "SequenceSet",
 ]);
 
-// SubsetValue#member enumerates the element and UnionValue#member its set of sets, each until it decides, then once more to find the end.
+// TLC enumerates until it decides membership, then once more to find the end.
 const createChargedMembership = (coverage: Coverage) => {
   const isMember = (element: Value, set: Value): boolean => {
     if (typeof set !== "object") return isElementOf(element, set);
-    // SetEnumValue#member asks an unsorted set's members whether they equal a lazy set, which tests its emptiness and parts instead of converting it.
     if (set.kind === "Set" && isCostedSet(coverage, element))
       return isElementOfSetLikeTlc(element, set);
     if (set.kind !== "Subset" && set.kind !== "Union") {
@@ -1831,15 +1825,18 @@ export const countCoverageVariables = (
   coverage: Coverage,
   state: Value[],
   countedState: Value[] | undefined,
-) =>
-  state.forEach((value, variable) => {
-    if (value === countedState?.[variable]) return;
+) => {
+  for (let variable = 0; variable < state.length; variable++) {
+    const value = state[variable];
+
+    if (value === countedState?.[variable]) continue;
     const fingerprint = getTlcFingerprint([value]);
     const register = Number(fingerprint >> BigInt(64 - REGISTER_BITS));
     const rest = BigInt.asUintN(64, (fingerprint << BigInt(REGISTER_BITS)) | (1n << 9n));
     const index = variable * REGISTERS + register;
     coverage.registers[index] = Math.max(coverage.registers[index], getLeadingZeros(rest) + 1);
-  });
+  }
+};
 
 export const getDistinctCount = (coverage: Coverage, variable: number) => {
   const registers = coverage.registers.subarray(variable * REGISTERS, (variable + 1) * REGISTERS);
@@ -1892,18 +1889,19 @@ const getChildGroups = (coverage: Coverage, group: number[]) => {
     }
     groups.push([child]);
   };
-  group.forEach((node) => {
+  for (const node of group) {
     const bodies = coverage.appliedBodies[node];
-    const addBodiesAfter = (sibling: number) =>
-      bodies?.forEach((body) => {
+    const addBodiesAfter = (sibling: number) => {
+      for (const body of bodies ?? []) {
         if (body.after === sibling) addChild(body.node);
-      });
+      }
+    };
     addBodiesAfter(-1);
     for (let child = coverage.firstChild[node]; child !== -1; child = coverage.nextSibling[child]) {
       addChild(child);
       addBodiesAfter(child);
     }
-  });
+  }
   return groups;
 };
 
@@ -1931,9 +1929,9 @@ const getExpressions = (coverage: Coverage, root: number) => {
     if (own.primary > 0 || own.secondary > 0 || isNodePrimed(coverage, group[0])) {
       addPair(pairs, own);
     }
-    getChildGroups(coverage, group).forEach((child) =>
-      collect(child).forEach((pair) => addPair(pairs, pair)),
-    );
+    for (const child of getChildGroups(coverage, group)) {
+      for (const pair of collect(child)) addPair(pairs, pair);
+    }
     subtrees.set(group[0], pairs);
     return pairs;
   };
@@ -1951,12 +1949,14 @@ const getExpressions = (coverage: Coverage, root: number) => {
   const print = (group: number[], depth: number) => {
     const children = getChildGroups(coverage, group);
     const collected: Pair[] = [];
-    children.forEach((child) =>
-      (subtrees.get(child[0]) ?? collect(child)).forEach((pair) => addPair(collected, pair)),
-    );
+    for (const child of children) {
+      for (const pair of subtrees.get(child[0]) ?? collect(child)) addPair(collected, pair);
+    }
     const own = getOwn(group);
     const isPrimed = isNodePrimed(coverage, group[0]);
-    const printChildren = (level: number) => children.forEach((child) => print(child, level));
+    const printChildren = (level: number) => {
+      for (const child of children) print(child, level);
+    };
     if (coverage.isUnchanged[group[0]]) {
       const changed = collected.filter((pair) => pair.primary !== 0 || pair.secondary !== 0);
       if (changed.length === 0) addSelf(group, depth, own);
@@ -1994,10 +1994,10 @@ const getExpressions = (coverage: Coverage, root: number) => {
     if (isPrinted) addSelf(group, depth, own);
     printChildren(isPrinted ? depth + 1 : depth);
   };
-  getChildGroups(coverage, [root]).forEach((child) => {
+  for (const child of getChildGroups(coverage, [root])) {
     collect(child);
     print(child, 0);
-  });
+  }
   return expressions;
 };
 
@@ -2005,7 +2005,7 @@ const KIND_ORDER: CoverageKind[] = ["init", "next", "invariant", "constraint", "
 
 const compareRanges = (left: SourceRange | undefined, right: SourceRange | undefined) => {
   if (!left || !right) return left ? 1 : right ? -1 : 0;
-  if (left.module !== right.module) return left.module < right.module ? -1 : 1;
+  if (left.module !== right.module) return compareValues(left.module, right.module);
   return (
     left.start.line - right.start.line ||
     left.start.column - right.start.column ||

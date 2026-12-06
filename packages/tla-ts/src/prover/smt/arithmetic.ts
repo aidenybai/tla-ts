@@ -1,6 +1,3 @@
-// N_data.untyped_deps and N_axioms with disable_arithmetic, where integers are values of sort Idv
-// that only these axioms describe.
-
 import {
   APPEND,
   CAT,

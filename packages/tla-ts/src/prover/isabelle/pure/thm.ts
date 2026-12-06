@@ -66,7 +66,7 @@ import type { Limits } from "./interrupt";
 import { smashUnifiers, unifiers, type Tpair, type Unifier } from "./unify";
 import { normTermSkip, renameBvars, stripApply, stripAssums2, unifyVarTypes } from "./bicompose";
 
-declare const kernel: unique symbol;
+const kernel: unique symbol = Symbol("kernel");
 
 export interface Thm {
   readonly maxidx: number;
@@ -81,7 +81,7 @@ const makeThm = (
   hyps: readonly Term[],
   tpairs: readonly Tpair[],
   prop: Term,
-): Thm => ({ maxidx, hyps, tpairs, prop }) as Thm;
+): Thm => ({ maxidx, hyps, tpairs, prop, [kernel]: true });
 
 const unionHyps = (left: readonly Term[], right: readonly Term[]) =>
   right.length === 0
@@ -713,7 +713,7 @@ export interface BiresRule {
 
 export const biresolution = (
   limits: Limits | undefined,
-  match: boolean,
+  isMatch: boolean,
   rules: readonly BiresRule[],
   index: number,
   state: Thm,
@@ -726,11 +726,18 @@ export const biresolution = (
       const brule = rules[current];
       if (!couldBires(hyps, goal, brule.isElim, brule.rule)) continue;
       return makeSeq(() => [
-        bicomposeAux(limits, { flatten: true, match, incremented: true }, state, parts, true, {
-          isElim: brule.isElim,
-          rule: liftRule(parts.goal, state.maxidx, brule.rule),
-          subgoals: nprems(brule.rule),
-        }),
+        bicomposeAux(
+          limits,
+          { flatten: true, match: isMatch, incremented: true },
+          state,
+          parts,
+          true,
+          {
+            isElim: brule.isElim,
+            rule: liftRule(parts.goal, state.maxidx, brule.rule),
+            subgoals: nprems(brule.rule),
+          },
+        ),
         res(current + 1),
       ]);
     }

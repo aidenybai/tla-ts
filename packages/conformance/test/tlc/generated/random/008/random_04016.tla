@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04016 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {({b6304 \in [(1 :> 2) EXCEPT ![7] = 7] : (SUBSET {1} = SUBSET {1})} \cup {b6305 \in ({1, 2} \cup 2..1) : (~TRUE)}), {Head(SortSeq(<<1, 2>>, LAMBDA p, q : p < q)) : b6306 \in ({b6307 \in {1} : TRUE} \cup ({x \in 1..3 : x > 1} \cup {2, 1, 3}))}})
+Test == PrintT((UNION {({b6304 \in [(1 :> 2) EXCEPT ![7] = 7] : ((SUBSET {1}) = (SUBSET {1}))} \cup {b6305 \in ({1, 2} \cup 2..1) : (~TRUE)}), {Head(SortSeq(<<1, 2>>, LAMBDA p, q : p < q)) : b6306 \in ({b6307 \in {1} : TRUE} \cup ({x \in 1..3 : x > 1} \cup {2, 1, 3}))}}))
 ====
 
 (*--- recorded
@@ -19,7 +19,7 @@ all:
   exit: 10
   transcript: |-
     2144:3 The EXCEPT was applied to non-existing fields of the value at
-    line 14, col 37 to line 14, col 42 of module random_04016
+    line 14, col 38 to line 14, col 43 of module random_04016
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_04016 failed.
     2154:0 Attempted to apply the operator overridden by the Java method
     public static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),

@@ -1,4 +1,3 @@
-// A value infinity * oo + value + epsilon * ε, ordered lexicographically.
 import { Rational } from "./rational";
 
 export class InfEps {

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_false__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(FALSE, UNION {{1}, {2}}))
+Test == PrintT(Append(FALSE, (UNION {{1}, {2}})))
 ====
 
 (*--- recorded

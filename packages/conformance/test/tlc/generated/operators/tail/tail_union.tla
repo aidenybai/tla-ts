@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE tail_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(UNION {{1}, {2}}))
+Test == PrintT(Tail((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

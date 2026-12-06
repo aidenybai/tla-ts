@@ -37,8 +37,9 @@ import {
 } from "./ast";
 import { L_FALSE, L_TRUE } from "./lbool";
 import { RefVector } from "./ref-vector";
-import { KERNEL_REWRITER_OPTIONS, Rewriter } from "./rewriter";
-import type { Rewrite } from "./rewriter-tpl";
+import type { Rewriter } from "./rewriter";
+import { KERNEL_REWRITER_OPTIONS, type RewriterOptions } from "./rewriter-options";
+import { getResultExpr, type Rewrite } from "./rewriter-tpl";
 import { isEmptySeq, mkEmptySeq, mkSeqApp } from "./seq-decl-plugin";
 import { DERIVATIVE_ANTIMIROV, Derive } from "./seq-derive";
 import {
@@ -89,15 +90,14 @@ export interface BoolRewriter {
   mkIte(condition: number, thenExpr: number, elseExpr: number): number | Rewrite;
 }
 
+export type RewriterFactory = (options: RewriterOptions) => Rewriter;
+
 interface ReSplit {
   head: number;
   tail: number;
 }
 
 const rewrite = (expr: number, depth: number): Rewrite => ({ expr, depth });
-
-export const getResultExpr = (result: number | Rewrite) =>
-  typeof result === "number" ? result : result.expr;
 
 export class ReRewriter {
   private nullableCache = new Map<number, number>();
@@ -111,6 +111,7 @@ export class ReRewriter {
   constructor(
     private manager: AstManager,
     private seq: SeqRewriter,
+    private mkRewriter: RewriterFactory,
     private bool?: BoolRewriter,
   ) {
     this.info = new ReInfoCache(manager);
@@ -127,12 +128,12 @@ export class ReRewriter {
 
   private getBool() {
     if (this.bool !== undefined) return this.bool;
-    this.ownBool ??= new Rewriter(this.manager, KERNEL_REWRITER_OPTIONS);
+    this.ownBool ??= this.mkRewriter(KERNEL_REWRITER_OPTIONS);
     return this.ownBool;
   }
 
   getDerive() {
-    this.derive ??= new Derive(this.manager, this);
+    this.derive ??= new Derive(this.manager, this, this.mkRewriter);
     return this.derive;
   }
 
@@ -1135,11 +1136,11 @@ export class ReRewriter {
       return rewrite(this.mkEqEmpty(loop.body), BR_REWRITE1);
     const inter = this.getSplit(regex, OP_RE_INTERSECT);
     if (inter === undefined) return undefined;
-    for (const [union, other] of [
+    for (const [innerUnion, other] of [
       [inter.head, inter.tail],
       [inter.tail, inter.head],
     ]) {
-      const split = this.getSplit(union, OP_RE_UNION);
+      const split = this.getSplit(innerUnion, OP_RE_UNION);
       if (split === undefined) continue;
       const first = this.mkRe(OP_RE_INTERSECT, [split.head, other]);
       const second = this.mkRe(OP_RE_INTERSECT, [split.tail, other]);

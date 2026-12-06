@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE equals_union__false ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) = (FALSE))
+Test == PrintT(((UNION {{1}, {2}})) = (FALSE))
 ====
 
 (*--- recorded
