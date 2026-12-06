@@ -1509,7 +1509,7 @@ export const frameModel = (
   const getDateDomain = (type: ts.Type): Domain => {
     const field = getField(
       {
-        path: ["Date"],
+        path: ["globalThis", "Date"],
         isNew: true,
         parameters: [
           {

@@ -410,6 +410,24 @@ describe("the CLI with TypeScript files", () => {
       );
     });
 
+    it("builds the dates with the global Date where the module exports its own Date", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const Date = 1;\nexport const check = (date: globalThis.Date) => {\n  if (Number.isNaN(date.getTime())) throw new RangeError("Invalid time value");\n  return date.getTime();\n};\n`,
+      );
+      expect(
+        getNodeThrows(
+          directory,
+          `${JSON.stringify(dates)}.map((date) => new globalThis.Date(date))`,
+        ),
+      ).toBe('["Invalid time value"]');
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stdout).toContain(announced);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain("check throws: Invalid time value");
+    });
+
     it("lists no Date that a file augments", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
