@@ -15,7 +15,6 @@ import {
   counts,
   createConstants,
   registers,
-  STATE,
   type Constants,
 } from "./step-engine/engine";
 import {
@@ -33,14 +32,19 @@ import {
   getHookFragment,
   runCode,
   runFragment,
-  toNative,
   toResultTla,
   type NativePorts,
   type Slot,
 } from "./step-engine/native-code";
 import { NativeHeap } from "./step-engine/native-heap";
 import { createNativePorts } from "./step-engine/native-ops";
-import { fromTla, isEmptyModel, toList, unitsToString } from "./step-engine/native-values";
+import {
+  callFunction,
+  callModel,
+  EXPORTS_PREFIX,
+  type ModelCallSite,
+} from "./step-engine/model-call";
+import { fromTla, unitsToString } from "./step-engine/native-values";
 
 type Mode = "off" | "on" | "differential" | "differential-nested";
 
@@ -138,62 +142,44 @@ const getAssumed = (state: Value, result: Slot): Value => {
 
 const NOT_COMPILED: unique symbol = Symbol("not compiled");
 
-const EXPORTS_PREFIX = "module.exports.";
-
-const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram) => {
-  const name = unitsToString(args[1]);
-  const called = name.startsWith(EXPORTS_PREFIX)
+const runModelCall = (
+  stepEngine: StepEngine,
+  name: string,
+  args: Value[],
+  engine: EngineProgram,
+  finish?: (result: Slot) => Value,
+) => {
+  const called = unitsToString(args[1]).startsWith(EXPORTS_PREFIX)
     ? callTla(engine.program, "CalledValue@ProgramCode", [args[0], args[1]])
     : undefined;
   if (called !== undefined && getFieldOf(getFieldOf(called, "c"), "type") !== "normal") {
     return undefined;
   }
+  const helper = callTla(engine.program, "ActionHelper@ProgramCode", [args[1]]);
+  const site: ModelCallSite = {
+    name: unitsToString(args[1]),
+    helper,
+    context:
+      called === undefined || getList(helper).length > 0
+        ? fromTla(callTla(engine.program, "ModelContext@ProgramCode", [args[0]]))
+        : undefined,
+  };
   return runNative(
     stepEngine,
     engine,
     called === undefined ? args[0] : getFieldOf(called, "s"),
     (natives) => {
-      const settle = getFragment(natives, "SettleJobs@ProgramCode");
-      const call = natives.ports.get("Call");
-      const resolve = natives.ports.get("ResolveBinding");
-      const read = natives.ports.get("GetValue");
-      if (settle === null || call === undefined || resolve === undefined || read === undefined) {
-        addCount(counts.fallbacks, "native: AssumedOf without its ports");
-        return NOT_COMPILED;
-      }
-      addCount(counts.entries, "AssumedOf");
-      const readBinding = (bound: string) => {
-        const reference = resolve.run(
-          STATE,
-          fromTla(callTla(engine.program, "ModelContext@ProgramCode", [args[0]])),
-          bound,
-          true,
-        );
-        return reference === ABRUPT ? ABRUPT : read.run(STATE, reference);
-      };
-      const func =
-        called === undefined
-          ? readBinding(name)
-          : fromTla(getFieldOf(getFieldOf(called, "c"), "value"));
-      const helper = callTla(engine.program, "ActionHelper@ProgramCode", [args[1]]);
-      const isPlainCall = getList(helper).length === 0;
-      const target = func === ABRUPT || isPlainCall ? func : readBinding(unitsToString(helper));
-      const result =
-        target === ABRUPT
-          ? ABRUPT
-          : call.run(
-              STATE,
-              target,
-              fromTla(registers.constants.undefinedValue),
-              isPlainCall ? fromTla(args[2]) : [toNative(func), ...toList(fromTla(args[2]))],
-            );
-      const settled = result === ABRUPT ? ABRUPT : runFragment(settle, []);
-      if (!isEmptyModel(registers.nativeHeap.getField("exitCode"))) {
-        throw new TlaStepEngineFallback("a checked call that exits");
-      }
-      return settled === ABRUPT ? ABRUPT : result;
+      addCount(counts.entries, name);
+      return called === undefined
+        ? callModel(natives, site, fromTla(args[2]))
+        : callFunction(
+            natives,
+            site,
+            fromTla(getFieldOf(getFieldOf(called, "c"), "value")),
+            fromTla(args[2]),
+          );
     },
-    (result) => getAssumed(args[0], result),
+    finish,
   );
 };
 
@@ -204,24 +190,34 @@ const getHookId = (name: string, args: Value[]) =>
 
 const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], context: Context) =>
   name === "AssumedOf"
-    ? runAssumed(stepEngine, args, getProgram(stepEngine, context))
-    : runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
-        const id = name === "Program" ? 0 : getHookId(name, args);
-        const fragment =
-          name === "Program"
-            ? getFragment(natives, "Program@ProgramCode")
-            : name === "ProgramCallCode"
-              ? getCode(natives, id)
-              : getHookFragment(natives, `${name}@ProgramCode`, args, id);
-        if (fragment === null) {
-          addCount(counts.fallbacks, `native: ${name} ${id} that doesn't compile`);
-          return NOT_COMPILED;
-        }
-        addCount(counts.entries, name);
-        return name === "ProgramCallCode"
-          ? runCode(natives, id, fromTla(args[1]), fromTla(args[2]), getList(args[3]).map(fromTla))
-          : runFragment(fragment, args.slice(1).map(fromTla));
-      });
+    ? runModelCall(stepEngine, name, args, getProgram(stepEngine, context), (result) =>
+        getAssumed(args[0], result),
+      )
+    : name === "ModelCall"
+      ? runModelCall(stepEngine, name, args, getProgram(stepEngine, context))
+      : runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
+          const id = name === "Program" ? 0 : getHookId(name, args);
+          const fragment =
+            name === "Program"
+              ? getFragment(natives, "Program@ProgramCode")
+              : name === "ProgramCallCode"
+                ? getCode(natives, id)
+                : getHookFragment(natives, `${name}@ProgramCode`, args, id);
+          if (fragment === null) {
+            addCount(counts.fallbacks, `native: ${name} ${id} that doesn't compile`);
+            return NOT_COMPILED;
+          }
+          addCount(counts.entries, name);
+          return name === "ProgramCallCode"
+            ? runCode(
+                natives,
+                id,
+                fromTla(args[1]),
+                fromTla(args[2]),
+                getList(args[3]).map(fromTla),
+              )
+            : runFragment(fragment, args.slice(1).map(fromTla));
+        });
 
 const describeDifference = (native: Value, tla: Value): string => {
   if (getField(native, "s") === undefined) return findDifference(native, tla, "result");
@@ -305,6 +301,7 @@ const HOOKS: [string, number][] = [
   ["ProgramRunBody", 3],
   ["ProgramModuleDeclarations", 3],
   ["AssumedOf", 3],
+  ["ModelCall", 3],
 ];
 
 export const createStepEngineOperators = (
