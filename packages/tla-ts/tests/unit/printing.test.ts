@@ -864,6 +864,71 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("leaves what a set literal holds unsorted until an operation sorts the literal, as TLC's SetEnumValue compares its elements only when it normalizes", async () => {
+    const pairs = "LET r == Pair(2, 1) s == Pair(4, 3) IN ";
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      `ASSUME ${pairs}PrintT(DOMAIN <<{r, s}>>) /\\ PrintT(ToString(r)) /\\ PrintT(ToString(s))`,
+      `ASSUME ${pairs}PrintT(r \\in {r, s}) /\\ PrintT(ToString(r)) /\\ PrintT(ToString(s))`,
+      `ASSUME ${pairs}PrintT({r} \\subseteq {r, s}) /\\ PrintT(ToString(s))`,
+      `ASSUME ${pairs}PrintT(DOMAIN <<{r, s} \\cup {}, SUBSET {r, s}, [f |-> {r, s}], TLCEval({r, s})>>) /\\ PrintT(ToString(r))`,
+      `ASSUME ${pairs}PrintT(DOMAIN <<{<<r>>, <<s>>}, {{r}, {s}}, {<<r>>, <<r>>}>>) /\\ PrintT(ToString(r))`,
+      `ASSUME ${pairs}PrintT({r, s} = {r, s}) /\\ PrintT(ToString(r)) /\\ PrintT(ToString(s))`,
+      `ASSUME ${pairs}PrintT(DOMAIN <<{{r, s}, {s}}>>) /\\ PrintT(ToString(r)) /\\ PrintT({{r, s}, {s}} = {{s}, {s, r}}) /\\ PrintT(ToString(r))`,
+      `ASSUME ${pairs}LET S == {r, s} IN PrintT((S :> 1)[S]) /\\ PrintT(ToString(r)) /\\ PrintT(ToString(s))`,
+      "ASSUME LET V == {Pair(2, 1)} \\X {1, 2} W == {Pair(4, 3)} \\X {1, 2} IN PrintT(DOMAIN <<{[f |-> W], [f |-> V]}>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET V == {Pair(2, 1)} \\X {1} W == {Pair(4, 3)} \\X {1} IN PrintT(DOMAIN <<{[f |-> W], [f |-> V]}>>) /\\ PrintT(ToString(V)) /\\ PrintT(ToString(W))",
+      'ASSUME LET T == {"b", "a"} IN PrintT(DOMAIN <<{<<T>>, <<T>>}>>) /\\ <<1>> \\in T',
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      [
+        "1..1",
+        '"[a |-> 1, b |-> 2]"',
+        '"[a |-> 3, b |-> 4]"',
+        "TRUE",
+        '"[b |-> 2, a |-> 1]"',
+        '"[a |-> 3, b |-> 4]"',
+        "TRUE",
+        '"[a |-> 3, b |-> 4]"',
+        "1..4",
+        '"[a |-> 1, b |-> 2]"',
+        "1..3",
+        '"[a |-> 1, b |-> 2]"',
+        "TRUE",
+        '"[b |-> 2, a |-> 1]"',
+        '"[b |-> 4, a |-> 3]"',
+        "1..1",
+        '"[a |-> 1, b |-> 2]"',
+        "TRUE",
+        '"[b |-> 2, a |-> 1]"',
+        "1",
+        '"[b |-> 2, a |-> 1]"',
+        '"[b |-> 4, a |-> 3]"',
+        "1..1",
+        '"{<<[a |-> 3, b |-> 4], 1>>, <<[a |-> 3, b |-> 4], 2>>}"',
+        "1..1",
+        '"{<<[a |-> 1, b |-> 2], 1>>}"',
+        '"{<<[a |-> 3, b |-> 4], 1>>}"',
+        "1..1",
+      ],
+      'Attempted to check equality of string "b" with non-string:\n<<1>>',
+    ]);
+  });
+
+  it("sorts a set literal that a function applies to the identical key, as TLC's FcnRcdValue#select calls equals", async () => {
+    const output = await checkPrinting(
+      [
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        "ASSUME LET S == {[f |-> <<1>>], [f |-> Pair(2, 1)]} IN PrintT((S :> 1)[S])",
+      ].join("\n"),
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      [],
+      "Attempted to compare record:\n[a |-> 1, b |-> 2]\nwith non-record\n<<1>>",
+    ]);
+  });
+
   it.each([
     '<<{1} \\X {1, 2}>> \\in {<<{"x"} \\X {1}>>}',
     '{<<{1} \\X {1, 2}>>} \\subseteq {<<{"x"} \\X {1}>>}',

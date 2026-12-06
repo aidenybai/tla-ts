@@ -469,6 +469,9 @@ const getTypelessWarnings = async (
   );
 };
 
+const getProgramRunner = async (runner: Runner) =>
+  runner === "node" ? runner : (await import("../typescript/spec/tsx")).getTsxRuntime(runner);
+
 const compileJsTlaEntry = async (
   path: string,
   setBound: number | undefined,
@@ -486,7 +489,7 @@ const compileJsTlaEntry = async (
     await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
-  const system = getHostSystem(runner);
+  const system = getHostSystem(await getProgramRunner(runner));
   const source = fileSystem.readFileSync(path, "utf8");
   const text = getCompiledText(path, source, system);
   const sourceFile = ts.createSourceFile(
@@ -718,7 +721,7 @@ export const getProgramWorkers = (compiled: CompiledInput) => {
 const compileLinkFailure = async (path: string, error: TlaLinkError, runner: Runner) => {
   const { getCompiledText } = await import("../typescript/program");
   const { getHostSystem } = await import("../typescript/system");
-  const system = getHostSystem(runner);
+  const system = getHostSystem(await getProgramRunner(runner));
   const warnings = await getTypelessWarnings(
     path,
     getCompiledText(path, fileSystem.readFileSync(path, "utf8"), system),

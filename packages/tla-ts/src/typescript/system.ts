@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { listProcessKeys } from "../worker";
 import { joinPath } from "./common-js";
+import type { getTsxRuntime } from "./spec/tsx";
 
 interface DirectoryEntries {
   files: string[];
@@ -41,6 +42,8 @@ export interface HostProcess {
 
 export type Runner = "node" | "tsx" | "bundler";
 
+type ProgramRunner = "node" | ReturnType<typeof getTsxRuntime>;
+
 export interface ParsedProject {
   project: ts.ParsedCommandLine;
   fileNames: ReadonlySet<string>;
@@ -50,7 +53,7 @@ export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
   /** The runner that loads the program's modules, which only the host's files may name tsx: bundler runs as tsx does in place of a bundler. */
-  runner: Runner;
+  runner: ProgramRunner;
   useCaseSensitiveFileNames: boolean;
   fileExists: (path: string) => boolean;
   directoryExists: (path: string) => boolean;
@@ -107,7 +110,7 @@ const getHostProcess = (): HostProcess => ({
   keys: getProcessKeys(),
 });
 
-export const getHostSystem = (runner: Runner = "node"): ProgramSystem => {
+export const getHostSystem = (runner: ProgramRunner = "node"): ProgramSystem => {
   const system = ts.sys;
   return {
     isHost: true,

@@ -5,7 +5,6 @@ import { isNodeModule } from "../common-js";
 import { getProjectCompilerOptions } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { stripTypes } from "./strip-types";
-import { loadWithTsx, runWithTsx } from "./tsx";
 
 // The options that a program's modules resolve by where no project holds its entry: Node's.
 const NODE_OPTIONS: ts.CompilerOptions = {
@@ -242,9 +241,9 @@ const resolveWithNode = (
 ) => {
   const url = process.getBuiltinModule("node:url");
   const resolve = <Result>(run: () => Result) =>
-    system.runner === "node"
-      ? run()
-      : runWithTsx(system, isRequire ? "tsx/cjs/api" : "tsx/esm/api", run);
+    system.runner !== "node"
+      ? system.runner.runWithTsx(system, isRequire ? "tsx/cjs/api" : "tsx/esm/api", run)
+      : run();
   try {
     if (isRequire) {
       const found = resolve(() => module.createRequire(containingFile).resolve(specifier));
@@ -632,7 +631,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
       const resolved = resolveWithNode(module, specifier, containingFile, isRequire, system);
       const name = PACKAGE_SPECIFIER.exec(specifier)?.[1];
       const workspace =
-        system.runner === "bundler" &&
+        system.runner.kind === "bundler" &&
         name !== undefined &&
         (resolved.failure?.code === "ERR_MODULE_NOT_FOUND" ||
           resolved.failure?.code === "MODULE_NOT_FOUND")
@@ -776,7 +775,7 @@ export const getModuleFormat = (
   const absolute = system.resolvePath(path);
   // Node gives tsx the file's own text, where a caller passes the code that tsx gave of it.
   if (system.runner !== "node")
-    return loadWithTsx(absolute, system.readFile(absolute) ?? text, system).kind;
+    return system.runner.loadWithTsx(absolute, system.readFile(absolute) ?? text, system).kind;
   return ts.getImpliedNodeFormatForFile(absolute, undefined, system, NODE_OPTIONS) ===
     ts.ModuleKind.ESNext
     ? "module"
