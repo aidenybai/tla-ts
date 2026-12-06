@@ -1318,6 +1318,42 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("constructs each argument once for the domain's filter and the converted table", () => {
+    const source = `
+      export class Inner {
+        readonly value: 0 | 1;
+        constructor(value: 0 | 1 | 2) {
+          if (value === 2) throw new Error("two");
+          this.value = value;
+        }
+      }
+      export class Outer {
+        readonly inner: Inner;
+        constructor(inner: Inner, flag: boolean) {
+          if (flag && inner.value === 1) throw new Error("flagged");
+          this.inner = inner;
+        }
+      }
+      export const read = (outer: Outer) => outer.inner.value;
+      export const pair = (outer: Outer, inner: Inner) => outer.inner.value + inner.value;
+    `;
+
+    it("reads each class's constructions from one table in its filter and converter", async () => {
+      const result = await checkModel(source);
+      expect(result.status).toBe("success");
+      const code = result.code ?? "";
+      expect(code.match(/^Construct\d+\(s, x\) ==/gm)).toHaveLength(2);
+      const filtered = [...code.matchAll(/^Constructs\d+\(x\) == (Built\d+)\[x\]/gm)].map(
+        (match) => match[1],
+      );
+      const converted = [
+        ...code.matchAll(/IF s = ModelStepStart \/\\ x \\in DOMAIN (Built\d+)/g),
+      ].map((match) => match[1]);
+      expect(new Set(filtered).size).toBe(2);
+      expect(new Set(converted)).toEqual(new Set(filtered));
+    });
+  });
+
   describe("converts one generic instance once for the checks that take it", () => {
     const source = `
       export class Box<A> {
