@@ -3901,13 +3901,33 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         (await checkScript(getSource("undefined,undefined,undefined2"), false)).message,
       ).toContain(THREW);
     });
+  });
 
-    it("stops at a block function named arguments where the editions disagree", async () => {
-      const source = `(function () {
-        typeof arguments;
+  describe("sets the arguments binding to a block function named arguments, as Annex B and Node do", () => {
+    const getSource = (expected: string) => `
+      const simple = (function () {
+        const before = typeof arguments;
         { function arguments() {} }
-      })();`;
-      expect((await checkScript(source, false)).message).toContain("tla-ts can't");
+        return before + typeof arguments;
+      })();
+      const withDefault = (function (step = 1) {
+        { function arguments() {} }
+        return typeof arguments;
+      })();
+      const result = [simple, withDefault].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("objectfunction,function"))).not.toThrow();
+      expect(
+        (await checkScript(getSource("objectfunction,function"), false)).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("objectobject,object"))).toThrow("objectfunction");
+      expect((await checkScript(getSource("objectobject,object"), false)).message).toContain(THREW);
     });
   });
 

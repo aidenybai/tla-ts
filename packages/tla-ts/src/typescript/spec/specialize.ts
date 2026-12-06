@@ -3297,18 +3297,8 @@ export const specialize = (
           ),
         );
       }
-      const hoistable = isStrict ? [] : getHoistableFunctions(statements);
-      if (
-        isArgumentsMade &&
-        hoistable.some((declaration) => declaration.name?.text === "arguments")
-      ) {
-        throw new TlaTypeScriptError(
-          "tla-ts can't tell whether a block function named arguments replaces the arguments object",
-          node,
-        );
-      }
-      const hoisted = hoistable.filter(
-        (declaration) => !parameterBindings.includes(declaration.name?.text ?? "*default*"),
+      const hoisted = (isStrict ? [] : getHoistableFunctions(statements)).filter(
+        (declaration) => !parameterNames.includes(declaration.name?.text ?? "*default*"),
       );
       if (hoisted.length > 0) {
         const hoistedNames = dedupe(

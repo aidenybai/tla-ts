@@ -7119,12 +7119,10 @@ FunctionDeclarationInstantiation(s, f, ctx, args) ==
                                             TRUE, Range(parameterBindings) \ Range(functionNames)),
                     e |-> ve.e]
          varEnv == varEnvResult.e
-         \* Step 32.a (§B.3.2.1): sloppy code hoists block functions not named by a parameter. Earlier
-         \* editions added "arguments" to the parameter names when the function needs an arguments
-         \* object, so a block function named arguments is not hoisted. Test262 and engines keep that, and so
-         \* does this, by checking the parameter bindings.
+         \* Step 32.a (§B.3.2.1): sloppy code hoists block functions not named by a parameter. One
+         \* named arguments makes no var binding, and sets the arguments binding where it is evaluated.
          hoisted == IF strict THEN <<>>
-                    ELSE SelectSeq(HoistableFunctions(code), LAMBDA d : d.BindingIdentifier.name \notin Range(parameterBindings))
+                    ELSE SelectSeq(HoistableFunctions(code), LAMBDA d : d.BindingIdentifier.name \notin Range(parameterNames))
          hoistedNames == SelectSeq(Dedupe(MapSeq(hoisted, LAMBDA d : d.BindingIdentifier.name)),
                                    LAMBDA name : name \notin Range(varNames) \cup Range(parameterBindings) \cup {N("arguments")})
          hoistedBound == CreateVarBindings(varEnvResult.s, varEnv, hoistedNames, varEnv, FALSE, {})
