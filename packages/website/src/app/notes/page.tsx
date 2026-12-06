@@ -32,14 +32,14 @@ const SHIFT_PARAGRAPHS = [
 
 const TODAY_PARAGRAPHS = [
   "Today, formal verification with agents (for software engineering) mostly looks like using languages like Lean 4 or TLA+ to write proofs and formalize certain behaviors of the program. There are also different levels of formal verification. Types (e.g. in TypeScript) are a form of formal verification (you assert that a variable is a string), TLA+ allows for model checking (pre-iterate through the states of program), and Lean/TLAPS for fully proving out some program.",
-  "This comes with some inherent problems. First, you need to ensure your intent matches the behavior of the program (these are typically logic or “intent mismatch” errors). If the intent matches, then you need to keep a separate file in sync (e.g. if you have Dashboard.tsx, you also need a Dashboard.tla file to model check/prove it). There are also issues with the specificity of the spec, if the spec doesn’t match the code in the program, it is wrong (this can also happen when the code drifts and the spec is outdated).",
+  "This comes with some inherent problems. First, you need to ensure your intent matches the behavior of the program (these are typically logic or “intent mismatch” errors). If the intent matches, then you need to keep a separate file in sync (e.g. if you have `Dashboard.tsx`, you also need a `Dashboard.tla` file to model check/prove it). There are also issues with the specificity of the spec, if the spec doesn’t match the code in the program, it is wrong (this can also happen when the code drifts and the spec is outdated).",
   "This is why I’m introducing TLA-ts. I’m a JavaScript nerd at heart and traditionally JavaScript code has been honestly unreliable to write (for a set of many reasons). TypeScript has solved some of these problems - but what if you took it to the max? TLA-ts takes your existing codebase, and formally verifies it (you can model check or proof, depending on how strict it is)",
   "This is very exciting because potentially for the first time we can write programs that are formally correct, and this has real implications for applications like security (in a day in age where AI cyber capabilities become increasingly potent in an environment of insecure, human-coded software)",
   "If you think about it, this is how large codebases have always worked. At the org level, there are frontend developers, backend developers, QA engineers, and DevOps. Agents are automating more of the implementation. Since they can produce way more code than humans can, we need to place more emphasis on constraining their output from noise into signal.",
   "Today, formal verification with agents mostly looks like using languages such as Lean 4 or TLA+ to write proofs and formalize behaviors of the program. There are also different levels of formal verification. Types, such as those in TypeScript, are a form of formal verification. You assert that a variable is a string and the type checker checks that property. TLA+ lets you model a program and explore its reachable states. Lean and TLAPS can prove properties about a formal model.",
   "This comes with some inherent problems.",
   "First, you need to ensure your stated intent matches the behavior you want. These are logic or “intent mismatch” errors. You can correctly verify the wrong thing.",
-  "Then you need to keep a separate file in sync. If you have Dashboard.tsx, you may also need a Dashboard.tla file to model check or prove it.",
+  "Then you need to keep a separate file in sync. If you have `Dashboard.tsx`, you may also need a `Dashboard.tla` file to model check or prove it.",
   "There are also issues with the specificity of the spec. If the spec doesn’t match the code, it is wrong. This can happen when the initial model is incomplete or when the code changes and the spec becomes outdated.",
 ];
 
@@ -57,7 +57,7 @@ const LIMITS_PARAGRAPHS = [
 ];
 
 const REASON_PARAGRAPHS = [
-  "A lot of current approaches are still shallow. Lints, skills, AGENTS.md, and extra review agents can all help. But everything is a function of compute. If you had unlimited tokens and time, you could let agents review each other forever. Tokens are slow and expensive, so you need strategies that direct agents toward useful work.",
+  "A lot of current approaches are still shallow. Lints, skills, `AGENTS.md`, and extra review agents can all help. But everything is a function of compute. If you had unlimited tokens and time, you could let agents review each other forever. Tokens are slow and expensive, so you need strategies that direct agents toward useful work.",
   "Formal verification gives the agent a property to check and a counterexample when it fails.",
   "This is similar to why models have advanced so quickly in math. Once you define a metric that a model can hillclimb, it gets better. A proof either checks or it doesn’t.",
   "Coding has strong signals too, but they stop short of correctness. The program compiles. The types pass. The tests pass. The UI looks right. Some unexpected sequence can still break the program.",
@@ -71,6 +71,24 @@ const NEXT_PARAGRAPHS = [
   "TLA-ts only works for TypeScript and JavaScript today. But if this works, we should do it for every language.",
   "This is open source, so please try it and contribute ideas or issues:",
 ];
+
+const renderProse = (text: string) =>
+  text
+    .split("`")
+    .map((part, index) =>
+      index % 2 === 1 ? <InlineCode key={`${index}:${part}`}>{part}</InlineCode> : part,
+    );
+
+interface ParagraphsProps {
+  children: string[];
+}
+
+const Paragraphs = (props: ParagraphsProps) =>
+  props.children.map((paragraph) => (
+    <p key={paragraph} className="text-pretty">
+      {renderProse(paragraph)}
+    </p>
+  ));
 
 const Page = () => (
   <Article.Root>
@@ -105,11 +123,7 @@ const Page = () => (
       <Install />
       <Section.Root>
         <Section.Title>{BACKGROUND_TITLE}</Section.Title>
-        {BACKGROUND_PARAGRAPHS.map((paragraph) => (
-          <p key={paragraph} className="text-pretty">
-            {paragraph}
-          </p>
-        ))}
+        <Paragraphs>{BACKGROUND_PARAGRAPHS}</Paragraphs>
         <p className="text-pretty">
           Software engineering has also completely changed. In the past I had felt it pretty
           impractical to handwrite a proof, but when AI coding (at least code generation) was
@@ -119,11 +133,7 @@ const Page = () => (
           <Link href="https://x.com/poteto/status/2118416074601545968">poteto tweet</Link>) using
           formal verification to check systems for bugs.
         </p>
-        {SHIFT_PARAGRAPHS.map((paragraph) => (
-          <p key={paragraph} className="text-pretty">
-            {paragraph}
-          </p>
-        ))}
+        <Paragraphs>{SHIFT_PARAGRAPHS}</Paragraphs>
         <Article.Aside>
           if you kind of think about it, this is how large codebases have always been done, on an
           org level there are frontend devs, backend devs, QA engineers, DevOps, just now agents are
@@ -133,11 +143,7 @@ const Page = () => (
       </Section.Root>
       <Section.Root>
         <Section.Title>{TODAY_TITLE}</Section.Title>
-        {TODAY_PARAGRAPHS.map((paragraph) => (
-          <p key={paragraph} className="text-pretty">
-            {paragraph}
-          </p>
-        ))}
+        <Paragraphs>{TODAY_PARAGRAPHS}</Paragraphs>
       </Section.Root>
       <Section.Root>
         <Section.Title>{WHY_TITLE}</Section.Title>
@@ -169,13 +175,13 @@ const Page = () => (
         </p>
         <p className="text-pretty">The code works for the expected path:</p>
         <p className="whitespace-pre-line">
-          {"next() is called\n→ the source sends a value\n→ the promise resolves"}
+          {renderProse("`next()` is called\n→ the source sends a value\n→ the promise resolves")}
         </p>
         <p className="text-pretty">But a different ordering breaks it:</p>
         <p className="whitespace-pre-line">
-          {
-            "next() is called\n→ next() is called again\n→ the source closes\n→ the first promise never settles"
-          }
+          {renderProse(
+            "`next()` is called\n→ `next()` is called again\n→ the source closes\n→ the first promise never settles",
+          )}
         </p>
         <p className="text-pretty">
           Each individual operation can look correct. The bug only exists in the ordering.
@@ -236,27 +242,15 @@ const Page = () => (
       </Section.Root>
       <Section.Root>
         <Section.Title>{INTERNALS_TITLE}</Section.Title>
-        {INTERNALS_PARAGRAPHS.map((paragraph) => (
-          <p key={paragraph} className="text-pretty">
-            {paragraph}
-          </p>
-        ))}
+        <Paragraphs>{INTERNALS_PARAGRAPHS}</Paragraphs>
       </Section.Root>
       <Section.Root>
         <Section.Title>{LIMITS_TITLE}</Section.Title>
-        {LIMITS_PARAGRAPHS.map((paragraph) => (
-          <p key={paragraph} className="text-pretty">
-            {paragraph}
-          </p>
-        ))}
+        <Paragraphs>{LIMITS_PARAGRAPHS}</Paragraphs>
       </Section.Root>
       <Section.Root>
         <Section.Title>{REASON_TITLE}</Section.Title>
-        {REASON_PARAGRAPHS.map((paragraph) => (
-          <p key={paragraph} className="text-pretty">
-            {paragraph}
-          </p>
-        ))}
+        <Paragraphs>{REASON_PARAGRAPHS}</Paragraphs>
       </Section.Root>
       <Section.Root>
         <Section.Title>{NEXT_TITLE}</Section.Title>
@@ -266,11 +260,7 @@ const Page = () => (
           <Link href="https://x.com/aidenybai/status/2113410369356226944">my tweet</Link>), and the
           implications are incredibly useful.
         </p>
-        {NEXT_PARAGRAPHS.map((paragraph) => (
-          <p key={paragraph} className="text-pretty">
-            {paragraph}
-          </p>
-        ))}
+        <Paragraphs>{NEXT_PARAGRAPHS}</Paragraphs>
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-pretty marker:text-faint">
           <li>
             <Link href="/">TLA-ts website</Link>
