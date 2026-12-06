@@ -67,6 +67,7 @@ const MODELED_GLOBALS = new Set([
   "console",
   "process",
   "performance",
+  "navigator",
   "queueMicrotask",
   "setImmediate",
   "clearImmediate",

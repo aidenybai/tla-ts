@@ -1835,6 +1835,17 @@ const getHostProcess = (files: readonly ProgramFile[], entry: string, system: Pr
     [] key = "keys" -> {${host.keys.map(getUnitsOf).join(", ")}}`;
 };
 
+const getHostNavigator = (words: ReadonlySet<string>, system: ProgramSystem) => {
+  const host = words.has("navigator") ? system.getNavigator() : undefined;
+  return host === undefined
+    ? `HostNavigator(key) == IF key = "known" THEN FALSE ELSE Empty`
+    : `HostNavigator(key) ==
+  CASE key = "known" -> TRUE
+    [] key = "userAgent" -> ${getUnitsOf(host.userAgent)}
+    [] key = "platform" -> ${getUnitsOf(host.platform)}
+    [] key = "language" -> ${getUnitsOf(host.language)}`;
+};
+
 const getHostParseDate = (
   text: string,
   words: ReadonlySet<string>,
@@ -2127,6 +2138,11 @@ export const compileToJsTla = (
       name: "HostProcess",
       arity: 1,
       text: getHostProcess(files, system.resolvePath(fileName), system),
+    },
+    {
+      name: "HostNavigator",
+      arity: 1,
+      text: getHostNavigator(program.words, system),
     },
     {
       name: "HostFilePath",
