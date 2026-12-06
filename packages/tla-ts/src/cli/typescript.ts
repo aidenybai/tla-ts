@@ -614,16 +614,18 @@ const compileJsTlaEntry = async (
 };
 
 const compileRejection = async (path: string, error: TlaStrippingError) => {
+  if (fileSystem.realpathSync(error.fileName) !== fileSystem.realpathSync(path)) throw error;
   const ts = (await import("@typescript/typescript6")).default;
   const text = fileSystem.readFileSync(path, "utf8");
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const start = sourceFile.getLineAndCharacterOfPosition(error.start);
   const end = sourceFile.getLineAndCharacterOfPosition(error.end);
-  const lines = text.split(/\r\n|[\n\r\u2028\u2029]/);
   const isModule =
     ts.getImpliedNodeFormatForFile(path, undefined, ts.sys, {
       moduleResolution: ts.ModuleResolutionKind.NodeNext,
     }) === ts.ModuleKind.ESNext;
+  if (isModule || start.line !== end.line) throw error;
+  const lines = text.split(/\r\n|[\n\r\u2028\u2029]/);
   const shown = [
     ...(start.line > 0 ? [lines[start.line - 1]] : []),
     lines[start.line],
@@ -633,14 +635,7 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
       : []),
   ];
   const message = `${pathToFileURL(fileSystem.realpathSync(path)).href}:${start.line + 1}\n${shown.join("\n")}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
-  if (
-    isModule ||
-    fileSystem.realpathSync(error.fileName) !== fileSystem.realpathSync(path) ||
-    start.line !== end.line ||
-    !isNodeText(message)
-  ) {
-    throw error;
-  }
+  if (!isNodeText(message)) throw error;
   return compileNodeExit(path, message);
 };
 

@@ -555,6 +555,52 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("reports a stripping error that Node prints in another format without crashing", () => {
+    const write = (entry: string, imported: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "a.ts"), entry);
+      writeFileSync(join(directory, "b.ts"), imported);
+      return directory;
+    };
+    const entry = `import { Color } from "./b.ts"; // ${"x".repeat(62)}\nexport const getColor = () => Color.Red;\n`;
+    const message = "TypeScript enum is not supported in strip-only mode";
+
+    it("reports an imported file's error as Node does", () => {
+      const directory = write(
+        entry,
+        `// ${"padding ".repeat(9)}\nexport enum Color { Red, Green }\n`,
+      );
+      const node = runNode(directory, "a.ts");
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain(message);
+      const result = runCli(directory, ["a.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(message);
+      expect(result.stderr).not.toContain("RangeError");
+    });
+
+    it("agrees with Node where the imported file strips", () => {
+      const directory = write(
+        entry,
+        `// ${"padding ".repeat(9)}\nexport const Color = { Red: 0 };\n`,
+      );
+      const node = getExit(runNode(directory, "a.ts"));
+      expect(node).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["a.ts"]))).toEqual(node);
+    });
+
+    it("reports an entry's error that spans lines as Node does", () => {
+      const directory = write("const pad = 1;\nif (pad) {\n        enum Color {\nRed }\n}\n", "");
+      const node = runNode(directory, "a.ts");
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain(message);
+      const result = runCli(directory, ["a.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(message);
+      expect(result.stderr).not.toContain("RangeError");
+    });
+  });
+
   describe("elides the imports and exports that tsc's emit elides, where the project doesn't keep them", () => {
     const getSource = (expected: string) =>
       `import { type Shape } from "shapes";\nimport { getSize, Size } from "./lib.js";\ninterface Point {\n    x: number;\n}\nconst size: Size = getSize();\nconst shape: Shape = "square";\nif (shape + size !== "${expected}") {\n    throw new Error(shape + size);\n}\nexport { Point };\n`;
