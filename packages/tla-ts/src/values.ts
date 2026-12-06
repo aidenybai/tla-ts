@@ -588,11 +588,9 @@ const compareWrittenLikeTlc = (
   leftWrittenKeys: Value[] | undefined,
   rightWrittenKeys: Value[] | undefined,
 ) => {
-  if (literalSort === "building") {
-    throw new TlaEvaluationError("The set literal holds functions of different classes");
-  }
   left.writtenKeys = leftWrittenKeys;
   right.writtenKeys = rightWrittenKeys;
+  stopFirstAttempt();
   return compareLikeTlc(left, right);
 };
 

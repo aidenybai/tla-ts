@@ -955,6 +955,16 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("fails on a record in a sorted set of tuples of another length, as TLC's ValueVec#search makes the record the receiver", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET s == [zb |-> 2, za |-> 0, zc |-> 0] S == {<<1, 2>>} IN PrintT(S) /\\ PrintT(s \\in S)",
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      ["{<<1, 2>>}"],
+      "Attempted to compare record:\n[zb |-> 2, za |-> 0, zc |-> 0]\nwith non-record\n<<1, 2>>",
+    ]);
+  });
+
   it.each([
     '<<{1} \\X {1, 2}>> \\in {<<{"x"} \\X {1}>>}',
     '{<<{1} \\X {1, 2}>>} \\subseteq {<<{"x"} \\X {1}>>}',
