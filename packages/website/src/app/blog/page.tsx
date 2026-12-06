@@ -2,7 +2,7 @@ import { Article } from "@/components/article";
 import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
 import { Install, INSTALL_TITLE } from "@/components/install";
-import { BUG_COUNT, CaseStudies } from "@/components/found-bugs";
+import { BugCount, CaseStudies } from "@/components/found-bugs";
 import { ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
@@ -213,7 +213,7 @@ const Page = () => (
       <Section.Root>
         <Section.Title>{SCALE_TITLE}</Section.Title>
         <p className="text-pretty">
-          I tried TLA-ts on more than 100 JavaScript packages and found {BUG_COUNT} bugs.
+          I tried TLA-ts on more than 100 JavaScript packages and found <BugCount /> bugs.
         </p>
         <CaseStudies />
         <p className="text-pretty">
