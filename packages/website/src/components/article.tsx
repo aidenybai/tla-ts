@@ -119,7 +119,7 @@ const ArticleContentsLink = (props: ContentsLinkProps) => {
 };
 
 const ArticleTitle = (props: PartProps) => (
-  <h1 className="font-pixel text-[22px]/8 text-foreground">{props.children}</h1>
+  <h1 className="font-pixel text-[22px]/8 text-balance text-foreground">{props.children}</h1>
 );
 
 interface BylineProps {
@@ -138,7 +138,9 @@ const ArticleByline = (props: BylineProps) => (
 );
 
 const ArticleBody = (props: PartProps) => (
-  <div className="mt-8 flex flex-col gap-4 [&>section]:mt-6">{props.children}</div>
+  <div className="mt-8 flex flex-col gap-4 max-sm:[&_aside]:text-balance max-sm:[&>p]:text-balance max-sm:[&>section>p]:text-balance [&>section]:mt-6">
+    {props.children}
+  </div>
 );
 
 const ArticleAside = (props: PartProps) => (
