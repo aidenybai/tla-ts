@@ -989,14 +989,15 @@ describe("reads the clock that a program gives in place of the host's", () => {
     expect((await checkModules({ "main.js": code })).message).toContain(THREW);
   });
 
-  it.each(["performance.mark", "performance.timeOrigin = 0", "Object.create(performance).now = 0"])(
-    "stops at %s",
-    async (use) => {
-      expect((await checkModules({ "main.js": `${use};` })).message).toContain(
-        "tla-ts can't run the host's performance",
-      );
-    },
-  );
+  it.each([
+    "performance.mark()",
+    "performance.timeOrigin = 0",
+    "Object.create(performance).now = 0",
+  ])("stops at %s", async (use) => {
+    expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+      "tla-ts can't run the host's performance",
+    );
+  });
 });
 
 describe("reads global bindings through the global object and the proxy on its prototype", () => {
