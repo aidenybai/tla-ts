@@ -342,7 +342,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   describe("calls a function with each BigInt from -3n to 3n", () => {
     const STATE = `let count!: bigint;\nexport const bump = () => {\n  if (count >= 3n) return;\n  count = count + 1n;\n};\nexport const isSmall = () => typeof count === "bigint" && count <= 3n;\n`;
     const getSource = (thrown: string) =>
-      `export const half = (n: bigint) => {\n  if ((n as unknown) === 1 || typeof n !== "bigint" || n === ${thrown}) throw new Error("thrown");\n  return n / 2n;\n};\nexport const either = (n: bigint | number) => {\n  throw new Error("called");\n};\n`;
+      `export const half = (n: bigint) => {\n  if ((n as unknown) === 1 || typeof n !== "bigint" || n === ${thrown}) throw new Error("thrown");\n  return n / 2n;\n};\nexport const either = (n: bigint | number) => (typeof n === "bigint" ? n / 2n : n / 2);\n`;
 
     it("agrees with Node", async () => {
       expect(getCounts(await checkModel(getSource("4n")))).toEqual(["success", 0, 0]);
