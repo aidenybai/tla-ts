@@ -2163,7 +2163,9 @@ export const frameModel = (
     const parameters = getParameters(definition);
     assumed.clear();
     const domains = parameters.map((parameter) =>
-      findSizedDomain(parameter.type, parameter.node.type),
+      parameter.node.dotDotDotToken === undefined
+        ? findSizedDomain(parameter.type, parameter.node.type)
+        : findListedDomain(parameter.type, parameter.node.type),
     );
     const taken = [...assumed].toSorted(
       (left, right) => Number(right.includes(" := ")) - Number(left.includes(" := ")),
