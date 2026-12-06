@@ -615,13 +615,14 @@ const DEFINITIONS = [
       versions == OrdinaryObjectCreate(env.s, Intrinsic(s, "ObjectPrototype"))
       cwd == HostMethod(DefineReadOnly(versions.s, Val(versions), HostProcess("versions")), N("wrappedCwd"), 0, TRUE,
                         N("process.cwd"), "processCwd", Empty)
-      stdout == HostStream(cwd.s, N("stdout"))
+      stdin == HostStream(cwd.s, N("stdin"))
+      stdout == HostStream(stdin.s, N("stdout"))
       stderr == HostStream(stdout.s, N("stderr"))
       d == DefineDataProperties(stderr.s, o,
              <<<<N("argv"), Val(argv)>>, <<N("env"), Val(env)>>, <<N("platform"), Str(HostProcess("platform"))>>,
                <<N("arch"), Str(HostProcess("arch"))>>, <<N("version"), Str(HostProcess("version"))>>,
                <<N("versions"), Val(versions)>>, <<N("cwd"), Val(cwd)>>, <<N("execPath"), Str(HostProcess("execPath"))>>,
-               <<N("stdout"), Val(stdout)>>, <<N("stderr"), Val(stderr)>>, <<N("exitCode"), Undefined>>>>)
+               <<N("stdin"), Val(stdin)>>, <<N("stdout"), Val(stdout)>>, <<N("stderr"), Val(stderr)>>, <<N("exitCode"), Undefined>>>>)
   IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, proxy)`,
   `DefineReadOnly(s, o, pairs) ==
   IF pairs = <<>> THEN s ELSE
@@ -631,7 +632,7 @@ const DEFINITIONS = [
   IN StoppingProxy(target.s, Val(target), N("process.") \\o name, <<[trap |-> SV("get"), method |-> "streamGet", data |-> name]>>)`,
   `ProcessKeys ==
   {SV("argv"), SV("env"), SV("platform"), SV("arch"), SV("version"), SV("versions"), SV("cwd"), SV("execPath"),
-   SV("stdout"), SV("stderr"), SV("exitCode")}`,
+   SV("stdin"), SV("stdout"), SV("stderr"), SV("exitCode")}`,
   `VaryingProcessKeys ==
   {SV("pid"), SV("ppid"), SV("uptime"), SV("memoryUsage"), SV("cpuUsage"), SV("threadCpuUsage"), SV("resourceUsage"),
    SV("availableMemory"), SV("constrainedMemory")}`,
@@ -1670,7 +1671,7 @@ const HOST_PATCHES = [
          LET inherited == HasProperty(s, Intrinsic(s, "ObjectPrototype"), Arg(args, 2)) IN
          IF Val(inherited) = True THEN HostStop(N("process.env")) ELSE Ok(s, IF m = "envGet" THEN Undefined ELSE False)
     [] m = "streamGet" ->
-         LET stream == IF data = N("stdout") THEN HostProcess("stdout") ELSE HostProcess("stderr") IN
+         LET stream == CASE data = N("stdin") -> HostProcess("stdin") [] data = N("stdout") -> HostProcess("stdout") [] OTHER -> HostProcess("stderr") IN
          CASE Arg(args, 2) = SV("isTTY") -> Ok(s, IF stream.isTTY THEN True ELSE Undefined)
            [] Arg(args, 2) \\in {SV("columns"), SV("rows")} /\\ ~stream.isTTY -> Ok(s, Undefined)
            [] Arg(args, 2) = SV("columns") /\\ stream.columns >= 0 -> Ok(s, IntV(stream.columns))
