@@ -1,6 +1,7 @@
 import { IconChevronSm } from "@pierre/icons";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
+import { Link } from "@/components/ui/link";
 import { getSectionId } from "@/lib/section-id";
 import { createPartsContext } from "@/lib/utils";
 
@@ -117,6 +118,21 @@ const ArticleTitle = (props: PartProps) => (
   <h1 className="font-pixel text-[22px]/8 text-foreground">{props.children}</h1>
 );
 
+interface BylineProps {
+  author: string;
+  authorHref: string;
+  date: string;
+  children: string;
+}
+
+const ArticleByline = (props: BylineProps) => (
+  <p className="mt-1 text-sm text-faint">
+    <Link href={props.authorHref}>{props.author}</Link>
+    {" · "}
+    <time dateTime={props.date}>{props.children}</time>
+  </p>
+);
+
 const ArticleBody = (props: PartProps) => (
   <div className="mt-4 flex flex-col gap-4">{props.children}</div>
 );
@@ -128,5 +144,6 @@ export const Article = {
   Contents: ArticleContents,
   ContentsLink: ArticleContentsLink,
   Title: ArticleTitle,
+  Byline: ArticleByline,
   Body: ArticleBody,
 };

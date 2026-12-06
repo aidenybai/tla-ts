@@ -63,6 +63,9 @@ const Page = () => (
       </Article.Contents>
     </Article.Navigation>
     <Article.Title>Formalizing TypeScript</Article.Title>
+    <Article.Byline author="Aiden Bai" authorHref="https://aidenybai.com" date="2026-12-06">
+      December 6, 2026
+    </Article.Byline>
     <Article.Body>
       <p className="text-pretty">
         I’m excited to share a preview of <strong>TLA-ts</strong>, a tool I’ve been building to
