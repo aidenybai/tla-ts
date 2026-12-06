@@ -244,6 +244,21 @@ export const UNKNOWN_VALUES = [
   { label: "[]", value: "NewArray(s, <<>>)", lowered: '[type |-> "larray", elems |-> <<>>]' },
 ];
 
+export const STRING_VALUES = ["", "a", "b"];
+
+export const DATE_VALUES = [
+  "Invalid Date",
+  "-271821-04-20T00:00:00.000Z",
+  "1969-12-31T23:59:59.999Z",
+  "1970-01-01T00:00:00.000Z",
+  "2024-02-29T12:30:45.678Z",
+  "+275760-09-13T00:00:00.000Z",
+];
+
+const TAGGED_KINDS = new Set(["number", "string", "bigint"]);
+
+const MODEL_LITERALS = new Set(["Null", "Undefined"]);
+
 const TAGGED_SHAPE: Shape = { kind: "function", keys: { kind: "string" }, values: new Map() };
 
 const MOST_TYPE_CHARACTERS = 320;
@@ -1700,6 +1715,50 @@ export const frameModel = (
         type
           .getProperties()
           .some((property) => checker.getTypeOfSymbol(property).getCallSignatures().length > 0);
+  const dateSymbol = checker
+    .getSymbolsInScope(sourceFile, ts.SymbolFlags.Interface)
+    .find((symbol) => symbol.name === "Date");
+  const isDateType = (type: ts.Type) =>
+    dateSymbol !== undefined &&
+    type.getSymbol() === dateSymbol &&
+    (dateSymbol.declarations ?? []).every(
+      (declaration) => declaration.getSourceFile().isDeclarationFile,
+    );
+  const getDateDomain = (type: ts.Type, mask: number): Domain => {
+    const strings = {
+      text: `{${DATE_VALUES.map(formatString).join(", ")}}`,
+      size: DATE_VALUES.length,
+    };
+    const field = getField(
+      {
+        path: ["globalThis", "Date"],
+        isNew: true,
+        parameters: [
+          {
+            name: "value",
+            type: checker.getStringType(),
+            node: undefined,
+            isRest: false,
+            isOptional: false,
+          },
+        ],
+        returned: type,
+        typeParameters: [],
+        runner: undefined,
+      },
+      [strings],
+    );
+    addAssumed(
+      mask,
+      `Date := ${DATE_VALUES.map((value) => `new Date(${JSON.stringify(value)})`).join(", ")}`,
+    );
+    const value = names.getFresh("value");
+    return {
+      text: `{[constructed |-> [${field} |-> <<${value}>>]] : ${value} \\in ${strings.text}}`,
+      size: strings.size,
+      isTagged: true,
+    };
+  };
   const findSizedDomain = (
     type: ts.Type,
     mask: number,
@@ -1707,6 +1766,7 @@ export const frameModel = (
     isHeldOptional = false,
     isMethod = false,
   ): (Domain | Infinite)[] => {
+    if (isDateType(type) && isSampling) return getUniform(getDateDomain(type, mask));
     const isConstructing = hasMethods(type) && isSampling;
     const constructed = isConstructing ? getConstructedDomain(type, mask) : NOT_CONSTRUCTED;
     const listedMask = getRungMask(mask, (index) => constructed[index] === undefined);
@@ -1874,12 +1934,34 @@ export const frameModel = (
       return mapRungs(mask, [listedOthers], (index): Domain | Infinite => {
         const others = listedOthers[index];
         if (!Array.isArray(others)) return others;
+        const getUnionShape = (taggedTypes: readonly ts.Type[]) =>
+          type.types
+            .map((member) => (taggedTypes.includes(member) ? TAGGED_SHAPE : getShape(member)))
+            .reduce((left, right) => left && right && unifyShapes(left, right));
         const constructed = otherTypes.flatMap((inner, position) =>
           others[position].isTagged === true ? [inner.member] : [],
         );
-        const shape = type.types
-          .map((member) => (constructed.includes(member) ? TAGGED_SHAPE : getShape(member)))
-          .reduce((left, right) => left && right && unifyShapes(left, right));
+        const isTaggable =
+          getUnionShape(constructed) === undefined &&
+          literalTypes.every((member) => MODEL_LITERALS.has(getLiteral(member) ?? "")) &&
+          otherTypes.every(
+            (inner, position) =>
+              others[position].isTagged === true || TAGGED_KINDS.has(getValueKind(inner.member)),
+          );
+        const tagged = isTaggable
+          ? others.map((other, position) => {
+              const kind = getValueKind(otherTypes[position].member);
+              if (other.isTagged === true || kind === "bigint") return other;
+              const value = names.getFresh("value");
+              return {
+                text: `{[${kind} |-> ${value}] : ${value} \\in (${other.text})}`,
+                size: other.size,
+              };
+            })
+          : others;
+        const shape = getUnionShape(
+          isTaggable ? otherTypes.map((inner) => inner.member) : constructed,
+        );
         if (shape === undefined) {
           return {
             type,
@@ -1891,11 +1973,11 @@ export const frameModel = (
         return {
           text: [
             ...(enumerated.length > 0 ? [`{${enumerated.join(", ")}}`] : []),
-            ...others.map((other) => other.text),
+            ...tagged.map((other) => other.text),
           ]
             .map((domain) => `(${domain})`)
             .join(" \\cup "),
-          size: others.reduce((size, other) => size + other.size, enumerated.length),
+          size: tagged.reduce((size, other) => size + other.size, enumerated.length),
         };
       });
     }
@@ -1906,7 +1988,12 @@ export const frameModel = (
       const integer = names.getFresh("integer");
       return getUniform({ text: `{[bigint |-> ${integer}] : ${integer} \\in -3..3}`, size: 7 });
     }
-    if (type.flags & ts.TypeFlags.String) return getUniform({ text: '{"", "a", "b"}', size: 3 });
+    if (type.flags & ts.TypeFlags.String) {
+      return getUniform({
+        text: `{${STRING_VALUES.map(formatString).join(", ")}}`,
+        size: STRING_VALUES.length,
+      });
+    }
     if (
       ((isSetType(type) || isMapType(type)) && getCollectionType(type) === type) ||
       checker.isTupleType(type)

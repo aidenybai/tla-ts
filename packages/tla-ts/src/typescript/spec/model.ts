@@ -972,6 +972,14 @@ export const planModel = (
     if (domain.kind === "Identifier" && domain.name === "BOOLEAN") return plain("Bool(x)");
     if (domain.kind === "Apply" && domain.operator === "..") return plain("IntV(x)");
     if (isTagged(domain, "bigint")) return plain("BigInt(BigIntFromInt(x.bigint))");
+    const kind = ["number", "string"].find((candidate) => isTagged(domain, candidate));
+    if (kind !== undefined && domain.kind === "SetMap") {
+      const inner = getConverter(domain.bounds[0].set);
+      return lowerAs(
+        define("Convert", (name) => `${name}(s, x) == ${inner.name}(s, x.${kind})`),
+        inner.lowered === undefined ? undefined : `${inner.lowered}(x.${kind})`,
+      );
+    }
     if (isTagged(domain, "unknown")) {
       const getCases = (values: string[]) =>
         `CASE ${values.map((value, index) => `x.unknown = ${index + 1} -> ${value}`).join("\n    [] ")}`;

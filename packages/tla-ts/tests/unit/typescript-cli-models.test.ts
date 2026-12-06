@@ -293,7 +293,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("names the kind of each parameter that it can't list the values of", () => {
     const getModel = (check: string) =>
-      `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): object;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\nexport const settle = <T,>(thenable: PromiseLike<T>) => thenable;\n`;
+      `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): object;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\nexport const literal = (value: "a" | 1) => value;\nexport const settle = <T,>(thenable: PromiseLike<T>) => thenable;\n`;
 
     it("agrees with Node", () => {
       const directory = copyFixtures("passing");
@@ -321,11 +321,10 @@ describe("the CLI with TypeScript files", () => {
         "tla-ts calls no apply: its parameters make 823,543 argument lists with callbacks as tables of their first argument",
       );
       expect(result.stdout).toContain(
-        "tla-ts calls no either: its parameter value is a union of string and number, whose values TLC can't compare",
+        "tla-ts calls no literal: its parameter value is a union of string and number, whose values TLC can't compare",
       );
-      expect(result.stdout).toContain(
-        "tla-ts calls no mixed: its parameter value is a union of number and bigint, whose values TLC can't compare",
-      );
+      expect(result.stdout).not.toContain("tla-ts calls no either");
+      expect(result.stdout).not.toContain("tla-ts calls no mixed");
     });
 
     it("rejects another result", () => {
@@ -337,6 +336,107 @@ describe("the CLI with TypeScript files", () => {
         /Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramCode is false/,
       );
       expect(result.stdout).not.toContain("The invariant of isSmall is equal to FALSE");
+    });
+  });
+
+  describe("calls a Date parameter with the dates at Date's boundaries", () => {
+    const dates = [
+      "Invalid Date",
+      "-271821-04-20T00:00:00.000Z",
+      "1969-12-31T23:59:59.999Z",
+      "1970-01-01T00:00:00.000Z",
+      "2024-02-29T12:30:45.678Z",
+      "+275760-09-13T00:00:00.000Z",
+    ];
+    const getNodeThrows = (directory: string, inputs: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)});\nconst thrown = new Set();\nfor (const input of ${inputs}) {\n  try {\n    model.check(input);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+    const announced = `tla-ts calls check with Date := ${dates.map((date) => `new Date(${JSON.stringify(date)})`).join(", ")}\n`;
+
+    it.each([
+      ["Number.isNaN(date.getTime())", '["Invalid time value"]'],
+      ["date.getTime() >= 8.64e15", '["Invalid time value"]'],
+      ["date.getTime() > 8.64e15", "[]"],
+    ])("agrees with Node where check throws on %s", (condition, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const check = (date: Date) => {\n  if (${condition}) throw new RangeError("Invalid time value");\n  return date.getUTCFullYear();\n};\n`,
+      );
+      expect(
+        getNodeThrows(directory, `${JSON.stringify(dates)}.map((date) => new Date(date))`),
+      ).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stdout).toContain(announced);
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "check throws: Invalid time value",
+      );
+    });
+
+    it.each([
+      ["Date | number | string", '["Invalid time value"]'],
+      ["Date | number", '["Invalid time value"]'],
+      ["number | string", '["Invalid time value"]'],
+      ["number | bigint", "[]"],
+    ])("agrees with Node on a union %s", (union, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const check = (value: ${union}) => {\n  const date = new Date(typeof value === "bigint" ? Number(value) : value);\n  if (Number.isNaN(date.getTime())) throw new RangeError("Invalid time value");\n  return date.getTime();\n};\n`,
+      );
+      const members = union.split(" | ");
+      const inputs = [
+        ...(members.includes("Date")
+          ? dates.map((date) => `new Date(${JSON.stringify(date)})`)
+          : []),
+        ...(members.includes("number") ? ["-3", "-2", "-1", "0", "1", "2", "3"] : []),
+        ...(members.includes("string") ? ['""', '"a"', '"b"'] : []),
+        ...(members.includes("bigint") ? ["-3n", "-2n", "-1n", "0n", "1n", "2n", "3n"] : []),
+      ];
+      expect(getNodeThrows(directory, `[${inputs.join(", ")}]`)).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stdout).not.toContain("tla-ts calls no check");
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "check throws: Invalid time value",
+      );
+    });
+
+    it("builds the dates with the global Date where the module exports its own Date", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const Date = 1;\nexport const check = (date: globalThis.Date) => {\n  if (Number.isNaN(date.getTime())) throw new RangeError("Invalid time value");\n  return date.getTime();\n};\n`,
+      );
+      expect(
+        getNodeThrows(
+          directory,
+          `${JSON.stringify(dates)}.map((date) => new globalThis.Date(date))`,
+        ),
+      ).toBe('["Invalid time value"]');
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stdout).toContain(announced);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain("check throws: Invalid time value");
+    });
+
+    it("lists no Date that a file augments", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `declare global {\n  interface Date {\n    zone?: string;\n  }\n}\nexport const check = (date: Date) => date.zone;\n`,
+      );
+      expect(runCli(directory, ["model.ts"]).stdout).toContain(
+        "tla-ts calls no check: its parameter date is an object with methods, whose values tla-ts can't list",
+      );
     });
   });
 
