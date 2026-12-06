@@ -671,14 +671,6 @@ const DEFINITIONS = [
       withStorage == CreateDataProperty(storageProxy.s, Val(hooks), SV("AsyncLocalStorage"), Val(storageProxy))
       hooksProxy == StoppingProxy(withStorage.s, Val(hooks), N("async_hooks"), <<[trap |-> SV("get"), method |-> "asyncHooksGet"]>>)
   IN HoldModule(hooksProxy.s, 0, Val(hooksProxy))`,
-  `BuiltinModule(s, k, name, allowed, isFunction) ==
-  IF k \\in DOMAIN s.required THEN Get(s, s.required[k].module, SV("exports")) ELSE
-  LET target == IF isFunction
-                THEN LET a == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 0, <<>>, TRUE, name, s.realmId))
-                     IN Ok(a.s, a.v)
-                ELSE OrdinaryObjectCreate(s, Null)
-      proxy == StoppingProxy(target.s, Val(target), name, allowed)
-  IN HoldModule(proxy.s, k, Val(proxy))`,
   `HoldModule(s, k, exports) ==
   LET module == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       made == CreateDataProperty(module.s, Val(module), SV("exports"), exports)
@@ -709,8 +701,6 @@ const DEFINITIONS = [
   ConsoleMethods(CreateDataProperty(f.s, o, Str(Head(names)), Val(f)).s, o, Tail(names))`,
   `Require(s, referrer, id) ==
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
-  ELSE IF id \\in {SV("node:crypto"), SV("crypto")} THEN BuiltinModule(s, -2, N("crypto"), <<>>, FALSE)
-  ELSE IF id \\in {SV("node:stream"), SV("stream")} THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
   ELSE IF id \\in {SV("node:process"), SV("process")} THEN RequireProcess(s)
   ELSE IF ~IsString(id) THEN Assert(FALSE, "tla-ts can't require a module other than a file that a string names")
   ELSE IF id.value \\in ModuleNode(referrer).missing THEN RequireNotFound(s, referrer, id.value)
@@ -1657,8 +1647,7 @@ const HOST_PATCHES = [
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:type") THEN Ok(list.s, IntV(TypeCode(list.s, Arg(Val(list), 2))))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:captureStackTrace") THEN CaptureStackTo(list.s, Arg(Val(list), 2), Arg(Val(list), 3))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:loaded")
-         THEN Ok(list.s, Bool(\\/ HostBuiltinFile(Arg(Val(list), 2)) # 0 /\\ HostBuiltinFile(Arg(Val(list), 2)) \\in DOMAIN list.s.required
-                              \\/ Arg(Val(list), 2) = SV("crypto") /\\ -2 \\in DOMAIN list.s.required))
+         THEN Ok(list.s, Bool(HostBuiltinFile(Arg(Val(list), 2)) # 0 /\\ HostBuiltinFile(Arg(Val(list), 2)) \\in DOMAIN list.s.required))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF HostBuiltinFile(Arg(Val(list), 1)) # 0 THEN RequireFile(list.s, HostBuiltinFile(Arg(Val(list), 1)), 0)

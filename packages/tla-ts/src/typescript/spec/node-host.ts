@@ -55,7 +55,24 @@ export const HOST_MODULES = [
   "node:sea",
   "node:wasi",
   "node:ffi",
+  "node:crypto",
+  "node:stream",
+  "node:stream/promises",
+  "node:readline",
+  "node:readline/promises",
+  "node:zlib",
+  "node:timers",
+  "node:timers/promises",
 ];
+
+const UNMODELED_MODULES = new Set([
+  "crypto",
+  "stream",
+  "stream/promises",
+  "zlib",
+  "timers",
+  "timers/promises",
+]);
 
 const getReason = (label: string) =>
   label === "vm"
@@ -64,7 +81,9 @@ const getReason = (label: string) =>
       ? "which changes how Node handles a program's errors"
       : label.startsWith("test")
         ? "which times its tests with the host's clock"
-        : "which reads or changes the host";
+        : UNMODELED_MODULES.has(label)
+          ? "which it doesn't model yet"
+          : "which reads or changes the host";
 
 const WARNING_MODULES = new Set(["node:_tls_common", "node:_tls_wrap", "node:wasi", "node:ffi"]);
 
@@ -87,6 +106,9 @@ const DATA_EXPORTS = new Set([
   "_http_common.methods",
   "sqlite.constants",
   "module.builtinModules",
+  "crypto.constants",
+  "zlib.constants",
+  "zlib.codes",
 ]);
 
 const getModuleFunctions = () => {

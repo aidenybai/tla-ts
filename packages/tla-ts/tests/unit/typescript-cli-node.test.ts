@@ -1173,6 +1173,36 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("imports the Node modules that it doesn't model, and stops where the program uses them", () => {
+    const getModule = (check: string) =>
+      `import crypto, { createHash, constants } from "node:crypto";\nimport { Readable } from "node:stream";\nimport { pipeline } from "node:stream/promises";\nimport { createInterface } from "node:readline";\nimport { gzipSync, constants as zlibConstants } from "node:zlib";\nimport { setTimeout as delay } from "node:timers/promises";\nimport { setTimeout } from "node:timers";\nconst facts = [typeof crypto, typeof createHash, constants.RSA_PKCS1_PADDING, typeof Readable, typeof pipeline, typeof createInterface, typeof gzipSync, zlibConstants.Z_OK, typeof delay, setTimeout === globalThis.setTimeout].join();\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("imports.mjs", getModule, false);
+      expect(runNode(directory, "imports.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["imports.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("imports.mjs", getModule, true);
+      const result = runCli(directory, ["imports.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "imports.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it.each([
+      ['import { randomUUID } from "node:crypto";\nrandomUUID();', "crypto.randomUUID, which it doesn't model yet"],
+      ['import { Readable } from "node:stream";\nnew Readable();', "stream.Readable, which it doesn't model yet"],
+      ['import { createInterface } from "node:readline";\ncreateInterface({});', "readline.createInterface, which reads or changes the host"],
+    ])("stops at %s", (text, message) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "imports.mjs"), `${text}\n`);
+      const result = runCli(directory, ["imports.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout).toContain(`tla-ts can't run Node's ${message}`);
+    });
+  });
+
   describe("makes an AsyncLocalStorage as Node does", () => {
     const getScript = (type: string) =>
       `const Storage = require("async_hooks").AsyncLocalStorage;\nconst storage = new Storage();\nif (typeof Storage !== "function" || typeof storage !== "${type}") throw new Error("type");\nif (storage === new Storage()) throw new Error("same");\n`;

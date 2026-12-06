@@ -1639,7 +1639,7 @@ describe("compiles CommonJS modules as Node loads them", () => {
     it.each(
       ["crypto", "stream"].flatMap((name) =>
         [
-          `${name}.createHash`,
+          `${name}.createHash("sha256")`,
           `"Readable" in ${name}`,
           `Object.keys(${name})`,
           `Reflect.ownKeys(${name})`,
@@ -1655,7 +1655,7 @@ describe("compiles CommonJS modules as Node loads them", () => {
     )("stops at a use of %s: %s", async (name, use) => {
       expect(
         (await checkModules(getFiles(`const ${name} = require("${name}"); ${use};`, ""))).message,
-      ).toContain(`tla-ts can't run the host's ${name}`);
+      ).toContain(`tla-ts can't run Node's ${name}`);
     });
   });
 
