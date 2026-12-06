@@ -212,11 +212,11 @@ describe("the CLI with TypeScript files", () => {
   });
 
   describe("calls a constructor without its rest parameter only where its type allows no element", () => {
-    const getRun = (constraint: string, call: string) => {
+    const getRun = (constraint: string, call: string, rest = "As") => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "list.ts"),
-        `export interface List<A> {\n  readonly items: readonly A[];\n  first(): A;\n}\nexport const make = <As extends ${constraint}>(...as: As): List<As[number]> => ({\n  items: as,\n  first: () => as[0],\n});\n`,
+        `export interface List<A> {\n  readonly items: readonly A[];\n  first(): A;\n}\nexport const make = <As extends ${constraint}>(...as: ${rest}): List<As[number]> => ({\n  items: as,\n  first: () => as[0],\n});\n`,
       );
       writeFileSync(
         join(directory, "model.ts"),
@@ -236,6 +236,18 @@ describe("the CLI with TypeScript files", () => {
 
     it("finds no error where the type requires an element", () => {
       const result = getRun("readonly [any, ...Array<any>]", "1");
+      expect(result.node).toBe("1");
+      expect(result.cli.stdout).not.toContain("List<number> := make()");
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.cli.status).toBe(0);
+    });
+
+    it("finds no error where a member of the type's intersection requires an element", () => {
+      const result = getRun(
+        "readonly [any, ...Array<any>]",
+        "1",
+        "As & { readonly [K in keyof As]: As[K] }",
+      );
       expect(result.node).toBe("1");
       expect(result.cli.stdout).not.toContain("List<number> := make()");
       expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");

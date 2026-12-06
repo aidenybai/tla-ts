@@ -1331,8 +1331,9 @@ export const frameModel = (
   };
   const constructing: ts.Type[] = [];
   const substitutions = new Map<ts.Type, ts.Type>();
-  const isNonEmpty = (type: ts.Type) => {
+  const isNonEmpty = (type: ts.Type): boolean => {
     const substituted = substitutions.get(type) ?? type;
+    if (substituted.isIntersection()) return substituted.types.some(isNonEmpty);
     const constraint = substituted.isTypeParameter()
       ? checker.getBaseConstraintOfType(substituted)
       : substituted;
