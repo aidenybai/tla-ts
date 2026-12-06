@@ -148,7 +148,7 @@ import {
   type SuccessorLaunch,
   type SuccessorWorkers,
 } from "./successor-workers";
-import { encodeWorkerModules, encodeWorkerValues } from "./typescript/spec/worker-program";
+import { encodeWorkerValues } from "./typescript/spec/worker-values";
 import type { PlainRecord } from "./plain-module";
 import {
   enumerateTypedFilter,
@@ -520,9 +520,7 @@ const searchStates = (
   const captureOutput = output.captureOutput;
   const loadedModules = new Map<string, string | undefined>();
   const loadedClasses = new Map<string, Uint8Array | undefined>();
-  const programPath = (options.workers ?? 1) > 1 ? options.programPath : undefined;
-  const workerModules =
-    programPath === undefined ? undefined : encodeWorkerModules(options.preparedModules ?? []);
+  const workerModules = options.workerProgram;
   const laidOut = options.preparedModules?.find(
     (prepared) => prepared.layout !== undefined,
   )?.module;
@@ -530,7 +528,7 @@ const searchStates = (
   let localFacts: LocalFacts | undefined;
   const created = createCheckEnvironment(
     config,
-    programPath === undefined
+    workerModules === undefined
       ? options
       : {
           ...options,

@@ -168,7 +168,7 @@ export const checkWithClock = async (
     options.coverage !== undefined ||
     options.maxStoredValues !== undefined ||
     options.isContinued === true ||
-    options.programPath !== undefined ||
+    options.workerProgram !== undefined ||
     config.view !== undefined ||
     config.periodic !== undefined ||
     config.postconditions.length > 0 ||

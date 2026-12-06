@@ -5,7 +5,8 @@ import type { CliSettings } from "./search";
 import type { Successor } from "./successors";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import { getRankedCount, getRankedStrings, getValueFlags, rankString, type Value } from "./values";
-import type { WorkerProgram, WorkerValues } from "./typescript/spec/worker-program";
+import type { WorkerProgram } from "./typescript/spec/worker-program";
+import type { WorkerValues } from "./typescript/spec/worker-values";
 import { CHECK_STACK_MB } from "./worker";
 
 // Deviation from TLC: reports what one worker does, where TLC's workers can vary between runs.

@@ -132,6 +132,7 @@ import {
   withHeadline,
 } from "./tlc/messages";
 import { createTlcOrder, type SharedContexts } from "./tlc/order";
+import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { ParsedSource } from "./sany/generator";
 import { getPrimedRanges, walkSuccessors } from "./tlc/replay";
 import { getTlcFingerprint, getTlcFingerprints, setFingerprintPolynomial } from "./tlc/fingerprint";
@@ -176,7 +177,7 @@ export interface CliSettings {
   overriddenModules?: ReadonlySet<string>;
   base?: CheckBase;
   rankedStrings?: readonly string[];
-  programPath?: string;
+  workerProgram?: WorkerProgram;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
