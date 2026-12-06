@@ -1008,6 +1008,7 @@ export const specialize = (
   const argumentCounts = new Set<ts.PropertyAccessExpression>();
   const identifiers = new Set<string>();
   const codes: { id: number; definition?: CodeNode }[] = [];
+  const emptyFunctionCodes: number[] = [];
   const bodies: Code[] = [];
   let isAsync = false;
   const loops: { id: number; body?: CodeNode }[] = [];
@@ -3524,6 +3525,16 @@ export const specialize = (
       body !== undefined &&
       !hasClosure(body) &&
       (functionNode.kind === "arrow" || !readsThis(body));
+    if (
+      (functionNode.kind === "normal" || functionNode.kind === "arrow") &&
+      flavor === "normal" &&
+      parameters.length === 0 &&
+      body !== undefined &&
+      ts.isBlock(body) &&
+      body.statements.length === 0
+    ) {
+      emptyFunctionCodes.push(id);
+    }
     return defineRecord(
       id,
       isStrict,
@@ -5494,6 +5505,13 @@ export const specialize = (
     "",
   );
   addDefinition(defineOperator("Program", ["s"], program));
+  addDefinition(
+    defineOperator(
+      "IsEmptyFunctionCode",
+      ["id"],
+      apply("\\in", ["id", setOf(emptyFunctionCodes.map(numeral))]),
+    ),
+  );
   const sources = files.map((file) =>
     getSourceString(
       (sourceSegments.get(file.sourceFile) ?? [])

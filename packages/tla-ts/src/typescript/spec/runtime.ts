@@ -1186,7 +1186,19 @@ const HOST_PATCHES = [
     from: `ELSE Ok(SetO(s, this, [O(s, this) EXCEPT !.slots.cells =
                    Append(@, [target |-> a1, heldValue |-> Arg(args, 2),
                               unregisterToken |-> IF token = Undefined THEN Empty ELSE token])]), Undefined)`,
-    to: `ELSE Assert(FALSE, "tla-ts can't tell when the host collects a registered target, which runs the registry's callback")`,
+    to: `ELSE IF O(s, O(s, this).slots.cleanupCallback).class # "function"
+                 \\/ ~IsEmptyFunctionCode(O(s, O(s, this).slots.cleanupCallback).slots.body.id)
+              THEN Assert(FALSE, "tla-ts can't tell when the host collects a registered target, which runs the registry's callback")
+              ELSE Ok(SetO(s, this, [O(s, this) EXCEPT !.slots.cells =
+                   Append(@, [target |-> a1, heldValue |-> Arg(args, 2),
+                              unregisterToken |-> IF token = Undefined THEN Empty ELSE token])]), Undefined)`,
+  },
+  {
+    name: "FinalizationRegistryBuiltin",
+    from: `ELSE LET cells == O(s, this).slots.cells`,
+    to: `ELSE IF s.task.kind # "main" /\\ O(s, this).slots.cells # <<>>
+         THEN Assert(FALSE, "tla-ts can't tell whether the host collected a registered target before a later job unregisters it")
+         ELSE LET cells == O(s, this).slots.cells`,
   },
   {
     name: "NotifyWaiters",

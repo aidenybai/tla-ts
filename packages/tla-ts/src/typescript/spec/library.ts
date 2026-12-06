@@ -290,6 +290,7 @@ export const HOOKS = new Map([
   ["HostCalendarMonthDay", "key"],
   ["HostIntl", "key"],
   ["HostDomOwners", "kind, fallback, key"],
+  ["IsEmptyFunctionCode", "id"],
   ["ModuleNode", "id"],
   ["ModuleDeclarations", "s, ctx, node"],
 ]);
