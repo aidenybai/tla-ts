@@ -1,0 +1,40 @@
+name: Runner trial
+
+on:
+  pull_request:
+    paths: [.github/workflows/runner-trial.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trial:
+    name: ${{ matrix.task }} on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubicloud-standard-4]
+        task: [typecheck, conformance]
+        include:
+          - task: typecheck
+            command: pnpm run typecheck
+          - task: conformance
+            command: pnpm run build && pnpm --filter @tla-ts/conformance conformance --time-limit 300 --memory-limit 3072 --shard 1/8
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - run: nproc && grep -m1 "model name" /proc/cpuinfo && free -g
+      - run: ${{ matrix.command }}
