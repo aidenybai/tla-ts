@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
-import { getLocals, isReference, type Locals } from "./locals";
+import { getLocals, getOuterParts, isReference, type Locals } from "./locals";
 import type { ResolutionFailure } from "./resolve";
 import {
   afterBlankLine,
@@ -613,12 +613,8 @@ const getArgumentCountReads = (nodes: readonly ts.Node[]) => {
       reads.add(read);
       return true;
     }
-    if (
-      (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) ||
-      ts.isClassStaticBlockDeclaration(node)
-    ) {
-      return true;
-    }
+    const outer = getOuterParts(node);
+    if (outer !== undefined) return outer.every(isCounted);
     return ts.forEachChild(node, (child) => (isCounted(child) ? undefined : true)) === undefined;
   };
   return nodes.every(isCounted) ? reads : undefined;
@@ -638,17 +634,8 @@ const isOperand = (node: ts.Expression) => {
 
 const getMayUseArguments = (node: ts.Node): boolean => {
   if (ts.isIdentifier(node)) return node.text === "arguments" && isReference(node);
-  if (
-    (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) ||
-    ts.isClassStaticBlockDeclaration(node)
-  )
-    return false;
-  if (ts.isPropertyDeclaration(node))
-    return (
-      node.name !== undefined &&
-      ts.isComputedPropertyName(node.name) &&
-      getMayUseArguments(node.name)
-    );
+  const outer = getOuterParts(node);
+  if (outer !== undefined) return outer.some(getMayUseArguments);
   return ts.forEachChild(node, (child) => (getMayUseArguments(child) ? true : undefined)) ?? false;
 };
 

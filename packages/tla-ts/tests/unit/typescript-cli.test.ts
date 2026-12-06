@@ -1504,6 +1504,28 @@ describe("the CLI with TypeScript files", () => {
         /^TlaHeapLimitError: tla-ts can't check this program within Node's default heap of \d+ MB\n$/,
       );
     });
+
+    it("keeps the files a shared group checked before it ran out of the heap", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "small.mjs"), getScript(10));
+      writeFileSync(join(directory, "large.mjs"), getScript(20_000));
+      writeFileSync(join(directory, "late.mjs"), getScript(10));
+      const result = spawnSync(
+        process.execPath,
+        ["--max-old-space-size=300", DIST_CLI, "-shared", "small.mjs", "large.mjs", "late.mjs"],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(result.status).toBe(255);
+      expect(result.stdout.match(/^(Checking|tla-ts checks) .*$/gm)).toEqual([
+        "Checking small.mjs",
+        "tla-ts checks large.mjs alone [heap-split]: its group ran out of Node's heap",
+        "Checking large.mjs",
+        "Checking late.mjs",
+      ]);
+      expect(result.stderr).toMatch(
+        /^TlaHeapLimitError: tla-ts can't check this program within Node's default heap of \d+ MB\n$/,
+      );
+    });
   });
 
   describe("stops only the export whose check runs out of the heap that Node gives it", () => {
@@ -1570,6 +1592,41 @@ describe("the CLI with TypeScript files", () => {
       const unexported = runLimited(directory, false);
       expect(held.status).toBe(unexported.status);
       expect(getChecked(held.stdout)).toBe(getChecked(unexported.stdout));
+    });
+
+    it("checks such a file of a shared run as a run of it alone does", () => {
+      const directory = copyFixtures("passing");
+      const alone = runLimited(directory, true);
+      writeFileSync(
+        join(directory, "small.ts"),
+        "export const isOne = (value: 0 | 1) => value === 1;\n",
+      );
+      const shared = spawnSync(
+        process.execPath,
+        [
+          "--max-old-space-size=100",
+          DIST_CLI,
+          "-strictThrows",
+          "-seed",
+          "1",
+          "-fp",
+          "1",
+          "-shared",
+          "small.ts",
+          "held.ts",
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const getMasked = (stdout: string) =>
+        stdout
+          .replace(/\[pid: \d+\]/g, "")
+          .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, "")
+          .replace(/Finished in \S+/g, "");
+      expect(shared.status).toBe(alone.status);
+      expect(shared.stderr).toBe(alone.stderr);
+      expect(getMasked(shared.stdout.split("Checking held.ts\n").at(-1) ?? "")).toBe(
+        getMasked(alone.stdout),
+      );
     });
   });
 
@@ -1711,6 +1768,9 @@ describe("the CLI with TypeScript files", () => {
       [
         "exports.tick = () => {\n  tick();\n  exports.isBounded = isBounded;\n};\nexports.isBounded = () => true;",
       ],
+      [
+        "exports.tick = function () {\n  new (class {\n    self = this;\n  })();\n  tick();\n};\nexports.isBounded = isBounded;",
+      ],
     ])("agrees with Node where %s", (exported) => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "model.cjs"), getModel(3, exported));
@@ -1781,6 +1841,11 @@ describe("the CLI with TypeScript files", () => {
       [
         "its this is the caller's",
         "exports.tick = function () {\n  this.tick = tick;\n  tick();\n};\nexports.isBounded = isBounded;",
+        "tla-ts can't call exports.tick as Node's callers do: its this is the object that each reads it from",
+      ],
+      [
+        "its this is the caller's in a computed key",
+        'exports.tick = function () {\n  ({ [(this.tick = tick, "key")]() {} });\n  tick();\n};\nexports.isBounded = isBounded;',
         "tla-ts can't call exports.tick as Node's callers do: its this is the object that each reads it from",
       ],
     ])("stops at a function that %s", (_value, exported, message) => {

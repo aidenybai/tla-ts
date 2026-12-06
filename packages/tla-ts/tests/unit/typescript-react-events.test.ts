@@ -214,4 +214,63 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.thrown).toEqual([thrown]);
     expect(outcome.stop).toBeUndefined();
   });
+
+  const DISPATCHED: [string, string][] = [
+    [
+      "export const Menu",
+      `const guard = (node: HTMLElement) => {
+  const outer = window.event;
+  const fake = document.createEvent("Event");
+  let caught: unknown;
+  const onError = (event: ErrorEvent) => {
+    caught = event.error;
+    event.preventDefault();
+  };
+  const callback = () => {
+    throw new RangeError("inside");
+  };
+  window.addEventListener("error", onError);
+  node.addEventListener("react-guard", callback);
+  fake.initEvent("react-guard", false, false);
+  const isNotCanceled = node.dispatchEvent(fake);
+  node.removeEventListener("react-guard", callback);
+  window.removeEventListener("error", onError);
+  return caught instanceof RangeError && isNotCanceled && window.event === outer;
+};
+
+export const Menu`,
+    ],
+    [
+      'event.currentTarget.closest("nav") !== null',
+      '!isInside &&\n  (() => {\n    if (!guard(event.currentTarget)) throw new Error("unguarded");\n    return true;\n  })()',
+    ],
+  ];
+
+  it("passes a listener's error that the window's error listener cancels, as React's development build reads it", () => {
+    const outcome = checkComponents("menu.tsx", MENU, DISPATCHED);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("rejects a listener's error that no listener on the window cancels", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [
+      ...DISPATCHED,
+      ["event.preventDefault();", ""],
+    ]);
+    const thrown = "click button 2 throws: RangeError: inside";
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+  });
+
+  it("stops at an event that the program dispatches before it initializes it", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [
+      ...DISPATCHED,
+      ['fake.initEvent("react-guard", false, false);', ""],
+    ]);
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's EventTarget.dispatchEvent, which its DOM model leaves out",
+    );
+  });
 });

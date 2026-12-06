@@ -555,6 +555,52 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("reports a stripping error that Node prints in another format without crashing", () => {
+    const write = (entry: string, imported: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "a.ts"), entry);
+      writeFileSync(join(directory, "b.ts"), imported);
+      return directory;
+    };
+    const entry = `import { Color } from "./b.ts"; // ${"x".repeat(62)}\nexport const getColor = () => Color.Red;\n`;
+    const message = "TypeScript enum is not supported in strip-only mode";
+
+    it("reports an imported file's error as Node does", () => {
+      const directory = write(
+        entry,
+        `// ${"padding ".repeat(9)}\nexport enum Color { Red, Green }\n`,
+      );
+      const node = runNode(directory, "a.ts");
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain(message);
+      const result = runCli(directory, ["a.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(message);
+      expect(result.stderr).not.toContain("RangeError");
+    });
+
+    it("agrees with Node where the imported file strips", () => {
+      const directory = write(
+        entry,
+        `// ${"padding ".repeat(9)}\nexport const Color = { Red: 0 };\n`,
+      );
+      const node = getExit(runNode(directory, "a.ts"));
+      expect(node).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["a.ts"]))).toEqual(node);
+    });
+
+    it("reports an entry's error that spans lines as Node does", () => {
+      const directory = write("const pad = 1;\nif (pad) {\n        enum Color {\nRed }\n}\n", "");
+      const node = runNode(directory, "a.ts");
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain(message);
+      const result = runCli(directory, ["a.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(message);
+      expect(result.stderr).not.toContain("RangeError");
+    });
+  });
+
   describe("elides the imports and exports that tsc's emit elides, where the project doesn't keep them", () => {
     const getSource = (expected: string) =>
       `import { type Shape } from "shapes";\nimport { getSize, Size } from "./lib.js";\ninterface Point {\n    x: number;\n}\nconst size: Size = getSize();\nconst shape: Shape = "square";\nif (shape + size !== "${expected}") {\n    throw new Error(shape + size);\n}\nexport { Point };\n`;
@@ -1456,6 +1502,50 @@ describe("the CLI with TypeScript files", () => {
     );
     expect(getExit(runNode(directory, "deep.ts"))).toEqual([0, ""]);
     expect(getExit(runCli(directory, ["deep.ts"]))).toEqual([0, ""]);
+  });
+
+  describe("checks the functions that a module re-exports, by the names Node imports them by", () => {
+    const getRun = (body: string, named: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "lib.ts"), `export const inc = (n: 0 | 1 | 2) => ${body};\n`);
+      writeFileSync(
+        join(directory, "other.ts"),
+        'export const inc = (n: 0 | 1 | 2) => {\n  throw new Error("ambiguous");\n};\nexport const dec = (n: 0 | 1 | 2) => n - 1;\n',
+      );
+      writeFileSync(join(directory, "mid.ts"), 'export * from "./lib.ts";\n');
+      writeFileSync(
+        join(directory, "barrel.ts"),
+        `export * from "./mid.ts";\nexport * from "./other.ts";\n${named}\n`,
+      );
+      writeFileSync(
+        join(directory, "node.ts"),
+        'import * as barrel from "./barrel.ts";\nconsole.log(JSON.stringify(Object.entries(barrel).flatMap(([name, value]) => (typeof value === "function" ? [[name, value]] : Object.entries(value).map(([member, inner]) => [`${name}.${member}`, inner]))).map(([name, f]) => [name, ...[0, 1, 2].map((n) => { try { return f(n); } catch (error) { return error.message; } })])));\n',
+      );
+      return {
+        node: runNode(directory, "node.ts").stdout.trim(),
+        cli: runCli(directory, ["-strictThrows", "barrel.ts"]),
+      };
+    };
+
+    it("agrees with Node", () => {
+      const result = getRun(
+        "n + 1",
+        'export { inc as plusOne } from "./lib.ts";\nexport * as tools from "./mid.ts";',
+      );
+      expect(result.node).toBe('[["dec",-1,0,1],["plusOne",1,2,3],["tools.inc",1,2,3]]');
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.cli.status).toBe(0);
+    });
+
+    it.each([
+      ["plusOne", 'export { inc as plusOne } from "./lib.ts";'],
+      ["tools.inc", 'export * as tools from "./mid.ts";'],
+    ])("stops where %s throws", (name, named) => {
+      const result = getRun('{\n  if (n === 2) throw new Error("two");\n  return n + 1;\n}', named);
+      expect(result.node).toBe(`[["dec",-1,0,1],["${name}",1,2,"two"]]`);
+      expect(result.cli.stdout).toContain(`"${name} throws: two"`);
+      expect(result.cli.status).toBe(10);
+    });
   });
 
   it("tells a program whose check overflows its stack, though Node runs it", () => {

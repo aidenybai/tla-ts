@@ -46,8 +46,8 @@ AsyncResourceBuiltin == <<"Module", "asyncResource">>
 BuiltinSlots == {"id", "constructor", "data", "realm", "initialName"}
 \* The built-in functions whose data refers to nothing: the host's that stop, and the reads of a
 \* host method's name and length, whose data is a name,
-\* a CommonJS module's require, whose data is its file's number, the reads of process.stdout and
-\* process.stderr, whose data is the stream's name, and the RegExp constructor, whose
+\* a CommonJS module's require, whose data is its file's number, the reads of process.stdin,
+\* process.stdout and process.stderr, whose data is the stream's name, and the RegExp constructor, whose
 \* data is the strings of its last match, as RegExp.$1 reads, and the DOM model's traps, whose data
 \* names the objects they trap for.
 NamedBuiltins ==

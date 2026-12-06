@@ -1002,6 +1002,7 @@ const PROCESS_EXPORTS = [
   "hrtime",
   "platform",
   "stderr",
+  "stdin",
   "stdout",
   "version",
   "versions",
@@ -1921,6 +1922,7 @@ const getHostProcess = (files: readonly ProgramFile[], entry: string, system: Pr
     [] key = "cwd" -> ${getUnitsOf(host.cwd)}
     [] key = "versions" -> ${getPairs(host.versions)}
     [] key = "env" -> ${getPairs(host.env)}
+    [] key = "stdin" -> ${getStream(host.stdin)}
     [] key = "stdout" -> ${getStream(host.stdout)}
     [] key = "stderr" -> ${getStream(host.stderr)}
     [] key = "keys" -> {${host.keys.map(getUnitsOf).join(", ")}}`;
