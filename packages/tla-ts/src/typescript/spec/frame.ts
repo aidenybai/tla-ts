@@ -820,8 +820,8 @@ export const frameModel = (
         : [],
     ),
   ]);
-  const getCalledSignature = (type: ts.TypeNode, initializer: ts.Expression) => {
-    const signatures = checker.getTypeFromTypeNode(type).getCallSignatures();
+  const getCalledSignature = (type: ts.Type, initializer: ts.Expression) => {
+    const signatures = type.getCallSignatures();
     if (signatures.length === 0) return undefined;
     const call = skipCasts(initializer);
     const isDual =
@@ -880,13 +880,26 @@ export const frameModel = (
     if (node?.body !== undefined && !isHidden) {
       return [{ ...declared, node, body: node.body, tags: statementTags }];
     }
-    if (initializer === undefined || type === undefined) return [];
-    if (ts.isFunctionTypeNode(type)) {
+    if (initializer === undefined) return [];
+    if (type !== undefined && ts.isFunctionTypeNode(type)) {
       return [{ ...declared, node: type, body: initializer, tags: statementTags }];
     }
-    const signature = getCalledSignature(type, initializer);
+    const aliased = skipCasts(initializer);
+    const signature =
+      type !== undefined
+        ? getCalledSignature(checker.getTypeFromTypeNode(type), initializer)
+        : ts.isIdentifier(aliased) || ts.isPropertyAccessExpression(aliased)
+          ? getCalledSignature(checker.getTypeAtLocation(declared.identifier), initializer)
+          : undefined;
     const called = signature?.value.getDeclaration();
-    return signature !== undefined && called !== undefined
+    return signature !== undefined &&
+      called !== undefined &&
+      (type !== undefined ||
+        ((ts.isFunctionDeclaration(called) ||
+          ts.isMethodDeclaration(called) ||
+          ts.isArrowFunction(called) ||
+          ts.isFunctionExpression(called)) &&
+          called.body !== undefined))
       ? [
           {
             ...declared,
@@ -2664,18 +2677,21 @@ export const frameModel = (
       );
     }),
   );
-  const importsReact = sourceFile.statements.some(
-    (statement) =>
-      ts.isImportDeclaration(statement) &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
-      statement.moduleSpecifier.text === "react",
-  );
+  const importsReact = (file: ts.SourceFile) =>
+    file.statements.some(
+      (statement) =>
+        ts.isImportDeclaration(statement) &&
+        ts.isStringLiteral(statement.moduleSpecifier) &&
+        statement.moduleSpecifier.text === "react",
+    );
+  const getShownName = (definition: Exported) =>
+    definition.imported?.path ?? bindings.get(definition.name) ?? definition.name;
   const hooks = new Set(
     exported.filter(
       (definition) =>
-        importsReact &&
+        importsReact(definition.declaration.getSourceFile()) &&
         !components.has(definition) &&
-        /^use[A-Z0-9]/.test(bindings.get(definition.name) ?? definition.name),
+        /^use[A-Z0-9]/.test(definition.imported?.name ?? getShownName(definition)),
     ),
   );
   const called = exported.filter((definition, exportIndex) => {
@@ -2721,7 +2737,7 @@ export const frameModel = (
       ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
       : "";
     const props = getParameters(definition).at(0);
-    const shownName = bindings.get(definition.name) ?? definition.name;
+    const shownName = getShownName(definition);
     const calledName = definition.imported?.path ?? definition.name;
     const untyped =
       reason === undefined || isStep || getTag(definition) !== undefined

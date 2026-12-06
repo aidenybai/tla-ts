@@ -230,14 +230,17 @@ export const findUnnamedCommonJsExport = (sourceFile: ts.SourceFile) => {
   );
 };
 
-const isTypedCallable = (declaration: ts.VariableDeclaration) => {
+const isPossiblyCallable = (declaration: ts.VariableDeclaration) => {
   const type = declaration.type;
+  const initializer =
+    declaration.initializer === undefined ? undefined : skipCasts(declaration.initializer);
   return (
-    declaration.initializer !== undefined &&
-    type !== undefined &&
-    (ts.isFunctionTypeNode(type) ||
-      ts.isTypeReferenceNode(type) ||
-      (ts.isTypeLiteralNode(type) && type.members.some(ts.isCallSignatureDeclaration)))
+    initializer !== undefined &&
+    (type === undefined
+      ? ts.isIdentifier(initializer) || ts.isPropertyAccessExpression(initializer)
+      : ts.isFunctionTypeNode(type) ||
+        ts.isTypeReferenceNode(type) ||
+        (ts.isTypeLiteralNode(type) && type.members.some(ts.isCallSignatureDeclaration)))
   );
 };
 
@@ -280,7 +283,7 @@ export const isScript = (sourceFile: ts.SourceFile) =>
         !(ts.isVariableStatement(statement)
           ? statement.declarationList.declarations.some(
               (declaration) =>
-                getAnyFunction(declaration)?.body !== undefined || isTypedCallable(declaration),
+                getAnyFunction(declaration)?.body !== undefined || isPossiblyCallable(declaration),
             )
           : getAnyFunction(statement)?.body !== undefined)),
   );
