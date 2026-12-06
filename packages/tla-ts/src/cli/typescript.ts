@@ -715,7 +715,7 @@ export const compileTypeScriptFile = (
     const realPath = fileSystem.realpathSync(path);
     const resolvedPath = realPath === resolve(path) ? path : realPath;
     return program
-      .shareParsedFiles([resolvedPath], () =>
+      .shareParsedFiles(() =>
         compileJsTlaEntry(resolvedPath, setBound, isStrictThrows, heldExports),
       )
       .catch((error: unknown) =>
@@ -792,7 +792,7 @@ export const compileSharedProgram = async (
   isStrictThrows = false,
 ): Promise<SharedProgram> => {
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
-  const { getAugmentedNote, getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
+  const { getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
     await import("../typescript/spec/model");
   const { isScript } = await import("../typescript/context");
   const { getCompiledText, parseFile } = await import("../typescript/program");
@@ -860,9 +860,7 @@ export const compileSharedProgram = async (
     }
     const code = spec.loadModule("ProgramCode") ?? "";
     if (code.length > budget) return { kind: "oversize", characters: code.length };
-    const shown = paths.flatMap((path, index) =>
-      plans[index]?.isAugmented === true ? [getAugmentedNote(path)] : [],
-    );
+    const shown: string[] = [];
     const files = paths.map((path, index): SharedFile | undefined => {
       const plan = plans[index];
       if (plan === undefined) return undefined;

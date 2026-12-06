@@ -568,6 +568,26 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("searches a set literal by halves once ToString prints it, as TLC's SetEnumValue#toString sorts the set in place", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET S == {1, 1} IN PrintT(ToString(<<S>>)) /\\ PrintT([za |-> 1] \\in S)",
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      ['"<<{1}>>"'],
+      "Attempted to compare record:\n[za |-> 1]\nwith non-record\n1",
+    ]);
+  });
+
+  it("keeps the operands of a union that ToString prints unsorted, as TLC's SetCupValue#toString prints a new set", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET S == {1, 1} IN PrintT(ToString(S \\cup {2})) /\\ PrintT([za |-> 1] \\in S)",
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      ['"{1, 2}"'],
+      "Attempted to check equality of integer 1 with non-integer:\n[za |-> 1]",
+    ]);
+  });
+
   it("sorts a function that a set literal holding a lazy function compares as it prints, as TLC's compareTo normalizes both sides", async () => {
     const body = [
       'ASSUME LET G == ("b" :> 1 @@ "a" :> 2) IN PrintT(ToString({[k \\in {} |-> 0], G})) /\\ PrintT(ToString(G))',
@@ -953,6 +973,39 @@ describe("printing matches TLC", () => {
       [],
       "Attempted to compare record:\n[a |-> 0, b |-> 1]\nwith non-record\n<<1, 2>>",
     ]);
+  });
+
+  it("fails on a record in a sorted set of tuples of another length, as TLC's ValueVec#search makes the record the receiver", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET s == [zb |-> 2, za |-> 0, zc |-> 0] S == {<<1, 2>>} IN PrintT(S) /\\ PrintT(s \\in S)",
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      ["{<<1, 2>>}"],
+      "Attempted to compare record:\n[zb |-> 2, za |-> 0, zc |-> 0]\nwith non-record\n<<1, 2>>",
+    ]);
+  });
+
+  it("prints a record in written order when TLC's RecordValue#equals fails on a tuple of the same length", async () => {
+    const output = await checkPrinting(
+      [
+        "Order == [zb |-> 0, za |-> 0, zc |-> 0]",
+        "ASSUME LET F == <<2, 0, 1>> H == [zc |-> 1, za |-> 1, zb |-> 2] IN PrintT(<<H>> = <<F>>)",
+      ].join("\n"),
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      [],
+      "Attempted to check equality of record:\n[zc |-> 1, za |-> 1, zb |-> 2]\nwith non-record\n<<2, 0, 1>>",
+    ]);
+  });
+
+  it("fails on a record key that @@ adds to tuple keys, as TLC's sort makes the record the receiver", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET J == <<2, 0, 2>> K == <<1, 0, 2>> P == [zb |-> 2, za |-> 1] IN PrintT((P :> 0) @@ (K :> 2 @@ J :> 1))",
+    );
+    expect(output.printed).toEqual([]);
+    expect(output.result.violation?.message).toContain(
+      "Attempted to compare record:\n[zb |-> 2, za |-> 1]\nwith non-record\n<<1, 0, 2>>",
+    );
   });
 
   it.each([
