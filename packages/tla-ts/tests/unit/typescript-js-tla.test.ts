@@ -770,6 +770,35 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("calls a function that an object's keys reach, which the script names nowhere else", () => {
+    const getSource = (expected: string) => `
+      const replacer = {
+        "a-b": function () {
+          return "first";
+        },
+        "c-d": () => "second",
+      };
+      const result = Object.entries(replacer)
+        .map((entry) => entry[0] + entry[1]())
+        .join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() =>
+        runInNewContext(stripTypeScriptTypes(getSource("a-bfirst,c-dsecond"))),
+      ).not.toThrow();
+      expect((await checkScript(getSource("a-bfirst,c-dsecond"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource("a-bsecond,c-dfirst")))).toThrow(
+        "a-bfirst,c-dsecond",
+      );
+      expect((await checkScript(getSource("a-bsecond,c-dfirst"))).message).toContain(THREW);
+    });
+  });
+
   describe("runs a script outside strict mode as sloppy code", () => {
     const getSource = (expected: string) => `
       function mapped(first: unknown) {
