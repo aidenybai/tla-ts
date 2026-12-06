@@ -1,16 +1,15 @@
-import { IconBrandGithub, IconTriangleFill } from "@pierre/icons";
 import { Code } from "@/components/code";
 import { BenchmarkChart } from "@/components/benchmark-chart";
 import { Example } from "@/components/example";
 import { Hero } from "@/components/hero";
 import { Section } from "@/components/section";
+import { ProjectLinks } from "@/components/project-links";
 import { Prompt } from "@/components/prompt";
 import { Content } from "@/components/content";
 import { Footer } from "@/components/footer";
 import { CaseStudies, FoundBugs } from "@/components/found-bugs";
 import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { Link } from "@/components/ui/link";
 import { install, prompt, reference } from "virtual:site-data";
 import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
@@ -24,19 +23,7 @@ const Page = () => (
           Formally verify TypeScript code with{" "}
           <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
         </p>
-        <div className="flex gap-2">
-          <a
-            href="https://github.com/aidenybai/tla-ts"
-            className={buttonVariants({ variant: "default" })}
-          >
-            <IconBrandGithub aria-hidden data-icon="inline-start" className="size-4" />
-            GitHub
-          </a>
-          <a href="/playground" className={buttonVariants()}>
-            <IconTriangleFill data-icon="inline-start" className="size-2.5 rotate-90" />
-            Playground
-          </a>
-        </div>
+        <ProjectLinks />
       </Hero.Body>
     </Hero.Root>
     <div className="mt-20 flex flex-col gap-20">

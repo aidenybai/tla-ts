@@ -95,6 +95,8 @@ const BUGS = [
   },
 ];
 
+export const BUG_COUNT = BUGS.length;
+
 const ProjectLogo = (props: LogoProps) => (
   <svg
     aria-hidden
@@ -120,7 +122,7 @@ export const FoundBugs = () => (
         </span>
       ))}
     </span>
-    <span>Found {BUGS.length} bugs in popular projects</span>
+    <span>Found {BUG_COUNT} bugs in popular projects</span>
   </a>
 );
 

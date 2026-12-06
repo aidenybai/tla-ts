@@ -1,5 +1,7 @@
 import { Article } from "@/components/article";
 import { Footer } from "@/components/footer";
+import { BUG_COUNT, CaseStudies } from "@/components/found-bugs";
+import { ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
@@ -13,7 +15,7 @@ const INTERNALS_TITLE = "Under the hood";
 const LIMITS_TITLE = "Limitations";
 const REASON_TITLE = "Why formal verification";
 const NEXT_TITLE = "What’s next";
-const CLOSING_TITLE = "We should formalize all software!!!!!!";
+const CLOSING_TITLE = "It’s time to formalize all software!!";
 
 const BACKGROUND_PARAGRAPHS = [
   "Before we start - this article is a collection of ramblings by a human, primarily for human consumption.",
@@ -94,6 +96,7 @@ const Page = () => (
         model, and helps your coding agent find sequences of events that break things. If you
         haven’t seen it yet, ask your agent to check out the website or poke around the GitHub repo.
       </p>
+      <ProjectLinks />
       <Section.Root>
         <Section.Title>{BACKGROUND_TITLE}</Section.Title>
         {BACKGROUND_PARAGRAPHS.map((paragraph) => (
@@ -139,14 +142,20 @@ const Page = () => (
       </Section.Root>
       <Section.Root>
         <Section.Title>{EXAMPLE_TITLE}</Section.Title>
-        <p className="text-pretty">For example, imagine [real example from TLA-ts].</p>
+        <p className="text-pretty">
+          For example, imagine <Link href="https://github.com/aidenybai/solid/pull/1">SolidJS</Link>
+          ’s <InlineCode>from()</InlineCode>, which lets you read a subscription one value at a time
+          with <InlineCode>next()</InlineCode>.
+        </p>
         <p className="text-pretty">The code works for the expected path:</p>
         <p className="whitespace-pre-line">
-          {"[expected event]\n→ [expected event]\n→ [valid state]"}
+          {"next() is called\n→ the source sends a value\n→ the promise resolves"}
         </p>
         <p className="text-pretty">But a different ordering breaks it:</p>
         <p className="whitespace-pre-line">
-          {"[event A]\n→ [event B]\n→ [event A finishes]\n→ [invalid state]"}
+          {
+            "next() is called\n→ next() is called again\n→ the source closes\n→ the first promise never settles"
+          }
         </p>
         <p className="text-pretty">
           Each individual operation can look correct. The bug only exists in the ordering.
@@ -172,9 +181,9 @@ const Page = () => (
       <Section.Root>
         <Section.Title>{SCALE_TITLE}</Section.Title>
         <p className="text-pretty">
-          I tried TLA-ts on more than 100 JavaScript packages and found [N] bugs. [Insert strongest
-          result and visual here.]
+          I tried TLA-ts on more than 100 JavaScript packages and found {BUG_COUNT} bugs.
         </p>
+        <CaseStudies />
         <p className="text-pretty">
           A lot of the bugs involved ordering, retries, cancellation, initialization, or cleanup.
           Each function looked reasonable on its own. A particular sequence of calls put the program
