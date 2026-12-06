@@ -216,6 +216,8 @@ const MOST_PATH_LENGTH = 3;
 
 const MOST_NESTED_TYPES = 24;
 
+const NO_TYPES: readonly ts.Type[] = [];
+
 export const UNKNOWN_VALUES = [
   { label: "undefined", value: "[s |-> s, v |-> Undefined]", lowered: "Undefined" },
   { label: "null", value: "[s |-> s, v |-> Null]", lowered: "Null" },
@@ -811,20 +813,13 @@ export const frameModel = (
 
   const findDomains = (
     types: readonly ts.Type[],
-    path: readonly ts.Type[],
     nodes: readonly (ts.TypeNode | undefined)[],
     isHeldOptional: (position: number) => boolean = () => false,
     isMethod = false,
   ) =>
     types.reduce<Domain[] | Infinite>((domains, type, position) => {
       if (!Array.isArray(domains)) return domains;
-      const domain = findSizedDomain(
-        type,
-        path,
-        nodes[position],
-        isHeldOptional(position),
-        isMethod,
-      );
+      const domain = findSizedDomain(type, nodes[position], isHeldOptional(position), isMethod);
       return isUnlisted(domain) ? domain : [...domains, domain];
     }, []);
   const getLiteral = (type: ts.Type): string | undefined => {
@@ -1348,6 +1343,26 @@ export const frameModel = (
     }, new Map());
   };
   const constructing: ts.Type[] = [];
+  const expanding: ts.Type[] = [];
+  const expandingByKey = new Map<ts.Type | ts.Symbol | undefined, ts.Type[]>();
+  const getExpansionKey = (type: ts.Type) =>
+    type.flags & ts.TypeFlags.TypeParameter
+      ? type.getSymbol()
+      : getTypeArguments(type).length > 0
+        ? getTarget(type)
+        : type;
+  const enterExpansion = (key: ts.Type | ts.Symbol | undefined, type: ts.Type) => {
+    expanding.push(type);
+    const same = expandingByKey.get(key) ?? [];
+    if (same.length === 0) expandingByKey.set(key, same);
+    same.push(type);
+    return same;
+  };
+  const leaveExpansion = (key: ts.Type | ts.Symbol | undefined, same: ts.Type[]) => {
+    expanding.pop();
+    same.pop();
+    if (same.length === 0) expandingByKey.delete(key);
+  };
   const substitutions = new Map<ts.Type, ts.Type>();
   const constructors = new Map<string, Constructor>();
   const constructedTypes = new Map<string, ts.Type>();
@@ -1374,12 +1389,13 @@ export const frameModel = (
     constructedTypes.set(field, type);
     return field;
   };
-  const getConstructedDomain = (type: ts.Type, outer: readonly ts.Type[]): Domain | undefined => {
+  const getConstructedDomain = (type: ts.Type): Domain | undefined => {
     const symbol = getTarget(type);
     if (
       constructing.length >= MOST_CONSTRUCTED_DEPTH ||
       symbol === undefined ||
-      [...outer, ...constructing].some((inner) => getTarget(inner) === symbol) ||
+      expanding.some((inner) => getTarget(inner) === symbol) ||
+      constructing.some((inner) => getTarget(inner) === symbol) ||
       !(symbol.declarations ?? []).some(
         (declaration) => !declaration.getSourceFile().isDeclarationFile,
       )
@@ -1410,11 +1426,13 @@ export const frameModel = (
           }
           const taken = [...assumed];
           constructing.push(type);
+          const key = getExpansionKey(type);
+          const same = enterExpansion(key, type);
           const domains = findDomains(
             parameters.map((parameter) => parameter.type),
-            [...outer, type],
             parameters.map((parameter) => parameter.node),
           );
+          leaveExpansion(key, same);
           constructing.pop();
           const shorter =
             Array.isArray(domains) &&
@@ -1485,18 +1503,14 @@ export const frameModel = (
           .some((property) => checker.getTypeOfSymbol(property).getCallSignatures().length > 0);
   const findSizedDomain = (
     type: ts.Type,
-    outer: readonly ts.Type[],
     node?: ts.TypeNode,
     isHeldOptional = false,
     isMethod = false,
   ): Domain | Infinite => {
-    const constructed =
-      hasMethods(type) && isSampling ? getConstructedDomain(type, outer) : undefined;
+    const constructed = hasMethods(type) && isSampling ? getConstructedDomain(type) : undefined;
     if (constructed !== undefined) return constructed;
-    const domain = findListedDomain(type, outer, node, isHeldOptional, isMethod);
-    return isUnlisted(domain) && isSampling
-      ? (getConstructedDomain(type, outer) ?? domain)
-      : domain;
+    const domain = findListedDomain(type, node, isHeldOptional, isMethod);
+    return isUnlisted(domain) && isSampling ? (getConstructedDomain(type) ?? domain) : domain;
   };
   const isSampled = (type: ts.Type) =>
     (type.flags &
@@ -1514,21 +1528,33 @@ export const frameModel = (
       type.target.elementFlags.some((flag) => (flag & ts.ElementFlags.Required) === 0));
   const findListedDomain = (
     type: ts.Type,
-    outer: readonly ts.Type[],
     node?: ts.TypeNode,
     isHeldOptional = false,
     isMethod = false,
   ): Domain | Infinite => {
-    if (outer.some((outerType) => isSameExpansion(outerType, type))) {
+    const key = getExpansionKey(type);
+    if (
+      (expandingByKey.get(key) ?? NO_TYPES).some((outerType) => isSameExpansion(outerType, type))
+    ) {
       return { type, reason: "holds itself, so it has no end" };
     }
-    if (outer.length >= MOST_NESTED_TYPES) {
+    if (expanding.length >= MOST_NESTED_TYPES) {
       return { type: undefined, reason: `its type nests more than ${MOST_NESTED_TYPES} types` };
     }
-    const path = [...outer, type];
+    const same = enterExpansion(key, type);
+    const domain = findExpandedDomain(type, node, isHeldOptional, isMethod);
+    leaveExpansion(key, same);
+    return domain;
+  };
+  const findExpandedDomain = (
+    type: ts.Type,
+    node: ts.TypeNode | undefined,
+    isHeldOptional: boolean,
+    isMethod: boolean,
+  ): Domain | Infinite => {
     const substituted = substitutions.get(type);
     if (substituted !== undefined && substituted !== type) {
-      return findSizedDomain(substituted, path, undefined, isHeldOptional, isMethod);
+      return findSizedDomain(substituted, undefined, isHeldOptional, isMethod);
     }
     if (!isSampling && isSampled(type)) {
       return getInfinite(type, "tla-ts can choose only some of its values");
@@ -1538,7 +1564,7 @@ export const frameModel = (
       const domain =
         constraint === undefined
           ? { text: `{${rung.values.join(", ")}}`, size: rung.values.length }
-          : findSizedDomain(constraint, path);
+          : findSizedDomain(constraint);
       if (!isUnlisted(domain)) assumed.add(`${checker.typeToString(type)} := ${domain.text}`);
       return domain;
     }
@@ -1596,7 +1622,6 @@ export const frameModel = (
         .toSorted((left, right) => left.place - right.place || compareNames(left.text, right.text));
       const others = findDomains(
         otherTypes.map((inner) => inner.member),
-        path,
         otherTypes.map((inner) => inner.node),
         () => false,
         isMethod,
@@ -1640,7 +1665,6 @@ export const frameModel = (
     ) {
       const elements = findDomains(
         isTypeReference(type) ? checker.getTypeArguments(type) : [],
-        path,
         getArgumentNodes(type, node),
       );
       if (!Array.isArray(elements)) return elements;
@@ -1682,7 +1706,6 @@ export const frameModel = (
     if ((checker.isArrayType(type) || isIterable) && isTypeReference(type)) {
       const element = findSizedDomain(
         checker.getTypeArguments(type)[0],
-        path,
         getArgumentNodes(type, node)[0],
       );
       if (isUnlisted(element)) return element;
@@ -1710,7 +1733,7 @@ export const frameModel = (
           );
         }
         const keyDomain =
-          keyType === undefined ? { text: "{Undefined}", size: 1 } : findSizedDomain(keyType, path);
+          keyType === undefined ? { text: "{Undefined}", size: 1 } : findSizedDomain(keyType);
         if (isUnlisted(keyDomain)) return keyDomain;
         const keyKind = keyType === undefined ? "model" : getShape(keyType)?.kind;
         return ["model", "boolean", "number", "string"].includes(keyKind ?? "")
@@ -1720,7 +1743,7 @@ export const frameModel = (
       if (isUnlisted(keys) && checker.getTypePredicateOfSignature(callback) !== undefined) {
         return keys;
       }
-      const values = findSizedDomain(callback.getReturnType(), path);
+      const values = findSizedDomain(callback.getReturnType());
       if (isUnlisted(values)) return values;
       if (isUnlisted(keys)) {
         assumed.add(
@@ -1777,7 +1800,6 @@ export const frameModel = (
     const fieldTypes = properties.map((property) => checker.getTypeOfSymbol(property));
     const fields = findDomains(
       fieldTypes,
-      path,
       properties.map((property) => {
         const innerDeclaration = property.valueDeclaration;
         return innerDeclaration !== undefined &&
@@ -1865,7 +1887,7 @@ export const frameModel = (
       : domain.text;
   };
   const findDomain = (type: ts.Type, node: ts.TypeNode | undefined) =>
-    getListedText(type, findSizedDomain(type, [], node));
+    getListedText(type, findSizedDomain(type, node));
   const getType = (node: ts.ParameterDeclaration | ts.VariableDeclaration) =>
     checker.getTypeAtLocation(node.name);
   // The values that a parameter of an exported function ranges over, which TLC lists.
@@ -2095,7 +2117,7 @@ export const frameModel = (
     isSampling = false;
     const unlisted = props
       .getProperties()
-      .find((property) => isUnlisted(findSizedDomain(checker.getTypeOfSymbol(property), [])));
+      .find((property) => isUnlisted(findSizedDomain(checker.getTypeOfSymbol(property))));
     isSampling = true;
     return unlisted === undefined
       ? undefined
@@ -2106,7 +2128,7 @@ export const frameModel = (
     const parameters = getParameters(definition);
     assumed.clear();
     const domains = parameters.map((parameter) =>
-      findSizedDomain(parameter.type, [], parameter.node.type),
+      findSizedDomain(parameter.type, parameter.node.type),
     );
     const taken = [...assumed].toSorted(
       (left, right) => Number(right.includes(" := ")) - Number(left.includes(" := ")),
