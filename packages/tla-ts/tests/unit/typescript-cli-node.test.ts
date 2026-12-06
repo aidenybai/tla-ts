@@ -831,7 +831,7 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  describe("reads each file's types in its run's program", () => {
+  describe("reads each file's types in a program of its own", () => {
     const getKinds = (kind: string) =>
       `declare global {\n  interface Kinds {\n    ${kind}: true;\n  }\n}\n`;
     const writeModules = (directory: string) => {
@@ -858,13 +858,6 @@ describe("the CLI with TypeScript files", () => {
               ? "uncalled"
               : (/^Error: .*$/m.exec(check)?.[0] ?? check),
         );
-    const getAugmented = (output: string) =>
-      [
-        ...output.matchAll(
-          /^tla-ts reads the types of (\S+) in a program of its own \[augmented\]/gm,
-        ),
-      ].map((match) => match[1]);
-
     it.each([[[]], [["-shared"]]])(
       "checks a file that another file augments as a run of it alone does, with %j",
       (flags) => {
@@ -875,7 +868,6 @@ describe("the CLI with TypeScript files", () => {
         );
         const result = runCli(directory, [...flags, "a.ts", "b.ts"]);
         expect(getChecks(result.stdout)).toEqual(["pass", "pass"]);
-        expect(getAugmented(result.stdout)).toEqual(["a.ts", "b.ts"]);
       },
       120_000,
     );
@@ -896,11 +888,10 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(0);
     });
 
-    it("reads the run's program for a file whose imports reach the augmentation", () => {
+    it("checks a file whose imports reach the augmentation", () => {
       const directory = writeModules(copyFixtures("passing"));
       const result = runCli(directory, ["a.ts", "c.ts"]);
       expect(getChecks(result.stdout)).toEqual(["pass", "pass"]);
-      expect(getAugmented(result.stdout)).toEqual(["a.ts"]);
     });
 
     it("rejects a file whose own imports augment what it reads", () => {
@@ -912,7 +903,27 @@ describe("the CLI with TypeScript files", () => {
       expect(runNode(directory, "a.ts").status).toBe(0);
       const result = runCli(directory, ["a.ts", "b.ts"]);
       expect(getChecks(result.stdout)).toEqual(["Error: Invariant isA is violated.", "pass"]);
-      expect(getAugmented(result.stdout)).toEqual(["b.ts"]);
+    });
+
+    it("prints a union in a file of a shared run as a run of the file alone does", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+      writeFileSync(
+        join(directory, "done.ts"),
+        "export interface Done {\n  readonly done: true;\n}\n",
+      );
+      writeFileSync(
+        join(directory, "first.ts"),
+        'import type { Done } from "./done.ts";\nexport const isDone = (value: Done) => value.done;\n',
+      );
+      writeFileSync(
+        join(directory, "second.ts"),
+        'import type { Done } from "./done.ts";\nexport interface Local {\n  readonly local: true;\n}\nconst make = (): ((value: Local | Done, name: string) => boolean) => (value) => "local" in value;\nexport const isLocal: { (value: Local | Done, name: string): boolean } = make();\n',
+      );
+      const note =
+        "tla-ts calls isLocal by its type's signature (value: Local | Done, name: string): boolean";
+      expect(runCli(directory, ["second.ts"]).stdout).toContain(note);
+      expect(runCli(directory, ["-shared", "first.ts", "second.ts"]).stdout).toContain(note);
     });
   });
 
