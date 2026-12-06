@@ -2281,6 +2281,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         ]),
       );
     }
+    if (builtin === "Math" && method === "imul") {
+      return typeof first === "number" && typeof second === "number"
+        ? Math.imul(first, second)
+        : NONE;
+    }
     if (builtin === "Math" && (method === "max" || method === "min")) {
       const numbers = args.filter((argument) => typeof argument === "number");
       return numbers.length === args.length ? Math[method](...numbers) : NONE;

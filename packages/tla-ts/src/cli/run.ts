@@ -1,6 +1,7 @@
 import { delimiter } from "node:path";
 import { getTlcVersion } from "../tlc/version";
 import { getOverriddenModules, getToolsJar, reportErrors, type JavaProperties } from "./shared";
+import { streamWorkerOutput } from "./held-output";
 import { checkSpecs } from "./tlc";
 
 const JAVA_MAIN_CLASSES = ["tlc2.TLC", "tla2sany.xml.XMLExporter"];
@@ -40,6 +41,7 @@ const getJavaLaunch = (args: string[]) => {
 
 const run = async (args: string[]) => {
   if (args[0] === "tlapm") {
+    streamWorkerOutput();
     return reportErrors(async () => (await import("./tlapm")).runTlapm(args.slice(1)));
   }
   const launch = getJavaLaunch(args);
@@ -52,6 +54,7 @@ const run = async (args: string[]) => {
     });
   }
   if (launch.mainClass === "tla2sany.xml.XMLExporter") {
+    streamWorkerOutput();
     const exporter = await import("./xml-exporter");
     return reportErrors(() =>
       launch.java.tlcVersion === "1.7.4"
