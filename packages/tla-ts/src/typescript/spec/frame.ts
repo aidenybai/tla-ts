@@ -293,12 +293,13 @@ const VALUE_KINDS = ["string", "number", "bigint", "boolean", "array", "Set", "M
 interface Rung {
   values: readonly number[];
   length: number;
+  numbers: Domain;
 }
 
 const RUNGS: readonly Rung[] = [
-  { values: [0, 1, 2], length: MAX_ARRAY_LENGTH },
-  { values: [0, 1], length: 2 },
-  { values: [0], length: 1 },
+  { values: [0, 1, 2], length: MAX_ARRAY_LENGTH, numbers: { text: "-3..3", size: 7 } },
+  { values: [0, 1], length: 2, numbers: { text: "-1..1", size: 3 } },
+  { values: [0], length: 1, numbers: { text: "0..1", size: 2 } },
 ];
 
 const ALL_RUNGS = (1 << RUNGS.length) - 1;
@@ -1151,6 +1152,7 @@ export const frameModel = (
       ? infinite.reason
       : `${printType(infinite.type)} ${infinite.reason}`;
   let rung = RUNGS[0];
+  let numberRung = 0;
   let isSampling = true;
   let eagerRung = 0;
   let unsureRungs = 0;
@@ -1988,7 +1990,7 @@ export const frameModel = (
     }
     const literal = getLiteral(type);
     if (literal !== undefined) return getUniform({ text: `{${literal}}`, size: 1 });
-    if (type.flags & ts.TypeFlags.Number) return getUniform({ text: "-3..3", size: 7 });
+    if (type.flags & ts.TypeFlags.Number) return getUniform(RUNGS[numberRung].numbers);
     if (type.flags & ts.TypeFlags.BigInt) {
       const integer = names.getFresh("integer");
       return getUniform({ text: `{[bigint |-> ${integer}] : ${integer} \\in -3..3}`, size: 7 });
@@ -2162,22 +2164,64 @@ export const frameModel = (
       return getUniform(getInfinite(type, "tla-ts can't list the instances of a class"));
     }
     const fieldTypes = properties.map((property) => checker.getTypeOfSymbol(property));
-    const listedFields = findDomains(
-      fieldTypes,
-      properties.map((property) => {
-        const innerDeclaration = property.valueDeclaration;
-        return innerDeclaration !== undefined &&
-          (ts.isPropertySignature(innerDeclaration) || ts.isPropertyDeclaration(innerDeclaration))
-          ? innerDeclaration.type
-          : undefined;
-      }),
-      mask,
-      (position) => (properties[position].flags & ts.SymbolFlags.Optional) !== 0,
-      true,
-    );
-    return mapRungs(mask, [listedFields], (index, group): Domain | Infinite => {
+    const fieldNodes = properties.map((property) => {
+      const innerDeclaration = property.valueDeclaration;
+      return innerDeclaration !== undefined &&
+        (ts.isPropertySignature(innerDeclaration) || ts.isPropertyDeclaration(innerDeclaration))
+        ? innerDeclaration.type
+        : undefined;
+    });
+    const isOptionalField = (position: number) =>
+      (properties[position].flags & ts.SymbolFlags.Optional) !== 0;
+    const getRecordCount = (fields: readonly Domain[]) =>
+      fields.reduce(
+        (product, field, position) =>
+          product * (isOptionalField(position) ? field.size + 1 : field.size),
+        1,
+      );
+    const listedFields = findDomains(fieldTypes, fieldNodes, mask, isOptionalField, true);
+    const outerNumbers = numberRung;
+    const narrowedNumbers = RUNGS.map(() => outerNumbers);
+    for (let narrower = outerNumbers + 1; narrower < RUNGS.length; narrower++) {
+      const largeMask = getRungMask(mask, (index) => {
+        const fields = listedFields[index];
+        return Array.isArray(fields) && getRecordCount(fields) > setBound;
+      });
+      if (largeMask === 0) break;
+      numberRung = narrower;
+      const narrowed = findDomains(fieldTypes, fieldNodes, largeMask, isOptionalField, true);
+      numberRung = outerNumbers;
+      let isNarrowed = false;
+      for (let index = 0; index < RUNGS.length; index++) {
+        const fields = narrowed[index];
+        const before = listedFields[index];
+        if (
+          (largeMask & (1 << index)) === 0 ||
+          !Array.isArray(fields) ||
+          !Array.isArray(before) ||
+          getRecordCount(fields) === getRecordCount(before)
+        )
+          continue;
+        listedFields[index] = fields;
+        narrowedNumbers[index] = narrower;
+        isNarrowed = true;
+      }
+      if (!isNarrowed) break;
+    }
+    return mapRungs(mask, [listedFields, narrowedNumbers], (index, group): Domain | Infinite => {
       const fields = listedFields[index];
       if (!Array.isArray(fields)) return fields;
+      if (narrowedNumbers[index] !== outerNumbers) {
+        const numbers = RUNGS[narrowedNumbers[index]].numbers.text;
+        const count = getRecordCount(fields);
+        if (count > setBound) {
+          return getInfinite(
+            type,
+            `it has ${count.toLocaleString("en-US")} values with numbers as ${numbers}, more than the ${setBound.toLocaleString("en-US")} TLC lists`,
+          );
+        }
+        addAssumed(group, `numbers in ${printType(type)} as ${numbers}`);
+      }
       const keys = properties.map((property) => property.name);
       const unnamed = keys.find((key) => !isNumericKey(key) && !isFieldName(key));
       if (unnamed !== undefined) return getInfinite(type, `TLA+ can't name the field ${unnamed}`);
@@ -2191,12 +2235,7 @@ export const frameModel = (
         );
       }
       if (optional.length > 0) {
-        const count = fields.reduce(
-          (product, field, position) =>
-            product * (optional.includes(position) ? field.size + 1 : field.size),
-          1,
-        );
-        if (count > setBound) {
+        if (getRecordCount(fields) > setBound) {
           return getInfinite(type, `it has more than ${setBound} values, which TLC lists at most`);
         }
         if (getRecordLength(keys, fields, optional, 0) > MOST_DOMAIN_CHARACTERS) {
@@ -2524,8 +2563,12 @@ export const frameModel = (
       guarded,
     });
   };
-  const isInstantiated = (taken: readonly string[]) =>
+  const hasSampleNote = (taken: readonly string[]) =>
     taken.some((entry) => !entry.startsWith("arrays up to length"));
+  const isInstantiated = (taken: readonly string[]) =>
+    taken.some(
+      (entry) => !entry.startsWith("arrays up to length") && !entry.startsWith("numbers in "),
+    );
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
   const callSites = new Map<string, CallSite[]>();
@@ -2610,7 +2653,7 @@ export const frameModel = (
         : undefined);
     const signatureText =
       definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
-    const taking = isInstantiated(taken)
+    const taking = hasSampleNote(taken)
       ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
       : "";
     const props = getParameters(definition).at(0);
@@ -2705,7 +2748,7 @@ export const frameModel = (
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
         );
-      } else if (isInstantiated(taken)) {
+      } else if (hasSampleNote(taken)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: only a call's arguments take ${taken.join("; ")}`,
         );
