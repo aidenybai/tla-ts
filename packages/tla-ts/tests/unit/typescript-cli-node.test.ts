@@ -1191,10 +1191,22 @@ describe("the CLI with TypeScript files", () => {
     });
 
     it.each([
-      ['import { randomUUID } from "node:crypto";\nrandomUUID();', "crypto.randomUUID, which it doesn't model yet"],
-      ['import { Readable } from "node:stream";\nnew (class extends Readable {})();', "stream.Readable, which it doesn't model yet"],
-      ['import { Readable } from "node:stream";\nReadable.prototype.pipe;', "stream.Readable.prototype, which it doesn't model yet"],
-      ['import { createInterface } from "node:readline";\ncreateInterface({});', "readline.createInterface, which reads or changes the host"],
+      [
+        'import { randomUUID } from "node:crypto";\nrandomUUID();',
+        "crypto.randomUUID, which it doesn't model yet",
+      ],
+      [
+        'import { Readable } from "node:stream";\nnew (class extends Readable {})();',
+        "stream.Readable, which it doesn't model yet",
+      ],
+      [
+        'import { Readable } from "node:stream";\nReadable.prototype.pipe;',
+        "stream.Readable.prototype, which it doesn't model yet",
+      ],
+      [
+        'import { createInterface } from "node:readline";\ncreateInterface({});',
+        "readline.createInterface, which reads or changes the host",
+      ],
     ])("stops at %s", (text, message) => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "imports.mjs"), `${text}\n`);
