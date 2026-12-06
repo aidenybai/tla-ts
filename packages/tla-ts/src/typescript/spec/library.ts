@@ -280,6 +280,7 @@ export const HOOKS = new Map([
   ["HostFilePath", "file"],
   ["HostReactFile", "file"],
   ["HostProcess", "key"],
+  ["HostNavigator", "key"],
   ["HostEntryFrames", "file"],
   ["HostDefaultStackTraceLimit", "file"],
   ["HostDateFormat", "key"],
