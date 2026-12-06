@@ -528,6 +528,9 @@ interface NodePrinter {
   printNode(hint: ts.EmitHint, node: ts.Node, sourceFile: ts.SourceFile | undefined): string;
 }
 
+const hasUnionNode = (node: ts.Node): boolean =>
+  ts.isUnionTypeNode(node) || ts.forEachChild(node, hasUnionNode) === true;
+
 const getTypeName = (type: ts.Type) => type.getSymbol()?.getName() ?? "";
 
 const getCollectionType = (type: ts.Type) => {
@@ -1132,7 +1135,9 @@ export const frameModel = (
         ts.NodeBuilderFlags.NoTruncation,
     );
     if (node === undefined) return checker.typeToString(type);
-    const text = printNode(ts.transform(node, [sortUnions]).transformed[0]);
+    const text = printNode(
+      hasUnionNode(node) ? ts.transform(node, [sortUnions]).transformed[0] : node,
+    );
     return program.options.noErrorTruncation === true || text.length < MOST_TYPE_CHARACTERS
       ? text
       : `${text.slice(0, MOST_TYPE_CHARACTERS - 3)}...`;
