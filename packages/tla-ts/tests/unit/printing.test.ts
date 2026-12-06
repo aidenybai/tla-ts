@@ -929,6 +929,32 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("keeps a set literal of a record and a tuple unsorted, as TLC's SetEnumValue#cup checks each element with equals", async () => {
+    const output = await checkPrinting(
+      [
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        "ASSUME LET S == {[b |-> 2, a |-> 2], <<Pair(2, 1)>>} IN PrintT(S \\cup {<<[b |-> 2, a |-> 0]>>})",
+      ].join("\n"),
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      [],
+      "Attempted to check equality of record:\n[b |-> 2, a |-> 2]\nwith non-record\n<<[b |-> 2, a |-> 0]>>",
+    ]);
+  });
+
+  it("prints a record in written order when TLC's RecordValue#compareTo fails on a tuple of the same length", async () => {
+    const output = await checkPrinting(
+      [
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        "ASSUME LET s == Pair(1, 0) IN PrintT({m : m \\in {<<<<1, 2>>, s>>, <<s, <<3, 4>>>>}})",
+      ].join("\n"),
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      [],
+      "Attempted to compare record:\n[a |-> 0, b |-> 1]\nwith non-record\n<<1, 2>>",
+    ]);
+  });
+
   it.each([
     '<<{1} \\X {1, 2}>> \\in {<<{"x"} \\X {1}>>}',
     '{<<{1} \\X {1, 2}>>} \\subseteq {<<{"x"} \\X {1}>>}',
