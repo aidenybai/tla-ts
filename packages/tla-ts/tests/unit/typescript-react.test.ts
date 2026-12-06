@@ -869,7 +869,7 @@ for (const step of ${JSON.stringify(steps)}) {
     expect(outcome.stop).toBeUndefined();
   });
 
-  const GUARDED: [string, string][] = [
+  const DISPATCHED: [string, string][] = [
     [
       "export const Menu",
       `const guard = (node: HTMLElement) => {
@@ -900,7 +900,7 @@ export const Menu`,
   ];
 
   it("passes a listener's error that the window's error listener cancels, as React's development build reads it", () => {
-    const outcome = checkComponents("menu.tsx", MENU, GUARDED);
+    const outcome = checkComponents("menu.tsx", MENU, DISPATCHED);
     expect(outcome.node).toEqual([]);
     expect(outcome.thrown).toEqual([]);
     expect(outcome.stop).toBeUndefined();
@@ -909,7 +909,7 @@ export const Menu`,
 
   it("rejects a listener's error that no listener on the window cancels", () => {
     const outcome = checkComponents("menu.tsx", MENU, [
-      ...GUARDED,
+      ...DISPATCHED,
       ["event.preventDefault();", ""],
     ]);
     const thrown = "click button 2 throws: RangeError: inside";
@@ -919,7 +919,7 @@ export const Menu`,
 
   it("stops at an event that the program dispatches before it initializes it", () => {
     const outcome = checkComponents("menu.tsx", MENU, [
-      ...GUARDED,
+      ...DISPATCHED,
       ['fake.initEvent("react-guard", false, false);', ""],
     ]);
     expect(outcome.stop).toBe(
