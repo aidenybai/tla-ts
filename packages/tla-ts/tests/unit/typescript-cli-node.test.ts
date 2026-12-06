@@ -200,7 +200,9 @@ describe("the CLI with TypeScript files", () => {
         writeFileSync(join(directory, "stdin.mjs"), 'process.stdin.on("data", () => {});\n');
         const result = runCli(directory, ["stdin.mjs"]);
         expect([0, 1]).not.toContain(result.status);
-        expect(result.stdout).toContain("tla-ts can't run the host's process.stdin, which JS.tla leaves out");
+        expect(result.stdout).toContain(
+          "tla-ts can't run the host's process.stdin, which JS.tla leaves out",
+        );
       });
     });
 
