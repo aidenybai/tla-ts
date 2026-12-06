@@ -210,6 +210,7 @@ const printAfterLastTrace = async (
   post: string,
   config: string,
   isContinued: boolean,
+  maxSetSize?: number,
 ) => {
   const lines: string[] = [];
   const printer: MessagePrinter = {
@@ -229,6 +230,7 @@ const printAfterLastTrace = async (
     source: `---- MODULE M ----\nEXTENDS Naturals, TLC\n${definitions}\nPost == ${post}\n====`,
     config: `${config}\nPOSTCONDITION Post`,
     isContinued,
+    maxSetSize,
     onPrint: printer.printOutput,
     onProgress: (progress) => {
       if (progress.kind === "violation") printCheckProgress(printer, progress, timing, ".");
@@ -388,6 +390,36 @@ describe("POSTCONDITION before what TLC prints after it matches TLC", () => {
       "The depth of the complete state graph search is 1.",
     ]);
   });
+});
+
+describe("POSTCONDITION that overflows the stack or runs out of memory matches TLC", () => {
+  const definitions =
+    "VARIABLES x, y\nRECURSIVE Rec(_)\nRec(n) == Rec(n + 1) + 1\nInit == x = 0 /\\ y \\in {0, 1}\nNext == x' = (x + 1) % 4 /\\ y' \\in {0, 1}";
+  const statistics = [
+    "18 states generated, 8 distinct states found, 0 states left on queue.",
+    "The depth of the complete state graph search is 4.",
+    "The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 2 and the 95th percentile is 2).",
+  ];
+  const overflow =
+    "Error: This was a Java StackOverflowError. It was probably the result\nof an incorrect recursive function definition that caused TLC to enter\nan infinite loop when trying to compute the function or its application\nto an element in its putative domain.";
+
+  it.each([
+    ["overflows the stack on the typed tier", "Rec(0) = 1", undefined, overflow],
+    ["overflows the stack on the interpreter", "Rec(0) = 1", 1_000_000, overflow],
+    [
+      "runs out of memory",
+      "[i \\in 1 .. 134217729 |-> 0] # <<>>",
+      undefined,
+      "Error: Java ran out of memory.  Running Java with a larger memory allocation\npool (heap) may fix this.  But it won't help if some state has an enormous\nnumber of successor states, or if TLC must compute the value of a huge set.",
+    ],
+  ])(
+    "prints the statistics of a success before a POSTCONDITION that %s, as TLC's ModelChecker#modelCheck does",
+    async (_title, post, maxSetSize, error) => {
+      expect(
+        await printAfterLastTrace(definitions, post, "INIT Init\nNEXT Next", false, maxSetSize),
+      ).toEqual([...statistics, error]);
+    },
+  );
 });
 
 const checkUnassigned = async (init: string, printed: string) => {
