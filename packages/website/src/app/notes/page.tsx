@@ -105,10 +105,10 @@ const Page = () => (
           </p>
         ))}
         <Article.Aside>
-          Aside: if you kind of think about it, this is how large codebases have always been done,
-          on an org level there are frontend devs, backend devs, QA engineers, DevOps, just now
-          agents are automating the former, and since agents can produce way more code humans can,
-          it now requires a greater emphasis on how to constrain the outputs from noise to signal.
+          if you kind of think about it, this is how large codebases have always been done, on an
+          org level there are frontend devs, backend devs, QA engineers, DevOps, just now agents are
+          automating the former, and since agents can produce way more code humans can, it now
+          requires a greater emphasis on how to constrain the outputs from noise to signal.
         </Article.Aside>
       </Section.Root>
       <Section.Root>
