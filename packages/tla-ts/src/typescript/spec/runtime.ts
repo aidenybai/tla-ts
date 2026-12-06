@@ -1,4 +1,5 @@
 import { TlaError } from "../../errors";
+import { CLOCK_STOP } from "./clock";
 import { CHARACTERS, joinInHalves } from "./units";
 import {
   apply,
@@ -91,7 +92,7 @@ const DEFINITIONS = [
   // A key as V8 writes it in a message, or Empty for one that V8 writes as its object.
   `MessageKey(s, k) ==
   CASE k.type = "symbol" -> SymbolDescriptiveString(s, k).value
-    [] k.type \\in {"string", "number", "boolean", "undefined", "null"} /\\ k # HostTime -> PrimitiveToUnits(k)
+    [] k.type \\in {"string", "number", "boolean", "undefined", "null"} /\\ ~IsClock(k) -> PrimitiveToUnits(k)
     [] OTHER -> Empty`,
   `ObjectDisplay(s, o) ==
   CASE O(s, o).class = "array" /\\ O(s, o).proto = Intrinsic(s, "ArrayPrototype") -> N("[object Array]")
@@ -134,7 +135,7 @@ const DEFINITIONS = [
   IF IsAbrupt(f) THEN f
   ELSE IF ~IsCallable(f.s, Val(f)) THEN ThrowMessage(f.s, "TypeError", N("Spread syntax requires ...iterable[Symbol.iterator] to be a function"))
   ELSE GetIteratorFromMethod(f.s, v, Val(f))`,
-  `IsIntegralNumber(v) == v.type = "number" /\\ v # HostTime /\\ NumIsFinite(v.value) /\\ NumIsIntegral(v.value)`,
+  `IsIntegralNumber(v) == v.type = "number" /\\ ~IsClock(v) /\\ NumIsFinite(v.value) /\\ NumIsIntegral(v.value)`,
   `BeforeInitialization(name) == N("Cannot access '") \\o name \\o N("' before initialization")`,
   `InstallStack(s, o) ==
   LET fns == O(s, Intrinsic(s, "ErrorPrototype")).slots
@@ -406,6 +407,28 @@ const DEFINITIONS = [
       stop == CreateBuiltinFunction(handler.s, <<"Module", "hostStop">>, 0, <<>>, name)
   IN ProxyCreate(AllowTraps(DefineTraps(stop.s, Val(handler), Val(stop), CommonJsTraps), Val(handler), allowed),
                  target, Val(handler))`,
+  `DomMissing(s, kind) ==
+  LET handler == OrdinaryObjectCreate(s, Null)
+      traps == AllowTraps(handler.s, Val(handler),
+                 <<[trap |-> SV("get"), method |-> "domGet", data |-> kind],
+                   [trap |-> SV("set"), method |-> "domSet", data |-> kind],
+                   [trap |-> SV("has"), method |-> "domHas", data |-> kind]>>)
+  IN ProxyCreate(traps, Intrinsic(s, "ObjectPrototype"), Val(handler))`,
+  `DomOwnText(s, v, k) ==
+  LET d == OrdinaryGetOwnProperty(O(s, v), k) IN
+  IF d # Absent /\\ IsDataDescriptor(d) /\\ IsString(d.value) /\\ ~IsRandomString(d.value) THEN d.value.value ELSE Empty`,
+  `DomOwners(s, kind, receiver, key) ==
+  LET isNode == kind = SV("node") /\\ IsObject(receiver) /\\ O(s, receiver).class # "proxy"
+      namespace == IF isNode THEN DomOwnText(s, receiver, SV("namespaceURI")) ELSE Empty
+      local == IF isNode THEN DomOwnText(s, receiver, SV("localName")) ELSE Empty
+      name == IF isNode THEN DomOwnText(s, receiver, SV("nodeName")) ELSE Empty
+      kinds == CASE kind # SV("node") -> <<kind.value, <<>>>>
+                 [] namespace # Empty /\\ local # Empty -> <<namespace \\o <<32>> \\o local, namespace>>
+                 [] namespace = Empty /\\ name # Empty -> <<name, <<>>>>
+                 [] OTHER -> <<N("#node"), <<>>>>
+  IN IF ~IsString(key) THEN {} ELSE HostDomOwners(kinds[1], kinds[2], key)`,
+  `DomStop(owners, key) ==
+  Assert(FALSE, "tla-ts can't run the browser's " \\o (CHOOSE owner \\in owners : TRUE).name \\o "." \\o UnitsText(key.value) \\o ", which its DOM model leaves out")`,
   `CommonJsTraps ==
   <<SV("getPrototypeOf"), SV("setPrototypeOf"), SV("isExtensible"), SV("preventExtensions"), SV("getOwnPropertyDescriptor"),
     SV("defineProperty"), SV("has"), SV("get"), SV("set"), SV("deleteProperty"), SV("ownKeys"), SV("apply"), SV("construct")>>`,
@@ -1087,7 +1110,6 @@ export const getHostRealmFacts = (realm: HostRealm) =>
   CASE name = "isUtc" -> ${realm.timeZone === "UTC" ? "TRUE" : "FALSE"}
     [] name = "zoneName" -> <<${Array.from(realm.zoneName, (character) => character.charCodeAt(0)).join(", ")}>>
     [] name = "tailorsCase" -> ${TAILORED_CASING.has(new Intl.Locale(realm.locale).language) ? "TRUE" : "FALSE"}`;
-const CLOCK_STOP = `Assert(FALSE, "tla-ts can't read the host's clock, whose time each run reads anew")`;
 const HOST_TIME_READERS = [
   ["ToBooleanValue", "<<v>>"],
   ["PrimitiveToNumber", "<<v>>"],
@@ -1147,17 +1169,18 @@ const HOST_PATCHES = [
     to: `IF nt = Undefined THEN ${CLOCK_STOP}
   ELSE
     LET tv ==
-          CASE Len(args) = 0 \\/ (Len(args) = 1 /\\ args[1] = HostTime) -> Ok(s, HostTime)`,
+          CASE Len(args) = 0 -> ClockRead(s, "date")
+            [] Len(args) = 1 /\\ ClockIn(args) -> ClockDate(s, args[1])`,
   },
   {
     name: "ThisTimeValue",
     from: `THEN Ok(s, O(s, v).slots.data)`,
-    to: `THEN IF O(s, v).slots.data = HostTime THEN ${CLOCK_STOP} ELSE Ok(s, O(s, v).slots.data)`,
+    to: `THEN IF IsClock(O(s, v).slots.data) THEN ${CLOCK_STOP} ELSE Ok(s, O(s, v).slots.data)`,
   },
   {
     name: "DateBuiltin",
     from: `[] m = "now" -> Ok(Tick(s), Num(SystemTime(s)))`,
-    to: `[] m = "now" -> Ok(s, HostTime)`,
+    to: `[] m = "now" -> ClockRead(s, "date")`,
   },
   {
     name: "SystemUTCEpochNanoseconds",
@@ -1239,7 +1262,7 @@ const HOST_PATCHES = [
     from: `    [] m = "gc" ->`,
     to: `    [] m = "setTimeout" ->
          IF ~IsCallable(s, Arg(args, 1)) THEN Unsupported(s, <<>>)
-         ELSE IF ~(Arg(args, 2) = Undefined \\/ (IsNumber(Arg(args, 2)) /\\ Arg(args, 2) # HostTime /\\ ~NumIsNaN(Arg(args, 2).value)
+         ELSE IF ~(Arg(args, 2) = Undefined \\/ (IsNumber(Arg(args, 2)) /\\ ~IsClock(Arg(args, 2)) /\\ ~NumIsNaN(Arg(args, 2).value)
                                                 /\\ ~NumLess(Arg(args, 2).value, NumFromInt(0)) /\\ ~NumLess(NumFromInt(1), Arg(args, 2).value)))
          THEN Assert(FALSE, "tla-ts can't run a timer of a delay, which Node's clock times")
          ELSE IF s.hostHandler = Empty
@@ -1469,6 +1492,17 @@ const HOST_PATCHES = [
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list ELSE Call(list.s, Arg(args, 1), Arg(args, 2), Val(list))
     [] m = "hostGlobal" -> Ok(s, data)
+    [] m = "domGet" ->
+         LET owners == DomOwners(s, data, Arg(args, 3), Arg(args, 2)) IN
+         IF owners # {} THEN DomStop(owners, Arg(args, 2)) ELSE GetV(s, Arg(args, 1), Arg(args, 2), Arg(args, 3))
+    [] m = "domSet" ->
+         LET owners == DomOwners(s, data, Arg(args, 4), Arg(args, 2)) IN
+         IF owners # {} THEN DomStop(owners, Arg(args, 2)) ELSE SetV(s, Arg(args, 1), Arg(args, 2), Arg(args, 3), Arg(args, 4))
+    [] m = "domHas" ->
+         LET owners == DomOwners(s, data, Undefined, Arg(args, 2)) IN
+         IF owners = {} THEN HasProperty(s, Arg(args, 1), Arg(args, 2))
+         ELSE IF data # SV("node") /\\ \\A owner \\in owners : ~owner.isOptional THEN Ok(s, True)
+         ELSE DomStop(owners, Arg(args, 2))
     [] m = "performanceGet" ->
          IF Arg(args, 2) # SV("now") THEN HostStop(N("performance")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "performanceSet" ->
@@ -1502,7 +1536,7 @@ const HOST_PATCHES = [
     [] m = "hostMethodGet" -> IF Arg(args, 2) \\notin {SV("name"), SV("length")} THEN HostStop(data) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "performanceNow" ->
          IF ~IsObject(Arg(args, 2)) \\/ O(s, Arg(args, 2)).class # "proxy" \\/ O(s, Arg(args, 2)).slots.target # data
-         THEN HostStop(N("performance.now")) ELSE Ok(s, HostTime)
+         THEN HostStop(N("performance.now")) ELSE ClockRead(s, "perf")
     [] m \\in {"consoleGet", "consoleOwn"} ->
          IF Arg(args, 2) \\notin {SV("log"), SV("info"), SV("debug"), SV("warn"), SV("error"), SV("timeStamp"),
                                   SV("group"), SV("groupCollapsed"), SV("groupEnd"), SV("createTask")}
@@ -1628,6 +1662,7 @@ const HOST_PATCHES = [
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF HostBuiltinFile(Arg(Val(list), 1)) # 0 THEN RequireFile(list.s, HostBuiltinFile(Arg(Val(list), 1)), 0)
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:dom") THEN DomMissing(list.s, Arg(Val(list), 2))
          ELSE IF Arg(Val(list), 1) \\notin {SV("node:async_hooks"), SV("async_hooks")} THEN HostStop(N("getBuiltinModule")) ELSE AsyncHooksModule(list.s)
     [] m \\in {"envGet", "envHas"} ->
          IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE
@@ -1734,9 +1769,8 @@ const HOST_PATCHES = [
 
 export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
   [
-    `HostTime == [type |-> "number", host |-> "clock"]`,
     `HostValueIn(values) == \\E i \\in DOMAIN values : values[i] \\notin {None, Empty, Absent} /\\ "host" \\in DOMAIN values[i]`,
-    `HostValueStop(values) == IF \\E i \\in DOMAIN values : values[i] = HostTime THEN ${CLOCK_STOP} ELSE RandomReadStop`,
+    `HostValueStop(values) == IF ClockIn(values) THEN ${CLOCK_STOP} ELSE RandomReadStop`,
     ...HOST_TIME_READERS.map((reader) => {
       const definition = library.definitions.get(reader[0]);
       if (definition === undefined || !definition.text.startsWith(`${reader[0]}(`)) {
@@ -1787,12 +1821,10 @@ const getReadError = (base: string, key: string) =>
 const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boolean }[] = [
   {
     name: "GetValue",
-    from: `ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")
-  ELSE IF IsPropertyReference(v) THEN`,
+    from: `ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")`,
     to: `ELSE IF IsUnresolvableReference(v) THEN NotDefined(s, v.name.value)
   ELSE IF IsPropertyReference(v) /\\ IsNullish(v.base) /\\ MessageKey(s, v.name) # Empty
-  THEN ${getReadError("v.base", "v.name")}
-  ELSE IF IsPropertyReference(v) THEN`,
+  THEN ${getReadError("v.base", "v.name")}`,
   },
   {
     name: "PropertyValue",
@@ -1880,7 +1912,7 @@ const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boole
   {
     name: "StringMethod",
     from: `ELSE IF NumLess(Val(n).value, PosZero) \\/ Val(n).value = PosInf THEN ThrowError(n.s, "RangeError")`,
-    to: `ELSE IF (NumLess(Val(n).value, PosZero) \\/ Val(n).value = PosInf) /\\ a1.type \\in {"number", "string", "boolean", "undefined", "null"} /\\ a1 # HostTime
+    to: `ELSE IF (NumLess(Val(n).value, PosZero) \\/ Val(n).value = PosInf) /\\ a1.type \\in {"number", "string", "boolean", "undefined", "null"} /\\ ~IsClock(a1)
          THEN ThrowMessage(n.s, "RangeError", N("Invalid count value: ") \\o NumToString(PrimitiveToNumber(a1).value))
          ELSE IF NumLess(Val(n).value, PosZero) \\/ Val(n).value = PosInf THEN ThrowError(n.s, "RangeError")`,
   },

@@ -82,11 +82,13 @@ const worker = new Worker(
         .replace("MODULE ESCanonical", "MODULE ESCanonicalPlain")
         .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1")
         .replace(isCompared ? (spec.mutation?.[0] ?? "") : "", isCompared ? (spec.mutation?.[1] ?? "") : "");
-      const changed = code.replace(/^StepEnd\\(s\\) == CanonicalState\\((.*)\\)$/m, (line, state) =>
+      const stepEnd = /^StepEnd\\(s\\) == ClockStepEnd\\(CanonicalState\\((.*)\\)\\)$/m;
+      if (isHeap && !stepEnd.test(code)) throw new Error("the model's StepEnd has no canonical form to replace");
+      const changed = code.replace(stepEnd, (line, state) =>
         spec.mode === "raw"
-          ? "StepEnd(s) == " + state
+          ? "StepEnd(s) == ClockStepEnd(" + state + ")"
           : spec.mode === "compared"
-            ? "StepEnd(s) == LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\")"
+            ? "StepEnd(s) == ClockStepEnd(LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\"))"
             : line,
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't
@@ -1303,6 +1305,29 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(new Set(domains).size).toBe(1);
       expect(code).toMatch(new RegExp(`^${domains[0]} == \\{constructed `, "m"));
       expect(code.match(/^Constructs\d+\(x\) ==/gm)).toHaveLength(1);
+    });
+  });
+
+  describe("converts one generic instance once for the checks that take it", () => {
+    const source = `
+      export class Box<A> {
+        readonly values: readonly A[];
+        constructor(values: readonly A[]) {
+          this.values = values;
+        }
+      }
+      export const count = <E>(box: Box<E>) => box.values.length;
+      export const first = <E>(box: Box<E>) => box.values[0];
+    `;
+
+    it("checks both calls on one converted table", async () => {
+      const result = await checkModel(source);
+      expect(result.status).toBe("success");
+      const tables = [
+        ...(result.code ?? "").matchAll(/^Calls\d+ == .*?(ConvertedTable\d+)\[/gm),
+      ].map((match) => match[1]);
+      expect(tables).toHaveLength(2);
+      expect(new Set(tables).size).toBe(1);
     });
   });
 

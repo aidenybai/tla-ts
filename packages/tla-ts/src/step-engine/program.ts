@@ -98,6 +98,9 @@ const INTRINSIC_KINDS = new Map<string, Kind>([
   ["InCallerRealm", "result"],
 ]);
 
+const isStop = (expression: Expression) =>
+  expression.kind === "Apply" && expression.operator === "Assert";
+
 const inferExpressionKind = (
   program: Program,
   expression: Expression,
@@ -105,8 +108,11 @@ const inferExpressionKind = (
   key: string,
 ): Kind | undefined => {
   switch (expression.kind) {
-    case "Identifier":
-      return expression.resolution?.kind === "Local" ? locals.get(expression.name) : "value";
+    case "Identifier": {
+      if (expression.resolution?.kind === "Local") return locals.get(expression.name);
+      const definition = getTlaDefinition(program, expression.name);
+      return definition?.kind === "Operator" && isStop(definition.body) ? undefined : "value";
+    }
     case "Let": {
       const inner = new Map(locals);
       for (const definition of expression.definitions) {
@@ -138,14 +144,16 @@ const inferExpressionKind = (
     case "FieldAccess": {
       const record = inferExpressionKind(program, expression.record, locals, key);
       if (record === undefined) return undefined;
-      return expression.field === "s" && (record === "result" || record === "record")
+      return expression.field === "s" &&
+        (record === "result" || record === "record" || record === "iterated")
         ? "state"
         : "value";
     }
     case "Record": {
       const names = expression.fields.map((field) => field.name);
       if (!names.includes("s")) return "value";
-      return names.includes("c") ? "result" : "record";
+      if (!names.includes("c")) return "record";
+      return names.includes("it") ? "iterated" : "result";
     }
     case "Apply": {
       if (expression.resolution?.kind === "Local") return undefined;
@@ -153,7 +161,7 @@ const inferExpressionKind = (
         ? INTRINSIC_KINDS.get(getShortName(expression.operator))
         : undefined;
       if (intrinsic !== undefined) return intrinsic;
-      if (expression.operator === "Assert") return undefined;
+      if (isStop(expression)) return undefined;
       const argKinds = expression.args.map((argument) =>
         inferExpressionKind(program, argument, locals, key),
       );

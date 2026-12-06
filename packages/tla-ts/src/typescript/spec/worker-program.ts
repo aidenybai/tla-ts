@@ -1,6 +1,8 @@
+import { type LetOwners, type LocalFacts, noteLetOwners } from "../../dependencies";
 import { TlaError, TlaGraphError } from "../../errors";
 import type { Environment } from "../../evaluate";
 import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
+import type { PlainRecord } from "../../plain-module";
 import type { PreparedModule } from "../../tlc/order";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "../../transfer";
 import type { Value } from "../../values";
@@ -26,6 +28,8 @@ interface ProgramModule {
 export interface WorkerProgram {
   modules: WorkerModule[];
   graph: EncodedGraph;
+  plain?: PlainRecord;
+  localFacts?: LocalFacts;
 }
 
 export interface WorkerValues {
@@ -103,12 +107,18 @@ export const readWorkerProgram = (
     if (workerModule.kind === "layout") {
       installCodeStore(workerModule.rows);
       const code = layOutCode(workerModule.parts);
+      const letOwners: LetOwners = new WeakMap();
+      for (const definition of code.laidOut.module.definitions) {
+        noteLetOwners(definition, letOwners);
+      }
       return withoutText({
         name: "ProgramCode",
         module: code.laidOut.module,
         levels: undefined,
         texts: code.laidOut.texts,
         ...code.facts,
+        plain: program.plain,
+        letOwners,
       });
     }
     if (workerModule.kind === "runtime") {

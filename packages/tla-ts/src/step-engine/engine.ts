@@ -7,7 +7,7 @@ import type { NSym } from "./native-values";
 
 export const STATE: unique symbol = Symbol("state");
 
-export type Kind = "value" | "state" | "result" | "record";
+export type Kind = "value" | "state" | "result" | "record" | "iterated";
 
 export interface Constants {
   undefinedValue: Value;
@@ -32,7 +32,9 @@ export interface Constants {
   makeLocalBase: Shape;
   makeCallee: Shape;
   makeType: Shape;
+  makeData: Shape;
   makeObjectRecord: Shape;
+  makeRandomKeyedObjectRecord: Shape;
   makeNone: Shape;
   makeMadeBy: Shape;
   makeArrayIterator: Shape;
@@ -75,7 +77,18 @@ export const createConstants = (environment: Environment, getValue: (name: strin
     makeLocalBase: createShape(["type", "slot", "constant"]),
     makeCallee: createShape(["f", "this"]),
     makeType: createShape(["type"]),
+    makeData: createShape(["data"]),
     makeObjectRecord: createShape(["proto", "ext", "props", "keys", "class", "slots", "privs"]),
+    makeRandomKeyedObjectRecord: createShape([
+      "proto",
+      "ext",
+      "props",
+      "keys",
+      "class",
+      "slots",
+      "privs",
+      "randomKeys",
+    ]),
     makeNone: createShape(["none"]),
     makeMadeBy: createShape(["none", "madeBy"]),
     makeArrayIterator: createShape(["iterated", "next", "kind", "state"]),

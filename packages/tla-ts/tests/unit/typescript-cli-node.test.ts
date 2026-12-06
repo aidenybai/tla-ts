@@ -1299,15 +1299,25 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("tla-ts can't run the host's performance.now");
     });
 
-    it("stops where the program reads the time that now gives", () => {
+    it("accepts a program that reads the time that now gives, which is never negative", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "clock.cjs"),
         'if (performance.now() < 0) throw new Error("before");\n',
       );
-      expect(runCli(directory, ["clock.cjs"]).stdout).toContain(
-        "tla-ts can't read the host's clock, whose time each run reads anew",
+      expect(runNode(directory, "clock.cjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["clock.cjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects a program that throws in each run the time now gives allows", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "clock.cjs"),
+        'if (performance.now() >= 0) throw new Error("after");\n',
       );
+      const result = runCli(directory, ["clock.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "clock.cjs")));
+      expect(result.status).toBe(1);
     });
   });
 

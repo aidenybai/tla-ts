@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -594,6 +594,68 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("reads a primitive's properties without making its wrapper object", () => {
+  const getSource = (expected: string) =>
+    `Object.defineProperty(String.prototype, "kind", { get() { return typeof this + this.length; } });
+Object.defineProperty(Number.prototype, "doubled", { get() { return typeof this + this * 2; } });
+export const step = (n: 0 | 1) => {
+  const text = "ab" + n;
+  const label = [
+    text.length, text[2], text[3], text["01"], text.kind, (n + 1).doubled, (n + 0.5).toFixed(1),
+    true.toString(), Symbol("s").description, Object.getPrototypeOf(text) === String.prototype,
+  ].join(",");
+  if (n === 1 && label !== "${expected}") throw new Error("wrong: " + label);
+  return label;
+};
+`;
+
+  it("agrees with Node and JS.tla", async () => {
+    const expected = "3,1,,,string3,number4,1.5,true,s,true";
+    const native = await checkModel(getSource(expected), "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(expected), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("3"), "differential");
+    expect(native.message).toContain("wrong: 3,1,,,string3,number4,1.5,true,s,true");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("3"), "off")));
+  });
+
+  it("copies a string's code units the same number of times however many a loop reads", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+    const getCopies = (length: number) => {
+      const coverage = join(directory, `coverage-${length}`);
+      writeFileSync(
+        join(directory, "spec.js"),
+        `const text = "x".repeat(${length});
+let hash = 0;
+for (let index = 0; index < text.length; index++) hash = (hash + text.charCodeAt(index)) | 0;
+if (hash !== ${length * 120}) throw new Error("hash " + hash);
+`,
+      );
+      const result = spawnSync(
+        process.execPath,
+        [DIST_CLI, "-workers", "1", "-noGenerateSpecTE", "spec.js"],
+        { cwd: directory, encoding: "utf8", env: { ...process.env, NODE_V8_COVERAGE: coverage } },
+      );
+      expect(result.status).toBe(0);
+      return readdirSync(coverage)
+        .flatMap((name) => JSON.parse(readFileSync(join(coverage, name), "utf8")).result)
+        .flatMap(
+          (script: { functions: { functionName: string; ranges: { count: number }[] }[] }) =>
+            script.functions,
+        )
+        .filter((block) => block.functionName === "stringToUnits")
+        .reduce((count, block) => count + block.ranges[0].count, 0);
+    };
+    const copies = getCopies(20);
+    expect(copies).toBeGreaterThan(0);
+    expect(getCopies(400)).toBe(copies);
+    rmSync(directory, { recursive: true, force: true });
+  });
+});
+
 describe("runs Object's property builtins natively", () => {
   const getSource = (expected: number) =>
     `const base = { kind: "base" };
@@ -676,6 +738,63 @@ export const step = (n: 0 | 1) => {
     const native = await checkModel(getSource(2 ** 41), "differential");
     expect(native.message).toContain("wrong: 0");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2 ** 41), "off")));
+  });
+});
+
+describe("makes and sets dates natively", () => {
+  const getSource = (expected: number) =>
+    `const times = [
+  0, -0, 1.5, -0.5, 2 ** 40 + 0.25, 1710054000000, 1730613600000.5, 8.64e15, 8.64e15 + 1,
+  -8.64e15, -8.64e15 - 1, NaN, Infinity, -Infinity,
+];
+let index = 0;
+let shown = "";
+export const step = (n: 0 | 1) => {
+  if (new Date(-0.5).getTime() !== ${expected}) throw new Error("wrong: " + n);
+  const date = new Date(NaN);
+  const set = date.setTime(times[index] - n);
+  const copy = new Date(date);
+  const made = new Date(times[index]);
+  const fields = [made.getUTCFullYear(), made.getUTCMonth(), made.getUTCDate(), made.getUTCDay(),
+    made.getUTCHours(), made.getUTCMinutes(), made.getUTCSeconds(), made.getUTCMilliseconds()];
+  shown = \`\${set} \${copy.valueOf()} \${made.getTime()} \${fields}\`;
+  index = (index + 1) % times.length;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(0), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["DateBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(0), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(-1), "differential");
+    expect(native.message).toContain("wrong: 0");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(-1), "off")));
+  });
+});
+
+describe("reads a date's local time as JS.tla does in the host's time zone", () => {
+  const getSource = (read: string) =>
+    `const times = [0, 1710054000000, 1730613600000, 8.64e15, -8.64e15, NaN];
+let index = 0;
+let shown = "";
+export const step = () => {
+  const date = new Date(times[index]);
+  shown = \`\${${read}}\`;
+  index = (index + 1) % times.length;
+};
+`;
+
+  it.each([
+    "[date.getFullYear(), date.getMonth(), date.getDate(), date.getDay(), date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds()]",
+    "date.getTimezoneOffset()",
+  ])("agrees with JS.tla on %s", async (read) => {
+    const off = getCounts(await checkModel(getSource(read), "off"));
+    expect(getCounts(await checkModel(getSource(read), "on"))).toEqual(off);
+    expect(getCounts(await checkModel(getSource(read), "differential"))).toEqual(off);
   });
 });
 
@@ -884,6 +1003,53 @@ export const step = (n: 0 | 1) => {
     expect(native.message).toContain("tla-ts can't read a value made from Math.random");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
+});
+
+describe("keeps objects with keys made from Math.random in the step engine", () => {
+  const getSource = (body: string, key = `"__reactFiber$" + Math.random().toString(36).slice(2)`) =>
+    `const fiberKey = ${key};
+const nodes: Record<string, unknown>[] = [{ text: "a" }, { text: "b" }];
+for (const node of nodes) node[fiberKey] = { count: 0 };
+export const click = (n: 0 | 1) => {
+  const node = nodes[n];
+  const fiber = node[fiberKey] as { count: number };
+  fiber.count = (fiber.count + 1) % 3;
+  ${body}
+  return fiber.count;
+};
+`;
+  const readMissing = "node.label = String(fiber.count) + String(node.missing);";
+  const readMaybeEqual = 'node.label = String(fiber.count) + String(node["__reactFiber$x"]);';
+
+  it("agrees with JS.tla without falling back to it", async () => {
+    const native = await checkModel(getSource(readMissing), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.fallbacks.filter((entry) => entry[0].includes("Math.random"))).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(readMissing), "off")));
+  });
+
+  it("tells a key apart by the units that end a key made from Math.random", async () => {
+    const source = getSource(readMissing, `Math.random().toString(36).slice(2) + "$fiber"`);
+    const native = await checkModel(source, "differential");
+    expect(native.fallbacks.filter((entry) => entry[0].includes("Math.random"))).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it.each([
+    ["before", readMaybeEqual],
+    ["after", `node.text = "c";\n  ${readMaybeEqual}`],
+  ])(
+    "stops where a key may equal one made from Math.random %s a write, as JS.tla does",
+    async (_name, body) => {
+      const native = await checkModel(getSource(body), "on");
+      expect(native.message).toContain(
+        "tla-ts can't tell whether a value made from Math.random equals another",
+      );
+      expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(body), "off")));
+    },
+  );
 });
 
 describe("replays a failure in JS.tla", () => {
@@ -1241,5 +1407,204 @@ export const mark = (a: 0 | 1 | 2) => {
     const native = await checkModel(getSource(1), "differential");
     expect(native.message).toContain("too much: 2");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
+  });
+});
+
+describe("reads what a crossing into JS.tla changed in an object it read before", () => {
+  const getSource = (most: number) =>
+    `export const step = (n: 0 | 1 | 2) => {
+  const items = [n, n + 1, n + 2];
+  const boxes = [{ value: n }, { value: n + 1 }];
+  const first = items[0] + boxes[0].value;
+  items.splice(0, 1);
+  boxes.reverse();
+  const total = first + items[0] + items.length + boxes[0].value;
+  if (total > ${most}) throw new Error("too much: " + total);
+  return total;
+};
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(getSource(12), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["ArrayBuiltin"])).not.toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(12), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(11), "differential");
+    expect(native.message).toContain("too much: 12");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(11), "off")));
+  });
+});
+
+describe("makes and throws errors natively", () => {
+  const getSource = (most: number) =>
+    `const make = (n: number) => [n, n + 1];
+export const step = (n: 0 | 1 | 2) => {
+  let total = 0;
+  for (const value of make(n)) total += value;
+  let text = "";
+  try {
+    if (total > 2) throw new Error("big " + total);
+    throw new TypeError("small");
+  } catch (error) {
+    const caught = error as Error;
+    text = (caught instanceof TypeError ? "T" : "E") + caught.message + caught.name;
+  }
+  const plain = Error("plain");
+  if (text.length + total > ${most}) throw new RangeError("too much: " + (text.length + total));
+  return text.length + plain.message.length;
+};
+`;
+  const PORTED = ["ErrorBuiltin", "NativeErrorBuiltin", "ThrowAtThen", "ForInOfHeadThen"];
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(16), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, PORTED)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(16), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(15), "differential");
+    expect(native.message).toContain("too much: 16");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(15), "off")));
+  });
+});
+
+describe("compares two strings natively", () => {
+  const getSource = (expected: number) =>
+    `const words = ["", "a", "ab", "b", "B", "\\u{1F600}", "\\uFF61"];
+export const rank = (n: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
+  const word = words[n];
+  let below = 0;
+  for (const other of words) {
+    if (other < word) below += 1;
+    if (other > word) below += 10;
+    if (other <= word) below += 100;
+    if (other >= word) below += 1000;
+  }
+  if (n === 5 && below !== ${expected}) throw new Error("wrong: " + below);
+  return below;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(2615), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["RelationalRightThen"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2615), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(2616), "differential");
+    expect(native.message).toContain("wrong: 2615");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2616), "off")));
+  });
+});
+
+describe("pops and shortens an array natively", () => {
+  const POPPED = "true,two,1,|0|0|undefined|0|2|2|false|3|1|6|1";
+  const getSource = (expected: string, last: string) =>
+    `let kept: number[] = [];
+export const drain = (n: 0 | 1 | 2) => {
+  const items: unknown[] = [1, "two", true];
+  let popped = "";
+  for (let index = 0; index <= n; index++) popped += String(items.pop()) + ",";
+  const empty: number[] = [];
+  const none = empty.pop();
+  const cut = [0, 1, 2, 3, 4];
+  cut.length = 2;
+  const grown = [0];
+  grown.length = 3;
+  const sparse: number[] = [];
+  sparse[3000000000] = 1;
+  sparse[5] = 2;
+  sparse.length = 6;
+  const summary = \`\${popped}|\${items.length}|\${Object.keys(items).length}|\${String(none)}|\${empty.length}|\${cut.length}|\${Object.keys(cut).length}|\${2 in cut}|\${grown.length}|\${Object.keys(grown).length}|\${sparse.length}|\${Object.keys(sparse).length}\`;
+  if (n === 2 && summary !== "${expected}") throw new Error("wrong: " + summary);
+  if (n === 2) {
+    kept = [7, 8, 9];
+    ${last}
+  }
+  return summary;
+};
+`;
+  const POP = `Object.defineProperty(kept, "length", { writable: false });
+    kept.pop();`;
+  const SHORTEN = `Object.defineProperty(kept, 1, { configurable: false });
+    kept.length = 0;`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(POPPED, POP), "differential");
+    expect(native.message).toContain("Cannot assign to read only property 'length'");
+    expect(getCrossed(native, ["ArrayBuiltin", "DefineOwnProperty"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(POPPED, POP), "off")));
+  });
+
+  it("stops shortening at an element it can't delete, as JS.tla does", async () => {
+    const native = await checkModel(getSource(POPPED, SHORTEN), "differential");
+    expect(getCrossed(native, ["DefineOwnProperty"])).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(POPPED, SHORTEN), "off")),
+    );
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${POPPED}!`, POP), "differential");
+    expect(native.message).toContain(`wrong: ${POPPED}`);
+  });
+});
+
+describe("destructures an array natively", () => {
+  const getSource = (expected: number) =>
+    `const pairs: [string, number][] = [["a", 1], ["bb", 2], ["ccc", 3]];
+export const unpack = (n: 0 | 1 | 2) => {
+  let closed = 0;
+  const counted: Iterable<number> = {
+    [Symbol.iterator]() {
+      let index = 0;
+      return {
+        next: () => ({ value: index++, done: index > 3 }) as IteratorResult<number>,
+        return: () => {
+          closed += 1;
+          return { value: undefined, done: true } as IteratorResult<number>;
+        },
+      };
+    },
+  };
+  const [name, size] = pairs[n];
+  const triple: number[] = [n, n + 1, n + 2];
+  const [first, , third, fourth = 10 * n] = triple;
+  const [[inner]] = [[size]];
+  const [left, right] = counted;
+  const [, , , beyond = 7] = counted;
+  const total =
+    name.length + size + first + third + fourth + inner + left + right + beyond + closed;
+  if (n === 2 && total !== ${expected}) throw new Error("wrong: " + total);
+  return total;
+};
+`;
+  const PORTED = [
+    "Pattern",
+    "GetIterator",
+    "ResolveBindingIn",
+    "IteratorNextForBinding",
+    "IteratorBindThen",
+    "WithIt",
+  ];
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(44), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, PORTED)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(44), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(45), "differential");
+    expect(native.message).toContain("wrong: 44");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(45), "off")));
   });
 });

@@ -178,18 +178,26 @@ const lookupName = (names: StrictNames | undefined, name: string) => {
 
 type StrictName =
   | { kind: "Parameter" }
-  | { kind: "Definition"; reads: () => Set<string> }
+  | { kind: "Definition"; reads: () => ReadonlySet<string> }
   | { kind: "Operator"; strict: () => boolean[] }
   | { kind: "Other" };
 
-const union = (sets: ReadonlySet<string>[]) => {
-  const result = new Set<string>();
-  for (const set of sets) for (const name of set) result.add(name);
+const NO_READS: ReadonlySet<string> = new Set();
+
+const union = (left: ReadonlySet<string>, right: ReadonlySet<string>) => {
+  if (right.size === 0) return left;
+  if (left.size === 0) return right;
+  const result = new Set(left);
+  for (const name of right) result.add(name);
   return result;
 };
 
-const intersect = (sets: ReadonlySet<string>[]) =>
-  new Set([...(sets[0] ?? [])].filter((name) => sets.every((set) => set.has(name))));
+const intersect = (left: ReadonlySet<string>, right: ReadonlySet<string>) => {
+  if (left.size === 0 || right.size === 0) return NO_READS;
+  const result = new Set<string>();
+  for (const name of left) if (right.has(name)) result.add(name);
+  return result;
+};
 
 const withNames = (strictness: Strictness, names: [string, StrictName][]): Strictness => ({
   registry: strictness.registry,
@@ -238,7 +246,7 @@ const getLetNames = (strictness: Strictness, definitions: Definition[]) => {
       scope = withNames(scope, [[definition.name, { kind: "Operator", strict }]]);
     } else if (definition.kind === "Operator") {
       const inner = scope;
-      let reads: Set<string> | undefined;
+      let reads: ReadonlySet<string> | undefined;
       scope = withNames(scope, [
         [
           definition.name,
@@ -252,24 +260,45 @@ const getLetNames = (strictness: Strictness, definitions: Definition[]) => {
   return scope;
 };
 
-const getBranchReads = (
+const getStrictReads = (
   strictness: Strictness,
-  condition: Set<string>,
-  branches: Expression[],
-): Set<string> => {
-  let common: Set<string> | undefined;
-  for (const branch of branches) {
-    if (common !== undefined && common.isSubsetOf(condition)) return condition;
-    const branchReads = getReads(strictness, branch);
-    common = common === undefined ? branchReads : intersect([common, branchReads]);
+  args: Expression[],
+  strict: readonly boolean[],
+): ReadonlySet<string> => {
+  let result = NO_READS;
+  for (let index = 0; index < args.length; index++) {
+    if (strict[index]) result = union(result, getReads(strictness, args[index]));
   }
-  return union([condition, common ?? new Set()]);
+  return result;
 };
 
-const getReads = (strictness: Strictness, expression: Expression): Set<string> => {
+const getEagerReads = (strictness: Strictness, expressions: Expression[]): ReadonlySet<string> => {
+  let result = NO_READS;
+  for (let index = 0; index < expressions.length; index++) {
+    if (expressions[index].kind !== "Lambda") {
+      result = union(result, getReads(strictness, expressions[index]));
+    }
+  }
+  return result;
+};
+
+const getBranchReads = (
+  strictness: Strictness,
+  condition: ReadonlySet<string>,
+  branches: Expression[],
+): ReadonlySet<string> => {
+  let common: ReadonlySet<string> | undefined;
+  for (let index = 0; index < branches.length; index++) {
+    if (common !== undefined && common.isSubsetOf(condition)) return condition;
+    const branchReads = getReads(strictness, branches[index]);
+    common = common === undefined ? branchReads : intersect(common, branchReads);
+  }
+  return union(condition, common ?? NO_READS);
+};
+
+const getReads = (strictness: Strictness, expression: Expression): ReadonlySet<string> => {
   const budget = strictness.budget;
-  if (budget !== undefined && --budget.remaining < 0) return new Set();
-  const reads = (node: Expression) => getReads(strictness, node);
+  if (budget !== undefined && --budget.remaining < 0) return NO_READS;
   switch (expression.kind) {
     case "Identifier": {
       const name = isLocallyResolved(expression)
@@ -277,42 +306,37 @@ const getReads = (strictness: Strictness, expression: Expression): Set<string> =
         : undefined;
       if (name?.kind === "Parameter") return new Set([expression.name]);
       if (name?.kind === "Definition") return name.reads();
-      return new Set();
+      return NO_READS;
     }
     case "Apply": {
       const args = expression.args;
-      if (["=>", "~"].includes(expression.operator)) return reads(args[0]);
+      if (expression.operator === "=>" || expression.operator === "~") {
+        return getReads(strictness, args[0]);
+      }
       if (isLocallyResolved(expression)) {
         const name = lookupName(strictness.names, expression.operator);
-        if (name?.kind === "Operator") {
-          const strict = name.strict();
-          return union(args.flatMap((argument, index) => (strict[index] ? [reads(argument)] : [])));
-        }
-        return union(args.filter((argument) => argument.kind !== "Lambda").map(reads));
+        if (name?.kind === "Operator") return getStrictReads(strictness, args, name.strict());
+        return getEagerReads(strictness, args);
       }
       const operator = resolveGlobalOperator(expression.operator, strictness.registry.environment);
       if (operator?.kind === "Closure") {
-        if (operator.params.some((param) => param.arity > 0)) return new Set();
-        const strict = readStrictness(strictness, operator);
-        return union(args.flatMap((argument, index) => (strict[index] ? [reads(argument)] : [])));
+        if (operator.params.some((param) => param.arity > 0)) return NO_READS;
+        return getStrictReads(strictness, args, readStrictness(strictness, operator));
       }
-      if (operator?.kind === "Builtin" && !operator.isLazy) {
-        return union(args.filter((argument) => argument.kind !== "Lambda").map(reads));
-      }
+      if (operator?.kind === "Builtin" && !operator.isLazy) return getEagerReads(strictness, args);
       const replaced = strictness.registry.environment.replacedDefinitions.get(expression.operator);
       if (operator?.kind === "Builtin" && replaced !== undefined) {
         const closure = getReplacedClosure(replaced);
-        if (closure === undefined) return new Set();
-        const strict = readStrictness(strictness, closure);
-        return union(args.flatMap((argument, index) => (strict[index] ? [reads(argument)] : [])));
+        if (closure === undefined) return NO_READS;
+        return getStrictReads(strictness, args, readStrictness(strictness, closure));
       }
-      return new Set();
+      return NO_READS;
     }
     case "And":
     case "Or":
-      return reads(expression.operands[0]);
+      return getReads(strictness, expression.operands[0]);
     case "If":
-      return getBranchReads(strictness, reads(expression.condition), [
+      return getBranchReads(strictness, getReads(strictness, expression.condition), [
         expression.consequent,
         expression.alternative,
       ]);
@@ -322,7 +346,7 @@ const getReads = (strictness: Strictness, expression: Expression): Set<string> =
       if (expression.other !== undefined) bodies.push(expression.other);
       return getBranchReads(
         strictness,
-        first === undefined ? new Set() : reads(first.condition),
+        first === undefined ? NO_READS : getReads(strictness, first.condition),
         bodies,
       );
     }
@@ -332,29 +356,45 @@ const getReads = (strictness: Strictness, expression: Expression): Set<string> =
     case "Exists":
     case "SetMap":
     case "FunctionConstruction":
-      return reads(expression.bounds[0].set);
+      return getReads(strictness, expression.bounds[0].set);
     case "Choose":
-      return expression.set === undefined ? new Set() : reads(expression.set);
+      return expression.set === undefined ? NO_READS : getReads(strictness, expression.set);
     case "SetFilter":
-      return reads(expression.bound.set);
+      return getReads(strictness, expression.bound.set);
     case "SetEnumeration":
     case "Tuple":
-      return union(expression.elements.map(reads));
-    case "Record":
-      return union(expression.fields.map((field) => reads(field.value)));
+      return getAllReads(strictness, expression.elements);
+    case "Record": {
+      let result = NO_READS;
+      for (const field of expression.fields) {
+        result = union(result, getReads(strictness, field.value));
+      }
+      return result;
+    }
     case "Except":
-      return reads(expression.function);
+      return getReads(strictness, expression.function);
     case "FunctionApplication":
-      return union([reads(expression.function), ...expression.args.map(reads)]);
+      return union(
+        getReads(strictness, expression.function),
+        getAllReads(strictness, expression.args),
+      );
     case "FieldAccess":
-      return reads(expression.record);
+      return getReads(strictness, expression.record);
     case "Label":
-      return reads(expression.body);
+      return getReads(strictness, expression.body);
     case "Selection":
-      return reads(expression.expression);
+      return getReads(strictness, expression.expression);
     default:
-      return new Set();
+      return NO_READS;
   }
+};
+
+const getAllReads = (strictness: Strictness, expressions: Expression[]): ReadonlySet<string> => {
+  let result = NO_READS;
+  for (let index = 0; index < expressions.length; index++) {
+    result = union(result, getReads(strictness, expressions[index]));
+  }
+  return result;
 };
 
 const getReplacedClosure = (definition: Definition): Closure | undefined =>

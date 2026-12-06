@@ -1,5 +1,6 @@
 import type { ViewTables } from "../module-view";
 import type { CodeRows } from "../typescript/spec/code-store";
+import type { PlainRecord } from "../plain-module";
 import {
   type Definition,
   type Expression,
@@ -100,6 +101,8 @@ export interface PreparedModule {
   view?: { names: readonly string[]; leaves: readonly string[] };
   /** @internal The code rows and text parts that ProgramCode was laid out from, for a worker. */
   layout?: { rows: CodeRows; parts: readonly (string | number)[] };
+  /** @internal The main thread's plain check of ProgramCode, which a check's worker replays. */
+  plain?: PlainRecord;
 }
 
 interface ModuleUnit {
