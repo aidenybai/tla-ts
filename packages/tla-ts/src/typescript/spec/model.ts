@@ -568,7 +568,7 @@ export const planModel = (
   isStrict = false,
 ): ModelPlan | JsTlaScript => {
   // A model reads the source that tsx compiles as it reads the TypeScript whose types Node strips.
-  const text = system.runner === "tsx" ? source : getCompiledText(fileName, source, system);
+  const text = system.runner === "node" ? getCompiledText(fileName, source, system) : source;
   const file = parseFile(fileName, text);
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {
@@ -580,7 +580,7 @@ export const planModel = (
     ...runtime.realm.scriptGlobals,
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
-  const tsxFormat = system.runner === "tsx" ? getModuleFormat(fileName, text, system) : undefined;
+  const tsxFormat = system.runner === "node" ? undefined : getModuleFormat(fileName, text, system);
   const isModule =
     tsxFormat === "module" ||
     (tsxFormat === undefined &&

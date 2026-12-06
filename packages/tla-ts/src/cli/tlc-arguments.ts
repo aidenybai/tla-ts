@@ -24,7 +24,7 @@ export interface TlcArguments {
   isFramePrinted: boolean;
   isStrictThrows: boolean;
   /** The runner whose loading of modules a check of a program follows, which -runtime names. */
-  runtime: Runner | undefined;
+  runtime: Exclude<Runner, "bundler"> | undefined;
   isShared: boolean;
   metadir: string | undefined;
   recoverDirectory: string | undefined;

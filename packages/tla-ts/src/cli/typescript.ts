@@ -489,7 +489,7 @@ const compileJsTlaEntry = async (
   const text = getCompiledText(path, source, system);
   const sourceFile = ts.createSourceFile(
     path,
-    runner === "tsx" ? source : text,
+    runner === "node" ? text : source,
     ts.ScriptTarget.ESNext,
     true,
   );
@@ -789,7 +789,32 @@ const isWorkspaceRoot = (manifest: string) =>
   fileSystem.existsSync(join(dirname(manifest), "pnpm-workspace.yaml")) ||
   readManifest(manifest)?.has("workspaces") === true;
 
-export const getRunner = (path: string, runtime: Runner | undefined) => {
+const getBundlerSetting = async (path: string, error: unknown) => {
+  const ts = (await import("@typescript/typescript6")).default;
+  const { getProjectCompilerOptions } = await import("../typescript/program");
+  const { getHostSystem } = await import("../typescript/system");
+  const options = getProjectCompilerOptions(path, getHostSystem());
+  if (
+    options === undefined ||
+    (error instanceof TlaStrippingError && options.erasableSyntaxOnly === true)
+  ) {
+    return undefined;
+  }
+  const resolution = options.moduleResolution;
+  const setting =
+    resolution !== undefined &&
+    resolution !== ts.ModuleResolutionKind.Node16 &&
+    resolution !== ts.ModuleResolutionKind.NodeNext
+      ? `"moduleResolution": "${ts.ModuleResolutionKind[resolution].toLowerCase()}"`
+      : options.module === ts.ModuleKind.CommonJS || options.module === ts.ModuleKind.Preserve
+        ? `"module": "${ts.ModuleKind[options.module].toLowerCase()}"`
+        : options.paths === undefined
+          ? undefined
+          : `"paths"`;
+  return setting === undefined ? undefined : `${String(options.configFilePath)} sets ${setting}`;
+};
+
+export const getRunner = (path: string, runtime: Exclude<Runner, "bundler"> | undefined) => {
   if (runtime !== undefined) {
     return {
       runner: runtime,
@@ -811,6 +836,20 @@ export const getRunner = (path: string, runtime: Runner | undefined) => {
       };
 };
 
+const isNodeLoadFailure = (error: unknown) =>
+  error instanceof TlaStrippingError ||
+  (error instanceof TlaLinkError && isNodeText(error.stderr)) ||
+  error instanceof TlaCommonJsLoadError;
+
+const compileLoadFailure = (path: string, error: unknown, runner: Runner) =>
+  error instanceof TlaStrippingError
+    ? compileRejection(path, error)
+    : error instanceof TlaLinkError && isNodeText(error.stderr)
+      ? compileLinkFailure(path, error, runner)
+      : error instanceof TlaCommonJsLoadError
+        ? compileCommonJsLoadFailure(path, error)
+        : Promise.reject(error);
+
 export const compileTypeScriptFile = (
   path: string,
   setBound?: number,
@@ -820,19 +859,27 @@ export const compileTypeScriptFile = (
   import("../typescript/program").then((program) => {
     const realPath = fileSystem.realpathSync(path);
     const resolvedPath = realPath === resolve(path) ? path : realPath;
-    return program
-      .shareParsedFiles([resolvedPath], () =>
-        compileJsTlaEntry(resolvedPath, setBound, isStrictThrows, runner),
-      )
-      .catch((error: unknown) =>
-        error instanceof TlaStrippingError
-          ? compileRejection(resolvedPath, error)
-          : error instanceof TlaLinkError && isNodeText(error.stderr)
-            ? compileLinkFailure(resolvedPath, error, runner)
-            : error instanceof TlaCommonJsLoadError
-              ? compileCommonJsLoadFailure(resolvedPath, error)
-              : Promise.reject(error),
+    const compile = (innerRunner: Runner) =>
+      program.shareParsedFiles([resolvedPath], () =>
+        compileJsTlaEntry(resolvedPath, setBound, isStrictThrows, innerRunner),
       );
+    return compile(runner).catch(async (error: unknown) => {
+      const setting =
+        runner === "node" && isNodeLoadFailure(error)
+          ? await getBundlerSetting(resolvedPath, error)
+          : undefined;
+      if (setting === undefined) return compileLoadFailure(resolvedPath, error, runner);
+      const compiled = await compile("bundler").catch((bundlerError: unknown) =>
+        compileLoadFailure(resolvedPath, bundlerError, "bundler"),
+      );
+      return {
+        ...compiled,
+        notes: [
+          `tla-ts runs ${path} as tsx runs it, as Node can't load it as written and ${setting}, which Node doesn't follow`,
+          ...compiled.notes,
+        ],
+      };
+    });
   });
 
 const SHARED_STEPS = `SharedRun == ApplyTo(RunProgram, InitialState)

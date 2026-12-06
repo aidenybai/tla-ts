@@ -526,7 +526,7 @@ export const isStrippedTypeScript = (path: string, system: ProgramSystem) =>
   system.runner === "node" && /\.[cm]?ts$/.test(path);
 
 export const getCompiledText = (path: string, text: string, system = getHostSystem()) => {
-  if (system.runner === "tsx") return loadWithTsx(path, text, system).text;
+  if (system.runner !== "node") return loadWithTsx(path, text, system).text;
   if (/\.[jt]sx$/.test(path)) {
     const options = getProject(path, system)?.options ?? { jsx: ts.JsxEmit.ReactJSX };
     if (options.jsx === ts.JsxEmit.Preserve || options.jsx === ts.JsxEmit.ReactNative) {

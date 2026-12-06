@@ -694,7 +694,7 @@ const transpile = (
     isModule,
     isImported,
     // tsx gives Node JavaScript of every file it compiles.
-    system.runner === "tsx" ? ts.ScriptKind.JS : undefined,
+    system.runner === "node" ? undefined : ts.ScriptKind.JS,
   );
   return {
     code: `${wrapper[0]}${isTypeScript ? stripTypes(sourceFile) : source}${wrapper[1]}`,
@@ -1695,7 +1695,7 @@ const loadFiles = (
               : getCompiledText(target, readFile(target), system);
           if (
             isRequire &&
-            system.runner === "tsx" &&
+            system.runner !== "node" &&
             targetText !== undefined &&
             getKind(target, targetText) !== "commonjs"
           ) {
@@ -1739,7 +1739,7 @@ const loadFiles = (
       missingRequires,
       exportNames: kind === "commonjs" ? getWrapperNames(preparse(path, text)) : [],
       isRejected,
-      positions: system.runner === "tsx" ? getSourcePositions(path, text) : undefined,
+      positions: system.runner === "node" ? undefined : getSourcePositions(path, text),
       names:
         candidates.length === 0 ? [] : process.getBuiltinModule("node:fs").readdirSync(directory),
     });

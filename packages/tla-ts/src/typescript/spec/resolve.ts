@@ -242,9 +242,9 @@ const resolveWithNode = (
 ) => {
   const url = process.getBuiltinModule("node:url");
   const resolve = <Result>(run: () => Result) =>
-    system.runner === "tsx"
-      ? runWithTsx(system, isRequire ? "tsx/cjs/api" : "tsx/esm/api", run)
-      : run();
+    system.runner === "node"
+      ? run()
+      : runWithTsx(system, isRequire ? "tsx/cjs/api" : "tsx/esm/api", run);
   try {
     if (isRequire) {
       const found = resolve(() => module.createRequire(containingFile).resolve(specifier));
@@ -622,14 +622,29 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
   return (literal: ts.StringLiteralLike, isRequire: boolean) => {
     const specifier = literal.text;
     const containingFile = literal.getSourceFile().fileName;
-    if (system.runner === "tsx") {
+    if (system.runner !== "node") {
       if (module === undefined) {
         throw new TlaTypeScriptError(
           "tla-ts can't resolve a module as tsx does without Node",
           literal,
         );
       }
-      return resolveWithNode(module, specifier, containingFile, isRequire, system);
+      const resolved = resolveWithNode(module, specifier, containingFile, isRequire, system);
+      const name = PACKAGE_SPECIFIER.exec(specifier)?.[1];
+      const workspace =
+        system.runner === "bundler" &&
+        name !== undefined &&
+        (resolved.failure?.code === "ERR_MODULE_NOT_FOUND" ||
+          resolved.failure?.code === "MODULE_NOT_FOUND")
+          ? findWorkspacePackage(name, system.resolvePath(containingFile), system)
+          : undefined;
+      if (workspace !== undefined) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't load ${specifier}, as tsx loads the files that ${workspace}/package.json names, which aren't built, where a bundler may read the package's sources`,
+          literal,
+        );
+      }
+      return resolved;
     }
     const manifest = specifier.startsWith("#")
       ? getPackageManifest(system.resolvePath(containingFile), system)
@@ -702,6 +717,20 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
   };
 };
 
+const findWorkspacePackage = (
+  name: string,
+  path: string,
+  system: ProgramSystem,
+): string | undefined => {
+  const directory = path.slice(0, Math.max(path.lastIndexOf("/"), 1));
+  const found = `${directory === "/" ? "" : directory}/node_modules/${name}`;
+  if (system.directoryExists(found)) {
+    const real = system.realpath(found);
+    return real.includes("/node_modules/") ? undefined : real;
+  }
+  return directory === "/" ? undefined : findWorkspacePackage(name, directory, system);
+};
+
 const getPackageManifest = (path: string, system: ProgramSystem): string | undefined => {
   const directory = path.slice(0, Math.max(path.lastIndexOf("/"), 1));
   const manifest = `${directory === "/" ? "" : directory}/package.json`;
@@ -746,7 +775,7 @@ export const getModuleFormat = (
 ): "module" | "commonjs" => {
   const absolute = system.resolvePath(path);
   // Node gives tsx the file's own text, where a caller passes the code that tsx gave of it.
-  if (system.runner === "tsx")
+  if (system.runner !== "node")
     return loadWithTsx(absolute, system.readFile(absolute) ?? text, system).kind;
   return ts.getImpliedNodeFormatForFile(absolute, undefined, system, NODE_OPTIONS) ===
     ts.ModuleKind.ESNext

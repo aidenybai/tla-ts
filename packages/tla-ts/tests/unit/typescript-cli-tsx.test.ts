@@ -233,3 +233,114 @@ describe("the CLI without -runtime", () => {
     expect(result.stdout).not.toContain("as tsx runs it");
   });
 });
+
+describe("the CLI on a program that Node can't load, whose tsconfig.json resolves modules as Node doesn't", () => {
+  const BUNDLER = '{ "compilerOptions": { "module": "esnext", "moduleResolution": "bundler" } }\n';
+
+  describe.each([
+    [
+      "an import without an extension",
+      '"moduleResolution": "bundler"',
+      2,
+      (expected: number) => ({
+        "tsconfig.json": BUNDLER,
+        "helper.ts": "export const two: number = 2;\n",
+        "main.ts": `import { two } from "./helper";\nif (two !== ${expected}) throw new RangeError("two " + two);\n`,
+      }),
+    ],
+    [
+      "a directory import in a project that preserves its modules for a bundler",
+      '"module": "preserve"',
+      3,
+      (expected: number) => ({
+        "tsconfig.json": '{ "compilerOptions": { "module": "preserve" } }\n',
+        "lib/index.ts": "export const three: number = 3;\n",
+        "main.ts": `import { three } from "./lib";\nif (three !== ${expected}) throw new RangeError("three " + three);\n`,
+      }),
+    ],
+    [
+      "an import of an alias of tsconfig.json's paths without an extension",
+      '"paths"',
+      4,
+      (expected: number) => ({
+        "tsconfig.json": '{ "compilerOptions": { "paths": { "@lib/*": ["./lib/*"] } } }\n',
+        "lib/math.ts": 'export { double } from "./double";\n',
+        "lib/double.ts": "export const double = (value: number) => value * 2;\n",
+        "main.ts": `import { double } from "@lib/math";\nif (double(2) !== ${expected}) throw new Error("double " + double(2));\n`,
+      }),
+    ],
+    [
+      "an import of a package of CommonJS in a project that emits CommonJS",
+      '"module": "commonjs"',
+      5,
+      (expected: number) => ({
+        "package.json": '{ "type": "commonjs" }\n',
+        "tsconfig.json": '{ "compilerOptions": { "module": "commonjs" } }\n',
+        "helper.ts": "export const five: number = 5;\n",
+        "main.ts": `import { five } from "./helper";\nif (five !== ${expected}) throw new RangeError("five " + five);\n`,
+      }),
+    ],
+  ])("runs %s as tsx does", (_value, setting, expected, getFiles) => {
+    it("agrees with tsx", () => {
+      const directory = writeProject(getFiles(expected));
+      expect(runNode(directory, "main.ts").status).toBe(1);
+      expect(runTsx(directory, "main.ts").status).toBe(0);
+      const result = runCli(directory, ["main.ts"]);
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).toContain(
+        `tla-ts runs main.ts as tsx runs it, as Node can't load it as written and ${join(directory, "tsconfig.json")} sets ${setting}, which Node doesn't follow`,
+      );
+    });
+
+    it("rejects another result", () => {
+      const directory = writeProject(getFiles(expected + 1));
+      const result = runCli(directory, ["main.ts"]);
+      expect(getExit(result)).toEqual(getExit(runTsx(directory, "main.ts")));
+      expect(result.status).toBe(1);
+    });
+  });
+
+  it("fails as Node does in a project of nodenext", () => {
+    const directory = writeProject({
+      "tsconfig.json": '{ "compilerOptions": { "module": "nodenext" } }\n',
+      "helper.ts": "export const two: number = 2;\n",
+      "main.ts": 'import { two } from "./helper";\nconsole.log(two);\n',
+    });
+    const result = runCli(directory, ["main.ts"]);
+    expect(getExit(result)).toEqual(getExit(runNode(directory, "main.ts")));
+    expect(result.status).toBe(1);
+    expect(result.stdout).not.toContain("as tsx runs it");
+  });
+
+  it("stops at an enum as Node does in a project that allows only erasable syntax", () => {
+    const directory = writeProject({
+      "tsconfig.json":
+        '{ "compilerOptions": { "module": "esnext", "moduleResolution": "bundler", "erasableSyntaxOnly": true } }\n',
+      "main.ts": "enum Color { Red, Green }\nconsole.log(Color.Green);\n",
+    });
+    const node = runNode(directory, "main.ts");
+    expect(node.stderr).toContain("TypeScript enum is not supported in strip-only mode");
+    const result = runCli(directory, ["main.ts"]);
+    expect(result.stderr).toContain("TypeScript enum is not supported in strip-only mode");
+    expect(result.status).toBe(node.status);
+    expect(result.stdout).not.toContain("as tsx runs it");
+  });
+
+  it("stops at a workspace package that isn't built, which tsx can't load", () => {
+    const directory = writeProject({
+      "tsconfig.json": BUNDLER,
+      "packages/core/package.json":
+        '{ "name": "@repo/core", "type": "module", "exports": "./dist/index.js" }\n',
+      "packages/core/src/index.ts": "export const six: number = 6;\n",
+      "main.ts": 'import { six } from "@repo/core";\nconsole.log(six);\n',
+    });
+    mkdirSync(join(directory, "node_modules/@repo"));
+    symlinkSync(join(directory, "packages/core"), join(directory, "node_modules/@repo/core"));
+    expect(runTsx(directory, "main.ts").status).toBe(1);
+    const result = runCli(directory, ["main.ts"]);
+    expect(`${result.stdout}${result.stderr}`).toContain(
+      `tla-ts can't load @repo/core, as tsx loads the files that ${join(directory, "packages/core")}/package.json names, which aren't built, where a bundler may read the package's sources`,
+    );
+    expect(result.status).not.toBe(0);
+  });
+});

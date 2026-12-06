@@ -39,12 +39,12 @@ export interface HostProcess {
   keys: string[];
 }
 
-export type Runner = "node" | "tsx";
+export type Runner = "node" | "tsx" | "bundler";
 
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
-  /** The runner that loads the program's modules, which only the host's files may name tsx. */
+  /** The runner that loads the program's modules, which only the host's files may name tsx: bundler runs as tsx does in place of a bundler. */
   runner: Runner;
   useCaseSensitiveFileNames: boolean;
   fileExists: (path: string) => boolean;
