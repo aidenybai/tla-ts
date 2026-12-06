@@ -1504,6 +1504,50 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(runCli(directory, ["deep.ts"]))).toEqual([0, ""]);
   });
 
+  describe("checks the functions that a module re-exports, by the names Node imports them by", () => {
+    const getRun = (body: string, named: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "lib.ts"), `export const inc = (n: 0 | 1 | 2) => ${body};\n`);
+      writeFileSync(
+        join(directory, "other.ts"),
+        'export const inc = (n: 0 | 1 | 2) => {\n  throw new Error("ambiguous");\n};\nexport const dec = (n: 0 | 1 | 2) => n - 1;\n',
+      );
+      writeFileSync(join(directory, "mid.ts"), 'export * from "./lib.ts";\n');
+      writeFileSync(
+        join(directory, "barrel.ts"),
+        `export * from "./mid.ts";\nexport * from "./other.ts";\n${named}\n`,
+      );
+      writeFileSync(
+        join(directory, "node.ts"),
+        'import * as barrel from "./barrel.ts";\nconsole.log(JSON.stringify(Object.entries(barrel).flatMap(([name, value]) => (typeof value === "function" ? [[name, value]] : Object.entries(value).map(([member, inner]) => [`${name}.${member}`, inner]))).map(([name, f]) => [name, ...[0, 1, 2].map((n) => { try { return f(n); } catch (error) { return error.message; } })])));\n',
+      );
+      return {
+        node: runNode(directory, "node.ts").stdout.trim(),
+        cli: runCli(directory, ["-strictThrows", "barrel.ts"]),
+      };
+    };
+
+    it("agrees with Node", () => {
+      const result = getRun(
+        "n + 1",
+        'export { inc as plusOne } from "./lib.ts";\nexport * as tools from "./mid.ts";',
+      );
+      expect(result.node).toBe('[["dec",-1,0,1],["plusOne",1,2,3],["tools.inc",1,2,3]]');
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.cli.status).toBe(0);
+    });
+
+    it.each([
+      ["plusOne", 'export { inc as plusOne } from "./lib.ts";'],
+      ["tools.inc", 'export * as tools from "./mid.ts";'],
+    ])("stops where %s throws", (name, named) => {
+      const result = getRun('{\n  if (n === 2) throw new Error("two");\n  return n + 1;\n}', named);
+      expect(result.node).toBe(`[["dec",-1,0,1],["${name}",1,2,"two"]]`);
+      expect(result.cli.stdout).toContain(`"${name} throws: two"`);
+      expect(result.cli.status).toBe(10);
+    });
+  });
+
   it("tells a program whose check overflows its stack, though Node runs it", () => {
     const directory = copyFixtures("passing");
     writeFileSync(

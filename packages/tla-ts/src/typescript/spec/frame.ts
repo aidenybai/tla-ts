@@ -11,6 +11,7 @@ import {
   getCommonJsExports,
   getCommonJsFunctions,
   getAnyFunction,
+  getBoundNames,
   getFunction,
   hasExports,
   isCast,
@@ -25,6 +26,7 @@ import { getOuterParts } from "./locals";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, type Library } from "../program";
 import { getHostSystem } from "../system";
+import { createModuleExports } from "./module-exports";
 import { createComponentReader, type ReactProject } from "./react";
 
 export interface StateVariable {
@@ -88,6 +90,7 @@ interface Exported {
   tags: Map<string, string>;
   signature?: { value: ts.Signature; note: string };
   label?: string;
+  imported?: { file: ts.SourceFile; name: string; path: string };
 }
 
 export interface SymmetricType {
@@ -412,13 +415,6 @@ const getTags = (node: ts.Node) =>
     }),
   );
 
-const getBoundNames = (name: ts.BindingName): ts.Identifier[] =>
-  ts.isIdentifier(name)
-    ? [name]
-    : name.elements.flatMap((element) =>
-        ts.isOmittedExpression(element) ? [] : getBoundNames(element.name),
-      );
-
 const getRoot = (node: ts.Expression): ts.Expression =>
   ts.isPropertyAccessExpression(node) ||
   ts.isElementAccessExpression(node) ||
@@ -628,7 +624,7 @@ export const frameModel = (
     sourceFile.statements.map((statement) => [statement, getTags(statement)]),
   );
   const symmetric = getSymmetricTypes(sourceFile, checker);
-  const declarations = sourceFile.statements.flatMap((statement): Declared[] => {
+  const getDeclared = (statement: ts.Statement): Declared[] => {
     if (ts.isFunctionDeclaration(statement) && statement.body !== undefined) {
       return [
         {
@@ -660,7 +656,8 @@ export const frameModel = (
         identifier,
       })),
     );
-  });
+  };
+  const declarations = sourceFile.statements.flatMap(getDeclared);
   const isLiteralObject = (symbol: ts.Symbol) => {
     const declaration = symbol.valueDeclaration;
     const initializer =
@@ -870,24 +867,22 @@ export const frameModel = (
       (symbol !== undefined && listed.has(symbol))
     );
   };
-  const boundExported = helpers.flatMap((declared): Exported[] => {
+  const getExported = (declared: Declared): Exported[] => {
     const declaration = declared.declaration;
     const node = getFunction(declaration);
     const statement = ts.isVariableDeclaration(declaration)
       ? declaration.parent.parent
       : declaration;
-    if (!isExportedDeclared(declared)) return [];
+    const statementTags = tags.get(statement) ?? getTags(statement);
     const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
     const type = ts.isVariableDeclaration(declaration) ? declaration.type : undefined;
     const isHidden = initializer !== undefined && type !== undefined && isCast(initializer);
     if (node?.body !== undefined && !isHidden) {
-      return [{ ...declared, node, body: node.body, tags: tags.get(statement) ?? new Map() }];
+      return [{ ...declared, node, body: node.body, tags: statementTags }];
     }
     if (initializer === undefined || type === undefined) return [];
     if (ts.isFunctionTypeNode(type)) {
-      return [
-        { ...declared, node: type, body: initializer, tags: tags.get(statement) ?? new Map() },
-      ];
+      return [{ ...declared, node: type, body: initializer, tags: statementTags }];
     }
     const signature = getCalledSignature(type, initializer);
     const called = signature?.value.getDeclaration();
@@ -897,13 +892,67 @@ export const frameModel = (
             ...declared,
             node: called,
             body: initializer,
-            tags: tags.get(statement) ?? new Map(),
+            tags: statementTags,
             signature,
           },
         ]
       : [];
-  });
-  const exported = [...boundExported, ...getCommonJsFunctions(sourceFile).map(getPropertyExport)];
+  };
+  const boundExported = helpers.flatMap((declared) =>
+    isExportedDeclared(declared) ? getExported(declared) : [],
+  );
+  // Node finds a module by its real path, from the real path of the file that imports it.
+  const getPath = (file: ts.SourceFile) =>
+    system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/").split("/");
+  const directory = getPath(sourceFile).slice(0, -1);
+  const getSpecifier = (file: ts.SourceFile) => {
+    const target = getPath(file);
+    const shared = directory.findIndex((part, position) => target[position] !== part);
+    const common = shared === -1 ? directory.length : shared;
+    const steps = directory.length - common;
+    return `${steps === 0 ? "./" : "../".repeat(steps)}${target.slice(common).join("/")}`;
+  };
+  const moduleExports = createModuleExports(checker);
+  const getReexported = (
+    file: ts.SourceFile,
+    path: readonly string[],
+    namespaces: readonly ts.SourceFile[],
+  ): Exported[] =>
+    moduleExports.getExportedNames(file).flatMap((name) => {
+      const resolution = moduleExports.resolveExport(file, name);
+      if (resolution?.kind === "namespace") {
+        return namespaces.includes(resolution.file)
+          ? []
+          : getReexported(resolution.file, [...path, name], [...namespaces, resolution.file]);
+      }
+      if (
+        resolution?.kind !== "binding" ||
+        resolution.file === sourceFile ||
+        resolution.file.isDeclarationFile
+      ) {
+        return [];
+      }
+      const local = resolution.local;
+      return resolution.file.statements
+        .flatMap(getDeclared)
+        .filter((declared) => declared.name === local)
+        .flatMap(getExported)
+        .map((definition) => ({
+          ...definition,
+          name: [...path, name].join("."),
+          imported: {
+            file: resolution.file,
+            name: resolution.name,
+            path: [...path, name].join("."),
+          },
+        }));
+    });
+  const reexported = getReexported(sourceFile, [], [sourceFile]);
+  const exported = [
+    ...boundExported,
+    ...reexported,
+    ...getCommonJsFunctions(sourceFile).map(getPropertyExport),
+  ];
   const boundDeclarations = new Set(boundExported.map((definition) => definition.declaration));
   const unplainExported = helpers.flatMap((declared) => {
     const found = getAnyFunction(declared.declaration);
@@ -935,9 +984,25 @@ export const frameModel = (
     const name = names.getFresh(base);
     return localNames.has(name) ? getExportName(base) : name;
   };
+  const imported = new Map<
+    string,
+    { specifier: string; name: string; path: string; node: Exported["node"]; statement: ts.Node }
+  >();
   for (const definition of exported) {
     const name = getExportName(definition.name);
-    if (name !== definition.name) bindings.set(name, definition.name);
+    if (definition.imported !== undefined) {
+      const binding = `$tlaTsExport${imported.size}`;
+      bindings.set(name, binding);
+      imported.set(binding, {
+        specifier: getSpecifier(definition.imported.file),
+        name: definition.imported.name,
+        path: definition.imported.path,
+        node: definition.node,
+        statement: ts.isVariableDeclaration(definition.declaration)
+          ? definition.declaration.parent.parent
+          : definition.declaration,
+      });
+    } else if (name !== definition.name) bindings.set(name, definition.name);
     definition.name = name;
   }
   const getTag = (definition: Exported) =>
@@ -1402,19 +1467,8 @@ export const frameModel = (
     };
     visit(sourceFile);
     for (const file of reached) visit(file);
-    // Node finds a module by its real path, from the real path of the file that imports it.
-    const getPath = (file: ts.SourceFile) =>
-      system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/").split("/");
-    const directory = getPath(sourceFile).slice(0, -1);
     const modules = reached.map((file, index) => {
-      const target = getPath(file);
-      const shared = directory.findIndex((part, position) => target[position] !== part);
-      const common = shared === -1 ? directory.length : shared;
-      const steps = directory.length - common;
-      const module = {
-        binding: `$tlaTsModule${index}`,
-        specifier: `${steps === 0 ? "./" : "../".repeat(steps)}${target.slice(common).join("/")}`,
-      };
+      const module = { binding: `$tlaTsModule${index}`, specifier: getSpecifier(file) };
       const symbol = checker.getSymbolAtLocation(file);
       return (symbol === undefined ? [] : checker.getExportsOfModule(symbol))
         .toSorted((left, right) => getPosition(left) - getPosition(right))
@@ -2668,6 +2722,7 @@ export const frameModel = (
       : "";
     const props = getParameters(definition).at(0);
     const shownName = bindings.get(definition.name) ?? definition.name;
+    const calledName = definition.imported?.path ?? definition.name;
     const untyped =
       reason === undefined || isStep || getTag(definition) !== undefined
         ? undefined
@@ -2679,13 +2734,13 @@ export const frameModel = (
     if (untyped !== undefined && sites.length > 0) {
       callSites.set(definition.name, sites);
       notes.push(
-        `tla-ts calls ${definition.name}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${UNTYPED_KIND}: ${sites.map((site) => site.origin).join(", ")}`,
+        `tla-ts calls ${calledName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${UNTYPED_KIND}: ${sites.map((site) => site.origin).join(", ")}`,
       );
       return true;
     }
     if (reason !== undefined)
       notes.push(
-        `tla-ts ${isComponent || isHook ? `renders no ${shownName}` : `calls no ${definition.name}`}${signatureText}: ${reason}`,
+        `tla-ts ${isComponent || isHook ? `renders no ${shownName}` : `calls no ${calledName}`}${signatureText}: ${reason}`,
       );
     else if (isComponent)
       notes.push(
@@ -2696,7 +2751,7 @@ export const frameModel = (
         `tla-ts renders ${shownName} as a React hook, in a component that calls it${definition.node.parameters.length === 0 ? "" : " with each argument list"}, with react-dom/server's renderToString${signatureText}${taking}`,
       );
     else if (signatureText !== "" || taking !== "")
-      notes.push(`tla-ts calls ${definition.name}${signatureText}${taking}`);
+      notes.push(`tla-ts calls ${calledName}${signatureText}${taking}`);
     if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
   });
@@ -3011,13 +3066,14 @@ export const frameModel = (
     variables: stateNames.map((name): StateVariable => ({ name })),
     notes,
     bindings,
+    imported,
     constructors,
     properties: new Set(
       exported.flatMap((definition) => (definition.label === undefined ? [] : [definition.name])),
     ),
     signatures: new Map(
       exported.flatMap((definition) =>
-        definition.signature === undefined
+        definition.signature === undefined || definition.imported !== undefined
           ? []
           : [[getBindingName(definition.identifier), definition.node] as const],
       ),
