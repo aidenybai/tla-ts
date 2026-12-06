@@ -3,7 +3,7 @@ import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
 import { Install, INSTALL_TITLE } from "@/components/install";
 import { BugCount, CaseStudies } from "@/components/found-bugs";
-import { ProjectLinks } from "@/components/project-links";
+import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
@@ -222,6 +222,10 @@ const Page = () => (
       <Section.Root>
         <Section.Title>{INTERNALS_TITLE}</Section.Title>
         <Paragraphs>{INTERNALS_PARAGRAPHS}</Paragraphs>
+        <p className="text-pretty">You can see the underlying mechanisms in the playground.</p>
+        <div className="flex">
+          <PlaygroundLink />
+        </div>
       </Section.Root>
       <Section.Root>
         <Section.Title>{LIMITS_TITLE}</Section.Title>
