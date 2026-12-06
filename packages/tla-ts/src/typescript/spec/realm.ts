@@ -237,7 +237,7 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
         const supported: unknown = Reflect.apply(
           Reflect.get(Reflect.get(Intl, service), "supportedLocalesOf"),
           undefined,
-          [canonical, { localeMatcher }],
+          [tag, { localeMatcher }],
         );
         return Array.isArray(supported) && supported.length > 0;
       });
