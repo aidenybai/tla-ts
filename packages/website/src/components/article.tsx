@@ -126,7 +126,7 @@ interface BylineProps {
 }
 
 const ArticleByline = (props: BylineProps) => (
-  <p className="mt-1 text-sm text-faint">
+  <p className="mt-2 text-sm text-faint">
     <Link href={props.authorHref}>{props.author}</Link>
     {" · "}
     <time dateTime={props.date}>{props.children}</time>
@@ -134,7 +134,7 @@ const ArticleByline = (props: BylineProps) => (
 );
 
 const ArticleBody = (props: PartProps) => (
-  <div className="mt-4 flex flex-col gap-4">{props.children}</div>
+  <div className="mt-8 flex flex-col gap-4">{props.children}</div>
 );
 
 export const Article = {
