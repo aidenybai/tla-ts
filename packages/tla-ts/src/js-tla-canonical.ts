@@ -2247,6 +2247,32 @@ interface FirstKey {
   key: Value;
 }
 
+export const getFirstInputs = (start: Value, table: Value, cut: number) => {
+  const firsts = new Map<number, FirstKey[]>();
+  let run = 0;
+  let isDeclined = false;
+  const result = mapRange(table, (input, argument) => {
+    if (isDeclined || run >= cut) return argument;
+    const value = getInputKey(start, input);
+    if (value === undefined) {
+      isDeclined = true;
+      return argument;
+    }
+    const hash = getValueHash(value);
+    const known = firsts.get(hash) ?? [];
+    const first = known.find((entry) => isSameValue(entry.value, value));
+    if (first !== undefined) {
+      run = 0;
+      return first.key;
+    }
+    known.push({ value, key: argument });
+    firsts.set(hash, known);
+    run++;
+    return argument;
+  });
+  return isDeclined ? undefined : result;
+};
+
 export const JS_TLA_CANONICAL_OPERATORS = [
   defineOperator("CanonicalStateOf", 2, (args) => {
     const state = getValue(args, 0, "CanonicalStateOf");
@@ -2265,17 +2291,5 @@ export const JS_TLA_CANONICAL_OPERATORS = [
       );
     }
     return canonical;
-  }),
-  defineOperator("FirstKeys", 1, (args) => {
-    const firsts = new Map<number, FirstKey[]>();
-    return mapRange(getValue(args, 0, "FirstKeys"), (value, key) => {
-      const hash = getValueHash(value);
-      const known = firsts.get(hash) ?? [];
-      const first = known.find((entry) => isSameValue(entry.value, value));
-      if (first !== undefined) return first.key;
-      known.push({ value, key });
-      firsts.set(hash, known);
-      return key;
-    });
   }),
 ];

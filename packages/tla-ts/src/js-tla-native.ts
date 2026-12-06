@@ -1,6 +1,6 @@
 import type { Expression } from "./ast";
 import { TlaEvaluationError } from "./errors";
-import { canonicalCounts, getInputKey, isCheckKept } from "./js-tla-canonical";
+import { canonicalCounts, getFirstInputs, getInputKey, isCheckKept } from "./js-tla-canonical";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import {
   evaluate,
@@ -302,6 +302,18 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
         throw new TlaEvaluationError("InputKey's native result differs from its TLA+ definition's");
       }
       return key;
+    }),
+    define("FirstInputs", 3, (args, context) => {
+      const cut = args[2];
+      if (typeof cut !== "number") return undefined;
+      const firsts = getFirstInputs(args[0], args[1], cut);
+      if (firsts === undefined || !canonicalCounts.isDifferential) return firsts;
+      if (!valuesEqual(callReplaced("FirstInputs", args, context), firsts)) {
+        throw new TlaEvaluationError(
+          "FirstInputs' native result differs from its TLA+ definition's",
+        );
+      }
+      return firsts;
     }),
     define("SetToSeq", 1, (args) => {
       const set = args[0];

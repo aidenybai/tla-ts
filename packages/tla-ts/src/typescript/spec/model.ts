@@ -45,6 +45,7 @@ interface JsTlaModel extends JsTlaSpec {
 const ENDLESS_STEPS = 20;
 
 const MOST_EVENTS = 10;
+const NEW_INPUTS_CUT = 256;
 
 interface JsTlaScript {
   isScript: true;
@@ -337,6 +338,18 @@ ModelCallBuiltin(s, f, id, this, args, nt) ==
                      f, id, this, args, nt)
 RECURSIVE SetToSeq(_)
 SetToSeq(set) == IF set = {} THEN <<>> ELSE LET x == CHOOSE x \in set : TRUE IN <<x>> \o SetToSeq(set \ {x})
+\* For each argument x of the table T, the first argument, in the order of T's domain, whose input
+\* has the same InputKey from s as x's, until cut arguments in a row have had keys that no earlier
+\* argument had. Each argument after those is its own first, so a table without repeats stops keying.
+FirstInputs(s, T, cut) ==
+  LET xs == SetToSeq(DOMAIN T)
+      keys == TLCEval([i \in DOMAIN xs |-> InputKey(s, T[xs[i]])])
+      IsNew(i) == \A j \in 1..(i - 1) : keys[j] # keys[i]
+      ends == {i \in DOMAIN xs : i >= cut /\ \A j \in (i - cut + 1)..i : IsNew(j)}
+      last == IF ends = {} THEN Len(xs) ELSE CHOOSE i \in ends : \A j \in ends : i <= j
+  IN [x \in DOMAIN T |->
+        LET i == CHOOSE i \in DOMAIN xs : xs[i] = x
+        IN IF i > last THEN x ELSE xs[CHOOSE j \in 1..i : IsNew(j) /\ keys[j] = keys[i]]]
 NewArray(s, values) == LET a == CreateArrayFromList(s, values) IN [s |-> a.s, v |-> Val(a)]
 NewRecord(s, pairs) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
@@ -1922,7 +1935,7 @@ export const planModel = (
       ? define(
           "Firsts",
           (operatorName) =>
-            `${operatorName} ==\n  TLCEval(LET s == StepStart(${getState(started)}) IN FirstKeys([x \\in ${domain} |-> InputKey(s, ${name}[x])]))`,
+            `${operatorName} == TLCEval(FirstInputs(StepStart(${getState(started)}), ${name}, ${NEW_INPUTS_CUT}))`,
         )
       : undefined;
     const table = {
@@ -1988,9 +2001,10 @@ export const planModel = (
         const first = `${keys.firsts}[${firstArgument}]`;
         return {
           keyed: results,
-          calls: defineTable(
-            domains.join(" \\X "),
-            `${results}[${bounds.length === 1 ? first : `<<${[first, ...rest].join(", ")}>>`}]`,
+          calls: define(
+            "Calls",
+            (operatorName) =>
+              `${operatorName} ==\n  IF ${keys.inputs} = ${domains[0]} THEN ${results}\n  ELSE [v \\in ${domains.join(" \\X ")} |-> ${results}[${bounds.length === 1 ? first : `<<${[first, ...rest].join(", ")}>>`}]]`,
           ),
         };
       };

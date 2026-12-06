@@ -282,7 +282,5 @@ CanonicalStateOf(s, initial) ==
         !.hostImport = RenameMaybe(@, number, r),
         !.hoisted = {<<RenameEnvironment(pair[1], number, r), pair[2]>> : pair \in {p \in @ : p[1] <= r.environments \/ -p[1] \in DOMAIN number}},
         !.out = <<>>]
-\* For each key x of the function f, the first key, in the order of f's domain, whose value is f[x].
-FirstKeys(f) == [x \in DOMAIN f |-> CHOOSE y \in DOMAIN f : f[y] = f[x]]
 ====
 `;

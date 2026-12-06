@@ -3066,9 +3066,14 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       "$1 IF PrintT(UnitsToString($3)) THEN AssumedOf($2, $3, $4) ELSE FALSE$5",
     ];
     const UNKEYED: Mutation = [
-      /FirstKeys\(\[x \\in (.*?) \|-> InputKey\(s, \w+\[x\]\)\]\)/g,
-      "[x \\in $1 |-> x]",
+      /FirstInputs\(.*?, (ConvertedTable\d+), \d+\)/g,
+      "[x \\in DOMAIN $1 |-> x]",
     ];
+    const getCut = (cut: number): Mutation => [
+      /(FirstInputs\(.*?, ConvertedTable\d+, )\d+\)/g,
+      `$1${cut})`,
+    ];
+    const BAG = `export interface Bag {\n  readonly items: readonly number[];\n  has(item: number): boolean;\n}\nconst make = (items: readonly number[]): Bag => ({ items, has: (item) => items.includes(item) });\nexport const fromList = (list: readonly (0 | 1)[]): Bag => make([...new Set(list)].sort());\nexport const size = (bag: Bag) => bag.items.length;\n`;
     const getCalls = (result: ModelResult, name: string) =>
       result.prints.filter((text) => text === JSON.stringify(name)).length;
     const checkKeyed = async (source: string, name: string) => {
@@ -3078,8 +3083,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     };
 
     it("calls size once for each of the 4 bags that 15 lists make", async () => {
-      const source = `export interface Bag {\n  readonly items: readonly number[];\n  has(item: number): boolean;\n}\nconst make = (items: readonly number[]): Bag => ({ items, has: (item) => items.includes(item) });\nexport const fromList = (list: readonly (0 | 1)[]): Bag => make([...new Set(list)].sort());\nexport const size = (bag: Bag) => bag.items.length;\n`;
-      const result = await checkModel(source, "spec.ts", "canonical", COUNTED);
+      const result = await checkModel(BAG, "spec.ts", "canonical", COUNTED);
       expect(getCounts(result)).toEqual(["success", 0, 0]);
       expect(getCalls(result, "fromList")).toBe(15);
       expect(getCalls(result, "size")).toBe(4);
@@ -3109,10 +3113,31 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     });
 
     it("calls size once for each bag where each list calls it without keys", async () => {
-      const source = `export interface Bag {\n  readonly items: readonly number[];\n  has(item: number): boolean;\n}\nconst make = (items: readonly number[]): Bag => ({ items, has: (item) => items.includes(item) });\nexport const fromList = (list: readonly (0 | 1)[]): Bag => make([...new Set(list)].sort());\nexport const size = (bag: Bag) => bag.items.length;\n`;
-      const result = await checkKeyed(source, "size");
+      const result = await checkKeyed(BAG, "size");
       expect(result.calls).toEqual([4, 15]);
       expect(getCounts(result.keyed)).toEqual(getCounts(result.unkeyed));
+    });
+
+    it("calls each list on its own after 3 lists in a row make new bags", async () => {
+      const result = await checkModel(BAG, "spec.ts", "canonical", [COUNTED, getCut(3)]);
+      expect(getCounts(result)).toEqual(["success", 0, 0]);
+      expect(getCalls(result, "size")).toBe(15);
+    });
+
+    it("keeps keying where a repeat ends each run of new bags before 4", async () => {
+      const result = await checkModel(BAG, "spec.ts", "canonical", [COUNTED, getCut(4)]);
+      expect(getCounts(result)).toEqual(["success", 0, 0]);
+      expect(getCalls(result, "size")).toBe(4);
+    });
+
+    it("finds the shared pair whose repeat comes after the cut", async () => {
+      const source = `export interface Pair {\n  readonly left: { n: number };\n  readonly right: { n: number };\n}\nexport const pairOf = (isShared: boolean, _n: 0 | 1): Pair => {\n  const left = { n: 0 };\n  return { left, right: isShared ? left : { n: 0 } };\n};\nexport const bump = (pair: Pair) => {\n  pair.left.n += 1;\n  if (pair.right.n === pair.left.n) throw new Error("shared");\n  return pair.left.n;\n};\n`;
+      const result = await checkModel(source, "spec.ts", "canonical", [COUNTED, getCut(1)]);
+      expect(result.status).toBe("assumption-violation");
+      expect(result.message).toContain("shared");
+      expect(getCalls(result, "bump")).toBe(
+        getCalls(await checkModel(source, "spec.ts", "canonical", [COUNTED, UNKEYED]), "bump"),
+      );
     });
 
     it("calls apart the inputs whose lists change the module's state", async () => {
