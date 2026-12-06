@@ -201,49 +201,6 @@ CheckKept(s, t) ==
 \* Whether a check's call r, from s, changed what existed as it started, where CheckKept can't
 \* show that nothing reads the change.
 IsChanged(s, r) == r.s.written /\ ~CheckKept(s, r.s)
-\* Whether an object that a check's argument made is one that a canonical form keeps as it was: one
-\* whose class it walks, with no captured stack, whose form drops, and no decorated class element.
-IsKeptElement(e) == "init" \notin DOMAIN e \/ (e.decorators = <<>> /\ e.extra = Empty)
-IsKeptObject(o) ==
-  /\ o.class \in PlainClasses \cup {"function", "bound", "map", "set", "proxy"}
-  /\ "trace" \notin DOMAIN o.slots
-  /\ \A i \in DOMAIN o.privs : IsKeptElement(o.privs[i])
-  /\ o.class = "function" =>
-       /\ \A i \in DOMAIN o.slots.fields : IsKeptElement(o.slots.fields[i])
-       /\ \A i \in DOMAIN o.slots.privateMethods : IsKeptElement(o.slots.privateMethods[i])
-\* Whether every object and environment that the queue reaches in s beyond what existed before mark
-\* is one that a canonical form keeps as it was.
-RECURSIVE IsKeptFrom(_, _, _, _)
-IsKeptFrom(s, mark, queue, seen) ==
-  IF queue = <<>> THEN TRUE
-  ELSE LET n == Head(queue) IN
-  IF n \in seen THEN IsKeptFrom(s, mark, Tail(queue), seen)
-  ELSE IF IF n > 0 THEN ~IsKeptObject(HeapGet(s.objs, n))
-          ELSE HeapGet(s.envs, -n).kind \notin {"declarative", "catch", "function", "object", "global", "module"}
-  THEN FALSE
-  ELSE IsKeptFrom(s, mark, Tail(queue) \o NodeRefs(s, n, mark), seen \cup {n})
-\* Whether c, an argument and the state that converting it from s made, left all that existed in s
-\* as it was and reaches only objects and environments that a canonical form keeps as they were, so
-\* that a call reads the same in c as in c's canonical form, whose numbering keeps s's.
-IsKeptInput(s, c) ==
-  /\ [c.s EXCEPT !.objs = s.objs, !.envs = s.envs, !.envsHeld = s.envsHeld, !.out = s.out] = s
-  /\ HeapKept(s.envs, c.s.envs, s.envs.size, LAMBDA e, after : e = after)
-  /\ HeapKept(s.objs, c.s.objs, s.objs.size, LAMBDA o, after : o = after)
-  /\ IsKeptFrom(c.s, s.writeMark, MaybeRef(c.v, s.writeMark), {})
-\* The part of the canonical form of c, an argument and the state that converting it from s made,
-\* beyond s, where IsKeptInput holds: what c's value reaches that s doesn't hold, numbered and
-\* renamed as CanonicalStateOf does, the value, and the output. Two arguments from s then have equal
-\* keys exactly when their canonical forms are equal, and share one call, as TLC shares the
-\* successors of equal states. It is c itself where IsKeptInput doesn't hold.
-InputKey(s, c) ==
-  IF ~IsKeptInput(s, c) THEN c
-  ELSE LET r == s.writeMark
-           walk == CanonicalWalk(c.s, MaybeRef(c.v, r), [number |-> <<>>, order |-> <<>>, objects |-> 0, environments |-> 0], r)
-       IN [made |-> [i \in DOMAIN walk.order |->
-                       IF walk.order[i] > 0 THEN RenameObject(HeapGet(c.s.objs, walk.order[i]), walk.number, r)
-                       ELSE RenameEnvironmentRecord(HeapGet(c.s.envs, -walk.order[i]), walk.number, r)],
-           out |-> c.s.out,
-           v |-> RenameMaybe(c.v, walk.number, r)]
 ChangedStop(name) ==
   Assert(FALSE, "tla-ts can't check " \o UnitsToString(name) \o " as a function that changes nothing: its call changes the program's state")
 \* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
@@ -338,18 +295,6 @@ ModelCallBuiltin(s, f, id, this, args, nt) ==
                      f, id, this, args, nt)
 RECURSIVE SetToSeq(_)
 SetToSeq(set) == IF set = {} THEN <<>> ELSE LET x == CHOOSE x \in set : TRUE IN <<x>> \o SetToSeq(set \ {x})
-\* For each argument x of the table T, the first argument, in the order of T's domain, whose input
-\* has the same InputKey from s as x's, until cut arguments in a row have had keys that no earlier
-\* argument had. Each argument after those is its own first, so a table without repeats stops keying.
-FirstInputs(s, T, cut) ==
-  LET xs == SetToSeq(DOMAIN T)
-      keys == TLCEval([i \in DOMAIN xs |-> InputKey(s, T[xs[i]])])
-      IsNew(i) == \A j \in 1..(i - 1) : keys[j] # keys[i]
-      ends == {i \in DOMAIN xs : i >= cut /\ \A j \in (i - cut + 1)..i : IsNew(j)}
-      last == IF ends = {} THEN Len(xs) ELSE CHOOSE i \in ends : \A j \in ends : i <= j
-  IN [x \in DOMAIN T |->
-        LET i == CHOOSE i \in DOMAIN xs : xs[i] = x
-        IN IF i > last THEN x ELSE xs[CHOOSE j \in 1..i : IsNew(j) /\ keys[j] = keys[i]]]
 NewArray(s, values) == LET a == CreateArrayFromList(s, values) IN [s |-> a.s, v |-> Val(a)]
 NewRecord(s, pairs) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
@@ -396,6 +341,62 @@ CopyIn(s, from, v, depth) ==
 BeforeOf(s, from, names) ==
   LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(BindingValue(from, names[i]))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
+
+const INPUT_KEY_DEFINITIONS = String.raw`\* Whether an object that a check's argument made is one that a canonical form keeps as it was: one
+\* whose class it walks, with no captured stack, whose form drops, and no decorated class element.
+IsKeptElement(e) == "init" \notin DOMAIN e \/ (e.decorators = <<>> /\ e.extra = Empty)
+IsKeptObject(o) ==
+  /\ o.class \in PlainClasses \cup {"function", "bound", "map", "set", "proxy"}
+  /\ "trace" \notin DOMAIN o.slots
+  /\ \A i \in DOMAIN o.privs : IsKeptElement(o.privs[i])
+  /\ o.class = "function" =>
+       /\ \A i \in DOMAIN o.slots.fields : IsKeptElement(o.slots.fields[i])
+       /\ \A i \in DOMAIN o.slots.privateMethods : IsKeptElement(o.slots.privateMethods[i])
+\* Whether every object and environment that the queue reaches in s beyond what existed before mark
+\* is one that a canonical form keeps as it was.
+RECURSIVE IsKeptFrom(_, _, _, _)
+IsKeptFrom(s, mark, queue, seen) ==
+  IF queue = <<>> THEN TRUE
+  ELSE LET n == Head(queue) IN
+  IF n \in seen THEN IsKeptFrom(s, mark, Tail(queue), seen)
+  ELSE IF IF n > 0 THEN ~IsKeptObject(HeapGet(s.objs, n))
+          ELSE HeapGet(s.envs, -n).kind \notin {"declarative", "catch", "function", "object", "global", "module"}
+  THEN FALSE
+  ELSE IsKeptFrom(s, mark, Tail(queue) \o NodeRefs(s, n, mark), seen \cup {n})
+\* Whether c, an argument and the state that converting it from s made, left all that existed in s
+\* as it was and reaches only objects and environments that a canonical form keeps as they were, so
+\* that a call reads the same in c as in c's canonical form, whose numbering keeps s's.
+IsKeptInput(s, c) ==
+  /\ [c.s EXCEPT !.objs = s.objs, !.envs = s.envs, !.envsHeld = s.envsHeld, !.out = s.out] = s
+  /\ HeapKept(s.envs, c.s.envs, s.envs.size, LAMBDA e, after : e = after)
+  /\ HeapKept(s.objs, c.s.objs, s.objs.size, LAMBDA o, after : o = after)
+  /\ IsKeptFrom(c.s, s.writeMark, MaybeRef(c.v, s.writeMark), {})
+\* The part of the canonical form of c, an argument and the state that converting it from s made,
+\* beyond s, where IsKeptInput holds: what c's value reaches that s doesn't hold, numbered and
+\* renamed as CanonicalStateOf does, the value, and the output. Two arguments from s then have equal
+\* keys exactly when their canonical forms are equal, and share one call, as TLC shares the
+\* successors of equal states. It is c itself where IsKeptInput doesn't hold.
+InputKey(s, c) ==
+  IF ~IsKeptInput(s, c) THEN c
+  ELSE LET r == s.writeMark
+           walk == CanonicalWalk(c.s, MaybeRef(c.v, r), [number |-> <<>>, order |-> <<>>, objects |-> 0, environments |-> 0], r)
+       IN [made |-> [i \in DOMAIN walk.order |->
+                       IF walk.order[i] > 0 THEN RenameObject(HeapGet(c.s.objs, walk.order[i]), walk.number, r)
+                       ELSE RenameEnvironmentRecord(HeapGet(c.s.envs, -walk.order[i]), walk.number, r)],
+           out |-> c.s.out,
+           v |-> RenameMaybe(c.v, walk.number, r)]
+\* For each argument x of the table T, the first argument, in the order of T's domain, whose input
+\* has the same InputKey from s as x's, until cut arguments in a row have had keys that no earlier
+\* argument had. Each argument after those is its own first, so a table without repeats stops keying.
+FirstInputs(s, T, cut) ==
+  LET xs == SetToSeq(DOMAIN T)
+      keys == TLCEval([i \in DOMAIN xs |-> InputKey(s, T[xs[i]])])
+      IsNew(i) == \A j \in 1..(i - 1) : keys[j] # keys[i]
+      ends == {i \in DOMAIN xs : i >= cut /\ \A j \in (i - cut + 1)..i : IsNew(j)}
+      last == IF ends = {} THEN Len(xs) ELSE CHOOSE i \in ends : \A j \in ends : i <= j
+  IN [x \in DOMAIN T |->
+        LET i == CHOOSE i \in DOMAIN xs : xs[i] = x
+        IN IF i > last THEN x ELSE xs[CHOOSE j \in 1..i : IsNew(j) /\ keys[j] = keys[i]]]`;
 
 export const SHARED_MODEL_DEFINITIONS = MODEL_DEFINITIONS.slice(
   MODEL_DEFINITIONS.indexOf("Mutators =="),
@@ -1922,6 +1923,9 @@ export const planModel = (
     const hasInputs =
       lowered === undefined &&
       holdsExpression(set, (expression) => getConstructed(expression) !== undefined);
+    if (hasInputs && [...convertedTables.values()].every((table) => table.keys === undefined)) {
+      steps.push(INPUT_KEY_DEFINITIONS);
+    }
     const convert = define(
       "ConvertedAtStart",
       (operatorName) => `${operatorName}(x) == ${converter}(StepStart(${getState(started)}), x)`,
