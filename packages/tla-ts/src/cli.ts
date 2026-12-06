@@ -89,13 +89,12 @@ const getWrite =
   };
 
 void import("./cli/shared").then((shared) => {
-  if (
-    process.argv.slice(2).some(shared.isProgramArgument) &&
-    process.getBuiltinModule("node:worker_threads").isMainThread
-  ) {
+  const isProgram = process.argv.slice(2).some(shared.isProgramArgument);
+  if (isProgram && process.getBuiltinModule("node:worker_threads").isMainThread) {
     return runOnWorker([]);
   }
-  const held = getHeldOutput();
+  // Node's worker_threads, loaded before ./cli/run, slows a TLA+ check by up to 9%, and only a program runs on a worker.
+  const held = isProgram ? getHeldOutput() : undefined;
   process.stdout.write = getWrite(1, held);
   process.stderr.write = getWrite(2, held);
   // V8's Sparkplug compiles warm functions to baseline code that a CLI run's mostly cold front end never repays.
