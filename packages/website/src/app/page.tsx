@@ -2,6 +2,7 @@ import { BenchmarkChart } from "@/components/benchmark-chart";
 import { Example } from "@/components/example";
 import { Hero } from "@/components/hero";
 import { Install } from "@/components/install";
+import { ScrollFade } from "@/components/scroll-fade";
 import { Section } from "@/components/section";
 import { ProjectLinks } from "@/components/project-links";
 import { Content } from "@/components/content";
@@ -15,6 +16,7 @@ import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
 
 const Page = () => (
   <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">
+    <ScrollFade />
     <Hero.Root>
       <Hero.Title>TLA-ts</Hero.Title>
       <Hero.Body>

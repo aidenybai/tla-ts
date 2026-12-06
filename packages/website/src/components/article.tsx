@@ -2,6 +2,7 @@ import { IconChevronSm } from "@pierre/icons";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Link } from "@/components/ui/link";
+import { ScrollFade } from "@/components/scroll-fade";
 import { getSectionId } from "@/lib/section-id";
 import { createPartsContext } from "@/lib/utils";
 
@@ -15,7 +16,10 @@ interface PartProps {
 }
 
 const ArticleRoot = (props: PartProps) => (
-  <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">{props.children}</main>
+  <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">
+    <ScrollFade />
+    {props.children}
+  </main>
 );
 
 const ArticleNavigation = (props: PartProps) => (
