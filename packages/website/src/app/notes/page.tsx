@@ -1,4 +1,5 @@
 import { Article } from "@/components/article";
+import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
 import { BUG_COUNT, CaseStudies } from "@/components/found-bugs";
 import { ProjectLinks } from "@/components/project-links";
@@ -184,6 +185,14 @@ const Page = () => (
           event. To check the full behavior, you need to explore the reachable nodes and edges and
           verify that none of them violate your intent.
         </p>
+        <p className="text-pretty">Here&rsquo;s a TypeScript maze game example:</p>
+        <Example.Root>
+          <Example.Source>
+            <Example.Preview />
+          </Example.Source>
+          <Example.Hint />
+          <Example.Tour />
+        </Example.Root>
         <p className="text-pretty">
           This is why TLA+ is useful for race conditions and ordering bugs (
           <Link href="https://x.com/BHolmesDev/status/2127203647180410992">Ben Holmes tweet</Link>).
