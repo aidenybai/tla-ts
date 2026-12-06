@@ -11,6 +11,7 @@ import {
   createRecord,
   createSet,
   createSortedFunction,
+  createSortedSet,
   createTuple,
   EDGE_STARTS,
   ENTRY_CLASS_BITS,
@@ -2242,35 +2243,31 @@ const getFingerprint = (value: Value) => {
   return fingerprint.join();
 };
 
-interface FirstKey {
-  value: Value;
-  key: Value;
-}
-
 export const getFirstInputs = (start: Value, table: Value, cut: number) => {
-  const firsts = new Map<number, FirstKey[]>();
+  const functionValue = toFiniteFunction(table);
+  const keys = new Map<number, Value[]>();
+  const inputs: Value[] = [];
   let run = 0;
-  let isDeclined = false;
-  const result = mapRange(table, (input, argument) => {
-    if (isDeclined || run >= cut) return argument;
-    const value = getInputKey(start, input);
-    if (value === undefined) {
-      isDeclined = true;
-      return argument;
+  for (let index = 0; index < functionValue.domain.length; index++) {
+    const argument = functionValue.domain[index];
+    if (run >= cut) {
+      inputs.push(argument);
+      continue;
     }
-    const hash = getValueHash(value);
-    const known = firsts.get(hash) ?? [];
-    const first = known.find((entry) => isSameValue(entry.value, value));
-    if (first !== undefined) {
+    const key = getInputKey(start, functionValue.range[index]);
+    if (key === undefined) return undefined;
+    const hash = getValueHash(key);
+    const known = keys.get(hash) ?? [];
+    if (known.some((other) => isSameValue(other, key))) {
       run = 0;
-      return first.key;
+      continue;
     }
-    known.push({ value, key: argument });
-    firsts.set(hash, known);
+    known.push(key);
+    keys.set(hash, known);
+    inputs.push(argument);
     run++;
-    return argument;
-  });
-  return isDeclined ? undefined : result;
+  }
+  return createSortedSet(inputs);
 };
 
 export const JS_TLA_CANONICAL_OPERATORS = [

@@ -385,18 +385,16 @@ InputKey(s, c) ==
                        ELSE RenameEnvironmentRecord(HeapGet(c.s.envs, -walk.order[i]), walk.number, r)],
            out |-> c.s.out,
            v |-> RenameMaybe(c.v, walk.number, r)]
-\* For each argument x of the table T, the first argument, in the order of T's domain, whose input
-\* has the same InputKey from s as x's, until cut arguments in a row have had keys that no earlier
-\* argument had. Each argument after those is its own first, so a table without repeats stops keying.
+\* The arguments of the table T, in the order of its domain, whose inputs have InputKeys from s that
+\* no earlier argument's has, until cut arguments in a row have had new keys, and every argument after
+\* those, so that a table without repeats stops keying.
 FirstInputs(s, T, cut) ==
   LET xs == SetToSeq(DOMAIN T)
       keys == TLCEval([i \in DOMAIN xs |-> InputKey(s, T[xs[i]])])
       IsNew(i) == \A j \in 1..(i - 1) : keys[j] # keys[i]
       ends == {i \in DOMAIN xs : i >= cut /\ \A j \in (i - cut + 1)..i : IsNew(j)}
       last == IF ends = {} THEN Len(xs) ELSE CHOOSE i \in ends : \A j \in ends : i <= j
-  IN [x \in DOMAIN T |->
-        LET i == CHOOSE i \in DOMAIN xs : xs[i] = x
-        IN IF i > last THEN x ELSE xs[CHOOSE j \in 1..i : IsNew(j) /\ keys[j] = keys[i]]]`;
+  IN {xs[i] : i \in {i \in DOMAIN xs : i > last \/ IsNew(i)}}`;
 
 export const SHARED_MODEL_DEFINITIONS = MODEL_DEFINITIONS.slice(
   MODEL_DEFINITIONS.indexOf("Mutators =="),
@@ -613,14 +611,9 @@ interface Guard {
   native: string | undefined;
 }
 
-interface InputKeys {
-  firsts: string;
-  inputs: string;
-}
-
 interface ConvertedTable {
   name: string;
-  keys: InputKeys | undefined;
+  inputs: string | undefined;
 }
 
 interface Converter {
@@ -1923,7 +1916,7 @@ export const planModel = (
     const hasInputs =
       lowered === undefined &&
       holdsExpression(set, (expression) => getConstructed(expression) !== undefined);
-    if (hasInputs && [...convertedTables.values()].every((table) => table.keys === undefined)) {
+    if (hasInputs && [...convertedTables.values()].every((table) => table.inputs === undefined)) {
       steps.push(INPUT_KEY_DEFINITIONS);
     }
     const convert = define(
@@ -1935,25 +1928,15 @@ export const planModel = (
       "ConvertedTable",
       (operatorName) => `${operatorName} == TLCEval([x \\in ${domain} |-> ApplyTo(${convert}, x)])`,
     );
-    const firsts = hasInputs
-      ? define(
-          "Firsts",
-          (operatorName) =>
-            `${operatorName} == TLCEval(FirstInputs(StepStart(${getState(started)}), ${name}, ${NEW_INPUTS_CUT}))`,
-        )
-      : undefined;
     const table = {
       name,
-      keys:
-        firsts === undefined
-          ? undefined
-          : {
-              firsts,
-              inputs: define(
-                "Inputs",
-                (operatorName) => `${operatorName} == TLCEval({${firsts}[x] : x \\in ${domain}})`,
-              ),
-            },
+      inputs: hasInputs
+        ? define(
+            "Inputs",
+            (operatorName) =>
+              `${operatorName} == TLCEval(FirstInputs(StepStart(${getState(started)}), ${name}, ${NEW_INPUTS_CUT}))`,
+          )
+        : undefined,
     };
     convertedTables.set(key, table);
     return table;
@@ -1989,30 +1972,19 @@ export const planModel = (
       const innerConverters = addCheckedFunction(name, bounds);
       const domains = bounds.map((bound) => getArgumentDomain(bound.set));
       const table = getConvertedTable(bounds[0].set, innerConverters[0]);
-      const keys = table.keys;
+      const inputs = today.components.has(name) ? undefined : table.inputs;
       const rest = bounds.slice(1).map((_bound, index) => `v[${index + 2}]`);
       const firstArgument = bounds.length === 1 ? "v" : "v[1]";
-      const defineKeyedTable = (call: string) => {
-        if (keys === undefined) {
-          const calls = defineTable(domains.join(" \\X "), call);
-          return { keyed: calls, calls };
-        }
-        const results = define(
-          "Results",
-          (operatorName) =>
-            `${operatorName} == TLCEval([v \\in ${[keys.inputs, ...domains.slice(1)].join(" \\X ")} |-> ${call}])`,
-        );
-        const first = `${keys.firsts}[${firstArgument}]`;
-        return {
-          keyed: results,
-          calls: define(
-            "Calls",
-            (operatorName) =>
-              `${operatorName} ==\n  IF ${keys.inputs} = ${domains[0]} THEN ${results}\n  ELSE [v \\in ${domains.join(" \\X ")} |-> ${results}[${bounds.length === 1 ? first : `<<${[first, ...rest].join(", ")}>>`}]]`,
-          ),
-        };
-      };
-      const key = getDomainsKey(bounds);
+      const defineKeyedTable = (call: string) =>
+        inputs === undefined
+          ? defineTable(domains.join(" \\X "), call)
+          : define(
+              "Results",
+              (operatorName) =>
+                `${operatorName} == TLCEval([v \\in ${[inputs, ...domains.slice(1)].join(" \\X ")} |-> ${call}])`,
+            );
+      const domainsKey = getDomainsKey(bounds);
+      const key = `${domainsKey}\n${inputs === undefined}`;
       const converting = convertingCalls.get(key);
       if (converting !== undefined) {
         const check = define(
@@ -2020,13 +1992,13 @@ export const planModel = (
           (operatorName) =>
             `${operatorName}(a) == AssumedOf(a[1].s, ${getBinding(name)}, a[1].args)`,
         );
-        return defineKeyedTable(`ApplyTo(${check}, <<${converting}[v].converted>>)`).calls;
+        return defineKeyedTable(`ApplyTo(${check}, <<${converting}[v].converted>>)`);
       }
       const converted = innerConverters.map((converter, index) =>
         index === 0 ? "e1 == a[1]" : `e${index + 1} == ${converter}(e${index}.s, a[${index + 1}])`,
       );
       const args = `<<${bounds.map((_bound, index) => `e${index + 1}.v`).join(", ")}>>`;
-      const isShared = (domainCounts.get(key) ?? 0) > 1;
+      const isShared = (domainCounts.get(domainsKey) ?? 0) > 1;
       const check = define(
         "Check",
         (operatorName) =>
@@ -2034,8 +2006,8 @@ export const planModel = (
       );
       const first = `${table.name}[${firstArgument}]`;
       const made = defineKeyedTable(`ApplyTo(${check}, <<${[first, ...rest].join(", ")}>>)`);
-      if (isShared) convertingCalls.set(key, made.keyed);
-      return made.calls;
+      if (isShared) convertingCalls.set(key, made);
+      return made;
     }
     const check = defineCheck(name, "AssumedOf", bounds);
     if (bounds.length === 0) return defineTable("{<<>>}", check(started, []));

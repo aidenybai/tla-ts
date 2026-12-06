@@ -3065,10 +3065,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       /(IN|==) AssumedOf\(([\w[\]]+\.s), (<<[\d, ]*>>|name), (.*?)\)( IN)?$/gm,
       "$1 IF PrintT(UnitsToString($3)) THEN AssumedOf($2, $3, $4) ELSE FALSE$5",
     ];
-    const UNKEYED: Mutation = [
-      /FirstInputs\(.*?, (ConvertedTable\d+), \d+\)/g,
-      "[x \\in DOMAIN $1 |-> x]",
-    ];
+    const UNKEYED: Mutation = [/FirstInputs\(.*?, (ConvertedTable\d+), \d+\)/g, "DOMAIN $1"];
     const getCut = (cut: number): Mutation => [
       /(FirstInputs\(.*?, ConvertedTable\d+, )\d+\)/g,
       `$1${cut})`,
