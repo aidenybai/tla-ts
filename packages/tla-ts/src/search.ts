@@ -111,6 +111,7 @@ import {
   getPossibleTotals,
   PERIODIC_STATE,
   type CheckerRuntime,
+  type ExportChecks,
 } from "./runtime";
 import { createIncompleteSuccessorError, type SuccessorGenerator } from "./successors";
 import {
@@ -178,6 +179,7 @@ export interface CliSettings {
   programPath?: string;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
+  exportChecks?: ExportChecks;
 }
 
 export interface CheckBase {
@@ -1184,6 +1186,7 @@ export const createCheckEnvironment = (
     moduleOperators: options.moduleOperators,
     readLine: options.readLine,
     printPrompt: options.printPrompt,
+    exportChecks: options.exportChecks,
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
