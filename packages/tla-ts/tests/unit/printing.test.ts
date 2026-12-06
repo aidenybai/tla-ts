@@ -568,6 +568,26 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("searches a set literal by halves once ToString prints it, as TLC's SetEnumValue#toString sorts the set in place", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET S == {1, 1} IN PrintT(ToString(<<S>>)) /\\ PrintT([za |-> 1] \\in S)",
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      ['"<<{1}>>"'],
+      "Attempted to compare record:\n[za |-> 1]\nwith non-record\n1",
+    ]);
+  });
+
+  it("keeps the operands of a union that ToString prints unsorted, as TLC's SetCupValue#toString prints a new set", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET S == {1, 1} IN PrintT(ToString(S \\cup {2})) /\\ PrintT([za |-> 1] \\in S)",
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      ['"{1, 2}"'],
+      "Attempted to check equality of integer 1 with non-integer:\n[za |-> 1]",
+    ]);
+  });
+
   it("sorts a function that a set literal holding a lazy function compares as it prints, as TLC's compareTo normalizes both sides", async () => {
     const body = [
       'ASSUME LET G == ("b" :> 1 @@ "a" :> 2) IN PrintT(ToString({[k \\in {} |-> 0], G})) /\\ PrintT(ToString(G))',

@@ -31,6 +31,7 @@ import {
   createTuple,
   combineFunctions,
   formatNormalizedCopies,
+  formatSortingSets,
   formatValue,
   getFunctionClass,
   getSequenceElements,
@@ -246,7 +247,7 @@ export const createTlcOperators = (
     return combineFunctions(left, right);
   }),
   defineOperator("ToString", 1, (args) =>
-    rankString(formatValue(getValue(args, 0, "ToString"), true)),
+    rankString(formatSortingSets(getValue(args, 0, "ToString"))),
   ),
   {
     ...defineLazyOperator("TLCEval", 1, (args, context) => {
