@@ -1498,10 +1498,14 @@ export const planModel = (
   const isStateless = module.variables.length === 0 && actions.length === 0 && !isMounting;
   const isAsync = /\b(?:async|Promise|then|setTimeout)\b/.test(text);
   const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
-  const lowered =
+  const lowerableBindings =
     isAsync || isModule || isCommonJs || !isLowerable || isRenamed || isDriven
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
+  const lowered =
+    lowerableBindings !== undefined && !today.hasCallableInitializers(lowerableBindings)
+      ? lowerableBindings
+      : undefined;
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
     const condition = getExitCondition(statement);
     return condition === undefined ? [] : [{ name: `$tlaTsStart${index}`, statement, condition }];
