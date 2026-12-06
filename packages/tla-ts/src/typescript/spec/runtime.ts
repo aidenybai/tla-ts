@@ -2031,7 +2031,6 @@ const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boole
 export const getMessageDefinitions = (
   library: Library,
   overrides: readonly GeneratedDefinition[],
-  realm: RuntimeRealm,
 ): GeneratedDefinition[] => {
   const patched = new Map(overrides.map((definition) => [definition.name, definition]));
   const changed = new Map<string, GeneratedDefinition>();
@@ -2049,21 +2048,13 @@ export const getMessageDefinitions = (
           : definition.text.replace(patch.from, patch.to),
     });
   }
-  const hostNames = [
-    ...realm.moduleGlobals.map((global) => global.name),
-    "require",
-    "module",
-    "exports",
-    "__filename",
-    "__dirname",
-  ];
   return [
     ...changed.values(),
     {
       name: "NotDefined",
       arity: 2,
       text: `NotDefined(s, name) ==
-  IF name \\in {${hostNames.map(getUnitsOf).join(", ")}} THEN ThrowError(s, "ReferenceError")
+  IF name \\in HostRealm("globals") THEN ThrowError(s, "ReferenceError")
   ELSE ThrowMessage(s, "ReferenceError", name \\o N(" is not defined"))`,
     },
   ];
@@ -2194,41 +2185,72 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   },
 ];
 
-export const getRealmDefinitions = (
-  library: Library,
-  realm: RuntimeRealm,
-): GeneratedDefinition[] => {
-  const all = library.definitions.get("RealmProperties")?.text ?? "";
+export const getRealmDefinitions = (library: Library): GeneratedDefinition[] => [
+  {
+    name: "HostRealm",
+    arity: 1,
+    text: `HostRealm(name) == Assert(FALSE, "tla-ts can't read the host's realm without ESHost")`,
+  },
+  {
+    name: "HostState",
+    arity: 1,
+    text: `HostState(name) == Assert(FALSE, "tla-ts can't start the host's realm without ESHost")`,
+  },
+  {
+    name: "HostKeyOrders",
+    arity: 0,
+    text: `HostKeyOrders == HostRealm("keyOrders")`,
+  },
+  {
+    name: "HostRealmProperties",
+    arity: 0,
+    text: (library.definitions.get("RealmProperties")?.text ?? "").replace(
+      "RealmProperties ==",
+      "HostRealmProperties ==",
+    ),
+  },
+  {
+    name: "ContextPropertyList",
+    arity: 0,
+    text: `ContextPropertyList == HostRealm("contextProperties")`,
+  },
+  {
+    name: "RealmProperties",
+    arity: 0,
+    text: `RealmProperties == ContextPropertyList \\o <<M("GlobalObject", Str(${getUnitsOf("setTimeout")}), "Global", "setTimeout", 2)>>`,
+  },
+];
+
+export const getHostModule = (realm: RuntimeRealm) => {
   const missing = realm.missingProperties
     .filter((property) => property.owner !== "ErrorPrototype" || property.key !== "stack")
     .map((property) => `<<"${property.owner}", Str(${getUnitsOf(property.key)})>>`);
-  return [
-    {
-      name: "HostKeyOrders",
-      arity: 0,
-      text: `HostKeyOrders == <<${realm.keyOrders
-        .map(
-          (order) =>
-            `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
-        )
-        .join(",\n  ")}>>`,
-    },
-    {
-      name: "HostRealmProperties",
-      arity: 0,
-      text: all.replace("RealmProperties ==", "HostRealmProperties =="),
-    },
-    {
-      name: "ContextPropertyList",
-      arity: 0,
-      text: `ContextPropertyList == SelectSeq(HostRealmProperties, LAMBDA p : <<p.o, p.k>> \\notin {${missing.join(", ")}})`,
-    },
-    {
-      name: "RealmProperties",
-      arity: 0,
-      text: `RealmProperties == ContextPropertyList \\o <<M("GlobalObject", Str(${getUnitsOf("setTimeout")}), "Global", "setTimeout", 2)>>`,
-    },
+  const globals = [
+    ...realm.moduleGlobals.map((global) => global.name),
+    "require",
+    "module",
+    "exports",
+    "__filename",
+    "__dirname",
   ];
+  return `---- MODULE ESHost ----
+EXTENDS ESRuntime
+RecordedKeyOrders == <<${realm.keyOrders
+    .map(
+      (order) =>
+        `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
+    )
+    .join(",\n  ")}>>
+RecordedContextProperties == SelectSeq(HostRealmProperties, LAMBDA p : <<p.o, p.k>> \\notin {${missing.join(", ")}})
+RecordedGlobals == {${globals.map(getUnitsOf).join(", ")}}
+RecordedInitialState == AddRealmProperties(InitialStateBase, RealmProperties)
+RecordedState(name) == CASE name = "initial" -> RecordedInitialState
+RecordedRealm(name) ==
+  CASE name = "keyOrders" -> RecordedKeyOrders
+    [] name = "contextProperties" -> RecordedContextProperties
+    [] name = "globals" -> RecordedGlobals
+====
+`;
 };
 
 const getZoneNames = (text: string) =>

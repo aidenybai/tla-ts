@@ -27,15 +27,15 @@ const getChecker = (prepare: string) => `${REGISTER}
     import(workerData.source + "/typescript/spec/compile.ts"),
     import(workerData.source + "/typescript/spec/model.ts"),
     import(workerData.source + "/typescript/spec/prepare.ts"),
-  ]).then(([parallel, values, compile, model, prepare]) => ({
-    parallel, values, compile, model, runtime: (${prepare})(prepare),
-  }));
+  ]).then(([parallel, values, compile, model, prepare]) => ({ parallel, values, compile, model, prepare }));
+  let runtime;
   parentPort.on("message", async (request) => {
-    const loaded = await loading;
     try {
+      const loaded = await loading;
+      runtime ??= (${prepare})(loaded.prepare);
       const spec = request.isModel
-        ? loaded.model.compileModelToJsTla(request.source, request.fileName, loaded.runtime)
-        : loaded.compile.compileToJsTla(request.source, request.fileName, loaded.runtime);
+        ? loaded.model.compileModelToJsTla(request.source, request.fileName, runtime)
+        : loaded.compile.compileToJsTla(request.source, request.fileName, runtime);
       const result = await loaded.parallel.check({ ...spec, onPrint: () => {} });
       parentPort.postMessage({ id: request.id, outcome: {
         code: spec.loadModule("ProgramCode"),
@@ -94,6 +94,7 @@ const createChecker = (prepare: string, stackSizeMb: number, host?: string) => {
 const live = createChecker("(prepare) => prepare.prepareRuntime(workerData.directory)", 256);
 let recorded: ReturnType<typeof createChecker> | undefined;
 let zoned: ReturnType<typeof createChecker> | undefined;
+let withoutJsTlaOrGetOrInsert: ReturnType<typeof createChecker> | undefined;
 beforeAll(async () => {
   const host = await recordHost();
   recorded = createChecker(
@@ -115,6 +116,21 @@ beforeAll(async () => {
       },
     }),
   );
+  withoutJsTlaOrGetOrInsert = createChecker(
+    "(prepare) => prepare.prepareHostRuntime(JSON.parse(workerData.host))",
+    0.5,
+    JSON.stringify({
+      ...parsed,
+      files: undefined,
+      realm: {
+        ...parsed.realm,
+        missingProperties: [
+          ...parsed.realm.missingProperties,
+          { owner: "MapPrototype", key: "getOrInsert" },
+        ],
+      },
+    }),
+  );
   await Promise.all([live.getOutcome("", "empty.ts"), recorded.getOutcome("", "empty.ts")]);
 });
 afterAll(() =>
@@ -122,6 +138,7 @@ afterAll(() =>
     live.checker.terminate(),
     recorded?.checker.terminate(),
     zoned?.checker.terminate(),
+    withoutJsTlaOrGetOrInsert?.checker.terminate(),
   ]),
 );
 
@@ -301,6 +318,30 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
       expect(
         (await getZoned("const hours = new Date(0).getHours();\n", "hours.ts")).message,
       ).toContain("tla-ts can't tell the host's local time, whose time zone isn't UTC");
+    });
+  });
+
+  describe("start a realm that the build didn't record from the runtime it prepared", () => {
+    const getSource = (expected: string) =>
+      `const kind = typeof new Map().getOrInsert;\nif (kind !== "${expected}") throw new Error(kind);\n`;
+    const getUnrecorded = (text: string, fileName: string) =>
+      withoutJsTlaOrGetOrInsert?.getOutcome(text, fileName) ??
+      Promise.reject(new Error("no host without JS.tla or getOrInsert"));
+
+    it("agrees with Node", async () => {
+      expect(runNode(getSource("function"), "kind.ts").status).toBe(0);
+      expect((await getRecorded(getSource("function"), "kind.ts")).status).toBe("success");
+      expect((await getUnrecorded(getSource("undefined"), "kind.ts")).status).toBe("success");
+    });
+
+    it("rejects another result", async () => {
+      expect(runNode(getSource("undefined"), "kind.ts").stderr).toContain("Error: function");
+      expect((await getRecorded(getSource("undefined"), "kind.ts")).message).toContain(
+        "the script threw an exception",
+      );
+      expect((await getUnrecorded(getSource("function"), "kind.ts")).message).toContain(
+        "the script threw an exception",
+      );
     });
   });
 
