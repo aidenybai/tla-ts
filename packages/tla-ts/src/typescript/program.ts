@@ -228,31 +228,21 @@ const resolveLiteral = (
   return { resolvedModule: { resolvedFileName: found, extension, isExternalLibraryImport: false } };
 };
 
-const getParsedRunProject = (configPath: string, system: ProgramSystem) => {
-  if (!system.isHost || runProjects === undefined) return undefined;
-  for (const run of runProjects.values()) {
-    if (run.project?.options.configFilePath === configPath) return run.project;
-  }
-  return undefined;
-};
-
 const parseProject = (configPath: string, system: ProgramSystem) => {
-  const project =
-    getParsedRunProject(configPath, system) ??
-    ts.getParsedCommandLineOfConfigFile(
-      configPath,
-      {},
-      {
-        ...system,
-        onUnRecoverableConfigFileDiagnostic: (error) => {
-          throw new TlaTypeScriptError(
-            ts.flattenDiagnosticMessageText(error.messageText, "\n"),
-            error.file,
-            error.start,
-          );
-        },
+  const project = ts.getParsedCommandLineOfConfigFile(
+    configPath,
+    {},
+    {
+      ...system,
+      onUnRecoverableConfigFileDiagnostic: (error) => {
+        throw new TlaTypeScriptError(
+          ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+          error.file,
+          error.start,
+        );
       },
-    );
+    },
+  );
   if (project === undefined) return undefined;
   const parsed = { project, fileNames: new Set(project.fileNames) };
   system.projects.set(configPath, parsed);
@@ -300,8 +290,7 @@ const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => (
 });
 
 export const getProjectCompilerOptions = (path: string, system: ProgramSystem) => {
-  const run = system.isHost ? runProjects?.get(path) : undefined;
-  const project = run === undefined ? getProject(path, system) : run.project;
+  const project = getProject(path, system);
   return project === undefined ? undefined : getProjectOptions(project.options);
 };
 
@@ -552,64 +541,22 @@ export const getCompiledText = (path: string, text: string, system = getHostSyst
 
 let runFiles: Map<string, ts.SourceFile> | undefined;
 
-let runPaths: readonly string[] | undefined;
 let runProjects: Map<string, RunProject> | undefined;
 
 interface RunProject {
-  project: ts.ParsedCommandLine | undefined;
-  roots: string[];
-  program?: { program: ts.Program; augmented: ReadonlySet<string> };
+  program: ts.Program;
 }
 
-export const shareParsedFiles = async <Result>(
-  paths: readonly string[],
-  run: () => Promise<Result>,
-) => {
-  if (runPaths !== undefined) return run();
+export const shareParsedFiles = async <Result>(run: () => Promise<Result>) => {
+  if (runFiles !== undefined) return run();
   runFiles = new Map();
-  runPaths = [...new Set(paths.map((path) => path.replaceAll("\\", "/")))];
+  runProjects = new Map();
   try {
     return await run();
   } finally {
     runFiles = undefined;
-    runPaths = undefined;
     runProjects = undefined;
   }
-};
-
-const isAugmenting = (file: ts.SourceFile) =>
-  (file.isDeclarationFile && !ts.isExternalModule(file)) ||
-  file.referencedFiles.length > 0 ||
-  file.typeReferenceDirectives.length > 0 ||
-  file.libReferenceDirectives.length > 0 ||
-  file.statements.some(
-    (statement) =>
-      ts.isNamespaceExportDeclaration(statement) ||
-      (ts.isModuleDeclaration(statement) &&
-        (ts.isStringLiteral(statement.name) ||
-          (statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0)),
-  );
-
-const getAugmentedRoots = (
-  program: ts.Program,
-  roots: readonly string[],
-  imports: ReadonlyMap<ts.SourceFile, readonly string[]>,
-) => {
-  const getImported = (root: string) => {
-    const reached = new Set<ts.SourceFile>();
-    const visit = (file: ts.SourceFile | undefined) => {
-      if (file === undefined || reached.has(file)) return;
-      reached.add(file);
-      for (const name of imports.get(file) ?? []) visit(program.getSourceFile(name));
-    };
-    visit(program.getSourceFile(root));
-    return reached;
-  };
-  const imported = roots.map(getImported);
-  const augmenting = new Set(imported.flatMap((files) => [...files].filter(isAugmenting)));
-  return new Set(
-    roots.filter((_root, index) => [...augmenting].some((file) => !imported[index].has(file))),
-  );
 };
 
 const createRootsProgram = (
@@ -671,7 +618,6 @@ const createRootsProgram = (
     return text === undefined ? undefined : createFile(fileName, text, languageVersion, system);
   };
   const optionsKey = JSON.stringify(options);
-  const imports = new Map<ts.SourceFile, string[]>();
   const programHost: ts.CompilerHost & SourceRedirectingHost = {
     ...host,
     jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
@@ -703,7 +649,7 @@ const createRootsProgram = (
             resolutionOptions,
             containingSourceFile,
           ) => {
-            const resolved = literals.map((literal) => {
+            return literals.map((literal) => {
               const found = resolveLiteral(
                 literal,
                 containingFile,
@@ -723,67 +669,35 @@ const createRootsProgram = (
                 ? found
                 : { ...found, resolvedModule: { ...module, resolvedFileName: root } };
             });
-            imports.set(
-              containingSourceFile,
-              resolved.flatMap((found) => found.resolvedModule?.resolvedFileName ?? []),
-            );
-            return resolved;
           }
         : undefined,
   };
-  const program = ts.createProgram({
+  return ts.createProgram({
     rootNames: [...roots, JSON_DECLARATIONS.path],
     options: { ...options, jsx: ts.JsxEmit.Preserve, jsxImportSource: undefined },
     projectReferences: project?.projectReferences,
     host: programHost,
   });
-  return { program, imports };
 };
 
-const getRunProjects = (paths: readonly string[]) => {
+export const getRunProgram = (fileName: string) => {
+  if (runProjects === undefined) return undefined;
+  const path = fileName.replaceAll("\\", "/");
+  const run = runProjects.get(path);
+  if (run !== undefined) return run.program;
   const system = getHostSystem();
-  const projects = paths.map((path) => getProject(path, system));
-  const groups = Map.groupBy(paths.keys(), (index) =>
-    String(projects[index]?.options.configFilePath ?? ""),
-  );
-  return new Map(
-    [...groups.values()].flatMap((indices) => {
-      const project = {
-        project: projects[indices[0]],
-        roots: indices.map((index) => paths[index]),
-      };
-      return indices.map((index) => [paths[index], project] as const);
-    }),
-  );
-};
-
-export const getRunProgram = (path: string) => {
-  if (runPaths === undefined || !runPaths.includes(path)) return undefined;
-  runProjects ??= getRunProjects(runPaths);
-  const project: RunProject | undefined = runProjects.get(path);
-  if (project === undefined) return undefined;
-  if (project.program === undefined) {
-    const made = createRootsProgram(
-      project.roots,
-      project.project,
-      getDefaultLibrary(),
-      getHostSystem(),
-    );
-    project.program = {
-      program: made.program,
-      augmented: getAugmentedRoots(made.program, project.roots, made.imports),
-    };
-  }
-  return project.program;
+  const program = createRootsProgram([path], getProject(path, system), getDefaultLibrary(), system);
+  runProjects.clear();
+  runProjects.set(path, { program });
+  return program;
 };
 
 export const getRunSourceFile = (path: string, text: string) =>
-  [...new Set(runProjects?.values())]
+  [...(runProjects?.values() ?? [])]
     .flatMap((project) => {
-      const program = project.program?.program;
-      const file = program?.getSourceFile(path);
-      return program !== undefined && file?.fileName === path && file.text === text
-        ? [{ file, errors: program.getSyntacticDiagnostics(file) }]
+      const file = project.program.getSourceFile(path);
+      return file?.fileName === path && file.text === text
+        ? [{ file, errors: project.program.getSyntacticDiagnostics(file) }]
         : [];
     })
     .at(0);
@@ -799,18 +713,17 @@ export const createProgram = (
   system = getHostSystem(),
 ) => {
   const run = library === defaultLibrary && system.isHost ? getRunProgram(path) : undefined;
-  const runFile = run?.program.getSourceFile(path);
-  const isAugmented = run?.augmented.has(path) === true;
+  const runFile = run?.getSourceFile(path);
   const program =
-    run !== undefined && !isAugmented && runFile?.fileName === path && runFile.text === source
-      ? run.program
+    run !== undefined && runFile?.fileName === path && runFile.text === source
+      ? run
       : createRootsProgram(
           [path],
           library.texts === undefined || !system.isHost ? getProject(path, system) : undefined,
           library,
           system,
           { path, text: source },
-        ).program;
+        );
   const checker = program.getTypeChecker();
   const sourceFile = program.getSourceFile(path);
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${path}`);
@@ -818,7 +731,6 @@ export const createProgram = (
     sourceFile,
     checker,
     options: program.getCompilerOptions(),
-    isAugmented,
   };
 };
 
@@ -835,4 +747,4 @@ export const createCallerProgram = (
     library,
     system,
     { path, text: source },
-  ).program;
+  );

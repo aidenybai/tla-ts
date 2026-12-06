@@ -11,6 +11,7 @@ import {
   getCommonJsExports,
   getCommonJsFunctions,
   getAnyFunction,
+  getBoundNames,
   getFunction,
   hasExports,
   isCast,
@@ -21,9 +22,11 @@ import {
 } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames } from "../names";
+import { getOuterParts } from "./locals";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, type Library } from "../program";
 import { getHostSystem } from "../system";
+import { createModuleExports } from "./module-exports";
 import { createComponentReader, type ReactProject } from "./react";
 
 export interface StateVariable {
@@ -87,6 +90,7 @@ interface Exported {
   tags: Map<string, string>;
   signature?: { value: ts.Signature; note: string };
   label?: string;
+  imported?: { file: ts.SourceFile; name: string; path: string };
 }
 
 export interface SymmetricType {
@@ -293,12 +297,13 @@ const VALUE_KINDS = ["string", "number", "bigint", "boolean", "array", "Set", "M
 interface Rung {
   values: readonly number[];
   length: number;
+  numbers: Domain;
 }
 
 const RUNGS: readonly Rung[] = [
-  { values: [0, 1, 2], length: MAX_ARRAY_LENGTH },
-  { values: [0, 1], length: 2 },
-  { values: [0], length: 1 },
+  { values: [0, 1, 2], length: MAX_ARRAY_LENGTH, numbers: { text: "-3..3", size: 7 } },
+  { values: [0, 1], length: 2, numbers: { text: "-1..1", size: 3 } },
+  { values: [0], length: 1, numbers: { text: "0..1", size: 2 } },
 ];
 
 const ALL_RUNGS = (1 << RUNGS.length) - 1;
@@ -409,13 +414,6 @@ const getTags = (node: ts.Node) =>
       return [[name, ts.getTextOfJSDocComment(tag.comment)?.trim() ?? ""]];
     }),
   );
-
-const getBoundNames = (name: ts.BindingName): ts.Identifier[] =>
-  ts.isIdentifier(name)
-    ? [name]
-    : name.elements.flatMap((element) =>
-        ts.isOmittedExpression(element) ? [] : getBoundNames(element.name),
-      );
 
 const getRoot = (node: ts.Expression): ts.Expression =>
   ts.isPropertyAccessExpression(node) ||
@@ -626,7 +624,7 @@ export const frameModel = (
     sourceFile.statements.map((statement) => [statement, getTags(statement)]),
   );
   const symmetric = getSymmetricTypes(sourceFile, checker);
-  const declarations = sourceFile.statements.flatMap((statement): Declared[] => {
+  const getDeclared = (statement: ts.Statement): Declared[] => {
     if (ts.isFunctionDeclaration(statement) && statement.body !== undefined) {
       return [
         {
@@ -658,7 +656,8 @@ export const frameModel = (
         identifier,
       })),
     );
-  });
+  };
+  const declarations = sourceFile.statements.flatMap(getDeclared);
   const isLiteralObject = (symbol: ts.Symbol) => {
     const declaration = symbol.valueDeclaration;
     const initializer =
@@ -868,24 +867,22 @@ export const frameModel = (
       (symbol !== undefined && listed.has(symbol))
     );
   };
-  const boundExported = helpers.flatMap((declared): Exported[] => {
+  const getExported = (declared: Declared): Exported[] => {
     const declaration = declared.declaration;
     const node = getFunction(declaration);
     const statement = ts.isVariableDeclaration(declaration)
       ? declaration.parent.parent
       : declaration;
-    if (!isExportedDeclared(declared)) return [];
+    const statementTags = tags.get(statement) ?? getTags(statement);
     const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
     const type = ts.isVariableDeclaration(declaration) ? declaration.type : undefined;
     const isHidden = initializer !== undefined && type !== undefined && isCast(initializer);
     if (node?.body !== undefined && !isHidden) {
-      return [{ ...declared, node, body: node.body, tags: tags.get(statement) ?? new Map() }];
+      return [{ ...declared, node, body: node.body, tags: statementTags }];
     }
     if (initializer === undefined || type === undefined) return [];
     if (ts.isFunctionTypeNode(type)) {
-      return [
-        { ...declared, node: type, body: initializer, tags: tags.get(statement) ?? new Map() },
-      ];
+      return [{ ...declared, node: type, body: initializer, tags: statementTags }];
     }
     const signature = getCalledSignature(type, initializer);
     const called = signature?.value.getDeclaration();
@@ -895,13 +892,67 @@ export const frameModel = (
             ...declared,
             node: called,
             body: initializer,
-            tags: tags.get(statement) ?? new Map(),
+            tags: statementTags,
             signature,
           },
         ]
       : [];
-  });
-  const exported = [...boundExported, ...getCommonJsFunctions(sourceFile).map(getPropertyExport)];
+  };
+  const boundExported = helpers.flatMap((declared) =>
+    isExportedDeclared(declared) ? getExported(declared) : [],
+  );
+  // Node finds a module by its real path, from the real path of the file that imports it.
+  const getPath = (file: ts.SourceFile) =>
+    system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/").split("/");
+  const directory = getPath(sourceFile).slice(0, -1);
+  const getSpecifier = (file: ts.SourceFile) => {
+    const target = getPath(file);
+    const shared = directory.findIndex((part, position) => target[position] !== part);
+    const common = shared === -1 ? directory.length : shared;
+    const steps = directory.length - common;
+    return `${steps === 0 ? "./" : "../".repeat(steps)}${target.slice(common).join("/")}`;
+  };
+  const moduleExports = createModuleExports(checker);
+  const getReexported = (
+    file: ts.SourceFile,
+    path: readonly string[],
+    namespaces: readonly ts.SourceFile[],
+  ): Exported[] =>
+    moduleExports.getExportedNames(file).flatMap((name) => {
+      const resolution = moduleExports.resolveExport(file, name);
+      if (resolution?.kind === "namespace") {
+        return namespaces.includes(resolution.file)
+          ? []
+          : getReexported(resolution.file, [...path, name], [...namespaces, resolution.file]);
+      }
+      if (
+        resolution?.kind !== "binding" ||
+        resolution.file === sourceFile ||
+        resolution.file.isDeclarationFile
+      ) {
+        return [];
+      }
+      const local = resolution.local;
+      return resolution.file.statements
+        .flatMap(getDeclared)
+        .filter((declared) => declared.name === local)
+        .flatMap(getExported)
+        .map((definition) => ({
+          ...definition,
+          name: [...path, name].join("."),
+          imported: {
+            file: resolution.file,
+            name: resolution.name,
+            path: [...path, name].join("."),
+          },
+        }));
+    });
+  const reexported = getReexported(sourceFile, [], [sourceFile]);
+  const exported = [
+    ...boundExported,
+    ...reexported,
+    ...getCommonJsFunctions(sourceFile).map(getPropertyExport),
+  ];
   const boundDeclarations = new Set(boundExported.map((definition) => definition.declaration));
   const unplainExported = helpers.flatMap((declared) => {
     const found = getAnyFunction(declared.declaration);
@@ -933,9 +984,25 @@ export const frameModel = (
     const name = names.getFresh(base);
     return localNames.has(name) ? getExportName(base) : name;
   };
+  const imported = new Map<
+    string,
+    { specifier: string; name: string; path: string; node: Exported["node"]; statement: ts.Node }
+  >();
   for (const definition of exported) {
     const name = getExportName(definition.name);
-    if (name !== definition.name) bindings.set(name, definition.name);
+    if (definition.imported !== undefined) {
+      const binding = `$tlaTsExport${imported.size}`;
+      bindings.set(name, binding);
+      imported.set(binding, {
+        specifier: getSpecifier(definition.imported.file),
+        name: definition.imported.name,
+        path: definition.imported.path,
+        node: definition.node,
+        statement: ts.isVariableDeclaration(definition.declaration)
+          ? definition.declaration.parent.parent
+          : definition.declaration,
+      });
+    } else if (name !== definition.name) bindings.set(name, definition.name);
     definition.name = name;
   }
   const getTag = (definition: Exported) =>
@@ -1151,6 +1218,7 @@ export const frameModel = (
       ? infinite.reason
       : `${printType(infinite.type)} ${infinite.reason}`;
   let rung = RUNGS[0];
+  let numberRung = 0;
   let isSampling = true;
   let eagerRung = 0;
   let unsureRungs = 0;
@@ -1399,19 +1467,8 @@ export const frameModel = (
     };
     visit(sourceFile);
     for (const file of reached) visit(file);
-    // Node finds a module by its real path, from the real path of the file that imports it.
-    const getPath = (file: ts.SourceFile) =>
-      system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/").split("/");
-    const directory = getPath(sourceFile).slice(0, -1);
     const modules = reached.map((file, index) => {
-      const target = getPath(file);
-      const shared = directory.findIndex((part, position) => target[position] !== part);
-      const common = shared === -1 ? directory.length : shared;
-      const steps = directory.length - common;
-      const module = {
-        binding: `$tlaTsModule${index}`,
-        specifier: `${steps === 0 ? "./" : "../".repeat(steps)}${target.slice(common).join("/")}`,
-      };
+      const module = { binding: `$tlaTsModule${index}`, specifier: getSpecifier(file) };
       const symbol = checker.getSymbolAtLocation(file);
       return (symbol === undefined ? [] : checker.getExportsOfModule(symbol))
         .toSorted((left, right) => getPosition(left) - getPosition(right))
@@ -1499,6 +1556,7 @@ export const frameModel = (
     }, new Map());
   };
   const constructing: ts.Type[] = [];
+  let isRunAllowed = true;
   const expanding: ts.Type[] = [];
   const expandingByKey = new Map<ts.Type | ts.Symbol | undefined, ts.Type[]>();
   const getExpansionKey = (type: ts.Type) =>
@@ -1681,15 +1739,23 @@ export const frameModel = (
       }
       return found;
     };
+    const isRunning = isRunAllowed;
+    isRunAllowed = false;
     const direct = getGroupParts(false, mask);
-    const runMask = getRungMask(mask, (index) => direct[index].length === 0);
+    isRunAllowed = isRunning;
+    const unwrappedMask = isRunning ? getRungMask(mask, (index) => direct[index].length === 0) : 0;
+    const unwrapped = unwrappedMask === 0 ? undefined : getGroupParts(false, unwrappedMask);
+    const runMask = getRungMask(unwrappedMask, (index) => unwrapped?.[index].length === 0);
     const run = runMask === 0 ? undefined : getGroupParts(true, runMask);
     const getLabel = (constructor: Constructor) => {
       const call = `${constructor.isNew ? "new " : ""}${constructor.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
       return constructor.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`;
     };
-    return mapRungs(mask, [direct, run], (index, group) => {
-      const parts = direct[index].length > 0 ? direct[index] : (run?.[index] ?? NO_PARTS);
+    return mapRungs(mask, [direct, unwrapped, run], (index, group) => {
+      const parts =
+        [direct, unwrapped, run]
+          .map((found) => found?.[index] ?? NO_PARTS)
+          .find((found) => found.length > 0) ?? NO_PARTS;
       if (parts.length === 0) return undefined;
       addAssumed(
         group,
@@ -1988,7 +2054,7 @@ export const frameModel = (
     }
     const literal = getLiteral(type);
     if (literal !== undefined) return getUniform({ text: `{${literal}}`, size: 1 });
-    if (type.flags & ts.TypeFlags.Number) return getUniform({ text: "-3..3", size: 7 });
+    if (type.flags & ts.TypeFlags.Number) return getUniform(RUNGS[numberRung].numbers);
     if (type.flags & ts.TypeFlags.BigInt) {
       const integer = names.getFresh("integer");
       return getUniform({ text: `{[bigint |-> ${integer}] : ${integer} \\in -3..3}`, size: 7 });
@@ -2162,22 +2228,64 @@ export const frameModel = (
       return getUniform(getInfinite(type, "tla-ts can't list the instances of a class"));
     }
     const fieldTypes = properties.map((property) => checker.getTypeOfSymbol(property));
-    const listedFields = findDomains(
-      fieldTypes,
-      properties.map((property) => {
-        const innerDeclaration = property.valueDeclaration;
-        return innerDeclaration !== undefined &&
-          (ts.isPropertySignature(innerDeclaration) || ts.isPropertyDeclaration(innerDeclaration))
-          ? innerDeclaration.type
-          : undefined;
-      }),
-      mask,
-      (position) => (properties[position].flags & ts.SymbolFlags.Optional) !== 0,
-      true,
-    );
-    return mapRungs(mask, [listedFields], (index, group): Domain | Infinite => {
+    const fieldNodes = properties.map((property) => {
+      const innerDeclaration = property.valueDeclaration;
+      return innerDeclaration !== undefined &&
+        (ts.isPropertySignature(innerDeclaration) || ts.isPropertyDeclaration(innerDeclaration))
+        ? innerDeclaration.type
+        : undefined;
+    });
+    const isOptionalField = (position: number) =>
+      (properties[position].flags & ts.SymbolFlags.Optional) !== 0;
+    const getRecordCount = (fields: readonly Domain[]) =>
+      fields.reduce(
+        (product, field, position) =>
+          product * (isOptionalField(position) ? field.size + 1 : field.size),
+        1,
+      );
+    const listedFields = findDomains(fieldTypes, fieldNodes, mask, isOptionalField, true);
+    const outerNumbers = numberRung;
+    const narrowedNumbers = RUNGS.map(() => outerNumbers);
+    for (let narrower = outerNumbers + 1; narrower < RUNGS.length; narrower++) {
+      const largeMask = getRungMask(mask, (index) => {
+        const fields = listedFields[index];
+        return Array.isArray(fields) && getRecordCount(fields) > setBound;
+      });
+      if (largeMask === 0) break;
+      numberRung = narrower;
+      const narrowed = findDomains(fieldTypes, fieldNodes, largeMask, isOptionalField, true);
+      numberRung = outerNumbers;
+      let isNarrowed = false;
+      for (let index = 0; index < RUNGS.length; index++) {
+        const fields = narrowed[index];
+        const before = listedFields[index];
+        if (
+          (largeMask & (1 << index)) === 0 ||
+          !Array.isArray(fields) ||
+          !Array.isArray(before) ||
+          getRecordCount(fields) === getRecordCount(before)
+        )
+          continue;
+        listedFields[index] = fields;
+        narrowedNumbers[index] = narrower;
+        isNarrowed = true;
+      }
+      if (!isNarrowed) break;
+    }
+    return mapRungs(mask, [listedFields, narrowedNumbers], (index, group): Domain | Infinite => {
       const fields = listedFields[index];
       if (!Array.isArray(fields)) return fields;
+      if (narrowedNumbers[index] !== outerNumbers) {
+        const numbers = RUNGS[narrowedNumbers[index]].numbers.text;
+        const count = getRecordCount(fields);
+        if (count > setBound) {
+          return getInfinite(
+            type,
+            `it has ${count.toLocaleString("en-US")} values with numbers as ${numbers}, more than the ${setBound.toLocaleString("en-US")} TLC lists`,
+          );
+        }
+        addAssumed(group, `numbers in ${printType(type)} as ${numbers}`);
+      }
       const keys = properties.map((property) => property.name);
       const unnamed = keys.find((key) => !isNumericKey(key) && !isFieldName(key));
       if (unnamed !== undefined) return getInfinite(type, `TLA+ can't name the field ${unnamed}`);
@@ -2191,12 +2299,7 @@ export const frameModel = (
         );
       }
       if (optional.length > 0) {
-        const count = fields.reduce(
-          (product, field, position) =>
-            product * (optional.includes(position) ? field.size + 1 : field.size),
-          1,
-        );
-        if (count > setBound) {
+        if (getRecordCount(fields) > setBound) {
           return getInfinite(type, `it has more than ${setBound} values, which TLC lists at most`);
         }
         if (getRecordLength(keys, fields, optional, 0) > MOST_DOMAIN_CHARACTERS) {
@@ -2524,8 +2627,12 @@ export const frameModel = (
       guarded,
     });
   };
-  const isInstantiated = (taken: readonly string[]) =>
+  const hasSampleNote = (taken: readonly string[]) =>
     taken.some((entry) => !entry.startsWith("arrays up to length"));
+  const isInstantiated = (taken: readonly string[]) =>
+    taken.some(
+      (entry) => !entry.startsWith("arrays up to length") && !entry.startsWith("numbers in "),
+    );
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
   const callSites = new Map<string, CallSite[]>();
@@ -2610,11 +2717,12 @@ export const frameModel = (
         : undefined);
     const signatureText =
       definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
-    const taking = isInstantiated(taken)
+    const taking = hasSampleNote(taken)
       ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
       : "";
     const props = getParameters(definition).at(0);
     const shownName = bindings.get(definition.name) ?? definition.name;
+    const calledName = definition.imported?.path ?? definition.name;
     const untyped =
       reason === undefined || isStep || getTag(definition) !== undefined
         ? undefined
@@ -2626,13 +2734,13 @@ export const frameModel = (
     if (untyped !== undefined && sites.length > 0) {
       callSites.set(definition.name, sites);
       notes.push(
-        `tla-ts calls ${definition.name}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${UNTYPED_KIND}: ${sites.map((site) => site.origin).join(", ")}`,
+        `tla-ts calls ${calledName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${UNTYPED_KIND}: ${sites.map((site) => site.origin).join(", ")}`,
       );
       return true;
     }
     if (reason !== undefined)
       notes.push(
-        `tla-ts ${isComponent || isHook ? `renders no ${shownName}` : `calls no ${definition.name}`}${signatureText}: ${reason}`,
+        `tla-ts ${isComponent || isHook ? `renders no ${shownName}` : `calls no ${calledName}`}${signatureText}: ${reason}`,
       );
     else if (isComponent)
       notes.push(
@@ -2643,7 +2751,7 @@ export const frameModel = (
         `tla-ts renders ${shownName} as a React hook, in a component that calls it${definition.node.parameters.length === 0 ? "" : " with each argument list"}, with react-dom/server's renderToString${signatureText}${taking}`,
       );
     else if (signatureText !== "" || taking !== "")
-      notes.push(`tla-ts calls ${definition.name}${signatureText}${taking}`);
+      notes.push(`tla-ts calls ${calledName}${signatureText}${taking}`);
     if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
   });
@@ -2660,12 +2768,13 @@ export const frameModel = (
     notes.push(`tla-ts calls no ${unplain.name}: it is ${kind}`);
   }
   for (const definition of called) {
-    const findThis = (node: ts.Node): ts.Node | undefined =>
-      node.kind === ts.SyntaxKind.ThisKeyword
-        ? node
-        : ts.isFunctionLike(node) && !ts.isArrowFunction(node)
-          ? undefined
-          : ts.forEachChild(node, findThis);
+    const findThis = (node: ts.Node): ts.Node | undefined => {
+      if (node.kind === ts.SyntaxKind.ThisKeyword) return node;
+      const outer = getOuterParts(node);
+      return outer === undefined
+        ? ts.forEachChild(node, findThis)
+        : outer.map(findThis).find((found) => found !== undefined);
+    };
     const found =
       definition.label === undefined || ts.isArrowFunction(definition.node)
         ? undefined
@@ -2705,7 +2814,7 @@ export const frameModel = (
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
         );
-      } else if (isInstantiated(taken)) {
+      } else if (hasSampleNote(taken)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: only a call's arguments take ${taken.join("; ")}`,
         );
@@ -2950,20 +3059,20 @@ export const frameModel = (
           calledOnLiterals: callSites.size,
         }
       : undefined,
-    isAugmented: program.isAugmented,
     text,
     source: parseModule(text),
     config,
     variables: stateNames.map((name): StateVariable => ({ name })),
     notes,
     bindings,
+    imported,
     constructors,
     properties: new Set(
       exported.flatMap((definition) => (definition.label === undefined ? [] : [definition.name])),
     ),
     signatures: new Map(
       exported.flatMap((definition) =>
-        definition.signature === undefined
+        definition.signature === undefined || definition.imported !== undefined
           ? []
           : [[getBindingName(definition.identifier), definition.node] as const],
       ),
