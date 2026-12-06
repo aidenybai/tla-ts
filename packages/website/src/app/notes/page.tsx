@@ -4,6 +4,7 @@ import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
 
+const BACKGROUND_TITLE = "Background";
 const WHY_TITLE = "This is why I made TLA-ts.";
 const SCALE_TITLE = "The part that surprised me was that this scaled.";
 const CLOSING_TITLE = "We should formalize all software!!!!!!";
@@ -57,6 +58,7 @@ const Page = () => (
     <Article.Navigation>
       <Article.Home />
       <Article.Contents>
+        <Article.ContentsLink>{BACKGROUND_TITLE}</Article.ContentsLink>
         <Article.ContentsLink>{WHY_TITLE}</Article.ContentsLink>
         <Article.ContentsLink>{SCALE_TITLE}</Article.ContentsLink>
         <Article.ContentsLink>{CLOSING_TITLE}</Article.ContentsLink>
@@ -74,11 +76,14 @@ const Page = () => (
         If you haven’t seen it yet, ask your agent to check out the website or poke around the
         GitHub repo.
       </p>
-      {OPENING_PARAGRAPHS.map((paragraph) => (
-        <p key={paragraph} className="text-pretty">
-          {paragraph}
-        </p>
-      ))}
+      <Section.Root>
+        <Section.Title>{BACKGROUND_TITLE}</Section.Title>
+        {OPENING_PARAGRAPHS.map((paragraph) => (
+          <p key={paragraph} className="text-pretty">
+            {paragraph}
+          </p>
+        ))}
+      </Section.Root>
       <Section.Root>
         <Section.Title>{WHY_TITLE}</Section.Title>
         <p className="text-pretty">
