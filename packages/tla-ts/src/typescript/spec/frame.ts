@@ -1578,6 +1578,19 @@ export const frameModel = (
     if (same.length === 0) expandingByKey.delete(key);
   };
   const substitutions = new Map<ts.Type, ts.Type>();
+  const isNonEmpty = (type: ts.Type): boolean => {
+    const substituted = substitutions.get(type) ?? type;
+    if (substituted.isIntersection()) return substituted.types.some(isNonEmpty);
+    const constraint = substituted.isTypeParameter()
+      ? checker.getBaseConstraintOfType(substituted)
+      : substituted;
+    return (
+      constraint !== undefined &&
+      isTypeReference(constraint) &&
+      isTupleTarget(constraint.target) &&
+      constraint.target.minLength > 0
+    );
+  };
   const constructors = new Map<string, Constructor>();
   const constructedDomains = new Map<string, string>();
   const getFieldBase = (constructor: Constructor) =>
@@ -1662,7 +1675,7 @@ export const frameModel = (
           const parameters = constructor.parameters.slice(0, count);
           const last = parameters.at(-1);
           const getShorter = (shorterMask: number) =>
-            last !== undefined && (last.isOptional || last.isRest)
+            last !== undefined && (last.isOptional || (last.isRest && !isNonEmpty(last.type)))
               ? getCalled(count - 1, shorterMask)
               : RUNGS.map(() => NO_PARTS);
           if (
