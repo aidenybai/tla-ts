@@ -26,8 +26,8 @@
       "destination": "/playground.html"
     },
     {
-      "source": "/notes",
-      "destination": "/notes.html"
+      "source": "/blog",
+      "destination": "/blog.html"
     }
   ],
   "headers": [
