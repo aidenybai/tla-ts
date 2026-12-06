@@ -5,6 +5,7 @@ import {
   getErrorExitCode,
   getUnexpectedException,
   isStackOverflow,
+  isVirtualMachineError,
   TlaEvaluationError,
   TlaHeadedError,
   TlaStackOverflowError,
@@ -800,10 +801,19 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     isTerminated = checker.stopCode === "error" || !checker.isMoreLevel;
   }
   // Deviation from TLC: DFIDModelChecker checks no postconditions, and _Track throws a NullPointerException at a DFIDWorker it hasn't created, so TLC reports no POSTCONDITION or _POSSIBLE under -dfid.
-  const postcondition = checker.errorEntry
-    ? undefined
-    : reportPostconditionViolation(search, options.onPrint ?? console.log, message);
-  if (postcondition) return finish(postcondition.code);
+  if (!checker.errorEntry) {
+    try {
+      const postcondition = reportPostconditionViolation(
+        search,
+        options.onPrint ?? console.log,
+        message,
+      );
+      if (postcondition) return finish(postcondition.code);
+    } catch (error) {
+      if (isVirtualMachineError(error)) printSummary();
+      throw error;
+    }
+  }
   if (isSucceeded) reportSuccess();
   return finish(levelCode);
 };

@@ -454,6 +454,7 @@ const DEFINITIONS = [
                   [] p.kind = "console" -> ConsoleObject(stop.s)
                   [] p.kind = "process" -> ProcessObject(stop.s)
                   [] p.kind = "performance" -> PerformanceObject(stop.s)
+                  [] p.kind = "navigator" -> OrdinaryObjectCreate(stop.s, Intrinsic(s, "ObjectPrototype"))
                   [] p.kind = "global" -> Ok(stop.s, Intrinsic(s, "GlobalObject"))
                   [] OTHER -> LET a == Alloc(stop.s, MakeObject(Null, "ordinary", [hostName |-> p.name])) IN Ok(a.s, a.v)
       value == CASE p.kind = "value" -> Ok(target.s, p.value)
@@ -465,6 +466,8 @@ const DEFINITIONS = [
                  [] p.kind = "performance" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "performanceGet"],
                                                                      [trap |-> SV("set"), method |-> "performanceSet"]>>)
+                 [] p.kind = "navigator" ->
+                      StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "navigatorGet"]>>)
                  [] OTHER -> ProxyCreate(target.s, Val(target), handler)
       getter == IF p.kind = "accessor" THEN Ok(value.s, Val(stop))
                 ELSE CreateBuiltinFunction(value.s, <<"Module", "hostGlobal">>, 0, <<>>, Val(value))
@@ -1187,7 +1190,19 @@ const HOST_PATCHES = [
     from: `ELSE Ok(SetO(s, this, [O(s, this) EXCEPT !.slots.cells =
                    Append(@, [target |-> a1, heldValue |-> Arg(args, 2),
                               unregisterToken |-> IF token = Undefined THEN Empty ELSE token])]), Undefined)`,
-    to: `ELSE Assert(FALSE, "tla-ts can't tell when the host collects a registered target, which runs the registry's callback")`,
+    to: `ELSE IF O(s, O(s, this).slots.cleanupCallback).class # "function"
+                 \\/ ~IsEmptyFunctionCode(O(s, O(s, this).slots.cleanupCallback).slots.body.id)
+              THEN Assert(FALSE, "tla-ts can't tell when the host collects a registered target, which runs the registry's callback")
+              ELSE Ok(SetO(s, this, [O(s, this) EXCEPT !.slots.cells =
+                   Append(@, [target |-> a1, heldValue |-> Arg(args, 2),
+                              unregisterToken |-> IF token = Undefined THEN Empty ELSE token])]), Undefined)`,
+  },
+  {
+    name: "FinalizationRegistryBuiltin",
+    from: `ELSE LET cells == O(s, this).slots.cells`,
+    to: `ELSE IF s.task.kind # "main" /\\ O(s, this).slots.cells # <<>>
+         THEN Assert(FALSE, "tla-ts can't tell whether the host collected a registered target before a later job unregisters it")
+         ELSE LET cells == O(s, this).slots.cells`,
   },
   {
     name: "NotifyWaiters",
@@ -1492,6 +1507,14 @@ const HOST_PATCHES = [
          IF Arg(args, 2) # SV("now") \\/ ~IsObject(Arg(args, 4)) \\/ O(s, Arg(args, 4)).class # "proxy" \\/ O(s, Arg(args, 4)).slots.target # Arg(args, 1)
          THEN HostStop(N("performance"))
          ELSE ResultThen(True, CreateDataProperty(s, Arg(args, 1), SV("now"), Arg(args, 3)))
+    [] m = "navigatorGet" ->
+         CASE Arg(args, 2) = SV("userAgent") /\\ HostNavigator("known") -> Ok(s, Str(HostNavigator("userAgent")))
+           [] Arg(args, 2) = SV("platform") /\\ HostNavigator("known") -> Ok(s, Str(HostNavigator("platform")))
+           [] Arg(args, 2) = SV("language") /\\ HostNavigator("known") -> Ok(s, Str(HostNavigator("language")))
+           [] Arg(args, 2) \\in {SV("userAgent"), SV("platform"), SV("language"), SV("constructor"), SV("hardwareConcurrency"),
+                               SV("languages"), SV("locks")} ->
+                HostStop(N("navigator.") \\o Arg(args, 2).value)
+           [] OTHER -> GetV(s, Arg(args, 1), Arg(args, 2), Arg(args, 3))
     [] m = "queueMicrotask" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
