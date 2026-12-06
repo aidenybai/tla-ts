@@ -697,6 +697,33 @@ if (hash !== ${length * 120}) throw new Error("hash " + hash);
   });
 });
 
+describe("multiplies 32-bit integers natively", () => {
+  const getSource = (expected: string) =>
+    `export const step = (n: 0 | 1) => {
+  let hash = 2166136261;
+  for (const char of "cn" + n) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  const label = [hash >>> 0, Math.imul(-1, 0), Math.imul(2 ** 32 + 3, -2.9), Math.imul(NaN, 5)].join(",");
+  if (n === 1 && label !== "${expected}") throw new Error("wrong: " + label);
+  return label;
+};
+`;
+
+  it("agrees with Node and JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource("965374623,0,-6,0"), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["MathBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource("965374623,0,-6,0"), "off")),
+    );
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("0"), "differential");
+    expect(native.message).toContain("wrong: 965374623,0,-6,0");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("0"), "off")));
+  });
+});
+
 describe("runs Object's property builtins natively", () => {
   const getSource = (expected: number) =>
     `const base = { kind: "base" };
