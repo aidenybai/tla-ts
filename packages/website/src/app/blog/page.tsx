@@ -101,9 +101,12 @@ const Page = () => (
       <p className="text-pretty">
         I’m excited to share a preview of TLA-ts, which formally verifies TypeScript. Agents can now
         write code faster than anyone can check it, and the bottleneck in software engineering is
-        moving to verification. TLA-ts takes your existing TypeScript/JavaScript code, turns it into
-        TLA+, and lets your coding agent find the sequences of events that break it (the kind of
-        bugs you probably wouldn’t think to write a test for).
+        moving a question of <em>verifying</em> the code.
+      </p>
+      <p className="text-pretty">
+        TLA-ts solves this by taking your existing TypeScript/JavaScript code, turning it into TLA+,
+        and gives your coding agent the sequences of events that break it (the kind of bugs you
+        probably wouldn’t think to write a test for).
       </p>
       <p className="text-pretty">
         If you haven’t seen it yet, you can ask your agent to check out the website or just poke
