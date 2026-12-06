@@ -48,7 +48,16 @@ const createWorker = (mode: Mode) => {
     counts.crossings.clear();
     try {
       const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, true, undefined, undefined, true);
-      const result = await loaded.check({ ...compiled, workers: 1, onPrint: () => {} });
+      const code = compiled.loadModule("ProgramCode");
+      const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
+      if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
+      const result = await loaded.check({
+        ...compiled,
+        preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== "ProgramCode"),
+        loadModule: (name) => (name === "ProgramCode" ? changed : compiled.loadModule(name)),
+        workers: 1,
+        onPrint: () => {},
+      });
       parentPort.postMessage({
         id: spec.id,
         status: result.status,
@@ -84,9 +93,9 @@ const createWorker = (mode: Mode) => {
   worker.on("message", (result: EngineResult & { id: number }) => pending[result.id](result));
   return {
     worker,
-    check: (source: string, fileName: string) =>
+    check: (source: string, fileName: string, change: [string, string] | undefined) =>
       new Promise<EngineResult>((resolve) => {
-        worker.postMessage({ id: pending.length, source, fileName });
+        worker.postMessage({ id: pending.length, source, fileName, change });
         pending.push(resolve);
       }),
   };
@@ -95,10 +104,15 @@ const createWorker = (mode: Mode) => {
 const workers = new Map<Mode, ReturnType<typeof createWorker>>();
 afterAll(() => Promise.all([...workers.values()].map((entry) => entry.worker.terminate())));
 
-const checkModel = (source: string, mode: Mode, fileName = "spec.ts") => {
+const checkModel = (
+  source: string,
+  mode: Mode,
+  fileName = "spec.ts",
+  change?: [string, string],
+) => {
   const found = workers.get(mode) ?? createWorker(mode);
   workers.set(mode, found);
-  return found.check(source, fileName);
+  return found.check(source, fileName, change);
 };
 
 const getEntries = (result: EngineResult, hook: string) =>
@@ -550,6 +564,33 @@ describe("compares a run with JS.tla once, where nothing nests it", () => {
       getEntries(native, "ProgramCallCode"),
     );
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
+describe("tells a native answer where JS.tla stops", () => {
+  const source = `export const step = (n: 0 | 1) => [1, 2, 3].filter((value) => value * 2 > n).length;
+`;
+  const change: [string, string] = [
+    "AssumedOf(s, name, args) ==\n  LET r == ModelCall(s, name, args) IN",
+    'AssumedOf(s, name, args) ==\n  LET r == Assert(FALSE, "the changed AssumedOf stops") IN',
+  ];
+
+  it("stops where JS.tla runs alone", async () => {
+    const off = await checkModel(source, "off", "spec.ts", change);
+    expect(off.message).toContain("the changed AssumedOf stops");
+  });
+
+  it("answers where the engine runs alone", async () => {
+    const native = await checkModel(source, "on", "spec.ts", change);
+    expect(native.status).toBe("success");
+  });
+
+  it("reports the difference in a differential run", async () => {
+    const native = await checkModel(source, "differential", "spec.ts", change);
+    expect(native.message).toContain(
+      "The step engine's AssumedOf returns a value where JS.tla stops",
+    );
+    expect(native.message).toContain("the changed AssumedOf stops");
   });
 });
 
