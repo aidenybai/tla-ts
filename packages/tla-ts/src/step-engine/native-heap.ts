@@ -46,13 +46,6 @@ const PAGE_BITS = 8;
 const PAGE_SIZE = 1 << PAGE_BITS;
 const NAMED = -1;
 
-const isSameKeys = (keys: NKey[], source: Value[]) =>
-  keys.length === source.length &&
-  keys.every((key, index) => {
-    const other = fromTla(source[index]);
-    return key === other;
-  });
-
 export class NBinding {
   readonly value: NativeValue;
   readonly mutable: boolean;
@@ -138,13 +131,66 @@ const bindingToTla = (binding: NBinding) => {
   return binding.tla;
 };
 
-const RANDOM_KEYS = "an object with a key made from Math.random";
-
 const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
 
+class NRandomKey {
+  readonly value: Value;
+
+  constructor(value: Value) {
+    this.value = value;
+  }
+}
+
+type HeapKey = NKey | NRandomKey;
+
+const isNativeKey = (key: HeapKey): key is NKey => !(key instanceof NRandomKey);
+
+const getHeapKey = (value: Value): HeapKey =>
+  isFunctionValue(value) && getField(value, "host") !== undefined
+    ? new NRandomKey(value)
+    : keyFromTla(value);
+
+const getKeyTla = (key: HeapKey) => (key instanceof NRandomKey ? key.value : keyToTla(key));
+
+const isSameKeys = (keys: HeapKey[], source: Value[]) =>
+  keys.length === source.length &&
+  keys.every((key, index) => {
+    const other = fromTla(source[index]);
+    return key instanceof NRandomKey ? key.value === other : key === other;
+  });
+
+const isUnitsDiffering = (units: Value[], key: string, isFromEnd: boolean) => {
+  const shared = Math.min(units.length, key.length);
+  for (let index = 0; index < shared; index++) {
+    const unit = getNumber(units[isFromEnd ? units.length - 1 - index : index]);
+    if (unit !== key.charCodeAt(isFromEnd ? key.length - 1 - index : index)) return true;
+  }
+  return key.length < units.length;
+};
+
+const getPartUnits = (part: Value) => {
+  const units = getField(part, "units");
+  return units === undefined ? [] : getList(units);
+};
+
+const isDistinctFromRandom = (random: Value, key: string) => {
+  const parts = getList(getFieldOf(random, "parts"));
+  return (
+    isUnitsDiffering(getPartUnits(parts[0]), key, false) ||
+    isUnitsDiffering(getPartUnits(parts[parts.length - 1]), key, true)
+  );
+};
+
 const getPageLength = (page: Value) =>
   isCanonicalPage(page) ? page.records.length : getList(page).length;
+
+const getNextPage = (index: number, tail: number, ids: number[], cursor: number) =>
+  index + 1 >= tail
+    ? index + 1
+    : cursor < ids.length
+      ? Math.min(tail, (ids[cursor] - 1) >> PAGE_BITS)
+      : tail;
 
 const getRecordAt = (page: Value, slot: number) =>
   isCanonicalPage(page) ? getPageRecord(page, slot) : getList(page)[slot];
@@ -190,13 +236,14 @@ export class NativeHeap {
   objectClass: (string | undefined)[] = [];
   proto: NativeValue[] = [];
   ext: boolean[] = [];
+  isRandomKeyed: boolean[] = [];
   slots: Value[] = [];
   privs: Value[] = [];
   propsTla: Value[] = [];
   keysTla: Value[] = [];
-  buckets: (Map<number, Map<NKey, NDesc>> | undefined)[] = [];
+  buckets: (Map<number, Map<HeapKey, NDesc>> | undefined)[] = [];
   reads: (Map<NKey, NDesc | null> | undefined)[] = [];
-  keys: (NKey[] | undefined)[] = [];
+  keys: (HeapKey[] | undefined)[] = [];
   objectChecked: (Int32Array | undefined)[] = [];
   dirtyObjects: number[] = [];
   isObjectDirty: boolean[] = [];
@@ -366,12 +413,12 @@ export class NativeHeap {
   }
 
   decodeObject(id: number, record: FunctionValue) {
-    if (getField(record, "randomKeys") !== undefined) throw new TlaStepEngineFallback(RANDOM_KEYS);
     this.objectSource[id] = record;
     this.objectBase[id] = record;
     this.objectClass[id] = getString(getFieldOf(record, "class"));
     this.proto[id] = fromTla(getFieldOf(record, "proto"));
     this.ext[id] = getFieldOf(record, "ext") === true;
+    this.isRandomKeyed[id] = getField(record, "randomKeys") !== undefined;
     this.slots[id] = getFieldOf(record, "slots");
     this.privs[id] = getFieldOf(record, "privs");
     this.propsTla[id] = getFieldOf(record, "props");
@@ -429,7 +476,17 @@ export class NativeHeap {
 
   getSlots(id: number): Value {
     this.checkObject(id);
+    return this.getSlotsTla(id);
+  }
+
+  getStoredSlots(id: number): Value {
+    this.checkObject(id);
     return this.slots[id];
+  }
+
+  private getSlotsTla(id: number): Value {
+    const slots = this.slots[id];
+    return typeof slots === "number" ? registers.constants.makeData([toTla(slots)]) : slots;
   }
 
   isExtensible(id: number) {
@@ -441,7 +498,11 @@ export class NativeHeap {
     this.checkObject(id);
     const bucket = typeof key === "string" ? getBucket(key) : NAMED;
     const written = this.buckets[id]?.get(bucket);
-    if (written !== undefined) return written.get(key);
+    if (written !== undefined) {
+      const descriptor = written.get(key);
+      if (descriptor === undefined && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
+      return descriptor;
+    }
     let reads = this.reads[id];
     const read = reads?.get(key);
     if (read !== undefined) return read ?? undefined;
@@ -453,8 +514,20 @@ export class NativeHeap {
     }
     const found = lookup(props, keyToTla(key));
     const descriptor = found === undefined ? undefined : descriptorFromTla(found);
+    if (descriptor === undefined && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
     reads.set(key, descriptor ?? null);
     return descriptor;
+  }
+
+  private checkRandomKeys(id: number, key: NKey, bucket: number) {
+    if (typeof key !== "string" || bucket !== NAMED) return;
+    const keys = this.readKeys(id);
+    for (let index = 0; index < keys.length; index++) {
+      const own = keys[index];
+      if (own instanceof NRandomKey && !isDistinctFromRandom(own.value, key)) {
+        throw new TlaStepEngineFallback("a key that may equal one made from Math.random");
+      }
+    }
   }
 
   private getWrittenBucket(id: number, bucket: number) {
@@ -465,25 +538,56 @@ export class NativeHeap {
     }
     const found = buckets.get(bucket);
     if (found !== undefined) return found;
-    const written = new Map<NKey, NDesc>();
+    const written = new Map<HeapKey, NDesc>();
     const source = this.propsTla[id];
     if (!isFunctionValue(source)) throw new TlaStepEngineFallback("a lazy function");
     const props = lookup(source, bucket);
     if (props !== undefined) {
       if (!isFunctionValue(props)) throw new TlaStepEngineFallback("a lazy bucket");
       for (let index = 0; index < props.domain.length; index++) {
-        written.set(keyFromTla(props.domain[index]), descriptorFromTla(props.range[index]));
+        written.set(getHeapKey(props.domain[index]), descriptorFromTla(props.range[index]));
       }
     }
     buckets.set(bucket, written);
     return written;
   }
 
+  getIndexKeys(id: number): string[] {
+    this.checkObject(id);
+    const source = this.propsTla[id];
+    if (!isFunctionValue(source)) throw new TlaStepEngineFallback("a lazy function");
+    const buckets = this.buckets[id];
+    const keys: string[] = [];
+    for (let index = 0; index < source.domain.length; index++) {
+      const bucket = source.domain[index];
+      if (bucket === NAMED || (typeof bucket === "number" && buckets?.has(bucket) === true)) {
+        continue;
+      }
+      const props = source.range[index];
+      if (!isFunctionValue(props)) throw new TlaStepEngineFallback("a lazy bucket");
+      for (let position = 0; position < props.domain.length; position++) {
+        const key = keyFromTla(props.domain[position]);
+        if (typeof key === "string") keys.push(key);
+      }
+    }
+    for (const [bucket, written] of buckets ?? []) {
+      if (bucket === NAMED) continue;
+      for (const key of written.keys()) if (typeof key === "string") keys.push(key);
+    }
+    return keys;
+  }
+
   getKeys(id: number): NKey[] {
+    const keys = this.readKeys(id);
+    if (!this.isRandomKeyed[id] && keys.every(isNativeKey)) return keys;
+    throw new TlaStepEngineFallback("the keys of an object with a key made from Math.random");
+  }
+
+  private readKeys(id: number): HeapKey[] {
     this.checkObject(id);
     let keys = this.keys[id];
     if (keys === undefined) {
-      keys = getList(this.keysTla[id]).map(keyFromTla);
+      keys = getList(this.keysTla[id]).map(getHeapKey);
       this.keys[id] = keys;
     }
     return keys;
@@ -493,7 +597,7 @@ export class NativeHeap {
     this.checkObject(id);
     const bucket = typeof key === "string" ? getBucket(key) : NAMED;
     const written = this.getWrittenBucket(id, bucket);
-    if (!written.has(key) && bucket === NAMED) this.getKeys(id).push(key);
+    if (!written.has(key) && bucket === NAMED) this.readKeys(id).push(key);
     written.set(key, descriptor);
     this.writeObject(id);
   }
@@ -503,7 +607,7 @@ export class NativeHeap {
     const bucket = typeof key === "string" ? getBucket(key) : NAMED;
     const written = this.getWrittenBucket(id, bucket);
     if (written.delete(key) && bucket === NAMED) {
-      const keys = this.getKeys(id);
+      const keys = this.readKeys(id);
       keys.splice(keys.indexOf(key), 1);
     }
     this.writeObject(id);
@@ -537,6 +641,7 @@ export class NativeHeap {
     this.objectClass[id] = objectClass;
     this.proto[id] = proto;
     this.ext[id] = true;
+    this.isRandomKeyed[id] = false;
     this.slots[id] = slots;
     this.privs[id] = emptyTuple;
     this.propsTla[id] = emptyTuple;
@@ -552,13 +657,13 @@ export class NativeHeap {
 
   allocRecord(record: Value) {
     if (!isFunctionValue(record)) throw new TlaStepEngineFallback("an object that isn't a record");
-    if (getField(record, "randomKeys") !== undefined) throw new TlaStepEngineFallback(RANDOM_KEYS);
     const id = this.allocObject(
       fromTla(getFieldOf(record, "proto")),
       getString(getFieldOf(record, "class")),
       getFieldOf(record, "slots"),
     );
     this.ext[id] = getFieldOf(record, "ext") === true;
+    this.isRandomKeyed[id] = getField(record, "randomKeys") !== undefined;
     this.privs[id] = getFieldOf(record, "privs");
     this.propsTla[id] = getFieldOf(record, "props");
     this.keysTla[id] = getFieldOf(record, "keys");
@@ -705,18 +810,18 @@ export class NativeHeap {
     const baseProto = fromTla(getFieldOf(base, "proto"));
     if (proto !== baseProto) set(["proto"], toTla(proto));
     if (this.ext[id] !== getField(base, "ext")) set(["ext"], this.ext[id]);
-    if (this.slots[id] !== getField(base, "slots")) set(["slots"], this.slots[id]);
+    if (this.slots[id] !== getField(base, "slots")) set(["slots"], this.getSlotsTla(id));
     if (this.privs[id] !== getField(base, "privs")) set(["privs"], this.privs[id]);
     if (this.objectClass[id] !== getField(base, "class"))
       set(["class"], getString(this.objectClass[id]));
     const keys = this.keys[id];
     if (keys !== undefined && !isSameKeys(keys, getList(this.keysTla[id]))) {
-      set(["keys"], createTuple(keys.map(keyToTla)));
+      set(["keys"], createTuple(keys.map(getKeyTla)));
     }
     for (const [bucket, written] of this.buckets[id] ?? []) {
       const source = lookup(this.propsTla[id], bucket);
       const entries: [Value, Value][] = [];
-      for (const [key, descriptor] of written) entries.push([keyToTla(key), toTla(descriptor)]);
+      for (const [key, descriptor] of written) entries.push([getKeyTla(key), toTla(descriptor)]);
       if (source === undefined) {
         const added =
           entries.length === 0 ? registers.constants.emptyTuple : createFunction(entries);
@@ -764,21 +869,24 @@ export class NativeHeap {
       }
       for (const [bucket, written] of buckets) {
         const entries: [Value, Value][] = [];
-        for (const [key, descriptor] of written) entries.push([keyToTla(key), toTla(descriptor)]);
+        for (const [key, descriptor] of written) entries.push([getKeyTla(key), toTla(descriptor)]);
         pairs.push([bucket, entries.length === 0 ? emptyTuple : createFunction(entries)]);
       }
       props = pairs.length === 0 ? emptyTuple : createFunction(pairs);
     }
     const keys = this.keys[id];
-    return registers.constants.makeObjectRecord([
+    const fields: Value[] = [
       toTla(this.proto[id]),
       this.ext[id],
       props,
-      keys === undefined ? this.keysTla[id] : createTuple(keys.map(keyToTla)),
+      keys === undefined ? this.keysTla[id] : createTuple(keys.map(getKeyTla)),
       getString(this.objectClass[id]),
-      this.slots[id],
+      this.getSlotsTla(id),
       this.privs[id],
-    ]);
+    ];
+    if (!this.isRandomKeyed[id]) return registers.constants.makeObjectRecord(fields);
+    fields.push(true);
+    return registers.constants.makeRandomKeyedObjectRecord(fields);
   }
 
   private makeEnvironment(id: number): Value {
@@ -962,8 +1070,14 @@ export class NativeHeap {
     ids.sort((left, right) => left - right);
     const pageCount = (size + PAGE_SIZE - 1) >> PAGE_BITS;
     const out: Value[] = pages.slice(0, pageCount);
+    const tail = Math.min(size, baseSize) >> PAGE_BITS;
     let cursor = 0;
-    for (let index = 0; index < pageCount; index++) {
+    let isChanged = false;
+    for (
+      let index = getNextPage(-1, tail, ids, cursor);
+      index < pageCount;
+      index = getNextPage(index, tail, ids, cursor)
+    ) {
       const first = index << PAGE_BITS;
       const length = Math.min(PAGE_SIZE, size - first);
       let page: Value | undefined = index < pages.length ? pages[index] : undefined;
@@ -1002,11 +1116,12 @@ export class NativeHeap {
         else page = createTuple(getList(page).concat(appended));
       }
       if (page === undefined) throw new TlaStepEngineFallback("a page that wasn't made");
+      if (page !== pages[index]) isChanged = true;
       out[index] = page;
     }
-    const isSamePages =
-      out.length === pages.length && out.every((page, index) => page === pages[index]);
     const withSize = updateFunction(heap, ["size"], 0, () => size);
-    return isSamePages ? withSize : updateFunction(withSize, ["pages"], 0, () => createTuple(out));
+    return out.length === pages.length && !isChanged
+      ? withSize
+      : updateFunction(withSize, ["pages"], 0, () => createTuple(out));
   }
 }
