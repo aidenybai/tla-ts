@@ -709,6 +709,42 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     ).toContain("tla-ts can't run the host's URL");
   });
 
+  describe("reads AbortSignal's static methods, which stop where they're called", () => {
+    const getStatics = (expected: string) => ({
+      "main.js": getMain(
+        `const log = [];
+        const signals = globalThis.AbortSignal;
+        log.push(typeof signals.abort, signals.abort === AbortSignal.abort, signals.abort.name, signals.abort.length);
+        log.push(signals.timeout.name, signals.timeout.length, signals.any.name, signals.any.length, typeof signals.prototype);`,
+        expected,
+      ),
+    });
+
+    it("agrees with Node", async () => {
+      expect(
+        (await checkModules(getStatics("function,true,abort,0,timeout,1,any,1,object"))).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkModules(getStatics("function,true,abort,1,timeout,1,any,1,object"))).message,
+      ).toContain(THREW);
+    });
+
+    it.each([
+      ["AbortSignal.abort()", "AbortSignal.abort"],
+      ["AbortSignal.timeout(1)", "AbortSignal.timeout"],
+      ["AbortSignal.any([])", "AbortSignal.any"],
+      ["AbortSignal.name", "AbortSignal"],
+      ["AbortSignal.abort = null", "AbortSignal"],
+    ])("stops at %s", async (use, name) => {
+      expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+        `tla-ts can't run the host's ${name},`,
+      );
+    });
+  });
+
   describe("makes an object of a constructor that makes one quietly, which stops where it's used", () => {
     const getQuiet = (expected: string) => ({
       "main.js": getMain(
