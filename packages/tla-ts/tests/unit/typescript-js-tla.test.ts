@@ -4699,19 +4699,74 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       );
     });
 
-    it("stops where a notify wakes an Atomics.waitAsync, whose promise Node resolves in a task", async () => {
+    describe("resolves the waits that notifies wake in one task, as V8 does", () => {
+      const getSource = (expected: string) => `
+        const shared = new Int32Array(new SharedArrayBuffer(8));
+        const log: string[] = [];
+        const first = Atomics.waitAsync(shared, 0, 0).value;
+        const second = Atomics.waitAsync(shared, 1, 0).value;
+        first.then((value) => {
+          log.push("first " + value);
+          Promise.resolve().then(() => log.push("after first"));
+        });
+        second.then((value) => log.push("second " + value));
+        log.push("woke " + Atomics.notify(shared, 0));
+        Promise.resolve().then(() => log.push("job"));
+        log.push("woke " + Atomics.notify(shared, 1));
+        await Promise.resolve();
+        log.push("tick");
+        await second;
+        await Promise.resolve();
+        const result = log.join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        expect(
+          (await checkModule(getSource("woke 1,woke 1,job,tick,first ok,second ok,after first")))
+            .message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(
+          (await checkModule(getSource("woke 1,woke 1,job,tick,first ok,after first,second ok")))
+            .message,
+        ).toContain(THREW);
+      });
+    });
+
+    describe("resolves the waits that the main script's notify wakes before its immediates, as Node does", () => {
+      const getSource = (expected: string) => `
+        const shared = new Int32Array(new SharedArrayBuffer(4));
+        const log: string[] = [];
+        setImmediate(() => log.push("immediate"));
+        Atomics.waitAsync(shared, 0, 0).value.then((value) => log.push("wait " + value));
+        Atomics.notify(shared, 0);
+        setImmediate(() => {
+          const result = log.join();
+          if (result !== "${expected}") throw new Error(result);
+        });
+      `;
+
+      it("agrees with Node", async () => {
+        expect((await checkModule(getSource("wait ok,immediate"))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect((await checkModule(getSource("immediate,wait ok"))).message).toContain(THREW);
+      });
+    });
+
+    it("stops where a timer and a notify's task both wait, which Node runs in an order its clock decides", async () => {
       const result = await checkModule(`
         const shared = new Int32Array(new SharedArrayBuffer(4));
-        let seen = "none";
-        Atomics.waitAsync(shared, 0, 0).value.then((value) => {
-          seen = value;
-        });
+        Atomics.waitAsync(shared, 0, 0).value.then(() => {});
+        setTimeout(() => {}, 0);
         Atomics.notify(shared, 0);
-        await Promise.resolve();
-        if (seen !== "none") throw new Error(seen);
       `);
       expect(result.message).toContain(
-        "tla-ts can't tell when the host resolves a wait that a notify wakes, which it does in a task of its own",
+        "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages",
       );
     });
 

@@ -65,16 +65,22 @@ const DEFINITIONS = [
                                [kind |-> "rejection"]))`,
   `ThrowRejection(s, promise) ==
   ThrowValue(SetSlots(s, promise, [isHandled |-> TRUE]), Slots(s, promise).result)`,
+  // Node resolves the waits that the main script's notifies wake in its first poll phase, before any immediate.
   `RunTasks(s) ==
-  LET ready == SelectSeq(s.tasks, LAMBDA task : IsReadyTask(s, task)) IN
-  IF ready = <<>> THEN Ok(s, Undefined)
-  ELSE IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind
-  THEN IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
+  LET ready == SelectSeq(s.tasks, LAMBDA task : IsReadyTask(s, task))
+      isWaitersFirst == s.task.kind = "main" /\\ \\A i \\in DOMAIN ready : ready[i].kind \\in {"waiters", "immediate"}
+  IN IF ready = <<>> THEN Ok(s, Undefined)
+  ELSE IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind /\\ ~isWaitersFirst
+  THEN IF \\E i \\in DOMAIN ready : ready[i].kind = "waiters"
+       THEN Assert(FALSE, "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages")
+       ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
        THEN Assert(FALSE, "tla-ts can't tell when Node delivers a MessagePort's message among its timers and immediates")
        ELSE Assert(FALSE, "tla-ts can't tell whether Node runs a timer or an immediate first, which its clock decides")
   ELSE IF \\E i \\in DOMAIN ready : ready[1].kind = "message" /\\ ready[i].port # ready[1].port
   THEN Assert(FALSE, "tla-ts can't tell which of two MessagePorts Node delivers a message to first") ELSE
-  LET first == CHOOSE i \\in DOMAIN s.tasks : IsReadyTask(s, s.tasks[i]) /\\ \\A j \\in 1..(i - 1) : ~IsReadyTask(s, s.tasks[j])
+  LET first == IF isWaitersFirst /\\ \\E i \\in DOMAIN s.tasks : s.tasks[i].kind = "waiters"
+               THEN CHOOSE i \\in DOMAIN s.tasks : s.tasks[i].kind = "waiters"
+               ELSE CHOOSE i \\in DOMAIN s.tasks : IsReadyTask(s, s.tasks[i]) /\\ \\A j \\in 1..(i - 1) : ~IsReadyTask(s, s.tasks[j])
       task == s.tasks[first]
       r == RunTask([s EXCEPT !.tasks = SubSeq(@, 1, first - 1) \\o SubSeq(@, first + 1, Len(@)), !.task = [kind |-> "timer"]], task)
   IN IF IsAbrupt(r) THEN r ELSE
@@ -83,6 +89,7 @@ const DEFINITIONS = [
   // Whether Node would run a task: any but a message to a MessagePort that doesn't listen yet.
   `IsReadyTask(s, task) == task.kind # "message" \\/ PortField(s, task.port, SV("started")) = True`,
   `RunTask(s, task) ==
+  IF task.kind = "waiters" THEN Ok(ResolveWaiters(s, task.waiters, SV("ok")), Undefined) ELSE
   IF task.kind # "message" THEN Call(s, task.callback, task.this, task.args) ELSE
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("MessageEvent")]))
       event == StoppingProxy(target.s, target.v, N("MessageEvent"), <<[trap |-> SV("get"), method |-> "messageEventGet", data |-> task.data]>>)
@@ -1209,9 +1216,12 @@ const HOST_PATCHES = [
   },
   {
     name: "NotifyWaiters",
-    from: `  IN [s |-> ResolveWaiters(`,
-    to: `  IN IF woken # <<>> THEN Assert(FALSE, "tla-ts can't tell when the host resolves a wait that a notify wakes, which it does in a task of its own") ELSE
-     [s |-> ResolveWaiters(`,
+    from: `  IN [s |-> ResolveWaiters([s EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w \\notin Range(woken))], woken, SV("ok")),`,
+    to: `      pending == SelectSeq(s.tasks, LAMBDA task : task.kind = "waiters")
+      removed == [s EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w \\notin Range(woken))]
+  IN [s |-> CASE woken = <<>> -> removed
+              [] pending = <<>> -> [removed EXCEPT !.tasks = Append(@, [kind |-> "waiters", waiters |-> woken])]
+              [] OTHER -> [removed EXCEPT !.tasks = [i \\in DOMAIN @ |-> IF @[i].kind = "waiters" THEN [@[i] EXCEPT !.waiters = @ \\o woken] ELSE @[i]]],`,
   },
   {
     name: "TimeOutWaiter",
