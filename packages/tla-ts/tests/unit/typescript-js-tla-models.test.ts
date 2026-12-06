@@ -342,7 +342,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   describe("calls a function with each BigInt from -3n to 3n", () => {
     const STATE = `let count!: bigint;\nexport const bump = () => {\n  if (count >= 3n) return;\n  count = count + 1n;\n};\nexport const isSmall = () => typeof count === "bigint" && count <= 3n;\n`;
     const getSource = (thrown: string) =>
-      `export const half = (n: bigint) => {\n  if ((n as unknown) === 1 || typeof n !== "bigint" || n === ${thrown}) throw new Error("thrown");\n  return n / 2n;\n};\nexport const either = (n: bigint | number) => {\n  throw new Error("called");\n};\n`;
+      `export const half = (n: bigint) => {\n  if ((n as unknown) === 1 || typeof n !== "bigint" || n === ${thrown}) throw new Error("thrown");\n  return n / 2n;\n};\nexport const either = (n: bigint | number) => (typeof n === "bigint" ? n / 2n : n / 2);\n`;
 
     it("agrees with Node", async () => {
       expect(getCounts(await checkModel(getSource("4n")))).toEqual(["success", 0, 0]);
@@ -442,6 +442,16 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "tla-ts can't keep a WeakRef whose target nothing else reaches",
       );
     });
+
+    it.each(["canonical", "compared"] as const)(
+      "stops where a registry holds a target after a step, which the host may collect (%s)",
+      async (mode) => {
+        const source = `const registry = new FinalizationRegistry(() => {});\nconst token = {};\nregistry.register({}, "held", token);\nlet count = 0;\nexport const tick = () => {\n  if (count < 1 && registry.unregister(token)) count += 1;\n};\nexport const isSmall = () => count <= 1;\n`;
+        expect((await checkModel(source, "spec.ts", mode)).message).toContain(
+          "tla-ts can't keep an object of class finalizationRegistry in a model's state yet",
+        );
+      },
+    );
   });
 
   describe("keeps a RegExp that a step uses", () => {

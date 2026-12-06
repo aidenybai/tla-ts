@@ -110,6 +110,7 @@ export default defineConfig({
           "tla-ts/no-loop-spreads": "warn",
           "tla-ts/no-map-filter-passes": "warn",
           "tla-ts/no-sort-for-extremes": "warn",
+          "tla-ts/no-unguarded-transforms": "warn",
           "tla-ts/no-joined-keys": "warn",
           "tla-ts/no-json-clones": "warn",
           "tla-ts/no-property-deletes": "warn",
