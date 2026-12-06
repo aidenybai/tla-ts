@@ -137,6 +137,10 @@ const ArticleBody = (props: PartProps) => (
   <div className="mt-8 flex flex-col gap-4">{props.children}</div>
 );
 
+const ArticleAside = (props: PartProps) => (
+  <aside className="border-l-2 pl-4 text-pretty text-muted-foreground">{props.children}</aside>
+);
+
 export const Article = {
   Root: ArticleRoot,
   Navigation: ArticleNavigation,
@@ -146,4 +150,5 @@ export const Article = {
   Title: ArticleTitle,
   Byline: ArticleByline,
   Body: ArticleBody,
+  Aside: ArticleAside,
 };

@@ -22,7 +22,6 @@ const BACKGROUND_PARAGRAPHS = [
   "Software engineering has also completely changed. In the past I had felt it pretty impractical to handwrite a proof, but when AI coding (at least code generation) was solved, it sparked my attention. Now there’s a significant amount of hype of very prolific developers (See Boris tweet, poteto tweet) using formal verification to check systems for bugs.",
   "I think broadly software engineering is going through a large shift to “verification engineering” (cite whoever coined this). Agents are great at generating code and it’s obviously impractical to try and code review all of it. Instead, you kind of want to design an “environment” where the agent can match whatever your intent is.",
   "Since 2023/24, this started off as human review → adversarial code review → agents writing better e2e tests → swarms of adversarial agents → new innovations like DST (deterministic simulation testing) or formal verification. This is an incredibly exciting time as coding is evolving to creating the system/environment of a program rather than doing the program itself.",
-  "Aside: if you kind of think about it, this is how large codebases have always been done, on an org level there are frontend devs, backend devs, QA engineers, DevOps, just now agents are automating the former, and since agents can produce way more code humans can, it now requires a greater emphasis on how to constrain the outputs from noise to signal.",
 ];
 
 const TODAY_PARAGRAPHS = [
@@ -102,6 +101,12 @@ const Page = () => (
             {paragraph}
           </p>
         ))}
+        <Article.Aside>
+          Aside: if you kind of think about it, this is how large codebases have always been done,
+          on an org level there are frontend devs, backend devs, QA engineers, DevOps, just now
+          agents are automating the former, and since agents can produce way more code humans can,
+          it now requires a greater emphasis on how to constrain the outputs from noise to signal.
+        </Article.Aside>
       </Section.Root>
       <Section.Root>
         <Section.Title>{TODAY_TITLE}</Section.Title>
