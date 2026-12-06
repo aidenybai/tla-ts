@@ -587,11 +587,12 @@ const compareWrittenLikeTlc = (
   right: FunctionValue,
   leftWrittenKeys: Value[] | undefined,
   rightWrittenKeys: Value[] | undefined,
+  isEquality: boolean,
 ) => {
   left.writtenKeys = leftWrittenKeys;
   right.writtenKeys = rightWrittenKeys;
   stopFirstAttempt();
-  return compareLikeTlc(left, right);
+  return compareOrEqualLikeTlc(left, right, isEquality);
 };
 
 const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality: boolean) => {
@@ -608,21 +609,21 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
     (left.costModel !== undefined || right.costModel !== undefined) &&
     left.functionClass !== right.functionClass
   ) {
-    return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys);
+    return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
   }
   const leftDomain = left.domain;
   const rightDomain = right.domain;
   if (leftDomain.length !== rightDomain.length) {
     return isRecordMismatch(leftDomain, rightDomain)
-      ? compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys)
+      ? compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality)
       : leftDomain.length - rightDomain.length;
   }
   if (leftDomain !== rightDomain && !(getShape(left) > 0 && getShape(left) === getShape(right))) {
     for (let index = 0; index < leftDomain.length; index++) {
       const leftKey = leftDomain[index];
       const rightKey = rightDomain[index];
-      if (!isEquality && typeof leftKey !== typeof rightKey) {
-        return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys);
+      if (typeof leftKey !== typeof rightKey) {
+        return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
       }
       const keyComparison = isEquality
         ? valuesEqual(leftKey, rightKey)
@@ -633,7 +634,7 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
       // TLC compares a model value key with a tuple's or record's keys as an integer or a string, which fails.
       return isModelValue(leftKey) === isModelValue(rightKey)
         ? keyComparison
-        : compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys);
+        : compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
     }
   } else if (hasCompoundKeys(leftDomain)) {
     for (let index = 0; index < leftDomain.length; index++) {
@@ -2489,18 +2490,28 @@ const mergeSorted = (
   return [mergedKeys, mergedValues];
 };
 
+const combineFunctionsLikeTlc = (left: FunctionValue, right: FunctionValue) => {
+  const leftPairs = getWrittenPairs(left);
+  const pairs: [Value, Value][] = [];
+  for (const pair of leftPairs) addBoundedElement(pairs, pair);
+  for (const pair of getWrittenPairs(right)) {
+    if (!leftPairs.some((leftPair) => isEqualLikeTlc(pair[0], leftPair[0]))) {
+      addBoundedElement(pairs, pair);
+    }
+  }
+  return createWrittenFunction(pairs);
+};
+
 export const combineFunctions = (left: FunctionValue, right: FunctionValue): FunctionValue => {
   if (left.domain.length + right.domain.length > getMaximumSetSize()) {
-    const leftPairs = getWrittenPairs(left);
-    const pairs: [Value, Value][] = [];
-    for (const pair of leftPairs) addBoundedElement(pairs, pair);
-    for (const pair of getWrittenPairs(right)) {
-      if (!leftPairs.some((leftPair) => isEqualLikeTlc(pair[0], leftPair[0]))) {
-        addBoundedElement(pairs, pair);
-      }
-    }
-    return createWrittenFunction(pairs);
+    return combineFunctionsLikeTlc(left, right);
   }
+  return hasCompoundKeys(left.domain) && hasCompoundKeys(right.domain)
+    ? computeLikeTlcOnFailure(combineSortedFunctions, combineFunctionsLikeTlc, left, right)
+    : combineSortedFunctions(left, right);
+};
+
+const combineSortedFunctions = (left: FunctionValue, right: FunctionValue): FunctionValue => {
   const leftKeys = getWrittenKeys(left);
   const rightKeys = getWrittenKeys(right);
   const dropped =
