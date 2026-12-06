@@ -6757,6 +6757,7 @@ interface ValueWriter {
   parts: string[];
   depth: number;
   pending: FormatPart[] | undefined;
+  isSortingSets: boolean;
 }
 
 const writeText = (writer: ValueWriter, text: string) => {
@@ -7131,6 +7132,7 @@ const writeValue = (
     case "ModelValue":
       return writeText(writer, value.name);
     case "Set":
+      if (writer.isSortingSets) markSorted(value);
       writeText(writer, "{");
       writeItems(writer, value.elements, ", ", isStrict, isNormalized);
       return writeText(writer, "}");
@@ -7232,8 +7234,15 @@ const writeValue = (
 };
 
 export const formatValue = (value: Value, isStrict = false, isNormalized = false): string => {
-  const writer: ValueWriter = { parts: [], depth: 0, pending: undefined };
+  const writer: ValueWriter = { parts: [], depth: 0, pending: undefined, isSortingSets: false };
   writeValue(writer, value, isStrict, isNormalized);
+  return writer.parts.join("");
+};
+
+// TLC's ToString prints the value itself, not a copy, and SetEnumValue#toString sorts each set it prints in place.
+export const formatSortingSets = (value: Value) => {
+  const writer: ValueWriter = { parts: [], depth: 0, pending: undefined, isSortingSets: true };
+  writeValue(writer, value, true, false);
   return writer.parts.join("");
 };
 
