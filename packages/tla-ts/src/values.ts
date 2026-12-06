@@ -2490,18 +2490,28 @@ const mergeSorted = (
   return [mergedKeys, mergedValues];
 };
 
+const combineFunctionsLikeTlc = (left: FunctionValue, right: FunctionValue) => {
+  const leftPairs = getWrittenPairs(left);
+  const pairs: [Value, Value][] = [];
+  for (const pair of leftPairs) addBoundedElement(pairs, pair);
+  for (const pair of getWrittenPairs(right)) {
+    if (!leftPairs.some((leftPair) => isEqualLikeTlc(pair[0], leftPair[0]))) {
+      addBoundedElement(pairs, pair);
+    }
+  }
+  return createWrittenFunction(pairs);
+};
+
 export const combineFunctions = (left: FunctionValue, right: FunctionValue): FunctionValue => {
   if (left.domain.length + right.domain.length > getMaximumSetSize()) {
-    const leftPairs = getWrittenPairs(left);
-    const pairs: [Value, Value][] = [];
-    for (const pair of leftPairs) addBoundedElement(pairs, pair);
-    for (const pair of getWrittenPairs(right)) {
-      if (!leftPairs.some((leftPair) => isEqualLikeTlc(pair[0], leftPair[0]))) {
-        addBoundedElement(pairs, pair);
-      }
-    }
-    return createWrittenFunction(pairs);
+    return combineFunctionsLikeTlc(left, right);
   }
+  return hasCompoundKeys(left.domain) && hasCompoundKeys(right.domain)
+    ? computeLikeTlcOnFailure(combineSortedFunctions, combineFunctionsLikeTlc, left, right)
+    : combineSortedFunctions(left, right);
+};
+
+const combineSortedFunctions = (left: FunctionValue, right: FunctionValue): FunctionValue => {
   const leftKeys = getWrittenKeys(left);
   const rightKeys = getWrittenKeys(right);
   const dropped =
