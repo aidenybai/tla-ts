@@ -11,6 +11,7 @@ import {
   getModuleSyntaxError,
   getNodeParses,
   hasPortedEarlyError,
+  isScriptRejected,
   rejectEarlyErrors,
 } from "../early-errors";
 import { isDeadCode } from "../common-js";
@@ -93,6 +94,7 @@ import {
   specialize,
 } from "./specialize";
 import { stripTypes } from "./strip-types";
+import { type EvalParse, getEvalDefinitions, getEvalSources } from "./eval-code";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { DATE_VALUES, STRING_VALUES } from "./frame";
@@ -605,7 +607,7 @@ const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
   return { sorted, recursive };
 };
 
-const parseCode = (code: string, fileName: string, isModule: boolean, isImported: boolean) => {
+const getParsed = (code: string, fileName: string, isModule: boolean) => {
   const run = isModule ? getRunSourceFile(fileName, code) : undefined;
   const program =
     run === undefined
@@ -647,6 +649,22 @@ const parseCode = (code: string, fileName: string, isModule: boolean, isImported
   const error = (run?.errors ?? program?.getSyntacticDiagnostics(sourceFile))?.find(
     (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
   );
+  return { sourceFile, error };
+};
+
+const parseEvalSource = (source: string, isStrict: boolean): EvalParse => {
+  const strictSource = `"use strict";\n${source.startsWith("#!") ? `//${source.slice(2)}` : source}`;
+  if (isScriptRejected(isStrict ? strictSource : source)) return { kind: "rejected" };
+  const parsed = getParsed(source, "eval.js", false);
+  return parsed.error === undefined
+    ? { kind: "parsed", sourceFile: parsed.sourceFile }
+    : { kind: "unknown" };
+};
+
+const parseCode = (code: string, fileName: string, isModule: boolean, isImported: boolean) => {
+  const parsed = getParsed(code, fileName, isModule);
+  const sourceFile = parsed.sourceFile;
+  const error = parsed.error;
   if (
     error !== undefined &&
     (!isImported ||
@@ -2020,6 +2038,7 @@ export const compileToJsTla = (
       files: loaded,
       program: specialize(
         loaded,
+        getEvalSources(loaded, parseEvalSource),
         new Set([...runtime.internalKeys, ...model.entries]),
         system.getEnvironmentVariable,
       ),
@@ -2080,6 +2099,7 @@ export const compileToJsTla = (
       MODULE_GROUPS.has(gate.group)) ||
     (isQueuing && gate.group === "86-promise.tla") ||
     (gate.group === "77-json.tla" && files.some((file) => file.kind === "json")) ||
+    (gate.group === "87-eval.tla" && program.evals !== undefined) ||
     (isModule && gate.group === "84" && words.has("TextEncoder")) ||
     [...gate.triggers].some((word) => words.has(word));
   const included = runtime.gates.filter(isIncluded);
@@ -2236,6 +2256,7 @@ export const compileToJsTla = (
         ? `SettleJobs(s) == ${runJobs.replaceAll("p.s", "s")} RunTasks(u.s)`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
+    ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals)),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -2361,9 +2382,12 @@ export const compileToJsTla = (
   return {
     name: "Program",
     source: ROOT,
-    config: [CONFIG, ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`), ""].join(
-      "\n",
-    ),
+    config: [
+      CONFIG,
+      ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
+      ...(program.evals === undefined ? [] : ["CONSTANT PerformEval <- EvalPerform"]),
+      "",
+    ].join("\n"),
     regions: program.regions,
     loadModule: code.loadModule,
     codeLength: laidOut.length,
