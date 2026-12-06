@@ -1308,6 +1308,29 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("converts one generic instance once for the checks that take it", () => {
+    const source = `
+      export class Box<A> {
+        readonly values: readonly A[];
+        constructor(values: readonly A[]) {
+          this.values = values;
+        }
+      }
+      export const count = <E>(box: Box<E>) => box.values.length;
+      export const first = <E>(box: Box<E>) => box.values[0];
+    `;
+
+    it("checks both calls on one converted table", async () => {
+      const result = await checkModel(source);
+      expect(result.status).toBe("success");
+      const tables = [
+        ...(result.code ?? "").matchAll(/^Calls\d+ == .*?(ConvertedTable\d+)\[/gm),
+      ].map((match) => match[1]);
+      expect(tables).toHaveLength(2);
+      expect(new Set(tables).size).toBe(1);
+    });
+  });
+
   describe("checks each chosen initial state with a throw at the top of the module", () => {
     const getSource = (start: number) => `
       let value!: 0 | 1;

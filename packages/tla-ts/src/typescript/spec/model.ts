@@ -19,7 +19,13 @@ import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { type CodeDefinition, printCode } from "./code-tree";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
-import { frameModel, type ExportCounts, type StateVariable, UNKNOWN_VALUES } from "./frame";
+import {
+  frameModel,
+  getDomainKey,
+  type ExportCounts,
+  type StateVariable,
+  UNKNOWN_VALUES,
+} from "./frame";
 import { foldNames } from "./library";
 import { getNumber } from "./specialize";
 import type { JsTlaRuntime } from "./prepare";
@@ -516,35 +522,6 @@ const getNames = (node: unknown, names = new Set<string>()): Set<string> => {
     for (const inner of Object.values(node)) getNames(inner, names);
   }
   return names;
-};
-
-const getDomainKey = (domain: Expression) => {
-  const bound = new Map<string, number>();
-  const addBound = (name: unknown) => {
-    if (typeof name === "string" && !bound.has(name)) bound.set(name, bound.size);
-  };
-  JSON.stringify(domain, (key, value: unknown) => {
-    if (key === "pattern" && typeof value === "object" && value !== null) {
-      if ("name" in value) addBound(value.name);
-      if ("names" in value && Array.isArray(value.names))
-        for (const item of value.names) addBound(item);
-    }
-    return value;
-  });
-  return JSON.stringify(domain, (key, value: unknown) =>
-    typeof value === "object" &&
-    value !== null &&
-    !("kind" in value) &&
-    ("line" in value || "start" in value)
-      ? undefined
-      : (key === "name" || key === "operator") && typeof value === "string"
-        ? (bound.get(value) ?? value)
-        : key === "names" && Array.isArray(value)
-          ? value.map((name: unknown) =>
-              typeof name === "string" ? (bound.get(name) ?? name) : name,
-            )
-          : value,
-  );
 };
 
 interface Application {
