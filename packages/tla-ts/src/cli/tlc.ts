@@ -92,6 +92,13 @@ import {
   type JavaProperties,
 } from "./shared";
 import type { CompiledInput } from "./typescript";
+import {
+  getHeldExports,
+  getHeldOutput,
+  type HeldOutput,
+  markCheckedExport,
+  releaseHeldOutput,
+} from "./held-output";
 
 const EXIT_CODES: Record<CheckStatus, number> = {
   success: EXIT_STATUS.success,
@@ -281,6 +288,7 @@ const checkSpec = async (
   dump: StateDump | undefined,
   java: JavaProperties,
   printer: MessagePrinter,
+  held: HeldOutput | undefined,
   compiled?: CompiledInput,
 ) => {
   const livenessCheck = args.livenessCheck;
@@ -564,7 +572,19 @@ const checkSpec = async (
         isWarningEnabled: args.isWarningEnabled,
         errorCodes: args.errorCodes,
         version,
-        onProgress: (progress) => printCheckProgress(printer, progress, timing, directory),
+        onProgress: (progress) => {
+          if (held !== undefined && progress.kind === "initial-states-started") {
+            releaseHeldOutput(held);
+          }
+          printCheckProgress(printer, progress, timing, directory);
+        },
+        exportChecks:
+          held === undefined || compiled?.exportTables === undefined
+            ? undefined
+            : {
+                tables: compiled.exportTables,
+                mark: (index) => markCheckedExport(held, index),
+              },
         onPrint: printer.printOutput,
         source,
         config,
@@ -798,6 +818,10 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           .map((directory) => resolveModulePath(directory, path))
           .find(fileSystem.existsSync) ?? path);
   const paths = [...new Set(specPaths.map(findSpec))];
+  const held = getHeldOutput();
+  if (held !== undefined && paths.length !== 1) {
+    releaseHeldOutput(held);
+  }
   // Most of a TypeScript check's code runs a few times, which V8 runs without feedback.
   if (paths.some(isProgramPath)) setFlagsFromString("--no-lazy-feedback-allocation");
   const exitCodes: number[] = [];
@@ -894,8 +918,12 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                     parsed.maxSetSize,
                     parsed.isStrictThrows,
                     found?.runner ?? "node",
+                    getHeldExports(),
                   )))
                 : undefined;
+              if (held !== undefined && (compiled?.exportTables?.size ?? 0) === 0) {
+                releaseHeldOutput(held);
+              }
               for (const note of compiled?.notes ?? []) console.log(note);
               for (const warning of compiled?.warnings ?? []) {
                 process.emitWarning(warning.message, { code: warning.code });
@@ -917,6 +945,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 dump,
                 java,
                 printer,
+                held,
                 compiled,
               );
             } catch (error) {

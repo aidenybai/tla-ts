@@ -42,25 +42,27 @@ const isTsxApi = (value: unknown): value is TsxApi =>
   value !== null &&
   typeof Reflect.get(value, "register") === "function";
 
+// Node's --import tsx resolves tsx as an ES module does, from node_modules alone, without NODE_PATH.
+const findTsxManifest = (directory: string, system: ProgramSystem): string | undefined => {
+  const manifest = `${directory === "/" ? "" : directory}/node_modules/tsx/package.json`;
+  if (system.fileExists(manifest)) return manifest;
+  return directory === "/"
+    ? undefined
+    : findTsxManifest(directory.slice(0, Math.max(directory.lastIndexOf("/"), 1)), system);
+};
+
 const getTsxApi = (system: ProgramSystem, name: TsxApiName) => {
   const directory = system.getCurrentDirectory();
-  const require = process.getBuiltinModule("node:module").createRequire(`${directory}/`);
-  const found = (() => {
-    try {
-      return require.resolve(name);
-    } catch (error) {
-      if (!(error instanceof Error) || !("code" in error) || error.code !== "MODULE_NOT_FOUND") {
-        throw error;
-      }
-      throw new TlaTypeScriptError(
-        `tla-ts can't run a program as tsx runs it, as no tsx package resolves from ${directory}`,
-      );
-    }
-  })();
-  const api: unknown = require(found);
+  const manifest = findTsxManifest(directory, system);
+  if (manifest === undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't run a program as tsx runs it, as no tsx package resolves from ${directory}`,
+    );
+  }
+  const api: unknown = process.getBuiltinModule("node:module").createRequire(manifest)(name);
   if (!isTsxApi(api)) {
     throw new TlaTypeScriptError(
-      `tla-ts can't run a program as tsx runs it, as ${found} exports no register`,
+      `tla-ts can't run a program as tsx runs it, as ${name} of ${manifest} exports no register`,
     );
   }
   return api;
