@@ -83,7 +83,7 @@ export const Maze = (props: MazeProps) => {
   return (
     <div
       ref={rootRef}
-      className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3"
+      className="relative flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3"
     >
       <MazeBoard
         label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
@@ -144,7 +144,7 @@ export const Maze = (props: MazeProps) => {
       {replay?.status && (
         <p
           aria-live="polite"
-          className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:px-0"
+          className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:px-0 sm:absolute sm:inset-x-0 sm:bottom-0 sm:rounded-b-lg sm:bg-card/80 sm:pt-0.5"
         >
           {replay.status}
         </p>

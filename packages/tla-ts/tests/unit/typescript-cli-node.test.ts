@@ -203,6 +203,38 @@ describe("the CLI with TypeScript files", () => {
         );
       },
     );
+
+    describe("reads undefined from a key that Node's process lacks, as Effect's pretty logger reads isBun", () => {
+      const getText = (check: string) =>
+        `Object.prototype.marked = 1;\nconst facts = [globalThis.process?.isBun, process.marked].map(String).join("|");\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("absent.mjs", getText, false);
+        expect(runNode(directory, "absent.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["absent.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("absent.mjs", getText, true);
+        const result = runCli(directory, ["absent.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "absent.mjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("stops at process.mainModule, which Node defines where a CommonJS module is the entry", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "main.cjs"),
+        'if (process.mainModule === undefined) throw new Error("mainModule");\n',
+      );
+      expect(runNode(directory, "main.cjs").status).toBe(0);
+      const result = runCli(directory, ["main.cjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run the host's process, which JS.tla leaves out",
+      );
+    });
   });
 
   describe("runs Node's own path module", () => {
@@ -631,14 +663,37 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("tla-ts can't run the host's performance.now");
     });
 
-    it("stops where the program reads the time that now gives", () => {
+    it("accepts a program that reads the time that now gives, which is never negative", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "clock.cjs"),
         'if (performance.now() < 0) throw new Error("before");\n',
       );
-      expect(runCli(directory, ["clock.cjs"]).stdout).toContain(
-        "tla-ts can't read the host's clock, whose time each run reads anew",
+      expect(runNode(directory, "clock.cjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["clock.cjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects a program that throws in each run the time now gives allows", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "clock.cjs"),
+        'if (performance.now() >= 0) throw new Error("after");\n',
+      );
+      const result = runCli(directory, ["clock.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "clock.cjs")));
+      expect(result.status).toBe(1);
+    });
+  });
+
+  describe("stops a program as it loads without rerunning it for TLC's positions", () => {
+    it("prints the stop and exits as TLC's rerun would", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "mark.cjs"), 'performance.mark("loaded");\n');
+      expect(runNode(directory, "mark.cjs").status).toBe(0);
+      const result = runCli(directory, ["mark.cjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "Computing initial states...\nError: The first argument of Assert evaluated to FALSE; the second argument was:\n\"tla-ts can't run the host's performance, which JS.tla leaves out\"\n0 states generated, 0 distinct states found, 0 states left on queue.\n",
       );
     });
   });
@@ -792,6 +847,22 @@ describe("the CLI with TypeScript files", () => {
       },
       120_000,
     );
+
+    it("compiles a project's file after a file that another file augments, with -shared", () => {
+      const directory = writeModules(copyFixtures("passing"));
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{"compilerOptions":{"strict":true,"module":"nodenext","allowImportingTsExtensions":true,"noEmit":true}}',
+      );
+      writeFileSync(
+        join(directory, "sizes.ts"),
+        "export const getSize = (box: { readonly size: 0 | 1 }) => box.size;\n",
+      );
+      expect(runNode(directory, "sizes.ts").status).toBe(0);
+      const result = runCli(directory, ["-shared", "a.ts", "b.ts", "sizes.ts"]);
+      expect(getChecks(result.stdout)).toEqual(["pass", "pass", "pass"]);
+      expect(result.status).toBe(0);
+    });
 
     it("reads the run's program for a file whose imports reach the augmentation", () => {
       const directory = writeModules(copyFixtures("passing"));

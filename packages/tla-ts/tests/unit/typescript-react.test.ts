@@ -142,6 +142,7 @@ describe("checks the React components a file exports as React renders them in No
     steps: ComponentStep[],
     replaced: [string, string][] = [],
     nodeEnv = "production",
+    stepEngine?: string,
   ) => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-components-"));
     try {
@@ -188,20 +189,24 @@ for (const step of ${JSON.stringify(steps)}) {
       if (step.holds !== undefined) console.log(\`\${step.event}: \${step.holds} is \${exported[step.holds]()}\`);
     }
   } catch (error) {
-    console.log(\`\${step.name} throws: \${error.name}: \${error.message}\`);
+    console.log(\`\${step.name ?? step.event} throws: \${error.name}: \${error.message}\`);
   }
 }`,
       });
       const cli = spawnSync(process.execPath, [DIST_CLI, join(directory, file)], {
         encoding: "utf8",
-        env: environment,
+        env:
+          stepEngine === undefined
+            ? environment
+            : { ...environment, TLA_TS_STEP_ENGINE: stepEngine },
       });
       const output = cli.stdout + cli.stderr;
       return {
         node: (node.stdout + node.stderr).split("\n").filter((line) => line !== ""),
         notes: output.split("\n").filter((line) => line.startsWith("tla-ts ")),
-        thrown: [...output.matchAll(/^"(\w+ throws.*)"$/gm)].map((match) => match[1]),
+        thrown: [...output.matchAll(/^"([\w ]+ (?:throws|leaves).*)"$/gm)].map((match) => match[1]),
         stop: /^"(tla-ts can't[^"]*)"$/m.exec(output)?.[1],
+        difference: /^.*differs from JS\.tla's:\n.*$/m.exec(output)?.[0],
         events: [...output.matchAll(/^\/\\ event = "((?:[^"\\]|\\.)*)"$/gm)].map((match) =>
           JSON.parse(`"${match[1]}"`),
         ),
@@ -231,6 +236,14 @@ for (const step of ${JSON.stringify(steps)}) {
       ],
       thrown: [],
       events: [],
+      verdict: PASSING,
+    });
+  });
+
+  it("renders a component's checked call in the step engine as JS.tla renders it", () => {
+    const outcome = checkComponents("counter.tsx", COUNTER, [], "production", "differential");
+    expect({ difference: outcome.difference, verdict: outcome.verdict }).toEqual({
+      difference: undefined,
       verdict: PASSING,
     });
   });
@@ -289,6 +302,37 @@ for (const step of ${JSON.stringify(steps)}) {
     ]);
     const thrown = "Gate throws: TypeError: mode.close is not a function";
     expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  const BUTTON = [{}, { disabled: false }, { disabled: true }].flatMap((disabled) =>
+    ["save", "send"].map((label): ComponentStep => ({
+      kind: "render",
+      name: "Button",
+      props: { ...disabled, label },
+    })),
+  );
+
+  it("renders a component whose props React's own types declare", () => {
+    expect(checkComponents("button.tsx", BUTTON)).toEqual({
+      node: [],
+      notes: [
+        `tla-ts renders Button as a React component with react-dom/server's renderToString, for each props value of Pick<DetailedHTMLProps<ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>, "disabled"> & { label: "save" | "send"; }, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it`,
+      ],
+      thrown: [],
+      events: [],
+      verdict: PASSING,
+    });
+  });
+
+  it("rejects the component where its render reads a field of a prop that React's types leave optional", () => {
+    const outcome = checkComponents("button.tsx", BUTTON, [
+      ['disabled === true ? "off" : label', "(disabled as boolean).toString()"],
+    ]);
+    const thrown =
+      "Button throws: TypeError: Cannot read properties of undefined (reading 'toString')";
+    expect(outcome.node).toEqual([thrown, thrown]);
     expect(outcome.thrown).toEqual([thrown]);
     expect(outcome.verdict).toBeUndefined();
   });
@@ -451,7 +495,8 @@ for (const step of ${JSON.stringify(steps)}) {
     }
   });
 
-  const CLOCK = "tla-ts can't read the host's clock, whose time each run reads anew";
+  const CLOCK =
+    "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step, which alone takes each way";
 
   const TALLY: ComponentStep[] = [
     { kind: "mount", name: "Tally" },
@@ -672,6 +717,114 @@ for (const step of ${JSON.stringify(steps)}) {
     const outcome = checkComponents("counter.tsx", COUNTER, [], "development");
     expect(outcome.node).toEqual([]);
     expect(outcome.stop).toBe("tla-ts can't run the host's performance, which JS.tla leaves out");
+  });
+
+  const TAGS: ComponentStep[] = [
+    { kind: "mount", name: "Tags", props: { isRemovable: true, start: "two" } },
+    { kind: "fire", event: "click button 1" },
+    { kind: "fire", event: "click button 2" },
+    { kind: "fire", event: "click button 3" },
+  ];
+
+  const SHOWN = '() => setShown(shown === "" ? tags[selected].toUpperCase() : "")';
+
+  it("finds the one props value and click order after which a handler throws", () => {
+    const outcome = checkComponents("tags.tsx", TAGS);
+    const thrown =
+      "click button 3 throws: TypeError: Cannot read properties of undefined (reading 'toUpperCase')";
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.events).toEqual([
+      'mount Tags {"isRemovable":true,"start":"two"}',
+      "click button 1",
+      "click button 2",
+    ]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("finds the throw that the same clicks in another order miss", () => {
+    const outcome = checkComponents("tags.tsx", [TAGS[0], TAGS[2], TAGS[1], TAGS[3]]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([
+      "click button 3 throws: TypeError: Cannot read properties of undefined (reading 'toUpperCase')",
+    ]);
+  });
+
+  it("accepts the tags once a removal moves the selection back", () => {
+    const outcome = checkComponents("tags.tsx", TAGS, [
+      ["setTags(tags.slice(0, -1))", "{ setTags(tags.slice(0, -1)); setSelected(0); }"],
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("rejects a handler that throws an error of its own", () => {
+    const outcome = checkComponents("tags.tsx", TAGS, [
+      [
+        SHOWN,
+        '() => {\n  if (selected >= tags.length) throw new Error("no tag is selected");\n  setShown(shown === "" ? tags[selected].toUpperCase() : "");\n}',
+      ],
+    ]);
+    const thrown = "click button 3 throws: Error: no tag is selected";
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("rejects a handler that leaves a promise rejected with no handler", () => {
+    const outcome = checkComponents("tags.tsx", TAGS, [
+      [
+        SHOWN,
+        'async () => {\n  if (selected >= tags.length) throw new Error("no tag is selected");\n  setShown(shown === "" ? tags[selected].toUpperCase() : "");\n}',
+      ],
+    ]);
+    expect(outcome.node).toContain("Error: no tag is selected");
+    expect(outcome.thrown).toEqual([
+      "click button 3 leaves a promise rejected with no handler: Error: no tag is selected",
+    ]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("renders no component whose props take values it can't list", () => {
+    const outcome = checkComponents("tags.tsx", [], [['start?: "one" | "two"', "start?: string"]]);
+    expect(outcome.notes).toContain(
+      "tla-ts renders no Tags: its prop start is string | undefined, whose values tla-ts can't list",
+    );
+  });
+
+  const MENU: ComponentStep[] = [
+    { kind: "mount", name: "Menu" },
+    { kind: "fire", event: "click button 2" },
+  ];
+
+  it("stops at a method of a browser's element that the DOM model leaves out", () => {
+    const outcome = checkComponents("menu.tsx", MENU);
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's Element.closest, which its DOM model leaves out",
+    );
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("stops at a function of a browser's window that the DOM model leaves out", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [
+      [
+        'event.currentTarget.closest("nav") !== null',
+        'getComputedStyle(event.currentTarget).display === "block"',
+      ],
+    ]);
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's window.getComputedStyle, which its DOM model leaves out",
+    );
+  });
+
+  it("rejects a handler that calls a method no browser's element has", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [["closest(", "closets("]]);
+    const thrown =
+      "click button 2 throws: TypeError: event.currentTarget.closets is not a function";
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.stop).toBeUndefined();
   });
 
   const MARK = ["red", "blue"].flatMap((tone) =>

@@ -2778,6 +2778,41 @@ describe("the CLI checks a spec's recursion on Node's main thread as deep as TLC
   });
 });
 
+describe("the CLI reruns a failed Init for TLC's positions without keeping each conjunct's value", () => {
+  const CONJUNCTS = 80;
+
+  it("prints the positions TLC prints within a heap that holds one conjunct's set at a time", () => {
+    const directory = mkdtempSync(join(tmpdir(), "init-rerun-"));
+    const conjuncts = Array.from(
+      { length: CONJUNCTS },
+      (_value, index) => `  /\\ Cardinality((1..100000) \\cup {100000 + ${index + 1}}) = 100001`,
+    );
+    writeFileSync(
+      join(directory, "Union.tla"),
+      `---- MODULE Union ----\nEXTENDS Naturals, FiniteSets, TLC\nVARIABLE x\nInit ==\n${conjuncts.join("\n")}\n  /\\ Assert(FALSE, "stop")\n  /\\ x = 0\nNext == x' = x\n====\n`,
+    );
+    writeFileSync(join(directory, "Union.cfg"), "INIT Init\nNEXT Next\n");
+    const result = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=64", DIST_CLI, "-noGenerateSpecTE", "Union.tla"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    const positions = [
+      `0. Line 5, column 3 to line ${CONJUNCTS + 6}, column 10 in Union`,
+      ...conjuncts.map(
+        (conjunct, index) =>
+          `${index + 1}. Line ${index + 5}, column 6 to line ${index + 5}, column ${conjunct.length} in Union`,
+      ),
+      `${CONJUNCTS + 1}. Line ${CONJUNCTS + 5}, column 6 to line ${CONJUNCTS + 5}, column 26 in Union`,
+    ];
+    expect(result.stdout).toContain(
+      `Computing initial states...\nError: The first argument of Assert evaluated to FALSE; the second argument was:\n"stop"\nError: The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n${positions.join("\n")}\n\n\n0 states generated, 0 distinct states found, 0 states left on queue.\n`,
+    );
+    expect(result.status).toBe(75);
+  });
+});
+
 describe("the CLI prints a file it parses through a link or an unnormalized path, as TLC's ParseUnit#parseFile does", () => {
   const ODD_DIRECTORY = "dir with space%é\u00a0#";
   const createFiles = () => {

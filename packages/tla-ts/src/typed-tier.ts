@@ -91,6 +91,7 @@ import {
   toFiniteFunction,
   toFiniteSet,
   type FunctionValue,
+  type LazyFunctionValue,
   type ModelValue,
   type SetValue,
   type UnionValue,
@@ -248,6 +249,7 @@ interface TypedCheck {
   holdsInitialPredicates: ((state: Value[]) => boolean) | undefined;
   actionProperties: TypedActionProperty[];
   init: Expression;
+  initPredicates: ReadonlyMap<Expression, Expression>;
   next: Expression;
   scope: Scope | undefined;
   isDeadlockChecked: boolean;
@@ -1292,6 +1294,7 @@ interface Program {
   bitmaps: Uint8Array[];
   comparers: {
     names: Map<Type, string>;
+    equalities: Map<Type, string>;
     helpers: Map<ComparerHelper, Map<Type, string>>;
     functions: string[];
   };
@@ -1433,6 +1436,11 @@ const getCompareCode = (program: Program, type: Type, left: string, right: strin
   return `${getComparerCode(program, resolved)}(${left}, ${right})`;
 };
 
+interface Slot {
+  type: Type;
+  position: number;
+}
+
 const getSameCode = (program: Program, type: Type, left: string, right: string) => {
   const resolved = closeType(type);
   if (isScalarType(resolved, program.plains)) return `(${left}) === (${right})`;
@@ -1449,7 +1457,52 @@ const getSameCode = (program: Program, type: Type, left: string, right: string) 
         : undefined;
   return element !== undefined && isScalarType(closeType(element), program.plains)
     ? `H.sameScalars(${left}, ${right})`
-    : `H.same(${left}, ${right})`;
+    : `${getEqualityCode(program, resolved)}(${left}, ${right})`;
+};
+
+const getEqualityCode = (program: Program, type: Type): string => {
+  const known = program.comparers.equalities.get(type);
+  if (known) return known;
+  const name = `same${program.comparers.equalities.size}`;
+  program.comparers.equalities.set(type, name);
+  const getChain = (fields: Slot[]) =>
+    fields
+      .map((field) =>
+        getSameCode(program, field.type, `l[${field.position}]`, `r[${field.position}]`),
+      )
+      .join(" && ") || "true";
+  const getBody = (): string => {
+    if (type.kind === "Seq" || type.kind === "Set" || type.kind === "Fn") {
+      const element = type.kind === "Fn" ? type.range : type.element;
+      return `if (l.length !== r.length) return false; for (let i = 0; i < l.length; i++) { if (!(${getSameCode(program, element, "l[i]", "r[i]")})) return false; } return true;`;
+    }
+    if (type.kind === "Tup" && isFixedTuple(type)) {
+      return `return ${getChain(type.elements.map((innerType, position) => ({ type: innerType, position })))};`;
+    }
+    if (type.kind === "Map") {
+      return `return ${getChain([
+        { type: type.keys, position: 0 },
+        { type: type.values, position: 1 },
+      ])};`;
+    }
+    if (type.kind !== "Rec") return "return H.same(l, r);";
+    const offset = type.shapes.length === 1 ? 0 : 1;
+    const chains = type.shapes.map((shape) =>
+      getChain(
+        shape.map((field, index) => ({
+          type: getFieldType(type, field),
+          position: offset + index,
+        })),
+      ),
+    );
+    if (offset === 0) return `return ${chains[0]};`;
+    const cases = chains.map((chain, tag) => `case ${tag}: return ${chain};`);
+    return `if (l[0] !== r[0]) return false; switch (l[0]) { ${cases.join(" ")} } return false;`;
+  };
+  program.comparers.functions.push(
+    `const ${name} = (l, r) => { if (l === r) return true; ${getBody()} };`,
+  );
+  return name;
 };
 
 const isScalarType = (type: Type, plains: Plains) =>
@@ -1474,7 +1527,7 @@ const getComparerCode = (program: Program, type: Type): string => {
   if (known) return known;
   const name = `c${program.comparers.names.size}`;
   program.comparers.names.set(resolved, name);
-  const getChain = (fields: { type: Type; position: number }[]) =>
+  const getChain = (fields: Slot[]) =>
     `${fields
       .map(
         (field) =>
@@ -9012,7 +9065,7 @@ const createProgram = (
     constants: [],
     constantSets: [],
     bitmaps: [],
-    comparers: { names: new Map(), helpers: new Map(), functions: [] },
+    comparers: { names: new Map(), equalities: new Map(), helpers: new Map(), functions: [] },
     permuters: new Map(),
     indexes: [],
     lookups: [],
@@ -9093,7 +9146,7 @@ const runPasses = <Result>(
 export const runTypedSearch = (
   environment: Environment,
   check: TypedCheck,
-): TypedResult | undefined => {
+): TypedResult | TlaError | undefined => {
   const lazyFunctions = environment.startupValues.flatMap((value) =>
     typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
   );
@@ -9102,7 +9155,9 @@ export const runTypedSearch = (
       ? createTypedWorkers(check.workers)
       : undefined;
   try {
-    const result = runPasses(environment, (plains) => search(environment, check, plains, workers));
+    const result = runPasses(environment, (plains) =>
+      search(environment, check, plains, workers, lazyFunctions),
+    );
     if (result !== undefined) return result;
   } finally {
     workers?.stop();
@@ -9285,7 +9340,8 @@ const search = (
   check: TypedCheck,
   plains: Plains,
   workers: TypedWorkers | undefined,
-): TypedResult => {
+  lazyFunctions: LazyFunctionValue[],
+): TypedResult | TlaError => {
   const program = createProgram(
     environment,
     plains,
@@ -9301,22 +9357,38 @@ const search = (
   const initialBytes: Bytes = { data: new Uint8Array(1 << 16), size: 0 };
   const initialStarts = { data: new Int32Array(1 << 10), size: 0 };
   if (!plains.isInitCompiled) {
-    forEachInitialState(
-      check.init,
-      environment,
-      (state) => {
-        if (check.holdsInitialPredicates?.(state) === false) throw DEOPT;
-        pushWord(initialStarts, initialBytes.size);
-        for (let index = 0; index < state.length; index++) {
-          const value = state[index];
+    const isInterpreterStart = lazyFunctions.every((value) => value.enumerated === undefined);
+    let isStateVisited = false;
+    try {
+      forEachInitialState(
+        check.init,
+        environment,
+        (state) => {
+          isStateVisited = true;
+          if (check.holdsInitialPredicates?.(state) === false) throw DEOPT;
+          pushWord(initialStarts, initialBytes.size);
+          for (let index = 0; index < state.length; index++) {
+            const value = state[index];
 
-          unifyValue(program.variableTypes[index], value, program.plains);
-          writeValue(initialBytes, value, program.plains);
-        }
-        return false;
-      },
-      check.scope,
-    );
+            unifyValue(program.variableTypes[index], value, program.plains);
+            writeValue(initialBytes, value, program.plains);
+          }
+          return false;
+        },
+        check.scope,
+        check.initPredicates,
+      );
+    } catch (error) {
+      if (
+        isStateVisited ||
+        !isInterpreterStart ||
+        !(error instanceof TlaError) ||
+        error instanceof TlaStoreLimitError
+      ) {
+        throw error;
+      }
+      return error;
+    }
   }
   const images = check.symmetry ?? [];
   for (const table of images) {

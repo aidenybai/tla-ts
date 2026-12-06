@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { compilations, initial } from "virtual:compilations";
+import initial from "virtual:initial-compilation";
+import { compilations } from "virtual:compilations";
 import {
   type CompileRequest,
   type CompileResponse,

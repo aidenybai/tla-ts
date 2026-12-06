@@ -10,19 +10,26 @@ import {
   getCommonJsFunctions,
   isCast,
 } from "../context";
-import { getCompiledText, parseFile, type Library } from "../program";
+import { getCompiledText, getDomDeclarations, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
+import { getClockRuns } from "./clock";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
-import { printCode } from "./code-tree";
+import { type CodeDefinition, printCode } from "./code-tree";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
-import { frameModel, type ExportCounts, type StateVariable, UNKNOWN_VALUES } from "./frame";
+import {
+  frameModel,
+  getDomainKey,
+  type ExportCounts,
+  type StateVariable,
+  UNKNOWN_VALUES,
+} from "./frame";
 import { foldNames } from "./library";
 import { getNumber } from "./specialize";
 import type { JsTlaRuntime } from "./prepare";
-import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getReactProject } from "./react";
+import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getDomDefinitions, getReactProject } from "./react";
 import { getModuleFormat } from "./resolve";
 import { getHostSystem } from "../system";
 import { getTsxBindings } from "./tsx";
@@ -95,11 +102,12 @@ HelperCall(s, name, helper, args) ==
   IN IF IsAbrupt(g) THEN g ELSE
   LET r == Call(g.s, Val(g), Undefined, IF helper = <<>> THEN args ELSE <<Val(f)>> \o args) IN
   IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
-\* A call of the function that name names, or, where it names a React component, a render of it
-\* with the props args, as react-dom/server's renderToString renders it, or, where it names a React
-\* hook, a render of a component that calls it with args.
-ActionCall(s, name, args) ==
-  HelperCall(s, name, CASE name \in RenderedComponents -> N("${DRIVER.render}") [] name \in RenderedHooks -> N("${DRIVER.renderHook}") [] OTHER -> <<>>, args)
+\* The driver's function that a call of name goes through: where name names a React component, a
+\* render of it with the props args, as react-dom/server's renderToString renders it, or, where it
+\* names a React hook, a render of a component that calls it with args, and <<>> for a plain call.
+ActionHelper(name) ==
+  CASE name \in RenderedComponents -> N("${DRIVER.render}") [] name \in RenderedHooks -> N("${DRIVER.renderHook}") [] OTHER -> <<>>
+ActionCall(s, name, args) == HelperCall(s, name, ActionHelper(name), args)
 ModelCall(s, name, args) == NotExited(ActionCall(s, name, args))
 TimerStop == Assert(FALSE, "tla-ts can't fire a user's next event after a timer starts: the user may act before it fires or after")
 \* A call of the driver's function that helper names with args, which stops where the call, or the
@@ -115,6 +123,7 @@ DriverCall(s, helper, args) ==
 \* A mount of the React component that name names with the props args, as react-dom/client mounts it.
 MountCall(s, name, args) ==
   LET f == CalledValue(s, name) IN IF IsAbrupt(f) THEN f ELSE NotExited(DriverCall(f.s, N("${DRIVER.mount}"), <<Val(f)>> \o args))
+${getClockRuns("ActionCall(t, call.name, call.args)", "[c |-> r.c, s |-> CanonicalState([r.s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])]")}
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
@@ -139,6 +148,13 @@ IsFault(r, documented) ==
 EngineText(r) == IF IsHostMessage(r) THEN CheckText(r) ELSE ThrownErrorName(r) \o ": " \o ThrownText(r)
 \* The text of what a check's call threw, as a violation or a note shows it.
 OutcomeText(r) == IF IsEngineError(r) THEN EngineText(r) ELSE CheckText(r)
+\* The text of what the user's event a, <<state, kind, target, value>>, threw, or of the reason of a
+\* promise that it left rejected with no handler, as a violation shows it.
+EventText(a, r) ==
+  LET name == a[2] \o " " \o a[3] \o (IF a[2] = "change" THEN " " \o ToString(a[4]) ELSE "")
+      text == IF IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" THEN EngineText(r) ELSE CheckText(r)
+  IN IF r.c.target # Empty /\ r.c.target.kind = "rejection" THEN name \o " leaves a promise rejected with no handler: " \o text
+     ELSE name \o " throws: " \o text
 Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, ThrownText(r)) ELSE r
 \* A step's state, which starts counting the writes to what exists.
 StepStart(s) == [s EXCEPT !.written = FALSE, !.writeMark = [objects |-> s.objs.size, environments |-> s.envs.size]]
@@ -212,6 +228,7 @@ Shown(s, v, depth) ==
   IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
   CASE IsRandomValue(v) ->
          Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
+    [] IsClock(v) -> ClockStop
     [] v.type = "undefined" -> TsUndefined
     [] v.type = "null" -> TsNull
     [] v.type = "boolean" -> v.value
@@ -369,45 +386,43 @@ const getLoweredSteps = (names: string[]) => {
     `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ModelEnv, ${reset("E(ModelRun, ModelEnv)")}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
     `ModelInitial == [${names.map((name) => `${name} |-> LowerValue(ModelRun, E(ModelRun, ModelEnv).b[${getUnits(name)}].value, 0).v`).join(", ")}]`,
     `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN [v${names.length}.s EXCEPT !.envs = HeapSet(@, ModelEnv, [E(v${names.length}.s, ModelEnv) EXCEPT ${names.map((name, index) => `!.b[${getUnits(name)}].value = v${index + 1}.v`).join(", ")}])]`,
-    `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${names.map((name, index) => `l${index + 1} == LowerValue(s, env.b[${getUnits(name)}].value, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, s, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${names.map((name, index) => `l${index + 1} == LowerValue(s, env.b[${getUnits(name)}].value, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, s, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     "StepEnd(s) == LowerModel(s)",
     "StartState(s) == ModelStart(s)",
   ];
 };
 
-const STEP_OF = String.raw`\* The step of an action whose call from s exits the process in state e: s again, where the program
+const STEP_OF = String.raw`ModelRuns(s, name, args) == ClockRuns([name |-> name, args |-> args], s)
+\* The step of an action whose call from s exits the process in state e: s again, where the program
 \* ends.
 ExitStep(s, e) ==
   IF e.exitCode # 0 THEN ExitCodeStop(e)
   ELSE IF e.written THEN Assert(FALSE, "tla-ts can't model an action that changes the state and then calls process.exit")
   ELSE {StepEnd(s)}
 StepOf(s, name, converted) ==
-  LET r == ActionCall(converted.s, name, converted.args) IN
-  IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
-  ELSE IF Completed(r).s.written THEN {StepEnd(r.s)} ELSE {}
+  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
+         ELSE IF Completed(r).s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* A step that stops where it throws a fault, and leaves no state where it throws another error, as
 \* a check's call counts it as no violation.
 FaultActionOf(s, name, converted, documented) ==
-  LET r == ActionCall(converted.s, name, converted.args) IN
-  IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
-  ELSE IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
-  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}
+  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
+         ELSE IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
+         ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* The state that a check's call r, from s, leaves as a step, which a driver that calls the check
 \* reaches whatever it returns: none where the call changes nothing that a later call may read.
 ChangedOf(s, r) == IF IsChanged(s, r) THEN {StepEnd(r.s)} ELSE {}
 \* A call of name that a check makes as a step, which stops where it throws, as the check does.
-CheckStepOf(s, name, args) == ChangedOf(s, Completed(ModelCall(s, name, args)))
+CheckStepOf(s, name, args) == UNION {ChangedOf(s, Completed(NotExited(r))) : r \in ModelRuns(s, name, args)}
 \* A call of name that a check makes as a step, which stops where it throws a fault, as the check
 \* does, and leaves no state where it throws another error, which the check notes.
 FaultStepOf(s, name, args, documented) ==
-  LET r == ModelCall(s, name, args) IN
-  IF r.c.type # "throw" THEN ChangedOf(s, r)
-  ELSE IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
+  UNION {LET r == NotExited(x) IN
+         IF r.c.type # "throw" THEN ChangedOf(s, r)
+         ELSE IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {} : x \in ModelRuns(s, name, args)}
 \* A call as a step of a check whose return type may be a boolean, which stops where it returns
 \* false, as SettledOf does.
 SettledStepOf(s, name, args) ==
-  LET r == Completed(ModelCall(s, name, args)) IN
-  IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r)`;
+  UNION {LET r == Completed(NotExited(x)) IN IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
 
 type CheckKind =
   | "FaultReturnsOf"
@@ -510,35 +525,6 @@ const getNames = (node: unknown, names = new Set<string>()): Set<string> => {
   return names;
 };
 
-const getDomainKey = (domain: Expression) => {
-  const bound = new Map<string, number>();
-  const addBound = (name: unknown) => {
-    if (typeof name === "string" && !bound.has(name)) bound.set(name, bound.size);
-  };
-  JSON.stringify(domain, (key, value: unknown) => {
-    if (key === "pattern" && typeof value === "object" && value !== null) {
-      if ("name" in value) addBound(value.name);
-      if ("names" in value && Array.isArray(value.names))
-        for (const item of value.names) addBound(item);
-    }
-    return value;
-  });
-  return JSON.stringify(domain, (key, value: unknown) =>
-    typeof value === "object" &&
-    value !== null &&
-    !("kind" in value) &&
-    ("line" in value || "start" in value)
-      ? undefined
-      : (key === "name" || key === "operator") && typeof value === "string"
-        ? (bound.get(value) ?? value)
-        : key === "names" && Array.isArray(value)
-          ? value.map((name: unknown) =>
-              typeof name === "string" ? (bound.get(name) ?? name) : name,
-            )
-          : value,
-  );
-};
-
 interface Application {
   name: string;
   args: string[];
@@ -563,7 +549,7 @@ interface ModelPlan {
   reads: string;
   isShareable: boolean;
   isAugmented: boolean;
-  hasDomModel: boolean;
+  domDefinitions: readonly CodeDefinition[] | undefined;
   getSteps: (file: number) => string;
   extensions: readonly string[];
   assumptions: readonly string[];
@@ -2148,7 +2134,7 @@ export const planModel = (
     const fire = define(
       "Fire",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnits(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  IF r.c.type = "throw" THEN ${isStrict ? "Assert(FALSE, ThrownText(r))" : "IF IsFault(r, {}) THEN Assert(FALSE, OutcomeText(r)) ELSE {}"}\n  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}`,
+        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnits(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  IF r.c.type = "throw" THEN Assert(FALSE, EventText(a, r))\n  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}`,
     );
     const targets = define(
       "Targets",
@@ -2316,7 +2302,7 @@ export const planModel = (
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
       ...(lowered === undefined
         ? [
-            "StepEnd(s) == CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])",
+            "StepEnd(s) == ClockStepEnd(CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
             "StartState(s) == StepEnd(ModelStart(s))",
           ]
         : [
@@ -2415,7 +2401,7 @@ export const planModel = (
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
     isAugmented: today.isAugmented,
-    hasDomModel: isDriven,
+    domDefinitions: isDriven ? getDomDefinitions(getDomDeclarations(library)) : undefined,
     getSteps: (innerFile: number) =>
       getModelSteps(innerFile, "Completed(ApplyTo(RunProgram, s)).s"),
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
@@ -2472,7 +2458,7 @@ export const compileModelToJsTla = (
         reads: plan.reads,
         extensions: plan.extensions,
         assumptions: plan.assumptions,
-        hasDomModel: plan.hasDomModel,
+        domDefinitions: plan.domDefinitions,
       },
       system,
     ),

@@ -4,7 +4,9 @@ import { isScript } from "../context";
 import { isEsModule } from "../exceptions";
 import { createLibrary } from "../program";
 import { createMemorySystem, getHostSystem } from "../system";
+import { getClockRuns } from "./clock";
 import { compileToJsTla } from "./compile";
+import { type ExportCounts, getExportCounts } from "./frame";
 import { foldNames } from "./library";
 import { compileModelToJsTla } from "./model";
 import type { JsTlaRuntime } from "./prepare";
@@ -23,11 +25,12 @@ ScriptThrownText(r) ==
   IN IF ~IsAbrupt(t) /\ IsString(Val(t)) THEN ScriptText(Val(t).value) ELSE "a value that isn't a string"
 VARIABLE programDone
 vars == <<programDone>>
+${getClockRuns("ApplyTo(RunProgram, t)")}
 Init ==
-  LET r == ApplyTo(RunProgram, InitialState) IN
-  /\ CASE r.c.type # "throw" -> TRUE
-       [] r.c.target # Empty /\ r.c.target.kind = "rejection" -> Assert(FALSE, "A promise rejected with no handler")
-       [] OTHER -> Assert(FALSE, ScriptThrownText(r))
+  /\ \A r \in ClockRuns(<<>>, InitialState) :
+       CASE r.c.type # "throw" -> TRUE
+         [] r.c.target # Empty /\ r.c.target.kind = "rejection" -> ClockTrace(r.s) /\ Assert(FALSE, "A promise rejected with no handler")
+         [] OTHER -> ClockTrace(r.s) /\ Assert(FALSE, ScriptThrownText(r))
   /\ programDone = TRUE
 Next == UNCHANGED programDone
 Spec == Init /\ [][Next]_vars`);
@@ -42,6 +45,7 @@ interface SourceRegion {
 interface JsTlaCompiled extends CompiledSpec {
   regions: SourceRegion[];
   codeLength: number;
+  exportCounts: ExportCounts | undefined;
 }
 
 export const compileJsTla = (
@@ -78,10 +82,13 @@ export const compileJsTla = (
     // A spec without variables has a next-state action that TLC reads only within a formula.
     config: isScriptFile
       ? spec.config.replace("INIT Init\nNEXT Next", "SPECIFICATION Spec")
-      : spec.config,
+      : /^CHECK_DEADLOCK /m.test(spec.config)
+        ? spec.config
+        : `${spec.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`,
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
     codeLength: spec.codeLength,
+    exportCounts: getExportCounts(sourceFile, model),
     regions: spec.regions.flatMap((region) => {
       const declaration = sourceFile.statements.find((statement) =>
         ts.isVariableStatement(statement)

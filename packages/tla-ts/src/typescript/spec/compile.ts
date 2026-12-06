@@ -122,7 +122,7 @@ interface JsTlaSteps {
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
-  hasDomModel?: boolean;
+  domDefinitions?: readonly CodeDefinition[];
 }
 
 const MOST_CODE_CHARACTERS = 55_000_000;
@@ -1406,7 +1406,7 @@ const loadFiles = (
   source: string,
   fileName: string,
   isModule: boolean,
-  host: Pick<JsTlaSteps, "isTest262Host" | "candidates" | "hasDomModel">,
+  host: Pick<JsTlaSteps, "isTest262Host" | "candidates" | "domDefinitions">,
   names: ParsedNames,
   system: ProgramSystem,
   isPruned: boolean,
@@ -1635,7 +1635,7 @@ const loadFiles = (
                   !ts.isCallExpression(literal.parent) &&
                   literal.text === DOM_MODULE &&
                   path === entry &&
-                  host.hasDomModel === true
+                  host.domDefinitions !== undefined
                 ? DOM_MODULE
                 : (
                       ts.isCallExpression(literal.parent)
@@ -1863,7 +1863,8 @@ const getHostProcess = (files: readonly ProgramFile[], entry: string, system: Pr
     [] key = "versions" -> ${getPairs(host.versions)}
     [] key = "env" -> ${getPairs(host.env)}
     [] key = "stdout" -> ${getStream(host.stdout)}
-    [] key = "stderr" -> ${getStream(host.stderr)}`;
+    [] key = "stderr" -> ${getStream(host.stderr)}
+    [] key = "keys" -> {${host.keys.map(getUnitsOf).join(", ")}}`;
 };
 
 const getHostParseDate = (
@@ -2185,6 +2186,9 @@ export const compileToJsTla = (
       arity: 1,
       text: runProgram,
     },
+    ...(model.domDefinitions ?? [
+      { name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" },
+    ]),
     {
       name: "SettleJobs",
       arity: 1,

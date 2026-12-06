@@ -1,3 +1,4 @@
+import { TlaDumpLimitError } from "./errors";
 import { getHashMapOrder, getJavaHashCode, getLongHash } from "./java-hash";
 import type { TlcVersion } from "./tlc/version";
 import { formatState, type Value } from "./values";
@@ -13,6 +14,8 @@ export interface StateDump {
   strict?: boolean;
   /** TLC's -difftrace, which labels a successor with the variables its step changes. */
   isDiffTrace?: boolean;
+  /** The most characters a DOT dump keeps before the check stops with TlaDumpLimitError. */
+  maxLength?: number;
 }
 
 export interface GraphState {
@@ -99,6 +102,16 @@ const createDotWriter = (
 ): StateWriter => {
   const is174 = version === "1.7.4";
   const lines = [header];
+  const maxLength = dump.maxLength ?? Infinity;
+  let length = header.length;
+  let stateCount = 0;
+  const addLine = (line: string) => {
+    lines.push(line);
+    length += line.length;
+    if (length <= maxLength) return;
+    lines.length = 0;
+    throw new TlaDumpLimitError(maxLength, stateCount);
+  };
   const ranks = new Map<number, Set<bigint>>();
   const colors = new Map<string, number>();
   // Deviation from TLC: it keys an edge by the XOR of its fingerprints, which merges distinct edges.
@@ -160,8 +173,9 @@ const createDotWriter = (
       dump.actionLabels && action ? escapeDotString(is174 ? action.name : action.signature) : "";
     const label = constraint === undefined ? name : `${name}\n${constraint}`;
     const attributes = isLabeled ? ` [label="${label}",color="${color}",fontcolor="${color}"]` : "";
-    lines.push(`${state.fingerprint} -> ${successor.fingerprint}${attributes};\n`);
+    addLine(`${state.fingerprint} -> ${successor.fingerprint}${attributes};\n`);
     if (!isSeen) {
+      stateCount++;
       const tooltip = is174 ? "" : `,tooltip="${toDotLabel(formatState(successor.getRecord()))}"`;
       const alias = successor.getAlias();
       const isDiffed = dump.isDiffTrace && !is174;
@@ -173,16 +187,15 @@ const createDotWriter = (
           : getLabelRecord(state);
       const innerLabel = formatState(alias ?? successor.getRecord(), previous);
       const fill = constraint === undefined ? "" : ",style = filled, fillcolor=lightyellow";
-      lines.push(
-        `${successor.fingerprint} [label="${toDotLabel(innerLabel)}"${tooltip}${fill}];\n`,
-      );
+      addLine(`${successor.fingerprint} [label="${toDotLabel(innerLabel)}"${tooltip}${fill}];\n`);
     }
     addRank(state);
     writeSnapshot();
   };
   return {
     writeInitialState: (state) => {
-      lines.push(
+      stateCount++;
+      addLine(
         `${state.fingerprint} [label="${toDotLabel(formatState(getLabelRecord(state)))}",style = filled]\n`,
       );
       addRank(state);
@@ -196,13 +209,15 @@ const createDotWriter = (
       writeEdge(state, successor, false, true, action, constraint),
     writeStuttering: (state) => {
       if (!(is174 || dump.stuttering) || isDuplicate(state, state)) return;
-      lines.push(
+      addLine(
         `${state.fingerprint} -> ${state.fingerprint} [style="dashed"${is174 ? "" : ',color="lightgray"'}];\n`,
       );
       addRank(state);
       writeSnapshot();
     },
-    close: () => writeFile?.(dump.path, lines.join("") + getEnding()),
+    close: () => {
+      if (length <= maxLength) writeFile?.(dump.path, lines.join("") + getEnding());
+    },
   };
 };
 

@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { listProcessKeys } from "../worker";
 import { joinPath } from "./common-js";
 
 interface DirectoryEntries {
@@ -35,6 +36,7 @@ export interface HostProcess {
   versions: [string, string][];
   stdout: HostStream;
   stderr: HostStream;
+  keys: string[];
 }
 
 export type Runner = "node" | "tsx";
@@ -73,6 +75,15 @@ const getHostStream = (descriptor: number, stream: NodeJS.WriteStream): HostStre
   };
 };
 
+// A Node worker's process lacks some of the main thread's methods, such as _debugProcess.
+const getProcessKeys = () => {
+  const mainKeys: unknown = Reflect.get(
+    Object(process.getBuiltinModule("node:worker_threads").workerData),
+    "mainProcessKeys",
+  );
+  return Array.isArray(mainKeys) ? mainKeys : listProcessKeys();
+};
+
 const getHostProcess = (): HostProcess => ({
   execPath: process.execPath,
   platform: process.platform,
@@ -87,6 +98,7 @@ const getHostProcess = (): HostProcess => ({
   ),
   stdout: getHostStream(1, process.stdout),
   stderr: getHostStream(2, process.stderr),
+  keys: getProcessKeys(),
 });
 
 export const getHostSystem = (runner: Runner = "node"): ProgramSystem => {
