@@ -104,6 +104,7 @@ interface Domain {
   text: string;
   size: number;
   isTagged?: boolean;
+  isSampled?: boolean;
 }
 
 interface ExportFacts {
@@ -413,8 +414,6 @@ const junction = (bullet: string, items: readonly string[]) =>
 const isNumericKey = (key: string) => /^-?\d+$/.test(key);
 
 const isFieldName = (key: string) => /^\w*[A-Za-z]\w*$/.test(key) && !KEYWORDS.has(key);
-
-const isInfinite = (domain: string | Infinite): domain is Infinite => typeof domain !== "string";
 
 const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "reason" in domain;
 
@@ -1015,6 +1014,7 @@ export const frameModel = (
         { length: rung.length + 1 - shortest },
         (_value, count) => element.size ** (shortest + count),
       ).reduce((sum, count) => sum + count, 0),
+      isSampled: true,
     };
   };
   const assumed = new Set<string>();
@@ -1472,6 +1472,7 @@ export const frameModel = (
         0,
       ),
       isTagged: true,
+      isSampled: true,
     };
   };
   const hasMethods = (type: ts.Type): boolean =>
@@ -1497,7 +1498,7 @@ export const frameModel = (
       ? (getConstructedDomain(type, outer) ?? domain)
       : domain;
   };
-  const isSampled = (type: ts.Type) =>
+  const requiresSampling = (type: ts.Type) =>
     (type.flags &
       (ts.TypeFlags.Any |
         ts.TypeFlags.Unknown |
@@ -1529,14 +1530,14 @@ export const frameModel = (
     if (substituted !== undefined && substituted !== type) {
       return findSizedDomain(substituted, path, undefined, isHeldOptional, isMethod);
     }
-    if (!isSampling && isSampled(type)) {
+    if (!isSampling && requiresSampling(type)) {
       return getInfinite(type, "tla-ts can choose only some of its values");
     }
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
       const domain =
         constraint === undefined
-          ? { text: `{${rung.values.join(", ")}}`, size: rung.values.length }
+          ? { text: `{${rung.values.join(", ")}}`, size: rung.values.length, isSampled: true }
           : findSizedDomain(constraint, path);
       if (!isUnlisted(domain)) assumed.add(`${checker.typeToString(type)} := ${domain.text}`);
       return domain;
@@ -1553,6 +1554,7 @@ export const frameModel = (
         text: `{[unknown |-> ${index}] : ${index} \\in 1..${UNKNOWN_VALUES.length}}`,
         size: UNKNOWN_VALUES.length,
         isTagged: true,
+        isSampled: true,
       };
     }
     if (type.flags & ts.TypeFlags.Boolean) return { text: "BOOLEAN", size: 2 };
@@ -1623,16 +1625,22 @@ export const frameModel = (
           .map((domain) => `(${domain})`)
           .join(" \\cup "),
         size: others.reduce((size, other) => size + other.size, enumerated.length),
+        isSampled: others.some((other) => other.isSampled),
       };
     }
     const literal = getLiteral(type);
     if (literal !== undefined) return { text: `{${literal}}`, size: 1 };
-    if (type.flags & ts.TypeFlags.Number) return { text: "-3..3", size: 7 };
+    if (type.flags & ts.TypeFlags.Number) return { text: "-3..3", size: 7, isSampled: true };
     if (type.flags & ts.TypeFlags.BigInt) {
       const integer = names.getFresh("integer");
-      return { text: `{[bigint |-> ${integer}] : ${integer} \\in -3..3}`, size: 7 };
+      return {
+        text: `{[bigint |-> ${integer}] : ${integer} \\in -3..3}`,
+        size: 7,
+        isSampled: true,
+      };
     }
-    if (type.flags & ts.TypeFlags.String) return { text: '{"", "a", "b"}', size: 3 };
+    if (type.flags & ts.TypeFlags.String)
+      return { text: '{"", "a", "b"}', size: 3, isSampled: true };
     if (
       ((isSetType(type) || isMapType(type)) && getCollectionType(type) === type) ||
       checker.isTupleType(type)
@@ -1644,13 +1652,18 @@ export const frameModel = (
       );
       if (!Array.isArray(elements)) return elements;
       if (isSetType(type)) {
-        return { text: `SUBSET (${elements[0].text})`, size: 2 ** elements[0].size };
+        return {
+          text: `SUBSET (${elements[0].text})`,
+          size: 2 ** elements[0].size,
+          isSampled: elements[0].isSampled,
+        };
       }
       if (isMapType(type)) {
         const keys = names.getFresh("keys");
         return {
           text: `UNION {[${keys} -> (${elements[1].text})] : ${keys} \\in SUBSET (${elements[0].text})}`,
           size: (1 + elements[1].size) ** elements[0].size,
+          isSampled: elements.some((element) => element.isSampled),
         };
       }
       const flags =
@@ -1672,10 +1685,18 @@ export const frameModel = (
       const size = elements.reduce((product, element) => product * element.size, 1);
       if (elements.length === 0) return { text: "{<<>>}", size };
       if (elements.length > 1) {
-        return { text: elements.map((element) => `(${element.text})`).join(" \\X "), size };
+        return {
+          text: elements.map((element) => `(${element.text})`).join(" \\X "),
+          size,
+          isSampled: elements.some((element) => element.isSampled),
+        };
       }
       const element = names.getFresh("element");
-      return { text: `{<<${element}>> : ${element} \\in (${elements[0].text})}`, size };
+      return {
+        text: `{<<${element}>> : ${element} \\in (${elements[0].text})}`,
+        size,
+        isSampled: elements[0].isSampled,
+      };
     }
     const isIterable = getTypeName(type) === "Iterable";
     if ((checker.isArrayType(type) || isIterable) && isTypeReference(type)) {
@@ -1729,6 +1750,7 @@ export const frameModel = (
         return {
           text: `{[constant |-> ${value}] : ${value} \\in (${values.text})}`,
           size: values.size,
+          isSampled: true,
         };
       }
       assumed.add(
@@ -1738,6 +1760,7 @@ export const frameModel = (
       return {
         text: `{[callback |-> ${table}] : ${table} \\in [(${keys.text}) -> (${values.text})]}`,
         size: values.size ** keys.size,
+        isSampled: true,
       };
     }
     const declared = type.getProperties();
@@ -1794,6 +1817,7 @@ export const frameModel = (
     const optional = properties.flatMap((property, position) =>
       property.flags & ts.SymbolFlags.Optional ? [position] : [],
     );
+    const isSampled = fields.some((field) => field.isSampled);
     if (optional.length > 0 && keys.some(isNumericKey)) {
       return getInfinite(type, `the optional field ${properties[optional[0]].name} may be missing`);
     }
@@ -1834,6 +1858,7 @@ export const frameModel = (
       return {
         text: parts.map((part) => `(${part.text})`).join(" \\cup "),
         size: parts.reduce((sum, part) => sum + part.size, 0),
+        isSampled,
       };
     }
     const size = fields.reduce((product, field) => product * field.size, 1);
@@ -1841,6 +1866,7 @@ export const frameModel = (
       return {
         text: `[${keys.map((key, position) => `${key} : (${fields[position].text})`).join(", ")}]`,
         size,
+        isSampled,
       };
     }
     if (!keys.every(isNumericKey) || fieldTypes.some((fieldType) => fieldType !== fieldTypes[0])) {
@@ -1855,23 +1881,27 @@ export const frameModel = (
         .sort((left, right) => left - right)
         .join(", ")}} -> (${fields[0].text})]`,
       size,
+      isSampled,
     };
   };
-  const getListedText = (type: ts.Type, domain: Domain | Infinite): string | Infinite => {
+  const getListedDomain = (type: ts.Type, domain: Domain | Infinite): Domain | Infinite => {
     if (isUnlisted(domain)) return domain;
     return domain.size > setBound
       ? getInfinite(type, `it has more than ${setBound} values, which TLC lists at most`)
-      : domain.text;
+      : domain;
   };
   const findDomain = (type: ts.Type, node: ts.TypeNode | undefined) =>
-    getListedText(type, findSizedDomain(type, [], node));
+    getListedDomain(type, findSizedDomain(type, [], node));
   const getType = (node: ts.ParameterDeclaration | ts.VariableDeclaration) =>
     checker.getTypeAtLocation(node.name);
   // The values that a parameter of an exported function ranges over, which TLC lists.
   const getDomain = (parameter: Parameter) => {
     const node = parameter.node;
     const domain = findDomain(parameter.type, node.type);
-    if (!isInfinite(domain)) return domain;
+    if (!isUnlisted(domain)) {
+      if (domain.isSampled) notes.push(`tla-ts samples the domain of parameter ${parameter.name}`);
+      return domain.text;
+    }
     const name = ts.isIdentifier(node.name) ? node.name.text : undefined;
     if (name === undefined) throw new TlaTypeScriptError(getMessage(domain), node);
     throw new TlaTypeScriptError(
@@ -1996,7 +2026,7 @@ export const frameModel = (
     new Map(
       [...readGuards(definition, parameters)].filter((entry) => {
         const type = entry[0].type;
-        return isInfinite(findDomain(type, entry[0].node.type)) || !isExact(type);
+        return isUnlisted(findDomain(type, entry[0].node.type)) || !isExact(type);
       }),
     );
   const isStepExport = (definition: Exported) => {
@@ -2056,7 +2086,7 @@ export const frameModel = (
     const index = facts.parameters.findIndex(
       (parameter, position) =>
         !facts.guarded.has(parameter) &&
-        isInfinite(getListedText(parameter.type, facts.domains[position])),
+        isUnlisted(getListedDomain(parameter.type, facts.domains[position])),
     );
     return index === -1 ? undefined : { parameter: facts.parameters[index], index };
   };
@@ -2071,14 +2101,14 @@ export const frameModel = (
       const unlisted = found.parameter;
       const type = unlisted.type;
       const kind = getUnlistedKind(type);
-      const domain = getListedText(type, facts.domains[found.index]);
+      const domain = getListedDomain(type, facts.domains[found.index]);
       const kinds = getMixedKinds(type);
       if (kind !== undefined) {
         return `its parameter ${unlisted.name} is ${kind}, whose values tla-ts can't list`;
       }
-      return isInfinite(domain) && domain.isIncomparable === true && kinds.length > 1
+      return isUnlisted(domain) && domain.isIncomparable === true && kinds.length > 1
         ? `its parameter ${unlisted.name} is a union of ${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}, whose values TLC can't compare`
-        : `its parameter ${unlisted.name} takes values it can't list: ${isInfinite(domain) ? getMessage(domain) : ""}`;
+        : `its parameter ${unlisted.name} takes values it can't list: ${isUnlisted(domain) ? getMessage(domain) : ""}`;
     }
     return definition.node.parameters.length === 0 &&
       (ts.isFunctionDeclaration(definition.node) ||
@@ -2283,7 +2313,7 @@ export const frameModel = (
       assumed.clear();
       const domain = findDomain(getType(declaration), declaration.type);
       const taken = [...assumed];
-      if (isInfinite(domain)) {
+      if (isUnlisted(domain)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
         );
@@ -2292,7 +2322,8 @@ export const frameModel = (
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: only a call's arguments take ${taken.join("; ")}`,
         );
       } else {
-        init.push(`${variable.name} \\in ${domain}`);
+        if (domain.isSampled) notes.push(`tla-ts samples the initial values of ${variable.name}`);
+        init.push(`${variable.name} \\in ${domain.text}`);
       }
     }
   }
@@ -2339,14 +2370,20 @@ export const frameModel = (
     );
     next.push(step);
     if (kind === undefined) return;
-    const typeDomains = parameters.map((parameter, index) =>
-      chosen.has(parameter) ? findDomain(parameter.type, parameter.node.type) : domains[index],
+    const typeDomains = parameters.map((parameter) =>
+      chosen.has(parameter) ? findDomain(parameter.type, parameter.node.type) : undefined,
     );
-    const finite = typeDomains.flatMap((domain) => (isInfinite(domain) ? [] : [domain]));
-    if (finite.length < typeDomains.length) {
+    if (typeDomains.some((domain) => domain !== undefined && isUnlisted(domain))) {
       fairness.push(`${kind}(${step})`);
       return;
     }
+    const finite = typeDomains.map((domain, index) => {
+      if (domain === undefined || isUnlisted(domain)) return domains[index];
+      if (domain.isSampled) {
+        notes.push(`tla-ts samples the fairness domain of parameter ${parameters[index].name}`);
+      }
+      return domain.text;
+    });
     const conditions = parameters.flatMap((parameter) =>
       chosen.has(parameter) ? [`${parameter.tla} \\in ${GUARDED}`] : [],
     );
