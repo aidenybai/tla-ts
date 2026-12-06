@@ -75,6 +75,12 @@ const getBody = (node: ts.SignatureDeclaration) =>
     ? node.body
     : undefined;
 
+export const isStrictScope = (node: ts.Node) => {
+  if (ts.isClassLike(node)) return true;
+  const body = ts.isFunctionLike(node) ? getBody(node) : undefined;
+  return body !== undefined && ts.isBlock(body) && hasUseStrict(body.statements);
+};
+
 const hasImportCall = (node: ts.Node): boolean =>
   (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) ||
   (ts.forEachChild(node, hasImportCall) ?? false);
@@ -97,14 +103,10 @@ const getEvalKey = (call: ts.CallExpression, source: string, outer: EvalScope): 
   const privateNames = [...outer.privateNames];
   let child: ts.Node = call;
   for (let node = call.parent; !ts.isSourceFile(node); node = node.parent) {
-    if (ts.isClassLike(node)) {
-      isStrict = true;
-      if (node.members.some((member) => member === child)) {
-        privateNames.push(...getPrivateNames(node));
-      }
+    if (isStrictScope(node)) isStrict = true;
+    if (ts.isClassLike(node) && node.members.some((member) => member === child)) {
+      privateNames.push(...getPrivateNames(node));
     }
-    const body = ts.isFunctionLike(node) ? getBody(node) : undefined;
-    if (body !== undefined && ts.isBlock(body) && hasUseStrict(body.statements)) isStrict = true;
     if (thisScope === undefined) {
       if (ts.isPropertyDeclaration(node) && node.initializer === child) {
         thisScope = { isInFunction: true, hasSuperProperty: true, hasSuperCall: false };
