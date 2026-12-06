@@ -998,6 +998,16 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("fails on a record key that @@ adds to tuple keys, as TLC's sort makes the record the receiver", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET J == <<2, 0, 2>> K == <<1, 0, 2>> P == [zb |-> 2, za |-> 1] IN PrintT((P :> 0) @@ (K :> 2 @@ J :> 1))",
+    );
+    expect(output.printed).toEqual([]);
+    expect(output.result.violation?.message).toContain(
+      "Attempted to compare record:\n[zb |-> 2, za |-> 1]\nwith non-record\n<<1, 0, 2>>",
+    );
+  });
+
   it.each([
     '<<{1} \\X {1, 2}>> \\in {<<{"x"} \\X {1}>>}',
     '{<<{1} \\X {1, 2}>>} \\subseteq {<<{"x"} \\X {1}>>}',
