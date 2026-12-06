@@ -873,6 +873,7 @@ for (const step of ${JSON.stringify(steps)}) {
     [
       "export const Menu",
       `const guard = (node: HTMLElement) => {
+  const outer = window.event;
   const fake = document.createEvent("Event");
   let caught: unknown;
   const onError = (event: ErrorEvent) => {
@@ -888,7 +889,7 @@ for (const step of ${JSON.stringify(steps)}) {
   const isNotCanceled = node.dispatchEvent(fake);
   node.removeEventListener("react-guard", callback);
   window.removeEventListener("error", onError);
-  return caught instanceof RangeError && isNotCanceled && window.event === undefined;
+  return caught instanceof RangeError && isNotCanceled && window.event === outer;
 };
 
 export const Menu`,
