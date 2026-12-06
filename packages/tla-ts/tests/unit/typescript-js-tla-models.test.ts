@@ -442,6 +442,16 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "tla-ts can't keep a WeakRef whose target nothing else reaches",
       );
     });
+
+    it.each(["canonical", "compared"] as const)(
+      "stops where a registry holds a target after a step, which the host may collect (%s)",
+      async (mode) => {
+        const source = `const registry = new FinalizationRegistry(() => {});\nconst token = {};\nregistry.register({}, "held", token);\nlet count = 0;\nexport const tick = () => {\n  if (count < 1 && registry.unregister(token)) count += 1;\n};\nexport const isSmall = () => count <= 1;\n`;
+        expect((await checkModel(source, "spec.ts", mode)).message).toContain(
+          "tla-ts can't keep an object of class finalizationRegistry in a model's state yet",
+        );
+      },
+    );
   });
 
   describe("keeps a RegExp that a step uses", () => {

@@ -4328,6 +4328,68 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       );
     });
 
+    describe.each(["() => {}", "function () {}"])(
+      "registers a target where the callback %s does nothing when the host collects it",
+      (callback) => {
+        const getSource = (expected: string) => `
+          const registry = new FinalizationRegistry(${callback});
+          const token = {};
+          const result = [
+            registry.register({}, "held", token),
+            registry.register(token, "token"),
+            registry.unregister(token),
+            registry.unregister(token),
+          ].join();
+          if (result !== "${expected}") throw new Error(result);
+        `;
+
+        it("agrees with Node", async () => {
+          expect((await checkScript(getSource(",,true,false"))).message).toBeUndefined();
+        });
+
+        it("rejects another result", async () => {
+          expect((await checkScript(getSource(",,true,true"))).message).toContain(THREW);
+        });
+      },
+    );
+
+    it.each([
+      "(held: unknown) => {}",
+      "(held = 0) => {}",
+      "({}) => {}",
+      "async () => {}",
+      "function* () {}",
+      "() => { 0; }",
+      "() => 0",
+      "({ method() {} }).method",
+      "(() => {}).bind(null)",
+    ])("stops where a registry whose callback is %s holds a target", async (callback) => {
+      const result = await checkScript(`
+        const registry = new FinalizationRegistry(${callback});
+        registry.register({}, "held");
+      `);
+      expect(result.message).toContain(
+        "tla-ts can't tell when the host collects a registered target, which runs the registry's callback",
+      );
+    });
+
+    it.each(["setTimeout", "queueMicrotask"])(
+      "stops where a %s callback unregisters a target, which the host may have collected",
+      async (schedule) => {
+        const result = await checkModule(`
+          const registry = new FinalizationRegistry(() => {});
+          const token = {};
+          registry.register({}, "held", token);
+          ${schedule}(() => {
+            if (!registry.unregister(token)) throw new Error("collected");
+          });
+        `);
+        expect(result.message).toContain(
+          "tla-ts can't tell whether the host collected a registered target before a later job unregisters it",
+        );
+      },
+    );
+
     describe("throws the TypeError of a registry's register that holds no target", () => {
       const getSource = (expected: string) => `
         const registry = new FinalizationRegistry(() => {});
