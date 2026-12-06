@@ -134,7 +134,7 @@ const ArticleByline = (props: BylineProps) => (
 );
 
 const ArticleBody = (props: PartProps) => (
-  <div className="mt-8 flex flex-col gap-4">{props.children}</div>
+  <div className="mt-8 flex flex-col gap-4 [&>section]:mt-6">{props.children}</div>
 );
 
 const ArticleAside = (props: PartProps) => (
