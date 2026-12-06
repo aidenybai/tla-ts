@@ -2,7 +2,7 @@ import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import type { PreparedModule } from "../tlc/order";
 import { fileSystem } from "../file-system";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
@@ -29,6 +29,7 @@ import {
 import { KEY_SEPARATOR } from "../resolve";
 import type { CheckBase } from "../search";
 import type { TlcVersion } from "../tlc/version";
+import { getClockRuns } from "../typescript/spec/clock";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits } from "../typescript/spec/units";
@@ -435,9 +436,10 @@ NodeUncaughtText(r) ==
             ${getTlaString(`${UNHANDLED_REJECTION_LOCATION}\n\n${UNHANDLED_REJECTION_PREFIX}"`)} \\o text \\o ${getTlaString(`"${UNHANDLED_REJECTION_SUFFIX}`)}
        [] where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> "\\n" \\o ThrowSiteLocation(where.site) \\o "\\n" \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
        [] OTHER -> ${stop}
+${getClockRuns("ApplyTo(RunProgram, t)")}
 Init ==
-  LET r == ApplyTo(RunProgram, InitialState) IN
-  /\\ IF r.c.type = "throw" THEN Assert(FALSE, NodeUncaughtText(r)) ELSE TRUE
+  /\\ \\A r \\in ClockRuns(<<>>, InitialState) :
+       IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ Assert(FALSE, NodeUncaughtText(r)) ELSE TRUE
   /\\ programDone = TRUE
 Next == UNCHANGED programDone`;
 };
@@ -466,7 +468,8 @@ const compileJsTlaEntry = async (
 ): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla } = await import("../typescript/spec/compile");
-  const { hasExports, isScript } = await import("../typescript/context");
+  const { isScript } = await import("../typescript/context");
+  const { getExportCounts } = await import("../typescript/spec/frame");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
   const system = (await import("../typescript/system")).getHostSystem();
   const { getCompiledText, parseFile } = await import("../typescript/program");
@@ -600,12 +603,7 @@ const compileJsTlaEntry = async (
     isScript: isScriptFile,
     notes: model?.notes ?? [],
     warnings: await getTypelessWarnings(path, text, spec.typelessModules),
-    exportCounts:
-      model === undefined
-        ? hasExports(sourceFile)
-          ? { called: 0, functions: 0, calledOnLiterals: 0 }
-          : undefined
-        : model.exportCounts,
+    exportCounts: getExportCounts(sourceFile, model),
     frame: model?.isScript === false ? model.frame : undefined,
   };
 };
@@ -712,19 +710,23 @@ export const compileTypeScriptFile = (
   setBound?: number,
   isStrictThrows = false,
 ): Promise<CompiledInput> =>
-  import("../typescript/program")
-    .then((program) =>
-      program.shareParsedFiles([path], () => compileJsTlaEntry(path, setBound, isStrictThrows)),
-    )
-    .catch((error: unknown) =>
-      error instanceof TlaStrippingError
-        ? compileRejection(path, error)
-        : error instanceof TlaLinkError && isNodeText(error.stderr)
-          ? compileLinkFailure(path, error)
-          : error instanceof TlaCommonJsLoadError
-            ? compileCommonJsLoadFailure(path, error)
-            : Promise.reject(error),
-    );
+  import("../typescript/program").then((program) => {
+    const realPath = fileSystem.realpathSync(path);
+    const resolvedPath = realPath === resolve(path) ? path : realPath;
+    return program
+      .shareParsedFiles([resolvedPath], () =>
+        compileJsTlaEntry(resolvedPath, setBound, isStrictThrows),
+      )
+      .catch((error: unknown) =>
+        error instanceof TlaStrippingError
+          ? compileRejection(resolvedPath, error)
+          : error instanceof TlaLinkError && isNodeText(error.stderr)
+            ? compileLinkFailure(resolvedPath, error)
+            : error instanceof TlaCommonJsLoadError
+              ? compileCommonJsLoadFailure(resolvedPath, error)
+              : Promise.reject(error),
+      );
+  });
 
 const SHARED_STEPS = `SharedRun == ApplyTo(RunProgram, InitialState)
 SharedThrew == SharedRun.c.type = "throw"`;

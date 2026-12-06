@@ -1,6 +1,7 @@
 import { TlaUnsupportedError } from "../../errors";
 import { INFIX_OPERATORS } from "../../parser";
 import { formatString } from "../../printer";
+import { shareNumbers } from "../../transfer";
 import { isTlcInteger } from "../../values";
 
 export type CodeNode = number;
@@ -59,22 +60,13 @@ export interface CodeRows {
   texts: readonly string[];
 }
 
-const share = <Items extends Uint8Array | Uint16Array | Int32Array>(
-  items: Items,
-  create: (buffer: SharedArrayBuffer) => Items,
-) => {
-  const shared = create(new SharedArrayBuffer(items.byteLength));
-  shared.set(items);
-  return shared;
-};
-
 export const shareCodeRows = (rows: CodeRows): CodeRows => ({
-  kinds: share(rows.kinds, (buffer) => new Uint8Array(buffer)),
-  placements: share(rows.placements, (buffer) => new Uint16Array(buffer)),
-  names: share(rows.names, (buffer) => new Int32Array(buffer)),
-  firsts: share(rows.firsts, (buffer) => new Int32Array(buffer)),
-  counts: share(rows.counts, (buffer) => new Int32Array(buffer)),
-  operands: share(rows.operands, (buffer) => new Int32Array(buffer)),
+  kinds: shareNumbers(Uint8Array, rows.kinds),
+  placements: shareNumbers(Uint16Array, rows.placements),
+  names: shareNumbers(Int32Array, rows.names),
+  firsts: shareNumbers(Int32Array, rows.firsts),
+  counts: shareNumbers(Int32Array, rows.counts),
+  operands: shareNumbers(Int32Array, rows.operands),
   texts: rows.texts,
 });
 export class CodeStore {

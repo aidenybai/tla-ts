@@ -1,5 +1,11 @@
 import { TlaError } from "./errors";
-import { makeRecord } from "./js-tla-canonical";
+import {
+  attachWalkLogs,
+  CanonicalOut,
+  createCanonicalOut,
+  getCanonicalOutNumbers,
+  makeRecord,
+} from "./js-tla-canonical";
 import {
   applyFunction,
   CanonicalPage,
@@ -32,6 +38,7 @@ const BASE_TAG = 11;
 const INTERVAL_TAG = 12;
 const UNDEFINED_TAG = 13;
 const LIST_TAG = 14;
+const CANONICAL_OUT_TAG = 15;
 
 const FUNCTION_CLASSES: FunctionValue["functionClass"][] = [undefined, "tuple", "record"];
 
@@ -39,6 +46,20 @@ const SET_FIELD_COUNT = 6;
 const FUNCTION_FIELD_COUNT = 9;
 
 const PENDING = {};
+
+interface NumbersType<Numbers> {
+  new (buffer: SharedArrayBuffer): Numbers;
+  readonly BYTES_PER_ELEMENT: number;
+}
+
+export const shareNumbers = <Numbers extends Uint8Array | Uint16Array | Int32Array | Uint32Array>(
+  ArrayType: NumbersType<Numbers>,
+  numbers: ArrayLike<number>,
+) => {
+  const shared = new ArrayType(new SharedArrayBuffer(numbers.length * ArrayType.BYTES_PER_ELEMENT));
+  shared.set(numbers);
+  return shared;
+};
 
 export interface EncodedStates {
   words: Int32Array;
@@ -170,6 +191,16 @@ export const createStateEncoder = (): StateEncoder => {
       });
     }
     if (value instanceof CanonicalPage) return pushObject(value, () => encodePage(value));
+    if (value instanceof CanonicalOut) {
+      return pushObject(value, () => {
+        pushWord(CANONICAL_OUT_TAG);
+        return (
+          pushInts(getCanonicalOutNumbers(value)) &&
+          pushInts(value.log.weakMaps) &&
+          pushInts(value.log.weakNodes)
+        );
+      });
+    }
     if (value.kind === "Function") {
       if (isPlain(value) && Object.keys(value).length !== FUNCTION_FIELD_COUNT) return false;
       return pushObject(value, () => encodeFunction(value));
@@ -415,6 +446,11 @@ export const createStateDecoder =
           return set;
         }
         if (tag === PAGE_TAG) return keep(decodePage());
+        if (tag === CANONICAL_OUT_TAG) {
+          const numbers = readInts() ?? new Int32Array(4);
+          const weakMaps = readInts() ?? new Int32Array(0);
+          return keep(createCanonicalOut(numbers, weakMaps, readInts() ?? new Int32Array(0)));
+        }
         if (tag !== LAZY_FUNCTION_TAG) return keep(decodeFunction(tag));
         const flags = words[cursor++];
         const count = words[cursor++];
@@ -466,6 +502,7 @@ export const createStateDecoder =
     return Array.from({ length: encoded.count }, () => {
       objects = [];
       const state = decodeValues(width);
+      attachWalkLogs(state);
       objectLists.push(objects);
       return state;
     });

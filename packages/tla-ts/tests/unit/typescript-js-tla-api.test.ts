@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import ts from "@typescript/typescript6";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { type ExportCounts, getExportLines } from "../../src/typescript/spec/frame";
 import { createLibrary, readJsTlaFiles } from "../../src/typescript/spec/library";
 import { getRealmQuery, recordHostRealm } from "../../src/typescript/spec/realm";
 
@@ -25,6 +26,7 @@ interface Outcome {
   actions?: string[];
   message?: string;
   regions?: { name: string; start: number; end: number; definitions: string[] }[];
+  exportCounts?: ExportCounts;
   error?: { name: string; isTlaError: boolean; message: string };
 }
 
@@ -104,6 +106,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
           message: result.failure?.message,
           distinctStates: result.distinctStates,
           regions: spec.regions,
+          exportCounts: spec.exportCounts,
         },
       });
     } catch (error) {
@@ -338,6 +341,24 @@ describe("compile and check a model whose actions Node runs", () => {
     expect(await getBrowserOutcome(getSource(2), "counter.ts", true)).toMatchObject({
       status: "success",
     });
+  });
+});
+
+describe("leave a module's deadlocks unchecked on a browser's worker, as the CLI does", () => {
+  const getSource = (invariant: string) =>
+    `let done = false;\n\nexport const finish = () => {\n  if (done) throw new Error("twice");\n  done = true;\n};\n${invariant}`;
+
+  it("agrees with the CLI", async () => {
+    expect(await getBrowserOutcome(getSource(""), "once.ts", true)).toMatchObject({
+      status: "success",
+      distinctStates: 2,
+    });
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      await getBrowserOutcome(getSource("\nexport const open = () => !done;\n"), "once.ts", true),
+    ).toMatchObject({ status: "invariant-violation", name: "open" });
   });
 });
 
@@ -884,6 +905,32 @@ describe("load a file on a browser's worker as Node does without a package.json"
   ])("rejects another format of %s", async (fileName, source, message) => {
     expect(runNode({ [fileName]: source }, fileName).stderr).toContain(`Error: ${message}`);
     expect(getFailure(await getBrowserOutcome(source, fileName, true))).toContain(message);
+  });
+});
+
+describe("say on a browser's worker that a check of a module's exports checks none, as the CLI does", () => {
+  const getUncalledLine = async (source: string) => {
+    const outcome = await getBrowserOutcome(source, "kinds.ts", true);
+    expect(outcome.status).toBe("success");
+    return outcome.exportCounts && getExportLines(outcome.exportCounts, "kinds.ts").uncalled;
+  };
+
+  it("agrees with the CLI", async () => {
+    expect(
+      await getUncalledLine(
+        'export type Kind = "a" | "b";\nexport declare const brand: unique symbol;\nconst label = (kind: Kind) => kind;\nexport default label;\n',
+      ),
+    ).toBe(
+      "tla-ts can't check any export of kinds.ts: it calls only the functions that a module exports by name, and kinds.ts exports none",
+    );
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      await getUncalledLine(
+        'export type Kind = "a" | "b";\nexport const label = (kind: Kind) => kind;\n',
+      ),
+    ).toBeUndefined();
   });
 });
 

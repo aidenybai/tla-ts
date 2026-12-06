@@ -61,6 +61,7 @@ DataOf(o, k) == o.props[PropBucket(k)][k].value
 IsSymmetric(v) == v.type = "string" /\ SymmetricOf(v.value) # Empty
 LowerValue(s, v, depth) ==
   IF IsRandomValue(v) THEN LowerStop("a value made from Math.random")
+  ELSE IF IsClock(v) THEN LowerStop("a time the host's clock gives")
   ELSE IF IsSymmetric(v) THEN [v |-> [type |-> "lsymmetric", value |-> SymmetricOf(v.value)], ids |-> <<>>]
   ELSE IF v.type # "object" THEN [v |-> v, ids |-> <<>>]
   ELSE IF depth > 64 THEN LowerStop("an object that holds itself")

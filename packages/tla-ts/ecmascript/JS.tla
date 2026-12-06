@@ -135,6 +135,7 @@ RECURSIVE ArraySetLength(_, _, _)
 RECURSIVE ArrayDeleteDown(_, _, _)
 RECURSIVE StringGetOwnProperty(_, _)
 RECURSIVE StringGetOwnIndex(_, _)
+RECURSIVE StringUnitsIndex(_, _)
 RECURSIVE IsCanonicalIntegerUnits(_)
 RECURSIVE StringDefineOwnProperty(_, _, _, _)
 RECURSIVE StringOwnPropertyKeys(_)
@@ -179,6 +180,8 @@ RECURSIVE IsLessThan(_, _, _, _)
 RECURSIVE CodeUnitLess(_, _)
 RECURSIVE Get(_, _, _)
 RECURSIVE GetValueProperty(_, _, _)
+RECURSIVE PrimitiveGet(_, _, _, _)
+RECURSIVE PrimitivePrototype(_)
 RECURSIVE GetMethod(_, _, _)
 RECURSIVE Set(_, _, _, _, _)
 RECURSIVE CreateDataProperty(_, _, _, _)
@@ -1266,6 +1269,8 @@ RECURSIVE BNShift(_, _)
 RECURSIVE FloatFromBits(_, _)
 RECURSIVE BigNatBytes(_, _)
 RECURSIVE BytesBigNat(_)
+RECURSIVE FloatBytes(_, _)
+RECURSIVE FloatFromBytes(_, _)
 RECURSIVE BigInt64Bits(_)
 RECURSIVE BigIntFromBits64(_)
 RECURSIVE NumericToRawBytes(_, _, _)
@@ -6149,12 +6154,13 @@ ArrayDeleteDown(o, indices, i) ==
 StringGetOwnProperty(o, k) ==
   LET own == OrdinaryGetOwnProperty(o, k) IN
   IF own # Absent THEN own ELSE StringGetOwnIndex(o, k)
-StringGetOwnIndex(o, k) ==
+StringGetOwnIndex(o, k) == StringUnitsIndex(o.slots.data, k)
+StringUnitsIndex(units, k) ==
   IF ~IsString(k) \/ ~IsCanonicalIntegerUnits(k.value) THEN Absent
   ELSE LET index == StrToNum(k.value) IN
-       IF NumLess(index, NumFromInt(Len(o.slots.data))) /\ ~NumLess(index, NumFromInt(0)) /\
+       IF NumLess(index, NumFromInt(Len(units))) /\ ~NumLess(index, NumFromInt(0)) /\
           index # NegZero
-       THEN DataDesc(Str(<<o.slots.data[NumToSmallInt(index) + 1]>>), FALSE, TRUE, FALSE)
+       THEN DataDesc(Str(<<units[NumToSmallInt(index) + 1]>>), FALSE, TRUE, FALSE)
        ELSE Absent
 \* CanonicalNumericIndexString for the integers a string index can be.
 IsCanonicalIntegerUnits(units) ==
@@ -6386,8 +6392,19 @@ Get(s, v, k) == GetV(s, v, k, v)
 \* GetV (§7.3.3) on any value, which reads a primitive's property from its prototype.
 GetValueProperty(s, v, k) ==
   IF IsObject(v) THEN GetV(s, v, k, v)
-  ELSE LET o == ToObject(s, v) IN
-       IF IsAbrupt(o) THEN o ELSE GetV(o.s, Val(o), k, v)
+  ELSE IF IsNullish(v) THEN ToObject(s, v)
+  ELSE PrimitiveGet(s, v, k, v)
+\* GetV on a primitive, which reads what its wrapper object would hold without allocating it.
+PrimitiveGet(s, v, k, receiver) ==
+  IF v.type = "string" /\ k = SV("length") THEN Ok(s, IntV(Len(v.value)))
+  ELSE LET d == IF v.type = "string" THEN StringUnitsIndex(v.value, k) ELSE Absent IN
+       IF d # Absent THEN Ok(s, d.value) ELSE GetV(s, Intrinsic(s, PrimitivePrototype(v)), k, receiver)
+PrimitivePrototype(v) ==
+  CASE v.type = "string" -> "StringPrototype"
+    [] v.type = "boolean" -> "BooleanPrototype"
+    [] v.type = "number" -> "NumberPrototype"
+    [] v.type = "bigint" -> "BigIntPrototype"
+    [] v.type = "symbol" -> "SymbolPrototype"
 GetMethod(s, v, k) ==
   LET f == GetValueProperty(s, v, k) IN
   IF IsAbrupt(f) THEN f
@@ -6847,6 +6864,9 @@ GetThisValue(ref) == IF ref.this = Empty THEN ref.base ELSE ref.this
 GetValue(s, v) ==
   IF v.type # "reference" THEN Ok(s, v)
   ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")
+  ELSE IF IsPropertyReference(v) /\ ~IsObject(v.base) /\ ~IsNullish(v.base) /\ v.name.type # "private" THEN
+    LET k == IF IsPropertyKey(v.name) THEN Ok(s, v.name) ELSE ToPropertyKey(s, v.name) IN
+    IF IsAbrupt(k) THEN k ELSE PrimitiveGet(k.s, v.base, Val(k), GetThisValue(v))
   ELSE IF IsPropertyReference(v) THEN
     LET base == ToObject(s, v.base) IN
     IF IsAbrupt(base) THEN base
@@ -15259,6 +15279,9 @@ FloatFromBits(bits, f) ==
 BigNatBytes(bits, n) == [i \in 1..n |-> BNToInt(BNLowBits(BNShiftRight(bits, 8 * (i - 1)), 8))]
 BytesBigNat(bytes) ==
   IF bytes = <<>> THEN <<>> ELSE BNAdd(BNFromInt(Head(bytes)), BNShiftLeft(BytesBigNat(Tail(bytes)), 8))
+\* The little-endian bytes of the Number x in format f, and the Number that such bytes encode.
+FloatBytes(x, f) == BigNatBytes(FloatBits(x, f), (f.precision + f.exponentBits) \div 8)
+FloatFromBytes(bytes, f) == FloatFromBits(BytesBigNat(bytes), f)
 \* A BigInt modulo 2^64, as the BigNat of its two's complement bits, and the BigInt that 64
 \* two's complement bits encode.
 BigInt64Bits(b) ==
@@ -15269,7 +15292,7 @@ BigIntFromBits64(bits) ==
 NumericToRawBytes(type, v, isLittleEndian) ==
   LET bytes ==
         CASE type \in {"float16", "float32", "float64"} ->
-               BigNatBytes(FloatBits(v.value, FloatFormat(type)), ElementSize(type))
+               FloatBytes(v.value, FloatFormat(type))
           [] type = "uint8clamped" -> <<NumToUint8Clamp(v.value)>>
           [] type \in {"int8", "uint8"} -> <<NumToUint8(v.value)>>
           [] type \in {"int16", "uint16"} -> LET low == NumToUint16(v.value) IN <<low % 256, low \div 256>>
@@ -15282,7 +15305,7 @@ NumericToRawBytes(type, v, isLittleEndian) ==
 RawBytesToNumeric(type, raw, isLittleEndian) ==
   LET bytes == IF isLittleEndian THEN raw ELSE Reverse(raw)
       halves == IF Len(bytes) = 4 THEN <<bytes[3] + 256 * bytes[4], bytes[1] + 256 * bytes[2]>> ELSE <<>>
-  IN CASE type \in {"float16", "float32", "float64"} -> Num(FloatFromBits(BytesBigNat(bytes), FloatFormat(type)))
+  IN CASE type \in {"float16", "float32", "float64"} -> Num(FloatFromBytes(bytes, FloatFormat(type)))
        [] type \in {"uint8", "uint8clamped"} -> IntV(bytes[1])
        [] type = "int8" -> IntV(IF bytes[1] >= 128 THEN bytes[1] - 256 ELSE bytes[1])
        [] type = "uint16" -> IntV(bytes[1] + 256 * bytes[2])

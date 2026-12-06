@@ -208,6 +208,18 @@ export class TlaStoreLimitError extends TlaError {
   }
 }
 
+export class TlaDumpLimitError extends TlaError {
+  states: number;
+
+  constructor(limit: number, states: number) {
+    super(
+      `tla-ts can't dump a state graph within ${limit} characters: its dump passed them at ${states} states`,
+    );
+    this.name = "TlaDumpLimitError";
+    this.states = states;
+  }
+}
+
 export class TlaUncodedError extends TlaEvaluationError {}
 
 export class TlaHeadedError extends TlaEvaluationError {
@@ -274,6 +286,22 @@ export class TlaNativeDifferenceError extends TlaError {
   constructor(message: string) {
     super(message);
     this.name = "TlaNativeDifferenceError";
+  }
+}
+
+/** A call reached what the step engine doesn't run natively, which JS.tla then runs. */
+export class TlaStepEngineFallback extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaStepEngineFallback";
+  }
+}
+
+/** The step engine's differential mode found a state or completion other than JS.tla's. */
+export class TlaStepEngineDifferenceError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaStepEngineDifferenceError";
   }
 }
 
