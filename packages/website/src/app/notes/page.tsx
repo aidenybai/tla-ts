@@ -23,7 +23,9 @@ const BACKGROUND_PARAGRAPHS = [
   "Before we start - this article is a collection of ramblings by a human, primarily for human consumption.",
   "Recently I’ve been really into formal verification. I had previously learned about Lean in 2023 and wasn’t particularly blown away (I mostly wrote it off as a gimmick that really smart math-adjacent people were into). This was during the time we used do have to hand code in IDEs with dumb autocomplete.",
   "Jump to 2026 and everything has radically changed. In mathematics land, there seems to be a new proof coming out every week (see Riemann)",
-  "Software engineering has also completely changed. In the past I had felt it pretty impractical to handwrite a proof, but when AI coding (at least code generation) was solved, it sparked my attention. Now there’s a significant amount of hype of very prolific developers (See Boris tweet, poteto tweet) using formal verification to check systems for bugs.",
+];
+
+const SHIFT_PARAGRAPHS = [
   "I think broadly software engineering is going through a large shift to “verification engineering” (cite whoever coined this). Agents are great at generating code and it’s obviously impractical to try and code review all of it. Instead, you kind of want to design an “environment” where the agent can match whatever your intent is.",
   "Since 2023/24, this started off as human review → adversarial code review → agents writing better e2e tests → swarms of adversarial agents → new innovations like DST (deterministic simulation testing) or formal verification. This is an incredibly exciting time as coding is evolving to creating the system/environment of a program rather than doing the program itself.",
 ];
@@ -103,6 +105,20 @@ const Page = () => (
       <Section.Root>
         <Section.Title>{BACKGROUND_TITLE}</Section.Title>
         {BACKGROUND_PARAGRAPHS.map((paragraph) => (
+          <p key={paragraph} className="text-pretty">
+            {paragraph}
+          </p>
+        ))}
+        <p className="text-pretty">
+          Software engineering has also completely changed. In the past I had felt it pretty
+          impractical to handwrite a proof, but when AI coding (at least code generation) was
+          solved, it sparked my attention. Now there’s a significant amount of hype of very prolific
+          developers (See{" "}
+          <Link href="https://x.com/bcherny/status/2102543349102338309">Boris tweet</Link>,{" "}
+          <Link href="https://x.com/poteto/status/2118416074601545968">poteto tweet</Link>) using
+          formal verification to check systems for bugs.
+        </p>
+        {SHIFT_PARAGRAPHS.map((paragraph) => (
           <p key={paragraph} className="text-pretty">
             {paragraph}
           </p>
