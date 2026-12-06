@@ -50,11 +50,7 @@ interface JsTlaScript {
   isScript: true;
   notes: string[];
   exportCounts: ExportCounts | undefined;
-  isAugmented: boolean;
 }
-
-export const getAugmentedNote = (fileName: string) =>
-  `tla-ts reads the types of ${fileName.slice(fileName.lastIndexOf("/") + 1)} in a program of its own [augmented]: another file of its run augments what they read`;
 
 const MODEL_DEFINITIONS =
   foldNames(String.raw`CharacterOf == [u \in {CharacterUnits[c] : c \in DOMAIN CharacterUnits} |-> CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = u]
@@ -562,7 +558,6 @@ interface ModelPlan {
   entries: ReadonlySet<string>;
   reads: string;
   isShareable: boolean;
-  isAugmented: boolean;
   domDefinitions: readonly CodeDefinition[] | undefined;
   getSteps: (file: number) => string;
   extensions: readonly string[];
@@ -640,7 +635,6 @@ export const planModel = (
       isScript: true,
       notes: today.notes,
       exportCounts: today.exportCounts,
-      isAugmented: today.isAugmented,
     };
   }
   const module = today.source;
@@ -2415,7 +2409,6 @@ export const planModel = (
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
-    isAugmented: today.isAugmented,
     domDefinitions: isDriven ? getDomDefinitions(getDomDeclarations(library)) : undefined,
     getSteps: (innerFile: number) =>
       getModelSteps(innerFile, "Completed(ApplyTo(RunProgram, s)).s"),
@@ -2460,9 +2453,8 @@ export const compileModelToJsTla = (
     isStrict,
     heldExports,
   );
-  const augmented = plan.isAugmented ? [getAugmentedNote(fileName)] : [];
-  if (plan.isScript) return { ...plan, notes: [...augmented, ...plan.notes] };
-  const model = plan.finish(
+  if (plan.isScript) return plan;
+  return plan.finish(
     compileToJsTla(
       plan.code,
       fileName,
@@ -2480,5 +2472,4 @@ export const compileModelToJsTla = (
       system,
     ),
   );
-  return { ...model, notes: [...augmented, ...model.notes] };
 };

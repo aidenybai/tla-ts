@@ -3059,7 +3059,6 @@ export const frameModel = (
           calledOnLiterals: callSites.size,
         }
       : undefined,
-    isAugmented: program.isAugmented,
     text,
     source: parseModule(text),
     config,
