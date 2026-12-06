@@ -660,6 +660,26 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
+  describe("reject a time zone that Node rejects on a browser's worker, as the CLI does", () => {
+    const getSource = (expected: string) =>
+      `let named = "accepted";\ntry {\n  new Intl.DateTimeFormat("en-US", { timeZone: "Mars/Olympus" });\n} catch (error) {\n  named = error.name;\n}\nif (named !== ${JSON.stringify(expected)}) throw new Error(named);\n`;
+
+    it("agrees with Node", async () => {
+      const source = getSource("RangeError");
+      expect(runNode({ "zone.mjs": source }, "zone.mjs").status).toBe(0);
+      expect(await getOutcome(source, "zone.mjs")).toMatchObject({ status: "success" });
+      expect(await getBrowserOutcome(source, "zone.mjs", true)).toMatchObject({
+        status: "success",
+      });
+    });
+
+    it("rejects another result", async () => {
+      const source = getSource("accepted");
+      expect(runNode({ "zone.mjs": source }, "zone.mjs").stderr).toContain("Error: RangeError");
+      expect(getFailure(await getBrowserOutcome(source, "zone.mjs", true))).toContain("RangeError");
+    });
+  });
+
   describe("load only the build that a package's index requires for NODE_ENV", () => {
     const PACKAGE = {
       "node_modules/build/package.json": JSON.stringify({ name: "build", exports: "./index.js" }),

@@ -573,6 +573,48 @@ for (const step of ${JSON.stringify(steps)}) {
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  const LOOPED =
+    "Minified React error #185; visit https://react.dev/errors/185 for the full message or use the non-minified dev environment for full errors and additional helpful warnings.";
+
+  it("rejects a layout effect that updates its state at each commit", () => {
+    const outcome = checkComponents("layout.tsx", LOGGED, [
+      ["log.push(`layout ${count}`);\n  }, [count]);", "setCount(count + 1);\n  });"],
+    ]);
+    expect(outcome.node[0]).toBe(`Logged throws: Error: ${LOOPED}`);
+    expect(outcome.thrown).toEqual([`Logged throws: ${LOOPED}`]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("notes an error that a layout effect throws on purpose inside React's commit", () => {
+    const outcome = checkComponents("layout.tsx", LOGGED, [
+      ["log.push(`layout ${count}`);", 'throw new Error("laid out");'],
+    ]);
+    expect(outcome.node[0]).toBe("Logged throws: Error: laid out");
+    expect(outcome.thrown).toEqual(["Logged throws (not a violation): laid out"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  const RERENDERED =
+    "Minified React error #301; visit https://react.dev/errors/301 for the full message or use the non-minified dev environment for full errors and additional helpful warnings.";
+
+  it("rejects a component that updates its state at each render", () => {
+    const outcome = checkComponents("layout.tsx", LOGGED, [
+      ["useState(0);", "useState(0);\n  if (count < 30) setCount(count + 1);"],
+    ]);
+    expect(outcome.node[0]).toBe(`Logged throws: Error: ${RERENDERED}`);
+    expect(outcome.thrown).toEqual([`Logged throws: ${RERENDERED}`]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("renders a component that updates its state in a few renders", () => {
+    const outcome = checkComponents("layout.tsx", LOGGED, [
+      ["useState(0);", "useState(0);\n  if (count < 2) setCount(count + 1);"],
+    ]);
+    expect(outcome.node).toEqual(["click button 1: notYetLaid is true"]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   const BOTH: ComponentStep[] = [
     { kind: "mount", name: "Logged" },
     { kind: "fire", event: "click button 1", holds: "notYetBoth" },

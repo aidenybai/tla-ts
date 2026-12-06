@@ -48,7 +48,16 @@ const createWorker = (mode: Mode) => {
     counts.crossings.clear();
     try {
       const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, true, undefined, undefined, true);
-      const result = await loaded.check({ ...compiled, workers: 1, onPrint: () => {} });
+      const code = compiled.loadModule("ProgramCode");
+      const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
+      if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
+      const result = await loaded.check({
+        ...compiled,
+        preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== "ProgramCode"),
+        loadModule: (name) => (name === "ProgramCode" ? changed : compiled.loadModule(name)),
+        workers: 1,
+        onPrint: () => {},
+      });
       parentPort.postMessage({
         id: spec.id,
         status: result.status,
@@ -84,9 +93,9 @@ const createWorker = (mode: Mode) => {
   worker.on("message", (result: EngineResult & { id: number }) => pending[result.id](result));
   return {
     worker,
-    check: (source: string, fileName: string) =>
+    check: (source: string, fileName: string, change: [string, string] | undefined) =>
       new Promise<EngineResult>((resolve) => {
-        worker.postMessage({ id: pending.length, source, fileName });
+        worker.postMessage({ id: pending.length, source, fileName, change });
         pending.push(resolve);
       }),
   };
@@ -95,10 +104,15 @@ const createWorker = (mode: Mode) => {
 const workers = new Map<Mode, ReturnType<typeof createWorker>>();
 afterAll(() => Promise.all([...workers.values()].map((entry) => entry.worker.terminate())));
 
-const checkModel = (source: string, mode: Mode, fileName = "spec.ts") => {
+const checkModel = (
+  source: string,
+  mode: Mode,
+  fileName = "spec.ts",
+  change?: [string, string],
+) => {
   const found = workers.get(mode) ?? createWorker(mode);
   workers.set(mode, found);
-  return found.check(source, fileName);
+  return found.check(source, fileName, change);
 };
 
 const getEntries = (result: EngineResult, hook: string) =>
@@ -553,6 +567,33 @@ describe("compares a run with JS.tla once, where nothing nests it", () => {
   });
 });
 
+describe("tells a native answer where JS.tla stops", () => {
+  const source = `export const step = (n: 0 | 1) => [1, 2, 3].filter((value) => value * 2 > n).length;
+`;
+  const change: [string, string] = [
+    "AssumedOf(s, name, args) ==\n  LET r == ModelCall(s, name, args) IN",
+    'AssumedOf(s, name, args) ==\n  LET r == Assert(FALSE, "the changed AssumedOf stops") IN',
+  ];
+
+  it("stops where JS.tla runs alone", async () => {
+    const off = await checkModel(source, "off", "spec.ts", change);
+    expect(off.message).toContain("the changed AssumedOf stops");
+  });
+
+  it("answers where the engine runs alone", async () => {
+    const native = await checkModel(source, "on", "spec.ts", change);
+    expect(native.status).toBe("success");
+  });
+
+  it("reports the difference in a differential run", async () => {
+    const native = await checkModel(source, "differential", "spec.ts", change);
+    expect(native.message).toContain(
+      "The step engine's AssumedOf returns a value where JS.tla stops",
+    );
+    expect(native.message).toContain("the changed AssumedOf stops");
+  });
+});
+
 describe("calls the methods of primitives natively", () => {
   const getSource = (expected: string) =>
     `const hex: Record<number, string> = {};
@@ -653,6 +694,33 @@ if (hash !== ${length * 120}) throw new Error("hash " + hash);
     expect(copies).toBeGreaterThan(0);
     expect(getCopies(400)).toBe(copies);
     rmSync(directory, { recursive: true, force: true });
+  });
+});
+
+describe("multiplies 32-bit integers natively", () => {
+  const getSource = (expected: string) =>
+    `export const step = (n: 0 | 1) => {
+  let hash = 2166136261;
+  for (const char of "cn" + n) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  const label = [hash >>> 0, Math.imul(-1, 0), Math.imul(2 ** 32 + 3, -2.9), Math.imul(NaN, 5)].join(",");
+  if (n === 1 && label !== "${expected}") throw new Error("wrong: " + label);
+  return label;
+};
+`;
+
+  it("agrees with Node and JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource("965374623,0,-6,0"), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["MathBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource("965374623,0,-6,0"), "off")),
+    );
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("0"), "differential");
+    expect(native.message).toContain("wrong: 965374623,0,-6,0");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("0"), "off")));
   });
 });
 

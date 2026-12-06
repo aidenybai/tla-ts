@@ -5,6 +5,13 @@ import type { EvalControl } from "./evaluate";
 import type { SpecAction } from "./spec-description";
 import type { TlcVersion } from "./tlc/version";
 
+export interface ExportChecks {
+  /** The startup definitions that check an export, by name, with the index of the export. */
+  tables: ReadonlyMap<string, number>;
+  /** Receives the index of the export whose check starts, or -1 once none runs. */
+  mark: (index: number) => void;
+}
+
 export interface CheckerRuntime {
   getLevel: (state: (Value | undefined)[]) => number;
   getBehavior: (state: Value[]) => Value[][];
@@ -25,7 +32,7 @@ export interface CheckerRuntime {
     | undefined;
   setEveryWorkerRegister: ((key: number | string, value: Value) => void) | undefined;
   sumPossibleCounts: (() => Map<string, number>) | undefined;
-  evaluateAtStartup: <Result>(evaluate: () => Result) => Result;
+  evaluateAtStartup: <Result>(evaluate: () => Result, name: string) => Result;
   pause: (() => void) | undefined;
   readLine: (() => string | undefined) | undefined;
   printPrompt: (text: string, code?: number) => void;
