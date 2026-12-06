@@ -48,6 +48,17 @@ const TEST_GROUPS: TestGroup[] = [
     environment: "JS_TLA_WORKERS=4 ",
     files: ["tests/unit/typescript-js-tla.test.ts"],
   },
+  {
+    task: "test react",
+    environment: "",
+    files: [
+      "tests/unit/typescript-react.test.ts",
+      "tests/unit/typescript-react-components.test.ts",
+      "tests/unit/typescript-react-events.test.ts",
+      "tests/unit/typescript-react-hooks.test.ts",
+      "tests/unit/typescript-react-trees.test.ts",
+    ],
+  },
   { task: "test corpus 1/2", environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=0/2 ", files: [CORPUS] },
   { task: "test corpus 2/2", environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=1/2 ", files: [CORPUS] },
 ];
