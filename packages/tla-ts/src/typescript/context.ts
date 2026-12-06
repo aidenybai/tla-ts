@@ -241,6 +241,13 @@ const isTypedCallable = (declaration: ts.VariableDeclaration) => {
   );
 };
 
+export const getBoundNames = (name: ts.BindingName): ts.Identifier[] =>
+  ts.isIdentifier(name)
+    ? [name]
+    : name.elements.flatMap((element) =>
+        ts.isOmittedExpression(element) ? [] : getBoundNames(element.name),
+      );
+
 export const hasExports = (sourceFile: ts.SourceFile) =>
   getCommonJsExports(sourceFile).size > 0 ||
   getCommonJsFunctions(sourceFile).length > 0 ||
@@ -265,11 +272,7 @@ export const isScript = (sourceFile: ts.SourceFile) =>
   sourceFile.statements.every(
     (statement) =>
       !(ts.isExportAssignment(statement) && getFunction(statement)?.body !== undefined) &&
-      !(
-        ts.isExportDeclaration(statement) &&
-        statement.moduleSpecifier === undefined &&
-        !statement.isTypeOnly
-      ) &&
+      !(ts.isExportDeclaration(statement) && !statement.isTypeOnly) &&
       (!ts.canHaveModifiers(statement) ||
         !(ts.getModifiers(statement) ?? []).some(
           (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
