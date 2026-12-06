@@ -516,13 +516,6 @@ const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
 
 const isExported = (node: ts.Node) => hasModifier(node, ts.SyntaxKind.ExportKeyword);
 
-const isModuleItem = (node: ts.Statement) =>
-  ts.isImportDeclaration(node) ||
-  ts.isImportEqualsDeclaration(node) ||
-  ts.isExportDeclaration(node) ||
-  ts.isExportAssignment(node) ||
-  isExported(node);
-
 const getDeclaredName = (node: ts.FunctionDeclaration | ts.ClassDeclaration) =>
   node.name?.text ?? "*default*";
 
@@ -4885,10 +4878,6 @@ export const specialize = (
     const statements = sourceFile.statements;
     const isStrict = hasUseStrict(statements);
     const scope: Scope = { isStrict, isClassBody: false, isAsyncGenerator: false };
-    const item = statements.find(isModuleItem);
-    if (item !== undefined) {
-      throw new TlaTypeScriptError("tla-ts can't compile a module as a script", item);
-    }
     const lexical = getLexicalDeclarations(statements, false);
     const lexicalNames = lexical.flatMap((declaration) => declaration.names);
     const varScoped = getVarScoped(statements);

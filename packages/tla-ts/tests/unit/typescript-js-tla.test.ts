@@ -5416,6 +5416,43 @@ if (view !== "${expected}") throw new Error(view);
       });
     });
 
+    describe.each([
+      [
+        "an export",
+        "export const step = 1",
+        "const step = 1",
+        "SyntaxError: Unexpected token 'export'",
+      ],
+      [
+        "an import",
+        'import "./step.js"',
+        'const step = "./step.js"',
+        "SyntaxError: Cannot use import statement outside a module",
+      ],
+      [
+        "an import.meta",
+        "const url = import.meta.url",
+        'const url = "./step.js"',
+        "SyntaxError: Cannot use 'import.meta' outside a module",
+      ],
+    ])("%s in a script", (_name, statement, accepted, message) => {
+      it("agrees with Node", async () => {
+        expect(() => new Script(getSource(statement))).toThrow(
+          message.slice("SyntaxError: ".length),
+        );
+        expect((await checkScript(getSource(statement), false, "", "spec.js")).message).toContain(
+          message,
+        );
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(getSource(accepted))).not.toThrow();
+        expect(
+          (await checkScript(getSource(accepted), false, "", "spec.js")).message,
+        ).toBeUndefined();
+      });
+    });
+
     const isNodeParsed = (source: string, isModule: boolean) => {
       try {
         const stripped = stripTypeScriptTypes(source);

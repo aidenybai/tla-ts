@@ -13,6 +13,7 @@ import {
   hasPortedEarlyError,
   isScriptRejected,
   rejectEarlyErrors,
+  rejectScriptEarlyErrors,
 } from "../early-errors";
 import { isDeadCode } from "../common-js";
 import {
@@ -1462,7 +1463,8 @@ const rejectEntry = (
 ) => {
   const failure = getCommonJsLoadFailure(file, nodeParse);
   if (failure !== undefined) throw new TlaCommonJsLoadError(failure);
-  rejectEarlyErrors(file.sourceFile, nodeParse);
+  if (file.kind === "script") rejectScriptEarlyErrors(file.sourceFile);
+  else rejectEarlyErrors(file.sourceFile, nodeParse);
 };
 
 export const rejectModuleEntry = (source: string, fileName: string, system = getHostSystem()) =>
@@ -1511,7 +1513,7 @@ const loadFiles = (
       names,
     );
     // Node runs nothing of a script that it fails to parse.
-    rejectEarlyErrors(sourceFile);
+    rejectScriptEarlyErrors(sourceFile);
     return [
       {
         sourceFile,
