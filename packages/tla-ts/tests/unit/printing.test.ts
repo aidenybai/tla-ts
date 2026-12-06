@@ -985,6 +985,19 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("prints a record in written order when TLC's RecordValue#equals fails on a tuple of the same length", async () => {
+    const output = await checkPrinting(
+      [
+        "Order == [zb |-> 0, za |-> 0, zc |-> 0]",
+        "ASSUME LET F == <<2, 0, 1>> H == [zc |-> 1, za |-> 1, zb |-> 2] IN PrintT(<<H>> = <<F>>)",
+      ].join("\n"),
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      [],
+      "Attempted to check equality of record:\n[zc |-> 1, za |-> 1, zb |-> 2]\nwith non-record\n<<2, 0, 1>>",
+    ]);
+  });
+
   it.each([
     '<<{1} \\X {1, 2}>> \\in {<<{"x"} \\X {1}>>}',
     '{<<{1} \\X {1, 2}>>} \\subseteq {<<{"x"} \\X {1}>>}',
