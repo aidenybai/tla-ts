@@ -128,34 +128,6 @@ const getCounts = (result: EngineResult) => [
   result.message,
 ];
 
-describe("builds a check's arguments with calls of the program natively", () => {
-  const getSource = (most: number) =>
-    `export interface Bag {
-  readonly items: readonly number[];
-  has(item: number): boolean;
-}
-const make = (items: readonly number[]): Bag => ({ items, has: (item) => items.includes(item) });
-export const fromPair = (pair: readonly [0 | 1, 0 | 1]): Bag => make([...new Set(pair)].sort());
-export const size = (bag: Bag) => {
-  if (bag.items.length > ${most}) throw new Error("too many: " + bag.items.length);
-  return bag.items.length;
-};
-`;
-
-  it("agrees with JS.tla", async () => {
-    const native = await checkModel(getSource(2), "differential");
-    expect(getEntries(native, "ModelCall")).toBe(-1);
-    expect(native.status).toBe("success");
-    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
-  });
-
-  it("stops where JS.tla stops on another result", async () => {
-    const native = await checkModel(getSource(1), "differential");
-    expect(native.message).toContain("too many: 2");
-    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
-  });
-});
-
 describe("runs a model's calls of program code natively", () => {
   const getSource = (most: number) =>
     `let count = 0;
@@ -1083,6 +1055,34 @@ export const step = (n: 0 | 1) => {
     expect(getCrossed(native, ["LoopFrom", "Iterate"])).toEqual([]);
     expect(native.message).toContain("wrong: 751");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(726), "off")));
+  });
+});
+
+describe("builds a check's arguments with calls of the program natively", () => {
+  const getSource = (most: number) =>
+    `export interface Bag {
+  readonly items: readonly number[];
+  has(item: number): boolean;
+}
+const make = (items: readonly number[]): Bag => ({ items, has: (item) => items.includes(item) });
+export const fromPair = (pair: readonly [0 | 1, 0 | 1]): Bag => make([...new Set(pair)].sort());
+export const size = (bag: Bag) => {
+  if (bag.items.length > ${most}) throw new Error("too many: " + bag.items.length);
+  return bag.items.length;
+};
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(getSource(2), "differential");
+    expect(getEntries(native, "ModelCall")).toBe(8);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(1), "differential");
+    expect(native.message).toContain("too many: 2");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
   });
 });
 
