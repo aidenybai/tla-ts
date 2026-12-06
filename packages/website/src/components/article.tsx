@@ -138,7 +138,7 @@ const ArticleByline = (props: BylineProps) => (
 );
 
 const ArticleBody = (props: PartProps) => (
-  <div className="mt-8 flex flex-col gap-4 max-sm:[&_aside]:text-balance max-sm:[&>p]:text-balance max-sm:[&>section>p]:text-balance [&>section]:mt-6">
+  <div className="mt-8 flex flex-col gap-4 max-sm:[&_aside]:text-balance max-sm:[&_aside]:hyphens-auto max-sm:[&>p]:text-balance max-sm:[&>p]:hyphens-auto max-sm:[&>section>p]:text-balance max-sm:[&>section>p]:hyphens-auto [&>section]:mt-6">p]:text-balance max-sm:[&>section>p]:text-balance [&>section]:mt-6">
     {props.children}
   </div>
 );
