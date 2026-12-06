@@ -245,7 +245,7 @@ const DEFINITIONS = [
      ELSE LoadModuleNode(s, node)`,
   `JsonExports(s, node) ==
   IF node.file \\in DOMAIN s.required THEN Get(s, s.required[node.file].module, SV("exports"))
-  ELSE IF ~node.isValid THEN Assert(FALSE, "tla-ts can't load a JSON file that JSON.parse rejects, whose error Node names the file in")
+  ELSE IF ~node.isValid THEN ThrowError(s, "SyntaxError")
   ELSE LET v == JSONParse(s, Str(node.text), Undefined) IN
   IF IsAbrupt(v) THEN v ELSE
   LET module == OrdinaryObjectCreate(v.s, Intrinsic(v.s, "ObjectPrototype"))
