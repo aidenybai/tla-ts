@@ -896,7 +896,7 @@ export const Menu`,
     ],
     [
       'event.currentTarget.closest("nav") !== null',
-      '(() => {\n  if (!guard(event.currentTarget)) throw new Error("unguarded");\n  return true;\n})()',
+      '!isInside &&\n  (() => {\n    if (!guard(event.currentTarget)) throw new Error("unguarded");\n    return true;\n  })()',
     ],
   ];
 
