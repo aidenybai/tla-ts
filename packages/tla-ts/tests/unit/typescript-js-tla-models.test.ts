@@ -1332,7 +1332,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const result = await checkModel(source);
       expect(result.status).toBe("success");
       const tables = [
-        ...(result.code ?? "").matchAll(/^Calls\d+ == .*?(ConvertedTable\d+)\[/gm),
+        ...(result.code ?? "").matchAll(/^(?:Calls|Results)\d+ == .*?(ConvertedTable\d+)\[/gm),
       ].map((match) => match[1]);
       expect(tables).toHaveLength(2);
       expect(new Set(tables).size).toBe(1);

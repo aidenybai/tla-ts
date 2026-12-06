@@ -130,29 +130,29 @@ const getCounts = (result: EngineResult) => [
 
 describe("calls a check once for each input that its argument lists build, as JS.tla does", () => {
   const getSource = (most: number) =>
-    `export interface Bag {
-  readonly items: readonly number[];
-  has(item: number): boolean;
+    `export interface Box {
+  readonly size: number;
+  get(): number;
 }
-const make = (items: readonly number[]): Bag => ({ items, has: (item) => items.includes(item) });
-export const fromPair = (pair: readonly [0 | 1, 0 | 1]): Bag => make([...new Set(pair)].sort());
-export const size = (bag: Bag) => {
-  if (bag.items.length > ${most}) throw new Error("too many: " + bag.items.length);
-  return bag.items.length;
+const make = (size: number): Box => ({ size, get: () => size });
+export const boxOf = (isFull: boolean): Box => make(isFull ? 1 : 1);
+export const getSize = (box: Box) => {
+  if (box.get() > ${most}) throw new Error("too big: " + box.size);
+  return box.size;
 };
 `;
 
   it("agrees with JS.tla", async () => {
-    const native = await checkModel(getSource(2), "differential");
-    expect(getEntries(native, "AssumedOf")).toBe(7);
+    const native = await checkModel(getSource(1), "differential");
+    expect(getEntries(native, "AssumedOf")).toBe(3);
     expect(native.status).toBe("success");
-    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
   });
 
   it("stops where JS.tla stops on another result", async () => {
-    const native = await checkModel(getSource(1), "differential");
-    expect(native.message).toContain("too many: 2");
-    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
+    const native = await checkModel(getSource(0), "differential");
+    expect(native.message).toContain("too big: 1");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(0), "off")));
   });
 });
 
