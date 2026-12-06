@@ -28,9 +28,9 @@ import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
 import { CHECK_STACK_MB } from "../worker";
 import {
-  checkHeldBack,
   checkSharedGroups,
   getSharedGroup,
+  holdBackOutput,
   SHARED_PROGRAM_BUDGET,
 } from "./shared-groups";
 import type { CliSettings } from "../search";
@@ -820,9 +820,6 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           .find(fileSystem.existsSync) ?? path);
   const paths = [...new Set(specPaths.map(findSpec))];
   const held = getHeldOutput();
-  if (held !== undefined && paths.length !== 1) {
-    releaseHeldOutput(held);
-  }
   // Most of a TypeScript check's code runs a few times, which V8 runs without feedback.
   if (paths.some(isProgramPath)) setFlagsFromString("--no-lazy-feedback-allocation");
   const exitCodes: number[] = [];
@@ -835,9 +832,10 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
     (parsed.workers ?? 1) === 1 &&
     parsed.moduleOperators.length + parsed.invariants.length === 0;
   const group = isShared ? getSharedGroup() : undefined;
+  if (held !== undefined && (group?.count ?? paths.length) !== 1) releaseHeldOutput(held);
   if (isShared && group === undefined) {
     return shareFiles(paths.filter(isProgramPath), () =>
-      checkSharedGroups(process.argv.slice(2), paths.length, (first, count) => {
+      checkSharedGroups(process.argv.slice(2), paths, (first, count) => {
         const programPaths = paths.slice(first, first + count).filter(isProgramPath);
         return programPaths.length > 1
           ? import("./typescript").then((typescript) =>
@@ -856,6 +854,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
     group === undefined ? paths : paths.slice(group.first, group.first + group.count);
   const programPaths = groupPaths.filter(isProgramPath);
   const checkGroup = async () => {
+    const reportChecked = group !== undefined && group.count > 1 ? holdBackOutput() : undefined;
     const program = group?.program;
     const innerInputs =
       program === undefined
@@ -884,69 +883,67 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               ? undefined
               : (text) => fileSystem.appendFileSync(userFile, `${text}\n`),
         });
-        exitCodes.push(
-          await reportErrors(async () => {
-            const isTypeScript = isProgramPath(path);
-            if (paths.length > 1) {
-              console.log(
-                isTypeScript
-                  ? `Checking ${basename(path)}`
-                  : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
-              );
+        const exitCode = await reportErrors(async () => {
+          const isTypeScript = isProgramPath(path);
+          if (paths.length > 1) {
+            console.log(
+              isTypeScript
+                ? `Checking ${basename(path)}`
+                : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
+            );
+          }
+          try {
+            const compiled = isTypeScript
+              ? (innerInputs[programPaths.indexOf(path)] ??
+                (await (
+                  await import("./typescript")
+                ).compileTypeScriptFile(
+                  path,
+                  parsed.maxSetSize,
+                  parsed.isStrictThrows,
+                  getHeldExports(),
+                )))
+              : undefined;
+            if (held !== undefined && (compiled?.exportTables?.size ?? 0) === 0) {
+              releaseHeldOutput(held);
             }
-            try {
-              const compiled = isTypeScript
-                ? (innerInputs[programPaths.indexOf(path)] ??
-                  (await (
-                    await import("./typescript")
-                  ).compileTypeScriptFile(
-                    path,
-                    parsed.maxSetSize,
-                    parsed.isStrictThrows,
-                    getHeldExports(),
-                  )))
-                : undefined;
-              if (held !== undefined && (compiled?.exportTables?.size ?? 0) === 0) {
-                releaseHeldOutput(held);
-              }
-              for (const note of compiled?.notes ?? []) console.log(note);
-              for (const warning of compiled?.warnings ?? []) {
-                process.emitWarning(warning.message, { code: warning.code });
-              }
-              if ((compiled?.warnings ?? []).length > 0) {
-                // HACK: Node prints a warning on its next tick, before the program's own output.
-                await new Promise((onTick) => process.nextTick(onTick));
-              }
-              if (parsed.isFramePrinted && compiled?.frame !== undefined)
-                console.log(compiled.frame);
-              return await checkSpec(
-                compiled?.specPath ?? path,
-                drawSeeds(
-                  parsed,
-                  compiled === undefined
-                    ? 1
-                    : (await import("./typescript")).getProgramWorkers(compiled),
-                ),
-                dump,
-                java,
-                printer,
-                held,
-                compiled,
-              );
-            } catch (error) {
-              if (!isStackOverflow(error)) throw error;
-              throw isTypeScript
-                ? new TlaStackLimitError(CHECK_STACK_MB)
-                : createStackOverflowError();
+            for (const note of compiled?.notes ?? []) console.log(note);
+            for (const warning of compiled?.warnings ?? []) {
+              process.emitWarning(warning.message, { code: warning.code });
             }
-          }, printer),
-        );
+            if ((compiled?.warnings ?? []).length > 0) {
+              // HACK: Node prints a warning on its next tick, before the program's own output.
+              await new Promise((onTick) => process.nextTick(onTick));
+            }
+            if (parsed.isFramePrinted && compiled?.frame !== undefined) console.log(compiled.frame);
+            return await checkSpec(
+              compiled?.specPath ?? path,
+              drawSeeds(
+                parsed,
+                compiled === undefined
+                  ? 1
+                  : (await import("./typescript")).getProgramWorkers(compiled),
+              ),
+              dump,
+              java,
+              printer,
+              held,
+              compiled,
+            );
+          } catch (error) {
+            if (!isStackOverflow(error)) throw error;
+            throw isTypeScript
+              ? new TlaStackLimitError(CHECK_STACK_MB)
+              : createStackOverflowError();
+          }
+        }, printer);
+        exitCodes.push(exitCode);
+        reportChecked?.(exitCode);
       }
       return exitCodes;
     });
   };
-  const checked =
-    group !== undefined && group.count > 1 ? await checkHeldBack(checkGroup) : await checkGroup();
+  const checked = await checkGroup();
   return checked.find((exitCode) => exitCode !== EXIT_STATUS.success) ?? EXIT_STATUS.success;
 };
 

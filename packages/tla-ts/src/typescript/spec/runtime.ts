@@ -47,6 +47,9 @@ const DEFINITIONS = [
              ELSE BigInt(IF isIncrement THEN BigIntAdd(v.value, BigIntFromInt(1)) ELSE BigIntSub(v.value, BigIntFromInt(1)))
       p == PutValue(num.s, Val(r), new)
   IN IF IsAbrupt(p) THEN p ELSE Ok(p.s, IF isPostfix THEN v ELSE new)`,
+  `IsDirectEval(r, f) == ~IsAbrupt(r) /\\ SameValue(f, Intrinsic(r.s, "eval"))`,
+  `DirectEval(r, ctx, strict) ==
+  IF Val(r) = <<>> THEN Ok(r.s, Undefined) ELSE PerformEval(r.s, ctx, Val(r)[1], strict, TRUE)`,
   `CalleeThen(r) ==
   IF IsAbrupt(r) THEN r ELSE
   LET f == GetValue(r.s, Val(r)) IN

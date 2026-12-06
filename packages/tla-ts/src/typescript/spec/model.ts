@@ -551,6 +551,12 @@ interface Converter {
   lowered: string | undefined;
 }
 
+interface ConstructedTable {
+  construct: string;
+  built: string;
+  constructs: string;
+}
+
 interface ModelPlan {
   isScript: false;
   code: string;
@@ -890,23 +896,52 @@ export const planModel = (
         : `c == ${call}\n      r == IF IsAbrupt(c) THEN c ELSE PathCall(c.s, <<${runner.map(getUnits).join(", ")}>>, FALSE, <<Val(c)>>)`
     }`;
   };
+  const getStepStart = () => {
+    const definition = `ModelStepStart == StepStart(${lowered === undefined ? "ModelStartState" : "ModelState(ModelInitial)"})`;
+    if (!steps.includes(definition)) steps.push(definition);
+    return "ModelStepStart";
+  };
+  const constructedTables = new Map<string, ConstructedTable>();
+  const getConstructedTable = (domain: Expression) => {
+    const key = getDomainKey(domain);
+    const known = constructedTables.get(key);
+    if (known !== undefined) return known;
+    const construct = define(
+      "Construct",
+      (name) => `${name}(s, x) ==\n  LET ${getConstructedCall(domain, "s")}\n  IN r`,
+    );
+    const stepStart = getStepStart();
+    const built = define(
+      "Built",
+      (name) =>
+        `${name} == TLCEval([x \\in ${printExpression(domain)} |-> ${construct}(${stepStart}, x)])`,
+    );
+    const table = {
+      construct,
+      built,
+      constructs: define("Constructs", (name) => `${name}(x) == ${built}[x].c.type # "throw"`),
+    };
+    constructedTables.set(key, table);
+    return table;
+  };
+  const isConstructsFilter = (
+    expression: Expression,
+  ): expression is Extract<Expression, { kind: "SetFilter" }> =>
+    expression.kind === "SetFilter" &&
+    expression.predicate.kind === "Apply" &&
+    /^Constructs\d+$/.test(expression.predicate.operator);
   const filterConstructed = (expression: Expression): Expression =>
     JSON.parse(JSON.stringify(expression), (_value, value: unknown) => {
       if (typeof value !== "object" || value === null || !isExpression(value)) return value;
+      if (isConstructsFilter(value) && isConstructsFilter(value.bound.set)) return value.bound.set;
       if (getConstructed(value) === undefined) return value;
-      const state = lowered === undefined ? "ModelStartState" : "ModelState(ModelInitial)";
-      const operator = define(
-        "Constructs",
-        (name) =>
-          `${name}(x) ==\n  LET ${getConstructedCall(value, state)}\n  IN r.c.type # "throw"`,
-      );
       const location = value.location;
       return {
         kind: "SetFilter",
         bound: { pattern: { kind: "Name", name: "constructed" }, set: value },
         predicate: {
           kind: "Apply",
-          operator,
+          operator: getConstructedTable(value).constructs,
           args: [{ kind: "Identifier", name: "constructed", location }],
           location,
         },
@@ -1002,11 +1037,23 @@ export const planModel = (
     }
     if (domain.kind === "SetFilter") return createConverter(domain.bound.set);
     if (getConstructed(domain) !== undefined) {
+      const renamed = copyDefinitions(renameModelValues(domain));
+      const table = getConstructedTable(
+        renamed.kind === "SetMap"
+          ? {
+              ...renamed,
+              bounds: renamed.bounds.map((bound) => ({
+                ...bound,
+                set: filterConstructed(bound.set),
+              })),
+            }
+          : renamed,
+      );
       return lowerAs(
         define(
           "Convert",
           (name) =>
-            `${name}(s, x) ==\n  LET ${getConstructedCall(domain, "s")}\n  IN IF r.c.type = "throw" THEN Assert(FALSE, "tla-ts can't construct a value whose constructor throws: " \\o ThrownText(r)) ELSE [s |-> r.s, v |-> Val(r)]`,
+            `${name}(s, x) ==\n  LET r == IF s = ${getStepStart()} /\\ x \\in DOMAIN ${table.built} THEN ${table.built}[x] ELSE ${table.construct}(s, x)\n  IN IF r.c.type = "throw" THEN Assert(FALSE, "tla-ts can't construct a value whose constructor throws: " \\o ThrownText(r)) ELSE [s |-> r.s, v |-> Val(r)]`,
         ),
         undefined,
       );
@@ -1858,7 +1905,7 @@ export const planModel = (
     const domain = getArgumentDomain(set);
     const convert = define(
       "ConvertedAtStart",
-      (operatorName) => `${operatorName}(x) == ${converter}(StepStart(${getState(started)}), x)`,
+      (operatorName) => `${operatorName}(x) == ${converter}(${getStepStart()}, x)`,
     );
     // TLC evaluates a function constructor's body at each application; TLCEval makes a table.
     const table = define(
