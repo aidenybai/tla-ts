@@ -552,6 +552,31 @@ export class NativeHeap {
     return written;
   }
 
+  getIndexKeys(id: number): string[] {
+    this.checkObject(id);
+    const source = this.propsTla[id];
+    if (!isFunctionValue(source)) throw new TlaStepEngineFallback("a lazy function");
+    const buckets = this.buckets[id];
+    const keys: string[] = [];
+    for (let index = 0; index < source.domain.length; index++) {
+      const bucket = source.domain[index];
+      if (bucket === NAMED || (typeof bucket === "number" && buckets?.has(bucket) === true)) {
+        continue;
+      }
+      const props = source.range[index];
+      if (!isFunctionValue(props)) throw new TlaStepEngineFallback("a lazy bucket");
+      for (let position = 0; position < props.domain.length; position++) {
+        const key = keyFromTla(props.domain[position]);
+        if (typeof key === "string") keys.push(key);
+      }
+    }
+    for (const [bucket, written] of buckets ?? []) {
+      if (bucket === NAMED) continue;
+      for (const key of written.keys()) if (typeof key === "string") keys.push(key);
+    }
+    return keys;
+  }
+
   getKeys(id: number): NKey[] {
     const keys = this.readKeys(id);
     if (!this.isRandomKeyed[id] && keys.every(isNativeKey)) return keys;
