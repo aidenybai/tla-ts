@@ -222,6 +222,48 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
+    it.each([false, true])(
+      "checks process membership after prototype changes with isWrong=%s",
+      (isWrong) => {
+        const directory = writeFacts(
+          "membership.mjs",
+          (check) =>
+            `const before = "__esModule" in process;
+Object.prototype.__esModule = true;
+const inherited = "__esModule" in process;
+delete Object.prototype.__esModule;
+const facts = [before, inherited, "__esModule" in process].join("|");
+${check}
+`,
+          isWrong,
+        );
+        const native = runNode(directory, "membership.mjs");
+        expect(native.status).toBe(isWrong ? 1 : 0);
+        expect(getExit(runCli(directory, ["membership.mjs"]))).toEqual(getExit(native));
+      },
+    );
+
+    it.each([
+      ['"pid"', 'if (!("pid" in process)) throw new Error("pid");'],
+      [
+        '"hasOwnProperty"',
+        'delete Object.prototype.hasOwnProperty;\nif ("hasOwnProperty" in process) throw new Error("hasOwnProperty");',
+      ],
+      [
+        "Symbol.toStringTag",
+        'if (!(Symbol.toStringTag in process)) throw new Error("Symbol.toStringTag");',
+      ],
+    ])("stops at unmodeled process membership of %s", (_name, text) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "membership.mjs"), `${text}\n`);
+      expect(runNode(directory, "membership.mjs").status).toBe(0);
+      const result = runCli(directory, ["membership.mjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run the host's process, which JS.tla leaves out",
+      );
+    });
+
     it("stops at process.mainModule, which Node defines where a CommonJS module is the entry", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
