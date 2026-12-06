@@ -147,8 +147,9 @@ IsReactError(r) ==
   /\ O(r.s, r.c.value).class = "error"
   /\ "trace" \in DOMAIN O(r.s, r.c.value).slots
   /\ "callers" \in DOMAIN O(r.s, r.c.value).slots.trace
-  /\ O(r.s, r.c.value).slots.trace.callers.site # <<>>
-  /\ HostReactFile(O(r.s, r.c.value).slots.trace.callers.site[1])
+  /\ LET trace == O(r.s, r.c.value).slots.trace
+         top == IF "at" \in DOMAIN trace THEN trace.at ELSE trace.callers.site
+     IN top # <<>> /\ HostReactFile(top[1])
 \* Whether a component whose render with react-dom/server threw thrown is still mounted: where the
 \* render returned, or threw an error that React made, as a component that loops on its updates
 \* makes, and that react-dom/server makes too where a component suspends without a Suspense boundary,

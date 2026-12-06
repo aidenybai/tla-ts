@@ -293,7 +293,7 @@ describe("npm WPT browser coverage", () => {
   it("retains unsupported browser APIs as unsupported", async () => {
     const file = "test/web-platform-tests/wpt/browser.js";
     fileSystem.mkdirSync(dirname(join(root, file)), { recursive: true });
-    fileSystem.writeFileSync(join(root, file), "document.createElement('div');\n");
+    fileSystem.writeFileSync(join(root, file), "fetch('https://example.com');\n");
     const result = await checkNpmFile(root, file);
     expect(result.kind).toBe("unsupported");
     expect(result.exit).not.toBe(0);

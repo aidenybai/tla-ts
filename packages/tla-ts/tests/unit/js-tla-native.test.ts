@@ -95,7 +95,10 @@ describe("runs JS.tla's native operators as their TLA+ does", () => {
       "a strict that fails where a global's reference reads it",
       "IdentifierValue(ChainState, 13, Name(1), CHOOSE x \\in {} : TRUE, <<>>)",
     ],
-    ["an environment past the heap", "IdentifierValue(ChainState, 30, <<120>>, TRUE, <<1, 12, 5>>)"],
+    [
+      "an environment past the heap",
+      "IdentifierValue(ChainState, 30, <<120>>, TRUE, <<1, 12, 5>>)",
+    ],
   ])(
     "reads identifiers as the TLA+ does on %s",
     { timeout: 180_000 },
