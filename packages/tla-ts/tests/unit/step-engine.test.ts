@@ -741,6 +741,63 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("makes and sets dates natively", () => {
+  const getSource = (expected: number) =>
+    `const times = [
+  0, -0, 1.5, -0.5, 2 ** 40 + 0.25, 1710054000000, 1730613600000.5, 8.64e15, 8.64e15 + 1,
+  -8.64e15, -8.64e15 - 1, NaN, Infinity, -Infinity,
+];
+let index = 0;
+let shown = "";
+export const step = (n: 0 | 1) => {
+  if (new Date(-0.5).getTime() !== ${expected}) throw new Error("wrong: " + n);
+  const date = new Date(NaN);
+  const set = date.setTime(times[index] - n);
+  const copy = new Date(date);
+  const made = new Date(times[index]);
+  const fields = [made.getUTCFullYear(), made.getUTCMonth(), made.getUTCDate(), made.getUTCDay(),
+    made.getUTCHours(), made.getUTCMinutes(), made.getUTCSeconds(), made.getUTCMilliseconds()];
+  shown = \`\${set} \${copy.valueOf()} \${made.getTime()} \${fields}\`;
+  index = (index + 1) % times.length;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(0), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["DateBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(0), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(-1), "differential");
+    expect(native.message).toContain("wrong: 0");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(-1), "off")));
+  });
+});
+
+describe("reads a date's local time as JS.tla does in the host's time zone", () => {
+  const getSource = (read: string) =>
+    `const times = [0, 1710054000000, 1730613600000, 8.64e15, -8.64e15, NaN];
+let index = 0;
+let shown = "";
+export const step = () => {
+  const date = new Date(times[index]);
+  shown = \`\${${read}}\`;
+  index = (index + 1) % times.length;
+};
+`;
+
+  it.each([
+    "[date.getFullYear(), date.getMonth(), date.getDate(), date.getDay(), date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds()]",
+    "date.getTimezoneOffset()",
+  ])("agrees with JS.tla on %s", async (read) => {
+    const off = getCounts(await checkModel(getSource(read), "off"));
+    expect(getCounts(await checkModel(getSource(read), "on"))).toEqual(off);
+    expect(getCounts(await checkModel(getSource(read), "differential"))).toEqual(off);
+  });
+});
+
 describe("defines classes natively", () => {
   const getSource = (expected: number) =>
     `class Base {
@@ -946,6 +1003,53 @@ export const step = (n: 0 | 1) => {
     expect(native.message).toContain("tla-ts can't read a value made from Math.random");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
+});
+
+describe("keeps objects with keys made from Math.random in the step engine", () => {
+  const getSource = (body: string, key = `"__reactFiber$" + Math.random().toString(36).slice(2)`) =>
+    `const fiberKey = ${key};
+const nodes: Record<string, unknown>[] = [{ text: "a" }, { text: "b" }];
+for (const node of nodes) node[fiberKey] = { count: 0 };
+export const click = (n: 0 | 1) => {
+  const node = nodes[n];
+  const fiber = node[fiberKey] as { count: number };
+  fiber.count = (fiber.count + 1) % 3;
+  ${body}
+  return fiber.count;
+};
+`;
+  const readMissing = "node.label = String(fiber.count) + String(node.missing);";
+  const readMaybeEqual = 'node.label = String(fiber.count) + String(node["__reactFiber$x"]);';
+
+  it("agrees with JS.tla without falling back to it", async () => {
+    const native = await checkModel(getSource(readMissing), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.fallbacks.filter((entry) => entry[0].includes("Math.random"))).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(readMissing), "off")));
+  });
+
+  it("tells a key apart by the units that end a key made from Math.random", async () => {
+    const source = getSource(readMissing, `Math.random().toString(36).slice(2) + "$fiber"`);
+    const native = await checkModel(source, "differential");
+    expect(native.fallbacks.filter((entry) => entry[0].includes("Math.random"))).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it.each([
+    ["before", readMaybeEqual],
+    ["after", `node.text = "c";\n  ${readMaybeEqual}`],
+  ])(
+    "stops where a key may equal one made from Math.random %s a write, as JS.tla does",
+    async (_name, body) => {
+      const native = await checkModel(getSource(body), "on");
+      expect(native.message).toContain(
+        "tla-ts can't tell whether a value made from Math.random equals another",
+      );
+      expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(body), "off")));
+    },
+  );
 });
 
 describe("replays a failure in JS.tla", () => {
@@ -1397,5 +1501,110 @@ export const rank = (n: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
     const native = await checkModel(getSource(2616), "differential");
     expect(native.message).toContain("wrong: 2615");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2616), "off")));
+  });
+});
+
+describe("pops and shortens an array natively", () => {
+  const POPPED = "true,two,1,|0|0|undefined|0|2|2|false|3|1|6|1";
+  const getSource = (expected: string, last: string) =>
+    `let kept: number[] = [];
+export const drain = (n: 0 | 1 | 2) => {
+  const items: unknown[] = [1, "two", true];
+  let popped = "";
+  for (let index = 0; index <= n; index++) popped += String(items.pop()) + ",";
+  const empty: number[] = [];
+  const none = empty.pop();
+  const cut = [0, 1, 2, 3, 4];
+  cut.length = 2;
+  const grown = [0];
+  grown.length = 3;
+  const sparse: number[] = [];
+  sparse[3000000000] = 1;
+  sparse[5] = 2;
+  sparse.length = 6;
+  const summary = \`\${popped}|\${items.length}|\${Object.keys(items).length}|\${String(none)}|\${empty.length}|\${cut.length}|\${Object.keys(cut).length}|\${2 in cut}|\${grown.length}|\${Object.keys(grown).length}|\${sparse.length}|\${Object.keys(sparse).length}\`;
+  if (n === 2 && summary !== "${expected}") throw new Error("wrong: " + summary);
+  if (n === 2) {
+    kept = [7, 8, 9];
+    ${last}
+  }
+  return summary;
+};
+`;
+  const POP = `Object.defineProperty(kept, "length", { writable: false });
+    kept.pop();`;
+  const SHORTEN = `Object.defineProperty(kept, 1, { configurable: false });
+    kept.length = 0;`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(POPPED, POP), "differential");
+    expect(native.message).toContain("Cannot assign to read only property 'length'");
+    expect(getCrossed(native, ["ArrayBuiltin", "DefineOwnProperty"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(POPPED, POP), "off")));
+  });
+
+  it("stops shortening at an element it can't delete, as JS.tla does", async () => {
+    const native = await checkModel(getSource(POPPED, SHORTEN), "differential");
+    expect(getCrossed(native, ["DefineOwnProperty"])).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(POPPED, SHORTEN), "off")),
+    );
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${POPPED}!`, POP), "differential");
+    expect(native.message).toContain(`wrong: ${POPPED}`);
+  });
+});
+
+describe("destructures an array natively", () => {
+  const getSource = (expected: number) =>
+    `const pairs: [string, number][] = [["a", 1], ["bb", 2], ["ccc", 3]];
+export const unpack = (n: 0 | 1 | 2) => {
+  let closed = 0;
+  const counted: Iterable<number> = {
+    [Symbol.iterator]() {
+      let index = 0;
+      return {
+        next: () => ({ value: index++, done: index > 3 }) as IteratorResult<number>,
+        return: () => {
+          closed += 1;
+          return { value: undefined, done: true } as IteratorResult<number>;
+        },
+      };
+    },
+  };
+  const [name, size] = pairs[n];
+  const triple: number[] = [n, n + 1, n + 2];
+  const [first, , third, fourth = 10 * n] = triple;
+  const [[inner]] = [[size]];
+  const [left, right] = counted;
+  const [, , , beyond = 7] = counted;
+  const total =
+    name.length + size + first + third + fourth + inner + left + right + beyond + closed;
+  if (n === 2 && total !== ${expected}) throw new Error("wrong: " + total);
+  return total;
+};
+`;
+  const PORTED = [
+    "Pattern",
+    "GetIterator",
+    "ResolveBindingIn",
+    "IteratorNextForBinding",
+    "IteratorBindThen",
+    "WithIt",
+  ];
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(44), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, PORTED)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(44), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(45), "differential");
+    expect(native.message).toContain("wrong: 44");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(45), "off")));
   });
 });

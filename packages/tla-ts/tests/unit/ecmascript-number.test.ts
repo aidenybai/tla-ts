@@ -549,6 +549,15 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
     expect(await getPrintedResults("ESNumber", results)).toEqual(expected);
   });
 
+  it("compares Numbers natively as its TLA+ does", async () => {
+    const results = ARITHMETIC_PAIRS.filter(
+      (entry) => !Number.isNaN(entry[0]) && !Number.isNaN(entry[1]),
+    ).map((entry) => `NumCompare(${encodeNumber(entry[0])}, ${encodeNumber(entry[1])})`);
+    const expected = await getPrintedResults("ESNumberPlain", results);
+    expect(expected[0]).toBe("success");
+    expect(await getPrintedResults("ESNumber", results)).toEqual(expected);
+  });
+
   it("computes the 32-bit integer operators and integer strings natively as its TLA+ does", async () => {
     const operands = [
       0,
