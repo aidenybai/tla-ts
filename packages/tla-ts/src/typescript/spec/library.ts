@@ -285,6 +285,7 @@ export const HOOKS = new Map([
   ["HostDefaultStackTraceLimit", "file"],
   ["HostDateFormat", "key"],
   ["HostLocale", "tag"],
+  ["HostCanonicalLocale", "tag"],
   ["HostRealmFact", "name"],
   ["HostParseDate", "u"],
   ["HostCalendarYear", "key"],

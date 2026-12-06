@@ -121,6 +121,8 @@ const checkModule = (source: string, fileName = "/tla-ts/stack.ts") =>
   checkSpec({ source, fileName, isModule: true, appended: "" });
 
 const THREW = "the script threw an exception";
+const getChecked = (expression: string, expected: string) =>
+  `const result = String(${expression}); if (result !== "${expected}") throw new Error(result);`;
 
 describe.concurrent("compiles scripts by specializing JS.tla", () => {
   describe("computes doubles, their powers and floors, and signed zeros", () => {
@@ -1815,14 +1817,19 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       );
     });
 
-    it("stops at a locale-sensitive method and at a computed date string outside ECMA-262's formats", async () => {
+    it("answers a locale-sensitive method of computed values as Node does", async () => {
+      const expression =
+        'new Date("abcd".length * 1000).toLocaleString("de-DE") + "I".toLocaleLowerCase(["t", "r"].join(""))';
       expect(
-        (await checkScript('new Date("abcd".length * 1000).toLocaleString("de-DE");')).message,
-      ).toContain("tla-ts can't");
-      expect((await checkScript('Date.parse("Thu Jan 01 " + 1970);')).message).toContain(
-        "tla-ts can't",
+        (await checkScript(getChecked(expression, "1.1.1970, 00:00:04\\u0131"))).message,
+      ).toBeUndefined();
+      expect((await checkScript(getChecked(expression, "1.1.1970, 00:00:04i"))).message).toContain(
+        THREW,
       );
-      expect((await checkScript('"I".toLocaleLowerCase(["t", "r"].join(""));')).message).toContain(
+    });
+
+    it("stops at a computed date string outside ECMA-262's formats", async () => {
+      expect((await checkScript('Date.parse("Thu Jan 01 " + 1970);')).message).toContain(
         "tla-ts can't",
       );
     });
@@ -1925,10 +1932,14 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       ).toContain(THREW);
     });
 
-    it("stops at an element whose toLocaleString formats a value the program computes", async () => {
+    it("formats an element whose toLocaleString formats a value the program computes, as Node does", async () => {
+      const expression = '[new Date("abcd".length * 1000)].toLocaleString("de-DE")';
       expect(
-        (await checkScript('[new Date("abcd".length * 1000)].toLocaleString("de-DE");')).message,
-      ).toContain("tla-ts can't");
+        (await checkScript(getChecked(expression, "1.1.1970, 00:00:04"))).message,
+      ).toBeUndefined();
+      expect((await checkScript(getChecked(expression, "1.1.1970, 00:00:05"))).message).toContain(
+        THREW,
+      );
     });
   });
 
@@ -2565,9 +2576,10 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource(expected))).message).toContain(THREW);
       });
 
-      it("stops at a locale other than English for an object that the host's Intl doesn't format", async () => {
-        const source = 'new Temporal.PlainDate(2024, 12, [26].length).toLocaleString("de");';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("formats a computed object in a locale other than English as Node does", async () => {
+        const expression = 'new Temporal.PlainDate(2024, 12, [26].length).toLocaleString("de")';
+        expect((await checkScript(getChecked(expression, "1.12.2024"))).message).toBeUndefined();
+        expect((await checkScript(getChecked(expression, "12/1/2024"))).message).toContain(THREW);
       });
     },
   );
@@ -2612,10 +2624,11 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource(expected))).message).toContain(THREW);
       });
 
-      it("stops at a Temporal object that the program's literals don't make", async () => {
-        const source =
-          'new Temporal.PlainDate(2021, 8, 4).add({ days: [1].length }).toLocaleString("de-AT");';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("formats a Temporal object that the program's literals don't make, as Node does", async () => {
+        const expression =
+          'new Temporal.PlainDate(2021, 8, 4).add({ days: [1].length }).toLocaleString("de-AT")';
+        expect((await checkScript(getChecked(expression, "5.8.2021"))).message).toBeUndefined();
+        expect((await checkScript(getChecked(expression, "4.8.2021"))).message).toContain(THREW);
       });
     },
   );
@@ -2767,14 +2780,23 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
     });
 
-    it("stops at a constructor whose options the host's table leaves out", async () => {
-      const source = 'new Intl.DurationFormat("en", { numberingSystem: ["ar", "ab"].join("") });';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
-    });
+    describe("constructs a format and reads a locale that the program computes, as Node does", () => {
+      const getInnerSource = (expected: string) => `
+        const format = new Intl.DurationFormat("en", { numberingSystem: ["ar", "ab"].join("") });
+        const tags = Intl.getCanonicalLocales(["de", "at"].join("-")).join();
+        const result = format.format({ hours: 1, minutes: 2 }) + "|" + tags;
+        if (result !== "${expected}") throw new Error(result);
+      `;
 
-    it("stops at a locale that the program doesn't write", async () => {
-      const source = 'Intl.getCanonicalLocales(["de", "AT"].join("-"));';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("agrees with Node", async () => {
+        const expected = "\u0661 hr, \u0662 min|de-AT";
+        expect((await checkScript(getInnerSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const expected = "1 hr, 2 min|de-AT";
+        expect((await checkScript(getInnerSource(expected))).message).toContain(THREW);
+      });
     });
 
     describe("rejects a string that isn't a tag as Node does", () => {
@@ -3052,9 +3074,10 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
     });
 
-    it("stops at a method, which reads locale data", async () => {
-      const source = 'new Intl.Collator().compare(String.fromCharCode(120), "b");';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
+    it("answers a method, which reads locale data, as Node does", async () => {
+      const expression = 'new Intl.Collator().compare(String.fromCharCode(120), "b")';
+      expect((await checkScript(getChecked(expression, "1"))).message).toBeUndefined();
+      expect((await checkScript(getChecked(expression, "-1"))).message).toContain(THREW);
     });
   });
 
@@ -3106,10 +3129,19 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
     });
 
-    it("stops at a format of a date that the host's table leaves out", async () => {
-      const source =
-        'new Intl.DateTimeFormat("de", { timeZone: "UTC" }).format(Date.UTC([2024].length));';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
+    describe("formats a date that the program computes, as Node does", () => {
+      const getInnerSource = (expected: string) => `
+        const text = new Intl.DateTimeFormat("de", { timeZone: "UTC" }).format(Date.UTC([2024].length));
+        if (text !== "${expected}") throw new Error(text);
+      `;
+
+      it("agrees with Node", async () => {
+        expect((await checkScript(getInnerSource("1.1.1901"))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect((await checkScript(getInnerSource("1.1.2024"))).message).toContain(THREW);
+      });
     });
   });
 
@@ -3164,9 +3196,47 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
     });
 
-    it("stops at a value that the program doesn't write", async () => {
-      const source = 'new Intl.NumberFormat("en-US").format(Math.PI);';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
+    describe("formats a value that the program computes, as Node does", () => {
+      const getInnerSource = (expected: string) => `
+        const text = new Intl.NumberFormat("en-US").format(Math.PI);
+        if (text !== "${expected}") throw new Error(text);
+      `;
+
+      it("agrees with Node", async () => {
+        expect((await checkScript(getInnerSource("3.142"))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect((await checkScript(getInnerSource("3.14"))).message).toContain(THREW);
+      });
+    });
+
+    describe("answers each service for values that the program computes, as Node does", () => {
+      const getInnerSource = (expected: string) => `
+        const n = 1234.5 + Number("1");
+        const result = [
+          new Intl.NumberFormat("de-DE").format(n),
+          n.toLocaleString("en-IN", { style: "currency", currency: "INR" }),
+          ["b", "a", "ä", "z"].sort((x, y) => x.localeCompare(y, "de")).join(),
+          new Intl.PluralRules("en", { type: "ordinal" }).select(n | 0),
+          new Intl.Locale(["en", "US", "u", "nu", "arab"].join("-")).numberingSystem,
+          new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "full" }).format(Date.UTC(2024, 1, 3) + n),
+          "héllo wörld".split(" ").map((word) => word.toLocaleUpperCase("tr")).join("-"),
+        ].join("|");
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        const expected =
+          "1.235,5|\u20b91,235.50|a,\u00e4,b,z|other|arab|Saturday, February 3, 2024|H\u00c9LLO-W\u00d6RLD";
+        expect((await checkScript(getInnerSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const expected =
+          "1.235,5|\u20b91,235.50|a,b,\u00e4,z|other|arab|Saturday, February 3, 2024|H\u00c9LLO-W\u00d6RLD";
+        expect((await checkScript(getInnerSource(expected))).message).toContain(THREW);
+      });
     });
 
     const getCompareSource = (count: number) => `
@@ -3177,8 +3247,11 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getCompareSource(80))).message).toBeUndefined();
     });
 
-    it("stops at a compare of a program whose ranks the table can't hold", async () => {
-      expect((await checkScript(getCompareSource(5001))).message).toContain("tla-ts can't");
+    it("compares the strings of a program whose ranks the table can't hold", async () => {
+      expect((await checkScript(getCompareSource(5001))).message).toBeUndefined();
+      expect(
+        (await checkScript(getCompareSource(5001).replace("!== -1", "!== 1"))).message,
+      ).toContain(THREW);
     });
   });
 
@@ -3286,9 +3359,10 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource("1.234,5,6|7|0|-1|İ|i"))).message).toContain(THREW);
       });
 
-      it("stops at a case mapping of a string that the program doesn't write", async () => {
-        const source = 'String.fromCharCode(105).toLocaleUpperCase("tr");';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("maps the case of a string that the program doesn't write, as Node does", async () => {
+        const expression = 'String.fromCharCode(105).toLocaleUpperCase("tr")';
+        expect((await checkScript(getChecked(expression, "\\u0130"))).message).toBeUndefined();
+        expect((await checkScript(getChecked(expression, "I"))).message).toContain(THREW);
       });
     },
   );
@@ -3321,9 +3395,10 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         );
       });
 
-      it("stops at a locale that the program joins of parts", async () => {
-        const source = 'new Intl.NumberFormat(["d", "e"].join("")).format(1);';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("formats in a locale that the program joins of parts, as Node does", async () => {
+        const expression = 'new Intl.NumberFormat(["d", "e"].join("")).format(1.5)';
+        expect((await checkScript(getChecked(expression, "1,5"))).message).toBeUndefined();
+        expect((await checkScript(getChecked(expression, "1.5"))).message).toContain(THREW);
       });
     },
   );
@@ -3377,9 +3452,14 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         ).toContain(THREW);
       });
 
-      it("stops at a time value that the program doesn't write", async () => {
-        const source = 'new Date("abcd".length * 1000).toLocaleString("en-US");';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("formats a time value that the program doesn't write, as Node does", async () => {
+        const expression = 'new Date("abcd".length * 1000).toLocaleString("en-US")';
+        expect(
+          (await checkScript(getChecked(expression, "1/1/1970, 12:00:04 AM"))).message,
+        ).toBeUndefined();
+        expect(
+          (await checkScript(getChecked(expression, "1/1/1970, 12:00:04 PM"))).message,
+        ).toContain(THREW);
       });
     },
   );
@@ -3406,9 +3486,10 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource(expected))).message).toContain(THREW);
       });
 
-      it("stops at a value that arithmetic of a computed value makes", async () => {
-        const source = 'new Intl.NumberFormat("en").format("abc".length ** 10);';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("formats a value that arithmetic of a computed value makes, as Node does", async () => {
+        const expression = 'new Intl.NumberFormat("en").format("abc".length ** 10)';
+        expect((await checkScript(getChecked(expression, "59,049"))).message).toBeUndefined();
+        expect((await checkScript(getChecked(expression, "59049"))).message).toContain(THREW);
       });
     },
   );
@@ -3440,9 +3521,12 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource("RangeError;RangeError;"))).message).toContain(THREW);
       });
 
-      it("stops at a range of time values that the program doesn't write", async () => {
-        const source = 'new Intl.DateTimeFormat("de").formatRange(0, "abcd".length * 1000);';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("formats a range of time values that the program doesn't write, as Node does", async () => {
+        const expression = 'new Intl.DateTimeFormat("de").formatRange(0, "abcd".length * 86400000)';
+        expect(
+          (await checkScript(getChecked(expression, "01.\\u201305.01.1970"))).message,
+        ).toBeUndefined();
+        expect((await checkScript(getChecked(expression, "1.1.1970"))).message).toContain(THREW);
       });
     },
   );
@@ -3462,11 +3546,13 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(32, "1-2"))).message).toContain(THREW);
     });
 
-    it.each([33, 3000])("stops at a range of %i numbers, past the bound", async (count) => {
-      expect((await checkScript(getSource(count, "1–2"))).message).toContain(
-        "tla-ts can't model a value the host's Intl table leaves out",
-      );
-    });
+    it.each([33, 3000])(
+      "formats a range of %i numbers, past the bound, as Node does",
+      async (count) => {
+        expect((await checkScript(getSource(count, "1–2"))).message).toBeUndefined();
+        expect((await checkScript(getSource(count, "1-2"))).message).toContain(THREW);
+      },
+    );
   });
 
   describe.runIf(Reflect.has(globalThis, "Temporal"))(
@@ -3501,10 +3587,11 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         );
       });
 
-      it("stops at a locale whose patterns the table leaves out", async () => {
-        const source =
-          'new Intl.DateTimeFormat("de").format(new Temporal.PlainDate(2000, 5, [2].length));';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("formats in a locale whose patterns the table leaves out, as Node does", async () => {
+        const expression =
+          'new Intl.DateTimeFormat("de").format(new Temporal.PlainDate(2000, 5, [2].length))';
+        expect((await checkScript(getChecked(expression, "1.5.2000"))).message).toBeUndefined();
+        expect((await checkScript(getChecked(expression, "5/1/2000"))).message).toContain(THREW);
       });
     },
   );
@@ -3540,10 +3627,13 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource(expected))).message).toContain(THREW);
       });
 
-      it("stops at a calendar option", async () => {
-        const source =
-          'new Temporal.PlainDate(2000, 5, [2].length).toLocaleString("en", { calendar: "hebrew" });';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("formats in a calendar option's calendar, as Node does", async () => {
+        const expression =
+          'new Temporal.PlainDate(2000, 5, [2].length).toLocaleString("en", { calendar: "hebrew" })';
+        expect(
+          (await checkScript(getChecked(expression, "26 Nisan 5760"))).message,
+        ).toBeUndefined();
+        expect((await checkScript(getChecked(expression, "5/1/2000"))).message).toContain(THREW);
       });
     },
   );

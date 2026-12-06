@@ -48,6 +48,7 @@ export interface StartMessage extends Pick<
   | "maxSetSize"
   | "isLazyValueExpanded"
   | "seed"
+  | "intlTimeZone"
 > {
   type: "start";
   config: ModelConfig;
@@ -413,6 +414,7 @@ const checkWithWorkers = async (
       fingerprintPolynomial: options.fingerprintPolynomial,
       maxSetSize: options.maxSetSize,
       isLazyValueExpanded: options.isLazyValueExpanded,
+      intlTimeZone: options.intlTimeZone,
       fingerprints: getSharedFingerprintBuffers(sharedFingerprints),
       requests,
       remaining,

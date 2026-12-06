@@ -1,13 +1,7 @@
 import type { Library } from "./library";
 import { printCode } from "./code-tree";
+import { getLocaleFacts, type LocaleFacts } from "./host-intl";
 import { getNumber } from "./specialize";
-
-interface HostLocale {
-  canonical: string;
-  lookup: string[];
-  bestFit: string[];
-  differs: string[];
-}
 
 export interface HostRealm {
   scriptGlobals: string[];
@@ -21,8 +15,8 @@ export interface HostRealm {
   zoneName: string;
   parseDate?: (text: string) => number;
   isRejectedZone?: (name: string) => boolean;
-  getLocale?: (tag: string) => HostLocale | undefined;
-  recordedLocales: { tag: string; locale?: HostLocale }[];
+  getLocale?: (tag: string) => LocaleFacts | undefined;
+  recordedLocales: { tag: string; locale?: LocaleFacts }[];
 }
 
 export interface RuntimeRealm {
@@ -30,6 +24,9 @@ export interface RuntimeRealm {
   missingProperties: HostRealm["missingProperties"];
   keyOrders: HostRealm["keyOrders"];
 }
+
+export const getIntlTimeZone = (realm: HostRealm) =>
+  realm.getLocale === undefined ? undefined : realm.timeZone;
 
 export const getRuntimeRealmKey = (realm: RuntimeRealm) =>
   JSON.stringify([
@@ -79,18 +76,6 @@ const MODELED_GLOBALS = new Set([
 ]);
 
 const QUIET_CONSTRUCTORS = new Set(["TextEncoder", "TextDecoder", "AbortController"]);
-
-const LOCALE_SERVICES = [
-  "Collator",
-  "DateTimeFormat",
-  "DisplayNames",
-  "DurationFormat",
-  "ListFormat",
-  "NumberFormat",
-  "PluralRules",
-  "RelativeTimeFormat",
-  "Segmenter",
-];
 
 const getBoolean = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 
@@ -241,36 +226,6 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
   );
   const known = new Set(query.keys);
   const symbols = query.symbols;
-  const getLocale = (tag: string): HostLocale | undefined => {
-    const canonical = (() => {
-      try {
-        return Intl.getCanonicalLocales(tag)[0];
-      } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        return undefined;
-      }
-    })();
-    if (canonical === undefined) return undefined;
-    const getSupported = (localeMatcher: string) =>
-      LOCALE_SERVICES.filter((service) => {
-        const supported: unknown = Reflect.apply(
-          Reflect.get(Reflect.get(Intl, service), "supportedLocalesOf"),
-          undefined,
-          [tag, { localeMatcher }],
-        );
-        return Array.isArray(supported) && supported.length > 0;
-      });
-    const lookup = getSupported("lookup");
-    const bestFit = getSupported("best fit");
-    return {
-      canonical,
-      lookup,
-      bestFit,
-      differs: LOCALE_SERVICES.filter(
-        (service) => lookup.includes(service) !== bestFit.includes(service),
-      ),
-    };
-  };
   const defaults = new Intl.DateTimeFormat().resolvedOptions();
   let recordedLocales: HostRealm["recordedLocales"] | undefined;
   return {
@@ -335,9 +290,9 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
     zoneName: / \(.*\)$/.exec(new Date(0).toString())?.[0] ?? "",
     parseDate: (text) => Date.parse(text),
     isRejectedZone: (name) => isRejectedZone(scriptGlobal, name),
-    getLocale,
+    getLocale: getLocaleFacts,
     get recordedLocales() {
-      recordedLocales ??= RECORDED_LOCALE_TAGS.map((tag) => ({ tag, locale: getLocale(tag) }));
+      recordedLocales ??= RECORDED_LOCALE_TAGS.map((tag) => ({ tag, locale: getLocaleFacts(tag) }));
       return recordedLocales;
     },
   };

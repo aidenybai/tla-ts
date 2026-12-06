@@ -33,7 +33,7 @@ import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
-import type { HostRealm } from "./realm";
+import { getIntlTimeZone, type HostRealm } from "./realm";
 import {
   getHostCalendars,
   getHostDateFormat,
@@ -111,6 +111,7 @@ export interface JsTlaSpec {
   preparedModules: PreparedModule[];
   codeLength: number;
   typelessModules: readonly TypelessModule[];
+  intlTimeZone: string | undefined;
 }
 
 interface JsTlaSteps {
@@ -2128,7 +2129,7 @@ export const compileToJsTla = (
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const intl = getHostIntl(
     files.map((file) => file.sourceFile),
-    runtime.realm.getLocale === undefined ? new Set<string>() : words,
+    new Set<string>(),
   );
   const hostDefinitions: CodeDefinition[] = [
     {
@@ -2184,6 +2185,11 @@ export const compileToJsTla = (
         intl.literals,
         runtime.realm,
       ),
+    },
+    {
+      name: "HostCanonicalLocale",
+      arity: 1,
+      text: "HostCanonicalLocale(tag) == HostLocale(tag)",
     },
     {
       name: "HostFileLocation",
@@ -2369,5 +2375,6 @@ export const compileToJsTla = (
     codeLength: laidOut.length,
     preparedModules: [...runtime.modules, view, code.programCode],
     typelessModules: compiled.typelessModules,
+    intlTimeZone: getIntlTimeZone(runtime.realm),
   };
 };

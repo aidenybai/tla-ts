@@ -70,6 +70,7 @@ interface WorkerSettings extends Pick<
   | "runtimeInvariants"
   | "hasUserFile"
   | "errorCodes"
+  | "intlTimeZone"
 > {}
 
 export interface WorkerStart {

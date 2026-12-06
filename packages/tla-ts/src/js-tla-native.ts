@@ -3,6 +3,11 @@ import { TlaEvaluationError } from "./errors";
 import { canonicalCounts, isCheckKept } from "./js-tla-canonical";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import {
+  getCanonicalLocaleAnswer,
+  getIntlAnswer,
+  getLocaleAnswer,
+} from "./typescript/spec/host-intl";
+import {
   evaluate,
   getLazyArgument,
   toKeepLazyContext,
@@ -275,7 +280,10 @@ const createDefine =
 const isStringCharacter = (code: number) =>
   (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 12 || code === 13;
 
-export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin[] => {
+export const createJsTlaProgramOperators = (
+  callReplaced: CallReplaced,
+  intlTimeZone: string | undefined,
+): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
     ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced) : []),
@@ -295,6 +303,13 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
       }
       return isKept;
     }),
+    ...(intlTimeZone === undefined
+      ? []
+      : [
+          define("ProgramHostIntl", 1, (args) => getIntlAnswer(intlTimeZone, args[0])),
+          define("ProgramHostLocale", 1, (args) => getLocaleAnswer(args[0])),
+          define("ProgramHostCanonicalLocale", 1, (args) => getCanonicalLocaleAnswer(args[0])),
+        ]),
     define("SetToSeq", 1, (args) => {
       const set = args[0];
       return typeof set === "object" && set.kind === "Set" && isNormalizedSet(set)

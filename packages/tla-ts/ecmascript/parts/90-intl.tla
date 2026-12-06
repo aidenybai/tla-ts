@@ -201,7 +201,7 @@ FilterLocales(s, service, requested, options) ==
   LET o == IF options = Undefined THEN OrdinaryObjectCreate(s, Null) ELSE ToObject(s, options) IN IF IsAbrupt(o) THEN o ELSE
   LET matcher == GetStringOption(o.s, Val(o), SV("localeMatcher"), {N("lookup"), N("best fit")}, N("best fit")) IN
   IF IsAbrupt(matcher) THEN matcher ELSE
-  LET hosts == [i \in DOMAIN requested |-> HostLocale(requested[i])]
+  LET hosts == [i \in DOMAIN requested |-> HostCanonicalLocale(requested[i])]
       supported(i) == service \in (IF Val(matcher) = N("lookup") THEN hosts[i].lookup ELSE hosts[i].bestFit)
   IN IF \E i \in DOMAIN requested : hosts[i].found # "locale" \/ service \in hosts[i].differs
      THEN Unsupported(matcher.s, N("Unsupported: a locale the host's table leaves out"))
@@ -873,9 +873,12 @@ DurationFormatMethod(s, m, df, args) ==
   IN IF IsAbrupt(answer) THEN answer ELSE IntlResult(answer.s, method, Val(answer))
 
 \* The compare of a Collator of options config (CompareStrings, ECMA-402 §10.3.3.2) of two strings'
-\* units: the sign of the difference of their ranks in the host's order of the strings the program
-\* writes, which HostIntl gives where the host orders them consistently, as each pair's compare is.
+\* units: the sign that HostIntl gives for the pair, or else the sign of the difference of their
+\* ranks in the host's order of the strings the program writes, which HostIntl gives where the host
+\* orders them consistently, as each pair's compare is.
 IntlCompare(s, config, x, y) ==
+  LET sign == HostIntl(<<"Collator", config, "compare", <<x, y>>>>) IN
+  IF sign.found = "sign" THEN Ok(s, IntV(sign.sign)) ELSE
   LET left == IntlAnswer(s, "Collator", config, "rank", <<x>>) IN IF IsAbrupt(left) THEN left ELSE
   LET right == IntlAnswer(left.s, "Collator", config, "rank", <<y>>) IN IF IsAbrupt(right) THEN right
   ELSE Ok(right.s, IntV(CASE Val(left).rank < Val(right).rank -> -1 [] Val(left).rank = Val(right).rank -> 0 [] OTHER -> 1))

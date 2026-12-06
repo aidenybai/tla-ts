@@ -162,6 +162,46 @@ export const tick = (n: 0 | 1) => {
   });
 });
 
+describe("answers Intl from the host alike in each engine and with workers", () => {
+  const source = `let count = 0;
+const format = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
+export const tick = (n: 0 | 1) => {
+  const text = format.format(count * 1000.5 + n) + "a".localeCompare("\u00e4", "de");
+  if (text.startsWith("2.002")) throw new Error("too far: " + encodeURIComponent(text));
+  count = (count + 1) % 3;
+  return count;
+};
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(source, "differential");
+    expect(native.message).toContain("too far: 2.002%2C00%C2%A0%E2%82%AC-1");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+    expect(getCounts(await checkModel(source, "on"))).toEqual(getCounts(native));
+  });
+
+  it("agrees across workers", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+    writeFileSync(join(directory, "spec.ts"), source);
+    const [one, four] = ["1", "4"].map((count) => {
+      const result = spawnSync(
+        process.execPath,
+        [DIST_CLI, "-workers", count, "-strictThrows", "-noGenerateSpecTE", "spec.ts"],
+        { cwd: directory, encoding: "utf8" },
+      );
+      return {
+        status: result.status,
+        output: (result.stdout + result.stderr)
+          .split("\n")
+          .filter((line) => !/^(Running|Starting|Finished|Progress|TLC2)/.test(line)),
+      };
+    });
+    rmSync(directory, { recursive: true, force: true });
+    expect(one.output.join("\n")).toContain("too far: 2.002%2C00%C2%A0%E2%82%AC-1");
+    expect(four).toEqual(one);
+  });
+});
+
 describe("runs a TypeScript check's program code natively by default", () => {
   const source = `let count = 0;
 export const tick = (n: 0 | 1) => {

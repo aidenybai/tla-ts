@@ -1,4 +1,15 @@
 import ts from "@typescript/typescript6";
+import {
+  DATE_METHODS,
+  DURATION_FIELDS,
+  isHostRejection,
+  LOCALE_GETTERS,
+  LOCALE_INFO,
+  NUMBER_FORMAT_SLOTS,
+  PLURAL_RULES_SLOTS,
+  SUPPORTED_VALUES,
+  TEMPORAL_FORMAT_OPTIONS,
+} from "./host-intl";
 import { getUnitsOf } from "./runtime";
 import { joinInHalves } from "./units";
 
@@ -92,9 +103,6 @@ const REPEATED_TUPLE = new RegExp(String.raw`<<${TUPLE_ELEMENT}(?:, ${TUPLE_ELEM
 const SHARED_LENGTH = 40;
 
 const getNumberKey = (value: number) => (Object.is(value, -0) ? "-0" : String(value));
-
-const isHostRejection = (error: unknown) =>
-  error instanceof RangeError || error instanceof TypeError || error instanceof SyntaxError;
 
 const attempt = <Result>(run: () => Result) => {
   try {
@@ -276,18 +284,6 @@ const getTemporalKey = (value: unknown) => {
   return undefined;
 };
 
-const DURATION_FIELDS = [
-  "years",
-  "months",
-  "weeks",
-  "days",
-  "hours",
-  "minutes",
-  "seconds",
-  "milliseconds",
-  "microseconds",
-  "nanoseconds",
-];
 const DURATION_START = /^[+-]?[Pp]/;
 
 const getDurationKey = (value: unknown) => {
@@ -440,14 +436,7 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
     }
   }
   if (sourceFiles.some((sourceFile) => /\bsupportedValuesOf\b/.test(sourceFile.text))) {
-    for (const key of [
-      "calendar",
-      "collation",
-      "currency",
-      "numberingSystem",
-      "timeZone",
-      "unit",
-    ]) {
+    for (const key of SUPPORTED_VALUES) {
       if (!literals.strings.has(key)) continue;
       const supported: string[] = Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [
         key,
@@ -604,42 +593,6 @@ const getEntryCount = (count: number, isEach: boolean, isPairs: boolean) =>
 
 const getTimeClip = (time: number) =>
   !Number.isFinite(time) || Math.abs(time) > 8.64e15 ? Number.NaN : Math.trunc(time) + 0;
-
-const NUMBER_FORMAT_SLOTS = [
-  "style",
-  "currency",
-  "currencyDisplay",
-  "currencySign",
-  "unit",
-  "unitDisplay",
-  "minimumIntegerDigits",
-  "minimumFractionDigits",
-  "maximumFractionDigits",
-  "minimumSignificantDigits",
-  "maximumSignificantDigits",
-  "useGrouping",
-  "notation",
-  "compactDisplay",
-  "signDisplay",
-  "roundingIncrement",
-  "roundingMode",
-  "roundingPriority",
-  "trailingZeroDisplay",
-];
-const PLURAL_RULES_SLOTS = [
-  "type",
-  "notation",
-  "compactDisplay",
-  "minimumIntegerDigits",
-  "minimumFractionDigits",
-  "maximumFractionDigits",
-  "minimumSignificantDigits",
-  "maximumSignificantDigits",
-  "roundingIncrement",
-  "roundingMode",
-  "roundingPriority",
-  "trailingZeroDisplay",
-];
 
 const getSlots = (slots: string[], resolved: Record<string, unknown>) =>
   `<<${slots.map((key) => getTlaValue(resolved[key] === false ? "false" : resolved[key])).join(", ")}>>`;
@@ -1037,22 +990,6 @@ const SERVICES: Service[] = [
 ];
 
 const isStringLike: Validator = (value) => typeof value === "string" || isInteger(value);
-const TEMPORAL_FORMAT_OPTIONS = [
-  "weekday",
-  "era",
-  "year",
-  "month",
-  "day",
-  "dayPeriod",
-  "hour",
-  "minute",
-  "second",
-  "fractionalSecondDigits",
-  "timeZoneName",
-  "formatMatcher",
-  "dateStyle",
-  "timeStyle",
-];
 
 const getTemporalEntries = (literals: Literals) => {
   const entries = new Map<string, string>();
@@ -1099,7 +1036,6 @@ const getTemporalEntries = (literals: Literals) => {
   return entries;
 };
 
-const DATE_METHODS = ["toLocaleString", "toLocaleDateString", "toLocaleTimeString"];
 const getDateEntries = (literals: Literals, words: ReadonlySet<string>) => {
   const entries = new Map<string, string>();
   const service = SERVICES.find((candidate) => candidate.name === "DateTimeFormat");
@@ -1158,28 +1094,6 @@ const LOCALE_OPTIONS: Record<string, Validator> = {
   numeric: isBoolean,
   numberingSystem: isStringLike,
 };
-const LOCALE_GETTERS = [
-  "baseName",
-  "calendar",
-  "caseFirst",
-  "collation",
-  "firstDayOfWeek",
-  "hourCycle",
-  "language",
-  "numberingSystem",
-  "numeric",
-  "region",
-  "script",
-];
-const LOCALE_INFO = [
-  "getCalendars",
-  "getCollations",
-  "getHourCycles",
-  "getNumberingSystems",
-  "getTextInfo",
-  "getTimeZones",
-  "getWeekInfo",
-];
 const LOCALE_STEPS = 3;
 
 const getLocaleEntries = (literals: Literals) => {
@@ -1389,14 +1303,7 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
   }
   for (const [key, answer] of getDateEntries(literals, words)) entries.set(key, answer);
   if (words.has("supportedValuesOf")) {
-    for (const key of [
-      "calendar",
-      "collation",
-      "currency",
-      "numberingSystem",
-      "timeZone",
-      "unit",
-    ]) {
+    for (const key of SUPPORTED_VALUES) {
       const answer = getArray(Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [key]));
       if (answer !== undefined) {
         entries.set(`<<"Intl", <<>>, "supportedValuesOf", <<${getUnitsOf(key)}>>>>`, answer);

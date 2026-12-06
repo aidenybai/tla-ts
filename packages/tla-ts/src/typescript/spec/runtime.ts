@@ -2424,10 +2424,10 @@ export const getHostLocale = (
       realm.locale,
       ...[...answers].filter((answer) => /^[A-Za-z0-9-]{2,60}$/.test(answer)),
     ]),
-  ].filter((tag) => realm.getLocale !== undefined || recorded.has(tag));
+  ].filter((tag) => recorded.has(tag));
   const entries = new Map<string, CodeNode>();
   for (const tag of tags) {
-    const locale = realm.getLocale === undefined ? recorded.get(tag)?.locale : realm.getLocale(tag);
+    const locale = recorded.get(tag)?.locale;
     if (locale === undefined) {
       entries.set(tag, recordOf([["found", string("invalid")]]));
       continue;
