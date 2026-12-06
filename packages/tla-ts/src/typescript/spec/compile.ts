@@ -10,11 +10,13 @@ import {
   createModulesParser,
   getModuleSyntaxError,
   getNodeParses,
+  hasPortedEarlyError,
   rejectEarlyErrors,
 } from "../early-errors";
 import { isDeadCode } from "../common-js";
 import {
   getCompiledText,
+  getRunProgram,
   getRunSourceFile,
   getTypedFile,
   isStrippedTypeScript,
@@ -1402,6 +1404,83 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
   return name;
 };
 
+const isInnerModuleKind = (kind: ProgramFile["kind"]) => kind !== "script" && kind !== "commonjs";
+
+const transpileFile = (
+  path: string,
+  text: string,
+  kind: ProgramFile["kind"],
+  isEntry: boolean,
+  system: ProgramSystem,
+) =>
+  transpile(
+    // Node reads a hashbang as a comment.
+    text.replace(/^#!.*/, (line) => " ".repeat(line.length)),
+    path,
+    isInnerModuleKind(kind),
+    system,
+    kind === "commonjs" ? WRAPPER : undefined,
+    !isEntry,
+  );
+
+const prepareFile = (
+  path: string,
+  text: string,
+  kind: ProgramFile["kind"],
+  transpiled: ReturnType<typeof transpile>,
+  names: ParsedNames,
+) => {
+  const isInnerModule = isInnerModuleKind(kind);
+  const written = getSpecifiers(
+    kind === "commonjs" && !/\.[cm]?ts$/.test(path) ? parseFile(path, text) : transpiled.sourceFile,
+    kind,
+  );
+  const sourceFile = record(
+    parse(transpiled.code, path, isInnerModule),
+    path,
+    names,
+    kind === "commonjs",
+  );
+  return { path, text, kind, written, sourceFile };
+};
+
+const getCommonJsLoadFailure = (
+  file: ReturnType<typeof prepareFile>,
+  nodeParse: ReturnType<typeof getNodeParses>[number],
+) =>
+  file.kind === "commonjs" &&
+  hasEarlyError(file.sourceFile, nodeParse) &&
+  hasModuleSyntax(file.path, file.text)
+    ? `tla-ts can't print the warning, with Node's process id, that Node prints where it fails to load the ES module ${file.path} as CommonJS`
+    : undefined;
+
+const rejectEntry = (
+  file: ReturnType<typeof prepareFile>,
+  nodeParse: ReturnType<typeof getNodeParses>[number],
+) => {
+  const failure = getCommonJsLoadFailure(file, nodeParse);
+  if (failure !== undefined) throw new TlaCommonJsLoadError(failure);
+  rejectEarlyErrors(file.sourceFile, nodeParse);
+};
+
+export const rejectModuleEntry = (source: string, fileName: string, system = getHostSystem()) =>
+  atSourceLocations(fileName, system, (names) => {
+    const isFile = system.fileExists(fileName);
+    const path = isFile ? system.realpath(system.resolvePath(fileName)) : fileName;
+    const text = getCompiledText(path, source.toWellFormed(), system);
+    if (system.isHost) getRunProgram(fileName);
+    const kind = isFile ? getModuleFormat(path, text, system) : "module";
+    const transpiled = transpileFile(path, text, kind, true, system);
+    if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code, true)) return;
+    const file = prepareFile(path, text, kind, transpiled, names);
+    const parser = createModulesParser();
+    try {
+      rejectEntry(file, getNodeParses([file.sourceFile], parser)[0]);
+    } finally {
+      parser?.close();
+    }
+  });
+
 const loadFiles = (
   source: string,
   fileName: string,
@@ -1523,30 +1602,13 @@ const loadFiles = (
               : system.fileExists(entry)
                 ? getKind(path, text)
                 : "module";
-    // Node reads a hashbang as a comment.
-    const code = text.replace(/^#!.*/, (line) => " ".repeat(line.length));
-    const isInnerModule = kind !== "script" && kind !== "commonjs";
-    const transpiled = transpile(
-      code,
+    return prepareFile(
       path,
-      isInnerModule,
-      system,
-      kind === "commonjs" ? WRAPPER : undefined,
-      path !== entry,
-    );
-    const written = getSpecifiers(
-      kind === "commonjs" && !/\.[cm]?ts$/.test(path)
-        ? parseFile(path, text)
-        : transpiled.sourceFile,
+      text,
       kind,
-    );
-    const sourceFile = record(
-      parse(transpiled.code, path, isInnerModule),
-      path,
+      transpileFile(path, text, kind, path === entry, system),
       names,
-      kind === "commonjs",
     );
-    return { path, text, kind, written, sourceFile };
   };
   const warnings = new Map<string, FileWarning>();
   const warn = (path: string, warning: FileWarning) => {
@@ -1588,16 +1650,10 @@ const loadFiles = (
     const kind = file.kind;
     const written = file.written;
     const sourceFile = file.sourceFile;
-    if (
-      kind === "commonjs" &&
-      hasEarlyError(sourceFile, nodeParse) &&
-      hasModuleSyntax(path, text)
-    ) {
-      const message = `tla-ts can't print the warning, with Node's process id, that Node prints where it fails to load the ES module ${path} as CommonJS`;
-      if (path === entry) throw new TlaCommonJsLoadError(message);
-      warn(path, { kind: "commonjs", stop: new TlaTypeScriptError(message) });
-    }
-    if (path === entry) rejectEarlyErrors(sourceFile, nodeParse);
+    if (path === entry) rejectEntry(file, nodeParse);
+    const failure = path === entry ? undefined : getCommonJsLoadFailure(file, nodeParse);
+    if (failure !== undefined)
+      warn(path, { kind: "commonjs", stop: new TlaTypeScriptError(failure) });
     const isRejected = path !== entry && kind !== "script" && hasEarlyError(sourceFile, nodeParse);
     const directory = path.slice(0, path.lastIndexOf("/"));
     const candidates = isRejected
@@ -1842,6 +1898,8 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
       );
 
 const PROCESS_WORD = /\bprocess\b/;
+
+const REACT_PATH = /\/node_modules\/react(?:-dom)?\//;
 
 const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
   const host = files.some((file) => PROCESS_WORD.test(file.sourceFile.text))
@@ -2164,6 +2222,11 @@ export const compileToJsTla = (
       name: "HostFilePath",
       arity: 1,
       text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
+    },
+    {
+      name: "HostReactFile",
+      arity: 1,
+      text: `HostReactFile(file) == file \\in {${files.flatMap((file, index) => (REACT_PATH.test(system.resolvePath(file.path)) ? [index + 1] : [])).join(", ")}}`,
     },
     {
       name: "HostDefaultStackTraceLimit",

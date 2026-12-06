@@ -11,7 +11,7 @@ const licenseBanner = `/**
  */`;
 
 const SLOW_TESTS =
-  "tests/unit/{compile,ecmascript-number,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,shared-base,step-engine,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-react}.test.ts";
+  "tests/unit/{compile,ecmascript-number,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,shared-base,step-engine,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-projects,typescript-react}.test.ts";
 
 export default defineConfig({
   pack: {

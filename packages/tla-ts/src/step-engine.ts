@@ -1,5 +1,5 @@
 import type { Builtin, Context, Environment } from "./evaluate";
-import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "./errors";
+import { TlaError, TlaStepEngineDifferenceError, TlaStepEngineFallback } from "./errors";
 import { isCheckKept } from "./js-tla-canonical";
 import {
   createRecord,
@@ -345,6 +345,11 @@ export const createStepEngineOperators = (
       let tla: Value;
       try {
         tla = callReplaced(name, args, context);
+      } catch (error) {
+        if (!(error instanceof TlaError)) throw error;
+        throw new TlaStepEngineDifferenceError(
+          `The step engine's ${name} returns a value where JS.tla stops:\n${error.message}`,
+        );
       } finally {
         stepEngine.isComparing = false;
       }

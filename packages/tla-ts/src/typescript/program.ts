@@ -237,29 +237,39 @@ const getParsedRunProject = (configPath: string, system: ProgramSystem) => {
   return undefined;
 };
 
+const parseProject = (configPath: string, system: ProgramSystem) => {
+  const project =
+    getParsedRunProject(configPath, system) ??
+    ts.getParsedCommandLineOfConfigFile(
+      configPath,
+      {},
+      {
+        ...system,
+        onUnRecoverableConfigFileDiagnostic: (error) => {
+          throw new TlaTypeScriptError(
+            ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+            error.file,
+            error.start,
+          );
+        },
+      },
+    );
+  if (project === undefined) return undefined;
+  const parsed = { project, fileNames: new Set(project.fileNames) };
+  system.projects.set(configPath, parsed);
+  return parsed;
+};
+
 const getProject = (path: string, system: ProgramSystem) => {
   if (!system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
-  const project =
+  const parsed =
     configPath === undefined
       ? undefined
-      : (getParsedRunProject(configPath, system) ??
-        ts.getParsedCommandLineOfConfigFile(
-          configPath,
-          {},
-          {
-            ...system,
-            onUnRecoverableConfigFileDiagnostic: (error) => {
-              throw new TlaTypeScriptError(
-                ts.flattenDiagnosticMessageText(error.messageText, "\n"),
-                error.file,
-                error.start,
-              );
-            },
-          },
-        ));
-  if (!project?.fileNames.includes(file)) return undefined;
+      : (system.projects.get(configPath) ?? parseProject(configPath, system));
+  if (parsed === undefined || !parsed.fileNames.has(file)) return undefined;
+  const project = parsed.project;
   const error = ts.getConfigFileParsingDiagnostics(project)[0];
   if (error !== undefined) {
     throw new TlaTypeScriptError(
@@ -748,7 +758,7 @@ const getRunProjects = (paths: readonly string[]) => {
   );
 };
 
-const getRunProgram = (path: string) => {
+export const getRunProgram = (path: string) => {
   if (runPaths === undefined || !runPaths.includes(path)) return undefined;
   runProjects ??= getRunProjects(runPaths);
   const project: RunProject | undefined = runProjects.get(path);
