@@ -3789,6 +3789,38 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("hoists a block's plain function, labelled or declared twice, but no generator, as V8 does", () => {
+    const getSource = (expected: string) => `
+      const log = [];
+      { function twice() { return 3; } function twice() { return 4; } }
+      log.push(twice());
+      { label: function labelled() { return 1; } }
+      log.push(labelled());
+      { function nested() { return 1; } { function nested() { return 2; } } }
+      log.push(nested());
+      { function* generator() {} }
+      { async function asynchronous() {} }
+      log.push(typeof generator, typeof asynchronous);
+      log.push((function () { { function inner() { return 1; } function inner() { return 2; } } return inner(); })());
+      switch (1) { case 1: outer: function cased() { return 6; } }
+      log.push(cased());
+      log.push((function () { { let blocking = 1; { function blocking() {} } } return typeof blocking; })());
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected = "4,1,2,undefined,undefined,2,6,undefined";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect((await checkScript(getSource(expected), false)).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("4,1,2,undefined", "4,1,1,undefined");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false)).message).toContain(THREW);
+    });
+  });
+
   // A .js file, as Node's type stripping rejects a function declaration that an if clause is.
   describe("scopes an if clause's function declaration to a block of its own outside strict mode", () => {
     const getSource = (expected: string) => `

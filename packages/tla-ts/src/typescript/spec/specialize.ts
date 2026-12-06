@@ -399,9 +399,18 @@ const getVarScoped = (statements: readonly ts.Statement[]) => {
   return { names, functions };
 };
 
+const getLabeledItem = (statement: ts.Statement): ts.Statement =>
+  ts.isLabeledStatement(statement) ? getLabeledItem(statement.statement) : statement;
+
+const isPlainFunction = (node: ts.Node | undefined): node is ts.FunctionDeclaration =>
+  node !== undefined &&
+  ts.isFunctionDeclaration(node) &&
+  node.asteriskToken === undefined &&
+  !hasModifier(node, ts.SyntaxKind.AsyncKeyword);
+
 const getLexicalDeclarations = (statements: readonly ts.Statement[], isBlock: boolean) =>
   statements.flatMap((statement): LexicalDeclaration[] => {
-    const inner = ts.isLabeledStatement(statement) ? statement.statement : statement;
+    const inner = getLabeledItem(statement);
     if (ts.isVariableStatement(inner) && isLexical(inner.declarationList)) {
       return [
         {
@@ -435,14 +444,16 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
     items: readonly ts.Statement[],
     blocked: ReadonlySet<string>,
   ): ts.FunctionDeclaration[] => {
-    const names = getLexicalDeclarations(items, true).flatMap((declaration) => declaration.names);
-    const around = new Set([...blocked, ...names]);
+    const around = new Set([
+      ...blocked,
+      ...getLexicalDeclarations(items, true).flatMap((declaration) =>
+        isPlainFunction(declaration.fn) ? [] : declaration.names,
+      ),
+    ]);
     return items.flatMap((item) => {
-      if (!ts.isFunctionDeclaration(item)) return inStatement(item, around);
-      const name = item.name?.text ?? "*default*";
-      return !blocked.has(name) && names.filter((other) => other === name).length === 1
-        ? [item]
-        : [];
+      const inner = getLabeledItem(item);
+      if (!ts.isFunctionDeclaration(inner)) return inStatement(item, around);
+      return isPlainFunction(inner) && !around.has(inner.name?.text ?? "*default*") ? [inner] : [];
     });
   };
   const inClause = (clause: ts.Statement, blocked: ReadonlySet<string>) =>
