@@ -15,13 +15,17 @@ import { getField, getFieldOf, getFunction, getList, getNumber, getString, looku
 import {
   ABRUPT,
   abrupt,
+  cross,
   crossRecord,
   crossResult,
   crossState,
+  getIteratedResult,
   loopContinues,
+  NIterated,
   runCode,
   runInstantiate,
   runLoop,
+  toIterated,
   toObject,
   type NativePorts,
   type Port,
@@ -2018,6 +2022,97 @@ export const createNativePorts = (program: Program): NativePorts => {
     },
   );
 
+  define(
+    "GetIterator",
+    ["state", "n", "raw"],
+    "result",
+    (_state: unknown, value: NativeValue, kind: Value) =>
+      kind === "sync"
+        ? getIterator(value, undefined)
+        : crossing("GetIterator", ["state", "n", "raw"], [STATE, value, kind]),
+  );
+  define(
+    "ResolveBindingIn",
+    ["state", "n", "units", "raw", "raw"],
+    "result",
+    (_state: unknown, context: NativeValue, name: string, environment: Value, strict: Value) =>
+      getIdentifierReference(
+        environment === 0 ? toCtx(context).lex : getNumber(environment),
+        name,
+        strict,
+      ),
+  );
+  const setDone = (it: Value) => updateFunction(it, ["done"], 0, () => true);
+  const stepIterator = (
+    it: Value,
+  ): { value: NativeValue; isDone: boolean } | typeof NONE | typeof ABRUPT => {
+    if (getField(it, "kind") !== "js") return NONE;
+    const next = fromTla(getFieldOf(it, "next"));
+    const iterator = fromTla(getFieldOf(it, "iterator"));
+    if (
+      next instanceof NObj &&
+      heap().getClass(next.id) === "builtin" &&
+      valuesEqual(getFieldOf(heap().getSlots(next.id), "id"), ARRAY_ITERATOR_NEXT)
+    ) {
+      const realmId = heap().getField("realmId");
+      enterRealm(getFieldOf(heap().getSlots(next.id), "realm"));
+      const resumed = arrayIteratorResume(iterator);
+      enterRealm(realmId);
+      return resumed;
+    }
+    const result = callFunction(next, iterator, []);
+    if (result === ABRUPT) return ABRUPT;
+    if (!(result instanceof NObj)) {
+      crossing("ThrowTypeError", ["state"], [STATE]);
+      return ABRUPT;
+    }
+    const done = get(result, "done");
+    if (done === ABRUPT) return ABRUPT;
+    if (toBoolean(done)) return { value: undefined, isDone: true };
+    const value = get(result, "value");
+    return value === ABRUPT ? ABRUPT : { value, isDone: false };
+  };
+  define("IteratorNextForBinding", ["state", "raw"], "iterated", (_state: unknown, it: Value) => {
+    if (getField(it, "done") === true) return new NIterated(undefined, undefined, it);
+    const stepped = stepIterator(it);
+    if (stepped === NONE) {
+      return cross(program, "IteratorNextForBinding@ESRuntime", ["state", "raw"], "iterated", [
+        STATE,
+        it,
+      ]);
+    }
+    if (stepped === ABRUPT) return toIterated(ABRUPT, setDone(it));
+    return stepped.isDone
+      ? new NIterated(undefined, undefined, setDone(it))
+      : new NIterated(stepped.value, undefined, it);
+  });
+  define(
+    "IteratorBindThen",
+    ["n", "raw", "raw", "result"],
+    "iterated",
+    (reference: NativeValue, environment: Value, it: Value, result: Result) => {
+      if (result === ABRUPT) return toIterated(ABRUPT, it);
+      const bound =
+        environment === 0
+          ? putValue(reference, result)
+          : initializeReferenced(toRef(reference), result);
+      return toIterated(bound, it);
+    },
+  );
+  define("WithIt", ["result", "raw"], "iterated", (result: Result, it: Value) =>
+    toIterated(result, it),
+  );
+  define("IteratorEndThen", ["iterated"], "result", (iterated: NIterated) => {
+    const it = iterated.it;
+    if (getField(it, "done") === true || getField(it, "kind") === "list") {
+      return getIteratedResult(iterated);
+    }
+    const iterator = fromTla(getFieldOf(it, "iterator"));
+    const method = iterator instanceof NObj ? getChainData(iterator, "return") : NONE;
+    return method === undefined || method === null
+      ? getIteratedResult(iterated)
+      : cross(program, "IteratorEndThen@ESRuntime", ["iterated"], "result", [iterated]);
+  });
   const callObjectAt = (
     func: NObj,
     thisValue: NativeValue,
@@ -3143,16 +3238,16 @@ export const createNativePorts = (program: Program): NativePorts => {
       ? length.value
       : undefined;
   };
-  const getChainData = (target: NObj, key: NKey) => {
+  const getChainData = (target: NObj, key: NKey): NativeValue | typeof NONE => {
     for (
       let current: NativeValue = target;
       current instanceof NObj;
       current = heap().getProto(current.id)
     ) {
       const objectClass = heap().getClass(current.id);
-      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return undefined;
+      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
       const own = heap().getOwn(current.id, key);
-      if (own !== undefined) return isData(own) ? own.value : undefined;
+      if (own !== undefined) return isData(own) ? own.value : NONE;
     }
     return undefined;
   };
@@ -3366,7 +3461,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (mapper !== undefined && !isCallable(mapper)) return NONE;
     if (constructor !== intrinsic("Array") || !(items instanceof NObj)) return NONE;
     const method = getChainData(items, iteratorSymbol);
-    if (!isCallable(method)) return NONE;
+    if (method === NONE || !isCallable(method)) return NONE;
     const made = createArrayFromList([]);
     const iterator = callFunction(method, items, []);
     if (iterator === ABRUPT) return ABRUPT;
