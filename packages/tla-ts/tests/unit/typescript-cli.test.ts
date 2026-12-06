@@ -383,7 +383,7 @@ describe("the CLI with TypeScript files", () => {
     it("checks no export of a module that exports no function by name", () => {
       const result = check(
         "kinds.ts",
-        'export type Kind = "a" | "b";\nexport declare const brand: unique symbol;\nconst label = (kind: Kind) => kind;\nexport default label;\n',
+        'export type Kind = "a" | "b";\nexport declare const brand: unique symbol;\nconst label: Kind = "a";\nexport default label;\n',
       );
       expect(getExit(result)).toEqual([75, ""]);
       expect(result.stdout).toContain(

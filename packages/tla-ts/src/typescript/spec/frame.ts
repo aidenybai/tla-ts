@@ -819,6 +819,15 @@ export const frameModel = (
           })
         : [],
     ),
+    ...sourceFile.statements.flatMap((statement) => {
+      const local =
+        ts.isExportAssignment(statement) &&
+        statement.isExportEquals !== true &&
+        ts.isIdentifier(statement.expression)
+          ? checker.getSymbolAtLocation(statement.expression)
+          : undefined;
+      return local === undefined ? [] : [local];
+    }),
   ]);
   const getCalledSignature = (type: ts.TypeNode, initializer: ts.Expression) => {
     const signatures = checker.getTypeFromTypeNode(type).getCallSignatures();
