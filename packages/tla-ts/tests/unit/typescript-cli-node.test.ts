@@ -622,7 +622,7 @@ describe("the CLI with TypeScript files", () => {
 
     it("stops at a program whose TLA+ code passes the bound", () => {
       const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "values.mjs"), getScript(230_000, 230_000));
+      writeFileSync(join(directory, "values.mjs"), getScript(270_000, 270_000));
       expect(runNode(directory, "values.mjs").status).toBe(0);
       const result = runCli(directory, ["values.mjs"]);
       expect([0, 1]).not.toContain(result.status);

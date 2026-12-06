@@ -67,6 +67,7 @@ export interface JsTlaRuntime {
   gates: Gate[];
   internalKeys: ReadonlySet<string>;
   resumableSteps: ReadonlySet<string>;
+  globals: ReadonlySet<string>;
   realm: HostRealm;
   getExtension: (name: string) => PreparedModule | undefined;
 }
@@ -453,7 +454,13 @@ interface LibraryParts {
   gates: Gate[];
   internalKeys: string[];
   resumableSteps: string[];
+  globals: string[];
 }
+
+const getGlobalNames = (properties: RealmQuery["properties"]) =>
+  properties
+    .filter((property) => property.owner === "GlobalObject")
+    .map((property) => property.key);
 
 interface RuntimeParts extends LibraryParts {
   modules: PreparedModule[];
@@ -502,6 +509,7 @@ const getLibraryParts = (
   return {
     families: library.families,
     internalKeys: [...library.internalKeys],
+    globals: getGlobalNames(library.properties),
     resumableSteps: [
       ...(library.definitions.get("ResumeFrame")?.text ?? "").matchAll(/frame\.step = "(\w+)"/g),
     ]
@@ -536,6 +544,7 @@ const readPrepared = (prepared: PreparedHost): RuntimeParts => ({
   gates: prepared.gates,
   internalKeys: prepared.internalKeys,
   resumableSteps: prepared.resumableSteps,
+  globals: getGlobalNames(prepared.realmQuery.properties),
 });
 
 const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime => {
@@ -556,6 +565,7 @@ const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime
     families: parts.families,
     internalKeys: new Set(parts.internalKeys),
     resumableSteps: new Set(parts.resumableSteps),
+    globals: new Set(parts.globals),
     gates: parts.gates,
     realm,
     getExtension: (name) => {
