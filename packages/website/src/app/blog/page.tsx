@@ -20,7 +20,6 @@ const NEXT_TITLE = "What’s next";
 const CLOSING_TITLE = "It’s time to formalize all software!!";
 
 const BACKGROUND_PARAGRAPHS = [
-  "Before we start, this article is a collection of ramblings by a human, primarily for human consumption.",
   "Recently I’ve been really into formal verification. I had previously learned about Lean in 2023 and wasn’t particularly blown away (I mostly wrote it off as a gimmick that really smart math-adjacent people were into). This was during the time we used to have to hand code in IDEs with dumb autocomplete.",
 ];
 
@@ -117,6 +116,10 @@ const Page = () => (
       <Install />
       <Section.Root>
         <Section.Title>{BACKGROUND_TITLE}</Section.Title>
+        <p className="text-pretty italic">
+          Before we start, this article is a collection of ramblings by a human, primarily for human
+          consumption.
+        </p>
         <Paragraphs>{BACKGROUND_PARAGRAPHS}</Paragraphs>
         <p className="text-pretty">
           Jump to 2026 and everything has radically changed. In mathematics land, there seems to be
