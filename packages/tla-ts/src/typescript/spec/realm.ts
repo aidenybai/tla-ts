@@ -184,6 +184,20 @@ export const getRealmQuery = (library: Library): RealmQuery => ({
   ],
 });
 
+export const isRejectedZone = (scriptGlobal: object, name: string) => {
+  const temporal: unknown = Reflect.get(scriptGlobal, "Temporal");
+  if (typeof temporal !== "object" || temporal === null) return false;
+  const zoned: unknown = Reflect.get(temporal, "ZonedDateTime");
+  if (typeof zoned !== "function") return false;
+  try {
+    Reflect.construct(zoned, [0n, name]);
+    return false;
+  } catch (error) {
+    if (Reflect.get(Object(error), "name") !== "RangeError") throw error;
+    return true;
+  }
+};
+
 export const recordHostRealm = (query: RealmQuery): HostRealm => {
   const scriptGlobal: object = process.getBuiltinModule("node:vm").runInNewContext("globalThis");
   const getHostObject = (owner: string): object | undefined => {
@@ -319,19 +333,7 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
     timeZone: defaults.timeZone,
     zoneName: / \(.*\)$/.exec(new Date(0).toString())?.[0] ?? "",
     parseDate: (text) => Date.parse(text),
-    isRejectedZone: (name) => {
-      const temporal: unknown = Reflect.get(scriptGlobal, "Temporal");
-      if (typeof temporal !== "object" || temporal === null) return false;
-      const zoned: unknown = Reflect.get(temporal, "ZonedDateTime");
-      if (typeof zoned !== "function") return false;
-      try {
-        Reflect.construct(zoned, [0n, name]);
-        return false;
-      } catch (error) {
-        if (Reflect.get(Object(error), "name") !== "RangeError") throw error;
-        return true;
-      }
-    },
+    isRejectedZone: (name) => isRejectedZone(scriptGlobal, name),
     getLocale,
     get recordedLocales() {
       recordedLocales ??= RECORDED_LOCALE_TAGS.map((tag) => ({ tag, locale: getLocale(tag) }));
