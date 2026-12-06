@@ -209,6 +209,53 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("tla-ts calls set with Counter := newCounter(start)\n");
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
+
+    const getMeterRun = (bound: number, newMeter: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "box.ts"), BOX);
+      writeFileSync(
+        join(directory, "meter.ts"),
+        `import * as Box from "./box.ts";\nexport interface Counter {\n  count: number;\n  bump(): Counter;\n}\nexport const makeCounter = (start: 0 | 1): Box.Box<Counter> => {\n  const counter: Counter = { count: start, bump: () => counter };\n  return Box.of(counter);\n};\nexport interface Meter {\n  read(): number;\n}\nexport const fromCounter = (counter: Counter): Meter => ({ read: () => counter.count });\n${newMeter}let reading = 0;\nexport const measure = (meter: Meter) => {\n  reading = meter.read();\n};\nexport const isLow = () => reading < ${bound};\n`,
+      );
+      const meters =
+        newMeter === ""
+          ? "[0, 1].map((start) => model.fromCounter(Box.run(model.makeCounter(start))))"
+          : "[0, 1, 2].map((level) => model.newMeter(level))";
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const Box = await import(${JSON.stringify(pathToFileURL(join(directory, "box.ts")).href)});\nconst model = await import(${JSON.stringify(pathToFileURL(join(directory, "meter.ts")).href)});\nconsole.log(${meters}.some((meter) => (model.measure(meter), !model.isLow())));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+      return { node, cli: runCli(directory, ["meter.ts"]) };
+    };
+    const NEW_METER =
+      "export const newMeter = (level: 0 | 1 | 2): Meter => ({ read: () => level });\n";
+
+    it("unwraps no argument of a constructor where another constructor needs none", () => {
+      const result = getMeterRun(3, NEW_METER);
+      expect(result.node).toBe("false");
+      expect(result.cli.stdout).toContain("tla-ts calls measure with Meter := newMeter(level)\n");
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result where another constructor needs no unwrapped argument", () => {
+      const result = getMeterRun(2, NEW_METER);
+      expect(result.node).toBe("true");
+      expect(result.cli.stdout).toContain("Error: Invariant isLow is violated.");
+    });
+
+    it("unwraps a constructor's argument where no other constructor builds the type", () => {
+      const result = getMeterRun(2, "");
+      expect(result.node).toBe("false");
+      expect(result.cli.stdout).toContain(
+        "tla-ts calls measure with Counter := Box.run(makeCounter(start)); Meter := fromCounter(counter)\n",
+      );
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+    });
   });
 
   describe.each([

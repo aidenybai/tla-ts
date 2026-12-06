@@ -1479,6 +1479,7 @@ export const frameModel = (
     }, new Map());
   };
   const constructing: ts.Type[] = [];
+  let isRunAllowed = true;
   const expanding: ts.Type[] = [];
   const expandingByKey = new Map<ts.Type | ts.Symbol | undefined, ts.Type[]>();
   const getExpansionKey = (type: ts.Type) =>
@@ -1661,15 +1662,23 @@ export const frameModel = (
       }
       return found;
     };
+    const isRunning = isRunAllowed;
+    isRunAllowed = false;
     const direct = getGroupParts(false, mask);
-    const runMask = getRungMask(mask, (index) => direct[index].length === 0);
+    isRunAllowed = isRunning;
+    const unwrappedMask = isRunning ? getRungMask(mask, (index) => direct[index].length === 0) : 0;
+    const unwrapped = unwrappedMask === 0 ? undefined : getGroupParts(false, unwrappedMask);
+    const runMask = getRungMask(unwrappedMask, (index) => unwrapped?.[index].length === 0);
     const run = runMask === 0 ? undefined : getGroupParts(true, runMask);
     const getLabel = (constructor: Constructor) => {
       const call = `${constructor.isNew ? "new " : ""}${constructor.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
       return constructor.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`;
     };
-    return mapRungs(mask, [direct, run], (index, group) => {
-      const parts = direct[index].length > 0 ? direct[index] : (run?.[index] ?? NO_PARTS);
+    return mapRungs(mask, [direct, unwrapped, run], (index, group) => {
+      const parts =
+        [direct, unwrapped, run]
+          .map((found) => found?.[index] ?? NO_PARTS)
+          .find((found) => found.length > 0) ?? NO_PARTS;
       if (parts.length === 0) return undefined;
       addAssumed(
         group,
