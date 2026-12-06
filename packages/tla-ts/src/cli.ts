@@ -101,8 +101,10 @@ void import("./cli/shared").then((shared) => {
   setFlagsFromString("--no-sparkplug");
   // V8 caches only functions compiled with their script, so the CLI's modules compile whole.
   if (isCompileCached) setFlagsFromString("--no-lazy");
-  return import("./cli/run").then((module) => {
+  return import("./cli/run").then(async (module) => {
     setFlagsFromString("--lazy");
-    return module.runCli();
+    await module.runCli();
+    // Node's exit drains V8's platform tasks, which finishes an incremental GC that a finished run never needs. A program's worker thread ends faster without process.exit().
+    if (!isProgram) process.exit();
   });
 });
