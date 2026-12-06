@@ -228,6 +228,7 @@ interface EnvironmentSettings
       | "isLazyValueExpanded"
       | "isViewPrinted"
       | "coverage"
+      | "intlTimeZone"
     >,
     CliSettings {
   onPlainModule?: (module: Module, record: () => PlainRecord) => void;
@@ -1189,6 +1190,7 @@ export const createCheckEnvironment = (
     exportChecks: options.exportChecks,
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
+    intlTimeZone: options.intlTimeZone,
     runtimeInvariants: options.runtimeInvariants,
     isCovered: options.coverage !== undefined,
     base: options.base?.environment,

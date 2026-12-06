@@ -15,6 +15,8 @@ export interface CompiledSpec {
   config: string;
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
+  /** @internal */
+  intlTimeZone: string | undefined;
 }
 
 let jsTlaRuntime: JsTlaRuntime | undefined;

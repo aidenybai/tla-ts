@@ -908,6 +908,7 @@ RECURSIVE RunModuleFrom(_, _, _, _, _)
 RECURSIVE HostTimeZone(_)
 RECURSIVE HostDateFormat(_)
 RECURSIVE HostLocale(_)
+RECURSIVE HostCanonicalLocale(_)
 RECURSIVE HostCalendarYear(_)
 RECURSIVE HostCalendarMonthDay(_)
 RECURSIVE HostIntl(_)
@@ -12262,6 +12263,9 @@ HostDateFormat(key) == [found |-> "none"]
 \* table leaves out, or "invalid", where it isn't a structurally valid language tag. Else found is
 \* "unknown", as engine262 has no locale data.
 HostLocale(tag) == [found |-> "unknown"]
+\* HostCanonicalLocale(tag): what HostLocale gives of a tag whose canonical form is tag, which
+\* supportedLocalesOf reads of each locale that CanonicalizeLocaleList gives.
+HostCanonicalLocale(tag) == HostLocale(tag)
 \* HostCalendarYear(<<cal, year>>): a year of the Chinese or the Dangi calendar, which the host
 \* computes astronomically: found is "year", with the epoch days of its first day, the ordinal of
 \* its leap month or 0, and its months of 30 days as bits from the first month's. Else found is
@@ -12276,9 +12280,10 @@ HostCalendarMonthDay(key) == [found |-> "unknown"]
 \* of a service whose requested locales and options config gives, with arguments args. found is
 \* "options", with the pairs of a property's units and its value that resolvedOptions gives, "parts",
 \* with the parts of a formatted value, each a sequence of a property's units and its value's, or
-\* "error", with the name of the error it throws. <<"currencyDigits", code>> gives "digits", with
-\* the digits of a currency. Else found is "unknown", where the host's table leaves the key out,
-\* and "none" where the host has no Intl, as engine262 has none.
+\* "error", with the name of the error it throws. A Collator's "compare" of two strings gives "sign",
+\* with the sign of their compare. <<"currencyDigits", code>> gives "digits", with the digits of a
+\* currency. Else found is "unknown", where the host leaves the key out, and "none" where the host
+\* has no Intl, as engine262 has none.
 HostIntl(key) == [found |-> "none"]
 \* A run whose jobs leave a promise rejected that nothing handles fails with the promise's reason, as
 \* Node fails such a script (HostPromiseRejectionTracker, §27.2.1.9).
@@ -20853,7 +20858,7 @@ FilterLocales(s, service, requested, options) ==
   LET o == IF options = Undefined THEN OrdinaryObjectCreate(s, Null) ELSE ToObject(s, options) IN IF IsAbrupt(o) THEN o ELSE
   LET matcher == GetStringOption(o.s, Val(o), SV("localeMatcher"), {N("lookup"), N("best fit")}, N("best fit")) IN
   IF IsAbrupt(matcher) THEN matcher ELSE
-  LET hosts == [i \in DOMAIN requested |-> HostLocale(requested[i])]
+  LET hosts == [i \in DOMAIN requested |-> HostCanonicalLocale(requested[i])]
       supported(i) == service \in (IF Val(matcher) = N("lookup") THEN hosts[i].lookup ELSE hosts[i].bestFit)
   IN IF \E i \in DOMAIN requested : hosts[i].found # "locale" \/ service \in hosts[i].differs
      THEN Unsupported(matcher.s, N("Unsupported: a locale the host's table leaves out"))
@@ -21447,9 +21452,12 @@ DurationFormatMethod(s, m, df, args) ==
       answer == IntlAnswer(f.s, "DurationFormat", config, "formatToParts", <<<<"duration", [i \in 1..10 |-> TIUnits(Val(f)[i])]>>>>)
   IN IF IsAbrupt(answer) THEN answer ELSE IntlResult(answer.s, method, Val(answer))
 \* The compare of a Collator of options config (CompareStrings, ECMA-402 §10.3.3.2) of two strings'
-\* units: the sign of the difference of their ranks in the host's order of the strings the program
-\* writes, which HostIntl gives where the host orders them consistently, as each pair's compare is.
+\* units: the sign that HostIntl gives for the pair, or else the sign of the difference of their
+\* ranks in the host's order of the strings the program writes, which HostIntl gives where the host
+\* orders them consistently, as each pair's compare is.
 IntlCompare(s, config, x, y) ==
+  LET sign == HostIntl(<<"Collator", config, "compare", <<x, y>>>>) IN
+  IF sign.found = "sign" THEN Ok(s, IntV(sign.sign)) ELSE
   LET left == IntlAnswer(s, "Collator", config, "rank", <<x>>) IN IF IsAbrupt(left) THEN left ELSE
   LET right == IntlAnswer(left.s, "Collator", config, "rank", <<y>>) IN IF IsAbrupt(right) THEN right
   ELSE Ok(right.s, IntV(CASE Val(left).rank < Val(right).rank -> -1 [] Val(left).rank = Val(right).rank -> 0 [] OTHER -> 1))

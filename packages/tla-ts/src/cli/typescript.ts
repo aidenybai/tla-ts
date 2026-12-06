@@ -48,6 +48,7 @@ export interface CompiledInput {
   config: string;
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
+  intlTimeZone?: string;
   isScript: boolean;
   notes: string[];
   warnings?: readonly NodeWarning[];
@@ -604,6 +605,7 @@ const compileJsTlaEntry = async (
     config: spec.config,
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
+    intlTimeZone: spec.intlTimeZone,
     isScript: isScriptFile,
     notes: model?.notes ?? [],
     warnings: await getTypelessWarnings(path, text, spec.typelessModules),
@@ -652,6 +654,7 @@ const compileNodeExit = async (path: string, stderr: string) => {
     config: spec.config,
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
+    intlTimeZone: spec.intlTimeZone,
     isScript: true,
     isPrepared: true,
     notes: [],
@@ -928,11 +931,13 @@ export const compileSharedFiles = async (
   const { CANONICAL_MODULE } = await import("../typescript/spec/canonical");
   const { createCheckBase } = await import("../search");
   const { createTlcOrder } = await import("../tlc/order");
+  const { getIntlTimeZone } = await import("../typescript/spec/realm");
   if (program.kind === "alone") {
     for (const line of program.shown) console.log(line);
     return [];
   }
   const runtime = await getJsTlaRuntime();
+  const intlTimeZone = getIntlTimeZone(runtime.realm);
   const getConstants = (config: string) =>
     config.split("\n").filter((line) => line.startsWith("CONSTANT"));
   const getBase = (sample: CompiledInput) => {
@@ -946,6 +951,7 @@ export const compileSharedFiles = async (
             loadModule: (name) =>
               name === "ProgramModel" ? `${OWN_MODULE_HEADER}====\n` : sample.loadModule(name),
             preparedModules: sample.preparedModules,
+            intlTimeZone,
             ...settings,
           },
           "ProgramModel",
@@ -1024,6 +1030,7 @@ export const compileSharedFiles = async (
             config: file.config,
             loadModule: getSharedLoader(file.ownModule, program.code, CANONICAL_MODULE),
             preparedModules,
+            intlTimeZone,
             isScript: file.isScript,
             notes: file.notes,
             exportCounts: file.exportCounts,

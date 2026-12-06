@@ -190,6 +190,7 @@ interface EnvironmentOptions {
   exportChecks?: ExportChecks;
   systemProperties?: ReadonlyMap<string, string>;
   environmentVariables?: ReadonlyMap<string, string>;
+  intlTimeZone?: string;
   runtimeInvariants?: RuntimeInvariant[];
   isCovered?: boolean;
   base?: EnvironmentBase;
@@ -953,6 +954,7 @@ export const createEnvironment = (
       () => order.getDeclarationOrder("variable"),
       options.overriddenModules,
       options.environmentVariables ?? new Map(),
+      options.intlTimeZone,
     ) ?? []) {
       const symbol = linked.visible.get(operator.name);
       if (symbol?.kind !== "Definition") continue;

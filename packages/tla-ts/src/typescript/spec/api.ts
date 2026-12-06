@@ -87,6 +87,7 @@ export const compileJsTla = (
         : `${spec.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`,
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
+    intlTimeZone: spec.intlTimeZone,
     codeLength: spec.codeLength,
     exportCounts: getExportCounts(sourceFile, model),
     regions: spec.regions.flatMap((region) => {

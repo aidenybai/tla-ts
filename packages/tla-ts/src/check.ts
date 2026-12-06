@@ -170,6 +170,8 @@ export interface CheckOptions {
   loadModule?: (name: string) => string | undefined;
   /** Modules a compiler already read, such as the JavaScript module of a spec compiled from TypeScript. */
   preparedModules?: readonly PreparedModule[];
+  /** @internal The time zone of the Node realm that compiled a spec from TypeScript, whose Intl answers the spec's. */
+  intlTimeZone?: string;
   loadClass?: (name: string) => Uint8Array | undefined;
   onPrint?: (text: string) => void;
   onPause?: () => void;
@@ -580,6 +582,7 @@ const searchStates = (
                 runtimeInvariants: options.runtimeInvariants,
                 hasUserFile: options.hasUserFile,
                 errorCodes: options.errorCodes,
+                intlTimeZone: options.intlTimeZone,
               },
               modules: [...loadedModules],
               classes: [...loadedClasses],

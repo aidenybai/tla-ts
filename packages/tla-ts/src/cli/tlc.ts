@@ -548,6 +548,7 @@ const checkSpec = async (
         fingerprintPolynomial: args.fingerprintIndex,
         maxSetSize: args.maxSetSize,
         preparedModules: compiled?.preparedModules,
+        intlTimeZone: compiled?.intlTimeZone,
         base: compiled?.base,
         rankedStrings: compiled?.strings,
         isLazyValueExpanded: args.isLazyValueExpanded,
