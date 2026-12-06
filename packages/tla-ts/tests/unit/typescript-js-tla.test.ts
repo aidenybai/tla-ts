@@ -2708,6 +2708,31 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getInnerSource(expected))).message).toContain(THREW);
       });
     });
+
+    describe("holds a tag whose canonical form Node can't parse, as Node does", () => {
+      const getInnerSource = (expected: string) => `
+        const cls = "min-w-true";
+        const result = [
+          new Intl.Collator(cls).resolvedOptions().locale,
+          Intl.getCanonicalLocales(cls).join(),
+          Intl.Collator.supportedLocalesOf(cls).join(),
+          Intl.Collator.supportedLocalesOf("en-a-true").join(),
+        ].join("|");
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        const expected = "en-US|min-w||en-a";
+        expect(() => runInNewContext(stripTypeScriptTypes(getInnerSource(expected)))).not.toThrow();
+        expect((await checkScript(getInnerSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const expected = "en-US|min-w|min-w|en-a";
+        expect(() => runInNewContext(stripTypeScriptTypes(getInnerSource(expected)))).toThrow();
+        expect((await checkScript(getInnerSource(expected))).message).toContain(THREW);
+      });
+    });
   });
 
   describe("formats the BigInts that a program converts its integers to", () => {
