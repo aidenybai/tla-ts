@@ -510,6 +510,7 @@ const DEFINITIONS = [
   // Node reads fatal and ignoreBOM of TextDecoder's options, then ignoreBOM and fatal again.
   `QuietConstruct(s, name, args) ==
   IF name \\in {N("TextEncoder"), N("AbortController")} THEN Ok(s, Empty) ELSE
+  IF name = N("ReadableStream") THEN IF Arg(args, 1) = Undefined /\\ Arg(args, 2) = Undefined THEN Ok(s, Empty) ELSE HostStop(name) ELSE
   LET label == IF Arg(args, 1) = Undefined THEN Ok(s, Str(N("utf-8"))) ELSE ToStr(s, Arg(args, 1))
       options == Arg(args, 2)
   IN IF IsAbrupt(label) THEN label
