@@ -3055,7 +3055,10 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       /(IN|==) AssumedOf\(([\w[\]]+\.s), (<<[\d, ]*>>|name), (.*?)\)( IN)?$/gm,
       "$1 IF PrintT(UnitsToString($3)) THEN AssumedOf($2, $3, $4) ELSE FALSE$5",
     ];
-    const UNKEYED: Mutation = [/FirstKeys\(\[x \\in (.*?) \|-> InputKey\(s, \w+\[x\]\)\]\)/g, "[x \\in $1 |-> x]"];
+    const UNKEYED: Mutation = [
+      /FirstKeys\(\[x \\in (.*?) \|-> InputKey\(s, \w+\[x\]\)\]\)/g,
+      "[x \\in $1 |-> x]",
+    ];
     const getCalls = (result: ModelResult, name: string) =>
       result.prints.filter((text) => text === JSON.stringify(name)).length;
     const checkKeyed = async (source: string, name: string) => {

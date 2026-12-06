@@ -1038,203 +1038,203 @@ const createRenamer = (
   getWeakKeyNumber: (key: Value) => number | undefined,
   markPositionsMoved: () => void,
 ) => {
-const renameValue = (value: Value): Value => {
-  if (getString(value, "type") !== "object") return value;
-  const id = getNumber(value, "id");
-  return id <= realm.objects ? value : renameRef(value, getNew(id));
-};
-const renameMaybe = (value: Value) => (isAbsentOrEmpty(value) ? value : renameValue(value));
-const renameEnvironment = (environment: Value) =>
-  typeof environment === "number" && environment > realm.environments
-    ? getNew(-environment)
-    : environment;
-const renameValues = (list: Value) => mapTuple(list, renameMaybe);
-const descriptorChanges = { value: renameMaybe, get: renameMaybe, set: renameMaybe };
-const renameDescriptor = (descriptor: Value) => except(descriptor, descriptorChanges);
-const initChanges = { init: renameMaybe, initializers: renameValues };
-const renameElement = (element: Value) => {
-  const renamed = except(element, descriptorChanges);
-  return hasField(element, "init") ? except(renamed, initChanges) : renamed;
-};
-const renameElements = (list: Value) => mapTuple(list, renameElement);
-const renameInitializers = (inner: Value) =>
-  isModelValue(inner, "Empty") ? inner : renameValues(inner);
-const plainChanges = {
-  initializers: renameValues,
-  trace: (trace: Value) => toRecord(trace, [["dropped", true]]),
-};
-const viewChanges = { buffer: renameMaybe };
-const intlChanges = Object.fromEntries(INTL_SLOTS.map((field) => [field, renameMaybe]));
-const functionChanges = {
-  env: renameEnvironment,
-  home: renameMaybe,
-  fields: renameElements,
-  privateMethods: renameElements,
-  initializers: renameInitializers,
-};
-const renameSlots = (object: Value) => {
-  const objectClass = getString(object, "class");
-  const slots = get(object, "slots");
-  if (PLAIN_CLASSES.has(objectClass)) return except(slots, plainChanges);
-  if (VIEW_CLASSES.has(objectClass)) return except(slots, viewChanges);
-  if (INTL_CLASSES.has(objectClass)) return except(slots, intlChanges);
-  switch (objectClass) {
-    case "function":
-      return except(slots, functionChanges);
-    case "bound":
-      return except(slots, { target: renameValue, this: renameMaybe, args: renameValues });
-    case "map":
-      return except(slots, {
-        mapData: (inner) =>
-          toTuple(
-            inner,
-            getList(inner)
-              .filter((entry) => !isModelValue(entry, "Empty"))
-              .map((entry) =>
-                toRecord(entry, [
-                  ["key", renameMaybe(get(entry, "key"))],
-                  ["value", renameMaybe(get(entry, "value"))],
-                ]),
-              ),
-          ),
-      });
-    case "set":
-      return except(slots, {
-        setData: (inner) =>
-          toTuple(
-            inner,
-            getList(inner)
-              .filter((entry) => !isModelValue(entry, "Empty"))
-              .map(renameMaybe),
-          ),
-      });
-    case "weakMap":
-      return except(slots, {
-        weakMapData: (inner) => {
-          const data = toFiniteFunction(inner);
-          const domain: Value[] = [];
-          const range: Value[] = [];
-          let isOrderKept = true;
-          for (let position = 0; position < data.domain.length; position++) {
-            const key = data.domain[position];
-            const keyNumber = getWeakKeyNumber(key);
-            if (keyNumber === undefined) continue;
-            if (keyNumber !== getNumber(key, "id")) isOrderKept = false;
-            domain.push(renameValue(key));
-            range.push(renameMaybe(data.range[position]));
-          }
-          return isOrderKept
-            ? createSortedFunction(domain, range)
-            : createFunction(
-                domain.map((key, position): [Value, Value] => [key, range[position]]),
-              );
-        },
-      });
-    case "weakRef":
-      return except(slots, {
-        weakRefTarget: (target) => {
-          if (getWeakKeyNumber(target) === undefined)
-            throw createUnkeptError("a WeakRef whose target nothing else reaches");
-          return renameValue(target);
-        },
-      });
-    case "finalizationRegistry":
-      return except(slots, { cleanupCallback: renameValue });
-    case "weakSet":
-      return except(slots, {
-        weakSetData: (inner) =>
-          createSet(
-            toFiniteSet(inner)
-              .elements.filter((key) => getWeakKeyNumber(key) !== undefined)
-              .map(renameValue),
-          ),
-      });
-    case "promise":
-      return except(slots, { result: renameMaybe });
-    case "cell":
-      return mapRange(slots, renameMaybe);
-    case "builtin":
-      return isDefaultConstructor(slots) && hasField(slots, "fields")
-        ? except(slots, {
-            fields: renameElements,
-            privateMethods: renameElements,
-            initializers: renameInitializers,
-          })
-        : isObjectDataBuiltin(slots)
-          ? except(slots, { data: renameValue })
-          : isAsyncResourceBuiltin(slots)
-            ? except(slots, {
-                data: (data) => except(data, { run: renameValue, destroy: renameValue }),
-              })
-            : slots;
-    default:
-      return except(slots, { target: renameMaybe, handler: renameMaybe });
-  }
-};
-const renameProps = (props: Value) => {
-  const buckets = toFiniteFunction(props);
-  let range: Value[] | undefined;
-  let isEmptied = false;
-  for (let position = 0; position < buckets.range.length; position++) {
-    const bucket = buckets.range[position];
-    if (toFiniteFunction(bucket).domain.length === 0) {
-      isEmptied = true;
-      continue;
+  const renameValue = (value: Value): Value => {
+    if (getString(value, "type") !== "object") return value;
+    const id = getNumber(value, "id");
+    return id <= realm.objects ? value : renameRef(value, getNew(id));
+  };
+  const renameMaybe = (value: Value) => (isAbsentOrEmpty(value) ? value : renameValue(value));
+  const renameEnvironment = (environment: Value) =>
+    typeof environment === "number" && environment > realm.environments
+      ? getNew(-environment)
+      : environment;
+  const renameValues = (list: Value) => mapTuple(list, renameMaybe);
+  const descriptorChanges = { value: renameMaybe, get: renameMaybe, set: renameMaybe };
+  const renameDescriptor = (descriptor: Value) => except(descriptor, descriptorChanges);
+  const initChanges = { init: renameMaybe, initializers: renameValues };
+  const renameElement = (element: Value) => {
+    const renamed = except(element, descriptorChanges);
+    return hasField(element, "init") ? except(renamed, initChanges) : renamed;
+  };
+  const renameElements = (list: Value) => mapTuple(list, renameElement);
+  const renameInitializers = (inner: Value) =>
+    isModelValue(inner, "Empty") ? inner : renameValues(inner);
+  const plainChanges = {
+    initializers: renameValues,
+    trace: (trace: Value) => toRecord(trace, [["dropped", true]]),
+  };
+  const viewChanges = { buffer: renameMaybe };
+  const intlChanges = Object.fromEntries(INTL_SLOTS.map((field) => [field, renameMaybe]));
+  const functionChanges = {
+    env: renameEnvironment,
+    home: renameMaybe,
+    fields: renameElements,
+    privateMethods: renameElements,
+    initializers: renameInitializers,
+  };
+  const renameSlots = (object: Value) => {
+    const objectClass = getString(object, "class");
+    const slots = get(object, "slots");
+    if (PLAIN_CLASSES.has(objectClass)) return except(slots, plainChanges);
+    if (VIEW_CLASSES.has(objectClass)) return except(slots, viewChanges);
+    if (INTL_CLASSES.has(objectClass)) return except(slots, intlChanges);
+    switch (objectClass) {
+      case "function":
+        return except(slots, functionChanges);
+      case "bound":
+        return except(slots, { target: renameValue, this: renameMaybe, args: renameValues });
+      case "map":
+        return except(slots, {
+          mapData: (inner) =>
+            toTuple(
+              inner,
+              getList(inner)
+                .filter((entry) => !isModelValue(entry, "Empty"))
+                .map((entry) =>
+                  toRecord(entry, [
+                    ["key", renameMaybe(get(entry, "key"))],
+                    ["value", renameMaybe(get(entry, "value"))],
+                  ]),
+                ),
+            ),
+        });
+      case "set":
+        return except(slots, {
+          setData: (inner) =>
+            toTuple(
+              inner,
+              getList(inner)
+                .filter((entry) => !isModelValue(entry, "Empty"))
+                .map(renameMaybe),
+            ),
+        });
+      case "weakMap":
+        return except(slots, {
+          weakMapData: (inner) => {
+            const data = toFiniteFunction(inner);
+            const domain: Value[] = [];
+            const range: Value[] = [];
+            let isOrderKept = true;
+            for (let position = 0; position < data.domain.length; position++) {
+              const key = data.domain[position];
+              const keyNumber = getWeakKeyNumber(key);
+              if (keyNumber === undefined) continue;
+              if (keyNumber !== getNumber(key, "id")) isOrderKept = false;
+              domain.push(renameValue(key));
+              range.push(renameMaybe(data.range[position]));
+            }
+            return isOrderKept
+              ? createSortedFunction(domain, range)
+              : createFunction(
+                  domain.map((key, position): [Value, Value] => [key, range[position]]),
+                );
+          },
+        });
+      case "weakRef":
+        return except(slots, {
+          weakRefTarget: (target) => {
+            if (getWeakKeyNumber(target) === undefined)
+              throw createUnkeptError("a WeakRef whose target nothing else reaches");
+            return renameValue(target);
+          },
+        });
+      case "finalizationRegistry":
+        return except(slots, { cleanupCallback: renameValue });
+      case "weakSet":
+        return except(slots, {
+          weakSetData: (inner) =>
+            createSet(
+              toFiniteSet(inner)
+                .elements.filter((key) => getWeakKeyNumber(key) !== undefined)
+                .map(renameValue),
+            ),
+        });
+      case "promise":
+        return except(slots, { result: renameMaybe });
+      case "cell":
+        return mapRange(slots, renameMaybe);
+      case "builtin":
+        return isDefaultConstructor(slots) && hasField(slots, "fields")
+          ? except(slots, {
+              fields: renameElements,
+              privateMethods: renameElements,
+              initializers: renameInitializers,
+            })
+          : isObjectDataBuiltin(slots)
+            ? except(slots, { data: renameValue })
+            : isAsyncResourceBuiltin(slots)
+              ? except(slots, {
+                  data: (data) => except(data, { run: renameValue, destroy: renameValue }),
+                })
+              : slots;
+      default:
+        return except(slots, { target: renameMaybe, handler: renameMaybe });
     }
-    const renamed = mapRange(bucket, renameDescriptor);
-    if (renamed === bucket) continue;
-    range ??= buckets.range.slice();
-    range[position] = renamed;
-  }
-  if (!isEmptied) {
-    return range === undefined && buckets.writtenKeys === undefined
-      ? buckets
-      : createChangedFunction(buckets, range ?? buckets.range.slice());
-  }
-  markPositionsMoved();
-  const renamedBuckets = range ?? buckets.range;
-  const keys: Value[] = [];
-  const kept: Value[] = [];
-  for (let position = 0; position < renamedBuckets.length; position++) {
-    if (toFiniteFunction(renamedBuckets[position]).domain.length === 0) continue;
-    keys.push(buckets.domain[position]);
-    kept.push(renamedBuckets[position]);
-  }
-  return setFunctionClass(createSortedFunction(keys, kept), buckets.functionClass);
-};
-const objectChanges = {
-  proto: renameMaybe,
-  props: renameProps,
-  privs: renameElements,
-  slots: (_slots: Value, object: Value) => renameSlots(object),
-};
-const renameObject = (object: Value) => except(object, objectChanges);
-const bindingChanges = { value: renameMaybe };
-const renameBinding = (binding: Value) => except(binding, bindingChanges);
-const renameBindings = (bindings: Value) => mapRange(bindings, renameBinding);
-const declarativeChanges = { outer: renameEnvironment, b: renameBindings };
-const functionEnvironmentChanges = {
-  outer: renameEnvironment,
-  b: renameBindings,
-  this: renameMaybe,
-  fn: renameValue,
-  newTarget: renameMaybe,
-};
-const objectEnvironmentChanges = { outer: renameEnvironment, obj: renameValue };
-const globalChanges = { outer: renameEnvironment, this: renameMaybe };
-const renameEnvironmentRecord = (environment: Value) => {
-  const kind = getString(environment, "kind");
-  return except(
-    environment,
-    kind === "declarative" || kind === "catch" || kind === "module"
-      ? declarativeChanges
-      : kind === "function"
-        ? functionEnvironmentChanges
-        : kind === "object"
-          ? objectEnvironmentChanges
-          : globalChanges,
-  );
-};
+  };
+  const renameProps = (props: Value) => {
+    const buckets = toFiniteFunction(props);
+    let range: Value[] | undefined;
+    let isEmptied = false;
+    for (let position = 0; position < buckets.range.length; position++) {
+      const bucket = buckets.range[position];
+      if (toFiniteFunction(bucket).domain.length === 0) {
+        isEmptied = true;
+        continue;
+      }
+      const renamed = mapRange(bucket, renameDescriptor);
+      if (renamed === bucket) continue;
+      range ??= buckets.range.slice();
+      range[position] = renamed;
+    }
+    if (!isEmptied) {
+      return range === undefined && buckets.writtenKeys === undefined
+        ? buckets
+        : createChangedFunction(buckets, range ?? buckets.range.slice());
+    }
+    markPositionsMoved();
+    const renamedBuckets = range ?? buckets.range;
+    const keys: Value[] = [];
+    const kept: Value[] = [];
+    for (let position = 0; position < renamedBuckets.length; position++) {
+      if (toFiniteFunction(renamedBuckets[position]).domain.length === 0) continue;
+      keys.push(buckets.domain[position]);
+      kept.push(renamedBuckets[position]);
+    }
+    return setFunctionClass(createSortedFunction(keys, kept), buckets.functionClass);
+  };
+  const objectChanges = {
+    proto: renameMaybe,
+    props: renameProps,
+    privs: renameElements,
+    slots: (_slots: Value, object: Value) => renameSlots(object),
+  };
+  const renameObject = (object: Value) => except(object, objectChanges);
+  const bindingChanges = { value: renameMaybe };
+  const renameBinding = (binding: Value) => except(binding, bindingChanges);
+  const renameBindings = (bindings: Value) => mapRange(bindings, renameBinding);
+  const declarativeChanges = { outer: renameEnvironment, b: renameBindings };
+  const functionEnvironmentChanges = {
+    outer: renameEnvironment,
+    b: renameBindings,
+    this: renameMaybe,
+    fn: renameValue,
+    newTarget: renameMaybe,
+  };
+  const objectEnvironmentChanges = { outer: renameEnvironment, obj: renameValue };
+  const globalChanges = { outer: renameEnvironment, this: renameMaybe };
+  const renameEnvironmentRecord = (environment: Value) => {
+    const kind = getString(environment, "kind");
+    return except(
+      environment,
+      kind === "declarative" || kind === "catch" || kind === "module"
+        ? declarativeChanges
+        : kind === "function"
+          ? functionEnvironmentChanges
+          : kind === "object"
+            ? objectEnvironmentChanges
+            : globalChanges,
+    );
+  };
   return { renameValue, renameMaybe, renameEnvironment, renameObject, renameEnvironmentRecord };
 };
 
@@ -2102,11 +2102,19 @@ const INPUT_FIELDS = new Set(["objs", "envs", "envsHeld", "out"]);
 
 const KEPT_CLASSES = new Set([...PLAIN_CLASSES, "function", "bound", "map", "set", "proxy"]);
 
-const KEPT_ENVIRONMENTS = new Set(["declarative", "catch", "function", "object", "global", "module"]);
+const KEPT_ENVIRONMENTS = new Set([
+  "declarative",
+  "catch",
+  "function",
+  "object",
+  "global",
+  "module",
+]);
 
 const isKeptElement = (element: Value) =>
   !hasField(element, "init") ||
-  (getList(get(element, "decorators")).length === 0 && isModelValue(get(element, "extra"), "Empty"));
+  (getList(get(element, "decorators")).length === 0 &&
+    isModelValue(get(element, "extra"), "Empty"));
 
 const areKeptElements = (elements: Value) => getList(elements).every(isKeptElement);
 
@@ -2153,9 +2161,10 @@ export const getInputKey = (start: Value, input: Value): Value | undefined => {
     for (let index = 0; index < refs.length; index++) {
       const node = refs[index];
       const numbers = node > 0 ? objectNumbers : environmentNumbers;
-      const at = node > 0 ? node : -node;
-      if (numbers[at] !== 0) continue;
-      numbers[at] = node > 0 ? realm.objects + ++objectCount : realm.environments + ++environmentCount;
+      const position = node > 0 ? node : -node;
+      if (numbers[position] !== 0) continue;
+      numbers[position] =
+        node > 0 ? realm.objects + ++objectCount : realm.environments + ++environmentCount;
       order.push(node);
     }
     if (head === order.length) break;
