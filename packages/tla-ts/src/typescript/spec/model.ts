@@ -45,6 +45,7 @@ interface JsTlaModel extends JsTlaSpec {
 const ENDLESS_STEPS = 20;
 
 const MOST_EVENTS = 10;
+const NEW_INPUTS_CUT = 256;
 
 interface JsTlaScript {
   isScript: true;
@@ -341,6 +342,60 @@ BeforeOf(s, from, names) ==
   LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(BindingValue(from, names[i]))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
+const INPUT_KEY_DEFINITIONS = String.raw`\* Whether an object that a check's argument made is one that a canonical form keeps as it was: one
+\* whose class it walks, with no captured stack, whose form drops, and no decorated class element.
+IsKeptElement(e) == "init" \notin DOMAIN e \/ (e.decorators = <<>> /\ e.extra = Empty)
+IsKeptObject(o) ==
+  /\ o.class \in PlainClasses \cup {"function", "bound", "map", "set", "proxy"}
+  /\ "trace" \notin DOMAIN o.slots
+  /\ \A i \in DOMAIN o.privs : IsKeptElement(o.privs[i])
+  /\ o.class = "function" =>
+       /\ \A i \in DOMAIN o.slots.fields : IsKeptElement(o.slots.fields[i])
+       /\ \A i \in DOMAIN o.slots.privateMethods : IsKeptElement(o.slots.privateMethods[i])
+\* Whether every object and environment that the queue reaches in s beyond what existed before mark
+\* is one that a canonical form keeps as it was.
+RECURSIVE IsKeptFrom(_, _, _, _)
+IsKeptFrom(s, mark, queue, seen) ==
+  IF queue = <<>> THEN TRUE
+  ELSE LET n == Head(queue) IN
+  IF n \in seen THEN IsKeptFrom(s, mark, Tail(queue), seen)
+  ELSE IF IF n > 0 THEN ~IsKeptObject(HeapGet(s.objs, n))
+          ELSE HeapGet(s.envs, -n).kind \notin {"declarative", "catch", "function", "object", "global", "module"}
+  THEN FALSE
+  ELSE IsKeptFrom(s, mark, Tail(queue) \o NodeRefs(s, n, mark), seen \cup {n})
+\* Whether c, an argument and the state that converting it from s made, left all that existed in s
+\* as it was and reaches only objects and environments that a canonical form keeps as they were, so
+\* that a call reads the same in c as in c's canonical form, whose numbering keeps s's.
+IsKeptInput(s, c) ==
+  /\ [c.s EXCEPT !.objs = s.objs, !.envs = s.envs, !.envsHeld = s.envsHeld, !.out = s.out] = s
+  /\ HeapKept(s.envs, c.s.envs, s.envs.size, LAMBDA e, after : e = after)
+  /\ HeapKept(s.objs, c.s.objs, s.objs.size, LAMBDA o, after : o = after)
+  /\ IsKeptFrom(c.s, s.writeMark, MaybeRef(c.v, s.writeMark), {})
+\* The part of the canonical form of c, an argument and the state that converting it from s made,
+\* beyond s, where IsKeptInput holds: what c's value reaches that s doesn't hold, numbered and
+\* renamed as CanonicalStateOf does, the value, and the output. Two arguments from s then have equal
+\* keys exactly when their canonical forms are equal, and share one call, as TLC shares the
+\* successors of equal states. It is c itself where IsKeptInput doesn't hold.
+InputKey(s, c) ==
+  IF ~IsKeptInput(s, c) THEN c
+  ELSE LET r == s.writeMark
+           walk == CanonicalWalk(c.s, MaybeRef(c.v, r), [number |-> <<>>, order |-> <<>>, objects |-> 0, environments |-> 0], r)
+       IN [made |-> [i \in DOMAIN walk.order |->
+                       IF walk.order[i] > 0 THEN RenameObject(HeapGet(c.s.objs, walk.order[i]), walk.number, r)
+                       ELSE RenameEnvironmentRecord(HeapGet(c.s.envs, -walk.order[i]), walk.number, r)],
+           out |-> c.s.out,
+           v |-> RenameMaybe(c.v, walk.number, r)]
+\* The arguments of the table T, in the order of its domain, whose inputs have InputKeys from s that
+\* no earlier argument's has, until cut arguments in a row have had new keys, and every argument after
+\* those, so that a table without repeats stops keying.
+FirstInputs(s, T, cut) ==
+  LET xs == SetToSeq(DOMAIN T)
+      keys == TLCEval([i \in DOMAIN xs |-> InputKey(s, T[xs[i]])])
+      IsNew(i) == \A j \in 1..(i - 1) : keys[j] # keys[i]
+      ends == {i \in DOMAIN xs : i >= cut /\ \A j \in (i - cut + 1)..i : IsNew(j)}
+      last == IF ends = {} THEN Len(xs) ELSE CHOOSE i \in ends : \A j \in ends : i <= j
+  IN {xs[i] : i \in {i \in DOMAIN xs : i > last \/ IsNew(i)}}`;
+
 export const SHARED_MODEL_DEFINITIONS = MODEL_DEFINITIONS.slice(
   MODEL_DEFINITIONS.indexOf("Mutators =="),
   MODEL_DEFINITIONS.indexOf("RECURSIVE SetToSeq(_)"),
@@ -503,14 +558,20 @@ const getConstructed = (domain: Expression) => {
     : undefined;
 };
 
-const holdsFunction = (node: unknown): boolean =>
+const holdsExpression = (node: unknown, isHeld: (expression: Expression) => boolean): boolean =>
   typeof node === "object" &&
   node !== null &&
-  ((isExpression(node) &&
-    (isTagged(node, "callback") ||
-      isTagged(node, "constant") ||
-      getConstructed(node) !== undefined)) ||
-    Object.values(node).some(holdsFunction));
+  ((isExpression(node) && isHeld(node)) ||
+    Object.values(node).some((inner) => holdsExpression(inner, isHeld)));
+
+const holdsFunction = (node: unknown) =>
+  holdsExpression(
+    node,
+    (expression) =>
+      isTagged(expression, "callback") ||
+      isTagged(expression, "constant") ||
+      getConstructed(expression) !== undefined,
+  );
 
 const INITIAL = "$tlaTsInitial";
 
@@ -548,6 +609,11 @@ interface Guard {
   name: string;
   parameters: string[];
   native: string | undefined;
+}
+
+interface ConvertedTable {
+  name: string;
+  inputs: string | undefined;
 }
 
 interface Converter {
@@ -1841,21 +1907,37 @@ export const planModel = (
   for (const item of config.constraints) defineInvariant(item);
   const thrown: string[] = [];
   const changes: string[] = [];
-  const convertedTables = new Map<string, string>();
+  const convertedTables = new Map<string, ConvertedTable>();
   const getConvertedTable = (set: Expression, converter: string) => {
     const key = getDomainKey(set);
     const known = convertedTables.get(key);
     if (known !== undefined) return known;
     const domain = getArgumentDomain(set);
+    const hasInputs =
+      lowered === undefined &&
+      holdsExpression(set, (expression) => getConstructed(expression) !== undefined);
+    if (hasInputs && [...convertedTables.values()].every((table) => table.inputs === undefined)) {
+      steps.push(INPUT_KEY_DEFINITIONS);
+    }
     const convert = define(
       "ConvertedAtStart",
       (operatorName) => `${operatorName}(x) == ${converter}(StepStart(${getState(started)}), x)`,
     );
     // TLC evaluates a function constructor's body at each application; TLCEval makes a table.
-    const table = define(
+    const name = define(
       "ConvertedTable",
       (operatorName) => `${operatorName} == TLCEval([x \\in ${domain} |-> ApplyTo(${convert}, x)])`,
     );
+    const table = {
+      name,
+      inputs: hasInputs
+        ? define(
+            "Inputs",
+            (operatorName) =>
+              `${operatorName} == TLCEval(FirstInputs(StepStart(${getState(started)}), ${name}, ${NEW_INPUTS_CUT}))`,
+          )
+        : undefined,
+    };
     convertedTables.set(key, table);
     return table;
   };
@@ -1888,9 +1970,21 @@ export const planModel = (
       !hasRest(name)
     ) {
       const innerConverters = addCheckedFunction(name, bounds);
-      const domains = bounds.map((bound) => getArgumentDomain(bound.set)).join(" \\X ");
+      const domains = bounds.map((bound) => getArgumentDomain(bound.set));
       const table = getConvertedTable(bounds[0].set, innerConverters[0]);
-      const key = getDomainsKey(bounds);
+      const inputs = today.components.has(name) ? undefined : table.inputs;
+      const rest = bounds.slice(1).map((_bound, index) => `v[${index + 2}]`);
+      const firstArgument = bounds.length === 1 ? "v" : "v[1]";
+      const defineKeyedTable = (call: string) =>
+        inputs === undefined
+          ? defineTable(domains.join(" \\X "), call)
+          : define(
+              "Results",
+              (operatorName) =>
+                `${operatorName} == TLCEval([v \\in ${[inputs, ...domains.slice(1)].join(" \\X ")} |-> ${call}])`,
+            );
+      const domainsKey = getDomainsKey(bounds);
+      const key = `${domainsKey}\n${inputs === undefined}`;
       const converting = convertingCalls.get(key);
       if (converting !== undefined) {
         const check = define(
@@ -1898,25 +1992,22 @@ export const planModel = (
           (operatorName) =>
             `${operatorName}(a) == AssumedOf(a[1].s, ${getBinding(name)}, a[1].args)`,
         );
-        return defineTable(domains, `ApplyTo(${check}, <<${converting}[v].converted>>)`);
+        return defineKeyedTable(`ApplyTo(${check}, <<${converting}[v].converted>>)`);
       }
       const converted = innerConverters.map((converter, index) =>
         index === 0 ? "e1 == a[1]" : `e${index + 1} == ${converter}(e${index}.s, a[${index + 1}])`,
       );
       const args = `<<${bounds.map((_bound, index) => `e${index + 1}.v`).join(", ")}>>`;
-      const isShared = (domainCounts.get(key) ?? 0) > 1;
+      const isShared = (domainCounts.get(domainsKey) ?? 0) > 1;
       const check = define(
         "Check",
         (operatorName) =>
           `${operatorName}(a) ==\n  LET ${converted.join("\n      ")}\n  IN ${isShared ? `ConvertedAssumedOf([s |-> e${bounds.length}.s, args |-> ${args}], ${getBinding(name)})` : `AssumedOf(e${bounds.length}.s, ${getBinding(name)}, ${args})`}`,
       );
-      const values =
-        bounds.length === 1
-          ? [`${table}[v]`]
-          : bounds.map((_bound, index) => (index === 0 ? `${table}[v[1]]` : `v[${index + 1}]`));
-      const calls = defineTable(domains, `ApplyTo(${check}, <<${values.join(", ")}>>)`);
-      if (isShared) convertingCalls.set(key, calls);
-      return calls;
+      const first = `${table.name}[${firstArgument}]`;
+      const made = defineKeyedTable(`ApplyTo(${check}, <<${[first, ...rest].join(", ")}>>)`);
+      if (isShared) convertingCalls.set(key, made);
+      return made;
     }
     const check = defineCheck(name, "AssumedOf", bounds);
     if (bounds.length === 0) return defineTable("{<<>>}", check(started, []));

@@ -18,6 +18,7 @@ interface ModelResult {
   message: string | undefined;
   trace: Record<string, string>[] | undefined;
   code: string | undefined;
+  prints: string[];
 }
 
 const worker = new Worker(
@@ -42,6 +43,7 @@ const worker = new Worker(
   loading.then(() => parentPort.postMessage({ id: -1 }));
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
+    const prints = [];
     try {
       const isHeap = spec.mode === "raw" || spec.mode === "compared";
       const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, !isHeap, undefined, undefined, spec.isStrict);
@@ -52,8 +54,9 @@ const worker = new Worker(
       // the one that renames every record anew.
       loaded.canonicalCounts.isDifferential = isCompared;
       const isOperators = spec.mode === "operators";
+      const mutations = spec.mutation === undefined ? [] : Array.isArray(spec.mutation[0]) ? spec.mutation : [spec.mutation];
       const mutate = (text, isMutated) =>
-        isMutated ? text.replace(spec.mutation?.[0] ?? "", spec.mutation?.[1] ?? "") : text;
+        isMutated ? mutations.reduce((mutated, mutation) => mutated.replace(mutation[0], mutation[1]), text) : text;
       // A mutation runs ESNative's TLA+, which tla-ts otherwise runs natively where it can, as the
       // module ESNativeTla.
       const nativeName = spec.mutation !== undefined && !isCompared && !isOperators ? "ESNativeTla" : "ESNative";
@@ -81,7 +84,7 @@ const worker = new Worker(
       const plain = canonical
         .replace("MODULE ESCanonical", "MODULE ESCanonicalPlain")
         .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1")
-        .replace(isCompared ? (spec.mutation?.[0] ?? "") : "", isCompared ? (spec.mutation?.[1] ?? "") : "");
+        .replace(isCompared ? (mutations[0]?.[0] ?? "") : "", isCompared ? (mutations[0]?.[1] ?? "") : "");
       const stepEnd = /^StepEnd\\(s\\) == ClockStepEnd\\(CanonicalState\\((.*)\\)\\)$/m;
       if (isHeap && !stepEnd.test(code)) throw new Error("the model's StepEnd has no canonical form to replace");
       const changed = code.replace(stepEnd, (line, state) =>
@@ -144,7 +147,9 @@ const worker = new Worker(
                   ? nativePlain
                   : compiled.loadModule(name),
         workers: 1,
-        onPrint: () => {},
+        onPrint: (text) => {
+          prints.push(text);
+        },
       });
       parentPort.postMessage({
         id: spec.id,
@@ -158,9 +163,10 @@ const worker = new Worker(
           Object.fromEntries(Object.entries(step.state).map((entry) => [entry[0], loaded.formatValue(entry[1])])),
         ),
         code,
+        prints,
       });
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, prints });
     }
   });`,
   {
@@ -194,7 +200,7 @@ const checkModel = (
     | "native"
     | "operators"
     | "unprepared" = "canonical",
-  mutation?: [string, string],
+  mutation?: Mutation | Mutation[],
   operators?: string,
   isStrict = true,
 ) =>
@@ -212,6 +218,8 @@ const checkModel = (
   });
 
 const EXAMPLES = join(import.meta.dirname, "../fixtures/typescript/examples");
+
+type Mutation = [string | RegExp, string];
 
 const getCounts = (result: ModelResult) => [result.status, result.distinct, result.generated];
 
@@ -1334,7 +1342,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const result = await checkModel(source);
       expect(result.status).toBe("success");
       const tables = [
-        ...(result.code ?? "").matchAll(/^Calls\d+ == .*?(ConvertedTable\d+)\[/gm),
+        ...(result.code ?? "").matchAll(/^(?:Calls|Results)\d+ == .*?(ConvertedTable\d+)\[/gm),
       ].map((match) => match[1]);
       expect(tables).toHaveLength(2);
       expect(new Set(tables).size).toBe(1);
@@ -3049,6 +3057,108 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       expect(result.message).toContain(
         "Remove @terminating: call process.exit() in an action where the model may stop",
       );
+    });
+  });
+
+  describe("calls a check once for each input that its argument lists make", () => {
+    const COUNTED: Mutation = [
+      /(IN|==) AssumedOf\(([\w[\]]+\.s), (<<[\d, ]*>>|name), (.*?)\)( IN)?$/gm,
+      "$1 IF PrintT(UnitsToString($3)) THEN AssumedOf($2, $3, $4) ELSE FALSE$5",
+    ];
+    const UNKEYED: Mutation = [/FirstInputs\(.*?, (ConvertedTable\d+), \d+\)/g, "DOMAIN $1"];
+    const getCut = (cut: number): Mutation => [
+      /(FirstInputs\(.*?, ConvertedTable\d+, )\d+\)/g,
+      `$1${cut})`,
+    ];
+    const BAG = `export interface Bag {\n  readonly items: readonly number[];\n  has(item: number): boolean;\n}\nconst make = (items: readonly number[]): Bag => ({ items, has: (item) => items.includes(item) });\nexport const fromList = (list: readonly (0 | 1)[]): Bag => make([...new Set(list)].sort());\nexport const size = (bag: Bag) => bag.items.length;\n`;
+    const getCalls = (result: ModelResult, name: string) =>
+      result.prints.filter((text) => text === JSON.stringify(name)).length;
+    const checkKeyed = async (source: string, name: string) => {
+      const keyed = await checkModel(source, "spec.ts", "canonical", COUNTED);
+      const unkeyed = await checkModel(source, "spec.ts", "canonical", [COUNTED, UNKEYED]);
+      return { keyed, unkeyed, calls: [getCalls(keyed, name), getCalls(unkeyed, name)] };
+    };
+
+    it("calls size once for each of the 4 bags that 15 lists make", async () => {
+      const result = await checkModel(BAG, "spec.ts", "canonical", COUNTED);
+      expect(getCounts(result)).toEqual(["success", 0, 0]);
+      expect(getCalls(result, "fromList")).toBe(15);
+      expect(getCalls(result, "size")).toBe(4);
+    });
+
+    it("gives the key that InputKey's TLA+ gives", async () => {
+      const source = `export interface Pair {\n  readonly left: { n: number };\n  readonly right: { n: number };\n  total(): number;\n}\nconst make = (left: { n: number }, right: { n: number }): Pair => ({\n  left,\n  right,\n  total: () => left.n + right.n,\n});\nexport const pairOf = (isShared: boolean, _n: 0 | 1): Pair => {\n  const left = { n: 0 };\n  return make(left, isShared ? left : { n: 0 });\n};\nexport const getTotal = (pair: Pair) => pair.total();\n`;
+      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(["success", 0, 0]);
+    });
+
+    describe("calls apart two inputs that differ only in whether two fields hold one object", () => {
+      const getSource = (isShared: string) =>
+        `export interface Pair {\n  readonly left: { n: number };\n  readonly right: { n: number };\n  total(): number;\n}\nconst make = (left: { n: number }, right: { n: number }): Pair => ({\n  left,\n  right,\n  total: () => left.n + right.n,\n});\nexport const pairOf = (isShared: boolean, _n: 0 | 1): Pair => {\n  const left = { n: 0 };\n  return make(left, ${isShared} ? left : { n: 0 });\n};\nexport const bump = (pair: Pair) => {\n  pair.left.n += 1;\n  if (pair.right.n === pair.left.n) throw new Error("shared");\n  return pair.total();\n};\n`;
+
+      it("agrees with Node", async () => {
+        const result = await checkModel(getSource("false"), "spec.ts", "canonical", COUNTED);
+        expect(getCounts(result)).toEqual(["success", 0, 0]);
+        expect(getCalls(result, "bump")).toBe(1);
+      });
+
+      it("rejects the pair whose fields hold one object", async () => {
+        const result = await checkModel(getSource("isShared"), "spec.ts", "canonical", COUNTED);
+        expect(result.status).toBe("assumption-violation");
+        expect(result.message).toContain("shared");
+        expect(getCalls(result, "bump")).toBe(2);
+      });
+    });
+
+    it("calls size once for each bag where each list calls it without keys", async () => {
+      const result = await checkKeyed(BAG, "size");
+      expect(result.calls).toEqual([4, 15]);
+      expect(getCounts(result.keyed)).toEqual(getCounts(result.unkeyed));
+    });
+
+    it("calls each list on its own after 3 lists in a row make new bags", async () => {
+      const result = await checkModel(BAG, "spec.ts", "canonical", [COUNTED, getCut(3)]);
+      expect(getCounts(result)).toEqual(["success", 0, 0]);
+      expect(getCalls(result, "size")).toBe(15);
+    });
+
+    it("keeps keying where a repeat ends each run of new bags before 4", async () => {
+      const result = await checkModel(BAG, "spec.ts", "canonical", [COUNTED, getCut(4)]);
+      expect(getCounts(result)).toEqual(["success", 0, 0]);
+      expect(getCalls(result, "size")).toBe(4);
+    });
+
+    it("finds the shared pair whose repeat comes after the cut", async () => {
+      const source = `export interface Pair {\n  readonly left: { n: number };\n  readonly right: { n: number };\n}\nexport const pairOf = (isShared: boolean, _n: 0 | 1): Pair => {\n  const left = { n: 0 };\n  return { left, right: isShared ? left : { n: 0 } };\n};\nexport const bump = (pair: Pair) => {\n  pair.left.n += 1;\n  if (pair.right.n === pair.left.n) throw new Error("shared");\n  return pair.left.n;\n};\n`;
+      const result = await checkModel(source, "spec.ts", "canonical", [COUNTED, getCut(1)]);
+      expect(result.status).toBe("assumption-violation");
+      expect(result.message).toContain("shared");
+      expect(getCalls(result, "bump")).toBe(
+        getCalls(await checkModel(source, "spec.ts", "canonical", [COUNTED, UNKEYED]), "bump"),
+      );
+    });
+
+    it("calls apart the inputs whose lists change the module's state", async () => {
+      const source = `let made = 0;\nexport interface Bag {\n  readonly items: readonly number[];\n  has(item: number): boolean;\n}\nexport const fromList = (list: readonly (0 | 1)[]): Bag => {\n  made += list.length;\n  const items = [...new Set(list)].sort();\n  return { items, has: (item) => items.includes(item) };\n};\nexport const size = (bag: Bag) => {\n  if (made > 1 && bag.items.length === 1) throw new Error("made " + made);\n  return bag.items.length;\n};\n`;
+      const result = await checkKeyed(source, "size");
+      expect(result.calls[0]).toBe(result.calls[1]);
+      expect(result.keyed.message).toContain("made 2");
+      expect(result.keyed.message).toBe(result.unkeyed.message);
+    });
+
+    it("calls apart the inputs that read the clock", async () => {
+      const source = `export interface Stamp {\n  readonly at: number;\n  since(): number;\n}\nconst start = Date.now();\nexport const stampOf = (_n: 0 | 1 | 2): Stamp => {\n  const at = Date.now();\n  return { at, since: () => at - start };\n};\nexport const age = (stamp: Stamp) => {\n  if (stamp.since() > 1000) throw new Error("late");\n  return stamp.since();\n};\n`;
+      const result = await checkKeyed(source, "age");
+      expect(result.calls[0]).toBe(result.calls[1]);
+      expect(result.keyed.message).toContain("tla-ts can't tell which way a comparison of times");
+      expect(result.keyed.message).toBe(result.unkeyed.message);
+    });
+
+    it("calls apart the inputs that hold a draw from Math.random", async () => {
+      const source = `export interface Draw {\n  readonly value: number;\n  isLow(): boolean;\n}\nexport const drawOf = (_n: 0 | 1 | 2): Draw => {\n  const value = Math.random();\n  return { value, isLow: () => value < 0.5 };\n};\nexport const isLow = (draw: Draw) => draw.isLow();\n`;
+      const result = await checkKeyed(source, "isLow");
+      expect(result.calls[0]).toBe(result.calls[1]);
+      expect(result.keyed.message).toContain("tla-ts can't read a value made from Math.random");
+      expect(result.keyed.message).toBe(result.unkeyed.message);
     });
   });
 });
