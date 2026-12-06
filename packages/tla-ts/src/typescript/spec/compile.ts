@@ -88,6 +88,7 @@ import {
 import { stripTypes } from "./strip-types";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
+import { ASSERT_NAMES } from "./assert";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
 const pathToFileURL = (path: string) =>
@@ -1263,9 +1264,24 @@ module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}
   };
 };
 
+const ASSERT_MODULES = new Set(["node:assert", "node:assert/strict"]);
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:events", getEventsFacade],
+  ...Array.from(
+    ASSERT_MODULES,
+    (name) =>
+      [
+        name,
+        () => ({
+          kind: "commonjs" as const,
+          names: ASSERT_NAMES,
+          isComplete: false,
+          text: `module.exports = require(${JSON.stringify(name)});\n`,
+        }),
+      ] as const,
+  ),
   ...[
     "fs",
     "fs/promises",
@@ -1358,6 +1374,7 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
 const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
   const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   const statement = literal.parent;
+  if (ts.isCallExpression(statement) && ASSERT_MODULES.has(named)) return undefined;
   const name = ts.isCallExpression(statement) && LIBRARIES.has(named) ? `${named}:commonjs` : named;
   const facade = getBuiltinFacade(name, system);
   if (facade === undefined || (ts.isCallExpression(statement) && facade.kind === "module")) {
@@ -1706,7 +1723,12 @@ const loadFiles = (
       targets,
       failures,
       missingRequires,
-      exportNames: kind === "commonjs" ? getWrapperNames(preparse(path, text)) : [],
+      exportNames:
+        kind !== "commonjs"
+          ? []
+          : isFacade && ASSERT_MODULES.has(path.slice(0, -":commonjs".length))
+            ? ["default"]
+            : getWrapperNames(preparse(path, text)),
       isRejected,
       names:
         candidates.length === 0 ? [] : process.getBuiltinModule("node:fs").readdirSync(directory),
