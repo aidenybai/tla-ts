@@ -190,6 +190,20 @@ export const hasPortedEarlyError = (text: string, isModule: boolean) => {
   }
 };
 
+export const isScriptRejected = (source: string) => {
+  const sourceFile = ts.createSourceFile(
+    "eval.js",
+    source,
+    { languageVersion: ts.ScriptTarget.ESNext, impliedNodeFormat: ts.ModuleKind.CommonJS },
+    false,
+    ts.ScriptKind.JS,
+  );
+  return (
+    ts.isExternalModule(sourceFile) ||
+    (getNodeParse(sourceFile) ?? getPortedParse(sourceFile)).error !== undefined
+  );
+};
+
 export const rejectEarlyErrors = (sourceFile: ts.SourceFile, parse = getNodeParse(sourceFile)) => {
   const error = (parse ?? getPortedParse(sourceFile)).error;
   if (error !== undefined) {

@@ -906,10 +906,15 @@ describe("the CLI with TypeScript files", () => {
 
   it("reports a file that doesn't compile and checks the rest", () => {
     const directory = copyFixtures("failing");
-    writeFileSync(join(directory, "evaluated.ts"), 'const total = eval("1 + 1");\n');
-    const result = runCli(directory, ["evaluated.ts", "overdraft.ts"]);
-    expect(result.stdout).toContain("Checking evaluated.ts\n");
-    expect(result.stderr).toContain("TlaTypeScriptError: evaluated.ts:1:15 tla-ts can't run eval");
+    writeFileSync(
+      join(directory, "broken.ts"),
+      'const object = { __proto__: null, "__proto__": null };\n',
+    );
+    const result = runCli(directory, ["broken.ts", "overdraft.ts"]);
+    expect(result.stdout).toContain("Checking broken.ts\n");
+    expect(result.stderr).toContain(
+      "TlaTypeScriptError: broken.ts:1:1 SyntaxError: Duplicate __proto__ fields are not allowed in object literals",
+    );
     expect(result.stdout).toContain("Error: Invariant noOverdraft is violated.");
     expect(result.status).not.toBe(0);
   });
@@ -1325,7 +1330,7 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  it("names an import of TypeScript by its own path where it stops in its code", () => {
+  it("stops at an eval of a string that an import builds", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
       join(directory, "a.ts"),
@@ -1336,9 +1341,11 @@ describe("the CLI with TypeScript files", () => {
       'const code: string = "1 + 1";\nexport const total = eval(code);\n',
     );
     expect(runNode(directory, "a.ts").status).toBe(0);
-    expect(runCli(directory, ["a.ts"]).stderr).toBe(
-      `TlaTypeScriptError: ${join(realpathSync(directory), "dep.mts")}:2:22 tla-ts can't run eval\n`,
+    const result = runCli(directory, ["a.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts can't run eval of a string that the program doesn't spell out",
     );
+    expect(result.status).not.toBe(0);
   });
 
   // Node's type stripping rejects syntax that it can't strip, which it runs in JavaScript.
