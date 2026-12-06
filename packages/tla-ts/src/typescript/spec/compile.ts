@@ -1450,7 +1450,7 @@ export const rejectModuleEntry = (source: string, fileName: string, system = get
     const isFile = system.fileExists(fileName);
     const path = isFile ? system.realpath(system.resolvePath(fileName)) : fileName;
     const text = getCompiledText(path, source.toWellFormed(), system);
-    if (system.isHost) getRunProgram(path);
+    if (system.isHost) getRunProgram(fileName);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
     const transpiled = transpileFile(path, text, kind, true);
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code, true)) return;
