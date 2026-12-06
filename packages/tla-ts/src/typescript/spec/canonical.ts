@@ -72,7 +72,7 @@ SlotRefs(o, r) ==
     [] o.class \in IntlClasses ->
          ConcatMap(IntlSlots, LAMBDA k : IF k \in DOMAIN o.slots THEN MaybeRef(o.slots[k], r) ELSE <<>>)
     [] o.class \in {"weakMap", "weakSet", "weakRef"} -> <<>>
-    \* A registry holds no cell, as the runtime stops where a program registers a target.
+    \* A registry that holds a cell stops, as a step can't tell whether the host collected its target.
     [] o.class = "finalizationRegistry" /\ o.slots.cells = <<>> -> ObjectRef(o.slots.cleanupCallback, r)
     [] o.class = "proxy" -> MaybeRef(o.slots.target, r) \o MaybeRef(o.slots.handler, r)
     [] o.class = "promise" ->

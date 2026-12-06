@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { CheckProgress } from "../../src";
 import { checkDepthFirst, type DepthFirstOutput } from "../../src/dfid";
+import { TlaOutOfMemoryError } from "../../src/errors";
 import { formatProbability } from "../../src/tlc/summary";
 
 const searchDepthFirst = (body: string, coverage?: number) => {
@@ -696,6 +697,27 @@ it.each([
   "fails %s under -dfid %i as model checking does, where TLC's DFIDModelChecker checks no postconditions",
   (config, maxDepth, prints, messages) => {
     expect(checkPostcondition(config, maxDepth)).toEqual([10, prints, [...LEVELS, ...messages]]);
+  },
+);
+
+it.each([
+  ["overflows the stack", "Rec(0) = 1", RangeError],
+  ["runs out of memory", "[i \\in 1 .. 134217729 |-> 0] # <<>>", TlaOutOfMemoryError],
+])(
+  "prints the statistics before a postcondition that %s under -dfid, as model checking does",
+  (_title, post, error) => {
+    const messages: string[] = [];
+    expect(() =>
+      checkDepthFirst({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Rec(_)\nRec(n) == Rec(n + 1) + 1\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nPost == ${post}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nPOSTCONDITION Post",
+        maxDepth: 9,
+        onOutput: (output) => {
+          if (output.kind === "message") messages.push(output.message);
+        },
+      }),
+    ).toThrow(error);
+    expect(messages).toEqual([...LEVELS, LEVEL_4, "6 states generated, 3 distinct states found."]);
   },
 );
 

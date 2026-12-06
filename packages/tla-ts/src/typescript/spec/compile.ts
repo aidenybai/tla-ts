@@ -95,6 +95,7 @@ import {
 import { stripTypes } from "./strip-types";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
+import { DATE_VALUES, STRING_VALUES } from "./frame";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
 const pathToFileURL = (path: string) =>
@@ -1886,6 +1887,17 @@ const getHostProcess = (files: readonly ProgramFile[], entry: string, system: Pr
     [] key = "keys" -> {${host.keys.map(getUnitsOf).join(", ")}}`;
 };
 
+const getHostNavigator = (words: ReadonlySet<string>, system: ProgramSystem) => {
+  const host = words.has("navigator") ? system.getNavigator() : undefined;
+  return host === undefined
+    ? `HostNavigator(key) == IF key = "known" THEN FALSE ELSE Empty`
+    : `HostNavigator(key) ==
+  CASE key = "known" -> TRUE
+    [] key = "userAgent" -> ${getUnitsOf(host.userAgent)}
+    [] key = "platform" -> ${getUnitsOf(host.platform)}
+    [] key = "language" -> ${getUnitsOf(host.language)}`;
+};
+
 const getHostParseDate = (
   text: string,
   words: ReadonlySet<string>,
@@ -1898,6 +1910,8 @@ const getHostParseDate = (
   const strings = new Set([
     ...[...text.matchAll(/(["'`])((?:(?!\1)[^\\\n]){1,100})\1/g)].map((match) => match[2]),
     "[object Object]",
+    ...STRING_VALUES,
+    ...DATE_VALUES,
   ]);
   return {
     code: defineOperator(
@@ -2012,6 +2026,7 @@ export const compileToJsTla = (
   });
   const files = compiled.files;
   const program = compiled.program;
+  const words = new Set([...program.words, ...model.entries]);
   const findTimerValue = (node: ts.Node): ts.Node | undefined =>
     ts.isIdentifier(node) &&
     node.text === "setTimeout" &&
@@ -2032,7 +2047,7 @@ export const compileToJsTla = (
   const hostOnly = isModule
     ? undefined
     : (runtime.realm.scriptGlobals.find((name) => program.identifiers.has(name)) ??
-      runtime.realm.builtInProperties.find((property) => program.words.has(property.key))?.key);
+      runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
   if (hostOnly !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
@@ -2041,15 +2056,15 @@ export const compileToJsTla = (
   const isQueuing =
     isModule ||
     program.isAsync ||
-    program.words.has("Promise") ||
-    program.words.has("then") ||
+    words.has("Promise") ||
+    words.has("then") ||
     program.identifiers.has("setTimeout");
   const hostProperties = isModule
     ? [
-        ...runtime.realm.moduleGlobals.filter((global) => program.words.has(global.name)),
+        ...runtime.realm.moduleGlobals.filter((global) => words.has(global.name)),
         ...runtime.realm.builtInProperties.filter(
           (property) =>
-            program.words.has(property.key) ||
+            words.has(property.key) ||
             (property.owner === "Error" && property.key === "stackTraceLimit"),
         ),
       ].flatMap((property) => property.record ?? [])
@@ -2063,8 +2078,8 @@ export const compileToJsTla = (
       MODULE_GROUPS.has(gate.group)) ||
     (isQueuing && gate.group === "86-promise.tla") ||
     (gate.group === "77-json.tla" && files.some((file) => file.kind === "json")) ||
-    (isModule && gate.group === "84" && program.words.has("TextEncoder")) ||
-    [...gate.triggers].some((word) => program.words.has(word));
+    (isModule && gate.group === "84" && words.has("TextEncoder")) ||
+    [...gate.triggers].some((word) => words.has(word));
   const included = runtime.gates.filter(isIncluded);
   const kept = new Set(included.flatMap((gate) => gate.reached));
   const leaves = runtime.gates
@@ -2082,7 +2097,7 @@ export const compileToJsTla = (
   const runJobs =
     "LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE";
   const getEnd = (tasks: string) =>
-    model.entries.length === 0 && program.words.has("MessageChannel")
+    model.entries.length === 0 && words.has("MessageChannel")
       ? `LET w == ${tasks} IN IF ~IsAbrupt(w) /\\ IsPortListening(w.s) THEN Assert(FALSE, "tla-ts can't end a program whose MessagePort listens, which keeps Node running") ELSE w`
       : tasks;
   const run =
@@ -2111,7 +2126,7 @@ export const compileToJsTla = (
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const intl = getHostIntl(
     files.map((file) => file.sourceFile),
-    runtime.realm.getLocale === undefined ? new Set<string>() : program.words,
+    runtime.realm.getLocale === undefined ? new Set<string>() : words,
   );
   const hostDefinitions: CodeDefinition[] = [
     {
@@ -2122,8 +2137,7 @@ export const compileToJsTla = (
     {
       name: "HostTimeZone",
       arity: 1,
-      ...(program.words.has("Temporal") ||
-      files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
+      ...(words.has("Temporal") || files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
         ? getHostTimeZone(
             [
               ...files.map((file) => file.sourceFile.text),
@@ -2140,7 +2154,7 @@ export const compileToJsTla = (
     {
       name: "HostDateFormat",
       arity: 1,
-      text: getHostDateFormat(program.words, runtime.realm),
+      text: getHostDateFormat(words, runtime.realm),
     },
     {
       name: "HostRealmFact",
@@ -2152,18 +2166,18 @@ export const compileToJsTla = (
       arity: 1,
       ...getHostParseDate(
         files.map((file) => file.sourceFile.text).join("\n"),
-        program.words,
+        words,
         runtime.realm,
       ),
     },
     ...intl.definitions,
-    ...getHostCalendars(files.map((file) => file.sourceFile.text).join("\n"), program.words),
+    ...getHostCalendars(files.map((file) => file.sourceFile.text).join("\n"), words),
     {
       name: "HostLocale",
       arity: 1,
       ...getHostLocale(
         files.map((file) => file.sourceFile.text).join("\n"),
-        program.words,
+        words,
         intl.strings,
         intl.literals,
         runtime.realm,
@@ -2178,6 +2192,11 @@ export const compileToJsTla = (
       name: "HostProcess",
       arity: 1,
       text: getHostProcess(files, system.resolvePath(fileName), system),
+    },
+    {
+      name: "HostNavigator",
+      arity: 1,
+      text: getHostNavigator(program.words, system),
     },
     {
       name: "HostFilePath",

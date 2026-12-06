@@ -921,6 +921,52 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(10);
       expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
     });
+
+    it.each([
+      ["t.length !== 2", "[]"],
+      ["t[0] === 1 && t[1] === 0", '["pair"]'],
+    ])(
+      "spreads a tuple rest parameter by position, as Node does where it throws on %s",
+      (condition, thrown) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "rest.ts"),
+          `export const pair = (...t: [0 | 1, 0 | 1]) => {\n  if (${condition}) throw new Error("pair");\n  return t[0] + t[1];\n};\n`,
+        );
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            `import { pair } from "./rest.ts";
+          const thrown = [[0, 0], [0, 1], [1, 0], [1, 1]].flatMap((list) => { try { pair(...list); return []; } catch (error) { return [error.message]; } });
+          console.log(JSON.stringify(thrown));`,
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        expect(node.stdout.trim()).toBe(thrown);
+        const result = runCli(directory, ["-strictThrows", "rest.ts"]);
+        expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+        expect(result.stdout).toContain(
+          thrown === "[]"
+            ? "Model checking completed. No error has been found."
+            : '"pair throws: pair"',
+        );
+      },
+    );
+
+    it("stops at a rest parameter whose elements it can't list, though the module builds the list", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "rest.ts"),
+        "export const tuple = <T extends ReadonlyArray<any>>(...t: T): T => t;\n",
+      );
+      const result = runCli(directory, ["rest.ts"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts calls no tuple: its parameter t takes values it can't list: any isn't finite",
+      );
+    });
   });
 
   describe("notes an engine's error that the function's JSDoc says it throws, and fails on another", () => {
@@ -1176,7 +1222,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "box.ts"),
-        "export interface Box {\n  readonly size: number;\n  read(): number;\n}\nexport const makeBox = (size: 0 | 1, made?: Date): Box => ({ size, read: () => (made === undefined ? size : 0) });\n",
+        "export interface Box {\n  readonly size: number;\n  read(): number;\n}\nexport const makeBox = (size: 0 | 1, made?: RegExp): Box => ({ size, read: () => (made === undefined ? size : 0) });\n",
       );
       writeFileSync(
         join(directory, "measure.ts"),
