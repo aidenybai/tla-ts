@@ -46,12 +46,12 @@ const TODAY_PARAGRAPHS = [
 const INTERNALS_PARAGRAPHS = [
   "Under the hood, I ended up reimplementing all of TLA+, including the prover and solver backends, in TypeScript. Dubious if this was a good idea, but I think you need control over everything to do it well.",
   "I also wanted it to run in the browser lol, and only Z3 had a WASM build.",
-  "Owning the stack means TLA-ts can preserve information from the original TypeScript, generate the model, check it, and map the result back to the original program. The tool is designed for agents working on normal codebases, not only for people who already know TLA+.",
+  "Because I own every layer, a violation comes back as steps in your own TypeScript, and you don’t have to read the TLA+ in between.",
 ];
 
 const LIMITS_PARAGRAPHS = [
   "This is an early research preview and my pet project. It’s not perfect and requires a lot of work.",
-  "TLA-ts will misunderstand code. Some programs create too many states to check. A bad property can produce a meaningless result. A passing check only applies to the model, bounds, and properties you gave it.",
+  "TLA-ts doesn’t understand all of TypeScript yet, so some code gets translated wrong or not at all. Some programs have too many states to finish checking. And a pass only means the rules you wrote held, within the bounds you set.",
   "Formal verification also doesn’t replace tests, end to end testing, deterministic simulation testing, human QA, or observability. These are all strategies for checking different parts of a program.",
   "TLA+ is one such strategy. I think it’s the most exhaustive, but also the most difficult.",
 ];
@@ -60,7 +60,7 @@ const REASON_PARAGRAPHS = [
   "A lot of current approaches are still shallow. Lints, skills, `AGENTS.md`, and extra review agents can all help. But everything is a function of compute. If you had unlimited tokens and time, you could let agents review each other forever. Tokens are slow and expensive, so you need strategies that direct agents toward useful work.",
   "Formal verification gives the agent a property to check and a counterexample when it fails.",
   "This is similar to why models have advanced so quickly in math. Once you define a metric that a model can hillclimb, it gets better. A proof either checks or it doesn’t.",
-  "Coding has strong signals too, but they stop short of correctness. The program compiles. The types pass. The tests pass. The UI looks right. Some unexpected sequence can still break the program.",
+  "Coding has signals like this too (it compiles, the types pass, the tests pass), but none of them tell you the program is correct. It can pass all three and still break on a sequence nobody tried.",
   "People don’t understand all the code their software contains, and this trend will continue. Traditionally, we handled that with human review, architecture, tests, lints, QA, security teams, and observability.",
   "Agents can now produce more code than those systems were designed to check. We need better ways to verify AI generated code.",
 ];
@@ -157,13 +157,14 @@ const Page = () => (
           model, checks the model, and returns the sequence of events that violates a property.
         </p>
         <p className="text-pretty">
-          <strong>Roughly:</strong>
+          {renderProse(
+            "Say you have a counter in `counter.ts`. You run `npx tla counter.ts`. TLA-ts turns the file into TLA+, checks every state the counter can reach, and prints the steps that break a rule.",
+          )}
         </p>
-        <p className="text-pretty">TypeScript → TLA+ → model checker / solver → output</p>
         <p className="text-pretty">
-          You still need to state what you expect the program to do. There’s no way around that.
-          TLA-ts instead tries to remove the second implementation you would otherwise need to
-          maintain.
+          {renderProse(
+            "You still have to write the rule yourself. A rule is an exported function that returns true or false, like `export const small = () => count < 3`. It sits in the same file as the code it checks, so you don’t have a separate `counter.tla` to keep in sync.",
+          )}
         </p>
       </Section.Root>
       <Section.Root>
@@ -184,7 +185,9 @@ const Page = () => (
           )}
         </p>
         <p className="text-pretty">
-          Each individual operation can look correct. The bug only exists in the ordering.
+          {renderProse(
+            "Each call to `next()` is fine by itself. The bug only shows up when two of them are waiting at the same time.",
+          )}
         </p>
         <p className="text-pretty">
           You can think of a program as a graph. Every node is a possible state and every edge is an
@@ -219,26 +222,20 @@ const Page = () => (
         </p>
         <CaseStudies />
         <p className="text-pretty">
-          A lot of the bugs involved ordering, retries, cancellation, initialization, or cleanup.
-          Each function looked reasonable on its own. A particular sequence of calls put the program
-          into a state its author didn’t expect.
+          {renderProse(
+            "These are edge cases nobody wrote a test for: a tab counted as one column, a multiplier that overflowed, a second `next()` call that left the first one hanging.",
+          )}
         </p>
         <p className="text-pretty">
-          I did this with my agent. It inspected a package, identified useful properties, ran
-          TLA-ts, and investigated the output. When it found a real failure, the counterexample gave
-          it a concrete sequence to fix.
+          {renderProse(
+            "I did this with my agent. For each package it read the code, wrote the rules, ran TLA-ts, and looked into what came back. When a rule broke, TLA-ts gave it the exact steps to reproduce the bug, and it wrote the fix from those.",
+          )}
         </p>
         <p className="text-pretty">
-          That workflow is the point. You shouldn’t need to become a formal methods expert to check
-          a TypeScript package.
+          {renderProse(
+            "You don’t need to know TLA+ to use it. Run `npx tla [file].ts`, or paste the install prompt into your agent and let it do the checking.",
+          )}
         </p>
-        <p className="text-pretty">
-          <strong>The interface is:</strong>
-        </p>
-        <p>
-          <InlineCode>npx tla</InlineCode>
-        </p>
-        <p className="text-pretty">Or ask your agent to run it on your code.</p>
       </Section.Root>
       <Section.Root>
         <Section.Title>{INTERNALS_TITLE}</Section.Title>
