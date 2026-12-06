@@ -469,7 +469,7 @@ const compileJsTlaEntry = async (
   heldExports: ReadonlyMap<number, string> = new Map(),
 ): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
-  const { compileToJsTla } = await import("../typescript/spec/compile");
+  const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
   const { isScript } = await import("../typescript/context");
   const { getExportCounts } = await import("../typescript/spec/frame");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
@@ -562,6 +562,7 @@ const compileJsTlaEntry = async (
   collectAwaits(sourceFile);
   const awaited = awaits.length === 1 ? getLocation(awaits[0]) : undefined;
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
+  if (!isScript(sourceFile)) rejectModuleEntry(source, path);
   const model = isScript(sourceFile)
     ? undefined
     : (await import("../typescript/spec/model")).compileModelToJsTla(
@@ -787,7 +788,7 @@ export const compileSharedProgram = async (
   budget: number,
   isStrictThrows = false,
 ): Promise<SharedProgram> => {
-  const { compileToJsTla } = await import("../typescript/spec/compile");
+  const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
   const { getAugmentedNote, getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
     await import("../typescript/spec/model");
   const { isScript } = await import("../typescript/context");
@@ -799,6 +800,7 @@ export const compileSharedProgram = async (
     const text = getCompiledText(path, source);
     if (isScript(parseFile(path, text))) return undefined;
     try {
+      rejectModuleEntry(source, path);
       const plan = planModel(
         source,
         path,

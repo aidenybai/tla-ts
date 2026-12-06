@@ -743,7 +743,7 @@ const getRunProjects = (paths: readonly string[]) => {
   );
 };
 
-const getRunProgram = (path: string) => {
+export const getRunProgram = (path: string) => {
   if (runPaths === undefined || !runPaths.includes(path)) return undefined;
   runProjects ??= getRunProjects(runPaths);
   const project: RunProject | undefined = runProjects.get(path);

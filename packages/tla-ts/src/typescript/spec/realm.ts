@@ -32,7 +32,11 @@ export interface RuntimeRealm {
 }
 
 export const getRuntimeRealmKey = (realm: RuntimeRealm) =>
-  JSON.stringify([realm.moduleGlobals, realm.missingProperties, realm.keyOrders]);
+  JSON.stringify([
+    realm.moduleGlobals.map((global) => global.name),
+    realm.missingProperties,
+    realm.keyOrders,
+  ]);
 const RECORDED_LOCALE_TAGS = [
   "en-US",
   "en",
@@ -260,13 +264,16 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       Array.isArray(mainGlobals) ? mainGlobals : Object.getOwnPropertyNames(globalThis),
     ).map((name) => ({
       name,
-      // Node warns where code reads localStorage without --localstorage-file.
-      record: getHostProperty(
-        "GlobalObject",
-        name,
-        Object.getOwnPropertyDescriptor(globalThis, name),
-        name === "localStorage" ? undefined : globalThis,
-      ),
+      // Node loads undici to describe FormData, so only a program that names a global reads it.
+      get record() {
+        // Node warns where code reads localStorage without --localstorage-file.
+        return getHostProperty(
+          "GlobalObject",
+          name,
+          Object.getOwnPropertyDescriptor(globalThis, name),
+          name === "localStorage" ? undefined : globalThis,
+        );
+      },
     })),
     builtInProperties: [...new Set(query.properties.map((property) => property.owner))].flatMap(
       (owner) => {
