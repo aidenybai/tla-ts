@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { KEYWORDS } from "../../lexer";
 import { parseModule } from "../../parser";
+import type { Definition, Expression } from "../../ast";
 import { compareNames } from "../../obligations/module";
 import { getSetBound } from "../../values";
 import { formatString } from "../../printer";
@@ -452,6 +453,35 @@ const isSetType = (type: ts.Type) =>
 
 const isMapType = (type: ts.Type) =>
   ["Map", "ReadonlyMap"].includes(getTypeName(getCollectionType(type)));
+
+export const getDomainKey = (domain: Expression | readonly Definition[]) => {
+  const bound = new Map<string, number>();
+  const addBound = (name: unknown) => {
+    if (typeof name === "string" && !bound.has(name)) bound.set(name, bound.size);
+  };
+  JSON.stringify(domain, (key, value: unknown) => {
+    if (key === "pattern" && typeof value === "object" && value !== null) {
+      if ("name" in value) addBound(value.name);
+      if ("names" in value && Array.isArray(value.names))
+        for (const item of value.names) addBound(item);
+    }
+    return value;
+  });
+  return JSON.stringify(domain, (key, value: unknown) =>
+    typeof value === "object" &&
+    value !== null &&
+    !("kind" in value) &&
+    ("line" in value || "start" in value)
+      ? undefined
+      : (key === "name" || key === "operator") && typeof value === "string"
+        ? (bound.get(value) ?? value)
+        : key === "names" && Array.isArray(value)
+          ? value.map((name: unknown) =>
+              typeof name === "string" ? (bound.get(name) ?? name) : name,
+            )
+          : value,
+  );
+};
 
 export const frameModel = (
   source: string,
@@ -1349,13 +1379,24 @@ export const frameModel = (
   const constructing: ts.Type[] = [];
   const substitutions = new Map<ts.Type, ts.Type>();
   const constructors = new Map<string, Constructor>();
-  const getField = (constructor: Constructor) => {
+  const constructedDomains = new Map<string, string>();
+  const getField = (constructor: Constructor, domains: readonly Domain[]) => {
     const base = `${constructor.isNew ? "new_" : ""}${[...(constructor.runner ?? []), ...constructor.path].join("_")}`;
+    const domainKey = getDomainKey(
+      parseModule(
+        `---- MODULE Field ----\nField == <<${domains.map((domain) => domain.text).join(", ")}>>\n====`,
+      ).definitions,
+    );
     const getFree = (count: number): string => {
       const field = count === 0 ? base : `${base}_${count}`;
       const known = constructors.get(field);
       return known === undefined ||
-        (known.isNew === constructor.isNew &&
+        (constructedDomains.get(field) === domainKey &&
+          known.parameters.length === constructor.parameters.length &&
+          known.parameters.every(
+            (parameter, index) => parameter.type === constructor.parameters[index].type,
+          ) &&
+          known.isNew === constructor.isNew &&
           known.module?.binding === constructor.module?.binding &&
           known.path.join(".") === constructor.path.join(".") &&
           known.runner?.join(".") === constructor.runner?.join("."))
@@ -1364,6 +1405,7 @@ export const frameModel = (
     };
     const field = getFree(0);
     constructors.set(field, constructor);
+    constructedDomains.set(field, domainKey);
     return field;
   };
   const getConstructedDomain = (type: ts.Type, outer: readonly ts.Type[]): Domain | undefined => {
@@ -1453,7 +1495,7 @@ export const frameModel = (
     );
     const texts = parts.map((part) => {
       const bound = part.domains.map(() => names.getFresh("argument"));
-      const record = `[constructed |-> [${getField(part.constructor)} |-> <<${bound.join(", ")}>>]]`;
+      const record = `[constructed |-> [${getField(part.constructor, part.domains)} |-> <<${bound.join(", ")}>>]]`;
       return bound.length === 0
         ? `{${record}}`
         : `{${record} : ${bound.map((name, index) => `${name} \\in (${part.domains[index].text})`).join(", ")}}`;

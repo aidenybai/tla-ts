@@ -10,20 +10,26 @@ import {
   getCommonJsFunctions,
   isCast,
 } from "../context";
-import { getCompiledText, parseFile, type Library } from "../program";
+import { getCompiledText, getDomDeclarations, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getClockRuns } from "./clock";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
-import { printCode } from "./code-tree";
+import { type CodeDefinition, printCode } from "./code-tree";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
-import { frameModel, type ExportCounts, type StateVariable, UNKNOWN_VALUES } from "./frame";
+import {
+  frameModel,
+  getDomainKey,
+  type ExportCounts,
+  type StateVariable,
+  UNKNOWN_VALUES,
+} from "./frame";
 import { foldNames } from "./library";
 import { getNumber } from "./specialize";
 import type { JsTlaRuntime } from "./prepare";
-import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getReactProject } from "./react";
+import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getDomDefinitions, getReactProject } from "./react";
 import { getModuleFormat } from "./resolve";
 import { getHostSystem } from "../system";
 
@@ -518,35 +524,6 @@ const getNames = (node: unknown, names = new Set<string>()): Set<string> => {
   return names;
 };
 
-const getDomainKey = (domain: Expression) => {
-  const bound = new Map<string, number>();
-  const addBound = (name: unknown) => {
-    if (typeof name === "string" && !bound.has(name)) bound.set(name, bound.size);
-  };
-  JSON.stringify(domain, (key, value: unknown) => {
-    if (key === "pattern" && typeof value === "object" && value !== null) {
-      if ("name" in value) addBound(value.name);
-      if ("names" in value && Array.isArray(value.names))
-        for (const item of value.names) addBound(item);
-    }
-    return value;
-  });
-  return JSON.stringify(domain, (key, value: unknown) =>
-    typeof value === "object" &&
-    value !== null &&
-    !("kind" in value) &&
-    ("line" in value || "start" in value)
-      ? undefined
-      : (key === "name" || key === "operator") && typeof value === "string"
-        ? (bound.get(value) ?? value)
-        : key === "names" && Array.isArray(value)
-          ? value.map((name: unknown) =>
-              typeof name === "string" ? (bound.get(name) ?? name) : name,
-            )
-          : value,
-  );
-};
-
 interface Application {
   name: string;
   args: string[];
@@ -571,7 +548,7 @@ interface ModelPlan {
   reads: string;
   isShareable: boolean;
   isAugmented: boolean;
-  hasDomModel: boolean;
+  domDefinitions: readonly CodeDefinition[] | undefined;
   getSteps: (file: number) => string;
   extensions: readonly string[];
   assumptions: readonly string[];
@@ -2385,7 +2362,7 @@ export const planModel = (
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
     isAugmented: today.isAugmented,
-    hasDomModel: isDriven,
+    domDefinitions: isDriven ? getDomDefinitions(getDomDeclarations(library)) : undefined,
     getSteps: (innerFile: number) =>
       getModelSteps(innerFile, "Completed(ApplyTo(RunProgram, s)).s"),
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
@@ -2442,7 +2419,7 @@ export const compileModelToJsTla = (
         reads: plan.reads,
         extensions: plan.extensions,
         assumptions: plan.assumptions,
-        hasDomModel: plan.hasDomModel,
+        domDefinitions: plan.domDefinitions,
       },
       system,
     ),
