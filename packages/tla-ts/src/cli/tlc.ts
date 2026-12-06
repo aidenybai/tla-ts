@@ -537,7 +537,12 @@ const checkSpec = async (
             );
       const options: CheckOptions & CliSettings = {
         workers: args.workers,
-        programPath: compiled?.base === undefined ? compiled?.path : undefined,
+        workerProgram:
+          compiled !== undefined && compiled.base === undefined && args.workers > 1
+            ? (await import("../typescript/spec/worker-program")).encodeWorkerModules(
+                compiled.preparedModules,
+              )
+            : undefined,
         livenessCheck:
           livenessCheck === "off"
             ? "off"
