@@ -35,23 +35,17 @@ const TODAY_PARAGRAPHS = [
   "This comes with some inherent problems. First, you need to ensure your intent matches the behavior of the program (these are typically logic or “intent mismatch” errors). If the intent matches, then you need to keep a separate file in sync (e.g. if you have `Dashboard.tsx`, you also need a `Dashboard.tla` file to model check/prove it). There are also issues with the specificity of the spec, if the spec doesn’t match the code in the program, it is wrong (this can also happen when the code drifts and the spec is outdated).",
   "This is why I’m introducing TLA-ts. I’m a JavaScript nerd at heart and traditionally JavaScript code has been honestly unreliable to write (for a set of many reasons). TypeScript has solved some of these problems - but what if you took it to the max? TLA-ts takes your existing codebase, and formally verifies it (you can model check or proof, depending on how strict it is)",
   "This is very exciting because potentially for the first time we can write programs that are formally correct, and this has real implications for applications like security (in a day in age where AI cyber capabilities become increasingly potent in an environment of insecure, human-coded software)",
-  "If you think about it, this is how large codebases have always worked. At the org level, there are frontend developers, backend developers, QA engineers, and DevOps. Agents are automating more of the implementation. Since they can produce way more code than humans can, we need to place more emphasis on constraining their output from noise into signal.",
-  "Today, formal verification with agents mostly looks like using languages such as Lean 4 or TLA+ to write proofs and formalize behaviors of the program. There are also different levels of formal verification. Types, such as those in TypeScript, are a form of formal verification. You assert that a variable is a string and the type checker checks that property. TLA+ lets you model a program and explore its reachable states. Lean and TLAPS can prove properties about a formal model.",
-  "This comes with some inherent problems.",
-  "First, you need to ensure your stated intent matches the behavior you want. These are logic or “intent mismatch” errors. You can correctly verify the wrong thing.",
-  "Then you need to keep a separate file in sync. If you have `Dashboard.tsx`, you may also need a `Dashboard.tla` file to model check or prove it.",
-  "There are also issues with the specificity of the spec. If the spec doesn’t match the code, it is wrong. This can happen when the initial model is incomplete or when the code changes and the spec becomes outdated.",
 ];
 
 const INTERNALS_PARAGRAPHS = [
   "Under the hood, I ended up reimplementing all of TLA+, including the prover and solver backends, in TypeScript. Dubious if this was a good idea, but I think you need control over everything to do it well.",
   "I also wanted it to run in the browser lol, and only Z3 had a WASM build.",
-  "Because I own every layer, a violation comes back as steps in your own TypeScript, and you don’t have to read the TLA+ in between.",
+  "The nice thing about owning the whole stack is that when something breaks, you get the steps back in terms of your own TypeScript and not some TLA+ trace you have to decode.",
 ];
 
 const LIMITS_PARAGRAPHS = [
   "This is an early research preview and my pet project. It’s not perfect and requires a lot of work.",
-  "TLA-ts doesn’t understand all of TypeScript yet, so some code gets translated wrong or not at all. Some programs have too many states to finish checking. And a pass only means the rules you wrote held, within the bounds you set.",
+  "It doesn’t understand all of TypeScript yet, so some code gets translated wrong (or not at all), and some programs just have too many states to finish checking. Also, a passing check only means the stuff you told it to check held up, it doesn’t mean your program is correct.",
   "Formal verification also doesn’t replace tests, end to end testing, deterministic simulation testing, human QA, or observability. These are all strategies for checking different parts of a program.",
   "TLA+ is one such strategy. I think it’s the most exhaustive, but also the most difficult.",
 ];
@@ -60,7 +54,7 @@ const REASON_PARAGRAPHS = [
   "A lot of current approaches are still shallow. Lints, skills, `AGENTS.md`, and extra review agents can all help. But everything is a function of compute. If you had unlimited tokens and time, you could let agents review each other forever. Tokens are slow and expensive, so you need strategies that direct agents toward useful work.",
   "Formal verification gives the agent a property to check and a counterexample when it fails.",
   "This is similar to why models have advanced so quickly in math. Once you define a metric that a model can hillclimb, it gets better. A proof either checks or it doesn’t.",
-  "Coding has signals like this too (it compiles, the types pass, the tests pass), but none of them tell you the program is correct. It can pass all three and still break on a sequence nobody tried.",
+  "Coding kind of has signals like this too (it compiles, types pass, tests pass), but none of them actually tell you the program is correct, it can pass all of them and still break on some sequence nobody tried.",
   "People don’t understand all the code their software contains, and this trend will continue. Traditionally, we handled that with human review, architecture, tests, lints, QA, security teams, and observability.",
   "Agents can now produce more code than those systems were designed to check. We need better ways to verify AI generated code.",
 ];
@@ -114,10 +108,11 @@ const Page = () => (
     </Article.Byline>
     <Article.Body>
       <p className="text-pretty">
-        I’m excited to share a preview of TLA-ts, a tool I’ve been building to formally verify
-        TypeScript. It takes your existing TypeScript or JavaScript code, turns it into a TLA+
-        model, and helps your coding agent find sequences of events that break things. If you
-        haven’t seen it yet, ask your agent to check out the website or poke around the GitHub repo.
+        I’ve been working on this thing called TLA-ts, which formally verifies TypeScript. It takes
+        your existing TypeScript/JavaScript code and turns it into TLA+, so your coding agent can
+        find the sequences of events that break it (the kind of bugs you probably wouldn’t think to
+        write a test for). If you haven’t seen it yet, you can ask your agent to check out the
+        website or just poke around the GitHub repo.
       </p>
       <ProjectLinks />
       <Install />
@@ -158,12 +153,12 @@ const Page = () => (
         </p>
         <p className="text-pretty">
           {renderProse(
-            "Say you have a counter in `counter.ts`. You run `npx tla counter.ts`. TLA-ts turns the file into TLA+, checks every state the counter can reach, and prints the steps that break a rule.",
+            "The way it works is pretty simple: you run `npx tla counter.ts`, it turns your file into TLA+, checks every state it can get into, and tells you the steps that break it.",
           )}
         </p>
         <p className="text-pretty">
           {renderProse(
-            "You still have to write the rule yourself. A rule is an exported function that returns true or false, like `export const small = () => count < 3`. It sits in the same file as the code it checks, so you don’t have a separate `counter.tla` to keep in sync.",
+            "You do still have to say what “correct” means (there’s honestly no way around this), but you write it as a normal exported function that returns true/false, e.g. `export const small = () => count < 3`, right next to your code instead of in a separate `counter.tla` file.",
           )}
         </p>
       </Section.Root>
@@ -186,7 +181,7 @@ const Page = () => (
         </p>
         <p className="text-pretty">
           {renderProse(
-            "Each call to `next()` is fine by itself. The bug only shows up when two of them are waiting at the same time.",
+            "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time (which is exactly the kind of thing I’d never think to test).",
           )}
         </p>
         <p className="text-pretty">
@@ -223,17 +218,17 @@ const Page = () => (
         <CaseStudies />
         <p className="text-pretty">
           {renderProse(
-            "These are edge cases nobody wrote a test for: a tab counted as one column, a multiplier that overflowed, a second `next()` call that left the first one hanging.",
+            "Most of these are edge cases that nobody thought to write a test for, like a tab being counted as one column, a multiplier overflowing, or a second `next()` call leaving the first one hanging.",
           )}
         </p>
         <p className="text-pretty">
           {renderProse(
-            "I did this with my agent. For each package it read the code, wrote the rules, ran TLA-ts, and looked into what came back. When a rule broke, TLA-ts gave it the exact steps to reproduce the bug, and it wrote the fix from those.",
+            "I did all of this with my agent. For each package it read the code, wrote the checks, ran TLA-ts, and dug into whatever came back. When something broke, TLA-ts gave it the exact steps to reproduce it, which made the fix pretty straightforward.",
           )}
         </p>
         <p className="text-pretty">
           {renderProse(
-            "You don’t need to know TLA+ to use it. Run `npx tla [file].ts`, or paste the install prompt into your agent and let it do the checking.",
+            "You don’t need to know TLA+ to use it. Just run `npx tla [file].ts`, or paste the install prompt into your agent and let it figure it out.",
           )}
         </p>
       </Section.Root>
