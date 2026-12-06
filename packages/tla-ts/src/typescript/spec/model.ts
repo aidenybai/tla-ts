@@ -1514,6 +1514,14 @@ export const planModel = (
   const isRestAt = (name: string, index: number) =>
     hasRest(name) && index === (exported.get(name)?.node.parameters.length ?? 0) - 1;
   const getSpreader = (domain: Expression) => {
+    if (domain.kind === "Product") {
+      const factors = domain.factors.map((factor) => getConverter(factor).name);
+      return define(
+        "ConvertSpread",
+        (name) =>
+          `${name}(s, x) ==\n  LET ${factors.map((factor, index) => `e${index + 1} == ${factor}(${index === 0 ? "s" : `e${index}.s`}, x[${index + 1}])`).join("\n      ")}\n  IN [s |-> e${factors.length}.s, args |-> <<${factors.map((_value, index) => `e${index + 1}.v`).join(", ")}>>]`,
+      );
+    }
     const mapped =
       domain.kind === "Apply" &&
       domain.operator === "UNION" &&

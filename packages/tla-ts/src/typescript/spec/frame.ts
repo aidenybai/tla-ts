@@ -2508,7 +2508,9 @@ export const frameModel = (
       deferredFields[index] = [];
     }
     const domains = parameters.map((parameter) =>
-      findSizedDomain(parameter.type, mask, parameter.node.type),
+      parameter.node.dotDotDotToken === undefined
+        ? findSizedDomain(parameter.type, mask, parameter.node.type)
+        : findListedDomain(parameter.type, mask, parameter.node.type),
     );
     const guarded: ReadonlyMap<Parameter, boolean> = isStep
       ? readGuards(definition, parameters)
