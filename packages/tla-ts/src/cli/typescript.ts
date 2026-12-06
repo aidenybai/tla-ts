@@ -249,7 +249,7 @@ NodeErrorStack(s, v) ==
       h == IF t.limit < 0 THEN ErrorBuiltin(s, Undefined, "toString", v, <<>>, Undefined) ELSE StackHeader(s, v, t)
   IN IF IsAbrupt(h) THEN Empty
      ELSE IF t.limit < 1 THEN Val(h).value
-     ELSE Val(h).value \o (IF WalkFrames(h.s, [t EXCEPT !.limit = 1], t.callers, <<>>, [NoFrames EXCEPT !.isText = FALSE]).count = 1 THEN N("\n    at ") ELSE <<>>)
+     ELSE Val(h).value \o (IF WalkFrames(h.s, [t EXCEPT !.limit = 1], t.callers, TraceTop(t), TraceFrames(t, FALSE)).count = 1 THEN N("\n    at ") ELSE <<>>)
 NodeErrorText(s, v) ==
   LET o == O(s, v)
       own == OrdinaryGetOwnProperty(o, SV("stack"))
@@ -285,7 +285,7 @@ NodeErrorText(s, v) ==
 NodeErrorSource(s, v) ==
   LET o == O(s, v) IN
   IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN Empty ELSE
-  LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, <<>>, [NoFrames EXCEPT !.isText = FALSE]) IN
+  LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, TraceTop(o.slots.trace), TraceFrames(o.slots.trace, FALSE)) IN
   IF w.count # 1 \/ w.positions[1] = <<>> \/ w.positions[1][1] \notin DOMAIN FileLines
      \/ FileLines[w.positions[1][1]] = Empty \/ w.positions[1][2] \notin DOMAIN FileLines[w.positions[1][1]]
      \/ FileLines[w.positions[1][1]][w.positions[1][2]] = Empty THEN Empty ELSE
@@ -418,7 +418,8 @@ NodeUncaughtText(r) ==
       v == r.c.value
       text == IF IsObject(v) \\/ IsSymbol(v) THEN Empty ELSE NodeText(PrimitiveToUnits(v))
       errorText == IF IsObject(v) THEN NodeText(NodeErrorText(r.s, v)) ELSE Empty
-      source == IF IsObject(v) /\\ where # Empty /\\ where.kind \\in {"module", "rejection"} THEN NodeText(NodeErrorSource(r.s, v)) ELSE Empty
+      source == IF IsObject(v) /\\ (IF where = Empty THEN "engine" \\in DOMAIN O(r.s, v).slots ELSE where.kind \\in {"module", "rejection"})
+                THEN NodeText(NodeErrorSource(r.s, v)) ELSE Empty
   IN CASE ${
     hasMissingRequires
       ? `where # Empty /\\ where.kind = "requireNotFound" -> NodeMissingRequireText(r.s, v, where, Empty)
@@ -428,8 +429,8 @@ NodeUncaughtText(r) ==
        [] `
       : ""
   }where # Empty /\\ where.kind = "unsettled" -> ${unsettledText === undefined ? stop : getTlaString(unsettledText)}
-       [] where = Empty \\/ (IsObject(v) /\\ errorText = Empty) \\/ (~IsObject(v) /\\ text = Empty) -> ${stop}
-       [] IsObject(v) /\\ where.kind \\in {"module", "rejection"} /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
+       [] (where = Empty /\\ source = Empty) \\/ (IsObject(v) /\\ errorText = Empty) \\/ (~IsObject(v) /\\ text = Empty) -> ${stop}
+       [] IsObject(v) /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
        [] IsObject(v) /\\ where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> ThrowSiteLocation(where.site) \\o "\\n\\n" \\o errorText
        [] IsObject(v) -> ${stop}
        [] where.kind = "module" -> ${getTlaString(`\n${MODULE_UNCAUGHT_LOCATION}\n`)} \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}

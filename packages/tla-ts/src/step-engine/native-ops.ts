@@ -625,16 +625,16 @@ export const createNativePorts = (program: Program): NativePorts => {
   const SET_CLASSES = new Set([...GET_EXOTIC, "array"]);
   define(
     "PropertyValue",
-    ["state", "n", "n"],
+    ["state", "n", "n", "raw"],
     "result",
-    (_state: unknown, value: NativeValue, key: NativeValue) => {
+    (_state: unknown, value: NativeValue, key: NativeValue, position: Value) => {
       if (value instanceof NObj) {
         const descriptor = getOwnNamedData(value.id, key, GET_EXOTIC);
         if (descriptor !== undefined) return descriptor.value;
         if (isKey(key)) return getV(value, key, value);
       }
       if (isWrapped(value) && isKey(key)) return getPrimitive(value, key, value);
-      return crossing("PropertyValue", ["state", "n", "n"], [STATE, value, key]);
+      return crossing("PropertyValue", ["state", "n", "n", "raw"], [STATE, value, key, position]);
     },
   );
   define("ToObject", ["state", "n"], "result", (_state: unknown, value: NativeValue) =>
@@ -695,9 +695,9 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   define(
     "IdentifierValue",
-    ["state", "raw", "units", "raw"],
+    ["state", "raw", "units", "raw", "raw"],
     "result",
-    (_state: unknown, start: Value, name: string, strict: Value) => {
+    (_state: unknown, start: Value, name: string, strict: Value, position: Value) => {
       for (let id = getNumber(start); id !== 0;) {
         const kind = heap().getKind(id);
         if (DECLARATIVE.has(kind)) {
@@ -730,8 +730,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       return crossing(
         "IdentifierValue",
-        ["state", "raw", "raw", "raw"],
-        [STATE, start, stringToUnits(name), strict],
+        ["state", "raw", "raw", "raw", "raw"],
+        [STATE, start, stringToUnits(name), strict, position],
       );
     },
   );

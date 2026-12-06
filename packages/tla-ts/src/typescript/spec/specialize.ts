@@ -782,6 +782,93 @@ const getCallOffset = (
     ?.getStart();
 };
 
+const isPlainBinary = (node: ts.BinaryExpression) =>
+  node.operatorToken.kind !== ts.SyntaxKind.CommaToken &&
+  (node.operatorToken.kind < ts.SyntaxKind.FirstAssignment ||
+    node.operatorToken.kind > ts.SyntaxKind.LastAssignment);
+
+const isEvaluatedFirst = (parent: ts.Node, child: ts.Node) =>
+  ((ts.isPropertyAccessExpression(parent) ||
+    ts.isElementAccessExpression(parent) ||
+    ts.isCallExpression(parent) ||
+    ts.isNewExpression(parent) ||
+    ts.isParenthesizedExpression(parent) ||
+    ts.isNonNullExpression(parent) ||
+    ts.isAsExpression(parent) ||
+    ts.isSatisfiesExpression(parent) ||
+    ts.isTypeAssertionExpression(parent) ||
+    ts.isVoidExpression(parent)) &&
+    parent.expression === child) ||
+  (ts.isTaggedTemplateExpression(parent) && parent.tag === child) ||
+  (ts.isConditionalExpression(parent) && parent.condition === child) ||
+  (ts.isBinaryExpression(parent) && isPlainBinary(parent) && parent.left === child) ||
+  (ts.isPrefixUnaryExpression(parent) &&
+    [
+      ts.SyntaxKind.MinusToken,
+      ts.SyntaxKind.PlusToken,
+      ts.SyntaxKind.ExclamationToken,
+      ts.SyntaxKind.TildeToken,
+    ].includes(parent.operator));
+
+const isEvaluatedAfterLoad = (parent: ts.Node, child: ts.Node) =>
+  ((ts.isCallExpression(parent) || ts.isNewExpression(parent)) &&
+    parent.arguments?.some((argument) => argument === child) === true) ||
+  (ts.isElementAccessExpression(parent) && parent.argumentExpression === child) ||
+  (ts.isBinaryExpression(parent) && isPlainBinary(parent) && parent.right === child) ||
+  (ts.isConditionalExpression(parent) &&
+    (parent.whenTrue === child || parent.whenFalse === child)) ||
+  (ts.isArrayLiteralExpression(parent) && parent.elements.some((element) => element === child));
+
+// V8 gives a statement's position to its first bytecode, so a load that starts a statement throws there.
+const getIdentifierOffset = (node: ts.Identifier) => {
+  for (let child: ts.Node = node; ; child = child.parent) {
+    const parent = child.parent;
+    if (
+      ts.isExpressionStatement(parent) ||
+      ts.isReturnStatement(parent) ||
+      ts.isThrowStatement(parent) ||
+      ((ts.isIfStatement(parent) || ts.isSwitchStatement(parent)) && parent.expression === child)
+    ) {
+      return parent.getStart();
+    }
+    if (
+      (ts.isVariableDeclaration(parent) &&
+        ts.isIdentifier(parent.name) &&
+        parent.initializer === child) ||
+      ((ts.isWhileStatement(parent) || ts.isDoStatement(parent) || ts.isForOfStatement(parent)) &&
+        parent.expression === child) ||
+      (ts.isForStatement(parent) && parent.condition === child)
+    ) {
+      return child.getStart();
+    }
+    if (ts.isArrowFunction(parent) && parent.body === child) {
+      let body = parent.body;
+      while (ts.isParenthesizedExpression(body)) body = body.expression;
+      return body.getStart();
+    }
+    if (isEvaluatedAfterLoad(parent, child)) return node.getStart();
+    if (!isEvaluatedFirst(parent, child)) return undefined;
+  }
+};
+
+const isDeclarationName = (node: ts.Identifier) => {
+  const parent = node.parent;
+  return (
+    (ts.isVariableDeclaration(parent) ||
+      ts.isBindingElement(parent) ||
+      ts.isParameter(parent) ||
+      ts.isFunctionDeclaration(parent) ||
+      ts.isFunctionExpression(parent) ||
+      ts.isClassDeclaration(parent) ||
+      ts.isClassExpression(parent) ||
+      ts.isImportClause(parent) ||
+      ts.isImportSpecifier(parent) ||
+      ts.isNamespaceImport(parent) ||
+      ts.isImportEqualsDeclaration(parent)) &&
+    parent.name === node
+  );
+};
+
 const hasNamingSyntax = (node: ts.Node): boolean =>
   ts.isFunctionLike(node) ||
   ts.isClassLike(node) ||
@@ -952,15 +1039,18 @@ export const specialize = (
   files: readonly ProgramFile[],
   internalKeys: ReadonlySet<string>,
   getEnvironmentVariable: (name: string) => string | undefined,
+  globals: ReadonlySet<string>,
 ): SpecializedProgram => {
   installCodeStore();
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
   const commonJsWrappers = new Set<ts.Node>();
   const occurrences = new Map<string, number>();
+  const declaredNames = new Set<string>();
   const countNames = (node: ts.Node): void => {
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
       occurrences.set(node.text, (occurrences.get(node.text) ?? 0) + 1);
     }
+    if (ts.isIdentifier(node) && isDeclarationName(node)) declaredNames.add(node.text);
     ts.forEachChild(node, countNames);
   };
   for (const file of files) countNames(file.sourceFile);
@@ -1052,11 +1142,18 @@ export const specialize = (
       position.line === 0 && files[file - 1].kind === "commonjs"
         ? sourceFile.text.indexOf("{ ") + 2
         : 0;
-    return tuple([
-      numeral(file),
-      numeral(position.line + 1),
-      numeral(position.character + 1 - wrapper),
-    ]);
+    const numbers = [file, position.line + 1, position.character + 1 - wrapper];
+    return numbers.every((number) => number >= 0 && number <= 0xffff)
+      ? codeUnits(String.fromCharCode(...numbers))
+      : tuple(numbers.map(numeral));
+  };
+
+  const getIdentifierPosition = (node: ts.Identifier) => {
+    const offset =
+      declaredNames.has(node.text) || globals.has(node.text)
+        ? undefined
+        : getIdentifierOffset(node);
+    return offset === undefined ? tuple([]) : getPosition(node, offset);
   };
 
   const getPrintedText = (node: ts.Expression) =>
@@ -2102,6 +2199,7 @@ export const specialize = (
               getLex(context),
               codeUnits(node.text),
               getBool(scope.isStrict),
+              getIdentifierPosition(node),
             ])
         : (state) => apply("LocalValue", [state, numeral(slot), codeUnits(node.text)]);
     }
@@ -2115,16 +2213,17 @@ export const specialize = (
     ) {
       words.add(node.name.text);
       const base = chainBase(node.expression, node.questionDotToken !== undefined, scope);
-      return chainRoot(
-        node,
-        defineCode(
-          "MemberValue",
-          checked(
-            "r",
-            base("s", "ctx"),
-            apply("PropertyValue", ["r.s", apply("Val", ["r"]), getStr(node.name.text)]),
-          ),
+      const memberValue = define(
+        "MemberValue",
+        ["s", "ctx", "pos"],
+        checked(
+          "r",
+          base("s", "ctx"),
+          apply("PropertyValue", ["r.s", apply("Val", ["r"]), getStr(node.name.text), "pos"]),
         ),
+      );
+      return chainRoot(node, (state, context) =>
+        apply(memberValue, [state, context, getPosition(node.name, node.name.getStart())]),
       );
     }
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
