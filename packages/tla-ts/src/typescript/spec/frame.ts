@@ -154,6 +154,11 @@ interface WrittenMember {
   node?: ts.TypeNode;
 }
 
+interface WrittenPlace {
+  place: number;
+  node: ts.TypeNode | undefined;
+}
+
 interface Infinite {
   type: ts.Type | undefined;
   reason: string;
@@ -558,33 +563,66 @@ const isSetType = (type: ts.Type) =>
 const isMapType = (type: ts.Type) =>
   ["Map", "ReadonlyMap"].includes(getTypeName(getCollectionType(type)));
 
+const isLocation = (value: object) => !("kind" in value) && ("line" in value || "start" in value);
+
+const addBoundNames = (value: unknown, bound: Map<string, number>) => {
+  if (typeof value !== "object" || value === null) return;
+  if (Array.isArray(value)) {
+    for (const item of value) addBoundNames(item, bound);
+    return;
+  }
+  for (const key of Object.keys(value)) {
+    const inner: unknown = Reflect.get(value, key);
+    if (key === "pattern" && typeof inner === "object" && inner !== null) {
+      const name: unknown = Reflect.get(inner, "name");
+      if (typeof name === "string" && !bound.has(name)) bound.set(name, bound.size);
+      const innerNames: unknown = Reflect.get(inner, "names");
+      if (Array.isArray(innerNames)) {
+        for (const item of innerNames) {
+          if (typeof item === "string" && !bound.has(item)) bound.set(item, bound.size);
+        }
+      }
+    }
+    addBoundNames(inner, bound);
+  }
+};
+
+const writeDomainKey = (
+  key: string,
+  value: unknown,
+  bound: ReadonlyMap<string, number>,
+): string | undefined => {
+  if (typeof value === "string") {
+    const numbered = key === "name" || key === "operator" ? bound.get(value) : undefined;
+    return numbered === undefined ? JSON.stringify(value) : String(numbered);
+  }
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "null";
+  if (typeof value === "boolean") return String(value);
+  if (typeof value !== "object") return undefined;
+  if (value === null) return "null";
+  if (Array.isArray(value)) {
+    let text = "[";
+    for (let index = 0; index < value.length; index++) {
+      const item: unknown = value[index];
+      const numbered = key === "names" && typeof item === "string" ? bound.get(item) : undefined;
+      text += `${index === 0 ? "" : ","}${numbered === undefined ? (writeDomainKey(String(index), item, bound) ?? "null") : String(numbered)}`;
+    }
+    return `${text}]`;
+  }
+  if (isLocation(value)) return undefined;
+  let text = "{";
+  for (const innerKey of Object.keys(value)) {
+    const written = writeDomainKey(innerKey, Reflect.get(value, innerKey), bound);
+    if (written === undefined) continue;
+    text += `${text.length === 1 ? "" : ","}${JSON.stringify(innerKey)}:${written}`;
+  }
+  return `${text}}`;
+};
+
 export const getDomainKey = (domain: Expression | readonly Definition[]) => {
   const bound = new Map<string, number>();
-  const addBound = (name: unknown) => {
-    if (typeof name === "string" && !bound.has(name)) bound.set(name, bound.size);
-  };
-  JSON.stringify(domain, (key, value: unknown) => {
-    if (key === "pattern" && typeof value === "object" && value !== null) {
-      if ("name" in value) addBound(value.name);
-      if ("names" in value && Array.isArray(value.names))
-        for (const item of value.names) addBound(item);
-    }
-    return value;
-  });
-  return JSON.stringify(domain, (key, value: unknown) =>
-    typeof value === "object" &&
-    value !== null &&
-    !("kind" in value) &&
-    ("line" in value || "start" in value)
-      ? undefined
-      : (key === "name" || key === "operator") && typeof value === "string"
-        ? (bound.get(value) ?? value)
-        : key === "names" && Array.isArray(value)
-          ? value.map((name: unknown) =>
-              typeof name === "string" ? (bound.get(name) ?? name) : name,
-            )
-          : value,
-  );
+  addBoundNames(domain, bound);
+  return writeDomainKey("", domain, bound) ?? "";
 };
 
 export const frameModel = (
@@ -1207,10 +1245,6 @@ export const frameModel = (
     return [
       type.isUnion() ? type.types.map((member) => ({ type: member })) : [{ type, node: written }],
     ];
-  };
-  const getPlace = (written: readonly WrittenMember[][], type: ts.Type) => {
-    const place = written.findIndex((members) => members.some((member) => member.type === type));
-    return place === -1 ? written.length : place;
   };
   const getArgumentNodes = (type: ts.Type, node: ts.TypeNode | undefined) => {
     const written = findWrittenNode(type, node);
@@ -1910,6 +1944,13 @@ export const frameModel = (
         : type.types;
       const writtenNode = findWrittenNode(type, node);
       const written = writtenNode === undefined ? [] : getWrittenMembers(writtenNode);
+      const places = new Map<ts.Type, WrittenPlace>();
+      for (let place = 0; place < written.length; place++) {
+        for (const member of written[place]) {
+          if (!places.has(member.type)) places.set(member.type, { place, node: member.node });
+        }
+      }
+      const getPlace = (member: ts.Type) => places.get(member)?.place ?? written.length;
       const literalTypes = members
         .filter((member) => getLiteral(member) !== undefined)
         .toSorted(
@@ -1917,18 +1958,18 @@ export const frameModel = (
             getLiteralRank(left) - getLiteralRank(right) ||
             (left.isNumberLiteral() && right.isNumberLiteral()
               ? left.value - right.value
-              : getPlace(written, left) - getPlace(written, right) ||
+              : getPlace(left) - getPlace(right) ||
                 compareNames(getLiteral(left) ?? "", getLiteral(right) ?? "")),
         );
       const placedTypes = members
         .filter((member) => !literalTypes.includes(member))
         .map((member) => {
-          const innerNode = written.flat().find((inner) => inner.type === member)?.node;
+          const innerNode = places.get(member)?.node;
           const rank = INTRINSICS.findIndex((intrinsic) => member.flags === intrinsic.flag);
           return {
             member,
             node: innerNode,
-            place: rank === -1 ? INTRINSICS.length + getPlace(written, member) : rank,
+            place: rank === -1 ? INTRINSICS.length + getPlace(member) : rank,
           };
         });
       const otherTypes = placedTypes
