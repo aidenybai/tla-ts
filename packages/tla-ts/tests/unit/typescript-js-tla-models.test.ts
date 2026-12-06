@@ -342,7 +342,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   describe("calls a function with each BigInt from -3n to 3n", () => {
     const STATE = `let count!: bigint;\nexport const bump = () => {\n  if (count >= 3n) return;\n  count = count + 1n;\n};\nexport const isSmall = () => typeof count === "bigint" && count <= 3n;\n`;
     const getSource = (thrown: string) =>
-      `export const half = (n: bigint) => {\n  if ((n as unknown) === 1 || typeof n !== "bigint" || n === ${thrown}) throw new Error("thrown");\n  return n / 2n;\n};\nexport const either = (n: bigint | number) => {\n  throw new Error("called");\n};\n`;
+      `export const half = (n: bigint) => {\n  if ((n as unknown) === 1 || typeof n !== "bigint" || n === ${thrown}) throw new Error("thrown");\n  return n / 2n;\n};\nexport const either = (n: bigint | number) => (typeof n === "bigint" ? n / 2n : n / 2);\n`;
 
     it("agrees with Node", async () => {
       expect(getCounts(await checkModel(getSource("4n")))).toEqual(["success", 0, 0]);
@@ -442,6 +442,16 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "tla-ts can't keep a WeakRef whose target nothing else reaches",
       );
     });
+
+    it.each(["canonical", "compared"] as const)(
+      "stops where a registry holds a target after a step, which the host may collect (%s)",
+      async (mode) => {
+        const source = `const registry = new FinalizationRegistry(() => {});\nconst token = {};\nregistry.register({}, "held", token);\nlet count = 0;\nexport const tick = () => {\n  if (count < 1 && registry.unregister(token)) count += 1;\n};\nexport const isSmall = () => count <= 1;\n`;
+        expect((await checkModel(source, "spec.ts", mode)).message).toContain(
+          "tla-ts can't keep an object of class finalizationRegistry in a model's state yet",
+        );
+      },
+    );
   });
 
   describe("keeps a RegExp that a step uses", () => {
@@ -1305,6 +1315,42 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(new Set(domains).size).toBe(1);
       expect(code).toMatch(new RegExp(`^${domains[0]} == \\{constructed `, "m"));
       expect(code.match(/^Constructs\d+\(x\) ==/gm)).toHaveLength(1);
+    });
+  });
+
+  describe("constructs each argument once for the domain's filter and the converted table", () => {
+    const source = `
+      export class Inner {
+        readonly value: 0 | 1;
+        constructor(value: 0 | 1 | 2) {
+          if (value === 2) throw new Error("two");
+          this.value = value;
+        }
+      }
+      export class Outer {
+        readonly inner: Inner;
+        constructor(inner: Inner, flag: boolean) {
+          if (flag && inner.value === 1) throw new Error("flagged");
+          this.inner = inner;
+        }
+      }
+      export const read = (outer: Outer) => outer.inner.value;
+      export const pair = (outer: Outer, inner: Inner) => outer.inner.value + inner.value;
+    `;
+
+    it("reads each class's constructions from one table in its filter and converter", async () => {
+      const result = await checkModel(source);
+      expect(result.status).toBe("success");
+      const code = result.code ?? "";
+      expect(code.match(/^Construct\d+\(s, x\) ==/gm)).toHaveLength(2);
+      const filtered = [...code.matchAll(/^Constructs\d+\(x\) == (Built\d+)\[x\]/gm)].map(
+        (match) => match[1],
+      );
+      const converted = [
+        ...code.matchAll(/IF s = ModelStepStart \/\\ x \\in DOMAIN (Built\d+)/g),
+      ].map((match) => match[1]);
+      expect(new Set(filtered).size).toBe(2);
+      expect(new Set(converted)).toEqual(new Set(filtered));
     });
   });
 

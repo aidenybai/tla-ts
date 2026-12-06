@@ -10,10 +10,18 @@ import {
   createModulesParser,
   getModuleSyntaxError,
   getNodeParses,
+  hasPortedEarlyError,
+  isScriptRejected,
   rejectEarlyErrors,
 } from "../early-errors";
 import { isDeadCode } from "../common-js";
-import { getCompiledText, getRunSourceFile, getTypedFile, parseFile } from "../program";
+import {
+  getCompiledText,
+  getRunProgram,
+  getRunSourceFile,
+  getTypedFile,
+  parseFile,
+} from "../program";
 import {
   createModuleResolver,
   getModuleFormat,
@@ -86,8 +94,10 @@ import {
   specialize,
 } from "./specialize";
 import { stripTypes } from "./strip-types";
+import { type EvalParse, getEvalDefinitions, getEvalSources } from "./eval-code";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
+import { DATE_VALUES, STRING_VALUES } from "./frame";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
 const pathToFileURL = (path: string) =>
@@ -635,7 +645,7 @@ const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
   return { sorted, recursive };
 };
 
-const parseCode = (code: string, fileName: string, isModule: boolean, isImported: boolean) => {
+const getParsed = (code: string, fileName: string, isModule: boolean) => {
   const run = isModule ? getRunSourceFile(fileName, code) : undefined;
   const program =
     run === undefined
@@ -677,6 +687,22 @@ const parseCode = (code: string, fileName: string, isModule: boolean, isImported
   const error = (run?.errors ?? program?.getSyntacticDiagnostics(sourceFile))?.find(
     (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
   );
+  return { sourceFile, error };
+};
+
+const parseEvalSource = (source: string, isStrict: boolean): EvalParse => {
+  const strictSource = `"use strict";\n${source.startsWith("#!") ? `//${source.slice(2)}` : source}`;
+  if (isScriptRejected(isStrict ? strictSource : source)) return { kind: "rejected" };
+  const parsed = getParsed(source, "eval.js", false);
+  return parsed.error === undefined
+    ? { kind: "parsed", sourceFile: parsed.sourceFile }
+    : { kind: "unknown" };
+};
+
+const parseCode = (code: string, fileName: string, isModule: boolean, isImported: boolean) => {
+  const parsed = getParsed(code, fileName, isModule);
+  const sourceFile = parsed.sourceFile;
+  const error = parsed.error;
   if (
     error !== undefined &&
     (!isImported ||
@@ -1022,6 +1048,7 @@ const PROCESS_EXPORTS = [
   "hrtime",
   "platform",
   "stderr",
+  "stdin",
   "stdout",
   "version",
   "versions",
@@ -1424,6 +1451,76 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
   return name;
 };
 
+const isInnerModuleKind = (kind: ProgramFile["kind"]) => kind !== "script" && kind !== "commonjs";
+
+const transpileFile = (path: string, text: string, kind: ProgramFile["kind"], isEntry: boolean) =>
+  transpile(
+    // Node reads a hashbang as a comment.
+    text.replace(/^#!.*/, (line) => " ".repeat(line.length)),
+    path,
+    isInnerModuleKind(kind),
+    kind === "commonjs" ? WRAPPER : undefined,
+    !isEntry,
+  );
+
+const prepareFile = (
+  path: string,
+  text: string,
+  kind: ProgramFile["kind"],
+  transpiled: ReturnType<typeof transpile>,
+  names: ParsedNames,
+) => {
+  const isInnerModule = isInnerModuleKind(kind);
+  const written = getSpecifiers(
+    kind === "commonjs" && !/\.[cm]?ts$/.test(path) ? parseFile(path, text) : transpiled.sourceFile,
+    kind,
+  );
+  const sourceFile = record(
+    parse(transpiled.code, path, isInnerModule),
+    path,
+    names,
+    kind === "commonjs",
+  );
+  return { path, text, kind, written, sourceFile };
+};
+
+const getCommonJsLoadFailure = (
+  file: ReturnType<typeof prepareFile>,
+  nodeParse: ReturnType<typeof getNodeParses>[number],
+) =>
+  file.kind === "commonjs" &&
+  hasEarlyError(file.sourceFile, nodeParse) &&
+  hasModuleSyntax(file.path, file.text)
+    ? `tla-ts can't print the warning, with Node's process id, that Node prints where it fails to load the ES module ${file.path} as CommonJS`
+    : undefined;
+
+const rejectEntry = (
+  file: ReturnType<typeof prepareFile>,
+  nodeParse: ReturnType<typeof getNodeParses>[number],
+) => {
+  const failure = getCommonJsLoadFailure(file, nodeParse);
+  if (failure !== undefined) throw new TlaCommonJsLoadError(failure);
+  rejectEarlyErrors(file.sourceFile, nodeParse);
+};
+
+export const rejectModuleEntry = (source: string, fileName: string, system = getHostSystem()) =>
+  atSourceLocations(fileName, system, (names) => {
+    const isFile = system.fileExists(fileName);
+    const path = isFile ? system.realpath(system.resolvePath(fileName)) : fileName;
+    const text = getCompiledText(path, source.toWellFormed(), system);
+    if (system.isHost) getRunProgram(fileName);
+    const kind = isFile ? getModuleFormat(path, text, system) : "module";
+    const transpiled = transpileFile(path, text, kind, true);
+    if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code, true)) return;
+    const file = prepareFile(path, text, kind, transpiled, names);
+    const parser = createModulesParser();
+    try {
+      rejectEntry(file, getNodeParses([file.sourceFile], parser)[0]);
+    } finally {
+      parser?.close();
+    }
+  });
+
 const loadFiles = (
   source: string,
   fileName: string,
@@ -1543,29 +1640,7 @@ const loadFiles = (
               : system.fileExists(entry)
                 ? getKind(path, text)
                 : "module";
-    // Node reads a hashbang as a comment.
-    const code = text.replace(/^#!.*/, (line) => " ".repeat(line.length));
-    const isInnerModule = kind !== "script" && kind !== "commonjs";
-    const transpiled = transpile(
-      code,
-      path,
-      isInnerModule,
-      kind === "commonjs" ? WRAPPER : undefined,
-      path !== entry,
-    );
-    const written = getSpecifiers(
-      kind === "commonjs" && !/\.[cm]?ts$/.test(path)
-        ? parseFile(path, text)
-        : transpiled.sourceFile,
-      kind,
-    );
-    const sourceFile = record(
-      parse(transpiled.code, path, isInnerModule),
-      path,
-      names,
-      kind === "commonjs",
-    );
-    return { path, text, kind, written, sourceFile };
+    return prepareFile(path, text, kind, transpileFile(path, text, kind, path === entry), names);
   };
   const warnings = new Map<string, FileWarning>();
   const warn = (path: string, warning: FileWarning) => {
@@ -1607,16 +1682,10 @@ const loadFiles = (
     const kind = file.kind;
     const written = file.written;
     const sourceFile = file.sourceFile;
-    if (
-      kind === "commonjs" &&
-      hasEarlyError(sourceFile, nodeParse) &&
-      hasModuleSyntax(path, text)
-    ) {
-      const message = `tla-ts can't print the warning, with Node's process id, that Node prints where it fails to load the ES module ${path} as CommonJS`;
-      if (path === entry) throw new TlaCommonJsLoadError(message);
-      warn(path, { kind: "commonjs", stop: new TlaTypeScriptError(message) });
-    }
-    if (path === entry) rejectEarlyErrors(sourceFile, nodeParse);
+    if (path === entry) rejectEntry(file, nodeParse);
+    const failure = path === entry ? undefined : getCommonJsLoadFailure(file, nodeParse);
+    if (failure !== undefined)
+      warn(path, { kind: "commonjs", stop: new TlaTypeScriptError(failure) });
     const isRejected = path !== entry && kind !== "script" && hasEarlyError(sourceFile, nodeParse);
     const directory = path.slice(0, path.lastIndexOf("/"));
     const candidates = isRejected
@@ -1849,6 +1918,8 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
 
 const PROCESS_WORD = /\bprocess\b/;
 
+const REACT_PATH = /\/node_modules\/react(?:-dom)?\//;
+
 const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
   const host = files.some((file) => PROCESS_WORD.test(file.sourceFile.text))
     ? system.getProcess()
@@ -1868,9 +1939,21 @@ const getHostProcess = (files: readonly ProgramFile[], entry: string, system: Pr
     [] key = "cwd" -> ${getUnitsOf(host.cwd)}
     [] key = "versions" -> ${getPairs(host.versions)}
     [] key = "env" -> ${getPairs(host.env)}
+    [] key = "stdin" -> ${getStream(host.stdin)}
     [] key = "stdout" -> ${getStream(host.stdout)}
     [] key = "stderr" -> ${getStream(host.stderr)}
     [] key = "keys" -> {${host.keys.map(getUnitsOf).join(", ")}}`;
+};
+
+const getHostNavigator = (words: ReadonlySet<string>, system: ProgramSystem) => {
+  const host = words.has("navigator") ? system.getNavigator() : undefined;
+  return host === undefined
+    ? `HostNavigator(key) == IF key = "known" THEN FALSE ELSE Empty`
+    : `HostNavigator(key) ==
+  CASE key = "known" -> TRUE
+    [] key = "userAgent" -> ${getUnitsOf(host.userAgent)}
+    [] key = "platform" -> ${getUnitsOf(host.platform)}
+    [] key = "language" -> ${getUnitsOf(host.language)}`;
 };
 
 const getHostParseDate = (
@@ -1885,6 +1968,8 @@ const getHostParseDate = (
   const strings = new Set([
     ...[...text.matchAll(/(["'`])((?:(?!\1)[^\\\n]){1,100})\1/g)].map((match) => match[2]),
     "[object Object]",
+    ...STRING_VALUES,
+    ...DATE_VALUES,
   ]);
   return {
     code: defineOperator(
@@ -1991,6 +2076,7 @@ export const compileToJsTla = (
       files: loaded,
       program: specialize(
         loaded,
+        getEvalSources(loaded, parseEvalSource),
         new Set([...runtime.internalKeys, ...model.entries]),
         system.getEnvironmentVariable,
         new Set([
@@ -2004,6 +2090,7 @@ export const compileToJsTla = (
   });
   const files = compiled.files;
   const program = compiled.program;
+  const words = new Set([...program.words, ...model.entries]);
   const findTimerValue = (node: ts.Node): ts.Node | undefined =>
     ts.isIdentifier(node) &&
     node.text === "setTimeout" &&
@@ -2024,7 +2111,7 @@ export const compileToJsTla = (
   const hostOnly = isModule
     ? undefined
     : (runtime.realm.scriptGlobals.find((name) => program.identifiers.has(name)) ??
-      runtime.realm.builtInProperties.find((property) => program.words.has(property.key))?.key);
+      runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
   if (hostOnly !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
@@ -2033,15 +2120,15 @@ export const compileToJsTla = (
   const isQueuing =
     isModule ||
     program.isAsync ||
-    program.words.has("Promise") ||
-    program.words.has("then") ||
+    words.has("Promise") ||
+    words.has("then") ||
     program.identifiers.has("setTimeout");
   const hostProperties = isModule
     ? [
-        ...runtime.realm.moduleGlobals.filter((global) => program.words.has(global.name)),
+        ...runtime.realm.moduleGlobals.filter((global) => words.has(global.name)),
         ...runtime.realm.builtInProperties.filter(
           (property) =>
-            program.words.has(property.key) ||
+            words.has(property.key) ||
             (property.owner === "Error" && property.key === "stackTraceLimit"),
         ),
       ].flatMap((property) => property.record ?? [])
@@ -2055,8 +2142,9 @@ export const compileToJsTla = (
       MODULE_GROUPS.has(gate.group)) ||
     (isQueuing && gate.group === "86-promise.tla") ||
     (gate.group === "77-json.tla" && files.some((file) => file.kind === "json")) ||
-    (isModule && gate.group === "84" && program.words.has("TextEncoder")) ||
-    [...gate.triggers].some((word) => program.words.has(word));
+    (gate.group === "87-eval.tla" && program.evals !== undefined) ||
+    (isModule && gate.group === "84" && words.has("TextEncoder")) ||
+    [...gate.triggers].some((word) => words.has(word));
   const included = runtime.gates.filter(isIncluded);
   const kept = new Set(included.flatMap((gate) => gate.reached));
   const leaves = runtime.gates
@@ -2074,7 +2162,7 @@ export const compileToJsTla = (
   const runJobs =
     "LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE";
   const getEnd = (tasks: string) =>
-    model.entries.length === 0 && program.words.has("MessageChannel")
+    model.entries.length === 0 && words.has("MessageChannel")
       ? `LET w == ${tasks} IN IF ~IsAbrupt(w) /\\ IsPortListening(w.s) THEN Assert(FALSE, "tla-ts can't end a program whose MessagePort listens, which keeps Node running") ELSE w`
       : tasks;
   const run =
@@ -2103,7 +2191,7 @@ export const compileToJsTla = (
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const intl = getHostIntl(
     files.map((file) => file.sourceFile),
-    runtime.realm.getLocale === undefined ? new Set<string>() : program.words,
+    runtime.realm.getLocale === undefined ? new Set<string>() : words,
   );
   const hostDefinitions: CodeDefinition[] = [
     {
@@ -2114,8 +2202,7 @@ export const compileToJsTla = (
     {
       name: "HostTimeZone",
       arity: 1,
-      ...(program.words.has("Temporal") ||
-      files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
+      ...(words.has("Temporal") || files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
         ? getHostTimeZone(
             [
               ...files.map((file) => file.sourceFile.text),
@@ -2132,7 +2219,7 @@ export const compileToJsTla = (
     {
       name: "HostDateFormat",
       arity: 1,
-      text: getHostDateFormat(program.words, runtime.realm),
+      text: getHostDateFormat(words, runtime.realm),
     },
     {
       name: "HostRealmFact",
@@ -2144,18 +2231,18 @@ export const compileToJsTla = (
       arity: 1,
       ...getHostParseDate(
         files.map((file) => file.sourceFile.text).join("\n"),
-        program.words,
+        words,
         runtime.realm,
       ),
     },
     ...intl.definitions,
-    ...getHostCalendars(files.map((file) => file.sourceFile.text).join("\n"), program.words),
+    ...getHostCalendars(files.map((file) => file.sourceFile.text).join("\n"), words),
     {
       name: "HostLocale",
       arity: 1,
       ...getHostLocale(
         files.map((file) => file.sourceFile.text).join("\n"),
-        program.words,
+        words,
         intl.strings,
         intl.literals,
         runtime.realm,
@@ -2172,9 +2259,19 @@ export const compileToJsTla = (
       text: getHostProcess(files, system.resolvePath(fileName), system),
     },
     {
+      name: "HostNavigator",
+      arity: 1,
+      text: getHostNavigator(program.words, system),
+    },
+    {
       name: "HostFilePath",
       arity: 1,
       text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
+    },
+    {
+      name: "HostReactFile",
+      arity: 1,
+      text: `HostReactFile(file) == file \\in {${files.flatMap((file, index) => (REACT_PATH.test(system.resolvePath(file.path)) ? [index + 1] : [])).join(", ")}}`,
     },
     {
       name: "HostDefaultStackTraceLimit",
@@ -2202,6 +2299,7 @@ export const compileToJsTla = (
         ? `SettleJobs(s) == ${runJobs.replaceAll("p.s", "s")} RunTasks(u.s)`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
+    ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals)),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -2327,9 +2425,12 @@ export const compileToJsTla = (
   return {
     name: "Program",
     source: ROOT,
-    config: [CONFIG, ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`), ""].join(
-      "\n",
-    ),
+    config: [
+      CONFIG,
+      ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
+      ...(program.evals === undefined ? [] : ["CONSTANT PerformEval <- EvalPerform"]),
+      "",
+    ].join("\n"),
     regions: program.regions,
     loadModule: code.loadModule,
     codeLength: laidOut.length,

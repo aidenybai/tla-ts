@@ -284,11 +284,38 @@ describe("compile and check a script as Node runs it", () => {
     });
 
     it("rejects another result", async () => {
-      expect(runNode({ "evaluated.ts": getSource('eval("1 + 1")') }, "evaluated.ts").status).toBe(
+      expect(runNode({ "timer.ts": getSource("(setTimeout, 2)") }, "timer.ts").status).toBe(0);
+      expect((await getOutcome(getSource("(setTimeout, 2)"), "timer.ts")).error).toEqual(
+        expect.objectContaining({ name: "TlaTypeScriptError", isTlaError: true }),
+      );
+    });
+  });
+
+  describe("decides a direct eval's syntax on the website as the CLI does", () => {
+    const getSource = (expected: string) =>
+      `function run() {\n  let caught = "";\n  try {\n    eval("let q = 1; let q = 2;");\n  } catch (error) {\n    caught = (error as Error).name;\n  }\n  return [eval("1 + 1"), caught].join();\n}\nconst result = run();\nif (result !== "${expected}") throw new Error(result);\n`;
+
+    it("agrees with Node", async () => {
+      expect(runNode({ "evaluated.ts": getSource("2,SyntaxError") }, "evaluated.ts").status).toBe(
         0,
       );
-      expect((await getOutcome(getSource('eval("1 + 1")'), "evaluated.ts")).error).toEqual(
-        expect.objectContaining({ name: "TlaTypeScriptError", isTlaError: true }),
+      expect(await getOutcome(getSource("2,SyntaxError"), "evaluated.ts")).toMatchObject({
+        status: "success",
+      });
+      expect(
+        await getBrowserOutcome(getSource("2,SyntaxError"), "evaluated.ts", true),
+      ).toMatchObject({ status: "success" });
+    });
+
+    it("rejects another result", async () => {
+      expect(runNode({ "evaluated.ts": getSource("2,") }, "evaluated.ts").stderr).toContain(
+        "Error: 2,SyntaxError",
+      );
+      expect(getFailure(await getOutcome(getSource("2,"), "evaluated.ts"))).toContain(
+        '"2,SyntaxError"',
+      );
+      expect(getFailure(await getBrowserOutcome(getSource("2,"), "evaluated.ts", true))).toContain(
+        '"2,SyntaxError"',
       );
     });
   });
@@ -657,6 +684,26 @@ describe("run a program on the files that a host passes, as Node runs it on them
       expect(
         getFailure(await getBrowserOutcome(source, "env.mjs", true, true, getHostFiles(PACKAGE))),
       ).toContain("production,,production");
+    });
+  });
+
+  describe("reject a time zone that Node rejects on a browser's worker, as the CLI does", () => {
+    const getSource = (expected: string) =>
+      `let named = "accepted";\ntry {\n  new Intl.DateTimeFormat("en-US", { timeZone: "Mars/Olympus" });\n} catch (error) {\n  named = error.name;\n}\nif (named !== ${JSON.stringify(expected)}) throw new Error(named);\n`;
+
+    it("agrees with Node", async () => {
+      const source = getSource("RangeError");
+      expect(runNode({ "zone.mjs": source }, "zone.mjs").status).toBe(0);
+      expect(await getOutcome(source, "zone.mjs")).toMatchObject({ status: "success" });
+      expect(await getBrowserOutcome(source, "zone.mjs", true)).toMatchObject({
+        status: "success",
+      });
+    });
+
+    it("rejects another result", async () => {
+      const source = getSource("accepted");
+      expect(runNode({ "zone.mjs": source }, "zone.mjs").stderr).toContain("Error: RangeError");
+      expect(getFailure(await getBrowserOutcome(source, "zone.mjs", true))).toContain("RangeError");
     });
   });
 

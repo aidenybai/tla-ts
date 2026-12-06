@@ -46,8 +46,8 @@ AsyncResourceBuiltin == <<"Module", "asyncResource">>
 BuiltinSlots == {"id", "constructor", "data", "realm", "initialName"}
 \* The built-in functions whose data refers to nothing: the host's that stop, and the reads of a
 \* host method's name and length, whose data is a name,
-\* a CommonJS module's require, whose data is its file's number, the reads of process.stdout and
-\* process.stderr, whose data is the stream's name, and the RegExp constructor, whose
+\* a CommonJS module's require, whose data is its file's number, the reads of process.stdin,
+\* process.stdout and process.stderr, whose data is the stream's name, and the RegExp constructor, whose
 \* data is the strings of its last match, as RegExp.$1 reads, and the DOM model's traps, whose data
 \* names the objects they trap for.
 NamedBuiltins ==
@@ -72,7 +72,7 @@ SlotRefs(o, r) ==
     [] o.class \in IntlClasses ->
          ConcatMap(IntlSlots, LAMBDA k : IF k \in DOMAIN o.slots THEN MaybeRef(o.slots[k], r) ELSE <<>>)
     [] o.class \in {"weakMap", "weakSet", "weakRef"} -> <<>>
-    \* A registry holds no cell, as the runtime stops where a program registers a target.
+    \* A registry that holds a cell stops, as a step can't tell whether the host collected its target.
     [] o.class = "finalizationRegistry" /\ o.slots.cells = <<>> -> ObjectRef(o.slots.cleanupCallback, r)
     [] o.class = "proxy" -> MaybeRef(o.slots.target, r) \o MaybeRef(o.slots.handler, r)
     [] o.class = "promise" ->

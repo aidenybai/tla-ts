@@ -33,6 +33,7 @@ import {
   getRealmQuery,
   getRuntimeRealmKey,
   type HostRealm,
+  isRejectedZone,
   type RealmQuery,
   recordHostRealm,
   type RuntimeRealm,
@@ -627,10 +628,15 @@ export const recordJsTlaHost = (directory: string): Required<JsTlaHost> => {
   };
 };
 
-export const prepareHostRuntime = (host: JsTlaHost) =>
-  host.prepared !== undefined && host.prepared.realmKey === getRuntimeRealmKey(host.realm)
-    ? createJsTlaRuntime(readPrepared(host.prepared), host.realm)
-    : createJsTlaRuntime(prepareLibrary(createLibrary(host.files), host.realm), host.realm);
+export const prepareHostRuntime = (host: JsTlaHost) => {
+  const realm = {
+    ...host.realm,
+    isRejectedZone: (name: string) => isRejectedZone(globalThis, name),
+  };
+  return host.prepared !== undefined && host.prepared.realmKey === getRuntimeRealmKey(realm)
+    ? createJsTlaRuntime(readPrepared(host.prepared), realm)
+    : createJsTlaRuntime(prepareLibrary(createLibrary(host.files), realm), realm);
+};
 
 const PREPARED_FILE = "js-tla-runtime.json";
 const STREAMS_FILE = "js-tla-runtime.streams";

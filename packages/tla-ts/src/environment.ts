@@ -103,7 +103,7 @@ import {
   type SymbolKind,
   type Symbols,
 } from "./resolve";
-import { createRuntime } from "./runtime";
+import { createRuntime, type ExportChecks } from "./runtime";
 import { getSanyStandardModules } from "./sany/modules";
 import {
   CORE_OPERATORS,
@@ -187,6 +187,7 @@ interface EnvironmentOptions {
   moduleOperators?: ModuleOperator[];
   readLine?: () => string | undefined;
   printPrompt?: (text: string, code?: number) => void;
+  exportChecks?: ExportChecks;
   systemProperties?: ReadonlyMap<string, string>;
   environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
@@ -501,6 +502,24 @@ export const createEnvironment = (
   runtime.hasUserFile = options.hasUserFile ?? false;
   runtime.version = options.version ?? "master";
   runtime.readLine = options.readLine;
+  const exportChecks = options.exportChecks;
+  if (exportChecks !== undefined) {
+    const evaluateAtStartup = runtime.evaluateAtStartup;
+    let checked = -1;
+    runtime.evaluateAtStartup = (runStartup, name) => {
+      const index = exportChecks.tables.get(name);
+      if (index === undefined) return evaluateAtStartup(runStartup, name);
+      const outer = checked;
+      checked = index;
+      exportChecks.mark(index);
+      try {
+        return evaluateAtStartup(runStartup, name);
+      } finally {
+        checked = outer;
+        exportChecks.mark(outer);
+      }
+    };
+  }
   runtime.printPrompt =
     options.printPrompt ??
     ((text, code) => options.print(formatPrompt(runtime.isTool, text, code)));

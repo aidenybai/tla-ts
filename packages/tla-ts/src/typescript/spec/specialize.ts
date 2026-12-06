@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
-import { getLocals, isReference, type Locals } from "./locals";
+import { getLocals, getOuterParts, isReference, type Locals } from "./locals";
 import type { ResolutionFailure } from "./resolve";
 import {
   afterBlankLine,
@@ -38,6 +38,13 @@ import {
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
 import { getPatches, getSourceString } from "./units";
+import {
+  type EvalEntry,
+  type EvalSources,
+  getContainsArguments,
+  hasUseStrict,
+  isDirectEval,
+} from "./eval-code";
 
 interface Code {
   (state: Operand, context: Operand): CodeNode;
@@ -113,6 +120,7 @@ export interface ProgramRegion {
 
 interface SpecializedProgram {
   definitions: CodeDefinition[];
+  evals: EvalEntry[] | undefined;
   regions: ProgramRegion[];
   words: Set<string>;
   identifiers: Set<string>;
@@ -286,15 +294,6 @@ const LOGICAL_TESTS = new Map([
   [ts.SyntaxKind.QuestionQuestionEqualsToken, isPresent],
 ]);
 
-const hasUseStrict = (statements: readonly ts.Statement[]) => {
-  for (const statement of statements) {
-    if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression))
-      return false;
-    if (statement.expression.getText().slice(1, -1) === "use strict") return true;
-  }
-  return false;
-};
-
 const getBoundNames = (name: ts.BindingName): string[] =>
   ts.isIdentifier(name)
     ? [name.text]
@@ -399,9 +398,18 @@ const getVarScoped = (statements: readonly ts.Statement[]) => {
   return { names, functions };
 };
 
+const getLabeledItem = (statement: ts.Statement): ts.Statement =>
+  ts.isLabeledStatement(statement) ? getLabeledItem(statement.statement) : statement;
+
+const isPlainFunction = (node: ts.Node | undefined): node is ts.FunctionDeclaration =>
+  node !== undefined &&
+  ts.isFunctionDeclaration(node) &&
+  node.asteriskToken === undefined &&
+  !hasModifier(node, ts.SyntaxKind.AsyncKeyword);
+
 const getLexicalDeclarations = (statements: readonly ts.Statement[], isBlock: boolean) =>
   statements.flatMap((statement): LexicalDeclaration[] => {
-    const inner = ts.isLabeledStatement(statement) ? statement.statement : statement;
+    const inner = getLabeledItem(statement);
     if (ts.isVariableStatement(inner) && isLexical(inner.declarationList)) {
       return [
         {
@@ -435,14 +443,16 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
     items: readonly ts.Statement[],
     blocked: ReadonlySet<string>,
   ): ts.FunctionDeclaration[] => {
-    const names = getLexicalDeclarations(items, true).flatMap((declaration) => declaration.names);
-    const around = new Set([...blocked, ...names]);
+    const around = new Set([
+      ...blocked,
+      ...getLexicalDeclarations(items, true).flatMap((declaration) =>
+        isPlainFunction(declaration.fn) ? [] : declaration.names,
+      ),
+    ]);
     return items.flatMap((item) => {
-      if (!ts.isFunctionDeclaration(item)) return inStatement(item, around);
-      const name = item.name?.text ?? "*default*";
-      return !blocked.has(name) && names.filter((other) => other === name).length === 1
-        ? [item]
-        : [];
+      const inner = getLabeledItem(item);
+      if (!ts.isFunctionDeclaration(inner)) return inStatement(item, around);
+      return isPlainFunction(inner) && !around.has(inner.name?.text ?? "*default*") ? [inner] : [];
     });
   };
   const inClause = (clause: ts.Statement, blocked: ReadonlySet<string>) =>
@@ -566,12 +576,8 @@ const getArgumentCountReads = (nodes: readonly ts.Node[]) => {
       reads.add(read);
       return true;
     }
-    if (
-      (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) ||
-      ts.isClassStaticBlockDeclaration(node)
-    ) {
-      return true;
-    }
+    const outer = getOuterParts(node);
+    if (outer !== undefined) return outer.every(isCounted);
     return ts.forEachChild(node, (child) => (isCounted(child) ? undefined : true)) === undefined;
   };
   return nodes.every(isCounted) ? reads : undefined;
@@ -591,17 +597,9 @@ const isOperand = (node: ts.Expression) => {
 
 const getMayUseArguments = (node: ts.Node): boolean => {
   if (ts.isIdentifier(node)) return node.text === "arguments" && isReference(node);
-  if (
-    (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) ||
-    ts.isClassStaticBlockDeclaration(node)
-  )
-    return false;
-  if (ts.isPropertyDeclaration(node))
-    return (
-      node.name !== undefined &&
-      ts.isComputedPropertyName(node.name) &&
-      getMayUseArguments(node.name)
-    );
+  if (isDirectEval(node)) return true;
+  const outer = getOuterParts(node);
+  if (outer !== undefined) return outer.some(getMayUseArguments);
   return ts.forEachChild(node, (child) => (getMayUseArguments(child) ? true : undefined)) ?? false;
 };
 
@@ -1039,6 +1037,7 @@ const getSourceRange = (node: ts.Node) => {
 
 export const specialize = (
   files: readonly ProgramFile[],
+  evals: EvalSources,
   internalKeys: ReadonlySet<string>,
   getEnvironmentVariable: (name: string) => string | undefined,
   globals: ReadonlySet<string>,
@@ -1055,23 +1054,28 @@ export const specialize = (
     if (ts.isIdentifier(node) && isDeclarationName(node)) declaredNames.add(node.text);
     ts.forEachChild(node, countNames);
   };
-  for (const file of files) countNames(file.sourceFile);
+  const evalFiles = evals.sources.flatMap((source) =>
+    source.kind === "parsed" ? [source.sourceFile] : [],
+  );
+  const sourceFiles = [...files.map((file) => file.sourceFile), ...evalFiles];
+  for (const sourceFile of sourceFiles) countNames(sourceFile);
   const isProcessNode = isHostProcess(files);
-  const fileNumbers = new Map(files.map((file, index) => [file.sourceFile, index + 1]));
+  const fileNumbers = new Map(sourceFiles.map((sourceFile, index) => [sourceFile, index + 1]));
   const fileStarts = new Map(
-    files.map((file, index) => [
-      file.sourceFile,
-      files.slice(0, index).reduce((start, other) => start + other.sourceFile.text.length, 0),
+    sourceFiles.map((sourceFile, index) => [
+      sourceFile,
+      sourceFiles.slice(0, index).reduce((start, other) => start + other.text.length, 0),
     ]),
   );
+  const isEvalCode = (node: ts.Node) => (fileNumbers.get(node.getSourceFile()) ?? 0) > files.length;
   const sourceSegments = new Map(
-    files.map((file) => {
+    sourceFiles.map((sourceFile) => {
       const ranges: { start: number; end: number }[] = [];
       const collect = (node: ts.Node): void => {
         if (ts.isFunctionLike(node) || ts.isClassLike(node)) ranges.push(getSourceRange(node));
         ts.forEachChild(node, collect);
       };
-      collect(file.sourceFile);
+      collect(sourceFile);
       const segments: { start: number; end: number; at: number }[] = [];
       for (const range of ranges.sort((left, right) => left.start - right.start)) {
         const last = segments.at(-1);
@@ -1079,17 +1083,17 @@ export const specialize = (
         else
           segments.push({ ...range, at: last === undefined ? 0 : last.at + last.end - last.start });
       }
-      return [file.sourceFile, segments] as const;
+      return [sourceFile, segments] as const;
     }),
   );
   const throwIndexes = new Map(
-    files.flatMap((file) => {
+    sourceFiles.flatMap((sourceFile) => {
       const throws: ts.Node[] = [];
       const collect = (node: ts.Node): void => {
         if (ts.isThrowStatement(node)) throws.push(node);
         ts.forEachChild(node, collect);
       };
-      collect(file.sourceFile);
+      collect(sourceFile);
       return throws.map((node, index) => [node, index + 1] as const);
     }),
   );
@@ -1098,6 +1102,7 @@ export const specialize = (
   const argumentCounts = new Set<ts.PropertyAccessExpression>();
   const identifiers = new Set<string>();
   const codes: { id: number; definition?: CodeNode }[] = [];
+  const emptyFunctionCodes: number[] = [];
   const bodies: Code[] = [];
   let isAsync = false;
   const loops: { id: number; body?: CodeNode }[] = [];
@@ -1138,6 +1143,7 @@ export const specialize = (
   const getPosition = (node: ts.Node, offset: number) => {
     const sourceFile = node.getSourceFile();
     const file = fileNumbers.get(sourceFile) ?? 1;
+    if (file > files.length) return tuple([]);
     const position = sourceFile.getLineAndCharacterOfPosition(offset);
     const wrapper =
       position.line === 0 && files[file - 1].kind === "commonjs"
@@ -1626,8 +1632,29 @@ export const specialize = (
     const callee = ts.isParenthesizedExpression(node.expression)
       ? node.expression.expression
       : node.expression;
-    if (ts.isIdentifier(callee) && callee.text === "eval") {
-      throw new TlaTypeScriptError("tla-ts can't run eval", node);
+    if (isDirectEval(node)) {
+      const evaluated = apply("CalleeThen", [reference(callee, scope)("s", "ctx")]);
+      const site = getCallSite(node);
+      return defineCode(
+        "Call",
+        checked(
+          "c",
+          evaluated,
+          letIn(
+            [defineOperator("a", [], args("c.s", "ctx"))],
+            ifThen(
+              apply("IsDirectEval", ["a", dot(apply("Val", ["c"]), "f")]),
+              apply("DirectEval", ["a", "ctx", getBool(scope.isStrict)]),
+              getNamedCall(node.expression, "CallArgumentsAt", [
+                site,
+                dot(apply("Val", ["c"]), "f"),
+                dot(apply("Val", ["c"]), "this"),
+                "a",
+              ]),
+            ),
+          ),
+        ),
+      );
     }
     const getShortCircuit = (calleeValue: CodeNode, rest: CodeNode) =>
       node.questionDotToken === undefined
@@ -1637,7 +1664,7 @@ export const specialize = (
             apply("Abrupt", ["c.s", getCompletion("nullish", "Undefined", "Empty")]),
             rest,
           );
-    if (ts.isIdentifier(callee) && !hasWithAround(node)) {
+    if (ts.isIdentifier(callee) && !hasWithAround(node) && !isEvalCode(node)) {
       const functionNode = value(callee, scope);
       const evaluated = functionNode("s", "ctx");
       const site = getCallSite(node);
@@ -2537,7 +2564,10 @@ export const specialize = (
             "object",
             apply("GetTemplateObject", [
               "f.s",
-              tuple([numeral(0), numeral(templateSites)]),
+              tuple([
+                isEvalCode(node) ? apply("TemplateParse", ["f.s", "ctx.lex"]) : numeral(0),
+                numeral(templateSites),
+              ]),
               recordOf([
                 ["TemplateCookedList", tuple(cooked)],
                 ["TemplateRawList", tuple(raw)],
@@ -3140,6 +3170,7 @@ export const specialize = (
       body !== undefined &&
       isSimple &&
       !hasDuplicates &&
+      !evals.ancestors.has(node) &&
       (isStrict || getHoistableFunctions(statements).length === 0);
     const getFrameLocals = (isCounting: boolean) =>
       body === undefined
@@ -3623,6 +3654,16 @@ export const specialize = (
       body !== undefined &&
       !hasClosure(body) &&
       (functionNode.kind === "arrow" || !readsThis(body));
+    if (
+      (functionNode.kind === "normal" || functionNode.kind === "arrow") &&
+      flavor === "normal" &&
+      parameters.length === 0 &&
+      body !== undefined &&
+      ts.isBlock(body) &&
+      body.statements.length === 0
+    ) {
+      emptyFunctionCodes.push(id);
+    }
     return defineRecord(
       id,
       isStrict,
@@ -4527,7 +4568,9 @@ export const specialize = (
       const names = getBound(getDeclaredNames(initializer), nodes, scope);
       const slots = getSlots(nodes, scope);
       const lets =
-        isConst(initializer) || !hasClosure(node) ? tuple([]) : tuple(names.map(codeUnits));
+        isConst(initializer) || (!hasClosure(node) && !evals.ancestors.has(node))
+          ? tuple([])
+          : tuple(names.map(codeUnits));
       const declaration = declarationList(initializer, scope);
       if (names.length === 0) {
         return defineCode(
@@ -5069,6 +5112,195 @@ export const specialize = (
     );
   };
 
+  const evalCode = (sourceFile: ts.SourceFile, isStrictCaller: boolean) => {
+    const statements = sourceFile.statements;
+    const isStrict = isStrictCaller || hasUseStrict(statements);
+    const scope: Scope = { isStrict, isClassBody: false, isAsyncGenerator: false };
+    const lexical = getLexicalDeclarations(statements, false);
+    const varScoped = getVarScoped(statements);
+    const varNames = dedupe(varScoped.names);
+    const functions = getFunctionsToInitialize(varScoped.functions);
+    const functionNames = functions.map((declaration) => declaration.name?.text ?? "default");
+    const declaredVarNames = varNames.filter(
+      (name) =>
+        !functionNames.includes(name) &&
+        !varScoped.functions.some((declaration) => declaration.name?.text === name),
+    );
+    const isGlobal = () =>
+      apply("=", [dot(apply("E", ["s", "ctx.var"]), "kind"), string("global")]);
+    const steps: Step[] = [];
+    let state = "s";
+    if (!isStrict) {
+      steps.push(
+        (rest) =>
+          ifThen(
+            apply("/\\", [
+              isGlobal(),
+              exists(
+                [boundIn("n", setOf(varNames.map(codeUnits)))],
+                apply("HasLexicalDeclaration", ["s", "ctx.var", "n"]),
+              ),
+            ]),
+            apply("ThrowError", ["s", string("SyntaxError")]),
+            rest,
+          ),
+        (rest) =>
+          checked(
+            "clash",
+            apply("EvalVarClash", [
+              "s",
+              dot(apply("E", ["s", "ctx.lex"]), "outer"),
+              "ctx.var",
+              tuple(varNames.map(codeUnits)),
+            ]),
+            ifThen(
+              apply("Val", ["clash"]),
+              apply("ThrowError", ["clash.s", string("SyntaxError")]),
+              rest,
+            ),
+          ),
+      );
+      state = "clash.s";
+    }
+    const checkedState = state;
+    steps.push(
+      (rest) =>
+        checked(
+          "fnCheck",
+          ifThen(
+            isGlobal(),
+            apply("CheckGlobalNames", [
+              checkedState,
+              "ctx.var",
+              tuple([...functionNames].reverse().map(codeUnits)),
+              "TRUE",
+            ]),
+            apply("Ok", [checkedState, "Empty"]),
+          ),
+          rest,
+        ),
+      (rest) =>
+        checked(
+          "varCheck",
+          ifThen(
+            isGlobal(),
+            apply("CheckGlobalNames", [
+              "fnCheck.s",
+              "ctx.var",
+              tuple(declaredVarNames.map(codeUnits)),
+              "FALSE",
+            ]),
+            apply("Ok", ["fnCheck.s", "Empty"]),
+          ),
+          rest,
+        ),
+    );
+    state = "varCheck.s";
+    const hoisted = isStrict ? [] : getHoistableFunctions(statements);
+    if (hoisted.length > 0) {
+      steps.push((rest) =>
+        checked(
+          "hoist",
+          apply("HoistFunctions", [
+            "varCheck.s",
+            "ctx.lex",
+            "ctx.var",
+            tuple(
+              hoisted.map((declaration) =>
+                recordOf([
+                  [
+                    "BindingIdentifier",
+                    recordOf([["name", codeUnits(declaration.name?.text ?? "*default*")]]),
+                  ],
+                  ["site", numeral(getSite(declaration))],
+                ]),
+              ),
+            ),
+            setOf([...functionNames, ...declaredVarNames].map(codeUnits)),
+            "TRUE",
+          ]),
+          rest,
+        ),
+      );
+      state = "hoist.s";
+    }
+    for (let index = 0; index < lexical.length; index++) {
+      const declaration = lexical[index];
+      const created = apply("CreateGlobalLexicalNames", [
+        state,
+        "ctx.lex",
+        tuple(declaration.names.map(codeUnits)),
+        getBool(declaration.isConst),
+      ]);
+      steps.push((rest) => checked(`x${index + 1}`, created, rest));
+      state = `x${index + 1}.s`;
+    }
+    for (let index = 0; index < functions.length; index++) {
+      const declaration = functions[index];
+      const instantiated = instantiateFunction(declaration, scope)(state, "ctx");
+      const name = codeUnits(declaration.name?.text ?? "default");
+      steps.push(letStep([`g${index + 1}`, instantiated]), (rest) =>
+        checked(
+          `h${index + 1}`,
+          ifThen(
+            isGlobal(),
+            apply("CreateGlobalFunctionBinding", [
+              `g${index + 1}.s`,
+              "ctx.var",
+              name,
+              apply("Val", [`g${index + 1}`]),
+              "TRUE",
+            ]),
+            apply("BindEvalName", [
+              `g${index + 1}.s`,
+              "ctx.var",
+              name,
+              apply("Val", [`g${index + 1}`]),
+              "TRUE",
+            ]),
+          ),
+          rest,
+        ),
+      );
+      state = `h${index + 1}.s`;
+    }
+    const varState = state;
+    steps.push((rest) =>
+      checked(
+        "i",
+        apply("CreateEvalVars", [
+          varState,
+          "ctx.var",
+          isGlobal(),
+          tuple(declaredVarNames.map(codeUnits)),
+        ]),
+        rest,
+      ),
+    );
+    const name = define(
+      "Eval",
+      ["s", "ctx"],
+      chain(
+        steps,
+        checked(
+          "r",
+          statementList(statements, scope)("i.s", "ctx"),
+          ifThen(
+            apply("=", [apply("Val", ["r"]), "Empty"]),
+            apply("Ok", ["r.s", "Undefined"]),
+            "r",
+          ),
+        ),
+      ),
+    );
+    return {
+      name,
+      isStrict,
+      hasBody: statements.length > 0,
+      containsArguments: getContainsArguments(sourceFile),
+    };
+  };
+
   const getTargets = (file: ProgramFile) =>
     file.targets.size === 0
       ? tuple([])
@@ -5509,6 +5741,11 @@ export const specialize = (
       : entry.kind === "commonjs"
         ? apply("RequireFile", ["s", numeral(1), numeral(0)])
         : apply(script(entry.sourceFile), ["s"]);
+  const evalEntries = evals.sources.map((source): EvalEntry =>
+    source.kind === "rejected"
+      ? source
+      : { kind: "compiled", key: source.key, ...evalCode(source.sourceFile, source.key.isStrict) },
+  );
   const defineDispatch = (
     name: string,
     params: string[],
@@ -5593,10 +5830,17 @@ export const specialize = (
     "",
   );
   addDefinition(defineOperator("Program", ["s"], program));
-  const sources = files.map((file) =>
+  addDefinition(
+    defineOperator(
+      "IsEmptyFunctionCode",
+      ["id"],
+      apply("\\in", ["id", setOf(emptyFunctionCodes.map(numeral))]),
+    ),
+  );
+  const sources = sourceFiles.map((sourceFile) =>
     getSourceString(
-      (sourceSegments.get(file.sourceFile) ?? [])
-        .map((segment) => file.sourceFile.text.slice(segment.start, segment.end))
+      (sourceSegments.get(sourceFile) ?? [])
+        .map((segment) => sourceFile.text.slice(segment.start, segment.end))
         .join(""),
     ),
   );
@@ -5654,6 +5898,7 @@ export const specialize = (
       arity: getDefinitionArity(definition),
       code: definition,
     })),
+    evals: evals.ancestors.size === 0 ? undefined : evalEntries,
     regions,
     words,
     identifiers,

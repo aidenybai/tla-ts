@@ -181,6 +181,29 @@ const getPortedParse = (sourceFile: ts.SourceFile, isModule = !isScriptFile(sour
   }
 };
 
+export const hasPortedEarlyError = (text: string, isModule: boolean) => {
+  try {
+    return getV8SyntaxError(text, isModule) !== undefined;
+  } catch (error) {
+    if (!isStackOverflow(error)) throw error;
+    return true;
+  }
+};
+
+export const isScriptRejected = (source: string) => {
+  const sourceFile = ts.createSourceFile(
+    "eval.js",
+    source,
+    { languageVersion: ts.ScriptTarget.ESNext, impliedNodeFormat: ts.ModuleKind.CommonJS },
+    false,
+    ts.ScriptKind.JS,
+  );
+  return (
+    ts.isExternalModule(sourceFile) ||
+    (getNodeParse(sourceFile) ?? getPortedParse(sourceFile)).error !== undefined
+  );
+};
+
 export const rejectEarlyErrors = (sourceFile: ts.SourceFile, parse = getNodeParse(sourceFile)) => {
   const error = (parse ?? getPortedParse(sourceFile)).error;
   if (error !== undefined) {
