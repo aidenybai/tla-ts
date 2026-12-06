@@ -13,19 +13,21 @@ concurrency:
 
 jobs:
   trial:
-    name: ${{ matrix.task }} on ${{ matrix.runner }}
+    name: conformance on ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest, ubicloud-standard-4]
-        task: [typecheck, conformance]
         include:
-          - task: typecheck
-            command: pnpm run typecheck
-          - task: conformance
-            command: pnpm run build && pnpm --filter @tla-ts/conformance conformance --time-limit 300 --memory-limit 3072 --shard 1/8
+          - runner: ubuntu-latest
+            workers: 4
+          - runner: ubicloud-standard-4
+            workers: 4
+          - runner: ubicloud-standard-8
+            workers: 8
+          - runner: ubicloud-standard-16
+            workers: 16
 
     steps:
       - uses: actions/checkout@v4
@@ -37,4 +39,7 @@ jobs:
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - run: nproc && grep -m1 "model name" /proc/cpuinfo && free -g
-      - run: ${{ matrix.command }}
+      - run: pnpm run build
+      - run: pnpm --filter @tla-ts/conformance conformance --time-limit 300 --memory-limit 3072 --shard 1/8
+        env:
+          CONFORMANCE_WORKERS: ${{ matrix.workers }}
