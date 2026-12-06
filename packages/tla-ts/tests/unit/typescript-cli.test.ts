@@ -325,6 +325,29 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).not.toContain("No error has been found");
     });
 
+    describe("lists records whose TLA+ is exactly 1,000,000 characters", () => {
+      const runLength = (length: number) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "flag.ts"),
+          `export const count = (flag: { a?: "${"x".repeat(length)}" }, held: object) => Object.keys(flag).length + Object.keys(held).length;\n`,
+        );
+        return runCli(directory, ["-strictThrows", "flag.ts"]).stdout;
+      };
+
+      it("lists the records at the limit", () => {
+        const stdout = runLength(999_960);
+        expect(stdout).toContain("its parameter held takes values it can't list");
+        expect(stdout).not.toContain("would run past");
+      });
+
+      it("notes records one character over the limit", () => {
+        const stdout = runLength(999_961);
+        expect(stdout).toContain("its parameter flag takes values it can't list");
+        expect(stdout).toContain("its 2 records' TLA+ would run past 1,000,000 characters");
+      });
+    });
+
     it("notes an export whose records' TLA+ is too long to write", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
