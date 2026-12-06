@@ -14,7 +14,13 @@ import {
   rejectEarlyErrors,
 } from "../early-errors";
 import { isDeadCode } from "../common-js";
-import { getCompiledText, getRunSourceFile, getTypedFile, parseFile } from "../program";
+import {
+  getCompiledText,
+  getRunProgram,
+  getRunSourceFile,
+  getTypedFile,
+  parseFile,
+} from "../program";
 import {
   createModuleResolver,
   getModuleFormat,
@@ -1387,23 +1393,26 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
   return name;
 };
 
+const isInnerModuleKind = (kind: ProgramFile["kind"]) => kind !== "script" && kind !== "commonjs";
+
+const transpileFile = (path: string, text: string, kind: ProgramFile["kind"], isEntry: boolean) =>
+  transpile(
+    // Node reads a hashbang as a comment.
+    text.replace(/^#!.*/, (line) => " ".repeat(line.length)),
+    path,
+    isInnerModuleKind(kind),
+    kind === "commonjs" ? WRAPPER : undefined,
+    !isEntry,
+  );
+
 const prepareFile = (
   path: string,
   text: string,
   kind: ProgramFile["kind"],
-  isEntry: boolean,
+  transpiled: ReturnType<typeof transpile>,
   names: ParsedNames,
 ) => {
-  // Node reads a hashbang as a comment.
-  const code = text.replace(/^#!.*/, (line) => " ".repeat(line.length));
-  const isInnerModule = kind !== "script" && kind !== "commonjs";
-  const transpiled = transpile(
-    code,
-    path,
-    isInnerModule,
-    kind === "commonjs" ? WRAPPER : undefined,
-    !isEntry,
-  );
+  const isInnerModule = isInnerModuleKind(kind);
   const written = getSpecifiers(
     kind === "commonjs" && !/\.[cm]?ts$/.test(path) ? parseFile(path, text) : transpiled.sourceFile,
     kind,
@@ -1441,17 +1450,11 @@ export const rejectModuleEntry = (source: string, fileName: string, system = get
     const isFile = system.fileExists(fileName);
     const path = isFile ? system.realpath(system.resolvePath(fileName)) : fileName;
     const text = getCompiledText(path, source.toWellFormed(), system);
-    const file = prepareFile(
-      path,
-      text,
-      isFile ? getModuleFormat(path, text, system) : "module",
-      true,
-      names,
-    );
-    if (!hasPortedEarlyError(file.sourceFile)) {
-      rejectEntry(file, { error: undefined });
-      return;
-    }
+    if (system.isHost) getRunProgram(path);
+    const kind = isFile ? getModuleFormat(path, text, system) : "module";
+    const transpiled = transpileFile(path, text, kind, true);
+    if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code, true)) return;
+    const file = prepareFile(path, text, kind, transpiled, names);
     const parser = createModulesParser();
     try {
       rejectEntry(file, getNodeParses([file.sourceFile], parser)[0]);
@@ -1579,7 +1582,7 @@ const loadFiles = (
               : system.fileExists(entry)
                 ? getKind(path, text)
                 : "module";
-    return prepareFile(path, text, kind, path === entry, names);
+    return prepareFile(path, text, kind, transpileFile(path, text, kind, path === entry), names);
   };
   const warnings = new Map<string, FileWarning>();
   const warn = (path: string, warning: FileWarning) => {
