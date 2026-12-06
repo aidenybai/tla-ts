@@ -102,6 +102,18 @@ describe("the CLI with -runtime tsx", () => {
     });
   });
 
+  it("stops where no tsx package resolves, with no tsx of its own", () => {
+    const directory = realpathSync(copyFixtures("passing"));
+    writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+    writeFileSync(join(directory, "main.ts"), "const two: number = 2;\nconsole.log(two);\n");
+    expect(runTsx(directory, "main.ts").stderr).toContain("ERR_MODULE_NOT_FOUND");
+    const result = runCli(directory, ["-runtime", "tsx", "main.ts"]);
+    expect(`${result.stdout}${result.stderr}`).toContain(
+      `tla-ts can't run a program as tsx runs it, as no tsx package resolves from ${directory}`,
+    );
+    expect(result.status).not.toBe(0);
+  });
+
   it.each([
     ["a relative module", 'import { two } from "./missing";\nconsole.log(two);\n'],
     ["a package", 'import { two } from "no-such-package";\nconsole.log(two);\n'],
