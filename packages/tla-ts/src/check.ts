@@ -209,6 +209,16 @@ export interface CheckOptions {
   maxStoredValues?: number;
   version?: TlcVersion;
   onProgress?: (progress: CheckProgress) => void;
+  /** Recompiles a program's spec with an eval or Function string that its check builds. */
+  learnEvalSource?: (key: Value | undefined) => LearnedSpec;
+}
+
+export interface LearnedSpec {
+  source: string | Module;
+  config: string | ModelConfig;
+  loadModule?: (name: string) => string | undefined;
+  preparedModules?: readonly PreparedModule[];
+  learnEvalSource?: (key: Value | undefined) => LearnedSpec;
 }
 
 export interface TraceSpecOptions {

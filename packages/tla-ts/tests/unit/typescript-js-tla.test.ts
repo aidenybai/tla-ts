@@ -38,12 +38,14 @@ const WORKER = `const { register } = require("node:module");
       const code = spec.edit === undefined ? appended : appended.replace(new RegExp(spec.edit[0]), spec.edit[1]);
       if (spec.edit !== undefined && code === appended) throw new Error("the edit leaves the code as it is");
       const prints = [];
-      // The code's text where the definitions appended or the edit change it, in place of its tree.
+      const isChanged = spec.appended !== "" || spec.edit !== undefined;
+      // The code's text where the definitions appended or the edit change it, in place of its tree, which a recompile would drop.
       const result = await loaded.check({
         ...compiled,
-        preparedModules: spec.appended === "" && spec.edit === undefined
-          ? compiled.preparedModules
-          : compiled.preparedModules.filter((prepared) => prepared.name !== "ProgramCode"),
+        preparedModules: isChanged
+          ? compiled.preparedModules.filter((prepared) => prepared.name !== "ProgramCode")
+          : compiled.preparedModules,
+        learnEvalSource: isChanged ? undefined : compiled.learnEvalSource,
         loadModule: (name) => (name === "ProgramCode" ? code : undefined),
         workers: 1,
         onPrint: (text) => prints.push(text),
@@ -4055,13 +4057,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       });
       expect(result.message).toContain(MISSED);
     });
-
-    it("stops at a string that the program builds", async () => {
-      expect(() => runInNewContext(getSource('["1", "1"].join(" + ")'))).not.toThrow();
-      expect(
-        (await checkScript(getSource('["1", "1"].join(" + ")'), false, "", "spec.js")).message,
-      ).toContain(MISSED);
-    });
   });
 
   describe("runs an indirect eval of a string that the program spells out", () => {
@@ -4125,18 +4120,63 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
       expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
     });
+  });
 
-    it("stops at a string that the program builds", async () => {
-      const built = 'var body = "return 1;"; Function(body);';
-      const evaluated = 'var code = "1"; (0, eval)(code);';
-      expect(() => runInNewContext(built)).not.toThrow();
-      expect(() => runInNewContext(evaluated)).not.toThrow();
-      expect((await checkScript(built, false, "", "spec.js")).message).toContain(
-        "tla-ts can't run Function of a string that the program doesn't spell out",
-      );
-      expect((await checkScript(evaluated, false, "", "spec.js")).message).toContain(
-        "tla-ts can't run eval of a string that the program doesn't spell out",
-      );
+  describe("runs eval and Function of strings that the program builds as it runs", () => {
+    const getSource = (expected: string) => `
+      var log = [];
+      function local(a) { var code = "a + " + 1; return eval(code); }
+      class Keyed extends Object { #p = 1; constructor() { super(); this.v = eval(["this.#p", "1"].join(" + ")); } }
+      log.push(local(4), new Keyed().v);
+      (0, eval)(["var", "made", "=", "3"].join(" "));
+      log.push(made, Function("a", ["return", "a * 2"].join(" "))(4));
+      function target() { return eval("new" + ".target") === undefined; }
+      log.push(target(), new (function () { this.t = eval("new." + "target") !== undefined; })().t);
+      try { eval("1 +" + ""); } catch (error) { log.push(error.constructor.name); }
+      try { Function("a,", "return a"); } catch (error) { log.push(error.constructor.name); }
+      var sum = 0;
+      for (var i = 1; i <= 3; i++) sum += eval(String(i * i));
+      log.push(sum, Function("x", "y", "return " + "x - y").toString().split("\\n").join("|"));
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected = "5,2,3,8,true,true,SyntaxError,14,function anonymous(x,y|) {|return x - y|}";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("true,true", "true,false");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("runs a generator function and an async function that the program makes of strings with no Function in its text", () => {
+    const getSource = (expected: string) => `
+      var Generator = Object.getPrototypeOf(function* () {}).constructor;
+      var made = Generator("n", "yie" + "ld n; yield n * 2;");
+      var log = [...made(3)];
+      var Async = Object.getPrototypeOf(async function () {}).constructor;
+      log.push(typeof Async("return 1"));
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("3,6,function"))).not.toThrow();
+      expect(
+        (await checkScript(getSource("3,6,function"), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("3,7,function"))).toThrow("3,6,function");
+      expect(
+        (await checkScript(getSource("3,7,function"), false, "", "spec.js")).message,
+      ).toContain(THREW);
     });
   });
 

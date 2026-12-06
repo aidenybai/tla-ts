@@ -2,7 +2,7 @@ import { fileSystem } from "../file-system";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
-import type { CheckOptions, ModuleOperator, CheckStatus } from "../check";
+import type { CheckOptions, LearnedSpec, ModuleOperator, CheckStatus } from "../check";
 import { parseConfig } from "../config";
 import {
   TlaConfigError,
@@ -91,7 +91,7 @@ import {
   toLibraryPath,
   type JavaProperties,
 } from "./shared";
-import type { CompiledInput } from "./typescript";
+import type { CompiledInput, LearnedInput } from "./typescript";
 import {
   getHeldExports,
   getHeldOutput,
@@ -402,23 +402,37 @@ const checkSpec = async (
     if (exitCode !== EXIT_STATUS.abort) printFinished();
     return exitCode;
   };
-  const config = (() => {
+  const readConfig = (input: LearnedInput | undefined) => {
     try {
-      if (compiledConfig !== undefined) return parseConfig(compiledConfig, version);
-      const contents = fileSystem.readFileSync(configPath, "utf8");
-      const given = configPath.endsWith(".tla")
-        ? getEmbeddedConfig(contents, configPath.replaceAll(".tla", ""))
-        : contents;
-      const kept =
-        compiled === undefined
-          ? []
-          : compiled.config.split("\n").filter((line) => line.startsWith("CONSTANT"));
-      return parseConfig([given, ...kept].join("\n"), version);
+      const read = parseConfig(
+        args.configPath === undefined && input !== undefined
+          ? input.config
+          : [
+              configPath.endsWith(".tla")
+                ? getEmbeddedConfig(
+                    fileSystem.readFileSync(configPath, "utf8"),
+                    configPath.replaceAll(".tla", ""),
+                  )
+                : fileSystem.readFileSync(configPath, "utf8"),
+              ...(input?.config.split("\n").filter((line) => line.startsWith("CONSTANT")) ?? []),
+            ].join("\n"),
+        version,
+      );
+      // A script ends where Node's process exits, and a module's exports can always be called again.
+      if (
+        !args.isDeadlockChecked ||
+        compiled?.isScript ||
+        (compiled !== undefined && !args.isModuleDeadlockChecked)
+      ) {
+        read.checkDeadlock = false;
+      }
+      return read;
     } catch (error) {
       if (!(error instanceof TlaConfigError)) throw error;
       return error;
     }
-  })();
+  };
+  const config = readConfig(compiled);
   if (config instanceof TlaConfigError && version === "1.7.4") {
     printer.print(
       MESSAGE_CODE.general,
@@ -429,14 +443,6 @@ const checkSpec = async (
     return EXIT_STATUS.error;
   }
   if (config instanceof TlaConfigError) return printFailure(config);
-  // A script ends where Node's process exits, and a module's exports can always be called again.
-  if (
-    !args.isDeadlockChecked ||
-    compiled?.isScript ||
-    (compiled !== undefined && !args.isModuleDeadlockChecked)
-  ) {
-    config.checkDeadlock = false;
-  }
   const traceSpec = getTraceSpecLocation(
     args,
     version,
@@ -535,7 +541,24 @@ const checkSpec = async (
                 loadModule(name) ?? standardModules.get(name) ?? extractModule(source, name),
               version,
             );
+      const getRuntimeInvariantSource = (name: string) =>
+        runtimeInvariants.find((invariant) => invariant.module === name)?.source;
+      const getLearnedSpec = (input: LearnedInput): LearnedSpec => {
+        const learnedConfig = readConfig(input);
+        if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
+        const learnInput = input.learnEvalSource;
+        return {
+          source: input.source,
+          config: learnedConfig,
+          loadModule: (name) =>
+            getRuntimeInvariantSource(name) ?? input.loadModule(name) ?? loadFile(name),
+          preparedModules: input.preparedModules,
+          learnEvalSource: learnInput && ((key) => getLearnedSpec(learnInput(key))),
+        };
+      };
+      const learnCompiled = compiled?.learnEvalSource;
       const options: CheckOptions & CliSettings = {
+        learnEvalSource: learnCompiled && ((key) => getLearnedSpec(learnCompiled(key))),
         workers: args.workers,
         programPath: compiled?.base === undefined ? compiled?.path : undefined,
         livenessCheck:
@@ -603,9 +626,7 @@ const checkSpec = async (
           name: invariant.name,
           module: invariant.module,
         })),
-        loadModule: (name) =>
-          runtimeInvariants.find((invariant) => invariant.module === name)?.source ??
-          loadModule(name),
+        loadModule: (name) => getRuntimeInvariantSource(name) ?? loadModule(name),
         overriddenModules: java.overriddenModules,
         loadClass: (name) => {
           const classPath = getClassPath(directory, name);

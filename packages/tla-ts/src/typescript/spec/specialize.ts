@@ -5647,12 +5647,12 @@ export const specialize = (
         ? apply("RequireFile", ["s", numeral(1), numeral(0)])
         : apply(script(entry.sourceFile), ["s"]);
   const evalEntries = evals.sources.map((source): EvalEntry =>
-    source.kind === "rejected"
+    source.kind !== "parsed"
       ? source
       : { kind: "compiled", key: source.key, ...evalCode(source.sourceFile, source.key.isStrict) },
   );
   const functionEntries = evals.functions.map((source): FunctionEntry =>
-    source.kind === "rejected"
+    source.kind !== "parsed"
       ? source
       : {
           kind: "compiled",

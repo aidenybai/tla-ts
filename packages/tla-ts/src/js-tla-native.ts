@@ -1,5 +1,5 @@
 import type { Expression } from "./ast";
-import { TlaEvaluationError } from "./errors";
+import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import { canonicalCounts, isCheckKept } from "./js-tla-canonical";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import {
@@ -294,6 +294,9 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
         );
       }
       return isKept;
+    }),
+    define("LearnEval", 2, (args) => {
+      throw new TlaEvalSourceError(String(args[1]), args[0]);
     }),
     define("SetToSeq", 1, (args) => {
       const set = args[0];
@@ -1884,6 +1887,14 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       callReplaced("HeapGet", [heap, index], context),
   };
   return [
+    ...["PerformEval", "CreateDynamicFunction"].map((name) =>
+      define(name, 5, () => {
+        throw new TlaEvalSourceError(
+          `tla-ts can't run ${name}, which a compiled spec leaves out of JS.tla`,
+          undefined,
+        );
+      }),
+    ),
     {
       kind: "Builtin",
       name: "HeapGet",
