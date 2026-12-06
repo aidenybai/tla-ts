@@ -39,6 +39,7 @@ interface JsTlaModel extends JsTlaSpec {
   notes: string[];
   exportCounts: ExportCounts | undefined;
   frame: string;
+  exportTables: ReadonlyMap<string, number>;
 }
 
 const ENDLESS_STEPS = 20;
@@ -579,6 +580,7 @@ export const planModel = (
   setBound?: number,
   system = getHostSystem(),
   isStrict = false,
+  heldExports: ReadonlyMap<number, string> = new Map(),
 ): ModelPlan | JsTlaScript => {
   const text = getCompiledText(fileName, source, system);
   const file = parseFile(fileName, text);
@@ -631,6 +633,7 @@ export const planModel = (
     LOCAL_NAMES,
     system,
     getReactProject(file, fileName, isCommonJs, system),
+    heldExports,
   );
   if (today.isScript) {
     return {
@@ -1854,6 +1857,7 @@ export const planModel = (
   }
   const convertingCalls = new Map<string, string>();
   const callTables = new Map<string, string>();
+  const exportTables = new Map<string, number>();
   const defineCalls = (name: string, bounds: Bound[]) => {
     const defineTable = (domain: string, call: string) =>
       define(
@@ -1929,6 +1933,8 @@ export const planModel = (
       }
       const calls = defineCalls(name, bounds);
       callTables.set(name, calls);
+      const exportIndex = today.exportIndexes.get(name);
+      if (exportIndex !== undefined) exportTables.set(calls, exportIndex);
       const faults = isStrict
         ? "t"
         : `{v \\in t : IsFault(${calls}[v].thrown[1], ${getDocumented(name)})}`;
@@ -2362,6 +2368,7 @@ export const planModel = (
       notes,
       exportCounts: today.exportCounts,
       frame: `${today.text}\n${today.config}`,
+      exportTables,
     };
   };
   return {
@@ -2407,6 +2414,7 @@ export const compileModelToJsTla = (
   setBound?: number,
   system = getHostSystem(),
   isStrict = false,
+  heldExports?: ReadonlyMap<number, string>,
 ): JsTlaModel | JsTlaScript => {
   const plan = planModel(
     source,
@@ -2417,6 +2425,7 @@ export const compileModelToJsTla = (
     setBound,
     system,
     isStrict,
+    heldExports,
   );
   const augmented = plan.isAugmented ? [getAugmentedNote(fileName)] : [];
   if (plan.isScript) return { ...plan, notes: [...augmented, ...plan.notes] };

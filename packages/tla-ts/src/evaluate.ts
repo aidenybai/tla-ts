@@ -1368,7 +1368,7 @@ const evaluateAtStartup = (
     );
     normalizeDeeply(startup);
     return startup;
-  });
+  }, definition.name);
   const body = definition.kind === "Operator" ? definition.body : undefined;
   if (
     enumerateCompiled &&
