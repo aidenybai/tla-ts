@@ -10,6 +10,7 @@ import {
   createModulesParser,
   getModuleSyntaxError,
   getNodeParses,
+  hasPortedEarlyError,
   rejectEarlyErrors,
 } from "../early-errors";
 import { isDeadCode } from "../common-js";
@@ -1447,6 +1448,10 @@ export const rejectModuleEntry = (source: string, fileName: string, system = get
       true,
       names,
     );
+    if (!hasPortedEarlyError(file.sourceFile)) {
+      rejectEntry(file, { error: undefined });
+      return;
+    }
     const parser = createModulesParser();
     try {
       rejectEntry(file, getNodeParses([file.sourceFile], parser)[0]);

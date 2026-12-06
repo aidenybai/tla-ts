@@ -181,6 +181,15 @@ const getPortedParse = (sourceFile: ts.SourceFile, isModule = !isScriptFile(sour
   }
 };
 
+export const hasPortedEarlyError = (sourceFile: ts.SourceFile) => {
+  try {
+    return getV8SyntaxError(sourceFile.text, !isScriptFile(sourceFile)) !== undefined;
+  } catch (error) {
+    if (!isStackOverflow(error)) throw error;
+    return true;
+  }
+};
+
 export const rejectEarlyErrors = (sourceFile: ts.SourceFile, parse = getNodeParse(sourceFile)) => {
   const error = (parse ?? getPortedParse(sourceFile)).error;
   if (error !== undefined) {
