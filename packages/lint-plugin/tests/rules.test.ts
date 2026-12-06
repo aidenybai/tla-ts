@@ -412,6 +412,20 @@ runRule("no-property-deletes", ["table.delete(key);", "record.field = undefined;
   "delete table[key];": ["delete"],
 });
 
+runRule(
+  "no-unguarded-transforms",
+  [
+    "const print = (node: ts.TypeNode) => printNode(hasUnionNode(node) ? ts.transform(node, [sortUnions]).transformed[0] : node);",
+    "const sort = (node: ts.Node) => {\n  if (hasUnionNode(node)) {\n    return ts.transform(node, [sortUnions]).transformed[0];\n  }\n  return node;\n};",
+  ],
+  {
+    "const print = (node: ts.TypeNode) => printNode(ts.transform(node, [sortUnions]).transformed[0]);":
+      ["transform"],
+    "const print = (node: ts.TypeNode) => (ts.transform(node, [sortUnions]).transformed[0] ? 1 : 0);":
+      ["transform"],
+  },
+);
+
 runRule("no-queue-shifts", ["const first = queue[head++];", "const shifted = bits.shift(2);"], {
   "const first = queue.shift();": ["shift"],
 });

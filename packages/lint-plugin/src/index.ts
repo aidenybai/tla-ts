@@ -33,6 +33,7 @@ import { noSortForExtremes } from "./no-sort-for-extremes";
 import { noThrowClosures } from "./no-throw-closures";
 import { noThrowHelpers } from "./no-throw-helpers";
 import { noTimeouts } from "./no-timeouts";
+import { noUnguardedTransforms } from "./no-unguarded-transforms";
 import { noUnnamedErrors } from "./no-unnamed-errors";
 import { noUnpassedParameters } from "./no-unpassed-parameters";
 import { preferArrowFunctions } from "./prefer-arrow-functions";
@@ -77,6 +78,7 @@ export default definePlugin({
     "no-throw-closures": noThrowClosures,
     "no-throw-helpers": noThrowHelpers,
     "no-timeouts": noTimeouts,
+    "no-unguarded-transforms": noUnguardedTransforms,
     "no-unnamed-errors": noUnnamedErrors,
     "no-unpassed-parameters": noUnpassedParameters,
     "prefer-arrow-functions": preferArrowFunctions,

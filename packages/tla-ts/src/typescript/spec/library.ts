@@ -281,6 +281,7 @@ export const HOOKS = new Map([
   ["HostFileMapped", "file"],
   ["HostReactFile", "file"],
   ["HostProcess", "key"],
+  ["HostNavigator", "key"],
   ["HostEntryFrames", "file"],
   ["HostDefaultStackTraceLimit", "file"],
   ["HostDateFormat", "key"],
@@ -291,6 +292,7 @@ export const HOOKS = new Map([
   ["HostCalendarMonthDay", "key"],
   ["HostIntl", "key"],
   ["HostDomOwners", "kind, fallback, key"],
+  ["IsEmptyFunctionCode", "id"],
   ["ModuleNode", "id"],
   ["ModuleDeclarations", "s, ctx, node"],
 ]);

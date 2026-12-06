@@ -605,7 +605,10 @@ export const printResult = (result: CheckResult, printer: MessagePrinter, timing
   const print = printer.print;
   if (result.failure) {
     // TLC's DoInitFunctor prints each initial state that runs out of memory as it finds it, which the check reports as progress.
-    if (result.failure.code !== MESSAGE_CODE.outOfMemoryTooManyInit) {
+    if (
+      result.failure.code !== MESSAGE_CODE.outOfMemoryTooManyInit &&
+      result.failure.statistics !== "first"
+    ) {
       printFailure(result.failure, printer);
     }
   } else if (result.violation) {
@@ -623,7 +626,7 @@ export const printResult = (result: CheckResult, printer: MessagePrinter, timing
         : getActualProbability(result.fingerprintDistance),
     );
   }
-  if (result.failure?.isWithoutStatistics) return;
+  if (result.failure?.statistics === "omitted") return;
   if (result.status !== "success") printLivenessEnd(printer, timing);
   if (result.coverage) printCoverage(printer, result.coverage, timing.startTime);
   if (printer.isTool) {
@@ -649,6 +652,7 @@ export const printResult = (result: CheckResult, printer: MessagePrinter, timing
   }
   const outDegree = outDegrees && getOutDegreeSummary(outDegrees);
   if (outDegree) print(MESSAGE_CODE.stateGraphOutdegree, MESSAGE_LEVEL.none, outDegree);
+  if (result.failure?.statistics === "first") printFailure(result.failure, printer);
 };
 
 export const printWelcome = (printer: MessagePrinter) =>
