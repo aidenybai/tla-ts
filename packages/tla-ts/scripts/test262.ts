@@ -234,18 +234,6 @@ process.on("unhandledRejection", (reason) => {
   rejections.push(reason);
 });
 
-const getNodeError = (source: string, isSloppy: boolean) =>
-  getNodeScriptsError([
-    ts.transpileModule(source, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ESNext,
-        moduleDetection: ts.ModuleDetectionKind.Legacy,
-        alwaysStrict: !isSloppy,
-      },
-    }).outputText,
-  ]);
-
 const isObject = (value: unknown): value is object =>
   (typeof value === "object" && value !== null) || typeof value === "function";
 
@@ -320,12 +308,11 @@ const getProcessFailure = (run: SpawnSyncReturns<string>): NodeFailure | undefin
 
 // Runs a module in Node, from the path of a test that imports fixtures, which Node runs from files.
 const getModuleError = (source: string, path?: string) => {
-  const output = transpileModule(source);
-  if (path !== undefined) writeFileSync(path, output);
+  if (path !== undefined) writeFileSync(path, source);
   return getProcessFailure(
     path === undefined
       ? spawnSync(process.execPath, ["--require", HOST_PATH, "--input-type=module", "-"], {
-          input: output,
+          input: source,
           encoding: "utf8",
         })
       : spawnSync(
@@ -369,26 +356,6 @@ const isEarlyError = (code: number) =>
 
 const isModuleSyntaxError = (source: string) =>
   spawnSync(process.execPath, ["--input-type=module", "--check"], { input: source }).status !== 0;
-
-const getParseError = (text: string, path: string, moduleDetection: ts.ModuleDetectionKind) => {
-  const program = ts.createProgram({
-    rootNames: [path],
-    options: {
-      target: ts.ScriptTarget.ESNext,
-      module: ts.ModuleKind.ESNext,
-      moduleDetection,
-      allowJs: true,
-      noLib: true,
-      noResolve: true,
-      types: [],
-    },
-    host: {
-      ...ts.createCompilerHost({}),
-      getSourceFile: (fileName, options) => ts.createSourceFile(fileName, text, options),
-    },
-  });
-  return program.getSyntacticDiagnostics().at(0);
-};
 
 const isNodeSyntaxError = (source: string) => {
   try {
@@ -628,18 +595,8 @@ const getCandidates = (path: string, source: string) => {
 };
 
 // Runs a script that imports in Node, which reports an uncaught error or rejection as it ends.
-const getScriptError = (source: string, path: string, isSloppy: boolean) => {
-  writeFileSync(
-    path,
-    ts.transpileModule(source, {
-      compilerOptions: {
-        module: ts.ModuleKind.ESNext,
-        target: ts.ScriptTarget.ESNext,
-        moduleDetection: ts.ModuleDetectionKind.Legacy,
-        alwaysStrict: !isSloppy,
-      },
-    }).outputText,
-  );
+const getScriptError = (source: string, path: string) => {
+  writeFileSync(path, source);
   return getProcessFailure(
     spawnSync(
       process.execPath,
@@ -699,9 +656,8 @@ const compileProgram = (
   candidates: readonly string[],
   runtime = RUNTIME,
 ) => {
-  const emitted = getEmitted(program, isModule);
-  if (existsSync(path)) writeFileSync(path, emitted);
-  return compileToJsTla(emitted, path, runtime, isModule, {
+  if (existsSync(path)) writeFileSync(path, program);
+  return compileToJsTla(program, path, runtime, isModule, {
     steps: SCRIPT_STEPS,
     entries: [],
     isTest262Host: true,
@@ -860,26 +816,14 @@ const runTest = async (path: string): Promise<TestRun> => {
   const programPath = isLinked ? getModulePath(path) : PROGRAM_PATH;
   if (isLinked) mkdirSync(dirname(programPath), { recursive: true });
   const isRaw = metadata.flags.includes("raw");
-  const body = isRaw ? source : `${getHarness(metadata, source)}\n${source}`;
+  const body = isRaw ? source : `${getEmitted(getHarness(metadata, source), false)}\n${source}`;
   const isSloppy = isRaw || metadata.flags.includes("noStrict");
   const program = isSloppy ? body : `"use strict"; ${body}`;
-  const parseError = getParseError(
-    program,
-    isLinked ? programPath.replace(/\.js$/, ".ts") : "test262.ts",
-    metadata.isModule || isLinked ? ts.ModuleDetectionKind.Force : ts.ModuleDetectionKind.Legacy,
-  );
-  if (parseError !== undefined) {
-    return {
-      id,
-      outcome: "skipped",
-      reason: `TypeScript rejects its syntax: ${ts.flattenDiagnosticMessageText(parseError.messageText, " ")}`,
-    };
-  }
   const nodeError = metadata.isModule
-    ? getModuleError(body, isLinked ? programPath : undefined)
+    ? getModuleError(program, isLinked ? programPath : undefined)
     : isImporting
-      ? getScriptError(body, programPath, isSloppy)
-      : await getNodeError(body, isSloppy);
+      ? getScriptError(program, programPath)
+      : await getNodeScriptsError([program]);
   // A negative test passes where Node throws what it expects, and so does tla-ts.
   if (metadata.thrownType !== undefined && nodeError?.thrownType !== metadata.thrownType) {
     return {
