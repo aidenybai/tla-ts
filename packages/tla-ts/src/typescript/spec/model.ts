@@ -32,7 +32,6 @@ import type { JsTlaRuntime } from "./prepare";
 import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getDomDefinitions, getReactProject } from "./react";
 import { getModuleFormat } from "./resolve";
 import { getHostSystem } from "../system";
-import { getTsxBindings } from "./tsx";
 
 interface JsTlaModel extends JsTlaSpec {
   isScript: false;
@@ -584,7 +583,7 @@ export const planModel = (
   heldExports: ReadonlyMap<number, string> = new Map(),
 ): ModelPlan | JsTlaScript => {
   // A model reads the source that tsx compiles as it reads the TypeScript whose types Node strips.
-  const text = system.runner === "tsx" ? source : getCompiledText(fileName, source, system);
+  const text = system.runner !== "node" ? source : getCompiledText(fileName, source, system);
   const file = parseFile(fileName, text);
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {
@@ -596,7 +595,7 @@ export const planModel = (
     ...runtime.realm.scriptGlobals,
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
-  const tsxFormat = system.runner === "tsx" ? getModuleFormat(fileName, text, system) : undefined;
+  const tsxFormat = system.runner !== "node" ? getModuleFormat(fileName, text, system) : undefined;
   const isModule =
     tsxFormat === "module" ||
     (tsxFormat === undefined &&
@@ -622,8 +621,8 @@ export const planModel = (
     ((commonJsExports.size > 0 || commonJsFunctions.length > 0) &&
       getModuleFormat(fileName, text, system) === "commonjs");
   const tsxBindings =
-    tsxFormat === "commonjs"
-      ? getTsxBindings(fileName, getCompiledText(fileName, source, system))
+    tsxFormat === "commonjs" && system.runner !== "node"
+      ? system.runner.getTsxBindings(fileName, getCompiledText(fileName, source, system))
       : undefined;
   const unnamed =
     getModuleFormat(fileName, text, system) === "commonjs"

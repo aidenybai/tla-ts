@@ -33,7 +33,6 @@ import {
 import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
-import { getSourcePositions } from "./tsx";
 import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
 import type { HostRealm } from "./realm";
 import {
@@ -696,7 +695,7 @@ const transpile = (
     isModule,
     isImported,
     // tsx gives Node JavaScript of every file it compiles.
-    system.runner === "tsx" ? ts.ScriptKind.JS : undefined,
+    system.runner !== "node" ? ts.ScriptKind.JS : undefined,
   );
   return {
     code: `${wrapper[0]}${isTypeScript ? stripTypes(sourceFile) : source}${wrapper[1]}`,
@@ -1751,7 +1750,7 @@ const loadFiles = (
               : getCompiledText(target, readFile(target), system);
           if (
             isRequire &&
-            system.runner === "tsx" &&
+            system.runner !== "node" &&
             targetText !== undefined &&
             getKind(target, targetText) !== "commonjs"
           ) {
@@ -1795,7 +1794,8 @@ const loadFiles = (
       missingRequires,
       exportNames: kind === "commonjs" ? getWrapperNames(preparse(path, text)) : [],
       isRejected,
-      positions: system.runner === "tsx" ? getSourcePositions(path, text) : undefined,
+      positions:
+        system.runner === "node" ? undefined : system.runner.getSourcePositions(path, text),
       names:
         candidates.length === 0 ? [] : process.getBuiltinModule("node:fs").readdirSync(directory),
     });

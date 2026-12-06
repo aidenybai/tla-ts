@@ -2,7 +2,6 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { createJavaScriptFile, isJavaScriptFile, resolveModule } from "./common-js";
 import { hasNonErasableSyntax } from "./spec/strip-types";
-import { loadWithTsx } from "./spec/tsx";
 import { getHostSystem, type ProgramSystem } from "./system";
 
 const COMPILER_OPTIONS: ts.CompilerOptions = {
@@ -536,7 +535,7 @@ export const isStrippedTypeScript = (path: string, system: ProgramSystem) =>
   system.runner === "node" && /\.[cm]?ts$/.test(path);
 
 export const getCompiledText = (path: string, text: string, system = getHostSystem()) => {
-  if (system.runner === "tsx") return loadWithTsx(path, text, system).text;
+  if (system.runner !== "node") return system.runner.loadWithTsx(path, text, system).text;
   if (/\.[jt]sx$/.test(path)) {
     const options = getProject(path, system)?.options ?? { jsx: ts.JsxEmit.ReactJSX };
     if (options.jsx === ts.JsxEmit.Preserve || options.jsx === ts.JsxEmit.ReactNative) {

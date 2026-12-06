@@ -3,7 +3,6 @@ import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
 import { getLocals, isReference, type Locals } from "./locals";
 import type { ResolutionFailure } from "./resolve";
-import { findSourcePosition, type SourcePositions } from "./tsx";
 import {
   afterBlankLine,
   apply,
@@ -39,6 +38,40 @@ import {
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
 import { getPatches, getSourceString } from "./units";
+
+export interface SourceMapping {
+  line: number;
+  column: number;
+  sourceLine: number | undefined;
+  sourceColumn: number | undefined;
+}
+
+export type SourcePositions =
+  | { kind: "mapped"; mappings: readonly SourceMapping[] }
+  | { kind: "unread" };
+
+const findSourcePosition = (mappings: readonly SourceMapping[], line: number, column: number) => {
+  let first = 0;
+  let count = mappings.length;
+  while (count > 1) {
+    const step = count >> 1;
+    const middle = first + step;
+    if (
+      line < mappings[middle].line ||
+      (line === mappings[middle].line && column < mappings[middle].column)
+    ) {
+      count = step;
+    } else {
+      first = middle;
+      count -= step;
+    }
+  }
+  const entry = mappings.at(first);
+  return entry === undefined ||
+    (first === 0 && (line < entry.line || (line === entry.line && column < entry.column)))
+    ? undefined
+    : entry;
+};
 
 interface Code {
   (state: Operand, context: Operand): CodeNode;

@@ -5,7 +5,6 @@ import { isNodeModule } from "../common-js";
 import { getProjectCompilerOptions } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { stripTypes } from "./strip-types";
-import { loadWithTsx, runWithTsx } from "./tsx";
 
 // The options that a program's modules resolve by where no project holds its entry: Node's.
 const NODE_OPTIONS: ts.CompilerOptions = {
@@ -242,8 +241,8 @@ const resolveWithNode = (
 ) => {
   const url = process.getBuiltinModule("node:url");
   const resolve = <Result>(run: () => Result) =>
-    system.runner === "tsx"
-      ? runWithTsx(system, isRequire ? "tsx/cjs/api" : "tsx/esm/api", run)
+    system.runner !== "node"
+      ? system.runner.runWithTsx(system, isRequire ? "tsx/cjs/api" : "tsx/esm/api", run)
       : run();
   try {
     if (isRequire) {
@@ -622,7 +621,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
   return (literal: ts.StringLiteralLike, isRequire: boolean) => {
     const specifier = literal.text;
     const containingFile = literal.getSourceFile().fileName;
-    if (system.runner === "tsx") {
+    if (system.runner !== "node") {
       if (module === undefined) {
         throw new TlaTypeScriptError(
           "tla-ts can't resolve a module as tsx does without Node",
@@ -746,8 +745,8 @@ export const getModuleFormat = (
 ): "module" | "commonjs" => {
   const absolute = system.resolvePath(path);
   // Node gives tsx the file's own text, where a caller passes the code that tsx gave of it.
-  if (system.runner === "tsx")
-    return loadWithTsx(absolute, system.readFile(absolute) ?? text, system).kind;
+  if (system.runner !== "node")
+    return system.runner.loadWithTsx(absolute, system.readFile(absolute) ?? text, system).kind;
   return ts.getImpliedNodeFormatForFile(absolute, undefined, system, NODE_OPTIONS) ===
     ts.ModuleKind.ESNext
     ? "module"

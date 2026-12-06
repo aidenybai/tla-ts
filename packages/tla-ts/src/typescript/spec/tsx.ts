@@ -3,6 +3,7 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { containsModuleSyntax } from "../early-errors";
 import type { ProgramSystem } from "../system";
+import type { SourceMapping, SourcePositions } from "./specialize";
 
 type TsxApiName = "tsx/esm/api" | "tsx/cjs/api";
 
@@ -14,17 +15,6 @@ export interface TsxModule {
   kind: "module" | "commonjs";
   text: string;
 }
-
-interface SourceMapping {
-  line: number;
-  column: number;
-  sourceLine: number | undefined;
-  sourceColumn: number | undefined;
-}
-
-export type SourcePositions =
-  | { kind: "mapped"; mappings: readonly SourceMapping[] }
-  | { kind: "unread" };
 
 const PROBE_URL = "file:///tla-ts-tsx-probe.mjs";
 const PROBE_REQUEST = "tla-ts:tsx-probe";
@@ -68,7 +58,7 @@ const getTsxApi = (system: ProgramSystem, name: TsxApiName) => {
   return api;
 };
 
-export const runWithTsx = <Result>(system: ProgramSystem, name: TsxApiName, run: () => Result) => {
+const runWithTsx = <Result>(system: ProgramSystem, name: TsxApiName, run: () => Result) => {
   const unregister = getTsxApi(system, name).register();
   try {
     return run();
@@ -174,7 +164,7 @@ const compileWithTsx = <Result>(path: string, compile: () => Result) => {
   }
 };
 
-export const loadWithTsx = (file: string, text: string, system: ProgramSystem): TsxModule => {
+const loadWithTsx = (file: string, text: string, system: ProgramSystem): TsxModule => {
   const path = system.realpath(system.resolvePath(file));
   const module = process.getBuiltinModule("node:module");
   const url = process.getBuiltinModule("node:url").pathToFileURL(path).href;
@@ -278,7 +268,7 @@ const parseMappings = (mappings: string): SourceMapping[] => {
 const decodeBase64 = (text: string) =>
   new TextDecoder().decode(Uint8Array.from(atob(text), (character) => character.charCodeAt(0)));
 
-export const getSourcePositions = (path: string, text: string): SourcePositions | undefined => {
+const getSourcePositions = (path: string, text: string): SourcePositions | undefined => {
   const start = text.lastIndexOf(INLINE_SOURCE_MAP);
   const map: unknown =
     start === -1
@@ -304,34 +294,7 @@ export const getSourcePositions = (path: string, text: string): SourcePositions 
       : undefined;
 };
 
-export const findSourcePosition = (
-  mappings: readonly SourceMapping[],
-  line: number,
-  column: number,
-) => {
-  let first = 0;
-  let count = mappings.length;
-  while (count > 1) {
-    const step = count >> 1;
-    const middle = first + step;
-    if (
-      line < mappings[middle].line ||
-      (line === mappings[middle].line && column < mappings[middle].column)
-    ) {
-      count = step;
-    } else {
-      first = middle;
-      count -= step;
-    }
-  }
-  const entry = mappings.at(first);
-  return entry === undefined ||
-    (first === 0 && (line < entry.line || (line === entry.line && column < entry.column)))
-    ? undefined
-    : entry;
-};
-
-export const getTsxBindings = (path: string, code: string) => {
+const getTsxBindings = (path: string, code: string) => {
   const sourceFile = ts.createSourceFile(
     path,
     code,
@@ -363,3 +326,5 @@ export const getTsxBindings = (path: string, code: string) => {
     ),
   );
 };
+
+export const tsxRuntime = { loadWithTsx, runWithTsx, getSourcePositions, getTsxBindings };
