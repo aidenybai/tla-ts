@@ -175,24 +175,15 @@ const Page = () => (
       <Section.Root>
         <Section.Title>{EXAMPLE_TITLE}</Section.Title>
         <p className="text-pretty">
-          For example, imagine <Link href="https://github.com/aidenybai/solid/pull/1">SolidJS</Link>
-          ’s <InlineCode>from()</InlineCode>, which lets you read a subscription one value at a time
-          with <InlineCode>next()</InlineCode>.
-        </p>
-        <p className="text-pretty">The code works for the expected path:</p>
-        <p className="whitespace-pre-line">
-          {renderProse("`next()` is called\n→ the source sends a value\n→ the promise resolves")}
-        </p>
-        <p className="text-pretty">But a different ordering breaks it:</p>
-        <p className="whitespace-pre-line">
           {renderProse(
-            "`next()` is called\n→ `next()` is called again\n→ the source closes\n→ the first promise never settles",
+            "For example, SolidJS has `from()`, which lets you read a subscription one value at a time by calling `next()`. If you call `next()` and the source sends a value, the promise resolves, all good. But if you call `next()` twice before anything comes in and then the source closes, the first promise never settles (it just hangs forever).",
           )}
         </p>
         <p className="text-pretty">
           {renderProse(
-            "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time (which is exactly the kind of thing I’d never think to test).",
+            "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time, which is exactly the kind of thing I’d never think to test. TLA-ts found this one (",
           )}
+          <Link href="https://github.com/aidenybai/solid/pull/1">here’s the fix</Link>).
         </p>
         <p className="text-pretty">
           You can think of a program as a graph. Every node is a possible state and every edge is an
