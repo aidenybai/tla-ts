@@ -45,6 +45,11 @@ interface HostNavigator {
   language: string;
 }
 
+export interface ParsedProject {
+  project: ts.ParsedCommandLine;
+  fileNames: ReadonlySet<string>;
+}
+
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
@@ -68,6 +73,7 @@ export interface ProgramSystem {
   getProcess: () => HostProcess | undefined;
   // The navigator that Node gives a program it runs here, or undefined where no Node runs it.
   getNavigator: () => HostNavigator | undefined;
+  projects: Map<string, ParsedProject>;
 }
 
 const getHostStream = (descriptor: number, stream: NodeJS.WriteStream): HostStream => {
@@ -125,6 +131,7 @@ export const getHostSystem = (): ProgramSystem => {
       platform: navigator.platform,
       language: navigator.language,
     }),
+    projects: new Map(),
   };
 };
 
@@ -184,5 +191,6 @@ export const createMemorySystem = (
     getEnvironmentVariable: (name) => (name === "NODE_ENV" ? "production" : undefined),
     getProcess: () => undefined,
     getNavigator: () => undefined,
+    projects: new Map(),
   };
 };

@@ -197,19 +197,13 @@ export const readJsTlaTexts = (directory: string): JsTlaTexts => {
   };
 };
 
-export const getJsTlaTextsHash = (texts: JsTlaTexts) =>
-  [2166136261, 84696351]
-    .map((offset) => {
-      let hash = offset;
-      for (const text of [texts.core, ...[...texts.parts, ...texts.modules].flat()]) {
-        for (let index = 0; index < text.length; index++) {
-          hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
-        }
-        hash = Math.imul(hash ^ 0x10000, 16777619);
-      }
-      return (hash >>> 0).toString(16).padStart(8, "0");
-    })
-    .join("");
+export const getJsTlaTextsHash = (texts: JsTlaTexts) => {
+  const hash = process.getBuiltinModule("node:crypto").createHash("sha256");
+  for (const text of [texts.core, ...[...texts.parts, ...texts.modules].flat()]) {
+    hash.update(`${text.length}:`).update(text);
+  }
+  return hash.digest("hex");
+};
 
 export const readJsTlaFiles = (directory: string): JsTlaFiles => {
   const texts = readJsTlaTexts(directory);
@@ -284,6 +278,7 @@ export const HOOKS = new Map([
   ["HostTimeZone", "key"],
   ["HostFileLocation", "file"],
   ["HostFilePath", "file"],
+  ["HostReactFile", "file"],
   ["HostProcess", "key"],
   ["HostNavigator", "key"],
   ["HostEntryFrames", "file"],

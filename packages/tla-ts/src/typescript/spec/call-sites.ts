@@ -226,19 +226,24 @@ export const createCallSiteFinder = (
         )
       );
     });
-    if (callers.length === 0)
+    if (root === undefined || callers.length === 0)
       return { checker: checked.checker, files: [getCallerFile(checked.sourceFile)], root };
     const program = createCallerProgram(source, path, callers, library, system);
+    const realRoot = system.realpath(root);
     return {
       checker: program.getTypeChecker(),
       files: program
         .getSourceFiles()
-        .filter(
-          (file) =>
+        .filter((file) => {
+          const realFile = system.realpath(file.fileName);
+          return (
             !file.isDeclarationFile &&
             !/\.test-d\.[cm]?tsx?$/.test(file.fileName) &&
-            !file.fileName.includes("/node_modules/"),
-        )
+            !(
+              realFile.startsWith(`${realRoot}/`) ? realFile.slice(realRoot.length) : realFile
+            ).includes("/node_modules/")
+          );
+        })
         .map(getCallerFile),
       root,
     };
