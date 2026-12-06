@@ -105,6 +105,8 @@ export const getDomDefinitions = (declarations: ts.SourceFile) => {
     ...nodeKinds,
     ["#node", new Set([...nodeKinds.values()].flatMap((names) => [...names]))],
     ["window", new Set([...getAncestors("Window"), "window"])],
+    ["Event", getAncestors("Event")],
+    ["ErrorEvent", getAncestors("ErrorEvent")],
   ]);
   const members = new Map(
     [...new Set([...kinds.values()].flatMap((names) => [...names]))].map((owner) => [
@@ -229,6 +231,11 @@ class Node {
       (entry) => entry.type !== type || entry.listener !== listener || entry.capture !== capture,
     );
   }
+  dispatchEvent(event) {
+    if (event === null || typeof event !== "object" || event.isInitialized !== true) return getMissing(this, "dispatchEvent");
+    setOwn(event, { target: this, srcElement: this });
+    return !runListeners(event, true).defaultPrevented;
+  }
 }
 
 const nodeMissing = process.getBuiltinModule("tla-ts:dom", "node") ?? Object.prototype;
@@ -335,8 +342,10 @@ class Document extends Node {
       document: this,
       event: undefined,
       HTMLIFrameElement: class HTMLIFrameElement {},
-      addEventListener() {},
-      removeEventListener() {},
+      listeners: [],
+      addEventListener: Node.prototype.addEventListener,
+      removeEventListener: Node.prototype.removeEventListener,
+      dispatchEvent: Node.prototype.dispatchEvent,
       ...frames,
     };
     Object.setPrototypeOf(view, windowMissing);
@@ -364,17 +373,70 @@ class Document extends Node {
   createComment(text) {
     return new Node(8, "#comment", this, text);
   }
+  createEvent(name) {
+    if (!["event", "events", "htmlevents"].includes(String(name).toLowerCase())) return getMissing(this, "createEvent");
+    const event = Object.create(eventMissing);
+    setOwn(event, {
+      type: "",
+      bubbles: false,
+      cancelable: false,
+      defaultPrevented: false,
+      isPropagationStopped: false,
+      isInitialized: false,
+      isTrusted: false,
+      target: null,
+      srcElement: null,
+      currentTarget: null,
+      eventPhase: 0,
+      initEvent(type, bubbles = false, cancelable = false) {
+        setOwn(this, { type: String(type), bubbles: Boolean(bubbles), cancelable: Boolean(cancelable), isInitialized: true });
+      },
+      stopPropagation() {
+        this.isPropagationStopped = true;
+      },
+      preventDefault() {
+        if (this.cancelable) this.defaultPrevented = true;
+      },
+    });
+    return event;
+  }
 }
+
+const eventMissing = process.getBuiltinModule("tla-ts:dom", "Event") ?? Object.prototype;
+const errorEventMissing = process.getBuiltinModule("tla-ts:dom", "ErrorEvent") ?? Object.prototype;
 
 const document = new Document();
 const window = document.defaultView;
 const reported = [];
+const reportException = (error) => {
+  const event = Object.create(errorEventMissing);
+  setOwn(event, {
+    type: "error",
+    error,
+    bubbles: false,
+    cancelable: true,
+    defaultPrevented: false,
+    isPropagationStopped: false,
+    isTrusted: true,
+    target: window,
+    srcElement: window,
+    currentTarget: null,
+    eventPhase: 0,
+    stopPropagation() {
+      this.isPropagationStopped = true;
+    },
+    preventDefault() {
+      this.defaultPrevented = true;
+    },
+  });
+  return !runListeners(event, false).defaultPrevented;
+};
 Object.assign(globalThis, {
   ...frames,
   window,
   document,
   reportError: (error) => {
-    reported.push(error);
+    if (reportException(error)) reported.push(error);
   },
 });
 Object.setPrototypeOf(globalThis, windowMissing);
@@ -437,10 +499,38 @@ export const getEvents = () =>
     ];
   });
 
-const dispatch = (target, type) => {
+const runListeners = (event, isReported) => {
   const path = [];
-  for (let node = target; node !== null; node = node.parentNode) path.push(node);
-  const event = {
+  for (let node = event.target; node !== null && node !== undefined; node = node.parentNode) path.push(node);
+  const run = (node, phase, isCapture) => {
+    event.currentTarget = node;
+    event.eventPhase = phase;
+    for (const entry of node.listeners) {
+      if (entry.type !== event.type || entry.capture !== isCapture) continue;
+      if (!isReported) entry.listener(event);
+      else {
+        try {
+          entry.listener(event);
+        } catch (error) {
+          reportException(error);
+        }
+      }
+    }
+  };
+  const previous = window.event;
+  window.event = event;
+  for (let index = path.length - 1; index > 0 && !event.isPropagationStopped; index -= 1)
+    run(path[index], 1, true);
+  if (!event.isPropagationStopped) run(event.target, 2, true);
+  if (!event.isPropagationStopped) run(event.target, 2, false);
+  for (let index = 1; index < path.length && event.bubbles && !event.isPropagationStopped; index += 1)
+    run(path[index], 3, false);
+  window.event = previous;
+  return event;
+};
+
+const dispatch = (target, type) =>
+  runListeners({
     type,
     target,
     srcElement: target,
@@ -458,24 +548,7 @@ const dispatch = (target, type) => {
     preventDefault() {
       this.defaultPrevented = true;
     },
-  };
-  const run = (node, phase, isCapture) => {
-    event.currentTarget = node;
-    event.eventPhase = phase;
-    for (const entry of node.listeners) {
-      if (entry.type === type && entry.capture === isCapture) entry.listener(event);
-    }
-  };
-  window.event = event;
-  for (let index = path.length - 1; index > 0 && !event.isPropagationStopped; index -= 1)
-    run(path[index], 1, true);
-  if (!event.isPropagationStopped) run(target, 2, true);
-  if (!event.isPropagationStopped) run(target, 2, false);
-  for (let index = 1; index < path.length && !event.isPropagationStopped; index += 1)
-    run(path[index], 3, false);
-  window.event = undefined;
-  return event;
-};
+  }, false);
 
 export const fire = (kind, label, value) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];

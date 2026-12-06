@@ -869,6 +869,63 @@ for (const step of ${JSON.stringify(steps)}) {
     expect(outcome.stop).toBeUndefined();
   });
 
+  const GUARDED: [string, string][] = [
+    [
+      "export const Menu",
+      `const guard = (node: HTMLElement) => {
+  const fake = document.createEvent("Event");
+  let caught: unknown;
+  const onError = (event: ErrorEvent) => {
+    caught = event.error;
+  };
+  const callback = () => {
+    throw new RangeError("inside");
+  };
+  window.addEventListener("error", onError);
+  node.addEventListener("react-guard", callback);
+  fake.initEvent("react-guard", false, false);
+  const isNotCanceled = node.dispatchEvent(fake);
+  node.removeEventListener("react-guard", callback);
+  window.removeEventListener("error", onError);
+  return caught instanceof RangeError && isNotCanceled && window.event === undefined;
+};
+
+export const Menu`,
+    ],
+    [
+      'event.currentTarget.closest("nav") !== null',
+      '(() => {\n  if (!guard(event.currentTarget)) throw new Error("unguarded");\n  return true;\n})()',
+    ],
+  ];
+
+  it("reports a listener's error to the window where React's development build dispatches an event to guard a callback", () => {
+    const outcome = checkComponents("menu.tsx", MENU, GUARDED);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("rejects the guard where the window's listener misses the error", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [
+      ...GUARDED,
+      ['window.addEventListener("error", onError);', ""],
+    ]);
+    const thrown = "click button 2 throws: Error: unguarded";
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+  });
+
+  it("stops at an event that the program dispatches before it initializes it", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [
+      ...GUARDED,
+      ['fake.initEvent("react-guard", false, false);', ""],
+    ]);
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's EventTarget.dispatchEvent, which its DOM model leaves out",
+    );
+  });
+
   const MARK = ["red", "blue"].flatMap((tone) =>
     [{ tone }, { key: "a", tone }].map((props): ComponentStep => ({
       kind: "render",
