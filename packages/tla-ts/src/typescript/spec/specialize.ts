@@ -39,6 +39,40 @@ import {
 import { type CodeDefinition, printCode } from "./code-tree";
 import { getPatches, getSourceString } from "./units";
 
+export interface SourceMapping {
+  line: number;
+  column: number;
+  sourceLine: number | undefined;
+  sourceColumn: number | undefined;
+}
+
+export type SourcePositions =
+  | { kind: "mapped"; mappings: readonly SourceMapping[] }
+  | { kind: "unread" };
+
+const findSourcePosition = (mappings: readonly SourceMapping[], line: number, column: number) => {
+  let first = 0;
+  let count = mappings.length;
+  while (count > 1) {
+    const step = count >> 1;
+    const middle = first + step;
+    if (
+      line < mappings[middle].line ||
+      (line === mappings[middle].line && column < mappings[middle].column)
+    ) {
+      count = step;
+    } else {
+      first = middle;
+      count -= step;
+    }
+  }
+  const entry = mappings.at(first);
+  return entry === undefined ||
+    (first === 0 && (line < entry.line || (line === entry.line && column < entry.column)))
+    ? undefined
+    : entry;
+};
+
 interface Code {
   (state: Operand, context: Operand): CodeNode;
 }
@@ -104,6 +138,8 @@ export interface ProgramFile {
   // A warning that names Node's process id, which Node prints as it loads the file.
   warning?: FileWarning;
   names?: readonly string[];
+  // The positions that Node gives the frames of a file that a source map maps, as it does under tsx.
+  positions?: SourcePositions;
 }
 
 export interface ProgramRegion {
@@ -1052,11 +1088,21 @@ export const specialize = (
       position.line === 0 && files[file - 1].kind === "commonjs"
         ? sourceFile.text.indexOf("{ ") + 2
         : 0;
-    return tuple([
-      numeral(file),
-      numeral(position.line + 1),
-      numeral(position.character + 1 - wrapper),
-    ]);
+    const positions = files[file - 1].positions;
+    if (positions === undefined) {
+      return tuple([
+        numeral(file),
+        numeral(position.line + 1),
+        numeral(position.character + 1 - wrapper),
+      ]);
+    }
+    const entry =
+      positions.kind === "mapped"
+        ? findSourcePosition(positions.mappings, position.line, position.character - wrapper)
+        : undefined;
+    return entry?.sourceLine === undefined || entry.sourceColumn === undefined
+      ? tuple([])
+      : tuple([numeral(file), numeral(entry.sourceLine + 1), numeral(entry.sourceColumn + 1)]);
   };
 
   const getPrintedText = (node: ts.Expression) =>
@@ -5315,6 +5361,22 @@ export const specialize = (
       );
     }
     if (number === 1) keptByWrapper.set(wrapper, internalKeys);
+    const last = wrapper.body.statements.at(-1);
+    const scope =
+      last !== undefined &&
+      ts.isExpressionStatement(last) &&
+      ts.isCallExpression(last.expression) &&
+      ts.isParenthesizedExpression(last.expression.expression)
+        ? last.expression.expression.expression
+        : undefined;
+    if (
+      number === 1 &&
+      file.positions !== undefined &&
+      scope !== undefined &&
+      ts.isArrowFunction(scope)
+    ) {
+      keptByWrapper.set(scope, internalKeys);
+    }
     commonJsWrappers.add(wrapper);
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },

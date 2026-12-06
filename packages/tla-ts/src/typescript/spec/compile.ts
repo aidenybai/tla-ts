@@ -19,6 +19,7 @@ import {
   getRunProgram,
   getRunSourceFile,
   getTypedFile,
+  isStrippedTypeScript,
   parseFile,
 } from "../program";
 import {
@@ -605,7 +606,13 @@ const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
   return { sorted, recursive };
 };
 
-const parseCode = (code: string, fileName: string, isModule: boolean, isImported: boolean) => {
+const parseCode = (
+  code: string,
+  fileName: string,
+  isModule: boolean,
+  isImported: boolean,
+  scriptKind: ts.ScriptKind | undefined,
+) => {
   const run = isModule ? getRunSourceFile(fileName, code) : undefined;
   const program =
     run === undefined
@@ -629,7 +636,7 @@ const parseCode = (code: string, fileName: string, isModule: boolean, isImported
             jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
             getSourceFile: (name, languageVersion) =>
               name === fileName
-                ? ts.createSourceFile(name, code, languageVersion, true)
+                ? ts.createSourceFile(name, code, languageVersion, true, scriptKind)
                 : undefined,
             fileExists: (name) => name === fileName,
             readFile: () => undefined,
@@ -678,15 +685,18 @@ const transpile = (
   source: string,
   fileName: string,
   isModule: boolean,
+  system: ProgramSystem,
   wrapper = ["", ""],
   isImported = false,
 ) => {
-  const isTypeScript = /\.[cm]?ts$/.test(fileName);
+  const isTypeScript = isStrippedTypeScript(fileName, system);
   const sourceFile = parseCode(
     isTypeScript ? source : `${wrapper[0]}${source}${wrapper[1]}`,
     fileName,
     isModule,
     isImported,
+    // tsx gives Node JavaScript of every file it compiles.
+    system.runner !== "node" ? ts.ScriptKind.JS : undefined,
   );
   return {
     code: `${wrapper[0]}${isTypeScript ? stripTypes(sourceFile) : source}${wrapper[1]}`,
@@ -1397,12 +1407,19 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
 
 const isInnerModuleKind = (kind: ProgramFile["kind"]) => kind !== "script" && kind !== "commonjs";
 
-const transpileFile = (path: string, text: string, kind: ProgramFile["kind"], isEntry: boolean) =>
+const transpileFile = (
+  path: string,
+  text: string,
+  kind: ProgramFile["kind"],
+  isEntry: boolean,
+  system: ProgramSystem,
+) =>
   transpile(
     // Node reads a hashbang as a comment.
     text.replace(/^#!.*/, (line) => " ".repeat(line.length)),
     path,
     isInnerModuleKind(kind),
+    system,
     kind === "commonjs" ? WRAPPER : undefined,
     !isEntry,
   );
@@ -1454,7 +1471,7 @@ export const rejectModuleEntry = (source: string, fileName: string, system = get
     const text = getCompiledText(path, source.toWellFormed(), system);
     if (system.isHost) getRunProgram(fileName);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
-    const transpiled = transpileFile(path, text, kind, true);
+    const transpiled = transpileFile(path, text, kind, true, system);
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code, true)) return;
     const file = prepareFile(path, text, kind, transpiled, names);
     const parser = createModulesParser();
@@ -1485,7 +1502,7 @@ const loadFiles = (
   if (isScript && !/\bimport\s*\(/.test(source)) {
     const sourceFile = record(
       parse(
-        transpile(getCompiledText(fileName, source, system), fileName, false).code,
+        transpile(getCompiledText(fileName, source, system), fileName, false, system).code,
         fileName,
         false,
       ),
@@ -1571,7 +1588,9 @@ const loadFiles = (
           : original !== undefined
             ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
             : getCompiledText(path, path === entry ? source : readFile(path), system);
-    if (path.endsWith(".json")) return { path, text, kind: "json" as const };
+    if (path.endsWith(".json") && system.runner === "node") {
+      return { path, text, kind: "json" as const };
+    }
     const kind =
       builtin !== undefined
         ? builtin.kind
@@ -1584,7 +1603,13 @@ const loadFiles = (
               : system.fileExists(entry)
                 ? getKind(path, text)
                 : "module";
-    return prepareFile(path, text, kind, transpileFile(path, text, kind, path === entry), names);
+    return prepareFile(
+      path,
+      text,
+      kind,
+      transpileFile(path, text, kind, path === entry, system),
+      names,
+    );
   };
   const warnings = new Map<string, FileWarning>();
   const warn = (path: string, warning: FileWarning) => {
@@ -1721,9 +1746,21 @@ const loadFiles = (
             literal !== undefined &&
             ts.isCallExpression(literal.parent) &&
             !isImportCall(literal.parent);
-          const targetText = target.endsWith(".json")
-            ? undefined
-            : getCompiledText(target, readFile(target), system);
+          const targetText =
+            target.endsWith(".json") && system.runner === "node"
+              ? undefined
+              : getCompiledText(target, readFile(target), system);
+          if (
+            isRequire &&
+            system.runner !== "node" &&
+            targetText !== undefined &&
+            getKind(target, targetText) !== "commonjs"
+          ) {
+            throw new TlaTypeScriptError(
+              `tla-ts can't run ${target} as tsx's CommonJS loader compiles it`,
+              specifierEntry[1],
+            );
+          }
           if (
             isRequire &&
             targetText !== undefined &&
@@ -1759,6 +1796,8 @@ const loadFiles = (
       missingRequires,
       exportNames: kind === "commonjs" ? getWrapperNames(preparse(path, text)) : [],
       isRejected,
+      positions:
+        system.runner === "node" ? undefined : system.runner.getSourcePositions(path, text),
       names:
         candidates.length === 0 ? [] : process.getBuiltinModule("node:fs").readdirSync(directory),
     });
@@ -1809,7 +1848,7 @@ const loadFiles = (
         ...withFacades,
         {
           sourceFile: parse(
-            transpile(NODE_IMPORT, "node-import.js", false).code,
+            transpile(NODE_IMPORT, "node-import.js", false, system).code,
             "node-import.js",
             false,
           ),
@@ -2219,7 +2258,12 @@ export const compileToJsTla = (
     {
       name: "HostEntryFrames",
       arity: 1,
-      text: `HostEntryFrames(file) == ${files[0].kind === "module" ? `<<${ENTRY_MODULE_FRAMES.map(getUnitsOf).join(", ")}>>` : "Empty"}`,
+      text: `HostEntryFrames(file) == ${files[0].kind === "module" && system.runner === "node" ? `<<${ENTRY_MODULE_FRAMES.map(getUnitsOf).join(", ")}>>` : "Empty"}`,
+    },
+    {
+      name: "HostFileMapped",
+      arity: 1,
+      text: `HostFileMapped(file) == file \\in {${files.flatMap((file, index) => (file.positions === undefined ? [] : [index + 1])).join(", ")}}`,
     },
     {
       name: "RunProgram",
