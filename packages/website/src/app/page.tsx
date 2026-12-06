@@ -1,17 +1,16 @@
-import { Code } from "@/components/code";
 import { BenchmarkChart } from "@/components/benchmark-chart";
 import { Example } from "@/components/example";
 import { Hero } from "@/components/hero";
+import { Install } from "@/components/install";
 import { Section } from "@/components/section";
 import { ProjectLinks } from "@/components/project-links";
-import { Prompt } from "@/components/prompt";
 import { Content } from "@/components/content";
 import { Footer } from "@/components/footer";
 import { CaseStudies, FoundBugs } from "@/components/found-bugs";
 import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
-import { install, prompt, reference } from "virtual:site-data";
+import { reference } from "virtual:site-data";
 import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
 
 const Page = () => (
@@ -46,21 +45,7 @@ const Page = () => (
         </Example.Root>
         <FoundBugs />
       </Section.Root>
-      <Section.Root>
-        <Section.Title>Install</Section.Title>
-        <p className="text-pretty">Paste this prompt into your coding agent:</p>
-        <Prompt text={prompt} />
-        <p className="text-pretty">Or install it yourself:</p>
-        <Code.Root source={install}>
-          <Code.Content />
-          <Code.Actions>
-            <Code.Copy />
-          </Code.Actions>
-        </Code.Root>
-        <p className="text-pretty">
-          Or skip the install and run <InlineCode>npx tla [file].ts</InlineCode> directly.
-        </p>
-      </Section.Root>
+      <Install />
       <Section.Root>
         <Section.Title>Case studies</Section.Title>
         <p className="text-pretty">TLA-ts found these bugs in popular TypeScript projects:</p>

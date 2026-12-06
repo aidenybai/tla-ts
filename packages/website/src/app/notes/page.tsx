@@ -1,13 +1,12 @@
 import { Article } from "@/components/article";
 import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
+import { Install, INSTALL_TITLE } from "@/components/install";
 import { BUG_COUNT, CaseStudies } from "@/components/found-bugs";
 import { ProjectLinks } from "@/components/project-links";
-import { Prompt } from "@/components/prompt";
 import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
-import { prompt } from "virtual:site-data";
 
 const BACKGROUND_TITLE = "Background";
 const TODAY_TITLE = "Formal verification today";
@@ -78,6 +77,7 @@ const Page = () => (
     <Article.Navigation>
       <Article.Home />
       <Article.Contents>
+        <Article.ContentsLink>{INSTALL_TITLE}</Article.ContentsLink>
         <Article.ContentsLink>{BACKGROUND_TITLE}</Article.ContentsLink>
         <Article.ContentsLink>{TODAY_TITLE}</Article.ContentsLink>
         <Article.ContentsLink>{WHY_TITLE}</Article.ContentsLink>
@@ -102,7 +102,7 @@ const Page = () => (
         haven’t seen it yet, ask your agent to check out the website or poke around the GitHub repo.
       </p>
       <ProjectLinks />
-      <Prompt text={prompt} />
+      <Install />
       <Section.Root>
         <Section.Title>{BACKGROUND_TITLE}</Section.Title>
         {BACKGROUND_PARAGRAPHS.map((paragraph) => (
