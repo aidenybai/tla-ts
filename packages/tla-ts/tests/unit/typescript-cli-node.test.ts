@@ -685,6 +685,38 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("gives performance's other methods, which stop where the program calls them", () => {
+    const getScript = (check: string) =>
+      `const isTiming = "undefined" !== typeof console && "function" === typeof console.timeStamp && "undefined" !== typeof performance && "function" === typeof performance.measure;\nconst facts = [isTiming, performance.measure.name, performance.measure.length, performance.markResourceTiming.length, typeof performance.getEntriesByType, performance.mark === performance.mark].join("|");\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("timing.mjs", getScript, false);
+      expect(runNode(directory, "timing.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["timing.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("timing.mjs", getScript, true);
+      const result = runCli(directory, ["timing.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "timing.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it.each(['performance.measure("render", { start: 0, end: 1 })', "performance.clearMeasures()"])(
+      "stops at %s",
+      (call) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "timing.mjs"), `${call};\n`);
+        expect(runNode(directory, "timing.mjs").status).toBe(0);
+        const result = runCli(directory, ["timing.mjs"]);
+        expect([0, 1]).not.toContain(result.status);
+        expect(result.stdout).toContain(
+          `tla-ts can't run the host's ${call.slice(0, call.indexOf("("))}, which JS.tla leaves out`,
+        );
+      },
+    );
+  });
+
   describe("stops a program as it loads without rerunning it for TLC's positions", () => {
     it("prints the stop and exits as TLC's rerun would", () => {
       const directory = copyFixtures("passing");
@@ -693,7 +725,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["mark.cjs"]);
       expect(result.status).toBe(75);
       expect(result.stdout).toContain(
-        "Computing initial states...\nError: The first argument of Assert evaluated to FALSE; the second argument was:\n\"tla-ts can't run the host's performance, which JS.tla leaves out\"\n0 states generated, 0 distinct states found, 0 states left on queue.\n",
+        "Computing initial states...\nError: The first argument of Assert evaluated to FALSE; the second argument was:\n\"tla-ts can't run the host's performance.mark, which JS.tla leaves out\"\n0 states generated, 0 distinct states found, 0 states left on queue.\n",
       );
     });
   });

@@ -675,7 +675,17 @@ const DEFINITIONS = [
   `PerformanceObject(s) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       now == HostMethod(o.s, N("now"), 0, FALSE, N("performance.now"), "performanceNow", Val(o))
-  IN Ok(CreateDataProperty(now.s, Val(o), SV("now"), Val(now)).s, Val(o))`,
+  IN Ok(PerformanceMethods(CreateDataProperty(now.s, Val(o), SV("now"), Val(now)).s, Val(o), PerformanceStops), Val(o))`,
+  `PerformanceStops ==
+  <<<<N("clearMarks"), 0>>, <<N("clearMeasures"), 0>>, <<N("clearResourceTimings"), 0>>, <<N("getEntries"), 0>>,
+    <<N("getEntriesByName"), 1>>, <<N("getEntriesByType"), 1>>, <<N("mark"), 1>>, <<N("measure"), 1>>,
+    <<N("setResourceTimingBufferSize"), 1>>, <<N("toJSON"), 0>>, <<N("eventLoopUtilization"), 2>>,
+    <<N("markResourceTiming"), 7>>, <<N("timerify"), 1>>>>`,
+  `PerformanceMethods(s, o, methods) ==
+  IF methods = <<>> THEN s ELSE
+  LET name == N("performance.") \\o Head(methods)[1]
+      f == HostMethod(s, Head(methods)[1], Head(methods)[2], FALSE, name, "hostStop", name)
+  IN PerformanceMethods(CreateDataProperty(f.s, o, Str(Head(methods)[1]), Val(f)).s, o, Tail(methods))`,
   `HostPrototype(s, f, name) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       prototype == StoppingProxy(o.s, Val(o), name, <<>>)
@@ -1486,7 +1496,8 @@ const HOST_PATCHES = [
          ELSE IF data # SV("node") /\\ \\A owner \\in owners : ~owner.isOptional THEN Ok(s, True)
          ELSE DomStop(owners, Arg(args, 2))
     [] m = "performanceGet" ->
-         IF Arg(args, 2) # SV("now") THEN HostStop(N("performance")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
+         IF Arg(args, 2) # SV("now") /\\ \\A i \\in DOMAIN PerformanceStops : Arg(args, 2) # Str(PerformanceStops[i][1])
+         THEN HostStop(N("performance")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "performanceSet" ->
          IF Arg(args, 2) # SV("now") \\/ ~IsObject(Arg(args, 4)) \\/ O(s, Arg(args, 4)).class # "proxy" \\/ O(s, Arg(args, 4)).slots.target # Arg(args, 1)
          THEN HostStop(N("performance"))
