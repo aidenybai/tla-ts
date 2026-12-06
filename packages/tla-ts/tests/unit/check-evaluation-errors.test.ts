@@ -3769,13 +3769,13 @@ describe("evaluation errors match TLC", () => {
       result.failure?.code,
       result.failure?.message,
       result.failure?.exitCode,
-      result.failure?.isWithoutStatistics,
+      result.failure?.statistics,
     ]).toEqual([
       [1002, 1002],
       1002,
       "Out Of Memory. There are probably too many initial states.",
       255,
-      true,
+      "omitted",
     ]);
   });
 
