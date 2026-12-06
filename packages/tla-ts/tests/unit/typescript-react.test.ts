@@ -259,6 +259,29 @@ for (const step of ${JSON.stringify(steps)}) {
     expect(outcome.verdict).toBeUndefined();
   });
 
+  const FRAMED = (operator: string): [string, string][] => [
+    [
+      "useState(() => ({ value: start }))",
+      `useState(() => (window.top ${operator} window.self ? undefined : { value: start }))`,
+    ],
+  ];
+
+  it("renders a component that reads whether its window is the top one, as a browser's top-level window is", () => {
+    const outcome = checkComponents("counter.tsx", COUNTER, FRAMED("!=="));
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("rejects a component that reads a field of undefined where its window is the top one", () => {
+    const outcome = checkComponents("counter.tsx", COUNTER, FRAMED("==="));
+    const thrown =
+      "Counter throws: TypeError: Cannot read properties of undefined (reading 'value')";
+    expect(outcome.node).toEqual([thrown, thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
   const GREETING = ["ada", "lin", "max"].map((id): ComponentStep => ({
     kind: "render",
     name: "Greeting",
