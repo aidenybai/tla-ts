@@ -429,15 +429,13 @@ const reportException = (error) => {
       this.defaultPrevented = true;
     },
   });
-  return !runListeners(event, false).defaultPrevented;
+  if (!runListeners(event, false).defaultPrevented) reported.push(error);
 };
 Object.assign(globalThis, {
   ...frames,
   window,
   document,
-  reportError: (error) => {
-    if (reportException(error)) reported.push(error);
-  },
+  reportError: reportException,
 });
 Object.setPrototypeOf(globalThis, windowMissing);
 
@@ -646,15 +644,21 @@ const ${DRIVER.mount} = (component, props) => {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = $tlaTsCreateRoot(container);
-  $tlaTsFlushSync(() => root.render($tlaTsCreateElement(component, props)));
-  $tlaTsRethrow();
+  try {
+    $tlaTsFlushSync(() => root.render($tlaTsCreateElement(component, props)));
+  } finally {
+    $tlaTsRethrow();
+  }
   return $tlaTsTakeTimed();
 };
 const ${DRIVER.events} = () => $tlaTsDomEvents();
 const ${DRIVER.fire} = (kind, label, value) => {
   $tlaTsEvent = kind === "change" ? \`change \${label} \${JSON.stringify(value)}\` : \`\${kind} \${label}\`;
-  $tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value));
-  $tlaTsRethrow();
+  try {
+    $tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value));
+  } finally {
+    $tlaTsRethrow();
+  }
   return $tlaTsTakeTimed();
 };
 const ${DRIVER.view} = () => [$tlaTsEvent, $tlaTsDomHtml()];

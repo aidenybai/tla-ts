@@ -877,6 +877,7 @@ for (const step of ${JSON.stringify(steps)}) {
   let caught: unknown;
   const onError = (event: ErrorEvent) => {
     caught = event.error;
+    event.preventDefault();
   };
   const callback = () => {
     throw new RangeError("inside");
@@ -898,7 +899,7 @@ export const Menu`,
     ],
   ];
 
-  it("reports a listener's error to the window where React's development build dispatches an event to guard a callback", () => {
+  it("passes a listener's error that the window's error listener cancels, as React's development build reads it", () => {
     const outcome = checkComponents("menu.tsx", MENU, GUARDED);
     expect(outcome.node).toEqual([]);
     expect(outcome.thrown).toEqual([]);
@@ -906,12 +907,12 @@ export const Menu`,
     expect(outcome.verdict).toBe(PASSING);
   });
 
-  it("rejects the guard where the window's listener misses the error", () => {
+  it("rejects a listener's error that no listener on the window cancels", () => {
     const outcome = checkComponents("menu.tsx", MENU, [
       ...GUARDED,
-      ['window.addEventListener("error", onError);', ""],
+      ["event.preventDefault();", ""],
     ]);
-    const thrown = "click button 2 throws: Error: unguarded";
+    const thrown = "click button 2 throws: RangeError: inside";
     expect(outcome.node).toEqual([thrown]);
     expect(outcome.thrown).toEqual([thrown]);
   });
