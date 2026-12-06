@@ -938,7 +938,7 @@ describe("say on a browser's worker that a check of a module's exports checks no
   it("agrees with the CLI", async () => {
     expect(
       await getUncalledLine(
-        'export type Kind = "a" | "b";\nexport declare const brand: unique symbol;\nconst label = (kind: Kind) => kind;\nexport default label;\n',
+        'export type Kind = "a" | "b";\nexport declare const brand: unique symbol;\nconst label: Kind = "a";\nexport default label;\n',
       ),
     ).toBe(
       "tla-ts can't check any export of kinds.ts: it calls only the functions that a module exports by name, and kinds.ts exports none",
