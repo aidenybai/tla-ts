@@ -10,13 +10,7 @@ import {
   type Value,
 } from "./values";
 import { callTla, type Program } from "./step-engine/program";
-import {
-  addCount,
-  counts,
-  createConstants,
-  registers,
-  type Constants,
-} from "./step-engine/engine";
+import { addCount, counts, createConstants, registers, type Constants } from "./step-engine/engine";
 import {
   getField,
   getFieldOf,
