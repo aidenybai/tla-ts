@@ -726,6 +726,38 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("reads the values of Node's navigator that each run of the program shares", () => {
+    const getScript = (check: string) =>
+      `const isPending = typeof navigator !== "undefined" && navigator.scheduling !== undefined;\nconst facts = [typeof navigator, navigator === globalThis.navigator, navigator.userAgent, navigator.platform, navigator.language, isPending, String(navigator), navigator.toString === Object.prototype.toString].join("|");\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("navigator.mjs", getScript, false);
+      expect(runNode(directory, "navigator.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["navigator.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("navigator.mjs", getScript, true);
+      const result = runCli(directory, ["navigator.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "navigator.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it.each(["hardwareConcurrency", "languages", "locks", "constructor"])(
+      "stops at navigator.%s, which it doesn't model",
+      (key) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "navigator.mjs"), `console.log(navigator.${key});\n`);
+        expect(runNode(directory, "navigator.mjs").status).toBe(0);
+        const result = runCli(directory, ["navigator.mjs"]);
+        expect([0, 1]).not.toContain(result.status);
+        expect(result.stdout).toContain(
+          `tla-ts can't run the host's navigator.${key}, which JS.tla leaves out`,
+        );
+      },
+    );
+  });
+
   describe("checks each file's model from the state that importing the files in order leaves", () => {
     const writeModules = (directory: string) => {
       writeFileSync(join(directory, "package.json"), '{"type":"module"}');
