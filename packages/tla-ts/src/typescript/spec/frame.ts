@@ -1542,6 +1542,10 @@ export const frameModel = (
       (declaration) => declaration.getSourceFile().isDeclarationFile,
     );
   const getDateDomain = (type: ts.Type): Domain => {
+    const strings = {
+      text: `{${DATE_VALUES.map(formatString).join(", ")}}`,
+      size: DATE_VALUES.length,
+    };
     const field = getField(
       {
         path: ["globalThis", "Date"],
@@ -1559,15 +1563,15 @@ export const frameModel = (
         typeParameters: [],
         runner: undefined,
       },
-      type,
+      [strings],
     );
     assumed.add(
       `Date := ${DATE_VALUES.map((value) => `new Date(${JSON.stringify(value)})`).join(", ")}`,
     );
     const value = names.getFresh("value");
     return {
-      text: `{[constructed |-> [${field} |-> <<${value}>>]] : ${value} \\in {${DATE_VALUES.map(formatString).join(", ")}}}`,
-      size: DATE_VALUES.length,
+      text: `{[constructed |-> [${field} |-> <<${value}>>]] : ${value} \\in ${strings.text}}`,
+      size: strings.size,
       isTagged: true,
     };
   };
