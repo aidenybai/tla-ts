@@ -801,10 +801,13 @@ const getBundlerSetting = async (path: string, error: unknown) => {
   const ts = (await import("@typescript/typescript6")).default;
   const { getProjectCompilerOptions } = await import("../typescript/program");
   const { getHostSystem } = await import("../typescript/system");
-  const options = getProjectCompilerOptions(path, getHostSystem());
+  const { findTsxManifest } = await import("../typescript/spec/tsx");
+  const system = getHostSystem();
+  const options = getProjectCompilerOptions(path, system);
   if (
     options === undefined ||
-    (error instanceof TlaStrippingError && options.erasableSyntaxOnly === true)
+    (error instanceof TlaStrippingError && options.erasableSyntaxOnly === true) ||
+    findTsxManifest(system.getCurrentDirectory(), system) === undefined
   ) {
     return undefined;
   }

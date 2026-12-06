@@ -33,7 +33,7 @@ const isTsxApi = (value: unknown): value is TsxApi =>
   typeof Reflect.get(value, "register") === "function";
 
 // Node's --import tsx resolves tsx as an ES module does, from node_modules alone, without NODE_PATH.
-const findTsxManifest = (directory: string, system: ProgramSystem): string | undefined => {
+export const findTsxManifest = (directory: string, system: ProgramSystem): string | undefined => {
   const manifest = `${directory === "/" ? "" : directory}/node_modules/tsx/package.json`;
   if (system.fileExists(manifest)) return manifest;
   return directory === "/"

@@ -324,6 +324,21 @@ describe("the CLI on a program that Node can't load, whose tsconfig.json resolve
     expect(result.stdout).not.toContain("as tsx runs it");
   });
 
+  it("fails as Node does in a bundler project with no tsx of its own", () => {
+    const directory = realpathSync(copyFixtures("passing"));
+    writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+    writeFileSync(join(directory, "tsconfig.json"), BUNDLER);
+    writeFileSync(join(directory, "helper.ts"), "export const two: number = 2;\n");
+    writeFileSync(
+      join(directory, "main.ts"),
+      'import { two } from "./helper";\nconsole.log(two);\n',
+    );
+    const result = runCli(directory, ["main.ts"]);
+    expect(getExit(result)).toEqual(getExit(runNode(directory, "main.ts")));
+    expect(result.status).toBe(1);
+    expect(result.stdout).not.toContain("as tsx runs it");
+  });
+
   it("stops at an enum as Node does in a project that allows only erasable syntax", () => {
     const directory = writeProject({
       "tsconfig.json":
