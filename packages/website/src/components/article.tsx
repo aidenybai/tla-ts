@@ -1,4 +1,4 @@
-import { CaretLeft } from "@phosphor-icons/react";
+import { IconChevronSm } from "@pierre/icons";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { getSectionId } from "@/lib/section-id";
@@ -34,7 +34,7 @@ const ArticleHome = () => (
       "-my-3 flex items-center gap-1 self-start py-3 lg:leading-8",
     )}
   >
-    <CaretLeft weight="bold" className="size-3.5 shrink-0" />
+    <IconChevronSm className="size-3.5 shrink-0 rotate-90" />
     Home
   </a>
 );
