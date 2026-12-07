@@ -151,6 +151,45 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("exits as a check it can't finish where a call reads what tla-ts leaves out", () => {
+    const RANDOM =
+      '"tla-ts can\'t read a value made from Math.random, which the host picks at random"';
+
+    it("exits 75 where a call reads Math.random's draw, which Node returns", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "roll.ts"),
+        "export const roll = (side: 0 | 1) => Math.random() + side;\n",
+      );
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", 'import { roll } from "./roll.ts"; roll(0); roll(1);'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      const result = runCli(directory, ["-strictThrows", "roll.ts"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(RANDOM);
+    });
+
+    it("exits 10 where the call throws, as Node's call does", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "roll.ts"),
+        'export const roll = (side: 0 | 1) => {\n  if (side === 1) throw new Error("rolled one");\n  return side;\n};\n',
+      );
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", 'import { roll } from "./roll.ts"; roll(0); roll(1);'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stderr).toContain("Error: rolled one");
+      const result = runCli(directory, ["-strictThrows", "roll.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"rolled one"');
+    });
+  });
+
   describe("names the type of each parameter whose values it can't list", () => {
     const getModel = (last: number) =>
       `interface Tree {\n  readonly children: readonly Tree[];\n}\nexport const size = (tree: Tree) => tree.children.length;\nexport const show = (value: { readonly key: string } | { readonly key: number }) => String(value.key);\nexport const first = (pair: { readonly 0: boolean; readonly 1: string }) => pair[0];\nexport const flip = (code: 0 | 1 | 2) => {\n  if (code === ${last}) throw new Error("flip " + code);\n  return 2 - code;\n};\n`;
