@@ -1,4 +1,3 @@
-import { Footer } from "@/components/footer";
 import { Hero } from "@/components/hero";
 import { buttonVariants } from "@/components/ui/button-variants";
 
@@ -15,7 +14,6 @@ const Page = () => (
         </div>
       </Hero.Body>
     </Hero.Root>
-    <Footer />
   </main>
 );
 

@@ -1,4 +1,5 @@
 import type { Definition, Expression } from "../ast";
+import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
 import { applyFunction, createRecord, updateFunction, valuesEqual, type Value } from "../values";
@@ -232,6 +233,20 @@ const nextVersion = (unit: Unit) => {
 export const abrupt = (completion: NCompletion): typeof ABRUPT => {
   registers.nativeHeap.completion = completion;
   return ABRUPT;
+};
+
+const updateEmpty = (completion: NCompletion, value: NativeValue) =>
+  completion.value === EMPTY
+    ? new NCompletion(completion.type, value, completion.target)
+    : completion;
+
+const tryFinallyThen = (completion: NCompletion, result: Slot) => {
+  if (result === ABRUPT) {
+    const thrown = registers.nativeHeap.completion;
+    return thrown.value === EMPTY ? abrupt(updateEmpty(thrown, undefined)) : ABRUPT;
+  }
+  const updated = updateEmpty(completion, undefined);
+  return updated.type === "normal" ? updated.value : abrupt(updated);
 };
 
 export const toIterated = (result: NativeValue | typeof ABRUPT, it: Value) =>
@@ -753,6 +768,8 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
     case "If":
       return compileIf(unit, scope, expression);
     case "Tuple": {
+      const constant = getIntegerTuple(expression.elements);
+      if (constant !== undefined) return raw(unit, constant);
       const codes = expression.elements.map((element) => compileExpression(unit, scope, element));
       if (codes.every((code) => code.constant !== undefined)) {
         return raw(unit, evaluate(expression, { ...unit.program.context, scope: undefined }));
@@ -1063,6 +1080,18 @@ const compileFieldAccess = (
     const read = `registers.nativeHeap.getEnvironmentField(getNumber(${environment}), ${fieldText})`;
     return RAW_FIELDS.has(field) ? { rep: "raw", js: read } : { rep: "n", js: `fromTla(${read})` };
   }
+  if (
+    field === "value" &&
+    inner.kind === "FieldAccess" &&
+    inner.field === "c" &&
+    isLocal(inner.record) &&
+    scope.get(getLocalName(inner.record))?.rep === "result"
+  ) {
+    return {
+      rep: "n",
+      js: `getVal(${compileLocal(unit, scope, getLocalName(inner.record), true).js})`,
+    };
+  }
   if (field === "it" && isLocal(inner) && scope.get(getLocalName(inner))?.rep === "iterated") {
     return { rep: "raw", js: `${compileLocal(unit, scope, getLocalName(inner), true).js}.it` };
   }
@@ -1259,6 +1288,13 @@ const compileApply = (
       );
       return { rep: "result", js: `${statement}(L)` };
     }
+    case "TryFinallyThen": {
+      const completion = compileCompletion(unit, scope, args[0]);
+      const result = compileArg(1);
+      if (result.rep !== "result") throw new TlaStepEngineFallback("a finally of another rep");
+      nextVersion(unit);
+      return { rep: "result", js: `tryFinallyThen(${completion}, ${result.js})` };
+    }
     case "NextIterationValue": {
       const completion = compileCompletion(unit, scope, args[0]);
       const value = convert(unit, compileArg(1), "n");
@@ -1438,6 +1474,7 @@ const HELPERS = {
   createRecord,
   updateFunction,
   abrupt,
+  tryFinallyThen,
   getResultCompletion,
   loopContinues,
   cross,

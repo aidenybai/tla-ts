@@ -1,5 +1,6 @@
 import { TlaError } from "../../errors";
 import { CLOCK_STOP } from "./clock";
+import { JSON_ERROR_DEFINITIONS } from "./json-errors";
 import { CHARACTERS, joinInHalves } from "./units";
 import {
   apply,
@@ -223,17 +224,19 @@ const DEFINITIONS = [
   `BindArguments(s, env, names, args, i) ==
   IF i > Len(names) THEN s
   ELSE BindArguments(InitializeBinding(s, env, names[i], Arg(args, i)).s, env, names, args, i + 1)`,
-  `IdentifierValue(s, e, name, strict) ==
-  IF e = 0 THEN NotDefined(s, name) ELSE
+  `IdentifierValue(s, e, name, strict, pos) ==
+  IF e = 0 THEN NotDefined(s, name, pos) ELSE
   LET env == E(s, e) IN
-  IF IsDeclarativeKind(env.kind) /\\ name \\notin DOMAIN env.b THEN IdentifierValue(s, env.outer, name, strict)
+  IF IsDeclarativeKind(env.kind) /\\ name \\notin DOMAIN env.b THEN IdentifierValue(s, env.outer, name, strict, pos)
   ELSE LET binding == env.b[name] IN
   IF env.kind \\in {"declarative", "catch", "function"} \\/ (env.kind = "module" /\\ binding.value.type # "import") THEN
-    IF binding.init THEN Ok(s, binding.value) ELSE ThrowMessage(s, "ReferenceError", BeforeInitialization(name))
+    IF binding.init THEN Ok(s, binding.value) ELSE ThrowMessageAt(s, "ReferenceError", BeforeInitialization(name), pos)
   ELSE IF env.kind = "global" /\\ name \\in DOMAIN E(s, env.declRec).b THEN
     LET declared == E(s, env.declRec).b[name] IN
-    IF declared.init THEN Ok(s, declared.value) ELSE ThrowMessage(s, "ReferenceError", BeforeInitialization(name))
-  ELSE GetValueThen(GetIdentifierReference(s, e, name, strict))`,
+    IF declared.init THEN Ok(s, declared.value) ELSE ThrowMessageAt(s, "ReferenceError", BeforeInitialization(name), pos)
+  ELSE LET reference == GetIdentifierReference(s, e, name, strict) IN
+  IF ~IsAbrupt(reference) /\\ IsUnresolvableReference(Val(reference)) THEN NotDefined(reference.s, name, pos)
+  ELSE GetValueThen(reference)`,
   `ImportEntries(node) == node.imports`,
   `ExportEntries(node) == node.exports`,
   `ModuleRequests(node) == node.requests`,
@@ -552,10 +555,99 @@ const DEFINITIONS = [
   `IsHostObject(s, v, name) ==
   /\\ IsObject(v) /\\ O(s, v).class = "proxy" /\\ IsObject(O(s, v).slots.target)
   /\\ O(s, O(s, v).slots.target).slots = [hostName |-> name]`,
-  `AbortControllerObject(s, instance) ==
-  LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("AbortSignal")]))
-      signal == StoppingProxy(target.s, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"]>>)
-  IN StoppingProxy(signal.s, instance, N("AbortController"), <<[trap |-> SV("get"), method |-> "abortControllerGet", data |-> Val(signal)]>>)`,
+  `AbortControllerObject(s, instance, abort) ==
+  LET signal == AbortSignalObject(s, False, Undefined)
+      withSignal == CreateDataProperty(signal.s, instance, SV("signal"), Val(signal))
+      withAbort == CreateDataProperty(withSignal.s, instance, SV("abort"), abort)
+  IN StoppingProxy(withAbort.s, instance, N("AbortController"), <<[trap |-> SV("get"), method |-> "abortControllerGet"]>>)`,
+  `SignalMethods(s) ==
+  IF HiddenGet(s, s.hostHandler, SV("signalMethods")) # Absent THEN s ELSE
+  LET methods == OrdinaryObjectCreate(s, Null)
+      throwIfAborted == CreateBuiltinFunction(methods.s, <<"Module", "signalThrowIfAborted">>, 0, N("throwIfAborted"), Empty)
+      add == CreateBuiltinFunction(throwIfAborted.s, <<"Module", "signalAddListener">>, 2, N("addEventListener"), Empty)
+      remove == CreateBuiltinFunction(add.s, <<"Module", "signalRemoveListener">>, 2, N("removeEventListener"), Empty)
+      filled == HiddenFields(remove.s, Val(methods), <<<<SV("throwIfAborted"), Val(throwIfAborted)>>, <<SV("addEventListener"), Val(add)>>,
+                                                       <<SV("removeEventListener"), Val(remove)>>>>)
+  IN HiddenSet(filled, s.hostHandler, SV("signalMethods"), Val(methods))`,
+  `AbortSignalObject(s, aborted, reason) ==
+  LET target == Alloc(SignalMethods(s), MakeObject(Null, "ordinary", [hostName |-> N("AbortSignal")]))
+      filled == HiddenFields(target.s, target.v, <<<<SV("aborted"), aborted>>, <<SV("reason"), reason>>, <<SV("events"), Undefined>>>>)
+  IN StoppingProxy(filled, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"]>>)`,
+  `HiddenGet(s, o, key) == OwnDataValue(O(s, o), key)`,
+  `HiddenSet(s, o, key, value) == CreateDataProperty(s, o, key, value).s`,
+  `HiddenFields(s, o, pairs) ==
+  IF pairs = <<>> THEN s ELSE HiddenFields(HiddenSet(s, o, Head(pairs)[1], Head(pairs)[2]), o, Tail(pairs))`,
+  // Node reads once, capture, passive and signal of an object of options, in that order.
+  `ListenerOptions(s, options) ==
+  CASE IsBoolean(options) -> Ok(s, [once |-> False, capture |-> options])
+    [] options \\in {Undefined, Null} -> Ok(s, [once |-> False, capture |-> False])
+    [] ~IsObject(options) \\/ O(s, options).class = "proxy" -> HostStop(N("AbortSignal"))
+    [] OTHER ->
+         LET once == Get(s, options, SV("once")) IN IF IsAbrupt(once) THEN once ELSE
+         LET capture == Get(once.s, options, SV("capture")) IN IF IsAbrupt(capture) THEN capture ELSE
+         LET passive == Get(capture.s, options, SV("passive")) IN IF IsAbrupt(passive) THEN passive ELSE
+         LET signal == Get(passive.s, options, SV("signal")) IN IF IsAbrupt(signal) THEN signal
+         ELSE IF Val(signal) # Undefined THEN HostStop(N("AbortSignal"))
+         ELSE Ok(signal.s, [once |-> ToBoolean(Val(once)), capture |-> ToBoolean(Val(capture))])`,
+  `FindListener(s, node, listener, capture) ==
+  LET next == HiddenGet(s, node, SV("next")) IN
+  IF next = Undefined THEN [found |-> FALSE, node |-> node]
+  ELSE IF HiddenGet(s, next, SV("listener")) = listener /\\ HiddenGet(s, next, SV("capture")) = capture THEN [found |-> TRUE, node |-> next]
+  ELSE FindListener(s, next, listener, capture)`,
+  `AddListener(s, signal, type, listener, options) ==
+  LET known == PortField(s, signal, SV("events"))
+      events == IF known = Undefined THEN OrdinaryObjectCreate(s, Null) ELSE Ok(s, known)
+      withEvents == SetPortField(events.s, signal, SV("events"), Val(events))
+      found == HiddenGet(withEvents, Val(events), type)
+      root == IF found \\in {Absent, Undefined} THEN OrdinaryObjectCreate(withEvents, Null) ELSE Ok(withEvents, found)
+      rooted == IF found \\in {Absent, Undefined} THEN HiddenSet(HiddenSet(root.s, Val(root), SV("next"), Undefined), Val(events), type, Val(root)) ELSE root.s
+      match == FindListener(rooted, Val(root), listener, options.capture)
+  IN IF match.found THEN rooted ELSE
+     LET node == OrdinaryObjectCreate(rooted, Null)
+         filled == HiddenFields(node.s, Val(node), <<<<SV("next"), Undefined>>, <<SV("previous"), match.node>>, <<SV("listener"), listener>>,
+                                                     <<SV("capture"), options.capture>>, <<SV("once"), options.once>>, <<SV("removed"), False>>>>)
+     IN HiddenSet(filled, match.node, SV("next"), Val(node))`,
+  `UnlinkListener(s, node) ==
+  LET previous == HiddenGet(s, node, SV("previous"))
+      next == HiddenGet(s, node, SV("next"))
+      linked == IF next = Undefined THEN HiddenSet(s, previous, SV("next"), next) ELSE HiddenSet(HiddenSet(s, previous, SV("next"), next), next, SV("previous"), previous)
+  IN HiddenSet(linked, node, SV("removed"), True)`,
+  `RemoveListener(s, signal, type, listener, capture) ==
+  LET events == PortField(s, signal, SV("events"))
+      root == IF events = Undefined THEN Undefined ELSE HiddenGet(s, events, type)
+  IN IF root \\in {Absent, Undefined} THEN s ELSE
+     LET match == FindListener(s, root, listener, capture) IN
+     IF ~match.found THEN s ELSE
+     LET unlinked == UnlinkListener(s, match.node) IN
+     IF HiddenGet(unlinked, root, SV("next")) = Undefined THEN HiddenSet(unlinked, events, type, Undefined) ELSE unlinked`,
+  `DispatchAbort(s, signal) ==
+  LET events == PortField(s, signal, SV("events"))
+      root == IF events = Undefined THEN Undefined ELSE HiddenGet(s, events, SV("abort"))
+  IN IF root \\in {Absent, Undefined} THEN Ok(s, Undefined)
+     ELSE IF HiddenGet(s, root, SV("next")) = Undefined THEN Ok(s, Undefined) ELSE
+     LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("Event")]))
+         event == StoppingProxy(HiddenSet(target.s, target.v, SV("target"), signal), target.v, N("Event"),
+                                <<[trap |-> SV("get"), method |-> "abortEventGet"]>>)
+     IN DispatchFrom(event.s, signal, Val(event), HiddenGet(event.s, root, SV("next")))`,
+  // Node caches a listener's next before it runs the listener, and drops a once listener before it runs.
+  `DispatchFrom(s, signal, event, node) ==
+  IF node = Undefined THEN Ok(s, Undefined) ELSE
+  LET next == HiddenGet(s, node, SV("next")) IN
+  IF HiddenGet(s, node, SV("removed")) = True THEN DispatchFrom(s, signal, event, next) ELSE
+  LET r == Call(IF HiddenGet(s, node, SV("once")) = True THEN UnlinkListener(s, node) ELSE s, HiddenGet(s, node, SV("listener")), signal, <<event>>)
+  IN IF IsAbrupt(r) THEN ListenerThrowStop
+     ELSE IF Val(r) \\in {Undefined, Null} THEN DispatchFrom(r.s, signal, event, next) ELSE
+     LET then == GetValueProperty(r.s, Val(r), SV("then")) IN
+     IF IsAbrupt(then) THEN ListenerThrowStop
+     ELSE IF ~IsCallable(then.s, Val(then)) THEN DispatchFrom(then.s, signal, event, next) ELSE
+     LET rejected == CreateBuiltinFunction(then.s, <<"Module", "listenerRejected">>, 1, <<>>, Empty)
+         chained == Call(rejected.s, Val(then), Val(r), <<Undefined, Val(rejected)>>)
+     IN IF IsAbrupt(chained) THEN ListenerThrowStop ELSE DispatchFrom(chained.s, signal, event, next)`,
+  `ListenerThrowStop == Assert(FALSE, "tla-ts can't run an error that an abort listener throws, which Node throws again in a later tick")`,
+  `AbortReason(s, reason) ==
+  IF reason # Undefined THEN Ok(s, reason) ELSE
+  LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("DOMException")]))
+  IN StoppingProxy(target.s, target.v, N("DOMException"), <<[trap |-> SV("get"), method |-> "abortReasonGet"]>>)`,
   `MessageChannelConstructor(s) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 0, N("MessageChannel"), TRUE, N("MessageChannel"), s.realmId))
       post == HostMethod(f.s, N("postMessage"), 0, TRUE, N("MessagePort"), "portPostMessage", Empty)
@@ -686,12 +778,15 @@ const DEFINITIONS = [
   IN Ok(CreateDataProperty(now.s, Val(o), SV("now"), Val(now)).s, Val(o))`,
   `HostPrototype(s, f, name) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
-      prototype == StoppingProxy(o.s, Val(o), name, <<>>)
+      methods == IF name # N("AbortController") THEN o.s ELSE
+                 LET abort == CreateBuiltinFunction(o.s, <<"Module", "controllerAbort">>, 0, N("abort"), Empty)
+                 IN CreateDataProperty(abort.s, Val(o), SV("abort"), Val(abort)).s
+      prototype == StoppingProxy(methods, Val(o), name, <<>>)
       d == DefinePropertyOrThrow(prototype.s, f, SV("prototype"), DataDesc(Val(prototype), FALSE, FALSE, FALSE))
   IN HostStatics(d.s, f, name)`,
   `HostStatics(s, f, name) ==
   IF name # N("AbortSignal") THEN Ok(s, f) ELSE
-  LET abort == CreateBuiltinFunction(s, <<"Module", "hostStop">>, 0, N("abort"), N("AbortSignal.abort"))
+  LET abort == CreateBuiltinFunction(s, <<"Module", "signalAbort">>, 0, N("abort"), Empty)
       timeout == CreateBuiltinFunction(abort.s, <<"Module", "hostStop">>, 1, N("timeout"), N("AbortSignal.timeout"))
       any == CreateBuiltinFunction(timeout.s, <<"Module", "hostStop">>, 1, N("any"), N("AbortSignal.any"))
       d == DefineHostStatics(any.s, f, <<<<SV("abort"), Val(abort)>>, <<SV("timeout"), Val(timeout)>>, <<SV("any"), Val(any)>>>>)
@@ -757,11 +852,11 @@ const STACK_DEFINITIONS = [
   // A call or a new whose callee V8 names by its text where it isn't callable or a constructor.
   `CallNamedAt(site, f, this, r, text) ==
   IF IsAbrupt(r) THEN r
-  ELSE IF ~IsCallable(r.s, f) THEN ThrowMessage(r.s, "TypeError", text \\o N(" is not a function"))
+  ELSE IF ~IsCallable(r.s, f) THEN ThrowMessageAt(r.s, "TypeError", text \\o N(" is not a function"), site)
   ELSE CallObjectAt(r.s, f, this, Val(r), site)`,
   `NewNamedAt(site, constructor, r, text) ==
   IF IsAbrupt(r) THEN r
-  ELSE IF ~IsConstructor(r.s, constructor) THEN ThrowMessage(r.s, "TypeError", text \\o N(" is not a constructor"))
+  ELSE IF ~IsConstructor(r.s, constructor) THEN ThrowMessageAt(r.s, "TypeError", text \\o N(" is not a constructor"), site)
   ELSE ConstructObjectAt(r.s, constructor, Val(r), constructor, site)`,
   `NewArgumentsAt(site, constructor, r) ==
   IF IsAbrupt(r) THEN r
@@ -826,10 +921,17 @@ const STACK_DEFINITIONS = [
   LET target == IF IsObject(newTarget) /\\ O(s, newTarget).class \\in {"function", "builtin"} THEN newTarget ELSE Empty
       trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId]
   IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> newTarget] ELSE [trace |-> trace]) @@ @])`,
+  `ThrowMessageAt(s, kind, units, pos) ==
+  IF pos = <<>> THEN ThrowMessage(s, kind, units) ELSE
+  LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId, at |-> pos]
+      a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind, trace |-> trace]))
+      m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
+  IN ThrowValue(m.s, a.v)`,
   `FormatStack(s, error, t) ==
   LET header == StackHeader(s, error, t) IN IF IsAbrupt(header) THEN header ELSE
-  Ok(header.s, Str(Val(header).value \\o JoinFrames(WalkFrames(header.s, t, t.callers, <<>>, NoFrames).lines)))`,
-  `NoFrames == [skipping |-> TRUE, count |-> 0, isText |-> TRUE, lines |-> <<>>, positions |-> <<>>]`,
+  Ok(header.s, Str(Val(header).value \\o JoinFrames(WalkFrames(header.s, t, t.callers, TraceTop(t), TraceFrames(t, TRUE)).lines)))`,
+  `TraceTop(t) == IF "at" \\in DOMAIN t THEN t.at ELSE <<>>`,
+  `TraceFrames(t, isText) == [skipping |-> "at" \\notin DOMAIN t, count |-> 0, isText |-> isText, lines |-> <<>>, positions |-> <<>>]`,
   `StackHeader(s, error, t) ==
   IF t.realm # 1 \\/ s.realmId # 1 THEN Assert(FALSE, "tla-ts can't read the stack of an error of another realm as Node writes it") ELSE
   LET e == Get(s, Intrinsic(s, "GlobalObject"), SV("Error")) IN IF IsAbrupt(e) THEN e ELSE
@@ -1044,6 +1146,7 @@ const STACK_DEFINITIONS = [
 export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   ...DEFINITIONS,
   ...STACK_DEFINITIONS,
+  ...JSON_ERROR_DEFINITIONS,
   `StringUnits(t) == [i \\in 1..Len(t) |-> CharacterUnits[SubSeq(t, i, i)]]`,
   `CodeUnitsOfRuns(starts, ends) ==
   [k \\in 1..ends[Len(ends)] |->
@@ -1595,9 +1698,58 @@ const HOST_PATCHES = [
     [] m = "messageEventGet" ->
          IF Arg(args, 2) # SV("data") \\/ ~IsHostView(s, Arg(args, 3), Arg(args, 1)) THEN HostStop(N("MessageEvent")) ELSE Ok(s, data)
     [] m = "abortControllerGet" ->
-         IF Arg(args, 2) # SV("signal") \\/ ~IsHostView(s, Arg(args, 3), Arg(args, 1)) THEN HostStop(N("AbortController")) ELSE Ok(s, data)
+         IF Arg(args, 2) \\notin {SV("signal"), SV("abort")} \\/ ~IsHostView(s, Arg(args, 3), Arg(args, 1))
+         THEN HostStop(N("AbortController")) ELSE Ok(s, OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2)))
     [] m = "abortSignalGet" ->
-         IF Arg(args, 2) # SV("aborted") \\/ ~IsHostView(s, Arg(args, 3), Arg(args, 1)) THEN HostStop(N("AbortSignal")) ELSE Ok(s, False)
+         CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("AbortSignal"))
+           [] Arg(args, 2) = SV("aborted") \\/ Arg(args, 2) = SV("reason") -> Ok(s, OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2)))
+           [] Arg(args, 2) \\in {SV("throwIfAborted"), SV("addEventListener"), SV("removeEventListener")} ->
+                Ok(s, HiddenGet(s, HiddenGet(s, s.hostHandler, SV("signalMethods")), Arg(args, 2)))
+           [] OTHER -> HostStop(N("AbortSignal"))
+    [] m = "abortReasonGet" ->
+         CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("DOMException"))
+           [] Arg(args, 2) = SV("name") -> Ok(s, SV("AbortError"))
+           [] Arg(args, 2) = SV("message") -> Ok(s, SV("This operation was aborted"))
+           [] Arg(args, 2) = SV("code") -> Ok(s, IntV(20))
+           [] OTHER -> HostStop(N("DOMException"))
+    [] m = "controllerAbort" ->
+         IF ~IsHostObject(s, this, N("AbortController")) THEN HostStop(N("AbortController")) ELSE
+         LET signal == OwnDataValue(O(s, O(s, this).slots.target), SV("signal"))
+         IN IF PortField(s, signal, SV("aborted")) = True THEN Ok(s, Undefined) ELSE
+            LET reason == AbortReason(s, Arg(args, 1))
+                d == DispatchAbort(SetPortField(SetPortField(reason.s, signal, SV("aborted"), True), signal, SV("reason"), Val(reason)), signal)
+            IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, Undefined)
+    [] m = "signalThrowIfAborted" ->
+         IF ~IsHostObject(s, this, N("AbortSignal")) THEN HostStop(N("AbortSignal"))
+         ELSE IF PortField(s, this, SV("aborted")) = True THEN ThrowValue(s, PortField(s, this, SV("reason"))) ELSE Ok(s, Undefined)
+    [] m = "signalAddListener" ->
+         IF ~IsHostObject(s, this, N("AbortSignal")) \\/ Len(args) < 2 THEN HostStop(N("AbortSignal")) ELSE
+         LET options == ListenerOptions(s, Arg(args, 3)) IN
+         IF IsAbrupt(options) THEN options
+         ELSE IF ~IsCallable(options.s, Arg(args, 2)) \\/ IsSymbol(Arg(args, 1)) THEN HostStop(N("AbortSignal")) ELSE
+         LET type == ToStr(options.s, Arg(args, 1)) IN
+         IF IsAbrupt(type) THEN type ELSE Ok(AddListener(type.s, this, Val(type), Arg(args, 2), Val(options)), Undefined)
+    [] m = "signalRemoveListener" ->
+         IF ~IsHostObject(s, this, N("AbortSignal")) \\/ Len(args) < 2 THEN HostStop(N("AbortSignal"))
+         ELSE IF Arg(args, 2) \\in {Undefined, Null} THEN Ok(s, Undefined)
+         ELSE IF ~IsCallable(s, Arg(args, 2)) \\/ IsSymbol(Arg(args, 1)) THEN HostStop(N("AbortSignal")) ELSE
+         LET type == ToStr(s, Arg(args, 1))
+             options == Arg(args, 3)
+         IN IF IsAbrupt(type) THEN type
+            ELSE IF IsBoolean(options) THEN Ok(RemoveListener(type.s, this, Val(type), Arg(args, 2), options), Undefined)
+            ELSE IF options \\in {Undefined, Null} THEN Ok(RemoveListener(type.s, this, Val(type), Arg(args, 2), False), Undefined) ELSE
+            LET capture == GetValueProperty(type.s, options, SV("capture")) IN
+            IF IsAbrupt(capture) THEN capture
+            ELSE Ok(RemoveListener(capture.s, this, Val(type), Arg(args, 2), Bool(Val(capture) = True)), Undefined)
+    [] m = "listenerRejected" ->
+         Assert(FALSE, "tla-ts can't run the rejection of what an abort listener returns, which Node throws again in a later tick")
+    [] m = "abortEventGet" ->
+         CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("Event"))
+           [] Arg(args, 2) = SV("type") -> Ok(s, SV("abort"))
+           [] Arg(args, 2) = SV("target") -> Ok(s, HiddenGet(s, Arg(args, 1), SV("target")))
+           [] OTHER -> HostStop(N("Event"))
+    [] m = "signalAbort" ->
+         LET reason == AbortReason(s, Arg(args, 1)) IN AbortSignalObject(reason.s, True, Val(reason))
     [] m = "textEncoderGet" ->
          CASE Arg(args, 2) = SV("encode") -> Ok(s, data)
            [] Arg(args, 2) = SV("encoding") -> Ok(s, SV("utf-8"))
@@ -1764,7 +1916,9 @@ const HOST_PATCHES = [
                 encode == CreateBuiltinFunction(instance.s, <<"Module", "textEncode">>, 0, N("encode"), Empty)
             IN CASE name = N("TextEncoder") ->
                       StoppingProxy(encode.s, instance.v, name, <<[trap |-> SV("get"), method |-> "textEncoderGet", data |-> Val(encode)]>>)
-                 [] name = N("AbortController") -> AbortControllerObject(instance.s, instance.v)
+                 [] name = N("AbortController") ->
+                      LET prototype == O(s, OwnDataValue(O(s, target), SV("prototype"))).slots.target
+                      IN AbortControllerObject(instance.s, instance.v, OwnDataValue(O(s, prototype), SV("abort")))
                  [] OTHER -> ProxyCreate(instance.s, instance.v, s.hostHandler)
     [] m = "hostTrap" -> HostTargetStop(s, Arg(args, 1))
     [] m = "hostGet" ->
@@ -1834,21 +1988,26 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
       },
     ]);
 
-const getReadError = (base: string, key: string) =>
-  `ThrowMessage(s, "TypeError", N("Cannot read properties of ") \\o PrimitiveToUnits(${base}) \\o N(" (reading '") \\o MessageKey(s, ${key}) \\o N("')"))`;
+const getReadError = (base: string, key: string, position: string) =>
+  `ThrowMessageAt(s, "TypeError", N("Cannot read properties of ") \\o PrimitiveToUnits(${base}) \\o N(" (reading '") \\o MessageKey(s, ${key}) \\o N("')"), ${position})`;
 
 const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boolean }[] = [
   {
+    name: "JSONParse",
+    from: `IF tree = None THEN ThrowError(str.s, "SyntaxError")`,
+    to: `IF tree = None THEN ThrowJsonError(str.s, Val(str).value)`,
+  },
+  {
     name: "GetValue",
     from: `ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")`,
-    to: `ELSE IF IsUnresolvableReference(v) THEN NotDefined(s, v.name.value)
+    to: `ELSE IF IsUnresolvableReference(v) THEN NotDefined(s, v.name.value, <<>>)
   ELSE IF IsPropertyReference(v) /\\ IsNullish(v.base) /\\ MessageKey(s, v.name) # Empty
-  THEN ${getReadError("v.base", "v.name")}`,
+  THEN ${getReadError("v.base", "v.name", "<<>>")}`,
   },
   {
     name: "PropertyValue",
     from: `ELSE GetValueProperty(s, v, k)`,
-    to: `ELSE IF IsNullish(v) /\\ MessageKey(s, k) # Empty THEN ${getReadError("v", "k")}
+    to: `ELSE IF IsNullish(v) /\\ MessageKey(s, k) # Empty THEN ${getReadError("v", "k", "pos")}
   ELSE GetValueProperty(s, v, k)`,
   },
   {
@@ -1866,7 +2025,7 @@ const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boole
   {
     name: "PutValue",
     from: `IF v.strict THEN ThrowError(s, "ReferenceError")`,
-    to: `IF v.strict THEN NotDefined(s, v.name.value)`,
+    to: `IF v.strict THEN NotDefined(s, v.name.value, <<>>)`,
   },
   {
     name: "PutValue",
@@ -2077,10 +2236,10 @@ export const getMessageDefinitions = (
     ...changed.values(),
     {
       name: "NotDefined",
-      arity: 2,
-      text: `NotDefined(s, name) ==
+      arity: 3,
+      text: `NotDefined(s, name, pos) ==
   IF name \\in {${hostNames.map(getUnitsOf).join(", ")}} THEN ThrowError(s, "ReferenceError")
-  ELSE ThrowMessage(s, "ReferenceError", name \\o N(" is not defined"))`,
+  ELSE ThrowMessageAt(s, "ReferenceError", name \\o N(" is not defined"), pos)`,
     },
   ];
 };
@@ -2167,8 +2326,8 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   },
   {
     name: "PropertyValue",
-    arity: 3,
-    text: `PropertyValue(s, v, k) ==
+    arity: 4,
+    text: `PropertyValue(s, v, k, pos) ==
   LET o == O(s, v) IN IF v.type = "object" /\\ OwnNamedData(o, k, GetClasses) THEN Ok(s, o.props[NamedBucket][k].value)
   ELSE GetValueProperty(s, v, k)`,
   },

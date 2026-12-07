@@ -26,6 +26,15 @@ export const ProjectLinks = () => {
   );
 };
 
+export const ExamplesLink = () => (
+  <div className="flex">
+    <a href="/playground" className={buttonVariants()}>
+      <IconTriangleFill data-icon="inline-start" className="size-2.5 rotate-90" />
+      View more examples in Playground
+    </a>
+  </div>
+);
+
 export const PlaygroundLink = () => (
   <a href="/playground" className={buttonVariants()}>
     <IconTriangleFill data-icon="inline-start" className="size-2.5 rotate-90" />
