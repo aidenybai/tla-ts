@@ -32,7 +32,7 @@ import type { TlcVersion } from "../tlc/version";
 import { getClockRuns } from "../typescript/spec/clock";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
-import { getNodeUnderline, getPatchedUnits, NODE_UNDERLINE_WIDTH } from "../typescript/spec/units";
+import { getPatchedUnits } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { ExportCounts } from "../typescript/spec/frame";
 
@@ -207,6 +207,9 @@ interface NodeFile {
   lines: ReadonlyMap<number, string>;
   sites: ReadonlyMap<number, string>;
 }
+
+// Node's GetErrorSource cuts its underline at 1020 characters.
+const NODE_UNDERLINE_WIDTH = 1020;
 
 const ERROR_TEXT = String.raw`NodeStartsWith(u, p) == Len(u) >= Len(p) /\ SubSeq(u, 1, Len(p)) = p
 NodeEndsWith(u, p) == Len(u) >= Len(p) /\ SubSeq(u, Len(u) - Len(p) + 1, Len(u)) = p
@@ -497,7 +500,12 @@ const compileJsTlaEntry = async (
   const getLocationIn =
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
-      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${getNodeUnderline(fileLines[start.line], start.character, start.character + 1)}`;
+      const bytes = Buffer.from(fileLines[start.line], "utf8");
+      const underline = Array.from(
+        { length: Math.min(start.character + 1, NODE_UNDERLINE_WIDTH) },
+        (_value, index) => (index === start.character ? "^" : bytes[index] === 9 ? "\t" : " "),
+      ).join("");
+      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${underline}`;
       return isNodeText(location) ? location : undefined;
     };
   const getLocation = getLocationIn(url, lines, sourceFile);

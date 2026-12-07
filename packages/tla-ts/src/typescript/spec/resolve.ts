@@ -5,7 +5,6 @@ import { isNodeModule } from "../common-js";
 import { getProjectCompilerOptions } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { stripTypes } from "./strip-types";
-import { getNodeUnderline } from "./units";
 
 // The options that a program's modules resolve by where no project holds its entry: Node's.
 const NODE_OPTIONS: ts.CompilerOptions = {
@@ -175,7 +174,7 @@ const getNodeLocation = (id: string, number: number, column: number) => {
   const line = getNodeCode(id)?.split("\n")[number - 1];
   return line === undefined || column > line.length + 1
     ? undefined
-    : `node:${id}:${number}\n${line}\n${getNodeUnderline(line, column - 1, column)}`;
+    : `node:${id}:${number}\n${line}\n${line.slice(0, column - 1).replace(/[^\t]/g, " ")}^`;
 };
 
 const getEntrySource = (error: Error) => {

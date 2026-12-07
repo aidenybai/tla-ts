@@ -40,16 +40,6 @@ export const getSourceString = (text: string) => {
   return { value, patches };
 };
 
-// Node's GetErrorSource cuts its underline at 1020 characters and pads by the line's UTF-8 bytes.
-export const NODE_UNDERLINE_WIDTH = 1020;
-
-export const getNodeUnderline = (line: string, start: number, end: number) => {
-  const bytes = new TextEncoder().encode(line);
-  return Array.from({ length: Math.min(end, NODE_UNDERLINE_WIDTH) }, (_value, index) =>
-    index >= start ? "^" : bytes[index] === 9 ? "\t" : " ",
-  ).join("");
-};
-
 export const joinInHalves = <Item>(items: Item[], join: (left: Item, right: Item) => Item): Item =>
   items.length === 1
     ? items[0]
