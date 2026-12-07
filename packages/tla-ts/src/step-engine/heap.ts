@@ -51,7 +51,7 @@ export const createEnvironmentLayout = (names: string[]): EnvironmentLayout => (
   builtShape: createShape(getBuiltNames(names, true)),
 });
 
-const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
+export const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
 
 export interface Field {
