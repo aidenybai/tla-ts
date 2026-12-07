@@ -148,8 +148,9 @@ import {
   type SuccessorLaunch,
   type SuccessorWorkers,
 } from "./successor-workers";
-import { encodeWorkerModules, encodeWorkerValues } from "./typescript/spec/worker-program";
+import { encodeWorkerValues } from "./typescript/spec/worker-values";
 import type { PlainRecord } from "./plain-module";
+import type { WorkerProgram } from "./typescript/spec/worker-program";
 import {
   enumerateTypedFilter,
   holdsTypedAssumption,
@@ -209,6 +210,17 @@ export interface CheckOptions {
   maxStoredValues?: number;
   version?: TlcVersion;
   onProgress?: (progress: CheckProgress) => void;
+  /** Recompiles a program's spec with an eval or Function string that its check builds. */
+  learnEvalSource?: (key: Value | undefined) => LearnedSpec;
+}
+
+export interface LearnedSpec {
+  source: string | Module;
+  config: string | ModelConfig;
+  loadModule?: (name: string) => string | undefined;
+  preparedModules?: readonly PreparedModule[];
+  workerProgram?: WorkerProgram;
+  learnEvalSource?: (key: Value | undefined) => LearnedSpec;
 }
 
 export interface TraceSpecOptions {
@@ -369,8 +381,8 @@ export interface EvaluationFailure {
   postcondition?: Postcondition;
   /** What the spec prints after the trace and the postconditions, as TLC adds the state to the behavior graph and replays the error for its call stack. */
   trailingOutput?: OutputLine[];
-  /** Whether TLC stops before it prints the statistics, as it does for an illegal initial state. */
-  isWithoutStatistics?: boolean;
+  /** Where TLC prints the statistics, which otherwise follow the error: "omitted" for an illegal initial state, "first" for a StackOverflowError or an OutOfMemoryError in a final POSTCONDITION. */
+  statistics?: "omitted" | "first";
 }
 
 export interface InitialStates {
@@ -518,9 +530,7 @@ const searchStates = (
   const captureOutput = output.captureOutput;
   const loadedModules = new Map<string, string | undefined>();
   const loadedClasses = new Map<string, Uint8Array | undefined>();
-  const programPath = (options.workers ?? 1) > 1 ? options.programPath : undefined;
-  const workerModules =
-    programPath === undefined ? undefined : encodeWorkerModules(options.preparedModules ?? []);
+  const workerModules = options.workerProgram;
   const laidOut = options.preparedModules?.find(
     (prepared) => prepared.layout !== undefined,
   )?.module;
@@ -528,7 +538,7 @@ const searchStates = (
   let localFacts: LocalFacts | undefined;
   const created = createCheckEnvironment(
     config,
-    programPath === undefined
+    workerModules === undefined
       ? options
       : {
           ...options,
@@ -702,6 +712,7 @@ const searchStates = (
     specification.moduleOperators,
     specification.runtimeInvariants,
     specification.instanceActions,
+    specification.linkTraceOperator,
   );
   const findViolatedAssumption = () =>
     findAssumptionViolation(
@@ -1711,24 +1722,38 @@ const searchStates = (
   if (liveness) {
     options.onProgress?.({ kind: "liveness-prepared", branches: liveness.branches });
   }
-  const checkFinalPostconditions = () => {
+  const checkFinalPostconditions = (successOutDegrees: number[]) => {
     const missingPostcondition = specification.moduleOperators.find(
       (operator) => operator.kind === "postcondition" && operator.key === undefined,
     );
     if (missingPostcondition) {
       return createFailureResult(createMissingOperatorError(missingPostcondition), { trace: [] });
     }
-    const postcondition = search.findPostconditionViolation();
-    return (
-      postcondition &&
-      createResult("postcondition-violation", {
-        name: postcondition.name,
-        message: postcondition.message,
-        counts: postcondition.counts,
-        trace: [],
-        postcondition,
-      })
-    );
+    try {
+      const postcondition = search.findPostconditionViolation();
+      return (
+        postcondition &&
+        createResult("postcondition-violation", {
+          name: postcondition.name,
+          message: postcondition.message,
+          counts: postcondition.counts,
+          trace: [],
+          postcondition,
+        })
+      );
+    } catch (error) {
+      if (!isVirtualMachineError(error)) throw error;
+      // TLC's ModelChecker#modelCheck catches no Error around Tool#checkPostCondition, so its finally prints a success's statistics before TLC#process reports the error.
+      const failed = createFailureResult(
+        error,
+        { trace: [] },
+        { phase: "next", outDegrees: successOutDegrees },
+      );
+      return {
+        ...failed,
+        failure: failed.failure && { ...failed.failure, statistics: "first" },
+      } satisfies CheckResult;
+    }
   };
   const assumptionViolation = findViolatedAssumption();
   if (assumptionViolation) return createResult("assumption-violation", assumptionViolation);
@@ -1872,7 +1897,7 @@ const searchStates = (
     runtime.queueSize = 0;
     runtime.diameter = typed.depth;
     searchDepth = typed.depth;
-    const finalPostcondition = checkFinalPostconditions();
+    const finalPostcondition = checkFinalPostconditions(typed.outDegrees);
     if (finalPostcondition) return finalPostcondition;
     return {
       ...statistics,
@@ -1980,7 +2005,7 @@ const searchStates = (
           ...illegal,
           failure: illegal.failure && {
             ...illegal.failure,
-            isWithoutStatistics: true,
+            statistics: "omitted",
             ...(postcondition && { postcondition }),
           },
         };
@@ -1988,7 +2013,7 @@ const searchStates = (
       return reportInitialFailure(error);
     }
     if (isOutOfMemory && !outcome) {
-      return createResult("error", undefined, { ...tooManyInit, isWithoutStatistics: true });
+      return createResult("error", undefined, { ...tooManyInit, statistics: "omitted" });
     }
   }
   if (outcome) return outcome;
@@ -2713,7 +2738,7 @@ const searchStates = (
 
   if (finalLiveness) options.onProgress?.({ kind: "liveness-finished" });
   return (
-    checkFinalPostconditions() ??
+    checkFinalPostconditions(outDegrees) ??
     (continuedStatus ? createResult(continuedStatus) : createSuccess())
   );
 };

@@ -132,6 +132,7 @@ import {
   withHeadline,
 } from "./tlc/messages";
 import { createTlcOrder, type SharedContexts } from "./tlc/order";
+import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { ParsedSource } from "./sany/generator";
 import { getPrimedRanges, walkSuccessors } from "./tlc/replay";
 import { getTlcFingerprint, getTlcFingerprints, setFingerprintPolynomial } from "./tlc/fingerprint";
@@ -176,7 +177,7 @@ export interface CliSettings {
   overriddenModules?: ReadonlySet<string>;
   base?: CheckBase;
   rankedStrings?: readonly string[];
-  programPath?: string;
+  workerProgram?: WorkerProgram;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
@@ -1344,6 +1345,7 @@ export const prepareSearch = (options: CheckOptions) => {
     specification.moduleOperators,
     specification.runtimeInvariants,
     specification.instanceActions,
+    specification.linkTraceOperator,
   );
   const getCoverage = () =>
     coverage && getCoverageReport(coverage, environment, search.getTlcOrder());
@@ -1473,14 +1475,14 @@ export const createSearch = (
   moduleOperators: ResolvedModuleOperator[],
   runtimeInvariants: RuntimeInvariant[],
   instanceActions: ReadonlyMap<string, InstanceAction>,
+  linkTraceOperator?: () => ResolvedModuleOperator,
 ): Search => {
+  const getOperatorKey = (operator: ResolvedModuleOperator) => {
+    if (operator.key === undefined) throw createMissingOperatorError(operator);
+    return { name: operator.operator, key: operator.key };
+  };
   const getModuleOperators = (kind: ResolvedModuleOperator["kind"]) =>
-    moduleOperators
-      .filter((operator) => operator.kind === kind)
-      .map((operator) => {
-        if (operator.key === undefined) throw createMissingOperatorError(operator);
-        return { name: operator.operator, key: operator.key };
-      });
+    moduleOperators.filter((operator) => operator.kind === kind).map(getOperatorKey);
   const configInvariants = getNamedExpressions("invariant", config.invariants, environment);
   const spec = getSpecification(config, environment, getVariableOrder, onProgress);
   const properties = getProperties(config, environment, onProgress);
@@ -2207,7 +2209,11 @@ export const createSearch = (
               message: `Evaluating postcondition ${name}${location} failed.\n${failure.message}`,
             };
       };
-      for (const operator of modulePostconditions) {
+      const tracePostconditions =
+        linkTraceOperator === undefined || environment.runtime.counterExample === undefined
+          ? []
+          : [getOperatorKey(linkTraceOperator())];
+      for (const operator of [...modulePostconditions, ...tracePostconditions]) {
         const violation = findViolation(operator.name, operator.key);
         if (violation) return violation;
       }

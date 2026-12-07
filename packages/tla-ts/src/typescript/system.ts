@@ -34,9 +34,16 @@ export interface HostProcess {
   cwd: string;
   env: [string, string][];
   versions: [string, string][];
+  stdin: HostStream;
   stdout: HostStream;
   stderr: HostStream;
   keys: string[];
+}
+
+interface HostNavigator {
+  userAgent: string;
+  platform: string;
+  language: string;
 }
 
 export interface ParsedProject {
@@ -65,6 +72,8 @@ export interface ProgramSystem {
   getEnvironmentVariable: (name: string) => string | undefined;
   // The process that Node gives a program it runs here, or undefined where no Node runs it.
   getProcess: () => HostProcess | undefined;
+  // The navigator that Node gives a program it runs here, or undefined where no Node runs it.
+  getNavigator: () => HostNavigator | undefined;
   projects: Map<string, ParsedProject>;
 }
 
@@ -98,6 +107,11 @@ const getHostProcess = (): HostProcess => ({
   versions: Object.entries(process.versions).flatMap((entry): [string, string][] =>
     entry[1] === undefined ? [] : [[entry[0], entry[1]]],
   ),
+  stdin: {
+    isTTY: process.getBuiltinModule("node:tty").isatty(0),
+    columns: undefined,
+    rows: undefined,
+  },
   stdout: getHostStream(1, process.stdout),
   stderr: getHostStream(2, process.stderr),
   keys: getProcessKeys(),
@@ -118,6 +132,11 @@ export const getHostSystem = (): ProgramSystem => {
     getCurrentDirectory: system.getCurrentDirectory,
     getEnvironmentVariable: (name) => process.env[name],
     getProcess: getHostProcess,
+    getNavigator: () => ({
+      userAgent: navigator.userAgent,
+      platform: navigator.platform,
+      language: navigator.language,
+    }),
     projects: new Map(),
   };
 };
@@ -177,6 +196,7 @@ export const createMemorySystem = (
     getCurrentDirectory: () => "/",
     getEnvironmentVariable: (name) => (name === "NODE_ENV" ? "production" : undefined),
     getProcess: () => undefined,
+    getNavigator: () => undefined,
     projects: new Map(),
   };
 };

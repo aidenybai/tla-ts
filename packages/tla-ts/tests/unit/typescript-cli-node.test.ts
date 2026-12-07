@@ -178,6 +178,34 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
+    describe("of process.stdin, which Node gives a program whose standard input isn't a terminal", () => {
+      const getStdin = (check: string) =>
+        `import { stdin } from "node:process";\nconst facts = [stdin === process.stdin, process.stdin.isTTY, process.stdin.columns].map(String).join("|");\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("stdin.mjs", getStdin, false);
+        expect(runNode(directory, "stdin.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["stdin.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("stdin.mjs", getStdin, true);
+        const result = runCli(directory, ["stdin.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "stdin.mjs")));
+        expect(result.status).toBe(1);
+      });
+
+      it("stops where the program reads the input", () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "stdin.mjs"), 'process.stdin.on("data", () => {});\n');
+        const result = runCli(directory, ["stdin.mjs"]);
+        expect([0, 1]).not.toContain(result.status);
+        expect(result.stdout).toContain(
+          "tla-ts can't run the host's process.stdin, which JS.tla leaves out",
+        );
+      });
+    });
+
     it("keeps the process in the state of a model of a module's exports", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -698,6 +726,38 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("reads the values of Node's navigator that each run of the program shares", () => {
+    const getScript = (check: string) =>
+      `const isPending = typeof navigator !== "undefined" && navigator.scheduling !== undefined;\nconst facts = [typeof navigator, navigator === globalThis.navigator, navigator.userAgent, navigator.platform, navigator.language, isPending, String(navigator), navigator.toString === Object.prototype.toString].join("|");\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("navigator.mjs", getScript, false);
+      expect(runNode(directory, "navigator.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["navigator.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("navigator.mjs", getScript, true);
+      const result = runCli(directory, ["navigator.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "navigator.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it.each(["hardwareConcurrency", "languages", "locks", "constructor"])(
+      "stops at navigator.%s, which it doesn't model",
+      (key) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "navigator.mjs"), `console.log(navigator.${key});\n`);
+        expect(runNode(directory, "navigator.mjs").status).toBe(0);
+        const result = runCli(directory, ["navigator.mjs"]);
+        expect([0, 1]).not.toContain(result.status);
+        expect(result.stdout).toContain(
+          `tla-ts can't run the host's navigator.${key}, which JS.tla leaves out`,
+        );
+      },
+    );
+  });
+
   describe("checks each file's model from the state that importing the files in order leaves", () => {
     const writeModules = (directory: string) => {
       writeFileSync(join(directory, "package.json"), '{"type":"module"}');
@@ -799,7 +859,7 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  describe("reads each file's types in its run's program", () => {
+  describe("reads each file's types in a program of its own", () => {
     const getKinds = (kind: string) =>
       `declare global {\n  interface Kinds {\n    ${kind}: true;\n  }\n}\n`;
     const writeModules = (directory: string) => {
@@ -826,13 +886,6 @@ describe("the CLI with TypeScript files", () => {
               ? "uncalled"
               : (/^Error: .*$/m.exec(check)?.[0] ?? check),
         );
-    const getAugmented = (output: string) =>
-      [
-        ...output.matchAll(
-          /^tla-ts reads the types of (\S+) in a program of its own \[augmented\]/gm,
-        ),
-      ].map((match) => match[1]);
-
     it.each([[[]], [["-shared"]]])(
       "checks a file that another file augments as a run of it alone does, with %j",
       (flags) => {
@@ -843,7 +896,6 @@ describe("the CLI with TypeScript files", () => {
         );
         const result = runCli(directory, [...flags, "a.ts", "b.ts"]);
         expect(getChecks(result.stdout)).toEqual(["pass", "pass"]);
-        expect(getAugmented(result.stdout)).toEqual(["a.ts", "b.ts"]);
       },
       120_000,
     );
@@ -864,11 +916,10 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(0);
     });
 
-    it("reads the run's program for a file whose imports reach the augmentation", () => {
+    it("checks a file whose imports reach the augmentation", () => {
       const directory = writeModules(copyFixtures("passing"));
       const result = runCli(directory, ["a.ts", "c.ts"]);
       expect(getChecks(result.stdout)).toEqual(["pass", "pass"]);
-      expect(getAugmented(result.stdout)).toEqual(["a.ts"]);
     });
 
     it("rejects a file whose own imports augment what it reads", () => {
@@ -880,7 +931,27 @@ describe("the CLI with TypeScript files", () => {
       expect(runNode(directory, "a.ts").status).toBe(0);
       const result = runCli(directory, ["a.ts", "b.ts"]);
       expect(getChecks(result.stdout)).toEqual(["Error: Invariant isA is violated.", "pass"]);
-      expect(getAugmented(result.stdout)).toEqual(["b.ts"]);
+    });
+
+    it("prints a union in a file of a shared run as a run of the file alone does", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+      writeFileSync(
+        join(directory, "done.ts"),
+        "export interface Done {\n  readonly done: true;\n}\n",
+      );
+      writeFileSync(
+        join(directory, "first.ts"),
+        'import type { Done } from "./done.ts";\nexport const isDone = (value: Done) => value.done;\n',
+      );
+      writeFileSync(
+        join(directory, "second.ts"),
+        'import type { Done } from "./done.ts";\nexport interface Local {\n  readonly local: true;\n}\nconst make = (): ((value: Local | Done, name: string) => boolean) => (value) => "local" in value;\nexport const isLocal: { (value: Local | Done, name: string): boolean } = make();\n',
+      );
+      const note =
+        "tla-ts calls isLocal by its type's signature (value: Local | Done, name: string): boolean";
+      expect(runCli(directory, ["second.ts"]).stdout).toContain(note);
+      expect(runCli(directory, ["-shared", "first.ts", "second.ts"]).stdout).toContain(note);
     });
   });
 

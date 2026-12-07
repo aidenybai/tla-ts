@@ -754,13 +754,10 @@ export const createLiveGraph = <State>(
         };
       }
       case "Action": {
-        const enabled = expression.enabled && getAtomId(expression.enabled);
         const position = getPosition(expression);
         const holdsAction = holdsStepAtom && stepAtoms.has(expression) ? holdsStepAtom : holds;
-        return (state, row, offset, next) =>
-          !(enabled !== undefined && row[offset + enabled] === 0) &&
-          next !== undefined &&
-          holdsAction(position, state, next);
+        return (state, _row, _offset, next) =>
+          next !== undefined && holdsAction(position, state, next);
       }
       case "Not": {
         const body = compileCheck(expression.body);
@@ -1121,7 +1118,6 @@ export const createLiveGraph = <State>(
       }
       if (insertSuccessor(successors, self, position)) count++;
     }
-    if (successorSlots.length > capacity) capacityMultiplier++;
     // eslint-disable-next-line unicorn/no-new-array
     const set = new Array<LiveSuccessor<State>>(count);
     let size = 0;
@@ -1766,6 +1762,8 @@ export const createLiveGraph = <State>(
         const accepted = addTableauState(behavior, tableau, set, rows, actionResults, index, state);
         if (accepted) return accepted;
       }
+      // TLC's Worker#doNextCheckLiveness grows the next SetOfStates only once LiveCheck#addNextState returns, so its rerun for a call stack sees the same order.
+      if (successorSlots.length > SUCCESSOR_CAPACITY * capacityMultiplier) capacityMultiplier++;
       return undefined;
     },
     storeState: (pending, index) => {

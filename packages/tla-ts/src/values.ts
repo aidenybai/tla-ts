@@ -587,34 +587,44 @@ const compareWrittenLikeTlc = (
   right: FunctionValue,
   leftWrittenKeys: Value[] | undefined,
   rightWrittenKeys: Value[] | undefined,
+  isEquality: boolean,
 ) => {
   left.writtenKeys = leftWrittenKeys;
   right.writtenKeys = rightWrittenKeys;
-  return compareLikeTlc(left, right);
+  stopFirstAttempt();
+  return compareOrEqualLikeTlc(left, right, isEquality);
 };
 
 const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality: boolean) => {
   const leftWrittenKeys = left.writtenKeys;
   const rightWrittenKeys = right.writtenKeys;
-  if (leftWrittenKeys !== undefined) left.writtenKeys = undefined;
-  if (rightWrittenKeys !== undefined) right.writtenKeys = undefined;
+  if (leftWrittenKeys !== undefined || rightWrittenKeys !== undefined) {
+    if (literalSort === "building") {
+      throw new TlaEvaluationError("The set literal holds a function in written order");
+    }
+    if (leftWrittenKeys !== undefined) left.writtenKeys = undefined;
+    if (rightWrittenKeys !== undefined) right.writtenKeys = undefined;
+  }
   if (
     (left.costModel !== undefined || right.costModel !== undefined) &&
     left.functionClass !== right.functionClass
   ) {
-    return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys);
+    return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
   }
   const leftDomain = left.domain;
   const rightDomain = right.domain;
   if (leftDomain.length !== rightDomain.length) {
     return isRecordMismatch(leftDomain, rightDomain)
-      ? compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys)
+      ? compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality)
       : leftDomain.length - rightDomain.length;
   }
   if (leftDomain !== rightDomain && !(getShape(left) > 0 && getShape(left) === getShape(right))) {
     for (let index = 0; index < leftDomain.length; index++) {
       const leftKey = leftDomain[index];
       const rightKey = rightDomain[index];
+      if (typeof leftKey !== typeof rightKey) {
+        return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
+      }
       const keyComparison = isEquality
         ? valuesEqual(leftKey, rightKey)
           ? 0
@@ -624,7 +634,7 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
       // TLC compares a model value key with a tuple's or record's keys as an integer or a string, which fails.
       return isModelValue(leftKey) === isModelValue(rightKey)
         ? keyComparison
-        : compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys);
+        : compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
     }
   } else if (hasCompoundKeys(leftDomain)) {
     for (let index = 0; index < leftDomain.length; index++) {
@@ -659,7 +669,7 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
 };
 
 const compareSets = (left: SetValue, right: SetValue) => {
-  if (!isSortingLiteral) {
+  if (literalSort !== "building") {
     markSorted(left);
     markSorted(right);
   }
@@ -676,7 +686,7 @@ const compareSets = (left: SetValue, right: SetValue) => {
 };
 
 const areSetsEqual = (left: SetValue, right: SetValue) => {
-  if (!isSortingLiteral) {
+  if (literalSort !== "building") {
     markSorted(left);
     markSorted(right);
   }
@@ -955,7 +965,12 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       return compareWithItself(toFiniteFunction(value), isEquality);
     case "Function": {
       if ((value.flags & VALUE_SELF_COMPARED) !== 0 || isHashed(value)) return true;
-      if (value.writtenKeys !== undefined) value.writtenKeys = undefined;
+      if (value.writtenKeys !== undefined) {
+        if (literalSort === "building") {
+          throw new TlaEvaluationError("The set literal holds a function in written order");
+        }
+        value.writtenKeys = undefined;
+      }
       const domain = value.domain;
       const range = value.range;
       let isInnerSettled = true;
@@ -970,6 +985,9 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
     }
     case "Set": {
       if ((value.flags & VALUE_SELF_COMPARED) !== 0 || isHashed(value)) return true;
+      if ((value.flags & VALUE_NORMALIZED) === 0 && literalSort === "building") {
+        throw new TlaEvaluationError("The set literal holds an unsorted set");
+      }
       value.flags |= VALUE_NORMALIZED;
       const elements = value.elements;
       let isInnerSettled = true;
@@ -1011,7 +1029,8 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
   }
   const charged = getChargedSet(value);
   compareWithItself(
-    charged && (isSortingLiteral || charged.kind === "SetOperation" || charged.kind === "Union")
+    charged &&
+      (literalSort !== "none" || charged.kind === "SetOperation" || charged.kind === "Union")
       ? toChargedSet(charged, true, toFiniteSet)
       : toFiniteSet(value),
     isEquality,
@@ -1070,6 +1089,12 @@ export const compareValues = (left: Value, right: Value): number => {
       if (difference !== 0) return difference;
     }
     if (isLeftSet) {
+      if (
+        literalSort === "building" &&
+        (isDeeplyNormalizedSet(left) || isDeeplyNormalizedSet(right))
+      ) {
+        throw new TlaEvaluationError("The set literal holds a lazy set");
+      }
       const leftCharged = leftKind === "Set" ? undefined : getChargedSet(left);
       const rightCharged = rightKind === "Set" ? undefined : getChargedSet(right);
       const leftSet = leftCharged
@@ -2260,8 +2285,8 @@ export const createSet = (elements: Value[]): SetValue => {
   return createSortedSet(sorted);
 };
 
-// TLC sorts a set literal only once an operation needs it sorted, so a lazy function or a filter the sort would evaluate keeps the literal unsorted.
-let isSortingLiteral = false;
+// TLC sorts a set literal only once an operation needs it sorted, so building one keeps it unsorted where the sort would evaluate a lazy function or a filter, convert a lazy set, or sort a function or set in place, and sorting it later compares in TLC's order only where it would evaluate a lazy function or a filter.
+let literalSort: "none" | "building" | "converting" = "none";
 
 export const createEnumeratedSet = (elements: Value[]): SetValue | MixedSetValue => {
   if (isAscendingIntegers(elements)) return createSortedSet(elements);
@@ -2269,8 +2294,8 @@ export const createEnumeratedSet = (elements: Value[]): SetValue | MixedSetValue
   for (let index = 0; index < elements.length; index++) {
     if (isDeeplyNormalizedSet(elements[index])) return { kind: "MixedSet", elements };
   }
-  const isOuterSorting = isSortingLiteral;
-  isSortingLiteral = true;
+  const outerSort = literalSort;
+  literalSort = "building";
   try {
     const set = computeLikeTlcOnFailure<Value[], undefined, SetValue | MixedSetValue>(
       createSet,
@@ -2281,7 +2306,17 @@ export const createEnumeratedSet = (elements: Value[]): SetValue | MixedSetValue
     if (set.kind === "Set" && set.elements !== elements) set.writtenElements = elements;
     return set;
   } finally {
-    isSortingLiteral = isOuterSorting;
+    literalSort = outerSort;
+  }
+};
+
+const sortConvertedLiteral = (elements: Value[]) => {
+  const outerSort = literalSort;
+  literalSort = "converting";
+  try {
+    return createSet(elements).elements;
+  } finally {
+    literalSort = outerSort;
   }
 };
 
@@ -2455,18 +2490,28 @@ const mergeSorted = (
   return [mergedKeys, mergedValues];
 };
 
+const combineFunctionsLikeTlc = (left: FunctionValue, right: FunctionValue) => {
+  const leftPairs = getWrittenPairs(left);
+  const pairs: [Value, Value][] = [];
+  for (const pair of leftPairs) addBoundedElement(pairs, pair);
+  for (const pair of getWrittenPairs(right)) {
+    if (!leftPairs.some((leftPair) => isEqualLikeTlc(pair[0], leftPair[0]))) {
+      addBoundedElement(pairs, pair);
+    }
+  }
+  return createWrittenFunction(pairs);
+};
+
 export const combineFunctions = (left: FunctionValue, right: FunctionValue): FunctionValue => {
   if (left.domain.length + right.domain.length > getMaximumSetSize()) {
-    const leftPairs = getWrittenPairs(left);
-    const pairs: [Value, Value][] = [];
-    for (const pair of leftPairs) addBoundedElement(pairs, pair);
-    for (const pair of getWrittenPairs(right)) {
-      if (!leftPairs.some((leftPair) => isEqualLikeTlc(pair[0], leftPair[0]))) {
-        addBoundedElement(pairs, pair);
-      }
-    }
-    return createWrittenFunction(pairs);
+    return combineFunctionsLikeTlc(left, right);
   }
+  return hasCompoundKeys(left.domain) && hasCompoundKeys(right.domain)
+    ? computeLikeTlcOnFailure(combineSortedFunctions, combineFunctionsLikeTlc, left, right)
+    : combineSortedFunctions(left, right);
+};
+
+const combineSortedFunctions = (left: FunctionValue, right: FunctionValue): FunctionValue => {
   const leftKeys = getWrittenKeys(left);
   const rightKeys = getWrittenKeys(right);
   const dropped =
@@ -3164,13 +3209,13 @@ const collectUnboundedSet = (
   opened: OpenedStream | undefined,
   isSorted: boolean,
 ) => {
-  const isOuterSorting = isSortingLiteral;
-  isSortingLiteral = false;
+  const outerSort = literalSort;
+  literalSort = "none";
   let elements: Value[];
   try {
     elements = enumerateSet(value, false, undefined, opened);
   } finally {
-    isSortingLiteral = isOuterSorting;
+    literalSort = outerSort;
   }
   const set = createConvertedSet(elements, isSorted);
   if (elements.length <= getMaximumSetSize()) value.enumerated = set;
@@ -3247,7 +3292,10 @@ const enumerateSet = (
     case "Set":
       return value.elements;
     case "MixedSet":
-      return sortLikeTlc(value.elements);
+      if (literalSort === "building") {
+        throw new TlaEvaluationError("The set literal holds an unsorted set");
+      }
+      return computeLikeTlcOnFailure(sortConvertedLiteral, sortLikeTlc, value.elements, undefined);
     case "Interval":
       if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
       return getDomainOfInterval(value);
@@ -3357,7 +3405,7 @@ const convertSet = (
   isFramedAsOpened: boolean,
   isSortedRead?: boolean,
 ) => {
-  if (isSortingLiteral && lazy !== undefined && hasObservedPass(lazy)) {
+  if (literalSort !== "none" && lazy !== undefined && hasObservedPass(lazy)) {
     throw new TlaEvaluationError("The set literal holds a filter");
   }
   if (lazy?.kind === "FilteredSet" && lazy.enumerateCompiled) {
@@ -3371,15 +3419,15 @@ const convertSet = (
   const sets = setTrace.sets;
   if (!isFramedAsOpened) sets?.push(value);
   const isSorted = isSortedRead ?? isConvertedSortedLikeTlc(value);
-  const isOuterSorting = isSortingLiteral;
-  isSortingLiteral = isOuterSorting && lazy?.kind === "MixedSet";
+  const outerSort = literalSort;
+  literalSort = lazy?.kind === "MixedSet" ? outerSort : "none";
   let elements: Value[];
   try {
     elements = isFramedAsOpened
       ? enumerateSet(value, true, undefined, openOperandStream(value, false))
       : enumerateSet(value);
   } finally {
-    isSortingLiteral = isOuterSorting;
+    literalSort = outerSort;
   }
   if (!isFramedAsOpened) sets?.pop();
   const set = createConvertedSet(elements, isSorted);
@@ -3467,7 +3515,7 @@ const toChargedSet = (
   convert: (value: Value, isSortedRead?: boolean) => SetValue,
 ) => {
   // TLC's SetEnumValue#member scans an unsorted literal, so a literal whose sort charges a set stays unsorted.
-  if (isSortingLiteral) throw new TlaEvaluationError("The set literal holds a charged set");
+  if (literalSort !== "none") throw new TlaEvaluationError("The set literal holds a charged set");
   const cost = value.cost;
   if (cost?.charges === undefined) return convert(value);
   // TLC reads whether the sets are normalized before it normalizes them.
@@ -4353,7 +4401,12 @@ const drainChargedStream = (charges: ChargeTable, stream: ChargedStream) => {
 
 const drainChargedFilter = (charges: ChargeTable, value: FilteredSetValue, isKept: boolean) => {
   const node = getChargedFilterNode(charges, value);
-  if (node === undefined || value.enumerated || !isTlcEnumerable(value.base) || isSortingLiteral) {
+  if (
+    node === undefined ||
+    value.enumerated ||
+    !isTlcEnumerable(value.base) ||
+    literalSort !== "none"
+  ) {
     return undefined;
   }
   const sets = setTrace.sets;
@@ -5709,7 +5762,8 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
   if (typeof value === "object" && value.kind === "Function") return value;
   if (typeof value === "object" && value.kind === "LazyFunction") {
     if (value.enumerated) return value.enumerated;
-    if (isSortingLiteral) throw new TlaEvaluationError("The set literal holds a lazy function");
+    if (literalSort !== "none")
+      throw new TlaEvaluationError("The set literal holds a lazy function");
     const finishConversion = isCountedLazyFunction(value)
       ? value.costModel.startConversion()
       : undefined;
@@ -5825,7 +5879,10 @@ const findKeyIndexLikeTlc = (
     }
   }
   const identical = findIdenticalKey(domain, argument);
-  if (identical !== -1) return identical;
+  if (identical !== -1) {
+    if (typeof argument === "object") compareWithItself(argument, true);
+    return identical;
+  }
   return computeOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument);
 };
 
@@ -6709,6 +6766,7 @@ interface ValueWriter {
   parts: string[];
   depth: number;
   pending: FormatPart[] | undefined;
+  isSortingSets: boolean;
 }
 
 const writeText = (writer: ValueWriter, text: string) => {
@@ -7083,6 +7141,7 @@ const writeValue = (
     case "ModelValue":
       return writeText(writer, value.name);
     case "Set":
+      if (writer.isSortingSets) markSorted(value);
       writeText(writer, "{");
       writeItems(writer, value.elements, ", ", isStrict, isNormalized);
       return writeText(writer, "}");
@@ -7184,8 +7243,15 @@ const writeValue = (
 };
 
 export const formatValue = (value: Value, isStrict = false, isNormalized = false): string => {
-  const writer: ValueWriter = { parts: [], depth: 0, pending: undefined };
+  const writer: ValueWriter = { parts: [], depth: 0, pending: undefined, isSortingSets: false };
   writeValue(writer, value, isStrict, isNormalized);
+  return writer.parts.join("");
+};
+
+// TLC's ToString prints the value itself, not a copy, and SetEnumValue#toString sorts each set it prints in place.
+export const formatSortingSets = (value: Value) => {
+  const writer: ValueWriter = { parts: [], depth: 0, pending: undefined, isSortingSets: true };
+  writeValue(writer, value, true, false);
   return writer.parts.join("");
 };
 

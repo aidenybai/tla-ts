@@ -35,7 +35,7 @@ const getChecker = (prepare: string) => `${REGISTER}
       runtime ??= (${prepare})(loaded.prepare);
       const spec = request.isModel
         ? loaded.model.compileModelToJsTla(request.source, request.fileName, runtime)
-        : loaded.compile.compileToJsTla(request.source, request.fileName, runtime);
+        : loaded.compile.compileToJsTla(request.source, request.fileName, runtime, request.fileName.endsWith(".mts"));
       const result = await loaded.parallel.check({ ...spec, onPrint: () => {} });
       parentPort.postMessage({ id: request.id, outcome: {
         code: spec.loadModule("ProgramCode"),
