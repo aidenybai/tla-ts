@@ -10,9 +10,12 @@ import { TlaError, TlaStepEngineDifferenceError, TlaStepEngineFallback } from ".
 import { isCheckKept } from "./js-tla-canonical";
 import {
   createRecord,
+  createSet,
   createTuple,
+  EMPTY_SET,
   formatValue,
   isCanonicalPage,
+  updateFunction,
   valuesEqual,
   type Value,
 } from "./values";
@@ -154,11 +157,39 @@ const getAssumed = (state: Value, result: Slot): Value => {
   ]);
 };
 
+const setTime = (state: Value, field: string, value: Value) =>
+  updateFunction(state, ["time", field], 0, () => value);
+
+const getStepped = (hook: string, state: Value, forced: Value, result: Slot): Value => {
+  const heap = registers.nativeHeap;
+  if (result === ABRUPT) throw new TlaStepEngineFallback("a check step that throws");
+  if (getList(getFieldOf(heap.getField(FIELDS.time), FIELDS.taken)).length > 0) {
+    throw new TlaStepEngineFallback("a check step that reads the clock");
+  }
+  if (
+    hook === "SettledStepOf" &&
+    valuesEqual(toTla(toNative(result)), registers.constants.falseValue)
+  ) {
+    throw new TlaStepEngineFallback("a settled check step that returns false");
+  }
+  if (!heap.isWritten) return EMPTY_SET;
+  const after = setTime(heap.materialize(), "forced", forced);
+  const isKept = isCheckKept(state, after);
+  if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
+  return isKept ? EMPTY_SET : after;
+};
+
 const NOT_COMPILED: unique symbol = Symbol("not compiled");
 
 const EXPORTS_PREFIX = "module.exports.";
 
-const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram) => {
+const runCall = (
+  stepEngine: StepEngine,
+  hook: string,
+  args: Value[],
+  engine: EngineProgram,
+  finish: (result: Slot) => Value,
+) => {
   const name = unitsToString(args[1]);
   const called = name.startsWith(EXPORTS_PREFIX)
     ? callTla(engine.program, "CalledValue@ProgramCode", [args[0], args[1]])
@@ -176,10 +207,10 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
       const resolve = natives.ports.get("ResolveBinding");
       const read = natives.ports.get("GetValue");
       if (settle === null || call === undefined || resolve === undefined || read === undefined) {
-        addCount(counts.fallbacks, "native: AssumedOf without its ports");
+        addCount(counts.fallbacks, `native: ${hook} without its ports`);
         return NOT_COMPILED;
       }
-      addCount(counts.entries, "AssumedOf");
+      addCount(counts.entries, hook);
       const readBinding = (bound: string) => {
         const reference = resolve.run(
           STATE,
@@ -211,8 +242,21 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
       }
       return settled === ABRUPT ? ABRUPT : result;
     },
-    (result) => getAssumed(args[0], result),
+    finish,
   );
+};
+
+const runStep = (stepEngine: StepEngine, hook: string, args: Value[], engine: EngineProgram) => {
+  const time = getField(args[0], FIELDS.time);
+  if (time === undefined) return undefined;
+  const empty = createTuple([]);
+  const start = setTime(setTime(args[0], "forced", empty), "taken", empty);
+  const after = runCall(stepEngine, hook, [start, args[1], args[2]], engine, (result) =>
+    getStepped(hook, args[0], getFieldOf(time, FIELDS.forced), result),
+  );
+  return after === undefined || after === EMPTY_SET
+    ? after
+    : createSet([callTla(engine.program, "StepEnd@ProgramCode", [after])]);
 };
 
 const getHookId = (name: string, args: Value[]) =>
@@ -255,24 +299,34 @@ const runConverter = (stepEngine: StepEngine, name: string, args: Value[], conte
 
 const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], context: Context) =>
   name === "AssumedOf"
-    ? runAssumed(stepEngine, args, getProgram(stepEngine, context))
-    : runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
-        const id = name === "Program" ? 0 : getHookId(name, args);
-        const fragment =
-          name === "Program"
-            ? getFragment(natives, "Program@ProgramCode")
-            : name === "ProgramCallCode"
-              ? getCode(natives, id)
-              : getHookFragment(natives, `${name}@ProgramCode`, args, id);
-        if (fragment === null) {
-          addCount(counts.fallbacks, `native: ${name} ${id} that doesn't compile`);
-          return NOT_COMPILED;
-        }
-        addCount(counts.entries, name);
-        return name === "ProgramCallCode"
-          ? runCode(natives, id, fromTla(args[1]), fromTla(args[2]), getList(args[3]).map(fromTla))
-          : runFragment(fragment, args.slice(1).map(fromTla));
-      });
+    ? runCall(stepEngine, name, args, getProgram(stepEngine, context), (result) =>
+        getAssumed(args[0], result),
+      )
+    : name === "FaultStepOf" || name === "CheckStepOf" || name === "SettledStepOf"
+      ? runStep(stepEngine, name, args, getProgram(stepEngine, context))
+      : runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
+          const id = name === "Program" ? 0 : getHookId(name, args);
+          const fragment =
+            name === "Program"
+              ? getFragment(natives, "Program@ProgramCode")
+              : name === "ProgramCallCode"
+                ? getCode(natives, id)
+                : getHookFragment(natives, `${name}@ProgramCode`, args, id);
+          if (fragment === null) {
+            addCount(counts.fallbacks, `native: ${name} ${id} that doesn't compile`);
+            return NOT_COMPILED;
+          }
+          addCount(counts.entries, name);
+          return name === "ProgramCallCode"
+            ? runCode(
+                natives,
+                id,
+                fromTla(args[1]),
+                fromTla(args[2]),
+                getList(args[3]).map(fromTla),
+              )
+            : runFragment(fragment, args.slice(1).map(fromTla));
+        });
 
 const describeDifference = (native: Value, tla: Value): string => {
   if (getField(native, FIELDS.s) === undefined || getField(native, FIELDS.c) === undefined) {
@@ -360,6 +414,9 @@ const HOOKS: [string, number][] = [
   ["ProgramRunBody", 3],
   ["ProgramModuleDeclarations", 3],
   ["AssumedOf", 3],
+  ["FaultStepOf", 4],
+  ["CheckStepOf", 3],
+  ["SettledStepOf", 3],
 ];
 
 const CONVERTER = /^Convert\d+$/;

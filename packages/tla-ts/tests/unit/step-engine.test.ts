@@ -50,7 +50,7 @@ const createWorker = (mode: Mode) => {
     counts.fallbacks.clear();
     counts.crossings.clear();
     try {
-      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, true, undefined, undefined, true);
+      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, true, undefined, undefined, spec.isStrict);
       const code = compiled.loadModule("ProgramCode");
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
@@ -97,9 +97,14 @@ const createWorker = (mode: Mode) => {
   worker.on("message", (result: EngineResult & { id: number }) => pending[result.id](result));
   return {
     worker,
-    check: (source: string, fileName: string, change: [string, string] | undefined) =>
+    check: (
+      source: string,
+      fileName: string,
+      change: [string, string] | undefined,
+      isStrict: boolean,
+    ) =>
       new Promise<EngineResult>((resolve) => {
-        worker.postMessage({ id: pending.length, source, fileName, change });
+        worker.postMessage({ id: pending.length, source, fileName, change, isStrict });
         pending.push(resolve);
       }),
   };
@@ -113,17 +118,24 @@ const checkModel = (
   mode: Mode,
   fileName = "spec.ts",
   change?: [string, string],
+  isStrict = true,
 ) => {
   const found = workers.get(mode) ?? createWorker(mode);
   workers.set(mode, found);
-  return found.check(source, fileName, change);
+  return found.check(source, fileName, change, isStrict);
 };
 
 const getEntries = (result: EngineResult, hook: string) =>
   result.entries.find((entry) => entry[0] === hook)?.[1] ?? 0;
 
 const getCallEntries = (result: EngineResult) =>
-  getEntries(result, "ProgramCallCode") + getEntries(result, "AssumedOf");
+  getEntries(result, "ProgramCallCode") +
+  getEntries(result, "AssumedOf") +
+  getEntries(result, "FaultStepOf") +
+  getEntries(result, "CheckStepOf");
+
+const getFallbacks = (result: EngineResult, reason: string) =>
+  result.fallbacks.find((entry) => entry[0] === reason)?.[1] ?? 0;
 
 const getCounts = (result: EngineResult) => [
   result.status,
@@ -301,7 +313,7 @@ export const step = (n: 0 | 1) => advance(n);
 
   it("agrees with JS.tla", async () => {
     const native = await checkModel(getSource(123), "differential");
-    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
     expect(native.status).toBe("success");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(123), "off")));
   });
@@ -628,6 +640,107 @@ describe("tells a native answer where JS.tla stops", () => {
       "The step engine's AssumedOf returns a value where JS.tla stops",
     );
     expect(native.message).toContain("the changed AssumedOf stops");
+  });
+});
+
+describe("runs a check step's call natively", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-check-step-"));
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+  writeFileSync(
+    join(directory, "seen.ts"),
+    `const seen = new Set<number>();
+export const keep = (n: number) => {
+  if (n > 3) throw new Error("full");
+  seen.add(n);
+  return seen.size;
+};
+`,
+  );
+  const fileName = join(directory, "spec.ts");
+  const getSource = (most: number) => `import { keep } from "./seen";
+export const remember = (n: ${Array.from({ length: most + 1 }, (_value, index) => index).join(" | ")}) => keep(n);
+`;
+  const checkStep: [string, string] = [
+    "CheckStepOf(s, name, args) == UNION {ChangedOf(s, Completed(NotExited(r)))",
+    'CheckStepOf(s, name, args) == UNION {ChangedOf(s, Assert(FALSE, "the changed step stops"))',
+  ];
+  const faultStep: [string, string] = [
+    "FaultStepOf(s, name, args, documented) ==\n  UNION {LET r == NotExited(x) IN",
+    'FaultStepOf(s, name, args, documented) ==\n  UNION {LET r == Assert(FALSE, "the changed step stops") IN',
+  ];
+
+  it("reaches JS.tla's states", async () => {
+    const native = await checkModel(getSource(2), "differential", fileName);
+    expect(getEntries(native, "CheckStepOf compared")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off", fileName)));
+  });
+
+  it("reaches JS.tla's states where only a fault stops a step", async () => {
+    const native = await checkModel(getSource(2), "differential", fileName, undefined, false);
+    expect(getEntries(native, "FaultStepOf compared")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(2), "off", fileName, undefined, false)),
+    );
+  });
+
+  it("leaves a step that throws to JS.tla", async () => {
+    const native = await checkModel(getSource(4), "differential", fileName, undefined, false);
+    expect(getFallbacks(native, "native: a check step that throws")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(4), "off", fileName, undefined, false)),
+    );
+  });
+
+  it("stops where JS.tla runs the changed steps alone", async () => {
+    const off = await checkModel(getSource(2), "off", fileName, checkStep);
+    expect(off.message).toContain("the changed step stops");
+    const faultOff = await checkModel(getSource(2), "off", fileName, faultStep, false);
+    expect(faultOff.message).toContain("the changed step stops");
+  });
+
+  it("answers the changed steps where the engine runs alone", async () => {
+    const native = await checkModel(getSource(2), "on", fileName, checkStep);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off", fileName)));
+  });
+
+  it("answers the changed fault steps where the engine runs alone", async () => {
+    const faultNative = await checkModel(getSource(2), "on", fileName, faultStep, false);
+    expect(getCounts(faultNative)).toEqual(
+      getCounts(await checkModel(getSource(2), "off", fileName, undefined, false)),
+    );
+  });
+
+  it("reports the changed step in a differential run", async () => {
+    const native = await checkModel(getSource(2), "differential", fileName, checkStep);
+    expect(native.message).toContain(
+      "The step engine's CheckStepOf returns a value where JS.tla stops",
+    );
+  });
+
+  const settledSource = `import { keep } from "./seen";
+let count = 0;
+export const step = (n: 0 | 1) => {
+  count = (count + n) % 2;
+};
+export const touch = (): number | boolean => keep(count) > 0;
+`;
+  const settledStep: [string, string] = [
+    "SettledStepOf(s, name, args) ==\n  UNION {LET r == Completed(NotExited(x)) IN",
+    'SettledStepOf(s, name, args) ==\n  UNION {LET r == Assert(FALSE, "the changed step stops") IN',
+  ];
+
+  it("reaches JS.tla's states where a step may return a boolean", async () => {
+    const native = await checkModel(settledSource, "differential", fileName);
+    expect(getEntries(native, "SettledStepOf compared")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(settledSource, "off", fileName)));
+  });
+
+  it("answers the changed steps that may return a boolean where the engine runs alone", async () => {
+    const changedOff = await checkModel(settledSource, "off", fileName, settledStep);
+    expect(changedOff.message).toContain("the changed step stops");
+    expect(getCounts(await checkModel(settledSource, "on", fileName, settledStep))).toEqual(
+      getCounts(await checkModel(settledSource, "off", fileName)),
+    );
   });
 });
 
@@ -1128,7 +1241,7 @@ export const click = (n: 0 | 1) => {
 
   it("agrees with JS.tla without falling back to it", async () => {
     const native = await checkModel(getSource(readMissing), "differential");
-    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
     expect(native.fallbacks.filter((entry) => entry[0].includes("Math.random"))).toEqual([]);
     expect(native.status).toBe("success");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(readMissing), "off")));
