@@ -718,38 +718,42 @@ const findContextBody = (node: ts.Node, start: number, end: number): ts.Node | u
     ? node
     : ts.forEachChild(node, (child) => findContextBody(child, start, end));
 
-// V8 parses a direct eval with the new.target, super and private names of its caller's scope.
-const isContextRejected = (source: string, context: EvalContext) => {
-  const text = `${context.head}${source}${context.tail}`;
-  if (isScriptRejected(text)) return true;
-  const parsed = ts.createSourceFile(
-    "eval.js",
-    text,
-    ts.ScriptTarget.ESNext,
-    true,
-    ts.ScriptKind.JS,
-  );
-  const end = context.head.length + source.length + 2;
-  return findContextBody(parsed, context.head.length - 2, end) === undefined;
-};
+const getEvalBody = (source: string) => (source.startsWith("#!") ? `//${source.slice(2)}` : source);
 
+// V8 parses a direct eval with the new.target, super and private names of its caller's scope.
 const parseEvalSource = (key: EvalKey): EvalParse => {
-  const source = key.source.startsWith("#!") ? `//${key.source.slice(2)}` : key.source;
+  const source = getEvalBody(key.source);
   const context = getEvalContext(key);
   if (
     context === undefined
       ? isScriptRejected(key.isStrict ? `"use strict";\n${source}` : key.source)
-      : isContextRejected(source, context)
+      : isScriptRejected(`${context.head}${source}${context.tail}`)
   ) {
     return { kind: "rejected" };
   }
   const sourceFile = readScript(key.source, "eval.js");
-  if (sourceFile === undefined) return { kind: "unknown" };
-  return context !== undefined &&
-    (hasOuterReturn(sourceFile) ||
-      sourceFile.statements.some(
-        (statement) => ts.isVariableStatement(statement) && isUsing(statement.declarationList),
-      ))
+  if (context === undefined) {
+    return sourceFile === undefined ? { kind: "unknown" } : { kind: "parsed", sourceFile };
+  }
+  const contextFile = readScript(
+    `${context.head}${getEvalBody(sourceFile?.text ?? key.source)}${context.tail}`,
+    "eval.js",
+  );
+  if (
+    contextFile !== undefined &&
+    findContextBody(
+      contextFile,
+      context.head.length - 2,
+      context.head.length + key.source.length + 2,
+    ) === undefined
+  ) {
+    return { kind: "rejected" };
+  }
+  if (sourceFile === undefined || contextFile === undefined) return { kind: "unknown" };
+  return hasOuterReturn(sourceFile) ||
+    sourceFile.statements.some(
+      (statement) => ts.isVariableStatement(statement) && isUsing(statement.declarationList),
+    )
     ? { kind: "rejected" }
     : { kind: "parsed", sourceFile };
 };
