@@ -1,11 +1,4 @@
-import {
-  getDefinitionClosure,
-  getOperatorCode,
-  type ArgumentBinding,
-  type Builtin,
-  type Context,
-  type Environment,
-} from "./evaluate";
+import type { Builtin, Context, Environment } from "./evaluate";
 import { TlaError, TlaStepEngineDifferenceError, TlaStepEngineFallback } from "./errors";
 import { isCheckKept } from "./js-tla-canonical";
 import {
@@ -16,7 +9,7 @@ import {
   valuesEqual,
   type Value,
 } from "./values";
-import { callTla, type Program } from "./step-engine/program";
+import { callOperatorCode, callTla, type Program } from "./step-engine/program";
 import {
   addCount,
   counts,
@@ -173,29 +166,23 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
     (natives) => {
       const settle = getFragment(natives, "SettleJobs@ProgramCode");
       const call = natives.ports.get("Call");
-      const resolve = natives.ports.get("ResolveBinding");
-      const read = natives.ports.get("GetValue");
-      if (settle === null || call === undefined || resolve === undefined || read === undefined) {
+      const binding = natives.ports.get("BindingValue");
+      const modelCall = natives.ports.get("ModelCall");
+      if (
+        settle === null ||
+        call === undefined ||
+        binding === undefined ||
+        modelCall === undefined
+      ) {
         addCount(counts.fallbacks, "native: AssumedOf without its ports");
         return NOT_COMPILED;
       }
       addCount(counts.entries, "AssumedOf");
-      const readBinding = (bound: string) => {
-        const reference = resolve.run(
-          STATE,
-          fromTla(callTla(engine.program, "ModelContext@ProgramCode", [args[0]])),
-          bound,
-          true,
-        );
-        return reference === ABRUPT ? ABRUPT : read.run(STATE, reference);
-      };
-      const func =
-        called === undefined
-          ? readBinding(name)
-          : fromTla(getFieldOf(getFieldOf(called, FIELDS.c), FIELDS.value));
+      if (called === undefined) return modelCall.run(STATE, args[1], fromTla(args[2]));
+      const func = fromTla(getFieldOf(getFieldOf(called, FIELDS.c), FIELDS.value));
       const helper = callTla(engine.program, "ActionHelper@ProgramCode", [args[1]]);
       const isPlainCall = getList(helper).length === 0;
-      const target = func === ABRUPT || isPlainCall ? func : readBinding(unitsToString(helper));
+      const target = isPlainCall ? func : binding.run(STATE, helper);
       const result =
         target === ABRUPT
           ? ABRUPT
@@ -380,15 +367,7 @@ export const createStepEngineOperators = (
     const definition = context?.environment.replacedDefinitions.get(`${name}@ProgramCode`);
     return context === undefined || definition?.kind !== "Operator"
       ? replaced(name, args, context)
-      : getOperatorCode(getDefinitionClosure(definition), context.environment).call(
-          context,
-          ...args.map((value): ArgumentBinding => ({
-            kind: "Value",
-            value,
-            argument: undefined,
-            isSelf: false,
-          })),
-        );
+      : callOperatorCode(definition, context, args);
   };
   const converters = definitionNames.filter(isConverter).map((name): [string, number] => [name, 2]);
   return [...HOOKS, ...converters].map((hook) => ({
