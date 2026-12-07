@@ -282,10 +282,13 @@ const throwEvalGroup = (message: string) => () => {
   throw new TlaEvalSourceError(message, undefined);
 };
 
-export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin[] => {
+export const createJsTlaProgramOperators = (
+  callReplaced: CallReplaced,
+  definitionNames: readonly string[],
+): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
-    ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced) : []),
+    ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced, definitionNames) : []),
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;

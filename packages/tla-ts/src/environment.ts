@@ -954,6 +954,7 @@ export const createEnvironment = (
       () => order.getDeclarationOrder("variable"),
       options.overriddenModules,
       options.environmentVariables ?? new Map(),
+      linked.module.definitions.map((definition) => definition.name),
     ) ?? []) {
       const symbol = linked.visible.get(operator.name);
       if (symbol?.kind !== "Definition") continue;
