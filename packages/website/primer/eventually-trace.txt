@@ -1,0 +1,6 @@
+Error: Temporal properties were violated.
+
+1. Init        count = 0
+2. Next        count = 1
+3. Next        count = 2
+4. Stuttering

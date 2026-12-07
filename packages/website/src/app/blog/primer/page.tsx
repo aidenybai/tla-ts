@@ -2,7 +2,7 @@ import { primer } from "virtual:site-data";
 import { Article } from "@/components/article";
 import { Code } from "@/components/code";
 import { Footer } from "@/components/footer";
-import { PlaygroundLink } from "@/components/project-links";
+import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Prose, renderProse } from "@/components/prose";
 import { Section } from "@/components/section";
 
@@ -10,11 +10,13 @@ const TYPES_TITLE = "You already do this";
 const GRAPH_TITLE = "A program is a graph";
 const TLA_TITLE = "Reading TLA+";
 const ORDER_TITLE = "When order matters";
+const LIVENESS_TITLE = "Something good eventually happens";
 const CATCH_TITLE = "The catch";
 const TYPESCRIPT_TITLE = "The same thing in TypeScript";
 const LEAN_TITLE = "Proving it for every input";
 const PROGRAMS_TITLE = "Proofs about programs";
-const CHOICE_TITLE = "Which one do I use?";
+const CHOICE_TITLE = "Two axes";
+const AGENT_TITLE = "Using it with your agent";
 const NEXT_TITLE = "Where to go next";
 
 const TITLES = [
@@ -22,11 +24,13 @@ const TITLES = [
   GRAPH_TITLE,
   TLA_TITLE,
   ORDER_TITLE,
+  LIVENESS_TITLE,
   CATCH_TITLE,
   TYPESCRIPT_TITLE,
   LEAN_TITLE,
   PROGRAMS_TITLE,
   CHOICE_TITLE,
+  AGENT_TITLE,
   NEXT_TITLE,
 ];
 
@@ -39,24 +43,16 @@ const SEARCH_SYNTAX = [
   "`=>` is “implies”. `ShowsLatest` says that if nothing is pending, then what’s shown matches the query.",
 ];
 
-const LEVELS = [
+const AXES = [
   {
-    name: "Types",
-    input: "Type annotations",
-    result: "No call ever passes the wrong kind of value",
-    cost: "Can’t say anything about what happens over time",
+    name: "Checking",
+    model: "TLA+, Quint, Stateright",
+    code: "Kani, CBMC, TLA-ts",
   },
   {
-    name: "Model checking (TLA+)",
-    input: "States, steps, and invariants",
-    result: "Every state of a small model gets checked, and you get the steps when one fails",
-    cost: "Only covers the model you gave it",
-  },
-  {
-    name: "Proofs (Lean, TLAPS)",
-    input: "A statement and its proof",
-    result: "True for every input, no bound",
-    cost: "A lot of work",
+    name: "Proving",
+    model: "TLAPS, Lean",
+    code: "Verus, Dafny, Bend",
   },
 ];
 
@@ -66,6 +62,8 @@ const RESOURCES = [
   "[The Natural Number Game](https://adam.math.hhu.de/), which teaches Lean proofs as a game",
   "[Theorem Proving in Lean 4](https://lean-lang.org/theorem_proving_in_lean4/), the official book",
   "[The Math Is Haunted](https://overreacted.io/the-math-is-haunted/) by Dan Abramov, a first look at Lean for programmers",
+  "[Ben Holmes’s rundown](https://x.com/bholmesdev/status/2128901781459542261) of fast-check, TLA+, and Bend",
+  "[formalverification.fail](https://formalverification.fail/), a list of verified software that still broke",
 ];
 
 interface SnippetProps {
@@ -94,10 +92,15 @@ const Page = () => (
     </Article.Byline>
     <Article.Body>
       <Prose>
-        In my [last post](/blog/1) I rambled about why I think formal verification matters now, but
-        I kind of skipped over what it actually is. This is the primer for that: what formal
-        verification means, how TLA+ works, and how Lean works. You don’t need a math background for
-        any of it (I’m going to assume you write TypeScript, and that’s about it).
+        Lately my timeline keeps asking some version of [is this actually useful, should we be
+        looking into it?](https://x.com/thdxr/status/2127093586923528395) about formal verification.
+        In my [last post](/blog/1) I rambled about why I think it matters now, but I kind of skipped
+        over what it actually is, and I don’t think most people know what TLA+ even does.
+      </Prose>
+      <Prose>
+        So this is the primer for that: what formal verification means, how TLA+ works, and how Lean
+        works. You don’t need a math background for any of it (I’m going to assume you write
+        TypeScript, and that’s about it).
       </Prose>
       <Prose>
         I’ll reuse the three levels from that post: types, model checking, and proofs. Each one
@@ -121,7 +124,11 @@ const Page = () => (
         </Prose>
         <Prose>
           Compare that with a test. A test runs one path through your code and looks at what comes
-          out. If you write a hundred tests, you’ve checked a hundred paths.
+          out. If you write a hundred tests, you’ve checked a hundred paths. A fuzzer or a property
+          test (like fast-check) throws thousands of random inputs at it, which is a lot more paths,
+          but it’s still a sample. Ben Holmes [calls these crawl and
+          walk](https://x.com/BHolmesDev/status/2127204392201855443), and the rest of this page is
+          the “run”.
         </Prose>
         <Prose>
           So why isn’t this enough? Because a type can only say so much. It can say `count` is a
@@ -149,6 +156,11 @@ const Page = () => (
           after another. You describe the states, and the rules for getting from one state to the
           next.
         </Prose>
+        <Prose>
+          By the way, your app already has this graph. It’s hiding in your booleans, promises, and
+          callbacks, which is why [“find all of the implicit state machines in my
+          app”](https://x.com/steveruizok/status/2116552016218710389) is such a good prompt.
+        </Prose>
       </Section.Root>
       <Section.Root>
         <Section.Title>{TLA_TITLE}</Section.Title>
@@ -172,9 +184,10 @@ const Page = () => (
           about a single state. A property that should hold in every state is called an invariant.
         </Prose>
         <Prose>
-          Now you hand this to a model checker (TLC is the one that comes with TLA+). It starts at
-          `Init`, follows `Next` to every state it can reach, and checks `Small` in each one. Here’s
-          what comes back (I trimmed the output down to the interesting part):
+          Now you hand this to a model checker (TLC is the one that comes with TLA+), along with a
+          tiny config file that says which property to check. It starts at `Init`, follows `Next` to
+          every state it can reach, and checks `Small` in each one. Here’s what comes back (I
+          trimmed the output down to the interesting part):
         </Prose>
         <Snippet name="counter-trace.txt" />
         <Prose>
@@ -224,6 +237,39 @@ const Page = () => (
         </Prose>
       </Section.Root>
       <Section.Root>
+        <Section.Title>{LIVENESS_TITLE}</Section.Title>
+        <Prose>
+          An invariant says something bad never happens. That’s half of what you usually want. The
+          other half is that something good eventually does happen: the request finishes, the
+          spinner goes away, the counter gets to 3. This is called liveness.
+        </Prose>
+        <Prose>Here’s a counter that stops at 3, with the claim that it always gets there:</Prose>
+        <Snippet name="Eventually.tla" />
+        <Prose>
+          Two new symbols. `[]` means “always” and `&lt;&gt;` means “eventually”, so `Done` says
+          that at some point `count` is 3. And `Spec` is the whole program in one line: start at
+          `Init`, and then `[][Next]_count` says every step is either a `Next` step or one where
+          `count` doesn’t change.
+        </Prose>
+        <Prose>That second option looks harmless. It isn’t:</Prose>
+        <Snippet name="eventually-trace.txt" />
+        <Prose>
+          The counter got to 2 and then just sat there forever (TLA+ calls this stuttering). Which
+          is fair! Nothing in the spec says anyone ever has to call `increment`. If your user closes
+          the laptop, the counter never reaches 3.
+        </Prose>
+        <Prose>
+          To get past this you have to say out loud what you’re assuming. That’s called fairness,
+          and it’s one more line on the end of `Spec`: `WF_count(Next)`, which says that if a step
+          stays possible, it eventually gets taken. With that added the check passes. (In TLA-ts
+          this is the `@fair` tag on a function.)
+        </Prose>
+        <Prose>
+          I like this one because the model checker isn’t finding a bug in the code, it’s finding an
+          assumption you didn’t know you were making.
+        </Prose>
+      </Section.Root>
+      <Section.Root>
         <Section.Title>{CATCH_TITLE}</Section.Title>
         <Prose>
           Did we just prove the search box is broken? Yes. If we fix it and the check passes, did we
@@ -238,7 +284,9 @@ const Page = () => (
         <Prose>
           Second, you wrote the spec by hand, in a separate file, in a different language. Nothing
           checks that `Search.tla` matches your real search box, and once somebody changes the code
-          it probably won’t.
+          it probably won’t. (poteto [says the same
+          thing](https://x.com/poteto/status/2118416074601545968): the spec isn’t your actual code,
+          so there’s always a risk of drift.)
         </Prose>
       </Section.Root>
       <Section.Root>
@@ -343,40 +391,78 @@ const Page = () => (
           tried”. It’s also the most work: the proof here is already longer than the spec it’s
           about, and for real programs it gets a lot worse.
         </Prose>
+        <Prose>
+          That last part is what changed. Writing proofs is exactly the kind of grind agents are
+          good at now, because the checker tells them right away whether they got it. Boris Cherny
+          [used Lean and TLA+](https://x.com/bcherny/status/2102543349102338309) to find bugs and
+          race conditions in the Claude Agent SDK, and Anthropic [proved security
+          properties](https://www.anthropic.com/research/formal-verification) in over a hundred open
+          source libraries in a few weeks.
+        </Prose>
       </Section.Root>
       <Section.Root>
         <Section.Title>{CHOICE_TITLE}</Section.Title>
+        <Prose>
+          So far I’ve made it sound like one ladder, but there are really two separate questions.
+          Are you checking or proving? And are you doing it to a model, or to the actual code?
+        </Prose>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b text-faint">
-                <th className="py-2 pr-4 font-normal">Level</th>
-                <th className="py-2 pr-4 font-normal">You write</th>
-                <th className="py-2 pr-4 font-normal">You get</th>
-                <th className="py-2 font-normal">The catch</th>
+                <th className="py-2 pr-4 font-normal" />
+                <th className="py-2 pr-4 font-normal">On a model</th>
+                <th className="py-2 font-normal">On the actual code</th>
               </tr>
             </thead>
             <tbody>
-              {LEVELS.map((level) => (
-                <tr key={level.name} className="border-b last:border-b-0">
-                  <td className="py-2 pr-4 align-top text-foreground">{level.name}</td>
-                  <td className="py-2 pr-4 align-top">{level.input}</td>
-                  <td className="py-2 pr-4 align-top">{level.result}</td>
-                  <td className="py-2 align-top">{level.cost}</td>
+              {AXES.map((axis) => (
+                <tr key={axis.name} className="border-b last:border-b-0">
+                  <td className="py-2 pr-4 align-top text-foreground">{axis.name}</td>
+                  <td className="py-2 pr-4 align-top">{axis.model}</td>
+                  <td className="py-2 align-top">{axis.code}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <Prose>
-          These stack. You climb as high as the code deserves: types on everything, a model check on
-          the parts where order matters, and a proof for the few things that would be really bad to
-          get wrong.
+          Checking visits every state inside the bounds you set (two queries, three nodes, whatever)
+          and hands you a trace when something breaks. Proving covers everything, but somebody has
+          to write the proof.
         </Prose>
         <Prose>
-          And none of them know what you meant. All three check the property you wrote down, so if
-          you wrote down the wrong property, you get a very rigorous answer to the wrong question.
+          A model is fast to write and easy to read, but then you (or your agent) have to keep the
+          real code lined up with it. Working on the actual code gets rid of that drift, and that’s
+          the corner TLA-ts is going for with TypeScript.
         </Prose>
+        <Prose>
+          You don’t pick one box. These stack, and you climb as high as the code deserves: types and
+          lints on everything, tests for what you can run, a model check on the parts where order
+          matters, and a proof for the few things that would be really bad to get wrong.
+        </Prose>
+        <Prose>
+          And none of them know what you meant. All of them check the property you wrote down, so if
+          you wrote down the wrong property, you get a very rigorous answer to the wrong question.
+          Lauren Tan [put it better](https://x.com/RayFernando1337/status/2122117970029592805): “How
+          do you know what it’s proving? It could be proving false is true.”
+        </Prose>
+      </Section.Root>
+      <Section.Root>
+        <Section.Title>{AGENT_TITLE}</Section.Title>
+        <Prose>
+          You don’t have to write any of this by hand, and honestly you probably shouldn’t. What you
+          do need is to be able to read it, so that when your agent says it verified something you
+          can ask what exactly, and under which assumptions.
+        </Prose>
+        <Prose>
+          A few ways in. Ask your agent to find the implicit state machines in your app and draw
+          them (poteto’s [pstack](https://x.com/poteto/status/2119521036660314339) has a
+          `/statechart` skill for this, and a `/create-formal-verification-skill` one that models
+          them in TLA+). Or, if it’s TypeScript, paste this prompt and let TLA-ts check the code
+          directly:
+        </Prose>
+        <ProjectLinks />
       </Section.Root>
       <Section.Root>
         <Section.Title>{NEXT_TITLE}</Section.Title>
