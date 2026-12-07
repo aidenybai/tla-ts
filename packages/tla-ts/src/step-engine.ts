@@ -19,6 +19,8 @@ import {
   type Constants,
 } from "./step-engine/engine";
 import {
+  createField,
+  FIELDS,
   getField,
   getFieldOf,
   getFunction,
@@ -145,13 +147,13 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
   const called = name.startsWith(EXPORTS_PREFIX)
     ? callTla(engine.program, "CalledValue@ProgramCode", [args[0], args[1]])
     : undefined;
-  if (called !== undefined && getFieldOf(getFieldOf(called, "c"), "type") !== "normal") {
+  if (called !== undefined && getFieldOf(getFieldOf(called, FIELDS.c), FIELDS.type) !== "normal") {
     return undefined;
   }
   return runNative(
     stepEngine,
     engine,
-    called === undefined ? args[0] : getFieldOf(called, "s"),
+    called === undefined ? args[0] : getFieldOf(called, FIELDS.s),
     (natives) => {
       const settle = getFragment(natives, "SettleJobs@ProgramCode");
       const call = natives.ports.get("Call");
@@ -174,7 +176,7 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
       const func =
         called === undefined
           ? readBinding(name)
-          : fromTla(getFieldOf(getFieldOf(called, "c"), "value"));
+          : fromTla(getFieldOf(getFieldOf(called, FIELDS.c), FIELDS.value));
       const helper = callTla(engine.program, "ActionHelper@ProgramCode", [args[1]]);
       const isPlainCall = getList(helper).length === 0;
       const target = func === ABRUPT || isPlainCall ? func : readBinding(unitsToString(helper));
@@ -188,7 +190,7 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
               isPlainCall ? fromTla(args[2]) : [toNative(func), ...toList(fromTla(args[2]))],
             );
       const settled = result === ABRUPT ? ABRUPT : runFragment(settle, []);
-      if (!isEmptyModel(registers.nativeHeap.getField("exitCode"))) {
+      if (!isEmptyModel(registers.nativeHeap.getField(FIELDS.exitCode))) {
         throw new TlaStepEngineFallback("a checked call that exits");
       }
       return settled === ABRUPT ? ABRUPT : result;
@@ -200,7 +202,7 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
 const getHookId = (name: string, args: Value[]) =>
   name === "ProgramCallCode"
     ? getNumber(args[4])
-    : getNumber(getField(args[2], name === "ProgramRunBody" ? "code" : "file"));
+    : getNumber(getField(args[2], name === "ProgramRunBody" ? FIELDS.code : FIELDS.file));
 
 const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], context: Context) =>
   name === "AssumedOf"
@@ -224,17 +226,19 @@ const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], cont
       });
 
 const describeDifference = (native: Value, tla: Value): string => {
-  if (getField(native, "s") === undefined) return findDifference(native, tla, "result");
-  const nativeState = getFieldOf(native, "s");
-  const tlaState = getFieldOf(tla, "s");
+  if (getField(native, FIELDS.s) === undefined) return findDifference(native, tla, "result");
+  const nativeState = getFieldOf(native, FIELDS.s);
+  const tlaState = getFieldOf(tla, FIELDS.s);
   const parts: string[] = [];
-  if (!valuesEqual(getFieldOf(native, "c"), getFieldOf(tla, "c"))) {
-    parts.push(findDifference(getFieldOf(native, "c"), getFieldOf(tla, "c"), "completion"));
+  if (!valuesEqual(getFieldOf(native, FIELDS.c), getFieldOf(tla, FIELDS.c))) {
+    parts.push(
+      findDifference(getFieldOf(native, FIELDS.c), getFieldOf(tla, FIELDS.c), "completion"),
+    );
   }
   for (const field of getFunction(nativeState).domain) {
     const name = getString(field);
-    const left = getFieldOf(nativeState, name);
-    const right = getField(tlaState, name);
+    const left = getFieldOf(nativeState, createField(name));
+    const right = getField(tlaState, createField(name));
     if (right !== undefined && valuesEqual(left, right)) continue;
     if (name !== "objs" && name !== "envs") {
       parts.push(
@@ -242,10 +246,10 @@ const describeDifference = (native: Value, tla: Value): string => {
       );
       continue;
     }
-    const leftPages = getList(getFieldOf(left, "pages"));
-    const rightPages = getList(getFieldOf(right ?? left, "pages"));
+    const leftPages = getList(getFieldOf(left, FIELDS.pages));
+    const rightPages = getList(getFieldOf(right ?? left, FIELDS.pages));
     parts.push(
-      `${name} sizes: native ${String(getField(left, "size"))}, JS.tla ${String(getField(right ?? left, "size"))}`,
+      `${name} sizes: native ${String(getField(left, FIELDS.size))}, JS.tla ${String(getField(right ?? left, FIELDS.size))}`,
     );
     for (
       let page = 0;

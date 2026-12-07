@@ -1,7 +1,7 @@
 import type { Environment } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
 import { createTuple, isModelValue, type Value } from "../values";
-import { createShape, type Shape } from "./heap";
+import { createEnvironmentLayout, createShape, type EnvironmentLayout, type Shape } from "./heap";
 import type { NativeHeap } from "./native-heap";
 import type { NSym } from "./native-values";
 
@@ -39,6 +39,8 @@ export interface Constants {
   makeMadeBy: Shape;
   makeArrayIterator: Shape;
   makeSlots: Shape;
+  declarativeEnvironment: EnvironmentLayout;
+  functionEnvironment: EnvironmentLayout;
   symbols: NSym[];
   keys: Map<string, Value>;
 }
@@ -110,6 +112,15 @@ export const createConstants = (environment: Environment, getValue: (name: strin
       "initializers",
       "initializerName",
       "sourceText",
+    ]),
+    declarativeEnvironment: createEnvironmentLayout(["kind", "outer"]),
+    functionEnvironment: createEnvironmentLayout([
+      "kind",
+      "outer",
+      "this",
+      "thisStatus",
+      "fn",
+      "newTarget",
     ]),
     symbols: [],
     keys: new Map(),
