@@ -299,7 +299,7 @@ describe("nested module scoping matches SANY", () => {
               "File name 'test' does not match the name 'Foo' of the top level module it contains.",
           },
         ],
-        true,
+        { isFatal: true },
       ),
     );
   });
@@ -320,7 +320,7 @@ describe("nested module scoping matches SANY", () => {
               "File name 'test' does not match the name '_test' of the top level module it contains.",
           },
         ],
-        true,
+        { isFatal: true },
       ),
     );
   });

@@ -614,6 +614,26 @@ describe("the CLI with TypeScript files", () => {
       "const fail = async () => {\n  throw 1;\n};\nfail();\n",
       "const fail = async () => {\n  throw 1;\n};\nfail().catch(() => {});\n",
     ],
+    [
+      "an error that JSON.parse throws",
+      "JSON.parse('{\"a\": }');\n",
+      "try {\n  JSON.parse('{\"a\": }');\n} catch {}\n",
+    ],
+    [
+      "an error that JSON.parse throws on a later line of a long text",
+      'const text = "[1,\\n 2,\\n\\t\\tx, 3, 4, 5, 6, 7, 8, 9]";\nJSON.parse(text);\n',
+      'const text = "[1,\\n 2,\\n\\t\\t1, 3, 4, 5, 6, 7, 8, 9]";\nJSON.parse(text);\n',
+    ],
+    [
+      "an error that JSON.parse throws at the end of its text",
+      'JSON.parse("[1, 2");\n',
+      'JSON.parse("[1, 2]");\n',
+    ],
+    [
+      "an error of JSON.parse that a promise rejects with",
+      'const parse = async (text: string) => JSON.parse(text);\nparse("tru");\n',
+      'const parse = async (text: string) => JSON.parse(text);\nparse("tru").catch(() => {});\n',
+    ],
   ])(
     "exits with Node's code and stderr where a script leaves %s uncaught",
     (_value, script, caught) => {

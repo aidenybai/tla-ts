@@ -313,7 +313,7 @@ export const createSlotPlan = (source: Value, hash: number, located: readonly nu
   return plan;
 };
 
-export interface PlanLevels {
+interface PlanLevels {
   keys: Int32Array;
   bases: Int32Array;
   entries: Int32Array;
@@ -630,7 +630,6 @@ const OBJECT_DATA_BUILTINS = new Set([
   "Module performanceNow",
   "Module replaceableGet",
   "Module replaceableSet",
-  "Module abortControllerGet",
   "Module messageChannelConstruct",
   "Module messagePortGet",
   "Intl DateTimeFormat.boundFormat",
@@ -2080,7 +2079,7 @@ export const isCheckKept = (before: Value, after: Value): boolean | undefined =>
   );
 };
 
-export const noteFallback = (reason: string) => {
+const noteFallback = (reason: string) => {
   canonicalCounts.fallbacks.set(reason, (canonicalCounts.fallbacks.get(reason) ?? 0) + 1);
   return undefined;
 };
