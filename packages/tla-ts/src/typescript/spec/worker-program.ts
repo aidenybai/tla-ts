@@ -1,11 +1,8 @@
 import { type LetOwners, type LocalFacts, noteLetOwners } from "../../dependencies";
 import { TlaError, TlaGraphError } from "../../errors";
-import type { Environment } from "../../evaluate";
 import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
 import type { PlainRecord } from "../../plain-module";
 import type { PreparedModule } from "../../tlc/order";
-import { createStateDecoder, createStateEncoder, type EncodedStates } from "../../transfer";
-import type { Value } from "../../values";
 import { type CodeRows, installCodeStore, shareCodeRows } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import { layOutCode } from "./program-code";
@@ -30,11 +27,6 @@ export interface WorkerProgram {
   graph: EncodedGraph;
   plain?: PlainRecord;
   localFacts?: LocalFacts;
-}
-
-export interface WorkerValues {
-  valued: [module: number, definition: number][];
-  values: EncodedStates;
 }
 
 const getWorkerModule = (prepared: PreparedModule): WorkerModule =>
@@ -62,28 +54,6 @@ export const encodeWorkerModules = (preparedModules: readonly PreparedModule[]):
     (holder, key) => key === "body" && definitions.has(holder),
   );
   return { modules, graph };
-};
-
-export const encodeWorkerValues = (
-  preparedModules: readonly PreparedModule[],
-  environment: Environment,
-) => {
-  const entries = preparedModules.flatMap((prepared, moduleIndex) =>
-    prepared.module.definitions.flatMap(
-      (definition, definitionIndex): { key: [number, number]; value: Value }[] => {
-        const id = environment.facts.ids.get(definition);
-        const value = id === undefined ? undefined : environment.startupValues[id];
-        return value === undefined ? [] : [{ key: [moduleIndex, definitionIndex], value }];
-      },
-    ),
-  );
-  const encoder = createStateEncoder();
-  const kept = encoder.encodeEach(entries.map((entry) => entry.value));
-  const values: WorkerValues = {
-    valued: kept.map((index) => entries[index].key),
-    values: encoder.finish(),
-  };
-  return { values, objects: encoder.getObjects() };
 };
 
 const withoutText = (prepared: Omit<PreparedModule, "text" | "tokens">): PreparedModule => ({
@@ -132,19 +102,4 @@ export const readWorkerProgram = (
     }
     return withoutText(programs[next++]);
   });
-};
-
-export const installWorkerValues = (
-  values: WorkerValues,
-  preparedModules: readonly PreparedModule[],
-  environment: Environment,
-) => {
-  const objectLists: object[][] = [];
-  const decoded = createStateDecoder(values.valued.length)(values.values, [], objectLists)[0] ?? [];
-  for (const [index, key] of values.valued.entries()) {
-    const definition = preparedModules[key[0]].module.definitions[key[1]];
-    const id = environment.facts.ids.get(definition);
-    if (id !== undefined) environment.startupValues[id] = decoded[index];
-  }
-  return objectLists[0] ?? [];
 };

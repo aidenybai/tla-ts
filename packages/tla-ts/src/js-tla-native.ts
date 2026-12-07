@@ -2,6 +2,7 @@ import type { Expression } from "./ast";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import { canonicalCounts, isCheckKept } from "./js-tla-canonical";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
+import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
 import {
   evaluate,
   getLazyArgument,
@@ -1968,10 +1969,10 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
             if ((bits & 1) === 0) continue;
           }
           const object = records[slot] ?? canonical?.sources[slot];
-          const objectClass = getField(object, "class");
+          const objectClass = getObjectClass(object);
           if (typeof objectClass !== "string") return undefined;
           if (objectClass !== "promise") continue;
-          const slots = getField(object, "slots");
+          const slots = getObjectSlots(object);
           const promiseState = getField(slots, "state");
           if (typeof promiseState !== "string") return undefined;
           if (promiseState === "rejected" && getField(slots, "isHandled") !== true)

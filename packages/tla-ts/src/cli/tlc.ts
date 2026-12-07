@@ -371,6 +371,8 @@ const checkSpec = async (
     );
   // A script that fails as Node would run it exits as Node does.
   const getNodeExit = compiled?.isScript ? (await import("./typescript")).getNodeExit : undefined;
+  const isLimitStop =
+    compiled === undefined ? undefined : (await import("./typescript")).isLimitStop;
   const getScriptExit = (message: string) => {
     const nodeExit = getNodeExit?.(message);
     if (nodeExit === undefined) return undefined;
@@ -543,6 +545,10 @@ const checkSpec = async (
             );
       const getRuntimeInvariantSource = (name: string) =>
         runtimeInvariants.find((invariant) => invariant.module === name)?.source;
+      const workerPrograms =
+        compiled !== undefined && compiled.base === undefined && args.workers > 1
+          ? await import("../typescript/spec/worker-program")
+          : undefined;
       const getLearnedSpec = (input: LearnedInput): LearnedSpec => {
         const learnedConfig = readConfig(input);
         if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
@@ -553,6 +559,7 @@ const checkSpec = async (
           loadModule: (name) =>
             getRuntimeInvariantSource(name) ?? input.loadModule(name) ?? loadFile(name),
           preparedModules: input.preparedModules,
+          workerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
           learnEvalSource: learnInput && ((key) => getLearnedSpec(learnInput(key))),
         };
       };
@@ -560,7 +567,7 @@ const checkSpec = async (
       const options: CheckOptions & CliSettings = {
         learnEvalSource: learnCompiled && ((key) => getLearnedSpec(learnCompiled(key))),
         workers: args.workers,
-        programPath: compiled?.base === undefined ? compiled?.path : undefined,
+        workerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
         livenessCheck:
           livenessCheck === "off"
             ? "off"
@@ -719,7 +726,10 @@ const checkSpec = async (
       if (result.status === "success" && skippedLine !== undefined) console.log(skippedLine);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
-      return result.failure?.exitCode ?? EXIT_CODES[result.status];
+      const stopMessage = result.failure?.message ?? result.violation?.message;
+      return stopMessage !== undefined && isLimitStop?.(stopMessage) === true
+        ? EXIT_STATUS.specEvaluationFailure
+        : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
       if (!isSanyPrinted) return checkParsedSpec(undefined);
       const error = isStackOverflow(innerError)

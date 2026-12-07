@@ -289,8 +289,11 @@ const FIRST_LITERALS = ["Undefined", "Null", "FALSE", "TRUE"];
 
 const UNTYPED_KIND = "any, as an untyped parameter is";
 
+const ANY_KIND = "any";
+
 const UNLISTED_KINDS = [
   UNTYPED_KIND,
+  ANY_KIND,
   "unknown",
   "a function",
   "an instance of a class",
@@ -857,9 +860,18 @@ export const frameModel = (
           })
         : [],
     ),
+    ...sourceFile.statements.flatMap((statement) => {
+      const local =
+        ts.isExportAssignment(statement) &&
+        statement.isExportEquals !== true &&
+        ts.isIdentifier(statement.expression)
+          ? checker.getSymbolAtLocation(statement.expression)
+          : undefined;
+      return local === undefined ? [] : [local];
+    }),
   ]);
-  const getCalledSignature = (type: ts.TypeNode, initializer: ts.Expression) => {
-    const signatures = checker.getTypeFromTypeNode(type).getCallSignatures();
+  const getCalledSignature = (type: ts.Type, initializer: ts.Expression) => {
+    const signatures = type.getCallSignatures();
     if (signatures.length === 0) return undefined;
     const call = skipCasts(initializer);
     const isDual =
@@ -918,13 +930,26 @@ export const frameModel = (
     if (node?.body !== undefined && !isHidden) {
       return [{ ...declared, node, body: node.body, tags: statementTags }];
     }
-    if (initializer === undefined || type === undefined) return [];
-    if (ts.isFunctionTypeNode(type)) {
+    if (initializer === undefined) return [];
+    if (type !== undefined && ts.isFunctionTypeNode(type)) {
       return [{ ...declared, node: type, body: initializer, tags: statementTags }];
     }
-    const signature = getCalledSignature(type, initializer);
+    const aliased = skipCasts(initializer);
+    const signature =
+      type !== undefined
+        ? getCalledSignature(checker.getTypeFromTypeNode(type), initializer)
+        : ts.isIdentifier(aliased) || ts.isPropertyAccessExpression(aliased)
+          ? getCalledSignature(checker.getTypeAtLocation(declared.identifier), initializer)
+          : undefined;
     const called = signature?.value.getDeclaration();
-    return signature !== undefined && called !== undefined
+    return signature !== undefined &&
+      called !== undefined &&
+      (type !== undefined ||
+        ((ts.isFunctionDeclaration(called) ||
+          ts.isMethodDeclaration(called) ||
+          ts.isArrowFunction(called) ||
+          ts.isFunctionExpression(called)) &&
+          called.body !== undefined))
       ? [
           {
             ...declared,
@@ -1976,10 +2001,7 @@ export const frameModel = (
         return domain;
       });
     }
-    if (
-      type.flags & ts.TypeFlags.Unknown ||
-      (type.flags & ts.TypeFlags.Any && node?.kind === ts.SyntaxKind.AnyKeyword)
-    ) {
+    if (type.flags & ts.TypeFlags.Unknown) {
       addAssumed(
         mask,
         `${checker.typeToString(type)} := ${UNKNOWN_VALUES.map((value) => value.label).join(", ")}`,
@@ -2549,11 +2571,17 @@ export const frameModel = (
       (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0
     );
   };
-  const getUnlistedKind = (type: ts.Type): string | undefined => {
-    if (type.flags & ts.TypeFlags.Any) return UNTYPED_KIND;
+  const getUnlistedKind = (type: ts.Type, node?: ts.TypeNode): string | undefined => {
+    if (type.flags & ts.TypeFlags.Any) return node === undefined ? UNTYPED_KIND : ANY_KIND;
     if (type.flags & ts.TypeFlags.Unknown) return "unknown";
+    if (
+      checker.isArrayType(type) &&
+      getTypeArguments(type).some((element) => element.flags & ts.TypeFlags.Any)
+    ) {
+      return `an array of ${ANY_KIND}`;
+    }
     if (type.isUnion()) {
-      const kinds = type.types.map(getUnlistedKind);
+      const kinds = type.types.map((member) => getUnlistedKind(member));
       const kind = UNLISTED_KINDS.find((candidate) => kinds.includes(candidate));
       return kind === undefined ? undefined : `a union with ${kind}`;
     }
@@ -2611,7 +2639,7 @@ export const frameModel = (
     if (found !== undefined) {
       const unlisted = found.parameter;
       const type = unlisted.type;
-      const kind = getUnlistedKind(type);
+      const kind = getUnlistedKind(type, unlisted.node.type);
       const domain = getListedText(type, facts.domains[found.index]);
       const kinds = getMixedKinds(type);
       if (kind !== undefined) {
@@ -2705,18 +2733,21 @@ export const frameModel = (
       );
     }),
   );
-  const importsReact = sourceFile.statements.some(
-    (statement) =>
-      ts.isImportDeclaration(statement) &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
-      statement.moduleSpecifier.text === "react",
-  );
+  const importsReact = (file: ts.SourceFile) =>
+    file.statements.some(
+      (statement) =>
+        ts.isImportDeclaration(statement) &&
+        ts.isStringLiteral(statement.moduleSpecifier) &&
+        statement.moduleSpecifier.text === "react",
+    );
+  const getShownName = (definition: Exported) =>
+    definition.imported?.path ?? bindings.get(definition.name) ?? definition.name;
   const hooks = new Set(
     exported.filter(
       (definition) =>
-        importsReact &&
+        importsReact(definition.declaration.getSourceFile()) &&
         !components.has(definition) &&
-        /^use[A-Z0-9]/.test(bindings.get(definition.name) ?? definition.name),
+        /^use[A-Z0-9]/.test(definition.imported?.name ?? getShownName(definition)),
     ),
   );
   const called = exported.filter((definition, exportIndex) => {
@@ -2762,20 +2793,22 @@ export const frameModel = (
       ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
       : "";
     const props = getParameters(definition).at(0);
-    const shownName = bindings.get(definition.name) ?? definition.name;
+    const shownName = getShownName(definition);
     const calledName = definition.imported?.path ?? definition.name;
     const untyped =
       reason === undefined || isStep || getTag(definition) !== undefined
         ? undefined
         : findUnlisted(facts)?.parameter;
+    const untypedKind =
+      untyped === undefined ? undefined : getUnlistedKind(untyped.type, untyped.node.type);
     const sites =
-      untyped === undefined || getUnlistedKind(untyped.type) !== UNTYPED_KIND
+      untypedKind !== UNTYPED_KIND && untypedKind !== ANY_KIND
         ? []
         : findCallSites(definition.node, calleeNames.get(definition) ?? new Set());
     if (untyped !== undefined && sites.length > 0) {
       callSites.set(definition.name, sites);
       notes.push(
-        `tla-ts calls ${calledName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${UNTYPED_KIND}: ${sites.map((site) => site.origin).join(", ")}`,
+        `tla-ts calls ${calledName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${untypedKind}: ${sites.map((site) => site.origin).join(", ")}`,
       );
       return true;
     }
