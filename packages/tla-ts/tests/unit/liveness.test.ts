@@ -1377,4 +1377,66 @@ describe("a fair action that Next splits into matches TLC", () => {
       ]);
     },
   );
+
+  it.each([
+    [
+      "a step past its leading disjunct",
+      "A == (x' = 1 \\/ x' = \"a\") /\\ n = 0 /\\ n' = 1",
+      "A",
+      'string "a" with non-string:\n1',
+      3,
+    ],
+    [
+      "a step past its leading \\E",
+      "A == (\\E v \\in {1, 2} : x' = IF v = 1 THEN 1 ELSE \"a\") /\\ n = 0 /\\ n' = 1",
+      "A",
+      'string "a" with non-string:\n1',
+      3,
+    ],
+    [
+      "its only step past a disjunct that assigned first",
+      "A == ((x' = \"a\" /\\ n = 5) \\/ x' = 1) /\\ n = 0 /\\ n' = 1",
+      "A",
+      'integer 1 with non-integer:\n"a"',
+      2,
+    ],
+    [
+      "a step its second disjunct took",
+      "A1 == n = 0 /\\ n' = 1 /\\ x' = 1\nA2 == n = 0 /\\ n' = 1 /\\ x' = \"a\"\nA == A1 \\/ A2",
+      "A1 \\/ A2",
+      'string "a" with non-string:\n1',
+      3,
+    ],
+  ])(
+    "evaluates the fair action on %s and fails where TLC's comparison does",
+    async (_step, action, next, comparison, states) => {
+      const result = await checkFair(
+        `VARIABLES x, n\nvars == <<x, n>>\n${action}\nB == n = 1 /\\ UNCHANGED vars\nNext == ${next} \\/ B\nSpec == x = 0 /\\ n = 0 /\\ [][Next]_vars /\\ WF_n(A)\nProp == <>(n = 1)`,
+      );
+      expect([
+        result.failure?.message,
+        result.failure?.exitCode,
+        result.generatedStates,
+        result.distinctStates,
+      ]).toEqual([
+        `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of ${comparison}`,
+        255,
+        states,
+        states,
+      ]);
+    },
+  );
+
+  it("tests a step its second membership action took against the first one's set, as TLC does", async () => {
+    const result = await checkFair(
+      `CONSTANT M\nVARIABLE v\nA1 == v' \\in IF v = M THEN {1} ELSE {}\nA2 == v' \\in IF v = M THEN {"a"} ELSE {}\nB == v # M /\\ UNCHANGED v\nSpec == v = M /\\ [][A1 \\/ A2 \\/ B]_v /\\ WF_v(A1 \\/ A2)\nProp == <>(v # M)`,
+      "CONSTANT M = M\nSPECIFICATION Spec\nPROPERTY Prop",
+    );
+    expect([
+      result.failure !== undefined,
+      result.failure?.exitCode,
+      result.generatedStates,
+      result.distinctStates,
+    ]).toEqual([true, 255, 3, 3]);
+  });
 });
