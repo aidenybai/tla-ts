@@ -15,6 +15,7 @@ import {
   getValueSources,
   type CallStack,
   type Environment,
+  type TracingEnvironment,
   type FingerprintFailure,
 } from "./evaluate";
 import { EXIT_STATUS, getExitCode, getMessageExitStatus } from "./exit-codes";
@@ -93,7 +94,7 @@ export const getFailureExitCode = (
 
 export const getReplayFailure = (
   environment: Environment,
-  replay: (tracing: Environment) => void,
+  replay: (tracing: TracingEnvironment) => void,
 ): ReplayFailure | undefined => {
   const tracing = createTracingEnvironment(environment);
   const callStack = tracing.callStack;
@@ -102,7 +103,6 @@ export const getReplayFailure = (
     return undefined;
   } catch (error) {
     if (isStackOverflow(error)) return { callStack: [], fingerprint: undefined };
-    if (!callStack) return undefined;
     if (error instanceof TlaOutOfMemoryError) {
       return { callStack: callStack.expressions, fingerprint: callStack.fingerprint };
     }
@@ -117,19 +117,17 @@ export const getReplayFailure = (
 
 export const fingerprintReplayed = (
   fingerprintState: Value[],
-  callStack: CallStack | undefined,
+  callStack: CallStack,
   coverage: Coverage | undefined,
 ) => {
   for (const value of fingerprintState) {
     const error = getFingerprintError(value);
     if (!error) continue;
-    const sources = callStack
-      ? getValueSources(
-          callStack,
-          runUncounted(coverage, () => getFingerprintReceivers(value)),
-        )
-      : [];
-    if (callStack && (sources.length > 0 || error instanceof TlaSetBoundError)) {
+    const sources = getValueSources(
+      callStack,
+      runUncounted(coverage, () => getFingerprintReceivers(value)),
+    );
+    if (sources.length > 0 || error instanceof TlaSetBoundError) {
       callStack.expressions.length = 0;
       callStack.isFrozen = true;
       if (sources.length > 0) callStack.fingerprint = { sources, reason: error.message };

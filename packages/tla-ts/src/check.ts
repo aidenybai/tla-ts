@@ -33,7 +33,7 @@ import {
   findGlobalName,
   getDefinition,
   getStartupValue,
-  type Environment,
+  type TracingEnvironment,
   type FingerprintFailure,
   type State,
 } from "./evaluate";
@@ -875,7 +875,7 @@ const searchStates = (
     replayInitialStates(coverageInits, environment, onState, (partial) => {
       throw setExitCode(new TlaIllegalStateError([...partial]), EXIT_STATUS.error);
     });
-  const createReplayedStates = (tracing: Environment) => {
+  const createReplayedStates = (tracing: TracingEnvironment) => {
     const replayed = unstoredFingerprint ? [unstoredFingerprint] : [];
     const callStack = tracing.callStack;
     const viewTracing = createViewTracingEnvironment(tracing);
@@ -883,14 +883,13 @@ const searchStates = (
       try {
         return getFingerprintState(state, viewTracing);
       } catch (error) {
-        const fingerprint = viewTracing.callStack?.fingerprint;
-        if (callStack && fingerprint) {
+        const fingerprint = viewTracing.callStack.fingerprint;
+        if (fingerprint) {
           callStack.expressions.length = 0;
           callStack.isFrozen = true;
           callStack.fingerprint = fingerprint;
         }
-        const isViewFailed = viewTracing.callStack?.isFrozen === true;
-        if (!isViewFailed) fingerprintReplayed(state, callStack, coverage);
+        if (!viewTracing.callStack.isFrozen) fingerprintReplayed(state, callStack, coverage);
         throw error;
       }
     };
@@ -946,7 +945,7 @@ const searchStates = (
           });
         } catch (error) {
           const isFingerprintFailure =
-            error instanceof TlaEvaluationError && tracing.callStack?.fingerprint !== undefined;
+            error instanceof TlaEvaluationError && tracing.callStack.fingerprint !== undefined;
           if (
             !isFingerprintFailure &&
             !isStackOverflow(error) &&
@@ -955,12 +954,12 @@ const searchStates = (
             throw error;
           }
           deferred.push(error);
-          frozenDepth = tracing.callStack?.isFrozen ? tracing.callStack.expressions.length : 0;
+          frozenDepth = tracing.callStack.isFrozen ? tracing.callStack.expressions.length : 0;
         }
       });
       if (deferred.length === 0) return;
       // Deviation from TLC: DoInitFunctor keeps enumerating initial states past a FingerprintException, and CallStack#pop stops popping once frozen, so TLC prints the frames of every later test of a set filter.
-      if (tracing.callStack) tracing.callStack.expressions.length = frozenDepth;
+      tracing.callStack.expressions.length = frozenDepth;
       throw deferred[0];
     });
   };

@@ -2718,7 +2718,11 @@ const headFingerprint = (
   };
 };
 
-export const createTracingEnvironment = (environment: Environment): Environment => ({
+export interface TracingEnvironment extends Environment {
+  callStack: CallStack;
+}
+
+export const createTracingEnvironment = (environment: Environment): TracingEnvironment => ({
   ...environment,
   evaluators: new WeakMap(),
   entryEvaluators: new WeakMap(),
@@ -2735,13 +2739,13 @@ export const createTracingEnvironment = (environment: Environment): Environment 
   },
 });
 
-export const createViewTracingEnvironment = (tracing: Environment): Environment => ({
+export const createViewTracingEnvironment = (tracing: TracingEnvironment): TracingEnvironment => ({
   ...createTracingEnvironment(tracing),
   callStack: {
     expressions: [],
     isFrozen: false,
     isSourcing: false,
-    sources: tracing.callStack?.sources ?? new WeakMap(),
+    sources: tracing.callStack.sources,
     childExpressions: [],
     childValues: [],
     childStart: 0,
