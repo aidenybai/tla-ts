@@ -196,6 +196,24 @@ const getUnitsSequence = (texts: readonly string[]): UnitsSequence =>
     ? { key: texts.map((text) => String.fromCharCode(Number(text))).join(""), isUnits: true }
     : { key: `<<${texts.join(", ")}>>`, isUnits: false };
 
+const MAX_INLINE_UNITS = 3;
+
+interface SequenceCounts {
+  units: Map<string, number>;
+  numbers: Map<string, number>;
+}
+
+const createSequenceCounts = (): SequenceCounts => ({ units: new Map(), numbers: new Map() });
+
+const countSequence = (counts: SequenceCounts, sequence: UnitsSequence) => {
+  const byKey = sequence.isUnits ? counts.units : counts.numbers;
+  byKey.set(sequence.key, (byKey.get(sequence.key) ?? 0) + 1);
+};
+
+const isInlined = (sequence: UnitsSequence, counts: SequenceCounts) =>
+  (sequence.isUnits ? sequence.key.length : getSequenceNumbers(sequence).length) <=
+    MAX_INLINE_UNITS && (sequence.isUnits ? counts.units : counts.numbers).get(sequence.key) === 1;
+
 const getStoredUnitsDefinition = (unitsName: string, sequence: UnitsSequence) => {
   const units = getSequenceNumbers(sequence);
   return defineOperator(
@@ -347,35 +365,41 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
     return { name, arity: definition.arity, tree };
   });
   const unitsNames = createUnitsNames();
-  const renameUnits = (expression: Expression) =>
-    isUnits(expression) && expression.kind === "Tuple"
-      ? materializeCode(
-          getCodeStore(),
-          ref(
-            unitsNames.getName(
-              getUnitsSequence(
-                expression.elements.map((element) =>
-                  element.kind === "Number" ? (element.text ?? String(element.value)) : "",
-                ),
-              ),
-            ),
-          ),
-        )
-      : renameNode(expression);
-  const kept = folded
-    .filter((definition) => !merged.has(definition.name))
-    .map((definition) => {
-      const tree = definition.tree;
-      if (tree !== undefined) {
-        const named = getTreeWords(definition);
-        tree.body = walkCode(tree.body, renameUnits, visitWord(named));
-        return named;
+  const getTreeSequence = (expression: Expression & { kind: "Tuple" }) =>
+    getUnitsSequence(
+      expression.elements.map((element) =>
+        element.kind === "Number" ? (element.text ?? String(element.value)) : "",
+      ),
+    );
+  const keptDefinitions = folded.filter((definition) => !merged.has(definition.name));
+  const sequenceCounts = createSequenceCounts();
+  for (const definition of keptDefinitions) {
+    if (definition.tree === undefined) continue;
+    walkCode(definition.tree.body, (expression) => {
+      if (isUnits(expression) && expression.kind === "Tuple") {
+        countSequence(sequenceCounts, getTreeSequence(expression));
       }
-      return getTextWords({
-        ...definition,
-        text: unitsNames.renameText(rename(definition.text ?? "")),
-      });
+      return expression;
     });
+  }
+  const renameUnits = (expression: Expression) =>
+    isUnits(expression) &&
+    expression.kind === "Tuple" &&
+    !isInlined(getTreeSequence(expression), sequenceCounts)
+      ? materializeCode(getCodeStore(), ref(unitsNames.getName(getTreeSequence(expression))))
+      : renameNode(expression);
+  const kept = keptDefinitions.map((definition) => {
+    const tree = definition.tree;
+    if (tree !== undefined) {
+      const named = getTreeWords(definition);
+      tree.body = walkCode(tree.body, renameUnits, visitWord(named));
+      return named;
+    }
+    return getTextWords({
+      ...definition,
+      text: unitsNames.renameText(rename(definition.text ?? "")),
+    });
+  });
   return [
     ...unitsNames.sequences.map((entry) => {
       const tree = materializeDefinition(
@@ -544,17 +568,29 @@ const compactCode = (
     return result;
   });
   const unitsNames = createUnitsNames();
-  const nameSequence = (node: CodeNode) => {
-    if (store.kinds[node] === CODE_KINDS.Identifier) return store.getName(node);
-    const name = unitsNames.getName(
-      store.kinds[node] === CODE_KINDS.Units
-        ? { key: store.getName(node), isUnits: true }
-        : getUnitsSequence(
-            Array.from({ length: store.counts[node] }, (_value, position) =>
-              store.getName(store.getOperand(node, position)),
-            ),
+  const getStoredSequence = (node: CodeNode): UnitsSequence =>
+    store.kinds[node] === CODE_KINDS.Units
+      ? { key: store.getName(node), isUnits: true }
+      : getUnitsSequence(
+          Array.from({ length: store.counts[node] }, (_value, position) =>
+            store.getName(store.getOperand(node, position)),
           ),
-    );
+        );
+  const sequenceCounts = createSequenceCounts();
+  const eventSequences: UnitsSequence[] = [];
+  for (let index = 0; index < folded.length; index++) {
+    if (merged.has(folded[index].name)) continue;
+    for (let event = index === 0 ? 0 : eventEnds[index - 1]; event < eventEnds[index]; event++) {
+      if (eventKinds[event] === SEQUENCE) {
+        const sequence = getStoredSequence(eventNodes[event]);
+        eventSequences[event] = sequence;
+        countSequence(sequenceCounts, sequence);
+      }
+    }
+  }
+  const nameSequence = (node: CodeNode, sequence: UnitsSequence) => {
+    if (store.kinds[node] === CODE_KINDS.Identifier) return store.getName(node);
+    const name = unitsNames.getName(sequence);
     store.kinds[node] = CODE_KINDS.Identifier;
     store.placements[node] = INLINE_PLACEMENT;
     store.names[node] = store.getTextId(name);
@@ -582,7 +618,9 @@ const compactCode = (
       const kind = eventKinds[event];
       if (kind === WORD || kind === STRING_WORD) visit(eventWords[event], kind === STRING_WORD);
       else if (kind === NAME_WORD) visit(store.getName(eventNodes[event]), false);
-      else visit(nameSequence(eventNodes[event]), false);
+      else if (!isInlined(eventSequences[event], sequenceCounts)) {
+        visit(nameSequence(eventNodes[event], eventSequences[event]), false);
+      }
     }
     return [words];
   });
@@ -2200,6 +2238,11 @@ export const compileToJsTla = (
         getEvalSources(loaded, parseEvalSource, parseFunctionSource, learned),
         new Set([...runtime.internalKeys, ...model.entries]),
         system.getEnvironmentVariable,
+        new Set([
+          ...runtime.globals,
+          ...runtime.realm.scriptGlobals,
+          ...runtime.realm.moduleGlobals.map((global) => global.name),
+        ]),
       ),
       typelessModules: [...typeless.values()],
     };

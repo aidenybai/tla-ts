@@ -1789,6 +1789,75 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe.each([
+    [
+      "a name that isn't defined",
+      "names.mjs",
+      (padding: string) => `${padding}describe("x", () => {});\n`,
+    ],
+    [
+      "a name that isn't defined in CommonJS",
+      "names.cjs",
+      (padding: string) => `${padding}describe("x", () => {});\n`,
+    ],
+    [
+      "a read of a property of null",
+      "reads.mjs",
+      (padding: string) => `const read = (value) => ${padding}value.x;\nread(null);\n`,
+    ],
+    [
+      "a call of a value that isn't a function",
+      "calls.mjs",
+      (padding: string) => `const value = 1;\n${padding}value();\n`,
+    ],
+    [
+      "a name that starts its statement",
+      "starts.mjs",
+      (padding: string) => `const run = () => {\n${padding}  return  missing;\n};\nrun();\n`,
+    ],
+  ])("prints what Node prints for %s that the engine throws", (_kind, file, getSource) => {
+    const getRun = (padding: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, file), getSource(padding));
+      return [getExit(runNode(directory, file)), getExit(runCli(directory, [file]))];
+    };
+
+    it("agrees with Node", () => {
+      const [node, cli] = getRun("");
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = getRun("  ");
+      expect(cli).toEqual(node);
+      expect(cli).not.toEqual(getRun("")[1]);
+    });
+  });
+
+  describe("reads the stack of an error that the engine throws", () => {
+    const getRun = (column: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "stack.mjs"),
+        `const read = () => missing;\ntry {\n  read();\n} catch (error) {\n  const expected = \`ReferenceError: missing is not defined\\n    at read (\${import.meta.url}:1:${column})\\n    at \${import.meta.url}:3:3\`;\n  if (error.stack.split("\\n").slice(0, 3).join("\\n") !== expected) throw new Error("wrong stack");\n}\n`,
+      );
+      return [getExit(runNode(directory, "stack.mjs")), getExit(runCli(directory, ["stack.mjs"]))];
+    };
+
+    it("agrees with Node", () => {
+      const [node, cli] = getRun(20);
+      expect(node[0]).toBe(0);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = getRun(21);
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+  });
+
   describe("stops a check that runs out of the heap that Node gives it", () => {
     const getScript = (count: number) =>
       `const values = [${Array.from({ length: count }, (_value, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${count}) throw new RangeError("length " + values.length);\n`;

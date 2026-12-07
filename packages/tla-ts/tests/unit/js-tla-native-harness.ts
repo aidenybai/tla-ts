@@ -12,10 +12,11 @@ const getRuntimeDefinition = (name: string) =>
   RUNTIME_DEFINITIONS.find((definition) => definition.name === name)?.text ?? "";
 
 const RUNTIME_ADDITIONS = `${getRuntimeDefinition("UnhandledRejection")}
-NotDefined(s, name) == ThrowError(s, "ReferenceError")
+NotDefined(s, name, pos) == ThrowError(s, "ReferenceError")
 ThrowMessage(s, kind, units) == ThrowError(s, kind)
+ThrowMessageAt(s, kind, units, pos) == ThrowError(s, kind)
 BeforeInitialization(name) == name
-RECURSIVE IdentifierValue(_, _, _, _)
+RECURSIVE IdentifierValue(_, _, _, _, _)
 ${getRuntimeDefinition("IdentifierValue")}
 RECURSIVE RunOfUnit(_, _, _, _)
 ${getRuntimeDefinition("RunOfUnit")}
@@ -301,9 +302,9 @@ Reads == <<<<12, <<121>>>>, <<12, <<120>>>>, <<12, <<105>>>>, <<12, <<122>>>>, <
            <<13, <<121>>>>, <<13, <<99, 99>>>>, <<14, <<120>>>>, <<15, Name(41)>>, <<5, <<120>>>>, <<8, <<120>>>>,
            <<2, <<121>>>>, <<0, <<120>>>>, <<16, <<106>>>>, <<16, <<107>>>>>>
 ASSUME PrintT(<<
-  [j \\in 1..Len(Reads) |-> <<ToString(IdentifierValue(ChainState, Reads[j][1], Reads[j][2], TRUE)),
-                              ToString(IdentifierValue(ChainState, Reads[j][1], Reads[j][2], FALSE))>>],
-  [j \\in {1, 6} |-> ToString(IdentifierValue(ChainState, Reads[j][1], Reads[j][2], CHOOSE x \\in {} : TRUE))],
+  [j \\in 1..Len(Reads) |-> <<ToString(IdentifierValue(ChainState, Reads[j][1], Reads[j][2], TRUE, <<>>)),
+                              ToString(IdentifierValue(ChainState, Reads[j][1], Reads[j][2], FALSE, <<1, 12, 5>>))>>],
+  [j \\in {1, 6} |-> ToString(IdentifierValue(ChainState, Reads[j][1], Reads[j][2], CHOOSE x \\in {} : TRUE, <<>>))],
   ToString(GetBindingValue(ChainState, 6, <<105>>, TRUE)),
   ToString(GetBindingValue(ChainState, 16, <<107>>, TRUE))
 >>)`;
