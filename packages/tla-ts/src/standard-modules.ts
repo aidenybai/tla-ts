@@ -631,6 +631,7 @@ export const getJavaOverrides = (
   getVariableNames: () => string[],
   overriddenModules: ReadonlySet<string> | undefined,
   environmentVariables: ReadonlyMap<string, string>,
+  definitionNames: readonly string[],
 ) => {
   const community = overriddenModules?.has(name)
     ? getCommunityOverrides(name, files, environmentVariables)
@@ -645,7 +646,7 @@ export const getJavaOverrides = (
   if (name === "ESBigNat") return createEsBigNatOperators(evaluateReplaced);
   if (name === "ESNumber") return createEsNumberOperators(evaluateReplaced);
   if (name === "ESRuntime") return createEsRuntimeOperators(evaluateReplaced);
-  if (name === "ProgramCode") return createJsTlaProgramOperators(evaluateReplaced);
+  if (name === "ProgramCode") return createJsTlaProgramOperators(evaluateReplaced, definitionNames);
   if (name === "AnySet") {
     return [
       overrideWithJava(

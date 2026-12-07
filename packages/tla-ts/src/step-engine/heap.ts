@@ -21,39 +21,187 @@ export const createShape = (written: string[]) => {
     .sort((left, right) => compareValues(written[left], written[right]));
   const names = order.map((index) => written[index]);
   const shape = getRecordShape(names);
-  const isReordered = names.some((name, index) => name !== written[index]);
-  return (values: Value[]) => {
+  const writtenKeys = names.some((name, index) => name !== written[index]) ? written : undefined;
+  const make = (values: Value[]) => {
     const record = createSortedRecord(
       names,
       order.map((index) => values[index]),
       shape,
     );
-    if (isReordered) record.writtenKeys = written;
+    if (writtenKeys !== undefined) record.writtenKeys = writtenKeys;
     return record;
   };
+  return Object.assign(make, { names, shape, writtenKeys });
 };
 
 export type Shape = ReturnType<typeof createShape>;
 
+export const getBuiltNames = (names: string[], hasBindings: boolean) => {
+  if (!hasBindings) return names;
+  const built = names.slice();
+  built.splice(names.indexOf("outer") + 1, 0, "b");
+  return built;
+};
+
+export interface EnvironmentLayout {
+  readonly names: string[];
+  readonly builtShape: Shape;
+}
+
+export const createEnvironmentLayout = (names: string[]): EnvironmentLayout => ({
+  names,
+  builtShape: createShape(getBuiltNames(names, true)),
+});
+
 const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
 
-export const getField = (record: Value, name: string): Value | undefined => {
+export interface Field {
+  readonly name: string;
+  readonly slots: number[];
+}
+
+export const createField = (name: string): Field => ({ name, slots: getFieldSlots(name) });
+
+export const FIELDS = {
+  b: createField("b"),
+  bare: createField("bare"),
+  base: createField("base"),
+  body: createField("body"),
+  c: createField("c"),
+  callable: createField("callable"),
+  callers: createField("callers"),
+  class: createField("class"),
+  classCtor: createField("classCtor"),
+  code: createField("code"),
+  configurable: createField("configurable"),
+  constant: createField("constant"),
+  constructor: createField("constructor"),
+  ctorKind: createField("ctorKind"),
+  ctx: createField("ctx"),
+  data: createField("data"),
+  deadline: createField("deadline"),
+  deferred: createField("deferred"),
+  deletable: createField("deletable"),
+  description: createField("description"),
+  done: createField("done"),
+  e: createField("e"),
+  enumerable: createField("enumerable"),
+  env: createField("env"),
+  environments: createField("environments"),
+  envs: createField("envs"),
+  envsHeld: createField("envsHeld"),
+  exitCode: createField("exitCode"),
+  exportName: createField("exportName"),
+  exports: createField("exports"),
+  ext: createField("ext"),
+  extra: createField("extra"),
+  f: createField("f"),
+  fields: createField("fields"),
+  file: createField("file"),
+  fn: createField("fn"),
+  frame: createField("frame"),
+  gen: createField("gen"),
+  get: createField("get"),
+  globalEnv: createField("globalEnv"),
+  has: createField("has"),
+  host: createField("host"),
+  i: createField("i"),
+  id: createField("id"),
+  init: createField("init"),
+  initializers: createField("initializers"),
+  intrinsics: createField("intrinsics"),
+  isConst: createField("isConst"),
+  isHandled: createField("isHandled"),
+  it: createField("it"),
+  iterated: createField("iterated"),
+  iterationKind: createField("iterationKind"),
+  iterator: createField("iterator"),
+  jobs: createField("jobs"),
+  k: createField("k"),
+  key: createField("key"),
+  keys: createField("keys"),
+  kind: createField("kind"),
+  labels: createField("labels"),
+  length: createField("length"),
+  lets: createField("lets"),
+  lex: createField("lex"),
+  localExports: createField("localExports"),
+  localName: createField("localName"),
+  m: createField("m"),
+  mode: createField("mode"),
+  module: createField("module"),
+  modules: createField("modules"),
+  mutable: createField("mutable"),
+  name: createField("name"),
+  names: createField("names"),
+  neg: createField("neg"),
+  next: createField("next"),
+  objects: createField("objects"),
+  objs: createField("objs"),
+  outer: createField("outer"),
+  pages: createField("pages"),
+  parts: createField("parts"),
+  priv: createField("priv"),
+  privateCount: createField("privateCount"),
+  privateMethods: createField("privateMethods"),
+  privs: createField("privs"),
+  props: createField("props"),
+  proto: createField("proto"),
+  randomKeys: createField("randomKeys"),
+  realm: createField("realm"),
+  realmId: createField("realmId"),
+  realms: createField("realms"),
+  s: createField("s"),
+  set: createField("set"),
+  setData: createField("setData"),
+  size: createField("size"),
+  slot: createField("slot"),
+  slots: createField("slots"),
+  sourceText: createField("sourceText"),
+  stackGet: createField("stackGet"),
+  stackSet: createField("stackSet"),
+  state: createField("state"),
+  storage: createField("storage"),
+  strict: createField("strict"),
+  symbol: createField("symbol"),
+  symbolRegistry: createField("symbolRegistry"),
+  syms: createField("syms"),
+  target: createField("target"),
+  task: createField("task"),
+  tasks: createField("tasks"),
+  text: createField("text"),
+  this: createField("this"),
+  thisMode: createField("thisMode"),
+  type: createField("type"),
+  units: createField("units"),
+  value: createField("value"),
+  var: createField("var"),
+  waiters: createField("waiters"),
+  weakMapData: createField("weakMapData"),
+  weakSetData: createField("weakSetData"),
+  writable: createField("writable"),
+  writeMark: createField("writeMark"),
+  written: createField("written"),
+};
+
+export const getField = (record: Value | undefined, field: Field): Value | undefined => {
   if (!isFunctionValue(record)) return undefined;
   if (getShape(record) > 0) {
-    const slot = getFieldSlots(name)[record.shape];
+    const slot = field.slots[record.shape];
     return slot >= 0 ? record.range[slot] : undefined;
   }
+  if (record.functionClass === "tuple") return undefined;
   const domain = record.domain;
   for (let index = 0; index < domain.length; index++) {
-    if (domain[index] === name) return record.range[index];
+    if (domain[index] === field.name) return record.range[index];
   }
   return undefined;
 };
 
-export const getFieldOf = (record: Value, name: string): Value => {
-  const value = getField(record, name);
-  if (value === undefined) throw new TlaStepEngineFallback(`a record without ${name}`);
+export const getFieldOf = (record: Value | undefined, field: Field): Value => {
+  const value = getField(record, field);
+  if (value === undefined) throw new TlaStepEngineFallback(`a record without ${field.name}`);
   return value;
 };
 
@@ -98,9 +246,9 @@ export const getUnitsKey = (units: Value): string => {
 };
 
 export const getPropertyKey = (key: Value): string => {
-  const type = getField(key, "type");
-  if (type === "string") return `s${getUnitsKey(getFieldOf(key, "value"))}`;
-  if (type === "symbol") return `y${getNumber(getField(key, "id"))}`;
+  const type = getField(key, FIELDS.type);
+  if (type === "string") return `s${getUnitsKey(getFieldOf(key, FIELDS.value))}`;
+  if (type === "symbol") return `y${getNumber(getField(key, FIELDS.id))}`;
   throw new TlaStepEngineFallback("a property key of another type");
 };
 

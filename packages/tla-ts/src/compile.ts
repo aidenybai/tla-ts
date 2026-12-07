@@ -1,4 +1,5 @@
 import type { PreparedModule } from "./tlc/order";
+import type { Value } from "./values";
 import { TlaTypeScriptError } from "./errors";
 import type { JsTlaRuntime } from "./typescript/spec/prepare";
 
@@ -15,6 +16,8 @@ export interface CompiledSpec {
   config: string;
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
+  /** Recompiles the spec with an eval or Function string that its check builds. */
+  learnEvalSource?: (key: Value | undefined) => CompiledSpec;
 }
 
 let jsTlaRuntime: JsTlaRuntime | undefined;

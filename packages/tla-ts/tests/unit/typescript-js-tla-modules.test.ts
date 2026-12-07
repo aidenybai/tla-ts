@@ -2069,6 +2069,39 @@ describe("compiles CommonJS modules as Node loads them", () => {
       ).toContain(THREW);
     });
 
+    describe("throws a SyntaxError at a JSON file that JSON.parse rejects, as Node does", () => {
+      const getInvalid = (expected: string) => ({
+        "main.js": getMain(
+          `import { read } from "./reader.cjs";
+          const log = [read()];
+          try {
+            await import("./invalid.json", { with: { type: "json" } });
+            log.push("loaded");
+          } catch (error) {
+            log.push(error.constructor === SyntaxError);
+          }`,
+          expected,
+        ),
+        "reader.cjs": `exports.read = () => {
+          try {
+            require("./invalid.json");
+            return "loaded";
+          } catch (error) {
+            return error.constructor === SyntaxError;
+          }
+        };`,
+        "invalid.json": "{ notJson: 0 }",
+      });
+
+      it("agrees with Node", async () => {
+        expect((await checkModules(getInvalid("true,true"))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect((await checkModules(getInvalid("true,loaded"))).message).toContain(THREW);
+      });
+    });
+
     it("fails as Node does at an import of JSON without its type", async () => {
       expect(
         (await checkModules({ "main.js": 'import data from "./data.json";', "data.json": "1" }))
