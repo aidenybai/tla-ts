@@ -39,10 +39,11 @@ export interface ExportCounts {
   calledOnLiterals: number;
 }
 
-export const getExportCounts = (
-  sourceFile: ts.SourceFile,
-  model: { exportCounts: ExportCounts | undefined } | undefined,
-) =>
+interface CountedModel {
+  exportCounts: ExportCounts | undefined;
+}
+
+export const getExportCounts = (sourceFile: ts.SourceFile, model: CountedModel | undefined) =>
   model === undefined
     ? hasExports(sourceFile)
       ? { called: 0, functions: 0, calledOnLiterals: 0 }
