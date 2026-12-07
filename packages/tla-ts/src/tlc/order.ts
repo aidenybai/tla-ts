@@ -508,8 +508,7 @@ const createModuleSet = (
             message: `Could not parse module ${name} from file ${name}.tla`,
           },
         ],
-        true,
-        parseError,
+        { isFatal: true, parseError },
       );
     }
   };
