@@ -291,7 +291,6 @@ const checkSpec = async (
   held: HeldOutput | undefined,
   compiled?: CompiledInput,
 ) => {
-  const livenessCheck = args.livenessCheck;
   const version = printer.version;
   printWelcome(printer);
   const temporary = java.temporaryDirectory ?? tmpdir();
@@ -568,12 +567,7 @@ const checkSpec = async (
         learnEvalSource: learnCompiled && ((key) => getLearnedSpec(learnCompiled(key))),
         workers: args.workers,
         workerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
-        livenessCheck:
-          livenessCheck === "off"
-            ? "off"
-            : ["final", "seqfinal"].includes(livenessCheck)
-              ? "final"
-              : "default",
+        livenessCheck: args.livenessCheck,
         seed: args.seed,
         fingerprintPolynomial: args.fingerprintIndex,
         maxSetSize: args.maxSetSize,
