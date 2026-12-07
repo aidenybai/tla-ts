@@ -1,7 +1,7 @@
 Error: Invariant showsLatest is violated.
 
-State 1: Init           query = ""    pending = <<>>           shown = ""
-State 2: type("a")      query = "a"   pending = <<"a">>        shown = ""
-State 3: type("ab")     query = "ab"  pending = <<"a", "ab">>  shown = ""
-State 4: respond("ab")  query = "ab"  pending = <<"a">>        shown = "ab"
-State 5: respond("a")   query = "ab"  pending = <<>>           shown = "a"
+1. Init           query = ""    pending = <<>>           shown = ""
+2. type("a")      query = "a"   pending = <<"a">>        shown = ""
+3. type("ab")     query = "ab"  pending = <<"a", "ab">>  shown = ""
+4. respond("ab")  query = "ab"  pending = <<"a">>        shown = "ab"
+5. respond("a")   query = "ab"  pending = <<>>           shown = "a"

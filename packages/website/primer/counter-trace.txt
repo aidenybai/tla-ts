@@ -1,6 +1,6 @@
 Error: Invariant Small is violated.
 
-State 1: count = 0
-State 2: count = 1
-State 3: count = 2
-State 4: count = 3
+1. Init  count = 0
+2. Next  count = 1
+3. Next  count = 2
+4. Next  count = 3
