@@ -21,16 +21,17 @@ export const createShape = (written: string[]) => {
     .sort((left, right) => compareValues(written[left], written[right]));
   const names = order.map((index) => written[index]);
   const shape = getRecordShape(names);
-  const isReordered = names.some((name, index) => name !== written[index]);
-  return (values: Value[]) => {
+  const writtenKeys = names.some((name, index) => name !== written[index]) ? written : undefined;
+  const make = (values: Value[]) => {
     const record = createSortedRecord(
       names,
       order.map((index) => values[index]),
       shape,
     );
-    if (isReordered) record.writtenKeys = written;
+    if (writtenKeys !== undefined) record.writtenKeys = writtenKeys;
     return record;
   };
+  return Object.assign(make, { names, shape, writtenKeys });
 };
 
 export type Shape = ReturnType<typeof createShape>;
@@ -38,7 +39,7 @@ export type Shape = ReturnType<typeof createShape>;
 const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
 
-export const getField = (record: Value, name: string): Value | undefined => {
+export const getField = (record: Value | undefined, name: string): Value | undefined => {
   if (!isFunctionValue(record)) return undefined;
   if (getShape(record) > 0) {
     const slot = getFieldSlots(name)[record.shape];
@@ -51,7 +52,7 @@ export const getField = (record: Value, name: string): Value | undefined => {
   return undefined;
 };
 
-export const getFieldOf = (record: Value, name: string): Value => {
+export const getFieldOf = (record: Value | undefined, name: string): Value => {
   const value = getField(record, name);
   if (value === undefined) throw new TlaStepEngineFallback(`a record without ${name}`);
   return value;
