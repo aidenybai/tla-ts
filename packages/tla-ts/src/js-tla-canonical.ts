@@ -33,6 +33,7 @@ import {
   PAGE_BITS,
   PAGE_SIZE,
   PROMISE_BITS,
+  REJECTION_BITS,
   setFunctionClass,
   toFiniteFunction,
   toFiniteSet,
@@ -1839,7 +1840,13 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         if (walk !== objectWalk) continue;
         if (nodePage === undefined) {
           const objectClass = getString(slots.sources[slot], "class");
-          if (objectClass === "promise") setSlotBit(pageScratch, PROMISE_BITS, slot);
+          if (objectClass === "promise") {
+            setSlotBit(pageScratch, PROMISE_BITS, slot);
+            const promise = get(slots.sources[slot], "slots");
+            if (get(promise, "state") === "rejected" && get(promise, "isHandled") !== true) {
+              setSlotBit(pageScratch, REJECTION_BITS, slot);
+            }
+          }
           if (WEAK_CLASSES.has(objectClass)) setSlotBit(pageScratch, WEAK_CLASS_BITS, slot);
           if (ENTRY_CLASSES.has(objectClass)) setSlotBit(pageScratch, ENTRY_CLASS_BITS, slot);
           continue;

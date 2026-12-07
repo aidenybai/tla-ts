@@ -275,7 +275,8 @@ export const WEAK_MAP_BITS = 2;
 export const PROMISE_BITS = WEAK_MAP_BITS + PAGE_SIZE / 32;
 export const WEAK_CLASS_BITS = PROMISE_BITS + PAGE_SIZE / 32;
 export const ENTRY_CLASS_BITS = WEAK_CLASS_BITS + PAGE_SIZE / 32;
-export const EDGE_STARTS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
+export const REJECTION_BITS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
+export const EDGE_STARTS = REJECTION_BITS + PAGE_SIZE / 32;
 
 export class CanonicalPage implements FunctionValue {
   readonly kind = "Function";
