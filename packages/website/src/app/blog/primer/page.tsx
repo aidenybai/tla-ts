@@ -5,6 +5,7 @@ import { Footer } from "@/components/footer";
 import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Prose, renderProse } from "@/components/prose";
 import { Section } from "@/components/section";
+import { PRIMER_POST } from "@/lib/posts";
 
 const TYPES_TITLE = "You already do this";
 const GRAPH_TITLE = "A program is a graph";
@@ -86,9 +87,9 @@ const Page = () => (
         ))}
       </Article.Contents>
     </Article.Navigation>
-    <Article.Title>A Formal Verification Primer</Article.Title>
-    <Article.Byline author="Aiden Bai" authorHref="https://aidenybai.com" date="2026-12-07">
-      December 7, 2026
+    <Article.Title>{PRIMER_POST.title}</Article.Title>
+    <Article.Byline author="Aiden Bai" authorHref="https://aidenybai.com" date={PRIMER_POST.date}>
+      {PRIMER_POST.dateLabel}
     </Article.Byline>
     <Article.Body>
       <Prose>

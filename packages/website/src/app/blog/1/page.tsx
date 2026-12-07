@@ -7,6 +7,7 @@ import { Section } from "@/components/section";
 import { renderProse } from "@/components/prose";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
+import { FIRST_POST } from "@/lib/posts";
 
 const BACKGROUND_TITLE = "Background";
 const REASON_TITLE = "Verification is the bottleneck";
@@ -85,9 +86,9 @@ const Page = () => (
         <Article.ContentsLink>{CLOSING_TITLE}</Article.ContentsLink>
       </Article.Contents>
     </Article.Navigation>
-    <Article.Title>Formally Verified TypeScript</Article.Title>
-    <Article.Byline author="Aiden Bai" authorHref="https://aidenybai.com" date="2026-12-06">
-      December 6, 2026
+    <Article.Title>{FIRST_POST.title}</Article.Title>
+    <Article.Byline author="Aiden Bai" authorHref="https://aidenybai.com" date={FIRST_POST.date}>
+      {FIRST_POST.dateLabel}
     </Article.Byline>
     <Article.Body>
       <p className="text-pretty">

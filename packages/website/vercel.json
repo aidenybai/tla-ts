@@ -26,15 +26,12 @@
       "destination": "/playground.html"
     },
     {
+      "source": "/blog",
+      "destination": "/blog.html"
+    },
+    {
       "source": "/blog/(1|primer)",
       "destination": "/blog/$1.html"
-    }
-  ],
-  "redirects": [
-    {
-      "source": "/blog",
-      "destination": "/blog/1",
-      "permanent": false
     }
   ],
   "headers": [
