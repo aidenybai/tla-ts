@@ -53,7 +53,7 @@ export class NLocalBase {
   }
 }
 
-export type NBase = NEnvBase | NLocalBase | typeof UNRESOLVABLE | NativeValue;
+type NBase = NEnvBase | NLocalBase | typeof UNRESOLVABLE | NativeValue;
 
 export class NRef {
   readonly base: NBase;

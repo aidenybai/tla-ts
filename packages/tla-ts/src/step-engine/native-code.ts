@@ -98,7 +98,7 @@ export const toObject = (slot: Slot): NObj => {
   return slot;
 };
 
-export const toResult = (slot: Slot): NativeValue | typeof ABRUPT =>
+const toResult = (slot: Slot): NativeValue | typeof ABRUPT =>
   slot === ABRUPT ? ABRUPT : toNative(slot);
 
 const toCompletion = (slot: Slot): NCompletion => {
