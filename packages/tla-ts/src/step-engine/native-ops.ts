@@ -31,7 +31,10 @@ import {
   getIteratedResult,
   loopContinues,
   NIterated,
+  getFragment,
   runCode,
+  runFragment,
+  toNative,
   runInstantiate,
   runLoop,
   toIterated,
@@ -3780,5 +3783,107 @@ export const createNativePorts = (program: Program): NativePorts => {
     const completion = heap().completion;
     return completion.type === "return" ? completion.value : ABRUPT;
   };
+  define("ModuleAt", ["state", "raw"], "raw", (_state: unknown, id: Value) => {
+    const module = lookup(heap().getField(FIELDS.modules), id);
+    if (module === undefined) throw new TlaStepEngineFallback("a module that isn't loaded");
+    return module;
+  });
+  define(
+    "CreateArrayFromList",
+    ["state", "n"],
+    "result",
+    (_state: unknown, values: NativeValue) => {
+      const list = toList(values);
+      const id = heap().allocObject(
+        intrinsic("ArrayPrototype"),
+        "array",
+        registers.constants.makeNone([true]),
+      );
+      heap().putOwn(id, "length", dataDesc(list.length, true, false, false));
+      for (let index = 0; index < list.length; index++) {
+        heap().putOwn(id, String(index), dataDesc(list[index], true, true, true));
+      }
+      return heap().getRef(id);
+    },
+  );
+  const getModelPort = (name: string) => {
+    const port = ports.get(name);
+    if (port === undefined) throw new TlaStepEngineFallback(`a model call without ${name}`);
+    return port;
+  };
+  const readModelBinding = (name: string): Result => {
+    const context = getFragment(natives, "ModelContext@ProgramCode");
+    if (context === null) throw new TlaStepEngineFallback("a model context that doesn't compile");
+    const reference = getModelPort("ResolveBinding").run(
+      STATE,
+      toNative(runFragment(context, [])),
+      name,
+      true,
+    );
+    return reference === ABRUPT ? ABRUPT : getValue(toNative(reference));
+  };
+  const settleModel = (result: Slot): Slot => {
+    const settle = getFragment(natives, "SettleJobs@ProgramCode");
+    if (settle === null) throw new TlaStepEngineFallback("SettleJobs that doesn't compile");
+    const settled = result === ABRUPT ? ABRUPT : runFragment(settle, []);
+    if (!isEmptyModel(heap().getField(FIELDS.exitCode))) {
+      throw new TlaStepEngineFallback("a checked call that exits");
+    }
+    return settled === ABRUPT ? ABRUPT : result;
+  };
+  define(
+    "ModelCall",
+    ["state", "raw", "n"],
+    "result",
+    (_state: unknown, name: Value, args: NativeValue) => {
+      const text = unitsToString(name);
+      if (text.startsWith("module.exports.")) {
+        throw new TlaStepEngineFallback("a model call of module.exports");
+      }
+      const func = readModelBinding(text);
+      const helper = callTla(program, "ActionHelper@ProgramCode", [name]);
+      const isPlainCall = getList(helper).length === 0;
+      const target =
+        func === ABRUPT || isPlainCall ? func : readModelBinding(unitsToString(helper));
+      const result =
+        target === ABRUPT
+          ? ABRUPT
+          : getModelPort("Call").run(
+              STATE,
+              target,
+              undefined,
+              isPlainCall ? toList(args) : [toNative(func), ...toList(args)],
+            );
+      return settleModel(result);
+    },
+  );
+  define(
+    "PathCall",
+    ["state", "raw", "raw", "n"],
+    "result",
+    (_state: unknown, path: Value, isNew: Value, args: NativeValue) => {
+      const names = getList(path);
+      let value = readModelBinding(unitsToString(names[0]));
+      let thisValue: NativeValue = undefined;
+      for (let index = 1; index < names.length && value !== ABRUPT; index++) {
+        if (!(value instanceof NObj)) {
+          throw new TlaStepEngineFallback("a constructor read from a value that isn't an object");
+        }
+        thisValue = value;
+        value = get(value, unitsToString(names[index]));
+      }
+      if (value === ABRUPT) return ABRUPT;
+      if (isNew !== false || !isCallable(value)) {
+        throw new TlaStepEngineFallback("a path call of a constructor or of no function");
+      }
+      return settleModel(getModelPort("Call").run(STATE, value, thisValue, toList(args)));
+    },
+  );
+  define("Completed", ["result"], "result", (result: Result) => {
+    if (result === ABRUPT && heap().completion.type === "throw") {
+      throw new TlaStepEngineFallback("a model call that throws");
+    }
+    return result;
+  });
   return natives;
 };
