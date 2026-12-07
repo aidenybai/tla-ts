@@ -113,6 +113,6 @@ describe("normalizes a page whose records it builds on demand", () => {
     expect(formatValue(truncatePage(lazy.page, 3).range[2])).toBe(formatValue(eagerRange[2]));
     expect(formatValue(lazy.page.range[0])).toBe(formatValue(eagerRange[0]));
     expect(formatValue(eagerRange[1])).not.toBe(formatValue(buildRecord()));
-    expect(lazy.getBuilds()).toBe(3);
+    expect(lazy.getBuilds()).toBe(2);
   });
 });

@@ -296,6 +296,7 @@ export class CanonicalPage implements FunctionValue {
   makeRecord: (page: CanonicalPage, slot: number) => Value;
   writtenSlots: Int32Array | undefined;
   made: Value[] | undefined = undefined;
+  origin: CanonicalPage | undefined = undefined;
 
   constructor(
     edges: Int32Array,
@@ -334,8 +335,9 @@ export class CanonicalPage implements FunctionValue {
 export const isCanonicalPage = (value: Value): value is CanonicalPage =>
   value instanceof CanonicalPage;
 
-const makePageRecord = (page: CanonicalPage, slot: number) => {
-  const record = page.makeRecord(page, slot);
+const makePageRecord = (page: CanonicalPage, slot: number): Value => {
+  const record =
+    page.origin === undefined ? page.makeRecord(page, slot) : getPageRecord(page.origin, slot);
   page.records[slot] = record;
   if ((page.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeDeeply(record);
   return record;
@@ -393,7 +395,8 @@ export const writePageRecords = (page: CanonicalPage, slots: number[], values: V
     page.makeRecord,
     writtenSlots,
   );
-  written.flags = VALUE_PAGE | (page.flags & VALUE_NORMALIZE_ON_BUILD);
+  written.flags = VALUE_PAGE;
+  written.origin = page.origin ?? page;
   return written;
 };
 
@@ -420,7 +423,8 @@ export const truncatePage = (page: CanonicalPage, count: number) => {
     page.makeRecord,
     isWritten ? writtenSlots : undefined,
   );
-  truncated.flags = VALUE_PAGE | (page.flags & VALUE_NORMALIZE_ON_BUILD);
+  truncated.flags = VALUE_PAGE;
+  truncated.origin = page.origin ?? page;
   if (!isPageHashReady(page)) return truncated;
   let hash = page.hash;
   for (let slot = count; slot < page.records.length; slot++) {
