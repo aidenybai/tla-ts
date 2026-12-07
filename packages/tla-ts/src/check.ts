@@ -700,6 +700,7 @@ const searchStates = (
     specification.moduleOperators,
     specification.runtimeInvariants,
     specification.instanceActions,
+    specification.linkTraceOperator,
   );
   const findViolatedAssumption = () =>
     findAssumptionViolation(
