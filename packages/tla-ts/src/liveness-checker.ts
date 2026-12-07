@@ -754,13 +754,10 @@ export const createLiveGraph = <State>(
         };
       }
       case "Action": {
-        const enabled = expression.enabled && getAtomId(expression.enabled);
         const position = getPosition(expression);
         const holdsAction = holdsStepAtom && stepAtoms.has(expression) ? holdsStepAtom : holds;
-        return (state, row, offset, next) =>
-          !(enabled !== undefined && row[offset + enabled] === 0) &&
-          next !== undefined &&
-          holdsAction(position, state, next);
+        return (state, _row, _offset, next) =>
+          next !== undefined && holdsAction(position, state, next);
       }
       case "Not": {
         const body = compileCheck(expression.body);
