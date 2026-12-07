@@ -200,37 +200,43 @@ CheckKept(s, t) ==
 IsChanged(s, r) == r.s.written /\ ~CheckKept(s, r.s)
 ChangedStop(name) ==
   Assert(FALSE, "tla-ts can't check " \o UnitsToString(name) \o " as a function that changes nothing: its call changes the program's state")
-\* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
-\* where it returns and the call's result where it throws, whose text ThrownText gives, and
-\* whether it returns and changes what existed.
+\* A call of name that an assumption checks, in each run the host's clock may give: what it throws,
+\* as data rather than a failure, <<>> where every run returns and a run's result where one throws,
+\* whose text ThrownText gives, and whether a run returns and changes what existed.
 AssumedOf(s, name, args) ==
-  LET r == ModelCall(s, name, args) IN
-  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r)]
+  LET call == [name |-> name, args |-> args]
+      first == ClockRun(call, s, <<>>)
+      runs == {NotExited(r) : r \in IF first.s.time.taken = <<>> THEN {first} ELSE ClockRuns(call, s)}
+      thrown == {r \in runs : r.c.type = "throw"}
+  IN [thrown |-> IF thrown = {} THEN <<>> ELSE <<CHOOSE r \in thrown : TRUE>>,
+      changed |-> \E r \in runs : r.c.type # "throw" /\ IsChanged(s, r)]
 \* AssumedOf of the arguments that c converts, [s, args], with them, which the later checks of
 \* functions of the same parameters' domains call with rather than converting them again.
 ConvertedAssumedOf(c, name) ==
   LET outcome == AssumedOf(c.s, name, c.args) IN
   [thrown |-> outcome.thrown, changed |-> outcome.changed, converted |-> c]
-\* A call of name that a check makes, which stops where it changes what existed as the check
-\* started, as only a step may change the state: the frame reads a function as a check where it
-\* sees no change.
-CheckCall(s, name, args) ==
-  LET r == ModelCall(s, name, args) IN IF IsChanged(s, r) THEN ChangedStop(name) ELSE r
-\* Whether a call of name returns true.
-HoldsOf(s, name, args) == Val(Completed(CheckCall(s, name, args))) = True
-\* Whether a call of name returns, for a check that only calls it.
-ReturnsOf(s, name, args) == Completed(CheckCall(s, name, args)).c.type = "normal"
-\* Whether a call of name returns, for a check that only calls it, or throws an error other than a
-\* fault, which the check counts as no violation.
+\* The runs of a call of name that a check makes, one for each way the host's clock may go, which
+\* stop where one changes what existed as the check started, as only a step may change the state:
+\* the frame reads a function as a check where it sees no change.
+CheckRuns(s, name, args) ==
+  LET call == [name |-> name, args |-> args]
+      first == ClockRun(call, s, <<>>)
+      runs == IF first.s.time.taken = <<>> THEN {first} ELSE ClockRuns(call, s)
+  IN {IF IsChanged(s, r) THEN ChangedStop(name) ELSE r : r \in {NotExited(x) : x \in runs}}
+\* Whether each run of a call of name returns true.
+HoldsOf(s, name, args) == \A r \in CheckRuns(s, name, args) : Val(Completed(r)) = True
+\* Whether each run of a call of name returns, for a check that only calls it.
+ReturnsOf(s, name, args) == \A r \in CheckRuns(s, name, args) : Completed(r).c.type = "normal"
+\* Whether each run of a call of name returns, for a check that only calls it, or throws an error
+\* other than a fault, which the check counts as no violation.
 FaultReturnsOf(s, name, args, documented) ==
-  LET r == CheckCall(s, name, args) IN
-  IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE TRUE
+  \A r \in CheckRuns(s, name, args) : IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE TRUE
 UnsettledText(name) ==
   "tla-ts can't tell whether " \o UnitsToString(name) \o " is an invariant: it returns false, and its return type may be a boolean but needn't be. Give it the return type boolean to check that it holds, or another type to check that it returns"
 \* Whether a call of name returns, for a check whose return type may be a boolean but needn't be,
 \* which stops where it returns false, as there it fails as an invariant and holds as a check.
 SettledOf(s, name, args) ==
-  IF Val(Completed(CheckCall(s, name, args))) = False THEN Assert(FALSE, UnsettledText(name)) ELSE TRUE
+  \A r \in CheckRuns(s, name, args) : IF Val(Completed(r)) = False THEN Assert(FALSE, UnsettledText(name)) ELSE TRUE
 \* What a check shows of a value: TLA+'s values of today's compiler's model, where a number is an
 \* integer, a string a string, an array a sequence, a Set a set, a Map a function, and another
 \* object a record of its enumerable own data properties.

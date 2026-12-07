@@ -609,8 +609,8 @@ describe("tells a native answer where JS.tla stops", () => {
   const source = `export const step = (n: 0 | 1) => [1, 2, 3].filter((value) => value * 2 > n).length;
 `;
   const change: [string, string] = [
-    "AssumedOf(s, name, args) ==\n  LET r == ModelCall(s, name, args) IN",
-    'AssumedOf(s, name, args) ==\n  LET r == Assert(FALSE, "the changed AssumedOf stops") IN',
+    "AssumedOf(s, name, args) ==\n  LET call ==",
+    'AssumedOf(s, name, args) ==\n  LET call == IF Assert(FALSE, "the changed AssumedOf stops") THEN {} ELSE',
   ];
 
   it("stops where JS.tla runs alone", async () => {

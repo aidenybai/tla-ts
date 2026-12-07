@@ -713,6 +713,54 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("checks a function in each way a comparison of the host's clock's times goes", () => {
+    const getFunction = (slow: string) =>
+      `export const getSpeed = () => {\n  const start = performance.now();\n  const items = performance.now() - start > 5 ? ${slow} : [];\n  return items.length;\n};\n`;
+
+    const runSlowInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          'const times = [0, 10];\nperformance.now = () => times.shift();\nconst { getSpeed } = await import("./speed.mjs");\ntry {\n  console.log(getSpeed());\n} catch (error) {\n  console.log(error.name);\n}',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+
+    it("passes a function that returns in each way", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "speed.mjs"), getFunction('["slow"]'));
+      expect(runSlowInNode(directory)).toBe("1");
+      expect(runCli(directory, ["speed.mjs"]).stdout).toContain(
+        "Model checking completed. No error has been found.",
+      );
+    });
+
+    it("rejects a function that fails where the time between the reads is long", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "speed.mjs"), getFunction("undefined"));
+      expect(runSlowInNode(directory)).toBe("TypeError");
+      expect(runCli(directory, ["speed.mjs"]).stdout).toContain(
+        "getSpeed throws: TypeError: Cannot read properties of undefined (reading 'length')",
+      );
+    });
+
+    it.each([
+      [3, "Model checking completed. No error has been found.", "false"],
+      [2, "Error: Invariant isBounded is violated.", "true"],
+    ])("checks an invariant that reads the clock, bounded by %i", (bound, verdict, isViolated) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.mjs"),
+        `let count = 0;\nexport const bump = () => {\n  count = (count + 1) % 3;\n};\nexport const isBounded = () => {\n  const start = performance.now();\n  return performance.now() - start > 5 || count < ${bound};\n};\n`,
+      );
+      const result = runCli(directory, ["-frame", "model.mjs"]);
+      expect(result.stdout).toContain(verdict);
+      expect(isViolatedInNode(directory, "model.mjs", 2, result.stdout)).toBe(isViolated);
+    });
+  });
+
   describe("stops a program as it loads without rerunning it for TLC's positions", () => {
     it("prints the stop and exits as TLC's rerun would", () => {
       const directory = copyFixtures("passing");

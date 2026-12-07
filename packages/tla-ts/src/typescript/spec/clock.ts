@@ -471,12 +471,15 @@ export const getClockDefinitions = (
   return [...DEFINITIONS.split(/\n(?=[A-Z])/).map(getHeader), ...changed.values()];
 };
 
-export const getClockRuns = (run: string, end = "r") => String.raw`RECURSIVE ClockForks(_, _, _)
-ClockForks(call, s, forced) ==
+export const getClockRuns = (run: string, end = "r") => String.raw`ClockRun(call, s, forced) ==
   LET t == [s EXCEPT !.time.forced = forced, !.time.taken = <<>>]
       r == ${run}
+  IN [r EXCEPT !.s.time.forced = s.time.forced]
+RECURSIVE ClockForks(_, _, _)
+ClockForks(call, s, forced) ==
+  LET r == ClockRun(call, s, forced)
       taken == r.s.time.taken
-  IN {[r EXCEPT !.s.time.forced = s.time.forced]}
+  IN {r}
      \cup UNION {UNION {ClockForks(call, s, [i \in 1..(j - 1) |-> taken[i].choice] \o <<b>>) : b \in 2..taken[j].count} :
                  j \in (Len(forced) + 1)..Len(taken)}
 ClockRunEnd(r) == ${end}

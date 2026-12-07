@@ -3,6 +3,7 @@ import { TlaError, TlaStepEngineDifferenceError, TlaStepEngineFallback } from ".
 import { isCheckKept } from "./js-tla-canonical";
 import {
   createRecord,
+  createSortedRecord,
   createTuple,
   formatValue,
   isCanonicalPage,
@@ -153,6 +154,24 @@ const NOT_COMPILED: unique symbol = Symbol("not compiled");
 
 const EXPORTS_PREFIX = "module.exports.";
 
+const TIME = createField("time");
+
+const FORCED = createField("forced");
+
+const TAKEN = createField("taken");
+
+const setForced = (forced: Value) => {
+  const time = getFunction(registers.nativeHeap.getField(TIME));
+  registers.nativeHeap.setField(
+    "time",
+    createSortedRecord(
+      time.domain,
+      time.domain.map((name, index) => (name === "forced" ? forced : time.range[index])),
+      time.shape,
+    ),
+  );
+};
+
 const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram) => {
   const name = unitsToString(args[1]);
   const called = name.startsWith(EXPORTS_PREFIX)
@@ -161,10 +180,11 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
   if (called !== undefined && getFieldOf(getFieldOf(called, FIELDS.c), FIELDS.type) !== "normal") {
     return undefined;
   }
+  const state = called === undefined ? args[0] : getFieldOf(called, FIELDS.s);
   return runNative(
     stepEngine,
     engine,
-    called === undefined ? args[0] : getFieldOf(called, FIELDS.s),
+    state,
     (natives) => {
       const settle = getFragment(natives, "SettleJobs@ProgramCode");
       const call = natives.ports.get("Call");
@@ -180,6 +200,7 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
         return NOT_COMPILED;
       }
       addCount(counts.entries, "AssumedOf");
+      setForced(createTuple([]));
       if (called === undefined) return modelCall.run(STATE, args[1], fromTla(args[2]));
       const func = fromTla(getFieldOf(getFieldOf(called, FIELDS.c), FIELDS.value));
       const helper = callTla(engine.program, "ActionHelper@ProgramCode", [args[1]]);
@@ -200,7 +221,13 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
       }
       return settled === ABRUPT ? ABRUPT : result;
     },
-    (result) => getAssumed(args[0], result),
+    (result) => {
+      if (getList(getFieldOf(registers.nativeHeap.getField(TIME), TAKEN)).length > 0) {
+        throw new TlaStepEngineFallback("a checked call that the host's clock forks");
+      }
+      setForced(getFieldOf(getFieldOf(state, TIME), FORCED));
+      return getAssumed(args[0], result);
+    },
   );
 };
 
