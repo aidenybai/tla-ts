@@ -17,6 +17,7 @@ interface EngineResult {
   fallbacks: [string, number][];
   crossings: [string, number][];
   isHeapKept: boolean;
+  rankedCount: number;
 }
 
 type Mode = "default" | "off" | "on" | "differential" | "differential-nested";
@@ -33,12 +34,14 @@ const createWorker = (mode: Mode) => {
     import(workerData.source + "/typescript/spec/model.ts"),
     import(workerData.source + "/typescript/spec/prepare.ts"),
     import(workerData.source + "/step-engine/engine.ts"),
-  ]).then(([parallel, model, prepare, engine]) => ({
+    import(workerData.source + "/values.ts"),
+  ]).then(([parallel, model, prepare, engine, values]) => ({
     check: parallel.check,
     compileModelToJsTla: model.compileModelToJsTla,
     runtime: prepare.prepareRuntime(workerData.directory),
     counts: engine.counts,
     registers: engine.registers,
+    getRankedCount: values.getRankedCount,
   }));
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
@@ -68,6 +71,7 @@ const createWorker = (mode: Mode) => {
         fallbacks: [...counts.fallbacks],
         crossings: [...counts.crossings],
         isHeapKept: loaded.registers.nativeHeap !== undefined,
+        rankedCount: loaded.getRankedCount(),
       });
     } catch (error) {
       parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, entries: [], fallbacks: [], crossings: [], isHeapKept: false });
@@ -148,7 +152,7 @@ export const tick = (n: 0 | 1) => {
   });
 
   it("keeps no native heap once a check ends", async () => {
-    const native = await checkModel(getSource(3), "on");
+    const native = await checkModel(getSource(3), "default");
     expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
     expect(native.isHeapKept).toBe(false);
   });
@@ -265,7 +269,7 @@ export const map = (self: 0 | 1 | 2, f: (a: 0 | 1 | 2) => 0 | 1 | 2) => {
 
   it("agrees with JS.tla without falling back to it", async () => {
     const native = await checkModel(getSource(4), "differential", fileName);
-    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
     expect(native.status).toBe("success");
     expect(native.fallbacks.filter((entry) => entry[0].includes("lazy"))).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(4), "off", fileName)));
@@ -306,6 +310,39 @@ export const step = (n: 0 | 1) => advance(n);
     const native = await checkModel(getSource(112), "differential");
     expect(native.message).toContain("too far: 122");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(112), "off")));
+  });
+});
+
+describe("keeps each state's objects and bindings as its step left them", () => {
+  const getSource = (most: number) =>
+    `const box: { items: number[]; total: number } = { items: [], total: 0 };
+let calls = 0;
+const count = (() => {
+  let sum = 0;
+  return (n: number) => (sum += 2 * n);
+})();
+export const add = (n: 1 | 2) => {
+  calls++;
+  const sum = count(n);
+  box.items.push(n);
+  box.total += n;
+  if (box.items.length > 2) box.items.shift();
+  if (calls > ${most}) throw new Error("too many: " + box.items.join(",") + " " + box.total + " " + sum);
+  return box.total + sum;
+};
+`;
+
+  it("agrees with JS.tla across steps from a shared state", async () => {
+    const native = await checkModel(getSource(3), "default");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.distinct).toBeGreaterThan(8);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(2), "differential");
+    expect(native.message).toContain("too many: 1,1 3 6");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
   });
 });
 
@@ -1674,5 +1711,39 @@ export const unpack = (n: 0 | 1 | 2) => {
     const native = await checkModel(getSource(45), "differential");
     expect(native.message).toContain("wrong: 44");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(45), "off")));
+  });
+});
+
+describe("converts a check's arguments natively", () => {
+  const getSource = (constructed: string) =>
+    `${constructed}class Box {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+}
+export const box = (value: 0 | 1): Box => new Box(value);
+export const add = (first: Box, second: Box) => first.value + second.value;
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(""), "differential");
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(
+      getCrossed(native, ["ModuleAt", "ModelCall", "PathCall", "Completed", "CreateArrayFromList"]),
+    ).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(""), "off")));
+  });
+
+  it("leaves JS.tla the state it started from where a conversion falls back partway", async () => {
+    const native = await checkModel(getSource("export "), "default");
+    const tla = await checkModel(getSource("export "), "off");
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(native.fallbacks.map((entry) => entry[0])).toContain(
+      "native: a path call of a constructor or of no function",
+    );
+    expect(getCounts(native)).toEqual(getCounts(tla));
+    expect(native.rankedCount).toBe(tla.rankedCount);
   });
 });

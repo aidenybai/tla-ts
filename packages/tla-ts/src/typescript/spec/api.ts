@@ -5,7 +5,7 @@ import { isEsModule } from "../exceptions";
 import { createLibrary } from "../program";
 import { createMemorySystem, getHostSystem } from "../system";
 import { getClockRuns } from "./clock";
-import { compileToJsTla } from "./compile";
+import { compileToJsTla, type JsTlaSpec } from "./compile";
 import { type ExportCounts, getExportCounts } from "./frame";
 import { foldNames } from "./library";
 import { compileModelToJsTla } from "./model";
@@ -76,17 +76,21 @@ export const compileJsTla = (
           { steps: SCRIPT_STEPS, entries: [] },
           system,
         );
-  return {
-    name: spec.name,
-    source: spec.source,
+  const getCompiled = (compiled: JsTlaSpec): CompiledSpec => ({
+    name: compiled.name,
+    source: compiled.source,
     // A spec without variables has a next-state action that TLC reads only within a formula.
     config: isScriptFile
-      ? spec.config.replace("INIT Init\nNEXT Next", "SPECIFICATION Spec")
-      : /^CHECK_DEADLOCK /m.test(spec.config)
-        ? spec.config
-        : `${spec.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`,
-    loadModule: spec.loadModule,
-    preparedModules: spec.preparedModules,
+      ? compiled.config.replace("INIT Init\nNEXT Next", "SPECIFICATION Spec")
+      : /^CHECK_DEADLOCK /m.test(compiled.config)
+        ? compiled.config
+        : `${compiled.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`,
+    loadModule: compiled.loadModule,
+    preparedModules: compiled.preparedModules,
+    learnEvalSource: (key) => getCompiled(compiled.learnEvalSource(key)),
+  });
+  return {
+    ...getCompiled(spec),
     codeLength: spec.codeLength,
     exportCounts: getExportCounts(sourceFile, model),
     regions: spec.regions.flatMap((region) => {

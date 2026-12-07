@@ -2438,6 +2438,7 @@ export const planModel = (
               ? NATIVE_MODULE
               : compiled.loadModule(name),
       isScript: false,
+      learnEvalSource: (key) => finish(compiled.learnEvalSource(key), shared),
       variables: today.variables,
       notes,
       exportCounts: today.exportCounts,
