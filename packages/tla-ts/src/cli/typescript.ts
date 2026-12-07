@@ -34,6 +34,8 @@ import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { JsTlaSpec } from "../typescript/spec/compile";
+import type { Value } from "../values";
 import type { ExportCounts } from "../typescript/spec/frame";
 
 interface NodeWarning {
@@ -41,13 +43,17 @@ interface NodeWarning {
   code: string | undefined;
 }
 
-export interface CompiledInput {
-  path: string;
-  specPath: string;
+export interface LearnedInput {
   source: string;
   config: string;
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
+  learnEvalSource?: (key: Value | undefined) => LearnedInput;
+}
+
+export interface CompiledInput extends LearnedInput {
+  path: string;
+  specPath: string;
   isScript: boolean;
   notes: string[];
   warnings?: readonly NodeWarning[];
@@ -208,6 +214,9 @@ interface NodeFile {
   sites: ReadonlyMap<number, string>;
 }
 
+// Node's GetErrorSource cuts its underline at 1020 characters.
+const NODE_UNDERLINE_WIDTH = 1020;
+
 const ERROR_TEXT = String.raw`NodeStartsWith(u, p) == Len(u) >= Len(p) /\ SubSeq(u, 1, Len(p)) = p
 NodeEndsWith(u, p) == Len(u) >= Len(p) /\ SubSeq(u, Len(u) - Len(p) + 1, Len(u)) = p
 NodeIncludes(u, p) == StringIndexOf(u, p, 0) # -1
@@ -299,9 +308,11 @@ NodeErrorSource(s, v) ==
       line == FileLines[f][n]
       pad == FilePads[f][n]
       column == w.positions[1][3]
+      isCut == column > ${NODE_UNDERLINE_WIDTH}
   IN IF column > Len(line) + 1 THEN Empty
      ELSE FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<10>> \o line \o <<10>>
-          \o [i \in 1..(column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32] \o <<94>>`;
+          \o [i \in 1..(IF isCut THEN ${NODE_UNDERLINE_WIDTH} ELSE column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32]
+          \o (IF isCut THEN <<>> ELSE <<94>>)`;
 
 const getJsTlaScriptSteps = (
   files: readonly NodeFile[],
@@ -496,10 +507,11 @@ const compileJsTlaEntry = async (
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
       const bytes = Buffer.from(fileLines[start.line], "utf8");
-      const padding = Array.from({ length: start.character }, (_value, index) =>
-        bytes[index] === 9 ? "\t" : " ",
+      const underline = Array.from(
+        { length: Math.min(start.character + 1, NODE_UNDERLINE_WIDTH) },
+        (_value, index) => (index === start.character ? "^" : bytes[index] === 9 ? "\t" : " "),
       ).join("");
-      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${padding}^`;
+      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${underline}`;
       return isNodeText(location) ? location : undefined;
     };
   const getLocation = getLocationIn(url, lines, sourceFile);
@@ -602,13 +614,17 @@ const compileJsTlaEntry = async (
           },
           system,
         );
+  const getLearned = (learned: JsTlaSpec): LearnedInput => ({
+    source: learned.source,
+    config: learned.config,
+    loadModule: learned.loadModule,
+    preparedModules: learned.preparedModules,
+    learnEvalSource: (key) => getLearned(learned.learnEvalSource(key)),
+  });
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
-    source: spec.source,
-    config: spec.config,
-    loadModule: spec.loadModule,
-    preparedModules: spec.preparedModules,
+    ...getLearned(spec),
     isScript: isScriptFile,
     notes: model?.notes ?? [],
     warnings: await getTypelessWarnings(path, text, spec.typelessModules),

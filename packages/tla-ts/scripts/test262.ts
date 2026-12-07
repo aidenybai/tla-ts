@@ -41,11 +41,6 @@ interface Metadata {
   isModule: boolean;
 }
 
-interface NodeFailure {
-  reason: string;
-  thrownType: string | undefined;
-}
-
 // tla-ts takes local time to be UTC, so Node's Date must too.
 process.env.TZ = "UTC";
 
@@ -229,11 +224,6 @@ const getMetadata = (source: string): Metadata => {
 
 const BUILT_STRING = /\bbuildString\(/;
 
-// Tests that end Node itself, such as with a segmentation fault, which would end this script.
-const NODE_CRASHES = new Set([
-  "language/statements/await-using/syntax/await-using-invalid-assignment-next-expression-for.js",
-]);
-
 const getSkipReason = (id: string, metadata: Metadata) => {
   if (metadata.isNegative && !metadata.isSyntaxError && metadata.thrownType === undefined) {
     return "negative test";
@@ -250,27 +240,6 @@ process.on("unhandledRejection", (reason) => {
   rejections.push(reason);
 });
 
-const getNodeError = (source: string, isSloppy: boolean) =>
-  getNodeScriptsError([
-    ts.transpileModule(source, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ESNext,
-        moduleDetection: ts.ModuleDetectionKind.Legacy,
-        alwaysStrict: !isSloppy,
-      },
-    }).outputText,
-  ]);
-
-const isObject = (value: unknown): value is object =>
-  (typeof value === "object" && value !== null) || typeof value === "function";
-
-const getThrownType = (value: unknown) => {
-  const constructor: unknown = isObject(value) ? Reflect.get(value, "constructor") : undefined;
-  const name: unknown = isObject(constructor) ? Reflect.get(constructor, "name") : undefined;
-  return typeof name === "string" ? name : undefined;
-};
-
 const HOST_262 = `(newGlobal) => Object.defineProperty(globalThis, "$262", {
   value: Object.defineProperty({}, "createRealm", {
     value: { createRealm() { return newGlobal(); } }.createRealm,
@@ -283,9 +252,7 @@ const HOST_262 = `(newGlobal) => Object.defineProperty(globalThis, "$262", {
   configurable: true,
 })`;
 
-const getNodeScriptsError = async (
-  scripts: readonly string[],
-): Promise<NodeFailure | undefined> => {
+const getNodeScriptsError = async (scripts: readonly string[]): Promise<string | undefined> => {
   const timers: (() => void)[] = [];
   try {
     const global = Object.assign(createContext(constants.DONT_CONTEXTIFY), {
@@ -306,11 +273,9 @@ const getNodeScriptsError = async (
     await new Promise((resolve) => {
       setImmediate(resolve);
     });
-    return rejections.length > 0
-      ? { reason: `Unhandled rejection: ${String(rejections[0])}`, thrownType: undefined }
-      : undefined;
+    return rejections.length > 0 ? `Unhandled rejection: ${String(rejections[0])}` : undefined;
   } catch (error) {
-    return { reason: String(error), thrownType: getThrownType(error) };
+    return String(error);
   } finally {
     rejections.length = 0;
   }
@@ -325,23 +290,18 @@ const transpileModule = (source: string) =>
     },
   }).outputText;
 
-const getProcessFailure = (run: SpawnSyncReturns<string>): NodeFailure | undefined => {
-  if (run.status === 0) return undefined;
-  const lines = run.stderr.split("\n");
-  return {
-    reason: lines.find((line) => /^\w*Error\b/.test(line)) ?? `exit ${run.status}`,
-    thrownType: lines.find((line) => line.startsWith(THROWN_LINE))?.slice(THROWN_LINE.length),
-  };
-};
+const getProcessFailure = (run: SpawnSyncReturns<string>) =>
+  run.status === 0
+    ? undefined
+    : (run.stderr.split("\n").find((line) => /^\w*Error\b/.test(line)) ?? `exit ${run.status}`);
 
 // Runs a module in Node, from the path of a test that imports fixtures, which Node runs from files.
 const getModuleError = (source: string, path?: string) => {
-  const output = transpileModule(source);
-  if (path !== undefined) writeFileSync(path, output);
+  if (path !== undefined) writeFileSync(path, source);
   return getProcessFailure(
     path === undefined
       ? spawnSync(process.execPath, ["--require", HOST_PATH, "--input-type=module", "-"], {
-          input: output,
+          input: source,
           encoding: "utf8",
         })
       : spawnSync(
@@ -387,26 +347,6 @@ const isEarlyError = (code: number) =>
 const isModuleSyntaxError = (source: string) =>
   spawnSync(process.execPath, ["--input-type=module", "--check"], { input: source }).status !== 0;
 
-const getParseError = (text: string, path: string, moduleDetection: ts.ModuleDetectionKind) => {
-  const program = ts.createProgram({
-    rootNames: [path],
-    options: {
-      target: ts.ScriptTarget.ESNext,
-      module: ts.ModuleKind.ESNext,
-      moduleDetection,
-      allowJs: true,
-      noLib: true,
-      noResolve: true,
-      types: [],
-    },
-    host: {
-      ...ts.createCompilerHost({}),
-      getSourceFile: (fileName, options) => ts.createSourceFile(fileName, text, options),
-    },
-  });
-  return program.getSyntacticDiagnostics().at(0);
-};
-
 const isNodeSyntaxError = (source: string) => {
   try {
     new Script(source);
@@ -432,12 +372,6 @@ const runSyntaxTest = (id: string, source: string, metadata: Metadata): TestRun 
     !metadata.flags.includes("raw") && (metadata.flags.includes("onlyStrict") || metadata.isModule)
       ? '"use strict";\n'
       : "";
-  const isRejected = metadata.isModule
-    ? isModuleSyntaxError(source)
-    : isNodeSyntaxError(`${strict}${source}`);
-  if (!isRejected) {
-    return { id, outcome: "skipped", reason: "Node accepts it" };
-  }
   const program = `${strict}${source}`;
   try {
     getEmitted(program, metadata.isModule);
@@ -445,8 +379,11 @@ const runSyntaxTest = (id: string, source: string, metadata: Metadata): TestRun 
   } catch (error) {
     return getSyntaxRun(id, error);
   }
+  const isRejected = metadata.isModule ? isModuleSyntaxError(source) : isNodeSyntaxError(program);
   // JS.tla's compile accepts a program that Node rejects.
-  return { id, outcome: "untranslatable", reason: "tla-ts can't tell this SyntaxError" };
+  return isRejected
+    ? { id, outcome: "untranslatable", reason: "tla-ts can't tell this SyntaxError" }
+    : { id, outcome: "wrong", reason: "tla-ts accepts a program that the spec rejects" };
 };
 
 const getNumbers = (node: ts.Expression | undefined) =>
@@ -554,17 +491,10 @@ process.on("beforeExit", () => { timers.splice(0).forEach((callback) => callback
 );
 
 const HOST_PATH = join(MODULE_DIRECTORY, "host.cjs");
-const THROWN_LINE = "test262 thrown: ";
 writeFileSync(
   HOST_PATH,
   `const vm = require("node:vm");
 (${HOST_262})(() => vm.runInContext("globalThis", vm.createContext(vm.constants.DONT_CONTEXTIFY)));
-const isObject = (value) => (typeof value === "object" && value !== null) || typeof value === "function";
-process.on("uncaughtExceptionMonitor", (error) => {
-  const constructor = isObject(error) ? error.constructor : undefined;
-  const name = isObject(constructor) ? constructor.name : undefined;
-  if (typeof name === "string") process.stderr.write(${JSON.stringify(THROWN_LINE)} + name + "\\n");
-});
 `,
 );
 
@@ -645,18 +575,8 @@ const getCandidates = (path: string, source: string) => {
 };
 
 // Runs a script that imports in Node, which reports an uncaught error or rejection as it ends.
-const getScriptError = (source: string, path: string, isSloppy: boolean) => {
-  writeFileSync(
-    path,
-    ts.transpileModule(source, {
-      compilerOptions: {
-        module: ts.ModuleKind.ESNext,
-        target: ts.ScriptTarget.ESNext,
-        moduleDetection: ts.ModuleDetectionKind.Legacy,
-        alwaysStrict: !isSloppy,
-      },
-    }).outputText,
-  );
+const getScriptError = (source: string, path: string) => {
+  writeFileSync(path, source);
   return getProcessFailure(
     spawnSync(
       process.execPath,
@@ -716,9 +636,8 @@ const compileProgram = (
   candidates: readonly string[],
   runtime = RUNTIME,
 ) => {
-  const emitted = getEmitted(program, isModule);
-  if (existsSync(path)) writeFileSync(path, emitted);
-  return compileToJsTla(emitted, path, runtime, isModule, {
+  if (existsSync(path)) writeFileSync(path, program);
+  return compileToJsTla(program, path, runtime, isModule, {
     steps: SCRIPT_STEPS,
     entries: [],
     isTest262Host: true,
@@ -852,7 +771,7 @@ const runTest = async (path: string): Promise<TestRun> => {
   const id = relative(TEST262_DIRECTORY, path);
   const read = readFileSync(path, "utf8");
   const metadata = getMetadata(read);
-  const skipReason = NODE_CRASHES.has(id) ? "Node crashes" : getSkipReason(id, metadata);
+  const skipReason = getSkipReason(id, metadata);
   if (skipReason !== undefined) return { id, outcome: "skipped", reason: skipReason };
   if (metadata.isSyntaxError) return runSyntaxTest(id, read, metadata);
   const source = BUILT_STRING.test(read) ? writeBuiltStrings(read) : read;
@@ -877,39 +796,17 @@ const runTest = async (path: string): Promise<TestRun> => {
   const programPath = isLinked ? getModulePath(path) : PROGRAM_PATH;
   if (isLinked) mkdirSync(dirname(programPath), { recursive: true });
   const isRaw = metadata.flags.includes("raw");
-  const body = isRaw ? source : `${getHarness(id, metadata, source)}\n${source}`;
+  const body = isRaw ? source : `${getEmitted(getHarness(id, metadata, source), false)}\n${source}`;
   const isSloppy = isRaw || metadata.flags.includes("noStrict");
   const program = isSloppy ? body : `"use strict"; ${body}`;
-  const parseError = getParseError(
-    program,
-    isLinked ? programPath.replace(/\.js$/, ".ts") : "test262.ts",
-    metadata.isModule || isLinked ? ts.ModuleDetectionKind.Force : ts.ModuleDetectionKind.Legacy,
-  );
-  if (parseError !== undefined) {
-    return {
-      id,
-      outcome: "skipped",
-      reason: `TypeScript rejects its syntax: ${ts.flattenDiagnosticMessageText(parseError.messageText, " ")}`,
-    };
-  }
   const nodeError = metadata.isModule
-    ? getModuleError(body, isLinked ? programPath : undefined)
+    ? getModuleError(program, isLinked ? programPath : undefined)
     : isImporting
-      ? getScriptError(body, programPath, isSloppy)
-      : await getNodeError(body, isSloppy);
-  // A negative test passes where Node throws what it expects, and so does tla-ts.
-  if (metadata.thrownType !== undefined && nodeError?.thrownType !== metadata.thrownType) {
-    return {
-      id,
-      outcome: "skipped",
-      reason:
-        nodeError === undefined
-          ? `Node throws nothing, not ${metadata.thrownType}`
-          : `Node throws ${nodeError.thrownType ?? "a value of no constructor name"}, not ${metadata.thrownType}`,
-    };
-  }
+      ? getScriptError(program, programPath)
+      : await getNodeScriptsError([program]);
+  // Deviation from Node: a negative test passes where tla-ts throws what it expects, whatever Node does.
   if (nodeError !== undefined && metadata.thrownType === undefined) {
-    return { id, outcome: "skipped", reason: `Node fails: ${getFirstLine(nodeError.reason)}` };
+    return { id, outcome: "skipped", reason: `Node fails: ${getFirstLine(nodeError)}` };
   }
   return checkProgram(
     id,

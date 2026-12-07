@@ -1,5 +1,6 @@
 import ts from "@typescript/typescript6";
 import { isStackOverflow, TlaTypeScriptError } from "../errors";
+import { hasUseStrict, isStrictScope } from "./spec/eval-code";
 import { getV8SyntaxError } from "./v8-syntax/parser";
 
 const createRejection = (message: string, node: ts.Node) =>
@@ -14,6 +15,51 @@ const rejectLexicalWithBody = (node: ts.Node) => {
     return;
   }
   throw createRejection("A declaration can't be the body of a statement", node);
+};
+
+const getAssignedTarget = (node: ts.Node) => {
+  if (ts.isBinaryExpression(node)) {
+    const kind = node.operatorToken.kind;
+    return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment
+      ? node.left
+      : undefined;
+  }
+  if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
+    return node.operator === ts.SyntaxKind.PlusPlusToken ||
+      node.operator === ts.SyntaxKind.MinusMinusToken
+      ? node.operand
+      : undefined;
+  }
+  return ts.isForInStatement(node) || ts.isForOfStatement(node) ? node.initializer : undefined;
+};
+
+const getAssignedTargetMessage = (node: ts.Node) =>
+  ts.isBinaryExpression(node)
+    ? "Invalid left-hand side in assignment"
+    : ts.isPrefixUnaryExpression(node)
+      ? "Invalid left-hand side expression in prefix operation"
+      : ts.isPostfixUnaryExpression(node)
+        ? "Invalid left-hand side expression in postfix operation"
+        : "Invalid left-hand side in for-loop";
+
+const getCallAssignment = (node: ts.Node) => {
+  let target = getAssignedTarget(node);
+  while (target !== undefined && ts.isParenthesizedExpression(target)) target = target.expression;
+  return target !== undefined && ts.isCallExpression(target) ? target : undefined;
+};
+
+// Deviation from Node: V8 throws a ReferenceError at run time for strict code that assigns to a call.
+const rejectCallAssignment = (node: ts.Node) => {
+  const call = getCallAssignment(node);
+  if (call !== undefined) throw createRejection(getAssignedTargetMessage(node), call);
+};
+
+const hasStrictCallAssignment = (node: ts.Node, isOuterStrict: boolean): boolean => {
+  const isStrict = isOuterStrict || isStrictScope(node);
+  return (
+    (isStrict && getCallAssignment(node) !== undefined) ||
+    ts.forEachChild(node, (child) => hasStrictCallAssignment(child, isStrict)) === true
+  );
 };
 
 const getNodeAt = (node: ts.Node, position: number): ts.Node =>
@@ -194,12 +240,13 @@ export const isScriptRejected = (source: string) => {
     "eval.js",
     source,
     { languageVersion: ts.ScriptTarget.ESNext, impliedNodeFormat: ts.ModuleKind.CommonJS },
-    false,
+    true,
     ts.ScriptKind.JS,
   );
   return (
     ts.isExternalModule(sourceFile) ||
-    (getNodeParse(sourceFile) ?? getPortedParse(sourceFile)).error !== undefined
+    (getNodeParse(sourceFile) ?? getPortedParse(sourceFile)).error !== undefined ||
+    hasStrictCallAssignment(sourceFile, hasUseStrict(sourceFile.statements))
   );
 };
 
@@ -214,11 +261,17 @@ export const rejectEarlyErrors = (
     const lineStarts = sourceFile.getLineStarts();
     throw createRejection(error.message, getNodeAt(sourceFile, lineStarts[error.line - 1] ?? 0));
   }
-  const visit = (node: ts.Node): void => {
+  const visitStrict = (node: ts.Node): void => {
     rejectLexicalWithBody(node);
-    ts.forEachChild(node, visit);
+    rejectCallAssignment(node);
+    ts.forEachChild(node, visitStrict);
   };
-  visit(sourceFile);
+  const visitSloppy = (node: ts.Node): void => {
+    if (isStrictScope(node)) return visitStrict(node);
+    rejectLexicalWithBody(node);
+    ts.forEachChild(node, visitSloppy);
+  };
+  (isModule || hasUseStrict(sourceFile.statements) ? visitStrict : visitSloppy)(sourceFile);
 };
 
 export const rejectScriptEarlyErrors = (sourceFile: ts.SourceFile) =>
