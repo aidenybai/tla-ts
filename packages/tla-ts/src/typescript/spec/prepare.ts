@@ -83,7 +83,6 @@ interface PreparedHost {
   internalKeys: string[];
   resumableSteps: string[];
   graph: EncodedGraph;
-  host: EncodedGraph;
   extensions: EncodedGraph;
 }
 
@@ -576,8 +575,8 @@ const prepareHost = (modules: readonly PreparedModule[], realm: RuntimeRealm) =>
   return prepareModules([["ESHost", text]], [...modules.slice(0, -1), view], HOST_PROGRAM)[0];
 };
 
-const readPrepared = (prepared: PreparedHost): RuntimeParts => ({
-  modules: readPreparedModules(prepared.graph),
+const readPrepared = (prepared: PreparedHost, modules: PreparedModule[]): RuntimeParts => ({
+  modules,
   getExtensions: () => readPreparedModules(prepared.extensions),
   families: prepared.families,
   gates: prepared.gates,
@@ -657,7 +656,7 @@ const getPreparedHost = (
   prepared: ReturnType<typeof prepareDirectory>,
 ): PreparedHost => {
   const parts = prepared.parts;
-  const graph = encodePreparedModules(parts.modules);
+  const graph = encodePreparedModules([...parts.modules, prepared.host]);
   return {
     textsHash: getJsTlaTextsHash(readJsTlaTexts(directory)),
     realmKey: getRuntimeRealmKey(prepared.realm),
@@ -667,7 +666,6 @@ const getPreparedHost = (
     internalKeys: parts.internalKeys,
     resumableSteps: parts.resumableSteps,
     graph,
-    host: encodePreparedModules([prepared.host]),
     extensions: encodePreparedModules(parts.getExtensions()),
   };
 };
@@ -688,11 +686,12 @@ export const recordJsTlaHost = (directory: string): Required<JsTlaHost> => {
 };
 
 const readRuntime = (prepared: PreparedHost, realm: HostRealm) => {
-  const parts = readPrepared(prepared);
+  const modules = readPreparedModules(prepared.graph);
+  const parts = readPrepared(prepared, modules.slice(0, -1));
   return createJsTlaRuntime(
     parts,
     getRuntimeRealmKey(realm) === prepared.realmKey
-      ? readPreparedModules(prepared.host)[0]
+      ? modules[modules.length - 1]
       : prepareHost(parts.modules, realm),
     realm,
   );
@@ -714,7 +713,7 @@ const STREAMS_FILE = "js-tla-runtime.streams";
 export const writePreparedHost = (directory: string, prepared: PreparedHost) => {
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
-  const texts = [prepared.graph, prepared.host, prepared.extensions].flatMap((graph) => [
+  const texts = [prepared.graph, prepared.extensions].flatMap((graph) => [
     graph.stream,
     graph.bytes ?? "",
   ]);
@@ -723,7 +722,6 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
     JSON.stringify({
       ...prepared,
       graph: { tables: prepared.graph.tables },
-      host: { tables: prepared.host.tables },
       extensions: { tables: prepared.extensions.tables },
       lengths: texts.map((text) => text.length),
     }),
@@ -747,16 +745,14 @@ const readPreparedHost = (): PreparedHost | undefined => {
     written.lengths[index] === 0
       ? undefined
       : streams.slice(starts[index], starts[index] + written.lengths[index]);
-  const getGraph = (graph: EncodedGraph, index: number) => ({
-    tables: graph.tables,
-    stream: getText(index * 2) ?? "",
-    bytes: getText(index * 2 + 1),
-  });
   return {
     ...written,
-    graph: getGraph(written.graph, 0),
-    host: getGraph(written.host, 1),
-    extensions: getGraph(written.extensions, 2),
+    graph: { tables: written.graph.tables, stream: getText(0) ?? "", bytes: getText(1) },
+    extensions: {
+      tables: written.extensions.tables,
+      stream: getText(2) ?? "",
+      bytes: getText(3),
+    },
   };
 };
 
