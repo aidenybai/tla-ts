@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import type { Module } from "../ast";
 import { TlaSyntaxError, PcalRuntimeError, TlaSanyFatalError } from "../errors";
 import { tokenize } from "../lexer";
-import { extractModule, parseSanyModule } from "../parser";
+import { extractModule, parse } from "../parser";
 import { createPcalParams } from "../pcal/ast";
 import { createPcalSession } from "../pcal/parse";
 import { validatePcalModule } from "../pcal/validate";
@@ -94,7 +94,7 @@ const getExtendees = (module: Module) => {
 const parseValidatedModule = (text: string) => {
   try {
     const tokens = tokenize(text);
-    return { text, module: parseSanyModule(text, tokens), tokens };
+    return { text, module: parse(text, "sany", tokens), tokens };
   } catch (error) {
     if (error instanceof TlaSyntaxError) return undefined;
     throw error;
@@ -318,7 +318,7 @@ export const getSanyReport = (
   const analyze = (): SanyReport => {
     if (isShared) {
       for (const parsedSource of parsed?.sources ?? []) {
-        parsedSource.module = parseSanyModule(parsedSource.text, parsedSource.tokens);
+        parsedSource.module = parse(parsedSource.text, "sany", parsedSource.tokens);
       }
     }
     const specification = (() => {

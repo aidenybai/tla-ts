@@ -25,7 +25,7 @@ import type { OldMethod } from "./pragma";
 import { createSimplifier } from "./simplify";
 import { createModuleConverter } from "./source";
 import { tokenize } from "../lexer";
-import { parseTlapmModule } from "../parser";
+import { parse } from "../parser";
 import type { Module } from "../ast";
 
 interface ObligationSource {
@@ -106,7 +106,7 @@ const parseSource = (source: string): Module | SyntaxFailure[] => {
   const tab = catchSyntaxFailure(() => findTab(source));
   if (isSyntaxFailure(tab)) return [tab];
   const parsed = catchSyntaxFailure(() =>
-    parseTlapmModule(tab ? source.slice(0, tab.offset) : source),
+    parse(tab ? source.slice(0, tab.offset) : source, "tlapm"),
   );
   if (tab && (!isSyntaxFailure(parsed) || parsed.isEnd)) {
     return [
