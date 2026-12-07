@@ -590,11 +590,15 @@ const callPure = (program: Program, key: string, reps: Rep[], values: Slot[]) =>
     values.map((value, index) => (reps[index] === "n" ? toTla(toNative(value)) : toValue(value))),
   );
 
+interface LocalRead {
+  isValueOnly?: boolean;
+}
+
 const compileLocal = (
   unit: Unit,
   scope: Map<string, Local>,
   name: string,
-  isValueOnly = false,
+  read: LocalRead = {},
 ): Code => {
   const local = scope.get(name);
   if (local === undefined) throw new TlaStepEngineFallback(`the local ${name}`);
@@ -604,12 +608,12 @@ const compileLocal = (
     return { rep: "state", js: "STATE" };
   }
   if (local.rep === "result") {
-    if (local.version !== unit.version && !isValueOnly) {
+    if (local.version !== unit.version && !read.isValueOnly) {
       throw new TlaStepEngineFallback("a stale result");
     }
     return { rep: "result", js: `readResult(L, ${slot})` };
   }
-  if (local.rep === "iterated" && local.version !== unit.version && !isValueOnly) {
+  if (local.rep === "iterated" && local.version !== unit.version && !read.isValueOnly) {
     throw new TlaStepEngineFallback("a stale iterated result");
   }
   return { rep: local.rep, js: `L[${slot}]` };
@@ -1093,11 +1097,14 @@ const compileFieldAccess = (
   ) {
     return {
       rep: "n",
-      js: `getVal(${compileLocal(unit, scope, getLocalName(inner.record), true).js})`,
+      js: `getVal(${compileLocal(unit, scope, getLocalName(inner.record), { isValueOnly: true }).js})`,
     };
   }
   if (field === "it" && isLocal(inner) && scope.get(getLocalName(inner))?.rep === "iterated") {
-    return { rep: "raw", js: `${compileLocal(unit, scope, getLocalName(inner), true).js}.it` };
+    return {
+      rep: "raw",
+      js: `${compileLocal(unit, scope, getLocalName(inner), { isValueOnly: true }).js}.it`,
+    };
   }
   const record = compileExpression(unit, scope, inner);
   if (record.rep === "iterated" && field === "s") {
@@ -1270,7 +1277,7 @@ const compileApply = (
     }
     case "Val": {
       const result = isLocal(args[0])
-        ? compileLocal(unit, scope, getLocalName(args[0]), true)
+        ? compileLocal(unit, scope, getLocalName(args[0]), { isValueOnly: true })
         : compileArg(0);
       if (result.rep === "iterated") return { rep: "n", js: `getIteratedVal(${result.js})` };
       if (result.rep !== "result") throw new TlaStepEngineFallback("Val of another rep");
