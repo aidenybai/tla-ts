@@ -918,11 +918,12 @@ export const frameModel = (
       return local === undefined ? [] : [local];
     }),
   ]);
-  const getCalledSignature = (type: ts.Type, initializer: ts.Expression) => {
+  const getCalledSignature = (type: ts.Type, initializer?: ts.Expression) => {
     const signatures = type.getCallSignatures();
     if (signatures.length === 0) return undefined;
-    const call = skipCasts(initializer);
+    const call = initializer === undefined ? undefined : skipCasts(initializer);
     const isDual =
+      call !== undefined &&
       ts.isCallExpression(call) &&
       /(^|\.)dual$/.test(call.expression.getText()) &&
       call.arguments.length === 2;
@@ -976,7 +977,18 @@ export const frameModel = (
     const type = ts.isVariableDeclaration(declaration) ? declaration.type : undefined;
     const isHidden = initializer !== undefined && type !== undefined && isCast(initializer);
     if (node?.body !== undefined && !isHidden) {
-      return [{ ...declared, node, body: node.body, tags: statementTags }];
+      const isOverloaded =
+        ts.isFunctionDeclaration(node) &&
+        (getSymbol(declared.identifier)?.declarations ?? []).some(
+          (candidate) => ts.isFunctionDeclaration(candidate) && candidate.body === undefined,
+        );
+      const overload = isOverloaded
+        ? getCalledSignature(checker.getTypeAtLocation(declared.identifier))
+        : undefined;
+      const overloaded = overload?.value.getDeclaration();
+      return overload === undefined || overloaded === undefined
+        ? [{ ...declared, node, body: node.body, tags: statementTags }]
+        : [{ ...declared, node: overloaded, body: node.body, tags: statementTags, signature: overload }];
     }
     if (initializer === undefined) return [];
     if (type !== undefined && ts.isFunctionTypeNode(type)) {
