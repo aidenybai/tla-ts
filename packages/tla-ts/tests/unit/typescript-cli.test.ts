@@ -667,6 +667,35 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it.each([
+    ['x === 2 || y === "b"', "[]"],
+    ['y === "a"', '["thrown"]'],
+  ])("agrees with Node where an overloaded export throws on %s", (thrownWhere, thrown) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "pick.ts"),
+      `export function pick(x: 1): number;\nexport function pick(x: 1, y: "a"): number;\nexport function pick(x: 1 | 2, y?: "a" | "b"): number {\n  if (${thrownWhere}) throw new Error("thrown");\n  return x;\n}\n`,
+    );
+    const node = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const { pick } = await import(${JSON.stringify(pathToFileURL(join(directory, "pick.ts")).href)});\nconst thrown = new Set();\nfor (const call of [() => pick(1), () => pick(1, "a")]) {\n  try {\n    call();\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+      ],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(node.stdout.trim()).toBe(thrown);
+    const result = runCli(directory, ["-strictThrows", "pick.ts"]);
+    expect(result.stdout).toContain(
+      'tla-ts calls pick by its signature (x: 1, y: "a"): number, of 2, which takes the most parameters\n',
+    );
+    expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+    expect(result.stdout).toContain(
+      thrown === "[]" ? "No error has been found" : "pick throws: thrown",
+    );
+  });
+
   describe("reports each export that throws, with its own message, where -strictThrows fails on any throw", () => {
     const getModel = (secondThrows: string) =>
       `export const first = (n: 0 | 1 | 2) => {\n  if (n === 1) throw new Error("first " + n);\n  return n;\n};\nexport const second = (flag: boolean) => {\n  if (${secondThrows}) throw new RangeError("second " + flag);\n  return flag;\n};\nexport const third = (n: 0 | 1) => n + 1;\n`;
@@ -783,7 +812,7 @@ describe("the CLI with TypeScript files", () => {
       ).stdout.trim();
     const NOTES = [
       '"parse throws (not a violation): bad a"',
-      '"decode throws (not a violation): SyntaxError, with the message that Node writes"',
+      `"decode throws (not a violation): SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)"`,
     ];
 
     it("agrees with Node", () => {

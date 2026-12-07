@@ -1,5 +1,6 @@
 import { TlaError } from "../../errors";
 import { CLOCK_STOP } from "./clock";
+import { JSON_ERROR_DEFINITIONS } from "./json-errors";
 import { CHARACTERS, joinInHalves } from "./units";
 import {
   apply,
@@ -1206,6 +1207,7 @@ const STACK_DEFINITIONS = [
 export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   ...DEFINITIONS,
   ...STACK_DEFINITIONS,
+  ...JSON_ERROR_DEFINITIONS,
   `StringUnits(t) == [i \\in 1..Len(t) |-> CharacterUnits[SubSeq(t, i, i)]]`,
   `CodeUnitsOfRuns(starts, ends) ==
   [k \\in 1..ends[Len(ends)] |->
@@ -2076,6 +2078,11 @@ const getReadError = (base: string, key: string, position: string) =>
   `ThrowMessageAt(s, "TypeError", N("Cannot read properties of ") \\o PrimitiveToUnits(${base}) \\o N(" (reading '") \\o MessageKey(s, ${key}) \\o N("')"), ${position})`;
 
 const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boolean }[] = [
+  {
+    name: "JSONParse",
+    from: `IF tree = None THEN ThrowError(str.s, "SyntaxError")`,
+    to: `IF tree = None THEN ThrowJsonError(str.s, Val(str).value)`,
+  },
   {
     name: "GetValue",
     from: `ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")`,
