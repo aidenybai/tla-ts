@@ -8,7 +8,7 @@ import {
   getPageRecord,
   getShape,
   isCanonicalPage,
-  PROMISE_BITS,
+  REJECTION_BITS,
   truncatePage,
   updateFunction,
   VALUE_LAZY_RANGE,
@@ -782,7 +782,7 @@ export class NativeHeap {
       const slot = (id - 1) & (PAGE_SIZE - 1);
       if (isCanonicalPage(source)) {
         const bits =
-          (source.edges[PROMISE_BITS + (slot >> 5)] | (source.writtenSlots?.[slot >> 5] ?? 0)) >>>
+          (source.edges[REJECTION_BITS + (slot >> 5)] | (source.writtenSlots?.[slot >> 5] ?? 0)) >>>
           (slot & 31);
         if (bits === 0) {
           id = ((id - 1) | 31) + 1;

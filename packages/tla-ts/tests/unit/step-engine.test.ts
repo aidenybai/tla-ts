@@ -1550,6 +1550,24 @@ describe("finds a rejection that nothing handles after a library's checked call"
   });
 });
 
+describe("finds a rejection that the module left as it loaded", () => {
+  const source = `const held = Promise.reject(new Error("held as it loaded"));
+export const add = (a: 0 | 1, b: 0 | 1) => (held === undefined ? 0 : a + b);
+`;
+  const loadUnchecked: [string, string] = [
+    "LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE RunTasks(u.s))",
+    "RunTasks(j.s))",
+  ];
+
+  it("reports it from a page that a checked call leaves unchanged, as JS.tla does", async () => {
+    const off = await checkModel(source, "off", "spec.ts", loadUnchecked);
+    expect(off.message).toContain("held as it loaded");
+    const native = await checkModel(source, "on", "spec.ts", loadUnchecked);
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(off));
+  });
+});
+
 describe("runs Array's constructor, isArray, from, reduce and reduceRight natively", () => {
   const getSource = (most: number) =>
     `const count = (n: number) => {
