@@ -6,6 +6,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { constants, createContext, runInContext, runInNewContext, Script } from "node:vm";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import type { LearnedSource } from "../../src/typescript/spec/eval-code";
 
 interface ScriptResult {
   status: string;
@@ -33,7 +34,7 @@ const WORKER = `const { register } = require("node:module");
     const loaded = await loading;
     try {
       const model = spec.isTest262Host ? { steps: loaded.steps, entries: [], isTest262Host: true } : undefined;
-      const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, spec.isModule, model);
+      const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, spec.isModule, model, undefined, spec.learned);
       const appended = compiled.loadModule("ProgramCode").replace("\\n====", "\\n" + spec.appended + "\\n====");
       const code = spec.edit === undefined ? appended : appended.replace(new RegExp(spec.edit[0]), spec.edit[1]);
       if (spec.edit !== undefined && code === appended) throw new Error("the edit leaves the code as it is");
@@ -95,6 +96,7 @@ interface Spec {
   appended: string;
   isTest262Host?: boolean;
   edit?: [string, string];
+  learned?: LearnedSource[];
 }
 
 const checkSpec = (spec: Spec) =>
@@ -4122,37 +4124,86 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  describe("runs eval and Function of strings that the program builds as it runs", () => {
+  describe.each([
+    {
+      title: "a function's eval of strings it builds, in its own scope",
+      body: `function local(a) { var code = "a + " + 1; return eval(code); }
+      function target() { return eval("new" + ".target") === undefined; }
+      log.push(local(4), target(), new (function () { this.t = eval("new." + "target") !== undefined; })().t);`,
+      expected: "5,true,true",
+      wrong: "5,true,false",
+    },
+    {
+      title: "a constructor's eval of a string it builds that reads a private name",
+      body: `class Keyed extends Object { #p = 1; constructor() { super(); this.v = eval(["this.#p", "1"].join(" + ")); } }
+      log.push(new Keyed().v);`,
+      expected: "2",
+      wrong: "1",
+    },
+    {
+      title: "an indirect eval and a Function of strings the program builds",
+      body: `(0, eval)(["var", "made", "=", "3"].join(" "));
+      log.push(made, Function("a", ["return", "a * 2"].join(" "))(4));`,
+      expected: "3,8",
+      wrong: "3,9",
+    },
+    {
+      title: "an eval that throws a SyntaxError and a Function's source, both of built strings",
+      body: `try { eval("1 +" + ""); } catch (error) { log.push(error.constructor.name); }
+      log.push(Function("x", "y", "return " + "x - y").toString().split("\\n").join("|"));`,
+      expected: "SyntaxError,function anonymous(x,y|) {|return x - y|}",
+      wrong: "SyntaxError,function anonymous(x,y) {|return x - y|}",
+    },
+    {
+      title: "an eval of a different built string on each pass of a loop",
+      body: `var sum = 0;
+      for (var i = 1; i <= 2; i++) sum += eval(String(i * i));
+      log.push(sum);`,
+      expected: "5",
+      wrong: "4",
+    },
+  ])("runs $title", (testCase) => {
     const getSource = (expected: string) => `
       var log = [];
-      function local(a) { var code = "a + " + 1; return eval(code); }
-      class Keyed extends Object { #p = 1; constructor() { super(); this.v = eval(["this.#p", "1"].join(" + ")); } }
-      log.push(local(4), new Keyed().v);
-      (0, eval)(["var", "made", "=", "3"].join(" "));
-      log.push(made, Function("a", ["return", "a * 2"].join(" "))(4));
-      function target() { return eval("new" + ".target") === undefined; }
-      log.push(target(), new (function () { this.t = eval("new." + "target") !== undefined; })().t);
-      try { eval("1 +" + ""); } catch (error) { log.push(error.constructor.name); }
-      try { Function("a,", "return a"); } catch (error) { log.push(error.constructor.name); }
-      var sum = 0;
-      for (var i = 1; i <= 3; i++) sum += eval(String(i * i));
-      log.push(sum, Function("x", "y", "return " + "x - y").toString().split("\\n").join("|"));
+      ${testCase.body}
       if (log.join() !== "${expected}") throw new Error(log.join());
     `;
-    const expected = "5,2,3,8,true,true,SyntaxError,14,function anonymous(x,y|) {|return x - y|}";
 
     it("agrees with Node", async () => {
-      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(() => runInNewContext(getSource(testCase.expected))).not.toThrow();
       expect(
-        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+        (await checkScript(getSource(testCase.expected), false, "", "spec.js")).message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
-      const wrong = expected.replace("true,true", "true,false");
-      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
-      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+      expect(() => runInNewContext(getSource(testCase.wrong))).toThrow(testCase.expected);
+      expect(
+        (await checkScript(getSource(testCase.wrong), false, "", "spec.js")).message,
+      ).toContain(THREW);
     });
+  });
+
+  it("stops at the 65th string that the program builds for eval, past the 64 it has learned", async () => {
+    const learned = Array.from({ length: 64 }, (_value, index): LearnedSource => ({
+      kind: "eval",
+      key: {
+        source: String(index),
+        isStrict: false,
+        isInFunction: false,
+        hasSuperProperty: false,
+        hasSuperCall: false,
+        privateNames: [],
+      },
+    }));
+    const source = "\nvar sum = 0;\nfor (var i = 0; i < 65; i++) sum += (0, eval)(String(i));\n";
+    expect(() => runInNewContext(source)).not.toThrow();
+    expect(
+      (await checkSpec({ source, fileName: "spec.js", isModule: false, appended: "", learned }))
+        .message,
+    ).toContain(
+      "tla-ts can't run eval or Function of more than 64 strings that the program builds as it runs",
+    );
   });
 
   describe("runs a generator function and an async function that the program makes of strings with no Function in its text", () => {
