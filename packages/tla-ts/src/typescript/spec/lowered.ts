@@ -159,6 +159,17 @@ const HEAP_CLASSES = new Set([
   "Intl",
 ]);
 
+const PASSING_OPERATORS = new Set([
+  ts.SyntaxKind.EqualsToken,
+  ts.SyntaxKind.CommaToken,
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.QuestionQuestionToken,
+  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+  ts.SyntaxKind.BarBarEqualsToken,
+  ts.SyntaxKind.QuestionQuestionEqualsToken,
+]);
+
 export const getExitCondition = (statement: ts.Statement) => {
   if (!ts.isIfStatement(statement) || statement.elseStatement !== undefined) return undefined;
   const branch = statement.thenStatement;
@@ -251,8 +262,44 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     (ts.isIdentifier(node) && (chosen.has(node.text) || functions.has(node.text))) ||
     ts.isClassLike(node) ||
     (ts.forEachChild(node, isReading) ?? false);
+  const names = new Set(bindings.map((binding) => binding.name));
+  const primitives = new Set<string>();
+  const isPrimitive = (node: ts.Expression): boolean =>
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node)
+      ? isPrimitive(node.expression)
+      : ts.isConditionalExpression(node)
+        ? isPrimitive(node.whenTrue) && isPrimitive(node.whenFalse)
+        : ts.isBinaryExpression(node) && PASSING_OPERATORS.has(node.operatorToken.kind)
+          ? isPrimitive(node.left) && isPrimitive(node.right)
+          : ts.isLiteralExpression(node) ||
+            ts.isTemplateExpression(node) ||
+            ts.isPrefixUnaryExpression(node) ||
+            ts.isPostfixUnaryExpression(node) ||
+            ts.isTypeOfExpression(node) ||
+            ts.isBinaryExpression(node) ||
+            node.kind === ts.SyntaxKind.TrueKeyword ||
+            node.kind === ts.SyntaxKind.FalseKeyword ||
+            node.kind === ts.SyntaxKind.NullKeyword ||
+            (ts.isIdentifier(node) && (node.text === "undefined" || primitives.has(node.text)));
+  for (const binding of bindings) {
+    if (binding.initializer === undefined || isPrimitive(binding.initializer)) {
+      primitives.add(binding.name);
+    }
+  }
+  const isReadingObject = (node: ts.Node): boolean =>
+    ts.isPropertyAccessExpression(node)
+      ? isReadingObject(node.expression)
+      : ts.isPropertyAssignment(node)
+        ? isReadingObject(node.initializer)
+        : (ts.isIdentifier(node) && names.has(node.text) && !primitives.has(node.text)) ||
+          (ts.forEachChild(node, isReadingObject) ?? false);
   return bindings.some(
-    (binding) => binding.initializer !== undefined && isReading(binding.initializer),
+    (binding) =>
+      binding.initializer !== undefined &&
+      (isReading(binding.initializer) || isReadingObject(binding.initializer)),
   ) || bindings.length === 0
     ? undefined
     : bindings.map((binding) => binding.name);

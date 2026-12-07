@@ -1240,6 +1240,26 @@ describe("a fair action that Next splits into matches TLC", () => {
     ]);
   });
 
+  it('replays a state whose fair action fails with its successors one level past it, as TLC does, so a constraint on TLCGet("level") leaves them out', async () => {
+    const result = await checkFair(
+      'VARIABLES t\nA == t\' = <<TRUE, FALSE>>\nSpec == t = <<0, FALSE>> /\\ [][A]_t /\\ WF_t(A)\nProp == <>(t = t)\nConstr == TLCGet("level") < 2',
+      "SPECIFICATION Spec\nPROPERTY Prop\nCONSTRAINT Constr",
+    );
+    expect([
+      result.failure?.exitCode,
+      result.failure?.message,
+      result.generatedStates,
+      result.distinctStates,
+      result.queuedStates,
+    ]).toEqual([
+      255,
+      `${getUnexpectedException("java.lang.RuntimeException")}Attempted to check equality of integer 0 with non-integer:\nTRUE`,
+      2,
+      1,
+      0,
+    ]);
+  });
+
   it.each([
     ["SYMMETRY Perms", 5, 2],
     ["VIEW OnlyZ", 5, 2],
