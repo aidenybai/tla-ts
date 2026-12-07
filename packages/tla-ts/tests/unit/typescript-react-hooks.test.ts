@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
@@ -42,7 +42,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
-  it("calls no hook of a project without react-dom", () => {
+  const getReactOnlyOutput = (entry: string) => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-components-"));
     try {
       mkdirSync(join(directory, "node_modules"));
@@ -51,16 +51,28 @@ describe("checks the React components a file exports as React renders them in No
         join(directory, "node_modules/react"),
       );
       copyFileSync(join(COMPONENTS, "theme.ts"), join(directory, "theme.ts"));
-      const cli = spawnSync(process.execPath, [DIST_CLI, join(directory, "theme.ts")], {
+      if (entry !== "theme.ts")
+        writeFileSync(join(directory, entry), 'export * from "./theme.ts";\n');
+      const cli = spawnSync(process.execPath, [DIST_CLI, join(directory, entry)], {
         encoding: "utf8",
         env: { ...process.env, NODE_ENV: "production" },
       });
-      expect(cli.stdout + cli.stderr).toContain(
-        "tla-ts renders no useIsDark: it's a React hook, which only a component's render calls, and tla-ts renders one only in an ES module that resolves react, react-dom, react-dom/client and react-dom/server",
-      );
+      return cli.stdout + cli.stderr;
     } finally {
       rmSync(directory, { recursive: true });
     }
+  };
+
+  it("calls no hook of a project without react-dom", () => {
+    expect(getReactOnlyOutput("theme.ts")).toContain(
+      "tla-ts renders no useIsDark: it's a React hook, which only a component's render calls, and tla-ts renders one only in an ES module that resolves react, react-dom, react-dom/client and react-dom/server",
+    );
+  });
+
+  it("takes a hook that a module re-exports from a file that imports react as a hook", () => {
+    expect(getReactOnlyOutput("index.ts")).toContain(
+      "tla-ts renders no useIsDark: it's a React hook, which only a component's render calls, and tla-ts renders one only in an ES module that resolves react, react-dom, react-dom/client and react-dom/server",
+    );
   });
 
   const TALLY: ComponentStep[] = [

@@ -4064,6 +4064,82 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("runs an indirect eval of a string that the program spells out", () => {
+    const getSource = (expected: string) => `
+      var log = [(0, eval)("var made = 1; made + 1"), made];
+      var aliased = eval;
+      log.push(aliased("typeof this"), globalThis.eval("typeof made"), eval?.("made * 3"));
+      function local() { var hidden = 1; return (0, eval)("typeof hidden"); }
+      function strict() { "use strict"; return (0, eval)("var loose = 4; this === globalThis"); }
+      log.push(local(), strict(), loose, (0, eval)(5));
+      try { (0, eval)("let twice; let twice;"); } catch (error) { log.push(error.constructor.name); }
+      log.push((0, eval)("'use strict'; var kept = 1; typeof kept"), typeof kept);
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected = "2,1,object,number,3,undefined,true,4,5,SyntaxError,number,undefined";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("5,SyntaxError", "undefined,SyntaxError");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("runs Function of strings that the program spells out", () => {
+    const getSource = (expected: string) => `
+      var shadowed = "global";
+      function make() { var shadowed = "local"; return Function("return shadowed;"); }
+      var add = new Function("a", "b", "return a + b;");
+      var log = [add(1, 2), Function("a, b", "return a * b;")(2, 3), make()(), add.name, add.length];
+      log.push(Function("a", "return a").toString() === "function anonymous(a\\n) {\\nreturn a\\n}", typeof Function()());
+      log.push(Function("return this")() === globalThis, Function("'use strict'; return this")());
+      log.push(Function("return typeof anonymous")(), Function.call(null, "return 7")());
+      var GeneratorFunction = Object.getPrototypeOf(function* () {}).constructor;
+      log.push([...new GeneratorFunction("n", "yield n; yield n + 1;")(5)].join("-"));
+      try { Function("a) { return 1; }, function (b", "return b;"); } catch (error) { log.push(error.constructor.name); }
+      try { Function("}).call(function () {"); } catch (error) { log.push(error.constructor.name); }
+      var tag = (strings) => strings;
+      var first = Function("tag", "return tag\`\`;"), second = Function("tag", "return tag\`\`;");
+      log.push(first(tag) === first(tag), first(tag) === second(tag));
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected =
+      "3,6,global,anonymous,2,true,undefined,true,,undefined,7,5-6,SyntaxError,SyntaxError,true,false";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("true,false", "true,true");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+
+    it("stops at a string that the program builds", async () => {
+      const built = 'var body = "return 1;"; Function(body);';
+      const evaluated = 'var code = "1"; (0, eval)(code);';
+      expect(() => runInNewContext(built)).not.toThrow();
+      expect(() => runInNewContext(evaluated)).not.toThrow();
+      expect((await checkScript(built, false, "", "spec.js")).message).toContain(
+        "tla-ts can't run Function of a string that the program doesn't spell out",
+      );
+      expect((await checkScript(evaluated, false, "", "spec.js")).message).toContain(
+        "tla-ts can't run eval of a string that the program doesn't spell out",
+      );
+    });
+  });
+
   // A .js file, as Node's type stripping rejects a function declaration that an if clause is.
   describe("scopes an if clause's function declaration to a block of its own outside strict mode", () => {
     const getSource = (expected: string) => `
