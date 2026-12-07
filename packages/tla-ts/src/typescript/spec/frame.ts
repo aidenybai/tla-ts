@@ -988,7 +988,15 @@ export const frameModel = (
       const overloaded = overload?.value.getDeclaration();
       return overload === undefined || overloaded === undefined
         ? [{ ...declared, node, body: node.body, tags: statementTags }]
-        : [{ ...declared, node: overloaded, body: node.body, tags: statementTags, signature: overload }];
+        : [
+            {
+              ...declared,
+              node: overloaded,
+              body: node.body,
+              tags: statementTags,
+              signature: overload,
+            },
+          ];
     }
     if (initializer === undefined) return [];
     if (type !== undefined && ts.isFunctionTypeNode(type)) {

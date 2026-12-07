@@ -691,7 +691,9 @@ describe("the CLI with TypeScript files", () => {
       'tla-ts calls pick by its signature (x: 1, y: "a"): number, of 2, which takes the most parameters\n',
     );
     expect(result.status).toBe(thrown === "[]" ? 0 : 10);
-    expect(result.stdout).toContain(thrown === "[]" ? "No error has been found" : "pick throws: thrown");
+    expect(result.stdout).toContain(
+      thrown === "[]" ? "No error has been found" : "pick throws: thrown",
+    );
   });
 
   describe("reports each export that throws, with its own message, where -strictThrows fails on any throw", () => {
