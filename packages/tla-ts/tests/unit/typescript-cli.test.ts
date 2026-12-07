@@ -783,7 +783,7 @@ describe("the CLI with TypeScript files", () => {
       ).stdout.trim();
     const NOTES = [
       '"parse throws (not a violation): bad a"',
-      '"decode throws (not a violation): SyntaxError, with the message that Node writes"',
+      `"decode throws (not a violation): SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)"`,
     ];
 
     it("agrees with Node", () => {

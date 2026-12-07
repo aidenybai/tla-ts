@@ -176,9 +176,10 @@ export const getNodeExit = (message: string) => {
   if (text.startsWith(UNSETTLED_AWAIT_WARNING)) {
     return { code: UNSETTLED_AWAIT_EXIT_CODE, stderr: `Warning: ${text}\n\n\n\n` };
   }
-  const isNodeLocation = /^(?:file:\/\/|\/|[A-Za-z]:\\|node:internal\/)[^\n]*:\d+\n/.test(
-    text.replace(/^\n/, ""),
-  );
+  const isNodeLocation =
+    /^(?:file:\/\/|\/|[A-Za-z]:\\|node:internal\/|<anonymous_script>)[^\n]*:\d+\n/.test(
+      text.replace(/^\n/, ""),
+    );
   return isNodeLocation
     ? { code: UNCAUGHT_EXCEPTION_EXIT_CODE, stderr: `${text}\n\nNode.js ${process.version}\n` }
     : undefined;
@@ -294,10 +295,38 @@ NodeErrorText(s, v) ==
       pos == IF found <= 0 THEN 0 ELSE found + Len(message)
       start == StringIndexOf(improved, N("\n    at"), pos)
   IN IF start = -1 THEN <<91>> \o improved \o <<93>> ELSE SubSeq(improved, 1, start)
+NodeJsonIsLineEnd(units, k) == units[k] \in {10, 8232, 8233} \/ (units[k] = 13 /\ ~(k < Len(units) /\ units[k + 1] = 10))
+RECURSIVE NodeJsonLineStart(_, _)
+NodeJsonLineStart(units, k) == IF k = 0 \/ NodeJsonIsLineEnd(units, k) THEN k ELSE NodeJsonLineStart(units, k - 1)
+RECURSIVE NodeJsonLineEnd(_, _)
+NodeJsonLineEnd(units, k) == IF k > Len(units) \/ NodeJsonIsLineEnd(units, k) THEN k - 1 ELSE NodeJsonLineEnd(units, k + 1)
+RECURSIVE NodeJsonPad(_, _, _)
+NodeJsonPad(line, k, n) ==
+  IF n <= 0 \/ k > Len(line) THEN <<>> ELSE
+  LET width == CASE line[k] < 128 -> 1
+                 [] line[k] < 2048 -> 2
+                 [] line[k] \in 55296..56319 /\ k < Len(line) /\ line[k + 1] \in 56320..57343 -> 4
+                 [] OTHER -> 3
+  IN [i \in 1..(IF width < n THEN width ELSE n) |-> IF line[k] = 9 THEN 9 ELSE 32] \o NodeJsonPad(line, k + (IF width = 4 THEN 2 ELSE 1), n - width)
+NodeJsonSource(units, pos) ==
+  LET start == NodeJsonLineStart(units, pos)
+      lineEnd == NodeJsonLineEnd(units, pos + 1)
+      end == IF lineEnd > 0 /\ units[lineEnd] = 13 THEN lineEnd - 1 ELSE lineEnd
+      line == IF end <= start THEN <<>> ELSE SubSeq(units, start + 1, end)
+      column == pos - start
+      size == Len(line) + Cardinality({k \in DOMAIN line : line[k] >= 128}) + Cardinality({k \in DOMAIN line : line[k] >= 2048})
+              - 2 * Cardinality({k \in 1..Len(line) - 1 : line[k] \in 55296..56319 /\ line[k + 1] \in 56320..57343})
+      isCaret == column < ${NODE_UNDERLINE_WIDTH} /\ (column >= Len(line) \/ line[column + 1] # 0 \/ \E k \in 1..column : line[k] >= 128)
+  IN IF NodeIncludes(line, N("node-do-not-add-exception-line")) THEN Empty
+     ELSE N("<anonymous_script>:") \o NumToString(NumFromInt(1 + Cardinality({k \in 1..pos : NodeJsonIsLineEnd(units, k)}))) \o <<10>> \o line
+          \o (IF column + 1 > size THEN <<>>
+              ELSE <<10>> \o NodeJsonPad(line, 1, IF column < ${NODE_UNDERLINE_WIDTH} THEN column ELSE ${NODE_UNDERLINE_WIDTH}) \o (IF isCaret THEN <<94>> ELSE <<>>))
 \* Where Node says an error that a promise rejected with, or that an ES module threw, was made: the
-\* first frame of its stack, in a line of a file's code that FileLines holds, or Empty.
+\* line of the text that JSON.parse stopped at, or the first frame of its stack, in a line of a file's
+\* code that FileLines holds, or Empty.
 NodeErrorSource(s, v) ==
   LET o == O(s, v) IN
+  IF "json" \in DOMAIN o.slots THEN NodeJsonSource(o.slots.json.units, o.slots.json.pos) ELSE
   IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN Empty ELSE
   LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, TraceTop(o.slots.trace), TraceFrames(o.slots.trace, FALSE)) IN
   IF w.count # 1 \/ w.positions[1] = <<>> \/ w.positions[1][1] \notin DOMAIN FileLines
