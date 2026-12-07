@@ -161,7 +161,7 @@ interface Encoder {
 }
 
 // The frontend for every backend but LS4, Isabelle included.
-const shipFirstOrder = (sequent: Sequent, isFlattened = true) => {
+const shipFirstOrder = (sequent: Sequent, isFlattened: boolean) => {
   const processed = processObligation(sequent);
   return isFlattened ? flatten(processed) : processed;
 };
