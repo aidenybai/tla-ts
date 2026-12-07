@@ -2858,19 +2858,24 @@ const getCartesianProduct = <Element>(
     throw new TlaSetBoundError(getSetBoundMessage());
   }
   if (total > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
-  const elements: Element[] = [];
+  // eslint-disable-next-line unicorn/no-new-array
+  const elements = new Array<Element>(total);
+  if (total === 0) return elements;
+  const lengths = lists.map(getListLength);
   const positions = lists.map(() => 0);
-  const getComponent = (list: Value[] | LazySubsets, index: number) =>
-    Array.isArray(list) ? list[positions[index]] : getLazySubsetAt(list, positions[index]);
-  for (let count = 0; count < total; count++) {
-    elements.push(createElement(lists.map(getComponent)));
+  let combination = lists.map((list) => (Array.isArray(list) ? list[0] : getLazySubsetAt(list, 0)));
+  for (let count = 0; ; count++) {
+    elements[count] = createElement(combination);
+    if (count + 1 === total) return elements;
+    combination = combination.slice();
     for (let index = lists.length - 1; index >= 0; index--) {
-      positions[index]++;
-      if (positions[index] < getListLength(lists[index])) break;
-      positions[index] = 0;
+      const list = lists[index];
+      const position = positions[index] + 1 === lengths[index] ? 0 : positions[index] + 1;
+      positions[index] = position;
+      combination[index] = Array.isArray(list) ? list[position] : getLazySubsetAt(list, position);
+      if (position !== 0) break;
     }
   }
-  return elements;
 };
 
 const advanceCombination = (indices: number[], length: number) => {
