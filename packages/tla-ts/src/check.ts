@@ -2044,15 +2044,12 @@ const searchStates = (
     isWorkerStartDue = false;
     launched.workers = launchWorkers?.();
     const values = encodeWorkerValues(options.preparedModules ?? [], environment);
-    return (
-      workerModules &&
-      launched.workers?.start(
-        { values: values.values, modules: [...loadedModules], classes: [...loadedClasses] },
-        values.objects,
-        states,
-        depths,
-        index,
-      )
+    return launched.workers?.start(
+      { values: values.values, modules: [...loadedModules], classes: [...loadedClasses] },
+      values.objects,
+      states,
+      depths,
+      index,
     );
   };
   const addGenerated = (count: number) => {
