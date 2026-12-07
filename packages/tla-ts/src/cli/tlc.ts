@@ -2,7 +2,7 @@ import { fileSystem } from "../file-system";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
-import type { CheckOptions, LearnedSpec, ModuleOperator, CheckStatus } from "../check";
+import type { CheckOptions, LearnedSpec, ModuleOperator, CheckStatus, Violation } from "../check";
 import { parseConfig } from "../config";
 import {
   TlaConfigError,
@@ -716,7 +716,22 @@ const checkSpec = async (
         printFinished();
         return EXIT_STATUS.specEvaluationFailure;
       }
-      printResult(result, printer, timing);
+      const getShownName = (name: string) => compiled?.shownNames?.get(name) ?? name;
+      const showViolation = (violation: Violation | undefined) =>
+        violation && {
+          ...violation,
+          name: getShownName(violation.name),
+          properties: violation.properties?.map(getShownName),
+        };
+      printResult(
+        {
+          ...result,
+          violation: showViolation(result.violation),
+          additionalViolation: showViolation(result.additionalViolation),
+        },
+        printer,
+        timing,
+      );
       if (result.status === "success" && skippedLine !== undefined) console.log(skippedLine);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
