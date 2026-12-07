@@ -32,7 +32,7 @@ import type { TlcVersion } from "../tlc/version";
 import { getClockRuns } from "../typescript/spec/clock";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
-import { getPatchedUnits } from "../typescript/spec/units";
+import { getNodeUnderline, getPatchedUnits, NODE_UNDERLINE_WIDTH } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { ExportCounts } from "../typescript/spec/frame";
 
@@ -299,9 +299,11 @@ NodeErrorSource(s, v) ==
       line == FileLines[f][n]
       pad == FilePads[f][n]
       column == w.positions[1][3]
+      isCut == column > ${NODE_UNDERLINE_WIDTH}
   IN IF column > Len(line) + 1 THEN Empty
      ELSE FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<10>> \o line \o <<10>>
-          \o [i \in 1..(column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32] \o <<94>>`;
+          \o [i \in 1..(IF isCut THEN ${NODE_UNDERLINE_WIDTH} ELSE column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32]
+          \o (IF isCut THEN <<>> ELSE <<94>>)`;
 
 const getJsTlaScriptSteps = (
   files: readonly NodeFile[],
@@ -495,11 +497,7 @@ const compileJsTlaEntry = async (
   const getLocationIn =
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
-      const bytes = Buffer.from(fileLines[start.line], "utf8");
-      const padding = Array.from({ length: start.character }, (_value, index) =>
-        bytes[index] === 9 ? "\t" : " ",
-      ).join("");
-      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${padding}^`;
+      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${getNodeUnderline(fileLines[start.line], start.character, start.character + 1)}`;
       return isNodeText(location) ? location : undefined;
     };
   const getLocation = getLocationIn(url, lines, sourceFile);
