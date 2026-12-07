@@ -571,6 +571,10 @@ interface ModelPlan {
   finish: (compiled: JsTlaSpec, shared?: number) => JsTlaModel;
 }
 
+const isReadingImportMeta = (node: ts.Node): boolean =>
+  (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) ||
+  (ts.forEachChild(node, isReadingImportMeta) ?? false);
+
 export const planModel = (
   source: string,
   fileName: string,
@@ -609,7 +613,8 @@ export const planModel = (
           !statement.isTypeOnly),
     ) ||
     (getModuleFormat(fileName, text, system) === "module" &&
-      hostGlobals.some((name) => name !== "process" && identifiers.has(name)));
+      (hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+        isReadingImportMeta(file)));
   const commonJsExports = getCommonJsExports(file);
   const commonJsFunctions = getCommonJsFunctions(file);
   const isCommonJs =
