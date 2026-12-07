@@ -62,12 +62,11 @@ const isScriptFile = (sourceFile: ts.SourceFile) =>
   sourceFile.impliedNodeFormat !== ts.ModuleKind.ESNext && !ts.isExternalModule(sourceFile);
 
 // Bun's vm parses with JavaScriptCore, so under Bun a Node on the path parses the file.
-const getNodeParse = (sourceFile: ts.SourceFile) => {
+const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceFile)) => {
   const host = globalThis.process;
   const vm = host?.getBuiltinModule?.("node:vm");
   if (vm === undefined) return undefined;
   const isBun = host.versions.bun !== undefined;
-  const isScript = isScriptFile(sourceFile);
   if (isScript && !isBun) {
     try {
       new vm.Script(sourceFile.text, { filename: sourceFile.fileName });
@@ -204,8 +203,12 @@ export const isScriptRejected = (source: string) => {
   );
 };
 
-export const rejectEarlyErrors = (sourceFile: ts.SourceFile, parse = getNodeParse(sourceFile)) => {
-  const error = (parse ?? getPortedParse(sourceFile)).error;
+export const rejectEarlyErrors = (
+  sourceFile: ts.SourceFile,
+  parse = getNodeParse(sourceFile),
+  isModule = !isScriptFile(sourceFile),
+) => {
+  const error = (parse ?? getPortedParse(sourceFile, isModule)).error;
   if (error !== undefined) {
     // V8 gives some errors line 0, as a rest element's initializer.
     const lineStarts = sourceFile.getLineStarts();
@@ -217,6 +220,9 @@ export const rejectEarlyErrors = (sourceFile: ts.SourceFile, parse = getNodePars
   };
   visit(sourceFile);
 };
+
+export const rejectScriptEarlyErrors = (sourceFile: ts.SourceFile) =>
+  rejectEarlyErrors(sourceFile, getNodeParse(sourceFile, true), false);
 
 const COMMON_JS_PARAMETERS = ["exports", "require", "module", "__filename", "__dirname"];
 
