@@ -742,7 +742,6 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
 
     it.each([
-      ["AbortSignal.any([])", "AbortSignal.any"],
       ["AbortSignal.name", "AbortSignal"],
       ["AbortSignal.abort = null", "AbortSignal"],
     ])("stops at %s", async (use, name) => {
@@ -974,6 +973,71 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
           `tla-ts can't run ${name}`,
         );
       });
+    });
+
+    describe("follows the signals of AbortSignal.any as Node does", () => {
+      const getAny = (expected: string) => ({
+        "main.js": getMain(
+          `const log = [];
+          const a = new AbortController();
+          const b = new AbortController();
+          const any = AbortSignal.any([a.signal, b.signal, a.signal]);
+          const nested = AbortSignal.any([any, b.signal]);
+          const empty = AbortSignal.any([]);
+          const fromEmpty = AbortSignal.any([empty]);
+          log.push(any.aborted, any.reason, typeof any.throwIfAborted, any.addEventListener === a.signal.addEventListener);
+          a.signal.addEventListener("abort", () => log.push("a", any.aborted, nested.aborted, any.reason === "why"));
+          any.addEventListener("abort", function (event) { log.push("any", this === any, event.target === any, nested.aborted); });
+          nested.addEventListener("abort", () => { log.push("nested"); b.abort("other"); });
+          b.signal.addEventListener("abort", () => log.push("b", b.signal.reason));
+          a.abort("why");
+          log.push(nested.reason, empty.aborted, fromEmpty.aborted);
+          const done = AbortSignal.any([new AbortController().signal, AbortSignal.abort(1), AbortSignal.abort(2)]);
+          log.push(done.aborted, done.reason);
+          const iterable = {
+            [Symbol.iterator]() {
+              log.push("iterator");
+              let index = 0;
+              return { get next() { log.push("next"); return () => (index++ < 1 ? { done: 0, value: a.signal } : { done: 1 }); } };
+            },
+          };
+          log.push(AbortSignal.any(iterable).aborted);`,
+          expected,
+        ),
+      });
+
+      it("agrees with Node", async () => {
+        expect(
+          (
+            await checkModules(
+              getAny(
+                "false,,function,true,a,true,true,true,any,true,true,true,nested,b,other,why,false,false,true,1,iterator,next,true",
+              ),
+            )
+          ).message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(
+          (
+            await checkModules(
+              getAny(
+                "false,,function,true,a,false,false,false,any,true,true,true,nested,b,other,why,false,false,true,1,iterator,next,true",
+              ),
+            )
+          ).message,
+        ).toContain(THREW);
+      });
+
+      it.each(["AbortSignal.any(1)", "AbortSignal.any([1])", "AbortSignal.any([new Proxy(AbortSignal.abort(), {})])"])(
+        "stops at %s",
+        async (use) => {
+          expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+            "tla-ts can't throw Node's TypeError for an argument of AbortSignal.any",
+          );
+        },
+      );
     });
 
     describe("aborts a signal of AbortSignal.timeout as Node's unref'd timer does", () => {
