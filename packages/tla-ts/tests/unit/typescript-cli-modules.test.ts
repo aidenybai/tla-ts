@@ -1330,22 +1330,33 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  it("stops at an eval of a string that an import builds", () => {
-    const directory = copyFixtures("passing");
-    writeFileSync(
-      join(directory, "a.ts"),
-      'import { total } from "./dep.mts";\nif (total !== 2) throw new Error("total");\n',
-    );
-    writeFileSync(
-      join(directory, "dep.mts"),
-      'const code: string = "1 + 1";\nexport const total = eval(code);\n',
-    );
-    expect(runNode(directory, "a.ts").status).toBe(0);
-    const result = runCli(directory, ["a.ts"]);
-    expect(result.stdout).toContain(
-      "tla-ts can't run eval of a string that the program doesn't spell out",
-    );
-    expect(result.status).not.toBe(0);
+  describe("runs an eval of a string that an import builds", () => {
+    const check = (expected: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "a.ts"),
+        `import { total } from "./dep.mts";\nif (total !== ${expected}) throw new Error("total " + total);\n`,
+      );
+      writeFileSync(
+        join(directory, "dep.mts"),
+        'const code: string = "1 + 1";\nexport const total = eval(code);\n',
+      );
+      return { node: runNode(directory, "a.ts"), cli: runCli(directory, ["a.ts"]) };
+    };
+
+    it("agrees with Node", () => {
+      const result = check(2);
+      expect(result.node.status).toBe(0);
+      expect(result.cli.status).toBe(0);
+      expect(result.cli.stdout).not.toContain("tla-ts can't");
+    });
+
+    it("rejects another result", () => {
+      const result = check(3);
+      expect(result.node.stderr).toContain("Error: total 2");
+      expect(result.cli.stderr).toContain("Error: total 2");
+      expect(result.cli.status).toBe(result.node.status);
+    });
   });
 
   // Node's type stripping rejects syntax that it can't strip, which it runs in JavaScript.

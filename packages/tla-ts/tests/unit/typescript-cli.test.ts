@@ -522,6 +522,36 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs an eval that an export calls through a value it keeps", () => {
+    const getModel = (thrown: number) =>
+      `export const pick = (code: 0 | 1) => {\n  const runners = [eval];\n  const value = runners[0]("10 + " + code);\n  if (value === ${thrown}) throw new Error("pick " + value);\n  return value;\n};\n`;
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", 'import * as m from "./keep.ts"; m.pick(0); m.pick(1);'],
+        { cwd: directory, encoding: "utf8" },
+      );
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "keep.ts"), getModel(11));
+      expect(runInNode(directory).stderr).toContain("Error: pick 11");
+      const result = runCli(directory, ["-strictThrows", "keep.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"pick throws: pick 11"');
+      expect(result.stdout).not.toContain("tla-ts can't");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "keep.ts"), getModel(12));
+      expect(runInNode(directory).status).toBe(0);
+      const result = runCli(directory, ["-strictThrows", "keep.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).not.toContain("pick throws");
+    });
+  });
+
   describe("fails a check only where the engine raises a TypeError, a RangeError or a ReferenceError, and notes other throws", () => {
     const getModel = (missing: string) =>
       `export const parse = (text: "a" | "b") => {\n  if (text === "a") throw new TypeError("bad " + text);\n  return text;\n};\nexport const decode = (flag: boolean) => (flag ? JSON.parse("{") : 0);\nexport const read = (flag: boolean) => {\n  const value = (flag ? { x: 1 } : ${missing}) as { x: number };\n  return value.x;\n};\n`;

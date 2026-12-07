@@ -4124,7 +4124,7 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  describe.each([
+  for (const testCase of [
     {
       title: "a function's eval of strings it builds, in its own scope",
       body: `function local(a) { var code = "a + " + 1; return eval(code); }
@@ -4155,6 +4155,13 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       wrong: "SyntaxError,function anonymous(x,y) {|return x - y|}",
     },
     {
+      title: "an eval and a Function that the program calls through values it keeps",
+      body: `var runners = [eval, Function];
+      log.push(runners[0]("1 + " + 1), runners[1]("return " + 3)());`,
+      expected: "2,3",
+      wrong: "2,4",
+    },
+    {
       title: "an eval of a different built string on each pass of a loop",
       body: `var sum = 0;
       for (var i = 1; i <= 2; i++) sum += eval(String(i * i));
@@ -4162,27 +4169,29 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expected: "5",
       wrong: "4",
     },
-  ])("runs $title", (testCase) => {
-    const getSource = (expected: string) => `
+  ]) {
+    describe(`runs ${testCase.title}`, () => {
+      const getSource = (expected: string) => `
       var log = [];
       ${testCase.body}
       if (log.join() !== "${expected}") throw new Error(log.join());
     `;
 
-    it("agrees with Node", async () => {
-      expect(() => runInNewContext(getSource(testCase.expected))).not.toThrow();
-      expect(
-        (await checkScript(getSource(testCase.expected), false, "", "spec.js")).message,
-      ).toBeUndefined();
-    });
+      it("agrees with Node", async () => {
+        expect(() => runInNewContext(getSource(testCase.expected))).not.toThrow();
+        expect(
+          (await checkScript(getSource(testCase.expected), false, "", "spec.js")).message,
+        ).toBeUndefined();
+      });
 
-    it("rejects another result", async () => {
-      expect(() => runInNewContext(getSource(testCase.wrong))).toThrow(testCase.expected);
-      expect(
-        (await checkScript(getSource(testCase.wrong), false, "", "spec.js")).message,
-      ).toContain(THREW);
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(getSource(testCase.wrong))).toThrow(testCase.expected);
+        expect(
+          (await checkScript(getSource(testCase.wrong), false, "", "spec.js")).message,
+        ).toContain(THREW);
+      });
     });
-  });
+  }
 
   it("stops at a string that the program builds for eval past 65,536 code units", async () => {
     const source =
