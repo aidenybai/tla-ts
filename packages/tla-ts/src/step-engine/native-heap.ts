@@ -30,6 +30,7 @@ import {
   getList,
   getNumber,
   getString,
+  isFunctionValue,
   lookup,
   type EnvironmentLayout,
   type Field,
@@ -140,9 +141,6 @@ const bindingToTla = (binding: NBinding) => {
   ]);
   return binding.tla;
 };
-
-const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
-  typeof value === "object" && value.kind === "Function";
 
 class NRandomKey {
   readonly value: Value;
