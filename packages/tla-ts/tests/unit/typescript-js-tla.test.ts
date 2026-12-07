@@ -108,6 +108,38 @@ const checkSpec = (spec: Spec) =>
     return worker === undefined ? queued.push(post) : post(worker);
   });
 
+const compileOnTest262Stack = async (program: string) => {
+  const compiler = new Worker(
+    `const { register } = require("node:module");
+    const { parentPort, workerData } = require("node:worker_threads");
+    register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
+      next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context) : Promise.reject(error)));\`));
+    Promise.all([
+      import(workerData.source + "/typescript/spec/compile.ts"),
+      import(workerData.source + "/typescript/spec/prepare.ts"),
+    ]).then(([compile, prepare]) => {
+      try {
+        compile.compileToJsTla(workerData.program, "spec.ts", prepare.prepareRuntime(workerData.directory), false);
+        parentPort.postMessage("compiled");
+      } catch (error) {
+        parentPort.postMessage(error.message);
+      }
+    });`,
+    {
+      eval: true,
+      workerData: {
+        source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
+        directory: join(import.meta.dirname, "../../ecmascript"),
+        program,
+      },
+      resourceLimits: { stackSizeMb: 4 },
+    },
+  );
+  const message = await new Promise((resolve) => compiler.once("message", resolve));
+  await compiler.terminate();
+  return message;
+};
+
 const checkScript = (
   source: string,
   isStrict = true,
@@ -5636,35 +5668,9 @@ if (view !== "${expected}") throw new Error(view);
     });
 
     it("compiles it on the stack that test262's runner gives Node", async () => {
-      const compiler = new Worker(
-        `const { register } = require("node:module");
-        const { parentPort, workerData } = require("node:worker_threads");
-        register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
-          next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context) : Promise.reject(error)));\`));
-        Promise.all([
-          import(workerData.source + "/typescript/spec/compile.ts"),
-          import(workerData.source + "/typescript/spec/prepare.ts"),
-        ]).then(([compile, prepare]) => {
-          try {
-            compile.compileToJsTla(workerData.program, "spec.ts", prepare.prepareRuntime(workerData.directory), false);
-            parentPort.postMessage("compiled");
-          } catch (error) {
-            parentPort.postMessage(error.message);
-          }
-        });`,
-        {
-          eval: true,
-          workerData: {
-            source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
-            directory: join(import.meta.dirname, "../../ecmascript"),
-            program: `"use strict";\n${getSource(300_000, 200_000, 1_400_000)}`,
-          },
-          resourceLimits: { stackSizeMb: 4 },
-        },
-      );
-      const message = await new Promise((resolve) => compiler.once("message", resolve));
-      await compiler.terminate();
-      expect(message).toBe("compiled");
+      expect(
+        await compileOnTest262Stack(`"use strict";\n${getSource(300_000, 200_000, 1_400_000)}`),
+      ).toBe("compiled");
     });
   });
 
@@ -6023,6 +6029,13 @@ if (view !== "${expected}") throw new Error(view);
     );
     await shallow.terminate();
     expect(thrown).toEqual({ name: undefined, message: undefined });
+  });
+
+  it("compiles an object literal of 6,000 computed names on the stack that test262's runner gives Node", async () => {
+    const names = Array.from({ length: 6000 }, (_value, index) => `["name" + ${index}]: ${index}`);
+    expect(
+      await compileOnTest262Stack(`"use strict";\nconst made = { ${names.join(", ")} };\n`),
+    ).toBe("compiled");
   });
 });
 
