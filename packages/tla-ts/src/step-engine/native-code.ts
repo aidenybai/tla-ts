@@ -1462,12 +1462,15 @@ export const getFragment = (natives: NativePorts, key: string): Fragment | null 
   if (found !== undefined) return found;
   const definition = getTlaDefinition(natives.program, key);
   if (definition?.kind !== "Operator") return null;
-  const kind = inferKind(
-    natives.program,
-    key,
-    definition.params.map((_param, index): Kind => (index === 0 ? "state" : "value")),
-  );
-  const rep = kind === "record" ? "record" : "result";
+  const rep =
+    definition.isRecursive &&
+    inferKind(
+      natives.program,
+      key,
+      definition.params.map((_param, index): Kind => (index === 0 ? "state" : "value")),
+    ) === "record"
+      ? "record"
+      : "result";
   const placeholder: Fragment = {
     rep,
     slotCount: 0,
