@@ -21,6 +21,11 @@ export const isModuleFile = (file: ts.SourceFile) =>
     ? file.impliedNodeFormat === ts.ModuleKind.ESNext
     : file.statements.some(isModuleSyntax) || hasTopLevelAwait(file);
 
+export const isEsModule = (sourceFile: ts.SourceFile) =>
+  ts.getImpliedNodeFormatForFile(sourceFile.fileName, undefined, ts.sys, {
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  }) === ts.ModuleKind.ESNext || isModuleFile(sourceFile);
+
 export type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
 export const isCast = (node: ts.Expression): boolean =>
