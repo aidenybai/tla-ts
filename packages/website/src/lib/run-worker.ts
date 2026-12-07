@@ -3,9 +3,11 @@ import {
   isStackOverflow,
   STACK_OVERFLOW_MESSAGE,
   TlaDumpLimitError,
+  TlaHeapBudgetError,
   TlaStackLimitError,
   TlaStackOverflowError,
 } from "../../../tla-ts/src/errors";
+import type { ExportChecks } from "../../../tla-ts/src/runtime";
 import type { JsTlaHost } from "../../../tla-ts/src/typescript/spec/prepare";
 import { checkCodeLength } from "./code-length";
 import type { CompileRequest, CompileResponse, JsTlaRequest, JsTlaResponse } from "./js-tla-worker";
@@ -29,6 +31,7 @@ export interface RunResult {
   notes: LineNote[];
   search?: Search;
   graphOmittedPast?: number;
+  heldLines?: string[];
 }
 
 const MOST_GRAPH_STATES = 500;
@@ -36,6 +39,10 @@ const MOST_GRAPH_STATES = 500;
 const MOST_GRAPH_LENGTH = 10_000_000;
 
 const MOST_STORED_VALUES = 50_000_000;
+
+const MOST_HEAP_OBJECTS = 3_000_000;
+
+const HELD_REASON = `its check ran out of the website's budget of ${MOST_HEAP_OBJECTS} heap objects and environments`;
 
 class GraphOmittedError extends Error {}
 
@@ -89,11 +96,14 @@ const jsTla = Promise.all([
   getExportLines: entry[6].getExportLines,
 }));
 
-const getRun = async (request: RunRequest) => {
+const getRun = async (request: RunRequest, heldExports: ReadonlyMap<number, string>) => {
   const loaded = await jsTla;
-  const spec = loaded.compile({ ...request.typescript, files: loaded.files }, loaded.runtime, {
-    library: loaded.library,
-  });
+  const spec = loaded.compile(
+    { ...request.typescript, files: loaded.files },
+    loaded.runtime,
+    { library: loaded.library },
+    heldExports,
+  );
   checkCodeLength(spec.codeLength);
   const fileName = request.typescript.fileName;
   return {
@@ -104,17 +114,22 @@ const getRun = async (request: RunRequest) => {
         ? undefined
         : loaded.getExportLines(spec.exportCounts, fileName.slice(fileName.lastIndexOf("/") + 1))
             .uncalled,
+    exportTables: spec.exportTables,
+    heldLines: spec.notes.filter((note) => note.endsWith(`: ${HELD_REASON}`)),
   };
 };
 
 const checkRun = async (
   spec: Awaited<ReturnType<typeof getRun>>["spec"],
   isSearchShown: boolean,
+  exportChecks: ExportChecks | undefined,
 ) => {
   const graphs: string[] = [];
   const result = await check({
     ...spec,
     maxStoredValues: MOST_STORED_VALUES,
+    maxHeapObjects: MOST_HEAP_OBJECTS,
+    exportChecks,
     dump: isSearchShown
       ? { path: "search.dot", dot: true, actionLabels: true, maxLength: MOST_GRAPH_LENGTH }
       : undefined,
@@ -138,24 +153,34 @@ const checkRun = async (
   };
 };
 
-const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
-  const run = await getRun(request);
+const getCheckResult = async (
+  request: RunRequest,
+  heldExports: ReadonlyMap<number, string>,
+): Promise<RunResult | number> => {
+  const run = await getRun(request, heldExports);
   const config = run.spec.config;
-  const checked = await checkRun(run.spec, true).catch((error: unknown) => {
-    if (!(error instanceof GraphOmittedError) && !(error instanceof TlaDumpLimitError)) {
-      throw error;
-    }
-    return checkRun(run.spec, false).then((rerun) => ({
-      ...rerun,
-      omittedPast: error instanceof TlaDumpLimitError ? error.states : MOST_GRAPH_STATES,
-    }));
-  });
+  const exportChecks = run.exportTables && { tables: run.exportTables, mark: () => {} };
+  const checked = await checkRun(run.spec, true, exportChecks)
+    .catch((error: unknown) => {
+      if (!(error instanceof GraphOmittedError) && !(error instanceof TlaDumpLimitError)) {
+        throw error;
+      }
+      return checkRun(run.spec, false, exportChecks).then((rerun) => ({
+        ...rerun,
+        omittedPast: error instanceof TlaDumpLimitError ? error.states : MOST_GRAPH_STATES,
+      }));
+    })
+    .catch((error: unknown) => {
+      if (!(error instanceof TlaHeapBudgetError) || error.exportIndex === undefined) throw error;
+      return error.exportIndex;
+    });
+  if (typeof checked === "number") return checked;
   const result = checked.result;
   if (result.failure?.message === STACK_OVERFLOW_MESSAGE) {
     throw new TlaStackLimitError(WORKER_STACK, result.depth);
   }
   if (result.status === "success" && run.uncalledLine !== undefined) {
-    return getErrorResult(run.uncalledLine);
+    return { ...getErrorResult(run.uncalledLine), heldLines: run.heldLines };
   }
   const graphs = checked.graphs;
   const lastStep = result.violation?.trace.at(-1);
@@ -181,6 +206,7 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
           )
         : undefined,
     graphOmittedPast: checked.omittedPast,
+    heldLines: run.heldLines,
     notes: [
       ...(lastStep === undefined || variableLine === undefined || checked.omittedPast === undefined
         ? []
@@ -192,6 +218,15 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
           ]),
     ],
   };
+};
+
+const getHeldResult = async (request: RunRequest) => {
+  let heldExports = new Map<number, string>();
+  for (;;) {
+    const result = await getCheckResult(request, heldExports);
+    if (typeof result !== "number") return result;
+    heldExports = new Map([...heldExports, [result, HELD_REASON]]);
+  }
 };
 
 // The stack that a browser gives its worker, about half of Node's, whose size it doesn't tell.
@@ -231,7 +266,7 @@ self.onmessage = async (event: MessageEvent<JsTlaRequest>) => {
     return;
   }
   try {
-    self.postMessage(await getCheckResult(request));
+    self.postMessage(await getHeldResult(request));
   } catch (error) {
     self.postMessage(getErrorResult(getErrorMessage(error)));
   }

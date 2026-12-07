@@ -67,6 +67,7 @@ interface EngineProgram {
   constants: Constants;
   natives: NativePorts | undefined;
   heap: NativeHeap | undefined;
+  maxHeapObjects: number;
 }
 
 interface StepEngine {
@@ -96,6 +97,7 @@ const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => 
     constants: createConstants(context.environment, getValue),
     natives: undefined,
     heap: undefined,
+    maxHeapObjects: context.environment.runtime.maxHeapObjects,
   };
   stepEngine.programs.set(context.environment, made);
   return made;
@@ -115,7 +117,7 @@ const runNative = (
   try {
     registers.constants = engine.constants;
     if (stepEngine.nativeDepth === 1) {
-      engine.heap = engine.heap?.restart(state) ?? new NativeHeap(state);
+      engine.heap = engine.heap?.restart(state) ?? new NativeHeap(state, engine.maxHeapObjects);
       registers.nativeHeap = engine.heap;
     } else savedHeap.rebase(state);
     engine.natives ??= createNativePorts(engine.program);

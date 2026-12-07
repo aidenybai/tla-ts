@@ -43,6 +43,7 @@ export interface CheckerRuntime {
   version: TlcVersion;
   seed: bigint;
   workers: number;
+  maxHeapObjects: number;
   isSeen: (state: Value[]) => boolean;
   markExplored: ((state: Value[]) => void) | undefined;
   getSuccessorAction: (state: Value[], next: Value[]) => SpecAction | undefined;
@@ -153,6 +154,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     version: "master",
     seed,
     workers: 1,
+    maxHeapObjects: Infinity,
     generatedStates: 0,
     distinctStates: 0,
     initialStates: 0,

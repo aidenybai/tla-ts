@@ -215,6 +215,15 @@ export class TlaHeapLimitError extends TlaError {
   }
 }
 
+export class TlaHeapBudgetError extends TlaError {
+  exportIndex: number | undefined = undefined;
+
+  constructor(budget: number) {
+    super(`tla-ts can't check this program within ${budget} heap objects and environments`);
+    this.name = "TlaHeapBudgetError";
+  }
+}
+
 export class TlaStoreLimitError extends TlaError {
   constructor(limit: number, states: number) {
     super(

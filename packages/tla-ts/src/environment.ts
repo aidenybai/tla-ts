@@ -27,6 +27,7 @@ import {
   formatRange,
   formatSanyWarnings,
   TlaEvaluationError,
+  TlaHeapBudgetError,
   TlaSharedBaseError,
   TlaSyntaxError,
   TlaTypeScriptError,
@@ -188,6 +189,7 @@ interface EnvironmentOptions {
   readLine?: () => string | undefined;
   printPrompt?: (text: string, code?: number) => void;
   exportChecks?: ExportChecks;
+  maxHeapObjects?: number;
   systemProperties?: ReadonlyMap<string, string>;
   environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
@@ -503,6 +505,7 @@ export const createEnvironment = (
   runtime.hasUserFile = options.hasUserFile ?? false;
   runtime.version = options.version ?? "master";
   runtime.readLine = options.readLine;
+  runtime.maxHeapObjects = options.maxHeapObjects ?? Infinity;
   const exportChecks = options.exportChecks;
   if (exportChecks !== undefined) {
     const evaluateAtStartup = runtime.evaluateAtStartup;
@@ -515,6 +518,9 @@ export const createEnvironment = (
       exportChecks.mark(index);
       try {
         return evaluateAtStartup(runStartup, name);
+      } catch (error) {
+        if (error instanceof TlaHeapBudgetError) error.exportIndex ??= index;
+        throw error;
       } finally {
         checked = outer;
         exportChecks.mark(outer);

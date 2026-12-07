@@ -1,4 +1,4 @@
-import { TlaStepEngineFallback } from "../errors";
+import { TlaHeapBudgetError, TlaStepEngineFallback } from "../errors";
 import {
   appendPageRecord,
   combineFunctions,
@@ -575,9 +575,11 @@ export class NativeHeap {
   isEnvironmentShared: boolean[] = [];
   objectPageSeen: (Value | undefined)[] = [];
   environmentPageSeen: (Value | undefined)[] = [];
+  maxSize: number;
 
-  constructor(state: FunctionValue) {
+  constructor(state: FunctionValue, maxSize: number) {
     this.state = state;
+    this.maxSize = maxSize;
     this.readState(state);
   }
 
@@ -980,6 +982,9 @@ export class NativeHeap {
   }
 
   allocObject(proto: NativeValue, objectClass: string, slots: Value) {
+    if (this.objectSize + this.environmentSize >= this.maxSize) {
+      throw new TlaHeapBudgetError(this.maxSize);
+    }
     const id = ++this.objectSize;
     const emptyTuple = registers.constants.emptyTuple;
     this.objectSource[id] = undefined;
@@ -1155,6 +1160,9 @@ export class NativeHeap {
   }
 
   allocEnvironment(kind: string, outer: number, layout: EnvironmentLayout, values: Value[]) {
+    if (this.objectSize + this.environmentSize >= this.maxSize) {
+      throw new TlaHeapBudgetError(this.maxSize);
+    }
     const id = ++this.environmentSize;
     this.environmentSource[id] = undefined;
     this.environmentBase[id] = undefined;
