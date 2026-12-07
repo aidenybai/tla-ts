@@ -136,6 +136,7 @@ interface JsTlaSteps {
   isTest262Host?: boolean;
   // Defines Node's process where a script reads it, as a model that runs as a script needs.
   hasProcess?: boolean;
+  isStrict?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
@@ -892,12 +893,17 @@ const transpile = (
 
 interface ParsedNames {
   paths: Map<string, string>;
-  wrapped: Set<string>;
+  wrapped: Map<string, number>;
 }
 
-const record = (sourceFile: ts.SourceFile, path: string, names: ParsedNames, isWrapped = false) => {
+const record = (
+  sourceFile: ts.SourceFile,
+  path: string,
+  names: ParsedNames,
+  wrapper?: readonly string[],
+) => {
   names.paths.set(sourceFile.fileName, path);
-  if (isWrapped) names.wrapped.add(sourceFile.fileName);
+  if (wrapper !== undefined) names.wrapped.set(sourceFile.fileName, wrapper[0].length);
   return sourceFile;
 };
 
@@ -1152,12 +1158,14 @@ const isConditional = (node: ts.Node) =>
 // The function that Node wraps a CommonJS module's code in, as its loader writes it.
 const WRAPPER = ["(function (exports, require, module, __filename, __dirname) { ", "\n});"];
 
+const STRICT_WRAPPER = ['"use strict"; ', ""];
+
 const atSourceLocations = <Result>(
   fileName: string,
   system: ProgramSystem,
   compile: (names: ParsedNames) => Result,
 ): Result => {
-  const names: ParsedNames = { paths: new Map(), wrapped: new Set() };
+  const names: ParsedNames = { paths: new Map(), wrapped: new Map() };
   try {
     return compile(names);
   } catch (error) {
@@ -1172,8 +1180,8 @@ const atSourceLocations = <Result>(
     const isEntry = system.fileExists(fileName) && path === system.resolvePath(fileName);
     // A place in the wrapper, as the start of a line that V8 names alone, is the line's start.
     const column =
-      Number(found[2]) === 1 && names.wrapped.has(found[1])
-        ? Math.max(1, Number(found[3]) - WRAPPER[0].length)
+      Number(found[2]) === 1
+        ? Math.max(1, Number(found[3]) - (names.wrapped.get(found[1]) ?? 0))
         : Number(found[3]);
     throw new TlaTypeScriptError(`${isEntry ? fileName : path}:${found[2]}:${column} ${found[4]}`);
   }
@@ -1639,7 +1647,7 @@ const prepareFile = (
     parse(transpiled.code, path, isInnerModule, transpiled.isRespelled),
     path,
     names,
-    kind === "commonjs",
+    kind === "commonjs" ? WRAPPER : undefined,
   );
   return { path, text, kind, written, sourceFile };
 };
@@ -1686,7 +1694,7 @@ const loadFiles = (
   source: string,
   fileName: string,
   isModule: boolean,
-  host: Pick<JsTlaSteps, "isTest262Host" | "candidates" | "domDefinitions">,
+  host: Pick<JsTlaSteps, "isTest262Host" | "candidates" | "domDefinitions" | "isStrict">,
   names: ParsedNames,
   system: ProgramSystem,
   isPruned: boolean,
@@ -1700,11 +1708,18 @@ const loadFiles = (
   };
   const isScript = !isModule;
   if (isScript && !/\bimport\s*\(/.test(source)) {
-    const transpiled = transpile(getCompiledText(fileName, source, system), fileName, false);
+    const wrapper = host.isStrict === true ? STRICT_WRAPPER : undefined;
+    const transpiled = transpile(
+      getCompiledText(fileName, source, system),
+      fileName,
+      false,
+      wrapper,
+    );
     const sourceFile = record(
       parse(transpiled.code, fileName, false, transpiled.isRespelled),
       fileName,
       names,
+      wrapper,
     );
     // Node runs nothing of a script that it fails to parse.
     rejectScriptEarlyErrors(sourceFile);
@@ -2231,42 +2246,39 @@ export const compileToJsTla = (
         (file.warning.kind === "commonjs" || !typeless.has(file.warning.manifest)),
     )?.warning;
     if (warning !== undefined) throw warning.stop;
-    return {
-      files: loaded,
-      program: specialize(
-        loaded,
-        getEvalSources(loaded, parseEvalSource, parseFunctionSource, learned),
-        new Set([...runtime.internalKeys, ...model.entries]),
-        system.getEnvironmentVariable,
-        new Set([
-          ...runtime.globals,
-          ...runtime.realm.scriptGlobals,
-          ...runtime.realm.moduleGlobals.map((global) => global.name),
-        ]),
-      ),
-      typelessModules: [...typeless.values()],
-    };
+    const specialized = specialize(
+      loaded,
+      getEvalSources(loaded, parseEvalSource, parseFunctionSource, learned),
+      new Set([...runtime.internalKeys, ...model.entries]),
+      system.getEnvironmentVariable,
+      new Set([
+        ...runtime.globals,
+        ...runtime.realm.scriptGlobals,
+        ...runtime.realm.moduleGlobals.map((global) => global.name),
+      ]),
+    );
+    const findTimerValue = (node: ts.Node): ts.Node | undefined =>
+      ts.isIdentifier(node) &&
+      node.text === "setTimeout" &&
+      !(
+        ts.isCallExpression(node.parent) &&
+        node.parent.expression === node &&
+        ts.isExpressionStatement(node.parent.parent)
+      )
+        ? node
+        : ts.forEachChild(node, findTimerValue);
+    const timerValue =
+      !isModule && specialized.identifiers.has("setTimeout")
+        ? loaded.map((file) => findTimerValue(file.sourceFile)).find((node) => node !== undefined)
+        : undefined;
+    if (timerValue !== undefined) {
+      throw new TlaTypeScriptError("tla-ts can't read the value of setTimeout", timerValue);
+    }
+    return { files: loaded, program: specialized, typelessModules: [...typeless.values()] };
   });
   const files = compiled.files;
   const program = compiled.program;
   const words = new Set([...program.words, ...model.entries]);
-  const findTimerValue = (node: ts.Node): ts.Node | undefined =>
-    ts.isIdentifier(node) &&
-    node.text === "setTimeout" &&
-    !(
-      ts.isCallExpression(node.parent) &&
-      node.parent.expression === node &&
-      ts.isExpressionStatement(node.parent.parent)
-    )
-      ? node
-      : ts.forEachChild(node, findTimerValue);
-  const timerValue =
-    !isModule && program.identifiers.has("setTimeout")
-      ? files.map((file) => findTimerValue(file.sourceFile)).find((node) => node !== undefined)
-      : undefined;
-  if (timerValue !== undefined) {
-    throw new TlaTypeScriptError("tla-ts can't read the value of setTimeout", timerValue);
-  }
   const hostOnly = isModule
     ? undefined
     : (runtime.realm.scriptGlobals.find((name) => program.identifiers.has(name)) ??
