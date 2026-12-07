@@ -1,5 +1,11 @@
-import type { Expression } from "../ast";
-import { bindValue, evaluate, type Context, type Scope } from "../evaluate";
+import type { Definition, Expression } from "../ast";
+import {
+  evaluate,
+  getDefinitionClosure,
+  getOperatorCode,
+  type ArgumentBinding,
+  type Context,
+} from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
 import type { Value } from "../values";
 import { addCount, counts, type Kind } from "./engine";
@@ -32,17 +38,28 @@ export const getTlaDefinition = (program: Program, key: string) => {
   return environment.definitions.get(key) ?? environment.replacedDefinitions.get(key);
 };
 
+export const callOperatorCode = (
+  definition: Definition & { kind: "Operator" },
+  context: Context,
+  args: Value[],
+) =>
+  getOperatorCode(getDefinitionClosure(definition), context.environment).call(
+    context,
+    ...args.map((value): ArgumentBinding => ({
+      kind: "Value",
+      value,
+      argument: undefined,
+      isSelf: false,
+    })),
+  );
+
 export const callTla = (program: Program, key: string, args: Value[]): Value => {
   const environment = program.context.environment;
   const definition = environment.definitions.get(key);
   if (definition?.kind === "Operator") {
     if (definition.params.some((param) => param.arity > 0))
       throw new TlaStepEngineFallback(`${key} of an operator`);
-    const scope = definition.params.reduce<Scope | undefined>(
-      (inner, param, index) => bindValue(inner, param.name, args[index]),
-      undefined,
-    );
-    return evaluate(definition.body, { ...program.context, scope });
+    return callOperatorCode(definition, program.context, args);
   }
   const builtin = environment.builtins.get(key);
   if (builtin === undefined) throw new TlaStepEngineFallback(`no definition of ${key}`);
@@ -98,7 +115,7 @@ const INTRINSIC_KINDS = new Map<string, Kind>([
   ["InCallerRealm", "result"],
 ]);
 
-const isStop = (expression: Expression) =>
+export const isStop = (expression: Expression) =>
   expression.kind === "Apply" && expression.operator === "Assert";
 
 const inferExpressionKind = (

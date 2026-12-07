@@ -147,8 +147,9 @@ IsReactError(r) ==
   /\ O(r.s, r.c.value).class = "error"
   /\ "trace" \in DOMAIN O(r.s, r.c.value).slots
   /\ "callers" \in DOMAIN O(r.s, r.c.value).slots.trace
-  /\ O(r.s, r.c.value).slots.trace.callers.site # <<>>
-  /\ HostReactFile(O(r.s, r.c.value).slots.trace.callers.site[1])
+  /\ LET trace == O(r.s, r.c.value).slots.trace
+         top == IF "at" \in DOMAIN trace THEN trace.at ELSE trace.callers.site
+     IN top # <<>> /\ HostReactFile(top[1])
 \* Whether a component whose render with react-dom/server threw thrown is still mounted: where the
 \* render returned, or threw an error that React made, as a component that loops on its updates
 \* makes, and that react-dom/server makes too where a component suspends without a Suspense boundary,
@@ -394,7 +395,7 @@ const getLoweredSteps = (names: string[]) => {
     "ModelRun == ApplyTo(ModelStart, InitialState)",
     "ModelEnv == E(ModelRun, ModelRun.globalEnv).declRec",
     `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ModelEnv, ${reset("E(ModelRun, ModelEnv)")}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
-    `ModelInitial == [${names.map((name) => `${name} |-> LowerValue(ModelRun, E(ModelRun, ModelEnv).b[${getUnits(name)}].value, 0).v`).join(", ")}]`,
+    `ModelInitial == LET ${names.map((name, index) => `l${index + 1} == LowerValue(ModelRun, E(ModelRun, ModelEnv).b[${getUnits(name)}].value, 0)`).join(" ")} ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")} IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold") ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN [v${names.length}.s EXCEPT !.envs = HeapSet(@, ModelEnv, [E(v${names.length}.s, ModelEnv) EXCEPT ${names.map((name, index) => `!.b[${getUnits(name)}].value = v${index + 1}.v`).join(", ")}])]`,
     `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${names.map((name, index) => `l${index + 1} == LowerValue(s, env.b[${getUnits(name)}].value, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, s, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     "StepEnd(s) == LowerModel(s)",
@@ -2438,6 +2439,7 @@ export const planModel = (
               ? NATIVE_MODULE
               : compiled.loadModule(name),
       isScript: false,
+      learnEvalSource: (key) => finish(compiled.learnEvalSource(key), shared),
       variables: today.variables,
       notes,
       exportCounts: today.exportCounts,

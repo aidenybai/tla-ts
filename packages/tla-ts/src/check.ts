@@ -150,6 +150,7 @@ import {
 } from "./successor-workers";
 import { encodeWorkerValues } from "./typescript/spec/worker-values";
 import type { PlainRecord } from "./plain-module";
+import type { WorkerProgram } from "./typescript/spec/worker-program";
 import {
   enumerateTypedFilter,
   holdsTypedAssumption,
@@ -209,6 +210,17 @@ export interface CheckOptions {
   maxStoredValues?: number;
   version?: TlcVersion;
   onProgress?: (progress: CheckProgress) => void;
+  /** Recompiles a program's spec with an eval or Function string that its check builds. */
+  learnEvalSource?: (key: Value | undefined) => LearnedSpec;
+}
+
+export interface LearnedSpec {
+  source: string | Module;
+  config: string | ModelConfig;
+  loadModule?: (name: string) => string | undefined;
+  preparedModules?: readonly PreparedModule[];
+  workerProgram?: WorkerProgram;
+  learnEvalSource?: (key: Value | undefined) => LearnedSpec;
 }
 
 export interface TraceSpecOptions {
@@ -700,6 +712,7 @@ const searchStates = (
     specification.moduleOperators,
     specification.runtimeInvariants,
     specification.instanceActions,
+    specification.linkTraceOperator,
   );
   const findViolatedAssumption = () =>
     findAssumptionViolation(
@@ -2273,7 +2286,9 @@ const searchStates = (
     // Deviation from TLC: ModelChecker#doNextFailed prints no message for the FingerprintException that TupleValue#equals throws when Worker#doNextCheckLiveness compares a subscript, where tla-ts reports the comparison's error.
     const callStack = getLiveCallStack(index, liveSuccessors);
     const behavior = traces.getStateTrace(index, { isPrintedOnly: true });
+    current.isExpanding = true;
     const replayed = captureOutput(() => replayNext(index));
+    current.isExpanding = false;
     const fingerprint = replayed.result?.fingerprint;
     return createFailureResult(error, withTrailingOutput(behavior, replayed.lines), {
       ...(!fingerprint && { outDegrees: getFailureOutDegrees() }),

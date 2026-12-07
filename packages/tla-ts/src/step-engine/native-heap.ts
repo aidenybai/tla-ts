@@ -4,12 +4,14 @@ import {
   combineFunctions,
   createFunction,
   createTuple,
+  finishLazyRange,
   getPageRecord,
   getShape,
   isCanonicalPage,
   PROMISE_BITS,
   truncatePage,
   updateFunction,
+  VALUE_LAZY_RANGE,
   writePageRecords,
   type CanonicalPage,
   type FunctionValue,
@@ -335,7 +337,7 @@ class ObjectRow implements FunctionValue {
   writtenKeys: Value[] | undefined;
   functionClass: FunctionValue["functionClass"];
   shape: number;
-  flags = 0;
+  flags = VALUE_LAZY_RANGE;
   readonly heap: NativeHeap;
   readonly constants: Constants;
   readonly base: FunctionValue | undefined;
@@ -378,7 +380,10 @@ class ObjectRow implements FunctionValue {
   }
 
   get range(): Value[] {
-    this.made ??= deriveWith(this, deriveObject);
+    if (this.made === undefined) {
+      this.made = deriveWith(this, deriveObject);
+      finishLazyRange(this, this.made);
+    }
     return this.made.range;
   }
 }
@@ -458,7 +463,7 @@ class EnvironmentRow implements FunctionValue {
   writtenKeys: Value[] | undefined;
   functionClass: FunctionValue["functionClass"];
   shape: number;
-  flags = 0;
+  flags = VALUE_LAZY_RANGE;
   readonly heap: NativeHeap;
   readonly constants: Constants;
   readonly base: FunctionValue | undefined;
@@ -501,7 +506,10 @@ class EnvironmentRow implements FunctionValue {
   }
 
   get range(): Value[] {
-    this.made ??= deriveWith(this, deriveEnvironment);
+    if (this.made === undefined) {
+      this.made = deriveWith(this, deriveEnvironment);
+      finishLazyRange(this, this.made);
+    }
     return this.made.range;
   }
 }

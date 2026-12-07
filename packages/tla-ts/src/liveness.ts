@@ -1149,7 +1149,6 @@ export const evaluateLive = <State>(
       return value;
     }
     case "Action":
-      if (expression.enabled && stateCache.get(expression.enabled) === false) return false;
       return next !== undefined && atoms.holdsAction(expression, state, next);
     case "Not":
       return !recurse(expression.body);
