@@ -249,7 +249,7 @@ export const createNativePorts = (program: Program): NativePorts => {
 
   const isStrictlyEqual = (left: NativeValue, right: NativeValue): boolean => {
     if (!isPlain(left) || !isPlain(right)) return pure("IsStrictlyEqual", [left, right]) === true;
-    return left === right || (typeof left === "number" && left === right);
+    return left === right;
   };
   const isHtmlDdaId = (() => {
     const realms = getList(heap().getField(FIELDS.realms));
