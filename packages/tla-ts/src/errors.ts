@@ -192,6 +192,16 @@ export class TlaStackLimitError extends TlaError {
   }
 }
 
+export class TlaEvalSourceError extends TlaError {
+  key: Value | undefined;
+
+  constructor(message: string, key: Value | undefined) {
+    super(message);
+    this.name = "TlaEvalSourceError";
+    this.key = key;
+  }
+}
+
 export class TlaHeapLimitError extends TlaError {
   constructor(heapMb: number) {
     super(`tla-ts can't check this program within Node's default heap of ${heapMb} MB`);

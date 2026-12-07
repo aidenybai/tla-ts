@@ -34,6 +34,8 @@ import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { JsTlaSpec } from "../typescript/spec/compile";
+import type { Value } from "../values";
 import type { ExportCounts } from "../typescript/spec/frame";
 
 interface NodeWarning {
@@ -41,13 +43,17 @@ interface NodeWarning {
   code: string | undefined;
 }
 
-export interface CompiledInput {
-  path: string;
-  specPath: string;
+export interface LearnedInput {
   source: string;
   config: string;
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
+  learnEvalSource?: (key: Value | undefined) => LearnedInput;
+}
+
+export interface CompiledInput extends LearnedInput {
+  path: string;
+  specPath: string;
   isScript: boolean;
   notes: string[];
   warnings?: readonly NodeWarning[];
@@ -608,13 +614,17 @@ const compileJsTlaEntry = async (
           },
           system,
         );
+  const getLearned = (learned: JsTlaSpec): LearnedInput => ({
+    source: learned.source,
+    config: learned.config,
+    loadModule: learned.loadModule,
+    preparedModules: learned.preparedModules,
+    learnEvalSource: (key) => getLearned(learned.learnEvalSource(key)),
+  });
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
-    source: spec.source,
-    config: spec.config,
-    loadModule: spec.loadModule,
-    preparedModules: spec.preparedModules,
+    ...getLearned(spec),
     isScript: isScriptFile,
     notes: model?.notes ?? [],
     warnings: await getTypelessWarnings(path, text, spec.typelessModules),
