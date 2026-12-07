@@ -233,17 +233,19 @@ const DEFINITIONS = [
   `BindArguments(s, env, names, args, i) ==
   IF i > Len(names) THEN s
   ELSE BindArguments(InitializeBinding(s, env, names[i], Arg(args, i)).s, env, names, args, i + 1)`,
-  `IdentifierValue(s, e, name, strict) ==
-  IF e = 0 THEN NotDefined(s, name) ELSE
+  `IdentifierValue(s, e, name, strict, pos) ==
+  IF e = 0 THEN NotDefined(s, name, pos) ELSE
   LET env == E(s, e) IN
-  IF IsDeclarativeKind(env.kind) /\\ name \\notin DOMAIN env.b THEN IdentifierValue(s, env.outer, name, strict)
+  IF IsDeclarativeKind(env.kind) /\\ name \\notin DOMAIN env.b THEN IdentifierValue(s, env.outer, name, strict, pos)
   ELSE LET binding == env.b[name] IN
   IF env.kind \\in {"declarative", "catch", "function"} \\/ (env.kind = "module" /\\ binding.value.type # "import") THEN
-    IF binding.init THEN Ok(s, binding.value) ELSE ThrowMessage(s, "ReferenceError", BeforeInitialization(name))
+    IF binding.init THEN Ok(s, binding.value) ELSE ThrowMessageAt(s, "ReferenceError", BeforeInitialization(name), pos)
   ELSE IF env.kind = "global" /\\ name \\in DOMAIN E(s, env.declRec).b THEN
     LET declared == E(s, env.declRec).b[name] IN
-    IF declared.init THEN Ok(s, declared.value) ELSE ThrowMessage(s, "ReferenceError", BeforeInitialization(name))
-  ELSE GetValueThen(GetIdentifierReference(s, e, name, strict))`,
+    IF declared.init THEN Ok(s, declared.value) ELSE ThrowMessageAt(s, "ReferenceError", BeforeInitialization(name), pos)
+  ELSE LET reference == GetIdentifierReference(s, e, name, strict) IN
+  IF ~IsAbrupt(reference) /\\ IsUnresolvableReference(Val(reference)) THEN NotDefined(reference.s, name, pos)
+  ELSE GetValueThen(reference)`,
   `ImportEntries(node) == node.imports`,
   `ExportEntries(node) == node.exports`,
   `ModuleRequests(node) == node.requests`,
@@ -910,11 +912,11 @@ const STACK_DEFINITIONS = [
   // A call or a new whose callee V8 names by its text where it isn't callable or a constructor.
   `CallNamedAt(site, f, this, r, text) ==
   IF IsAbrupt(r) THEN r
-  ELSE IF ~IsCallable(r.s, f) THEN ThrowMessage(r.s, "TypeError", text \\o N(" is not a function"))
+  ELSE IF ~IsCallable(r.s, f) THEN ThrowMessageAt(r.s, "TypeError", text \\o N(" is not a function"), site)
   ELSE CallObjectAt(r.s, f, this, Val(r), site)`,
   `NewNamedAt(site, constructor, r, text) ==
   IF IsAbrupt(r) THEN r
-  ELSE IF ~IsConstructor(r.s, constructor) THEN ThrowMessage(r.s, "TypeError", text \\o N(" is not a constructor"))
+  ELSE IF ~IsConstructor(r.s, constructor) THEN ThrowMessageAt(r.s, "TypeError", text \\o N(" is not a constructor"), site)
   ELSE ConstructObjectAt(r.s, constructor, Val(r), constructor, site)`,
   `NewArgumentsAt(site, constructor, r) ==
   IF IsAbrupt(r) THEN r
@@ -979,10 +981,17 @@ const STACK_DEFINITIONS = [
   LET target == IF IsObject(newTarget) /\\ O(s, newTarget).class \\in {"function", "builtin"} THEN newTarget ELSE Empty
       trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId]
   IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> newTarget] ELSE [trace |-> trace]) @@ @])`,
+  `ThrowMessageAt(s, kind, units, pos) ==
+  IF pos = <<>> THEN ThrowMessage(s, kind, units) ELSE
+  LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId, at |-> pos]
+      a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind, trace |-> trace]))
+      m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
+  IN ThrowValue(m.s, a.v)`,
   `FormatStack(s, error, t) ==
   LET header == StackHeader(s, error, t) IN IF IsAbrupt(header) THEN header ELSE
-  Ok(header.s, Str(Val(header).value \\o JoinFrames(WalkFrames(header.s, t, t.callers, <<>>, NoFrames).lines)))`,
-  `NoFrames == [skipping |-> TRUE, count |-> 0, isText |-> TRUE, lines |-> <<>>, positions |-> <<>>]`,
+  Ok(header.s, Str(Val(header).value \\o JoinFrames(WalkFrames(header.s, t, t.callers, TraceTop(t), TraceFrames(t, TRUE)).lines)))`,
+  `TraceTop(t) == IF "at" \\in DOMAIN t THEN t.at ELSE <<>>`,
+  `TraceFrames(t, isText) == [skipping |-> "at" \\notin DOMAIN t, count |-> 0, isText |-> isText, lines |-> <<>>, positions |-> <<>>]`,
   `StackHeader(s, error, t) ==
   IF t.realm # 1 \\/ s.realmId # 1 THEN Assert(FALSE, "tla-ts can't read the stack of an error of another realm as Node writes it") ELSE
   LET e == Get(s, Intrinsic(s, "GlobalObject"), SV("Error")) IN IF IsAbrupt(e) THEN e ELSE
@@ -2063,21 +2072,21 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
       },
     ]);
 
-const getReadError = (base: string, key: string) =>
-  `ThrowMessage(s, "TypeError", N("Cannot read properties of ") \\o PrimitiveToUnits(${base}) \\o N(" (reading '") \\o MessageKey(s, ${key}) \\o N("')"))`;
+const getReadError = (base: string, key: string, position: string) =>
+  `ThrowMessageAt(s, "TypeError", N("Cannot read properties of ") \\o PrimitiveToUnits(${base}) \\o N(" (reading '") \\o MessageKey(s, ${key}) \\o N("')"), ${position})`;
 
 const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boolean }[] = [
   {
     name: "GetValue",
     from: `ELSE IF IsUnresolvableReference(v) THEN ThrowError(s, "ReferenceError")`,
-    to: `ELSE IF IsUnresolvableReference(v) THEN NotDefined(s, v.name.value)
+    to: `ELSE IF IsUnresolvableReference(v) THEN NotDefined(s, v.name.value, <<>>)
   ELSE IF IsPropertyReference(v) /\\ IsNullish(v.base) /\\ MessageKey(s, v.name) # Empty
-  THEN ${getReadError("v.base", "v.name")}`,
+  THEN ${getReadError("v.base", "v.name", "<<>>")}`,
   },
   {
     name: "PropertyValue",
     from: `ELSE GetValueProperty(s, v, k)`,
-    to: `ELSE IF IsNullish(v) /\\ MessageKey(s, k) # Empty THEN ${getReadError("v", "k")}
+    to: `ELSE IF IsNullish(v) /\\ MessageKey(s, k) # Empty THEN ${getReadError("v", "k", "pos")}
   ELSE GetValueProperty(s, v, k)`,
   },
   {
@@ -2095,7 +2104,7 @@ const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boole
   {
     name: "PutValue",
     from: `IF v.strict THEN ThrowError(s, "ReferenceError")`,
-    to: `IF v.strict THEN NotDefined(s, v.name.value)`,
+    to: `IF v.strict THEN NotDefined(s, v.name.value, <<>>)`,
   },
   {
     name: "PutValue",
@@ -2306,10 +2315,10 @@ export const getMessageDefinitions = (
     ...changed.values(),
     {
       name: "NotDefined",
-      arity: 2,
-      text: `NotDefined(s, name) ==
+      arity: 3,
+      text: `NotDefined(s, name, pos) ==
   IF name \\in {${hostNames.map(getUnitsOf).join(", ")}} THEN ThrowError(s, "ReferenceError")
-  ELSE ThrowMessage(s, "ReferenceError", name \\o N(" is not defined"))`,
+  ELSE ThrowMessageAt(s, "ReferenceError", name \\o N(" is not defined"), pos)`,
     },
   ];
 };
@@ -2396,8 +2405,8 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   },
   {
     name: "PropertyValue",
-    arity: 3,
-    text: `PropertyValue(s, v, k) ==
+    arity: 4,
+    text: `PropertyValue(s, v, k, pos) ==
   LET o == O(s, v) IN IF v.type = "object" /\\ OwnNamedData(o, k, GetClasses) THEN Ok(s, o.props[NamedBucket][k].value)
   ELSE GetValueProperty(s, v, k)`,
   },
