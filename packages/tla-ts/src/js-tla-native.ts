@@ -1,5 +1,5 @@
 import type { Expression } from "./ast";
-import { TlaEvaluationError } from "./errors";
+import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import { canonicalCounts, isCheckKept } from "./js-tla-canonical";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
@@ -276,10 +276,19 @@ const createDefine =
 const isStringCharacter = (code: number) =>
   (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 12 || code === 13;
 
-export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin[] => {
+const EVAL_OPERATORS = ["PerformEval", "CreateDynamicFunction"];
+
+const throwEvalGroup = (message: string) => () => {
+  throw new TlaEvalSourceError(message, undefined);
+};
+
+export const createJsTlaProgramOperators = (
+  callReplaced: CallReplaced,
+  definitionNames: readonly string[],
+): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
-    ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced) : []),
+    ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced, definitionNames) : []),
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;
@@ -296,6 +305,16 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
       }
       return isKept;
     }),
+    define("LearnEval", 2, (args) => {
+      throw new TlaEvalSourceError(String(args[1]), args[0]);
+    }),
+    ...EVAL_OPERATORS.map((name) =>
+      define(
+        `Stub${name}`,
+        5,
+        throwEvalGroup(`tla-ts can't run ${name}, which this program's spec leaves out of JS.tla`),
+      ),
+    ),
     define("SetToSeq", 1, (args) => {
       const set = args[0];
       return typeof set === "object" && set.kind === "Set" && isNormalizedSet(set)
@@ -1885,6 +1904,13 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       callReplaced("HeapGet", [heap, index], context),
   };
   return [
+    ...EVAL_OPERATORS.map((name) =>
+      define(
+        name,
+        5,
+        throwEvalGroup(`tla-ts can't run ${name}, which a compiled spec leaves out of JS.tla`),
+      ),
+    ),
     {
       kind: "Builtin",
       name: "HeapGet",
