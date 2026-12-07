@@ -1950,6 +1950,49 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("keeps one object that two bindings hold from the start", () => {
+    const getSource = (invariant: string) => `
+      let a = { n: 0 };
+      let b = a;
+      export const inc = () => {
+        if (a.n < 2) a.n++;
+      };
+      export const same = () => ${invariant};
+    `;
+
+    it("agrees with Node", async () => {
+      const explored = await exploreInNode(getSource("a.n === b.n"), "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expect(getCounts(await checkModel(getSource("a.n === b.n")))).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("rejects another result", async () => {
+      const explored = await exploreInNode(getSource("b.n === 0"), "spec.ts");
+      expect(explored.status).toBe("invariant-violation");
+      expect((await checkModel(getSource("b.n === 0"))).status).toBe("invariant-violation");
+    });
+
+    it("stops where one binding holds an object twice", async () => {
+      const result = await checkModel(`
+        let pair = (() => {
+          const o = { n: 0 };
+          return [o, o];
+        })();
+        export const inc = () => {
+          if (pair[0].n < 2) pair[0].n++;
+        };
+        export const same = () => pair[0].n === pair[1].n;
+      `);
+      expect(result.message).toContain(
+        "tla-ts can't keep an object that two places hold in a model's lowered state yet",
+      );
+    });
+  });
+
   describe("sorts a fresh array natively, stably, as JS.tla and Node sort it", () => {
     const source = `
       let values: number[] = [];
