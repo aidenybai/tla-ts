@@ -50,7 +50,12 @@ const checkOnTier = async (options: CheckOptions) => {
     isTierDeclined = true;
     return undefined;
   };
-  const result = await checkSequentially(options, 0, { now: () => 0 }, markTierDeclined);
+  const result = await checkSequentially(
+    options,
+    0,
+    { now: () => 0 },
+    { checkInParallel: markTierDeclined },
+  );
   return {
     isTierDeclined,
     counts: [result.generatedStates, result.distinctStates, result.depth],

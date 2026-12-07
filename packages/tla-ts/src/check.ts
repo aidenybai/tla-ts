@@ -461,12 +461,16 @@ type ParallelCheck = (
   description: SpecDescription,
 ) => Promise<CheckResult> | undefined;
 
+interface SequentialCheck {
+  checkInParallel?: ParallelCheck;
+  isTypedTierSkipped?: boolean;
+}
+
 export const checkSequentially = (
   options: CheckOptions,
   startedAt: number,
   clock: Clock,
-  checkInParallel?: ParallelCheck,
-  isTypedTierSkipped = false,
+  sequential: SequentialCheck = {},
 ): CheckResult | Promise<CheckResult> => {
   const stateWriter =
     options.dump && createStateWriter(options.dump, options.writeFile, options.version);
@@ -475,16 +479,7 @@ export const checkSequentially = (
     : undefined;
   const launched: LaunchedWorkers = {};
   try {
-    return searchStates(
-      options,
-      launched,
-      stateWriter,
-      livenessDump,
-      checkInParallel,
-      isTypedTierSkipped,
-      startedAt,
-      clock,
-    );
+    return searchStates(options, launched, stateWriter, livenessDump, sequential, startedAt, clock);
   } catch (error) {
     throw isStackOverflow(error) ? createStackOverflowError() : error;
   } finally {
@@ -517,8 +512,7 @@ const searchStates = (
   launched: LaunchedWorkers,
   stateWriter: StateWriter | undefined,
   livenessDump: LivenessDump | undefined,
-  checkInParallel: ParallelCheck | undefined,
-  isTypedTierSkipped: boolean,
+  sequential: SequentialCheck,
   startedAt: number,
   clock: Clock,
 ): CheckResult | Promise<CheckResult> => {
@@ -1819,7 +1813,7 @@ const searchStates = (
   let typedGraph: PeriodicGraph | undefined;
   const typedChecks =
     !(config.checkDeadlock && isStepless) &&
-    !isTypedTierSkipped &&
+    !sequential.isTypedTierSkipped &&
     !options.isContinued &&
     options.dump === undefined &&
     isTierBounded &&
@@ -1866,7 +1860,8 @@ const searchStates = (
       },
     });
   const typed = typedSearch instanceof TlaError ? undefined : typedSearch;
-  const parallel = typed === undefined ? checkInParallel?.(search, getDescription()) : undefined;
+  const parallel =
+    typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
     options.onLongSearch?.();
     return parallel;
