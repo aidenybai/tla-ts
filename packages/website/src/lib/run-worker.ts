@@ -107,7 +107,9 @@ const getRun = async (request: RunRequest) => {
     };
   }
   const files = request.typescript.files ?? loaded.files;
-  const spec = loaded.compile({ ...request.typescript, files }, loaded.runtime, loaded.library);
+  const spec = loaded.compile({ ...request.typescript, files }, loaded.runtime, {
+    library: loaded.library,
+  });
   checkCodeLength(spec.codeLength);
   const fileName = request.typescript.fileName;
   return {

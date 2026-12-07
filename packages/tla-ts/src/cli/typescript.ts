@@ -623,12 +623,9 @@ const compileJsTlaEntry = async (
   const spec =
     model !== undefined && !model.isScript
       ? model
-      : compileToJsTla(
-          source,
-          path,
-          runtime,
-          true,
-          {
+      : compileToJsTla(source, path, runtime, {
+          isModule: true,
+          model: {
             steps: (files) =>
               getJsTlaScriptSteps(
                 files.flatMap(getNodeFile),
@@ -638,7 +635,7 @@ const compileJsTlaEntry = async (
             entries: [],
           },
           system,
-        );
+        });
   const getLearned = (learned: JsTlaSpec): LearnedInput => ({
     source: learned.source,
     config: learned.config,
@@ -687,9 +684,11 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
 
 const compileNodeExit = async (path: string, stderr: string) => {
   const { compileToJsTla } = await import("../typescript/spec/compile");
-  const spec = compileToJsTla("", path, await getJsTlaRuntime(), false, {
-    steps: `VARIABLE programDone\nInit == Assert(FALSE, ${getTlaString(stderr)}) /\\ programDone = TRUE\nNext == UNCHANGED programDone`,
-    entries: [],
+  const spec = compileToJsTla("", path, await getJsTlaRuntime(), {
+    model: {
+      steps: `VARIABLE programDone\nInit == Assert(FALSE, ${getTlaString(stderr)}) /\\ programDone = TRUE\nNext == UNCHANGED programDone`,
+      entries: [],
+    },
   });
   return {
     path,
@@ -879,16 +878,18 @@ export const compileSharedProgram = async (
           return runtime.getView(names, leaves);
         },
       },
-      true,
       {
-        steps: (files) => {
-          numbered.push(...files.map((file) => file.path));
-          return `${SHARED_STEPS}\n${SHARED_MODEL_DEFINITIONS}`;
+        isModule: true,
+        model: {
+          steps: (files) => {
+            numbered.push(...files.map((file) => file.path));
+            return `${SHARED_STEPS}\n${SHARED_MODEL_DEFINITIONS}`;
+          },
+          entries: [...new Set(models.flatMap((plan) => [...plan.entries]))],
+          reads: models.flatMap((plan) => [plan.reads, plan.getSteps(1)]).join("\n"),
         },
-        entries: [...new Set(models.flatMap((plan) => [...plan.entries]))],
-        reads: models.flatMap((plan) => [plan.reads, plan.getSteps(1)]).join("\n"),
+        system,
       },
-      system,
     );
     const typeless = spec.typelessModules[0];
     if (typeless !== undefined) {

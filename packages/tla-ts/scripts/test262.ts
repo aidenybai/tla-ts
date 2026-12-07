@@ -375,7 +375,7 @@ const runSyntaxTest = (id: string, source: string, metadata: Metadata): TestRun 
   const program = `${strict}${source}`;
   try {
     getEmitted(program, metadata.isModule);
-    compileToJsTla(program, "test262.js", RUNTIME, metadata.isModule);
+    compileToJsTla(program, "test262.js", RUNTIME, { isModule: metadata.isModule });
   } catch (error) {
     return getSyntaxRun(id, error);
   }
@@ -637,11 +637,14 @@ const compileProgram = (
   runtime = RUNTIME,
 ) => {
   if (existsSync(path)) writeFileSync(path, program);
-  return compileToJsTla(program, path, runtime, isModule, {
-    steps: SCRIPT_STEPS,
-    entries: [],
-    isTest262Host: true,
-    candidates,
+  return compileToJsTla(program, path, runtime, {
+    isModule,
+    model: {
+      steps: SCRIPT_STEPS,
+      entries: [],
+      isTest262Host: true,
+      candidates,
+    },
   });
 };
 
