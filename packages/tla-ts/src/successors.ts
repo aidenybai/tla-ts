@@ -6,7 +6,7 @@ import {
   type Expression,
   type QuantifierExpression,
 } from "./ast";
-import { getReadVariables } from "./dependencies";
+import { getReadVariables, isActionLevel } from "./dependencies";
 import {
   TlaEvaluationError,
   TlaIllegalStateError,
@@ -235,6 +235,12 @@ const getStaticVariableIndex = (
 
 const getAssignableIndex = (target: Expression, environment: Environment, isInit: boolean) =>
   getStaticVariableIndex(target, environment, !isInit);
+
+export const isMembershipStep = (expression: Expression, environment: Environment) =>
+  expression.kind === "Apply" &&
+  expression.operator === "\\in" &&
+  getAssignableIndex(expression.args[0], environment, false) !== undefined &&
+  !isActionLevel(expression.args[1], environment);
 
 const getRuntimeVariableIndex = (
   expression: Expression,
