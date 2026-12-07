@@ -108,6 +108,38 @@ const checkSpec = (spec: Spec) =>
     return worker === undefined ? queued.push(post) : post(worker);
   });
 
+const compileOnTest262Stack = async (program: string) => {
+  const compiler = new Worker(
+    `const { register } = require("node:module");
+    const { parentPort, workerData } = require("node:worker_threads");
+    register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
+      next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context) : Promise.reject(error)));\`));
+    Promise.all([
+      import(workerData.source + "/typescript/spec/compile.ts"),
+      import(workerData.source + "/typescript/spec/prepare.ts"),
+    ]).then(([compile, prepare]) => {
+      try {
+        compile.compileToJsTla(workerData.program, "spec.ts", prepare.prepareRuntime(workerData.directory), false);
+        parentPort.postMessage("compiled");
+      } catch (error) {
+        parentPort.postMessage(error.message);
+      }
+    });`,
+    {
+      eval: true,
+      workerData: {
+        source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
+        directory: join(import.meta.dirname, "../../ecmascript"),
+        program,
+      },
+      resourceLimits: { stackSizeMb: 4 },
+    },
+  );
+  const message = await new Promise((resolve) => compiler.once("message", resolve));
+  await compiler.terminate();
+  return message;
+};
+
 const checkScript = (
   source: string,
   isStrict = true,
@@ -4662,6 +4694,84 @@ const result = [
     });
   });
 
+  describe("throws V8's message for each way that JSON.parse finds text that isn't JSON", () => {
+    const TEXTS = [
+      "",
+      "  ",
+      "{",
+      '{"a" 1}',
+      '{"a": 1 "b": 2}',
+      '{"a": 1,}',
+      "{,}",
+      "[1 2]",
+      "[1,]",
+      "[",
+      "1 2",
+      '"abc',
+      '"\\x"',
+      '"\\u12g4"',
+      '"\\u12',
+      '"a\u0001"',
+      '"\\',
+      '"\\Ā"',
+      "-",
+      "-a",
+      "01",
+      "-01",
+      "1.",
+      "1.e5",
+      "1e",
+      "1e+",
+      "1E-x",
+      "tru",
+      "nul",
+      "trux",
+      "t1",
+      'f"',
+      "fals ",
+      "undefined",
+      "NaN",
+      "Infinity",
+      "[object Object]",
+      "[1, 2, 3, 4, 5, 6, x, 8, 9, 10, 11, 12]",
+      "x234567890123456789012345",
+      "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, x]",
+      '{"a":1}x',
+      "[1, Ā]",
+      "'a'",
+      "[\r1,\r\n\r\n 2 3]",
+    ];
+    const EXPECTED =
+      "SyntaxError: Unexpected end of JSON input|SyntaxError: Unexpected end of JSON input|SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)|SyntaxError: Expected ':' after property name in JSON at position 5 (line 1 column 6)|SyntaxError: Expected ',' or '}' after property value in JSON at position 8 (line 1 column 9)|SyntaxError: Expected double-quoted property name in JSON at position 8 (line 1 column 9)|SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)|SyntaxError: Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)|SyntaxError: Unexpected token ']', \"[1,]\" is not valid JSON|SyntaxError: Unexpected end of JSON input|SyntaxError: Unexpected non-whitespace character after JSON at position 2 (line 1 column 3)|SyntaxError: Unterminated string in JSON at position 4 (line 1 column 5)|SyntaxError: Bad escaped character in JSON at position 2 (line 1 column 3)|SyntaxError: Bad Unicode escape in JSON at position 5 (line 1 column 6)|SyntaxError: Bad Unicode escape in JSON at position 5 (line 1 column 6)|SyntaxError: Bad control character in string literal in JSON at position 2 (line 1 column 3)|SyntaxError: Unexpected end of JSON input|SyntaxError: Unexpected token 'Ā', \"\"\\Ā\"\" is not valid JSON|SyntaxError: No number after minus sign in JSON at position 1 (line 1 column 2)|SyntaxError: No number after minus sign in JSON at position 1 (line 1 column 2)|SyntaxError: Unexpected number in JSON at position 1 (line 1 column 2)|SyntaxError: Unexpected number in JSON at position 2 (line 1 column 3)|SyntaxError: Unterminated fractional number in JSON at position 2 (line 1 column 3)|SyntaxError: Unterminated fractional number in JSON at position 2 (line 1 column 3)|SyntaxError: Exponent part is missing a number in JSON at position 2 (line 1 column 3)|SyntaxError: Exponent part is missing a number in JSON at position 3 (line 1 column 4)|SyntaxError: Exponent part is missing a number in JSON at position 3 (line 1 column 4)|SyntaxError: Unexpected end of JSON input|SyntaxError: Unexpected end of JSON input|SyntaxError: Unexpected token 'x', \"trux\" is not valid JSON|SyntaxError: Unexpected number in JSON at position 1 (line 1 column 2)|SyntaxError: Unexpected string in JSON at position 1 (line 1 column 2)|SyntaxError: Unexpected token ' ', \"fals \" is not valid JSON|SyntaxError: \"undefined\" is not valid JSON|SyntaxError: \"NaN\" is not valid JSON|SyntaxError: \"Infinity\" is not valid JSON|SyntaxError: \"[object Object]\" is not valid JSON|SyntaxError: Unexpected token 'x', ...\" 4, 5, 6, x, 8, 9, 1\"... is not valid JSON|SyntaxError: Unexpected token 'x', \"x234567890\"... is not valid JSON|SyntaxError: Unexpected token 'x', ...\", 10, 11, x]\" is not valid JSON|SyntaxError: Unexpected non-whitespace character after JSON at position 7 (line 1 column 8)|SyntaxError: Unexpected token 'Ā', \"[1, Ā]\" is not valid JSON|SyntaxError: Unexpected token ''', \"'a'\" is not valid JSON|SyntaxError: Expected ',' or ']' after array element in JSON at position 11 (line 4 column 4)|SyntaxError: Unexpected token ']', \"{\"a\": [1, 2,]}\" is not valid JSON";
+    const getSource = (expected: string) => `
+const read = (run: () => unknown) => {
+  try {
+    run();
+    return "none";
+  } catch (error) {
+    return \`\${(error as Error).constructor.name}: \${(error as Error).message}\`;
+  }
+};
+const texts: string[] = ${JSON.stringify(TEXTS)};
+const result = [
+  ...texts.map((text) => read(() => JSON.parse(text))),
+  read(() => JSON.parse('{"a": [1, 2,]}', (_key, value) => value)),
+].join("|");
+if (result !== ${JSON.stringify(expected)}) throw new Error(result);
+`;
+
+    it("agrees with Node", async () => {
+      expect((await checkScript(getSource(EXPECTED))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource(EXPECTED.replace("(line 4 column 4)", "(line 2 column 4)"))))
+          .message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("throws V8's message for a refused write, an iteration, and a typed array's bounds", () => {
     const getSource = (expected: string) => `
 const read = (run: () => unknown) => {
@@ -5636,35 +5746,9 @@ if (view !== "${expected}") throw new Error(view);
     });
 
     it("compiles it on the stack that test262's runner gives Node", async () => {
-      const compiler = new Worker(
-        `const { register } = require("node:module");
-        const { parentPort, workerData } = require("node:worker_threads");
-        register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
-          next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context) : Promise.reject(error)));\`));
-        Promise.all([
-          import(workerData.source + "/typescript/spec/compile.ts"),
-          import(workerData.source + "/typescript/spec/prepare.ts"),
-        ]).then(([compile, prepare]) => {
-          try {
-            compile.compileToJsTla(workerData.program, "spec.ts", prepare.prepareRuntime(workerData.directory), false);
-            parentPort.postMessage("compiled");
-          } catch (error) {
-            parentPort.postMessage(error.message);
-          }
-        });`,
-        {
-          eval: true,
-          workerData: {
-            source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
-            directory: join(import.meta.dirname, "../../ecmascript"),
-            program: `"use strict";\n${getSource(300_000, 200_000, 1_400_000)}`,
-          },
-          resourceLimits: { stackSizeMb: 4 },
-        },
-      );
-      const message = await new Promise((resolve) => compiler.once("message", resolve));
-      await compiler.terminate();
-      expect(message).toBe("compiled");
+      expect(
+        await compileOnTest262Stack(`"use strict";\n${getSource(300_000, 200_000, 1_400_000)}`),
+      ).toBe("compiled");
     });
   });
 
@@ -6023,6 +6107,13 @@ if (view !== "${expected}") throw new Error(view);
     );
     await shallow.terminate();
     expect(thrown).toEqual({ name: undefined, message: undefined });
+  });
+
+  it("compiles an object literal of 6,000 computed names on the stack that test262's runner gives Node", async () => {
+    const names = Array.from({ length: 6000 }, (_value, index) => `["name" + ${index}]: ${index}`);
+    expect(
+      await compileOnTest262Stack(`"use strict";\nconst made = { ${names.join(", ")} };\n`),
+    ).toBe("compiled");
   });
 });
 

@@ -24,6 +24,10 @@
     {
       "source": "/playground",
       "destination": "/playground.html"
+    },
+    {
+      "source": "/blog",
+      "destination": "/blog.html"
     }
   ],
   "headers": [

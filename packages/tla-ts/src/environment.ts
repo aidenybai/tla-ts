@@ -823,7 +823,7 @@ export const createEnvironment = (
             message: `File name '${name}' does not match the name '${module.name}' of the top level module it contains.`,
           },
         ],
-        true,
+        { isFatal: true },
       );
     }
     return module;
@@ -890,7 +890,7 @@ export const createEnvironment = (
       }
     }
     if (linking.length === 0 && semanticErrors.length > 0) {
-      throw createSanyError(semanticErrors, false, undefined, warnings);
+      throw createSanyError(semanticErrors, { warnings });
     }
     if (linking.length === 0) {
       for (const module of uncheckedModules.splice(0)) rejectModuleLiterals(module, new Map());

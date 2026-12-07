@@ -125,7 +125,6 @@ interface MethodFailure {
 interface ObligationTask {
   report: Promise<ProofReport>;
   done: Promise<void>;
-  isSettled: boolean;
   session: { initial: number; current: EncodingSession } | undefined;
 }
 
@@ -157,10 +156,12 @@ interface Encoder {
   encode: (input: BackendInput) => void;
   suffix: string;
   isCaseNumbered?: boolean;
+  getProof?: (method: Method, input: string, decision: Decision) => string;
+  getNote?: (decision: Decision) => string | undefined;
 }
 
 // The frontend for every backend but LS4, Isabelle included.
-const shipFirstOrder = (sequent: Sequent, isFlattened = true) => {
+const shipFirstOrder = (sequent: Sequent, isFlattened: boolean) => {
   const processed = processObligation(sequent);
   return isFlattened ? flatten(processed) : processed;
 };
@@ -190,15 +191,22 @@ const encodeSmtProblem = (input: BackendInput) => {
   );
 };
 
+const getSmtNote = (decision: Decision) =>
+  decision.output !== undefined && /^(sat|unknown)/.test(decision.output)
+    ? `\n(* SMT failed with status = ${decision.output} *)\n`
+    : undefined;
+
 const ENCODERS: Record<Backend, Encoder> = {
-  smt: { encode: encodeSmtProblem, suffix: ".smt", isCaseNumbered: true },
-  z3: { encode: encodeSmtProblem, suffix: ".smt2", isCaseNumbered: true },
+  smt: { encode: encodeSmtProblem, suffix: ".smt", isCaseNumbered: true, getNote: getSmtNote },
+  z3: { encode: encodeSmtProblem, suffix: ".smt2", isCaseNumbered: true, getNote: getSmtNote },
   zenon: {
     encode: (input) =>
       input.write(
         encodeZenon(input.obligation.id, shipFirstOrder(input.sequent, input.settings.isFlattened)),
       ),
     suffix: ".znn",
+    getProof: (_method, input, decision) =>
+      `\n(* BEGIN ZENON INPUT\n;; zenon -p0 -x tla -oisar -max-time 1d\n${input}\nEND ZENON  INPUT *)\n${decision.output ?? ""}`,
   },
   isabelle: {
     encode: (input) =>
@@ -211,6 +219,7 @@ const ENCODERS: Record<Backend, Encoder> = {
         input.write,
       ),
     suffix: ".thy",
+    getProof: (method) => `using assms by ${method.tactic ?? "auto"}\n`,
   },
   ls4: { encode: (input) => input.write(encodePtl(input.sequent)), suffix: ".ls4" },
 };
@@ -219,19 +228,6 @@ const getTemporaryName = () =>
   `tlapm_${Math.floor(Math.random() * 0x1000000)
     .toString(16)
     .padStart(6, "0")}`;
-
-const getProof = (method: Method, input: string, decision: Decision) => {
-  if (method.prover === "isabelle") return `using assms by ${method.tactic ?? "auto"}\n`;
-  if (method.prover !== "zenon") return "";
-  return `\n(* BEGIN ZENON INPUT\n;; zenon -p0 -x tla -oisar -max-time 1d\n${input}\nEND ZENON  INPUT *)\n${decision.output ?? ""}`;
-};
-
-const getNote = (method: Method, decision: Decision) =>
-  (method.prover === "smt" || method.prover === "z3") &&
-  decision.output !== undefined &&
-  /^(sat|unknown)/.test(decision.output)
-    ? `\n(* SMT failed with status = ${decision.output} *)\n`
-    : undefined;
 
 const hasIncompleteCase = (expression: Expr): boolean =>
   (expression.kind === "Case" && expression.other === undefined) ||
@@ -553,8 +549,8 @@ const proveWithBackends = async (
         verdict: decision.verdict,
         timeUsedMs: decision.timeUsedMs,
         ...(isProved
-          ? { proof: getProof(method, text, decision) }
-          : decision.timeUsedMs < timeLimitMs && { note: getNote(method, decision) }),
+          ? { proof: encoder.getProof?.(method, text, decision) ?? "" }
+          : decision.timeUsedMs < timeLimitMs && { note: encoder.getNote?.(decision) }),
         ...(decision.errorOutput !== undefined && { errorOutput: decision.errorOutput }),
       });
       if (isProved) return getProvedReport(method.prover);
@@ -650,7 +646,7 @@ export const proveObligations = async (
   const running = new Set<Promise<void>>();
   const reports: ProofReport[] = [];
   const reportSettled = async () => {
-    while (reports.length < run.tasks.length && run.tasks[reports.length].isSettled) {
+    while (reports.length < run.tasks.length && !running.has(run.tasks[reports.length].done)) {
       options.signal?.throwIfAborted();
       const report = await run.tasks[reports.length].report;
       reports.push(report);
@@ -668,13 +664,11 @@ export const proveObligations = async (
         .catch((error: unknown) => getErrorReport(obligation, error, onWarning))
         .then((result): ProofReport => ({ ...result, warnings }));
       const settle = () => {
-        task.isSettled = true;
         running.delete(task.done);
       };
       const task: ObligationTask = {
         report,
         done: report.then(settle, settle),
-        isSettled: false,
         session: undefined,
       };
       run.tasks.push(task);

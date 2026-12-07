@@ -460,15 +460,19 @@ describe("the strings a worker ranks once its search has started", () => {
 
 describe("the states a search lets its workers claim", () => {
   it("are the search's and the one after it until a worker has expanded a state", () => {
-    expect(getClaimLimit(getCosts([900, 1100], []), 10, 64)).toBe(12);
+    expect(getClaimLimit(getCosts([900, 1100], []), 10, 64, 10, 4)).toBe(12);
   });
 
   it("are a window while a worker's state costs it less than the search's own expansions", () => {
-    expect(getClaimLimit(getCosts([1000], Array(10).fill(200)), 10, 64)).toBe(74);
+    expect(getClaimLimit(getCosts([1000], Array(10).fill(200)), 10, 64, 10, 4)).toBe(74);
   });
 
   it("are the search's and the one after it while a worker's state costs it more than the search's own expansions", () => {
-    expect(getClaimLimit(getCosts([300, 500, 700], [400, 800]), 10, 64)).toBe(12);
+    expect(getClaimLimit(getCosts([300, 500, 700], [400, 800]), 10, 64, 10, 4)).toBe(12);
+  });
+
+  it("are none while fewer states wait than there are workers, however cheap a worker's state is", () => {
+    expect(getClaimLimit(getCosts([1000], Array(10).fill(200)), 10, 64, 3, 4)).toBe(10);
   });
 });
 
