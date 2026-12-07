@@ -283,7 +283,7 @@ export const findUnitsPosition = (map: Value, text: string, typedShape: number) 
   return -1;
 };
 
-export const getUnitsKey = (units: Value): string => {
+const getUnitsKey = (units: Value): string => {
   const elements = getList(units);
   let text = "";
   for (let index = 0; index < elements.length; index++) {

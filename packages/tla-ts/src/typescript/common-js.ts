@@ -246,7 +246,7 @@ const isRelative = (specifier: string) =>
 export const isNodeModule = (specifier: string) =>
   specifier.startsWith("node:") || NODE_MODULES.has(specifier);
 
-export const resolveRequire = (system: ProgramSystem, specifier: string, fileName: string) => {
+const resolveRequire = (system: ProgramSystem, specifier: string, fileName: string) => {
   if (isNodeModule(specifier) || specifier.startsWith("#")) return undefined;
   const directory = getDirectory(system, fileName);
   const found = isRelative(specifier)

@@ -46,7 +46,7 @@ interface HostNavigator {
   language: string;
 }
 
-export interface ParsedProject {
+interface ParsedProject {
   project: ts.ParsedCommandLine;
   fileNames: ReadonlySet<string>;
 }

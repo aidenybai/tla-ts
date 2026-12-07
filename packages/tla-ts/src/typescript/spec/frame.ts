@@ -93,7 +93,7 @@ interface Exported {
   imported?: { file: ts.SourceFile; name: string; path: string };
 }
 
-export interface SymmetricType {
+interface SymmetricType {
   name: string;
   values: string[];
 }
