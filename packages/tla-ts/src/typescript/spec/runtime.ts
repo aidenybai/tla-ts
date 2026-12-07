@@ -775,7 +775,9 @@ const DEFINITIONS = [
   `PerformanceObject(s) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       now == HostMethod(o.s, N("now"), 0, FALSE, N("performance.now"), "performanceNow", Val(o))
-  IN Ok(CreateDataProperty(now.s, Val(o), SV("now"), Val(now)).s, Val(o))`,
+      measure == HostMethod(now.s, N("measure"), 1, FALSE, N("performance.measure"), "performanceMeasure", Val(o))
+      clear == HostMethod(measure.s, N("clearMeasures"), 0, FALSE, N("performance.clearMeasures"), "performanceClearMeasures", Val(o))
+  IN Ok(DefineDataProperties(clear.s, Val(o), <<<<N("now"), Val(now)>>, <<N("measure"), Val(measure)>>, <<N("clearMeasures"), Val(clear)>>>>).s, Val(o))`,
   `HostPrototype(s, f, name) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       methods == IF name # N("AbortController") THEN o.s ELSE
@@ -795,9 +797,33 @@ const DEFINITIONS = [
   IF pairs = <<>> THEN Ok(s, Empty) ELSE
   LET d == DefinePropertyOrThrow(s, f, Head(pairs)[1], DataDesc(Head(pairs)[2], TRUE, FALSE, TRUE))
   IN IF IsAbrupt(d) THEN d ELSE DefineHostStatics(d.s, f, Tail(pairs))`,
+  `MeasureStop == Assert(FALSE, "tla-ts can't run the host's performance.measure other than with a name, a start and an end, which no program reads back")`,
+  `IsPlainData(s, v, depth) ==
+  IF ~IsObject(v) THEN ~IsSymbol(v)
+  ELSE LET o == O(s, v)
+           keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\\ o.props[PropBucket(k)][k].enumerable = True)
+       IN depth < 64 /\\ o.class \\in {"ordinary", "array"} /\\ o.slots = [none |-> TRUE] /\\
+          \\A i \\in DOMAIN keys : IsDataDescriptor(o.props[PropBucket(keys[i])][keys[i]]) /\\
+                                 IsPlainData(s, o.props[PropBucket(keys[i])][keys[i]].value, depth + 1)`,
+  `TimestampThen(r) ==
+  IF IsAbrupt(r) THEN r ELSE IF Val(r) = True THEN MeasureStop ELSE r`,
+  `PerformanceMeasure(s, options) ==
+  LET start == Get(s, options, SV("start")) IN IF IsAbrupt(start) THEN start ELSE
+  LET end == Get(start.s, options, SV("end")) IN IF IsAbrupt(end) THEN end ELSE
+  LET duration == Get(end.s, options, SV("duration")) IN IF IsAbrupt(duration) THEN duration ELSE
+  IF ~IsNumber(Val(start)) \\/ ~IsNumber(Val(end)) \\/ Val(duration) # Undefined THEN MeasureStop ELSE
+  LET endChecked == TimestampThen(IsLessThan(duration.s, Val(end), Num(PosZero), TRUE)) IN IF IsAbrupt(endChecked) THEN endChecked ELSE
+  LET startChecked == TimestampThen(IsLessThan(endChecked.s, Val(start), Num(PosZero), TRUE)) IN IF IsAbrupt(startChecked) THEN startChecked ELSE
+  LET detail == Get(startChecked.s, options, SV("detail")) IN IF IsAbrupt(detail) THEN detail ELSE
+  IF ~IsPlainData(detail.s, Val(detail), 0) THEN MeasureStop ELSE
+  LET entry == Alloc(detail.s, MakeObject(Null, "ordinary", [hostName |-> N("PerformanceMeasure")]))
+      measure == ProxyCreate(entry.s, entry.v, detail.s.hostHandler)
+  IN measure`,
   `HostMethod(s, name, length, isConstructor, stopName, method, data) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, length, name, isConstructor, stopName, s.realmId))
   IN StoppingProxy(f.s, f.v, stopName, <<[trap |-> SV("get"), method |-> "hostMethodGet", data |-> stopName],
+                                           [trap |-> SV("getOwnPropertyDescriptor"), method |-> "hostMethodOwn", data |-> stopName],
+                                           [trap |-> SV("getPrototypeOf"), method |-> "hostMethodProto"],
                                            [trap |-> SV("apply"), method |-> method, data |-> data]>>)`,
   `ConsoleObject(s) ==
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
@@ -1620,7 +1646,7 @@ const HOST_PATCHES = [
          ELSE IF data # SV("node") /\\ \\A owner \\in owners : ~owner.isOptional THEN Ok(s, True)
          ELSE DomStop(owners, Arg(args, 2))
     [] m = "performanceGet" ->
-         IF Arg(args, 2) # SV("now") THEN HostStop(N("performance")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
+         IF Arg(args, 2) \\notin {SV("now"), SV("measure"), SV("clearMeasures")} THEN HostStop(N("performance")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "performanceSet" ->
          IF Arg(args, 2) # SV("now") \\/ ~IsObject(Arg(args, 4)) \\/ O(s, Arg(args, 4)).class # "proxy" \\/ O(s, Arg(args, 4)).slots.target # Arg(args, 1)
          THEN HostStop(N("performance"))
@@ -1657,7 +1683,27 @@ const HOST_PATCHES = [
     [] m = "replaceableSet" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list ELSE Ok(SetO(list.s, data, [O(list.s, data) EXCEPT !.slots.value = Arg(Val(list), 1)]), Undefined)
-    [] m = "hostMethodGet" -> IF Arg(args, 2) \\notin {SV("name"), SV("length")} THEN HostStop(data) ELSE Get(s, Arg(args, 1), Arg(args, 2))
+    [] m = "hostMethodGet" ->
+         IF Arg(args, 2) \\notin {SV("name"), SV("length"), SV("bind")} THEN HostStop(data) ELSE Get(s, Arg(args, 1), Arg(args, 2))
+    [] m = "hostMethodOwn" ->
+         IF Arg(args, 2) \\notin {SV("name"), SV("length")} THEN HostStop(data) ELSE
+         LET d == GetOwnProperty(s, Arg(args, 1), Arg(args, 2)) IN IF IsAbrupt(d) THEN d ELSE FromPropertyDescriptor(d.s, Val(d))
+    [] m = "hostMethodProto" -> Ok(s, O(s, Arg(args, 1)).proto)
+    [] m = "performanceMeasure" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
+         IF IsAbrupt(list) THEN list
+         ELSE IF ~IsObject(Arg(args, 2)) \\/ O(list.s, Arg(args, 2)).class # "proxy" \\/ O(list.s, Arg(args, 2)).slots.target # data
+         THEN HostStop(N("performance.measure"))
+         ELSE IF ~IsString(Arg(Val(list), 1)) \\/ ~IsObject(Arg(Val(list), 2)) \\/ IsCallable(list.s, Arg(Val(list), 2)) \\/ Arg(Val(list), 3) # Undefined
+         THEN MeasureStop
+         ELSE PerformanceMeasure(list.s, Arg(Val(list), 2))
+    [] m = "performanceClearMeasures" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
+         IF IsAbrupt(list) THEN list
+         ELSE IF ~IsObject(Arg(args, 2)) \\/ O(list.s, Arg(args, 2)).class # "proxy" \\/ O(list.s, Arg(args, 2)).slots.target # data
+         THEN HostStop(N("performance.clearMeasures"))
+         ELSE IF Arg(Val(list), 1) = Undefined THEN Ok(list.s, Undefined)
+         ELSE ResultThen(Undefined, ToStr(list.s, Arg(Val(list), 1)))
     [] m = "performanceNow" ->
          IF ~IsObject(Arg(args, 2)) \\/ O(s, Arg(args, 2)).class # "proxy" \\/ O(s, Arg(args, 2)).slots.target # data
          THEN HostStop(N("performance.now")) ELSE ClockRead(s, "perf")

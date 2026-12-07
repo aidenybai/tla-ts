@@ -167,10 +167,12 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
-  it("stops at the performance API that React DOM's development build reads", () => {
+  it("stops at the window.top that React DOM's development build reads", () => {
     const outcome = checkComponents("counter.tsx", COUNTER, [], "development");
     expect(outcome.node).toEqual([]);
-    expect(outcome.stop).toBe("tla-ts can't run the host's performance, which JS.tla leaves out");
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's window.top, which its DOM model leaves out",
+    );
   });
 
   it("renders no component whose props take values it can't list", () => {

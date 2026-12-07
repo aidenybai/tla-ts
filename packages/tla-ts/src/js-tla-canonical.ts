@@ -629,6 +629,8 @@ const OBJECT_DATA_BUILTINS = new Set([
   "Module asyncResourceGet",
   "Module textEncoderGet",
   "Module performanceNow",
+  "Module performanceMeasure",
+  "Module performanceClearMeasures",
   "Module replaceableGet",
   "Module replaceableSet",
   "Module messageChannelConstruct",
@@ -669,6 +671,7 @@ const isDefaultConstructor = (slots: Value) => {
 const NAMED_BUILTINS = new Set([
   "Module hostStop",
   "Module hostMethodGet",
+  "Module hostMethodOwn",
   "Module hostQuietConstructor",
   "Module require",
   "Module streamGet",

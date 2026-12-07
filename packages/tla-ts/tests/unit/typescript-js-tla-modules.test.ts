@@ -1086,6 +1086,50 @@ describe("gives a module the toStringTag of Node's process, which detect-node-es
   });
 });
 
+describe("gives a module Node's performance.measure and clearMeasures, which React DOM's development build calls", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      `const log = [];
+      log.push(typeof performance.measure, performance.measure.length, performance.measure.name, typeof performance.clearMeasures, performance.clearMeasures.length, performance.clearMeasures.name);
+      const start = performance.now();
+      const options = { start, end: performance.now(), detail: { devtools: { track: "Components", properties: [["key", "a"]] } } };
+      const measure = performance.measure.bind(performance, "render", options);
+      log.push(typeof measure(), performance.clearMeasures("render"), performance.clearMeasures());
+      log.push(Object.getOwnPropertyDescriptor(performance.measure, "name").value, Object.getPrototypeOf(performance.clearMeasures) === Function.prototype);`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    expect(
+      (
+        await checkModules(
+          getFiles("function,1,measure,function,0,clearMeasures,object,,,measure,true"),
+        )
+      ).message,
+    ).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      (
+        await checkModules(
+          getFiles("function,1,measure,function,0,clearMeasures,undefined,,,measure,true"),
+        )
+      ).message,
+    ).toContain(THREW);
+  });
+
+  it.each([
+    'performance.measure("a")',
+    'performance.measure("a", { start: 0, end: 1, duration: 1 })',
+  ])("stops at %s", async (use) => {
+    expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+      "tla-ts can't run the host's performance.measure other than with a name, a start and an end",
+    );
+  });
+});
+
 describe("gives a module the part of Node's process and TextEncoder that Effect loads with", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(
@@ -1136,17 +1180,17 @@ describe("calls performance.now on performance, and stops at every other use", (
   const getFiles = (expected: string) => ({
     "main.js": getMain(
       `const log = [];
-      log.push(typeof performance.now, performance.now.name, performance.now.length, typeof performance.now());`,
+      log.push(typeof performance.now, performance.now.name, performance.now.length, typeof performance.now(), Object.getPrototypeOf(performance.now) === Function.prototype);`,
       expected,
     ),
   });
 
   it("agrees with Node", async () => {
-    expect((await checkModules(getFiles("function,now,0,number"))).message).toBeUndefined();
+    expect((await checkModules(getFiles("function,now,0,number,true"))).message).toBeUndefined();
   });
 
   it("rejects another result", async () => {
-    expect((await checkModules(getFiles("function,now,1,number"))).message).toContain(THREW);
+    expect((await checkModules(getFiles("function,now,1,number,true"))).message).toContain(THREW);
   });
 
   it.each([
@@ -1156,7 +1200,6 @@ describe("calls performance.now on performance, and stops at every other use", (
     "performance.now.toString()",
     "performance.now.prototype",
     "Object.keys(performance.now)",
-    "Object.getPrototypeOf(performance.now)",
   ])("stops at %s", async (use) => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(
       "tla-ts can't run the host's performance.now",
@@ -1937,18 +1980,18 @@ describe("compiles CommonJS modules as Node loads them", () => {
       const resource = new AsyncResource("t");
       log.push(resource.runInAsyncScope.name, resource.runInAsyncScope.length, resource.emitDestroy.name, resource.emitDestroy.length);
       log.push(resource.runInAsyncScope(function (a, b) { return [this.tag, a, b].join("-"); }, { tag: "t" }, 1, 2), resource.emitDestroy() === resource);
-      log.push(resource.runInAsyncScope === new AsyncResource("u").runInAsyncScope);`;
+      log.push(resource.runInAsyncScope === new AsyncResource("u").runInAsyncScope, Object.getPrototypeOf(resource.runInAsyncScope) === Function.prototype);`;
 
     it("agrees with Node", async () => {
       expect(
-        (await checkModules(getFiles(main, "runInAsyncScope,2,emitDestroy,0,t-1-2,true,true")))
+        (await checkModules(getFiles(main, "runInAsyncScope,2,emitDestroy,0,t-1-2,true,true,true")))
           .message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       expect(
-        (await checkModules(getFiles(main, "runInAsyncScope,1,emitDestroy,0,t-1-2,true,true")))
+        (await checkModules(getFiles(main, "runInAsyncScope,1,emitDestroy,0,t-1-2,true,true,true")))
           .message,
       ).toContain(THREW);
     });
@@ -1956,7 +1999,6 @@ describe("compiles CommonJS modules as Node loads them", () => {
     it.each([
       "resource.runInAsyncScope.prototype",
       "Object.keys(resource.emitDestroy)",
-      "Object.getPrototypeOf(resource.runInAsyncScope)",
       "resource.runInAsyncScope.call(resource, () => 1)",
       "String(resource.emitDestroy)",
       "resource.runInAsyncScope.call({}, () => 1)",
