@@ -75,7 +75,12 @@ const MODELED_GLOBALS = new Set([
   "MessageChannel",
 ]);
 
-const QUIET_CONSTRUCTORS = new Set(["TextEncoder", "TextDecoder", "AbortController"]);
+const QUIET_CONSTRUCTORS = new Set([
+  "TextEncoder",
+  "TextDecoder",
+  "AbortController",
+  "ReadableStream",
+]);
 
 const getBoolean = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 

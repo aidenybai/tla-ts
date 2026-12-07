@@ -149,14 +149,19 @@ const getMissingRequireText = (text: string) => {
   }
 };
 
-export const getNodeExit = (message: string) => {
-  const quoted = message
+const getAssertText = (message: string) =>
+  message
     .split('The first argument of Assert evaluated to FALSE; the second argument was:\n"')
-    .at(1);
-  if (quoted === undefined) return undefined;
-  const text = quoted
-    .slice(0, -1)
+    .at(1)
+    ?.slice(0, -1)
     .replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
+
+export const isLimitStop = (message: string) =>
+  getAssertText(message)?.startsWith("tla-ts can't ") === true;
+
+export const getNodeExit = (message: string) => {
+  const text = getAssertText(message);
+  if (text === undefined) return undefined;
   if (text.startsWith(MISSING_REQUIRE_PREFIX)) {
     const stderr = getMissingRequireText(text.slice(MISSING_REQUIRE_PREFIX.length));
     return stderr === undefined ? undefined : { code: UNCAUGHT_EXCEPTION_EXIT_CODE, stderr };

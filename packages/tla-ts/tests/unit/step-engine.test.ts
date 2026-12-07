@@ -148,7 +148,7 @@ export const tick = (n: 0 | 1) => {
   });
 
   it("keeps no native heap once a check ends", async () => {
-    const native = await checkModel(getSource(3), "on");
+    const native = await checkModel(getSource(3), "default");
     expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
     expect(native.isHeapKept).toBe(false);
   });
@@ -346,6 +346,39 @@ export const step = (n: 0 | 1) => advance(n);
     const native = await checkModel(getSource(112), "differential");
     expect(native.message).toContain("too far: 122");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(112), "off")));
+  });
+});
+
+describe("keeps each state's objects and bindings as its step left them", () => {
+  const getSource = (most: number) =>
+    `const box: { items: number[]; total: number } = { items: [], total: 0 };
+let calls = 0;
+const count = (() => {
+  let sum = 0;
+  return (n: number) => (sum += 2 * n);
+})();
+export const add = (n: 1 | 2) => {
+  calls++;
+  const sum = count(n);
+  box.items.push(n);
+  box.total += n;
+  if (box.items.length > 2) box.items.shift();
+  if (calls > ${most}) throw new Error("too many: " + box.items.join(",") + " " + box.total + " " + sum);
+  return box.total + sum;
+};
+`;
+
+  it("agrees with JS.tla across steps from a shared state", async () => {
+    const native = await checkModel(getSource(3), "default");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.distinct).toBeGreaterThan(8);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(2), "differential");
+    expect(native.message).toContain("too many: 1,1 3 6");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
   });
 });
 
