@@ -125,7 +125,6 @@ interface MethodFailure {
 interface ObligationTask {
   report: Promise<ProofReport>;
   done: Promise<void>;
-  isSettled: boolean;
   session: { initial: number; current: EncodingSession } | undefined;
 }
 
@@ -650,7 +649,7 @@ export const proveObligations = async (
   const running = new Set<Promise<void>>();
   const reports: ProofReport[] = [];
   const reportSettled = async () => {
-    while (reports.length < run.tasks.length && run.tasks[reports.length].isSettled) {
+    while (reports.length < run.tasks.length && !running.has(run.tasks[reports.length].done)) {
       options.signal?.throwIfAborted();
       const report = await run.tasks[reports.length].report;
       reports.push(report);
@@ -668,13 +667,11 @@ export const proveObligations = async (
         .catch((error: unknown) => getErrorReport(obligation, error, onWarning))
         .then((result): ProofReport => ({ ...result, warnings }));
       const settle = () => {
-        task.isSettled = true;
         running.delete(task.done);
       };
       const task: ObligationTask = {
         report,
         done: report.then(settle, settle),
-        isSettled: false,
         session: undefined,
       };
       run.tasks.push(task);
