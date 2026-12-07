@@ -1077,8 +1077,13 @@ const formatParameters = (action: SpecAction) =>
     ? ""
     : `(${action.parameters.map((parameter) => formatValue(parameter[1])).join(",")})`;
 
-export const getActionLabel = (action: SpecAction, version?: TlcVersion, isInitial = false) =>
-  `${action.name === UNNAMED_ACTION ? (isInitial ? "Initial predicate" : "Action") : action.name}${version === "1.7.4" ? "" : formatParameters(action)} ${formatRange(action.location.range ?? BUILTIN_RANGE)}`;
+interface ActionLabel {
+  version?: TlcVersion;
+  isInitial?: boolean;
+}
+
+export const getActionLabel = (action: SpecAction, label: ActionLabel = {}) =>
+  `${action.name === UNNAMED_ACTION ? (label.isInitial ? "Initial predicate" : "Action") : action.name}${label.version === "1.7.4" ? "" : formatParameters(action)} ${formatRange(action.location.range ?? BUILTIN_RANGE)}`;
 
 export const isNamedAction = (action: SpecAction) => action.name !== UNNAMED_ACTION;
 
