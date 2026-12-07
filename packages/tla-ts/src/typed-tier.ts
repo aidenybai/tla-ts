@@ -9602,14 +9602,17 @@ const search = (
         },
         holdsStep: stepPositions.length > 0 ? compiled.liveStep : undefined,
         isShared: true,
+        isLevelRead: false,
         isSame: isImaged ? isSame : () => true,
         setSource: () => {},
       },
       {
         getFingerprint: (successor) => liveFingerprints.data[successor.index],
-        forEachActionSuccessors: (index, state, onSuccessors) => {
+        getLevel: (index) => getDepth(index),
+        forEachActionSuccessors: (source, onSuccessors) => {
+          const state = source.state;
           const successors: LiveSuccessor<Plain[]>[] = [];
-          program.level.value = getDepth(index) + 1;
+          program.level.value = source.level + 1;
           compiled.next(state, (successor) => {
             if (!isInModel(compiled, successor, state)) return;
             hashState(compiled, isEncoded, successor, keys, keyHash);

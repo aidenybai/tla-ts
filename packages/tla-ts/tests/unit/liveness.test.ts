@@ -1284,6 +1284,40 @@ describe("a fair action that Next splits into matches TLC", () => {
     );
   });
 
+  it('checks a state that a new tableau node reaches after its expansion at the level of that step, as TLC does, so SF of an action that TLCGet("level") disables there allows a cycle', async () => {
+    const result = await checkFair(
+      [
+        "VARIABLES w, q",
+        "vars == <<w, q>>",
+        'Init == w = "a" /\\ q = 1',
+        'A0 == w = "b" /\\ w\' = "c" /\\ UNCHANGED q',
+        'A1 == w\' = (IF w = "a" THEN "b" ELSE "a") /\\ UNCHANGED q',
+        "A2 == q < 2 /\\ q' = q + 1 /\\ UNCHANGED w",
+        'A3 == TLCGet("level") < 3 /\\ q\' = 1 /\\ UNCHANGED w',
+        "A4 == UNCHANGED vars",
+        "Next == A0 \\/ A1 \\/ A2 \\/ A3 \\/ A4",
+        "Spec == Init /\\ [][Next]_vars /\\ WF_vars(A0) /\\ WF_vars(A1) /\\ WF_vars(A2) /\\ SF_vars(A3)",
+        'Prop == [](w # "z" => <>(q < 2))',
+      ].join("\n"),
+      "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+    );
+    expect([
+      result.status,
+      result.violation?.trace.map(
+        (step) => `${formatValue(step.state.w)} ${formatValue(step.state.q)}`,
+      ),
+      result.violation?.loopStart,
+      result.generatedStates,
+      result.distinctStates,
+    ]).toEqual([
+      "liveness-violation",
+      ['"a" 1', '"b" 1', '"b" 2', '"c" 2', '"a" 2', '"b" 2'],
+      3,
+      21,
+      6,
+    ]);
+  });
+
   it.each([
     ["SYMMETRY Perms", 5, 2],
     ["VIEW OnlyZ", 5, 2],

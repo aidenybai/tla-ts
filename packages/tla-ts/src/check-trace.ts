@@ -4,6 +4,7 @@ import type { ModelConfig } from "./config";
 import { TlaEvaluationError } from "./errors";
 import { isImpure, type Environment, type State } from "./evaluate";
 import { fingerprintModelState, getStateHash, isSameState } from "./fingerprints";
+import type { LiveSource } from "./liveness-checker";
 import type { Search } from "./search";
 import { getActionLabel, type SpecAction } from "./spec-description";
 import type { Successor } from "./successors";
@@ -44,7 +45,7 @@ export interface SearchPosition {
   isExpanding: boolean;
   candidate: Value[] | undefined;
   candidateLevel: number;
-  livenessSource: number;
+  livenessSource: LiveSource | undefined;
   rebuilt: RebuiltState | undefined;
 }
 

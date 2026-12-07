@@ -1039,7 +1039,9 @@ const searchStates = (
             (tlcFingerprints[successor.index] ??= Number(
               BigInt.asIntN(32, runtime.getFingerprint(successor.state)),
             )),
-          forEachActionSuccessors: (source, state, onSuccessors, replay) => {
+          getLevel: (index) => depths[index],
+          forEachActionSuccessors: (source, onSuccessors, replay) => {
+            const state = source.state;
             const generated: State[] = [];
             const generatedActions: (string | undefined)[] = [];
             const addGenerated = (successor: State, action: string | undefined) => {
@@ -1415,7 +1417,7 @@ const searchStates = (
     isExpanding: false,
     candidate: undefined,
     candidateLevel: 0,
-    livenessSource: -1,
+    livenessSource: undefined,
     rebuilt: undefined,
   };
   const isTraceRebuilt = coverage !== undefined || search.isTraceRebuildShown;
@@ -1473,7 +1475,7 @@ const searchStates = (
   };
   const findWrittenIndex = (state: Value[]) => {
     const source = current.livenessSource;
-    if (source !== -1 && state === states[source]) return source;
+    if (source && state === states[source.index]) return source.index;
     if (current.index !== -1 && state === states[current.index]) return current.index;
     for (let position = states.length - newStateCount; position < states.length; position++) {
       if (states[position] === state) return position;
@@ -1494,19 +1496,19 @@ const searchStates = (
   };
   runtime.getCurrentState = () =>
     current.rebuilt?.state ?? (current.index === -1 ? undefined : states[current.index]);
-  runtime.setLivenessSource = (index) => {
-    current.livenessSource = index ?? -1;
+  runtime.setLivenessSource = (livenessSource) => {
+    current.livenessSource = livenessSource;
   };
   runtime.getLevel = (state) => {
     const source = current.livenessSource;
     if (is174) {
-      const explored = source !== -1 ? source : current.isExpanding ? current.index : -1;
+      const explored = source ? source.index : current.isExpanding ? current.index : -1;
       return explored === -1 ? 0 : depths[explored];
     }
     if (rebuiltInitLevel !== -1) return rebuiltInitLevel;
     const rebuilt = current.rebuilt;
     if (rebuilt) return state === rebuilt.state ? rebuilt.level : rebuilt.level + 1;
-    if (source !== -1) return state === states[source] ? depths[source] : depths[source] + 1;
+    if (source) return state === source.state ? source.level : source.level + 1;
     if (state === current.candidate) return current.candidateLevel;
     if (current.index === -1) return 0;
     if (state === states[current.index]) return depths[current.index];

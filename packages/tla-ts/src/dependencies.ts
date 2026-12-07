@@ -1168,6 +1168,7 @@ const EFFECT_FLAGS = {
   reevaluated: IMPURE | RANDOM,
   rethrown: REPEATED_EFFECT | RANDOM | TLC_EVAL | LEVEL_READ,
   traced: TRACE_READ,
+  leveled: LEVEL_READ,
 };
 
 export const isExpressionImpure = (
