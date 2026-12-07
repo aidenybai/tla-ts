@@ -1283,6 +1283,85 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("constructs an Error with a cause natively", () => {
+  const shapes = `const inherited = Object.create({ cause: "from proto" });
+const getOutcome = () => {
+  const withCause = new Error("outer", { cause: "inner" });
+  const undefinedCause = new Error("none", { cause: undefined });
+  const noCause = new Error("plain", {});
+  const nested = new Error("top", { cause: new Error("bottom", { cause: 7 }) });
+  const described = Object.getOwnPropertyDescriptor(withCause, "cause");
+  return JSON.stringify({
+    keys: Object.getOwnPropertyNames(withCause),
+    cause: withCause.cause,
+    described: [described?.writable, described?.enumerable, described?.configurable],
+    hasUndefined: Object.hasOwn(undefinedCause, "cause"),
+    undefinedKeys: Object.getOwnPropertyNames(undefinedCause),
+    hasNone: Object.hasOwn(noCause, "cause"),
+    nested: [nested.cause instanceof Error ? nested.cause.message : "", nested.cause instanceof Error ? nested.cause.cause : 0],
+    inherited: new Error("inherited", inherited).cause,
+  });
+};
+`;
+  const node: unknown = runInNewContext(`${shapes}\ngetOutcome();`);
+  const getSource = (expected: string) =>
+    `${shapes}
+let count = 0;
+export const step = (n: 0 | 1) => {
+  const outcome = getOutcome();
+  if (outcome !== ${JSON.stringify(expected)}) throw new Error("wrong: " + outcome);
+  count = (count + n) % 2;
+  return count;
+};
+`;
+  const getDirect = (message: string) =>
+    `let count = 0;
+export const step = (n: 0 | 1) => {
+  const error = new Error("m" + n, { cause: n });
+  if (error.cause !== ${message === "" ? "n" : "2"}) throw new Error("wrong cause " + error.cause);
+  count = (count + n) % 2;
+  return count;
+};
+`;
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(node).toBe(
+      JSON.stringify({
+        keys: ["stack", "message", "cause"],
+        cause: "inner",
+        described: [true, false, true],
+        hasUndefined: true,
+        undefinedKeys: ["stack", "message", "cause"],
+        hasNone: false,
+        nested: ["bottom", 7],
+        inherited: "from proto",
+      }),
+    );
+    const native = await checkModel(getSource(String(node)), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(String(node)), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("{}"), "differential");
+    expect(native.message).toContain(
+      String.raw`wrong: {\"keys\":[\"stack\",\"message\",\"cause\"],`,
+    );
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("{}"), "off")));
+  });
+
+  it("doesn't cross into ErrorBuiltin for an own cause", async () => {
+    const native = await checkModel(getDirect(""), "differential");
+    expect(getCrossed(native, ["ErrorBuiltin"])).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getDirect(""), "off")));
+    const wrong = await checkModel(getDirect("2"), "differential");
+    expect(wrong.message).toContain("wrong cause 0");
+    expect(getCounts(wrong)).toEqual(getCounts(await checkModel(getDirect("2"), "off")));
+  });
+});
+
 describe("calls a built-in with a value from Math.random as JS.tla does", () => {
   const source = `const draws = [0];
 export const step = (n: 0 | 1) => {
