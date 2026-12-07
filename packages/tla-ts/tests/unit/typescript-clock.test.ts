@@ -324,3 +324,23 @@ describe("forks a check where a sum of elapsed times of the host's clock meets z
     expect(outcome.message).toContain("can't relate a sum of times the host's clock gives");
   });
 });
+
+describe("takes each way where the host's clock's times meet a number off its grid", () => {
+  it("explores each outcome Node reaches where the times settle the comparison or it changes nothing", async () => {
+    const result = await checkProgram(1, {
+      clock: "perf",
+      reads: 2,
+      constants: [0.05, 1],
+      source:
+        'let o = "";\nconst t0 = performance.now();\nconst t1 = performance.now();\nlet shown = (0.05 < t1 - t0) ? "logged" : "";\nshown = "";\no += (t1 - t0 > 1) ? ((0.05 < t1 - t0) ? "1" : "0") : "2";\nthrow o;',
+    });
+    expect(result).toEqual({ ...result, unexplored: [], unwitnessed: [] });
+  });
+
+  it("stops where the comparison changes what the step does", async () => {
+    const outcome = await checkBranches(
+      getSumProgram(2, 'o += (t1 - t0 <= 0.05) ? "1" : "0";').source,
+    );
+    expect(outcome.message).toContain("to a number that isn't a multiple of 2^-9 ms");
+  });
+});
