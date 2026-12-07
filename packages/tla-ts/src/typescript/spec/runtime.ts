@@ -452,8 +452,7 @@ const DEFINITIONS = [
                                               <<"Module", IF p.isQuiet THEN "hostQuietConstructor" ELSE "hostStop">>, 0, <<>>,
                                               p.isConstructor, p.name, s.realmId))
               IN Ok(a.s, a.v)
-      target == CASE p.kind = "function" /\\ p.isConstructor ->
-                      LET prototype == HostPrototype(stop.s, Val(stop), p.name) IN HostStatics(prototype.s, Val(prototype), p.name)
+      target == CASE p.kind = "function" /\\ p.isConstructor -> HostPrototype(stop.s, Val(stop), p.name)
                   [] p.kind = "function" -> stop
                   [] p.kind = "console" -> ConsoleObject(stop.s)
                   [] p.kind = "process" -> ProcessObject(stop.s)
@@ -689,12 +688,12 @@ const DEFINITIONS = [
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       prototype == StoppingProxy(o.s, Val(o), name, <<>>)
       d == DefinePropertyOrThrow(prototype.s, f, SV("prototype"), DataDesc(Val(prototype), FALSE, FALSE, FALSE))
-  IN Ok(d.s, f)`,
+  IN HostStatics(d.s, f, name)`,
   `HostStatics(s, f, name) ==
   IF name # N("AbortSignal") THEN Ok(s, f) ELSE
-  LET abort == HostMethod(s, N("abort"), 0, FALSE, N("AbortSignal.abort"), "hostStop", N("AbortSignal.abort"))
-      timeout == HostMethod(abort.s, N("timeout"), 1, FALSE, N("AbortSignal.timeout"), "hostStop", N("AbortSignal.timeout"))
-      any == HostMethod(timeout.s, N("any"), 1, FALSE, N("AbortSignal.any"), "hostStop", N("AbortSignal.any"))
+  LET abort == CreateBuiltinFunction(s, <<"Module", "hostStop">>, 0, N("abort"), N("AbortSignal.abort"))
+      timeout == CreateBuiltinFunction(abort.s, <<"Module", "hostStop">>, 1, N("timeout"), N("AbortSignal.timeout"))
+      any == CreateBuiltinFunction(timeout.s, <<"Module", "hostStop">>, 1, N("any"), N("AbortSignal.any"))
       d == DefineHostStatics(any.s, f, <<<<SV("abort"), Val(abort)>>, <<SV("timeout"), Val(timeout)>>, <<SV("any"), Val(any)>>>>)
   IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, f)`,
   `DefineHostStatics(s, f, pairs) ==
@@ -1769,7 +1768,7 @@ const HOST_PATCHES = [
                  [] OTHER -> ProxyCreate(instance.s, instance.v, s.hostHandler)
     [] m = "hostTrap" -> HostTargetStop(s, Arg(args, 1))
     [] m = "hostGet" ->
-         LET own == IF Arg(args, 2) \\in {SV("name"), SV("length")} THEN Absent ELSE OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2))
+         LET own == IF Arg(args, 2) = SV("name") \\/ Arg(args, 2) = SV("length") THEN Absent ELSE OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2))
          IN IF own = Absent THEN HostTargetStop(s, Arg(args, 1)) ELSE Ok(s, own)
     [] m = "hrtimeGet" -> IF Arg(args, 2) # SV("bigint") THEN HostStop(N("process.hrtime")) ELSE Ok(s, data)`,
   },

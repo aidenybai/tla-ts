@@ -715,20 +715,29 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
         `const log = [];
         const signals = globalThis.AbortSignal;
         log.push(typeof signals.abort, signals.abort === AbortSignal.abort, signals.abort.name, signals.abort.length);
-        log.push(signals.timeout.name, signals.timeout.length, signals.any.name, signals.any.length, typeof signals.prototype);`,
+        log.push(signals.timeout.name, signals.timeout.length, signals.any.name, signals.any.length, typeof signals.prototype);
+        log.push(Object.getOwnPropertyNames(signals.abort).join("|"), Object.getPrototypeOf(signals.any) === Function.prototype);`,
         expected,
       ),
     });
 
     it("agrees with Node", async () => {
       expect(
-        (await checkModules(getStatics("function,true,abort,0,timeout,1,any,1,object"))).message,
+        (
+          await checkModules(
+            getStatics("function,true,abort,0,timeout,1,any,1,object,length|name,true"),
+          )
+        ).message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       expect(
-        (await checkModules(getStatics("function,true,abort,1,timeout,1,any,1,object"))).message,
+        (
+          await checkModules(
+            getStatics("function,true,abort,1,timeout,1,any,1,object,length|name,true"),
+          )
+        ).message,
       ).toContain(THREW);
     });
 
