@@ -27,6 +27,7 @@ import type {
 const SITE_DATA = "virtual:site-data";
 const README_URL = new URL("../../README.md", import.meta.url);
 const EXAMPLE_PATHS = ["./src/examples/maze.ts"];
+const PRIMER_URL = new URL("./primer/", import.meta.url);
 const EXAMPLE_TEST = `test("the heart is safe", () => {
   move("up");
   move("up");
@@ -167,6 +168,17 @@ const getReference = (
   });
 };
 
+const getPrimer = (highlight: Awaited<ReturnType<typeof createHighlighter>>) =>
+  Object.fromEntries(
+    readdirSync(PRIMER_URL).map((fileName) => [
+      fileName,
+      highlight(
+        readFileSync(new URL(fileName, PRIMER_URL), "utf8").trimEnd(),
+        fileName.endsWith(".ts") ? "typescript" : fileName.endsWith(".tla") ? "tlaplus" : "text",
+      ),
+    ]),
+  );
+
 const siteData = (): Plugin => ({
   name: "site-data",
   resolveId: (id) => (id === SITE_DATA ? `\0${SITE_DATA}` : undefined),
@@ -181,6 +193,7 @@ const siteData = (): Plugin => ({
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
       `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,
       `export const reference = ${JSON.stringify(getReference(highlight))};`,
+      `export const primer = ${JSON.stringify(getPrimer(highlight))};`,
     ].join("\n");
   },
 });
@@ -414,7 +427,7 @@ const logoFiles = (): Plugin => ({
   },
 });
 
-const ROUTES = ["/playground", "/blog"];
+const ROUTES = ["/playground", "/blog", "/primer"];
 const ORIGIN = "https://tla-ts.com";
 const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;

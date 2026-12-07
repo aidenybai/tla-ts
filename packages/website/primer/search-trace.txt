@@ -1,0 +1,7 @@
+Error: Invariant ShowsLatest is violated.
+
+State 1: Init           query = ""    pending = {}           shown = ""
+State 2: Type("a")      query = "a"   pending = {"a"}        shown = ""
+State 3: Type("ab")     query = "ab"  pending = {"a", "ab"}  shown = ""
+State 4: Respond("ab")  query = "ab"  pending = {"a"}        shown = "ab"
+State 5: Respond("a")   query = "ab"  pending = {}           shown = "a"

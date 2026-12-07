@@ -4,6 +4,7 @@ import { Footer } from "@/components/footer";
 import { BugCount, CaseStudies } from "@/components/found-bugs";
 import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
+import { renderProse } from "@/components/prose";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
 
@@ -55,13 +56,6 @@ const NEXT_PARAGRAPHS = [
   "TLA-ts only works for TypeScript and JavaScript today. But if this works, we should do it for every language.",
   "This is open source, so please try it and contribute ideas or issues:",
 ];
-
-const renderProse = (text: string) =>
-  text
-    .split("`")
-    .map((part, index) =>
-      index % 2 === 1 ? <InlineCode key={`${index}:${part}`}>{part}</InlineCode> : part,
-    );
 
 interface ParagraphsProps {
   children: string[];

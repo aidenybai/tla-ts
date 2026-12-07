@@ -1,0 +1,6 @@
+[ERROR]: Could not prove or check:
+           ASSUME NEW VARIABLE count,
+                  Next == count' = count - 1,
+                  NonNegative == count \in Nat
+           PROVE  NonNegative /\ [Next]_count => NonNegative'
+[ERROR]: 1/6 obligations failed.

@@ -1,0 +1,1 @@
+[INFO]: All 6 obligations proved.

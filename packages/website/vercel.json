@@ -28,6 +28,10 @@
     {
       "source": "/blog",
       "destination": "/blog.html"
+    },
+    {
+      "source": "/primer",
+      "destination": "/primer.html"
     }
   ],
   "headers": [
