@@ -1283,6 +1283,76 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("runs Array.prototype.find natively", () => {
+  const shapes = `const seen = [];
+const items = [{ id: 1, name: "a" }, { id: 2, name: "b" }, { id: 3, name: "c" }];
+const getOutcome = () => {
+  seen.length = 0;
+  const sparse = [1, , 3];
+  const growing = [1, 2];
+  const results = [
+    items.find((item) => item.id === 2)?.name,
+    items.find((item) => item.id === 9),
+    sparse.find((value, index) => {
+      seen.push(index + ":" + value);
+      return value === 3;
+    }),
+    growing.find((value, index, array) => {
+      array.push(value + 10);
+      return value > 5;
+    }),
+    growing.length,
+    items.find(function (item) {
+      return item.id === this.wanted;
+    }, { wanted: 3 })?.name,
+    [0, "", null, "x"].find((value) => value),
+  ];
+  let thrown = "";
+  try {
+    items.find((item) => {
+      if (item.id === 2) throw new Error("at " + item.name);
+      return false;
+    });
+  } catch (error) {
+    thrown = error instanceof Error ? error.message : "";
+  }
+  return JSON.stringify({ results, seen, thrown });
+};
+`;
+  const node: unknown = runInNewContext(`${shapes}\ngetOutcome();`);
+  const getSource = (expected: string) =>
+    `${shapes}
+let count = 0;
+export const step = (n: 0 | 1) => {
+  const outcome = getOutcome();
+  if (outcome !== ${JSON.stringify(expected)}) throw new Error("wrong: " + outcome);
+  count = (count + n) % 2;
+  return count;
+};
+`;
+
+  it("agrees with Node and JS.tla without crossing into ArrayBuiltin", async () => {
+    expect(node).toBe(
+      JSON.stringify({
+        results: ["b", null, 3, null, 4, "c", "x"],
+        seen: ["0:1", "1:undefined", "2:3"],
+        thrown: "at b",
+      }),
+    );
+    const native = await checkModel(getSource(String(node)), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCrossed(native, ["ArrayBuiltin"])).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(String(node)), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("{}"), "differential");
+    expect(native.message).toContain(String.raw`wrong: {\"results\":[\"b\",null,3,`);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("{}"), "off")));
+  });
+});
+
 describe("calls a built-in with a value from Math.random as JS.tla does", () => {
   const source = `const draws = [0];
 export const step = (n: 0 | 1) => {
