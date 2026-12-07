@@ -863,12 +863,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
         const programPaths = paths.slice(first, first + count).filter(isProgramPath);
         return programPaths.length > 1
           ? import("./typescript").then((typescript) =>
-              typescript.compileSharedProgram(
-                programPaths,
-                parsed.maxSetSize,
-                SHARED_PROGRAM_BUDGET,
-                parsed.isStrictThrows,
-              ),
+              typescript.compileSharedProgram(programPaths, {
+                setBound: parsed.maxSetSize,
+                budget: SHARED_PROGRAM_BUDGET,
+                isStrict: parsed.isStrictThrows,
+              }),
             )
           : Promise.resolve(undefined);
       }),
@@ -921,12 +920,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               ? (innerInputs[programPaths.indexOf(path)] ??
                 (await (
                   await import("./typescript")
-                ).compileTypeScriptFile(
-                  path,
-                  parsed.maxSetSize,
-                  parsed.isStrictThrows,
-                  getHeldExports(),
-                )))
+                ).compileTypeScriptFile(path, {
+                  setBound: parsed.maxSetSize,
+                  isStrict: parsed.isStrictThrows,
+                  heldExports: getHeldExports(),
+                })))
               : undefined;
             if (held !== undefined && (compiled?.exportTables?.size ?? 0) === 0) {
               releaseHeldOutput(held);
