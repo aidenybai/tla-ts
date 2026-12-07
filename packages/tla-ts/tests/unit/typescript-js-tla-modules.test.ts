@@ -822,7 +822,7 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     it.each([
       ["new TextDecoder().decode()", "TextDecoder"],
       ["const { abort } = new AbortController(); abort()", "AbortController"],
-      ["new AbortController().signal.addEventListener('abort', () => {})", "AbortSignal"],
+      ["new AbortController().signal.onabort = () => {}", "AbortSignal"],
       ["Object.create(new AbortController()).signal", "AbortController"],
       ["const { signal } = new AbortController(); Object.create(signal).aborted", "AbortSignal"],
       ["class Controller extends AbortController {} new Controller()", "AbortController"],
@@ -887,6 +887,92 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
       ])("stops at %s", async (use, name) => {
         expect((await checkModules({ "main.js": `${use};` })).message).toContain(
           `tla-ts can't run the host's ${name},`,
+        );
+      });
+    });
+
+    describe("runs abort listeners as Node does", () => {
+      const getListeners = (expected: string) => ({
+        "main.js": getMain(
+          `const log = [];
+        const controller = new AbortController();
+        const signal = controller.signal;
+        const first = (event) => log.push("first", event.type, event.target === signal);
+        function second() {
+          log.push("second", this === signal);
+          signal.removeEventListener("abort", third);
+          signal.addEventListener("abort", () => log.push("late"));
+        }
+        const third = () => log.push("third");
+        signal.addEventListener("abort", first);
+        signal.addEventListener("abort", first);
+        signal.addEventListener("abort", second, { once: true });
+        signal.addEventListener("abort", third);
+        signal.addEventListener("abort", first, true);
+        signal.addEventListener("other", third);
+        signal.addEventListener("abort", async () => log.push("async"));
+        signal.addEventListener("abort", () => ({ then(resolve, reject) { log.push("then", typeof resolve, typeof reject); } }));
+        signal.removeEventListener("abort", first, { capture: true });
+        signal.removeEventListener("abort", undefined);
+        const options = {
+          get once() { log.push("once"); return false; },
+          get capture() { log.push("capture"); return false; },
+          get passive() { log.push("passive"); return false; },
+          get signal() { log.push("signal"); return undefined; },
+        };
+        signal.addEventListener("abort", () => log.push("options"), options);
+        log.push(signal.addEventListener === AbortSignal.abort().addEventListener, signal.addEventListener.length, signal.removeEventListener.name);
+        controller.abort();
+        controller.abort();
+        log.push("end");`,
+          expected,
+        ),
+      });
+
+      it("agrees with Node", async () => {
+        expect(
+          (
+            await checkModules(
+              getListeners(
+                "once,capture,passive,signal,true,2,removeEventListener,first,abort,true,second,true,async,then,undefined,function,options,late,end",
+              ),
+            )
+          ).message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(
+          (
+            await checkModules(
+              getListeners(
+                "once,capture,passive,signal,true,2,removeEventListener,first,abort,true,second,true,async,then,undefined,function,late,options,end",
+              ),
+            )
+          ).message,
+        ).toContain(THREW);
+      });
+
+      it.each([
+        [
+          "const c = new AbortController(); c.signal.addEventListener('abort', () => { throw 1; }); c.abort()",
+          "an error that an abort listener throws",
+        ],
+        [
+          "const c = new AbortController(); c.signal.addEventListener('abort', (event) => event.currentTarget); c.abort()",
+          "the host's Event,",
+        ],
+        [
+          "new AbortController().signal.addEventListener('abort', () => {}, { signal: AbortSignal.abort() })",
+          "the host's AbortSignal,",
+        ],
+        [
+          "new AbortController().signal.addEventListener('abort', { handleEvent() {} })",
+          "the host's AbortSignal,",
+        ],
+      ])("stops at %s", async (use, name) => {
+        expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+          `tla-ts can't run ${name}`,
         );
       });
     });
