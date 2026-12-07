@@ -4,11 +4,9 @@ import { Prompt } from "@/components/prompt";
 import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
 
-export const INSTALL_TITLE = "Install";
-
 export const Install = () => (
   <Section.Root>
-    <Section.Title>{INSTALL_TITLE}</Section.Title>
+    <Section.Title>Install</Section.Title>
     <p className="text-pretty">Paste this prompt into your coding agent:</p>
     <Prompt text={prompt} />
     <p className="text-pretty">Or install it yourself:</p>
