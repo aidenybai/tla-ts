@@ -41,6 +41,7 @@ import { getPatches, getSourceString } from "./units";
 import {
   type EvalEntry,
   type EvalSources,
+  type FunctionEntry,
   getContainsArguments,
   hasUseStrict,
   isDirectEval,
@@ -120,7 +121,7 @@ export interface ProgramRegion {
 
 interface SpecializedProgram {
   definitions: CodeDefinition[];
-  evals: EvalEntry[] | undefined;
+  evals: { entries: EvalEntry[]; functions: FunctionEntry[] } | undefined;
   regions: ProgramRegion[];
   words: Set<string>;
   identifiers: Set<string>;
@@ -964,9 +965,12 @@ export const specialize = (
     }
     ts.forEachChild(node, countNames);
   };
-  const evalFiles = evals.sources.flatMap((source) =>
-    source.kind === "parsed" ? [source.sourceFile] : [],
-  );
+  const evalFiles = [
+    ...evals.sources.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
+    ...evals.functions.flatMap((source) =>
+      source.kind === "parsed" ? [source.node.getSourceFile()] : [],
+    ),
+  ];
   const sourceFiles = [...files.map((file) => file.sourceFile), ...evalFiles];
   for (const sourceFile of sourceFiles) countNames(sourceFile);
   const isProcessNode = isHostProcess(files);
@@ -5647,6 +5651,24 @@ export const specialize = (
       ? source
       : { kind: "compiled", key: source.key, ...evalCode(source.sourceFile, source.key.isStrict) },
   );
+  const functionEntries = evals.functions.map((source): FunctionEntry =>
+    source.kind === "rejected"
+      ? source
+      : {
+          kind: "compiled",
+          key: source.key,
+          code: functionCode(
+            {
+              node: source.node,
+              parameters: source.node.parameters,
+              body: source.node.body,
+              kind: "normal",
+            },
+            { isStrict: false, isClassBody: false, isAsyncGenerator: false },
+          ),
+          production: `${FUNCTION_PRODUCTIONS[getFlavor(source.node)]}Expression`,
+        },
+  );
   const defineDispatch = (
     name: string,
     params: string[],
@@ -5799,7 +5821,7 @@ export const specialize = (
       arity: getDefinitionArity(definition),
       code: definition,
     })),
-    evals: evals.ancestors.size === 0 ? undefined : evalEntries,
+    evals: evals.hasCalls ? { entries: evalEntries, functions: functionEntries } : undefined,
     regions,
     words,
     identifiers,
