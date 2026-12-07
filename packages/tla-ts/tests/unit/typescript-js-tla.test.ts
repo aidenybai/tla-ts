@@ -5761,6 +5761,37 @@ if (view !== "${expected}") throw new Error(view);
         expect((await checkScript(getCaught(1), false)).message).toContain(THREW);
       });
     });
+
+    describe.each([
+      ["f() = 1", "Invalid left-hand side in assignment"],
+      ["(f()) += 1", "Invalid left-hand side in assignment"],
+      ["++f()", "Invalid left-hand side expression in prefix operation"],
+      ["f()--", "Invalid left-hand side expression in postfix operation"],
+      ["for (f() in { a: 1 });", "Invalid left-hand side in for-loop"],
+      ["for (f() of [1]);", "Invalid left-hand side in for-loop"],
+    ])("an assignment to a call in %s, which V8 throws at run time", (target, message) => {
+      const getInnerSource = (directive: string) =>
+        `${directive}var seen = [];\nfunction f() { seen.push("called"); return {}; }\ntry { ${target}; } catch (error) { seen.push(error.name); }\nif (seen.join() !== "called,ReferenceError") throw new Error(seen.join());\n`;
+
+      it("rejects strict code, as the spec does", async () => {
+        expect(() => runInNewContext(getInnerSource('"use strict";\n'))).not.toThrow();
+        expect((await checkScript(getInnerSource('"use strict";\n'), false)).message).toContain(
+          `SyntaxError: ${message}`,
+        );
+        expect(
+          (await checkScript(`eval(${JSON.stringify(getInnerSource('"use strict";\n'))});`, false))
+            .message,
+        ).toContain(THREW);
+      });
+
+      it("runs sloppy code, as V8 does", async () => {
+        expect(() => runInNewContext(getInnerSource(""))).not.toThrow();
+        expect((await checkScript(getInnerSource(""), false)).message).toBeUndefined();
+        expect(
+          (await checkScript(`eval(${JSON.stringify(getInnerSource(""))});`, false)).message,
+        ).toBeUndefined();
+      });
+    });
   });
 
   it("starts JS.tla's realm within a 1 MB stack", async () => {
