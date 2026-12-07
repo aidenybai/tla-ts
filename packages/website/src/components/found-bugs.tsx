@@ -95,6 +95,8 @@ const BUGS = [
   },
 ];
 
+export const BugCount = () => BUGS.length;
+
 const ProjectLogo = (props: LogoProps) => (
   <svg
     aria-hidden

@@ -34,3 +34,10 @@ export const ExamplesLink = () => (
     </a>
   </div>
 );
+
+export const PlaygroundLink = () => (
+  <a href="/playground" className={buttonVariants()}>
+    <IconTriangleFill data-icon="inline-start" className="size-2.5 rotate-90" />
+    Playground
+  </a>
+);
