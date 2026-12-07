@@ -324,7 +324,7 @@ export class CanonicalPage implements FunctionValue {
 
   get range(): Value[] {
     if (this.made !== undefined) return this.made;
-    const made = this.records.map((record, slot) => record ?? this.makeRecord(this, slot));
+    const made = this.records.map((record, slot) => record ?? makePageRecord(this, slot));
     this.records = made;
     this.made = made;
     return made;
@@ -334,8 +334,15 @@ export class CanonicalPage implements FunctionValue {
 export const isCanonicalPage = (value: Value): value is CanonicalPage =>
   value instanceof CanonicalPage;
 
+const makePageRecord = (page: CanonicalPage, slot: number) => {
+  const record = page.makeRecord(page, slot);
+  page.records[slot] = record;
+  if ((page.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeDeeply(record);
+  return record;
+};
+
 export const getPageRecord = (page: CanonicalPage, slot: number) =>
-  (page.records[slot] ??= page.makeRecord(page, slot));
+  page.records[slot] ?? makePageRecord(page, slot);
 
 export const isWrittenSlot = (page: CanonicalPage, slot: number) =>
   page.writtenSlots !== undefined && ((page.writtenSlots[slot >> 5] >>> (slot & 31)) & 1) === 1;
@@ -386,7 +393,7 @@ export const writePageRecords = (page: CanonicalPage, slots: number[], values: V
     page.makeRecord,
     writtenSlots,
   );
-  written.flags = VALUE_PAGE;
+  written.flags = VALUE_PAGE | (page.flags & VALUE_NORMALIZE_ON_BUILD);
   return written;
 };
 
@@ -413,7 +420,7 @@ export const truncatePage = (page: CanonicalPage, count: number) => {
     page.makeRecord,
     isWritten ? writtenSlots : undefined,
   );
-  truncated.flags = VALUE_PAGE;
+  truncated.flags = VALUE_PAGE | (page.flags & VALUE_NORMALIZE_ON_BUILD);
   if (!isPageHashReady(page)) return truncated;
   let hash = page.hash;
   for (let slot = count; slot < page.records.length; slot++) {
@@ -2101,6 +2108,17 @@ const normalizeDeeplyWithin = (
       value.writtenKeys = undefined;
       if ((value.flags & VALUE_LAZY_RANGE) !== 0) {
         value.flags |= VALUE_NORMALIZE_ON_BUILD;
+        return pending;
+      }
+      if (value instanceof CanonicalPage) {
+        value.flags |= VALUE_NORMALIZE_ON_BUILD;
+        const records = value.records;
+        for (let index = 0; index < records.length; index++) {
+          const record = records[index];
+          if (record !== undefined && !isScalarValue(record)) {
+            pending = normalizeDeeplyWithin(record, depth + 1, pending, walked);
+          }
+        }
         return pending;
       }
       for (let index = 0; index < value.domain.length; index++) {
