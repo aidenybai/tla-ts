@@ -522,7 +522,7 @@ const searchStates = (
   const laidOut = options.preparedModules?.find(
     (prepared) => prepared.layout !== undefined,
   )?.module;
-  let plain: PlainRecord | undefined;
+  let recordPlain: (() => PlainRecord) | undefined;
   let localFacts: LocalFacts | undefined;
   const created = createCheckEnvironment(
     config,
@@ -541,7 +541,7 @@ const searchStates = (
             return bytes;
           },
           onPlainModule: (module, record) => {
-            if (module === laidOut) plain = record();
+            if (module === laidOut) recordPlain = record;
           },
           onLocalFacts: (local) => {
             localFacts = local;
@@ -561,7 +561,7 @@ const searchStates = (
           launchSuccessorWorkers(
             {
               source,
-              program: { ...workerModules, plain, localFacts },
+              program: { ...workerModules, plain: recordPlain?.(), localFacts },
               config,
               settings: {
                 seed: options.seed,
