@@ -12,8 +12,6 @@ import {
   createRecord,
   createTuple,
   formatValue,
-  getValueState,
-  restoreValueState,
   isCanonicalPage,
   valuesEqual,
   type Value,
@@ -119,8 +117,6 @@ const runNative = (
 ): Value | undefined => {
   if (typeof state !== "object" || state.kind !== "Function") return undefined;
   const saved = { nativeHeap: registers.nativeHeap, constants: registers.constants };
-  const valueState = getValueState();
-  const unforcedCount = engine.program.context.environment.deferredStartup.size;
   stepEngine.nativeDepth++;
   try {
     registers.constants = engine.constants;
@@ -134,9 +130,6 @@ const runNative = (
   } catch (error) {
     if (!(error instanceof TlaStepEngineFallback)) throw error;
     addCount(counts.fallbacks, `native: ${error.message}`);
-    if (engine.program.context.environment.deferredStartup.size === unforcedCount) {
-      restoreValueState(valueState);
-    }
     if (stepEngine.nativeDepth > 1) saved.nativeHeap.discard();
     return undefined;
   } finally {
