@@ -557,8 +557,14 @@ const DEFINITIONS = [
       withSignal == CreateDataProperty(signal.s, instance, SV("signal"), Val(signal))
       withAbort == CreateDataProperty(withSignal.s, instance, SV("abort"), abort)
   IN StoppingProxy(withAbort.s, instance, N("AbortController"), <<[trap |-> SV("get"), method |-> "abortControllerGet"]>>)`,
+  `SignalMethods(s) ==
+  IF OwnDataValue(O(s, s.hostHandler), SV("signalMethods")) # Absent THEN s ELSE
+  LET methods == OrdinaryObjectCreate(s, Null)
+      throwIfAborted == CreateBuiltinFunction(methods.s, <<"Module", "signalThrowIfAborted">>, 0, N("throwIfAborted"), Empty)
+      withThrow == CreateDataProperty(throwIfAborted.s, Val(methods), SV("throwIfAborted"), Val(throwIfAborted))
+  IN CreateDataProperty(withThrow.s, s.hostHandler, SV("signalMethods"), Val(methods)).s`,
   `AbortSignalObject(s, aborted, reason) ==
-  LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("AbortSignal")]))
+  LET target == Alloc(SignalMethods(s), MakeObject(Null, "ordinary", [hostName |-> N("AbortSignal")]))
       withAborted == CreateDataProperty(target.s, target.v, SV("aborted"), aborted)
       withReason == CreateDataProperty(withAborted.s, target.v, SV("reason"), reason)
   IN StoppingProxy(withReason.s, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"]>>)`,
@@ -1611,8 +1617,11 @@ const HOST_PATCHES = [
          IF Arg(args, 2) \\notin {SV("signal"), SV("abort")} \\/ ~IsHostView(s, Arg(args, 3), Arg(args, 1))
          THEN HostStop(N("AbortController")) ELSE Ok(s, OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2)))
     [] m = "abortSignalGet" ->
-         IF Arg(args, 2) \\notin {SV("aborted"), SV("reason")} \\/ ~IsHostView(s, Arg(args, 3), Arg(args, 1))
-         THEN HostStop(N("AbortSignal")) ELSE Ok(s, OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2)))
+         CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("AbortSignal"))
+           [] Arg(args, 2) = SV("aborted") \\/ Arg(args, 2) = SV("reason") -> Ok(s, OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2)))
+           [] Arg(args, 2) = SV("throwIfAborted") ->
+                Ok(s, OwnDataValue(O(s, OwnDataValue(O(s, s.hostHandler), SV("signalMethods"))), SV("throwIfAborted")))
+           [] OTHER -> HostStop(N("AbortSignal"))
     [] m = "abortReasonGet" ->
          CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("DOMException"))
            [] Arg(args, 2) = SV("name") -> Ok(s, SV("AbortError"))
@@ -1625,6 +1634,9 @@ const HOST_PATCHES = [
          IN IF PortField(s, signal, SV("aborted")) = True THEN Ok(s, Undefined) ELSE
             LET reason == AbortReason(s, Arg(args, 1))
             IN Ok(SetPortField(SetPortField(reason.s, signal, SV("aborted"), True), signal, SV("reason"), Val(reason)), Undefined)
+    [] m = "signalThrowIfAborted" ->
+         IF ~IsHostObject(s, this, N("AbortSignal")) THEN HostStop(N("AbortSignal"))
+         ELSE IF PortField(s, this, SV("aborted")) = True THEN ThrowValue(s, PortField(s, this, SV("reason"))) ELSE Ok(s, Undefined)
     [] m = "signalAbort" ->
          LET reason == AbortReason(s, Arg(args, 1)) IN AbortSignalObject(reason.s, True, Val(reason))
     [] m = "textEncoderGet" ->

@@ -822,7 +822,7 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     it.each([
       ["new TextDecoder().decode()", "TextDecoder"],
       ["const { abort } = new AbortController(); abort()", "AbortController"],
-      ["new AbortController().signal.throwIfAborted()", "AbortSignal"],
+      ["new AbortController().signal.addEventListener('abort', () => {})", "AbortSignal"],
       ["Object.create(new AbortController()).signal", "AbortController"],
       ["const { signal } = new AbortController(); Object.create(signal).aborted", "AbortSignal"],
       ["class Controller extends AbortController {} new Controller()", "AbortController"],
@@ -847,7 +847,11 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
           other.abort("why");
           log.push(other.signal.reason, other.signal === other.signal);
           const ready = AbortSignal.abort();
-          log.push(ready.aborted, ready.reason.name, AbortSignal.abort(0).reason, AbortSignal.abort(undefined).reason.code);`,
+          log.push(ready.aborted, ready.reason.name, AbortSignal.abort(0).reason, AbortSignal.abort(undefined).reason.code);
+          const check = ready.throwIfAborted;
+          log.push(check === signal.throwIfAborted, check.name, check.length, String(new AbortController().signal.throwIfAborted()));
+          try { other.signal.throwIfAborted(); } catch (error) { log.push(error); }
+          try { check.call(ready); } catch (error) { log.push(error === ready.reason); }`,
           expected,
         ),
       });
@@ -857,7 +861,7 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
           (
             await checkModules(
               getAbort(
-                "false,undefined,true,abort,0,true,true,AbortError,This operation was aborted,20,why,true,true,AbortError,0,20",
+                "false,undefined,true,abort,0,true,true,AbortError,This operation was aborted,20,why,true,true,AbortError,0,20,true,throwIfAborted,0,undefined,why,true",
               ),
             )
           ).message,
@@ -869,7 +873,7 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
           (
             await checkModules(
               getAbort(
-                "false,undefined,true,abort,0,true,false,AbortError,This operation was aborted,20,why,true,true,AbortError,0,20",
+                "false,undefined,true,abort,0,true,false,AbortError,This operation was aborted,20,why,true,true,AbortError,0,20,true,throwIfAborted,0,undefined,why,true",
               ),
             )
           ).message,
@@ -879,7 +883,7 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
       it.each([
         ["new AbortController().signal.onabort", "AbortSignal"],
         ["AbortSignal.abort().reason.stack", "DOMException"],
-        ["AbortSignal.abort().throwIfAborted()", "AbortSignal"],
+        ["AbortSignal.abort().throwIfAborted.call({})", "AbortSignal"],
       ])("stops at %s", async (use, name) => {
         expect((await checkModules({ "main.js": `${use};` })).message).toContain(
           `tla-ts can't run the host's ${name},`,
