@@ -255,7 +255,7 @@ const Page = () => (
         <Snippet name="eventually-trace.txt" />
         <Prose>
           The counter got to 2 and then just sat there forever (TLA+ calls this stuttering). Which
-          is fair! Nothing in the spec says anyone ever has to call `increment`. If your user closes
+          is fair! Nothing in the spec says a `Next` step ever has to happen. If your user closes
           the laptop, the counter never reaches 3.
         </Prose>
         <Prose>
