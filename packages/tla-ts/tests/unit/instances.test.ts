@@ -235,6 +235,71 @@ describe("INSTANCE matches TLC", () => {
     ]);
   });
 
+  it.each([
+    [
+      "the root",
+      '---- MODULE M ----\nEXTENDS TLC\nK == PrintT("K")\nLOCAL INSTANCE Inner\nL == PrintT("L")\nVARIABLE x\nInit == x = <<g, h, K>>\nNext == UNCHANGED x\n====',
+      ['"g"', '"h"', '"K"', '"h"', '"g"', '"L"'],
+    ],
+    [
+      "a module the root extends",
+      '---- MODULE M ----\nEXTENDS TLC, Mid\nK == PrintT("K")\nVARIABLE x\nInit == x = <<m, K>>\nNext == UNCHANGED x\n====',
+      ['"g"', '"h"', '"h"', '"g"', '"K"'],
+    ],
+  ])(
+    "evaluates each definition a LOCAL INSTANCE of a parameter-free module in %s copies at startup, as SANY gives each its own OpDefNode",
+    async (_place, source, expected) => {
+      const prints: string[] = [];
+      const result = await check({
+        source,
+        config: "INIT Init\nNEXT Next",
+        loadModule: (name) =>
+          name === "Inner"
+            ? '---- MODULE Inner ----\nEXTENDS TLC\ng == PrintT("g")\nh == PrintT("h")\n===='
+            : name === "Mid"
+              ? "---- MODULE Mid ----\nLOCAL INSTANCE Inner\nm == 1\n===="
+              : undefined,
+        onPrint: (text) => prints.push(text),
+      });
+      expect(result.status).toBe("success");
+      expect(prints).toEqual(expected);
+    },
+  );
+
+  it("reads the value of its own copy of a definition a LOCAL INSTANCE names, while the instanced module reads the original, as TLC does", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS TLC\nLOCAL INSTANCE Inner\nVARIABLE x\nInit == x = 0 /\\ PrintT(<<R, RM, R = RM>>)\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+      seed: 4n,
+      loadModule: (name) =>
+        name === "Inner"
+          ? "---- MODULE Inner ----\nLOCAL INSTANCE TLC\nLOCAL INSTANCE Naturals\nR == RandomElement(1..1000000)\nRM == R\n===="
+          : undefined,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(["<<918715, 730610, FALSE>>"]);
+  });
+
+  it("overrides the root's copy of a definition a LOCAL INSTANCE names, but not the original the instanced module reads, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nLOCAL INSTANCE Inner\nVARIABLE x\nInit == x = <<D, E>>\nNext == UNCHANGED x\nInv == x = <<5, 2>>\n====",
+      config: "CONSTANT D = 5\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) =>
+        name === "Inner"
+          ? "---- MODULE Inner ----\nLOCAL INSTANCE Naturals\nD == 1\nE == D + 1\n===="
+          : undefined,
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      1,
+    ]);
+  });
+
   it("evaluates each definition a named instance of a parameter-free module copies at startup, as SANY gives each its own OpDefNode", async () => {
     const prints: string[] = [];
     const result = await check({

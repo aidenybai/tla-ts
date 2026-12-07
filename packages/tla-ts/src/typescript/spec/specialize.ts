@@ -41,6 +41,7 @@ import { getPatches, getSourceString } from "./units";
 import {
   type EvalEntry,
   type EvalSources,
+  type FunctionEntry,
   getContainsArguments,
   hasUseStrict,
   isDirectEval,
@@ -120,7 +121,7 @@ export interface ProgramRegion {
 
 interface SpecializedProgram {
   definitions: CodeDefinition[];
-  evals: EvalEntry[] | undefined;
+  evals: { entries: EvalEntry[]; functions: FunctionEntry[] } | undefined;
   regions: ProgramRegion[];
   words: Set<string>;
   identifiers: Set<string>;
@@ -321,7 +322,7 @@ const containsExpression = (node: ts.Node): boolean =>
 const isLexical = (list: ts.VariableDeclarationList) =>
   (list.flags & ts.NodeFlags.BlockScoped) !== 0;
 
-const isUsing = (list: ts.VariableDeclarationList) => {
+export const isUsing = (list: ts.VariableDeclarationList) => {
   const kind = list.flags & ts.NodeFlags.BlockScoped;
   return kind === ts.NodeFlags.Using || kind === ts.NodeFlags.AwaitUsing;
 };
@@ -516,13 +517,6 @@ const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
 
 const isExported = (node: ts.Node) => hasModifier(node, ts.SyntaxKind.ExportKeyword);
 
-const isModuleItem = (node: ts.Statement) =>
-  ts.isImportDeclaration(node) ||
-  ts.isImportEqualsDeclaration(node) ||
-  ts.isExportDeclaration(node) ||
-  ts.isExportAssignment(node) ||
-  isExported(node);
-
 const getDeclaredName = (node: ts.FunctionDeclaration | ts.ClassDeclaration) =>
   node.name?.text ?? "*default*";
 
@@ -669,7 +663,17 @@ const isPassed = (object: ts.ObjectLiteralExpression) =>
   (ts.isCallExpression(object.parent) || ts.isNewExpression(object.parent)) &&
   (object.parent.arguments ?? []).some((argument) => argument === object);
 
-const getFunctionKey = (node: ts.Node) => {
+const isReflected = (object: ts.ObjectLiteralExpression, escaping: ReadonlySet<string>) =>
+  ts.isVariableDeclaration(object.parent) &&
+  ts.isIdentifier(object.parent.name) &&
+  escaping.has(object.parent.name.text);
+
+const isNamedReference = (node: ts.Identifier) =>
+  (ts.isPropertyAccessExpression(node.parent) &&
+    (node.parent.expression === node || node.parent.name === node)) ||
+  (ts.isVariableDeclaration(node.parent) && node.parent.name === node);
+
+const getFunctionKey = (node: ts.Node, escaping: ReadonlySet<string>) => {
   if (
     isExported(node) ||
     (ts.isVariableDeclaration(node.parent) && isExported(node.parent.parent.parent))
@@ -680,7 +684,9 @@ const getFunctionKey = (node: ts.Node) => {
     ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)
       ? node.name
       : (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) &&
-          ((ts.isPropertyAssignment(node.parent) && !isPassed(node.parent.parent)) ||
+          ((ts.isPropertyAssignment(node.parent) &&
+            !isPassed(node.parent.parent) &&
+            !isReflected(node.parent.parent, escaping)) ||
             ts.isVariableDeclaration(node.parent)) &&
           node.parent.initializer === node
         ? node.parent.name
@@ -1047,16 +1053,21 @@ export const specialize = (
   const commonJsWrappers = new Set<ts.Node>();
   const occurrences = new Map<string, number>();
   const declaredNames = new Set<string>();
+  const escaping = new Set<string>();
   const countNames = (node: ts.Node): void => {
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
       occurrences.set(node.text, (occurrences.get(node.text) ?? 0) + 1);
     }
     if (ts.isIdentifier(node) && isDeclarationName(node)) declaredNames.add(node.text);
+    if (ts.isIdentifier(node) && !isNamedReference(node)) escaping.add(node.text);
     ts.forEachChild(node, countNames);
   };
-  const evalFiles = evals.sources.flatMap((source) =>
-    source.kind === "parsed" ? [source.sourceFile] : [],
-  );
+  const evalFiles = [
+    ...evals.sources.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
+    ...evals.functions.flatMap((source) =>
+      source.kind === "parsed" ? [source.node.getSourceFile()] : [],
+    ),
+  ];
   const sourceFiles = [...files.map((file) => file.sourceFile), ...evalFiles];
   for (const sourceFile of sourceFiles) countNames(sourceFile);
   const isProcessNode = isHostProcess(files);
@@ -3495,7 +3506,7 @@ export const specialize = (
       if (functions.length > 0) steps.push(letStep(["fs", instantiated]));
       return chain(steps, getEvaluation(functions.length > 0 ? "fs" : functionState, "bodyCtx"));
     };
-    const key = getFunctionKey(node);
+    const key = getFunctionKey(node, escaping);
     const isUnnamed =
       key !== undefined && (occurrences.get(key) ?? 0) <= 1 && !internalKeys.has(key);
     const isGenerator = flavor === "generator" || flavor === "asyncGenerator";
@@ -4984,10 +4995,6 @@ export const specialize = (
     const statements = sourceFile.statements;
     const isStrict = hasUseStrict(statements);
     const scope: Scope = { isStrict, isClassBody: false, isAsyncGenerator: false };
-    const item = statements.find(isModuleItem);
-    if (item !== undefined) {
-      throw new TlaTypeScriptError("tla-ts can't compile a module as a script", item);
-    }
     const lexical = getLexicalDeclarations(statements, false);
     const lexicalNames = lexical.flatMap((declaration) => declaration.names);
     const varScoped = getVarScoped(statements);
@@ -5742,9 +5749,27 @@ export const specialize = (
         ? apply("RequireFile", ["s", numeral(1), numeral(0)])
         : apply(script(entry.sourceFile), ["s"]);
   const evalEntries = evals.sources.map((source): EvalEntry =>
-    source.kind === "rejected"
+    source.kind !== "parsed"
       ? source
       : { kind: "compiled", key: source.key, ...evalCode(source.sourceFile, source.key.isStrict) },
+  );
+  const functionEntries = evals.functions.map((source): FunctionEntry =>
+    source.kind !== "parsed"
+      ? source
+      : {
+          kind: "compiled",
+          key: source.key,
+          code: functionCode(
+            {
+              node: source.node,
+              parameters: source.node.parameters,
+              body: source.node.body,
+              kind: "normal",
+            },
+            { isStrict: false, isClassBody: false, isAsyncGenerator: false },
+          ),
+          production: `${FUNCTION_PRODUCTIONS[getFlavor(source.node)]}Expression`,
+        },
   );
   const defineDispatch = (
     name: string,
@@ -5898,7 +5923,7 @@ export const specialize = (
       arity: getDefinitionArity(definition),
       code: definition,
     })),
-    evals: evals.ancestors.size === 0 ? undefined : evalEntries,
+    evals: evals.hasCalls ? { entries: evalEntries, functions: functionEntries } : undefined,
     regions,
     words,
     identifiers,

@@ -162,7 +162,8 @@ type ExpansionKey = ts.Type | ts.Symbol | undefined;
 type DomainEffect =
   | { kind: "note"; group: number; note: string }
   | { kind: "unsure"; group: number }
-  | { kind: "field"; index: number; deferred: DeferredField };
+  | { kind: "field"; index: number; deferred: DeferredField }
+  | { kind: "name"; token: string; prefix: string };
 
 interface DomainDepths {
   mostExpanding: number;
@@ -188,6 +189,8 @@ interface DomainRow extends DomainDepths {
   isMethod: boolean;
   isSampling: boolean;
   eagerRung: number;
+  numberRung: number;
+  isRunAllowed: boolean;
   found: (Domain | Infinite)[];
   effects: DomainEffect[];
   reads: Map<ts.Type, ts.Type | undefined>;
@@ -332,8 +335,11 @@ const FIRST_LITERALS = ["Undefined", "Null", "FALSE", "TRUE"];
 
 const UNTYPED_KIND = "any, as an untyped parameter is";
 
+const ANY_KIND = "any";
+
 const UNLISTED_KINDS = [
   UNTYPED_KIND,
+  ANY_KIND,
   "unknown",
   "a function",
   "an instance of a class",
@@ -902,9 +908,18 @@ export const frameModel = (
           })
         : [],
     ),
+    ...sourceFile.statements.flatMap((statement) => {
+      const local =
+        ts.isExportAssignment(statement) &&
+        statement.isExportEquals !== true &&
+        ts.isIdentifier(statement.expression)
+          ? checker.getSymbolAtLocation(statement.expression)
+          : undefined;
+      return local === undefined ? [] : [local];
+    }),
   ]);
-  const getCalledSignature = (type: ts.TypeNode, initializer: ts.Expression) => {
-    const signatures = checker.getTypeFromTypeNode(type).getCallSignatures();
+  const getCalledSignature = (type: ts.Type, initializer: ts.Expression) => {
+    const signatures = type.getCallSignatures();
     if (signatures.length === 0) return undefined;
     const call = skipCasts(initializer);
     const isDual =
@@ -963,13 +978,26 @@ export const frameModel = (
     if (node?.body !== undefined && !isHidden) {
       return [{ ...declared, node, body: node.body, tags: statementTags }];
     }
-    if (initializer === undefined || type === undefined) return [];
-    if (ts.isFunctionTypeNode(type)) {
+    if (initializer === undefined) return [];
+    if (type !== undefined && ts.isFunctionTypeNode(type)) {
       return [{ ...declared, node: type, body: initializer, tags: statementTags }];
     }
-    const signature = getCalledSignature(type, initializer);
+    const aliased = skipCasts(initializer);
+    const signature =
+      type !== undefined
+        ? getCalledSignature(checker.getTypeFromTypeNode(type), initializer)
+        : ts.isIdentifier(aliased) || ts.isPropertyAccessExpression(aliased)
+          ? getCalledSignature(checker.getTypeAtLocation(declared.identifier), initializer)
+          : undefined;
     const called = signature?.value.getDeclaration();
-    return signature !== undefined && called !== undefined
+    return signature !== undefined &&
+      called !== undefined &&
+      (type !== undefined ||
+        ((ts.isFunctionDeclaration(called) ||
+          ts.isMethodDeclaration(called) ||
+          ts.isArrowFunction(called) ||
+          ts.isFunctionExpression(called)) &&
+          called.body !== undefined))
       ? [
           {
             ...declared,
@@ -1321,29 +1349,17 @@ export const frameModel = (
   const addEffect = (effect: DomainEffect) => {
     if (domainFrames.length > 0) domainEffects.push(effect);
   };
-  const boundPrefixes: string[] = [];
+  const boundNames: string[] = [];
   const getBoundName = (prefix: string) => {
-    boundPrefixes.push(prefix);
-    return `${NAME_MARK}${boundPrefixes.length - 1}${NAME_MARK}`;
+    const token = `${NAME_MARK}${boundNames.length}${NAME_MARK}`;
+    boundNames.push(names.getFresh(prefix));
+    addEffect({ kind: "name", token, prefix });
+    return token;
   };
-  const copyBoundNames = (text: string, copies: Map<string, string>) =>
-    replaceTokens(text, NAME_MARK, (token) => {
-      const known = copies.get(token);
-      if (known !== undefined) return known;
-      const copy = getBoundName(boundPrefixes[Number(token.slice(1, -1))]);
-      copies.set(token, copy);
-      return copy;
-    });
-  const writeBoundNames = (text: string) => {
-    const written = new Map<string, string>();
-    return replaceTokens(text, NAME_MARK, (token) => {
-      const known = written.get(token);
-      if (known !== undefined) return known;
-      const name = names.getFresh(boundPrefixes[Number(token.slice(1, -1))]);
-      written.set(token, name);
-      return name;
-    });
-  };
+  const copyBoundNames = (text: string, copies: ReadonlyMap<string, string>) =>
+    replaceTokens(text, NAME_MARK, (token) => copies.get(token) ?? token);
+  const writeBoundNames = (text: string) =>
+    replaceTokens(text, NAME_MARK, (token) => boundNames[Number(token.slice(1, -1))]);
   const assumed = RUNGS.map(() => new Set<string>());
   const addAssumed = (group: number, note: string) => {
     for (let index = 0; index < RUNGS.length; index++) {
@@ -1734,7 +1750,8 @@ export const frameModel = (
     );
   };
   const readListedCut = (key: ExpansionKey) => {
-    const frame = domainFrames[domainFrames.length - 1];
+    const frame = domainFrames.at(-1);
+    if (frame === undefined) return;
     const depth = expanding.length;
     if (depth >= MOST_NESTED_TYPES) {
       frame.leastExpandingCut = Math.min(frame.leastExpandingCut, depth);
@@ -1752,7 +1769,7 @@ export const frameModel = (
     const base = getFieldBase(constructor);
     const domainKey = getDomainKey(
       parseModule(
-        `---- MODULE Field ----\nField == <<${domains.map((domain) => replaceTokens(domain.text, NAME_MARK, (token) => `bound_${token.slice(1, -1)}`)).join(", ")}>>\n====`,
+        `---- MODULE Field ----\nField == <<${domains.map((domain) => writeBoundNames(domain.text)).join(", ")}>>\n====`,
       ).definitions,
     );
     const getFree = (count: number): string => {
@@ -2076,9 +2093,13 @@ export const frameModel = (
     }
     const copies = new Map<string, string>();
     for (const effect of row.effects) {
-      if (effect.kind === "note") addAssumed(effect.group, copyBoundNames(effect.note, copies));
-      else if (effect.kind === "unsure") addUnsure(effect.group);
-      else {
+      if (effect.kind === "name") {
+        copies.set(effect.token, getBoundName(effect.prefix));
+      } else if (effect.kind === "note") {
+        addAssumed(effect.group, copyBoundNames(effect.note, copies));
+      } else if (effect.kind === "unsure") {
+        addUnsure(effect.group);
+      } else {
         addDeferred(effect.index, {
           ...effect.deferred,
           domains: effect.deferred.domains.map((domain) => copyDomainNames(domain, copies)),
@@ -2110,6 +2131,8 @@ export const frameModel = (
         candidate.isMethod === isMethod &&
         candidate.isSampling === isSampling &&
         candidate.eagerRung === eagerRung &&
+        candidate.numberRung === numberRung &&
+        candidate.isRunAllowed === isRunAllowed &&
         isValidRow(candidate),
     );
     if (row !== undefined) return replayRow(row);
@@ -2146,6 +2169,8 @@ export const frameModel = (
         isMethod,
         isSampling,
         eagerRung,
+        numberRung,
+        isRunAllowed,
         found,
         effects: domainEffects.slice(frame.effectStart),
         reads: new Map([...frame.reads].map((read) => [read[0], read[1]?.type] as const)),
@@ -2238,7 +2263,7 @@ export const frameModel = (
         sum +
         (keys[position].length +
           replaceTokens(
-            field.text,
+            writeBoundNames(field.text),
             FIELD_MARK,
             (token) => `${fieldBases.get(token) ?? ""}${"_".repeat(suffix)}`,
           ).length +
@@ -2276,10 +2301,7 @@ export const frameModel = (
         return domain;
       });
     }
-    if (
-      type.flags & ts.TypeFlags.Unknown ||
-      (type.flags & ts.TypeFlags.Any && node?.kind === ts.SyntaxKind.AnyKeyword)
-    ) {
+    if (type.flags & ts.TypeFlags.Unknown) {
       addAssumed(
         mask,
         `${checker.typeToString(type)} := ${UNKNOWN_VALUES.map((value) => value.label).join(", ")}`,
@@ -2849,11 +2871,17 @@ export const frameModel = (
       (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0
     );
   };
-  const getUnlistedKind = (type: ts.Type): string | undefined => {
-    if (type.flags & ts.TypeFlags.Any) return UNTYPED_KIND;
+  const getUnlistedKind = (type: ts.Type, node?: ts.TypeNode): string | undefined => {
+    if (type.flags & ts.TypeFlags.Any) return node === undefined ? UNTYPED_KIND : ANY_KIND;
     if (type.flags & ts.TypeFlags.Unknown) return "unknown";
+    if (
+      checker.isArrayType(type) &&
+      getTypeArguments(type).some((element) => element.flags & ts.TypeFlags.Any)
+    ) {
+      return `an array of ${ANY_KIND}`;
+    }
     if (type.isUnion()) {
-      const kinds = type.types.map(getUnlistedKind);
+      const kinds = type.types.map((member) => getUnlistedKind(member));
       const kind = UNLISTED_KINDS.find((candidate) => kinds.includes(candidate));
       return kind === undefined ? undefined : `a union with ${kind}`;
     }
@@ -2911,7 +2939,7 @@ export const frameModel = (
     if (found !== undefined) {
       const unlisted = found.parameter;
       const type = unlisted.type;
-      const kind = getUnlistedKind(type);
+      const kind = getUnlistedKind(type, unlisted.node.type);
       const domain = getListedText(type, facts.domains[found.index]);
       const kinds = getMixedKinds(type);
       if (kind !== undefined) {
@@ -3005,18 +3033,21 @@ export const frameModel = (
       );
     }),
   );
-  const importsReact = sourceFile.statements.some(
-    (statement) =>
-      ts.isImportDeclaration(statement) &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
-      statement.moduleSpecifier.text === "react",
-  );
+  const importsReact = (file: ts.SourceFile) =>
+    file.statements.some(
+      (statement) =>
+        ts.isImportDeclaration(statement) &&
+        ts.isStringLiteral(statement.moduleSpecifier) &&
+        statement.moduleSpecifier.text === "react",
+    );
+  const getShownName = (definition: Exported) =>
+    definition.imported?.path ?? bindings.get(definition.name) ?? definition.name;
   const hooks = new Set(
     exported.filter(
       (definition) =>
-        importsReact &&
+        importsReact(definition.declaration.getSourceFile()) &&
         !components.has(definition) &&
-        /^use[A-Z0-9]/.test(bindings.get(definition.name) ?? definition.name),
+        /^use[A-Z0-9]/.test(definition.imported?.name ?? getShownName(definition)),
     ),
   );
   const called = exported.filter((definition, exportIndex) => {
@@ -3062,20 +3093,22 @@ export const frameModel = (
       ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
       : "";
     const props = getParameters(definition).at(0);
-    const shownName = bindings.get(definition.name) ?? definition.name;
+    const shownName = getShownName(definition);
     const calledName = definition.imported?.path ?? definition.name;
     const untyped =
       reason === undefined || isStep || getTag(definition) !== undefined
         ? undefined
         : findUnlisted(facts)?.parameter;
+    const untypedKind =
+      untyped === undefined ? undefined : getUnlistedKind(untyped.type, untyped.node.type);
     const sites =
-      untyped === undefined || getUnlistedKind(untyped.type) !== UNTYPED_KIND
+      untypedKind !== UNTYPED_KIND && untypedKind !== ANY_KIND
         ? []
         : findCallSites(definition.node, calleeNames.get(definition) ?? new Set());
     if (untyped !== undefined && sites.length > 0) {
       callSites.set(definition.name, sites);
       notes.push(
-        `tla-ts calls ${calledName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${UNTYPED_KIND}: ${sites.map((site) => site.origin).join(", ")}`,
+        `tla-ts calls ${calledName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${untypedKind}: ${sites.map((site) => site.origin).join(", ")}`,
       );
       return true;
     }

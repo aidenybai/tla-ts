@@ -15,7 +15,12 @@ const stripDate = (text: string | undefined) => text?.replace(/\\\* Generated on
 
 const RECORD_VALUE = 4;
 
-const checkFixture = async (name: string, module: string, traceFile?: string) => {
+const checkFixture = async (
+  name: string,
+  module: string,
+  traceFile?: string,
+  isSanyReported?: boolean,
+) => {
   const written = new Map<string, string | Uint8Array>();
   const result = await check({
     source: readFixture(`${name}.tla`),
@@ -23,6 +28,7 @@ const checkFixture = async (name: string, module: string, traceFile?: string) =>
     onPrint: () => {},
     writeFile: (path, content) => written.set(path, content),
     traceSpec: { module, traceFile },
+    isSanyReported,
   });
   return { ...result, written };
 };
@@ -95,6 +101,35 @@ describe("trace exploration spec", () => {
     const result = await checkFixture("Safety", "te_out", "te_out.bin");
     const binary = result.written.get("te_out.bin");
     expect(binary instanceof Uint8Array && gunzipSync(binary)[0]).toBe(RECORD_VALUE);
+  });
+
+  it.each([
+    ["Safety", "te_out"],
+    ["Live", "te"],
+  ])(
+    "records the trace of %s through a _TLCTrace linked after SANY reported it",
+    async (name, module) => {
+      const result = await checkFixture(name, module, `${module}.bin`, true);
+      const binary = result.written.get(`${module}.bin`);
+      expect(binary instanceof Uint8Array && gunzipSync(binary)[0]).toBe(RECORD_VALUE);
+      expect(stripDate(result.traceSpec)).toBe(stripDate(readFixture(`${name}_TTrace.tla`)));
+    },
+  );
+
+  it("evaluates at startup a library TLCExt that only the trace spec instances, and the trace spec's own copy of its definitions, as TLC does", async () => {
+    const printed: string[] = [];
+    await check({
+      source: "---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====\n",
+      config: "INIT Init\nNEXT Next\n",
+      onPrint: (text) => printed.push(text),
+      loadModule: (name) =>
+        name === "TLCExt"
+          ? '---- MODULE TLCExt ----\nLOCAL INSTANCE TLC\nCounterExample == [state |-> {}, action |-> {}]\nToTrace(CE) == <<>>\nTrace == <<>>\nShown == PrintT("shown")\n====\n'
+          : undefined,
+      traceSpec: { module: "M_TTrace", traceFile: "M.bin" },
+      isSanyReported: true,
+    });
+    expect(printed).toEqual(['"shown"', '"shown"']);
   });
 
   it("lists a model value the configuration assigns once in the trace spec's configuration, where TLC repeats it", async () => {

@@ -1330,22 +1330,33 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  it("stops at an eval of a string that an import builds", () => {
-    const directory = copyFixtures("passing");
-    writeFileSync(
-      join(directory, "a.ts"),
-      'import { total } from "./dep.mts";\nif (total !== 2) throw new Error("total");\n',
-    );
-    writeFileSync(
-      join(directory, "dep.mts"),
-      'const code: string = "1 + 1";\nexport const total = eval(code);\n',
-    );
-    expect(runNode(directory, "a.ts").status).toBe(0);
-    const result = runCli(directory, ["a.ts"]);
-    expect(result.stdout).toContain(
-      "tla-ts can't run eval of a string that the program doesn't spell out",
-    );
-    expect(result.status).not.toBe(0);
+  describe("runs an eval of a string that an import builds", () => {
+    const check = (expected: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "a.ts"),
+        `import { total } from "./dep.mts";\nif (total !== ${expected}) throw new Error("total " + total);\n`,
+      );
+      writeFileSync(
+        join(directory, "dep.mts"),
+        'const code: string = "1 + 1";\nexport const total = eval(code);\n',
+      );
+      return { node: runNode(directory, "a.ts"), cli: runCli(directory, ["a.ts"]) };
+    };
+
+    it("agrees with Node", () => {
+      const result = check(2);
+      expect(result.node.status).toBe(0);
+      expect(result.cli.status).toBe(0);
+      expect(result.cli.stdout).not.toContain("tla-ts can't");
+    });
+
+    it("rejects another result", () => {
+      const result = check(3);
+      expect(result.node.stderr).toContain("Error: total 2");
+      expect(result.cli.stderr).toContain("Error: total 2");
+      expect(result.cli.status).toBe(result.node.status);
+    });
   });
 
   // Node's type stripping rejects syntax that it can't strip, which it runs in JavaScript.
@@ -1589,6 +1600,26 @@ describe("the CLI with TypeScript files", () => {
       it.each(Object.keys(getScripts(5)))("rejects another result on %s", (file) => {
         const directory = copyFixtures("passing");
         writeFileSync(join(directory, file), getScripts(5)[file]);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    },
+  );
+
+  describe.each([
+    ["script", "cjs"],
+    ["module", "mjs"],
+  ])(
+    "prints an uncaught error on a line longer than Node's underline in a %s as Node does",
+    (_value, extension) => {
+      it.each([1013, 1019, 1020])("on a throw %i characters into the line", (start) => {
+        const directory = copyFixtures("passing");
+        const file = `long.${extension}`;
+        writeFileSync(
+          join(directory, file),
+          `const padding = "${"x".repeat(start - 20)}"; throw new Error("long");\n`,
+        );
         const result = runCli(directory, [file]);
         expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
         expect(result.status).toBe(1);

@@ -247,7 +247,7 @@ const DEFINITIONS = [
      ELSE LoadModuleNode(s, node)`,
   `JsonExports(s, node) ==
   IF node.file \\in DOMAIN s.required THEN Get(s, s.required[node.file].module, SV("exports"))
-  ELSE IF ~node.isValid THEN Assert(FALSE, "tla-ts can't load a JSON file that JSON.parse rejects, whose error Node names the file in")
+  ELSE IF ~node.isValid THEN ThrowError(s, "SyntaxError")
   ELSE LET v == JSONParse(s, Str(node.text), Undefined) IN
   IF IsAbrupt(v) THEN v ELSE
   LET module == OrdinaryObjectCreate(v.s, Intrinsic(v.s, "ObjectPrototype"))
@@ -515,6 +515,7 @@ const DEFINITIONS = [
   // Node reads fatal and ignoreBOM of TextDecoder's options, then ignoreBOM and fatal again.
   `QuietConstruct(s, name, args) ==
   IF name \\in {N("TextEncoder"), N("AbortController")} THEN Ok(s, Empty) ELSE
+  IF name = N("ReadableStream") THEN IF Arg(args, 1) = Undefined /\\ Arg(args, 2) = Undefined THEN Ok(s, Empty) ELSE HostStop(name) ELSE
   LET label == IF Arg(args, 1) = Undefined THEN Ok(s, Str(N("utf-8"))) ELSE ToStr(s, Arg(args, 1))
       options == Arg(args, 2)
   IN IF IsAbrupt(label) THEN label
