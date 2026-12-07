@@ -427,7 +427,7 @@ const logoFiles = (): Plugin => ({
   },
 });
 
-const ROUTES = ["/playground", "/blog", "/primer"];
+const ROUTES = ["/playground", "/blog/1", "/blog/primer"];
 const ORIGIN = "https://tla-ts.com";
 const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;

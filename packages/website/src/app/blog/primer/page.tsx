@@ -94,8 +94,8 @@ const Page = () => (
     </Article.Byline>
     <Article.Body>
       <Prose>
-        In my [last post](/blog) I rambled about why I think formal verification matters now, but I
-        kind of skipped over what it actually is. This is the primer for that: what formal
+        In my [last post](/blog/1) I rambled about why I think formal verification matters now, but
+        I kind of skipped over what it actually is. This is the primer for that: what formal
         verification means, how TLA+ works, and how Lean works. You don’t need a math background for
         any of it (I’m going to assume you write TypeScript, and that’s about it).
       </Prose>
