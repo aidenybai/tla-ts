@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { OperatorLevels } from "../../src/levels";
 import { tokenize } from "../../src/lexer";
 import { createModuleView } from "../../src/module-view";
-import { parseModuleTokens } from "../../src/parser";
+import { parse } from "../../src/parser";
 
 const TEXT = `---- MODULE Prepared ----
 Kept == 1
@@ -13,7 +13,7 @@ Read(x) == Kept + x
 
 const getPrepared = () => {
   const tokens = tokenize(TEXT);
-  const module = parseModuleTokens(TEXT, tokens);
+  const module = parse(TEXT, "tlc", tokens);
   const getDefinition = (name: string) => {
     const definition = module.definitions.find((item) => item.name === name);
     if (definition === undefined) throw new Error(`Prepared has no definition ${name}`);

@@ -500,7 +500,10 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       const successor = trace[position + 1] ?? node;
       return {
         action: node.action.name,
-        label: getActionLabel(node.action, options.version, node.level === 1),
+        label: getActionLabel(node.action, {
+          version: options.version,
+          isInitial: node.level === 1,
+        }),
         state:
           config.alias === undefined
             ? toRecord(node.state)
@@ -862,7 +865,9 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         properties: found.properties,
         trace: steps,
         loopStart,
-        loopLabel: back && getActionLabel(back.action, options.version, back.level === 1),
+        loopLabel:
+          back &&
+          getActionLabel(back.action, { version: options.version, isInitial: back.level === 1 }),
       },
       failures: found.failures.map((failure) => toException(failure, last)),
       counterExample: getCounterExample(lasso, steps, { start: loopStart, action: loopAction }),
@@ -922,7 +927,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       const fileName = `${options.behaviorFile}_${worker.id}_${worker.traceCount}`;
       const states = getTrace(currentNode, search.getTlcOrder()).map(
         (node, index) =>
-          `\\* <${getActionLabel(node.action, options.version)}>\nSTATE_${index + 1} == \n${formatState(toRecord(node.state))}\n\n`,
+          `\\* <${getActionLabel(node.action, { version: options.version })}>\nSTATE_${index + 1} == \n${formatState(toRecord(node.state))}\n\n`,
       );
       writeOutputFile(
         fileName,

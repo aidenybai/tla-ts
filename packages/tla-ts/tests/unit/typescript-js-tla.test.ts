@@ -34,7 +34,7 @@ const WORKER = `const { register } = require("node:module");
     const loaded = await loading;
     try {
       const model = spec.isTest262Host ? { steps: loaded.steps, entries: [], isTest262Host: true } : undefined;
-      const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, spec.isModule, model, undefined, spec.learned);
+      const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: spec.isModule, model, learned: spec.learned });
       const appended = compiled.loadModule("ProgramCode").replace("\\n====", "\\n" + spec.appended + "\\n====");
       const code = spec.edit === undefined ? appended : appended.replace(new RegExp(spec.edit[0]), spec.edit[1]);
       if (spec.edit !== undefined && code === appended) throw new Error("the edit leaves the code as it is");
@@ -119,7 +119,7 @@ const compileOnTest262Stack = async (program: string) => {
       import(workerData.source + "/typescript/spec/prepare.ts"),
     ]).then(([compile, prepare]) => {
       try {
-        compile.compileToJsTla(workerData.program, "spec.ts", prepare.prepareRuntime(workerData.directory), false);
+        compile.compileToJsTla(workerData.program, "spec.ts", prepare.prepareRuntime(workerData.directory));
         parentPort.postMessage("compiled");
       } catch (error) {
         parentPort.postMessage(error.message);

@@ -5,7 +5,7 @@ import { TlaGraphError, TlaError } from "../../errors";
 import { evaluateStartupDefinitions, getStartupValue } from "../../evaluate";
 import type { OperatorLevels } from "../../levels";
 import { tokenize } from "../../lexer";
-import { parseModuleTokens } from "../../parser";
+import { parse } from "../../parser";
 import { createCheckEnvironment } from "../../search";
 import { getParsedTexts, type PreparedModule } from "../../tlc/order";
 import { getPlainValues, getRankedStrings, PLAIN_VALUE_REVIVER, type Value } from "../../values";
@@ -141,7 +141,7 @@ const prepare = (name: string, text: string): PreparedModule => {
     name,
     text,
     tokens,
-    module: parseModuleTokens(text, tokens),
+    module: parse(text, "tlc", tokens),
     levels: undefined,
     texts: {
       parsed: [...new Set(getParsedTexts(tokens))],

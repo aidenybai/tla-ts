@@ -1,6 +1,6 @@
 import type { Environment } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
-import { createTuple, isModelValue, type Value } from "../values";
+import { createTuple, isModelValue, type ModelValue, type Value } from "../values";
 import { createEnvironmentLayout, createShape, type EnvironmentLayout, type Shape } from "./heap";
 import type { NativeHeap } from "./native-heap";
 import type { NSym } from "./native-values";
@@ -14,8 +14,8 @@ export interface Constants {
   nullValue: Value;
   trueValue: Value;
   falseValue: Value;
-  empty: Value;
-  absent: Value;
+  empty: ModelValue;
+  absent: ModelValue;
   emptyTuple: Value;
   makeCompletion: Shape;
   makeResult: Shape;

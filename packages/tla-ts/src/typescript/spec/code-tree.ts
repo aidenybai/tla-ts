@@ -9,7 +9,7 @@ import type {
 } from "../../ast";
 import { TlaUnsupportedError } from "../../errors";
 import { tokenize, type Token } from "../../lexer";
-import { INFIX_OPERATORS, parenthesizedRanges, parseModuleTokens } from "../../parser";
+import { INFIX_OPERATORS, parenthesizedRanges, parse } from "../../parser";
 import { formatString } from "../../printer";
 import { TokenLocation } from "../../source-location";
 import { getParsedTexts } from "../../tlc/order";
@@ -1864,7 +1864,7 @@ const layOutParts = <Tree>(
   }
   const text = lines.join("\n");
   const tokens = tokenize(text);
-  const module = parseModuleTokens(text, tokens);
+  const module = parse(text, "tlc", tokens);
   const recursive = new Set(
     module.units.flatMap((unit) =>
       unit.kind === "Recursive" ? unit.declarations.map((declaration) => declaration.name) : [],

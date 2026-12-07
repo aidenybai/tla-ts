@@ -2,7 +2,7 @@ import { basename } from "node:path";
 import { getErrorExitCode, TlaHeapLimitError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
 import { CHECK_STACK_MB } from "../worker";
-import { createHeldOutput, dropHeldOutput, flushHeldOutput, getCheckedExport } from "./held-output";
+import { createHeldOutput, flushHeldOutput, releaseOutOfHeap } from "./held-output";
 import type { SharedProgram } from "./typescript";
 
 interface SharedGroup {
@@ -84,12 +84,8 @@ const checkGroup = (
           return reject(error);
         }
         isOutOfHeap = true;
-        const exported = held === undefined ? -1 : getCheckedExport(held);
-        if (held !== undefined && exported >= 0) {
-          dropHeldOutput(held);
-          return resolve(checkGroup(argv, group, exitCodes, [...heldExports, exported]));
-        }
-        if (held !== undefined) flushHeldOutput(held);
+        const retried = held && releaseOutOfHeap(held, heldExports);
+        if (retried) return resolve(checkGroup(argv, group, exitCodes, retried));
         resolve(checked);
       })
       .on("exit", (code) => {

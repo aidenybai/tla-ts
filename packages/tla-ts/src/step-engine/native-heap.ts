@@ -22,6 +22,7 @@ import {
   createField,
   createShape,
   FIELDS,
+  findUnitsPosition,
   getBuiltNames,
   getField,
   getFieldOf,
@@ -29,6 +30,7 @@ import {
   getList,
   getNumber,
   getString,
+  isFunctionValue,
   lookup,
   type EnvironmentLayout,
   type Field,
@@ -139,9 +141,6 @@ const bindingToTla = (binding: NBinding) => {
   ]);
   return binding.tla;
 };
-
-const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
-  typeof value === "object" && value.kind === "Function";
 
 class NRandomKey {
   readonly value: Value;
@@ -849,7 +848,15 @@ export class NativeHeap {
       reads = new Map();
       this.reads[id] = reads;
     }
-    const found = lookup(props, keyToTla(key));
+    const position =
+      typeof key === "string"
+        ? findUnitsPosition(props, key, registers.constants.makeTyped.shape)
+        : Number.NaN;
+    const found = Number.isNaN(position)
+      ? lookup(props, keyToTla(key))
+      : position === -1
+        ? undefined
+        : getFunction(props).range[position];
     const descriptor = found === undefined ? undefined : descriptorFromTla(found);
     if (descriptor === undefined && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
     reads.set(key, descriptor ?? null);
@@ -1107,7 +1114,13 @@ export class NativeHeap {
     }
     const read = reads.get(name);
     if (read !== undefined) return read ?? undefined;
-    const found = lookup(this.bindingsTla[id], stringToUnits(name));
+    const source = this.bindingsTla[id];
+    const position = findUnitsPosition(source, name, 0);
+    const found = Number.isNaN(position)
+      ? lookup(source, stringToUnits(name))
+      : position === -1
+        ? undefined
+        : getFunction(source).range[position];
     const binding = found === undefined ? undefined : bindingFromTla(found);
     reads.set(name, binding ?? null);
     return binding;

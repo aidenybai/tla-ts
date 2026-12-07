@@ -647,29 +647,21 @@ const compileJsTlaEntry = async (
   if (!isScript(sourceFile)) rejectModuleEntry(source, path);
   const model = isScript(sourceFile)
     ? undefined
-    : (await import("../typescript/spec/model")).compileModelToJsTla(
-        source,
-        path,
-        runtime,
-        undefined,
-        true,
+    : (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
         setBound,
         system,
-        isStrictThrows,
+        isStrict: isStrictThrows,
         heldExports,
-      );
+      });
   const isScriptFile = model === undefined || model.isScript;
   let scriptModel = "";
   const spec =
     model !== undefined && !model.isScript
       ? model
       : withScriptModel(
-          compileToJsTla(
-            source,
-            path,
-            runtime,
-            true,
-            {
+          compileToJsTla(source, path, runtime, {
+            isModule: true,
+            model: {
               steps: (files) => {
                 scriptModel = writeScriptModel(files, 1, "ApplyTo(RunProgram, t)");
                 return "";
@@ -678,7 +670,7 @@ const compileJsTlaEntry = async (
               reads: SCRIPT_READS,
             },
             system,
-          ),
+          }),
           () => scriptModel,
         );
   const getLearned = (learned: JsTlaSpec): LearnedInput => ({
@@ -730,9 +722,11 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
 
 const compileNodeExit = async (path: string, stderr: string) => {
   const { compileToJsTla } = await import("../typescript/spec/compile");
-  const spec = compileToJsTla("", path, await getJsTlaRuntime(), false, {
-    steps: `VARIABLE programDone\nInit == Assert(FALSE, ${getTlaString(stderr)}) /\\ programDone = TRUE\nNext == UNCHANGED programDone`,
-    entries: [],
+  const spec = compileToJsTla("", path, await getJsTlaRuntime(), {
+    model: {
+      steps: `VARIABLE programDone\nInit == Assert(FALSE, ${getTlaString(stderr)}) /\\ programDone = TRUE\nNext == UNCHANGED programDone`,
+      entries: [],
+    },
   });
   return {
     path,
@@ -883,16 +877,11 @@ export const compileSharedProgram = async (
     if (isScript(parseFile(path, text))) return undefined;
     try {
       rejectModuleEntry(source, path);
-      const plan = planModel(
-        source,
-        path,
-        runtime,
-        undefined,
-        true,
+      const plan = planModel(source, path, runtime, {
         setBound,
         system,
-        isStrictThrows,
-      );
+        isStrict: isStrictThrows,
+      });
       if (plan.isScript) return getModuleFormat(path, text) === "module" ? plan : undefined;
       return plan.isShareable ? plan : undefined;
     } catch (error) {
@@ -917,35 +906,37 @@ export const compileSharedProgram = async (
           return runtime.getView(names, leaves);
         },
       },
-      true,
       {
-        steps: (files) => {
-          const numbered = new Map<string, number>();
-          for (const [index, file] of files.entries()) {
-            const real = fileSystem.existsSync(file.path)
-              ? fileSystem.realpathSync(file.path)
-              : undefined;
-            if (real !== undefined && !numbered.has(real)) numbered.set(real, index + 1);
-          }
-          for (const [index, path] of paths.entries()) {
-            const number = numbered.get(fileSystem.realpathSync(path)) ?? 0;
-            numbers.push(number);
-            scriptModels.push(
-              plans[index]?.isScript === true
-                ? writeScriptModel(files, number, `RunMember(t, ${number})`)
-                : "",
-            );
-          }
-          return SHARED_MODEL_DEFINITIONS;
+        isModule: true,
+        model: {
+          steps: (files) => {
+            const numbered = new Map<string, number>();
+            for (const [index, file] of files.entries()) {
+              const real = fileSystem.existsSync(file.path)
+                ? fileSystem.realpathSync(file.path)
+                : undefined;
+              if (real !== undefined && !numbered.has(real)) numbered.set(real, index + 1);
+            }
+            for (const [index, path] of paths.entries()) {
+              const number = numbered.get(fileSystem.realpathSync(path)) ?? 0;
+              numbers.push(number);
+              scriptModels.push(
+                plans[index]?.isScript === true
+                  ? writeScriptModel(files, number, `RunMember(t, ${number})`)
+                  : "",
+              );
+            }
+            return SHARED_MODEL_DEFINITIONS;
+          },
+          entries: [...new Set(models.flatMap((plan) => [...plan.entries]))],
+          reads: [
+            ...models.flatMap((plan) => [plan.reads, plan.getSteps(1)]),
+            ...(models.length < members.length ? [SCRIPT_READS] : []),
+          ].join("\n"),
+          isShared: true,
         },
-        entries: [...new Set(models.flatMap((plan) => [...plan.entries]))],
-        reads: [
-          ...models.flatMap((plan) => [plan.reads, plan.getSteps(1)]),
-          ...(models.length < members.length ? [SCRIPT_READS] : []),
-        ].join("\n"),
-        isShared: true,
+        system,
       },
-      system,
     );
     const typeless = spec.typelessModules[0];
     if (typeless !== undefined) {

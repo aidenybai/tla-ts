@@ -328,7 +328,7 @@ const getStateNodes = <State>(behavior: BehaviorGraph<State>, state: number) => 
 const SUCCESSOR_CAPACITY = 16;
 
 // TLC's ModelChecker replays a failed step into a new SetOfStates. Its CallStackTool gives values their source, so a comparison that fails on a sourced value escapes SetOfStates#put0 as a FingerprintException.
-export const createReplayedSuccessorSet = (callStack: CallStack | undefined, order: number[]) => {
+export const createReplayedSuccessorSet = (callStack: CallStack, order: number[]) => {
   const states: Value[][] = [];
   const keys: number[] = [];
   let slots = new Int32Array(SUCCESSOR_CAPACITY);
@@ -341,8 +341,8 @@ export const createReplayedSuccessorSet = (callStack: CallStack | undefined, ord
       try {
         if (!isEqualLikeTlc(state[index], stored[index])) return false;
       } catch (error) {
-        const sources = callStack ? getValueSources(callStack, receivers) : [];
-        if (callStack && sources.length > 0 && isFingerprintedError(error)) {
+        const sources = getValueSources(callStack, receivers);
+        if (sources.length > 0 && isFingerprintedError(error)) {
           callStack.expressions.length = 0;
           callStack.isFrozen = true;
           callStack.fingerprint = { sources, reason: error.message };

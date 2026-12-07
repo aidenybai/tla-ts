@@ -6,12 +6,11 @@ import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { getErrorExitCode, TlaHeapLimitError } from "./errors";
 import {
   createHeldOutput,
-  dropHeldOutput,
   flushHeldOutput,
-  getCheckedExport,
   getHeldOutput,
   type HeldOutput,
   holdWrite,
+  releaseOutOfHeap,
   waitForRelease,
   writeAll,
 } from "./cli/held-output";
@@ -59,15 +58,13 @@ const runOnWorker = (heldExports: readonly number[]) => {
         throw error;
       }
       isOutOfHeap = true;
-      const checked = getCheckedExport(held);
-      if (checked >= 0) {
-        dropHeldOutput(held);
+      const retried = releaseOutOfHeap(held, heldExports);
+      if (retried) {
         process.removeListener("SIGINT", flushOnSignal);
         process.removeListener("SIGTERM", flushOnSignal);
-        runOnWorker([...heldExports, checked]);
+        runOnWorker(retried);
         return;
       }
-      flushHeldOutput(held);
       const stop = new TlaHeapLimitError(heapMb);
       console.error(`${stop.name}: ${stop.message}`);
       process.exitCode = getErrorExitCode(stop);
