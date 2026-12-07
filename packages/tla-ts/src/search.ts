@@ -234,6 +234,8 @@ interface EnvironmentSettings
   onPlainModule?: (module: Module, record: () => PlainRecord) => void;
   localFacts?: LocalFacts;
   onLocalFacts?: (local: LocalFacts) => void;
+  isStringOrderFrozen?: boolean;
+  ownModule?: string;
 }
 
 interface NamedExpression {
@@ -1123,8 +1125,6 @@ export const createCheckEnvironment = (
   config: ModelConfig,
   options: EnvironmentSettings,
   print: (text: string) => void,
-  isStringOrderFrozen = false,
-  ownModule?: string,
 ) => {
   const order = createTlcOrder(
     options.source,
@@ -1157,7 +1157,7 @@ export const createCheckEnvironment = (
   );
   setValueOptions(options);
   setFingerprintPolynomial(options.fingerprintPolynomial ?? 0);
-  if (isStringOrderFrozen) freezeStringOrder();
+  if (options.isStringOrderFrozen) freezeStringOrder();
   const specification = createEnvironment(config, {
     source: options.source,
     loadModule: options.loadModule,
@@ -1193,7 +1193,7 @@ export const createCheckEnvironment = (
     runtimeInvariants: options.runtimeInvariants,
     isCovered: options.coverage !== undefined,
     base: options.base?.environment,
-    ownModule,
+    ownModule: options.ownModule,
   });
   return { order, specification };
 };
@@ -1204,12 +1204,8 @@ export const createCheckBase = (
   ownModule: string,
 ): CheckBase => {
   const shown: string[] = [];
-  const created = createCheckEnvironment(
-    config,
-    options,
-    (text) => shown.push(text),
-    false,
-    ownModule,
+  const created = createCheckEnvironment(config, { ...options, ownModule }, (text) =>
+    shown.push(text),
   );
   const specification = created.specification;
   const environment = specification.environment;

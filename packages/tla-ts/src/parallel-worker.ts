@@ -38,9 +38,8 @@ const runWorker = (start: StartMessage, parent: Port<CoordinatorMessage | StartM
   const classes = new Map(start.classes);
   const created = createCheckEnvironment(
     start.config,
-    { ...start, loadModule, loadClass: (name) => classes.get(name) },
+    { ...start, loadModule, loadClass: (name) => classes.get(name), isStringOrderFrozen: true },
     () => {},
-    true,
   );
   const specification = created.specification;
   const environment = specification.environment;
