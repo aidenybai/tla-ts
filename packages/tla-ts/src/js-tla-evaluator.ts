@@ -8,7 +8,13 @@ import {
   type OperatorDefinition,
 } from "./ast";
 import { isNonconstantOperator } from "./dependencies";
-import { isStackOverflow, TlaError, TlaEvaluationError, TlaNativeDifferenceError } from "./errors";
+import {
+  isStackOverflow,
+  TlaAssertionError,
+  TlaError,
+  TlaEvaluationError,
+  TlaNativeDifferenceError,
+} from "./errors";
 import {
   createCaseConditionError,
   createCaseExhaustedError,
@@ -1516,7 +1522,12 @@ const createNativeOperatorCode = (
                 `tla-ts's native evaluation of ${closure.name} failed: ${String(error)}`,
               );
         }
-        if (registry.context !== undefined && isStackOverflow(error)) throw error;
+        if (
+          error instanceof TlaAssertionError ||
+          (registry.context !== undefined && isStackOverflow(error))
+        ) {
+          throw error;
+        }
         return evaluateInterpreted(context, bindings);
       }
     },

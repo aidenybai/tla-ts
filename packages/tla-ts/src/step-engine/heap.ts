@@ -236,7 +236,54 @@ export const lookup = (value: Value, key: Value): Value | undefined => {
   return position === -1 ? undefined : value.range[position];
 };
 
-export const getUnitsKey = (units: Value): string => {
+const compareUnits = (units: Value, text: string) => {
+  if (
+    !isFunctionValue(units) ||
+    units.functionClass !== "tuple" ||
+    units.writtenKeys !== undefined
+  ) {
+    return undefined;
+  }
+  const elements = units.range;
+  if (elements.length !== text.length) return elements.length - text.length;
+  for (let index = 0; index < elements.length; index++) {
+    const unit = elements[index];
+    if (typeof unit !== "number") return undefined;
+    const difference = unit - text.charCodeAt(index);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+};
+
+export const findUnitsPosition = (map: Value, text: string, typedShape: number) => {
+  if (!isFunctionValue(map)) return Number.NaN;
+  const domain = map.domain;
+  let low = 0;
+  let high = domain.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    let key = domain[middle];
+    if (typedShape > 0) {
+      if (
+        !isFunctionValue(key) ||
+        key.writtenKeys !== undefined ||
+        getShape(key) !== typedShape ||
+        key.range[0] !== "string"
+      ) {
+        return Number.NaN;
+      }
+      key = key.range[1];
+    }
+    const comparison = compareUnits(key, text);
+    if (comparison === undefined) return Number.NaN;
+    if (comparison === 0) return middle;
+    if (comparison < 0) low = middle + 1;
+    else high = middle - 1;
+  }
+  return -1;
+};
+
+const getUnitsKey = (units: Value): string => {
   const elements = getList(units);
   let text = "";
   for (let index = 0; index < elements.length; index++) {

@@ -50,7 +50,12 @@ const checkOnTier = async (options: CheckOptions) => {
     isTierDeclined = true;
     return undefined;
   };
-  const result = await checkSequentially(options, 0, { now: () => 0 }, markTierDeclined);
+  const result = await checkSequentially(
+    options,
+    0,
+    { now: () => 0 },
+    { checkInParallel: markTierDeclined },
+  );
   return {
     isTierDeclined,
     counts: [result.generatedStates, result.distinctStates, result.depth],
@@ -1079,6 +1084,16 @@ describe("typed tier matches TLC", () => {
       ).toEqual({ isTierDeclined: false, counts: [3, 2, 2], message: undefined });
     },
   );
+
+  it("leaves an operator argument unevaluated until the body reaches it, as TLC does", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nf == [n \\in 0..2 |-> n]\nPick(isLow, high) == IF isLow THEN 0 ELSE high\nLarger(a, b) == IF a > b THEN a ELSE b\nInit == x = 0\nNext == x' = Larger(Pick(x < 3, f[x + 5]), (x + 1) % 3)\n====",
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [4, 3, 3], message: undefined });
+  });
 
   it("compiles membership, \\subseteq, \\cup, \\cap and \\ on sets of tuples, records and integers past a mask", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "SetOperations"))).toEqual({

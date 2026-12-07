@@ -2879,7 +2879,11 @@ const getEmptiness = (value: Value): boolean | undefined => {
 const getListLength = (list: Value[] | LazySubsets) =>
   Array.isArray(list) ? list.length : getLazySubsetCount(list);
 
-const getCartesianProduct = (lists: (Value[] | LazySubsets)[], isBounded: boolean) => {
+const getCartesianProduct = <Element>(
+  lists: (Value[] | LazySubsets)[],
+  isBounded: boolean,
+  createElement: (combination: Value[]) => Element,
+) => {
   const total = lists.reduce((product, list) => product * getListLength(list), 1);
   if (isBounded && total > getMaximumSetSize()) {
     // TLC's toSetEnum doesn't catch the -maxSetSize failure, so the set it enumerates adds no frame.
@@ -2887,21 +2891,24 @@ const getCartesianProduct = (lists: (Value[] | LazySubsets)[], isBounded: boolea
     throw new TlaSetBoundError(getSetBoundMessage());
   }
   if (total > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
-  const combinations: Value[][] = [];
+  // eslint-disable-next-line unicorn/no-new-array
+  const elements = new Array<Element>(total);
+  if (total === 0) return elements;
+  const lengths = lists.map(getListLength);
   const positions = lists.map(() => 0);
-  for (let count = 0; count < total; count++) {
-    combinations.push(
-      lists.map((list, index) =>
-        Array.isArray(list) ? list[positions[index]] : getLazySubsetAt(list, positions[index]),
-      ),
-    );
+  let combination = lists.map((list) => (Array.isArray(list) ? list[0] : getLazySubsetAt(list, 0)));
+  for (let count = 0; ; count++) {
+    elements[count] = createElement(combination);
+    if (count + 1 === total) return elements;
+    combination = combination.slice();
     for (let index = lists.length - 1; index >= 0; index--) {
-      positions[index]++;
-      if (positions[index] < getListLength(lists[index])) break;
-      positions[index] = 0;
+      const list = lists[index];
+      const position = positions[index] + 1 === lengths[index] ? 0 : positions[index] + 1;
+      positions[index] = position;
+      combination[index] = Array.isArray(list) ? list[position] : getLazySubsetAt(list, position);
+      if (position !== 0) break;
     }
   }
-  return combinations;
 };
 
 const advanceCombination = (indices: number[], length: number) => {
@@ -3359,7 +3366,8 @@ const enumerateSet = (
         getCartesianProduct(
           domain.map(() => range),
           isBounded,
-        ).map((combination) => createSortedFunction(domain, combination)),
+          (combination) => createSortedFunction(domain, combination),
+        ),
         value.cost,
       );
     }
@@ -3367,7 +3375,7 @@ const enumerateSet = (
       if (!isVersion174 && isEmptySet(value)) return [];
       const fields = getComponentElements(value, getElements, isBounded);
       return setCostModels(
-        getCartesianProduct(fields, isBounded).map((combination) =>
+        getCartesianProduct(fields, isBounded, (combination) =>
           createSortedRecord(value.names, combination),
         ),
         value.cost,
@@ -3376,7 +3384,7 @@ const enumerateSet = (
     case "ProductSet": {
       if (!isVersion174 && isEmptySet(value)) return [];
       const factors = getComponentElements(value, getElements, isBounded);
-      return setCostModels(getCartesianProduct(factors, isBounded).map(createTuple), value.cost);
+      return setCostModels(getCartesianProduct(factors, isBounded, createTuple), value.cost);
     }
     case "FilteredSet": {
       if (!isSetValue(value.base) || isOverriddenSet(value.base)) {

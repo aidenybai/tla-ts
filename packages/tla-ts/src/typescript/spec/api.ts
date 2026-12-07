@@ -1,7 +1,6 @@
 import ts from "@typescript/typescript6";
 import type { CompiledSpec, CompileOptions } from "../../compile";
-import { isScript } from "../context";
-import { isEsModule } from "../exceptions";
+import { isEsModule, isScript } from "../context";
 import { createLibrary } from "../program";
 import { createMemorySystem, getHostSystem } from "../system";
 import { getClockRuns } from "./clock";
@@ -63,7 +62,7 @@ export const compileJsTla = (
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
   const model = isScript(sourceFile)
     ? undefined
-    : compileModelToJsTla(options.source, fileName, runtime, library, true, undefined, system);
+    : compileModelToJsTla(options.source, fileName, runtime, { library, system });
   const isScriptFile = model === undefined || model.isScript;
   const spec =
     model !== undefined && !model.isScript

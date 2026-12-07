@@ -79,22 +79,24 @@ const PROVERS: Record<string, { prover: Prover; seconds: number; isBudgeted?: bo
 
 const UNTIMED_PROVERS = new Set<Prover>(["cooper", "fail", "trivial", ...FRONTENDS]);
 
-const getProverMethod = (
-  name: string,
-  timeout: number | undefined,
-  rlimit: number | undefined,
-  tactic: string | undefined,
-): Method => {
+interface ProverLimits {
+  timeout?: number;
+  rlimit?: number;
+  tactic?: string;
+}
+
+const getProverMethod = (name: string, limits: ProverLimits): Method => {
   const known = Object.hasOwn(PROVERS, name) ? PROVERS[name] : undefined;
   if (!known) throw new TlaProverError(`Unknown prover: ${name}`);
   return {
     prover: known.prover,
     timeLimitMs:
-      rlimit !== undefined
+      limits.rlimit !== undefined
         ? Infinity
-        : ((UNTIMED_PROVERS.has(known.prover) ? undefined : timeout) ?? known.seconds) * 1000,
-    ...(rlimit !== undefined && { rlimit }),
-    ...(known.prover === "isabelle" && { tactic: tactic ?? "auto" }),
+        : ((UNTIMED_PROVERS.has(known.prover) ? undefined : limits.timeout) ?? known.seconds) *
+          1000,
+    ...(limits.rlimit !== undefined && { rlimit: limits.rlimit }),
+    ...(known.prover === "isabelle" && { tactic: limits.tactic ?? "auto" }),
   };
 };
 
@@ -220,11 +222,10 @@ const computeMethod = (settings: PragmaSetting[], args: Expr[], use: Locus | und
       'A Z3 rlimit budget ("rN") is only supported by the SMT and Z3 backends.',
       use,
     );
-  return getProverMethod(values.prover, values.timeout, values.rlimit, values.tactic);
+  return getProverMethod(values.prover, values);
 };
 
-const getOldMethod = (method: OldMethod) =>
-  getProverMethod(method.name, method.timeout, undefined, method.tactic);
+const getOldMethod = (method: OldMethod) => getProverMethod(method.name, method);
 
 type Cited =
   | { kind: "Premeth"; groups: PragmaSetting[][] }
@@ -312,12 +313,12 @@ export const parseDefaultMethods = (text: string) =>
     if (Number.isNaN(seconds))
       throw new TlaProverError("--method: bad timeout specification: not a number");
     if (name === "auto" || name === "blast" || name === "force")
-      return getProverMethod("isabelle", seconds, undefined, name);
+      return getProverMethod("isabelle", { timeout: seconds, tactic: name });
     if (name === "fail") return { prover: "fail", timeLimitMs: Infinity };
     const known = Object.hasOwn(DEFAULT_METHOD_NAMES, name)
       ? DEFAULT_METHOD_NAMES[name]
       : undefined;
     if (known === undefined)
       throw new TlaProverError(`--method: unknown method ${JSON.stringify(name)}`);
-    return getProverMethod(known, seconds, undefined, undefined);
+    return getProverMethod(known, { timeout: seconds });
   });

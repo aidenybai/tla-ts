@@ -1791,14 +1791,14 @@ describe("level checking matches SANY", () => {
                 "Level error in applying operator $SF:\nThe level of argument 1 exceeds the maximum level allowed by the operator.",
             },
           ],
-          false,
-          undefined,
-          [
-            {
-              location: `${expected[2]} of module M`,
-              message: `Multiple declarations or definitions for symbol ${expected[3]}.  \nThis duplicates the one at ${expected[4]} of module M.`,
-            },
-          ],
+          {
+            warnings: [
+              {
+                location: `${expected[2]} of module M`,
+                message: `Multiple declarations or definitions for symbol ${expected[3]}.  \nThis duplicates the one at ${expected[4]} of module M.`,
+              },
+            ],
+          },
         ),
       );
     },

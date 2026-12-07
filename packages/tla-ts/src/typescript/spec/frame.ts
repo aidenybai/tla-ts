@@ -39,10 +39,11 @@ export interface ExportCounts {
   calledOnLiterals: number;
 }
 
-export const getExportCounts = (
-  sourceFile: ts.SourceFile,
-  model: { exportCounts: ExportCounts | undefined } | undefined,
-) =>
+interface CountedModel {
+  exportCounts: ExportCounts | undefined;
+}
+
+export const getExportCounts = (sourceFile: ts.SourceFile, model: CountedModel | undefined) =>
   model === undefined
     ? hasExports(sourceFile)
       ? { called: 0, functions: 0, calledOnLiterals: 0 }
@@ -93,7 +94,7 @@ interface Exported {
   imported?: { file: ts.SourceFile; name: string; path: string };
 }
 
-export interface SymmetricType {
+interface SymmetricType {
   name: string;
   values: string[];
 }
@@ -918,11 +919,12 @@ export const frameModel = (
       return local === undefined ? [] : [local];
     }),
   ]);
-  const getCalledSignature = (type: ts.Type, initializer: ts.Expression) => {
+  const getCalledSignature = (type: ts.Type, initializer?: ts.Expression) => {
     const signatures = type.getCallSignatures();
     if (signatures.length === 0) return undefined;
-    const call = skipCasts(initializer);
+    const call = initializer === undefined ? undefined : skipCasts(initializer);
     const isDual =
+      call !== undefined &&
       ts.isCallExpression(call) &&
       /(^|\.)dual$/.test(call.expression.getText()) &&
       call.arguments.length === 2;
@@ -976,7 +978,26 @@ export const frameModel = (
     const type = ts.isVariableDeclaration(declaration) ? declaration.type : undefined;
     const isHidden = initializer !== undefined && type !== undefined && isCast(initializer);
     if (node?.body !== undefined && !isHidden) {
-      return [{ ...declared, node, body: node.body, tags: statementTags }];
+      const isOverloaded =
+        ts.isFunctionDeclaration(node) &&
+        (getSymbol(declared.identifier)?.declarations ?? []).some(
+          (candidate) => ts.isFunctionDeclaration(candidate) && candidate.body === undefined,
+        );
+      const overload = isOverloaded
+        ? getCalledSignature(checker.getTypeAtLocation(declared.identifier))
+        : undefined;
+      const overloaded = overload?.value.getDeclaration();
+      return overload === undefined || overloaded === undefined
+        ? [{ ...declared, node, body: node.body, tags: statementTags }]
+        : [
+            {
+              ...declared,
+              node: overloaded,
+              body: node.body,
+              tags: statementTags,
+              signature: overload,
+            },
+          ];
     }
     if (initializer === undefined) return [];
     if (type !== undefined && ts.isFunctionTypeNode(type)) {

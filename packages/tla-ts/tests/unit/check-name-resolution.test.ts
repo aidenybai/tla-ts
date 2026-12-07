@@ -18,7 +18,7 @@ describe("name resolution matches SANY", () => {
             message: "Cannot find source file for module Strings imported in module M.",
           },
         ],
-        true,
+        { isFatal: true },
       ),
     );
     await expect(checkNames("N == INSTANCE Nowhere")).rejects.toThrow(
@@ -29,7 +29,7 @@ describe("name resolution matches SANY", () => {
             message: "Cannot find source file for module Nowhere imported in module M.",
           },
         ],
-        true,
+        { isFatal: true },
       ),
     );
   });
@@ -54,19 +54,21 @@ describe("name resolution matches SANY", () => {
             message: "Could not parse module Broken from file Broken.tla",
           },
         ],
-        true,
-        [
-          "***Parse Error***",
-          'Encountered "|->" at line 2, column 13 and token "b" ',
-          "",
-          "Residual stack trace follows:",
-          "Some [] Form starting at line 2, column 8.",
-          "ExtendableExpr starting at line 2, column 8.",
-          "Expression starting at line 2, column 8.",
-          "Definition starting at line 2, column 1.",
-          "Module body starting at line 2, column 1.",
-          "",
-        ].join("\n"),
+        {
+          isFatal: true,
+          parseError: [
+            "***Parse Error***",
+            'Encountered "|->" at line 2, column 13 and token "b" ',
+            "",
+            "Residual stack trace follows:",
+            "Some [] Form starting at line 2, column 8.",
+            "ExtendableExpr starting at line 2, column 8.",
+            "Expression starting at line 2, column 8.",
+            "Definition starting at line 2, column 1.",
+            "Module body starting at line 2, column 1.",
+            "",
+          ].join("\n"),
+        },
       ),
     );
   });

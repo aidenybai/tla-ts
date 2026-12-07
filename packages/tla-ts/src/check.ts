@@ -33,7 +33,7 @@ import {
   findGlobalName,
   getDefinition,
   getStartupValue,
-  type Environment,
+  type TracingEnvironment,
   type FingerprintFailure,
   type State,
 } from "./evaluate";
@@ -461,12 +461,16 @@ type ParallelCheck = (
   description: SpecDescription,
 ) => Promise<CheckResult> | undefined;
 
+interface SequentialCheck {
+  checkInParallel?: ParallelCheck;
+  isTypedTierSkipped?: boolean;
+}
+
 export const checkSequentially = (
   options: CheckOptions,
   startedAt: number,
   clock: Clock,
-  checkInParallel?: ParallelCheck,
-  isTypedTierSkipped = false,
+  sequential: SequentialCheck = {},
 ): CheckResult | Promise<CheckResult> => {
   const stateWriter =
     options.dump && createStateWriter(options.dump, options.writeFile, options.version);
@@ -475,16 +479,7 @@ export const checkSequentially = (
     : undefined;
   const launched: LaunchedWorkers = {};
   try {
-    return searchStates(
-      options,
-      launched,
-      stateWriter,
-      livenessDump,
-      checkInParallel,
-      isTypedTierSkipped,
-      startedAt,
-      clock,
-    );
+    return searchStates(options, launched, stateWriter, livenessDump, sequential, startedAt, clock);
   } catch (error) {
     throw isStackOverflow(error) ? createStackOverflowError() : error;
   } finally {
@@ -517,8 +512,7 @@ const searchStates = (
   launched: LaunchedWorkers,
   stateWriter: StateWriter | undefined,
   livenessDump: LivenessDump | undefined,
-  checkInParallel: ParallelCheck | undefined,
-  isTypedTierSkipped: boolean,
+  sequential: SequentialCheck,
   startedAt: number,
   clock: Clock,
 ): CheckResult | Promise<CheckResult> => {
@@ -622,7 +616,6 @@ const searchStates = (
   const getDescription = () =>
     (description ??= getSpecDescription(config, environment, specification.instanceActions));
   runtime.getSpecification = () => getSpecificationValue(getDescription(), config, environment);
-  let searchDepth = 0;
   let computedInitialStates: InitialStates | undefined;
   const getTraceSpec = createTraceSpecWriter(
     options.traceSpec,
@@ -655,7 +648,7 @@ const searchStates = (
       generatedStates: runtime.generatedStates,
       distinctStates: runtime.distinctStates,
       queuedStates: runtime.queueSize,
-      depth: runtime.generatedStates === 0 ? 0 : Math.max(searchDepth, 1),
+      depth: runtime.generatedStates === 0 ? 0 : Math.max(runtime.diameter, 1),
       initialStates: computedInitialStates,
       outDegrees: undefined,
       fingerprintDistance: undefined,
@@ -875,7 +868,7 @@ const searchStates = (
     replayInitialStates(coverageInits, environment, onState, (partial) => {
       throw setExitCode(new TlaIllegalStateError([...partial]), EXIT_STATUS.error);
     });
-  const createReplayedStates = (tracing: Environment) => {
+  const createReplayedStates = (tracing: TracingEnvironment) => {
     const replayed = unstoredFingerprint ? [unstoredFingerprint] : [];
     const callStack = tracing.callStack;
     const viewTracing = createViewTracingEnvironment(tracing);
@@ -883,14 +876,13 @@ const searchStates = (
       try {
         return getFingerprintState(state, viewTracing);
       } catch (error) {
-        const fingerprint = viewTracing.callStack?.fingerprint;
-        if (callStack && fingerprint) {
+        const fingerprint = viewTracing.callStack.fingerprint;
+        if (fingerprint) {
           callStack.expressions.length = 0;
           callStack.isFrozen = true;
           callStack.fingerprint = fingerprint;
         }
-        const isViewFailed = viewTracing.callStack?.isFrozen === true;
-        if (!isViewFailed) fingerprintReplayed(state, callStack, coverage);
+        if (!viewTracing.callStack.isFrozen) fingerprintReplayed(state, callStack, coverage);
         throw error;
       }
     };
@@ -946,7 +938,7 @@ const searchStates = (
           });
         } catch (error) {
           const isFingerprintFailure =
-            error instanceof TlaEvaluationError && tracing.callStack?.fingerprint !== undefined;
+            error instanceof TlaEvaluationError && tracing.callStack.fingerprint !== undefined;
           if (
             !isFingerprintFailure &&
             !isStackOverflow(error) &&
@@ -955,12 +947,12 @@ const searchStates = (
             throw error;
           }
           deferred.push(error);
-          frozenDepth = tracing.callStack?.isFrozen ? tracing.callStack.expressions.length : 0;
+          frozenDepth = tracing.callStack.isFrozen ? tracing.callStack.expressions.length : 0;
         }
       });
       if (deferred.length === 0) return;
       // Deviation from TLC: DoInitFunctor keeps enumerating initial states past a FingerprintException, and CallStack#pop stops popping once frozen, so TLC prints the frames of every later test of a set filter.
-      if (tracing.callStack) tracing.callStack.expressions.length = frozenDepth;
+      tracing.callStack.expressions.length = frozenDepth;
       throw deferred[0];
     });
   };
@@ -1338,7 +1330,7 @@ const searchStates = (
                   trace.length + 1,
                   {
                     action: actionName,
-                    label: action && getActionLabel(action, options.version),
+                    label: action && getActionLabel(action, { version: options.version }),
                     output: found.lines,
                   },
                   action,
@@ -1370,7 +1362,6 @@ const searchStates = (
   let unstoredFingerprint: Value[] | undefined;
   const countDistinctState = (depth: number) => {
     runtime.distinctStates = states.length + exploredStates.length + 1;
-    searchDepth = Math.max(searchDepth, depth);
     runtime.diameter = Math.max(runtime.diameter, depth);
   };
   let storedFingerprints: Int32Array | undefined;
@@ -1820,7 +1811,7 @@ const searchStates = (
   let typedGraph: PeriodicGraph | undefined;
   const typedChecks =
     !(config.checkDeadlock && isStepless) &&
-    !isTypedTierSkipped &&
+    !sequential.isTypedTierSkipped &&
     !options.isContinued &&
     options.dump === undefined &&
     isTierBounded &&
@@ -1867,7 +1858,8 @@ const searchStates = (
       },
     });
   const typed = typedSearch instanceof TlaError ? undefined : typedSearch;
-  const parallel = typed === undefined ? checkInParallel?.(search, getDescription()) : undefined;
+  const parallel =
+    typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
     options.onLongSearch?.();
     return parallel;
@@ -1897,7 +1889,6 @@ const searchStates = (
     runtime.initialStates = typed.initialStates.generated;
     runtime.queueSize = 0;
     runtime.diameter = typed.depth;
-    searchDepth = typed.depth;
     const finalPostcondition = checkFinalPostconditions(typed.outDegrees);
     if (finalPostcondition) return finalPostcondition;
     return {
@@ -2054,15 +2045,12 @@ const searchStates = (
     isWorkerStartDue = false;
     launched.workers = launchWorkers?.();
     const values = encodeWorkerValues(options.preparedModules ?? [], environment);
-    return (
-      workerModules &&
-      launched.workers?.start(
-        { values: values.values, modules: [...loadedModules], classes: [...loadedClasses] },
-        values.objects,
-        states,
-        depths,
-        index,
-      )
+    return launched.workers?.start(
+      { values: values.values, modules: [...loadedModules], classes: [...loadedClasses] },
+      values.objects,
+      states,
+      depths,
+      index,
     );
   };
   const addGenerated = (count: number) => {
@@ -2478,13 +2466,9 @@ const searchStates = (
     const loop = isStuttering
       ? { result: undefined, lines: [] }
       : captureOutput(() =>
-          traces.findStepAction(
-            cycleEnd,
-            lastState,
-            steps.length,
-            fingerprintStates[cycleStart],
-            false,
-          ),
+          traces.findStepAction(cycleEnd, lastState, steps.length, fingerprintStates[cycleStart], {
+            isHeld: false,
+          }),
         );
     const back =
       isStuttering || loop.result
@@ -2512,7 +2496,7 @@ const searchStates = (
         trace,
         traceOutput: loop.lines,
         loopStart,
-        loopLabel: loop.result && getActionLabel(loop.result, options.version),
+        loopLabel: loop.result && getActionLabel(loop.result, { version: options.version }),
         warning: isStuttering && lasso.isCycleConstrained ? getStutteringWarning() : undefined,
       },
       getStepState,
@@ -2543,7 +2527,6 @@ const searchStates = (
     runtime.distinctStates = searched.distinctStates;
     runtime.queueSize = searched.queuedStates;
     runtime.diameter = searched.depth;
-    searchDepth = searched.depth;
     outDegrees.splice(0, outDegrees.length, ...searched.outDegrees);
     newStateCount = 0;
   };
