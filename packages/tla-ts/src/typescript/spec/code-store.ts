@@ -367,9 +367,21 @@ export const walkStoredCode = (
       for (const match of text.matchAll(CAPITALIZED)) visit(match[0], first === 34);
     }
   };
+  const slots: number[] = [];
+  const nodes: CodeNode[] = [];
   const walkAt = (slot: number) => {
-    const node = walk(codeStore.operands[slot]);
-    codeStore.operands[slot] = node;
+    const base = slots.length;
+    for (let tail = slot; tail >= 0;) {
+      const node = replace(codeStore.operands[tail]);
+      slots.push(tail);
+      nodes.push(node);
+      tail = walkOperands(node);
+    }
+    for (let index = slots.length - 1; index >= base; index--) {
+      codeStore.operands[slots[index]] = nodes[index];
+    }
+    slots.length = base;
+    nodes.length = base;
   };
   const walkRun = (start: number, end: number) => {
     for (let slot = start; slot < end; slot++) walkAt(slot);
@@ -378,8 +390,7 @@ export const walkStoredCode = (
     visitWords(texts[codeStore.names[bound]]);
     walkAt(codeStore.firsts[bound]);
   };
-  const walk = (input: CodeNode): CodeNode => {
-    const node = replace(input);
+  const walkOperands = (node: CodeNode): number => {
     const first = codeStore.firsts[node];
     const count = codeStore.counts[node];
     const name = texts[codeStore.names[node]];
@@ -407,8 +418,7 @@ export const walkStoredCode = (
         visitWords("THEN");
         walkAt(first + 1);
         visitWords("ELSE");
-        walkAt(first + 2);
-        break;
+        return first + 2;
       case CODE_KINDS.Case: {
         const hasOther = codeStore.names[node] === 1;
         visitWords("CASE");
@@ -432,8 +442,7 @@ export const walkStoredCode = (
           walkAt(definitionFirst + params);
         }
         visitWords("IN");
-        walkAt(first + count - 1);
-        break;
+        return first + count - 1;
       case CODE_KINDS.Tuple:
       case CODE_KINDS.SetEnumeration:
       case CODE_KINDS.FunctionApplication:
@@ -478,9 +487,12 @@ export const walkStoredCode = (
         walkAt(first + count - 1);
         break;
     }
-    return node;
+    return -1;
   };
-  return walk(root);
+  const node = replace(root);
+  const tail = walkOperands(node);
+  if (tail >= 0) walkAt(tail);
+  return node;
 };
 
 export class StoredShapes {
