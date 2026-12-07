@@ -32,6 +32,7 @@ import type { JsTlaRuntime } from "./prepare";
 import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getDomDefinitions, getReactProject } from "./react";
 import { getModuleFormat } from "./resolve";
 import { getHostSystem } from "../system";
+import { isTlaString } from "./units";
 
 interface JsTlaModel extends JsTlaSpec {
   isScript: false;
@@ -572,6 +573,10 @@ interface ModelPlan {
   finish: (compiled: JsTlaSpec, shared?: number) => JsTlaModel;
 }
 
+const isReadingImportMeta = (node: ts.Node): boolean =>
+  (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) ||
+  (ts.forEachChild(node, isReadingImportMeta) ?? false);
+
 export const planModel = (
   source: string,
   fileName: string,
@@ -610,7 +615,8 @@ export const planModel = (
           !statement.isTypeOnly),
     ) ||
     (getModuleFormat(fileName, text, system) === "module" &&
-      hostGlobals.some((name) => name !== "process" && identifiers.has(name)));
+      (hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+        isReadingImportMeta(file)));
   const commonJsExports = getCommonJsExports(file);
   const commonJsFunctions = getCommonJsFunctions(file);
   const isCommonJs =
@@ -1121,7 +1127,13 @@ export const planModel = (
       const names = new Set(
         domain.elements.flatMap((element) => (element.kind === "Identifier" ? [element.name] : [])),
       );
-      const primitive = [...kinds][0] ?? "Undefined";
+      const unlisted = domain.elements.flatMap((element) =>
+        element.kind === "String" && !isTlaString(element.value) ? [element] : [],
+      );
+      const primitive =
+        unlisted.length === 0
+          ? ([...kinds][0] ?? "Undefined")
+          : `Str(CASE ${unlisted.map((element) => `x = ${printExpression(element)} -> ${getUnits(element.value)}`).join(" [] ")} [] OTHER -> StringUnits(x))`;
       return plain(
         `${names.has("Null") ? "IF x = TsNull THEN Null ELSE " : ""}${names.has("Undefined") ? "IF x = TsUndefined THEN Undefined ELSE " : ""}${primitive}`,
       );
