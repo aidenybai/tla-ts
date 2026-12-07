@@ -1,5 +1,4 @@
 import { Article } from "@/components/article";
-import { Footer } from "@/components/footer";
 import { POSTS } from "@/lib/posts";
 
 const DAY_FORMAT = new Intl.DateTimeFormat("en-US", {
@@ -34,7 +33,6 @@ const Page = () => (
         </li>
       ))}
     </ul>
-    <Footer />
   </Article.Root>
 );
 
