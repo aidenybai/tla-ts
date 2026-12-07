@@ -3094,7 +3094,6 @@ export const frameModel = (
       : "";
     const props = getParameters(definition).at(0);
     const shownName = getShownName(definition);
-    const calledName = definition.imported?.path ?? definition.name;
     const untyped =
       reason === undefined || isStep || getTag(definition) !== undefined
         ? undefined
@@ -3108,13 +3107,13 @@ export const frameModel = (
     if (untyped !== undefined && sites.length > 0) {
       callSites.set(definition.name, sites);
       notes.push(
-        `tla-ts calls ${calledName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${untypedKind}: ${sites.map((site) => site.origin).join(", ")}`,
+        `tla-ts calls ${shownName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${untypedKind}: ${sites.map((site) => site.origin).join(", ")}`,
       );
       return true;
     }
     if (reason !== undefined)
       notes.push(
-        `tla-ts ${isComponent || isHook ? `renders no ${shownName}` : `calls no ${calledName}`}${signatureText}: ${reason}`,
+        `tla-ts ${isComponent || isHook ? "renders" : "calls"} no ${shownName}${signatureText}: ${reason}`,
       );
     else if (isComponent)
       notes.push(
@@ -3125,7 +3124,7 @@ export const frameModel = (
         `tla-ts renders ${shownName} as a React hook, in a component that calls it${definition.node.parameters.length === 0 ? "" : " with each argument list"}, with react-dom/server's renderToString${signatureText}${taking}`,
       );
     else if (signatureText !== "" || taking !== "")
-      notes.push(`tla-ts calls ${calledName}${signatureText}${taking}`);
+      notes.push(`tla-ts calls ${shownName}${signatureText}${taking}`);
     if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
   });
