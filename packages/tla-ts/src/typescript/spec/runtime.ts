@@ -68,18 +68,28 @@ const DEFINITIONS = [
   `RunTasks(s) ==
   LET ready == SelectSeq(s.tasks, LAMBDA task : IsReadyTask(s, task)) IN
   IF ready = <<>> THEN Ok(s, Undefined)
-  ELSE IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind
+  ELSE IF \\E i \\in DOMAIN ready : TaskPhase(ready[i]) # TaskPhase(ready[1])
   THEN IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
        THEN Assert(FALSE, "tla-ts can't tell when Node delivers a MessagePort's message among its timers and immediates")
        ELSE Assert(FALSE, "tla-ts can't tell whether Node runs a timer or an immediate first, which its clock decides")
   ELSE IF \\E i \\in DOMAIN ready : ready[1].kind = "message" /\\ ready[i].port # ready[1].port
-  THEN Assert(FALSE, "tla-ts can't tell which of two MessagePorts Node delivers a message to first") ELSE
+  THEN Assert(FALSE, "tla-ts can't tell which of two MessagePorts Node delivers a message to first")
+  ELSE IF \\A i \\in DOMAIN ready : ready[i].kind = "unrefTimer"
+  THEN IF \\A i \\in DOMAIN ready : ready[i].isFresh THEN Ok(s, Undefined)
+       ELSE Assert(FALSE, "tla-ts can't tell whether Node fires the timer of AbortSignal.timeout before it exits, which its clock decides")
+  ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "unrefTimer" /\\ ready[i].isLate
+  THEN Assert(FALSE, "tla-ts can't tell when Node fires the timer of AbortSignal.timeout among other tasks, which its clock decides") ELSE
   LET first == CHOOSE i \\in DOMAIN s.tasks : IsReadyTask(s, s.tasks[i]) /\\ \\A j \\in 1..(i - 1) : ~IsReadyTask(s, s.tasks[j])
       task == s.tasks[first]
-      r == RunTask([s EXCEPT !.tasks = SubSeq(@, 1, first - 1) \\o SubSeq(@, first + 1, Len(@)), !.task = [kind |-> "timer"]], task)
+      rest == SubSeq(s.tasks, 1, first - 1) \\o SubSeq(s.tasks, first + 1, Len(s.tasks))
+      r == RunTask([s EXCEPT !.tasks = IF \\E i \\in DOMAIN rest : rest[i].kind = "unrefTimer" THEN StaleTasks(rest) ELSE rest,
+                             !.task = [kind |-> "timer"]], task)
   IN IF IsAbrupt(r) THEN r ELSE
   LET j == RunJobs(r.s) IN IF IsAbrupt(j) THEN j ELSE
   LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE RunTasks(u.s)`,
+  `TaskPhase(task) == IF task.kind = "unrefTimer" THEN "timer" ELSE task.kind`,
+  // Node fires an unref'd timer only while a ref'd task keeps it running, so tla-ts marks one that waits past another task.
+  `StaleTasks(tasks) == [i \\in DOMAIN tasks |-> IF tasks[i].kind = "unrefTimer" THEN [tasks[i] EXCEPT !.isFresh = FALSE] ELSE tasks[i]]`,
   // Whether Node would run a task: any but a message to a MessagePort that doesn't listen yet.
   `IsReadyTask(s, task) == task.kind # "message" \\/ PortField(s, task.port, SV("started")) = True`,
   `RunTask(s, task) ==
@@ -563,8 +573,9 @@ const DEFINITIONS = [
       throwIfAborted == CreateBuiltinFunction(methods.s, <<"Module", "signalThrowIfAborted">>, 0, N("throwIfAborted"), Empty)
       add == CreateBuiltinFunction(throwIfAborted.s, <<"Module", "signalAddListener">>, 2, N("addEventListener"), Empty)
       remove == CreateBuiltinFunction(add.s, <<"Module", "signalRemoveListener">>, 2, N("removeEventListener"), Empty)
-      filled == HiddenFields(remove.s, Val(methods), <<<<SV("throwIfAborted"), Val(throwIfAborted)>>, <<SV("addEventListener"), Val(add)>>,
-                                                       <<SV("removeEventListener"), Val(remove)>>>>)
+      timedOut == CreateBuiltinFunction(remove.s, <<"Module", "signalTimedOut">>, 0, <<>>, Empty)
+      filled == HiddenFields(timedOut.s, Val(methods), <<<<SV("throwIfAborted"), Val(throwIfAborted)>>, <<SV("addEventListener"), Val(add)>>,
+                                                         <<SV("removeEventListener"), Val(remove)>>, <<SV("timedOut"), Val(timedOut)>>>>)
   IN HiddenSet(filled, s.hostHandler, SV("signalMethods"), Val(methods))`,
   `AbortSignalObject(s, aborted, reason) ==
   LET target == Alloc(SignalMethods(s), MakeObject(Null, "ordinary", [hostName |-> N("AbortSignal")]))
@@ -642,9 +653,13 @@ const DEFINITIONS = [
      IN IF IsAbrupt(chained) THEN ListenerThrowStop ELSE DispatchFrom(chained.s, signal, event, next)`,
   `ListenerThrowStop == Assert(FALSE, "tla-ts can't run an error that an abort listener throws, which Node throws again in a later tick")`,
   `AbortReason(s, reason) ==
-  IF reason # Undefined THEN Ok(s, reason) ELSE
+  IF reason # Undefined THEN Ok(s, reason) ELSE DOMExceptionObject(s, [name |-> SV("AbortError"), message |-> SV("This operation was aborted"), code |-> IntV(20)])`,
+  `DOMExceptionObject(s, fields) ==
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("DOMException")]))
-  IN StoppingProxy(target.s, target.v, N("DOMException"), <<[trap |-> SV("get"), method |-> "abortReasonGet"]>>)`,
+  IN StoppingProxy(target.s, target.v, N("DOMException"), <<[trap |-> SV("get"), method |-> "domExceptionGet", data |-> fields]>>)`,
+  `AbortSignalWith(s, signal, reason) ==
+  LET d == DispatchAbort(SetPortField(SetPortField(s, signal, SV("aborted"), True), signal, SV("reason"), reason), signal)
+  IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, Undefined)`,
   `MessageChannelConstructor(s) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 0, N("MessageChannel"), TRUE, N("MessageChannel"), s.realmId))
       post == HostMethod(f.s, N("postMessage"), 0, TRUE, N("MessagePort"), "portPostMessage", Empty)
@@ -784,7 +799,7 @@ const DEFINITIONS = [
   `HostStatics(s, f, name) ==
   IF name # N("AbortSignal") THEN Ok(s, f) ELSE
   LET abort == CreateBuiltinFunction(s, <<"Module", "signalAbort">>, 0, N("abort"), Empty)
-      timeout == CreateBuiltinFunction(abort.s, <<"Module", "hostStop">>, 1, N("timeout"), N("AbortSignal.timeout"))
+      timeout == CreateBuiltinFunction(abort.s, <<"Module", "signalTimeout">>, 1, N("timeout"), Empty)
       any == CreateBuiltinFunction(timeout.s, <<"Module", "hostStop">>, 1, N("any"), N("AbortSignal.any"))
       d == DefineHostStatics(any.s, f, <<<<SV("abort"), Val(abort)>>, <<SV("timeout"), Val(timeout)>>, <<SV("any"), Val(any)>>>>)
   IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, f)`,
@@ -1695,19 +1710,17 @@ const HOST_PATCHES = [
            [] Arg(args, 2) \\in {SV("throwIfAborted"), SV("addEventListener"), SV("removeEventListener")} ->
                 Ok(s, HiddenGet(s, HiddenGet(s, s.hostHandler, SV("signalMethods")), Arg(args, 2)))
            [] OTHER -> HostStop(N("AbortSignal"))
-    [] m = "abortReasonGet" ->
+    [] m = "domExceptionGet" ->
          CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("DOMException"))
-           [] Arg(args, 2) = SV("name") -> Ok(s, SV("AbortError"))
-           [] Arg(args, 2) = SV("message") -> Ok(s, SV("This operation was aborted"))
-           [] Arg(args, 2) = SV("code") -> Ok(s, IntV(20))
+           [] Arg(args, 2) = SV("name") -> Ok(s, data.name)
+           [] Arg(args, 2) = SV("message") -> Ok(s, data.message)
+           [] Arg(args, 2) = SV("code") -> Ok(s, data.code)
            [] OTHER -> HostStop(N("DOMException"))
     [] m = "controllerAbort" ->
          IF ~IsHostObject(s, this, N("AbortController")) THEN HostStop(N("AbortController")) ELSE
          LET signal == OwnDataValue(O(s, O(s, this).slots.target), SV("signal"))
          IN IF PortField(s, signal, SV("aborted")) = True THEN Ok(s, Undefined) ELSE
-            LET reason == AbortReason(s, Arg(args, 1))
-                d == DispatchAbort(SetPortField(SetPortField(reason.s, signal, SV("aborted"), True), signal, SV("reason"), Val(reason)), signal)
-            IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, Undefined)
+            LET reason == AbortReason(s, Arg(args, 1)) IN AbortSignalWith(reason.s, signal, Val(reason))
     [] m = "signalThrowIfAborted" ->
          IF ~IsHostObject(s, this, N("AbortSignal")) THEN HostStop(N("AbortSignal"))
          ELSE IF PortField(s, this, SV("aborted")) = True THEN ThrowValue(s, PortField(s, this, SV("reason"))) ELSE Ok(s, Undefined)
@@ -1737,6 +1750,19 @@ const HOST_PATCHES = [
            [] Arg(args, 2) = SV("type") -> Ok(s, SV("abort"))
            [] Arg(args, 2) = SV("target") -> Ok(s, HiddenGet(s, Arg(args, 1), SV("target")))
            [] OTHER -> HostStop(N("Event"))
+    [] m = "signalTimeout" ->
+         LET delay == Arg(args, 1) IN
+         IF ~IsIntegralNumber(delay) \\/ NumLess(delay.value, PosZero) \\/ ~NumLess(delay.value, NumFromBigNat(FALSE, BNPow2(32), 0))
+         THEN Assert(FALSE, "tla-ts can't throw Node's error for a delay of AbortSignal.timeout that isn't a whole number from 0 to 4294967295")
+         ELSE IF ~NumLess(delay.value, NumFromBigNat(FALSE, BNPow2(31), 0))
+         THEN Assert(FALSE, "tla-ts can't print the TimeoutOverflowWarning that Node prints for a delay of AbortSignal.timeout over 2147483647") ELSE
+         LET signal == AbortSignalObject(s, False, Undefined)
+             timedOut == HiddenGet(signal.s, HiddenGet(signal.s, signal.s.hostHandler, SV("signalMethods")), SV("timedOut"))
+         IN Ok([signal.s EXCEPT !.tasks = Append(@, [kind |-> "unrefTimer", callback |-> timedOut, this |-> Val(signal), args |-> <<>>,
+                                                     isFresh |-> TRUE, isLate |-> NumLess(NumFromInt(1), delay.value)])], Val(signal))
+    [] m = "signalTimedOut" ->
+         LET reason == DOMExceptionObject(s, [name |-> SV("TimeoutError"), message |-> SV("The operation was aborted due to timeout"), code |-> IntV(23)])
+         IN AbortSignalWith(reason.s, this, Val(reason))
     [] m = "signalAbort" ->
          LET reason == AbortReason(s, Arg(args, 1)) IN AbortSignalObject(reason.s, True, Val(reason))
     [] m = "textEncoderGet" ->
