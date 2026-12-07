@@ -16,13 +16,32 @@ export type EvalParse =
   | { kind: "parsed"; sourceFile: ts.SourceFile }
   | { kind: "unknown" };
 
+export type FunctionParse =
+  | { kind: "rejected" }
+  | { kind: "parsed"; node: ts.FunctionExpression }
+  | { kind: "unknown" };
+
 export type EvalSource =
   | { kind: "rejected"; key: EvalKey }
   | { kind: "parsed"; key: EvalKey; sourceFile: ts.SourceFile };
 
+export type FunctionKind = "normal" | "generator" | "async" | "asyncGenerator";
+
+export interface FunctionKey {
+  kind: FunctionKind;
+  params: string;
+  body: string;
+}
+
+export type FunctionSource =
+  | { kind: "rejected"; key: FunctionKey }
+  | { kind: "parsed"; key: FunctionKey; node: ts.FunctionExpression };
+
 export interface EvalSources {
   sources: readonly EvalSource[];
+  functions: readonly FunctionSource[];
   ancestors: ReadonlySet<ts.Node>;
+  hasCalls: boolean;
 }
 
 interface EvalScope {
@@ -58,6 +77,59 @@ const getConstantString = (node: ts.Expression): string | undefined => {
   const left = getConstantString(node.left);
   const right = getConstantString(node.right);
   return left === undefined || right === undefined ? undefined : left + right;
+};
+
+const FUNCTION_KINDS = new Map<string, FunctionKind>([
+  ["Function", "normal"],
+  ["GeneratorFunction", "generator"],
+  ["AsyncFunction", "async"],
+  ["AsyncGeneratorFunction", "asyncGenerator"],
+]);
+
+const getCalleeName = (node: ts.Expression): string | undefined => {
+  if (ts.isParenthesizedExpression(node)) return getCalleeName(node.expression);
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.CommaToken) {
+    return getCalleeName(node.right);
+  }
+  if (ts.isIdentifier(node)) return node.text;
+  return ts.isPropertyAccessExpression(node) ? node.name.text : undefined;
+};
+
+const getEvalAliases = (sourceFile: ts.SourceFile) => {
+  const aliases = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer !== undefined &&
+      getCalleeName(node.initializer) === "eval"
+    ) {
+      aliases.add(node.name.text);
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(node.left) &&
+      getCalleeName(node.right) === "eval"
+    ) {
+      aliases.add(node.left.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return aliases;
+};
+
+const getFunctionCall = (node: ts.CallExpression | ts.NewExpression) => {
+  const callee = node.expression;
+  const isCall =
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(callee) &&
+    callee.name.text === "call";
+  const name = getCalleeName(isCall ? callee.expression : callee);
+  const kind = name === undefined ? undefined : FUNCTION_KINDS.get(name);
+  const args = node.arguments ?? [];
+  return kind === undefined ? undefined : { kind, args: isCall ? args.slice(1) : args };
 };
 
 const getPrivateNames = (node: ts.ClassLikeDeclaration) =>
@@ -135,27 +207,80 @@ const getEvalKey = (call: ts.CallExpression, source: string, outer: EvalScope): 
   };
 };
 
-const getKeyText = (key: EvalKey) => JSON.stringify(key);
+const getKeyText = (key: EvalKey | FunctionKey) => JSON.stringify(key);
+
+const GLOBAL_SCOPE: EvalScope = {
+  isStrict: false,
+  isInFunction: false,
+  hasSuperProperty: false,
+  hasSuperCall: false,
+  privateNames: [],
+};
 
 export const getEvalSources = (
   files: readonly { sourceFile: ts.SourceFile; kind: string }[],
   parse: (source: string, isStrict: boolean) => EvalParse,
+  parseFunction: (key: FunctionKey) => FunctionParse,
 ): EvalSources => {
   const sources = new Map<string, EvalSource>();
+  const functions = new Map<string, FunctionSource>();
   const ancestors = new Set<ts.Node>();
+  let hasCalls = false;
   const visitFile = (sourceFile: ts.SourceFile, outer: EvalScope) => {
+    const aliases = sourceFile.text.includes("eval")
+      ? getEvalAliases(sourceFile)
+      : new Set<string>();
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && isDirectEval(node)) {
+        hasCalls = true;
         for (let ancestor: ts.Node = node; !ts.isSourceFile(ancestor); ancestor = ancestor.parent) {
           ancestors.add(ancestor);
         }
         const source =
           node.arguments.length === 0 ? undefined : getConstantString(node.arguments[0]);
         if (source !== undefined) addSource(getEvalKey(node, source, outer));
+      } else if (ts.isCallExpression(node)) {
+        const name = getCalleeName(node.expression);
+        if (
+          name === "eval" ||
+          (ts.isIdentifier(node.expression) && aliases.has(node.expression.text))
+        ) {
+          hasCalls = true;
+          const source =
+            node.arguments.length === 0 ? undefined : getConstantString(node.arguments[0]);
+          if (source !== undefined) addSource({ source, ...GLOBAL_SCOPE });
+        }
+      }
+      const call =
+        ts.isCallExpression(node) || ts.isNewExpression(node) ? getFunctionCall(node) : undefined;
+      if (call !== undefined) {
+        hasCalls = true;
+        const strings = call.args.map(getConstantString);
+        if (strings.every((text) => text !== undefined)) {
+          addFunction({
+            kind: call.kind,
+            params: strings.slice(0, -1).join(","),
+            body: strings.at(-1) ?? "",
+          });
+        }
       }
       ts.forEachChild(node, visit);
     };
     visit(sourceFile);
+  };
+  const addFunction = (key: FunctionKey) => {
+    const text = getKeyText(key);
+    if (functions.has(text)) return;
+    const parsed = parseFunction(key);
+    if (parsed.kind === "unknown" || (parsed.kind === "parsed" && hasImportCall(parsed.node))) {
+      return;
+    }
+    if (parsed.kind === "rejected") {
+      functions.set(text, { kind: "rejected", key });
+      return;
+    }
+    functions.set(text, { kind: "parsed", key, node: parsed.node });
+    visitFile(parsed.node.getSourceFile(), GLOBAL_SCOPE);
   };
   const addSource = (key: EvalKey) => {
     const text = getKeyText(key);
@@ -182,7 +307,7 @@ export const getEvalSources = (
     });
   };
   for (const file of files) {
-    if (!file.sourceFile.text.includes("eval")) continue;
+    if (!/eval|Function/.test(file.sourceFile.text)) continue;
     visitFile(file.sourceFile, {
       isStrict: file.kind === "module" || hasUseStrict(file.sourceFile.statements),
       isInFunction: file.kind === "commonjs",
@@ -191,7 +316,12 @@ export const getEvalSources = (
       privateNames: [],
     });
   }
-  return { sources: [...sources.values()], ancestors };
+  return {
+    sources: [...sources.values()],
+    functions: [...functions.values()],
+    ancestors,
+    hasCalls,
+  };
 };
 
 export type EvalEntry =
@@ -205,6 +335,10 @@ export type EvalEntry =
       containsArguments: boolean;
     };
 
+export type FunctionEntry =
+  | { kind: "rejected"; key: FunctionKey }
+  | { kind: "compiled"; key: FunctionKey; code: string; production: string };
+
 const getUnits = (text: string) =>
   `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
 
@@ -213,8 +347,25 @@ const getBool = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 const getKey = (key: EvalKey) =>
   `[goal |-> "eval", source |-> ${getUnits(key.source)}, strict |-> ${getBool(key.isStrict)}, newTarget |-> ${getBool(key.isInFunction)}, superProperty |-> ${getBool(key.hasSuperProperty)}, superCall |-> ${getBool(key.hasSuperCall)}, privateNames |-> {${key.privateNames.map(getUnits).join(", ")}}]`;
 
-export const getEvalDefinitions = (entries: readonly EvalEntry[]): CodeDefinition[] => {
+const getFunctionKey = (key: FunctionKey) =>
+  `[goal |-> "${key.kind}", params |-> ${getUnits(key.params)}, body |-> ${getUnits(key.body)}]`;
+
+export const getEvalDefinitions = (
+  entries: readonly EvalEntry[],
+  functions: readonly FunctionEntry[],
+): CodeDefinition[] => {
   const compiled = entries.flatMap((entry) => (entry.kind === "compiled" ? [entry] : []));
+  const compiledFunctions = functions.flatMap((entry) =>
+    entry.kind === "compiled" ? [entry] : [],
+  );
+  const functionParses = functions.map(
+    (entry) =>
+      `(${getFunctionKey(entry.key)} :> ${
+        entry.kind === "rejected"
+          ? "[ok |-> FALSE]"
+          : `[ok |-> TRUE, production |-> "${entry.production}", code |-> ${compiledFunctions.indexOf(entry) + 1}]`
+      })`,
+  );
   const parses = entries.map(
     (entry) =>
       `(${getKey(entry.key)} :> ${
@@ -261,6 +412,47 @@ export const getEvalDefinitions = (entries: readonly EvalEntry[]): CodeDefinitio
                        parse |-> s.evalCount + 1])
       var == IF parsed.strict THEN lex.e ELSE IF direct THEN ctx.var ELSE s.globalEnv
   IN EvalRun(lex.s, IF direct THEN Context(lex.e, var, ctx.priv, ctx.fn) ELSE Context(lex.e, var, NoPrivateEnvironment, Null), parsed.code)`,
+    },
+    {
+      name: "FunctionParses",
+      arity: 0,
+      text: `FunctionParses ==\n  ${functionParses.length === 0 ? "<<>>" : functionParses.join("\n  @@ ")}`,
+    },
+    {
+      name: "FunctionCode",
+      arity: 1,
+      text: `FunctionCode(code) ==\n  ${
+        compiledFunctions.length === 0
+          ? `Assert(FALSE, "tla-ts can't run a function that the program doesn't compile")`
+          : `CASE ${compiledFunctions.map((entry, index) => `code = ${index + 1} -> ${entry.code}`).join("\n    [] ")}`
+      }`,
+    },
+    {
+      name: "DynamicFunctionCreate",
+      arity: 5,
+      // Deviation from JS.tla: each call parses anew, so its tagged templates get objects of their own.
+      text: `DynamicFunctionCreate(s, constructor, newTarget, kind, args) ==
+  LET nt == IF newTarget = Undefined THEN constructor ELSE newTarget
+      params == IF args = <<>> THEN <<>> ELSE SubSeq(args, 1, Len(args) - 1)
+      strings == ToStrings(s, params, <<>>)
+  IN IF IsAbrupt(strings) THEN strings ELSE
+  LET body == ToStr(strings.s, IF args = <<>> THEN EmptyStr ELSE args[Len(args)]) IN
+  IF IsAbrupt(body) THEN body ELSE
+  LET key == [goal |-> kind, params |-> JoinWithCommas(Val(strings)), body |-> Val(body).value] IN
+  IF key \\notin DOMAIN FunctionParses THEN Assert(FALSE, "tla-ts can't run Function of a string that the program doesn't spell out")
+  ELSE LET parsed == FunctionParses[key] IN
+  IF ~parsed.ok THEN ThrowError(body.s, "SyntaxError") ELSE
+  LET fallback == CASE kind = "normal" -> "FunctionPrototype"
+                    [] kind = "generator" -> "GeneratorFunctionPrototype"
+                    [] kind = "async" -> "AsyncFunctionPrototype"
+                    [] OTHER -> "AsyncGeneratorFunctionPrototype"
+      proto == GetPrototypeFromConstructor(body.s, nt, fallback)
+  IN IF IsAbrupt(proto) THEN proto ELSE
+     LET env == AllocEnv([proto.s EXCEPT !.evalCount = @ + 1],
+                         [kind |-> "declarative", outer |-> proto.s.globalEnv, b |-> <<>>, parse |-> proto.s.evalCount + 1])
+         f == CodeFunctionCreate(env.s, Val(proto), FunctionCode(parsed.code), FALSE, env.e, NoPrivateEnvironment)
+         s1 == SetFunctionName(f.s, f.v, Str(${getUnits("anonymous")}), <<>>)
+     IN Ok(GiveFunctionPrototype(s1, parsed.production, f.v), f.v)`,
     },
   ];
 };

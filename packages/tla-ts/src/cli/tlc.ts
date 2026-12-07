@@ -371,6 +371,8 @@ const checkSpec = async (
     );
   // A script that fails as Node would run it exits as Node does.
   const getNodeExit = compiled?.isScript ? (await import("./typescript")).getNodeExit : undefined;
+  const isLimitStop =
+    compiled === undefined ? undefined : (await import("./typescript")).isLimitStop;
   const getScriptExit = (message: string) => {
     const nodeExit = getNodeExit?.(message);
     if (nodeExit === undefined) return undefined;
@@ -703,7 +705,10 @@ const checkSpec = async (
       if (result.status === "success" && skippedLine !== undefined) console.log(skippedLine);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
-      return result.failure?.exitCode ?? EXIT_CODES[result.status];
+      const stopMessage = result.failure?.message ?? result.violation?.message;
+      return stopMessage !== undefined && isLimitStop?.(stopMessage) === true
+        ? EXIT_STATUS.specEvaluationFailure
+        : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
       if (!isSanyPrinted) return checkParsedSpec(undefined);
       const error = isStackOverflow(innerError)

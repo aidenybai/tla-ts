@@ -13,6 +13,7 @@ import {
   hasPortedEarlyError,
   isScriptRejected,
   rejectEarlyErrors,
+  rejectScriptEarlyErrors,
 } from "../early-errors";
 import { isDeadCode } from "../common-js";
 import {
@@ -95,7 +96,13 @@ import {
   specialize,
 } from "./specialize";
 import { stripTypes } from "./strip-types";
-import { type EvalParse, getEvalDefinitions, getEvalSources } from "./eval-code";
+import {
+  type EvalParse,
+  type FunctionKey,
+  type FunctionParse,
+  getEvalDefinitions,
+  getEvalSources,
+} from "./eval-code";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { DATE_VALUES, STRING_VALUES } from "./frame";
@@ -670,6 +677,39 @@ const parseEvalSource = (source: string, isStrict: boolean): EvalParse => {
       ? parsed.sourceFile
       : readJavaScript(parsed, true, (text) => getParsed(text, "eval.js", false));
   return sourceFile === undefined ? { kind: "unknown" } : { kind: "parsed", sourceFile };
+};
+
+const FUNCTION_PREFIXES = {
+  normal: "function",
+  generator: "function*",
+  async: "async function",
+  asyncGenerator: "async function*",
+};
+
+const parseFunctionSource = (key: FunctionKey): FunctionParse => {
+  const head = `(${FUNCTION_PREFIXES[key.kind]} anonymous(${key.params}\n) `;
+  const text = `${head}{\n${key.body}\n})`;
+  if (isScriptRejected(text)) return { kind: "rejected" };
+  const parsed = getParsed(text, "function.js", false);
+  const sourceFile =
+    parsed.errors.length === 0 && !isMisread(parsed.sourceFile)
+      ? parsed.sourceFile
+      : readJavaScript(parsed, true, (inner) => getParsed(inner, "function.js", false));
+  if (sourceFile === undefined) return { kind: "unknown" };
+  const statement = sourceFile.statements[0];
+  const expression =
+    sourceFile.statements.length === 1 &&
+    ts.isExpressionStatement(statement) &&
+    ts.isParenthesizedExpression(statement.expression)
+      ? statement.expression.expression
+      : undefined;
+  // V8 rejects parameters or a body that ends the function early, as each must parse alone.
+  return expression !== undefined &&
+    ts.isFunctionExpression(expression) &&
+    expression.body.getStart() === head.length &&
+    expression.end === text.length - 1
+    ? { kind: "parsed", node: expression }
+    : { kind: "rejected" };
 };
 
 const parseCode = (code: string, fileName: string, isModule: boolean, isImported: boolean) => {
@@ -1507,7 +1547,8 @@ const rejectEntry = (
 ) => {
   const failure = getCommonJsLoadFailure(file, nodeParse);
   if (failure !== undefined) throw new TlaCommonJsLoadError(failure);
-  rejectEarlyErrors(file.sourceFile, nodeParse);
+  if (file.kind === "script") rejectScriptEarlyErrors(file.sourceFile);
+  else rejectEarlyErrors(file.sourceFile, nodeParse);
 };
 
 export const rejectModuleEntry = (source: string, fileName: string, system = getHostSystem()) =>
@@ -1553,7 +1594,7 @@ const loadFiles = (
       names,
     );
     // Node runs nothing of a script that it fails to parse.
-    rejectEarlyErrors(sourceFile);
+    rejectScriptEarlyErrors(sourceFile);
     return [
       {
         sourceFile,
@@ -2080,7 +2121,7 @@ export const compileToJsTla = (
       files: loaded,
       program: specialize(
         loaded,
-        getEvalSources(loaded, parseEvalSource),
+        getEvalSources(loaded, parseEvalSource, parseFunctionSource),
         new Set([...runtime.internalKeys, ...model.entries]),
         system.getEnvironmentVariable,
       ),
@@ -2298,7 +2339,9 @@ export const compileToJsTla = (
         ? `SettleJobs(s) == ${runJobs.replaceAll("p.s", "s")} RunTasks(u.s)`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
-    ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals)),
+    ...(program.evals === undefined
+      ? []
+      : getEvalDefinitions(program.evals.entries, program.evals.functions)),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -2427,7 +2470,12 @@ export const compileToJsTla = (
     config: [
       CONFIG,
       ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
-      ...(program.evals === undefined ? [] : ["CONSTANT PerformEval <- EvalPerform"]),
+      ...(program.evals === undefined
+        ? []
+        : [
+            "CONSTANT PerformEval <- EvalPerform",
+            "CONSTANT CreateDynamicFunction <- DynamicFunctionCreate",
+          ]),
       "",
     ].join("\n"),
     regions: program.regions,
