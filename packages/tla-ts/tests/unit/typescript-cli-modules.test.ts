@@ -1596,6 +1596,26 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  describe.each([
+    ["script", "cjs"],
+    ["module", "mjs"],
+  ])(
+    "prints an uncaught error on a line longer than Node's underline in a %s as Node does",
+    (_value, extension) => {
+      it.each([1013, 1019, 1020])("on a throw %i characters into the line", (start) => {
+        const directory = copyFixtures("passing");
+        const file = `long.${extension}`;
+        writeFileSync(
+          join(directory, file),
+          `const padding = "${"x".repeat(start - 20)}"; throw new Error("long");\n`,
+        );
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    },
+  );
+
   it.each([
     ["a lone surrogate", 'throw new Error("\\ud800");\n'],
     ["a control character", 'throw new Error("a\\u0001b");\n'],
