@@ -3822,6 +3822,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     return reference === ABRUPT ? ABRUPT : getValue(toNative(reference));
   };
+  define("BindingValue", ["state", "raw"], "result", (_state: unknown, name: Value) =>
+    readModelBinding(unitsToString(name)),
+  );
   const settleModel = (result: Slot): Slot => {
     const settle = getFragment(natives, "SettleJobs@ProgramCode");
     if (settle === null) throw new TlaStepEngineFallback("SettleJobs that doesn't compile");
