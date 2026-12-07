@@ -23,12 +23,8 @@ import {
   makeRecord,
 } from "../../src/js-tla-canonical";
 import { createCheckEnvironment, reportStartup } from "../../src/search";
-import {
-  encodeWorkerModules,
-  encodeWorkerValues,
-  installWorkerValues,
-  readWorkerProgram,
-} from "../../src/typescript/spec/worker-program";
+import { encodeWorkerModules, readWorkerProgram } from "../../src/typescript/spec/worker-program";
+import { encodeWorkerValues, installWorkerValues } from "../../src/typescript/spec/worker-values";
 import {
   addLocalCost,
   addOverheadCost,

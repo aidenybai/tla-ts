@@ -57,6 +57,34 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  const DEFAULT_GREETING: [string, string][] = [
+    ["export const Greeting", "const Greeting"],
+    ["</p>;", "</p>;\nexport default Greeting;"],
+  ];
+  const GREETING_DEFAULT = ["ada", "lin", "max"].map((id): ComponentStep => ({
+    kind: "render",
+    name: "default",
+    props: { id },
+  }));
+
+  it("rejects a component that a module exports by default under its own name", () => {
+    const outcome = checkComponents("greeting.tsx", GREETING_DEFAULT, DEFAULT_GREETING);
+    const error = "TypeError: Cannot read properties of undefined (reading 'first')";
+    expect(outcome.node).toEqual([`default throws: ${error}`]);
+    expect(outcome.thrown).toEqual([`Greeting throws: ${error}`]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("accepts that component once its render guards the read", () => {
+    const outcome = checkComponents("greeting.tsx", GREETING_DEFAULT, [
+      ...DEFAULT_GREETING,
+      ["people[id].first", 'people[id]?.first ?? "you"'],
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   const GATE = ["open", "closed"].map((mode): ComponentStep => ({
     kind: "render",
     name: "Gate",

@@ -864,6 +864,26 @@ describe("liveness matches TLC", () => {
     ]);
   });
 
+  it("reruns a failed liveness check in the order of the successor set it grew, as TLC's call stack names Next", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLES m, t, s\nvars == <<m, t, s>>\nInit == m = <<1, 2, 3>> /\\ t = <<0, FALSE>> /\\ s = <<1>>\nNext ==\n  \\/ m' = [m EXCEPT ![1] = 4] /\\ UNCHANGED <<t, s>>\n  \\/ m' = [m EXCEPT ![1] = m[2], ![2] = m[1]] /\\ UNCHANGED <<t, s>>\n  \\/ t' = [t EXCEPT ![1] = 0] /\\ UNCHANGED <<m, s>>\n  \\/ t' = <<t[2], t[1]>> /\\ UNCHANGED <<m, s>>\n  \\/ t' = <<(t[1] + 1) % 3, ~t[2]>> /\\ UNCHANGED <<m, s>>\n  \\/ s' = [s EXCEPT ![Len(s)] = (@ + 1) % 3] /\\ UNCHANGED <<m, t>>\n  \\/ Len(s) < 3 /\\ s' = <<Head(s)>> \\o s /\\ UNCHANGED <<m, t>>\n  \\/ Len(s) < 3 /\\ s' = Append(s, 0) /\\ UNCHANGED <<m, t>>\n  \\/ Len(s) < 2 /\\ s' = s \\o s /\\ UNCHANGED <<m, t>>\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(Next)\nLive == []<>(s # <<>>)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Live",
+    });
+    expect([result.failure?.exitCode, getPrintedResult(result)]).toEqual([
+      255,
+      [
+        "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n0. Line 16, column 42 to line 16, column 45 in M\n1. Line 7, column 3 to line 15, column 52 in M\n2. Line 10, column 6 to line 10, column 46 in M\n3. Line 10, column 6 to line 10, column 24 in M\n\n",
+        `${getUnexpectedException("java.lang.RuntimeException")}Attempted to check equality of integer 0 with non-integer:\nFALSE`,
+        "The behavior up to this point is:",
+        "1: <Initial predicate>\n/\\ m = <<1, 2, 3>>\n/\\ s = <<1>>\n/\\ t = <<0, FALSE>>\n",
+        "10 states generated, 8 distinct states found, 7 states left on queue.",
+        "The depth of the complete state graph search is 2.",
+        "The average outdegree of the complete state graph is 7 (minimum is 7, the maximum 7 and the 95th percentile is 7).",
+      ],
+    ]);
+  });
+
   it.each([
     ["[][x' >= x]_vars", 1],
     ['[][x\' >= x \\/ TLCGet("level") < 0]_vars', undefined],
