@@ -90,6 +90,7 @@ import {
   type FileWarning,
   getNumber,
   isHostProcess,
+  isUsing,
   type ProgramFile,
   type ProgramRegion,
   specialize,
@@ -104,7 +105,6 @@ import {
   getEvalSources,
   getLearnedSource,
   type LearnedSource,
-  MOST_LEARNED_SOURCES,
 } from "./eval-code";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
@@ -728,7 +728,11 @@ const parseEvalSource = (key: EvalKey): EvalParse => {
   }
   const parsed = getParsed(key.source, "eval.js", false);
   if (parsed.error !== undefined) return { kind: "unknown" };
-  return context !== undefined && hasOuterReturn(parsed.sourceFile)
+  return context !== undefined &&
+    (hasOuterReturn(parsed.sourceFile) ||
+      parsed.sourceFile.statements.some(
+        (statement) => ts.isVariableStatement(statement) && isUsing(statement.declarationList),
+      ))
     ? { kind: "rejected" }
     : { kind: "parsed", sourceFile: parsed.sourceFile };
 };
@@ -2360,11 +2364,7 @@ export const compileToJsTla = (
     },
     ...(program.evals === undefined
       ? []
-      : getEvalDefinitions(
-          program.evals.entries,
-          program.evals.functions,
-          learned.length < MOST_LEARNED_SOURCES,
-        )),
+      : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
     {
       name: "CallBuiltin",
       arity: 6,

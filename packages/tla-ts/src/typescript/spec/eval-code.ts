@@ -401,24 +401,38 @@ const getKey = (key: EvalKey) =>
 const getFunctionKey = (key: FunctionKey) =>
   `[goal |-> "${key.kind}", params |-> ${getUnits(key.params)}, body |-> ${getUnits(key.body)}]`;
 
-export const MOST_LEARNED_SOURCES = 64;
+const MOST_LEARNED_SOURCES = 64;
+
+const MOST_LEARNED_UNITS = 65_536;
+
+const getLearnedUnits = (source: LearnedSource) =>
+  source.kind === "eval"
+    ? source.key.source.length
+    : source.kind === "function"
+      ? source.key.params.length + source.key.body.length
+      : 0;
 
 const getMiss = (
   key: string,
+  size: string,
   unknown: readonly string[],
   name: string,
-  isLearning: boolean,
-) => `IF ${key} \\in {${unknown.join(", ")}} THEN Assert(FALSE, "tla-ts can't run ${name} of a string that TypeScript can't parse or that calls import()")
+  learned: readonly LearnedSource[],
+) => {
+  const units = learned.reduce((total, source) => total + getLearnedUnits(source), 0);
+  return `IF ${key} \\in {${unknown.join(", ")}} THEN Assert(FALSE, "tla-ts can't run ${name} of a string that TypeScript can't parse or that calls import()")
   ELSE ${
-    isLearning
-      ? `LearnEval(${key}, "tla-ts can't run ${name} of a string that the program doesn't spell out")`
+    learned.length < MOST_LEARNED_SOURCES
+      ? `IF ${size} > ${MOST_LEARNED_UNITS - units} THEN Assert(FALSE, "tla-ts can't run eval or Function of strings that the program builds as it runs, past ${MOST_LEARNED_UNITS} code units in all")
+  ELSE LearnEval(${key}, "tla-ts can't run ${name} of a string that the program doesn't spell out")`
       : `Assert(FALSE, "tla-ts can't run eval or Function of more than ${MOST_LEARNED_SOURCES} strings that the program builds as it runs")`
   }`;
+};
 
 export const getEvalDefinitions = (
   entries: readonly EvalEntry[],
   functions: readonly FunctionEntry[],
-  isLearning: boolean,
+  learned: readonly LearnedSource[],
 ): CodeDefinition[] => {
   const compiled = entries.flatMap((entry) => (entry.kind === "compiled" ? [entry] : []));
   const compiledFunctions = functions.flatMap((entry) =>
@@ -476,9 +490,10 @@ export const getEvalDefinitions = (
               privateNames |-> IF direct THEN PrivateNamesIn(ctx.priv) ELSE {}]
   IN IF key \\notin DOMAIN EvalParses THEN ${getMiss(
     "key",
+    "Len(key.source)",
     entries.flatMap((entry) => (entry.kind === "unknown" ? [getKey(entry.key)] : [])),
     "eval",
-    isLearning,
+    learned,
   )}
   ELSE LET parsed == EvalParses[key] IN
   IF ~parsed.ok THEN ThrowError(s, "SyntaxError")
@@ -519,9 +534,10 @@ export const getEvalDefinitions = (
   LET key == [goal |-> kind, params |-> JoinWithCommas(Val(strings)), body |-> Val(body).value] IN
   IF key \\notin DOMAIN FunctionParses THEN ${getMiss(
     "key",
+    "Len(key.params) + Len(key.body)",
     functions.flatMap((entry) => (entry.kind === "unknown" ? [getFunctionKey(entry.key)] : [])),
     "Function",
-    isLearning,
+    learned,
   )}
   ELSE LET parsed == FunctionParses[key] IN
   IF ~parsed.ok THEN ThrowError(body.s, "SyntaxError") ELSE

@@ -322,7 +322,7 @@ const containsExpression = (node: ts.Node): boolean =>
 const isLexical = (list: ts.VariableDeclarationList) =>
   (list.flags & ts.NodeFlags.BlockScoped) !== 0;
 
-const isUsing = (list: ts.VariableDeclarationList) => {
+export const isUsing = (list: ts.VariableDeclarationList) => {
   const kind = list.flags & ts.NodeFlags.BlockScoped;
   return kind === ts.NodeFlags.Using || kind === ts.NodeFlags.AwaitUsing;
 };

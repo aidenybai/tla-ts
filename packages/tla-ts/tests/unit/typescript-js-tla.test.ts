@@ -4184,6 +4184,15 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  it("stops at a string that the program builds for eval past 65,536 code units", async () => {
+    const source =
+      '\nvar made = (0, eval)("1" + " ".repeat(70000));\nif (made !== 1) throw new Error("made");\n';
+    expect(() => runInNewContext(source)).not.toThrow();
+    expect((await checkScript(source, false, "", "spec.js")).message).toContain(
+      "tla-ts can't run eval or Function of strings that the program builds as it runs, past 65536 code units in all",
+    );
+  });
+
   it("stops at the 65th string that the program builds for eval, past the 64 it has learned", async () => {
     const learned = Array.from({ length: 64 }, (_value, index): LearnedSource => ({
       kind: "eval",
