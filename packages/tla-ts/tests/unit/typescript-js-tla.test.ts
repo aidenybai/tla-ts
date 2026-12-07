@@ -770,6 +770,35 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("calls a function that an object's keys reach, which the script names nowhere else", () => {
+    const getSource = (expected: string) => `
+      const replacer = {
+        "a-b": function () {
+          return "first";
+        },
+        "c-d": () => "second",
+      };
+      const result = Object.entries(replacer)
+        .map((entry) => entry[0] + entry[1]())
+        .join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() =>
+        runInNewContext(stripTypeScriptTypes(getSource("a-bfirst,c-dsecond"))),
+      ).not.toThrow();
+      expect((await checkScript(getSource("a-bfirst,c-dsecond"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource("a-bsecond,c-dfirst")))).toThrow(
+        "a-bfirst,c-dsecond",
+      );
+      expect((await checkScript(getSource("a-bsecond,c-dfirst"))).message).toContain(THREW);
+    });
+  });
+
   describe("runs a script outside strict mode as sloppy code", () => {
     const getSource = (expected: string) => `
       function mapped(first: unknown) {
@@ -5489,6 +5518,43 @@ if (view !== "${expected}") throw new Error(view);
       it("rejects another result", async () => {
         expect(() => runInNewContext(getSource("delete box.total"))).not.toThrow();
         expect((await checkScript(getSource("delete box.total"), false)).message).toBeUndefined();
+      });
+    });
+
+    describe.each([
+      [
+        "an export",
+        "export const step = 1",
+        "const step = 1",
+        "SyntaxError: Unexpected token 'export'",
+      ],
+      [
+        "an import",
+        'import "./step.js"',
+        'const step = "./step.js"',
+        "SyntaxError: Cannot use import statement outside a module",
+      ],
+      [
+        "an import.meta",
+        "const url = import.meta.url",
+        'const url = "./step.js"',
+        "SyntaxError: Cannot use 'import.meta' outside a module",
+      ],
+    ])("%s in a script", (_name, statement, accepted, message) => {
+      it("agrees with Node", async () => {
+        expect(() => new Script(getSource(statement))).toThrow(
+          message.slice("SyntaxError: ".length),
+        );
+        expect((await checkScript(getSource(statement), false, "", "spec.js")).message).toContain(
+          message,
+        );
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(getSource(accepted))).not.toThrow();
+        expect(
+          (await checkScript(getSource(accepted), false, "", "spec.js")).message,
+        ).toBeUndefined();
       });
     });
 

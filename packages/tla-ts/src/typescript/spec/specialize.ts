@@ -517,13 +517,6 @@ const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
 
 const isExported = (node: ts.Node) => hasModifier(node, ts.SyntaxKind.ExportKeyword);
 
-const isModuleItem = (node: ts.Statement) =>
-  ts.isImportDeclaration(node) ||
-  ts.isImportEqualsDeclaration(node) ||
-  ts.isExportDeclaration(node) ||
-  ts.isExportAssignment(node) ||
-  isExported(node);
-
 const getDeclaredName = (node: ts.FunctionDeclaration | ts.ClassDeclaration) =>
   node.name?.text ?? "*default*";
 
@@ -670,7 +663,17 @@ const isPassed = (object: ts.ObjectLiteralExpression) =>
   (ts.isCallExpression(object.parent) || ts.isNewExpression(object.parent)) &&
   (object.parent.arguments ?? []).some((argument) => argument === object);
 
-const getFunctionKey = (node: ts.Node) => {
+const isReflected = (object: ts.ObjectLiteralExpression, escaping: ReadonlySet<string>) =>
+  ts.isVariableDeclaration(object.parent) &&
+  ts.isIdentifier(object.parent.name) &&
+  escaping.has(object.parent.name.text);
+
+const isNamedReference = (node: ts.Identifier) =>
+  (ts.isPropertyAccessExpression(node.parent) &&
+    (node.parent.expression === node || node.parent.name === node)) ||
+  (ts.isVariableDeclaration(node.parent) && node.parent.name === node);
+
+const getFunctionKey = (node: ts.Node, escaping: ReadonlySet<string>) => {
   if (
     isExported(node) ||
     (ts.isVariableDeclaration(node.parent) && isExported(node.parent.parent.parent))
@@ -681,7 +684,9 @@ const getFunctionKey = (node: ts.Node) => {
     ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)
       ? node.name
       : (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) &&
-          ((ts.isPropertyAssignment(node.parent) && !isPassed(node.parent.parent)) ||
+          ((ts.isPropertyAssignment(node.parent) &&
+            !isPassed(node.parent.parent) &&
+            !isReflected(node.parent.parent, escaping)) ||
             ts.isVariableDeclaration(node.parent)) &&
           node.parent.initializer === node
         ? node.parent.name
@@ -959,10 +964,12 @@ export const specialize = (
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
   const commonJsWrappers = new Set<ts.Node>();
   const occurrences = new Map<string, number>();
+  const escaping = new Set<string>();
   const countNames = (node: ts.Node): void => {
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
       occurrences.set(node.text, (occurrences.get(node.text) ?? 0) + 1);
     }
+    if (ts.isIdentifier(node) && !isNamedReference(node)) escaping.add(node.text);
     ts.forEachChild(node, countNames);
   };
   const evalFiles = [
@@ -3400,7 +3407,7 @@ export const specialize = (
       if (functions.length > 0) steps.push(letStep(["fs", instantiated]));
       return chain(steps, getEvaluation(functions.length > 0 ? "fs" : functionState, "bodyCtx"));
     };
-    const key = getFunctionKey(node);
+    const key = getFunctionKey(node, escaping);
     const isUnnamed =
       key !== undefined && (occurrences.get(key) ?? 0) <= 1 && !internalKeys.has(key);
     const isGenerator = flavor === "generator" || flavor === "asyncGenerator";
@@ -4889,10 +4896,6 @@ export const specialize = (
     const statements = sourceFile.statements;
     const isStrict = hasUseStrict(statements);
     const scope: Scope = { isStrict, isClassBody: false, isAsyncGenerator: false };
-    const item = statements.find(isModuleItem);
-    if (item !== undefined) {
-      throw new TlaTypeScriptError("tla-ts can't compile a module as a script", item);
-    }
     const lexical = getLexicalDeclarations(statements, false);
     const lexicalNames = lexical.flatMap((declaration) => declaration.names);
     const varScoped = getVarScoped(statements);
