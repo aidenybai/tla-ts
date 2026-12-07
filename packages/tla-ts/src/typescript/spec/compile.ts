@@ -33,6 +33,7 @@ import {
 } from "./resolve";
 import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
+import { isMisread, readJavaScript } from "./javascript-syntax";
 import type { Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
@@ -620,49 +621,64 @@ const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
   return { sorted, recursive };
 };
 
+const createParseProgram = (
+  fileName: string,
+  isModule: boolean,
+  getSourceFile: (languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions) => ts.SourceFile,
+) =>
+  ts.createProgram({
+    rootNames: [fileName],
+    options: {
+      allowJs: true,
+      noLib: true,
+      noResolve: true,
+      types: [],
+      target: ts.ScriptTarget.ESNext,
+      module: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.Preserve,
+      moduleDetection: isModule ? ts.ModuleDetectionKind.Force : ts.ModuleDetectionKind.Legacy,
+      alwaysStrict: false,
+      ignoreDeprecations: "6.0",
+      allowNonTsExtensions: true,
+    },
+    host: {
+      jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+      getSourceFile: (name, languageVersion) =>
+        name === fileName ? getSourceFile(languageVersion) : undefined,
+      fileExists: (name) => name === fileName,
+      readFile: () => undefined,
+      getDefaultLibFileName: () => "lib.d.ts",
+      writeFile: () => {},
+      getCurrentDirectory: () => "/",
+      getCanonicalFileName: (name) => name,
+      useCaseSensitiveFileNames: () => true,
+      getNewLine: () => "\n",
+    },
+  });
+
+const getErrors = (diagnostics: readonly ts.Diagnostic[]) =>
+  diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error);
+
 const getParsed = (code: string, fileName: string, isModule: boolean) => {
   const run = isModule ? getRunSourceFile(fileName, code) : undefined;
   const program =
     run === undefined
-      ? ts.createProgram({
-          rootNames: [fileName],
-          options: {
-            allowJs: true,
-            noLib: true,
-            noResolve: true,
-            types: [],
-            target: ts.ScriptTarget.ESNext,
-            module: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.Preserve,
-            moduleDetection: isModule
-              ? ts.ModuleDetectionKind.Force
-              : ts.ModuleDetectionKind.Legacy,
-            alwaysStrict: false,
-            ignoreDeprecations: "6.0",
-            allowNonTsExtensions: true,
-          },
-          host: {
-            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-            getSourceFile: (name, languageVersion) =>
-              name === fileName
-                ? ts.createSourceFile(name, code, languageVersion, true)
-                : undefined,
-            fileExists: (name) => name === fileName,
-            readFile: () => undefined,
-            getDefaultLibFileName: () => "lib.d.ts",
-            writeFile: () => {},
-            getCurrentDirectory: () => "/",
-            getCanonicalFileName: (name) => name,
-            useCaseSensitiveFileNames: () => true,
-            getNewLine: () => "\n",
-          },
-        })
+      ? createParseProgram(fileName, isModule, (languageVersion) =>
+          ts.createSourceFile(fileName, code, languageVersion, true),
+        )
       : undefined;
   const sourceFile = run?.file ?? program?.getSourceFile(fileName);
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${fileName}`);
-  const error = (run?.errors ?? program?.getSyntacticDiagnostics(sourceFile))?.find(
-    (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
-  );
-  return { sourceFile, error };
+  return {
+    sourceFile,
+    errors: getErrors(run?.errors ?? program?.getSyntacticDiagnostics(sourceFile) ?? []),
+  };
+};
+
+const readScript = (text: string, fileName: string) => {
+  const parsed = getParsed(text, fileName, false);
+  return parsed.errors.length === 0 && !isMisread(parsed.sourceFile)
+    ? parsed.sourceFile
+    : readJavaScript(parsed, true, (inner) => getParsed(inner, fileName, false));
 };
 
 interface EvalContext {
@@ -702,40 +718,44 @@ const findContextBody = (node: ts.Node, start: number, end: number): ts.Node | u
     ? node
     : ts.forEachChild(node, (child) => findContextBody(child, start, end));
 
-// V8 parses a direct eval with the new.target, super and private names of its caller's scope.
-const isContextRejected = (source: string, context: EvalContext) => {
-  const text = `${context.head}${source}${context.tail}`;
-  if (isScriptRejected(text)) return true;
-  const parsed = ts.createSourceFile(
-    "eval.js",
-    text,
-    ts.ScriptTarget.ESNext,
-    true,
-    ts.ScriptKind.JS,
-  );
-  const end = context.head.length + source.length + 2;
-  return findContextBody(parsed, context.head.length - 2, end) === undefined;
-};
+const getEvalBody = (source: string) => (source.startsWith("#!") ? `//${source.slice(2)}` : source);
 
+// V8 parses a direct eval with the new.target, super and private names of its caller's scope.
 const parseEvalSource = (key: EvalKey): EvalParse => {
-  const source = key.source.startsWith("#!") ? `//${key.source.slice(2)}` : key.source;
+  const source = getEvalBody(key.source);
   const context = getEvalContext(key);
   if (
     context === undefined
       ? isScriptRejected(key.isStrict ? `"use strict";\n${source}` : key.source)
-      : isContextRejected(source, context)
+      : isScriptRejected(`${context.head}${source}${context.tail}`)
   ) {
     return { kind: "rejected" };
   }
-  const parsed = getParsed(key.source, "eval.js", false);
-  if (parsed.error !== undefined) return { kind: "unknown" };
-  return context !== undefined &&
-    (hasOuterReturn(parsed.sourceFile) ||
-      parsed.sourceFile.statements.some(
-        (statement) => ts.isVariableStatement(statement) && isUsing(statement.declarationList),
-      ))
+  const sourceFile = readScript(key.source, "eval.js");
+  if (context === undefined) {
+    return sourceFile === undefined ? { kind: "unknown" } : { kind: "parsed", sourceFile };
+  }
+  const contextFile = readScript(
+    `${context.head}${getEvalBody(sourceFile?.text ?? key.source)}${context.tail}`,
+    "eval.js",
+  );
+  if (
+    contextFile !== undefined &&
+    findContextBody(
+      contextFile,
+      context.head.length - 2,
+      context.head.length + key.source.length + 2,
+    ) === undefined
+  ) {
+    return { kind: "rejected" };
+  }
+  if (sourceFile === undefined || contextFile === undefined) return { kind: "unknown" };
+  return hasOuterReturn(sourceFile) ||
+    sourceFile.statements.some(
+      (statement) => ts.isVariableStatement(statement) && isUsing(statement.declarationList),
+    )
     ? { kind: "rejected" }
-    : { kind: "parsed", sourceFile: parsed.sourceFile };
+    : { kind: "parsed", sourceFile };
 };
 
 const FUNCTION_PREFIXES = {
@@ -749,11 +769,11 @@ const parseFunctionSource = (key: FunctionKey): FunctionParse => {
   const head = `(${FUNCTION_PREFIXES[key.kind]} anonymous(${key.params}\n) `;
   const text = `${head}{\n${key.body}\n})`;
   if (isScriptRejected(text)) return { kind: "rejected" };
-  const parsed = getParsed(text, "function.js", false);
-  if (parsed.error !== undefined) return { kind: "unknown" };
-  const statement = parsed.sourceFile.statements[0];
+  const sourceFile = readScript(text, "function.js");
+  if (sourceFile === undefined) return { kind: "unknown" };
+  const statement = sourceFile.statements[0];
   const expression =
-    parsed.sourceFile.statements.length === 1 &&
+    sourceFile.statements.length === 1 &&
     ts.isExpressionStatement(statement) &&
     ts.isParenthesizedExpression(statement.expression)
       ? statement.expression.expression
@@ -769,33 +789,46 @@ const parseFunctionSource = (key: FunctionKey): FunctionParse => {
 
 const parseCode = (code: string, fileName: string, isModule: boolean, isImported: boolean) => {
   const parsed = getParsed(code, fileName, isModule);
-  const sourceFile = parsed.sourceFile;
-  const error = parsed.error;
-  if (
-    error !== undefined &&
-    (!isImported ||
-      /\.[cm]?tsx?$/.test(fileName) ||
-      !hasEarlyError(
-        ts.createSourceFile(
-          fileName,
-          code,
-          {
-            languageVersion: ts.ScriptTarget.ESNext,
-            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
-          },
-          true,
-          ts.ScriptKind.JS,
-        ),
-        undefined,
-      ))
-  ) {
+  const error = parsed.errors.at(0);
+  const isJavaScript = !/\.[cm]?tsx?$/.test(fileName);
+  const isRead =
+    isJavaScript && (error !== undefined || (!isModule && isMisread(parsed.sourceFile)));
+  if (!isRead) {
+    if (error === undefined) return { sourceFile: parsed.sourceFile, isRespelled: false };
     throw new TlaTypeScriptError(
       ts.flattenDiagnosticMessageText(error.messageText, "\n"),
-      sourceFile,
+      parsed.sourceFile,
       error.start,
     );
   }
-  return sourceFile;
+  const read = readJavaScript(parsed, !isModule, (text) => getParsed(text, fileName, isModule));
+  const isRejected =
+    (read !== undefined || isImported || error === undefined) &&
+    hasEarlyError(
+      ts.createSourceFile(
+        fileName,
+        code,
+        {
+          languageVersion: ts.ScriptTarget.ESNext,
+          impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+        },
+        true,
+        ts.ScriptKind.JS,
+      ),
+      undefined,
+    );
+  if (read !== undefined && !isRejected) return { sourceFile: read, isRespelled: true };
+  // Node rejects it, and the file's load reports the SyntaxError.
+  if (isRejected && (isImported || error === undefined)) {
+    return { sourceFile: parsed.sourceFile, isRespelled: false };
+  }
+  throw new TlaTypeScriptError(
+    error === undefined
+      ? `tla-ts can't read ${fileName}`
+      : ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+    parsed.sourceFile,
+    error?.start,
+  );
 };
 
 const transpile = (
@@ -806,15 +839,16 @@ const transpile = (
   isImported = false,
 ) => {
   const isTypeScript = /\.[cm]?ts$/.test(fileName);
-  const sourceFile = parseCode(
+  const parsed = parseCode(
     isTypeScript ? source : `${wrapper[0]}${source}${wrapper[1]}`,
     fileName,
     isModule,
     isImported,
   );
   return {
-    code: `${wrapper[0]}${isTypeScript ? stripTypes(sourceFile) : source}${wrapper[1]}`,
-    sourceFile,
+    code: `${wrapper[0]}${isTypeScript ? stripTypes(parsed.sourceFile) : source}${wrapper[1]}`,
+    sourceFile: parsed.sourceFile,
+    isRespelled: parsed.isRespelled,
   };
 };
 
@@ -850,7 +884,12 @@ const findLineBrokenLets = (node: ts.Node): number[] => {
   return isLineBroken ? [node.declarationList.getStart() + "let".length, ...found] : found;
 };
 
-const parse = (code: string, fileName: string, isModule: boolean): ts.SourceFile => {
+const parse = (
+  code: string,
+  fileName: string,
+  isModule: boolean,
+  isRespelled = false,
+): ts.SourceFile => {
   const name = fileName.replace(/\.[cm]?tsx?$/, ".js");
   const options: ts.CreateSourceFileOptions = {
     languageVersion: ts.ScriptTarget.ESNext,
@@ -858,7 +897,23 @@ const parse = (code: string, fileName: string, isModule: boolean): ts.SourceFile
     // The code runs as Node runs it, which reads no JSDoc.
     jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
   };
-  const sourceFile = ts.createSourceFile(name, code, options, true, ts.ScriptKind.JS);
+  const create = (text: string) => ts.createSourceFile(name, text, options, true, ts.ScriptKind.JS);
+  const read = (text: string) => {
+    if (!isRespelled) return create(text);
+    const getRead = (respelled: string) => {
+      const created = create(respelled);
+      return {
+        sourceFile: created,
+        errors: getErrors(
+          createParseProgram(name, isModule, () => created).getSyntacticDiagnostics(created),
+        ),
+      };
+    };
+    const sourceFile = readJavaScript(getRead(text), !isModule, getRead);
+    if (sourceFile === undefined) throw new TlaTypeScriptError(`tla-ts can't read ${fileName}`);
+    return sourceFile;
+  };
+  const sourceFile = read(code);
   const lets = findLineBrokenLets(sourceFile);
   if (lets.length > 0) {
     return parse(
@@ -869,11 +924,10 @@ const parse = (code: string, fileName: string, isModule: boolean): ts.SourceFile
       ),
       fileName,
       isModule,
+      isRespelled,
     );
   }
-  return !isModule || ts.isExternalModule(sourceFile)
-    ? sourceFile
-    : ts.createSourceFile(name, `${code}\nexport {};\n`, options, true, ts.ScriptKind.JS);
+  return !isModule || ts.isExternalModule(sourceFile) ? sourceFile : read(`${code}\nexport {};\n`);
 };
 
 const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
@@ -1544,7 +1598,7 @@ const prepareFile = (
     kind,
   );
   const sourceFile = record(
-    parse(transpiled.code, path, isInnerModule),
+    parse(transpiled.code, path, isInnerModule, transpiled.isRespelled),
     path,
     names,
     kind === "commonjs",
@@ -1608,12 +1662,9 @@ const loadFiles = (
   };
   const isScript = !isModule;
   if (isScript && !/\bimport\s*\(/.test(source)) {
+    const transpiled = transpile(getCompiledText(fileName, source, system), fileName, false);
     const sourceFile = record(
-      parse(
-        transpile(getCompiledText(fileName, source, system), fileName, false).code,
-        fileName,
-        false,
-      ),
+      parse(transpiled.code, fileName, false, transpiled.isRespelled),
       fileName,
       names,
     );

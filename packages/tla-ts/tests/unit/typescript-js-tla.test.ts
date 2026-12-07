@@ -4014,6 +4014,97 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("reads JavaScript that TypeScript's parser rejects as V8 reads it", () => {
+    const getSource = (expected: string) => `
+      var counter = 0;
+      <!-- an HTML-like comment
+      counter += 1; /*
+      */ --> a comment after a comment with a line break
+      counter += 1;
+      class C {
+        #f = "private";
+        st\\u0061tic
+        a = 1;
+        ᲊ = 2;
+        static read(o) { return o?.c.#f; }
+      }
+      var let = "";
+      for (let in { k: 1 });
+      var await = 4;
+      var text = [
+        counter, Object.keys(new C()).join("."), Object.keys(C).join("."), C.read({ c: new C() }),
+        C.read(null), let, await instanceof Object, "\\101\\8", 010, 09, String(C).length,
+        eval("1 <!-- 2"), eval("var \\\\u0061wait = 5; await"),
+      ].join(",");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "2,static.a.ᲊ,,private,,k,false,A8,8,9,134,1,5";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("static.a", "a");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("reads a script's <!-- as a comment where TypeScript reads an expression", () => {
+    const getSource = (expected: string) => `
+      var x = 3;
+      x = -1 <!--x;
+      if (x !== ${expected}) throw new Error(String(x));
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("-1"))).not.toThrow();
+      expect((await checkScript(getSource("-1"), false, "", "spec.js")).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("false"))).toThrow("-1");
+      expect((await checkScript(getSource("false"), false, "", "spec.js")).message).toContain(
+        THREW,
+      );
+    });
+  });
+
+  describe("reads the HTML-like comments of a direct eval in its caller's scope as V8 reads them", () => {
+    const getSource = (expected: string) => `
+      var holder = { k: 1, m() { return eval("var y = this.k <!-- }\\n--> })\\ny + 1"); } };
+      class Private { #p = 3; read() { return eval("this.#p <!-- }"); } }
+      var read = function () { return eval("var z = 4; <!-- {\\nz"); };
+      var text = [holder.m(), new Private().read(), read()].join(",");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("2,3,4"))).not.toThrow();
+      expect((await checkScript(getSource("2,3,4"), false, "", "spec.js")).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("2,3,5"))).toThrow("2,3,4");
+      expect((await checkScript(getSource("2,3,5"), false, "", "spec.js")).message).toContain(
+        THREW,
+      );
+    });
+  });
+
+  it("stops at a function whose source text holds an HTML-like comment", async () => {
+    expect(() => runInNewContext("var f = function () {\n<!-- x\n};")).not.toThrow();
+    expect(
+      (await checkScript("var f = function () {\n<!-- x\n};", false, "", "spec.js")).message,
+    ).toContain(
+      "tla-ts can't keep the source text of a function or class with an HTML-like comment",
+    );
+  });
+
   describe("runs a direct eval in a method, a class field, or a function that shadows arguments", () => {
     const getSource = (expected: string) => `
       var log = [];
