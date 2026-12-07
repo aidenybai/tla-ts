@@ -667,6 +667,35 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it.each([
+    ['x === 2 || y === "b"', "[]"],
+    ['y === "a"', '["thrown"]'],
+  ])("agrees with Node where an overloaded export throws on %s", (thrownWhere, thrown) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "pick.ts"),
+      `export function pick(x: 1): number;\nexport function pick(x: 1, y: "a"): number;\nexport function pick(x: 1 | 2, y?: "a" | "b"): number {\n  if (${thrownWhere}) throw new Error("thrown");\n  return x;\n}\n`,
+    );
+    const node = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const { pick } = await import(${JSON.stringify(pathToFileURL(join(directory, "pick.ts")).href)});\nconst thrown = new Set();\nfor (const call of [() => pick(1), () => pick(1, "a")]) {\n  try {\n    call();\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+      ],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(node.stdout.trim()).toBe(thrown);
+    const result = runCli(directory, ["-strictThrows", "pick.ts"]);
+    expect(result.stdout).toContain(
+      'tla-ts calls pick by its signature (x: 1, y: "a"): number, of 2, which takes the most parameters\n',
+    );
+    expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+    expect(result.stdout).toContain(
+      thrown === "[]" ? "No error has been found" : "pick throws: thrown",
+    );
+  });
+
   describe("reports each export that throws, with its own message, where -strictThrows fails on any throw", () => {
     const getModel = (secondThrows: string) =>
       `export const first = (n: 0 | 1 | 2) => {\n  if (n === 1) throw new Error("first " + n);\n  return n;\n};\nexport const second = (flag: boolean) => {\n  if (${secondThrows}) throw new RangeError("second " + flag);\n  return flag;\n};\nexport const third = (n: 0 | 1) => n + 1;\n`;
@@ -783,7 +812,7 @@ describe("the CLI with TypeScript files", () => {
       ).stdout.trim();
     const NOTES = [
       '"parse throws (not a violation): bad a"',
-      '"decode throws (not a violation): SyntaxError, with the message that Node writes"',
+      `"decode throws (not a violation): SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)"`,
     ];
 
     it("agrees with Node", () => {
@@ -1786,6 +1815,75 @@ describe("the CLI with TypeScript files", () => {
       const [node, cli] = getRun("\n\n");
       expect(cli).toEqual(node);
       expect(cli).not.toEqual(getRun("")[1]);
+    });
+  });
+
+  describe.each([
+    [
+      "a name that isn't defined",
+      "names.mjs",
+      (padding: string) => `${padding}describe("x", () => {});\n`,
+    ],
+    [
+      "a name that isn't defined in CommonJS",
+      "names.cjs",
+      (padding: string) => `${padding}describe("x", () => {});\n`,
+    ],
+    [
+      "a read of a property of null",
+      "reads.mjs",
+      (padding: string) => `const read = (value) => ${padding}value.x;\nread(null);\n`,
+    ],
+    [
+      "a call of a value that isn't a function",
+      "calls.mjs",
+      (padding: string) => `const value = 1;\n${padding}value();\n`,
+    ],
+    [
+      "a name that starts its statement",
+      "starts.mjs",
+      (padding: string) => `const run = () => {\n${padding}  return  missing;\n};\nrun();\n`,
+    ],
+  ])("prints what Node prints for %s that the engine throws", (_kind, file, getSource) => {
+    const getRun = (padding: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, file), getSource(padding));
+      return [getExit(runNode(directory, file)), getExit(runCli(directory, [file]))];
+    };
+
+    it("agrees with Node", () => {
+      const [node, cli] = getRun("");
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = getRun("  ");
+      expect(cli).toEqual(node);
+      expect(cli).not.toEqual(getRun("")[1]);
+    });
+  });
+
+  describe("reads the stack of an error that the engine throws", () => {
+    const getRun = (column: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "stack.mjs"),
+        `const read = () => missing;\ntry {\n  read();\n} catch (error) {\n  const expected = \`ReferenceError: missing is not defined\\n    at read (\${import.meta.url}:1:${column})\\n    at \${import.meta.url}:3:3\`;\n  if (error.stack.split("\\n").slice(0, 3).join("\\n") !== expected) throw new Error("wrong stack");\n}\n`,
+      );
+      return [getExit(runNode(directory, "stack.mjs")), getExit(runCli(directory, ["stack.mjs"]))];
+    };
+
+    it("agrees with Node", () => {
+      const [node, cli] = getRun(20);
+      expect(node[0]).toBe(0);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = getRun(21);
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
     });
   });
 

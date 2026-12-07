@@ -176,9 +176,10 @@ export const getNodeExit = (message: string) => {
   if (text.startsWith(UNSETTLED_AWAIT_WARNING)) {
     return { code: UNSETTLED_AWAIT_EXIT_CODE, stderr: `Warning: ${text}\n\n\n\n` };
   }
-  const isNodeLocation = /^(?:file:\/\/|\/|[A-Za-z]:\\|node:internal\/)[^\n]*:\d+\n/.test(
-    text.replace(/^\n/, ""),
-  );
+  const isNodeLocation =
+    /^(?:file:\/\/|\/|[A-Za-z]:\\|node:internal\/|<anonymous_script>)[^\n]*:\d+\n/.test(
+      text.replace(/^\n/, ""),
+    );
   return isNodeLocation
     ? { code: UNCAUGHT_EXCEPTION_EXIT_CODE, stderr: `${text}\n\nNode.js ${process.version}\n` }
     : undefined;
@@ -263,7 +264,7 @@ NodeErrorStack(s, v) ==
       h == IF t.limit < 0 THEN ErrorBuiltin(s, Undefined, "toString", v, <<>>, Undefined) ELSE StackHeader(s, v, t)
   IN IF IsAbrupt(h) THEN Empty
      ELSE IF t.limit < 1 THEN Val(h).value
-     ELSE Val(h).value \o (IF WalkFrames(h.s, [t EXCEPT !.limit = 1], t.callers, <<>>, [NoFrames EXCEPT !.isText = FALSE]).count = 1 THEN N("\n    at ") ELSE <<>>)
+     ELSE Val(h).value \o (IF WalkFrames(h.s, [t EXCEPT !.limit = 1], t.callers, TraceTop(t), TraceFrames(t, FALSE)).count = 1 THEN N("\n    at ") ELSE <<>>)
 NodeErrorText(s, v) ==
   LET o == O(s, v)
       own == OrdinaryGetOwnProperty(o, SV("stack"))
@@ -294,12 +295,40 @@ NodeErrorText(s, v) ==
       pos == IF found <= 0 THEN 0 ELSE found + Len(message)
       start == StringIndexOf(improved, N("\n    at"), pos)
   IN IF start = -1 THEN <<91>> \o improved \o <<93>> ELSE SubSeq(improved, 1, start)
+NodeJsonIsLineEnd(units, k) == units[k] \in {10, 8232, 8233} \/ (units[k] = 13 /\ ~(k < Len(units) /\ units[k + 1] = 10))
+RECURSIVE NodeJsonLineStart(_, _)
+NodeJsonLineStart(units, k) == IF k = 0 \/ NodeJsonIsLineEnd(units, k) THEN k ELSE NodeJsonLineStart(units, k - 1)
+RECURSIVE NodeJsonLineEnd(_, _)
+NodeJsonLineEnd(units, k) == IF k > Len(units) \/ NodeJsonIsLineEnd(units, k) THEN k - 1 ELSE NodeJsonLineEnd(units, k + 1)
+RECURSIVE NodeJsonPad(_, _, _)
+NodeJsonPad(line, k, n) ==
+  IF n <= 0 \/ k > Len(line) THEN <<>> ELSE
+  LET width == CASE line[k] < 128 -> 1
+                 [] line[k] < 2048 -> 2
+                 [] line[k] \in 55296..56319 /\ k < Len(line) /\ line[k + 1] \in 56320..57343 -> 4
+                 [] OTHER -> 3
+  IN [i \in 1..(IF width < n THEN width ELSE n) |-> IF line[k] = 9 THEN 9 ELSE 32] \o NodeJsonPad(line, k + (IF width = 4 THEN 2 ELSE 1), n - width)
+NodeJsonSource(units, pos) ==
+  LET start == NodeJsonLineStart(units, pos)
+      lineEnd == NodeJsonLineEnd(units, pos + 1)
+      end == IF lineEnd > 0 /\ units[lineEnd] = 13 THEN lineEnd - 1 ELSE lineEnd
+      line == IF end <= start THEN <<>> ELSE SubSeq(units, start + 1, end)
+      column == pos - start
+      size == Len(line) + Cardinality({k \in DOMAIN line : line[k] >= 128}) + Cardinality({k \in DOMAIN line : line[k] >= 2048})
+              - 2 * Cardinality({k \in 1..Len(line) - 1 : line[k] \in 55296..56319 /\ line[k + 1] \in 56320..57343})
+      isCaret == column < ${NODE_UNDERLINE_WIDTH} /\ (column >= Len(line) \/ line[column + 1] # 0 \/ \E k \in 1..column : line[k] >= 128)
+  IN IF NodeIncludes(line, N("node-do-not-add-exception-line")) THEN Empty
+     ELSE N("<anonymous_script>:") \o NumToString(NumFromInt(1 + Cardinality({k \in 1..pos : NodeJsonIsLineEnd(units, k)}))) \o <<10>> \o line
+          \o (IF column + 1 > size THEN <<>>
+              ELSE <<10>> \o NodeJsonPad(line, 1, IF column < ${NODE_UNDERLINE_WIDTH} THEN column ELSE ${NODE_UNDERLINE_WIDTH}) \o (IF isCaret THEN <<94>> ELSE <<>>))
 \* Where Node says an error that a promise rejected with, or that an ES module threw, was made: the
-\* first frame of its stack, in a line of a file's code that FileLines holds, or Empty.
+\* line of the text that JSON.parse stopped at, or the first frame of its stack, in a line of a file's
+\* code that FileLines holds, or Empty.
 NodeErrorSource(s, v) ==
   LET o == O(s, v) IN
+  IF "json" \in DOMAIN o.slots THEN NodeJsonSource(o.slots.json.units, o.slots.json.pos) ELSE
   IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN Empty ELSE
-  LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, <<>>, [NoFrames EXCEPT !.isText = FALSE]) IN
+  LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, TraceTop(o.slots.trace), TraceFrames(o.slots.trace, FALSE)) IN
   IF w.count # 1 \/ w.positions[1] = <<>> \/ w.positions[1][1] \notin DOMAIN FileLines
      \/ FileLines[w.positions[1][1]] = Empty \/ w.positions[1][2] \notin DOMAIN FileLines[w.positions[1][1]]
      \/ FileLines[w.positions[1][1]][w.positions[1][2]] = Empty THEN Empty ELSE
@@ -434,7 +463,8 @@ NodeUncaughtText(r) ==
       v == r.c.value
       text == IF IsObject(v) \\/ IsSymbol(v) THEN Empty ELSE NodeText(PrimitiveToUnits(v))
       errorText == IF IsObject(v) THEN NodeText(NodeErrorText(r.s, v)) ELSE Empty
-      source == IF IsObject(v) /\\ where # Empty /\\ where.kind \\in {"module", "rejection"} THEN NodeText(NodeErrorSource(r.s, v)) ELSE Empty
+      source == IF IsObject(v) /\\ (IF where = Empty THEN "engine" \\in DOMAIN O(r.s, v).slots ELSE where.kind \\in {"module", "rejection"})
+                THEN NodeText(NodeErrorSource(r.s, v)) ELSE Empty
   IN CASE ${
     hasMissingRequires
       ? `where # Empty /\\ where.kind = "requireNotFound" -> NodeMissingRequireText(r.s, v, where, Empty)
@@ -444,8 +474,8 @@ NodeUncaughtText(r) ==
        [] `
       : ""
   }where # Empty /\\ where.kind = "unsettled" -> ${unsettledText === undefined ? stop : getTlaString(unsettledText)}
-       [] where = Empty \\/ (IsObject(v) /\\ errorText = Empty) \\/ (~IsObject(v) /\\ text = Empty) -> ${stop}
-       [] IsObject(v) /\\ where.kind \\in {"module", "rejection"} /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
+       [] (where = Empty /\\ source = Empty) \\/ (IsObject(v) /\\ errorText = Empty) \\/ (~IsObject(v) /\\ text = Empty) -> ${stop}
+       [] IsObject(v) /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
        [] IsObject(v) /\\ where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> ThrowSiteLocation(where.site) \\o "\\n\\n" \\o errorText
        [] IsObject(v) -> ${stop}
        [] where.kind = "module" -> ${getTlaString(`\n${MODULE_UNCAUGHT_LOCATION}\n`)} \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}

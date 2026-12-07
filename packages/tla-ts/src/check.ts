@@ -2286,7 +2286,9 @@ const searchStates = (
     // Deviation from TLC: ModelChecker#doNextFailed prints no message for the FingerprintException that TupleValue#equals throws when Worker#doNextCheckLiveness compares a subscript, where tla-ts reports the comparison's error.
     const callStack = getLiveCallStack(index, liveSuccessors);
     const behavior = traces.getStateTrace(index, { isPrintedOnly: true });
+    current.isExpanding = true;
     const replayed = captureOutput(() => replayNext(index));
+    current.isExpanding = false;
     const fingerprint = replayed.result?.fingerprint;
     return createFailureResult(error, withTrailingOutput(behavior, replayed.lines), {
       ...(!fingerprint && { outDegrees: getFailureOutDegrees() }),

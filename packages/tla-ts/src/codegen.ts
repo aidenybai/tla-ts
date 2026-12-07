@@ -241,6 +241,13 @@ const createGeneratedHelpers = () => ({
 
 const MAX_PARAMETERS = 10_000;
 
+export const getIntegerTuple = (elements: readonly Expression[]) => {
+  const numbers = elements.flatMap((element) =>
+    element.kind === "Number" && isTlcInteger(element.value) ? [element.value] : [],
+  );
+  return numbers.length === elements.length ? createTuple(numbers) : undefined;
+};
+
 export const getIsCodeGenerationAllowed = () => {
   try {
     return Boolean(new Function(""));
@@ -1071,8 +1078,12 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
       );
       return `writtenRecord(${names}, ${writtenIndexes}, ${values}, ${addReference(generator, writtenNames)}, ${shape})`;
     }
-    case "Tuple":
-      return `tuple([${expression.elements.map((element) => generate(element)).join(", ")}])`;
+    case "Tuple": {
+      const constant = getIntegerTuple(expression.elements);
+      return constant === undefined
+        ? `tuple([${expression.elements.map((element) => generate(element)).join(", ")}])`
+        : addReference(generator, constant);
+    }
     case "SetEnumeration":
       return `set([${expression.elements.map((element) => generate(element)).join(", ")}])`;
     case "Prime":
