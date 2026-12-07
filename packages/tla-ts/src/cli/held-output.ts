@@ -92,7 +92,7 @@ export const flushHeldOutput = (held: HeldOutput) => {
   if (takeHeldOutput(held, TAKEN)) writeHeldOutput(held);
 };
 
-export const dropHeldOutput = (held: HeldOutput) => {
+const dropHeldOutput = (held: HeldOutput) => {
   takeHeldOutput(held, TAKEN);
 };
 
@@ -121,8 +121,18 @@ export const markCheckedExport = (held: HeldOutput, index: number) => {
   Atomics.store(held.control, CHECKED_EXPORT, index);
 };
 
-export const getCheckedExport = (held: HeldOutput) =>
+const getCheckedExport = (held: HeldOutput) =>
   isHolding(held) ? Atomics.load(held.control, CHECKED_EXPORT) : -1;
+
+export const releaseOutOfHeap = (held: HeldOutput, heldExports: readonly number[]) => {
+  const checked = getCheckedExport(held);
+  if (checked < 0) {
+    flushHeldOutput(held);
+    return undefined;
+  }
+  dropHeldOutput(held);
+  return [...heldExports, checked];
+};
 
 export const waitForRelease = (held: HeldOutput) => {
   const waited = Atomics.waitAsync(held.control, STATE, HOLDING);
