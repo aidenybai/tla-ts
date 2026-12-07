@@ -47,6 +47,9 @@ const DEFINITIONS = [
              ELSE BigInt(IF isIncrement THEN BigIntAdd(v.value, BigIntFromInt(1)) ELSE BigIntSub(v.value, BigIntFromInt(1)))
       p == PutValue(num.s, Val(r), new)
   IN IF IsAbrupt(p) THEN p ELSE Ok(p.s, IF isPostfix THEN v ELSE new)`,
+  `IsDirectEval(r, f) == ~IsAbrupt(r) /\\ SameValue(f, Intrinsic(r.s, "eval"))`,
+  `DirectEval(r, ctx, strict) ==
+  IF Val(r) = <<>> THEN Ok(r.s, Undefined) ELSE PerformEval(r.s, ctx, Val(r)[1], strict, TRUE)`,
   `CalleeThen(r) ==
   IF IsAbrupt(r) THEN r ELSE
   LET f == GetValue(r.s, Val(r)) IN
@@ -242,7 +245,7 @@ const DEFINITIONS = [
      ELSE LoadModuleNode(s, node)`,
   `JsonExports(s, node) ==
   IF node.file \\in DOMAIN s.required THEN Get(s, s.required[node.file].module, SV("exports"))
-  ELSE IF ~node.isValid THEN Assert(FALSE, "tla-ts can't load a JSON file that JSON.parse rejects, whose error Node names the file in")
+  ELSE IF ~node.isValid THEN ThrowError(s, "SyntaxError")
   ELSE LET v == JSONParse(s, Str(node.text), Undefined) IN
   IF IsAbrupt(v) THEN v ELSE
   LET module == OrdinaryObjectCreate(v.s, Intrinsic(v.s, "ObjectPrototype"))
@@ -510,6 +513,7 @@ const DEFINITIONS = [
   // Node reads fatal and ignoreBOM of TextDecoder's options, then ignoreBOM and fatal again.
   `QuietConstruct(s, name, args) ==
   IF name \\in {N("TextEncoder"), N("AbortController")} THEN Ok(s, Empty) ELSE
+  IF name = N("ReadableStream") THEN IF Arg(args, 1) = Undefined /\\ Arg(args, 2) = Undefined THEN Ok(s, Empty) ELSE HostStop(name) ELSE
   LET label == IF Arg(args, 1) = Undefined THEN Ok(s, Str(N("utf-8"))) ELSE ToStr(s, Arg(args, 1))
       options == Arg(args, 2)
   IN IF IsAbrupt(label) THEN label
@@ -615,13 +619,14 @@ const DEFINITIONS = [
       versions == OrdinaryObjectCreate(env.s, Intrinsic(s, "ObjectPrototype"))
       cwd == HostMethod(DefineReadOnly(versions.s, Val(versions), HostProcess("versions")), N("wrappedCwd"), 0, TRUE,
                         N("process.cwd"), "processCwd", Empty)
-      stdout == HostStream(cwd.s, N("stdout"))
+      stdin == HostStream(cwd.s, N("stdin"))
+      stdout == HostStream(stdin.s, N("stdout"))
       stderr == HostStream(stdout.s, N("stderr"))
       d == DefineDataProperties(stderr.s, o,
              <<<<N("argv"), Val(argv)>>, <<N("env"), Val(env)>>, <<N("platform"), Str(HostProcess("platform"))>>,
                <<N("arch"), Str(HostProcess("arch"))>>, <<N("version"), Str(HostProcess("version"))>>,
                <<N("versions"), Val(versions)>>, <<N("cwd"), Val(cwd)>>, <<N("execPath"), Str(HostProcess("execPath"))>>,
-               <<N("stdout"), Val(stdout)>>, <<N("stderr"), Val(stderr)>>, <<N("exitCode"), Undefined>>>>)
+               <<N("stdin"), Val(stdin)>>, <<N("stdout"), Val(stdout)>>, <<N("stderr"), Val(stderr)>>, <<N("exitCode"), Undefined>>>>)
   IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, proxy)`,
   `DefineReadOnly(s, o, pairs) ==
   IF pairs = <<>> THEN s ELSE
@@ -631,7 +636,7 @@ const DEFINITIONS = [
   IN StoppingProxy(target.s, Val(target), N("process.") \\o name, <<[trap |-> SV("get"), method |-> "streamGet", data |-> name]>>)`,
   `ProcessKeys ==
   {SV("argv"), SV("env"), SV("platform"), SV("arch"), SV("version"), SV("versions"), SV("cwd"), SV("execPath"),
-   SV("stdout"), SV("stderr"), SV("exitCode")}`,
+   SV("stdin"), SV("stdout"), SV("stderr"), SV("exitCode")}`,
   `VaryingProcessKeys ==
   {SV("pid"), SV("ppid"), SV("uptime"), SV("memoryUsage"), SV("cpuUsage"), SV("threadCpuUsage"), SV("resourceUsage"),
    SV("availableMemory"), SV("constrainedMemory")}`,
@@ -683,7 +688,18 @@ const DEFINITIONS = [
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       prototype == StoppingProxy(o.s, Val(o), name, <<>>)
       d == DefinePropertyOrThrow(prototype.s, f, SV("prototype"), DataDesc(Val(prototype), FALSE, FALSE, FALSE))
-  IN Ok(d.s, f)`,
+  IN HostStatics(d.s, f, name)`,
+  `HostStatics(s, f, name) ==
+  IF name # N("AbortSignal") THEN Ok(s, f) ELSE
+  LET abort == CreateBuiltinFunction(s, <<"Module", "hostStop">>, 0, N("abort"), N("AbortSignal.abort"))
+      timeout == CreateBuiltinFunction(abort.s, <<"Module", "hostStop">>, 1, N("timeout"), N("AbortSignal.timeout"))
+      any == CreateBuiltinFunction(timeout.s, <<"Module", "hostStop">>, 1, N("any"), N("AbortSignal.any"))
+      d == DefineHostStatics(any.s, f, <<<<SV("abort"), Val(abort)>>, <<SV("timeout"), Val(timeout)>>, <<SV("any"), Val(any)>>>>)
+  IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, f)`,
+  `DefineHostStatics(s, f, pairs) ==
+  IF pairs = <<>> THEN Ok(s, Empty) ELSE
+  LET d == DefinePropertyOrThrow(s, f, Head(pairs)[1], DataDesc(Head(pairs)[2], TRUE, FALSE, TRUE))
+  IN IF IsAbrupt(d) THEN d ELSE DefineHostStatics(d.s, f, Tail(pairs))`,
   `HostMethod(s, name, length, isConstructor, stopName, method, data) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, length, name, isConstructor, stopName, s.realmId))
   IN StoppingProxy(f.s, f.v, stopName, <<[trap |-> SV("get"), method |-> "hostMethodGet", data |-> stopName],
@@ -1670,7 +1686,7 @@ const HOST_PATCHES = [
          LET inherited == HasProperty(s, Intrinsic(s, "ObjectPrototype"), Arg(args, 2)) IN
          IF Val(inherited) = True THEN HostStop(N("process.env")) ELSE Ok(s, IF m = "envGet" THEN Undefined ELSE False)
     [] m = "streamGet" ->
-         LET stream == IF data = N("stdout") THEN HostProcess("stdout") ELSE HostProcess("stderr") IN
+         LET stream == CASE data = N("stdin") -> HostProcess("stdin") [] data = N("stdout") -> HostProcess("stdout") [] OTHER -> HostProcess("stderr") IN
          CASE Arg(args, 2) = SV("isTTY") -> Ok(s, IF stream.isTTY THEN True ELSE Undefined)
            [] Arg(args, 2) \\in {SV("columns"), SV("rows")} /\\ ~stream.isTTY -> Ok(s, Undefined)
            [] Arg(args, 2) = SV("columns") /\\ stream.columns >= 0 -> Ok(s, IntV(stream.columns))
@@ -1752,8 +1768,8 @@ const HOST_PATCHES = [
                  [] OTHER -> ProxyCreate(instance.s, instance.v, s.hostHandler)
     [] m = "hostTrap" -> HostTargetStop(s, Arg(args, 1))
     [] m = "hostGet" ->
-         LET prototype == IF Arg(args, 2) = SV("prototype") THEN OwnDataValue(O(s, Arg(args, 1)), SV("prototype")) ELSE Absent
-         IN IF prototype = Absent THEN HostTargetStop(s, Arg(args, 1)) ELSE Ok(s, prototype)
+         LET own == IF Arg(args, 2) = SV("name") \\/ Arg(args, 2) = SV("length") THEN Absent ELSE OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2))
+         IN IF own = Absent THEN HostTargetStop(s, Arg(args, 1)) ELSE Ok(s, own)
     [] m = "hrtimeGet" -> IF Arg(args, 2) # SV("bigint") THEN HostStop(N("process.hrtime")) ELSE Ok(s, data)`,
   },
   {

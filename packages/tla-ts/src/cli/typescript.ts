@@ -34,6 +34,8 @@ import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { JsTlaSpec } from "../typescript/spec/compile";
+import type { Value } from "../values";
 import type { ExportCounts } from "../typescript/spec/frame";
 
 interface NodeWarning {
@@ -41,13 +43,17 @@ interface NodeWarning {
   code: string | undefined;
 }
 
-export interface CompiledInput {
-  path: string;
-  specPath: string;
+export interface LearnedInput {
   source: string;
   config: string;
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
+  learnEvalSource?: (key: Value | undefined) => LearnedInput;
+}
+
+export interface CompiledInput extends LearnedInput {
+  path: string;
+  specPath: string;
   isScript: boolean;
   notes: string[];
   warnings?: readonly NodeWarning[];
@@ -148,14 +154,19 @@ const getMissingRequireText = (text: string) => {
   }
 };
 
-export const getNodeExit = (message: string) => {
-  const quoted = message
+const getAssertText = (message: string) =>
+  message
     .split('The first argument of Assert evaluated to FALSE; the second argument was:\n"')
-    .at(1);
-  if (quoted === undefined) return undefined;
-  const text = quoted
-    .slice(0, -1)
+    .at(1)
+    ?.slice(0, -1)
     .replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
+
+export const isLimitStop = (message: string) =>
+  getAssertText(message)?.startsWith("tla-ts can't ") === true;
+
+export const getNodeExit = (message: string) => {
+  const text = getAssertText(message);
+  if (text === undefined) return undefined;
   if (text.startsWith(MISSING_REQUIRE_PREFIX)) {
     const stderr = getMissingRequireText(text.slice(MISSING_REQUIRE_PREFIX.length));
     return stderr === undefined ? undefined : { code: UNCAUGHT_EXCEPTION_EXIT_CODE, stderr };
@@ -202,6 +213,9 @@ interface NodeFile {
   lines: ReadonlyMap<number, string>;
   sites: ReadonlyMap<number, string>;
 }
+
+// Node's GetErrorSource cuts its underline at 1020 characters.
+const NODE_UNDERLINE_WIDTH = 1020;
 
 const ERROR_TEXT = String.raw`NodeStartsWith(u, p) == Len(u) >= Len(p) /\ SubSeq(u, 1, Len(p)) = p
 NodeEndsWith(u, p) == Len(u) >= Len(p) /\ SubSeq(u, Len(u) - Len(p) + 1, Len(u)) = p
@@ -294,9 +308,11 @@ NodeErrorSource(s, v) ==
       line == FileLines[f][n]
       pad == FilePads[f][n]
       column == w.positions[1][3]
+      isCut == column > ${NODE_UNDERLINE_WIDTH}
   IN IF column > Len(line) + 1 THEN Empty
      ELSE FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<10>> \o line \o <<10>>
-          \o [i \in 1..(column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32] \o <<94>>`;
+          \o [i \in 1..(IF isCut THEN ${NODE_UNDERLINE_WIDTH} ELSE column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32]
+          \o (IF isCut THEN <<>> ELSE <<94>>)`;
 
 const getJsTlaScriptSteps = (
   files: readonly NodeFile[],
@@ -491,10 +507,11 @@ const compileJsTlaEntry = async (
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
       const bytes = Buffer.from(fileLines[start.line], "utf8");
-      const padding = Array.from({ length: start.character }, (_value, index) =>
-        bytes[index] === 9 ? "\t" : " ",
+      const underline = Array.from(
+        { length: Math.min(start.character + 1, NODE_UNDERLINE_WIDTH) },
+        (_value, index) => (index === start.character ? "^" : bytes[index] === 9 ? "\t" : " "),
       ).join("");
-      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${padding}^`;
+      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${underline}`;
       return isNodeText(location) ? location : undefined;
     };
   const getLocation = getLocationIn(url, lines, sourceFile);
@@ -597,13 +614,17 @@ const compileJsTlaEntry = async (
           },
           system,
         );
+  const getLearned = (learned: JsTlaSpec): LearnedInput => ({
+    source: learned.source,
+    config: learned.config,
+    loadModule: learned.loadModule,
+    preparedModules: learned.preparedModules,
+    learnEvalSource: (key) => getLearned(learned.learnEvalSource(key)),
+  });
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
-    source: spec.source,
-    config: spec.config,
-    loadModule: spec.loadModule,
-    preparedModules: spec.preparedModules,
+    ...getLearned(spec),
     isScript: isScriptFile,
     notes: model?.notes ?? [],
     warnings: await getTypelessWarnings(path, text, spec.typelessModules),
@@ -614,16 +635,18 @@ const compileJsTlaEntry = async (
 };
 
 const compileRejection = async (path: string, error: TlaStrippingError) => {
+  if (fileSystem.realpathSync(error.fileName) !== fileSystem.realpathSync(path)) throw error;
   const ts = (await import("@typescript/typescript6")).default;
   const text = fileSystem.readFileSync(path, "utf8");
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const start = sourceFile.getLineAndCharacterOfPosition(error.start);
   const end = sourceFile.getLineAndCharacterOfPosition(error.end);
-  const lines = text.split(/\r\n|[\n\r\u2028\u2029]/);
   const isModule =
     ts.getImpliedNodeFormatForFile(path, undefined, ts.sys, {
       moduleResolution: ts.ModuleResolutionKind.NodeNext,
     }) === ts.ModuleKind.ESNext;
+  if (isModule || start.line !== end.line) throw error;
+  const lines = text.split(/\r\n|[\n\r\u2028\u2029]/);
   const shown = [
     ...(start.line > 0 ? [lines[start.line - 1]] : []),
     lines[start.line],
@@ -633,14 +656,7 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
       : []),
   ];
   const message = `${pathToFileURL(fileSystem.realpathSync(path)).href}:${start.line + 1}\n${shown.join("\n")}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
-  if (
-    isModule ||
-    fileSystem.realpathSync(error.fileName) !== fileSystem.realpathSync(path) ||
-    start.line !== end.line ||
-    !isNodeText(message)
-  ) {
-    throw error;
-  }
+  if (!isNodeText(message)) throw error;
   return compileNodeExit(path, message);
 };
 
@@ -720,7 +736,7 @@ export const compileTypeScriptFile = (
     const realPath = fileSystem.realpathSync(path);
     const resolvedPath = realPath === resolve(path) ? path : realPath;
     return program
-      .shareParsedFiles([resolvedPath], () =>
+      .shareParsedFiles(() =>
         compileJsTlaEntry(resolvedPath, setBound, isStrictThrows, heldExports),
       )
       .catch((error: unknown) =>
@@ -797,7 +813,7 @@ export const compileSharedProgram = async (
   isStrictThrows = false,
 ): Promise<SharedProgram> => {
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
-  const { getAugmentedNote, getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
+  const { getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
     await import("../typescript/spec/model");
   const { isScript } = await import("../typescript/context");
   const { getCompiledText, parseFile } = await import("../typescript/program");
@@ -865,9 +881,7 @@ export const compileSharedProgram = async (
     }
     const code = spec.loadModule("ProgramCode") ?? "";
     if (code.length > budget) return { kind: "oversize", characters: code.length };
-    const shown = paths.flatMap((path, index) =>
-      plans[index]?.isAugmented === true ? [getAugmentedNote(path)] : [],
-    );
+    const shown: string[] = [];
     const files = paths.map((path, index): SharedFile | undefined => {
       const plan = plans[index];
       if (plan === undefined) return undefined;

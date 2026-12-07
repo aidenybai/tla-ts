@@ -6,6 +6,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { constants, createContext, runInContext, runInNewContext, Script } from "node:vm";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import type { LearnedSource } from "../../src/typescript/spec/eval-code";
 
 interface ScriptResult {
   status: string;
@@ -33,15 +34,19 @@ const WORKER = `const { register } = require("node:module");
     const loaded = await loading;
     try {
       const model = spec.isTest262Host ? { steps: loaded.steps, entries: [], isTest262Host: true } : undefined;
-      const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, spec.isModule, model);
-      const code = compiled.loadModule("ProgramCode").replace("\\n====", "\\n" + spec.appended + "\\n====");
+      const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, spec.isModule, model, undefined, spec.learned);
+      const appended = compiled.loadModule("ProgramCode").replace("\\n====", "\\n" + spec.appended + "\\n====");
+      const code = spec.edit === undefined ? appended : appended.replace(new RegExp(spec.edit[0]), spec.edit[1]);
+      if (spec.edit !== undefined && code === appended) throw new Error("the edit leaves the code as it is");
       const prints = [];
-      // The code's text where the definitions appended change it, in place of its tree.
+      const isChanged = spec.appended !== "" || spec.edit !== undefined;
+      // The code's text where the definitions appended or the edit change it, in place of its tree, which a recompile would drop.
       const result = await loaded.check({
         ...compiled,
-        preparedModules: spec.appended === ""
-          ? compiled.preparedModules
-          : compiled.preparedModules.filter((prepared) => prepared.name !== "ProgramCode"),
+        preparedModules: isChanged
+          ? compiled.preparedModules.filter((prepared) => prepared.name !== "ProgramCode")
+          : compiled.preparedModules,
+        learnEvalSource: isChanged ? undefined : compiled.learnEvalSource,
         loadModule: (name) => (name === "ProgramCode" ? code : undefined),
         workers: 1,
         onPrint: (text) => prints.push(text),
@@ -90,6 +95,8 @@ interface Spec {
   isModule: boolean;
   appended: string;
   isTest262Host?: boolean;
+  edit?: [string, string];
+  learned?: LearnedSource[];
 }
 
 const checkSpec = (spec: Spec) =>
@@ -560,6 +567,100 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("makes the arguments object of a function whose nested computed key reads it", () => {
+    const getSource = (shape: string, call: string, expected: string) =>
+      `${shape}\nconst result = ${call};\nif (result !== ${expected}) throw new Error(String(result));\n`;
+
+    it.each([
+      [
+        "a method",
+        "function f() { return Object.keys({ [arguments[0]]() {} })[0]; }",
+        'f("m")',
+        '"m"',
+        '"x"',
+      ],
+      [
+        "a getter",
+        "function f() { return Object.keys({ get [arguments[0]]() { return 1; } })[0]; }",
+        'f("g")',
+        '"g"',
+        '"x"',
+      ],
+      [
+        "a setter",
+        "function f() { return Object.keys({ set [arguments[0]](value) {} })[0]; }",
+        'f("s")',
+        '"s"',
+        '"x"',
+      ],
+      [
+        "a class's method",
+        "function f() { return Object.getOwnPropertyNames((class { [arguments[0]]() {} }).prototype)[1]; }",
+        'f("i")',
+        '"i"',
+        '"x"',
+      ],
+      [
+        "a class's static field",
+        "function f() { return Object.keys(class { static [arguments[0]] = 1; })[0]; }",
+        'f("t")',
+        '"t"',
+        '"x"',
+      ],
+      [
+        "a class's field",
+        "function f() { return Object.keys(new (class { [arguments[0]] = 1; })())[0]; }",
+        'f("d")',
+        '"d"',
+        '"x"',
+      ],
+      [
+        "a shorthand property",
+        "function f() { return Object.keys({ [Object.keys({ arguments })[0]]() {} })[0]; }",
+        "f()",
+        '"arguments"',
+        '"x"',
+      ],
+      [
+        "an arrow function",
+        "function f() { return Object.keys({ [(() => arguments[0])()]() {} })[0]; }",
+        'f("a")',
+        '"a"',
+        '"x"',
+      ],
+      [
+        "a class's extends clause",
+        "function f() { return new (class extends arguments[0] {})() instanceof arguments[0]; }",
+        "f(Object)",
+        "true",
+        "false",
+      ],
+      [
+        "a mapped parameter",
+        'function f(a) { ({ [(arguments[0] = 5, "k")]() {} }); return a; }',
+        "f(1)",
+        "5",
+        "1",
+      ],
+      [
+        "a count of the arguments",
+        "function f() { return Object.keys({ [arguments[0]]() {} })[0] + arguments.length; }",
+        'f("c", 2)',
+        '"c2"',
+        '"c1"',
+      ],
+    ])("reads them in %s", async (_name, shape, call, expected, wrong) => {
+      expect(() => runInNewContext(getSource(shape, call, expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(shape, call, expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+      expect(() => runInNewContext(getSource(shape, call, wrong))).toThrow();
+      expect(
+        (await checkScript(getSource(shape, call, wrong), false, "", "spec.js")).message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("assigns each enumerable own property of a source as Object.assign does", () => {
     const getSource = (expected: string) => `
       const symbol = Symbol("s");
@@ -670,6 +771,35 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("106,14,104"))).message).toContain(THREW);
+    });
+  });
+
+  describe("calls a function that an object's keys reach, which the script names nowhere else", () => {
+    const getSource = (expected: string) => `
+      const replacer = {
+        "a-b": function () {
+          return "first";
+        },
+        "c-d": () => "second",
+      };
+      const result = Object.entries(replacer)
+        .map((entry) => entry[0] + entry[1]())
+        .join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() =>
+        runInNewContext(stripTypeScriptTypes(getSource("a-bfirst,c-dsecond"))),
+      ).not.toThrow();
+      expect((await checkScript(getSource("a-bfirst,c-dsecond"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource("a-bsecond,c-dfirst")))).toThrow(
+        "a-bfirst,c-dsecond",
+      );
+      expect((await checkScript(getSource("a-bsecond,c-dfirst"))).message).toContain(THREW);
     });
   });
 
@@ -2708,6 +2838,31 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getInnerSource(expected))).message).toContain(THREW);
       });
     });
+
+    describe("holds a tag whose canonical form Node can't parse, as Node does", () => {
+      const getInnerSource = (expected: string) => `
+        const cls = "min-w-true";
+        const result = [
+          new Intl.Collator(cls).resolvedOptions().locale,
+          Intl.getCanonicalLocales(cls).join(),
+          Intl.Collator.supportedLocalesOf(cls).join(),
+          Intl.Collator.supportedLocalesOf("en-a-true").join(),
+        ].join("|");
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        const expected = "en-US|min-w||en-a";
+        expect(() => runInNewContext(stripTypeScriptTypes(getInnerSource(expected)))).not.toThrow();
+        expect((await checkScript(getInnerSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const expected = "en-US|min-w|min-w|en-a";
+        expect(() => runInNewContext(stripTypeScriptTypes(getInnerSource(expected)))).toThrow();
+        expect((await checkScript(getInnerSource(expected))).message).toContain(THREW);
+      });
+    });
   });
 
   describe("formats the BigInts that a program converts its integers to", () => {
@@ -3818,6 +3973,399 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       const wrong = expected.replace("4,1,2,undefined", "4,1,1,undefined");
       expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
       expect((await checkScript(getSource(wrong), false)).message).toContain(THREW);
+    });
+  });
+
+  describe("runs a direct eval of a string that the program spells out", () => {
+    const getSource = (expected: string) => `
+      function scoped(a) {
+        eval("var x = a + 1; a = 10;");
+        var double = eval("(function () { return x * 2; })");
+        return [x, a, arguments[0], double(), eval("1; if (true) { 2; }"), eval("'use strict'; var y = 1; y"), typeof y, eval("let z = 3; z"), typeof z].join();
+      }
+      var log = [scoped(1)];
+      eval("var made = 5;");
+      log.push(made, Object.getOwnPropertyDescriptor(globalThis, "made").configurable);
+      try { eval("let q = 1; let q = 2;"); } catch (error) { log.push(error.constructor.name); }
+      try { (function () { let w; { eval("var w;"); } })(); } catch (error) { log.push(error.constructor.name); }
+      var o = { m() { return this === o; } };
+      with (o) { log.push(eval("m()"), eval("(function () { return m(); })")()); }
+      var tag = (strings) => strings;
+      var first = eval("tag\`\`"), second = eval("tag\`\`");
+      log.push(first === second, eval("[1, 2].map(function () { return tag\`\`; })").reduce((left, right) => left === right));
+      log.push(eval("eval('var nested = 7'); nested"), typeof eval(42), eval());
+      log.push((function () { "use strict"; return eval("#!\\n1"); })());
+      if (log.join(";") !== "${expected}") throw new Error(log.join(";"));
+    `;
+    const expected =
+      "2,10,10,4,2,1,undefined,3,undefined;5;true;SyntaxError;SyntaxError;true;true;false;true;7;number;;1";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("7;number", "undefined;number");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("reads JavaScript that TypeScript's parser rejects as V8 reads it", () => {
+    const getSource = (expected: string) => `
+      var counter = 0;
+      <!-- an HTML-like comment
+      counter += 1; /*
+      */ --> a comment after a comment with a line break
+      counter += 1;
+      class C {
+        #f = "private";
+        st\\u0061tic
+        a = 1;
+        ᲊ = 2;
+        static read(o) { return o?.c.#f; }
+      }
+      var let = "";
+      for (let in { k: 1 });
+      var await = 4;
+      var text = [
+        counter, Object.keys(new C()).join("."), Object.keys(C).join("."), C.read({ c: new C() }),
+        C.read(null), let, await instanceof Object, "\\101\\8", 010, 09, String(C).length,
+        eval("1 <!-- 2"), eval("var \\\\u0061wait = 5; await"),
+      ].join(",");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "2,static.a.ᲊ,,private,,k,false,A8,8,9,134,1,5";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("static.a", "a");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("reads a script's <!-- as a comment where TypeScript reads an expression", () => {
+    const getSource = (expected: string) => `
+      var x = 3;
+      x = -1 <!--x;
+      if (x !== ${expected}) throw new Error(String(x));
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("-1"))).not.toThrow();
+      expect((await checkScript(getSource("-1"), false, "", "spec.js")).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("false"))).toThrow("-1");
+      expect((await checkScript(getSource("false"), false, "", "spec.js")).message).toContain(
+        THREW,
+      );
+    });
+  });
+
+  describe("reads the HTML-like comments of a direct eval in its caller's scope as V8 reads them", () => {
+    const getSource = (expected: string) => `
+      var holder = { k: 1, m() { return eval("var y = this.k <!-- }\\n--> })\\ny + 1"); } };
+      class Private { #p = 3; read() { return eval("this.#p <!-- }"); } }
+      var read = function () { return eval("var z = 4; <!-- {\\nz"); };
+      var text = [holder.m(), new Private().read(), read()].join(",");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("2,3,4"))).not.toThrow();
+      expect((await checkScript(getSource("2,3,4"), false, "", "spec.js")).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("2,3,5"))).toThrow("2,3,4");
+      expect((await checkScript(getSource("2,3,5"), false, "", "spec.js")).message).toContain(
+        THREW,
+      );
+    });
+  });
+
+  it("stops at a function whose source text holds an HTML-like comment", async () => {
+    expect(() => runInNewContext("var f = function () {\n<!-- x\n};")).not.toThrow();
+    expect(
+      (await checkScript("var f = function () {\n<!-- x\n};", false, "", "spec.js")).message,
+    ).toContain(
+      "tla-ts can't keep the source text of a function or class with an HTML-like comment",
+    );
+  });
+
+  describe("runs a direct eval in a method, a class field, or a function that shadows arguments", () => {
+    const getSource = (expected: string) => `
+      var log = [];
+      var holder = { k: 1, m() { return eval("this === holder") + "," + eval("(() => this.k)()"); } };
+      log.push(holder.m());
+      class Field { x = eval("1 + 1"); static #hidden = 3; static read() { return eval("Field.name"); } }
+      log.push(new Field().x, Field.read());
+      class Derived extends Object { constructor() { super(); this.v = eval("3"); } }
+      log.push(new Derived().v);
+      try { class Bad { x = eval("() => arguments"); } new Bad(); } catch (error) { log.push(error.constructor.name); }
+      class Good { x = eval("(function () { return arguments.length; })(1)"); }
+      log.push(new Good().x);
+      class Nested { x = eval("eval('1') + ({ arguments() { return 1; } }).arguments() + ({ arguments: 1 }).arguments"); }
+      log.push(new Nested().x);
+      try { class Keyed { x = eval("({ [arguments]() {} })"); } new Keyed(); } catch (error) { log.push(error.constructor.name); }
+      function mapped(a) { eval("arguments[0] = 9"); return a; }
+      function unmapped(a) { "use strict"; eval("arguments[0] = 9"); return a; }
+      function parameter(arguments) { return eval("arguments"); }
+      function arrowed(a) { return eval("(() => arguments[0])()"); }
+      log.push(mapped(1), unmapped(1), parameter(6), arrowed(5));
+      function strictBody() { eval("'use strict'; var inner = 1"); return typeof inner; }
+      log.push(strictBody(), (() => eval("typeof arguments"))());
+      log.push(eval("function declared() { return 3; } declared()") + typeof declared);
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected =
+      "true,1,2,Field,3,SyntaxError,1,3,SyntaxError,9,1,6,5,undefined,undefined,3function";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("9,1,6", "1,1,6");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("stops at a direct eval whose context or string differs from the one it compiled", () => {
+    const getSource = (code: string) =>
+      `class Keyed extends Object { #p = 1; constructor() { super(); this.v = eval(${code}); } }\nif (new Keyed().v !== 2) throw new Error("v");\n`;
+    const pattern = String.raw`\[goal \|-> "eval", source \|-> (Units\d+), strict \|-> TRUE, newTarget \|-> TRUE, superProperty \|-> TRUE, superCall \|-> TRUE, privateNames \|-> \{(Units\d+)\}\]`;
+    const key =
+      '[goal |-> "eval", source |-> $1, strict |-> TRUE, newTarget |-> TRUE, superProperty |-> TRUE, superCall |-> TRUE, privateNames |-> {$2}]';
+    const MISSED = "tla-ts can't run eval of a string that the program doesn't spell out";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource('"1 + 1"'))).not.toThrow();
+      expect(
+        (await checkScript(getSource('"1 + 1"'), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it.each([
+      ["strict |-> TRUE", "strict |-> FALSE"],
+      ["newTarget |-> TRUE", "newTarget |-> FALSE"],
+      ["superProperty |-> TRUE", "superProperty |-> FALSE"],
+      ["superCall |-> TRUE", "superCall |-> FALSE"],
+      ["{$2}", "{}"],
+      ["source |-> $1", "source |-> <<50>>"],
+    ])("stops where the compiled key's %s is %s", async (field, flipped) => {
+      const result = await checkSpec({
+        source: getSource('"1 + 1"'),
+        fileName: "spec.js",
+        isModule: false,
+        appended: "",
+        edit: [pattern, key.replace(field, flipped)],
+      });
+      expect(result.message).toContain(MISSED);
+    });
+  });
+
+  describe("runs an indirect eval of a string that the program spells out", () => {
+    const getSource = (expected: string) => `
+      var log = [(0, eval)("var made = 1; made + 1"), made];
+      var aliased = eval;
+      log.push(aliased("typeof this"), globalThis.eval("typeof made"), eval?.("made * 3"));
+      function local() { var hidden = 1; return (0, eval)("typeof hidden"); }
+      function strict() { "use strict"; return (0, eval)("var loose = 4; this === globalThis"); }
+      log.push(local(), strict(), loose, (0, eval)(5));
+      try { (0, eval)("let twice; let twice;"); } catch (error) { log.push(error.constructor.name); }
+      log.push((0, eval)("'use strict'; var kept = 1; typeof kept"), typeof kept);
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected = "2,1,object,number,3,undefined,true,4,5,SyntaxError,number,undefined";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("5,SyntaxError", "undefined,SyntaxError");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("runs Function of strings that the program spells out", () => {
+    const getSource = (expected: string) => `
+      var shadowed = "global";
+      function make() { var shadowed = "local"; return Function("return shadowed;"); }
+      var add = new Function("a", "b", "return a + b;");
+      var log = [add(1, 2), Function("a, b", "return a * b;")(2, 3), make()(), add.name, add.length];
+      log.push(Function("a", "return a").toString() === "function anonymous(a\\n) {\\nreturn a\\n}", typeof Function()());
+      log.push(Function("return this")() === globalThis, Function("'use strict'; return this")());
+      log.push(Function("return typeof anonymous")(), Function.call(null, "return 7")());
+      var GeneratorFunction = Object.getPrototypeOf(function* () {}).constructor;
+      log.push([...new GeneratorFunction("n", "yield n; yield n + 1;")(5)].join("-"));
+      try { Function("a) { return 1; }, function (b", "return b;"); } catch (error) { log.push(error.constructor.name); }
+      try { Function("}).call(function () {"); } catch (error) { log.push(error.constructor.name); }
+      var tag = (strings) => strings;
+      var first = Function("tag", "return tag\`\`;"), second = Function("tag", "return tag\`\`;");
+      log.push(first(tag) === first(tag), first(tag) === second(tag));
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected =
+      "3,6,global,anonymous,2,true,undefined,true,,undefined,7,5-6,SyntaxError,SyntaxError,true,false";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("true,false", "true,true");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  for (const testCase of [
+    {
+      title: "a function's eval of strings it builds, in its own scope",
+      body: `function local(a) { var code = "a + " + 1; return eval(code); }
+      function target() { return eval("new" + ".target") === undefined; }
+      log.push(local(4), target(), new (function () { this.t = eval("new." + "target") !== undefined; })().t);`,
+      expected: "5,true,true",
+      wrong: "5,true,false",
+    },
+    {
+      title: "a constructor's eval of a string it builds that reads a private name",
+      body: `class Keyed extends Object { #p = 1; constructor() { super(); this.v = eval(["this.#p", "1"].join(" + ")); } }
+      log.push(new Keyed().v);`,
+      expected: "2",
+      wrong: "1",
+    },
+    {
+      title: "an indirect eval and a Function of strings the program builds",
+      body: `(0, eval)(["var", "made", "=", "3"].join(" "));
+      log.push(made, Function("a", ["return", "a * 2"].join(" "))(4));`,
+      expected: "3,8",
+      wrong: "3,9",
+    },
+    {
+      title: "an eval that throws a SyntaxError and a Function's source, both of built strings",
+      body: `try { eval("1 +" + ""); } catch (error) { log.push(error.constructor.name); }
+      log.push(Function("x", "y", "return " + "x - y").toString().split("\\n").join("|"));`,
+      expected: "SyntaxError,function anonymous(x,y|) {|return x - y|}",
+      wrong: "SyntaxError,function anonymous(x,y) {|return x - y|}",
+    },
+    {
+      title: "an eval and a Function that the program calls through values it keeps",
+      body: `var runners = [eval, Function];
+      log.push(runners[0]("1 + " + 1), runners[1]("return " + 3)());`,
+      expected: "2,3",
+      wrong: "2,4",
+    },
+    {
+      title: "an eval of a different built string on each pass of a loop",
+      body: `var sum = 0;
+      for (var i = 1; i <= 2; i++) sum += eval(String(i * i));
+      log.push(sum);`,
+      expected: "5",
+      wrong: "4",
+    },
+  ]) {
+    describe(`runs ${testCase.title}`, () => {
+      const getSource = (expected: string) => `
+      var log = [];
+      ${testCase.body}
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+
+      it("agrees with Node", async () => {
+        expect(() => runInNewContext(getSource(testCase.expected))).not.toThrow();
+        expect(
+          (await checkScript(getSource(testCase.expected), false, "", "spec.js")).message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(getSource(testCase.wrong))).toThrow(testCase.expected);
+        expect(
+          (await checkScript(getSource(testCase.wrong), false, "", "spec.js")).message,
+        ).toContain(THREW);
+      });
+    });
+  }
+
+  it("stops at a string that the program builds for eval past 65,536 code units", async () => {
+    const source =
+      '\nvar made = (0, eval)("1" + " ".repeat(70000));\nif (made !== 1) throw new Error("made");\n';
+    expect(() => runInNewContext(source)).not.toThrow();
+    expect((await checkScript(source, false, "", "spec.js")).message).toContain(
+      "tla-ts can't run eval or Function of strings that the program builds as it runs, past 65536 code units in all",
+    );
+  });
+
+  it("stops at the 65th string that the program builds for eval, past the 64 it has learned", async () => {
+    const learned = Array.from({ length: 64 }, (_value, index): LearnedSource => ({
+      kind: "eval",
+      key: {
+        source: String(index),
+        isStrict: false,
+        isInFunction: false,
+        hasSuperProperty: false,
+        hasSuperCall: false,
+        privateNames: [],
+      },
+    }));
+    const source = "\nvar sum = 0;\nfor (var i = 0; i < 65; i++) sum += (0, eval)(String(i));\n";
+    expect(() => runInNewContext(source)).not.toThrow();
+    expect(
+      (await checkSpec({ source, fileName: "spec.js", isModule: false, appended: "", learned }))
+        .message,
+    ).toContain(
+      "tla-ts can't run eval or Function of more than 64 strings that the program builds as it runs",
+    );
+  });
+
+  describe("runs a generator function and an async function that the program makes of strings with no Function in its text", () => {
+    const getSource = (expected: string) => `
+      var Generator = Object.getPrototypeOf(function* () {}).constructor;
+      var made = Generator("n", "yie" + "ld n; yield n * 2;");
+      var log = [...made(3)];
+      var Async = Object.getPrototypeOf(async function () {}).constructor;
+      log.push(typeof Async("return 1"));
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("3,6,function"))).not.toThrow();
+      expect(
+        (await checkScript(getSource("3,6,function"), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("3,7,function"))).toThrow("3,6,function");
+      expect(
+        (await checkScript(getSource("3,7,function"), false, "", "spec.js")).message,
+      ).toContain(THREW);
     });
   });
 
@@ -5173,6 +5721,43 @@ if (view !== "${expected}") throw new Error(view);
       });
     });
 
+    describe.each([
+      [
+        "an export",
+        "export const step = 1",
+        "const step = 1",
+        "SyntaxError: Unexpected token 'export'",
+      ],
+      [
+        "an import",
+        'import "./step.js"',
+        'const step = "./step.js"',
+        "SyntaxError: Cannot use import statement outside a module",
+      ],
+      [
+        "an import.meta",
+        "const url = import.meta.url",
+        'const url = "./step.js"',
+        "SyntaxError: Cannot use 'import.meta' outside a module",
+      ],
+    ])("%s in a script", (_name, statement, accepted, message) => {
+      it("agrees with Node", async () => {
+        expect(() => new Script(getSource(statement))).toThrow(
+          message.slice("SyntaxError: ".length),
+        );
+        expect((await checkScript(getSource(statement), false, "", "spec.js")).message).toContain(
+          message,
+        );
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(getSource(accepted))).not.toThrow();
+        expect(
+          (await checkScript(getSource(accepted), false, "", "spec.js")).message,
+        ).toBeUndefined();
+      });
+    });
+
     const isNodeParsed = (source: string, isModule: boolean) => {
       try {
         const stripped = stripTypeScriptTypes(source);
@@ -5374,6 +5959,37 @@ if (view !== "${expected}") throw new Error(view);
       it("rejects another result", async () => {
         expect(() => runInNewContext(getCaught(1))).toThrow("caught");
         expect((await checkScript(getCaught(1), false)).message).toContain(THREW);
+      });
+    });
+
+    describe.each([
+      ["f() = 1", "Invalid left-hand side in assignment"],
+      ["(f()) += 1", "Invalid left-hand side in assignment"],
+      ["++f()", "Invalid left-hand side expression in prefix operation"],
+      ["f()--", "Invalid left-hand side expression in postfix operation"],
+      ["for (f() in { a: 1 });", "Invalid left-hand side in for-loop"],
+      ["for (f() of [1]);", "Invalid left-hand side in for-loop"],
+    ])("an assignment to a call in %s, which V8 throws at run time", (target, message) => {
+      const getInnerSource = (directive: string) =>
+        `${directive}var seen = [];\nfunction f() { seen.push("called"); return {}; }\ntry { ${target}; } catch (error) { seen.push(error.name); }\nif (seen.join() !== "called,ReferenceError") throw new Error(seen.join());\n`;
+
+      it("rejects strict code, as the spec does", async () => {
+        expect(() => runInNewContext(getInnerSource('"use strict";\n'))).not.toThrow();
+        expect((await checkScript(getInnerSource('"use strict";\n'), false)).message).toContain(
+          `SyntaxError: ${message}`,
+        );
+        expect(
+          (await checkScript(`eval(${JSON.stringify(getInnerSource('"use strict";\n'))});`, false))
+            .message,
+        ).toContain(THREW);
+      });
+
+      it("runs sloppy code, as V8 does", async () => {
+        expect(() => runInNewContext(getInnerSource(""))).not.toThrow();
+        expect((await checkScript(getInnerSource(""), false)).message).toBeUndefined();
+        expect(
+          (await checkScript(`eval(${JSON.stringify(getInnerSource(""))});`, false)).message,
+        ).toBeUndefined();
       });
     });
   });

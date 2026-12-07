@@ -27,6 +27,19 @@ export const isReference = (node: ts.Identifier) => {
   );
 };
 
+const getComputedName = (node: ts.ClassElement | ts.SignatureDeclaration) =>
+  node.name !== undefined && ts.isComputedPropertyName(node.name) ? [node.name] : [];
+
+export const getOuterParts = (node: ts.Node): readonly ts.Node[] | undefined => {
+  if (ts.isClassLike(node)) {
+    return [...(node.heritageClauses ?? []), ...node.members.flatMap(getComputedName)];
+  }
+  if (ts.isClassStaticBlockDeclaration(node)) return [];
+  return (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) || ts.isPropertyDeclaration(node)
+    ? getComputedName(node)
+    : undefined;
+};
+
 const getCaptured = (node: ts.Node, names = new Set<string>(), isInside = false): Set<string> => {
   if (ts.isIdentifier(node)) {
     if (isInside && isReference(node)) names.add(node.text);

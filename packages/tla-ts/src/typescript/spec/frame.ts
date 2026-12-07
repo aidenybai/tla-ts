@@ -11,6 +11,7 @@ import {
   getCommonJsExports,
   getCommonJsFunctions,
   getAnyFunction,
+  getBoundNames,
   getFunction,
   hasExports,
   isCast,
@@ -21,9 +22,11 @@ import {
 } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames } from "../names";
+import { getOuterParts } from "./locals";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, type Library } from "../program";
 import { getHostSystem } from "../system";
+import { createModuleExports } from "./module-exports";
 import { createComponentReader, type ReactProject } from "./react";
 
 export interface StateVariable {
@@ -87,6 +90,7 @@ interface Exported {
   tags: Map<string, string>;
   signature?: { value: ts.Signature; note: string };
   label?: string;
+  imported?: { file: ts.SourceFile; name: string; path: string };
 }
 
 export interface SymmetricType {
@@ -148,9 +152,60 @@ interface DeferredField {
   domains: readonly Domain[];
 }
 
+interface Substitution {
+  type: ts.Type;
+  level: number;
+}
+
+type ExpansionKey = ts.Type | ts.Symbol | undefined;
+
+type DomainEffect =
+  | { kind: "note"; group: number; note: string }
+  | { kind: "unsure"; group: number }
+  | { kind: "field"; index: number; deferred: DeferredField }
+  | { kind: "name"; token: string; prefix: string };
+
+interface DomainDepths {
+  mostExpanding: number;
+  leastExpandingCut: number;
+  mostConstructing: number;
+  leastConstructingCut: number;
+}
+
+interface DomainFrame extends DomainDepths {
+  expandingDepth: number;
+  constructingDepth: number;
+  effectStart: number;
+  reads: Map<ts.Type, Substitution | undefined>;
+  keys: Set<ExpansionKey>;
+  targets: Set<ts.Symbol>;
+  isOuter: boolean;
+}
+
+interface DomainRow extends DomainDepths {
+  mask: number;
+  node: ts.TypeNode | undefined;
+  isHeldOptional: boolean;
+  isMethod: boolean;
+  isSampling: boolean;
+  eagerRung: number;
+  numberRung: number;
+  isRunAllowed: boolean;
+  found: (Domain | Infinite)[];
+  effects: DomainEffect[];
+  reads: Map<ts.Type, ts.Type | undefined>;
+  keys: ReadonlySet<ExpansionKey>;
+  targets: ReadonlySet<ts.Symbol | undefined>;
+}
+
 interface WrittenMember {
   type: ts.Type;
   node?: ts.TypeNode;
+}
+
+interface WrittenPlace {
+  place: number;
+  node: ts.TypeNode | undefined;
 }
 
 interface Infinite {
@@ -280,8 +335,11 @@ const FIRST_LITERALS = ["Undefined", "Null", "FALSE", "TRUE"];
 
 const UNTYPED_KIND = "any, as an untyped parameter is";
 
+const ANY_KIND = "any";
+
 const UNLISTED_KINDS = [
   UNTYPED_KIND,
+  ANY_KIND,
   "unknown",
   "a function",
   "an instance of a class",
@@ -293,12 +351,13 @@ const VALUE_KINDS = ["string", "number", "bigint", "boolean", "array", "Set", "M
 interface Rung {
   values: readonly number[];
   length: number;
+  numbers: Domain;
 }
 
 const RUNGS: readonly Rung[] = [
-  { values: [0, 1, 2], length: MAX_ARRAY_LENGTH },
-  { values: [0, 1], length: 2 },
-  { values: [0], length: 1 },
+  { values: [0, 1, 2], length: MAX_ARRAY_LENGTH, numbers: { text: "-3..3", size: 7 } },
+  { values: [0, 1], length: 2, numbers: { text: "-1..1", size: 3 } },
+  { values: [0], length: 1, numbers: { text: "0..1", size: 2 } },
 ];
 
 const ALL_RUNGS = (1 << RUNGS.length) - 1;
@@ -348,10 +407,12 @@ const mapRungs = <Result>(
 
 const FIELD_MARK = "\u0001";
 
+const NAME_MARK = "\u0002";
+
 const MOST_FIELD_SUFFIX = `_${Number.MAX_SAFE_INTEGER}`.length;
 
-const replaceFieldTokens = (text: string, replace: (token: string) => string) => {
-  if (!text.includes(FIELD_MARK)) return text;
+const replaceTokens = (text: string, mark: string, replace: (token: string) => string) => {
+  if (!text.includes(mark)) return text;
   let replaced = "";
   let start = 0;
   let isQuoted = false;
@@ -362,8 +423,8 @@ const replaceFieldTokens = (text: string, replace: (token: string) => string) =>
       else if (character === '"') isQuoted = false;
     } else if (character === '"') {
       isQuoted = true;
-    } else if (character === FIELD_MARK) {
-      const end = text.indexOf(FIELD_MARK, position + 1) + 1;
+    } else if (character === mark) {
+      const end = text.indexOf(mark, position + 1) + 1;
       replaced += text.slice(start, position) + replace(text.slice(position, end));
       start = end;
       position = end - 1;
@@ -409,13 +470,6 @@ const getTags = (node: ts.Node) =>
       return [[name, ts.getTextOfJSDocComment(tag.comment)?.trim() ?? ""]];
     }),
   );
-
-const getBoundNames = (name: ts.BindingName): ts.Identifier[] =>
-  ts.isIdentifier(name)
-    ? [name]
-    : name.elements.flatMap((element) =>
-        ts.isOmittedExpression(element) ? [] : getBoundNames(element.name),
-      );
 
 const getRoot = (node: ts.Expression): ts.Expression =>
   ts.isPropertyAccessExpression(node) ||
@@ -556,33 +610,66 @@ const isSetType = (type: ts.Type) =>
 const isMapType = (type: ts.Type) =>
   ["Map", "ReadonlyMap"].includes(getTypeName(getCollectionType(type)));
 
+const isLocation = (value: object) => !("kind" in value) && ("line" in value || "start" in value);
+
+const addBoundNames = (value: unknown, bound: Map<string, number>) => {
+  if (typeof value !== "object" || value === null) return;
+  if (Array.isArray(value)) {
+    for (const item of value) addBoundNames(item, bound);
+    return;
+  }
+  for (const key of Object.keys(value)) {
+    const inner: unknown = Reflect.get(value, key);
+    if (key === "pattern" && typeof inner === "object" && inner !== null) {
+      const name: unknown = Reflect.get(inner, "name");
+      if (typeof name === "string" && !bound.has(name)) bound.set(name, bound.size);
+      const innerNames: unknown = Reflect.get(inner, "names");
+      if (Array.isArray(innerNames)) {
+        for (const item of innerNames) {
+          if (typeof item === "string" && !bound.has(item)) bound.set(item, bound.size);
+        }
+      }
+    }
+    addBoundNames(inner, bound);
+  }
+};
+
+const writeDomainKey = (
+  key: string,
+  value: unknown,
+  bound: ReadonlyMap<string, number>,
+): string | undefined => {
+  if (typeof value === "string") {
+    const numbered = key === "name" || key === "operator" ? bound.get(value) : undefined;
+    return numbered === undefined ? JSON.stringify(value) : String(numbered);
+  }
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "null";
+  if (typeof value === "boolean") return String(value);
+  if (typeof value !== "object") return undefined;
+  if (value === null) return "null";
+  if (Array.isArray(value)) {
+    let text = "[";
+    for (let index = 0; index < value.length; index++) {
+      const item: unknown = value[index];
+      const numbered = key === "names" && typeof item === "string" ? bound.get(item) : undefined;
+      text += `${index === 0 ? "" : ","}${numbered === undefined ? (writeDomainKey(String(index), item, bound) ?? "null") : String(numbered)}`;
+    }
+    return `${text}]`;
+  }
+  if (isLocation(value)) return undefined;
+  let text = "{";
+  for (const innerKey of Object.keys(value)) {
+    const written = writeDomainKey(innerKey, Reflect.get(value, innerKey), bound);
+    if (written === undefined) continue;
+    text += `${text.length === 1 ? "" : ","}${JSON.stringify(innerKey)}:${written}`;
+  }
+  return `${text}}`;
+};
+
 export const getDomainKey = (domain: Expression | readonly Definition[]) => {
   const bound = new Map<string, number>();
-  const addBound = (name: unknown) => {
-    if (typeof name === "string" && !bound.has(name)) bound.set(name, bound.size);
-  };
-  JSON.stringify(domain, (key, value: unknown) => {
-    if (key === "pattern" && typeof value === "object" && value !== null) {
-      if ("name" in value) addBound(value.name);
-      if ("names" in value && Array.isArray(value.names))
-        for (const item of value.names) addBound(item);
-    }
-    return value;
-  });
-  return JSON.stringify(domain, (key, value: unknown) =>
-    typeof value === "object" &&
-    value !== null &&
-    !("kind" in value) &&
-    ("line" in value || "start" in value)
-      ? undefined
-      : (key === "name" || key === "operator") && typeof value === "string"
-        ? (bound.get(value) ?? value)
-        : key === "names" && Array.isArray(value)
-          ? value.map((name: unknown) =>
-              typeof name === "string" ? (bound.get(name) ?? name) : name,
-            )
-          : value,
-  );
+  addBoundNames(domain, bound);
+  return writeDomainKey("", domain, bound) ?? "";
 };
 
 export const frameModel = (
@@ -626,7 +713,7 @@ export const frameModel = (
     sourceFile.statements.map((statement) => [statement, getTags(statement)]),
   );
   const symmetric = getSymmetricTypes(sourceFile, checker);
-  const declarations = sourceFile.statements.flatMap((statement): Declared[] => {
+  const getDeclared = (statement: ts.Statement): Declared[] => {
     if (ts.isFunctionDeclaration(statement) && statement.body !== undefined) {
       return [
         {
@@ -658,7 +745,8 @@ export const frameModel = (
         identifier,
       })),
     );
-  });
+  };
+  const declarations = sourceFile.statements.flatMap(getDeclared);
   const isLiteralObject = (symbol: ts.Symbol) => {
     const declaration = symbol.valueDeclaration;
     const initializer =
@@ -820,9 +908,18 @@ export const frameModel = (
           })
         : [],
     ),
+    ...sourceFile.statements.flatMap((statement) => {
+      const local =
+        ts.isExportAssignment(statement) &&
+        statement.isExportEquals !== true &&
+        ts.isIdentifier(statement.expression)
+          ? checker.getSymbolAtLocation(statement.expression)
+          : undefined;
+      return local === undefined ? [] : [local];
+    }),
   ]);
-  const getCalledSignature = (type: ts.TypeNode, initializer: ts.Expression) => {
-    const signatures = checker.getTypeFromTypeNode(type).getCallSignatures();
+  const getCalledSignature = (type: ts.Type, initializer: ts.Expression) => {
+    const signatures = type.getCallSignatures();
     if (signatures.length === 0) return undefined;
     const call = skipCasts(initializer);
     const isDual =
@@ -868,40 +965,105 @@ export const frameModel = (
       (symbol !== undefined && listed.has(symbol))
     );
   };
-  const boundExported = helpers.flatMap((declared): Exported[] => {
+  const getExported = (declared: Declared): Exported[] => {
     const declaration = declared.declaration;
     const node = getFunction(declaration);
     const statement = ts.isVariableDeclaration(declaration)
       ? declaration.parent.parent
       : declaration;
-    if (!isExportedDeclared(declared)) return [];
+    const statementTags = tags.get(statement) ?? getTags(statement);
     const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
     const type = ts.isVariableDeclaration(declaration) ? declaration.type : undefined;
     const isHidden = initializer !== undefined && type !== undefined && isCast(initializer);
     if (node?.body !== undefined && !isHidden) {
-      return [{ ...declared, node, body: node.body, tags: tags.get(statement) ?? new Map() }];
+      return [{ ...declared, node, body: node.body, tags: statementTags }];
     }
-    if (initializer === undefined || type === undefined) return [];
-    if (ts.isFunctionTypeNode(type)) {
-      return [
-        { ...declared, node: type, body: initializer, tags: tags.get(statement) ?? new Map() },
-      ];
+    if (initializer === undefined) return [];
+    if (type !== undefined && ts.isFunctionTypeNode(type)) {
+      return [{ ...declared, node: type, body: initializer, tags: statementTags }];
     }
-    const signature = getCalledSignature(type, initializer);
+    const aliased = skipCasts(initializer);
+    const signature =
+      type !== undefined
+        ? getCalledSignature(checker.getTypeFromTypeNode(type), initializer)
+        : ts.isIdentifier(aliased) || ts.isPropertyAccessExpression(aliased)
+          ? getCalledSignature(checker.getTypeAtLocation(declared.identifier), initializer)
+          : undefined;
     const called = signature?.value.getDeclaration();
-    return signature !== undefined && called !== undefined
+    return signature !== undefined &&
+      called !== undefined &&
+      (type !== undefined ||
+        ((ts.isFunctionDeclaration(called) ||
+          ts.isMethodDeclaration(called) ||
+          ts.isArrowFunction(called) ||
+          ts.isFunctionExpression(called)) &&
+          called.body !== undefined))
       ? [
           {
             ...declared,
             node: called,
             body: initializer,
-            tags: tags.get(statement) ?? new Map(),
+            tags: statementTags,
             signature,
           },
         ]
       : [];
-  });
-  const exported = [...boundExported, ...getCommonJsFunctions(sourceFile).map(getPropertyExport)];
+  };
+  const boundExported = helpers.flatMap((declared) =>
+    isExportedDeclared(declared) ? getExported(declared) : [],
+  );
+  // Node finds a module by its real path, from the real path of the file that imports it.
+  const getPath = (file: ts.SourceFile) =>
+    system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/").split("/");
+  const directory = getPath(sourceFile).slice(0, -1);
+  const getSpecifier = (file: ts.SourceFile) => {
+    const target = getPath(file);
+    const shared = directory.findIndex((part, position) => target[position] !== part);
+    const common = shared === -1 ? directory.length : shared;
+    const steps = directory.length - common;
+    return `${steps === 0 ? "./" : "../".repeat(steps)}${target.slice(common).join("/")}`;
+  };
+  const moduleExports = createModuleExports(checker);
+  const getReexported = (
+    file: ts.SourceFile,
+    path: readonly string[],
+    namespaces: readonly ts.SourceFile[],
+  ): Exported[] =>
+    moduleExports.getExportedNames(file).flatMap((name) => {
+      const resolution = moduleExports.resolveExport(file, name);
+      if (resolution?.kind === "namespace") {
+        return namespaces.includes(resolution.file)
+          ? []
+          : getReexported(resolution.file, [...path, name], [...namespaces, resolution.file]);
+      }
+      if (
+        resolution?.kind !== "binding" ||
+        resolution.file === sourceFile ||
+        resolution.file.isDeclarationFile
+      ) {
+        return [];
+      }
+      const local = resolution.local;
+      return resolution.file.statements
+        .flatMap(getDeclared)
+        .filter((declared) => declared.name === local)
+        .flatMap(getExported)
+        .map((definition) => ({
+          ...definition,
+          name: [...path, name].join("."),
+          imported: {
+            file: resolution.file,
+            name: resolution.name,
+            path: [...path, name].join("."),
+          },
+        }));
+    });
+  const reexported = getReexported(sourceFile, [], [sourceFile]);
+  const exported = [
+    ...boundExported,
+    ...reexported,
+    ...getCommonJsFunctions(sourceFile).map(getPropertyExport),
+  ];
   const boundDeclarations = new Set(boundExported.map((definition) => definition.declaration));
   const unplainExported = helpers.flatMap((declared) => {
     const found = getAnyFunction(declared.declaration);
@@ -933,9 +1095,25 @@ export const frameModel = (
     const name = names.getFresh(base);
     return localNames.has(name) ? getExportName(base) : name;
   };
+  const imported = new Map<
+    string,
+    { specifier: string; name: string; path: string; node: Exported["node"]; statement: ts.Node }
+  >();
   for (const definition of exported) {
     const name = getExportName(definition.name);
-    if (name !== definition.name) bindings.set(name, definition.name);
+    if (definition.imported !== undefined) {
+      const binding = `$tlaTsExport${imported.size}`;
+      bindings.set(name, binding);
+      imported.set(binding, {
+        specifier: getSpecifier(definition.imported.file),
+        name: definition.imported.name,
+        path: definition.imported.path,
+        node: definition.node,
+        statement: ts.isVariableDeclaration(definition.declaration)
+          ? definition.declaration.parent.parent
+          : definition.declaration,
+      });
+    } else if (name !== definition.name) bindings.set(name, definition.name);
     definition.name = name;
   }
   const getTag = (definition: Exported) =>
@@ -1003,7 +1181,7 @@ export const frameModel = (
     if (outer.includes(type))
       return { kind: "function", keys: { kind: "string" }, values: new Map() };
     const getInner = (inner: ts.Type) => getShape(inner, [...outer, type]);
-    const substituted = substitutions.get(type);
+    const substituted = getSubstitution(type);
     if (substituted !== undefined && substituted !== type) return getInner(substituted);
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
@@ -1151,11 +1329,12 @@ export const frameModel = (
       ? infinite.reason
       : `${printType(infinite.type)} ${infinite.reason}`;
   let rung = RUNGS[0];
+  let numberRung = 0;
   let isSampling = true;
   let eagerRung = 0;
   let unsureRungs = 0;
   const getArrayDomain = (element: Domain, shortest: number, index: number): Domain => {
-    const length = names.getFresh("length");
+    const length = getBoundName("length");
     return {
       text: `UNION {[1..${length} -> (${element.text})] : ${length} \\in ${shortest}..${RUNGS[index].length}}`,
       size: Array.from(
@@ -1164,11 +1343,33 @@ export const frameModel = (
       ).reduce((sum, count) => sum + count, 0),
     };
   };
+  const domainFrames: DomainFrame[] = [];
+  const domainEffects: DomainEffect[] = [];
+  const domainRows = new Map<ts.Type, DomainRow[]>();
+  const addEffect = (effect: DomainEffect) => {
+    if (domainFrames.length > 0) domainEffects.push(effect);
+  };
+  const boundNames: string[] = [];
+  const getBoundName = (prefix: string) => {
+    const token = `${NAME_MARK}${boundNames.length}${NAME_MARK}`;
+    boundNames.push(names.getFresh(prefix));
+    addEffect({ kind: "name", token, prefix });
+    return token;
+  };
+  const copyBoundNames = (text: string, copies: ReadonlyMap<string, string>) =>
+    replaceTokens(text, NAME_MARK, (token) => copies.get(token) ?? token);
+  const writeBoundNames = (text: string) =>
+    replaceTokens(text, NAME_MARK, (token) => boundNames[Number(token.slice(1, -1))]);
   const assumed = RUNGS.map(() => new Set<string>());
   const addAssumed = (group: number, note: string) => {
     for (let index = 0; index < RUNGS.length; index++) {
       if (group & (1 << index)) assumed[index].add(note);
     }
+    addEffect({ kind: "note", group, note });
+  };
+  const addUnsure = (group: number) => {
+    unsureRungs |= group;
+    addEffect({ kind: "unsure", group });
   };
   const isMissing = (type: ts.Type) =>
     program.options.exactOptionalPropertyTypes === true &&
@@ -1204,10 +1405,6 @@ export const frameModel = (
     return [
       type.isUnion() ? type.types.map((member) => ({ type: member })) : [{ type, node: written }],
     ];
-  };
-  const getPlace = (written: readonly WrittenMember[][], type: ts.Type) => {
-    const place = written.findIndex((members) => members.some((member) => member.type === type));
-    return place === -1 ? written.length : place;
   };
   const getArgumentNodes = (type: ts.Type, node: ts.TypeNode | undefined) => {
     const written = findWrittenNode(type, node);
@@ -1399,19 +1596,8 @@ export const frameModel = (
     };
     visit(sourceFile);
     for (const file of reached) visit(file);
-    // Node finds a module by its real path, from the real path of the file that imports it.
-    const getPath = (file: ts.SourceFile) =>
-      system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/").split("/");
-    const directory = getPath(sourceFile).slice(0, -1);
     const modules = reached.map((file, index) => {
-      const target = getPath(file);
-      const shared = directory.findIndex((part, position) => target[position] !== part);
-      const common = shared === -1 ? directory.length : shared;
-      const steps = directory.length - common;
-      const module = {
-        binding: `$tlaTsModule${index}`,
-        specifier: `${steps === 0 ? "./" : "../".repeat(steps)}${target.slice(common).join("/")}`,
-      };
+      const module = { binding: `$tlaTsModule${index}`, specifier: getSpecifier(file) };
       const symbol = checker.getSymbolAtLocation(file);
       return (symbol === undefined ? [] : checker.getExportsOfModule(symbol))
         .toSorted((left, right) => getPosition(left) - getPosition(right))
@@ -1499,27 +1685,82 @@ export const frameModel = (
     }, new Map());
   };
   const constructing: ts.Type[] = [];
+  let isRunAllowed = true;
   const expanding: ts.Type[] = [];
-  const expandingByKey = new Map<ts.Type | ts.Symbol | undefined, ts.Type[]>();
+  const expandingKeys: ExpansionKey[] = [];
+  const expandingByKey = new Map<ExpansionKey, ts.Type[]>();
   const getExpansionKey = (type: ts.Type) =>
     type.flags & ts.TypeFlags.TypeParameter
       ? type.getSymbol()
       : getTypeArguments(type).length > 0
         ? getTarget(type)
         : type;
-  const enterExpansion = (key: ts.Type | ts.Symbol | undefined, type: ts.Type) => {
+  const enterExpansion = (key: ExpansionKey, type: ts.Type) => {
     expanding.push(type);
+    expandingKeys.push(key);
     const same = expandingByKey.get(key) ?? [];
     if (same.length === 0) expandingByKey.set(key, same);
     same.push(type);
     return same;
   };
-  const leaveExpansion = (key: ts.Type | ts.Symbol | undefined, same: ts.Type[]) => {
+  const leaveExpansion = (key: ExpansionKey, same: ts.Type[]) => {
     expanding.pop();
+    expandingKeys.pop();
     same.pop();
     if (same.length === 0) expandingByKey.delete(key);
   };
-  const substitutions = new Map<ts.Type, ts.Type>();
+  const substitutions = new Map<ts.Type, Substitution>();
+  const getSubstitution = (type: ts.Type) => {
+    const substitution = substitutions.get(type);
+    const frame = domainFrames.at(-1);
+    if (
+      frame !== undefined &&
+      type.flags & ts.TypeFlags.TypeParameter &&
+      (substitution === undefined || domainFrames.length - 1 >= substitution.level)
+    ) {
+      frame.reads.set(type, substitution);
+    }
+    return substitution?.type;
+  };
+  const markOuterFrames = (expandingIndex: number, constructingIndex: number) => {
+    for (let index = domainFrames.length - 1; index >= 0; index--) {
+      const frame = domainFrames[index];
+      if (
+        (expandingIndex === -1 || expandingIndex >= frame.expandingDepth) &&
+        (constructingIndex === -1 || constructingIndex >= frame.constructingDepth)
+      ) {
+        return;
+      }
+      frame.isOuter = true;
+    }
+  };
+  const readConstructedCut = (symbol: ts.Symbol | undefined) => {
+    const frame = domainFrames[domainFrames.length - 1];
+    const depth = constructing.length;
+    if (depth >= MOST_CONSTRUCTED_DEPTH) {
+      frame.leastConstructingCut = Math.min(frame.leastConstructingCut, depth);
+    } else {
+      frame.mostConstructing = Math.max(frame.mostConstructing, depth);
+    }
+    if (symbol === undefined) return;
+    frame.targets.add(symbol);
+    markOuterFrames(
+      expanding.findIndex((inner) => getTarget(inner) === symbol),
+      constructing.findIndex((inner) => getTarget(inner) === symbol),
+    );
+  };
+  const readListedCut = (key: ExpansionKey) => {
+    const frame = domainFrames.at(-1);
+    if (frame === undefined) return;
+    const depth = expanding.length;
+    if (depth >= MOST_NESTED_TYPES) {
+      frame.leastExpandingCut = Math.min(frame.leastExpandingCut, depth);
+    } else {
+      frame.mostExpanding = Math.max(frame.mostExpanding, depth);
+    }
+    frame.keys.add(key);
+    markOuterFrames(expandingKeys.indexOf(key), -1);
+  };
   const constructors = new Map<string, Constructor>();
   const constructedDomains = new Map<string, string>();
   const getFieldBase = (constructor: Constructor) =>
@@ -1528,7 +1769,7 @@ export const frameModel = (
     const base = getFieldBase(constructor);
     const domainKey = getDomainKey(
       parseModule(
-        `---- MODULE Field ----\nField == <<${domains.map((domain) => domain.text).join(", ")}>>\n====`,
+        `---- MODULE Field ----\nField == <<${domains.map((domain) => writeBoundNames(domain.text)).join(", ")}>>\n====`,
       ).definitions,
     );
     const getFree = (count: number): string => {
@@ -1560,11 +1801,15 @@ export const frameModel = (
     if (index === eagerRung) return getField(constructor, domains);
     const token = `${FIELD_MARK}${fieldBases.size}${FIELD_MARK}`;
     fieldBases.set(token, getFieldBase(constructor));
-    deferredFields[index].push({ token, constructor, domains });
+    addDeferred(index, { token, constructor, domains });
     return token;
   };
+  const addDeferred = (index: number, deferred: DeferredField) => {
+    deferredFields[index].push(deferred);
+    addEffect({ kind: "field", index, deferred });
+  };
   const resolveFields = (text: string) =>
-    replaceFieldTokens(text, (token) => resolvedFields.get(token) ?? token);
+    replaceTokens(text, FIELD_MARK, (token) => resolvedFields.get(token) ?? token);
   const replayFields = (index: number) => {
     for (const deferred of deferredFields[index]) {
       resolvedFields.set(
@@ -1578,6 +1823,7 @@ export const frameModel = (
   };
   const getConstructedDomain = (type: ts.Type, mask: number): (Domain | undefined)[] => {
     const symbol = getTarget(type);
+    readConstructedCut(symbol);
     if (
       constructing.length >= MOST_CONSTRUCTED_DEPTH ||
       symbol === undefined ||
@@ -1599,7 +1845,9 @@ export const frameModel = (
         const previous = new Map(
           [...instantiation.keys()].map((key) => [key, substitutions.get(key)] as const),
         );
-        for (const entry of instantiation) substitutions.set(entry[0], entry[1]);
+        for (const entry of instantiation) {
+          substitutions.set(entry[0], { type: entry[1], level: domainFrames.length });
+        }
         const getCalled = (count: number, calledMask: number): ConstructedPart[][] => {
           const parameters = constructor.parameters.slice(0, count);
           const last = parameters.at(-1);
@@ -1617,6 +1865,7 @@ export const frameModel = (
           const taken = assumed.map((notes, index) =>
             calledMask & (1 << index) ? [...notes] : NO_NOTES,
           );
+          const effectStart = domainEffects.length;
           constructing.push(type);
           const key = getExpansionKey(type);
           const same = enterExpansion(key, type);
@@ -1640,6 +1889,12 @@ export const frameModel = (
             if ((failedMask & (1 << index)) === 0) continue;
             assumed[index].clear();
             for (const entry of taken[index]) assumed[index].add(entry);
+          }
+          for (let index = effectStart; index < domainEffects.length; index++) {
+            const effect = domainEffects[index];
+            if (effect.kind === "note" && effect.group & failedMask) {
+              domainEffects[index] = { ...effect, group: effect.group & ~failedMask };
+            }
           }
           const shortest = failedMask === 0 ? undefined : getShorter(failedMask);
           return mapRungs(calledMask, [domains, shorter, shortest], (index) => {
@@ -1681,22 +1936,30 @@ export const frameModel = (
       }
       return found;
     };
+    const isRunning = isRunAllowed;
+    isRunAllowed = false;
     const direct = getGroupParts(false, mask);
-    const runMask = getRungMask(mask, (index) => direct[index].length === 0);
+    isRunAllowed = isRunning;
+    const unwrappedMask = isRunning ? getRungMask(mask, (index) => direct[index].length === 0) : 0;
+    const unwrapped = unwrappedMask === 0 ? undefined : getGroupParts(false, unwrappedMask);
+    const runMask = getRungMask(unwrappedMask, (index) => unwrapped?.[index].length === 0);
     const run = runMask === 0 ? undefined : getGroupParts(true, runMask);
     const getLabel = (constructor: Constructor) => {
       const call = `${constructor.isNew ? "new " : ""}${constructor.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
       return constructor.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`;
     };
-    return mapRungs(mask, [direct, run], (index, group) => {
-      const parts = direct[index].length > 0 ? direct[index] : (run?.[index] ?? NO_PARTS);
+    return mapRungs(mask, [direct, unwrapped, run], (index, group) => {
+      const parts =
+        [direct, unwrapped, run]
+          .map((found) => found?.[index] ?? NO_PARTS)
+          .find((found) => found.length > 0) ?? NO_PARTS;
       if (parts.length === 0) return undefined;
       addAssumed(
         group,
         `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`,
       );
       const texts = parts.map((part) => {
-        const bound = part.domains.map(() => names.getFresh("argument"));
+        const bound = part.domains.map(() => getBoundName("argument"));
         const record = `[constructed |-> [${getRungField(part.constructor, part.domains, group)} |-> <<${bound.join(", ")}>>]]`;
         return bound.length === 0
           ? `{${record}}`
@@ -1757,12 +2020,100 @@ export const frameModel = (
       mask,
       `Date := ${DATE_VALUES.map((value) => `new Date(${JSON.stringify(value)})`).join(", ")}`,
     );
-    const value = names.getFresh("value");
+    const value = getBoundName("value");
     return {
       text: `{[constructed |-> [${field} |-> <<${value}>>]] : ${value} \\in ${strings.text}}`,
       size: strings.size,
       isTagged: true,
     };
+  };
+  const isValidRow = (row: DomainRow) => {
+    for (const read of row.reads) {
+      if (substitutions.get(read[0])?.type !== read[1]) return false;
+    }
+    for (let index = 0; index < expanding.length; index++) {
+      if (row.keys.has(expandingKeys[index]) || row.targets.has(getTarget(expanding[index]))) {
+        return false;
+      }
+    }
+    for (const outer of constructing) {
+      if (row.targets.has(getTarget(outer))) return false;
+    }
+    return (
+      expanding.length + row.mostExpanding < MOST_NESTED_TYPES &&
+      expanding.length + row.leastExpandingCut >= MOST_NESTED_TYPES &&
+      constructing.length + row.mostConstructing < MOST_CONSTRUCTED_DEPTH &&
+      constructing.length + row.leastConstructingCut >= MOST_CONSTRUCTED_DEPTH
+    );
+  };
+  const addReads = (
+    frame: DomainFrame,
+    level: number,
+    reads: Iterable<readonly [ts.Type, Substitution | undefined]>,
+  ) => {
+    for (const read of reads) {
+      if (read[1] === undefined || level >= read[1].level) frame.reads.set(read[0], read[1]);
+    }
+  };
+  const addDepths = (
+    frame: DomainFrame,
+    depths: DomainDepths,
+    expandingDepth: number,
+    constructingDepth: number,
+  ) => {
+    frame.mostExpanding = Math.max(frame.mostExpanding, expandingDepth + depths.mostExpanding);
+    frame.leastExpandingCut = Math.min(
+      frame.leastExpandingCut,
+      expandingDepth + depths.leastExpandingCut,
+    );
+    frame.mostConstructing = Math.max(
+      frame.mostConstructing,
+      constructingDepth + depths.mostConstructing,
+    );
+    frame.leastConstructingCut = Math.min(
+      frame.leastConstructingCut,
+      constructingDepth + depths.leastConstructingCut,
+    );
+  };
+  const copyDomainNames = (domain: Domain, copies: Map<string, string>) =>
+    domain.text.includes(NAME_MARK)
+      ? { ...domain, text: copyBoundNames(domain.text, copies) }
+      : domain;
+  const replayRow = (row: DomainRow) => {
+    const parent = domainFrames.at(-1);
+    if (parent !== undefined) {
+      addReads(
+        parent,
+        domainFrames.length - 1,
+        [...row.reads.keys()].map((read) => [read, substitutions.get(read)] as const),
+      );
+      for (const key of row.keys) parent.keys.add(key);
+      for (const target of row.targets) if (target !== undefined) parent.targets.add(target);
+      addDepths(parent, row, expanding.length, constructing.length);
+    }
+    const copies = new Map<string, string>();
+    for (const effect of row.effects) {
+      if (effect.kind === "name") {
+        copies.set(effect.token, getBoundName(effect.prefix));
+      } else if (effect.kind === "note") {
+        addAssumed(effect.group, copyBoundNames(effect.note, copies));
+      } else if (effect.kind === "unsure") {
+        addUnsure(effect.group);
+      } else {
+        addDeferred(effect.index, {
+          ...effect.deferred,
+          domains: effect.deferred.domains.map((domain) => copyDomainNames(domain, copies)),
+        });
+      }
+    }
+    const copied = new Map<Domain | Infinite, Domain | Infinite>();
+    return row.found.map((domain) => {
+      const known = copied.get(domain);
+      if (known !== undefined) return known;
+      const copy = isUnlisted(domain) ? domain : copyDomainNames(domain, copies);
+      copied.set(domain, copy);
+      return copy;
+    });
   };
   const findSizedDomain = (
     type: ts.Type,
@@ -1770,6 +2121,78 @@ export const frameModel = (
     node?: ts.TypeNode,
     isHeldOptional = false,
     isMethod = false,
+  ): (Domain | Infinite)[] => {
+    const rows = domainRows.get(type);
+    const row = rows?.find(
+      (candidate) =>
+        candidate.mask === mask &&
+        candidate.node === node &&
+        candidate.isHeldOptional === isHeldOptional &&
+        candidate.isMethod === isMethod &&
+        candidate.isSampling === isSampling &&
+        candidate.eagerRung === eagerRung &&
+        candidate.numberRung === numberRung &&
+        candidate.isRunAllowed === isRunAllowed &&
+        isValidRow(candidate),
+    );
+    if (row !== undefined) return replayRow(row);
+    const expandingDepth = expanding.length;
+    const constructingDepth = constructing.length;
+    const frame: DomainFrame = {
+      expandingDepth,
+      constructingDepth,
+      effectStart: domainEffects.length,
+      reads: new Map(),
+      keys: new Set(),
+      targets: new Set(),
+      isOuter: false,
+      mostExpanding: -Infinity,
+      leastExpandingCut: Infinity,
+      mostConstructing: -Infinity,
+      leastConstructingCut: Infinity,
+    };
+    domainFrames.push(frame);
+    const found = searchSizedDomain(type, mask, node, isHeldOptional, isMethod);
+    domainFrames.pop();
+    const parent = domainFrames.at(-1);
+    if (parent !== undefined) {
+      addReads(parent, domainFrames.length - 1, frame.reads);
+      for (const key of frame.keys) parent.keys.add(key);
+      for (const target of frame.targets) parent.targets.add(target);
+      addDepths(parent, frame, 0, 0);
+    }
+    if (!frame.isOuter) {
+      const stored: DomainRow = {
+        mask,
+        node,
+        isHeldOptional,
+        isMethod,
+        isSampling,
+        eagerRung,
+        numberRung,
+        isRunAllowed,
+        found,
+        effects: domainEffects.slice(frame.effectStart),
+        reads: new Map([...frame.reads].map((read) => [read[0], read[1]?.type] as const)),
+        keys: frame.keys,
+        targets: frame.targets,
+        mostExpanding: frame.mostExpanding - expandingDepth,
+        leastExpandingCut: frame.leastExpandingCut - expandingDepth,
+        mostConstructing: frame.mostConstructing - constructingDepth,
+        leastConstructingCut: frame.leastConstructingCut - constructingDepth,
+      };
+      if (rows === undefined) domainRows.set(type, [stored]);
+      else rows.push(stored);
+    }
+    if (domainFrames.length === 0) domainEffects.length = 0;
+    return found;
+  };
+  const searchSizedDomain = (
+    type: ts.Type,
+    mask: number,
+    node: ts.TypeNode | undefined,
+    isHeldOptional: boolean,
+    isMethod: boolean,
   ): (Domain | Infinite)[] => {
     if (isDateType(type) && isSampling) return getUniform(getDateDomain(type, mask));
     const isConstructing = hasMethods(type) && isSampling;
@@ -1812,6 +2235,7 @@ export const frameModel = (
     isMethod = false,
   ): (Domain | Infinite)[] => {
     const key = getExpansionKey(type);
+    readListedCut(key);
     if (
       (expandingByKey.get(key) ?? NO_TYPES).some((outerType) => isSameExpansion(outerType, type))
     ) {
@@ -1838,8 +2262,9 @@ export const frameModel = (
       (sum, field, position) =>
         sum +
         (keys[position].length +
-          replaceFieldTokens(
-            field.text,
+          replaceTokens(
+            writeBoundNames(field.text),
+            FIELD_MARK,
             (token) => `${fieldBases.get(token) ?? ""}${"_".repeat(suffix)}`,
           ).length +
           6) *
@@ -1853,7 +2278,7 @@ export const frameModel = (
     isHeldOptional: boolean,
     isMethod: boolean,
   ): (Domain | Infinite)[] => {
-    const substituted = substitutions.get(type);
+    const substituted = getSubstitution(type);
     if (substituted !== undefined && substituted !== type) {
       return findSizedDomain(substituted, mask, undefined, isHeldOptional, isMethod);
     }
@@ -1876,15 +2301,12 @@ export const frameModel = (
         return domain;
       });
     }
-    if (
-      type.flags & ts.TypeFlags.Unknown ||
-      (type.flags & ts.TypeFlags.Any && node?.kind === ts.SyntaxKind.AnyKeyword)
-    ) {
+    if (type.flags & ts.TypeFlags.Unknown) {
       addAssumed(
         mask,
         `${checker.typeToString(type)} := ${UNKNOWN_VALUES.map((value) => value.label).join(", ")}`,
       );
-      const index = names.getFresh("index");
+      const index = getBoundName("index");
       return getUniform({
         text: `{[unknown |-> ${index}] : ${index} \\in 1..${UNKNOWN_VALUES.length}}`,
         size: UNKNOWN_VALUES.length,
@@ -1898,6 +2320,13 @@ export const frameModel = (
         : type.types;
       const writtenNode = findWrittenNode(type, node);
       const written = writtenNode === undefined ? [] : getWrittenMembers(writtenNode);
+      const places = new Map<ts.Type, WrittenPlace>();
+      for (let place = 0; place < written.length; place++) {
+        for (const member of written[place]) {
+          if (!places.has(member.type)) places.set(member.type, { place, node: member.node });
+        }
+      }
+      const getPlace = (member: ts.Type) => places.get(member)?.place ?? written.length;
       const literalTypes = members
         .filter((member) => getLiteral(member) !== undefined)
         .toSorted(
@@ -1905,18 +2334,18 @@ export const frameModel = (
             getLiteralRank(left) - getLiteralRank(right) ||
             (left.isNumberLiteral() && right.isNumberLiteral()
               ? left.value - right.value
-              : getPlace(written, left) - getPlace(written, right) ||
+              : getPlace(left) - getPlace(right) ||
                 compareNames(getLiteral(left) ?? "", getLiteral(right) ?? "")),
         );
       const placedTypes = members
         .filter((member) => !literalTypes.includes(member))
         .map((member) => {
-          const innerNode = written.flat().find((inner) => inner.type === member)?.node;
+          const innerNode = places.get(member)?.node;
           const rank = INTRINSICS.findIndex((intrinsic) => member.flags === intrinsic.flag);
           return {
             member,
             node: innerNode,
-            place: rank === -1 ? INTRINSICS.length + getPlace(written, member) : rank,
+            place: rank === -1 ? INTRINSICS.length + getPlace(member) : rank,
           };
         });
       const otherTypes = placedTypes
@@ -1957,7 +2386,7 @@ export const frameModel = (
           ? others.map((other, position) => {
               const kind = getValueKind(otherTypes[position].member);
               if (other.isTagged === true || kind === "bigint") return other;
-              const value = names.getFresh("value");
+              const value = getBoundName("value");
               return {
                 text: `{[${kind} |-> ${value}] : ${value} \\in (${other.text})}`,
                 size: other.size,
@@ -1988,9 +2417,9 @@ export const frameModel = (
     }
     const literal = getLiteral(type);
     if (literal !== undefined) return getUniform({ text: `{${literal}}`, size: 1 });
-    if (type.flags & ts.TypeFlags.Number) return getUniform({ text: "-3..3", size: 7 });
+    if (type.flags & ts.TypeFlags.Number) return getUniform(RUNGS[numberRung].numbers);
     if (type.flags & ts.TypeFlags.BigInt) {
-      const integer = names.getFresh("integer");
+      const integer = getBoundName("integer");
       return getUniform({ text: `{[bigint |-> ${integer}] : ${integer} \\in -3..3}`, size: 7 });
     }
     if (type.flags & ts.TypeFlags.String) {
@@ -2026,7 +2455,7 @@ export const frameModel = (
             return { text: `SUBSET (${elements[0].text})`, size: 2 ** elements[0].size };
           }
           if (isMapType(type)) {
-            const keys = names.getFresh("keys");
+            const keys = getBoundName("keys");
             return {
               text: `UNION {[${keys} -> (${elements[1].text})] : ${keys} \\in SUBSET (${elements[0].text})}`,
               size: (1 + elements[1].size) ** elements[0].size,
@@ -2047,7 +2476,7 @@ export const frameModel = (
           if (elements.length > 1) {
             return { text: elements.map((element) => `(${element.text})`).join(" \\X "), size };
           }
-          const element = names.getFresh("element");
+          const element = getBoundName("element");
           return { text: `{<<${element}>> : ${element} \\in (${elements[0].text})}`, size };
         },
       );
@@ -2109,7 +2538,7 @@ export const frameModel = (
             group,
             `${isMethod ? "methods" : "callbacks"} whose first argument no table keys as constants`,
           );
-          const value = names.getFresh("value");
+          const value = getBoundName("value");
           return {
             text: `{[constant |-> ${value}] : ${value} \\in (${values.text})}`,
             size: values.size,
@@ -2119,7 +2548,7 @@ export const frameModel = (
           group,
           `${isMethod ? "methods" : "callbacks"} as tables of ${first === undefined ? "no argument" : "their first argument"}`,
         );
-        const table = names.getFresh("table");
+        const table = getBoundName("table");
         return {
           text: `{[callback |-> ${table}] : ${table} \\in [(${keyDomain.text}) -> (${values.text})]}`,
           size: values.size ** keyDomain.size,
@@ -2162,22 +2591,64 @@ export const frameModel = (
       return getUniform(getInfinite(type, "tla-ts can't list the instances of a class"));
     }
     const fieldTypes = properties.map((property) => checker.getTypeOfSymbol(property));
-    const listedFields = findDomains(
-      fieldTypes,
-      properties.map((property) => {
-        const innerDeclaration = property.valueDeclaration;
-        return innerDeclaration !== undefined &&
-          (ts.isPropertySignature(innerDeclaration) || ts.isPropertyDeclaration(innerDeclaration))
-          ? innerDeclaration.type
-          : undefined;
-      }),
-      mask,
-      (position) => (properties[position].flags & ts.SymbolFlags.Optional) !== 0,
-      true,
-    );
-    return mapRungs(mask, [listedFields], (index, group): Domain | Infinite => {
+    const fieldNodes = properties.map((property) => {
+      const innerDeclaration = property.valueDeclaration;
+      return innerDeclaration !== undefined &&
+        (ts.isPropertySignature(innerDeclaration) || ts.isPropertyDeclaration(innerDeclaration))
+        ? innerDeclaration.type
+        : undefined;
+    });
+    const isOptionalField = (position: number) =>
+      (properties[position].flags & ts.SymbolFlags.Optional) !== 0;
+    const getRecordCount = (fields: readonly Domain[]) =>
+      fields.reduce(
+        (product, field, position) =>
+          product * (isOptionalField(position) ? field.size + 1 : field.size),
+        1,
+      );
+    const listedFields = findDomains(fieldTypes, fieldNodes, mask, isOptionalField, true);
+    const outerNumbers = numberRung;
+    const narrowedNumbers = RUNGS.map(() => outerNumbers);
+    for (let narrower = outerNumbers + 1; narrower < RUNGS.length; narrower++) {
+      const largeMask = getRungMask(mask, (index) => {
+        const fields = listedFields[index];
+        return Array.isArray(fields) && getRecordCount(fields) > setBound;
+      });
+      if (largeMask === 0) break;
+      numberRung = narrower;
+      const narrowed = findDomains(fieldTypes, fieldNodes, largeMask, isOptionalField, true);
+      numberRung = outerNumbers;
+      let isNarrowed = false;
+      for (let index = 0; index < RUNGS.length; index++) {
+        const fields = narrowed[index];
+        const before = listedFields[index];
+        if (
+          (largeMask & (1 << index)) === 0 ||
+          !Array.isArray(fields) ||
+          !Array.isArray(before) ||
+          getRecordCount(fields) === getRecordCount(before)
+        )
+          continue;
+        listedFields[index] = fields;
+        narrowedNumbers[index] = narrower;
+        isNarrowed = true;
+      }
+      if (!isNarrowed) break;
+    }
+    return mapRungs(mask, [listedFields, narrowedNumbers], (index, group): Domain | Infinite => {
       const fields = listedFields[index];
       if (!Array.isArray(fields)) return fields;
+      if (narrowedNumbers[index] !== outerNumbers) {
+        const numbers = RUNGS[narrowedNumbers[index]].numbers.text;
+        const count = getRecordCount(fields);
+        if (count > setBound) {
+          return getInfinite(
+            type,
+            `it has ${count.toLocaleString("en-US")} values with numbers as ${numbers}, more than the ${setBound.toLocaleString("en-US")} TLC lists`,
+          );
+        }
+        addAssumed(group, `numbers in ${printType(type)} as ${numbers}`);
+      }
       const keys = properties.map((property) => property.name);
       const unnamed = keys.find((key) => !isNumericKey(key) && !isFieldName(key));
       if (unnamed !== undefined) return getInfinite(type, `TLA+ can't name the field ${unnamed}`);
@@ -2191,12 +2662,7 @@ export const frameModel = (
         );
       }
       if (optional.length > 0) {
-        const count = fields.reduce(
-          (product, field, position) =>
-            product * (optional.includes(position) ? field.size + 1 : field.size),
-          1,
-        );
-        if (count > setBound) {
+        if (getRecordCount(fields) > setBound) {
           return getInfinite(type, `it has more than ${setBound} values, which TLC lists at most`);
         }
         if (getRecordLength(keys, fields, optional, 0) > MOST_DOMAIN_CHARACTERS) {
@@ -2206,7 +2672,7 @@ export const frameModel = (
           );
         }
         if (getRecordLength(keys, fields, optional, MOST_FIELD_SUFFIX) > MOST_DOMAIN_CHARACTERS) {
-          unsureRungs |= group;
+          addUnsure(group);
         }
         const parts = Array.from({ length: 2 ** optional.length }, (_value, held) => {
           const shown = keys.flatMap((_innerValue, position) => {
@@ -2214,7 +2680,7 @@ export const frameModel = (
             return bit === -1 || held & (1 << bit) ? [position] : [];
           });
           return shown.length === 0
-            ? { text: `{[${names.getFresh("field")} \\in {} |-> TRUE]}`, size: 1 }
+            ? { text: `{[${getBoundName("field")} \\in {} |-> TRUE]}`, size: 1 }
             : {
                 text: `[${shown.map((position) => `${keys[position]} : (${fields[position].text})`).join(", ")}]`,
                 size: shown.reduce((product, position) => product * fields[position].size, 1),
@@ -2268,7 +2734,7 @@ export const frameModel = (
   const getDomain = (parameter: Parameter) => {
     const node = parameter.node;
     const domain = findDomain(parameter.type, node.type);
-    if (!isInfinite(domain)) return domain;
+    if (!isInfinite(domain)) return writeBoundNames(domain);
     const name = ts.isIdentifier(node.name) ? node.name.text : undefined;
     if (name === undefined) throw new TlaTypeScriptError(getMessage(domain), node);
     throw new TlaTypeScriptError(
@@ -2405,11 +2871,17 @@ export const frameModel = (
       (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0
     );
   };
-  const getUnlistedKind = (type: ts.Type): string | undefined => {
-    if (type.flags & ts.TypeFlags.Any) return UNTYPED_KIND;
+  const getUnlistedKind = (type: ts.Type, node?: ts.TypeNode): string | undefined => {
+    if (type.flags & ts.TypeFlags.Any) return node === undefined ? UNTYPED_KIND : ANY_KIND;
     if (type.flags & ts.TypeFlags.Unknown) return "unknown";
+    if (
+      checker.isArrayType(type) &&
+      getTypeArguments(type).some((element) => element.flags & ts.TypeFlags.Any)
+    ) {
+      return `an array of ${ANY_KIND}`;
+    }
     if (type.isUnion()) {
-      const kinds = type.types.map(getUnlistedKind);
+      const kinds = type.types.map((member) => getUnlistedKind(member));
       const kind = UNLISTED_KINDS.find((candidate) => kinds.includes(candidate));
       return kind === undefined ? undefined : `a union with ${kind}`;
     }
@@ -2467,7 +2939,7 @@ export const frameModel = (
     if (found !== undefined) {
       const unlisted = found.parameter;
       const type = unlisted.type;
-      const kind = getUnlistedKind(type);
+      const kind = getUnlistedKind(type, unlisted.node.type);
       const domain = getListedText(type, facts.domains[found.index]);
       const kinds = getMixedKinds(type);
       if (kind !== undefined) {
@@ -2518,14 +2990,18 @@ export const frameModel = (
     return (index: number): ExportFacts => ({
       parameters,
       domains: domains.map((domain) => domain[index]),
-      assumed: [...new Set([...assumed[index]].map(resolveFields))].toSorted(
-        (left, right) => Number(right.includes(" := ")) - Number(left.includes(" := ")),
-      ),
+      assumed: [
+        ...new Set([...assumed[index]].map((note) => writeBoundNames(resolveFields(note)))),
+      ].toSorted((left, right) => Number(right.includes(" := ")) - Number(left.includes(" := "))),
       guarded,
     });
   };
-  const isInstantiated = (taken: readonly string[]) =>
+  const hasSampleNote = (taken: readonly string[]) =>
     taken.some((entry) => !entry.startsWith("arrays up to length"));
+  const isInstantiated = (taken: readonly string[]) =>
+    taken.some(
+      (entry) => !entry.startsWith("arrays up to length") && !entry.startsWith("numbers in "),
+    );
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
   const callSites = new Map<string, CallSite[]>();
@@ -2557,18 +3033,21 @@ export const frameModel = (
       );
     }),
   );
-  const importsReact = sourceFile.statements.some(
-    (statement) =>
-      ts.isImportDeclaration(statement) &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
-      statement.moduleSpecifier.text === "react",
-  );
+  const importsReact = (file: ts.SourceFile) =>
+    file.statements.some(
+      (statement) =>
+        ts.isImportDeclaration(statement) &&
+        ts.isStringLiteral(statement.moduleSpecifier) &&
+        statement.moduleSpecifier.text === "react",
+    );
+  const getShownName = (definition: Exported) =>
+    definition.imported?.path ?? bindings.get(definition.name) ?? definition.name;
   const hooks = new Set(
     exported.filter(
       (definition) =>
-        importsReact &&
+        importsReact(definition.declaration.getSourceFile()) &&
         !components.has(definition) &&
-        /^use[A-Z0-9]/.test(bindings.get(definition.name) ?? definition.name),
+        /^use[A-Z0-9]/.test(definition.imported?.name ?? getShownName(definition)),
     ),
   );
   const called = exported.filter((definition, exportIndex) => {
@@ -2610,29 +3089,32 @@ export const frameModel = (
         : undefined);
     const signatureText =
       definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
-    const taking = isInstantiated(taken)
+    const taking = hasSampleNote(taken)
       ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
       : "";
     const props = getParameters(definition).at(0);
-    const shownName = bindings.get(definition.name) ?? definition.name;
+    const shownName = getShownName(definition);
+    const calledName = definition.imported?.path ?? definition.name;
     const untyped =
       reason === undefined || isStep || getTag(definition) !== undefined
         ? undefined
         : findUnlisted(facts)?.parameter;
+    const untypedKind =
+      untyped === undefined ? undefined : getUnlistedKind(untyped.type, untyped.node.type);
     const sites =
-      untyped === undefined || getUnlistedKind(untyped.type) !== UNTYPED_KIND
+      untypedKind !== UNTYPED_KIND && untypedKind !== ANY_KIND
         ? []
         : findCallSites(definition.node, calleeNames.get(definition) ?? new Set());
     if (untyped !== undefined && sites.length > 0) {
       callSites.set(definition.name, sites);
       notes.push(
-        `tla-ts calls ${definition.name}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${UNTYPED_KIND}: ${sites.map((site) => site.origin).join(", ")}`,
+        `tla-ts calls ${calledName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${untypedKind}: ${sites.map((site) => site.origin).join(", ")}`,
       );
       return true;
     }
     if (reason !== undefined)
       notes.push(
-        `tla-ts ${isComponent || isHook ? `renders no ${shownName}` : `calls no ${definition.name}`}${signatureText}: ${reason}`,
+        `tla-ts ${isComponent || isHook ? `renders no ${shownName}` : `calls no ${calledName}`}${signatureText}: ${reason}`,
       );
     else if (isComponent)
       notes.push(
@@ -2643,7 +3125,7 @@ export const frameModel = (
         `tla-ts renders ${shownName} as a React hook, in a component that calls it${definition.node.parameters.length === 0 ? "" : " with each argument list"}, with react-dom/server's renderToString${signatureText}${taking}`,
       );
     else if (signatureText !== "" || taking !== "")
-      notes.push(`tla-ts calls ${definition.name}${signatureText}${taking}`);
+      notes.push(`tla-ts calls ${calledName}${signatureText}${taking}`);
     if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
   });
@@ -2660,12 +3142,13 @@ export const frameModel = (
     notes.push(`tla-ts calls no ${unplain.name}: it is ${kind}`);
   }
   for (const definition of called) {
-    const findThis = (node: ts.Node): ts.Node | undefined =>
-      node.kind === ts.SyntaxKind.ThisKeyword
-        ? node
-        : ts.isFunctionLike(node) && !ts.isArrowFunction(node)
-          ? undefined
-          : ts.forEachChild(node, findThis);
+    const findThis = (node: ts.Node): ts.Node | undefined => {
+      if (node.kind === ts.SyntaxKind.ThisKeyword) return node;
+      const outer = getOuterParts(node);
+      return outer === undefined
+        ? ts.forEachChild(node, findThis)
+        : outer.map(findThis).find((found) => found !== undefined);
+    };
     const found =
       definition.label === undefined || ts.isArrowFunction(definition.node)
         ? undefined
@@ -2700,17 +3183,17 @@ export const frameModel = (
       const variableNotes = assumed[RUNGS.indexOf(rung)];
       variableNotes.clear();
       const domain = findDomain(getType(declaration), declaration.type);
-      const taken = [...variableNotes];
+      const taken = [...variableNotes].map(writeBoundNames);
       if (isInfinite(domain)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
         );
-      } else if (isInstantiated(taken)) {
+      } else if (hasSampleNote(taken)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: only a call's arguments take ${taken.join("; ")}`,
         );
       } else {
-        init.push(`${variable.name} \\in ${domain}`);
+        init.push(`${variable.name} \\in ${writeBoundNames(domain)}`);
       }
     }
   }
@@ -2760,7 +3243,9 @@ export const frameModel = (
     const typeDomains = parameters.map((parameter, index) =>
       chosen.has(parameter) ? findDomain(parameter.type, parameter.node.type) : domains[index],
     );
-    const finite = typeDomains.flatMap((domain) => (isInfinite(domain) ? [] : [domain]));
+    const finite = typeDomains.flatMap((domain) =>
+      isInfinite(domain) ? [] : [writeBoundNames(domain)],
+    );
     if (finite.length < typeDomains.length) {
       fairness.push(`${kind}(${step})`);
       return;
@@ -2950,20 +3435,20 @@ export const frameModel = (
           calledOnLiterals: callSites.size,
         }
       : undefined,
-    isAugmented: program.isAugmented,
     text,
     source: parseModule(text),
     config,
     variables: stateNames.map((name): StateVariable => ({ name })),
     notes,
     bindings,
+    imported,
     constructors,
     properties: new Set(
       exported.flatMap((definition) => (definition.label === undefined ? [] : [definition.name])),
     ),
     signatures: new Map(
       exported.flatMap((definition) =>
-        definition.signature === undefined
+        definition.signature === undefined || definition.imported !== undefined
           ? []
           : [[getBindingName(definition.identifier), definition.node] as const],
       ),

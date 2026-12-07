@@ -1229,6 +1229,15 @@ export const createInstantiation = (instantiation: Instantiation) => {
       const copy = getCopy(rewrite, key);
       return copy === undefined ? key : getEntry(key, copy, reservedKey);
     },
+    getLocalKey: (key: string) => {
+      const copy = getCopy(rewrite, key);
+      if (copy !== undefined) return getEntry(key, copy, undefined);
+      const definition = instantiation.getDefinition(key);
+      if (!definition) return key;
+      return instantiation.addDefinition(key, definition.name, false, getNormalCopy, () => ({
+        ...definition,
+      }));
+    },
     getQualifiedKey: (key: string, reservedKey?: string) => {
       const copy = getCopy(rewrite, key);
       if (copy !== undefined) return getEntry(key, copy, reservedKey);

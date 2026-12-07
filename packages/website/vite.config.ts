@@ -15,7 +15,7 @@ import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
 import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript/system";
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
-import { getPageFile } from "./src/router";
+import { getPageFile, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
   CompiledExample,
@@ -503,7 +503,7 @@ export default defineConfig({
   ],
   build: {
     rollupOptions: {
-      input: ["/index", ...ROUTES].map((route) =>
+      input: ["/index", ...ROUTES, NOT_FOUND_ROUTE].map((route) =>
         fileURLToPath(new URL(`.${route}.html`, import.meta.url)),
       ),
     },

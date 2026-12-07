@@ -209,6 +209,53 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("tla-ts calls set with Counter := newCounter(start)\n");
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
+
+    const getMeterRun = (bound: number, newMeter: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "box.ts"), BOX);
+      writeFileSync(
+        join(directory, "meter.ts"),
+        `import * as Box from "./box.ts";\nexport interface Counter {\n  count: number;\n  bump(): Counter;\n}\nexport const makeCounter = (start: 0 | 1): Box.Box<Counter> => {\n  const counter: Counter = { count: start, bump: () => counter };\n  return Box.of(counter);\n};\nexport interface Meter {\n  read(): number;\n}\nexport const fromCounter = (counter: Counter): Meter => ({ read: () => counter.count });\n${newMeter}let reading = 0;\nexport const measure = (meter: Meter) => {\n  reading = meter.read();\n};\nexport const isLow = () => reading < ${bound};\n`,
+      );
+      const meters =
+        newMeter === ""
+          ? "[0, 1].map((start) => model.fromCounter(Box.run(model.makeCounter(start))))"
+          : "[0, 1, 2].map((level) => model.newMeter(level))";
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const Box = await import(${JSON.stringify(pathToFileURL(join(directory, "box.ts")).href)});\nconst model = await import(${JSON.stringify(pathToFileURL(join(directory, "meter.ts")).href)});\nconsole.log(${meters}.some((meter) => (model.measure(meter), !model.isLow())));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+      return { node, cli: runCli(directory, ["meter.ts"]) };
+    };
+    const NEW_METER =
+      "export const newMeter = (level: 0 | 1 | 2): Meter => ({ read: () => level });\n";
+
+    it("unwraps no argument of a constructor where another constructor needs none", () => {
+      const result = getMeterRun(3, NEW_METER);
+      expect(result.node).toBe("false");
+      expect(result.cli.stdout).toContain("tla-ts calls measure with Meter := newMeter(level)\n");
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result where another constructor needs no unwrapped argument", () => {
+      const result = getMeterRun(2, NEW_METER);
+      expect(result.node).toBe("true");
+      expect(result.cli.stdout).toContain("Error: Invariant isLow is violated.");
+    });
+
+    it("unwraps a constructor's argument where no other constructor builds the type", () => {
+      const result = getMeterRun(2, "");
+      expect(result.node).toBe("false");
+      expect(result.cli.stdout).toContain(
+        "tla-ts calls measure with Counter := Box.run(makeCounter(start)); Meter := fromCounter(counter)\n",
+      );
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+    });
   });
 
   describe.each([
@@ -339,6 +386,17 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  const getNodeThrows = (directory: string, inputs: string) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)});\nconst thrown = new Set();\nfor (const input of ${inputs}) {\n  try {\n    model.check(input);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+      ],
+      { cwd: directory, encoding: "utf8" },
+    ).stdout.trim();
+
   describe("calls a Date parameter with the dates at Date's boundaries", () => {
     const dates = [
       "Invalid Date",
@@ -348,16 +406,6 @@ describe("the CLI with TypeScript files", () => {
       "2024-02-29T12:30:45.678Z",
       "+275760-09-13T00:00:00.000Z",
     ];
-    const getNodeThrows = (directory: string, inputs: string) =>
-      spawnSync(
-        process.execPath,
-        [
-          "--input-type=module",
-          "-e",
-          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)});\nconst thrown = new Set();\nfor (const input of ${inputs}) {\n  try {\n    model.check(input);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
-        ],
-        { cwd: directory, encoding: "utf8" },
-      ).stdout.trim();
     const announced = `tla-ts calls check with Date := ${dates.map((date) => `new Date(${JSON.stringify(date)})`).join(", ")}\n`;
 
     it.each([
@@ -436,6 +484,47 @@ describe("the CLI with TypeScript files", () => {
       );
       expect(runCli(directory, ["model.ts"]).stdout).toContain(
         "tla-ts calls no check: its parameter date is an object with methods, whose values tla-ts can't list",
+      );
+    });
+  });
+
+  describe("lists a record's numbers from fewer values where the record has more than TLC lists", () => {
+    const fields =
+      "  a: number;\n  b: number;\n  c: number;\n  d: number;\n  e: number;\n  f: number;\n  g?: number;\n";
+
+    it.each([
+      ['throw new RangeError("both -1")', '["both -1"]'],
+      ["return 0", "[]"],
+    ])("agrees with Node where check runs %s once two fields are -1", (handled, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export interface Span {\n${fields}}\nexport const check = (span: Span) => {\n  if (span.a === -1 && span.b === -1) ${handled};\n  return span.a + span.b + span.c + span.d + span.e + span.f + (span.g ?? 0);\n};\n`,
+      );
+      expect(
+        getNodeThrows(
+          directory,
+          `["a", "b", "c", "d", "e", "f"].reduce((spans, key) => spans.flatMap((span) => [-1, 0, 1].map((value) => ({ ...span, [key]: value }))), [{}]).flatMap((span) => [span, { ...span, g: undefined }, ...[-1, 0, 1].map((value) => ({ ...span, g: value }))])`,
+        ),
+      ).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stdout).toContain("tla-ts calls check with numbers in Span as -1..1\n");
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "check throws: both -1",
+      );
+    });
+
+    it("stops with the count where numbers as 0..1 still give more values than TLC lists", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export interface Wide {\n${Array.from({ length: 20 }, (_value, index) => `  f${index}: number;\n`).join("")}}\nexport const check = (wide: Wide) => wide.f0;\n`,
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts calls no check: its parameter wide takes values it can't list: Wide isn't finite: it has 1,048,576 values with numbers as 0..1, more than the 1,000,000 TLC lists\n",
       );
     });
   });
@@ -737,6 +826,66 @@ describe("the CLI with TypeScript files", () => {
       expect(getExit(result)).toEqual([75, ""]);
       expect(result.stdout).toContain(
         "tla-ts calls no shout: its parameter text is any, as an untyped parameter is, whose values tla-ts can't list\n",
+      );
+    });
+  });
+
+  describe("checks an export whose parameter is typed any only on its program's own literal calls", () => {
+    const writePackage = (calls: string) => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "test"));
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const shout = (text: any) => text.toUpperCase();\n",
+      );
+      writeFileSync(
+        join(directory, "test/shout.ts"),
+        `import { shout } from "../lib.ts";\nconsole.log(${calls});\n`,
+      );
+      return directory;
+    };
+
+    it.each([
+      ['"hi"', 0],
+      ["5", 10],
+    ])("agrees with Node where the program passes %s", (argument, status) => {
+      const directory = writePackage(`shout(${argument})`);
+      const node = runNode(directory, "test/shout.ts");
+      expect(node.status).toBe(status === 0 ? 0 : 1);
+      if (status !== 0)
+        expect(node.stderr).toContain("TypeError: text.toUpperCase is not a function");
+      const result = runCli(directory, ["lib.ts"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        "tla-ts calls shout only on the program's own literal calls, as its parameter text is any: test/shout.ts:2\n",
+      );
+      if (status !== 0)
+        expect(result.stdout).toContain(
+          "shout throws: TypeError: text.toUpperCase is not a function",
+        );
+    });
+
+    it("calls it with no value where no call passes only literals", () => {
+      const directory = writePackage('shout(process.argv[2] ?? "hi")');
+      expect(runNode(directory, "test/shout.ts").status).toBe(0);
+      const result = runCli(directory, ["lib.ts"]);
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain(
+        "tla-ts calls no shout: its parameter text is any, whose values tla-ts can't list\n",
+      );
+    });
+
+    it("names an array of any as the kind of a rest parameter that it can't list", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const shoutAll = (...texts: Array<any>) => texts.map((text) => text.toUpperCase());\n",
+      );
+      const result = runCli(directory, ["lib.ts"]);
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain(
+        "tla-ts calls no shoutAll: its parameter texts is an array of any, whose values tla-ts can't list\n",
       );
     });
   });

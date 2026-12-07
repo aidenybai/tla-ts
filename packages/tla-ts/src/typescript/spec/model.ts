@@ -50,11 +50,7 @@ interface JsTlaScript {
   isScript: true;
   notes: string[];
   exportCounts: ExportCounts | undefined;
-  isAugmented: boolean;
 }
-
-export const getAugmentedNote = (fileName: string) =>
-  `tla-ts reads the types of ${fileName.slice(fileName.lastIndexOf("/") + 1)} in a program of its own [augmented]: another file of its run augments what they read`;
 
 const MODEL_DEFINITIONS =
   foldNames(String.raw`CharacterOf == [u \in {CharacterUnits[c] : c \in DOMAIN CharacterUnits} |-> CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = u]
@@ -555,6 +551,12 @@ interface Converter {
   lowered: string | undefined;
 }
 
+interface ConstructedTable {
+  construct: string;
+  built: string;
+  constructs: string;
+}
+
 interface ModelPlan {
   isScript: false;
   code: string;
@@ -562,7 +564,6 @@ interface ModelPlan {
   entries: ReadonlySet<string>;
   reads: string;
   isShareable: boolean;
-  isAugmented: boolean;
   domDefinitions: readonly CodeDefinition[] | undefined;
   getSteps: (file: number) => string;
   extensions: readonly string[];
@@ -640,7 +641,6 @@ export const planModel = (
       isScript: true,
       notes: today.notes,
       exportCounts: today.exportCounts,
-      isAugmented: today.isAugmented,
     };
   }
   const module = today.source;
@@ -778,6 +778,15 @@ export const planModel = (
       node: found.node,
     });
   }
+  for (const [binding, imported] of today.imported) {
+    exported.set(binding, {
+      parameters: imported.node.parameters.map((parameter) => parameter.name.getText()),
+      types: imported.node.parameters.map((parameter) => parameter.type),
+      tags: getTags(imported.statement),
+      documented: getDocumentedErrors(imported.statement),
+      node: imported.node,
+    });
+  }
   for (const [name, binding] of bindings) {
     if (today.variables.some((stateVariable) => stateVariable.name === name)) continue;
     if (today.properties.has(name)) continue;
@@ -790,7 +799,13 @@ export const planModel = (
   const steps: string[] = [];
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
-  const appended = isDriven ? [DRIVER_CODE] : [];
+  const appended = [
+    ...(isDriven ? [DRIVER_CODE] : []),
+    ...[...today.imported].map(
+      (entry) =>
+        `import { ${/^[A-Za-z_$][\w$]*$/.test(entry[1].name) ? entry[1].name : JSON.stringify(entry[1].name)} as ${entry[0]} } from ${JSON.stringify(entry[1].specifier)};`,
+    ),
+  ];
   const entries = new Set(isDriven ? Object.values(DRIVER) : []);
   let count = 0;
   const define = (prefix: string, innerText: (name: string) => string) => {
@@ -881,23 +896,52 @@ export const planModel = (
         : `c == ${call}\n      r == IF IsAbrupt(c) THEN c ELSE PathCall(c.s, <<${runner.map(getUnits).join(", ")}>>, FALSE, <<Val(c)>>)`
     }`;
   };
+  const getStepStart = () => {
+    const definition = `ModelStepStart == StepStart(${lowered === undefined ? "ModelStartState" : "ModelState(ModelInitial)"})`;
+    if (!steps.includes(definition)) steps.push(definition);
+    return "ModelStepStart";
+  };
+  const constructedTables = new Map<string, ConstructedTable>();
+  const getConstructedTable = (domain: Expression) => {
+    const key = getDomainKey(domain);
+    const known = constructedTables.get(key);
+    if (known !== undefined) return known;
+    const construct = define(
+      "Construct",
+      (name) => `${name}(s, x) ==\n  LET ${getConstructedCall(domain, "s")}\n  IN r`,
+    );
+    const stepStart = getStepStart();
+    const built = define(
+      "Built",
+      (name) =>
+        `${name} == TLCEval([x \\in ${printExpression(domain)} |-> ${construct}(${stepStart}, x)])`,
+    );
+    const table = {
+      construct,
+      built,
+      constructs: define("Constructs", (name) => `${name}(x) == ${built}[x].c.type # "throw"`),
+    };
+    constructedTables.set(key, table);
+    return table;
+  };
+  const isConstructsFilter = (
+    expression: Expression,
+  ): expression is Extract<Expression, { kind: "SetFilter" }> =>
+    expression.kind === "SetFilter" &&
+    expression.predicate.kind === "Apply" &&
+    /^Constructs\d+$/.test(expression.predicate.operator);
   const filterConstructed = (expression: Expression): Expression =>
     JSON.parse(JSON.stringify(expression), (_value, value: unknown) => {
       if (typeof value !== "object" || value === null || !isExpression(value)) return value;
+      if (isConstructsFilter(value) && isConstructsFilter(value.bound.set)) return value.bound.set;
       if (getConstructed(value) === undefined) return value;
-      const state = lowered === undefined ? "ModelStartState" : "ModelState(ModelInitial)";
-      const operator = define(
-        "Constructs",
-        (name) =>
-          `${name}(x) ==\n  LET ${getConstructedCall(value, state)}\n  IN r.c.type # "throw"`,
-      );
       const location = value.location;
       return {
         kind: "SetFilter",
         bound: { pattern: { kind: "Name", name: "constructed" }, set: value },
         predicate: {
           kind: "Apply",
-          operator,
+          operator: getConstructedTable(value).constructs,
           args: [{ kind: "Identifier", name: "constructed", location }],
           location,
         },
@@ -993,11 +1037,23 @@ export const planModel = (
     }
     if (domain.kind === "SetFilter") return createConverter(domain.bound.set);
     if (getConstructed(domain) !== undefined) {
+      const renamed = copyDefinitions(renameModelValues(domain));
+      const table = getConstructedTable(
+        renamed.kind === "SetMap"
+          ? {
+              ...renamed,
+              bounds: renamed.bounds.map((bound) => ({
+                ...bound,
+                set: filterConstructed(bound.set),
+              })),
+            }
+          : renamed,
+      );
       return lowerAs(
         define(
           "Convert",
           (name) =>
-            `${name}(s, x) ==\n  LET ${getConstructedCall(domain, "s")}\n  IN IF r.c.type = "throw" THEN Assert(FALSE, "tla-ts can't construct a value whose constructor throws: " \\o ThrownText(r)) ELSE [s |-> r.s, v |-> Val(r)]`,
+            `${name}(s, x) ==\n  LET r == IF s = ${getStepStart()} /\\ x \\in DOMAIN ${table.built} THEN ${table.built}[x] ELSE ${table.construct}(s, x)\n  IN IF r.c.type = "throw" THEN Assert(FALSE, "tla-ts can't construct a value whose constructor throws: " \\o ThrownText(r)) ELSE [s |-> r.s, v |-> Val(r)]`,
         ),
         undefined,
       );
@@ -1849,7 +1905,7 @@ export const planModel = (
     const domain = getArgumentDomain(set);
     const convert = define(
       "ConvertedAtStart",
-      (operatorName) => `${operatorName}(x) == ${converter}(StepStart(${getState(started)}), x)`,
+      (operatorName) => `${operatorName}(x) == ${converter}(${getStepStart()}, x)`,
     );
     // TLC evaluates a function constructor's body at each application; TLCEval makes a table.
     const table = define(
@@ -1962,7 +2018,9 @@ export const planModel = (
       thrown.push(outcome);
       const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const binding = bindings.get(name);
-      const shownName = binding === "*default*" ? "default" : (binding ?? name);
+      const shownName =
+        today.imported.get(binding ?? "")?.path ??
+        (binding === "*default*" ? "default" : (binding ?? name));
       const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(IF ${outcome}[2] THEN ${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1] ELSE ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
@@ -2380,6 +2438,7 @@ export const planModel = (
               ? NATIVE_MODULE
               : compiled.loadModule(name),
       isScript: false,
+      learnEvalSource: (key) => finish(compiled.learnEvalSource(key), shared),
       variables: today.variables,
       notes,
       exportCounts: today.exportCounts,
@@ -2398,7 +2457,6 @@ export const planModel = (
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
-    isAugmented: today.isAugmented,
     domDefinitions: isDriven ? getDomDefinitions(getDomDeclarations(library)) : undefined,
     getSteps: (innerFile: number) =>
       getModelSteps(innerFile, "Completed(ApplyTo(RunProgram, s)).s"),
@@ -2443,9 +2501,8 @@ export const compileModelToJsTla = (
     isStrict,
     heldExports,
   );
-  const augmented = plan.isAugmented ? [getAugmentedNote(fileName)] : [];
-  if (plan.isScript) return { ...plan, notes: [...augmented, ...plan.notes] };
-  const model = plan.finish(
+  if (plan.isScript) return plan;
+  return plan.finish(
     compileToJsTla(
       plan.code,
       fileName,
@@ -2463,5 +2520,4 @@ export const compileModelToJsTla = (
       system,
     ),
   );
-  return { ...model, notes: [...augmented, ...model.notes] };
 };

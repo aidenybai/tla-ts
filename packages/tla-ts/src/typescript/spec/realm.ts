@@ -78,7 +78,12 @@ const MODELED_GLOBALS = new Set([
   "MessageChannel",
 ]);
 
-const QUIET_CONSTRUCTORS = new Set(["TextEncoder", "TextDecoder", "AbortController"]);
+const QUIET_CONSTRUCTORS = new Set([
+  "TextEncoder",
+  "TextDecoder",
+  "AbortController",
+  "ReadableStream",
+]);
 
 const LOCALE_SERVICES = [
   "Collator",
@@ -256,7 +261,7 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
         const supported: unknown = Reflect.apply(
           Reflect.get(Reflect.get(Intl, service), "supportedLocalesOf"),
           undefined,
-          [canonical, { localeMatcher }],
+          [tag, { localeMatcher }],
         );
         return Array.isArray(supported) && supported.length > 0;
       });

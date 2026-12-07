@@ -51,7 +51,7 @@ const FONTS = [
     family: "Departure Mono",
     fileName: "departure-mono.woff2",
     source: "fonts/departure-mono/DepartureMono-Regular.woff2",
-    text: "TLA-ts Formally Verified TypeScript",
+    text: "TLA-ts 404 Formally Verified TypeScript",
     weight: "400",
     variationAxes: undefined,
     isInline: true,
