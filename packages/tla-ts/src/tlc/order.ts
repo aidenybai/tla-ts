@@ -13,7 +13,7 @@ import { createMissingModuleError, createSanyError, TlaSyntaxError } from "../er
 import { getJavaHashCode } from "../java-hash";
 import type { OperatorLevels } from "../levels";
 import { tokenize, type Token } from "../lexer";
-import { extractModule, parseModule, parseModuleTokens } from "../parser";
+import { extractModule, parse, parseModule } from "../parser";
 import { isBefore } from "../resolve";
 import type { ParsedSource } from "../sany/generator";
 import { SANY_STANDARD_MODULES } from "../sany/modules";
@@ -469,7 +469,7 @@ const readModuleText = (
     ranges: getRanges(list),
     getModule: () => {
       if (parsedModule !== undefined) return parsedModule;
-      parsedModule = text === undefined ? parseModule("") : parseModuleTokens(text, tokens);
+      parsedModule = text === undefined ? parseModule("") : parse(text, "tlc", tokens);
       tokens = [];
       return parsedModule;
     },
