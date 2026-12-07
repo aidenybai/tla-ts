@@ -276,10 +276,13 @@ const createDefine =
 const isStringCharacter = (code: number) =>
   (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 12 || code === 13;
 
-export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin[] => {
+export const createJsTlaProgramOperators = (
+  callReplaced: CallReplaced,
+  definitionNames: readonly string[],
+): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
-    ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced) : []),
+    ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced, definitionNames) : []),
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;

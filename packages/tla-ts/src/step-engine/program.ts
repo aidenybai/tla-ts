@@ -98,7 +98,7 @@ const INTRINSIC_KINDS = new Map<string, Kind>([
   ["InCallerRealm", "result"],
 ]);
 
-const isStop = (expression: Expression) =>
+export const isStop = (expression: Expression) =>
   expression.kind === "Apply" && expression.operator === "Assert";
 
 const inferExpressionKind = (

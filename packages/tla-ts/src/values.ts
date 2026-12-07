@@ -1318,6 +1318,30 @@ export const raiseValueFlags = (flags: number) => {
 
 export const getModelValueCount = () => modelValues.size;
 
+interface ValueState {
+  rankedCount: number;
+  modelValueCount: number;
+  flags: number;
+  unorderedString: string | undefined;
+}
+
+export const getValueState = (): ValueState => ({
+  rankedCount: stringOrder.texts.length,
+  modelValueCount: modelValues.size,
+  flags: getValueFlags(),
+  unorderedString: stringOrder.unorderedString,
+});
+
+export const restoreValueState = (state: ValueState) => {
+  truncateStringOrder(state.rankedCount);
+  stringOrder.unorderedString = state.unorderedString;
+  let index = 0;
+  for (const name of modelValues.keys())
+    if (index++ >= state.modelValueCount) modelValues.delete(name);
+  hasStreamedSet = (state.flags & STREAMED_SET_MADE) !== 0;
+  isTypedModelValueCreated = (state.flags & TYPED_MODEL_VALUE_MADE) !== 0;
+};
+
 export const markStreamedSet = <Streamed extends UnionValue | SetOperationValue | FilteredSetValue>(
   value: Streamed,
 ) => {

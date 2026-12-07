@@ -1,10 +1,19 @@
-import type { Builtin, Context, Environment } from "./evaluate";
+import {
+  getDefinitionClosure,
+  getOperatorCode,
+  type ArgumentBinding,
+  type Builtin,
+  type Context,
+  type Environment,
+} from "./evaluate";
 import { TlaError, TlaStepEngineDifferenceError, TlaStepEngineFallback } from "./errors";
 import { isCheckKept } from "./js-tla-canonical";
 import {
   createRecord,
   createTuple,
   formatValue,
+  getValueState,
+  restoreValueState,
   isCanonicalPage,
   valuesEqual,
   type Value,
@@ -37,12 +46,21 @@ import {
   runFragment,
   toNative,
   toResultTla,
+  type Fragment,
   type NativePorts,
   type Slot,
 } from "./step-engine/native-code";
 import { NativeHeap } from "./step-engine/native-heap";
 import { createNativePorts } from "./step-engine/native-ops";
-import { fromTla, isEmptyModel, toList, unitsToString } from "./step-engine/native-values";
+import {
+  fromTla,
+  isEmptyModel,
+  NRecord,
+  Raw,
+  toList,
+  toTla,
+  unitsToString,
+} from "./step-engine/native-values";
 
 type Mode = "off" | "on" | "differential" | "differential-nested";
 
@@ -101,6 +119,8 @@ const runNative = (
 ): Value | undefined => {
   if (typeof state !== "object" || state.kind !== "Function") return undefined;
   const saved = { nativeHeap: registers.nativeHeap, constants: registers.constants };
+  const valueState = getValueState();
+  const unforcedCount = engine.program.context.environment.deferredStartup.size;
   stepEngine.nativeDepth++;
   try {
     registers.constants = engine.constants;
@@ -114,6 +134,9 @@ const runNative = (
   } catch (error) {
     if (!(error instanceof TlaStepEngineFallback)) throw error;
     addCount(counts.fallbacks, `native: ${error.message}`);
+    if (engine.program.context.environment.deferredStartup.size === unforcedCount) {
+      restoreValueState(valueState);
+    }
     if (stepEngine.nativeDepth > 1) saved.nativeHeap.discard();
     return undefined;
   } finally {
@@ -204,6 +227,39 @@ const getHookId = (name: string, args: Value[]) =>
     ? getNumber(args[4])
     : getNumber(getField(args[2], name === "ProgramRunBody" ? FIELDS.code : FIELDS.file));
 
+const getConverted = (result: Slot): Value => {
+  if (!(result instanceof NRecord)) throw new TlaStepEngineFallback("a conversion of another rep");
+  return createRecord([
+    ["s", registers.nativeHeap.materialize()],
+    ["v", toTla(toNative(result.fields.v))],
+  ]);
+};
+
+const isNativeConverter = (fragment: Fragment | null): fragment is Fragment =>
+  fragment !== null && fragment.rep === "record" && !fragment.isCrossing;
+
+const runConverter = (stepEngine: StepEngine, name: string, args: Value[], context: Context) => {
+  const engine = getProgram(stepEngine, context);
+  const key = `${name}@ProgramCode`;
+  const known = engine.natives?.fragments.get(key);
+  if (known !== undefined && !isNativeConverter(known)) return undefined;
+  return runNative(
+    stepEngine,
+    engine,
+    args[0],
+    (natives) => {
+      const fragment = getFragment(natives, key);
+      if (!isNativeConverter(fragment)) {
+        addCount(counts.fallbacks, `native: ${name} that doesn't compile`);
+        return NOT_COMPILED;
+      }
+      addCount(counts.entries, "Convert");
+      return runFragment(fragment, [new Raw(args[1])]);
+    },
+    getConverted,
+  );
+};
+
 const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], context: Context) =>
   name === "AssumedOf"
     ? runAssumed(stepEngine, args, getProgram(stepEngine, context))
@@ -226,7 +282,9 @@ const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], cont
       });
 
 const describeDifference = (native: Value, tla: Value): string => {
-  if (getField(native, FIELDS.s) === undefined) return findDifference(native, tla, "result");
+  if (getField(native, FIELDS.s) === undefined || getField(native, FIELDS.c) === undefined) {
+    return findDifference(native, tla, "result");
+  }
   const nativeState = getFieldOf(native, FIELDS.s);
   const tlaState = getFieldOf(tla, FIELDS.s);
   const parts: string[] = [];
@@ -311,8 +369,13 @@ const HOOKS: [string, number][] = [
   ["AssumedOf", 3],
 ];
 
+const CONVERTER = /^Convert\d+$/;
+
+const isConverter = (name: string) => CONVERTER.test(name);
+
 export const createStepEngineOperators = (
-  callReplaced: (name: string, args: Value[], context: Context | undefined) => Value,
+  replaced: (name: string, args: Value[], context: Context | undefined) => Value,
+  definitionNames: readonly string[],
 ): Builtin[] => {
   const stepEngine: StepEngine = {
     programs: new WeakMap(),
@@ -320,12 +383,28 @@ export const createStepEngineOperators = (
     hookDepth: 0,
     nativeDepth: 0,
   };
-  return HOOKS.map((hook) => ({
+  const callConverter = (name: string, args: Value[], context: Context | undefined) => {
+    const definition = context?.environment.replacedDefinitions.get(`${name}@ProgramCode`);
+    return context === undefined || definition?.kind !== "Operator"
+      ? replaced(name, args, context)
+      : getOperatorCode(getDefinitionClosure(definition), context.environment).call(
+          context,
+          ...args.map((value): ArgumentBinding => ({
+            kind: "Value",
+            value,
+            argument: undefined,
+            isSelf: false,
+          })),
+        );
+  };
+  const converters = definitionNames.filter(isConverter).map((name): [string, number] => [name, 2]);
+  return [...HOOKS, ...converters].map((hook) => ({
     kind: "Builtin",
     name: hook[0],
     arity: hook[1],
     evaluate: (args, context) => {
       const name = hook[0];
+      const callReplaced = isConverter(name) ? callConverter : replaced;
       if (
         MODE === "off" ||
         stepEngine.isComparing ||
@@ -338,7 +417,9 @@ export const createStepEngineOperators = (
       stepEngine.hookDepth++;
       let native: Value | undefined;
       try {
-        native = runNativeHook(stepEngine, name, args, context);
+        native = isConverter(name)
+          ? runConverter(stepEngine, name, args, context)
+          : runNativeHook(stepEngine, name, args, context);
       } finally {
         stepEngine.hookDepth--;
       }
