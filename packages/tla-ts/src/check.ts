@@ -1429,7 +1429,6 @@ const searchStates = (
     fingerprintStates,
     parents,
     actions,
-    depths,
     tracedSteps,
     isTraceRebuilt,
     captureOutput,
@@ -2477,12 +2476,18 @@ const searchStates = (
     const loop = isStuttering
       ? { result: undefined, lines: [] }
       : captureOutput(() =>
-          traces.findStepAction(cycleEnd, lastState, fingerprintStates[cycleStart], false),
+          traces.findStepAction(
+            cycleEnd,
+            lastState,
+            steps.length,
+            fingerprintStates[cycleStart],
+            false,
+          ),
         );
     const back =
       isStuttering || loop.result
         ? undefined
-        : traces.findSuccessorWithFingerprint(lastState, cycleEnd, cycleStart);
+        : traces.findSuccessorWithFingerprint(lastState, cycleEnd, steps.length, cycleStart);
     if (!isStuttering && !loop.result && !back) {
       options.onProgress?.({
         kind: "violation",
