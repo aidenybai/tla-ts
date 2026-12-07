@@ -770,6 +770,35 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("calls a function that an object's keys reach, which the script names nowhere else", () => {
+    const getSource = (expected: string) => `
+      const replacer = {
+        "a-b": function () {
+          return "first";
+        },
+        "c-d": () => "second",
+      };
+      const result = Object.entries(replacer)
+        .map((entry) => entry[0] + entry[1]())
+        .join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() =>
+        runInNewContext(stripTypeScriptTypes(getSource("a-bfirst,c-dsecond"))),
+      ).not.toThrow();
+      expect((await checkScript(getSource("a-bfirst,c-dsecond"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource("a-bsecond,c-dfirst")))).toThrow(
+        "a-bfirst,c-dsecond",
+      );
+      expect((await checkScript(getSource("a-bsecond,c-dfirst"))).message).toContain(THREW);
+    });
+  });
+
   describe("runs a script outside strict mode as sloppy code", () => {
     const getSource = (expected: string) => `
       function mapped(first: unknown) {
@@ -5799,6 +5828,37 @@ if (view !== "${expected}") throw new Error(view);
       it("rejects another result", async () => {
         expect(() => runInNewContext(getCaught(1))).toThrow("caught");
         expect((await checkScript(getCaught(1), false)).message).toContain(THREW);
+      });
+    });
+
+    describe.each([
+      ["f() = 1", "Invalid left-hand side in assignment"],
+      ["(f()) += 1", "Invalid left-hand side in assignment"],
+      ["++f()", "Invalid left-hand side expression in prefix operation"],
+      ["f()--", "Invalid left-hand side expression in postfix operation"],
+      ["for (f() in { a: 1 });", "Invalid left-hand side in for-loop"],
+      ["for (f() of [1]);", "Invalid left-hand side in for-loop"],
+    ])("an assignment to a call in %s, which V8 throws at run time", (target, message) => {
+      const getInnerSource = (directive: string) =>
+        `${directive}var seen = [];\nfunction f() { seen.push("called"); return {}; }\ntry { ${target}; } catch (error) { seen.push(error.name); }\nif (seen.join() !== "called,ReferenceError") throw new Error(seen.join());\n`;
+
+      it("rejects strict code, as the spec does", async () => {
+        expect(() => runInNewContext(getInnerSource('"use strict";\n'))).not.toThrow();
+        expect((await checkScript(getInnerSource('"use strict";\n'), false)).message).toContain(
+          `SyntaxError: ${message}`,
+        );
+        expect(
+          (await checkScript(`eval(${JSON.stringify(getInnerSource('"use strict";\n'))});`, false))
+            .message,
+        ).toContain(THREW);
+      });
+
+      it("runs sloppy code, as V8 does", async () => {
+        expect(() => runInNewContext(getInnerSource(""))).not.toThrow();
+        expect((await checkScript(getInnerSource(""), false)).message).toBeUndefined();
+        expect(
+          (await checkScript(`eval(${JSON.stringify(getInnerSource(""))});`, false)).message,
+        ).toBeUndefined();
       });
     });
   });
