@@ -829,4 +829,64 @@ describe("the CLI with TypeScript files", () => {
       );
     });
   });
+
+  describe("checks an export whose parameter is typed any only on its program's own literal calls", () => {
+    const writePackage = (calls: string) => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "test"));
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const shout = (text: any) => text.toUpperCase();\n",
+      );
+      writeFileSync(
+        join(directory, "test/shout.ts"),
+        `import { shout } from "../lib.ts";\nconsole.log(${calls});\n`,
+      );
+      return directory;
+    };
+
+    it.each([
+      ['"hi"', 0],
+      ["5", 10],
+    ])("agrees with Node where the program passes %s", (argument, status) => {
+      const directory = writePackage(`shout(${argument})`);
+      const node = runNode(directory, "test/shout.ts");
+      expect(node.status).toBe(status === 0 ? 0 : 1);
+      if (status !== 0)
+        expect(node.stderr).toContain("TypeError: text.toUpperCase is not a function");
+      const result = runCli(directory, ["lib.ts"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        "tla-ts calls shout only on the program's own literal calls, as its parameter text is any: test/shout.ts:2\n",
+      );
+      if (status !== 0)
+        expect(result.stdout).toContain(
+          "shout throws: TypeError: text.toUpperCase is not a function",
+        );
+    });
+
+    it("calls it with no value where no call passes only literals", () => {
+      const directory = writePackage('shout(process.argv[2] ?? "hi")');
+      expect(runNode(directory, "test/shout.ts").status).toBe(0);
+      const result = runCli(directory, ["lib.ts"]);
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain(
+        "tla-ts calls no shout: its parameter text is any, whose values tla-ts can't list\n",
+      );
+    });
+
+    it("names an array of any as the kind of a rest parameter that it can't list", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const shoutAll = (...texts: Array<any>) => texts.map((text) => text.toUpperCase());\n",
+      );
+      const result = runCli(directory, ["lib.ts"]);
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain(
+        "tla-ts calls no shoutAll: its parameter texts is an array of any, whose values tla-ts can't list\n",
+      );
+    });
+  });
 });

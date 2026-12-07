@@ -371,6 +371,8 @@ const checkSpec = async (
     );
   // A script that fails as Node would run it exits as Node does.
   const getNodeExit = compiled?.isScript ? (await import("./typescript")).getNodeExit : undefined;
+  const isLimitStop =
+    compiled === undefined ? undefined : (await import("./typescript")).isLimitStop;
   const getScriptExit = (message: string) => {
     const nodeExit = getNodeExit?.(message);
     if (nodeExit === undefined) return undefined;
@@ -537,7 +539,12 @@ const checkSpec = async (
             );
       const options: CheckOptions & CliSettings = {
         workers: args.workers,
-        programPath: compiled?.base === undefined ? compiled?.path : undefined,
+        workerProgram:
+          compiled !== undefined && compiled.base === undefined && args.workers > 1
+            ? (await import("../typescript/spec/worker-program")).encodeWorkerModules(
+                compiled.preparedModules,
+              )
+            : undefined,
         livenessCheck:
           livenessCheck === "off"
             ? "off"
@@ -698,7 +705,10 @@ const checkSpec = async (
       if (result.status === "success" && skippedLine !== undefined) console.log(skippedLine);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
-      return result.failure?.exitCode ?? EXIT_CODES[result.status];
+      const stopMessage = result.failure?.message ?? result.violation?.message;
+      return stopMessage !== undefined && isLimitStop?.(stopMessage) === true
+        ? EXIT_STATUS.specEvaluationFailure
+        : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
       if (!isSanyPrinted) return checkParsedSpec(undefined);
       const error = isStackOverflow(innerError)

@@ -41,6 +41,7 @@ import { getPatches, getSourceString } from "./units";
 import {
   type EvalEntry,
   type EvalSources,
+  type FunctionEntry,
   getContainsArguments,
   hasUseStrict,
   isDirectEval,
@@ -120,7 +121,7 @@ export interface ProgramRegion {
 
 interface SpecializedProgram {
   definitions: CodeDefinition[];
-  evals: EvalEntry[] | undefined;
+  evals: { entries: EvalEntry[]; functions: FunctionEntry[] } | undefined;
   regions: ProgramRegion[];
   words: Set<string>;
   identifiers: Set<string>;
@@ -515,13 +516,6 @@ const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
   (ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false);
 
 const isExported = (node: ts.Node) => hasModifier(node, ts.SyntaxKind.ExportKeyword);
-
-const isModuleItem = (node: ts.Statement) =>
-  ts.isImportDeclaration(node) ||
-  ts.isImportEqualsDeclaration(node) ||
-  ts.isExportDeclaration(node) ||
-  ts.isExportAssignment(node) ||
-  isExported(node);
 
 const getDeclaredName = (node: ts.FunctionDeclaration | ts.ClassDeclaration) =>
   node.name?.text ?? "*default*";
@@ -964,9 +958,12 @@ export const specialize = (
     }
     ts.forEachChild(node, countNames);
   };
-  const evalFiles = evals.sources.flatMap((source) =>
-    source.kind === "parsed" ? [source.sourceFile] : [],
-  );
+  const evalFiles = [
+    ...evals.sources.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
+    ...evals.functions.flatMap((source) =>
+      source.kind === "parsed" ? [source.node.getSourceFile()] : [],
+    ),
+  ];
   const sourceFiles = [...files.map((file) => file.sourceFile), ...evalFiles];
   for (const sourceFile of sourceFiles) countNames(sourceFile);
   const isProcessNode = isHostProcess(files);
@@ -4885,10 +4882,6 @@ export const specialize = (
     const statements = sourceFile.statements;
     const isStrict = hasUseStrict(statements);
     const scope: Scope = { isStrict, isClassBody: false, isAsyncGenerator: false };
-    const item = statements.find(isModuleItem);
-    if (item !== undefined) {
-      throw new TlaTypeScriptError("tla-ts can't compile a module as a script", item);
-    }
     const lexical = getLexicalDeclarations(statements, false);
     const lexicalNames = lexical.flatMap((declaration) => declaration.names);
     const varScoped = getVarScoped(statements);
@@ -5647,6 +5640,24 @@ export const specialize = (
       ? source
       : { kind: "compiled", key: source.key, ...evalCode(source.sourceFile, source.key.isStrict) },
   );
+  const functionEntries = evals.functions.map((source): FunctionEntry =>
+    source.kind === "rejected"
+      ? source
+      : {
+          kind: "compiled",
+          key: source.key,
+          code: functionCode(
+            {
+              node: source.node,
+              parameters: source.node.parameters,
+              body: source.node.body,
+              kind: "normal",
+            },
+            { isStrict: false, isClassBody: false, isAsyncGenerator: false },
+          ),
+          production: `${FUNCTION_PRODUCTIONS[getFlavor(source.node)]}Expression`,
+        },
+  );
   const defineDispatch = (
     name: string,
     params: string[],
@@ -5799,7 +5810,7 @@ export const specialize = (
       arity: getDefinitionArity(definition),
       code: definition,
     })),
-    evals: evals.ancestors.size === 0 ? undefined : evalEntries,
+    evals: evals.hasCalls ? { entries: evalEntries, functions: functionEntries } : undefined,
     regions,
     words,
     identifiers,

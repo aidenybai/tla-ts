@@ -151,6 +151,14 @@ const PORTED_INCLUDES = new Map([
     readFileSync(join(CONFORMANCE_DIRECTORY, "test262-sm-date-shell.ts"), "utf8"),
   ],
   [
+    "sm/non262-strict-shell.js",
+    readFileSync(join(CONFORMANCE_DIRECTORY, "test262-sm-strict-shell.ts"), "utf8"),
+  ],
+  [
+    "sm/non262-expressions-shell.js",
+    readFileSync(join(CONFORMANCE_DIRECTORY, "test262-sm-expressions-shell.ts"), "utf8"),
+  ],
+  [
     "sm/non262-TypedArray-shell.js",
     readFileSync(join(CONFORMANCE_DIRECTORY, "test262-sm-typed-array-shell.ts"), "utf8"),
   ],
@@ -169,14 +177,21 @@ const DONE_HARNESS = readFileSync(join(CONFORMANCE_DIRECTORY, "test262-done.ts")
 
 const HOST_HARNESS = readFileSync(join(CONFORMANCE_DIRECTORY, "test262-host.ts"), "utf8");
 
-const getHarness = (metadata: Metadata, source: string) =>
+const readHarnessFile = (name: string) =>
+  readFileSync(join(TEST262_DIRECTORY, "../harness", name), "utf8");
+
+const isHarnessTest = (id: string) => id.startsWith("harness/");
+
+const getHarness = (id: string, metadata: Metadata, source: string) =>
   [
-    HARNESS,
+    ...(isHarnessTest(id) ? ["assert.js", "sta.js"].map(readHarnessFile) : [HARNESS]),
     ...(metadata.flags.includes("async") ? [DONE_HARNESS] : []),
     ...(/\$262\b/.test(source) || metadata.includes.includes("detachArrayBuffer.js")
       ? [HOST_HARNESS]
       : []),
-    ...metadata.includes.flatMap((include) => PORTED_INCLUDES.get(include) ?? []),
+    ...(isHarnessTest(id)
+      ? metadata.includes.map(readHarnessFile)
+      : metadata.includes.flatMap((include) => PORTED_INCLUDES.get(include) ?? [])),
   ].join("\n");
 
 const getMetadata = (source: string): Metadata => {
@@ -209,12 +224,13 @@ const getMetadata = (source: string): Metadata => {
 
 const BUILT_STRING = /\bbuildString\(/;
 
-const getSkipReason = (metadata: Metadata) => {
+const getSkipReason = (id: string, metadata: Metadata) => {
   if (metadata.isNegative && !metadata.isSyntaxError && metadata.thrownType === undefined) {
     return "negative test";
   }
   const includes = metadata.includes.filter(
-    (include) => !HARNESS_INCLUDES.has(include) && !PORTED_INCLUDES.has(include),
+    (include) =>
+      !isHarnessTest(id) && !HARNESS_INCLUDES.has(include) && !PORTED_INCLUDES.has(include),
   );
   return includes.length > 0 ? `includes ${includes.join(", ")}` : undefined;
 };
@@ -798,7 +814,7 @@ const runTest = async (path: string): Promise<TestRun> => {
   const id = relative(TEST262_DIRECTORY, path);
   const read = readFileSync(path, "utf8");
   const metadata = getMetadata(read);
-  const skipReason = getSkipReason(metadata);
+  const skipReason = getSkipReason(id, metadata);
   if (skipReason !== undefined) return { id, outcome: "skipped", reason: skipReason };
   if (metadata.isSyntaxError) return runSyntaxTest(id, read, metadata);
   const source = BUILT_STRING.test(read) ? writeBuiltStrings(read) : read;
@@ -823,7 +839,7 @@ const runTest = async (path: string): Promise<TestRun> => {
   const programPath = isLinked ? getModulePath(path) : PROGRAM_PATH;
   if (isLinked) mkdirSync(dirname(programPath), { recursive: true });
   const isRaw = metadata.flags.includes("raw");
-  const body = isRaw ? source : `${getHarness(metadata, source)}\n${source}`;
+  const body = isRaw ? source : `${getHarness(id, metadata, source)}\n${source}`;
   const isSloppy = isRaw || metadata.flags.includes("noStrict");
   const program = isSloppy ? body : `"use strict"; ${body}`;
   const parseError = getParseError(
