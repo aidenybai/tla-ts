@@ -258,6 +258,8 @@ const VALUE_CANONICAL = 16;
 const VALUE_KEYS_ORDERLESS = 32;
 const VALUE_PAGE = 64;
 const VALUE_ENUMERATED_WITHIN = 128;
+export const VALUE_LAZY_RANGE = 256;
+const VALUE_NORMALIZE_ON_BUILD = 512;
 
 export const markCanonical = (value: FunctionValue) => {
   value.flags |= VALUE_CANONICAL;
@@ -2097,6 +2099,10 @@ const normalizeDeeplyWithin = (
       walked.push(value);
       // TLC normalizes a function's values here, but only sorts its domain.
       value.writtenKeys = undefined;
+      if ((value.flags & VALUE_LAZY_RANGE) !== 0) {
+        value.flags |= VALUE_NORMALIZE_ON_BUILD;
+        return pending;
+      }
       for (let index = 0; index < value.domain.length; index++) {
         const key = value.domain[index];
         const item = value.range[index];
@@ -2152,6 +2158,11 @@ export const normalizeDeeply = (value: Value): void => {
   for (let index = 0; index < walked.length; index++) {
     walked[index].flags |= VALUE_ENUMERATED_WITHIN;
   }
+};
+
+export const finishLazyRange = (value: FunctionValue, made: FunctionValue) => {
+  value.flags &= ~VALUE_LAZY_RANGE;
+  if ((value.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeDeeply(made);
 };
 
 export const normalizeShallowly = (value: Value): void => {
