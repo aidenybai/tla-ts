@@ -698,7 +698,6 @@ const compileNodeExit = async (path: string, stderr: string) => {
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
     isScript: true,
-    isPrepared: true,
     notes: [],
   };
 };
