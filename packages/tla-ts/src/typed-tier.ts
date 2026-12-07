@@ -2279,14 +2279,42 @@ const isCurrentScoped = (
   return visit(expression);
 };
 
+const getLeadingParams = (program: Program, definition: OperatorDefinition, scope: TierScope) => {
+  const params = definition.params.map((param) => param.name);
+  const reads: string[] = [];
+  const isStrict = (operator: string) =>
+    !scope.has(operator) &&
+    !params.includes(operator) &&
+    !resolveDefinition(program, operator) &&
+    !program.environment.substitutions.has(operator) &&
+    STRICT_OPERATORS.has(getBuiltinName(operator, program.environment));
+  const visit = (inner: Expression): boolean => {
+    if (inner.kind === "Number" || inner.kind === "String") return true;
+    if (inner.kind === "Identifier") {
+      const position = params.indexOf(inner.name);
+      if (reads.includes(inner.name)) return true;
+      if (position < 0 || position < params.indexOf(reads.at(-1) ?? "")) return false;
+      reads.push(inner.name);
+      return true;
+    }
+    if (inner.kind === "If") visit(inner.condition);
+    if (inner.kind === "Apply" && isStrict(inner.operator)) inner.args.every(visit);
+    return false;
+  };
+  visit(definition.body);
+  return reads;
+};
+
 const bindArguments = (
   program: Program,
   definition: OperatorDefinition,
   args: Expression[],
   frame: Frame,
   names?: LazyDefinition[],
-): TierScope =>
-  definition.params.reduce<TierScope>((scope, param, index) => {
+  eager?: { names: LazyDefinition[]; params: string[] },
+): TierScope => {
+  let nextLeading = 0;
+  return definition.params.reduce<TierScope>((scope, param, index) => {
     const innerArgument = args[index];
     if (param.arity > 0)
       return withBinding(
@@ -2319,11 +2347,20 @@ const bindArguments = (
       innerArgument.kind === "Identifier" ||
       innerArgument.kind === "Number" ||
       innerArgument.kind === "String";
+    const isLeading = eager?.params[nextLeading] === param.name;
+    if (isLeading) {
+      nextLeading = isByName || (isName && !isInfallible(value)) ? Infinity : nextLeading + 1;
+    }
     if (!names || (!isByName && isName)) {
       return withBinding(scope, param.name, { kind: "Code", compiled: value, source: current });
     }
     // TLC evaluates an argument where the body uses it, and keeps its value, as for a LET.
     const name = getName(program, "l");
+    if (eager && isLeading && !isByName) {
+      eager.names.push({ name, value });
+      const compiled = { type: value.type, emit: () => name };
+      return withBinding(scope, param.name, { kind: "Code", compiled, source: current });
+    }
     names.push({ name, value });
     const compiled = { type: value.type, emit: () => getLazyCode(name) };
     return withBinding(
@@ -2332,6 +2369,7 @@ const bindArguments = (
       isByName ? { ...source, value: compiled } : { kind: "Code", compiled, source: current },
     );
   }, new Map());
+};
 
 // TLC applies an operator argument by name, in the scope of the caller.
 const getOperatorArgument = (
@@ -2394,14 +2432,26 @@ const getExpansion = (
   expression: Expression & { kind: "Apply" },
   frame: Frame,
   names?: LazyDefinition[],
+  eager?: LazyDefinition[],
 ) => {
   const binding = frame.scope.get(expression.operator);
   if (binding?.kind === "Code") throw UNSUPPORTED;
+  const getEager = (definition: OperatorDefinition, scope: TierScope) =>
+    eager && !definition.isRecursive
+      ? { names: eager, params: getLeadingParams(program, definition, scope) }
+      : undefined;
   if (binding) {
     const definition = binding.definition;
     const scope = new Map([
       ...binding.scope,
-      ...bindArguments(program, definition, expression.args, frame, names),
+      ...bindArguments(
+        program,
+        definition,
+        expression.args,
+        frame,
+        names,
+        getEager(definition, binding.scope),
+      ),
     ]);
     return { definition, scope };
   }
@@ -2409,7 +2459,14 @@ const getExpansion = (
   if (definition)
     return {
       definition,
-      scope: bindArguments(program, definition, expression.args, frame, names),
+      scope: bindArguments(
+        program,
+        definition,
+        expression.args,
+        frame,
+        names,
+        getEager(definition, new Map()),
+      ),
     };
   if (
     program.environment.definitions.has(expression.operator) &&
@@ -4552,6 +4609,8 @@ const COMPARISONS = new Map([
   ["\\geq", ">="],
 ]);
 
+const STRICT_OPERATORS = new Set([...ARITHMETIC.keys(), ...COMPARISONS.keys(), "=", "#", "/="]);
+
 const SET_OPERATIONS = new Map<string, { mask: string; helper: ComparerHelper }>([
   ["\\cup", { mask: "|", helper: "union" }],
   ["\\union", { mask: "|", helper: "union" }],
@@ -5156,7 +5215,8 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       const table = compileTable(program, expression, frame);
       if (table) return table;
       const names: LazyDefinition[] = [];
-      const expansion = getExpansion(program, expression, frame, names);
+      const eager: LazyDefinition[] = [];
+      const expansion = getExpansion(program, expression, frame, names, eager);
       if (!expansion) return compileBuiltin(program, expression, frame);
       const definition = expansion.definition;
       if (
@@ -5188,12 +5248,17 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           : inline(program, definition, () =>
               compileValue(program, definition.body, { ...frame, scope: expansion.scope }),
             );
-      return names.length === 0
-        ? body
-        : {
-            type: body.type,
-            emit: () => `(() => { ${getDeclarations(names)} return ${body.emit()}; })()`,
-          };
+      if (names.length === 0 && eager.length === 0) return body;
+      return {
+        type: body.type,
+        emit: () => {
+          const result =
+            names.length === 0
+              ? `(${body.emit()})`
+              : `{ ${getDeclarations(names)} return ${body.emit()}; }`;
+          return `((${eager.map((item) => item.name).join(", ")}) => ${result})(${eager.map((item) => item.value.emit()).join(", ")})`;
+        },
+      };
     }
     case "And":
     case "Or": {

@@ -630,7 +630,6 @@ const OBJECT_DATA_BUILTINS = new Set([
   "Module performanceNow",
   "Module replaceableGet",
   "Module replaceableSet",
-  "Module abortControllerGet",
   "Module messageChannelConstruct",
   "Module messagePortGet",
   "Intl DateTimeFormat.boundFormat",

@@ -1765,7 +1765,7 @@ const createIdentifierValue = (callReplaced: CallReplaced, shapes: Shapes) =>
   createLazyOperator(
     callReplaced,
     "IdentifierValue",
-    4,
+    5,
     (args, context) => {
       if (!isBooleanLiteral(args[3])) {
         return callReplaced("IdentifierValue", getLazyArguments(args, 0, context), context);
@@ -1804,7 +1804,7 @@ const createIdentifierValue = (callReplaced: CallReplaced, shapes: Shapes) =>
         result ??
         callReplaced(
           "IdentifierValue",
-          [state, index, name, getLazyArgument(args[3], context)],
+          [state, index, name, ...getLazyArguments(args, 3, context)],
           context,
         )
       );

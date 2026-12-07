@@ -972,6 +972,21 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it.each(["ts", "mts", "cts", "js", "mjs", "cjs"])(
+    "exits with Node's code and stderr where a .%s file throws an error of JSON.parse again",
+    (extension) => {
+      const directory = copyFixtures("passing");
+      const getScript = (isThrown: boolean) =>
+        `try {\n  JSON.parse('\\t{"a" 1}');\n} catch (error) {\n  if (${isThrown}) throw error;\n}\n`;
+      writeFileSync(join(directory, `uncaught.${extension}`), getScript(true));
+      const result = runCli(directory, [`uncaught.${extension}`]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, `uncaught.${extension}`)));
+      expect(result.status).toBe(1);
+      writeFileSync(join(directory, `caught.${extension}`), getScript(false));
+      expect(getExit(runCli(directory, [`caught.${extension}`]))).toEqual([0, ""]);
+    },
+  );
+
   // A syntax error stops tla-ts at the place in the file that Node's caret points at.
   it.each(["ts", "mts", "cts", "js", "mjs", "cjs"])(
     "places a syntax error in a .%s file where Node places it",
