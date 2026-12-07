@@ -116,7 +116,7 @@ describe("trace exploration spec", () => {
     },
   );
 
-  it("evaluates at startup a library TLCExt that only the trace spec instances", async () => {
+  it("evaluates at startup a library TLCExt that only the trace spec instances, and the trace spec's own copy of its definitions, as TLC does", async () => {
     const printed: string[] = [];
     await check({
       source: "---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====\n",
@@ -129,7 +129,7 @@ describe("trace exploration spec", () => {
       traceSpec: { module: "M_TTrace", traceFile: "M.bin" },
       isSanyReported: true,
     });
-    expect(printed).toContain('"shown"');
+    expect(printed).toEqual(['"shown"', '"shown"']);
   });
 
   it("lists a model value the configuration assigns once in the trace spec's configuration, where TLC repeats it", async () => {

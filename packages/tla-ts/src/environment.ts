@@ -954,6 +954,7 @@ export const createEnvironment = (
       () => order.getDeclarationOrder("variable"),
       options.overriddenModules,
       options.environmentVariables ?? new Map(),
+      linked.module.definitions.map((definition) => definition.name),
     ) ?? []) {
       const symbol = linked.visible.get(operator.name);
       if (symbol?.kind !== "Definition") continue;
@@ -1255,7 +1256,9 @@ export const createEnvironment = (
       }
       const copy =
         instance.name === undefined
-          ? instantiation.getKey(key)
+          ? instance.isLocal && symbol.arity === 0 && definitions.has(key)
+            ? instantiation.getLocalKey(key)
+            : instantiation.getKey(key)
           : builtins.has(key) && !definitions.has(key)
             ? addOwnArgumentsAlias(symbol, name, params, module.name, instance, {
                 ...substitutes,
@@ -1326,7 +1329,7 @@ export const createEnvironment = (
                   instance.isLocal || parameterized.get(entry[1].key) === true
                     ? instance.location.range
                     : entry[1].range,
-                // SANY copies what a LOCAL INSTANCE imports to the instance, but a copy from a module without parameters stays the same definition.
+                // SANY copies what a LOCAL INSTANCE imports to the instance, but a copy from a module without parameters keeps the original's location.
                 sourceRange:
                   entry[1].sourceRange ??
                   (instance.isLocal && parameterized.get(entry[1].key) !== true
