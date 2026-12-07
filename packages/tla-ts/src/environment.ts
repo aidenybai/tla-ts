@@ -1254,7 +1254,9 @@ export const createEnvironment = (
       }
       const copy =
         instance.name === undefined
-          ? instantiation.getKey(key)
+          ? instance.isLocal && symbol.arity === 0 && definitions.has(key)
+            ? instantiation.getLocalKey(key)
+            : instantiation.getKey(key)
           : builtins.has(key) && !definitions.has(key)
             ? addOwnArgumentsAlias(symbol, name, params, module.name, instance, {
                 ...substitutes,
