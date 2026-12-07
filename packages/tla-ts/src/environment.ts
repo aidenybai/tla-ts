@@ -251,6 +251,7 @@ export interface Specification {
   rootName: string;
   linkedBase: LinkedBase | undefined;
   baseStartup: Omit<BaseStartup, "starts"> | undefined;
+  linkTraceOperator: (() => ResolvedModuleOperator) | undefined;
   getStartupDefinitions: (
     module: string | undefined,
     names: readonly string[],
@@ -2432,23 +2433,53 @@ export const createEnvironment = (
   const linkedBase = options.ownModule === undefined ? undefined : linkBase(options.ownModule);
   const linkedRoot = linkTopLevel(root).linked;
   const traceFile = options.traceFile;
-  const traceOperators: ModuleOperator[] =
+  const traceOperator: ModuleOperator | undefined =
     traceFile === undefined
-      ? []
-      : [
-          {
-            kind: "postcondition",
-            module: "_TLCTrace",
-            operator: "_TLCTraceSilent",
-            constants: { _TLCTraceFile: traceFile },
-          },
-        ];
-  const moduleOperators = [...(options.moduleOperators ?? []), ...traceOperators].map(
-    (operator): ResolvedModuleOperator => {
-      const symbol = getLinkedModule(operator.module, root.name).visible.get(operator.operator);
-      return { ...operator, key: symbol?.kind === "Definition" ? symbol.key : undefined };
-    },
-  );
+      ? undefined
+      : {
+          kind: "postcondition",
+          module: "_TLCTrace",
+          operator: "_TLCTraceSilent",
+          constants: { _TLCTraceFile: traceFile },
+        };
+  const standardModules = getSanyStandardModules(runtime.version);
+  const isLateLinkable = (name: string, visited: Set<string>): boolean => {
+    if (visited.has(name) || linkedModules.has(name)) return true;
+    visited.add(name);
+    const standardText = standardModules.get(name);
+    const text = order.getLoadedSource(name) ?? standardText;
+    if (text === undefined || options.loadClass?.(name) !== undefined) return false;
+    const module = order.parseFile(text, name);
+    const isInert =
+      text === standardText ||
+      (module.modules.length === 0 &&
+        module.definitions.every(
+          (definition) => definition.kind === "Operator" && definition.params.length > 0,
+        ));
+    return (
+      isInert &&
+      [...module.extends, ...module.instances.map((instance) => instance.module)].every(
+        (dependency) => isLateLinkable(dependency, visited),
+      )
+    );
+  };
+  const isTraceLinkedLate =
+    traceOperator !== undefined &&
+    options.isSanyReported === true &&
+    base === undefined &&
+    options.ownModule === undefined &&
+    (options.moduleOperators ?? []).length === 0 &&
+    (options.runtimeInvariants ?? []).length === 0 &&
+    [...config.constants, ...config.substitutions].every((item) => item.module === undefined) &&
+    isLateLinkable(traceOperator.module, new Set());
+  const resolveModuleOperator = (operator: ModuleOperator): ResolvedModuleOperator => {
+    const symbol = getLinkedModule(operator.module, root.name).visible.get(operator.operator);
+    return { ...operator, key: symbol?.kind === "Definition" ? symbol.key : undefined };
+  };
+  const moduleOperators = [
+    ...(options.moduleOperators ?? []),
+    ...(traceOperator === undefined || isTraceLinkedLate ? [] : [traceOperator]),
+  ].map(resolveModuleOperator);
   linkOrder.push(...linkOrder.splice(linkOrder.indexOf(linkedRoot), 1));
   if (warnings.length > 0 && !options.isSanyReported) options.print(formatSanyWarnings(warnings));
   options.onFrontEnd?.(warnings.length > 0);
@@ -2557,12 +2588,13 @@ export const createEnvironment = (
   const bodyValues = applied.bodyValues;
   const substitutions = applied.substitutions;
 
-  if (traceFile !== undefined) {
+  const replaceTraceSpecArithmetic = () => {
     for (const [name, builtin] of builtins) {
       const replacement = getTraceSpecArithmetic(builtin);
       if (replacement) builtins.set(name, replacement);
     }
-  }
+  };
+  if (traceFile !== undefined) replaceTraceSpecArithmetic();
 
   const variableIndex = getVariableIndex(
     variables,
@@ -2782,6 +2814,18 @@ export const createEnvironment = (
     runtimeInvariants,
     rootName: root.name,
     linkedBase,
+    linkTraceOperator:
+      traceOperator === undefined || !isTraceLinkedLate
+        ? undefined
+        : () => {
+            const operator = resolveModuleOperator(traceOperator);
+            for (const constant of getLinkedModule(operator.module, root.name).constants) {
+              const value = operator.constants?.[constant.name];
+              if (value !== undefined) constants.set(constant.key, value);
+            }
+            replaceTraceSpecArithmetic();
+            return operator;
+          },
     baseStartup: linkedBase && {
       modules: getStartupModuleList(linkedBase.linkOrder),
       origins: new Map(getOrigins(linkedBase.linkOrder)),
