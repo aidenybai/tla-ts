@@ -1223,6 +1223,23 @@ describe("a fair action that Next splits into matches TLC", () => {
     ]).toEqual([255, ["6.42-6.42", "4.6-4.24", "4.6-4.10", "4.15-4.24", "6.33-6.39"], 2, 2]);
   });
 
+  it("evaluates a strongly fair action on the steps of a state where it is disabled, as TLC's checkAction does, so its failing subscript stops the check", async () => {
+    const result = await checkFair(
+      "VARIABLES q, r\nvars == <<q, r>>\nA == q > 0 /\\ q' = 0 /\\ UNCHANGED r\nB == r' = [r EXCEPT !.a = {}] /\\ UNCHANGED q\nSpec == q = 0 /\\ r = [a |-> 0] /\\ [][A \\/ B]_vars /\\ SF_vars(A)\nProp == <>[](q = 0)",
+    );
+    expect([
+      result.failure?.exitCode,
+      result.failure?.message,
+      result.generatedStates,
+      result.distinctStates,
+    ]).toEqual([
+      255,
+      `${getUnexpectedException("java.lang.RuntimeException")}Attempted to check equality of integer 0 with non-integer:\n{}`,
+      2,
+      2,
+    ]);
+  });
+
   it.each([
     ["SYMMETRY Perms", 5, 2],
     ["VIEW OnlyZ", 5, 2],

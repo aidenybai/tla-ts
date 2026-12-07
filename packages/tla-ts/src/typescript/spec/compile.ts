@@ -34,6 +34,7 @@ import {
 import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
+import type { Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
 import type { HostRealm } from "./realm";
@@ -91,17 +92,21 @@ import {
   type FileWarning,
   getNumber,
   isHostProcess,
+  isUsing,
   type ProgramFile,
   type ProgramRegion,
   specialize,
 } from "./specialize";
 import { stripTypes } from "./strip-types";
 import {
+  type EvalKey,
   type EvalParse,
   type FunctionKey,
   type FunctionParse,
   getEvalDefinitions,
   getEvalSources,
+  getLearnedSource,
+  type LearnedSource,
 } from "./eval-code";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
@@ -121,6 +126,7 @@ export interface JsTlaSpec {
   preparedModules: PreparedModule[];
   codeLength: number;
   typelessModules: readonly TypelessModule[];
+  learnEvalSource: (key: Value | undefined) => JsTlaSpec;
 }
 
 interface JsTlaSteps {
@@ -668,15 +674,84 @@ const getParsed = (code: string, fileName: string, isModule: boolean) => {
   };
 };
 
-const parseEvalSource = (source: string, isStrict: boolean): EvalParse => {
-  const strictSource = `"use strict";\n${source.startsWith("#!") ? `//${source.slice(2)}` : source}`;
-  if (isScriptRejected(isStrict ? strictSource : source)) return { kind: "rejected" };
-  const parsed = getParsed(source, "eval.js", false);
-  const sourceFile =
-    parsed.errors.length === 0 && !isMisread(parsed.sourceFile)
-      ? parsed.sourceFile
-      : readJavaScript(parsed, true, (text) => getParsed(text, "eval.js", false));
-  return sourceFile === undefined ? { kind: "unknown" } : { kind: "parsed", sourceFile };
+const readScript = (text: string, fileName: string) => {
+  const parsed = getParsed(text, fileName, false);
+  return parsed.errors.length === 0 && !isMisread(parsed.sourceFile)
+    ? parsed.sourceFile
+    : readJavaScript(parsed, true, (inner) => getParsed(inner, fileName, false));
+};
+
+interface EvalContext {
+  head: string;
+  tail: string;
+}
+
+const getEvalContext = (key: EvalKey): EvalContext | undefined => {
+  const member = key.hasSuperCall
+    ? { head: "constructor() {\n", tail: "\n}" }
+    : key.hasSuperProperty
+      ? { head: "m() {\n", tail: "\n}" }
+      : key.isInFunction
+        ? { head: "m() { (function () {\n", tail: "\n}) }" }
+        : undefined;
+  if (member === undefined) return undefined;
+  if (key.hasSuperCall || key.privateNames.length > 0) {
+    return {
+      head: `(class${key.hasSuperCall ? " extends Object" : ""} { ${key.privateNames.map((name) => `${name}; `).join("")}${member.head}`,
+      tail: `${member.tail} })`,
+    };
+  }
+  const strict = key.isStrict ? '"use strict";\n' : "";
+  return key.hasSuperProperty
+    ? { head: `${strict}({ m() {\n`, tail: "\n} })" }
+    : { head: `${strict}(function () {\n`, tail: "\n})" };
+};
+
+const hasOuterReturn = (node: ts.Node): boolean =>
+  ts.isReturnStatement(node) ||
+  (!ts.isFunctionLike(node) &&
+    !ts.isClassLike(node) &&
+    (ts.forEachChild(node, hasOuterReturn) ?? false));
+
+const findContextBody = (node: ts.Node, start: number, end: number): ts.Node | undefined =>
+  ts.isBlock(node) && node.getStart() === start && node.end === end
+    ? node
+    : ts.forEachChild(node, (child) => findContextBody(child, start, end));
+
+// V8 parses a direct eval with the new.target, super and private names of its caller's scope.
+const isContextRejected = (source: string, context: EvalContext) => {
+  const text = `${context.head}${source}${context.tail}`;
+  if (isScriptRejected(text)) return true;
+  const parsed = ts.createSourceFile(
+    "eval.js",
+    text,
+    ts.ScriptTarget.ESNext,
+    true,
+    ts.ScriptKind.JS,
+  );
+  const end = context.head.length + source.length + 2;
+  return findContextBody(parsed, context.head.length - 2, end) === undefined;
+};
+
+const parseEvalSource = (key: EvalKey): EvalParse => {
+  const source = key.source.startsWith("#!") ? `//${key.source.slice(2)}` : key.source;
+  const context = getEvalContext(key);
+  if (
+    context === undefined
+      ? isScriptRejected(key.isStrict ? `"use strict";\n${source}` : key.source)
+      : isContextRejected(source, context)
+  ) {
+    return { kind: "rejected" };
+  }
+  const sourceFile = readScript(key.source, "eval.js");
+  if (sourceFile === undefined) return { kind: "unknown" };
+  return context !== undefined &&
+    (hasOuterReturn(sourceFile) ||
+      sourceFile.statements.some(
+        (statement) => ts.isVariableStatement(statement) && isUsing(statement.declarationList),
+      ))
+    ? { kind: "rejected" }
+    : { kind: "parsed", sourceFile };
 };
 
 const FUNCTION_PREFIXES = {
@@ -690,11 +765,7 @@ const parseFunctionSource = (key: FunctionKey): FunctionParse => {
   const head = `(${FUNCTION_PREFIXES[key.kind]} anonymous(${key.params}\n) `;
   const text = `${head}{\n${key.body}\n})`;
   if (isScriptRejected(text)) return { kind: "rejected" };
-  const parsed = getParsed(text, "function.js", false);
-  const sourceFile =
-    parsed.errors.length === 0 && !isMisread(parsed.sourceFile)
-      ? parsed.sourceFile
-      : readJavaScript(parsed, true, (inner) => getParsed(inner, "function.js", false));
+  const sourceFile = readScript(text, "function.js");
   if (sourceFile === undefined) return { kind: "unknown" };
   const statement = sourceFile.statements[0];
   const expression =
@@ -2091,6 +2162,7 @@ export const compileToJsTla = (
   isModule = false,
   model: JsTlaSteps = { steps: SCRIPT_STEPS, entries: [] },
   system = getHostSystem(),
+  learned: readonly LearnedSource[] = [],
 ): JsTlaSpec => {
   const compiled = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
@@ -2121,7 +2193,7 @@ export const compileToJsTla = (
       files: loaded,
       program: specialize(
         loaded,
-        getEvalSources(loaded, parseEvalSource, parseFunctionSource),
+        getEvalSources(loaded, parseEvalSource, parseFunctionSource, learned),
         new Set([...runtime.internalKeys, ...model.entries]),
         system.getEnvironmentVariable,
       ),
@@ -2341,7 +2413,7 @@ export const compileToJsTla = (
     },
     ...(program.evals === undefined
       ? []
-      : getEvalDefinitions(program.evals.entries, program.evals.functions)),
+      : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -2483,5 +2555,10 @@ export const compileToJsTla = (
     codeLength: laidOut.length,
     preparedModules: [...runtime.modules, view, code.programCode],
     typelessModules: compiled.typelessModules,
+    learnEvalSource: (key) =>
+      compileToJsTla(source, fileName, runtime, isModule, model, system, [
+        ...learned,
+        getLearnedSource(key),
+      ]),
   };
 };
