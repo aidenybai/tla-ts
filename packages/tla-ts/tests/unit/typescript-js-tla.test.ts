@@ -770,6 +770,35 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("calls a function that an object's keys reach, which the script names nowhere else", () => {
+    const getSource = (expected: string) => `
+      const replacer = {
+        "a-b": function () {
+          return "first";
+        },
+        "c-d": () => "second",
+      };
+      const result = Object.entries(replacer)
+        .map((entry) => entry[0] + entry[1]())
+        .join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() =>
+        runInNewContext(stripTypeScriptTypes(getSource("a-bfirst,c-dsecond"))),
+      ).not.toThrow();
+      expect((await checkScript(getSource("a-bfirst,c-dsecond"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource("a-bsecond,c-dfirst")))).toThrow(
+        "a-bfirst,c-dsecond",
+      );
+      expect((await checkScript(getSource("a-bsecond,c-dfirst"))).message).toContain(THREW);
+    });
+  });
+
   describe("runs a script outside strict mode as sloppy code", () => {
     const getSource = (expected: string) => `
       function mapped(first: unknown) {
@@ -4064,6 +4093,82 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("runs an indirect eval of a string that the program spells out", () => {
+    const getSource = (expected: string) => `
+      var log = [(0, eval)("var made = 1; made + 1"), made];
+      var aliased = eval;
+      log.push(aliased("typeof this"), globalThis.eval("typeof made"), eval?.("made * 3"));
+      function local() { var hidden = 1; return (0, eval)("typeof hidden"); }
+      function strict() { "use strict"; return (0, eval)("var loose = 4; this === globalThis"); }
+      log.push(local(), strict(), loose, (0, eval)(5));
+      try { (0, eval)("let twice; let twice;"); } catch (error) { log.push(error.constructor.name); }
+      log.push((0, eval)("'use strict'; var kept = 1; typeof kept"), typeof kept);
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected = "2,1,object,number,3,undefined,true,4,5,SyntaxError,number,undefined";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("5,SyntaxError", "undefined,SyntaxError");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+  });
+
+  describe("runs Function of strings that the program spells out", () => {
+    const getSource = (expected: string) => `
+      var shadowed = "global";
+      function make() { var shadowed = "local"; return Function("return shadowed;"); }
+      var add = new Function("a", "b", "return a + b;");
+      var log = [add(1, 2), Function("a, b", "return a * b;")(2, 3), make()(), add.name, add.length];
+      log.push(Function("a", "return a").toString() === "function anonymous(a\\n) {\\nreturn a\\n}", typeof Function()());
+      log.push(Function("return this")() === globalThis, Function("'use strict'; return this")());
+      log.push(Function("return typeof anonymous")(), Function.call(null, "return 7")());
+      var GeneratorFunction = Object.getPrototypeOf(function* () {}).constructor;
+      log.push([...new GeneratorFunction("n", "yield n; yield n + 1;")(5)].join("-"));
+      try { Function("a) { return 1; }, function (b", "return b;"); } catch (error) { log.push(error.constructor.name); }
+      try { Function("}).call(function () {"); } catch (error) { log.push(error.constructor.name); }
+      var tag = (strings) => strings;
+      var first = Function("tag", "return tag\`\`;"), second = Function("tag", "return tag\`\`;");
+      log.push(first(tag) === first(tag), first(tag) === second(tag));
+      if (log.join() !== "${expected}") throw new Error(log.join());
+    `;
+    const expected =
+      "3,6,global,anonymous,2,true,undefined,true,,undefined,7,5-6,SyntaxError,SyntaxError,true,false";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("true,false", "true,true");
+      expect(() => runInNewContext(getSource(wrong))).toThrow(expected);
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
+
+    it("stops at a string that the program builds", async () => {
+      const built = 'var body = "return 1;"; Function(body);';
+      const evaluated = 'var code = "1"; (0, eval)(code);';
+      expect(() => runInNewContext(built)).not.toThrow();
+      expect(() => runInNewContext(evaluated)).not.toThrow();
+      expect((await checkScript(built, false, "", "spec.js")).message).toContain(
+        "tla-ts can't run Function of a string that the program doesn't spell out",
+      );
+      expect((await checkScript(evaluated, false, "", "spec.js")).message).toContain(
+        "tla-ts can't run eval of a string that the program doesn't spell out",
+      );
+    });
+  });
+
   // A .js file, as Node's type stripping rejects a function declaration that an if clause is.
   describe("scopes an if clause's function declaration to a block of its own outside strict mode", () => {
     const getSource = (expected: string) => `
@@ -5416,6 +5521,43 @@ if (view !== "${expected}") throw new Error(view);
       });
     });
 
+    describe.each([
+      [
+        "an export",
+        "export const step = 1",
+        "const step = 1",
+        "SyntaxError: Unexpected token 'export'",
+      ],
+      [
+        "an import",
+        'import "./step.js"',
+        'const step = "./step.js"',
+        "SyntaxError: Cannot use import statement outside a module",
+      ],
+      [
+        "an import.meta",
+        "const url = import.meta.url",
+        'const url = "./step.js"',
+        "SyntaxError: Cannot use 'import.meta' outside a module",
+      ],
+    ])("%s in a script", (_name, statement, accepted, message) => {
+      it("agrees with Node", async () => {
+        expect(() => new Script(getSource(statement))).toThrow(
+          message.slice("SyntaxError: ".length),
+        );
+        expect((await checkScript(getSource(statement), false, "", "spec.js")).message).toContain(
+          message,
+        );
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(getSource(accepted))).not.toThrow();
+        expect(
+          (await checkScript(getSource(accepted), false, "", "spec.js")).message,
+        ).toBeUndefined();
+      });
+    });
+
     const isNodeParsed = (source: string, isModule: boolean) => {
       try {
         const stripped = stripTypeScriptTypes(source);
@@ -5617,6 +5759,37 @@ if (view !== "${expected}") throw new Error(view);
       it("rejects another result", async () => {
         expect(() => runInNewContext(getCaught(1))).toThrow("caught");
         expect((await checkScript(getCaught(1), false)).message).toContain(THREW);
+      });
+    });
+
+    describe.each([
+      ["f() = 1", "Invalid left-hand side in assignment"],
+      ["(f()) += 1", "Invalid left-hand side in assignment"],
+      ["++f()", "Invalid left-hand side expression in prefix operation"],
+      ["f()--", "Invalid left-hand side expression in postfix operation"],
+      ["for (f() in { a: 1 });", "Invalid left-hand side in for-loop"],
+      ["for (f() of [1]);", "Invalid left-hand side in for-loop"],
+    ])("an assignment to a call in %s, which V8 throws at run time", (target, message) => {
+      const getInnerSource = (directive: string) =>
+        `${directive}var seen = [];\nfunction f() { seen.push("called"); return {}; }\ntry { ${target}; } catch (error) { seen.push(error.name); }\nif (seen.join() !== "called,ReferenceError") throw new Error(seen.join());\n`;
+
+      it("rejects strict code, as the spec does", async () => {
+        expect(() => runInNewContext(getInnerSource('"use strict";\n'))).not.toThrow();
+        expect((await checkScript(getInnerSource('"use strict";\n'), false)).message).toContain(
+          `SyntaxError: ${message}`,
+        );
+        expect(
+          (await checkScript(`eval(${JSON.stringify(getInnerSource('"use strict";\n'))});`, false))
+            .message,
+        ).toContain(THREW);
+      });
+
+      it("runs sloppy code, as V8 does", async () => {
+        expect(() => runInNewContext(getInnerSource(""))).not.toThrow();
+        expect((await checkScript(getInnerSource(""), false)).message).toBeUndefined();
+        expect(
+          (await checkScript(`eval(${JSON.stringify(getInnerSource(""))});`, false)).message,
+        ).toBeUndefined();
       });
     });
   });
