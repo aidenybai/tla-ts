@@ -613,17 +613,12 @@ const compileJsTlaEntry = async (
   if (!isScript(sourceFile)) rejectModuleEntry(source, path);
   const model = isScript(sourceFile)
     ? undefined
-    : (await import("../typescript/spec/model")).compileModelToJsTla(
-        source,
-        path,
-        runtime,
-        undefined,
-        true,
+    : (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
         setBound,
         system,
-        isStrictThrows,
+        isStrict: isStrictThrows,
         heldExports,
-      );
+      });
   const isScriptFile = model === undefined || model.isScript;
   const spec =
     model !== undefined && !model.isScript
@@ -856,16 +851,11 @@ export const compileSharedProgram = async (
     if (isScript(parseFile(path, text))) return undefined;
     try {
       rejectModuleEntry(source, path);
-      const plan = planModel(
-        source,
-        path,
-        runtime,
-        undefined,
-        true,
+      const plan = planModel(source, path, runtime, {
         setBound,
         system,
-        isStrictThrows,
-      );
+        isStrict: isStrictThrows,
+      });
       if (plan.isScript) return getModuleFormat(path, text) === "module" ? plan : undefined;
       return plan.isShareable ? plan : undefined;
     } catch (error) {
