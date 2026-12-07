@@ -744,6 +744,44 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
   });
 
+  describe("makes a ReadableStream of no source, which stops where it's used", () => {
+    const getStream = (expected: string) => ({
+      "main.js": getMain(
+        `const log = [];
+        Promise.resolve().then(() => log.push("first"));
+        const stream = new globalThis.ReadableStream();
+        const other = new ReadableStream(undefined, undefined);
+        Promise.resolve().then(() => log.push("second"));
+        await null;
+        await null;
+        log.push(typeof globalThis.ReadableStream, typeof stream, stream === other);`,
+        expected,
+      ),
+    });
+
+    it("agrees with Node", async () => {
+      expect(
+        (await checkModules(getStream("first,second,function,object,false"))).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkModules(getStream("first,second,function,object,true"))).message,
+      ).toContain(THREW);
+    });
+
+    it.each([
+      "new ReadableStream().getReader()",
+      "new ReadableStream({})",
+      "new ReadableStream(undefined, {})",
+    ])("stops at %s", async (use) => {
+      expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+        "tla-ts can't run the host's ReadableStream",
+      );
+    });
+  });
+
   describe("makes an object of a constructor that makes one quietly, which stops where it's used", () => {
     const getQuiet = (expected: string) => ({
       "main.js": getMain(

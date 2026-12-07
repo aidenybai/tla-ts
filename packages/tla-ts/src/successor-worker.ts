@@ -26,7 +26,8 @@ import {
 } from "./successor-workers";
 import { getStateHash, hasSeenFingerprint, writeStateFingerprint } from "./fingerprints";
 import { forEachSuccessor, type Successor } from "./successors";
-import { installWorkerValues, readWorkerProgram } from "./typescript/spec/worker-program";
+import { readWorkerProgram } from "./typescript/spec/worker-program";
+import { installWorkerValues } from "./typescript/spec/worker-values";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import {
   freezeStringOrder,

@@ -151,6 +151,45 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("exits as a check it can't finish where a call reads what tla-ts leaves out", () => {
+    const RANDOM =
+      '"tla-ts can\'t read a value made from Math.random, which the host picks at random"';
+
+    it("exits 75 where a call reads Math.random's draw, which Node returns", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "roll.ts"),
+        "export const roll = (side: 0 | 1) => Math.random() + side;\n",
+      );
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", 'import { roll } from "./roll.ts"; roll(0); roll(1);'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      const result = runCli(directory, ["-strictThrows", "roll.ts"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(RANDOM);
+    });
+
+    it("exits 10 where the call throws, as Node's call does", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "roll.ts"),
+        'export const roll = (side: 0 | 1) => {\n  if (side === 1) throw new Error("rolled one");\n  return side;\n};\n',
+      );
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", 'import { roll } from "./roll.ts"; roll(0); roll(1);'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stderr).toContain("Error: rolled one");
+      const result = runCli(directory, ["-strictThrows", "roll.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"rolled one"');
+    });
+  });
+
   describe("names the type of each parameter whose values it can't list", () => {
     const getModel = (last: number) =>
       `interface Tree {\n  readonly children: readonly Tree[];\n}\nexport const size = (tree: Tree) => tree.children.length;\nexport const show = (value: { readonly key: string } | { readonly key: number }) => String(value.key);\nexport const first = (pair: { readonly 0: boolean; readonly 1: string }) => pair[0];\nexport const flip = (code: 0 | 1 | 2) => {\n  if (code === ${last}) throw new Error("flip " + code);\n  return 2 - code;\n};\n`;
@@ -383,7 +422,7 @@ describe("the CLI with TypeScript files", () => {
     it("checks no export of a module that exports no function by name", () => {
       const result = check(
         "kinds.ts",
-        'export type Kind = "a" | "b";\nexport declare const brand: unique symbol;\nconst label = (kind: Kind) => kind;\nexport default label;\n',
+        'export type Kind = "a" | "b";\nexport declare const brand: unique symbol;\nconst label: Kind = "a";\nexport default label;\n',
       );
       expect(getExit(result)).toEqual([75, ""]);
       expect(result.stdout).toContain(
@@ -453,6 +492,38 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).not.toContain("tla-ts calls no ");
     });
   });
+
+  it.each([
+    ['throw new RangeError("too big")', '["too big"]'],
+    ["return 0", "[]"],
+  ])(
+    "agrees with Node where an export aliases a bound static method that runs %s on 2",
+    (big, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "codec.ts"),
+        `export default class Codec {\n  static defaultInstance = new Codec();\n  encode(value: 0 | 1 | 2): number {\n    if (value === 2) ${big};\n    return value + 1;\n  }\n  static encode = Codec.defaultInstance.encode.bind(Codec.defaultInstance);\n}\nexport const encode = Codec.encode;\nexport const PI = Math.PI;\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const codec = await import(${JSON.stringify(pathToFileURL(join(directory, "codec.ts")).href)});\nconst thrown = new Set();\nfor (const value of [0, 1, 2]) {\n  try {\n    codec.encode(value);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "codec.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls encode by its type's signature (value: 0 | 1 | 2): number\n",
+      );
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "encode throws: too big",
+      );
+    },
+  );
 
   describe("reports each export that throws, with its own message, where -strictThrows fails on any throw", () => {
     const getModel = (secondThrows: string) =>
