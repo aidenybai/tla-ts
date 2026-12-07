@@ -515,11 +515,15 @@ EXTENDS ProgramCode
 
 const SCRIPT_READS = getJsTlaScriptSteps([], undefined, true, "ApplyTo(RunProgram, t)");
 
-const withScriptModel = (spec: JsTlaSpec, scriptModel: string): JsTlaSpec => ({
-  ...spec,
-  source: spec.source.replace(", ProgramCode\n", ", ProgramCode, ProgramModel\n"),
-  loadModule: (name) => (name === "ProgramModel" ? scriptModel : spec.loadModule(name)),
-});
+const withScriptModel = (spec: JsTlaSpec, getScriptModel: () => string): JsTlaSpec => {
+  const scriptModel = getScriptModel();
+  return {
+    ...spec,
+    source: spec.source.replace(", ProgramCode\n", ", ProgramCode, ProgramModel\n"),
+    loadModule: (name) => (name === "ProgramModel" ? scriptModel : spec.loadModule(name)),
+    learnEvalSource: (key) => withScriptModel(spec.learnEvalSource(key), getScriptModel),
+  };
+};
 
 const loadScriptModelWriter = async () => {
   const ts = (await import("@typescript/typescript6")).default;
@@ -675,7 +679,7 @@ const compileJsTlaEntry = async (
             },
             system,
           ),
-          scriptModel,
+          () => scriptModel,
         );
   const getLearned = (learned: JsTlaSpec): LearnedInput => ({
     source: learned.source,
@@ -961,7 +965,7 @@ export const compileSharedProgram = async (
         return {
           path,
           specPath: join(dirname(path), `${spec.name}.tla`),
-          source: withScriptModel(spec, scriptModels[index]).source,
+          source: withScriptModel(spec, () => scriptModels[index]).source,
           config: spec.config,
           ownModule: scriptModels[index],
           isScript: true,

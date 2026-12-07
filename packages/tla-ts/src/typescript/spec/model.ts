@@ -2517,6 +2517,7 @@ export const compileModelToJsTla = (
             steps: SHARED_MODEL_DEFINITIONS,
             entries: [...plan.entries],
             reads: `${plan.reads}\n${plan.getSteps(1)}`,
+            domDefinitions: plan.domDefinitions,
           }
         : {
             steps: plan.getSteps(1),

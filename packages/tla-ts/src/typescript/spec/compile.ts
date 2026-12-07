@@ -149,7 +149,9 @@ const MOST_CODE_CHARACTERS = 55_000_000;
 export const getReachedFiles = (files: readonly ProgramFile[], file: number) => {
   const reached = new Set([file]);
   for (const number of reached) {
-    for (const target of files[number - 1].targets.values()) reached.add(target);
+    for (const target of files[number - 1].targets.values()) {
+      if (target !== 0) reached.add(target);
+    }
   }
   return reached;
 };
