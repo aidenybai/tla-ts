@@ -622,7 +622,6 @@ const searchStates = (
   const getDescription = () =>
     (description ??= getSpecDescription(config, environment, specification.instanceActions));
   runtime.getSpecification = () => getSpecificationValue(getDescription(), config, environment);
-  let searchDepth = 0;
   let computedInitialStates: InitialStates | undefined;
   const getTraceSpec = createTraceSpecWriter(
     options.traceSpec,
@@ -655,7 +654,7 @@ const searchStates = (
       generatedStates: runtime.generatedStates,
       distinctStates: runtime.distinctStates,
       queuedStates: runtime.queueSize,
-      depth: runtime.generatedStates === 0 ? 0 : Math.max(searchDepth, 1),
+      depth: runtime.generatedStates === 0 ? 0 : Math.max(runtime.diameter, 1),
       initialStates: computedInitialStates,
       outDegrees: undefined,
       fingerprintDistance: undefined,
@@ -1368,7 +1367,6 @@ const searchStates = (
   let unstoredFingerprint: Value[] | undefined;
   const countDistinctState = (depth: number) => {
     runtime.distinctStates = states.length + exploredStates.length + 1;
-    searchDepth = Math.max(searchDepth, depth);
     runtime.diameter = Math.max(runtime.diameter, depth);
   };
   let storedFingerprints: Int32Array | undefined;
@@ -1896,7 +1894,6 @@ const searchStates = (
     runtime.initialStates = typed.initialStates.generated;
     runtime.queueSize = 0;
     runtime.diameter = typed.depth;
-    searchDepth = typed.depth;
     const finalPostcondition = checkFinalPostconditions(typed.outDegrees);
     if (finalPostcondition) return finalPostcondition;
     return {
@@ -2536,7 +2533,6 @@ const searchStates = (
     runtime.distinctStates = searched.distinctStates;
     runtime.queueSize = searched.queuedStates;
     runtime.diameter = searched.depth;
-    searchDepth = searched.depth;
     outDegrees.splice(0, outDegrees.length, ...searched.outDegrees);
     newStateCount = 0;
   };
