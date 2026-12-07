@@ -1,4 +1,5 @@
 import type { Definition, Expression } from "../ast";
+import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
 import { applyFunction, createRecord, updateFunction, valuesEqual, type Value } from "../values";
@@ -753,6 +754,8 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
     case "If":
       return compileIf(unit, scope, expression);
     case "Tuple": {
+      const constant = getIntegerTuple(expression.elements);
+      if (constant !== undefined) return raw(unit, constant);
       const codes = expression.elements.map((element) => compileExpression(unit, scope, element));
       if (codes.every((code) => code.constant !== undefined)) {
         return raw(unit, evaluate(expression, { ...unit.program.context, scope: undefined }));
