@@ -1,4 +1,4 @@
-import { IconBrandGithub } from "@pierre/icons";
+import { IconBrandGithub, IconTriangleFill } from "@pierre/icons";
 import { prompt } from "virtual:site-data";
 import { CopyIcon } from "@/components/copy-icon";
 import { Button } from "@/components/ui/button";
@@ -25,3 +25,12 @@ export const ProjectLinks = () => {
     </div>
   );
 };
+
+export const ExamplesLink = () => (
+  <div className="flex">
+    <a href="/playground" className={buttonVariants()}>
+      <IconTriangleFill data-icon="inline-start" className="size-2.5 rotate-90" />
+      View more examples in Playground
+    </a>
+  </div>
+);

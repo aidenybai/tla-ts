@@ -4,10 +4,10 @@ import { Example } from "@/components/example";
 import { Hero } from "@/components/hero";
 import { Section } from "@/components/section";
 import { Prompt } from "@/components/prompt";
-import { ProjectLinks } from "@/components/project-links";
+import { ExamplesLink, ProjectLinks } from "@/components/project-links";
 import { Content } from "@/components/content";
 import { Footer } from "@/components/footer";
-import { CaseStudies, FoundBugs } from "@/components/found-bugs";
+import { CaseStudies } from "@/components/found-bugs";
 import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
@@ -44,7 +44,7 @@ const Page = () => (
           <Example.Hint />
           <Example.Tour />
         </Example.Root>
-        <FoundBugs />
+        <ExamplesLink />
       </Section.Root>
       <Section.Root>
         <Section.Title>Install</Section.Title>
