@@ -148,14 +148,19 @@ const getMissingRequireText = (text: string) => {
   }
 };
 
-export const getNodeExit = (message: string) => {
-  const quoted = message
+const getAssertText = (message: string) =>
+  message
     .split('The first argument of Assert evaluated to FALSE; the second argument was:\n"')
-    .at(1);
-  if (quoted === undefined) return undefined;
-  const text = quoted
-    .slice(0, -1)
+    .at(1)
+    ?.slice(0, -1)
     .replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
+
+export const isLimitStop = (message: string) =>
+  getAssertText(message)?.startsWith("tla-ts can't ") === true;
+
+export const getNodeExit = (message: string) => {
+  const text = getAssertText(message);
+  if (text === undefined) return undefined;
   if (text.startsWith(MISSING_REQUIRE_PREFIX)) {
     const stderr = getMissingRequireText(text.slice(MISSING_REQUIRE_PREFIX.length));
     return stderr === undefined ? undefined : { code: UNCAUGHT_EXCEPTION_EXIT_CODE, stderr };
@@ -202,6 +207,9 @@ interface NodeFile {
   lines: ReadonlyMap<number, string>;
   sites: ReadonlyMap<number, string>;
 }
+
+// Node's GetErrorSource cuts its underline at 1020 characters.
+const NODE_UNDERLINE_WIDTH = 1020;
 
 const ERROR_TEXT = String.raw`NodeStartsWith(u, p) == Len(u) >= Len(p) /\ SubSeq(u, 1, Len(p)) = p
 NodeEndsWith(u, p) == Len(u) >= Len(p) /\ SubSeq(u, Len(u) - Len(p) + 1, Len(u)) = p
@@ -294,9 +302,11 @@ NodeErrorSource(s, v) ==
       line == FileLines[f][n]
       pad == FilePads[f][n]
       column == w.positions[1][3]
+      isCut == column > ${NODE_UNDERLINE_WIDTH}
   IN IF column > Len(line) + 1 THEN Empty
      ELSE FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<10>> \o line \o <<10>>
-          \o [i \in 1..(column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32] \o <<94>>`;
+          \o [i \in 1..(IF isCut THEN ${NODE_UNDERLINE_WIDTH} ELSE column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32]
+          \o (IF isCut THEN <<>> ELSE <<94>>)`;
 
 const getJsTlaScriptSteps = (
   files: readonly NodeFile[],
@@ -491,10 +501,11 @@ const compileJsTlaEntry = async (
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
       const bytes = Buffer.from(fileLines[start.line], "utf8");
-      const padding = Array.from({ length: start.character }, (_value, index) =>
-        bytes[index] === 9 ? "\t" : " ",
+      const underline = Array.from(
+        { length: Math.min(start.character + 1, NODE_UNDERLINE_WIDTH) },
+        (_value, index) => (index === start.character ? "^" : bytes[index] === 9 ? "\t" : " "),
       ).join("");
-      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${padding}^`;
+      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${underline}`;
       return isNodeText(location) ? location : undefined;
     };
   const getLocation = getLocationIn(url, lines, sourceFile);

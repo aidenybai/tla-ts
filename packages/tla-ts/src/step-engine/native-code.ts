@@ -4,7 +4,15 @@ import { TlaStepEngineFallback } from "../errors";
 import { applyFunction, createRecord, updateFunction, valuesEqual, type Value } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, inferKind, type Program } from "./program";
 import { addCount, counts, registers, STATE, type Kind } from "./engine";
-import { getField, getFieldOf, getNumber, getString } from "./heap";
+import {
+  createField,
+  FIELDS,
+  getField,
+  getFieldOf,
+  getNumber,
+  getString,
+  type Field,
+} from "./heap";
 import {
   EMPTY,
   isEmptyModel,
@@ -251,9 +259,13 @@ const toResultRecord = (state: Value, completion: NCompletion) =>
     : registers.constants.makeResult([state, completionToTla(completion)]);
 
 const completionFromTla = (record: Value) => {
-  const type = getString(getFieldOf(record, "type"));
+  const type = getString(getFieldOf(record, FIELDS.type));
   if (type === "suspend") throw new TlaStepEngineFallback("a suspension");
-  return new NCompletion(type, fromTla(getFieldOf(record, "value")), getFieldOf(record, "target"));
+  return new NCompletion(
+    type,
+    fromTla(getFieldOf(record, FIELDS.value)),
+    getFieldOf(record, FIELDS.target),
+  );
 };
 
 const fromCompletion = (record: Value): NativeValue | typeof ABRUPT => {
@@ -308,7 +320,7 @@ export const crossResult = (
   args: Slot[],
 ): NativeValue | typeof ABRUPT => {
   const out = callCrossing(program, key, reps, args);
-  const context = getField(out, "ctx");
+  const context = getField(out, FIELDS.ctx);
   if (
     typeof out !== "object" ||
     out.kind !== "Function" ||
@@ -316,9 +328,9 @@ export const crossResult = (
   ) {
     throw new TlaStepEngineFallback(`a result of ${key} with other fields`);
   }
-  registers.nativeHeap.rebase(getFieldOf(out, "s"));
-  if (context === undefined) return fromCompletion(getFieldOf(out, "c"));
-  const completion = completionFromTla(getFieldOf(out, "c"));
+  registers.nativeHeap.rebase(getFieldOf(out, FIELDS.s));
+  if (context === undefined) return fromCompletion(getFieldOf(out, FIELDS.c));
+  const completion = completionFromTla(getFieldOf(out, FIELDS.c));
   return abrupt(
     new NCompletion(completion.type, completion.value, completion.target, fromTla(context)),
   );
@@ -329,8 +341,11 @@ const crossIterated = (program: Program, key: string, reps: Rep[], args: Slot[])
   if (typeof out !== "object" || out.kind !== "Function" || out.domain.length !== 3) {
     throw new TlaStepEngineFallback(`an iterated result of ${key} with other fields`);
   }
-  registers.nativeHeap.rebase(getFieldOf(out, "s"));
-  return fromIteratedCompletion(completionFromTla(getFieldOf(out, "c")), getFieldOf(out, "it"));
+  registers.nativeHeap.rebase(getFieldOf(out, FIELDS.s));
+  return fromIteratedCompletion(
+    completionFromTla(getFieldOf(out, FIELDS.c)),
+    getFieldOf(out, FIELDS.it),
+  );
 };
 
 export const crossState = (
@@ -345,7 +360,7 @@ export const crossState = (
 
 export const crossRecord = (program: Program, key: string, reps: Rep[], args: Slot[]) => {
   const out = callCrossing(program, key, reps, args);
-  registers.nativeHeap.rebase(getFieldOf(out, "s"));
+  registers.nativeHeap.rebase(getFieldOf(out, FIELDS.s));
   if (typeof out !== "object" || out.kind !== "Function") {
     throw new TlaStepEngineFallback("a record");
   }
@@ -497,9 +512,9 @@ const getRecordField = (made: Slot, field: string) => {
   return found;
 };
 
-const readField = (value: Slot, field: string, isRaw: boolean) => {
+const readField = (value: Slot, field: Field, isRaw: boolean) => {
   if (value instanceof NCtx) {
-    switch (field) {
+    switch (field.name) {
       case "lex":
         return value.lex;
       case "var":
@@ -512,11 +527,11 @@ const readField = (value: Slot, field: string, isRaw: boolean) => {
         return value.gen;
     }
   }
-  if (value instanceof NCallee) return field === "f" ? value.func : value.this;
+  if (value instanceof NCallee) return field.name === "f" ? value.func : value.this;
   if (value instanceof NRef) {
-    if (field === "base") return value.base;
-    if (field === "name") return value.name;
-    throw new TlaStepEngineFallback(`a reference's ${field}`);
+    if (field.name === "base") return value.base;
+    if (field.name === "name") return value.name;
+    throw new TlaStepEngineFallback(`a reference's ${field.name}`);
   }
   const found = getFieldOf(toTla(toNative(value)), field);
   return isRaw ? found : fromTla(found);
@@ -924,11 +939,19 @@ const compileFieldAccess = (
     if (field === "objs" || field === "envs" || field === "frame" || field === "callers") {
       throw new TlaStepEngineFallback(`a state's ${field}`);
     }
-    return { rep: "raw", js: `(${record.js}, registers.nativeHeap.getField(${fieldText}))` };
+    return {
+      rep: "raw",
+      js: `(${record.js}, registers.nativeHeap.getField(${addReference(unit, createField(field))}))`,
+    };
   }
-  if (record.constant !== undefined) return raw(unit, getFieldOf(record.constant.value, field));
+  if (record.constant !== undefined) {
+    return raw(unit, getFieldOf(record.constant.value, createField(field)));
+  }
   const isRaw = RAW_FIELDS.has(field);
-  return { rep: isRaw ? "raw" : "n", js: `readField(${record.js}, ${fieldText}, ${isRaw})` };
+  return {
+    rep: isRaw ? "raw" : "n",
+    js: `readField(${record.js}, ${addReference(unit, createField(field))}, ${isRaw})`,
+  };
 };
 
 const compileExcept = (
@@ -1151,7 +1174,7 @@ const compileApply = (
       const read = addFunction(
         unit,
         (functionName) =>
-          `function ${functionName}(L) { ${state}; const heap = registers.nativeHeap; const realm = heap.getField("realm"); const id = typeof realm === "object" && realm.kind === "Function" ? getField(realm, getString(${intrinsic})) : undefined; return heap.getRef(getNumber(id)); }`,
+          `function ${functionName}(L) { ${state}; const heap = registers.nativeHeap; const realm = heap.getField(FIELDS.realm); const id = typeof realm === "object" && realm.kind === "Function" ? getField(realm, createField(getString(${intrinsic}))) : undefined; return heap.getRef(getNumber(id)); }`,
       );
       return { rep: "n", js: `${read}(L)` };
     }
@@ -1254,6 +1277,8 @@ const HELPERS = {
   getType,
   getField,
   getFieldOf,
+  createField,
+  FIELDS,
   applyFunction,
   createRecord,
   updateFunction,
@@ -1445,7 +1470,7 @@ export const runLoop = (
     natives.iterations,
     "ProgramLoopIteration@ProgramCode",
     [0, 0, loop, 0],
-    getNumber(getField(loop, "id")),
+    getNumber(getField(loop, FIELDS.id)),
   );
   const loopValue = fromTla(loop);
   let context = initialContext;
