@@ -3,7 +3,7 @@ import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
 import { Install, INSTALL_TITLE } from "@/components/install";
 import { BugCount, CaseStudies } from "@/components/found-bugs";
-import { PlaygroundLink, ProjectLinks, PromptLinks } from "@/components/project-links";
+import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
@@ -112,7 +112,7 @@ const Page = () => (
         If you haven’t seen it yet, you can ask your agent to check out the website or just poke
         around the GitHub repo.
       </p>
-      <PromptLinks />
+      <ProjectLinks />
       <Install />
       <Section.Root>
         <Section.Title>{BACKGROUND_TITLE}</Section.Title>
