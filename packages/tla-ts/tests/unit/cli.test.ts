@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -1615,36 +1615,55 @@ describe("the CLI reports results like TLC", () => {
 });
 
 describe("the CLI prints the start of a search that never ends as TLC does", () => {
-  const getRun = (next: string, variables = "x", init = "x = 0") => {
+  const getRun = (
+    next: string,
+    stopPattern: RegExp | undefined,
+    variables = "x",
+    init = "x = 0",
+  ) => {
     const directory = mkdtempSync(join(tmpdir(), "endless-"));
     writeFileSync(
       join(directory, "Endless.tla"),
       `---- MODULE Endless ----\nEXTENDS Naturals\nVARIABLES ${variables}\nInit == ${init}\nNext == ${next}\n====\n`,
     );
     writeFileSync(join(directory, "Endless.cfg"), "INIT Init\nNEXT Next\n");
-    const result = spawnSync(process.execPath, [DIST_CLI, "-noGenerateSpecTE", "Endless.tla"], {
+    const child = spawn(process.execPath, [DIST_CLI, "-noGenerateSpecTE", "Endless.tla"], {
       cwd: directory,
-      encoding: "utf8",
-      timeout: 8000,
     });
-    rmSync(directory, { recursive: true });
-    return result;
+    let stdout = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk;
+      if (stopPattern?.test(stdout)) child.kill();
+    });
+    return new Promise<{ status: number | null; signal: string | null; stdout: string }>(
+      (resolve) => {
+        child.on("close", (status, signal) => {
+          rmSync(directory, { recursive: true });
+          resolve({ status, signal, stdout });
+        });
+      },
+    );
   };
 
-  it("prints the start before the run stops", () => {
-    const result = getRun("x' = x + 1");
+  it("prints the start before the run stops", async () => {
+    const started = /\nStarting\.\.\. \(.*\)\nComputing initial states\.\.\.\n/;
+    const result = await getRun("x' = x + 1", started);
     expect(result.signal).toBe("SIGTERM");
     expect(result.stdout).toContain("Semantic processing of module Endless\n");
-    expect(result.stdout).toMatch(/\nStarting\.\.\. \(.*\)\nComputing initial states\.\.\.\n/);
+    expect(result.stdout).toMatch(started);
   });
 
-  it("prints the initial states and the progress of a long search on the typed tier", () => {
-    const result = getRun(
+  it("prints the initial states and the progress of a long search on the typed tier", async () => {
+    const progress =
+      /\nProgress\(\d+\) at \S+ \S+: [\d,]+ states generated \([\d,]+ s\/min\), [\d,]+ distinct states found \([\d,]+ ds\/min\), [\d,]+ states left on queue\.\n/;
+    const result = await getRun(
       [
         "\\/ x' = (x + 1) % 3000 /\\ UNCHANGED <<y, z>>",
         "\\/ y' = (y + 1) % 3000 /\\ UNCHANGED <<x, z>>",
         "\\/ z' = (z + 1) % 3000 /\\ UNCHANGED <<x, y>>",
       ].join("\n        "),
+      progress,
       "x, y, z",
       "x = 0 /\\ y = 0 /\\ z = 0",
     );
@@ -1652,13 +1671,11 @@ describe("the CLI prints the start of a search that never ends as TLC does", () 
     expect(result.stdout).toMatch(
       /\nFinished computing initial states: 1 distinct state generated at \S+ \S+\.\n/,
     );
-    expect(result.stdout).toMatch(
-      /\nProgress\(\d+\) at \S+ \S+: [\d,]+ states generated \([\d,]+ s\/min\), [\d,]+ distinct states found \([\d,]+ ds\/min\), [\d,]+ states left on queue\.\n/,
-    );
+    expect(result.stdout).toMatch(progress);
   });
 
-  it("prints the end of a search that ends", () => {
-    const result = getRun("x < 3 /\\ x' = x + 1");
+  it("prints the end of a search that ends", async () => {
+    const result = await getRun("x < 3 /\\ x' = x + 1", undefined);
     expect(result.status).toBe(11);
     expect(result.stdout).toContain("Error: Deadlock reached.");
   });
