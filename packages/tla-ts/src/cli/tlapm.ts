@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { fileSystem } from "../file-system";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { availableParallelism } from "node:os";
 import { TlaProofError, TlaProverError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
@@ -29,7 +29,6 @@ import {
 } from "../prover/prove";
 import { TLAPM_LIBRARY } from "../prover/tlapm-library";
 import type { Decision } from "../prover/verdict";
-import { getTlapmPaths } from "../prover/tlapm/tlapm";
 import {
   getKnownResults,
   loadFingerprints,
@@ -217,6 +216,12 @@ const getArgumentError = (args: string[]) => {
   }
   return undefined;
 };
+
+const getTlapmPaths = (environment: NodeJS.ProcessEnv) =>
+  (environment.PATH ?? "")
+    .split(delimiter)
+    .map((directory) => join(directory, "tlapm"))
+    .filter((tlapm) => fileSystem.existsSync(tlapm));
 
 const getLibraryDirectories = (parsed: ParsedArgs) => [
   ".",
