@@ -3,6 +3,7 @@ import { TlaEvaluationError, TlaModuleError } from "./errors";
 import { EXIT_STATUS } from "./exit-codes";
 import { prettyPrint } from "./pretty-print";
 import { writeStateFingerprint } from "./fingerprints";
+import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import {
   applyFunction,
   CanonicalPage,
@@ -2091,7 +2092,7 @@ export const canonicalCounts = {
   reused: 0,
   full: 0,
   fallbacks: new Map<string, number>(),
-  isDifferential: globalThis.process?.env?.TLA_TS_STEP_ENGINE === "differential",
+  isDifferential: STEP_ENGINE_MODE === "differential",
 };
 
 const areSameIntegers = (left: Int32Array, right: Int32Array) =>
