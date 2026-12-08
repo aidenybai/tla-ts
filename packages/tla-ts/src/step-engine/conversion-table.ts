@@ -8,7 +8,8 @@ import {
   type Value,
 } from "../values";
 
-const HASH_DEPTH = 3;
+const STATE_HASH_DEPTH = 2;
+const INPUT_HASH_DEPTH = 6;
 const MAX_DEPTH = 64;
 const INITIAL_SLOTS = 1024;
 
@@ -52,8 +53,8 @@ const isSameKey = (left: Value, right: Value, depth: number): boolean => {
 
 export const getConversionHash = (converter: number, state: Value, input: Value) =>
   combineHash(
-    combineHash(converter, getKeyHash(state, HASH_DEPTH)),
-    getKeyHash(input, HASH_DEPTH),
+    combineHash(converter, getKeyHash(state, STATE_HASH_DEPTH)),
+    getKeyHash(input, INPUT_HASH_DEPTH),
   );
 
 export class ConversionTable {
