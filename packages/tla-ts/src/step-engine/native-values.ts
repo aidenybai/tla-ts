@@ -1,7 +1,7 @@
 import { TlaStepEngineFallback } from "../errors";
 import { createTuple, isModelValue, type FunctionValue, type Value } from "../values";
 import { registers } from "./engine";
-import { getField, getFieldOf, getList, getNumber } from "./heap";
+import { FIELDS, getField, getFieldOf, getList, getNumber } from "./heap";
 
 export const EMPTY: unique symbol = Symbol("Empty");
 export const ABSENT: unique symbol = Symbol("Absent");
@@ -53,7 +53,7 @@ export class NLocalBase {
   }
 }
 
-export type NBase = NEnvBase | NLocalBase | typeof UNRESOLVABLE | NativeValue;
+type NBase = NEnvBase | NLocalBase | typeof UNRESOLVABLE | NativeValue;
 
 export class NRef {
   readonly base: NBase;
@@ -188,6 +188,11 @@ export const dataDesc = (
 const INT_LIMIT = 1073741824;
 const view = new DataView(new ArrayBuffer(8));
 
+export const hasNoLimbs = (number: number) =>
+  !Number.isFinite(number) ||
+  Object.is(number, -0) ||
+  (Number.isInteger(number) && Math.abs(number) < INT_LIMIT);
+
 export const numberToTla = (number: number): Value => {
   const constants = registers.constants;
   const emptyTuple = constants.emptyTuple;
@@ -226,18 +231,18 @@ export const numberToTla = (number: number): Value => {
 };
 
 export const numberFromTla = (record: Value): number => {
-  const kind = getField(record, "k");
-  const isNegative = getField(record, "neg") === true;
-  if (kind === "int") return getNumber(getField(record, "i"));
+  const kind = getField(record, FIELDS.k);
+  const isNegative = getField(record, FIELDS.neg) === true;
+  if (kind === "int") return getNumber(getField(record, FIELDS.i));
   if (kind === "nzero") return -0;
   if (kind === "nan") return Number.NaN;
   if (kind === "inf") return isNegative ? -Infinity : Infinity;
-  const limbs = getList(getFieldOf(record, "m"));
+  const limbs = getList(getFieldOf(record, FIELDS.m));
   let mantissa = 0;
   for (let index = limbs.length - 1; index >= 0; index--) {
     mantissa = mantissa * 32768 + getNumber(limbs[index]);
   }
-  const magnitude = mantissa * 2 ** getNumber(getField(record, "e"));
+  const magnitude = mantissa * 2 ** getNumber(getField(record, FIELDS.e));
   return isNegative ? -magnitude : magnitude;
 };
 
@@ -332,32 +337,33 @@ export const toTla = (value: NativeValue): Value => {
   return value;
 };
 
-const getModelName = (value: Value) => (isModelValue(value) ? value.name : undefined);
-
 export const isEmptyModel = (value: Value) =>
-  getModelName(value) === getModelName(registers.constants.empty);
+  isModelValue(value) && value.name === registers.constants.empty.name;
 
 export const fromTla = (value: Value): NativeValue => {
   if (typeof value !== "object") return new Raw(value);
   if (isModelValue(value)) {
-    if (value.name === getModelName(registers.constants.empty)) return EMPTY;
-    if (value.name === getModelName(registers.constants.absent)) return ABSENT;
+    if (value.name === registers.constants.empty.name) return EMPTY;
+    if (value.name === registers.constants.absent.name) return ABSENT;
     return value;
   }
   if (value.kind !== "Function") return value;
-  const type = getField(value, "type");
+  const type = getField(value, FIELDS.type);
   if (type === undefined) {
-    if (value.domain.length === 5 && getField(value, "lex") !== undefined) {
+    if (value.domain.length === 5 && getField(value, FIELDS.lex) !== undefined) {
       return new NCtx(
-        getNumber(getField(value, "lex")),
-        getNumber(getField(value, "var")),
-        getFieldOf(value, "priv"),
-        fromTla(getFieldOf(value, "fn")),
-        fromTla(getFieldOf(value, "gen")),
+        getNumber(getField(value, FIELDS.lex)),
+        getNumber(getField(value, FIELDS.var)),
+        getFieldOf(value, FIELDS.priv),
+        fromTla(getFieldOf(value, FIELDS.fn)),
+        fromTla(getFieldOf(value, FIELDS.gen)),
       );
     }
-    if (value.domain.length === 2 && getField(value, "f") !== undefined) {
-      return new NCallee(fromTla(getFieldOf(value, "f")), fromTla(getFieldOf(value, "this")));
+    if (value.domain.length === 2 && getField(value, FIELDS.f) !== undefined) {
+      return new NCallee(
+        fromTla(getFieldOf(value, FIELDS.f)),
+        fromTla(getFieldOf(value, FIELDS.this)),
+      );
     }
     return value;
   }
@@ -368,28 +374,28 @@ export const fromTla = (value: Value): NativeValue => {
     case "null":
       return null;
     case "boolean":
-      return value.domain.length === 2 ? getField(value, "value") === true : value;
+      return value.domain.length === 2 ? getField(value, FIELDS.value) === true : value;
     case "number":
-      return value.domain.length === 2 ? numberFromTla(getFieldOf(value, "value")) : value;
+      return value.domain.length === 2 ? numberFromTla(getFieldOf(value, FIELDS.value)) : value;
     case "string":
-      return value.domain.length === 2 ? unitsToString(getFieldOf(value, "value")) : value;
+      return value.domain.length === 2 ? unitsToString(getFieldOf(value, FIELDS.value)) : value;
     case "object":
-      return heap.getRef(getNumber(getField(value, "id")));
+      return heap.getRef(getNumber(getField(value, FIELDS.id)));
     case "symbol":
-      return heap.getSymbol(getNumber(getField(value, "id")));
+      return heap.getSymbol(getNumber(getField(value, FIELDS.id)));
     case "reference":
       return new NRef(
-        fromTla(getFieldOf(value, "base")),
-        fromTla(getFieldOf(value, "name")),
-        getField(value, "strict") === true,
-        fromTla(getFieldOf(value, "this")),
+        fromTla(getFieldOf(value, FIELDS.base)),
+        fromTla(getFieldOf(value, FIELDS.name)),
+        getField(value, FIELDS.strict) === true,
+        fromTla(getFieldOf(value, FIELDS.this)),
       );
     case "env":
-      return new NEnvBase(getNumber(getField(value, "env")));
+      return new NEnvBase(getNumber(getField(value, FIELDS.env)));
     case "local":
       return new NLocalBase(
-        getNumber(getField(value, "slot")),
-        getField(value, "constant") === true,
+        getNumber(getField(value, FIELDS.slot)),
+        getField(value, FIELDS.constant) === true,
       );
     case "unresolvable":
       return UNRESOLVABLE;
@@ -400,12 +406,12 @@ export const fromTla = (value: Value): NativeValue => {
 
 export const descriptorFromTla = (record: Value): NDesc => {
   const descriptor = new NDesc(
-    fromTla(getFieldOf(record, "value")),
-    fromTla(getFieldOf(record, "writable")),
-    fromTla(getFieldOf(record, "get")),
-    fromTla(getFieldOf(record, "set")),
-    fromTla(getFieldOf(record, "enumerable")),
-    fromTla(getFieldOf(record, "configurable")),
+    fromTla(getFieldOf(record, FIELDS.value)),
+    fromTla(getFieldOf(record, FIELDS.writable)),
+    fromTla(getFieldOf(record, FIELDS.get)),
+    fromTla(getFieldOf(record, FIELDS.set)),
+    fromTla(getFieldOf(record, FIELDS.enumerable)),
+    fromTla(getFieldOf(record, FIELDS.configurable)),
   );
   descriptor.tla = record;
   return descriptor;
@@ -439,7 +445,7 @@ export const getType = (value: NativeValue): string | undefined => {
   if (value instanceof NSym) return "symbol";
   if (value instanceof NRef) return "reference";
   if (typeof value === "object" && "kind" in value && value.kind === "Function") {
-    const type = getField(value, "type");
+    const type = getField(value, FIELDS.type);
     return typeof type === "string" ? type : undefined;
   }
   return undefined;
@@ -462,7 +468,7 @@ export const getBucket = (key: string) => {
 
 export type NKey = string | NSym;
 
-export const getPropertyKey = (value: NativeValue): NKey => {
+const getPropertyKey = (value: NativeValue): NKey => {
   if (typeof value !== "string" && !(value instanceof NSym)) {
     throw new TlaStepEngineFallback("a property key that isn't one");
   }

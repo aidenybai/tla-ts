@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { check } from "../../src";
+import { createRandom } from "./random";
 
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../../ecmascript");
 
@@ -63,16 +64,6 @@ const encodeString = (text: string) =>
 
 const encodeLessThan = (left: number, right: number) =>
   Number.isNaN(left) || Number.isNaN(right) ? '"undefined"' : `${left < right}`.toUpperCase();
-
-const createRandom = (seed: number) => {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    const mixed = Math.imul(state ^ (state >>> 15), state | 1);
-    const remixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61)) ^ mixed;
-    return (remixed ^ (remixed >>> 14)) >>> 0;
-  };
-};
 
 const roundQuotient = (numerator: bigint, denominator: bigint) => {
   const magnitude = numerator.toString(2).length - denominator.toString(2).length;

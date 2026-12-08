@@ -33,7 +33,7 @@ const isDirective = (hyp: Hyp | undefined) =>
   hyp.definition.name === "ENABLEDaxioms";
 
 const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking: boolean) => {
-  const usage = { isUsed: false };
+  let isUsed = false;
 
   const getLevels = (innerContext: Hyp[], step: Extract<Step, { kind: "Assert" | "Suffices" }>) => {
     if (!isChecking) return { hyps: 0, sequent: 0 };
@@ -47,7 +47,7 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
   const checkLeaf = (state: CheckState, innerProof: Proof, isOnly: boolean): Proof => {
     const innerContext = state.context;
     if (!isChecking) {
-      usage.isUsed ||= innerContext.some(
+      isUsed ||= innerContext.some(
         (hyp, index) =>
           hyp.kind === "Fact" && isDirective(getTarget(innerContext, index, hyp.expression)),
       );
@@ -210,7 +210,7 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
   };
 
   const visited = visitProof({ context, level: { value: 0 }, stepLevels: new Map() }, proof);
-  return { isUsed: usage.isUsed, proof: visited };
+  return { isUsed, proof: visited };
 };
 
 export const checkEnabledAxioms = (context: Hyp[], proof: Proof, onWarning: Warn) =>

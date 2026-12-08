@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,6 +8,8 @@ import { parseConfig } from "../../src/config";
 import { createProgram } from "../../src/typescript/program";
 import { frameModel } from "../../src/typescript/spec/frame";
 import { getPresent } from "../../src/get-present";
+
+type Module = Record<string, (...args: unknown[]) => unknown>;
 
 interface Explored {
   status: string;
@@ -418,215 +420,225 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       source,
     );
   const directory = mkdtempSync(join(tmpdir(), "model-bfs-"));
-  const path = join(
-    directory,
-    fileName.slice(fileName.lastIndexOf("/") + 1).replace(/\.[cm]?[jt]sx?$/, ".ts"),
-  );
-  writeFileSync(path, `${text}\n${appended.join("\n")}\n`);
-  const steps = getSteps(
-    definitions.get("Next")?.kind === "Operator"
-      ? getPresent(definitions.get("Next")).body
-      : { kind: "Identifier", name: "FALSE", location: frame.source.location },
-    guards,
-  );
-  const tags = file.statements.flatMap((statement) => {
-    const name = ts.isVariableStatement(statement)
-      ? statement.declarationList.declarations[0]?.name.getText()
-      : ts.isFunctionDeclaration(statement)
-        ? statement.name?.text
-        : undefined;
-    return name === undefined
-      ? []
-      : ts.getJSDocTags(statement).map((tag) => [name, tag.tagName.text] as const);
-  });
-  let didWrite = false;
-  Reflect.set(globalThis, "__tlaTsWrote", () => {
-    didWrite = true;
-  });
-  const targets = new WeakMap<object, object>();
-  const proxies = new WeakMap<object, object>();
-  const watch = (value: unknown): unknown => {
-    if (!isObject(value) || typeof value === "function") return value;
-    const known = proxies.get(value);
-    if (known !== undefined) return known;
-    const mutators = MUTATORS.get(getKind(value)) ?? new Set<string>();
-    const proxy = new Proxy(value, {
-      get: (target, key) => {
-        const found = Reflect.get(target, key, target);
-        if (typeof found !== "function") return watch(found);
-        if (typeof key === "string" && mutators.has(key)) {
-          return (...args: unknown[]) => {
-            didWrite = true;
-            return found.apply(target, args);
-          };
-        }
-        if (
-          ITERATING.has(key) &&
-          (target instanceof Map || target instanceof Set || Array.isArray(target))
-        ) {
-          return (...args: unknown[]) => {
-            const result = found.apply(
-              target,
-              args.map((argument) =>
-                typeof argument === "function"
-                  ? (...inner: unknown[]) => argument(...inner.map(watch))
-                  : argument,
-              ),
-            );
-            return isIterator(result) ? Iterator.from(result).map(watch) : result;
-          };
-        }
-        return found.bind(target);
-      },
-      set: (target, key, innerValue) => {
-        didWrite = true;
-        return Reflect.set(target, key, innerValue, target);
-      },
-      defineProperty: (target, key, descriptor) => {
-        didWrite = true;
-        return Reflect.defineProperty(target, key, descriptor);
-      },
-      deleteProperty: (target, key) => {
-        didWrite = true;
-        return Reflect.deleteProperty(target, key);
-      },
-    });
-    proxies.set(value, proxy);
-    targets.set(proxy, value);
-    return proxy;
-  };
-  const choicesProduct = choices.reduce<unknown[][]>(
-    (tuples, choice) => tuples.flatMap((tuple) => choice.values.map((value) => [...tuple, value])),
-    [[]],
-  );
-  const invariants = config.invariants.map((name) => {
-    const definition = definitions.get(name);
-    return {
-      name,
-      isCall:
-        definition?.kind === "Operator" &&
-        (definition.body.kind === "Let" || definition.body.kind === "Forall"),
-      isAssumed: tags.some((entry) => entry[0] === name && entry[1] === "assume"),
-    };
-  });
-  type Module = Record<string, (...args: unknown[]) => unknown>;
-  const exit = new Error("process.exit");
-  Reflect.set(globalThis, "__tlaTsProcess", {
-    exit: () => {
-      throw exit;
-    },
-  });
-  const load = async (choice: unknown[], index: number) => {
-    Reflect.set(globalThis, "__tlaTsInitial", choice);
-    const imported: Promise<Module> = import(`${pathToFileURL(path).href}?choice=${index}`);
-    return imported.catch((error: unknown) => {
-      if (error === exit) return undefined;
-      throw error;
-    });
-  };
-  const states = new Map<string, { state: unknown; level: number; module: Module }>();
-  const queue: string[] = [];
-  let generated = 0;
-  let depth = 0;
-  const holds = (module: Module, isInitial: boolean) =>
-    invariants.every((invariant) => {
-      if (invariant.isAssumed && !isInitial) return true;
-      if (invariant.isCall) return true;
-      return module[invariant.name]() === true;
-    });
-  const restore = (module: Module, state: unknown) => {
-    const fresh = copy(state, targets);
-    if (!isObject(fresh)) throw new Error("The search can't restore a state that isn't an object");
-    module.__tlaTsSet(
-      Object.fromEntries(names.map((name) => [name, watch(Reflect.get(fresh, name))])),
+  try {
+    const path = join(
+      directory,
+      fileName.slice(fileName.lastIndexOf("/") + 1).replace(/\.[cm]?[jt]sx?$/, ".ts"),
     );
-  };
-  const add = (state: unknown, level: number, module: Module): string | undefined => {
-    const key = encode(state);
-    if (states.has(key)) return undefined;
-    restore(module, state);
-    if (!config.constraints.every((name) => module[name]() === true)) return undefined;
-    states.set(key, { state, level, module });
-    depth = Math.max(depth, level);
-    queue.push(key);
-    return key;
-  };
-  const assumptions = frame.source.assumptions.flatMap((assumption) =>
-    assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
-  );
-  for (const [index, choice] of choicesProduct.entries()) {
-    const module = await load(choice, index);
-    if (module === undefined) continue;
-    if (!assumptions.every((name) => module[name]() !== false)) {
-      return { status: "assumption-violation", generatedStates: 0, distinctStates: 0, depth: 0 };
-    }
-    // A spec without variables has no states, so TLC checks only its assumptions.
-    if (names.length === 0 && steps.length === 0) {
-      return { status: "success", generatedStates: 0, distinctStates: 0, depth: 0 };
-    }
-    generated += 1;
-    const state = copy(module.__tlaTsGet(), targets);
-    if (add(state, 1, module) !== undefined && !holds(module, true)) {
+    writeFileSync(path, `${text}\n${appended.join("\n")}\n`);
+    const steps = getSteps(
+      definitions.get("Next")?.kind === "Operator"
+        ? getPresent(definitions.get("Next")).body
+        : { kind: "Identifier", name: "FALSE", location: frame.source.location },
+      guards,
+    );
+    const tags = file.statements.flatMap((statement) => {
+      const name = ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations[0]?.name.getText()
+        : ts.isFunctionDeclaration(statement)
+          ? statement.name?.text
+          : undefined;
+      return name === undefined
+        ? []
+        : ts.getJSDocTags(statement).map((tag) => [name, tag.tagName.text] as const);
+    });
+    let didWrite = false;
+    Reflect.set(globalThis, "__tlaTsWrote", () => {
+      didWrite = true;
+    });
+    const targets = new WeakMap<object, object>();
+    const proxies = new WeakMap<object, object>();
+    const watch = (value: unknown): unknown => {
+      if (!isObject(value) || typeof value === "function") return value;
+      const known = proxies.get(value);
+      if (known !== undefined) return known;
+      const mutators = MUTATORS.get(getKind(value)) ?? new Set<string>();
+      const proxy = new Proxy(value, {
+        get: (target, key) => {
+          const found = Reflect.get(target, key, target);
+          if (typeof found !== "function") return watch(found);
+          if (typeof key === "string" && mutators.has(key)) {
+            return (...args: unknown[]) => {
+              didWrite = true;
+              return found.apply(target, args);
+            };
+          }
+          if (
+            ITERATING.has(key) &&
+            (target instanceof Map || target instanceof Set || Array.isArray(target))
+          ) {
+            return (...args: unknown[]) => {
+              const result = found.apply(
+                target,
+                args.map((argument) =>
+                  typeof argument === "function"
+                    ? (...inner: unknown[]) => argument(...inner.map(watch))
+                    : argument,
+                ),
+              );
+              return isIterator(result) ? Iterator.from(result).map(watch) : result;
+            };
+          }
+          return found.bind(target);
+        },
+        set: (target, key, innerValue) => {
+          didWrite = true;
+          return Reflect.set(target, key, innerValue, target);
+        },
+        defineProperty: (target, key, descriptor) => {
+          didWrite = true;
+          return Reflect.defineProperty(target, key, descriptor);
+        },
+        deleteProperty: (target, key) => {
+          didWrite = true;
+          return Reflect.deleteProperty(target, key);
+        },
+      });
+      proxies.set(value, proxy);
+      targets.set(proxy, value);
+      return proxy;
+    };
+    const choicesProduct = choices.reduce<unknown[][]>(
+      (tuples, choice) =>
+        tuples.flatMap((tuple) => choice.values.map((value) => [...tuple, value])),
+      [[]],
+    );
+    const invariants = config.invariants.map((name) => {
+      const definition = definitions.get(name);
       return {
-        status: "invariant-violation",
-        generatedStates: generated,
-        distinctStates: states.size,
-        depth,
+        name,
+        isCall:
+          definition?.kind === "Operator" &&
+          (definition.body.kind === "Let" || definition.body.kind === "Forall"),
+        isAssumed: tags.some((entry) => entry[0] === name && entry[1] === "assume"),
       };
+    });
+    const exit = new Error("process.exit");
+    Reflect.set(globalThis, "__tlaTsProcess", {
+      exit: () => {
+        throw exit;
+      },
+    });
+    const load = async (choice: unknown[], index: number) => {
+      Reflect.set(globalThis, "__tlaTsInitial", choice);
+      const imported: Promise<Module> = import(`${pathToFileURL(path).href}?choice=${index}`);
+      return imported.catch((error: unknown) => {
+        if (error === exit) return undefined;
+        throw error;
+      });
+    };
+    const states = new Map<string, { state: unknown; level: number; module: Module }>();
+    const queue: string[] = [];
+    let generated = 0;
+    let depth = 0;
+    const holds = (module: Module, isInitial: boolean) =>
+      invariants.every((invariant) => {
+        if (invariant.isAssumed && !isInitial) return true;
+        if (invariant.isCall) return true;
+        return module[invariant.name]() === true;
+      });
+    const restore = (module: Module, state: unknown) => {
+      const fresh = copy(state, targets);
+      if (!isObject(fresh))
+        throw new Error("The search can't restore a state that isn't an object");
+      module.__tlaTsSet(
+        Object.fromEntries(names.map((name) => [name, watch(Reflect.get(fresh, name))])),
+      );
+    };
+    const add = (state: unknown, level: number, module: Module): string | undefined => {
+      const key = encode(state);
+      if (states.has(key)) return undefined;
+      restore(module, state);
+      if (!config.constraints.every((name) => module[name]() === true)) return undefined;
+      states.set(key, { state, level, module });
+      depth = Math.max(depth, level);
+      queue.push(key);
+      return key;
+    };
+    const assumptions = frame.source.assumptions.flatMap((assumption) =>
+      assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
+    );
+    for (const [index, choice] of choicesProduct.entries()) {
+      const module = await load(choice, index);
+      if (module === undefined) continue;
+      if (!assumptions.every((name) => module[name]() !== false)) {
+        return { status: "assumption-violation", generatedStates: 0, distinctStates: 0, depth: 0 };
+      }
+      // A spec without variables has no states, so TLC checks only its assumptions.
+      if (names.length === 0 && steps.length === 0) {
+        return { status: "success", generatedStates: 0, distinctStates: 0, depth: 0 };
+      }
+      generated += 1;
+      const state = copy(module.__tlaTsGet(), targets);
+      if (add(state, 1, module) !== undefined && !holds(module, true)) {
+        return {
+          status: "invariant-violation",
+          generatedStates: generated,
+          distinctStates: states.size,
+          depth,
+        };
+      }
     }
-  }
-  while (queue.length > 0) {
-    const key = queue.shift() ?? "";
-    const entry = states.get(key);
-    if (entry === undefined) continue;
-    let successors = 0;
-    for (const step of steps) {
-      const getArguments = (position: number, chosen: unknown[]): unknown[][] => {
-        if (position === step.domains.length) return [chosen];
-        const domain = step.domains[position];
-        if (Array.isArray(domain))
-          return domain.flatMap((value) => getArguments(position + 1, [...chosen, value]));
-        restore(entry.module, entry.state);
-        const set = entry.module[domain.guard](...chosen);
-        if (!(set instanceof Set))
-          throw new Error("The search can't read a guard that isn't a set");
-        return [...set].flatMap((value) =>
-          getArguments(position + 1, [...chosen, copy(value, targets)]),
-        );
-      };
-      for (const args of getArguments(0, [])) {
-        restore(entry.module, entry.state);
-        didWrite = false;
-        try {
-          entry.module[step.name](...args);
-        } catch {
-          return {
-            status: "error",
-            generatedStates: generated,
-            distinctStates: states.size,
-            depth,
-          };
-        }
-        if (!didWrite) continue;
-        generated += 1;
-        successors += 1;
-        const next = copy(entry.module.__tlaTsGet(), targets);
-        if (add(next, entry.level + 1, entry.module) !== undefined) {
-          restore(entry.module, next);
-          if (!holds(entry.module, false)) {
+    while (queue.length > 0) {
+      const key = queue.shift() ?? "";
+      const entry = states.get(key);
+      if (entry === undefined) continue;
+      let successors = 0;
+      for (const step of steps) {
+        const getArguments = (position: number, chosen: unknown[]): unknown[][] => {
+          if (position === step.domains.length) return [chosen];
+          const domain = step.domains[position];
+          if (Array.isArray(domain))
+            return domain.flatMap((value) => getArguments(position + 1, [...chosen, value]));
+          restore(entry.module, entry.state);
+          const set = entry.module[domain.guard](...chosen);
+          if (!(set instanceof Set))
+            throw new Error("The search can't read a guard that isn't a set");
+          return [...set].flatMap((value) =>
+            getArguments(position + 1, [...chosen, copy(value, targets)]),
+          );
+        };
+        for (const args of getArguments(0, [])) {
+          restore(entry.module, entry.state);
+          didWrite = false;
+          try {
+            entry.module[step.name](...args);
+          } catch {
             return {
-              status: "invariant-violation",
+              status: "error",
               generatedStates: generated,
               distinctStates: states.size,
               depth,
             };
           }
+          if (!didWrite) continue;
+          generated += 1;
+          successors += 1;
+          const next = copy(entry.module.__tlaTsGet(), targets);
+          if (add(next, entry.level + 1, entry.module) !== undefined) {
+            restore(entry.module, next);
+            if (!holds(entry.module, false)) {
+              return {
+                status: "invariant-violation",
+                generatedStates: generated,
+                distinctStates: states.size,
+                depth,
+              };
+            }
+          }
         }
       }
+      if (successors === 0 && config.checkDeadlock) {
+        return {
+          status: "deadlock",
+          generatedStates: generated,
+          distinctStates: states.size,
+          depth,
+        };
+      }
     }
-    if (successors === 0 && config.checkDeadlock) {
-      return { status: "deadlock", generatedStates: generated, distinctStates: states.size, depth };
-    }
+    return { status: "success", generatedStates: generated, distinctStates: states.size, depth };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
-  return { status: "success", generatedStates: generated, distinctStates: states.size, depth };
 };

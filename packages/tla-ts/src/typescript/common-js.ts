@@ -76,19 +76,14 @@ const getDirectory = (system: ProgramSystem, path: string) => {
   return absolute.slice(0, Math.max(absolute.lastIndexOf("/"), 1));
 };
 
-export const joinPath = (directory: string, relative: string) =>
-  `${relative.startsWith("/") ? "" : directory}/${relative}`
-    .split("/")
-    .reduce<string[]>(
-      (segments, segment) =>
-        segment === "" || segment === "."
-          ? segments
-          : segment === ".."
-            ? segments.slice(0, -1)
-            : [...segments, segment],
-      [],
-    )
-    .reduce((path, segment) => `${path}/${segment}`, "") || "/";
+export const joinPath = (directory: string, relative: string) => {
+  const segments: string[] = [];
+  for (const segment of `${relative.startsWith("/") ? "" : directory}/${relative}`.split("/")) {
+    if (segment === "..") segments.pop();
+    else if (segment !== "" && segment !== ".") segments.push(segment);
+  }
+  return `/${segments.join("/")}`;
+};
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -164,8 +159,10 @@ const resolveExports = (
         subpath.endsWith(key.slice(star + 1))
       );
     })
-    .toSorted(comparePatterns)
-    .at(0);
+    .reduce<string | undefined>(
+      (best, key) => (best === undefined || comparePatterns(key, best) < 0 ? key : best),
+      undefined,
+    );
   if (pattern === undefined) return undefined;
   const star = pattern.indexOf("*");
   return resolveTarget(
@@ -246,7 +243,7 @@ const isRelative = (specifier: string) =>
 export const isNodeModule = (specifier: string) =>
   specifier.startsWith("node:") || NODE_MODULES.has(specifier);
 
-export const resolveRequire = (system: ProgramSystem, specifier: string, fileName: string) => {
+const resolveRequire = (system: ProgramSystem, specifier: string, fileName: string) => {
   if (isNodeModule(specifier) || specifier.startsWith("#")) return undefined;
   const directory = getDirectory(system, fileName);
   const found = isRelative(specifier)

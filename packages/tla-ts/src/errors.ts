@@ -85,25 +85,28 @@ export class TlaSanyFatalError extends TlaSyntaxError {
 }
 
 export class TlaMissingModuleError extends TlaSanyFatalError {
-  constructor(name: string, importer: string | undefined, isLocated = true) {
-    super(
-      `Cannot find source file for module ${name} imported in module ${importer}.`,
-      isLocated ? importer : undefined,
-    );
+  constructor(name: string, importer: string | undefined, location: string | undefined) {
+    super(`Cannot find source file for module ${name} imported in module ${importer}.`, location);
   }
 }
 
-export const createSanyError = (
-  errors: SanyError[],
-  isFatal = false,
-  parseError?: string,
-  warnings: SanyError[] = [],
-) =>
+interface SanyErrorOptions {
+  isFatal?: boolean;
+  parseError?: string;
+  warnings?: SanyError[];
+}
+
+export const createSanyError = (errors: SanyError[], options: SanyErrorOptions = {}) =>
   new TlaSyntaxError(
     errors.map((error) => `${error.location}\n\n${error.message}`).join("\n\n"),
     undefined,
     undefined,
-    { errors, warnings, isFatal, parseError },
+    {
+      errors,
+      warnings: options.warnings ?? [],
+      isFatal: options.isFatal ?? false,
+      parseError: options.parseError,
+    },
   );
 
 export const createMissingModuleError = (name: string, importer: string | undefined) =>
@@ -114,7 +117,7 @@ export const createMissingModuleError = (name: string, importer: string | undefi
         message: `Cannot find source file for module ${name} imported in module ${importer}.`,
       },
     ],
-    true,
+    { isFatal: true },
   );
 
 export const formatSanyWarnings = (warnings: SanyError[]) =>
@@ -189,6 +192,16 @@ export class TlaStackLimitError extends TlaError {
       `tla-ts can't check this program within the stack: its check overflowed ${typeof stack === "number" ? `its ${stack} MB stack` : stack}${depth === undefined ? "" : ` at depth ${depth}`}`,
     );
     this.name = "TlaStackLimitError";
+  }
+}
+
+export class TlaEvalSourceError extends TlaError {
+  key: Value | undefined;
+
+  constructor(message: string, key: Value | undefined) {
+    super(message);
+    this.name = "TlaEvalSourceError";
+    this.key = key;
   }
 }
 
@@ -289,7 +302,6 @@ export class TlaNativeDifferenceError extends TlaError {
   }
 }
 
-/** A call reached what the step engine doesn't run natively, which JS.tla then runs. */
 export class TlaStepEngineFallback extends TlaError {
   constructor(message: string) {
     super(message);
@@ -297,7 +309,6 @@ export class TlaStepEngineFallback extends TlaError {
   }
 }
 
-/** The step engine's differential mode found a state or completion other than JS.tla's. */
 export class TlaStepEngineDifferenceError extends TlaError {
   constructor(message: string) {
     super(message);
@@ -663,15 +674,5 @@ export class TlaInvariantError extends TlaError {
   constructor(message: string) {
     super(message);
     this.name = "TlaInvariantError";
-  }
-}
-
-export class TlaSharedBaseError extends TlaError {
-  readonly code: string;
-
-  constructor(code: string, message: string) {
-    super(message);
-    this.name = "TlaSharedBaseError";
-    this.code = code;
   }
 }

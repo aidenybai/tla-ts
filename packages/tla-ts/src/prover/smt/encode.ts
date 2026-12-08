@@ -6,7 +6,7 @@ import {
   type Hyp,
   type Sequent,
 } from "../../obligations/expression";
-import { compareStrings } from "../ocaml";
+import { compareNames } from "../../obligations/module";
 import { createPrinter } from "./context";
 import { simplifySets } from "./simplify";
 import { layOutCommand } from "./layout";
@@ -76,7 +76,7 @@ const sortRecordFields = (expression: Expr): Expr =>
   expression.kind === "Record" || expression.kind === "Rect"
     ? {
         ...expression,
-        fields: expression.fields.toSorted((left, right) => compareStrings(left.name, right.name)),
+        fields: expression.fields.toSorted((left, right) => compareNames(left.name, right.name)),
       }
     : mapChildren(expression, sortRecordFields);
 
@@ -99,7 +99,7 @@ const collectSymbols = (entries: Entry[], encoder: Encoder) => {
   const add = (name: string) => {
     const work = new Set([name]);
     while (work.size > 0) {
-      const next = [...work].toSorted(compareStrings)[0];
+      const next = [...work].toSorted(compareNames)[0];
       work.delete(next);
       if (symbols.has(next)) continue;
       const spec = getSymbolSpec(next, state);
@@ -295,7 +295,7 @@ export const encodeSmt = (
   const resolve = createPrinter(encoder.declared);
   const collected = collectSymbols([...context.entries, ...goal], encoder);
   const declarations = [...collected.symbols]
-    .toSorted((left, right) => compareStrings(left[0], right[0]))
+    .toSorted((left, right) => compareNames(left[0], right[0]))
     .flatMap((symbol) => (symbol[1].declaration === undefined ? [] : [symbol[1].declaration]));
   const axioms = [...collected.axioms.values()]
     .toSorted(compareAxioms)

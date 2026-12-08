@@ -1,4 +1,11 @@
 import ts from "@typescript/typescript6";
+import { TlaInvariantError } from "../../errors";
+import {
+  applyFunction,
+  getNormalizedSetElements,
+  getSequenceElements,
+  type Value,
+} from "../../values";
 import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
 
@@ -21,11 +28,12 @@ export type FunctionParse =
   | { kind: "parsed"; node: ts.FunctionExpression }
   | { kind: "unknown" };
 
-export type EvalSource =
+type EvalSource =
   | { kind: "rejected"; key: EvalKey }
+  | { kind: "unknown"; key: EvalKey }
   | { kind: "parsed"; key: EvalKey; sourceFile: ts.SourceFile };
 
-export type FunctionKind = "normal" | "generator" | "async" | "asyncGenerator";
+type FunctionKind = "normal" | "generator" | "async" | "asyncGenerator";
 
 export interface FunctionKey {
   kind: FunctionKind;
@@ -33,9 +41,15 @@ export interface FunctionKey {
   body: string;
 }
 
-export type FunctionSource =
+type FunctionSource =
   | { kind: "rejected"; key: FunctionKey }
+  | { kind: "unknown"; key: FunctionKey }
   | { kind: "parsed"; key: FunctionKey; node: ts.FunctionExpression };
+
+export type LearnedSource =
+  | { kind: "eval"; key: EvalKey }
+  | { kind: "function"; key: FunctionKey }
+  | { kind: "group" };
 
 export interface EvalSources {
   sources: readonly EvalSource[];
@@ -147,6 +161,12 @@ const getBody = (node: ts.SignatureDeclaration) =>
     ? node.body
     : undefined;
 
+export const isStrictScope = (node: ts.Node) => {
+  if (ts.isClassLike(node)) return true;
+  const body = ts.isFunctionLike(node) ? getBody(node) : undefined;
+  return body !== undefined && ts.isBlock(body) && hasUseStrict(body.statements);
+};
+
 const hasImportCall = (node: ts.Node): boolean =>
   (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) ||
   (ts.forEachChild(node, hasImportCall) ?? false);
@@ -169,14 +189,10 @@ const getEvalKey = (call: ts.CallExpression, source: string, outer: EvalScope): 
   const privateNames = [...outer.privateNames];
   let child: ts.Node = call;
   for (let node = call.parent; !ts.isSourceFile(node); node = node.parent) {
-    if (ts.isClassLike(node)) {
-      isStrict = true;
-      if (node.members.some((member) => member === child)) {
-        privateNames.push(...getPrivateNames(node));
-      }
+    if (isStrictScope(node)) isStrict = true;
+    if (ts.isClassLike(node) && node.members.some((member) => member === child)) {
+      privateNames.push(...getPrivateNames(node));
     }
-    const body = ts.isFunctionLike(node) ? getBody(node) : undefined;
-    if (body !== undefined && ts.isBlock(body) && hasUseStrict(body.statements)) isStrict = true;
     if (thisScope === undefined) {
       if (ts.isPropertyDeclaration(node) && node.initializer === child) {
         thisScope = { isInFunction: true, hasSuperProperty: true, hasSuperCall: false };
@@ -209,6 +225,43 @@ const getEvalKey = (call: ts.CallExpression, source: string, outer: EvalScope): 
 
 const getKeyText = (key: EvalKey | FunctionKey) => JSON.stringify(key);
 
+const getUnitsText = (value: Value) =>
+  Array.from(getSequenceElements(value) ?? [], (unit) => String.fromCharCode(Number(unit))).join(
+    "",
+  );
+
+const FUNCTION_GOALS: readonly FunctionKind[] = ["normal", "generator", "async", "asyncGenerator"];
+
+export const getLearnedSource = (key: Value | undefined): LearnedSource => {
+  if (key === undefined) return { kind: "group" };
+  const goal = applyFunction(key, "goal");
+  if (goal === "eval") {
+    return {
+      kind: "eval",
+      key: {
+        source: getUnitsText(applyFunction(key, "source")),
+        isStrict: applyFunction(key, "strict") === true,
+        isInFunction: applyFunction(key, "newTarget") === true,
+        hasSuperProperty: applyFunction(key, "superProperty") === true,
+        hasSuperCall: applyFunction(key, "superCall") === true,
+        privateNames: getNormalizedSetElements(applyFunction(key, "privateNames"), true)
+          .map(getUnitsText)
+          .sort(),
+      },
+    };
+  }
+  const kind = FUNCTION_GOALS.find((functionGoal) => functionGoal === goal);
+  if (kind === undefined) throw new TlaInvariantError("An eval key must have a goal JS.tla parses");
+  return {
+    kind: "function",
+    key: {
+      kind,
+      params: getUnitsText(applyFunction(key, "params")),
+      body: getUnitsText(applyFunction(key, "body")),
+    },
+  };
+};
+
 const GLOBAL_SCOPE: EvalScope = {
   isStrict: false,
   isInFunction: false,
@@ -219,13 +272,14 @@ const GLOBAL_SCOPE: EvalScope = {
 
 export const getEvalSources = (
   files: readonly { sourceFile: ts.SourceFile; kind: string }[],
-  parse: (source: string, isStrict: boolean) => EvalParse,
+  parse: (key: EvalKey) => EvalParse,
   parseFunction: (key: FunctionKey) => FunctionParse,
+  learned: readonly LearnedSource[],
 ): EvalSources => {
   const sources = new Map<string, EvalSource>();
   const functions = new Map<string, FunctionSource>();
   const ancestors = new Set<ts.Node>();
-  let hasCalls = false;
+  let hasCalls = learned.length > 0;
   const visitFile = (sourceFile: ts.SourceFile, outer: EvalScope) => {
     const aliases = sourceFile.text.includes("eval")
       ? getEvalAliases(sourceFile)
@@ -272,11 +326,11 @@ export const getEvalSources = (
     const text = getKeyText(key);
     if (functions.has(text)) return;
     const parsed = parseFunction(key);
-    if (parsed.kind === "unknown" || (parsed.kind === "parsed" && hasImportCall(parsed.node))) {
-      return;
-    }
-    if (parsed.kind === "rejected") {
-      functions.set(text, { kind: "rejected", key });
+    if (parsed.kind !== "parsed" || hasImportCall(parsed.node)) {
+      functions.set(
+        text,
+        parsed.kind === "rejected" ? { kind: "rejected", key } : { kind: "unknown", key },
+      );
       return;
     }
     functions.set(text, { kind: "parsed", key, node: parsed.node });
@@ -285,19 +339,12 @@ export const getEvalSources = (
   const addSource = (key: EvalKey) => {
     const text = getKeyText(key);
     if (sources.has(text)) return;
-    const parsed = parse(key.source, key.isStrict);
-    if (
-      parsed.kind === "unknown" ||
-      (parsed.kind === "parsed" && hasImportCall(parsed.sourceFile))
-    ) {
-      return;
-    }
-    if (parsed.kind === "rejected") {
-      const isContextual =
-        (key.isInFunction && /\bnew\b/.test(key.source)) ||
-        ((key.hasSuperProperty || key.hasSuperCall) && /\bsuper\b/.test(key.source)) ||
-        (key.privateNames.length > 0 && key.source.includes("#"));
-      if (!isContextual) sources.set(text, { kind: "rejected", key });
+    const parsed = parse(key);
+    if (parsed.kind !== "parsed" || hasImportCall(parsed.sourceFile)) {
+      sources.set(
+        text,
+        parsed.kind === "rejected" ? { kind: "rejected", key } : { kind: "unknown", key },
+      );
       return;
     }
     sources.set(text, { kind: "parsed", key, sourceFile: parsed.sourceFile });
@@ -316,6 +363,10 @@ export const getEvalSources = (
       privateNames: [],
     });
   }
+  for (const source of learned) {
+    if (source.kind === "eval") addSource(source.key);
+    if (source.kind === "function") addFunction(source.key);
+  }
   return {
     sources: [...sources.values()],
     functions: [...functions.values()],
@@ -326,6 +377,7 @@ export const getEvalSources = (
 
 export type EvalEntry =
   | { kind: "rejected"; key: EvalKey }
+  | { kind: "unknown"; key: EvalKey }
   | {
       kind: "compiled";
       key: EvalKey;
@@ -337,6 +389,7 @@ export type EvalEntry =
 
 export type FunctionEntry =
   | { kind: "rejected"; key: FunctionKey }
+  | { kind: "unknown"; key: FunctionKey }
   | { kind: "compiled"; key: FunctionKey; code: string; production: string };
 
 const getUnits = (text: string) =>
@@ -350,31 +403,67 @@ const getKey = (key: EvalKey) =>
 const getFunctionKey = (key: FunctionKey) =>
   `[goal |-> "${key.kind}", params |-> ${getUnits(key.params)}, body |-> ${getUnits(key.body)}]`;
 
+const MOST_LEARNED_SOURCES = 64;
+
+const MOST_LEARNED_UNITS = 65_536;
+
+const getLearnedUnits = (source: LearnedSource) =>
+  source.kind === "eval"
+    ? source.key.source.length
+    : source.kind === "function"
+      ? source.key.params.length + source.key.body.length
+      : 0;
+
+const getMiss = (
+  key: string,
+  size: string,
+  unknown: readonly string[],
+  name: string,
+  learned: readonly LearnedSource[],
+) => {
+  const units = learned.reduce((total, source) => total + getLearnedUnits(source), 0);
+  return `IF ${key} \\in {${unknown.join(", ")}} THEN Assert(FALSE, "tla-ts can't run ${name} of a string that TypeScript can't parse or that calls import()")
+  ELSE ${
+    learned.length < MOST_LEARNED_SOURCES
+      ? `IF ${size} > ${MOST_LEARNED_UNITS - units} THEN Assert(FALSE, "tla-ts can't run eval or Function of strings that the program builds as it runs, past ${MOST_LEARNED_UNITS} code units in all")
+  ELSE LearnEval(${key}, "tla-ts can't run ${name} of a string that the program doesn't spell out")`
+      : `Assert(FALSE, "tla-ts can't run eval or Function of more than ${MOST_LEARNED_SOURCES} strings that the program builds as it runs")`
+  }`;
+};
+
 export const getEvalDefinitions = (
   entries: readonly EvalEntry[],
   functions: readonly FunctionEntry[],
+  learned: readonly LearnedSource[],
 ): CodeDefinition[] => {
   const compiled = entries.flatMap((entry) => (entry.kind === "compiled" ? [entry] : []));
   const compiledFunctions = functions.flatMap((entry) =>
     entry.kind === "compiled" ? [entry] : [],
   );
-  const functionParses = functions.map(
-    (entry) =>
-      `(${getFunctionKey(entry.key)} :> ${
-        entry.kind === "rejected"
-          ? "[ok |-> FALSE]"
-          : `[ok |-> TRUE, production |-> "${entry.production}", code |-> ${compiledFunctions.indexOf(entry) + 1}]`
-      })`,
+  const functionParses = functions.flatMap((entry) =>
+    entry.kind === "unknown"
+      ? []
+      : `(${getFunctionKey(entry.key)} :> ${
+          entry.kind === "rejected"
+            ? "[ok |-> FALSE]"
+            : `[ok |-> TRUE, production |-> "${entry.production}", code |-> ${compiledFunctions.indexOf(entry) + 1}]`
+        })`,
   );
-  const parses = entries.map(
-    (entry) =>
-      `(${getKey(entry.key)} :> ${
-        entry.kind === "rejected"
-          ? "[ok |-> FALSE]"
-          : `[ok |-> TRUE, strict |-> ${getBool(entry.isStrict)}, hasBody |-> ${getBool(entry.hasBody)}, containsArguments |-> ${getBool(entry.containsArguments)}, code |-> ${compiled.indexOf(entry) + 1}]`
-      })`,
+  const parses = entries.flatMap((entry) =>
+    entry.kind === "unknown"
+      ? []
+      : `(${getKey(entry.key)} :> ${
+          entry.kind === "rejected"
+            ? "[ok |-> FALSE]"
+            : `[ok |-> TRUE, strict |-> ${getBool(entry.isStrict)}, hasBody |-> ${getBool(entry.hasBody)}, containsArguments |-> ${getBool(entry.containsArguments)}, code |-> ${compiled.indexOf(entry) + 1}]`
+        })`,
   );
   return [
+    {
+      name: "LearnEval",
+      arity: 2,
+      text: "LearnEval(key, message) == Assert(FALSE, message)",
+    },
     {
       name: "EvalParses",
       arity: 0,
@@ -401,7 +490,13 @@ export const getEvalDefinitions = (
               superProperty |-> inFunction /\\ HasSuperBinding(s, GetThisEnvironment(s, ctx.lex)),
               superCall |-> inFunction /\\ fn.ctorKind = "derived",
               privateNames |-> IF direct THEN PrivateNamesIn(ctx.priv) ELSE {}]
-  IN IF key \\notin DOMAIN EvalParses THEN Assert(FALSE, "tla-ts can't run eval of a string that the program doesn't spell out")
+  IN IF key \\notin DOMAIN EvalParses THEN ${getMiss(
+    "key",
+    "Len(key.source)",
+    entries.flatMap((entry) => (entry.kind === "unknown" ? [getKey(entry.key)] : [])),
+    "eval",
+    learned,
+  )}
   ELSE LET parsed == EvalParses[key] IN
   IF ~parsed.ok THEN ThrowError(s, "SyntaxError")
   ELSE IF ~parsed.hasBody THEN Ok(s, Undefined)
@@ -439,7 +534,13 @@ export const getEvalDefinitions = (
   LET body == ToStr(strings.s, IF args = <<>> THEN EmptyStr ELSE args[Len(args)]) IN
   IF IsAbrupt(body) THEN body ELSE
   LET key == [goal |-> kind, params |-> JoinWithCommas(Val(strings)), body |-> Val(body).value] IN
-  IF key \\notin DOMAIN FunctionParses THEN Assert(FALSE, "tla-ts can't run Function of a string that the program doesn't spell out")
+  IF key \\notin DOMAIN FunctionParses THEN ${getMiss(
+    "key",
+    "Len(key.params) + Len(key.body)",
+    functions.flatMap((entry) => (entry.kind === "unknown" ? [getFunctionKey(entry.key)] : [])),
+    "Function",
+    learned,
+  )}
   ELSE LET parsed == FunctionParses[key] IN
   IF ~parsed.ok THEN ThrowError(body.s, "SyntaxError") ELSE
   LET fallback == CASE kind = "normal" -> "FunctionPrototype"

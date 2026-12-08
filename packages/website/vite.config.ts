@@ -15,7 +15,7 @@ import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
 import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript/system";
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
-import { getPageFile } from "./src/router";
+import { getPageFile, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
   CompiledExample,
@@ -27,6 +27,7 @@ import type {
 const SITE_DATA = "virtual:site-data";
 const README_URL = new URL("../../README.md", import.meta.url);
 const EXAMPLE_PATHS = ["./src/examples/maze.ts"];
+const SNIPPETS_URL = new URL("./snippets/", import.meta.url);
 const EXAMPLE_TEST = `test("the heart is safe", () => {
   move("up");
   move("up");
@@ -167,6 +168,17 @@ const getReference = (
   });
 };
 
+const getSnippets = (highlight: Awaited<ReturnType<typeof createHighlighter>>) =>
+  Object.fromEntries(
+    readdirSync(SNIPPETS_URL).map((fileName) => [
+      fileName,
+      highlight(
+        readFileSync(new URL(fileName, SNIPPETS_URL), "utf8").trimEnd(),
+        fileName.endsWith(".ts.txt") ? "typescript" : "text",
+      ),
+    ]),
+  );
+
 const siteData = (): Plugin => ({
   name: "site-data",
   resolveId: (id) => (id === SITE_DATA ? `\0${SITE_DATA}` : undefined),
@@ -181,6 +193,7 @@ const siteData = (): Plugin => ({
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
       `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,
       `export const reference = ${JSON.stringify(getReference(highlight))};`,
+      `export const snippets = ${JSON.stringify(getSnippets(highlight))};`,
     ].join("\n");
   },
 });
@@ -331,12 +344,7 @@ const readPackageFiles = () => {
     passed: ReadonlyMap<string, string>,
     system?: ProgramSystem,
   ) => {
-    const compiled = compileJsTla(
-      { ...program, files: passed },
-      getJsTlaRuntime(),
-      undefined,
-      system,
-    );
+    const compiled = compileJsTla({ ...program, files: passed }, getJsTlaRuntime(), { system });
     return `${compiled.config}\n${compiled.loadModule("ProgramCode")}`;
   };
   const codes = programs.map((program) => {
@@ -414,7 +422,7 @@ const logoFiles = (): Plugin => ({
   },
 });
 
-const ROUTES = ["/playground"];
+const ROUTES = ["/playground", "/blog"];
 const ORIGIN = "https://tla-ts.com";
 const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
@@ -503,7 +511,7 @@ export default defineConfig({
   ],
   build: {
     rollupOptions: {
-      input: ["/index", ...ROUTES].map((route) =>
+      input: ["/index", ...ROUTES, NOT_FOUND_ROUTE].map((route) =>
         fileURLToPath(new URL(`.${route}.html`, import.meta.url)),
       ),
     },

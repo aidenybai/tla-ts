@@ -6,15 +6,19 @@ import { createPartsContext } from "./utils";
 export interface CompileRequest {
   source: string;
   fileName: string;
-  files?: ReadonlyMap<string, string>;
 }
 
-export interface CompileResponse {
-  source: string;
-  fileName: string;
-  compilation?: Compilation;
-  error?: string;
+export interface CompiledResponse extends CompileRequest {
+  kind: "compiled";
+  compilation: Compilation;
 }
+
+interface FailedCompile extends CompileRequest {
+  kind: "failed";
+  error: string;
+}
+
+export type CompileResponse = CompiledResponse | FailedCompile;
 
 export type JsTlaRequest = RunRequest | { compile: CompileRequest };
 
@@ -62,6 +66,7 @@ export const createJsTlaWorker = () => {
       listener({
         source: lastCompile?.source ?? "",
         fileName: lastCompile?.fileName ?? "",
+        kind: "failed",
         error: message,
       });
     const listener = runListener;
@@ -112,8 +117,8 @@ export const createJsTlaWorker = () => {
     run: (request: RunRequest, onResult: (result: RunResult) => void) => {
       runListener = onResult;
       leaveCrashNote("run", {
-        fileName: request.typescript?.fileName ?? "the spec",
-        characters: (request.typescript?.source ?? request.source).length,
+        fileName: request.typescript.fileName,
+        characters: request.typescript.source.length,
       });
       getWorker().postMessage(request satisfies JsTlaRequest);
     },

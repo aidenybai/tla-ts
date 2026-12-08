@@ -21,7 +21,6 @@ export interface ChartArrow {
 export interface PlacedCell {
   id: string;
   text: string;
-  group: string;
   x: number;
   top: number;
   width: number;
@@ -37,21 +36,13 @@ export interface PlacedLink {
   fromDx: number;
   toDx: number;
   lanes: number[];
-  text: string;
+  label: string;
   isOnBugPath: boolean;
   line: string;
   head: string;
   labelX: number;
   labelY: number;
   labelWidth: number;
-}
-
-export interface PlacedFrame {
-  name: string;
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
 }
 
 interface Cell {
@@ -150,67 +141,69 @@ const placeRow = (row: Cell[], targets: number[]) => {
   }
 };
 
-export const getCurve = (
-  upX: number,
-  upBottom: number,
-  lowX: number,
-  lowTop: number,
-  isUp: boolean,
-  place: string,
-  labelHeight: number,
-  lanes: number[],
-  isSide: boolean,
-) => {
-  if (isSide) {
-    const dip = Math.max(upBottom, lowTop) + 56;
+export interface CurveEnds {
+  upX: number;
+  upBottom: number;
+  lowX: number;
+  lowTop: number;
+  isUp: boolean;
+  lanes: number[];
+  isSide: boolean;
+}
+
+export const getCurve = (ends: CurveEnds, place: string) => {
+  if (ends.isSide) {
+    const dip = Math.max(ends.upBottom, ends.lowTop) + 56;
     return {
-      line: `M${upX},${upBottom}C${upX},${dip} ${lowX},${dip} ${lowX},${lowTop + 7}`,
-      head: `M${lowX - 4.5},${lowTop + 7}h9l-4.5,-7z`,
-      labelX: (upX + lowX) / 2,
+      line: `M${ends.upX},${ends.upBottom}C${ends.upX},${dip} ${ends.lowX},${dip} ${ends.lowX},${ends.lowTop + 7}`,
+      head: `M${ends.lowX - 4.5},${ends.lowTop + 7}h9l-4.5,-7z`,
+      labelX: (ends.upX + ends.lowX) / 2,
       labelY: dip - 10,
     };
   }
-  const upY = upBottom + (isUp ? 7 : 0);
-  const lowY = lowTop - (isUp ? 0 : 7);
-  let line = `M${upX},${upY}`;
-  let lastX = upX;
+  const upY = ends.upBottom + (ends.isUp ? 7 : 0);
+  const lowY = ends.lowTop - (ends.isUp ? 0 : 7);
+  let line = `M${ends.upX},${upY}`;
+  let lastX = ends.upX;
   let lastY = upY;
-  for (let index = 0; index < lanes.length; index += 3) {
-    const bend = (lastY + lanes[index + 1]) / 2;
-    line += `C${lastX},${bend} ${lanes[index]},${bend} ${lanes[index]},${lanes[index + 1]}V${lanes[index + 2]}`;
-    lastX = lanes[index];
-    lastY = lanes[index + 2];
+  for (let index = 0; index < ends.lanes.length; index += 3) {
+    const bend = (lastY + ends.lanes[index + 1]) / 2;
+    line += `C${lastX},${bend} ${ends.lanes[index]},${bend} ${ends.lanes[index]},${ends.lanes[index + 1]}V${ends.lanes[index + 2]}`;
+    lastX = ends.lanes[index];
+    lastY = ends.lanes[index + 2];
   }
   const middle = (lastY + lowY) / 2;
-  const spot = lanes.length > 0 ? "lane" : place;
-  const along = isUp ? 0.34 : 0.66;
+  const spot = ends.lanes.length > 0 ? "lane" : place;
+  const along = ends.isUp ? 0.34 : 0.66;
   const rest = 1 - along;
   return {
-    line: `${line}C${lastX},${middle} ${lowX},${middle} ${lowX},${lowY}`,
-    head: isUp ? `M${upX - 4.5},${upY}h9l-4.5,-7z` : `M${lowX - 4.5},${lowY}h9l-4.5,7z`,
+    line: `${line}C${lastX},${middle} ${ends.lowX},${middle} ${ends.lowX},${lowY}`,
+    head: ends.isUp
+      ? `M${ends.upX - 4.5},${upY}h9l-4.5,-7z`
+      : `M${ends.lowX - 4.5},${lowY}h9l-4.5,7z`,
     labelX:
       spot === "lane"
-        ? lanes[0]
+        ? ends.lanes[0]
         : spot === "along"
-          ? upX * (rest ** 3 + 3 * rest ** 2 * along) +
-            lowX * (3 * rest * along ** 2 + along ** 3) +
-            (isUp ? 8 : -8)
-          : (spot === "head") === isUp
-            ? upX
-            : lowX,
+          ? ends.upX * (rest ** 3 + 3 * rest ** 2 * along) +
+            ends.lowX * (3 * rest * along ** 2 + along ** 3) +
+            (ends.isUp ? 8 : -8)
+          : (spot === "head") === ends.isUp
+            ? ends.upX
+            : ends.lowX,
     labelY:
       spot === "lane"
-        ? (lanes[1] + lanes[2]) / 2
+        ? (ends.lanes[1] + ends.lanes[2]) / 2
         : spot === "along"
           ? upY * rest ** 3 + middle * 3 * rest * along + lowY * along ** 3
-          : (spot === "head") === isUp
-            ? upY + 8 + labelHeight / 2
-            : lowY - 8 - labelHeight / 2,
+          : (spot === "head") === ends.isUp
+            ? upY + 8 + LABEL_HEIGHT_PX / 2
+            : lowY - 8 - LABEL_HEIGHT_PX / 2,
   };
 };
 
-const getStepText = (curve: Curve) =>
-  curve.isUp || curve.isSide ? `↑ ${curve.label}` : curve.label;
+export const getStepText = (step: Pick<Curve, "isUp" | "isSide" | "label">) =>
+  step.isUp || step.isSide ? `↑ ${step.label}` : step.label;
 
 const isOverlapping = (first: Box, second: Box) =>
   first.left < second.right &&
@@ -218,19 +211,12 @@ const isOverlapping = (first: Box, second: Box) =>
   first.top < second.bottom &&
   second.top < first.bottom;
 
-export const getCurvePoints = (
-  upX: number,
-  upBottom: number,
-  lowX: number,
-  lowTop: number,
-  isUp: boolean,
-  lanes: number[],
-  isSide: boolean,
-) => {
-  if (isSide) return [{ x: (upX + lowX) / 2, y: Math.max(upBottom, lowTop) + 46 }];
+export const getCurvePoints = (ends: CurveEnds) => {
+  if (ends.isSide)
+    return [{ x: (ends.upX + ends.lowX) / 2, y: Math.max(ends.upBottom, ends.lowTop) + 46 }];
   const points: Point[] = [];
-  let lastX = upX;
-  let lastY = upBottom + (isUp ? 7 : 0);
+  let lastX = ends.upX;
+  let lastY = ends.upBottom + (ends.isUp ? 7 : 0);
   const addCurve = (toX: number, toY: number) => {
     const bend = (lastY + toY) / 2;
     for (let step = 0; step <= CURVE_STEPS; step++) {
@@ -244,14 +230,14 @@ export const getCurvePoints = (
     lastX = toX;
     lastY = toY;
   };
-  for (let index = 0; index < lanes.length; index += 3) {
-    addCurve(lanes[index], lanes[index + 1]);
-    for (let laneY = lanes[index + 1]; laneY < lanes[index + 2]; laneY += 12) {
-      points.push({ x: lanes[index], y: laneY });
+  for (let index = 0; index < ends.lanes.length; index += 3) {
+    addCurve(ends.lanes[index], ends.lanes[index + 1]);
+    for (let laneY = ends.lanes[index + 1]; laneY < ends.lanes[index + 2]; laneY += 12) {
+      points.push({ x: ends.lanes[index], y: laneY });
     }
-    lastY = lanes[index + 2];
+    lastY = ends.lanes[index + 2];
   }
-  addCurve(lowX, lowTop - (isUp ? 0 : 7));
+  addCurve(ends.lowX, ends.lowTop - (ends.isUp ? 0 : 7));
   return points;
 };
 
@@ -571,22 +557,17 @@ export const getChartLayout = (
       getTop(lane) - LANE_REACH_PX,
       getTop(lane) + lane.height + LANE_REACH_PX,
     ]);
-    const upX = curve.upper.x + fromDx;
-    const upBottom = getTop(curve.upper) + curve.upper.height;
-    const lowX = curve.lower.x + toDx;
-    const lowTop = getTop(curve.lower) + (curve.isSide ? curve.lower.height : 0);
-    const shape = getCurve(
-      upX,
-      upBottom,
-      lowX,
-      lowTop,
-      curve.isUp,
-      place,
-      LABEL_HEIGHT_PX,
-      laneSpots,
-      curve.isSide,
-    );
-    const points = getCurvePoints(upX, upBottom, lowX, lowTop, curve.isUp, laneSpots, curve.isSide);
+    const ends = {
+      upX: curve.upper.x + fromDx,
+      upBottom: getTop(curve.upper) + curve.upper.height,
+      lowX: curve.lower.x + toDx,
+      lowTop: getTop(curve.lower) + (curve.isSide ? curve.lower.height : 0),
+      isUp: curve.isUp,
+      lanes: laneSpots,
+      isSide: curve.isSide,
+    };
+    const shape = getCurve(ends, place);
+    const points = getCurvePoints(ends);
     return { curve, place, fromDx, toDx, laneSpots, shape, points };
   });
 
@@ -639,7 +620,6 @@ export const getChartLayout = (
     cells: cells.map((cell): PlacedCell => ({
       id: cell.id,
       text: cell.text,
-      group: groupOf.get(cell.id) ?? "",
       x: cell.x,
       top: getTop(cell),
       width: cell.width,
@@ -656,7 +636,7 @@ export const getChartLayout = (
         fromDx: route.fromDx,
         toDx: route.toDx,
         lanes: route.laneSpots,
-        text: getStepText(route.curve),
+        label: route.curve.label,
         isOnBugPath: route.curve.isOnBugPath,
         line: route.shape.line,
         head: route.shape.head,

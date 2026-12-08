@@ -11,7 +11,7 @@ import {
   type SearchStatistics,
 } from "./check";
 import { parseConfig, type ModelConfig } from "./config";
-import { TlaEvaluationError } from "./errors";
+import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import type { RuntimeInvariant } from "./environment";
 import {
   createSharedFingerprints,
@@ -100,10 +100,6 @@ export const checkWithClock = async (
   clock: Clock,
 ): Promise<CheckResult> => {
   const startedAt = clock.now();
-  const config =
-    typeof options.config === "string"
-      ? parseConfig(options.config, options.version)
-      : options.config;
   const print = options.onPrint ?? console.log;
   let printedCount = 0;
   const getKey = (progress: CheckProgress) =>
@@ -147,47 +143,62 @@ export const checkWithClock = async (
       },
     };
   };
-  const fallBack = (createdString?: string) => {
-    if (createdString !== undefined) {
-      options.onProgress?.({ kind: "sequential-fallback", string: createdString });
-    }
-    return checkSequentially(
-      { ...options, config, ...createAttempt() },
-      startedAt,
-      clock,
-      undefined,
-      true,
-    );
+  const checkAttempt = (attemptOptions: CheckOptions & CliSettings) => {
+    const config =
+      typeof attemptOptions.config === "string"
+        ? parseConfig(attemptOptions.config, attemptOptions.version)
+        : attemptOptions.config;
+    const fallBack = (createdString?: string) => {
+      if (createdString !== undefined) {
+        attemptOptions.onProgress?.({ kind: "sequential-fallback", string: createdString });
+      }
+      return checkSequentially(
+        { ...attemptOptions, config, ...createAttempt() },
+        startedAt,
+        clock,
+        { isTypedTierSkipped: true },
+      );
+    };
+    const workerCount = attemptOptions.workers ?? 1;
+    const isSequential =
+      workerCount < 2 ||
+      typeof SharedArrayBuffer !== "function" ||
+      attemptOptions.dump !== undefined ||
+      attemptOptions.coverage !== undefined ||
+      attemptOptions.maxStoredValues !== undefined ||
+      attemptOptions.isContinued === true ||
+      attemptOptions.workerProgram !== undefined ||
+      config.view !== undefined ||
+      config.periodic !== undefined ||
+      config.postconditions.length > 0 ||
+      config.possible.length > 0 ||
+      (attemptOptions.moduleOperators?.length ?? 0) > 0;
+    if (isSequential)
+      return checkSequentially({ ...attemptOptions, config, ...createAttempt() }, startedAt, clock);
+    return checkSequentially({ ...attemptOptions, config, ...createAttempt() }, startedAt, clock, {
+      checkInParallel: (search, description) =>
+        search.spec.init === undefined ||
+        search.spec.next === undefined ||
+        search.properties.liveness.length > 0 ||
+        description.isNextOverlapping ||
+        search.isImpure()
+          ? undefined
+          : checkWithWorkers(config, attemptOptions, createAttempt(), fallBack),
+    });
   };
-  const workerCount = options.workers ?? 1;
-  const isSequential =
-    workerCount < 2 ||
-    typeof SharedArrayBuffer !== "function" ||
-    options.dump !== undefined ||
-    options.coverage !== undefined ||
-    options.maxStoredValues !== undefined ||
-    options.isContinued === true ||
-    options.workerProgram !== undefined ||
-    config.view !== undefined ||
-    config.periodic !== undefined ||
-    config.postconditions.length > 0 ||
-    config.possible.length > 0 ||
-    (options.moduleOperators?.length ?? 0) > 0;
-  if (isSequential)
-    return checkSequentially({ ...options, config, ...createAttempt() }, startedAt, clock);
-  return checkSequentially(
-    { ...options, config, ...createAttempt() },
-    startedAt,
-    clock,
-    (search, description) =>
-      search.spec.init === undefined ||
-      search.spec.next === undefined ||
-      search.properties.liveness.length > 0 ||
-      description.isNextOverlapping ||
-      search.isImpure()
-        ? undefined
-        : checkWithWorkers(config, options, createAttempt(), fallBack),
-  );
+  const checkLearning = async (
+    attemptOptions: CheckOptions & CliSettings,
+  ): Promise<CheckResult> => {
+    try {
+      return await checkAttempt(attemptOptions);
+    } catch (error) {
+      if (!(error instanceof TlaEvalSourceError) || attemptOptions.learnEvalSource === undefined) {
+        throw error;
+      }
+      return checkLearning({ ...attemptOptions, ...attemptOptions.learnEvalSource(error.key) });
+    }
+  };
+  return checkLearning(options);
 };
 
 const checkWithWorkers = async (
@@ -212,22 +223,13 @@ const checkWithWorkers = async (
   };
   const created = createCheckEnvironment(
     config,
-    { ...options, loadModule, loadClass, moduleOperators: undefined },
+    { ...options, loadModule, loadClass, moduleOperators: undefined, isStringOrderFrozen: true },
     attempt.onPrint,
-    true,
   );
   const specification = created.specification;
   reportStartup(specification, config, report);
   const environment = specification.environment;
-  const search = createSearch(
-    config,
-    environment,
-    () => created.order.getDeclarationOrder("variable"),
-    report,
-    [],
-    specification.runtimeInvariants,
-    specification.instanceActions,
-  );
+  const search = createSearch(config, environment, created, report, []);
   // Tool's constructor describes the specification before TLC creates the checker.
   getSpecDescription(config, environment, specification.instanceActions);
   if (findAssumptionViolation(specification.assumptions, environment)) return fallBack();

@@ -33,6 +33,7 @@ import {
   type PcalVarDecl,
   type PcalWith,
   createPcalExpr,
+  createPcalParams,
   createPcalToken,
 } from "./ast";
 import {
@@ -48,28 +49,25 @@ export interface PcalSession {
   params: PcalParams;
   tokenizer: PcalTokenizerState;
   lookahead: { tokens: string[]; columns: number[]; lines: number[] };
-  lastToken: { column: number; line: number; text: string };
+  lastToken: { column: number; line: number };
   isInMacro: boolean;
   log: (line: string) => void;
 }
 
-export const createPcalSession = (
-  params: PcalParams,
-  log: (line: string) => void,
-): PcalSession => ({
-  params,
+export const createPcalSession = (log: (line: string) => void): PcalSession => ({
+  params: createPcalParams(),
   tokenizer: createPcalTokenizerState(),
   lookahead: {
     tokens: Array.from({ length: 10 }, () => ""),
     columns: Array.from({ length: 10 }, () => 0),
     lines: Array.from({ length: 10 }, () => 0),
   },
-  lastToken: { column: 0, line: 0, text: "" },
+  lastToken: { column: 0, line: 0 },
   isInMacro: false,
   log,
 });
 
-interface PcalParseResult {
+export interface PcalParseResult {
   ast: PcalAlgorithm;
   shouldOmitPC: boolean;
   hasDefaultInitialization: boolean;
@@ -123,8 +121,7 @@ export const parsePcalAlgorithm = (
       peekPcalReader(reader);
       lastToken.column = reader.vcolumn + 1;
       lastToken.line = reader.line + 1;
-      lastToken.text = getPcalAlgorithmToken(session.tokenizer, reader);
-      return lastToken.text;
+      return getPcalAlgorithmToken(session.tokenizer, reader);
     }
     lastToken.column = lookahead.columns[0] + 1;
     lastToken.line = lookahead.lines[0] + 1;
@@ -135,7 +132,6 @@ export const parsePcalAlgorithm = (
       lookahead.lines[index - 1] = lookahead.lines[index];
     }
     lookaheadSize -= 1;
-    lastToken.text = result;
     return result;
   };
 

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Formally Verified TypeScript</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta
+      name="description"
+      content="Why I built TLA-ts to formally verify TypeScript with TLA+."
+    />
+    <link rel="canonical" href="https://tla-ts.com/blog" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="TLA-ts" />
+    <meta property="og:title" content="Formally Verified TypeScript" />
+    <meta
+      property="og:description"
+      content="Why I built TLA-ts to formally verify TypeScript with TLA+."
+    />
+    <meta property="og:url" content="https://tla-ts.com/blog" />
+    <meta property="og:image" content="https://tla-ts.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="TLA-ts: Formally verify TypeScript code with TLA+." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Formally Verified TypeScript" />
+    <meta
+      name="twitter:description"
+      content="Why I built TLA-ts to formally verify TypeScript with TLA+."
+    />
+    <meta name="twitter:image" content="https://tla-ts.com/og.png" />
+    <meta name="twitter:image:alt" content="TLA-ts: Formally verify TypeScript code with TLA+." />
+    <meta name="theme-color" content="#fdfdfc" />
+    <script type="speculationrules">
+      { "prefetch": [{ "where": { "href_matches": "/*" }, "eagerness": "moderate" }] }
+    </script>
+    <script>
+      if (
+        document.documentElement.classList.toggle(
+          "dark",
+          (localStorage.getItem("tla-ts-theme") ??
+            (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark",
+        )
+      )
+        document.querySelector('meta[name="theme-color"]').content = "#111110";
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

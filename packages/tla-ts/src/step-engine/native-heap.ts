@@ -1,36 +1,48 @@
-import { TlaStepEngineFallback } from "../errors";
+import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "../errors";
 import {
   appendPageRecord,
   combineFunctions,
   createFunction,
   createTuple,
+  finishLazyRange,
   getPageRecord,
   getShape,
   isCanonicalPage,
-  PROMISE_BITS,
+  LazyRangeFunction,
+  REJECTION_BITS,
   truncatePage,
   updateFunction,
+  VALUE_LAZY_RANGE,
   writePageRecords,
   type CanonicalPage,
   type FunctionValue,
+  type SharedParts,
   type Value,
 } from "../values";
 import { registers, type Constants } from "./engine";
 import {
+  createField,
   createShape,
+  FIELDS,
+  findUnitsPosition,
+  getBuiltNames,
   getField,
   getFieldOf,
   getFunction,
   getList,
   getNumber,
   getString,
+  isFunctionValue,
   lookup,
+  type EnvironmentLayout,
+  type Field,
   type Shape,
 } from "./heap";
 import {
   descriptorFromTla,
   fromTla,
   getBucket,
+  hasNoLimbs,
   isEmptyModel,
   keyFromTla,
   keyToTla,
@@ -43,6 +55,7 @@ import {
   type NDesc,
   type NKey,
 } from "./native-values";
+import { STEP_ENGINE_MODE } from "./mode";
 
 const PAGE_BITS = 8;
 const PAGE_SIZE = 1 << PAGE_BITS;
@@ -112,11 +125,11 @@ const getFrameTla = (frame: NFrame | Value): Value => {
 
 const bindingFromTla = (record: Value) => {
   const binding = new NBinding(
-    fromTla(getFieldOf(record, "value")),
-    getField(record, "mutable") === true,
-    getField(record, "init") === true,
-    getField(record, "strict") === true,
-    getField(record, "deletable") === true,
+    fromTla(getFieldOf(record, FIELDS.value)),
+    getField(record, FIELDS.mutable) === true,
+    getField(record, FIELDS.init) === true,
+    getField(record, FIELDS.strict) === true,
+    getField(record, FIELDS.deletable) === true,
   );
   binding.tla = record;
   return binding;
@@ -133,9 +146,6 @@ const bindingToTla = (binding: NBinding) => {
   return binding.tla;
 };
 
-const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
-  typeof value === "object" && value.kind === "Function";
-
 class NRandomKey {
   readonly value: Value;
 
@@ -149,7 +159,7 @@ type HeapKey = NKey | NRandomKey;
 const isNativeKey = (key: HeapKey): key is NKey => !(key instanceof NRandomKey);
 
 const getHeapKey = (value: Value): HeapKey =>
-  isFunctionValue(value) && getField(value, "host") !== undefined
+  isFunctionValue(value) && getField(value, FIELDS.host) !== undefined
     ? new NRandomKey(value)
     : keyFromTla(value);
 
@@ -172,12 +182,12 @@ const isUnitsDiffering = (units: Value[], key: string, isFromEnd: boolean) => {
 };
 
 const getPartUnits = (part: Value) => {
-  const units = getField(part, "units");
+  const units = getField(part, FIELDS.units);
   return units === undefined ? [] : getList(units);
 };
 
 const isDistinctFromRandom = (random: Value, key: string) => {
-  const parts = getList(getFieldOf(random, "parts"));
+  const parts = getList(getFieldOf(random, FIELDS.parts));
   return (
     isUnitsDiffering(getPartUnits(parts[0]), key, false) ||
     isUnitsDiffering(getPartUnits(parts[parts.length - 1]), key, true)
@@ -198,7 +208,7 @@ const getRecordAt = (page: Value, slot: number) =>
   isCanonicalPage(page) ? getPageRecord(page, slot) : getList(page)[slot];
 
 const isRejection = (slots: Value | undefined) =>
-  getFieldOf(slots, "state") === "rejected" && getFieldOf(slots, "isHandled") !== true;
+  getFieldOf(slots, FIELDS.state) === "rejected" && getFieldOf(slots, FIELDS.isHandled) !== true;
 
 const isRejectedPromise = (record: Value) =>
   getObjectClass(record) === "promise" && isRejection(getObjectSlots(record));
@@ -217,19 +227,56 @@ type Buckets = Map<number, Map<HeapKey, NDesc>>;
 const getSlotsTla = (slots: Value): Value =>
   typeof slots === "number" ? registers.constants.makeData([toTla(slots)]) : slots;
 
-const deriveWith = <Row extends ObjectRow | EnvironmentRow>(
+const withRow = <Row extends ObjectRow | EnvironmentRow, Result>(
   row: Row,
-  derive: (row: Row) => Value,
-): FunctionValue => {
+  use: (row: Row) => Result,
+): Result => {
   const heap = registers.nativeHeap;
   const constants = registers.constants;
   registers.nativeHeap = row.heap;
   registers.constants = row.constants;
   try {
-    return getFunction(derive(row));
+    return use(row);
   } finally {
     registers.nativeHeap = heap;
     registers.constants = constants;
+  }
+};
+
+const addReached = (value: Value, reached: Set<Value>) => {
+  const stack = [value];
+  for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
+    if (typeof next !== "object" || reached.has(next)) continue;
+    if (next.kind === "Set") {
+      reached.add(next);
+      for (let index = 0; index < next.elements.length; index++) stack.push(next.elements[index]);
+    }
+    if (next.kind === "Function") {
+      reached.add(next);
+      for (let index = 0; index < next.domain.length; index++) {
+        stack.push(next.domain[index], next.range[index]);
+      }
+    }
+  }
+};
+
+const checkSharedParts = <Row extends ObjectRow | EnvironmentRow>(
+  row: Row,
+  build: (row: Row) => Value,
+) => {
+  const parts = row.getSharedParts();
+  if (parts === undefined) return;
+  const first = new Set<Value>();
+  addReached(withRow(row, build), first);
+  const second = new Set<Value>();
+  addReached(withRow(row, build), second);
+  const listed = new Set<Value>();
+  for (const part of parts.keys.concat(parts.items)) addReached(part, listed);
+  const shared = [...first].filter((value) => second.has(value));
+  if (shared.length !== listed.size || shared.some((value) => !listed.has(value))) {
+    throw new TlaStepEngineDifferenceError(
+      `The step engine marks ${listed.size} values that a heap row shares, where its record shares ${shared.length}`,
+    );
   }
 };
 
@@ -239,12 +286,12 @@ const updateObject = (row: ObjectRow, base: FunctionValue): Value => {
     record = updateFunction(record, path, 0, () => value);
   };
   const proto = row.proto;
-  const baseProto = fromTla(getFieldOf(base, "proto"));
+  const baseProto = fromTla(getFieldOf(base, FIELDS.proto));
   if (proto !== baseProto) set(["proto"], toTla(proto));
-  if (row.ext !== getField(base, "ext")) set(["ext"], row.ext);
-  if (row.slots !== getField(base, "slots")) set(["slots"], getSlotsTla(row.slots));
-  if (row.privs !== getField(base, "privs")) set(["privs"], row.privs);
-  if (row.objectClass !== getField(base, "class")) set(["class"], row.objectClass);
+  if (row.ext !== getField(base, FIELDS.ext)) set(["ext"], row.ext);
+  if (row.slots !== getField(base, FIELDS.slots)) set(["slots"], getSlotsTla(row.slots));
+  if (row.privs !== getField(base, FIELDS.privs)) set(["privs"], row.privs);
+  if (row.objectClass !== getField(base, FIELDS.class)) set(["class"], row.objectClass);
   const keys = row.keys;
   if (keys !== undefined && !isSameKeys(keys, getList(row.keysTla))) {
     set(["keys"], createTuple(keys.map(getKeyTla)));
@@ -321,7 +368,45 @@ const buildObject = (row: ObjectRow): Value => {
 const deriveObject = (row: ObjectRow) =>
   row.base === undefined ? buildObject(row) : updateObject(row, row.base);
 
-class ObjectRow implements FunctionValue {
+const getObjectParts = (row: ObjectRow): SharedParts => {
+  const keys: Value[] = [];
+  const items: Value[] = [];
+  const emptyTuple = registers.constants.emptyTuple;
+  const buckets = row.buckets;
+  if (buckets === undefined) items.push(row.propsTla);
+  else {
+    const source = row.propsTla;
+    let pairCount = buckets.size;
+    if (isFunctionValue(source)) {
+      for (let index = 0; index < source.domain.length; index++) {
+        const bucket = source.domain[index];
+        if (typeof bucket !== "number" || !buckets.has(bucket)) {
+          keys.push(bucket);
+          items.push(source.range[index]);
+          pairCount++;
+        }
+      }
+    }
+    for (const written of buckets.values()) {
+      for (const [key, descriptor] of written) {
+        keys.push(getKeyTla(key));
+        items.push(toTla(descriptor));
+      }
+      if (written.size === 0) items.push(emptyTuple);
+    }
+    if (pairCount === 0) items.push(emptyTuple);
+  }
+  const rowKeys = row.keys;
+  if (rowKeys === undefined) items.push(row.keysTla);
+  else for (const key of rowKeys) items.push(getKeyTla(key));
+  items.push(toTla(row.proto));
+  if (typeof row.slots !== "number") items.push(row.slots);
+  else if (hasNoLimbs(row.slots)) items.push(emptyTuple);
+  items.push(row.privs);
+  return { keys, items };
+};
+
+class ObjectRow extends LazyRangeFunction implements FunctionValue {
   readonly kind = "Function";
   domain: Value[];
   hash = 0;
@@ -329,24 +414,25 @@ class ObjectRow implements FunctionValue {
   writtenKeys: Value[] | undefined;
   functionClass: FunctionValue["functionClass"];
   shape: number;
-  flags = 0;
+  flags = VALUE_LAZY_RANGE;
   readonly heap: NativeHeap;
   readonly constants: Constants;
-  readonly base: FunctionValue | undefined;
+  base: FunctionValue | undefined;
   readonly proto: NativeValue;
   readonly ext: boolean;
   readonly isRandomKeyed: boolean;
   readonly objectClass: string;
   readonly slots: Value;
   readonly privs: Value;
-  readonly propsTla: Value;
-  readonly keysTla: Value;
-  readonly buckets: Buckets | undefined;
-  readonly keys: HeapKey[] | undefined;
-  readonly reads: Map<NKey, NDesc | null> | undefined;
+  propsTla: Value;
+  keysTla: Value;
+  buckets: Buckets | undefined;
+  keys: HeapKey[] | undefined;
+  reads: Map<NKey, NDesc | null> | undefined;
   made: FunctionValue | undefined = undefined;
 
   constructor(heap: NativeHeap, id: number) {
+    super();
     const constants = registers.constants;
     const base = heap.objectBase[id];
     const isRandomKeyed = heap.isRandomKeyed[id];
@@ -372,31 +458,60 @@ class ObjectRow implements FunctionValue {
   }
 
   get range(): Value[] {
-    this.made ??= deriveWith(this, deriveObject);
+    if (this.made === undefined) {
+      this.made = getFunction(withRow(this, deriveObject));
+      finishLazyRange(this, this.made);
+      rebaseObject(this, this.made);
+    }
     return this.made.range;
+  }
+
+  getSharedParts() {
+    return this.base === undefined ? withRow(this, getObjectParts) : undefined;
   }
 }
 
+const rebaseObject = (row: ObjectRow, made: FunctionValue) => {
+  const buckets = row.buckets;
+  const reads = row.reads;
+  if (reads !== undefined) {
+    const rebased = new Map<NKey, NDesc | null>();
+    for (const [key, read] of reads) {
+      const written = buckets?.get(typeof key === "string" ? getBucket(key) : NAMED);
+      const descriptor = written === undefined ? read : written.get(key);
+      if (descriptor !== undefined) rebased.set(key, descriptor);
+    }
+    row.reads = rebased;
+  }
+  row.base = made;
+  row.propsTla = getFieldOf(made, FIELDS.props);
+  row.keysTla = getFieldOf(made, FIELDS.keys);
+  row.buckets = undefined;
+  row.keys = undefined;
+};
+
 export const getObjectClass = (record: Value | undefined) =>
-  record instanceof ObjectRow ? record.objectClass : getField(record, "class");
+  record instanceof ObjectRow ? record.objectClass : getField(record, FIELDS.class);
 
 export const getObjectSlots = (record: Value | undefined) =>
-  record instanceof ObjectRow ? record.slots : getField(record, "slots");
+  record instanceof ObjectRow ? record.slots : getField(record, FIELDS.slots);
 
-const hasBindingsField = (base: FunctionValue) => getField(base, "b") !== undefined;
+const hasBindingsField = (base: FunctionValue) => getField(base, FIELDS.b) !== undefined;
 
 const updateEnvironment = (row: EnvironmentRow, base: FunctionValue): Value => {
   let record: Value = base;
   const set = (path: Value[], value: Value) => {
     record = updateFunction(record, path, 0, () => value);
   };
-  if (row.environmentKind !== getField(base, "kind")) set(["kind"], row.environmentKind);
-  if (row.outer !== getField(base, "outer")) set(["outer"], row.outer);
+  if (row.environmentKind !== getField(base, FIELDS.kind)) set(["kind"], row.environmentKind);
+  if (row.outer !== getField(base, FIELDS.outer)) set(["outer"], row.outer);
   const names = row.names;
   const values = row.values;
   for (let index = 0; index < names.length; index++) {
     if (names[index] === "kind" || names[index] === "outer") continue;
-    if (values[index] !== getField(base, names[index])) set([names[index]], values[index]);
+    if (values[index] !== getField(base, createField(names[index]))) {
+      set([names[index]], values[index]);
+    }
   }
   const written = row.bindings;
   const source = row.bindingsTla;
@@ -442,14 +557,21 @@ const deriveEnvironment = (row: EnvironmentRow) =>
     ? updateEnvironment(row, getFunction(row.base))
     : buildEnvironment(row, row.builtShape);
 
-const getBuiltNames = (names: string[], hasBindings: boolean) => {
-  if (!hasBindings) return names;
-  const built = names.slice();
-  built.splice(names.indexOf("outer") + 1, 0, "b");
-  return built;
+const getEnvironmentParts = (row: EnvironmentRow): SharedParts => {
+  const items: Value[] = [];
+  for (let index = 0; index < row.names.length; index++) {
+    if (row.names[index] !== "kind" && row.names[index] !== "outer") items.push(row.values[index]);
+  }
+  const native = row.bindings;
+  if (row.hasBindings && native === undefined) items.push(row.bindingsTla);
+  if (row.hasBindings && native !== undefined) {
+    for (const binding of native.values()) items.push(bindingToTla(binding));
+    if (native.size === 0) items.push(registers.constants.emptyTuple);
+  }
+  return { keys: [], items };
 };
 
-class EnvironmentRow implements FunctionValue {
+class EnvironmentRow extends LazyRangeFunction implements FunctionValue {
   readonly kind = "Function";
   domain: Value[];
   hash = 0;
@@ -457,28 +579,30 @@ class EnvironmentRow implements FunctionValue {
   writtenKeys: Value[] | undefined;
   functionClass: FunctionValue["functionClass"];
   shape: number;
-  flags = 0;
+  flags = VALUE_LAZY_RANGE;
   readonly heap: NativeHeap;
   readonly constants: Constants;
-  readonly base: FunctionValue | undefined;
-  readonly builtShape: Shape | undefined;
+  base: FunctionValue | undefined;
+  builtShape: Shape | undefined;
   readonly environmentKind: string;
   readonly outer: number;
   readonly names: string[];
   readonly values: Value[];
-  readonly bindingsTla: Value;
-  readonly bindings: Map<string, NBinding> | undefined;
-  readonly bindingReads: Map<string, NBinding | null> | undefined;
+  bindingsTla: Value;
+  bindings: Map<string, NBinding> | undefined;
+  bindingReads: Map<string, NBinding | null> | undefined;
   readonly hasBindings: boolean;
   made: FunctionValue | undefined = undefined;
 
   constructor(heap: NativeHeap, id: number) {
+    super();
     const base = heap.environmentBase[id];
     const hasBindings = heap.hasBindings[id];
     const isUpdated = base !== undefined && hasBindingsField(base) === hasBindings;
     const builtShape = isUpdated
       ? undefined
-      : createShape(getBuiltNames(heap.environmentNames[id], hasBindings));
+      : (heap.environmentShape[id] ??
+        createShape(getBuiltNames(heap.environmentNames[id], hasBindings)));
     this.domain = builtShape === undefined ? getFunction(base).domain : builtShape.names;
     this.writtenKeys =
       builtShape === undefined ? getFunction(base).writtenKeys : builtShape.writtenKeys;
@@ -499,10 +623,37 @@ class EnvironmentRow implements FunctionValue {
   }
 
   get range(): Value[] {
-    this.made ??= deriveWith(this, deriveEnvironment);
+    if (this.made === undefined) {
+      this.made = getFunction(withRow(this, deriveEnvironment));
+      finishLazyRange(this, this.made);
+      rebaseEnvironment(this, this.made);
+    }
     return this.made.range;
   }
+
+  getSharedParts() {
+    return this.builtShape === undefined ? undefined : withRow(this, getEnvironmentParts);
+  }
 }
+
+const rebaseEnvironment = (row: EnvironmentRow, made: FunctionValue) => {
+  const bindings = row.bindings;
+  const reads = row.bindingReads;
+  if (reads !== undefined) {
+    const rebased = new Map<string, NBinding | null>();
+    for (const [name, read] of reads) rebased.set(name, bindings?.get(name) ?? read);
+    row.bindingReads = rebased;
+  }
+  row.base = made;
+  row.builtShape = undefined;
+  if (row.hasBindings) row.bindingsTla = getFieldOf(made, FIELDS.b);
+  row.bindings = undefined;
+};
+
+// V8 turns an array that is mostly holes into a dictionary when it grows.
+const reserveIds = (values: unknown[], size: number) => {
+  for (let id = values.length; id <= size; id++) values.push(undefined);
+};
 
 const cloneBuckets = (buckets: Buckets | undefined) => {
   if (buckets === undefined) return undefined;
@@ -555,6 +706,7 @@ export class NativeHeap {
   kind: (string | undefined)[] = [];
   outer: number[] = [];
   environmentNames: string[][] = [];
+  environmentShape: (Shape | undefined)[] = [];
   environmentValues: Value[][] = [];
   bindingsTla: Value[] = [];
   bindings: (Map<string, NBinding> | undefined)[] = [];
@@ -574,18 +726,57 @@ export class NativeHeap {
 
   private readState(state: FunctionValue) {
     this.state = state;
-    const objs = getFieldOf(state, "objs");
-    const envs = getFieldOf(state, "envs");
-    this.objectPages = getList(getFieldOf(objs, "pages"));
-    this.environmentPages = getList(getFieldOf(envs, "pages"));
-    this.baseObjectSize = this.objectSize = getNumber(getField(objs, "size"));
-    this.baseEnvironmentSize = this.environmentSize = getNumber(getField(envs, "size"));
-    this.envsHeld = getNumber(getField(state, "envsHeld"));
-    this.isWritten = getFieldOf(state, "written") === true;
-    const mark = getFieldOf(state, "writeMark");
-    this.objectMark = getNumber(getField(mark, "objects"));
-    this.environmentMark = getNumber(getField(mark, "environments"));
+    const objs = getFieldOf(state, FIELDS.objs);
+    const envs = getFieldOf(state, FIELDS.envs);
+    this.objectPages = getList(getFieldOf(objs, FIELDS.pages));
+    this.environmentPages = getList(getFieldOf(envs, FIELDS.pages));
+    this.baseObjectSize = this.objectSize = getNumber(getField(objs, FIELDS.size));
+    this.baseEnvironmentSize = this.environmentSize = getNumber(getField(envs, FIELDS.size));
+    this.envsHeld = getNumber(getField(state, FIELDS.envsHeld));
+    this.isWritten = getFieldOf(state, FIELDS.written) === true;
+    const mark = getFieldOf(state, FIELDS.writeMark);
+    this.objectMark = getNumber(getField(mark, FIELDS.objects));
+    this.environmentMark = getNumber(getField(mark, FIELDS.environments));
     this.fields.clear();
+    this.reserveObjects();
+    this.reserveEnvironments();
+  }
+
+  private reserveObjects() {
+    const size = this.objectSize;
+    reserveIds(this.refs, size);
+    reserveIds(this.objectSource, size);
+    reserveIds(this.objectBase, size);
+    reserveIds(this.objectClass, size);
+    reserveIds(this.proto, size);
+    reserveIds(this.ext, size);
+    reserveIds(this.isRandomKeyed, size);
+    reserveIds(this.slots, size);
+    reserveIds(this.privs, size);
+    reserveIds(this.propsTla, size);
+    reserveIds(this.keysTla, size);
+    reserveIds(this.buckets, size);
+    reserveIds(this.reads, size);
+    reserveIds(this.keys, size);
+    reserveIds(this.isObjectDirty, size);
+    reserveIds(this.isObjectShared, size);
+  }
+
+  private reserveEnvironments() {
+    const size = this.environmentSize;
+    reserveIds(this.environmentSource, size);
+    reserveIds(this.environmentBase, size);
+    reserveIds(this.kind, size);
+    reserveIds(this.outer, size);
+    reserveIds(this.environmentNames, size);
+    reserveIds(this.environmentShape, size);
+    reserveIds(this.environmentValues, size);
+    reserveIds(this.bindingsTla, size);
+    reserveIds(this.bindings, size);
+    reserveIds(this.bindingReads, size);
+    reserveIds(this.hasBindings, size);
+    reserveIds(this.isEnvironmentDirty, size);
+    reserveIds(this.isEnvironmentShared, size);
   }
 
   private checkObject(id: number) {
@@ -672,8 +863,8 @@ export class NativeHeap {
     return symbols[id];
   }
 
-  getField(name: string): Value {
-    return this.fields.get(name) ?? getFieldOf(this.state, name);
+  getField(field: Field): Value {
+    return this.fields.get(field.name) ?? getFieldOf(this.state, field);
   }
 
   setField(name: string, value: Value) {
@@ -682,7 +873,7 @@ export class NativeHeap {
 
   getFrame(): NativeValue[] {
     if (this.frame === undefined) {
-      const tla = getFieldOf(this.state, "frame");
+      const tla = getFieldOf(this.state, FIELDS.frame);
       this.frame = getList(tla).map(fromTla);
       this.frameTla = tla;
     }
@@ -691,7 +882,7 @@ export class NativeHeap {
 
   getCallers(): NFrame | Value {
     if (!this.isCallersRead) {
-      this.callers = getFieldOf(this.state, "callers");
+      this.callers = getFieldOf(this.state, FIELDS.callers);
       this.isCallersRead = true;
     }
     return this.callers;
@@ -723,14 +914,14 @@ export class NativeHeap {
     this.isObjectShared[id] = false;
     this.objectSource[id] = record;
     this.objectBase[id] = record;
-    this.objectClass[id] = getString(getFieldOf(record, "class"));
-    this.proto[id] = fromTla(getFieldOf(record, "proto"));
-    this.ext[id] = getFieldOf(record, "ext") === true;
-    this.isRandomKeyed[id] = getField(record, "randomKeys") !== undefined;
-    this.slots[id] = getFieldOf(record, "slots");
-    this.privs[id] = getFieldOf(record, "privs");
-    this.propsTla[id] = getFieldOf(record, "props");
-    this.keysTla[id] = getFieldOf(record, "keys");
+    this.objectClass[id] = getString(getFieldOf(record, FIELDS.class));
+    this.proto[id] = fromTla(getFieldOf(record, FIELDS.proto));
+    this.ext[id] = getFieldOf(record, FIELDS.ext) === true;
+    this.isRandomKeyed[id] = getField(record, FIELDS.randomKeys) !== undefined;
+    this.slots[id] = getFieldOf(record, FIELDS.slots);
+    this.privs[id] = getFieldOf(record, FIELDS.privs);
+    this.propsTla[id] = getFieldOf(record, FIELDS.props);
+    this.keysTla[id] = getFieldOf(record, FIELDS.keys);
     this.buckets[id] = undefined;
     this.reads[id] = undefined;
     this.keys[id] = undefined;
@@ -765,21 +956,25 @@ export class NativeHeap {
       const id = this.dirtyObjects[index];
       if (this.objectClass[id] === "promise" && isRejection(this.slots[id])) return true;
     }
-    for (let id = 1; id <= this.objectSize; id++) {
-      if (this.isObjectDirty[id] === true) continue;
-      const source = this.objectPages[(id - 1) >> PAGE_BITS];
-      const slot = (id - 1) & (PAGE_SIZE - 1);
-      if (isCanonicalPage(source)) {
-        const bits =
-          (source.edges[PROMISE_BITS + (slot >> 5)] | (source.writtenSlots?.[slot >> 5] ?? 0)) >>>
-          (slot & 31);
-        if (bits === 0) {
-          id = ((id - 1) | 31) + 1;
-          continue;
+    for (let first = 0; first < this.baseObjectSize; first += PAGE_SIZE) {
+      const source = this.objectPages[first >> PAGE_BITS];
+      const end = Math.min(PAGE_SIZE, this.baseObjectSize - first);
+      const isCanonical = isCanonicalPage(source);
+      for (let word = 0; word << 5 < end; word++) {
+        const bits = isCanonical
+          ? source.edges[REJECTION_BITS + word] | (source.writtenSlots?.[word] ?? 0)
+          : -1;
+        if (bits === 0) continue;
+        for (let slot = word << 5; slot < end && slot < (word + 1) << 5; slot++) {
+          if (
+            ((bits >>> (slot & 31)) & 1) === 1 &&
+            this.isObjectDirty[first + slot + 1] !== true &&
+            isRejectedPromise(getRecordAt(source, slot))
+          ) {
+            return true;
+          }
         }
-        if ((bits & 1) === 0) continue;
       }
-      if (isRejectedPromise(getRecordAt(source, slot))) return true;
     }
     return false;
   }
@@ -839,7 +1034,15 @@ export class NativeHeap {
       reads = new Map();
       this.reads[id] = reads;
     }
-    const found = lookup(props, keyToTla(key));
+    const position =
+      typeof key === "string"
+        ? findUnitsPosition(props, key, registers.constants.makeTyped.shape)
+        : Number.NaN;
+    const found = Number.isNaN(position)
+      ? lookup(props, keyToTla(key))
+      : position === -1
+        ? undefined
+        : getFunction(props).range[position];
     const descriptor = found === undefined ? undefined : descriptorFromTla(found);
     if (descriptor === undefined && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
     reads.set(key, descriptor ?? null);
@@ -988,15 +1191,15 @@ export class NativeHeap {
   allocRecord(record: Value) {
     if (!isFunctionValue(record)) throw new TlaStepEngineFallback("an object that isn't a record");
     const id = this.allocObject(
-      fromTla(getFieldOf(record, "proto")),
-      getString(getFieldOf(record, "class")),
-      getFieldOf(record, "slots"),
+      fromTla(getFieldOf(record, FIELDS.proto)),
+      getString(getFieldOf(record, FIELDS.class)),
+      getFieldOf(record, FIELDS.slots),
     );
-    this.ext[id] = getFieldOf(record, "ext") === true;
-    this.isRandomKeyed[id] = getField(record, "randomKeys") !== undefined;
-    this.privs[id] = getFieldOf(record, "privs");
-    this.propsTla[id] = getFieldOf(record, "props");
-    this.keysTla[id] = getFieldOf(record, "keys");
+    this.ext[id] = getFieldOf(record, FIELDS.ext) === true;
+    this.isRandomKeyed[id] = getField(record, FIELDS.randomKeys) !== undefined;
+    this.privs[id] = getFieldOf(record, FIELDS.privs);
+    this.propsTla[id] = getFieldOf(record, FIELDS.props);
+    this.keysTla[id] = getFieldOf(record, FIELDS.keys);
     return id;
   }
 
@@ -1026,9 +1229,10 @@ export class NativeHeap {
     }
     this.environmentSource[id] = record;
     this.environmentBase[id] = record;
-    this.kind[id] = getString(getFieldOf(record, "kind"));
-    this.outer[id] = getNumber(getField(record, "outer"));
+    this.kind[id] = getString(getFieldOf(record, FIELDS.kind));
+    this.outer[id] = getNumber(getField(record, FIELDS.outer));
     this.environmentNames[id] = names;
+    this.environmentShape[id] = undefined;
     this.environmentValues[id] = values;
     this.bindingsTla[id] = bindings;
     this.hasBindings[id] = bindings !== 0;
@@ -1043,6 +1247,7 @@ export class NativeHeap {
     this.kind[id] = row.environmentKind;
     this.outer[id] = row.outer;
     this.environmentNames[id] = row.names;
+    this.environmentShape[id] = row.builtShape;
     this.environmentValues[id] = row.values;
     this.bindingsTla[id] = row.bindingsTla;
     this.hasBindings[id] = row.hasBindings;
@@ -1095,7 +1300,13 @@ export class NativeHeap {
     }
     const read = reads.get(name);
     if (read !== undefined) return read ?? undefined;
-    const found = lookup(this.bindingsTla[id], stringToUnits(name));
+    const source = this.bindingsTla[id];
+    const position = findUnitsPosition(source, name, 0);
+    const found = Number.isNaN(position)
+      ? lookup(source, stringToUnits(name))
+      : position === -1
+        ? undefined
+        : getFunction(source).range[position];
     const binding = found === undefined ? undefined : bindingFromTla(found);
     reads.set(name, binding ?? null);
     return binding;
@@ -1112,6 +1323,7 @@ export class NativeHeap {
       }
       written = new Map();
       this.bindings[id] = written;
+      if (!this.hasBindings[id]) this.environmentShape[id] = undefined;
       this.hasBindings[id] = true;
     }
     written.set(name, binding);
@@ -1128,17 +1340,18 @@ export class NativeHeap {
     if (id <= this.environmentMark) this.isWritten = true;
   }
 
-  allocEnvironment(kind: string, outer: number, names: string[], values: Value[], hasB: boolean) {
+  allocEnvironment(kind: string, outer: number, layout: EnvironmentLayout, values: Value[]) {
     const id = ++this.environmentSize;
     this.environmentSource[id] = undefined;
     this.environmentBase[id] = undefined;
     this.kind[id] = kind;
     this.outer[id] = outer;
-    this.environmentNames[id] = names;
+    this.environmentNames[id] = layout.names;
+    this.environmentShape[id] = layout.builtShape;
     this.environmentValues[id] = values;
     this.bindingsTla[id] = 0;
-    this.hasBindings[id] = hasB;
-    this.bindings[id] = hasB ? new Map() : undefined;
+    this.hasBindings[id] = true;
+    this.bindings[id] = new Map();
     this.bindingReads[id] = undefined;
     this.isEnvironmentShared[id] = false;
     this.isEnvironmentDirty[id] = true;
@@ -1155,13 +1368,14 @@ export class NativeHeap {
   }
 
   makeObject(id: number): Value {
-    const record = deriveWith(new ObjectRow(this, id), deriveObject);
+    const record = getFunction(withRow(new ObjectRow(this, id), deriveObject));
     this.decodeObject(id, record);
     return record;
   }
 
   private publishObject(id: number): Value {
     const row = new ObjectRow(this, id);
+    if (STEP_ENGINE_MODE === "differential") checkSharedParts(row, deriveObject);
     this.objectSource[id] = row;
     this.isObjectShared[id] = true;
     return row;
@@ -1169,6 +1383,7 @@ export class NativeHeap {
 
   private publishEnvironment(id: number): Value {
     const row = new EnvironmentRow(this, id);
+    if (STEP_ENGINE_MODE === "differential") checkSharedParts(row, deriveEnvironment);
     this.environmentSource[id] = row;
     this.isEnvironmentShared[id] = true;
     return row;
@@ -1177,7 +1392,7 @@ export class NativeHeap {
   materialize(): FunctionValue {
     let state: Value = this.state;
     const objectHeap = this.materializeHeap(
-      getFieldOf(state, "objs"),
+      getFieldOf(state, FIELDS.objs),
       this.objectPages,
       this.baseObjectSize,
       this.objectSize,
@@ -1185,29 +1400,31 @@ export class NativeHeap {
       (id) => this.publishObject(id),
     );
     const environmentHeap = this.materializeHeap(
-      getFieldOf(state, "envs"),
+      getFieldOf(state, FIELDS.envs),
       this.environmentPages,
       this.baseEnvironmentSize,
       this.environmentSize,
       this.dirtyEnvironments,
       (id) => this.publishEnvironment(id),
     );
-    const set = (name: string, value: Value) => {
-      if (getFieldOf(state, name) !== value) state = updateFunction(state, [name], 0, () => value);
+    const set = (field: Field, value: Value) => {
+      if (getFieldOf(state, field) !== value) {
+        state = updateFunction(state, [field.name], 0, () => value);
+      }
     };
-    set("objs", objectHeap);
-    set("envs", environmentHeap);
-    set("envsHeld", this.envsHeld);
-    set("written", this.isWritten);
+    set(FIELDS.objs, objectHeap);
+    set(FIELDS.envs, environmentHeap);
+    set(FIELDS.envsHeld, this.envsHeld);
+    set(FIELDS.written, this.isWritten);
     if (this.frame !== undefined) {
       this.frameTla ??= createTuple(this.frame.map(toTla));
-      set("frame", this.frameTla);
+      set(FIELDS.frame, this.frameTla);
     }
-    if (this.isCallersRead) set("callers", getFrameTla(this.callers));
-    for (const [name, value] of this.fields) set(name, value);
+    if (this.isCallersRead) set(FIELDS.callers, getFrameTla(this.callers));
+    for (const [name, value] of this.fields) set(createField(name), value);
     this.state = getFunction(state);
-    this.objectPages = getList(getFieldOf(objectHeap, "pages"));
-    this.environmentPages = getList(getFieldOf(environmentHeap, "pages"));
+    this.objectPages = getList(getFieldOf(objectHeap, FIELDS.pages));
+    this.environmentPages = getList(getFieldOf(environmentHeap, FIELDS.pages));
     this.baseObjectSize = this.objectSize;
     this.baseEnvironmentSize = this.environmentSize;
     for (const id of this.dirtyObjects) {
@@ -1228,12 +1445,12 @@ export class NativeHeap {
 
   rebase(state: Value) {
     if (!isFunctionValue(state)) throw new TlaStepEngineFallback("a state that isn't a record");
-    if (!isEmptyModel(getFieldOf(state, "exitCode"))) {
+    if (!isEmptyModel(getFieldOf(state, FIELDS.exitCode))) {
       throw new TlaStepEngineFallback("a program that exits");
     }
     this.readState(state);
-    if (getFieldOf(state, "frame") !== this.frameTla) this.frame = undefined;
-    const callers = getFieldOf(state, "callers");
+    if (getFieldOf(state, FIELDS.frame) !== this.frameTla) this.frame = undefined;
+    const callers = getFieldOf(state, FIELDS.callers);
     if (!this.isCallersRead || callers !== getFrameTla(this.callers)) {
       this.callers = callers;
       this.isCallersRead = true;

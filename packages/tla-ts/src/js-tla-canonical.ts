@@ -3,6 +3,7 @@ import { TlaEvaluationError, TlaModuleError } from "./errors";
 import { EXIT_STATUS } from "./exit-codes";
 import { prettyPrint } from "./pretty-print";
 import { writeStateFingerprint } from "./fingerprints";
+import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import {
   applyFunction,
   CanonicalPage,
@@ -33,6 +34,7 @@ import {
   PAGE_BITS,
   PAGE_SIZE,
   PROMISE_BITS,
+  REJECTION_BITS,
   setFunctionClass,
   toFiniteFunction,
   toFiniteSet,
@@ -313,7 +315,7 @@ export const createSlotPlan = (source: Value, hash: number, located: readonly nu
   return plan;
 };
 
-export interface PlanLevels {
+interface PlanLevels {
   keys: Int32Array;
   bases: Int32Array;
   entries: Int32Array;
@@ -630,7 +632,6 @@ const OBJECT_DATA_BUILTINS = new Set([
   "Module performanceNow",
   "Module replaceableGet",
   "Module replaceableSet",
-  "Module abortControllerGet",
   "Module messageChannelConstruct",
   "Module messagePortGet",
   "Intl DateTimeFormat.boundFormat",
@@ -955,7 +956,6 @@ interface WalkLog {
   weakNodes: Int32Array;
 }
 
-/** A canonical state's empty output, which keeps the log of the walk that made it for its steps. */
 export class CanonicalOut implements FunctionValue {
   readonly kind = "Function";
   domain: Value[] = [];
@@ -982,7 +982,6 @@ const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: numb
   record !== undefined &&
   (record === page.records[slot] || valuesEqual(record, getPageRecord(page, slot)));
 
-/** A canonical output read from another worker, with the log of the walk that made its state. */
 export const createCanonicalOut = (
   numbers: Int32Array,
   weakMaps: Int32Array,
@@ -1005,7 +1004,6 @@ export const getCanonicalOutNumbers = (out: CanonicalOut) =>
     out.log.environmentCount,
   );
 
-/** Gives each canonical output read from another worker the state whose steps its log is for. */
 export const attachWalkLogs = (state: Value[]) => {
   for (const value of state) {
     if (!isRecordValue(value)) continue;
@@ -1840,7 +1838,13 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         if (walk !== objectWalk) continue;
         if (nodePage === undefined) {
           const objectClass = getString(slots.sources[slot], "class");
-          if (objectClass === "promise") setSlotBit(pageScratch, PROMISE_BITS, slot);
+          if (objectClass === "promise") {
+            setSlotBit(pageScratch, PROMISE_BITS, slot);
+            const promise = get(slots.sources[slot], "slots");
+            if (get(promise, "state") === "rejected" && get(promise, "isHandled") !== true) {
+              setSlotBit(pageScratch, REJECTION_BITS, slot);
+            }
+          }
           if (WEAK_CLASSES.has(objectClass)) setSlotBit(pageScratch, WEAK_CLASS_BITS, slot);
           if (ENTRY_CLASSES.has(objectClass)) setSlotBit(pageScratch, ENTRY_CLASS_BITS, slot);
           continue;
@@ -1988,7 +1992,6 @@ const isSameBut = (left: Value, right: Value, slotField: string) => {
   return true;
 };
 
-/** The model's CheckKept of a step from s to t, or undefined where the TLA+ definition decides. */
 export const isCheckKept = (before: Value, after: Value): boolean | undefined => {
   if (!isRecordValue(before) || !isRecordValue(after)) return undefined;
   if (before.domain.length !== after.domain.length) return false;
@@ -2080,17 +2083,16 @@ export const isCheckKept = (before: Value, after: Value): boolean | undefined =>
   );
 };
 
-export const noteFallback = (reason: string) => {
+const noteFallback = (reason: string) => {
   canonicalCounts.fallbacks.set(reason, (canonicalCounts.fallbacks.get(reason) ?? 0) + 1);
   return undefined;
 };
 
-/** How many canonical forms of steps reused the walk of their start, and why the others didn't. */
 export const canonicalCounts = {
   reused: 0,
   full: 0,
   fallbacks: new Map<string, number>(),
-  isDifferential: globalThis.process?.env?.TLA_TS_STEP_ENGINE === "differential",
+  isDifferential: STEP_ENGINE_MODE === "differential",
 };
 
 const areSameIntegers = (left: Int32Array, right: Int32Array) =>

@@ -10,7 +10,7 @@ import {
   type Sequent,
   type Warn,
 } from "../obligations/expression";
-import { getObligations, type PrintedObligation } from "../obligations";
+import { formatLocus, getObligations, type PrintedObligation } from "../obligations";
 import { renderDoc } from "../obligations/format";
 import { formatObligation, printSequent, type PrinterOptions } from "../obligations/printer";
 import { isWorkerSupported } from "../worker";
@@ -31,7 +31,6 @@ import { encodePtl } from "./ptl/encode";
 import { encodeSmt } from "./smt/encode";
 import type { EncodingSession, SmtEncoding } from "./smt/rewrite";
 import { encodeZenon } from "./zenon/encode";
-import type { TlapmHost, TlapmResult } from "./tlapm/tlapm";
 import { TLAPM_LIBRARY } from "./tlapm-library";
 import { isBackend, type Backend, type Decision, type Verdict } from "./verdict";
 
@@ -68,7 +67,6 @@ export interface ProveResult {
 export interface ProveOptions {
   source: string;
   loadModule?: (name: string) => string | undefined;
-  backend?: "tla-ts" | "tlapm";
   signal?: AbortSignal;
   onObligation?: (obligation: ProofObligation) => void;
   workers?: number;
@@ -89,13 +87,8 @@ export type ProofAttempt =
   // Cooper's method, which tlapm warns it no longer has.
   | { kind: "unavailable"; method: Method; warning: string; shipped: string }
   | { kind: "skipped"; method: Method; reason: string }
-  | {
-      kind: "stored" | "reused";
-      method: Method;
-      isProved: boolean;
-      reason?: string;
-      shipped?: string;
-    };
+  | { kind: "stored"; method: Method; isProved: boolean; reason?: string }
+  | { kind: "reused"; method: Method; isProved: boolean; reason?: string; shipped?: string };
 
 interface ProofResult {
   obligation: ProofObligation;
@@ -125,7 +118,6 @@ interface MethodFailure {
 interface ObligationTask {
   report: Promise<ProofReport>;
   done: Promise<void>;
-  isSettled: boolean;
   session: { initial: number; current: EncodingSession } | undefined;
 }
 
@@ -157,12 +149,13 @@ interface Encoder {
   encode: (input: BackendInput) => void;
   suffix: string;
   isCaseNumbered?: boolean;
+  getProof?: (method: Method, input: string, decision: Decision) => string;
+  getNote?: (decision: Decision) => string | undefined;
 }
 
-// The frontend for every backend but LS4, Isabelle included.
-const shipFirstOrder = (sequent: Sequent, isFlattened = true) => {
+const shipFirstOrder = (sequent: Sequent, settings: BackendSettings) => {
   const processed = processObligation(sequent);
-  return isFlattened ? flatten(processed) : processed;
+  return settings.isFlattened ? flatten(processed) : processed;
 };
 
 const getLocation = (obligation: PrintedObligation) =>
@@ -171,7 +164,7 @@ const getLocation = (obligation: PrintedObligation) =>
     : "<unknown location>";
 
 const encodeSmtProblem = (input: BackendInput) => {
-  const shipped = shipFirstOrder(input.sequent, input.settings.isFlattened);
+  const shipped = shipFirstOrder(input.sequent, input.settings);
   const encoding = encodeSmt(
     shipped,
     input.session,
@@ -190,27 +183,33 @@ const encodeSmtProblem = (input: BackendInput) => {
   );
 };
 
+const getSmtNote = (decision: Decision) =>
+  decision.output !== undefined && /^(sat|unknown)/.test(decision.output)
+    ? `\n(* SMT failed with status = ${decision.output} *)\n`
+    : undefined;
+
 const ENCODERS: Record<Backend, Encoder> = {
-  smt: { encode: encodeSmtProblem, suffix: ".smt", isCaseNumbered: true },
-  z3: { encode: encodeSmtProblem, suffix: ".smt2", isCaseNumbered: true },
+  smt: { encode: encodeSmtProblem, suffix: ".smt", isCaseNumbered: true, getNote: getSmtNote },
+  z3: { encode: encodeSmtProblem, suffix: ".smt2", isCaseNumbered: true, getNote: getSmtNote },
   zenon: {
     encode: (input) =>
-      input.write(
-        encodeZenon(input.obligation.id, shipFirstOrder(input.sequent, input.settings.isFlattened)),
-      ),
+      input.write(encodeZenon(input.obligation.id, shipFirstOrder(input.sequent, input.settings))),
     suffix: ".znn",
+    getProof: (_method, input, decision) =>
+      `\n(* BEGIN ZENON INPUT\n;; zenon -p0 -x tla -oisar -max-time 1d\n${input}\nEND ZENON  INPUT *)\n${decision.output ?? ""}`,
   },
   isabelle: {
     encode: (input) =>
       encodeIsabelle(
         input.obligation.id,
-        shipFirstOrder(input.sequent, input.settings.isFlattened),
+        shipFirstOrder(input.sequent, input.settings),
         input.method.tactic ?? "auto",
         input.name,
         { location: getLocation(input.obligation), fingerprint: input.fingerprint },
         input.write,
       ),
     suffix: ".thy",
+    getProof: (method) => `using assms by ${method.tactic ?? "auto"}\n`,
   },
   ls4: { encode: (input) => input.write(encodePtl(input.sequent)), suffix: ".ls4" },
 };
@@ -219,19 +218,6 @@ const getTemporaryName = () =>
   `tlapm_${Math.floor(Math.random() * 0x1000000)
     .toString(16)
     .padStart(6, "0")}`;
-
-const getProof = (method: Method, input: string, decision: Decision) => {
-  if (method.prover === "isabelle") return `using assms by ${method.tactic ?? "auto"}\n`;
-  if (method.prover !== "zenon") return "";
-  return `\n(* BEGIN ZENON INPUT\n;; zenon -p0 -x tla -oisar -max-time 1d\n${input}\nEND ZENON  INPUT *)\n${decision.output ?? ""}`;
-};
-
-const getNote = (method: Method, decision: Decision) =>
-  (method.prover === "smt" || method.prover === "z3") &&
-  decision.output !== undefined &&
-  /^(sat|unknown)/.test(decision.output)
-    ? `\n(* SMT failed with status = ${decision.output} *)\n`
-    : undefined;
 
 const hasIncompleteCase = (expression: Expr): boolean =>
   (expression.kind === "Case" && expression.other === undefined) ||
@@ -258,7 +244,7 @@ const getModuleName = (source: string) => /-{4,}\s*MODULE\s+(\w+)/.exec(source)?
 
 const getObligationBase = (obligation: PrintedObligation): ObligationBase => ({
   id: obligation.id,
-  location: obligation.location,
+  location: formatLocus(obligation.locus),
   text: obligation.text,
 });
 
@@ -306,7 +292,7 @@ export const encodeProofTheory = (
   name: string,
   reports: ProofReport[],
   obligations: PrintedObligation[],
-  isFlattened: boolean,
+  settings: BackendSettings,
 ) =>
   encodeIsabelleTheory(
     name,
@@ -316,7 +302,7 @@ export const encodeProofTheory = (
           ? [
               {
                 id: report.obligation.id,
-                sequent: shipFirstOrder(normalizeExpand(obligations[index]), isFlattened),
+                sequent: shipFirstOrder(normalizeExpand(obligations[index]), settings),
                 proof: attempt.proof,
               },
             ]
@@ -494,7 +480,7 @@ const proveWithBackends = async (
         kind: "unavailable",
         method,
         warning,
-        shipped: `${formatObligation(shipFirstOrder(sequent, run.settings.isFlattened))}\n`,
+        shipped: `${formatObligation(shipFirstOrder(sequent, run.settings))}\n`,
       });
       failures.push({ reason: warning.trim(), isDecided: true });
       continue;
@@ -553,8 +539,8 @@ const proveWithBackends = async (
         verdict: decision.verdict,
         timeUsedMs: decision.timeUsedMs,
         ...(isProved
-          ? { proof: getProof(method, text, decision) }
-          : decision.timeUsedMs < timeLimitMs && { note: getNote(method, decision) }),
+          ? { proof: encoder.getProof?.(method, text, decision) ?? "" }
+          : decision.timeUsedMs < timeLimitMs && { note: encoder.getNote?.(decision) }),
         ...(decision.errorOutput !== undefined && { errorOutput: decision.errorOutput }),
       });
       if (isProved) return getProvedReport(method.prover);
@@ -650,7 +636,7 @@ export const proveObligations = async (
   const running = new Set<Promise<void>>();
   const reports: ProofReport[] = [];
   const reportSettled = async () => {
-    while (reports.length < run.tasks.length && run.tasks[reports.length].isSettled) {
+    while (reports.length < run.tasks.length && !running.has(run.tasks[reports.length].done)) {
       options.signal?.throwIfAborted();
       const report = await run.tasks[reports.length].report;
       reports.push(report);
@@ -668,13 +654,11 @@ export const proveObligations = async (
         .catch((error: unknown) => getErrorReport(obligation, error, onWarning))
         .then((result): ProofReport => ({ ...result, warnings }));
       const settle = () => {
-        task.isSettled = true;
         running.delete(task.done);
       };
       const task: ObligationTask = {
         report,
         done: report.then(settle, settle),
-        isSettled: false,
         session: undefined,
       };
       run.tasks.push(task);
@@ -691,29 +675,11 @@ export const proveObligations = async (
   return reports;
 };
 
-const getTlapmObligation = (
-  obligation: PrintedObligation,
-  result: TlapmResult | undefined,
-): ProofObligation => ({
-  ...getObligationBase(obligation),
-  ...(result ?? { status: "unsupported", reason: "tlapm reported no result" }),
-});
-
-export const prove = (options: ProveOptions): Promise<ProveResult> =>
-  proveOnHost(options, undefined);
-
-export const proveOnHost = async (
-  options: ProveOptions,
-  host: TlapmHost | undefined,
-): Promise<ProveResult> => {
-  const name = getModuleName(options.source);
-  const modules = new Map<string, string>();
+export const prove = async (options: ProveOptions): Promise<ProveResult> => {
   const results = getObligations(
-    [{ file: `${name}.tla`, source: options.source }],
+    [{ file: `${getModuleName(options.source)}.tla`, source: options.source }],
     (moduleName) => {
-      const source = options.loadModule?.(moduleName);
-      if (source !== undefined) modules.set(moduleName, source);
-      const loaded = source ?? TLAPM_LIBRARY.get(moduleName);
+      const loaded = options.loadModule?.(moduleName) ?? TLAPM_LIBRARY.get(moduleName);
       return loaded === undefined ? undefined : { file: `${moduleName}.tla`, source: loaded };
     },
   );
@@ -722,30 +688,6 @@ export const proveOnHost = async (
     missingProofCount: results.reduce((total, result) => total + result.summary.absent.length, 0),
     omittedProofCount: results.reduce((total, result) => total + result.summary.omitted.length, 0),
   };
-  if (options.backend === "tlapm") {
-    if (typeof process === "undefined" || process.versions?.node === undefined)
-      throw new TlaUnsupportedError("The tlapm backend runs only in Node and Bun.");
-    const tlapm = await import("./tlapm/tlapm");
-    const byId = new Map(obligations.map((obligation) => [obligation.id, obligation]));
-    const reported = await tlapm.proveWithTlapm(
-      name,
-      new Map([[name, options.source], ...modules]),
-      {
-        host,
-        signal: options.signal,
-        onResult: (id, result) => {
-          const obligation = byId.get(id);
-          if (obligation) options.onObligation?.(getTlapmObligation(obligation, result));
-        },
-      },
-    );
-    return {
-      obligations: obligations.map((obligation) =>
-        getTlapmObligation(obligation, reported.get(obligation.id)),
-      ),
-      ...counts,
-    };
-  }
   const reports = await proveObligations(obligations, {
     workers: options.workers,
     signal: options.signal,

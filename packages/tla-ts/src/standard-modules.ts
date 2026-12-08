@@ -89,6 +89,7 @@ import {
   createUnion,
   EMPTY_SET,
   isEnumeratedSet,
+  isMixedSet,
   type IntervalValue,
   type MixedSetValue,
   type SetOperationValue,
@@ -114,8 +115,6 @@ const getBalancedUnion = (sets: SetValue[], start: number, end: number): SetValu
 const SET_OPERATORS: SetOperationValue["operator"][] = ["\\cup", "\\cap", "\\"];
 
 type ReducibleSet = SetValue | MixedSetValue | IntervalValue;
-
-const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
 
 const isNormalizedReducible = (set: ReducibleSet) =>
   set.kind === "Interval" || isNormalizedSet(set);
@@ -631,6 +630,7 @@ export const getJavaOverrides = (
   getVariableNames: () => string[],
   overriddenModules: ReadonlySet<string> | undefined,
   environmentVariables: ReadonlyMap<string, string>,
+  definitionNames: readonly string[],
 ) => {
   const community = overriddenModules?.has(name)
     ? getCommunityOverrides(name, files, environmentVariables)
@@ -645,7 +645,7 @@ export const getJavaOverrides = (
   if (name === "ESBigNat") return createEsBigNatOperators(evaluateReplaced);
   if (name === "ESNumber") return createEsNumberOperators(evaluateReplaced);
   if (name === "ESRuntime") return createEsRuntimeOperators(evaluateReplaced);
-  if (name === "ProgramCode") return createJsTlaProgramOperators(evaluateReplaced);
+  if (name === "ProgramCode") return createJsTlaProgramOperators(evaluateReplaced, definitionNames);
   if (name === "AnySet") {
     return [
       overrideWithJava(

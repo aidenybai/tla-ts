@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { TlaUnsupportedError } from "../src/errors";
-import type { PrintedObligation } from "../src/obligations";
+import { TlaError, TlaUnsupportedError } from "../src/errors";
+import { formatLocus, type PrintedObligation } from "../src/obligations";
 import {
   CONFORMANCE_DIRECTORY,
   CORPORA_DIRECTORY,
@@ -35,18 +35,15 @@ const analyze = (path: string): Outcome => {
   } catch (error) {
     if (error instanceof TlaUnsupportedError)
       return { status: "unsupported", error: error.message, obligations: [] };
-    return {
-      status: "error",
-      error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
-      obligations: [],
-    };
+    if (!(error instanceof TlaError)) throw error;
+    return { status: "error", error: `${error.name}: ${error.message}`, obligations: [] };
   }
 };
 
 const isSameText = (expected: TlapmObligation | undefined, actual: PrintedObligation | undefined) =>
   expected !== undefined &&
   actual !== undefined &&
-  expected.loc === actual.location &&
+  expected.loc === formatLocus(actual.locus) &&
   expected.text === getDigest(collapseWhitespace(actual.text));
 
 const findDifference = (expected: TlapmDigest, actual: Outcome, texts: TlapmResult | undefined) => {

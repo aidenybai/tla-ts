@@ -4,6 +4,7 @@ declare module "virtual:site-data" {
   export const prompt: string;
   export const install: import("@/lib/site-data").Source;
   export const reference: import("@/lib/site-data").ContentSection[];
+  export const snippets: Record<string, import("@/lib/site-data").Source>;
 }
 
 declare module "virtual:initial-compilation" {

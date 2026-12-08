@@ -44,7 +44,7 @@ const worker = new Worker(
     const loaded = await loading;
     try {
       const isHeap = spec.mode === "raw" || spec.mode === "compared";
-      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, !isHeap, undefined, undefined, spec.isStrict);
+      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isLowerable: !isHeap, isStrict: spec.isStrict });
       // spec.mutation replaces text in ESCanonicalPlain where the model compares canonical forms,
       // and in the model's code otherwise.
       const isCompared = spec.mode === "compared";
@@ -226,7 +226,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("rejects another result", async () => {
       const result = await checkModel(getSource(4));
-      expect(result.status).toBe("assumption-violation");
+      expect(result.status).toBe("invariant-violation");
       expect(result.message ?? "").not.toContain("The invariant of isTotal is equal to FALSE");
     });
   });
@@ -1708,6 +1708,24 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  it.each([
+    ["model", "const doubled = [1, 2].map((value) => value * 2);", "doubled[1]"],
+    [
+      "heap",
+      "const doublers = [(value: number) => value * 2, (value: number) => value * 4];",
+      "doublers[1](1)",
+    ],
+  ])(
+    "keeps the state in its %s variable where a binding is %s",
+    async (variable, binding, value) => {
+      const result = await checkModel(
+        `${binding}\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += 1;\n};\nexport const isFour = () => ${value} === 4 && count <= 2;\n`,
+      );
+      expect(getCounts(result)).toEqual(["deadlock", 3, 3]);
+      expect(result.code).toMatch(new RegExp(`^VARIABLE ${variable}$`, "m"));
+    },
+  );
+
   describe("lowers the values an initial state chooses without making them on the heap", () => {
     const symmetric = `
       type Key = "a" | "b";
@@ -1947,6 +1965,49 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "(LValue(",
       ]);
       expect(result.message ?? "").not.toContain(SHARED);
+    });
+  });
+
+  describe("keeps one object that two bindings hold from the start", () => {
+    const getSource = (invariant: string) => `
+      let a = { n: 0 };
+      let b = a;
+      export const inc = () => {
+        if (a.n < 2) a.n++;
+      };
+      export const same = () => ${invariant};
+    `;
+
+    it("agrees with Node", async () => {
+      const explored = await exploreInNode(getSource("a.n === b.n"), "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expect(getCounts(await checkModel(getSource("a.n === b.n")))).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+
+    it("rejects another result", async () => {
+      const explored = await exploreInNode(getSource("b.n === 0"), "spec.ts");
+      expect(explored.status).toBe("invariant-violation");
+      expect((await checkModel(getSource("b.n === 0"))).status).toBe("invariant-violation");
+    });
+
+    it("stops where one binding holds an object twice", async () => {
+      const result = await checkModel(`
+        let pair = (() => {
+          const o = { n: 0 };
+          return [o, o];
+        })();
+        export const inc = () => {
+          if (pair[0].n < 2) pair[0].n++;
+        };
+        export const same = () => pair[0].n === pair[1].n;
+      `);
+      expect(result.message).toContain(
+        "tla-ts can't keep an object that two places hold in a model's lowered state yet",
+      );
     });
   });
 
@@ -2668,7 +2729,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "IN IF i = 0 THEN True ELSE IF rs[i].type",
         "IN IF i = 0 THEN False ELSE IF rs[i].type",
       ]);
-      expect(result.status).toBe("assumption-violation");
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("the native call differs from JS.tla's");
     });
   });
 

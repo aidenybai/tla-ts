@@ -11,6 +11,7 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 - Never add a default or inference that lets a buggy spec pass. tla-ts doesn't infer a top-level `process.exit()` that skips initial states, because that would turn a buggy invariant into a filter.
 - Never run an external solver from `PATH`. A prover without a port reports `tla-ts has no <prover> backend`.
 - Keep the public API small. Justify every new export.
+- Design a new API from its call sites. Write the real calls with real inputs, failure cases included, before the implementation or its types.
 - Throw named errors from `src/errors.ts` and let them propagate. Do not wrap them in helpers such as `fail()`.
 - Do not add timeouts unless asked.
 
@@ -65,6 +66,7 @@ Change the README only in the root Development section, and keep it short. Do no
 - Use pnpm for project scripts. They bundle with Bun and run with Node, through `scripts/run.ts`. Never run provers, conformance or benchmarks under Bun, which runs the SMT solver about 85 times slower. Do not add tsx.
 - Use TypeScript interfaces over types. Keep them at module scope. Use `type` only for unions, tuples and function signatures. Make an inline object type an interface when it appears twice or in an exported signature.
 - Model variants as a discriminated union with a `kind` field, not as optional fields whose presence depends on the kind. Shape types so an illegal state can't be built.
+- Keep independent options independent. Take an options object with one named field per option, not a trailing positional boolean or one function per combination.
 - Rely on type inference. Add annotations only for exports.
 - Do not extract single-use helpers or variables. Inline them at the call site unless the helper is reused, hides a complex boundary, or has a name that clarifies the caller.
 - Avoid `try`/`catch` where possible. Remove a `catch` that only rethrows.
@@ -81,9 +83,12 @@ Change the README only in the root Development section, and keep it short. Do no
 - Prefer fewer folders. Split a large file into files next to it. Create a folder only for a feature with many files, such as SANY or a prover backend.
 - Split a file that mixes concerns along those concerns, as #514 did for `check.ts`, the SANY `generator.ts` and `cli/tlc.ts`.
 - Keep shared logic in one module. Keep a decision such as backend order in one table, so a change touches one place.
-- Do not add files that only forward, barrels, or wrappers that only pass a call through. Inline a layer that repeats the methods and arguments of the layer below it.
-- Do not keep mutable state at module level, such as counters. Pass state explicitly. Derive a value instead of keeping two copies in sync.
-- Validate input where it enters: CLI arguments, config files, specs and SMT-LIB scripts. Trust the types inside, and delete guards that can't fire.
+- Give each module one decision to hide, such as a file format or backend order. A change to that decision should change no caller outside the module.
+- Do not add files that only forward, barrels, or wrappers that only pass a call through. Inline a layer that repeats the methods and arguments of the layer below it, and a module that hides no decision.
+- Do not keep mutable state at module level, such as counters. Pass state explicitly.
+- Store each fact once and derive every other value, instead of keeping two copies in sync. Store a computed value only when it must not change after its inputs change.
+- Put decisions in pure functions that take values and return a value. Keep I/O, such as file reads, console output and exit codes, in the caller. Leave trivial glue as it is.
+- Validate input where it enters: CLI arguments, config files, specs and SMT-LIB scripts. Parse it into a type that holds the checked result. Trust the types inside, and delete guards that can't fire.
 - Fix the root cause. Do not hide a bad state with a guard, clamp, retry or swallowed error where it surfaced. Find what produced it, and fix every place with the same fault.
 - Use a `Map` for a table keyed by names from user input. A plain object finds `constructor`, `toString` and `__proto__` on `Object.prototype`.
 - Do not recurse on user input without a bound. 20,000 nested `let` terms overflowed the stack until the SMT-LIB reader used an explicit frame stack.
@@ -105,6 +110,23 @@ A refactor changes no output. It keeps these exactly as they are:
 - Evaluation order, iteration order and the error class thrown
 - The order in which objects, ids and fresh names are created
 - Calls made only for a side effect, such as an id allocation or a call that throws on bad input
+
+## Simplifying
+
+A simplification is a refactor that removes concepts, state, indirection or work. Measure it by those, not by lines.
+
+- Keep every feature, public API, error class and lifecycle guarantee. Ask before you remove a feature.
+- Skip cosmetic rewrites, and edits that move complexity into a neighboring file. A pass that changes nothing is a valid result.
+- Ask how you would delete half of the code and keep the same behavior.
+- On a repeat pass, read the current files and their callers again, not only the last diff. A fix can expose new redundancy.
+- Run the affected tests and `pnpm typecheck` after each batch of edits. Report what you couldn't verify.
+
+## Audits
+
+- Pin a commit before you audit. Cite each finding by file and line at that commit.
+- Try to disprove each finding first. A guard, a test or a comment can show that the code is intentional.
+- Rank a spot higher when several independent passes report it.
+- Group the findings that survive into small refactors, one concern each.
 
 ## Comments
 
@@ -152,10 +174,10 @@ If a workaround needs a paragraph to justify it, fix the code. If a comment expl
 - Prefer specs ported from `tlaplus/Examples` and TLC's own tests over synthetic fixtures.
 - Take expected values from the reference tool's output. A bug fix comes with a test that fails without it.
 - Never weaken a test to make it pass. Fix the cause. A refactor never changes an assertion, expected value, title or input.
-- Keep each `it` under about 1.5 s on an idle machine, because CI uses vitest's 5 s default. Split slow cases into separate `it`s instead of adding timeouts.
+- Keep each `it` under about 1.5 s on an idle machine. Split slow cases into separate `it`s instead of adding timeouts. A file whose cases each check a whole model belongs in `SLOW_TESTS` in `packages/tla-ts/vite.config.ts`.
 - Remove the temporary directories a test creates. Do not commit the `*_TTrace_*` files that test runs leave.
 
 ## Website
 
-- Build `packages/website` from compound components. Merge class names with `cn` from `src/lib/utils.ts`.
+- Build `packages/website` from compound components. Merge class names with `cn` from the `cn` package.
 - Run react-doctor on changed components.

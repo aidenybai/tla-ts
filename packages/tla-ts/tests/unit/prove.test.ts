@@ -1,10 +1,9 @@
 import { readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { prove, type ProofObligation, type ProveOptions, TlaUnsupportedError } from "../../src";
+import { prove, type ProofObligation, type ProveOptions } from "../../src";
 import { getObligations } from "../../src/obligations";
-import { encodeForBackend, proveOnHost } from "../../src/prover/prove";
+import { encodeForBackend } from "../../src/prover/prove";
 import { TLAPM_LIBRARY } from "../../src/prover/tlapm-library";
 import { getModuleLoader } from "./check-harness";
 
@@ -80,15 +79,6 @@ describe("prove follows tlapm's default method", () => {
       [1, "failed"],
       [2, "trivial"],
     ]);
-  });
-
-  it("needs tlapm on the PATH for the tlapm backend", async () => {
-    await expect(
-      proveOnHost(
-        { source: loadModule("HourClock_proof") ?? "", loadModule, backend: "tlapm" },
-        { environment: { PATH: "" }, temporaryDirectory: tmpdir() },
-      ),
-    ).rejects.toThrow(TlaUnsupportedError);
   });
 });
 

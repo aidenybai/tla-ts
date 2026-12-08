@@ -1,5 +1,29 @@
 # tla-ts
 
+## 0.0.15
+
+### Patch Changes
+
+- 886742f: Check TypeScript faster on several workers and in the native step engine. A worker builds a function's compiled body the first time it reads it, and sends a successor it repeats within one expansion once, so Config.ts at 4 workers takes 7% less CPU and 32% less memory. The step engine destructures objects and builds RegExp literals natively, which cuts 1.6M heap crossings from three expansions of Effect.ts. Parsed source ranges are two token ids, not objects. Two fixes: a rebuilt trace reseeds its generator for the state TLC has current, and a postcondition sees a rebuilt successor as TLC's does.
+
+## 0.0.14
+
+### Patch Changes
+
+- 5f57b41: Checking real TypeScript gets faster and more exact. A `-shared` run now checks each file against its own program, so every file prints what it prints alone, and 138 Effect files take 20% less CPU than one run per file. Check workers keep the native heap's arrays in V8's fast mode, which cuts worker CPU on Effect's Config.ts by 16%. Sets of up to 32 elements sort faster in compiled code, and the step engine checks set membership natively. Functions with `Set` or `Map` parameters no longer report a false violation when the program never names those types. When tla-ts itself crashes, the CLI prints the error and a link that opens a prefilled GitHub issue. `-continue` traces and TLC's random values now print as TLC prints them. `tla-ts prove` no longer runs tlapm from `PATH`; it reports that tla-ts has no tlapm backend.
+
+## 0.0.13
+
+### Patch Changes
+
+- 7123a02: Check TypeScript faster and report more of it by name. Effect's `Channel.ts` checks within Node's default heap again. The step engine runs `try`, `Array.prototype.find`, `new Error(message, { cause })` and the check for whether a program exits in native code, and it reads an object's rejection flag only where one can be set. Mounting a React component in development mode takes 34 s instead of 20 minutes. A false invariant of a module without state is reported by its name, and a script model's errors point to their place in its source. `AbortSignal.any` follows its source signals as in Node, `AbortSignal.timeout` aborts its signal the way Node's unref'd timer does, and a program can compare the host clock's times with a number off its grid. `TLCGet("level")` reads TLC's levels during liveness checking, and the old-style `cvc3`, `cvc33` and `yices3` methods map to tlapm's.
+
+## 0.0.12
+
+### Patch Changes
+
+- bef3b79: Check TypeScript faster and closer to Node and TLC. TypeScript checks run in a native step engine by default, and workers expand compiled states on their own threads. `process.exit` replaces the `@initially`, `@noDeadlock` and `@terminating` tags. `@assume`, `@actionConstraint`, `@postcondition` and `@view` are gone, and `@always` needs the state before the step as its parameter. Checks render React components and fire user events, run `eval` and `Function` on strings the program spells out or builds as it runs, import Node's `events`, `util`, `process` and `path`, and follow a tsconfig's `paths`. An export that runs out of heap stops alone while the others are checked, and a check that reaches something tla-ts leaves out exits 75. The evaluator and checker match TLC in more places, including set printing and sorting, `-maxSetSize`, coverage and liveness.
+
 ## 0.0.11
 
 ### Patch Changes

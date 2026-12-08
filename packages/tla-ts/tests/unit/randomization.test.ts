@@ -190,6 +190,37 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     ]);
   });
 
+  it("leaves the generator where a missed step rebuild left it, so the rebuild for the postcondition draws on as TLC's does", async () => {
+    const outputs: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nA == RandomElement(1..1000) = 773 /\\ x' = 1\nB == PrintT(<<\"B\", RandomElement(1..1000)>>) /\\ x' = 2\nNext == A \\/ B\nInv == x = 0\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      seed: 4n,
+      onPrint: (line) => outputs.push(line),
+    });
+    expect([
+      outputs,
+      result.violation?.trace.map((step) => step.output ?? []),
+      result.violation?.traceOutput,
+    ]).toEqual([[], [[], ['<<"B", 273>>']], ['<<"B", 26>>']]);
+  });
+
+  it("evaluates the ALIAS of a step it missed apart from the generator, which TLC never reaches, so the rebuild for the postcondition draws on as TLC's does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nA == RandomElement(1..1000) = 773 /\\ x' = 1\nB == PrintT(<<\"B\", RandomElement(1..1000)>>) /\\ x' = 2\nNext == A \\/ B\nInv == x = 0\nAlias == [x |-> x, r |-> RandomElement(1..1000)]\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias",
+      seed: 4n,
+      onPrint: () => {},
+    });
+    expect([
+      result.violation?.trace[0].state.r,
+      result.violation?.trace.map((step) => step.output ?? []),
+      result.violation?.traceOutput,
+    ]).toEqual([379, [[], ['<<"B", 769>>']], ['<<"B", 252>>']]);
+  });
+
   it("draws on from where the search stopped as it rebuilds a step from an initial state, as TLC's TLCStateRandom does", async () => {
     const outputs: string[] = [];
     const result = await check({
@@ -206,6 +237,128 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     ]).toEqual([["773"], [[], ["379"]], ["273"]]);
   });
 
+  it("draws on from where the search stopped as it rebuilds the last step after a rebuilt step that draws nothing, as TLC's TLCStateRandom does", async () => {
+    const outputs: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nA == n = 0 /\\ n' = 1 /\\ UNCHANGED x\nB == n = 1 /\\ PrintT(RandomElement(1..1000)) /\\ n' = 2 /\\ UNCHANGED x\nNext == A \\/ B\nInv == n < 2\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      seed: 4n,
+      onPrint: (line) => outputs.push(line),
+    });
+    expect([
+      outputs,
+      result.violation?.trace.map((step) => step.output ?? []),
+      result.violation?.traceOutput,
+    ]).toEqual([["811"], [[], [], ["861"]], ["56"]]);
+  });
+
+  it("rebuilds the prefix of a trace with a random of its own, as TLC's ConcurrentTLCTrace#getTrace does, so the last step draws on", async () => {
+    const outputs: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE n\nInit == n = 0\nA == n = 0 /\\ PrintT(<<\"A\", RandomElement(1..1000)>>) /\\ n' = 1\nC == n = 1 /\\ n' = 2\nB == n = 2 /\\ PrintT(RandomElement(1..1000)) /\\ n' = 3\nNext == A \\/ C \\/ B\nInv == n < 3\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      seed: 4n,
+      onPrint: (line) => outputs.push(line),
+    });
+    expect([
+      outputs,
+      result.violation?.trace.map((step) => step.output ?? []),
+      result.violation?.traceOutput,
+    ]).toEqual([
+      ['<<"A", 773>>', "203"],
+      [['<<"A", 773>>'], [], [], ["451"]],
+      ['<<"A", 773>>', "567"],
+    ]);
+  });
+
+  it("evaluates the ALIAS of each state of a trace on a state object of its own, as TLC's TLCTrace#printTrace does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nA == n = 0 /\\ n' = 1 /\\ UNCHANGED x\nB == n = 1 /\\ PrintT(RandomElement(1..1000)) /\\ n' = 2 /\\ UNCHANGED x\nNext == A \\/ B\nInv == n < 2\nAlias == [n |-> n, x |-> x, r |-> RandomElement(1..1000)]\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias",
+      seed: 4n,
+      onPrint: () => {},
+    });
+    expect([
+      result.violation?.trace.map((step) => [step.state.r, step.output ?? []]),
+      result.violation?.traceOutput,
+    ]).toEqual([
+      [
+        [794, []],
+        [811, []],
+        [59, ["811"]],
+      ],
+      ["811"],
+    ]);
+  });
+
+  it.each([
+    [
+      "an invariant",
+      "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nA == n = 0 /\\ PrintT(<<\"A\", RandomElement(1..1000)>>) /\\ n' = 1 /\\ UNCHANGED x\nB == n = 1 /\\ PrintT(RandomElement(1..1000)) /\\ n' = 2 /\\ UNCHANGED x\nNext == A \\/ B\nInv == n < 2\nAlias == [n |-> n, r |-> RandomElement(1..1000)]\n====",
+      "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias",
+      [
+        [794, []],
+        [811, ['<<"A", 861>>']],
+        [59, ["811"]],
+      ],
+      ['<<"A", 794>>', "811"],
+    ],
+    [
+      "a deadlock",
+      '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE n\nInit == n = 0\nA == n < 2 /\\ PrintT(<<"A", RandomElement(1..1000)>>) /\\ n\' = n + 1\nNext == A\nAlias == [n |-> n, r |-> RandomElement(1..1000)]\n====',
+      "INIT Init\nNEXT Next\nALIAS Alias",
+      [
+        [773, ['<<"A", 773>>']],
+        [484, []],
+        [203, ['<<"A", 436>>']],
+      ],
+      ['<<"A", 773>>', '<<"A", 484>>'],
+    ],
+  ])(
+    "draws on from the ALIAS of the state it rebuilds the first printed step from, as TLC's TLCTrace#printTrace does for %s",
+    async (_kind, source, config, steps, traceOutput) => {
+      const result = await check({ source, config, seed: 4n, onPrint: () => {} });
+      expect([
+        result.violation?.trace.map((step) => [step.state.r, step.output ?? []]),
+        result.violation?.traceOutput,
+      ]).toEqual([steps, traceOutput]);
+    },
+  );
+
+  // Deviation from TLC: TLC draws on from where the search stopped, misses the last step and reports a bug(5).
+  it("draws again from the seed of the state it found the error in once drawing on misses the last step after a rebuilt step", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nA == n = 0 /\\ n' = 1 /\\ UNCHANGED x\nB == n = 1 /\\ RandomElement(1..1000) = 811 /\\ n' = 2 /\\ UNCHANGED x\nNext == A \\/ B\nInv == n < 2\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      seed: 4n,
+    });
+    expect(result.violation?.trace.map((step) => [step.label, step.state.n])).toEqual([
+      [undefined, 0],
+      ["A line 5, col 6 to line 5, col 35 of module M", 1],
+      ["B line 6, col 6 to line 6, col 67 of module M", 2],
+    ]);
+  });
+
+  // Deviation from TLC: TLC draws on from the ALIAS of the state before the step, misses the step and reports a bug(4).
+  it("draws again from the seed of the state before a step once drawing on from its ALIAS misses the step", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nA == n = 0 /\\ n' = 1 /\\ UNCHANGED x\nB == n = 1 /\\ RandomElement(1..1000) = 811 /\\ n' = 2 /\\ UNCHANGED x\nC == n = 2 /\\ n' = 3 /\\ UNCHANGED x\nNext == A \\/ B \\/ C\nInv == n < 3\nAlias == [n |-> n, r |-> RandomElement(1..1000)]\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias",
+      seed: 4n,
+    });
+    expect(result.violation?.trace.map((step) => [step.label, step.state.n])).toEqual([
+      [undefined, 0],
+      ["A line 5, col 6 to line 5, col 35 of module M", 1],
+      ["B line 6, col 6 to line 6, col 67 of module M", 2],
+      ["C line 7, col 6 to line 7, col 35 of module M", 3],
+    ]);
+  });
+
   // Deviation from TLC: TLC draws on from where printing the trace stopped, misses the last step, evaluates B and skips the postcondition.
   it("draws again from the seed of the state it found the error in once the rebuild for the postcondition misses the step", async () => {
     const result = await check({
@@ -220,6 +373,223 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
       ["3"],
     ]);
   });
+
+  it.each([
+    ["an ALIAS", '\nAlias == [x |-> x, p |-> PrintT(<<"alias", x>>)]', "\nALIAS Alias"],
+    ["no ALIAS", "", ""],
+  ])(
+    "stops the rebuild for the postcondition at a step it draws on and misses, as TLC's Worker#doPostCondition does with no postcondition to check, for %s",
+    async (_name, aliasSource, aliasConfig) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nA == PrintT("A") /\\ RandomElement(1..1000) = 773 /\\ x' = 1\nB == PrintT(<<"B", RandomElement(1..1000)>>) /\\ x' = 2\nNext == A \\/ B\nInv == x = 0${aliasSource}\n====`,
+        config: `INIT Init\nNEXT Next\nINVARIANT Inv${aliasConfig}`,
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect(result.violation?.traceOutput).toEqual(['"A"', '<<"B", 26>>']);
+    },
+  );
+
+  it("goes on drawing for the last state whose ALIAS a trace evaluated under -continue, as TLC's Tool#evalAlias leaves it current", async () => {
+    const events: unknown[] = [];
+    await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nA == x' = 1\nB == PrintT(<<\"B\", RandomElement(1..1000)>>) /\\ x' = 2\nNext == A \\/ B\nInv == x = 0\nAlias == [x |-> x, r |-> RandomElement(1..1000)]\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias",
+      seed: 4n,
+      isContinued: true,
+      onPrint: (text) => events.push(text),
+      onProgress: (progress) => {
+        if (progress.kind !== "violation") return;
+        events.push(progress.violation.trace.map((step) => [step.state.r, step.output ?? []]));
+      },
+    });
+    expect(events).toEqual([
+      [
+        [773, []],
+        [484, []],
+      ],
+      '<<"B", 436>>',
+      [
+        [773, []],
+        [203, ['<<"B", 379>>']],
+      ],
+      '<<"B", 484>>',
+      '<<"B", 203>>',
+    ]);
+  });
+
+  it.each([
+    [
+      "a successor a CONSTRAINT leaves out",
+      "Init == n = 0 /\\ x = 0\nA == n < 3 /\\ PrintT(<<\"A\", RandomElement(1..1000)>>) /\\ n' = n + 1 /\\ x' = RandomElement(0..3)\nNext == A\nInv == n < 2\nConstraint == n < 2",
+      "INIT Init\nNEXT Next\nINVARIANT Inv\nCONSTRAINT Constraint",
+      ['<<"A", 794>>', '<<"A", 506>>'],
+    ],
+    [
+      "a successor the search has seen",
+      "vars == <<n, x>>\nInit == n = 0 /\\ x = 0\nA == PrintT(<<\"A\", RandomElement(1..1000)>>) /\\ n' = (n + 1) % 3 /\\ x' = IF n = 2 THEN 0 ELSE RandomElement(0..3)\nNext == A\nAct == [][~(n = 2 /\\ n' = 0)]_vars\nSpec == Init /\\ [][Next]_vars",
+      "SPECIFICATION Spec\nPROPERTY Act",
+      ['<<"A", 794>>', '<<"A", 506>>', '<<"A", 722>>'],
+    ],
+  ])(
+    "rebuilds the state before %s from a rebuilt state for the postcondition, so it draws the last step again from its seed, as TLC's Worker#doPostCondition does",
+    async (_name, definitions, config, traceOutput) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES n, x\n${definitions}\n====`,
+        config,
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect(result.violation?.traceOutput).toEqual(traceOutput);
+    },
+  );
+
+  it.each([
+    ["no ALIAS", "", "", ['<<"I", 865>>', '<<"A", 74>>']],
+    [
+      "an ALIAS",
+      "\nAlias == [n |-> n, x |-> x, r |-> RandomElement(1..1000)]",
+      "\nALIAS Alias",
+      ['<<"I", 861>>', '<<"A", 794>>'],
+    ],
+  ])(
+    "draws the initial state before a successor a CONSTRAINT leaves out from the state printing the trace left current, as TLC's Worker#doPostCondition does, with %s",
+    async (_name, aliasSource, aliasConfig, traceOutput) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES n, x\nInit == n = 0 /\\ x = 0 /\\ PrintT(<<"I", RandomElement(1..1000)>>)\nA == PrintT(<<"A", RandomElement(1..1000)>>) /\\ n' = n + 1 /\\ x' = x\nNext == A\nInv == n < 1\nConstraint == n < 1${aliasSource}\n====`,
+        config: `INIT Init\nNEXT Next\nINVARIANT Inv\nCONSTRAINT Constraint${aliasConfig}`,
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect(result.violation?.traceOutput).toEqual(traceOutput);
+    },
+  );
+
+  it.each([
+    [
+      "an ALIAS that draws nothing",
+      "Init == n = 0 /\\ x = 0\nA == PrintT(<<\"A\", RandomElement(1..1000)>>) /\\ n' = n + 1 /\\ x' = x\nInv == n < 2\nAlias == [n |-> n, x |-> x]",
+      ['<<"A", 794>>', '<<"A", 811>>'],
+    ],
+    [
+      "an ALIAS whose last step printing the trace misses",
+      'Init == n = 0 /\\ x = 0 /\\ PrintT(<<"I", RandomElement(1..1000)>>)\nA == PrintT(<<"A", RandomElement(1..1000)>>) /\\ n\' = n + 1 /\\ x\' = RandomElement(0..3)\nInv == n < 1\nAlias == [n |-> n, x |-> x, r |-> RandomElement(1..1000)]',
+      ['<<"I", 794>>', '<<"A", 607>>'],
+    ],
+  ])(
+    "seeds the rebuild for the postcondition for the state printing the trace left current, as TLC's RandomEnumerableValues does, with %s",
+    async (_name, definitions, traceOutput) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES n, x\n${definitions}\nNext == A\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias",
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect(result.violation?.traceOutput).toEqual(traceOutput);
+    },
+  );
+
+  it.each([
+    [
+      "an action that always draws",
+      "A == PrintT(<<\"A\", RandomElement(1..1000)>>) /\\ n' = n + 1 /\\ x' = RandomElement(0..3)\nInv == n < 3",
+      "",
+      [
+        ['<<"view", 0, 0>>', '<<"view", 0, 0>>', '<<"A", 915>>', '<<"view", 1, 1>>'],
+        [
+          '<<"view", 0, 0>>',
+          '<<"view", 0, 0>>',
+          '<<"A", 915>>',
+          '<<"view", 1, 1>>',
+          '<<"view", 1, 1>>',
+          '<<"A", 464>>',
+          '<<"view", 2, 3>>',
+          '<<"A", 314>>',
+        ],
+      ],
+    ],
+    [
+      "a deadlock",
+      "A == n < 3 /\\ PrintT(<<\"A\", RandomElement(1..1000)>>) /\\ n' = n + 1 /\\ x' = RandomElement(0..3)\nInv == TRUE",
+      "",
+      [
+        [
+          '<<"view", 0, 0>>',
+          '<<"view", 0, 0>>',
+          '<<"A", 915>>',
+          '<<"view", 1, 1>>',
+          '<<"view", 1, 1>>',
+          '<<"A", 464>>',
+          '<<"view", 2, 3>>',
+        ],
+        [
+          '<<"view", 0, 0>>',
+          '<<"view", 0, 0>>',
+          '<<"A", 915>>',
+          '<<"view", 1, 1>>',
+          '<<"view", 1, 1>>',
+          '<<"A", 464>>',
+          '<<"view", 2, 3>>',
+          '<<"view", 2, 3>>',
+          '<<"A", 643>>',
+        ],
+      ],
+    ],
+    [
+      "an action that draws only from the initial state, and an ALIAS",
+      "A == PrintT(<<\"A\", IF n = 0 THEN RandomElement(1..1000) ELSE 0>>) /\\ n' = n + 1 /\\ x' = (x + 1) % 4\nInv == n < 4\nAlias == [n |-> n, x |-> x, r |-> RandomElement(1..1000)]",
+      "\nALIAS Alias",
+      [
+        [
+          '<<"view", 0, 0>>',
+          '<<"view", 0, 0>>',
+          '<<"A", 915>>',
+          '<<"view", 1, 1>>',
+          '<<"A", 0>>',
+          '<<"view", 2, 2>>',
+          '<<"view", 1, 1>>',
+        ],
+        [
+          '<<"view", 0, 0>>',
+          '<<"view", 0, 0>>',
+          '<<"A", 915>>',
+          '<<"view", 1, 1>>',
+          '<<"A", 0>>',
+          '<<"view", 2, 2>>',
+          '<<"A", 0>>',
+          '<<"view", 3, 3>>',
+          '<<"view", 2, 2>>',
+          '<<"A", 0>>',
+          '<<"view", 0, 0>>',
+          '<<"view", 1, 1>>',
+          '<<"view", 2, 2>>',
+          '<<"view", 3, 3>>',
+          '<<"view", 4, 0>>',
+        ],
+      ],
+    ],
+    [
+      "a CONSTRAINT that draws",
+      "A == n' = n + 1 /\\ x' = x\nInv == n < 3\nConstraint == n + RandomElement(0..2) < 10",
+      "\nCONSTRAINT Constraint",
+      [
+        ['<<"view", 0, 0>>', '<<"view", 1, 0>>', '<<"view", 0, 0>>'],
+        ['<<"view", 0, 0>>', '<<"view", 1, 0>>', '<<"view", 2, 0>>', '<<"view", 1, 0>>'],
+      ],
+    ],
+  ])(
+    "evaluates the VIEW as a rebuilt trace's generator reseeds only for a state object it didn't last draw for, as TLC's RandomEnumerableValues does, for %s",
+    async (_name, definitions, extraConfig, outputs) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES n, x\nInit == n = 0 /\\ x = 0\n${definitions}\nNext == A\nView == IF PrintT(<<"view", n, x>>) THEN <<n, x>> ELSE <<>>\n====`,
+        config: `INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View${extraConfig}`,
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect([result.violation?.trace[0].output, result.violation?.traceOutput]).toEqual(outputs);
+    },
+  );
 
   // Deviation from TLC: TLC misses the initial state, skips the rest of the rebuild and skips the postcondition.
   it("rebuilds the trace and checks the postcondition once the rebuild for it draws a different random initial state", async () => {

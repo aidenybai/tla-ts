@@ -3,7 +3,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { check, formatValue, TlaError, type CheckProgress, type CheckResult } from "../../src";
 import { printCheckProgress, printResult, type Timing } from "../../src/cli/tlc-output";
-import { getErrorExitCode, getUnexpectedException, STACK_OVERFLOW_MESSAGE } from "../../src/errors";
+import {
+  getErrorExitCode,
+  getUnexpectedException,
+  STACK_OVERFLOW_MESSAGE,
+  UNEXPECTED_EVAL_EXCEPTION,
+} from "../../src/errors";
 import { checkWithClock } from "../../src/parallel";
 import type { MessagePrinter } from "../../src/tlc/messages";
 import type { TlcVersion } from "../../src/tlc/version";
@@ -1221,6 +1226,96 @@ describe("a fair action that Next splits into matches TLC", () => {
       result.generatedStates,
       result.distinctStates,
     ]).toEqual([255, ["6.42-6.42", "4.6-4.24", "4.6-4.10", "4.15-4.24", "6.33-6.39"], 2, 2]);
+  });
+
+  it("evaluates a strongly fair action on the steps of a state where it is disabled, as TLC's checkAction does, so its failing subscript stops the check", async () => {
+    const result = await checkFair(
+      "VARIABLES q, r\nvars == <<q, r>>\nA == q > 0 /\\ q' = 0 /\\ UNCHANGED r\nB == r' = [r EXCEPT !.a = {}] /\\ UNCHANGED q\nSpec == q = 0 /\\ r = [a |-> 0] /\\ [][A \\/ B]_vars /\\ SF_vars(A)\nProp == <>[](q = 0)",
+    );
+    expect([
+      result.failure?.exitCode,
+      result.failure?.message,
+      result.generatedStates,
+      result.distinctStates,
+    ]).toEqual([
+      255,
+      `${getUnexpectedException("java.lang.RuntimeException")}Attempted to check equality of integer 0 with non-integer:\n{}`,
+      2,
+      2,
+    ]);
+  });
+
+  it('replays a state whose fair action fails with its successors one level past it, as TLC does, so a constraint on TLCGet("level") leaves them out', async () => {
+    const result = await checkFair(
+      'VARIABLES t\nA == t\' = <<TRUE, FALSE>>\nSpec == t = <<0, FALSE>> /\\ [][A]_t /\\ WF_t(A)\nProp == <>(t = t)\nConstr == TLCGet("level") < 2',
+      "SPECIFICATION Spec\nPROPERTY Prop\nCONSTRAINT Constr",
+    );
+    expect([
+      result.failure?.exitCode,
+      result.failure?.message,
+      result.generatedStates,
+      result.distinctStates,
+      result.queuedStates,
+    ]).toEqual([
+      255,
+      `${getUnexpectedException("java.lang.RuntimeException")}Attempted to check equality of integer 0 with non-integer:\nTRUE`,
+      2,
+      1,
+      0,
+    ]);
+  });
+
+  it('rebuilds each state of a lasso at its position in the behavior, as TLC does, so it fails on a step back that TLCGet("level") allows only at the state\'s lower depth', async () => {
+    const traces: string[][] = [];
+    const error = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nA == x < 2 /\\ x' = x + 1\nB == TLCGet(\"level\") < 3 /\\ x = 2 /\\ x' = 0\nC == x = 0 /\\ x' = 2\nNext == A \\/ B \\/ C\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nProp == <>[](x # 1)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Prop",
+      onProgress: (progress) => {
+        if (progress.kind !== "violation") return;
+        traces.push(progress.violation.trace.map((step) => formatValue(step.state.x)));
+      },
+    }).catch((innerError: unknown) => innerError);
+    expect([error instanceof TlaError && [error.message, getErrorExitCode(error)], traces]).toEqual(
+      [
+        [`${UNEXPECTED_EVAL_EXCEPTION}Failed to recover the next state from its fingerprint.`, 1],
+        [["0", "1", "2"]],
+      ],
+    );
+  });
+
+  it('checks a state that a new tableau node reaches after its expansion at the level of that step, as TLC does, so SF of an action that TLCGet("level") disables there allows a cycle', async () => {
+    const result = await checkFair(
+      [
+        "VARIABLES w, q",
+        "vars == <<w, q>>",
+        'Init == w = "a" /\\ q = 1',
+        'A0 == w = "b" /\\ w\' = "c" /\\ UNCHANGED q',
+        'A1 == w\' = (IF w = "a" THEN "b" ELSE "a") /\\ UNCHANGED q',
+        "A2 == q < 2 /\\ q' = q + 1 /\\ UNCHANGED w",
+        'A3 == TLCGet("level") < 3 /\\ q\' = 1 /\\ UNCHANGED w',
+        "A4 == UNCHANGED vars",
+        "Next == A0 \\/ A1 \\/ A2 \\/ A3 \\/ A4",
+        "Spec == Init /\\ [][Next]_vars /\\ WF_vars(A0) /\\ WF_vars(A1) /\\ WF_vars(A2) /\\ SF_vars(A3)",
+        'Prop == [](w # "z" => <>(q < 2))',
+      ].join("\n"),
+      "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+    );
+    expect([
+      result.status,
+      result.violation?.trace.map(
+        (step) => `${formatValue(step.state.w)} ${formatValue(step.state.q)}`,
+      ),
+      result.violation?.loopStart,
+      result.generatedStates,
+      result.distinctStates,
+    ]).toEqual([
+      "liveness-violation",
+      ['"a" 1', '"b" 1', '"b" 2', '"c" 2', '"a" 2', '"b" 2'],
+      3,
+      21,
+      6,
+    ]);
   });
 
   it.each([

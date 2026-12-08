@@ -45,7 +45,14 @@ export const addOverheadCost = (costs: Float64Array, time: number) => {
   costs[OVERHEAD_STATES]++;
 };
 
-export const getClaimLimit = (costs: Float64Array, index: number, window: number) => {
+export const getClaimLimit = (
+  costs: Float64Array,
+  index: number,
+  window: number,
+  waiting: number,
+  workers: number,
+) => {
+  if (waiting < workers) return index;
   const overhead = costs[OVERHEAD_TIME] / costs[OVERHEAD_STATES];
   return overhead < costs[LOCAL_TIME] / costs[LOCAL_STATES] ? index + window : index + 2;
 };
@@ -89,6 +96,7 @@ export interface WorkerStart {
 export interface WorkerStartup {
   strings: string[];
   flags: number;
+  isRepeatSkipped: boolean;
   values: WorkerValues;
   modules: WorkerStart["modules"];
   classes: WorkerStart["classes"];
@@ -357,11 +365,13 @@ const startSuccessorWorkers = (
     take: (index, isSeen) => {
       if (isStopped) return undefined;
       if (isTakenLocally) addLocalCost(costs, getThreadTime() - takenAt);
-      const limit = getClaimLimit(costs, index, window);
-      publish(index, limit);
-      Atomics.store(control, LIMIT, limit);
-      notify(control, SIGNAL);
-      const result = getResult(index, limit === index + window);
+      const limit = getClaimLimit(costs, index, window, states.length - index, count);
+      if (limit > index) {
+        publish(index, limit);
+        Atomics.store(control, LIMIT, limit);
+        notify(control, SIGNAL);
+      }
+      const result = getResult(index, limit === index || limit === index + window);
       if (result?.successors !== undefined) addOverheadCost(costs, result.overhead);
       takenAt = getThreadTime();
       isTakenLocally = result === undefined;

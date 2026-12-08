@@ -203,13 +203,10 @@ export const suspendDefinitions = (
       if (index === -1) {
         return {
           ...expression,
-          body: transform(
-            expression.body,
-            expression.definitions.reduce(
-              (names, definition) => [...names, definition.name],
-              inner,
-            ),
-          ),
+          body: transform(expression.body, [
+            ...inner,
+            ...expression.definitions.map((definition) => definition.name),
+          ]),
         };
       }
       const definition = expression.definitions[index];

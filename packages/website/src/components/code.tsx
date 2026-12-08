@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { APPLE_PLATFORM, createPartsContext } from "@/lib/utils";
 import type { LineNote } from "@/lib/run-worker";
@@ -20,20 +20,10 @@ const NO_MARKS: Mark[] = [];
 const NO_COLORS = {};
 const NO_PATH: SearchState[] = [];
 const NO_LINES: number[] = [];
-const MORE_ROWS_PER_FRAME = 40;
-
-interface Expanded {
-  code: string;
-  rowCount: number;
-}
 
 interface CodeState {
   source: Source;
   rows: OutputRow[];
-  limit: number;
-  rowCount: number;
-  isExpanded: boolean;
-  toggleExpanded: () => void;
   onToggleFold: (name: string) => void;
   lineMarks: Mark[][] | undefined;
   colors: Record<string, string>;
@@ -52,7 +42,6 @@ const codeContext = createPartsContext<CodeState>("Code.Root");
 interface RootProps {
   source: Source;
   rows?: OutputRow[];
-  limit?: number;
   onToggleFold?: (name: string) => void;
   lineMarks?: Mark[][];
   colors?: Record<string, string>;
@@ -61,15 +50,14 @@ interface RootProps {
   search?: Search;
   path?: SearchState[];
   onHoverState?: (stateId: string | undefined) => void;
-  /** Lines whose numbers can be dragged. Each carries `data-scrub`. */
   /** Morphs the old tokens into the new ones when it changes. Defaults to the code. */
   morphKey?: string;
+  /** Lines whose numbers can be dragged. Each carries `data-scrub`. */
   scrubLines?: number[];
   children: ReactNode;
 }
 
 const CodeRoot = (props: RootProps) => {
-  const code = props.source.code;
   const lines = props.source.lines;
   const rows = useMemo(
     () =>
@@ -77,30 +65,12 @@ const CodeRoot = (props: RootProps) => {
       lines.map((tokens, index): OutputRow => ({ kind: "line", number: index + 1, tokens })),
     [props.rows, lines],
   );
-  const limit = props.limit ?? rows.length;
-  const [expanded, setExpanded] = useState<Expanded>();
-  if (expanded && expanded.code !== code) setExpanded(undefined);
-  const isExpanded = expanded?.code === code;
-  const rowCount = isExpanded ? expanded.rowCount : limit;
-  const isAllShown = rowCount >= rows.length;
-  useEffect(() => {
-    if (isAllShown) return;
-    const frame = requestAnimationFrame(() =>
-      setExpanded((current) => current && { ...current, rowCount: rowCount + MORE_ROWS_PER_FRAME }),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [isAllShown, rowCount]);
   const isMultiline = lines.length > 1;
   return (
     <codeContext.PartsContext
       value={{
         source: props.source,
         rows,
-        limit,
-        rowCount,
-        isExpanded,
-        toggleExpanded: () =>
-          setExpanded(isExpanded ? undefined : { code, rowCount: limit + MORE_ROWS_PER_FRAME }),
         onToggleFold: props.onToggleFold ?? (() => {}),
         lineMarks: props.lineMarks,
         colors: props.colors ?? NO_COLORS,
@@ -138,7 +108,7 @@ const CodeContent = () => {
       </code>
     );
   const activeLine = code.path.at(0)?.line ?? code.activeLine;
-  const rows = code.rows.slice(0, code.rowCount).map((row, index) => {
+  const rows = code.rows.map((row, index) => {
     if (row.kind === "comment")
       return (
         <CodeComment
@@ -202,33 +172,8 @@ const CodeContent = () => {
       onPointerLeave={() => setHoveredName(undefined)}
       className="@container relative w-full min-w-0 font-mono text-code/[1.7] text-foreground"
     >
-      {rows.slice(0, code.limit)}
-      {code.rowCount > code.limit && (
-        <div data-more className="transition-opacity duration-200 ease-out starting:opacity-0">
-          {rows.slice(code.limit)}
-        </div>
-      )}
+      {rows}
     </code>
-  );
-};
-
-const CodeMore = () => {
-  const code = codeContext.useParts();
-  const hiddenCount = code.rows.length - code.limit;
-  return (
-    hiddenCount > 0 && (
-      <Button
-        variant="link"
-        size="inline"
-        aria-expanded={code.isExpanded}
-        onClick={code.toggleExpanded}
-        className="text-sm text-muted-foreground"
-      >
-        {code.isExpanded
-          ? "Show less"
-          : `Show ${hiddenCount.toLocaleString("en-US")} more ${hiddenCount === 1 ? "line" : "lines"}`}
-      </Button>
-    )
   );
 };
 
@@ -310,7 +255,6 @@ const CodeCopy = () => <CopyButton text={codeContext.useParts().source.code} />;
 export const Code = {
   Root: CodeRoot,
   Content: CodeContent,
-  More: CodeMore,
   Header: CodeHeader,
   Actions: CodeActions,
   Run: CodeRun,

@@ -49,7 +49,7 @@ import { getRootKey } from "./root-key";
 import { describeNode } from "./describe-expression";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { bindLetDefinitions, getLevelBound, getSanyLevel } from "./liveness";
-import { getKeyName, untracedExpressions } from "./resolve";
+import { getBoundNames, getKeyName, untracedExpressions } from "./resolve";
 import { EMPTY_STATE } from "./runtime";
 import {
   createRecord,
@@ -473,9 +473,7 @@ const getActions = (
       const count = actions.length;
       tryCollect(
         () => {
-          const names = expression.bounds.flatMap((bound) =>
-            bound.pattern.kind === "Name" ? [bound.pattern.name] : bound.pattern.names,
-          );
+          const names = getBoundNames(expression.bounds);
           const splitContext = getSplitContext(environment, scope);
           const sets = mapBoundSets(expression.bounds, (set) =>
             getContextElements(evaluate(set, splitContext), set, environment.runtime.version),
@@ -1077,8 +1075,13 @@ const formatParameters = (action: SpecAction) =>
     ? ""
     : `(${action.parameters.map((parameter) => formatValue(parameter[1])).join(",")})`;
 
-export const getActionLabel = (action: SpecAction, version?: TlcVersion, isInitial = false) =>
-  `${action.name === UNNAMED_ACTION ? (isInitial ? "Initial predicate" : "Action") : action.name}${version === "1.7.4" ? "" : formatParameters(action)} ${formatRange(action.location.range ?? BUILTIN_RANGE)}`;
+interface ActionLabel {
+  version?: TlcVersion;
+  isInitial?: boolean;
+}
+
+export const getActionLabel = (action: SpecAction, label: ActionLabel = {}) =>
+  `${action.name === UNNAMED_ACTION ? (label.isInitial ? "Initial predicate" : "Action") : action.name}${label.version === "1.7.4" ? "" : formatParameters(action)} ${formatRange(action.location.range ?? BUILTIN_RANGE)}`;
 
 export const isNamedAction = (action: SpecAction) => action.name !== UNNAMED_ACTION;
 

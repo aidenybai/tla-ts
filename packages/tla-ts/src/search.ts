@@ -43,8 +43,6 @@ import {
 } from "./dependencies";
 import {
   createEnvironment,
-  type EnvironmentBase,
-  type InstanceAction,
   type ResolvedModuleOperator,
   type RuntimeInvariant,
 } from "./environment";
@@ -52,7 +50,6 @@ import {
   TlaConfigError,
   TlaEvaluationError,
   TlaModuleError,
-  TlaSharedBaseError,
   TlaWarningAsError,
   UNEXPECTED_EXCEPTION,
   formatRange,
@@ -61,7 +58,6 @@ import {
   evaluate,
   evaluateStartupDefinitions,
   type StartupEnumerator,
-  getPendingStartup,
   getStartupValue,
   hasReplayedConstant,
   hasReplayedDefinition,
@@ -131,7 +127,7 @@ import {
   MISSING_INIT_174,
   withHeadline,
 } from "./tlc/messages";
-import { createTlcOrder, type SharedContexts } from "./tlc/order";
+import { createTlcOrder } from "./tlc/order";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { ParsedSource } from "./sany/generator";
 import { getPrimedRanges, walkSuccessors } from "./tlc/replay";
@@ -145,7 +141,6 @@ import {
   formatValue,
   freezeStringOrder,
   getModelValues,
-  getRankedStrings,
   getWrittenPairs,
   isEqualLikeTlc,
   isFunctionValue,
@@ -175,35 +170,12 @@ export interface CliSettings {
   parsedSources?: ReadonlyMap<string, ParsedSource>;
   // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
   overriddenModules?: ReadonlySet<string>;
-  base?: CheckBase;
   rankedStrings?: readonly string[];
   workerProgram?: WorkerProgram;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
 }
-
-export interface CheckBase {
-  environment: EnvironmentBase;
-  strings: readonly string[];
-  // The contexts of the base's modules, which TLC's orders read.
-  contexts: SharedContexts;
-  valueStrings: ReadonlySet<string>;
-}
-
-const getValueStrings = (values: readonly unknown[]) => {
-  const strings = new Set<string>();
-  const visited = new Set<object>();
-  const pending = [...values];
-  while (pending.length > 0) {
-    const value = pending.pop();
-    if (typeof value === "string") strings.add(value);
-    if (typeof value !== "object" || value === null || visited.has(value)) continue;
-    visited.add(value);
-    for (const item of Array.isArray(value) ? value : Object.values(value)) pending.push(item);
-  }
-  return strings;
-};
 
 interface EnvironmentSettings
   extends
@@ -234,6 +206,7 @@ interface EnvironmentSettings
   onPlainModule?: (module: Module, record: () => PlainRecord) => void;
   localFacts?: LocalFacts;
   onLocalFacts?: (local: LocalFacts) => void;
+  isStringOrderFrozen?: boolean;
 }
 
 interface NamedExpression {
@@ -396,7 +369,7 @@ export const reportStartup = (
   onProgress?.({ kind: "parsed" });
   for (const override of specification.javaOverrides)
     onProgress?.({ kind: "java-override", ...override });
-  evaluateStartupDefinitions(specification.startupModules, environment, enumerateCompiled);
+  evaluateStartupDefinitions(specification.startupModules, environment, { enumerateCompiled });
   for (const name of config.invariants) {
     const definition = getConfigPredicate("invariant", name, environment);
     if (!definition) {
@@ -940,18 +913,8 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
 export interface Search {
   properties: Properties;
   toRecord: (state: Value[]) => Record<string, Value>;
-  evaluateAlias: (
-    alias: string,
-    state: State,
-    next: State | undefined,
-    isTool: boolean,
-  ) => Record<string, Value>;
-  getGraphState: (
-    state: Value[],
-    fingerprint: bigint,
-    level: number,
-    isTool: boolean,
-  ) => GraphState;
+  evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
+  getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
   spec: Specification;
   getFingerprintState: (state: Value[], viewEnvironment?: Environment) => Value[];
   getViewState: (state: Value[]) => Value[];
@@ -1123,14 +1086,11 @@ export const createCheckEnvironment = (
   config: ModelConfig,
   options: EnvironmentSettings,
   print: (text: string) => void,
-  isStringOrderFrozen = false,
-  ownModule?: string,
 ) => {
   const order = createTlcOrder(
     options.source,
     options.loadModule,
     options.preparedModules,
-    options.base?.contexts,
     options.parsedSources,
   );
   const getOperatorModules = (kind: ModuleOperator["kind"]) =>
@@ -1150,14 +1110,11 @@ export const createCheckEnvironment = (
   setStringOrder(
     options.rankedStrings !== undefined && runtimeModules.length + rootExtendees.length === 0
       ? options.rankedStrings
-      : [
-          ...order.getStringOrder(config, runtimeModules, rootExtendees),
-          ...(options.base?.strings ?? []),
-        ],
+      : order.getStringOrder(config, runtimeModules, rootExtendees),
   );
   setValueOptions(options);
   setFingerprintPolynomial(options.fingerprintPolynomial ?? 0);
-  if (isStringOrderFrozen) freezeStringOrder();
+  if (options.isStringOrderFrozen) freezeStringOrder();
   const specification = createEnvironment(config, {
     source: options.source,
     loadModule: options.loadModule,
@@ -1192,68 +1149,8 @@ export const createCheckEnvironment = (
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
     isCovered: options.coverage !== undefined,
-    base: options.base?.environment,
-    ownModule,
   });
   return { order, specification };
-};
-
-export const createCheckBase = (
-  config: ModelConfig,
-  options: EnvironmentSettings,
-  ownModule: string,
-): CheckBase => {
-  const shown: string[] = [];
-  const created = createCheckEnvironment(
-    config,
-    options,
-    (text) => shown.push(text),
-    false,
-    ownModule,
-  );
-  const specification = created.specification;
-  const environment = specification.environment;
-  environment.runtime.warn = (_code, text) => shown.push(text);
-  evaluateStartupDefinitions(specification.startupModules, environment, undefined, false);
-  const link = specification.linkedBase;
-  const facts = environment.facts.base;
-  const startup = specification.baseStartup;
-  if (shown.length > 0 || link === undefined || facts === undefined || startup === undefined) {
-    throw new TlaSharedBaseError("base-output", `their shared modules show output as they start`);
-  }
-  const startupValues = environment.startupValues.slice(0, facts.definitions.length);
-  const contexts = created.order.getSharedContexts(ownModule);
-  const starts = new Map(
-    [...contexts.starts].flatMap((entry) => {
-      const definitions = specification.getStartupDefinitions(
-        entry[0] === "" ? undefined : entry[0],
-        entry[1].table.inserted
-          .filter((item) => item.kind === "definition")
-          .map((item) => item.name),
-      );
-      return definitions === undefined
-        ? []
-        : [
-            [
-              entry[0],
-              getPendingStartup([{ substitutes: [], definitions }], environment).flatMap(
-                (module) => module.definitions,
-              ),
-            ],
-          ];
-    }),
-  );
-  return {
-    environment: {
-      link,
-      facts,
-      startupValues,
-      startup: { ...startup, modules: getPendingStartup(startup.modules, environment), starts },
-    },
-    strings: getRankedStrings(),
-    valueStrings: getValueStrings(startupValues),
-    contexts,
-  };
 };
 
 export const createOutputCapture = (onPrint: (text: string) => void) => {
@@ -1340,11 +1237,10 @@ export const prepareSearch = (options: CheckOptions) => {
   const search = createSearch(
     config,
     environment,
-    () => created.order.getDeclarationOrder("variable"),
+    created,
     options.onProgress,
     specification.moduleOperators,
-    specification.runtimeInvariants,
-    specification.instanceActions,
+    specification.linkTraceOperator,
   );
   const getCoverage = () =>
     coverage && getCoverageReport(coverage, environment, search.getTlcOrder());
@@ -1469,19 +1365,20 @@ export const createMissingOperatorError = (operator: ModuleOperator) =>
 export const createSearch = (
   config: ModelConfig,
   environment: Environment,
-  getVariableOrder: () => string[],
+  created: ReturnType<typeof createCheckEnvironment>,
   onProgress: CheckOptions["onProgress"],
   moduleOperators: ResolvedModuleOperator[],
-  runtimeInvariants: RuntimeInvariant[],
-  instanceActions: ReadonlyMap<string, InstanceAction>,
+  linkTraceOperator?: () => ResolvedModuleOperator,
 ): Search => {
+  const getVariableOrder = () => created.order.getDeclarationOrder("variable");
+  const runtimeInvariants = created.specification.runtimeInvariants;
+  const instanceActions = created.specification.instanceActions;
+  const getOperatorKey = (operator: ResolvedModuleOperator) => {
+    if (operator.key === undefined) throw createMissingOperatorError(operator);
+    return { name: operator.operator, key: operator.key };
+  };
   const getModuleOperators = (kind: ResolvedModuleOperator["kind"]) =>
-    moduleOperators
-      .filter((operator) => operator.kind === kind)
-      .map((operator) => {
-        if (operator.key === undefined) throw createMissingOperatorError(operator);
-        return { name: operator.operator, key: operator.key };
-      });
+    moduleOperators.filter((operator) => operator.kind === kind).map(getOperatorKey);
   const configInvariants = getNamedExpressions("invariant", config.invariants, environment);
   const spec = getSpecification(config, environment, getVariableOrder, onProgress);
   const properties = getProperties(config, environment, onProgress);
@@ -1825,7 +1722,6 @@ export const createSearch = (
     alias: string,
     state: State,
     next: State | undefined,
-    isTool: boolean,
   ): Record<string, Value> | undefined => {
     try {
       getConfigDefinition("alias", alias, environment);
@@ -1839,12 +1735,12 @@ export const createSearch = (
       if (!(error instanceof TlaConfigError || error instanceof TlaEvaluationError)) throw error;
       return {
         ...getStateRecord(state),
-        [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, isTool),
+        [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, runtime.isTool),
       };
     }
   };
-  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next, isTool) => {
-    const record = getAliasRecord(alias, state, next, isTool);
+  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next) => {
+    const record = getAliasRecord(alias, state, next);
     return record ? setAliasedState(record, () => getStateRecord(state)) : getStateRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
@@ -1854,14 +1750,12 @@ export const createSearch = (
     spec,
     toRecord,
     evaluateAlias,
-    getGraphState: (state, fingerprint, level, isTool) => ({
+    getGraphState: (state, fingerprint, level) => ({
       fingerprint: BigInt.asIntN(64, fingerprint),
       level,
       getRecord: () => toRecord(state),
       getAlias: () =>
-        config.alias === undefined
-          ? undefined
-          : getAliasRecord(config.alias, state, undefined, isTool),
+        config.alias === undefined ? undefined : getAliasRecord(config.alias, state, undefined),
     }),
     isSymmetric: symmetryGroup !== undefined,
     isViewed: view !== undefined,
@@ -2208,7 +2102,11 @@ export const createSearch = (
               message: `Evaluating postcondition ${name}${location} failed.\n${failure.message}`,
             };
       };
-      for (const operator of modulePostconditions) {
+      const tracePostconditions =
+        linkTraceOperator === undefined || environment.runtime.counterExample === undefined
+          ? []
+          : [getOperatorKey(linkTraceOperator())];
+      for (const operator of [...modulePostconditions, ...tracePostconditions]) {
         const violation = findViolation(operator.name, operator.key);
         if (violation) return violation;
       }

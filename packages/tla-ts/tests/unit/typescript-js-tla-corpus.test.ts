@@ -149,8 +149,8 @@ parentPort.on("message", async (spec) => {
   const loaded = await loading;
   try {
     const compiled = spec.isModel
-      ? loaded.model.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, true, undefined, undefined, true)
-      : loaded.compile.compileToJsTla(spec.source, spec.fileName, loaded.runtime, spec.isModule, loaded.steps);
+      ? loaded.model.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: true })
+      : loaded.compile.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: spec.isModule, model: loaded.steps });
     const result = await loaded.parallel.check({ ...compiled, workers: 1, onPrint: () => {} });
     parentPort.postMessage({
       id: spec.id,

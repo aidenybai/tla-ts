@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { SmtUnsupportedError } from "../../src/errors";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 5000 }, (line) => output.push(line));
-  return output;
-};
+const run = (lines: string[]) => runSmtlib(lines, 5000);
 
 describe("runSmtlibScript prints what Z3 prints", () => {
   // z3test's regressions/smt2/z3.29.smt2, with what Z3 prints for it.

@@ -14,7 +14,7 @@ import {
 } from "../ast";
 import { TlaMissingModuleError, TlaSanyFatalError, TlaSyntaxError } from "../errors";
 import { tokenize, type Token } from "../lexer";
-import { parseSanyModule } from "../parser";
+import { parse } from "../parser";
 import { compareLocations, isBefore } from "../resolve";
 import { createBuiltins } from "./builtins";
 import { getSany174LexicalError } from "./lexer";
@@ -312,7 +312,7 @@ export const parseSanySpecification = (
     // HACK: the parser's errors are not SANY's, so a failing module gets SANY's parser's report.
     try {
       const tokens = tokenize(text);
-      return { module: parseSanyModule(text, tokens), tokens };
+      return { module: parse(text, "sany", tokens), tokens };
     } catch (error) {
       if (!(error instanceof TlaSyntaxError)) throw error;
       throw getParseFailure(getSanyParseError(text) ?? `***Parse Error***\n${error.message}`);
@@ -323,7 +323,11 @@ export const parseSanySpecification = (
     const cached = sources.get(name);
     if (cached) return cached;
     if (text === undefined) {
-      throw new TlaMissingModuleError(name, importer, options.version !== "1.7.4");
+      throw new TlaMissingModuleError(
+        name,
+        importer,
+        options.version === "1.7.4" ? undefined : importer,
+      );
     }
     options.onParse?.(name);
     const parsed = parseSource(name, text);

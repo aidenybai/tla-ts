@@ -24,8 +24,8 @@ import { getUnique, type Counter, type ObligationKind } from "./proof";
 import type { OldMethod } from "./pragma";
 import { createSimplifier } from "./simplify";
 import { createModuleConverter } from "./source";
-import { tokenize } from "../lexer";
-import { parseTlapmModule } from "../parser";
+import { tokenize, MODULE_HEADER } from "../lexer";
+import { parse } from "../parser";
 import type { Module } from "../ast";
 
 interface ObligationSource {
@@ -35,7 +35,6 @@ interface ObligationSource {
 
 export interface PrintedObligation {
   id: number;
-  location: string;
   locus: Locus | undefined;
   text: string;
   kind: ObligationKind;
@@ -59,11 +58,9 @@ interface ObligationOptions {
   printing?: PrinterOptions;
 }
 
-const MODULE_HEADER = /-{4,} *MODULE/;
-
 const END_FAILURE = "Unexpected EOF";
 
-const formatLocus = (locus: Locus | undefined) =>
+export const formatLocus = (locus: Locus | undefined) =>
   locus ? `${locus.startLine}:${locus.startColumn}:${locus.endLine}:${locus.endColumn}` : "";
 
 const findTab = (source: string) => {
@@ -106,7 +103,7 @@ const parseSource = (source: string): Module | SyntaxFailure[] => {
   const tab = catchSyntaxFailure(() => findTab(source));
   if (isSyntaxFailure(tab)) return [tab];
   const parsed = catchSyntaxFailure(() =>
-    parseTlapmModule(tab ? source.slice(0, tab.offset) : source),
+    parse(tab ? source.slice(0, tab.offset) : source, "tlapm"),
   );
   if (tab && (!isSyntaxFailure(parsed) || parsed.isEnd)) {
     return [
@@ -331,7 +328,6 @@ export const getObligations = (
       return [
         {
           id: index + 1,
-          location: formatLocus(location),
           locus: location,
           text,
           kind: obligation.kind,

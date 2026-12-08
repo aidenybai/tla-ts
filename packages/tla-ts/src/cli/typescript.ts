@@ -2,7 +2,7 @@ import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import type { PreparedModule } from "../tlc/order";
 import { fileSystem } from "../file-system";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
@@ -16,24 +16,19 @@ import {
   UNSETTLED_AWAIT_WARNING,
 } from "../exit-codes";
 import { getJsTlaRuntime } from "../compile";
-import { parseConfig } from "../config";
 import {
-  isStackOverflow,
   TlaCommonJsLoadError,
-  TlaError,
   TlaLinkError,
-  TlaSharedBaseError,
   TlaStrippingError,
   type TypelessModule,
 } from "../errors";
-import { KEY_SEPARATOR } from "../resolve";
-import type { CheckBase } from "../search";
-import type { TlcVersion } from "../tlc/version";
 import { getClockRuns } from "../typescript/spec/clock";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { JsTlaSpec } from "../typescript/spec/compile";
+import type { Value } from "../values";
 import type { ExportCounts } from "../typescript/spec/frame";
 
 interface NodeWarning {
@@ -41,21 +36,24 @@ interface NodeWarning {
   code: string | undefined;
 }
 
-export interface CompiledInput {
-  path: string;
-  specPath: string;
+export interface LearnedInput {
   source: string;
   config: string;
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
+  learnEvalSource?: (key: Value | undefined) => LearnedInput;
+}
+
+export interface CompiledInput extends LearnedInput {
+  path: string;
+  specPath: string;
   isScript: boolean;
   notes: string[];
   warnings?: readonly NodeWarning[];
   exportCounts?: ExportCounts;
   frame?: string;
-  base?: CheckBase;
-  strings?: readonly string[];
   exportTables?: ReadonlyMap<string, number>;
+  shownNames?: ReadonlyMap<string, string>;
 }
 
 const TLC_ESCAPES = new Map([
@@ -170,9 +168,10 @@ export const getNodeExit = (message: string) => {
   if (text.startsWith(UNSETTLED_AWAIT_WARNING)) {
     return { code: UNSETTLED_AWAIT_EXIT_CODE, stderr: `Warning: ${text}\n\n\n\n` };
   }
-  const isNodeLocation = /^(?:file:\/\/|\/|[A-Za-z]:\\|node:internal\/)[^\n]*:\d+\n/.test(
-    text.replace(/^\n/, ""),
-  );
+  const isNodeLocation =
+    /^(?:file:\/\/|\/|[A-Za-z]:\\|node:internal\/|<anonymous_script>)[^\n]*:\d+\n/.test(
+      text.replace(/^\n/, ""),
+    );
   return isNodeLocation
     ? { code: UNCAUGHT_EXCEPTION_EXIT_CODE, stderr: `${text}\n\nNode.js ${process.version}\n` }
     : undefined;
@@ -207,6 +206,9 @@ interface NodeFile {
   lines: ReadonlyMap<number, string>;
   sites: ReadonlyMap<number, string>;
 }
+
+// Node's GetErrorSource cuts its underline at 1020 characters.
+const NODE_UNDERLINE_WIDTH = 1020;
 
 const ERROR_TEXT = String.raw`NodeStartsWith(u, p) == Len(u) >= Len(p) /\ SubSeq(u, 1, Len(p)) = p
 NodeEndsWith(u, p) == Len(u) >= Len(p) /\ SubSeq(u, Len(u) - Len(p) + 1, Len(u)) = p
@@ -254,7 +256,7 @@ NodeErrorStack(s, v) ==
       h == IF t.limit < 0 THEN ErrorBuiltin(s, Undefined, "toString", v, <<>>, Undefined) ELSE StackHeader(s, v, t)
   IN IF IsAbrupt(h) THEN Empty
      ELSE IF t.limit < 1 THEN Val(h).value
-     ELSE Val(h).value \o (IF WalkFrames(h.s, [t EXCEPT !.limit = 1], t.callers, <<>>, [NoFrames EXCEPT !.isText = FALSE]).count = 1 THEN N("\n    at ") ELSE <<>>)
+     ELSE Val(h).value \o (IF WalkFrames(h.s, [t EXCEPT !.limit = 1], t.callers, TraceTop(t), TraceFrames(t, FALSE)).count = 1 THEN N("\n    at ") ELSE <<>>)
 NodeErrorText(s, v) ==
   LET o == O(s, v)
       own == OrdinaryGetOwnProperty(o, SV("stack"))
@@ -285,12 +287,40 @@ NodeErrorText(s, v) ==
       pos == IF found <= 0 THEN 0 ELSE found + Len(message)
       start == StringIndexOf(improved, N("\n    at"), pos)
   IN IF start = -1 THEN <<91>> \o improved \o <<93>> ELSE SubSeq(improved, 1, start)
+NodeJsonIsLineEnd(units, k) == units[k] \in {10, 8232, 8233} \/ (units[k] = 13 /\ ~(k < Len(units) /\ units[k + 1] = 10))
+RECURSIVE NodeJsonLineStart(_, _)
+NodeJsonLineStart(units, k) == IF k = 0 \/ NodeJsonIsLineEnd(units, k) THEN k ELSE NodeJsonLineStart(units, k - 1)
+RECURSIVE NodeJsonLineEnd(_, _)
+NodeJsonLineEnd(units, k) == IF k > Len(units) \/ NodeJsonIsLineEnd(units, k) THEN k - 1 ELSE NodeJsonLineEnd(units, k + 1)
+RECURSIVE NodeJsonPad(_, _, _)
+NodeJsonPad(line, k, n) ==
+  IF n <= 0 \/ k > Len(line) THEN <<>> ELSE
+  LET width == CASE line[k] < 128 -> 1
+                 [] line[k] < 2048 -> 2
+                 [] line[k] \in 55296..56319 /\ k < Len(line) /\ line[k + 1] \in 56320..57343 -> 4
+                 [] OTHER -> 3
+  IN [i \in 1..(IF width < n THEN width ELSE n) |-> IF line[k] = 9 THEN 9 ELSE 32] \o NodeJsonPad(line, k + (IF width = 4 THEN 2 ELSE 1), n - width)
+NodeJsonSource(units, pos) ==
+  LET start == NodeJsonLineStart(units, pos)
+      lineEnd == NodeJsonLineEnd(units, pos + 1)
+      end == IF lineEnd > 0 /\ units[lineEnd] = 13 THEN lineEnd - 1 ELSE lineEnd
+      line == IF end <= start THEN <<>> ELSE SubSeq(units, start + 1, end)
+      column == pos - start
+      size == Len(line) + Cardinality({k \in DOMAIN line : line[k] >= 128}) + Cardinality({k \in DOMAIN line : line[k] >= 2048})
+              - 2 * Cardinality({k \in 1..Len(line) - 1 : line[k] \in 55296..56319 /\ line[k + 1] \in 56320..57343})
+      isCaret == column < ${NODE_UNDERLINE_WIDTH} /\ (column >= Len(line) \/ line[column + 1] # 0 \/ \E k \in 1..column : line[k] >= 128)
+  IN IF NodeIncludes(line, N("node-do-not-add-exception-line")) THEN Empty
+     ELSE N("<anonymous_script>:") \o NumToString(NumFromInt(1 + Cardinality({k \in 1..pos : NodeJsonIsLineEnd(units, k)}))) \o <<10>> \o line
+          \o (IF column + 1 > size THEN <<>>
+              ELSE <<10>> \o NodeJsonPad(line, 1, IF column < ${NODE_UNDERLINE_WIDTH} THEN column ELSE ${NODE_UNDERLINE_WIDTH}) \o (IF isCaret THEN <<94>> ELSE <<>>))
 \* Where Node says an error that a promise rejected with, or that an ES module threw, was made: the
-\* first frame of its stack, in a line of a file's code that FileLines holds, or Empty.
+\* line of the text that JSON.parse stopped at, or the first frame of its stack, in a line of a file's
+\* code that FileLines holds, or Empty.
 NodeErrorSource(s, v) ==
   LET o == O(s, v) IN
+  IF "json" \in DOMAIN o.slots THEN NodeJsonSource(o.slots.json.units, o.slots.json.pos) ELSE
   IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN Empty ELSE
-  LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, <<>>, [NoFrames EXCEPT !.isText = FALSE]) IN
+  LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, TraceTop(o.slots.trace), TraceFrames(o.slots.trace, FALSE)) IN
   IF w.count # 1 \/ w.positions[1] = <<>> \/ w.positions[1][1] \notin DOMAIN FileLines
      \/ FileLines[w.positions[1][1]] = Empty \/ w.positions[1][2] \notin DOMAIN FileLines[w.positions[1][1]]
      \/ FileLines[w.positions[1][1]][w.positions[1][2]] = Empty THEN Empty ELSE
@@ -299,9 +329,11 @@ NodeErrorSource(s, v) ==
       line == FileLines[f][n]
       pad == FilePads[f][n]
       column == w.positions[1][3]
+      isCut == column > ${NODE_UNDERLINE_WIDTH}
   IN IF column > Len(line) + 1 THEN Empty
      ELSE FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<10>> \o line \o <<10>>
-          \o [i \in 1..(column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32] \o <<94>>`;
+          \o [i \in 1..(IF isCut THEN ${NODE_UNDERLINE_WIDTH} ELSE column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32]
+          \o (IF isCut THEN <<>> ELSE <<94>>)`;
 
 const getJsTlaScriptSteps = (
   files: readonly NodeFile[],
@@ -423,7 +455,8 @@ NodeUncaughtText(r) ==
       v == r.c.value
       text == IF IsObject(v) \\/ IsSymbol(v) THEN Empty ELSE NodeText(PrimitiveToUnits(v))
       errorText == IF IsObject(v) THEN NodeText(NodeErrorText(r.s, v)) ELSE Empty
-      source == IF IsObject(v) /\\ where # Empty /\\ where.kind \\in {"module", "rejection"} THEN NodeText(NodeErrorSource(r.s, v)) ELSE Empty
+      source == IF IsObject(v) /\\ (IF where = Empty THEN "engine" \\in DOMAIN O(r.s, v).slots ELSE where.kind \\in {"module", "rejection"})
+                THEN NodeText(NodeErrorSource(r.s, v)) ELSE Empty
   IN CASE ${
     hasMissingRequires
       ? `where # Empty /\\ where.kind = "requireNotFound" -> NodeMissingRequireText(r.s, v, where, Empty)
@@ -433,8 +466,8 @@ NodeUncaughtText(r) ==
        [] `
       : ""
   }where # Empty /\\ where.kind = "unsettled" -> ${unsettledText === undefined ? stop : getTlaString(unsettledText)}
-       [] where = Empty \\/ (IsObject(v) /\\ errorText = Empty) \\/ (~IsObject(v) /\\ text = Empty) -> ${stop}
-       [] IsObject(v) /\\ where.kind \\in {"module", "rejection"} /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
+       [] (where = Empty /\\ source = Empty) \\/ (IsObject(v) /\\ errorText = Empty) \\/ (~IsObject(v) /\\ text = Empty) -> ${stop}
+       [] IsObject(v) /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
        [] IsObject(v) /\\ where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> ThrowSiteLocation(where.site) \\o "\\n\\n" \\o errorText
        [] IsObject(v) -> ${stop}
        [] where.kind = "module" -> ${getTlaString(`\n${MODULE_UNCAUGHT_LOCATION}\n`)} \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
@@ -467,12 +500,13 @@ const getTypelessWarnings = async (
   );
 };
 
-const compileJsTlaEntry = async (
-  path: string,
-  setBound?: number,
-  isStrictThrows = false,
-  heldExports: ReadonlyMap<number, string> = new Map(),
-): Promise<CompiledInput> => {
+interface EntryOptions {
+  setBound?: number;
+  isStrict?: boolean;
+  heldExports?: ReadonlyMap<number, string>;
+}
+
+const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
   const { isScript } = await import("../typescript/context");
@@ -496,10 +530,11 @@ const compileJsTlaEntry = async (
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
       const bytes = Buffer.from(fileLines[start.line], "utf8");
-      const padding = Array.from({ length: start.character }, (_value, index) =>
-        bytes[index] === 9 ? "\t" : " ",
+      const underline = Array.from(
+        { length: Math.min(start.character + 1, NODE_UNDERLINE_WIDTH) },
+        (_value, index) => (index === start.character ? "^" : bytes[index] === 9 ? "\t" : " "),
       ).join("");
-      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${padding}^`;
+      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${underline}`;
       return isNodeText(location) ? location : undefined;
     };
   const getLocation = getLocationIn(url, lines, sourceFile);
@@ -571,27 +606,17 @@ const compileJsTlaEntry = async (
   if (!isScript(sourceFile)) rejectModuleEntry(source, path);
   const model = isScript(sourceFile)
     ? undefined
-    : (await import("../typescript/spec/model")).compileModelToJsTla(
-        source,
-        path,
-        runtime,
-        undefined,
-        true,
-        setBound,
+    : (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
+        ...options,
         system,
-        isStrictThrows,
-        heldExports,
-      );
+      });
   const isScriptFile = model === undefined || model.isScript;
   const spec =
     model !== undefined && !model.isScript
       ? model
-      : compileToJsTla(
-          source,
-          path,
-          runtime,
-          true,
-          {
+      : compileToJsTla(source, path, runtime, {
+          isModule: true,
+          model: {
             steps: (files) =>
               getJsTlaScriptSteps(
                 files.flatMap(getNodeFile),
@@ -601,20 +626,25 @@ const compileJsTlaEntry = async (
             entries: [],
           },
           system,
-        );
+        });
+  const getLearned = (learned: JsTlaSpec): LearnedInput => ({
+    source: learned.source,
+    config: learned.config,
+    loadModule: learned.loadModule,
+    preparedModules: learned.preparedModules,
+    learnEvalSource: (key) => getLearned(learned.learnEvalSource(key)),
+  });
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
-    source: spec.source,
-    config: spec.config,
-    loadModule: spec.loadModule,
-    preparedModules: spec.preparedModules,
+    ...getLearned(spec),
     isScript: isScriptFile,
     notes: model?.notes ?? [],
     warnings: await getTypelessWarnings(path, text, spec.typelessModules),
     exportCounts: getExportCounts(sourceFile, model),
     frame: model?.isScript === false ? model.frame : undefined,
     exportTables: model?.isScript === false ? model.exportTables : undefined,
+    shownNames: model?.isScript === false ? model.shownNames : undefined,
   };
 };
 
@@ -646,9 +676,11 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
 
 const compileNodeExit = async (path: string, stderr: string) => {
   const { compileToJsTla } = await import("../typescript/spec/compile");
-  const spec = compileToJsTla("", path, await getJsTlaRuntime(), false, {
-    steps: `VARIABLE programDone\nInit == Assert(FALSE, ${getTlaString(stderr)}) /\\ programDone = TRUE\nNext == UNCHANGED programDone`,
-    entries: [],
+  const spec = compileToJsTla("", path, await getJsTlaRuntime(), {
+    model: {
+      steps: `VARIABLE programDone\nInit == Assert(FALSE, ${getTlaString(stderr)}) /\\ programDone = TRUE\nNext == UNCHANGED programDone`,
+      entries: [],
+    },
   });
   return {
     path,
@@ -658,7 +690,6 @@ const compileNodeExit = async (path: string, stderr: string) => {
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
     isScript: true,
-    isPrepared: true,
     notes: [],
   };
 };
@@ -669,8 +700,7 @@ const PROGRAM_WORKERS = 4;
 export const getProgramWorkers = (compiled: CompiledInput) => {
   const code = compiled.preparedModules.find((prepared) => prepared.name === "ProgramCode");
   const heaps = Math.floor(totalmem() / getHeapStatistics().heap_size_limit) - 1;
-  return compiled.base === undefined &&
-    (code?.module.definitions.length ?? 0) >= LARGE_PROGRAM_DEFINITIONS
+  return (code?.module.definitions.length ?? 0) >= LARGE_PROGRAM_DEFINITIONS
     ? Math.max(1, Math.min(PROGRAM_WORKERS, availableParallelism(), heaps))
     : 1;
 };
@@ -712,17 +742,13 @@ const compileCommonJsLoadFailure = async (path: string, error: TlaCommonJsLoadEr
 
 export const compileTypeScriptFile = (
   path: string,
-  setBound?: number,
-  isStrictThrows = false,
-  heldExports?: ReadonlyMap<number, string>,
+  options: EntryOptions = {},
 ): Promise<CompiledInput> =>
   import("../typescript/program").then((program) => {
     const realPath = fileSystem.realpathSync(path);
     const resolvedPath = realPath === resolve(path) ? path : realPath;
     return program
-      .shareParsedFiles(() =>
-        compileJsTlaEntry(resolvedPath, setBound, isStrictThrows, heldExports),
-      )
+      .shareParsedFiles(() => compileJsTlaEntry(resolvedPath, options))
       .catch((error: unknown) =>
         error instanceof TlaStrippingError
           ? compileRejection(resolvedPath, error)
@@ -733,325 +759,3 @@ export const compileTypeScriptFile = (
               : Promise.reject(error),
       );
   });
-
-const SHARED_STEPS = `SharedRun == ApplyTo(RunProgram, InitialState)
-SharedThrew == SharedRun.c.type = "throw"`;
-
-const OWN_MODULE_HEADER = `---- MODULE ProgramModel ----
-EXTENDS ProgramCode, ESCanonical
-CONSTANTS TsNull, TsUndefined
-`;
-
-const SHARED_SCRIPT = `${OWN_MODULE_HEADER}VARIABLE programDone
-Init == ~SharedThrew /\\ programDone = TRUE
-Next == UNCHANGED programDone
-====
-`;
-
-interface SharedSettings {
-  maxSetSize: number | undefined;
-  seed: bigint | undefined;
-  fingerprintPolynomial: number | undefined;
-  version: TlcVersion;
-}
-
-interface SharedFile {
-  path: string;
-  specPath: string;
-  source: string;
-  config: string;
-  ownModule: string | undefined;
-  isScript: boolean;
-  notes: string[];
-  exportCounts: ExportCounts | undefined;
-  frame?: string;
-}
-
-export type SharedProgram =
-  | { kind: "alone"; shown: string[] }
-  | { kind: "oversize"; characters: number }
-  | {
-      kind: "compiled";
-      characters: number;
-      config: string;
-      code: string;
-      view: { names: readonly string[]; leaves: readonly string[] };
-      files: (SharedFile | undefined)[];
-      shown: string[];
-    };
-
-const getSharedLoader =
-  (ownModule: string | undefined, programText: string, canonical: string) => (name: string) =>
-    name === "ProgramModel"
-      ? ownModule
-      : name === "ProgramCode"
-        ? programText
-        : name === "ESCanonical"
-          ? canonical
-          : undefined;
-
-export const compileSharedProgram = async (
-  paths: readonly string[],
-  setBound: number | undefined,
-  budget: number,
-  isStrictThrows = false,
-): Promise<SharedProgram> => {
-  const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
-  const { getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
-    await import("../typescript/spec/model");
-  const { isScript } = await import("../typescript/context");
-  const { getCompiledText, parseFile } = await import("../typescript/program");
-  const { getModuleFormat } = await import("../typescript/spec/resolve");
-  const system = (await import("../typescript/system")).getHostSystem();
-  const runtime = await getJsTlaRuntime();
-  const plans = paths.map((path) => {
-    const source = fileSystem.readFileSync(path, "utf8");
-    const text = getCompiledText(path, source, system);
-    if (isScript(parseFile(path, text))) return undefined;
-    try {
-      rejectModuleEntry(source, path);
-      const plan = planModel(
-        source,
-        path,
-        runtime,
-        undefined,
-        true,
-        setBound,
-        system,
-        isStrictThrows,
-      );
-      if (plan.isScript) return getModuleFormat(path, text) === "module" ? plan : undefined;
-      return plan.isShareable ? plan : undefined;
-    } catch (error) {
-      if (!(error instanceof TlaError) && !isStackOverflow(error)) throw error;
-      return undefined;
-    }
-  });
-  const members = paths.filter((_path, index) => plans[index] !== undefined);
-  if (members.length < 2) return { kind: "alone", shown: [] };
-  const models = plans.flatMap((plan) => (plan === undefined || plan.isScript ? [] : [plan]));
-  const numbered: string[] = [];
-  const views: { names: readonly string[]; leaves: readonly string[] }[] = [];
-  try {
-    const spec = compileToJsTla(
-      members.map((path) => `import ${JSON.stringify(fileSystem.realpathSync(path))};`).join("\n"),
-      join(dirname(fileSystem.realpathSync(members[0])), "tla-ts-shared.mjs"),
-      {
-        ...runtime,
-        getView: (names, leaves) => {
-          views.push({ names, leaves });
-          return runtime.getView(names, leaves);
-        },
-      },
-      true,
-      {
-        steps: (files) => {
-          numbered.push(...files.map((file) => file.path));
-          return `${SHARED_STEPS}\n${SHARED_MODEL_DEFINITIONS}`;
-        },
-        entries: [...new Set(models.flatMap((plan) => [...plan.entries]))],
-        reads: models.flatMap((plan) => [plan.reads, plan.getSteps(1)]).join("\n"),
-      },
-      system,
-    );
-    const typeless = spec.typelessModules[0];
-    if (typeless !== undefined) {
-      return {
-        kind: "alone",
-        shown: [
-          `tla-ts checks each file alone [program-stops]: tla-ts can't print the warning, with Node's process id, that Node prints where it reads ${typeless.path} as an ES module by its syntax, as ${typeless.manifest} names no type`,
-        ],
-      };
-    }
-    const code = spec.loadModule("ProgramCode") ?? "";
-    if (code.length > budget) return { kind: "oversize", characters: code.length };
-    const shown: string[] = [];
-    const files = paths.map((path, index): SharedFile | undefined => {
-      const plan = plans[index];
-      if (plan === undefined) return undefined;
-      if (plan.isScript) {
-        return {
-          path,
-          specPath: join(dirname(path), `${spec.name}.tla`),
-          source: spec.source.replace(
-            ", ProgramCode\n",
-            ", ProgramCode, ESCanonical, ProgramModel\n",
-          ),
-          config: [...getModelConstants(spec.config), "INIT Init", "NEXT Next", ""].join("\n"),
-          ownModule: SHARED_SCRIPT,
-          isScript: true,
-          notes: plan.notes,
-          exportCounts: plan.exportCounts,
-        };
-      }
-      const target = fileSystem.realpathSync(path);
-      const file = numbered.findIndex(
-        (other) => fileSystem.existsSync(other) && fileSystem.realpathSync(other) === target,
-      );
-      if (!plan.getSteps(file + 1).includes(SHARED_MODEL_DEFINITIONS)) {
-        shown.push(
-          `tla-ts checks ${basename(path)} alone [model-definitions]: its model defines CallBuiltin's substitute other than its group's program does`,
-        );
-        return undefined;
-      }
-      const model = plan.finish(spec, file + 1);
-      return {
-        path,
-        specPath: join(dirname(path), `${model.name}.tla`),
-        source: model.source,
-        config: model.config,
-        ownModule: model.loadModule("ProgramModel"),
-        isScript: false,
-        notes: model.notes,
-        exportCounts: model.exportCounts,
-        frame: model.frame,
-      };
-    });
-    return {
-      kind: "compiled",
-      characters: code.length,
-      config: spec.config,
-      code,
-      view: views[0],
-      files,
-      shown,
-    };
-  } catch (error) {
-    if (!(error instanceof TlaError)) throw error;
-    return {
-      kind: "alone",
-      shown: [`tla-ts checks each file alone [program-stops]: ${error.message}`],
-    };
-  }
-};
-
-export const compileSharedFiles = async (
-  program: Exclude<SharedProgram, { kind: "oversize" }>,
-  settings: SharedSettings,
-): Promise<(CompiledInput | undefined)[]> => {
-  const { prepareProgram } = await import("../typescript/spec/prepare");
-  const { CANONICAL_MODULE } = await import("../typescript/spec/canonical");
-  const { createCheckBase } = await import("../search");
-  const { createTlcOrder } = await import("../tlc/order");
-  if (program.kind === "alone") {
-    for (const line of program.shown) console.log(line);
-    return [];
-  }
-  const runtime = await getJsTlaRuntime();
-  const getConstants = (config: string) =>
-    config.split("\n").filter((line) => line.startsWith("CONSTANT"));
-  const getBase = (sample: CompiledInput) => {
-    const config = parseConfig([...getConstants(sample.config), ""].join("\n"));
-    const base = (() => {
-      try {
-        return createCheckBase(
-          config,
-          {
-            source: sample.source,
-            loadModule: (name) =>
-              name === "ProgramModel" ? `${OWN_MODULE_HEADER}====\n` : sample.loadModule(name),
-            preparedModules: sample.preparedModules,
-            ...settings,
-          },
-          "ProgramModel",
-        );
-      } catch (error) {
-        if (!(error instanceof TlaSharedBaseError)) throw error;
-        console.log(`tla-ts checks each file alone [${error.code}]: ${error.message}`);
-        return undefined;
-      }
-    })();
-    if (base === undefined) return undefined;
-    const threw = base.environment.link.definitions.get(`SharedThrew${KEY_SEPARATOR}ProgramCode`);
-    const id = threw === undefined ? undefined : base.environment.facts.ids.get(threw);
-    if (id === undefined || base.environment.startupValues[id] !== false) {
-      throw new TlaSharedBaseError("program-throws", "their shared program throws as it loads");
-    }
-    return base;
-  };
-  const getRanked = (input: CompiledInput, base: CheckBase) => {
-    const ranked = new Map<string, number>();
-    for (const text of [
-      ...createTlcOrder(input.source, input.loadModule, input.preparedModules).getStringOrder(
-        parseConfig(input.config),
-        [],
-        [],
-      ),
-      ...base.strings,
-    ]) {
-      if (!ranked.has(text)) ranked.set(text, ranked.size);
-    }
-    return ranked;
-  };
-  const getAloneReason = (
-    input: CompiledInput,
-    base: CheckBase,
-    constants: string[],
-    ranked: ReadonlyMap<string, number>,
-  ) => {
-    if (getConstants(input.config).join("\n") !== constants.join("\n")) {
-      return ["config", "its config's CONSTANT lines differ from the group's"];
-    }
-    const strings = new Set(base.strings);
-    const order = [...ranked.keys()].filter((text) => base.valueStrings.has(text));
-    const baseOrder = base.strings.filter((text) => base.valueStrings.has(text));
-    if (order.some((text, index) => text !== baseOrder[index])) {
-      return ["strings", "its strings rank those of its group's values in another order"];
-    }
-    const valueNames = parseConfig(input.config).constants.flatMap((constant) =>
-      constant.value.kind === "ModelValue" ? [constant.value.name] : [],
-    );
-    if (
-      valueNames.some(
-        (name) => strings.has(name) && ranked.get(name) !== base.strings.indexOf(name),
-      )
-    ) {
-      return ["model-values", "its model values rank other than the group's"];
-    }
-    return undefined;
-  };
-  try {
-    const shared = [...runtime.modules, runtime.getView(program.view.names, program.view.leaves)];
-    const loadProgram = (name: string) => (name === "ProgramCode" ? program.code : undefined);
-    const preparedModules = [
-      ...shared,
-      prepareProgram({ config: program.config, loadModule: loadProgram, preparedModules: shared }),
-      ...["ESCanonical"].flatMap((name) => runtime.getExtension(name) ?? []),
-    ];
-    for (const line of program.shown) console.log(line);
-    const inputs = program.files.map((file): CompiledInput | undefined =>
-      file === undefined
-        ? undefined
-        : {
-            path: file.path,
-            specPath: file.specPath,
-            source: file.source,
-            config: file.config,
-            loadModule: getSharedLoader(file.ownModule, program.code, CANONICAL_MODULE),
-            preparedModules,
-            isScript: file.isScript,
-            notes: file.notes,
-            exportCounts: file.exportCounts,
-            frame: file.frame,
-          },
-    );
-    const sample = inputs.find((input) => input !== undefined);
-    if (sample === undefined) return inputs;
-    const base = getBase(sample);
-    if (base === undefined) return inputs;
-    const constants = getConstants(sample.config);
-    return inputs.map((input) => {
-      if (input === undefined) return undefined;
-      const ranked = getRanked(input, base);
-      const reason = getAloneReason(input, base, constants, ranked);
-      if (reason === undefined) return { ...input, base, strings: [...ranked.keys()] };
-      console.log(`tla-ts checks ${basename(input.path)} alone [${reason[0]}]: ${reason[1]}`);
-      return input;
-    });
-  } catch (error) {
-    if (!(error instanceof TlaError)) throw error;
-    const code = error instanceof TlaSharedBaseError ? error.code : "program-stops";
-    console.log(`tla-ts checks each file alone [${code}]: ${error.message}`);
-    return [];
-  }
-};

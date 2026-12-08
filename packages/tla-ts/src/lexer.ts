@@ -324,7 +324,7 @@ export const getNumeralValue = (text: string) =>
     ? parseInt(text.slice(2), NUMBER_BASES.get(text[1].toLowerCase()))
     : Number(text);
 
-const MODULE_HEADER = /-{4,} *MODULE/;
+export const MODULE_HEADER = /-{4,} *MODULE/;
 
 const CODE_TAB = 9;
 const CODE_NEWLINE = 10;
@@ -463,7 +463,7 @@ const BASED_NUMBER_DIGITS = new Map([
 ]);
 
 // tlapm's lexer reads only \b, \o and \h, and SANY's their capitals too.
-const matchBasedNumber = (source: string, index: number, isTlapm = false) => {
+const matchBasedNumber = (source: string, index: number, isTlapm: boolean) => {
   if (source.charCodeAt(index) !== CODE_BACKSLASH) return 0;
   const base = source.charAt(index + 1);
   const digits = BASED_NUMBER_DIGITS.get(isTlapm ? base : base.toLowerCase());

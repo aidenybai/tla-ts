@@ -159,6 +159,27 @@ const HEAP_CLASSES = new Set([
   "Intl",
 ]);
 
+const HEAP_OBJECT_CALLS = new Set([
+  "create",
+  "defineProperties",
+  "defineProperty",
+  "freeze",
+  "preventExtensions",
+  "seal",
+  "setPrototypeOf",
+]);
+
+const PASSING_OPERATORS = new Set([
+  ts.SyntaxKind.EqualsToken,
+  ts.SyntaxKind.CommaToken,
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.QuestionQuestionToken,
+  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+  ts.SyntaxKind.BarBarEqualsToken,
+  ts.SyntaxKind.QuestionQuestionEqualsToken,
+]);
+
 export const getExitCondition = (statement: ts.Statement) => {
   if (!ts.isIfStatement(statement) || statement.elseStatement !== undefined) return undefined;
   const branch = statement.thenStatement;
@@ -251,8 +272,85 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     (ts.isIdentifier(node) && (chosen.has(node.text) || functions.has(node.text))) ||
     ts.isClassLike(node) ||
     (ts.forEachChild(node, isReading) ?? false);
+  const names = new Set(bindings.map((binding) => binding.name));
+  const primitives = new Set<string>();
+  const isPrimitive = (node: ts.Expression): boolean =>
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node)
+      ? isPrimitive(node.expression)
+      : ts.isConditionalExpression(node)
+        ? isPrimitive(node.whenTrue) && isPrimitive(node.whenFalse)
+        : ts.isBinaryExpression(node) && PASSING_OPERATORS.has(node.operatorToken.kind)
+          ? isPrimitive(node.left) && isPrimitive(node.right)
+          : ts.isLiteralExpression(node) ||
+            ts.isTemplateExpression(node) ||
+            ts.isPrefixUnaryExpression(node) ||
+            ts.isPostfixUnaryExpression(node) ||
+            ts.isTypeOfExpression(node) ||
+            ts.isBinaryExpression(node) ||
+            node.kind === ts.SyntaxKind.TrueKeyword ||
+            node.kind === ts.SyntaxKind.FalseKeyword ||
+            node.kind === ts.SyntaxKind.NullKeyword ||
+            (ts.isIdentifier(node) && (node.text === "undefined" || primitives.has(node.text)));
+  for (const binding of bindings) {
+    if (binding.initializer === undefined || isPrimitive(binding.initializer)) {
+      primitives.add(binding.name);
+    }
+  }
+  const isReadingObject = (node: ts.Node): boolean =>
+    ts.isPropertyAccessExpression(node)
+      ? isReadingObject(node.expression)
+      : ts.isPropertyAssignment(node)
+        ? isReadingObject(node.initializer)
+        : (ts.isIdentifier(node) && names.has(node.text) && !primitives.has(node.text)) ||
+          (ts.forEachChild(node, isReadingObject) ?? false);
+  const isReadingSymbol = (node: ts.Node): boolean =>
+    (ts.isIdentifier(node) && node.text === "Symbol") ||
+    (ts.forEachChild(node, isReadingSymbol) ?? false);
+  const isHeldOnHeap = (node: ts.Expression): boolean =>
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isTypeAssertionExpression(node) ||
+    ts.isSpreadElement(node)
+      ? isHeldOnHeap(node.expression)
+      : ts.isConditionalExpression(node)
+        ? isHeldOnHeap(node.whenTrue) || isHeldOnHeap(node.whenFalse)
+        : ts.isBinaryExpression(node) && PASSING_OPERATORS.has(node.operatorToken.kind)
+          ? isHeldOnHeap(node.left) || isHeldOnHeap(node.right)
+          : ts.isObjectLiteralExpression(node)
+            ? node.properties.some((property) =>
+                ts.isPropertyAssignment(property)
+                  ? (ts.isComputedPropertyName(property.name)
+                      ? isReadingSymbol(property.name)
+                      : property.name.text === "__proto__") || isHeldOnHeap(property.initializer)
+                  : ts.isSpreadAssignment(property)
+                    ? isHeldOnHeap(property.expression)
+                    : !ts.isShorthandPropertyAssignment(property),
+              )
+            : ts.isArrayLiteralExpression(node)
+              ? node.elements.some(
+                  (element) => ts.isOmittedExpression(element) || isHeldOnHeap(element),
+                )
+              : ts.isNewExpression(node) && ts.isIdentifier(node.expression)
+                ? node.expression.text === "Date" ||
+                  ((node.expression.text === "Map" || node.expression.text === "Set") &&
+                    (node.arguments ?? []).some(isHeldOnHeap))
+                : ts.isCallExpression(node)
+                  ? ts.isPropertyAccessExpression(node.expression) &&
+                    ts.isIdentifier(node.expression.expression) &&
+                    node.expression.expression.text === "Object" &&
+                    HEAP_OBJECT_CALLS.has(node.expression.name.text)
+                  : ts.isArrowFunction(node) || ts.isFunctionExpression(node);
   return bindings.some(
-    (binding) => binding.initializer !== undefined && isReading(binding.initializer),
+    (binding) =>
+      binding.initializer !== undefined &&
+      (isReading(binding.initializer) ||
+        isReadingObject(binding.initializer) ||
+        isHeldOnHeap(binding.initializer)),
   ) || bindings.length === 0
     ? undefined
     : bindings.map((binding) => binding.name);

@@ -38,22 +38,13 @@ const runWorker = (start: StartMessage, parent: Port<CoordinatorMessage | StartM
   const classes = new Map(start.classes);
   const created = createCheckEnvironment(
     start.config,
-    { ...start, loadModule, loadClass: (name) => classes.get(name) },
+    { ...start, loadModule, loadClass: (name) => classes.get(name), isStringOrderFrozen: true },
     () => {},
-    true,
   );
   const specification = created.specification;
   const environment = specification.environment;
   evaluateStartupDefinitions(specification.startupModules, environment);
-  const search = createSearch(
-    start.config,
-    environment,
-    () => created.order.getDeclarationOrder("variable"),
-    undefined,
-    [],
-    specification.runtimeInvariants,
-    specification.instanceActions,
-  );
+  const search = createSearch(start.config, environment, created, undefined, []);
   const nextAction = search.spec.next;
   if (nextAction === undefined)
     return parent.postMessage({ type: "abort" } satisfies WorkerMessage);

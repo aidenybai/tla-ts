@@ -9,11 +9,24 @@ import type {
 } from "../../ast";
 import { TlaUnsupportedError } from "../../errors";
 import { tokenize, type Token } from "../../lexer";
-import { INFIX_OPERATORS, parenthesizedRanges, parseModuleTokens } from "../../parser";
+import { INFIX_OPERATORS, parenthesizedRanges, parse } from "../../parser";
 import { formatString } from "../../printer";
-import { TokenLocation } from "../../source-location";
+import { TokenLocation, TokenRange } from "../../source-location";
+import { createLazyShell, type LazyBodies } from "../../lazy-body";
 import { getParsedTexts } from "../../tlc/order";
-import { CODE_KINDS, type CodeNode, type CodeStore, getCodeStore } from "./code-store";
+import {
+  CODE_KINDS,
+  type CodeNode,
+  type CodeStore,
+  getBlankIndent,
+  getCodeStore,
+  getIndent,
+  getInnerIndent,
+  getPlacementId,
+  isParenthesizedId,
+  PLACEMENT_COUNT,
+  Shapes,
+} from "./code-store";
 
 class Placement implements SourceLocation {
   readonly line = 0;
@@ -42,29 +55,10 @@ class Placement implements SourceLocation {
 const NO_GAP = -2;
 const SPACE = -1;
 
-const MOST_INDENT = 6;
-
-const INDENTS = MOST_INDENT + 2;
-
-const getPlacementId = (
-  indent: number,
-  isParenthesized: boolean,
-  innerIndent: number,
-  blankIndent: number,
-) =>
-  (((indent + 1) * INDENTS + innerIndent + 1) * INDENTS + blankIndent + 1) * 2 +
-  Number(isParenthesized);
-
 const PLACEMENTS = Array.from(
-  { length: INDENTS ** 3 * 2 },
+  { length: PLACEMENT_COUNT },
   (_value, id) =>
-    new Placement(
-      id,
-      Math.floor(id / (2 * INDENTS * INDENTS)) - 1,
-      id % 2 === 1,
-      (Math.floor(id / (2 * INDENTS)) % INDENTS) - 1,
-      (Math.floor(id / 2) % INDENTS) - 1,
-    ),
+    new Placement(id, getIndent(id), isParenthesizedId(id), getInnerIndent(id), getBlankIndent(id)),
 );
 
 const INLINE = PLACEMENTS[getPlacementId(SPACE, false, SPACE, -1)];
@@ -383,19 +377,32 @@ class Layout {
   line = 1;
   column = 1;
   length = 0;
+  cursor = -1;
 
-  constructor(module: string, isLocating: boolean) {
-    this.positions = {
+  constructor(module: string, isLocating: boolean, replayed?: GrowingPositions) {
+    this.positions = replayed ?? {
       module,
       lines: new Int32Array(1024),
       columns: new Int32Array(1024),
       endColumns: new Int32Array(1024),
     };
     this.isLocating = isLocating;
-    this.placements = new Int32Array(isLocating ? 1024 : 0);
+    this.placements = new Int32Array(isLocating && replayed === undefined ? 1024 : 0);
+  }
+
+  replayFrom(token: number) {
+    this.cursor = token;
+    this.line = this.positions.lines[token - 1];
+    this.column = this.positions.endColumns[token - 1] + 1;
   }
 
   write(text: string, gap: number) {
+    if (this.cursor >= 0) {
+      const replayed = this.cursor++;
+      this.line = this.positions.lines[replayed];
+      this.column = this.positions.endColumns[replayed] + 1;
+      return replayed;
+    }
     const index = this.texts.length;
     const positions = this.positions;
     if (index === positions.lines.length) {
@@ -429,16 +436,11 @@ class Layout {
   }
 
   getCount() {
-    return this.texts.length;
+    return this.cursor >= 0 ? this.cursor : this.texts.length;
   }
 
-  getRange(start: number, end: number): SourceRange {
-    const positions = this.positions;
-    return {
-      module: positions.module,
-      start: { line: positions.lines[start], column: positions.columns[start] },
-      end: { line: positions.lines[end], column: positions.endColumns[end] },
-    };
+  getRange(start: number, end: number) {
+    return new TokenRange(this.positions.module, this.positions, start, end);
   }
 
   getLocation(token: number, start: number, end: number) {
@@ -451,7 +453,7 @@ class Layout {
   locate(node: { location: SourceLocation }, token: number, start: number) {
     if (!this.isLocating) return;
     this.placements[token] = getPlacement(node.location).id;
-    node.location = this.getLocation(token, start, this.texts.length - 1);
+    node.location = this.getLocation(token, start, this.getCount() - 1);
   }
 
   getLocatedPlacement(location: SourceLocation) {
@@ -838,23 +840,85 @@ const writeDefinition = (definition: OperatorDefinition, gap: number, layout: La
   layout.locate(definition, name, name);
 };
 
-const writeStoredExpression = (
-  store: CodeStore,
-  node: CodeNode,
-  gap: number,
-  layout: Layout,
-): Expression => {
-  const placement = PLACEMENTS[store.placements[node]];
-  const first = placement.indent === SPACE ? gap : placement.indent;
-  if (placement.blankIndent >= 0) layout.writeBlankLine(placement.blankIndent);
-  if (placement.isParenthesized) {
-    const open = layout.write("(", first);
-    const expression = writeStoredTokens(store, node, NO_GAP, layout);
+interface StoredLet {
+  kind: "Let";
+  node: CodeNode;
+  open: number;
+  keyword: number;
+  definitions: OperatorDefinition[];
+}
+
+interface StoredIf {
+  kind: "If";
+  node: CodeNode;
+  open: number;
+  keyword: number;
+  condition: Expression;
+  consequent: Expression;
+}
+
+const closeStored = (expression: Expression, open: number, layout: Layout) => {
+  if (open >= 0) {
     const close = layout.write(")", NO_GAP);
     parenthesizedRanges.set(expression, layout.getRange(open, close));
-    return expression;
   }
-  return writeStoredTokens(store, node, first, layout);
+  return expression;
+};
+
+const writeStoredExpression = (
+  store: CodeStore,
+  root: CodeNode,
+  rootGap: number,
+  layout: Layout,
+): Expression => {
+  let spines: (StoredLet | StoredIf)[] | undefined;
+  let node = root;
+  let gap = rootGap;
+  let expression: Expression | undefined;
+  while (expression === undefined) {
+    const placement = PLACEMENTS[store.placements[node]];
+    const first = placement.indent === SPACE ? gap : placement.indent;
+    if (placement.blankIndent >= 0) layout.writeBlankLine(placement.blankIndent);
+    const open = placement.isParenthesized ? layout.write("(", first) : -1;
+    const tokensGap = placement.isParenthesized ? NO_GAP : first;
+    const kind = store.kinds[node];
+    if (kind === CODE_KINDS.Let) {
+      const keyword = layout.write("LET", tokensGap);
+      const definitions: OperatorDefinition[] = [];
+      const count = store.counts[node];
+      for (let slot = store.firsts[node]; slot < store.firsts[node] + count - 1; slot++) {
+        definitions.push(writeStoredDefinition(store, store.operands[slot], SPACE, layout));
+      }
+      layout.write("IN", placement.innerIndent);
+      spines ??= [];
+      spines.push({ kind: "Let", node, open, keyword, definitions });
+      node = store.getOperand(node, count - 1);
+      gap = SPACE;
+    } else if (kind === CODE_KINDS.If) {
+      const keyword = layout.write("IF", tokensGap);
+      const condition = writeStoredExpression(store, store.getOperand(node, 0), SPACE, layout);
+      layout.write("THEN", SPACE);
+      const consequent = writeStoredExpression(store, store.getOperand(node, 1), SPACE, layout);
+      layout.write("ELSE", SPACE);
+      spines ??= [];
+      spines.push({ kind: "If", node, open, keyword, condition, consequent });
+      node = store.getOperand(node, 2);
+      gap = SPACE;
+    } else {
+      expression = closeStored(writeStoredTokens(store, node, tokensGap, layout), open, layout);
+    }
+  }
+  if (spines === undefined) return expression;
+  for (let index = spines.length - 1; index >= 0; index--) {
+    const spine = spines[index];
+    const made =
+      spine.kind === "Let"
+        ? letIn(spine.definitions, expression)
+        : ifThen(spine.condition, spine.consequent, expression);
+    locateStored(made, store.placements[spine.node], spine.keyword, spine.keyword, layout);
+    expression = closeStored(made, spine.open, layout);
+  }
+  return expression;
 };
 
 const writeStoredList = (store: CodeStore, start: number, end: number, layout: Layout) => {
@@ -971,15 +1035,6 @@ const writeStoredTokens = (
       if (expression.kind === "Apply") expression.argumentsRange = layout.getRange(open, close);
       return located(expression, name, name);
     }
-    case CODE_KINDS.If: {
-      const keyword = layout.write("IF", gap);
-      const condition = writeStoredExpression(store, store.getOperand(node, 0), SPACE, layout);
-      layout.write("THEN", SPACE);
-      const consequent = writeStoredExpression(store, store.getOperand(node, 1), SPACE, layout);
-      layout.write("ELSE", SPACE);
-      const alternative = writeStoredExpression(store, store.getOperand(node, 2), SPACE, layout);
-      return located(ifThen(condition, consequent, alternative), keyword, keyword);
-    }
     case CODE_KINDS.Case: {
       const innerIndent = PLACEMENTS[placement].innerIndent;
       const hasOther = store.names[node] === 1;
@@ -1011,16 +1066,6 @@ const writeStoredTokens = (
         expression.otherRange = layout.getRange(other, layout.getCount() - 1);
       }
       return located(expression, keyword, keyword);
-    }
-    case CODE_KINDS.Let: {
-      const keyword = layout.write("LET", gap);
-      const definitions: OperatorDefinition[] = [];
-      for (let slot = first; slot < first + count - 1; slot++) {
-        definitions.push(writeStoredDefinition(store, store.operands[slot], SPACE, layout));
-      }
-      layout.write("IN", PLACEMENTS[placement].innerIndent);
-      const body = writeStoredExpression(store, store.getOperand(node, count - 1), SPACE, layout);
-      return located(letIn(definitions, body), keyword, keyword);
     }
     case CODE_KINDS.Units: {
       const text = store.getName(node);
@@ -1167,12 +1212,7 @@ const writeStoredTokens = (
   }
 };
 
-const writeStoredDefinition = (
-  store: CodeStore,
-  node: CodeNode,
-  gap: number,
-  layout: Layout,
-): OperatorDefinition => {
+const writeStoredHead = (store: CodeStore, node: CodeNode, gap: number, layout: Layout) => {
   const placement = store.placements[node];
   const params = store.counts[node] - 1;
   const definitionName = store.getName(node);
@@ -1190,19 +1230,37 @@ const writeStoredDefinition = (
   if (params > 0) layout.write(")", NO_GAP);
   const head = layout.getCount() - 1;
   layout.write("==", SPACE);
-  const bodyStart = layout.getCount();
-  const body = writeStoredExpression(store, store.getOperand(node, params), SPACE, layout);
-  const definition = defineOperator(definitionName, paramNames, body);
+  return {
+    placement,
+    definitionName,
+    name,
+    paramNames,
+    paramTokens,
+    head,
+    bodyStart: layout.getCount(),
+    bodyNode: store.getOperand(node, params),
+  };
+};
+
+const writeStoredDefinition = (
+  store: CodeStore,
+  node: CodeNode,
+  gap: number,
+  layout: Layout,
+): OperatorDefinition => {
+  const written = writeStoredHead(store, node, gap, layout);
+  const body = writeStoredExpression(store, written.bodyNode, SPACE, layout);
+  const definition = defineOperator(written.definitionName, written.paramNames, body);
   for (const [position, param] of definition.params.entries()) {
     param.location = layout.getLocation(
-      paramTokens[position],
-      paramTokens[position],
-      paramTokens[position],
+      written.paramTokens[position],
+      written.paramTokens[position],
+      written.paramTokens[position],
     );
   }
-  definition.head = layout.getRange(name, head);
-  definition.bodyRange = layout.getRange(bodyStart, layout.getCount() - 1);
-  locateStored(definition, placement, name, name, layout);
+  definition.head = layout.getRange(written.name, written.head);
+  definition.bodyRange = layout.getRange(written.bodyStart, layout.getCount() - 1);
+  locateStored(definition, written.placement, written.name, written.name, layout);
   return definition;
 };
 
@@ -1214,160 +1272,7 @@ export const printCodeDefinition = (definition: OperatorDefinition) => {
 
 const getGapLength = (gap: number) => (gap === SPACE ? 1 : gap >= 0 ? gap + 1 : 0);
 
-const getStoredLength = (store: CodeStore, node: CodeNode, gap: number): number => {
-  const placement = PLACEMENTS[store.placements[node]];
-  const first = placement.indent === SPACE ? gap : placement.indent;
-  const blank = placement.blankIndent >= 0 ? placement.blankIndent + 1 : 0;
-  return placement.isParenthesized
-    ? blank + getGapLength(first) + getStoredTokensLength(store, node, NO_GAP) + 2
-    : blank + getStoredTokensLength(store, node, first);
-};
-
-const getStoredListLength = (store: CodeStore, start: number, end: number) => {
-  let length = 0;
-  for (let slot = start; slot < end; slot++) {
-    length +=
-      slot === start
-        ? getStoredLength(store, store.operands[slot], NO_GAP)
-        : 1 + getStoredLength(store, store.operands[slot], SPACE);
-  }
-  return length;
-};
-
-const getStoredBoundsLength = (store: CodeStore, start: number, end: number, gap: number) => {
-  let length = 0;
-  for (let slot = start; slot < end; slot++) {
-    const bound = store.operands[slot];
-    length +=
-      (slot > start ? 1 : 0) +
-      getGapLength(slot === start ? gap : SPACE) +
-      store.getName(bound).length +
-      4 +
-      getStoredLength(store, store.getOperand(bound, 0), SPACE);
-  }
-  return length;
-};
-
-const getStoredTokensLength = (store: CodeStore, node: CodeNode, gap: number): number => {
-  const first = store.firsts[node];
-  const count = store.counts[node];
-  const name = store.getName(node);
-  const get = (position: number, operandGap: number) =>
-    getStoredLength(store, store.getOperand(node, position), operandGap);
-  switch (store.kinds[node]) {
-    case CODE_KINDS.Number:
-    case CODE_KINDS.Identifier:
-      return getGapLength(gap) + name.length;
-    case CODE_KINDS.String:
-      return getGapLength(gap) + formatString(name).length;
-    case CODE_KINDS.ExceptAt:
-      return getGapLength(gap) + 1;
-    case CODE_KINDS.Apply:
-      if (count === 2 && INFIX_OPERATORS.has(name)) {
-        return get(0, gap) + 1 + name.length + get(1, SPACE);
-      }
-      if (count === 1 && (name === "-." || name === "~")) {
-        return getGapLength(gap) + 1 + get(0, NO_GAP);
-      }
-      if (count === 1 && PREFIX_WORDS.has(name)) {
-        return getGapLength(gap) + name.length + get(0, SPACE);
-      }
-      return getGapLength(gap) + name.length + 2 + getStoredListLength(store, first, first + count);
-    case CODE_KINDS.If:
-      return getGapLength(gap) + 2 + get(0, SPACE) + 5 + get(1, SPACE) + 5 + get(2, SPACE);
-    case CODE_KINDS.Case: {
-      const innerGap = getGapLength(PLACEMENTS[store.placements[node]].innerIndent);
-      const hasOther = store.names[node] === 1;
-      let length = getGapLength(gap) + 4;
-      for (let arm = 0; arm < (count - (hasOther ? 1 : 0)) / 2; arm++) {
-        length += (arm > 0 ? innerGap + 2 : 0) + get(2 * arm, SPACE) + 3 + get(2 * arm + 1, SPACE);
-      }
-      return hasOther ? length + innerGap + 2 + 6 + 3 + get(count - 1, SPACE) : length;
-    }
-    case CODE_KINDS.Let: {
-      let length = getGapLength(gap) + 3;
-      for (let slot = first; slot < first + count - 1; slot++) {
-        length += getStoredDefinitionLength(store, store.operands[slot], SPACE);
-      }
-      return (
-        length +
-        getGapLength(PLACEMENTS[store.placements[node]].innerIndent) +
-        2 +
-        get(count - 1, SPACE)
-      );
-    }
-    case CODE_KINDS.Tuple:
-      return getGapLength(gap) + 4 + getStoredListLength(store, first, first + count);
-    case CODE_KINDS.Units: {
-      let length = getGapLength(gap) + 4 + 2 * (name.length - 1);
-      for (let position = 0; position < name.length; position++) {
-        length += String(name.charCodeAt(position)).length;
-      }
-      return length;
-    }
-    case CODE_KINDS.SetEnumeration:
-      return getGapLength(gap) + 2 + getStoredListLength(store, first, first + count);
-    case CODE_KINDS.Record: {
-      let length = getGapLength(gap) + 2;
-      for (let slot = first; slot < first + count; slot++) {
-        const field = store.operands[slot];
-        length +=
-          (slot > first ? 2 : 0) +
-          store.getName(field).length +
-          4 +
-          getStoredLength(store, store.getOperand(field, 0), SPACE);
-      }
-      return length;
-    }
-    case CODE_KINDS.Except: {
-      let length = getGapLength(gap) + 1 + get(0, NO_GAP) + 7 + 1;
-      for (let slot = first + 1; slot < first + count; slot++) {
-        const update = store.operands[slot];
-        const steps = store.counts[update] - 1;
-        length += slot > first + 1 ? 3 : 2;
-        for (let index = 0; index < steps; index++) {
-          const step = store.getOperand(update, index);
-          length +=
-            store.kinds[step] === CODE_KINDS.FieldStep
-              ? 1 + store.getName(step).length
-              : 2 +
-                getStoredListLength(
-                  store,
-                  store.firsts[step],
-                  store.firsts[step] + store.counts[step],
-                );
-        }
-        length += 2 + getStoredLength(store, store.getOperand(update, steps), SPACE);
-      }
-      return length;
-    }
-    case CODE_KINDS.FunctionApplication:
-      return get(0, gap) + 2 + getStoredListLength(store, first + 1, first + count);
-    case CODE_KINDS.FieldAccess:
-      return get(0, gap) + 1 + name.length;
-    case CODE_KINDS.FunctionConstruction:
-      return (
-        getGapLength(gap) +
-        1 +
-        getStoredBoundsLength(store, first, first + count - 1, NO_GAP) +
-        4 +
-        get(count - 1, SPACE) +
-        1
-      );
-    case CODE_KINDS.Exists:
-      return (
-        getGapLength(gap) +
-        2 +
-        getStoredBoundsLength(store, first, first + count - 1, SPACE) +
-        2 +
-        get(count - 1, SPACE)
-      );
-    default:
-      throw new TlaUnsupportedError(`tla-ts can't print a node of kind ${store.kinds[node]}`);
-  }
-};
-
-const getStoredDefinitionLength = (store: CodeStore, node: CodeNode, gap: number) => {
+const getStoredHeadLength = (store: CodeStore, node: CodeNode, gap: number) => {
   const placement = PLACEMENTS[store.placements[node]];
   const params = store.counts[node] - 1;
   let paramsLength = params === 0 ? 0 : 2;
@@ -1378,13 +1283,179 @@ const getStoredDefinitionLength = (store: CodeStore, node: CodeNode, gap: number
     getGapLength(placement.indent === SPACE ? gap : placement.indent) +
     store.getName(node).length +
     paramsLength +
-    3 +
-    getStoredLength(store, store.getOperand(node, params), SPACE)
+    3
   );
 };
 
-export const getStoredCodeLength = (node: CodeNode) =>
-  getStoredDefinitionLength(getCodeStore(), node, NO_GAP);
+const getStoredLength = (store: CodeStore, root: CodeNode, rootGap: number) => {
+  const nodes = [root];
+  const gaps = [rootGap];
+  let size = 1;
+  let length = 0;
+  const push = (node: CodeNode, gap: number) => {
+    nodes[size] = node;
+    gaps[size] = gap;
+    size++;
+  };
+  const pushList = (start: number, end: number) => {
+    for (let slot = start; slot < end; slot++) {
+      if (slot > start) length += 1;
+      push(store.operands[slot], slot === start ? NO_GAP : SPACE);
+    }
+  };
+  const pushBounds = (start: number, end: number, gap: number) => {
+    for (let slot = start; slot < end; slot++) {
+      const bound = store.operands[slot];
+      length +=
+        (slot > start ? 1 : 0) +
+        getGapLength(slot === start ? gap : SPACE) +
+        store.getName(bound).length +
+        4;
+      push(store.getOperand(bound, 0), SPACE);
+    }
+  };
+  while (size > 0) {
+    size--;
+    const node = nodes[size];
+    const placement = PLACEMENTS[store.placements[node]];
+    const indent = placement.indent === SPACE ? gaps[size] : placement.indent;
+    const gap = placement.isParenthesized ? NO_GAP : indent;
+    length += placement.blankIndent >= 0 ? placement.blankIndent + 1 : 0;
+    if (placement.isParenthesized) length += getGapLength(indent) + 2;
+    const first = store.firsts[node];
+    const count = store.counts[node];
+    const name = store.getName(node);
+    switch (store.kinds[node]) {
+      case CODE_KINDS.Number:
+      case CODE_KINDS.Identifier:
+        length += getGapLength(gap) + name.length;
+        break;
+      case CODE_KINDS.String:
+        length += getGapLength(gap) + formatString(name).length;
+        break;
+      case CODE_KINDS.ExceptAt:
+        length += getGapLength(gap) + 1;
+        break;
+      case CODE_KINDS.Apply:
+        if (count === 2 && INFIX_OPERATORS.has(name)) {
+          length += 1 + name.length;
+          push(store.getOperand(node, 0), gap);
+          push(store.getOperand(node, 1), SPACE);
+        } else if (count === 1 && (name === "-." || name === "~")) {
+          length += getGapLength(gap) + 1;
+          push(store.getOperand(node, 0), NO_GAP);
+        } else if (count === 1 && PREFIX_WORDS.has(name)) {
+          length += getGapLength(gap) + name.length;
+          push(store.getOperand(node, 0), SPACE);
+        } else {
+          length += getGapLength(gap) + name.length + 2;
+          pushList(first, first + count);
+        }
+        break;
+      case CODE_KINDS.If:
+        length += getGapLength(gap) + 2 + 5 + 5;
+        push(store.getOperand(node, 0), SPACE);
+        push(store.getOperand(node, 1), SPACE);
+        push(store.getOperand(node, 2), SPACE);
+        break;
+      case CODE_KINDS.Case: {
+        const innerGap = getGapLength(placement.innerIndent);
+        const hasOther = store.names[node] === 1;
+        length += getGapLength(gap) + 4;
+        for (let arm = 0; arm < (count - (hasOther ? 1 : 0)) / 2; arm++) {
+          length += (arm > 0 ? innerGap + 2 : 0) + 3;
+          push(store.getOperand(node, 2 * arm), SPACE);
+          push(store.getOperand(node, 2 * arm + 1), SPACE);
+        }
+        if (hasOther) {
+          length += innerGap + 2 + 6 + 3;
+          push(store.getOperand(node, count - 1), SPACE);
+        }
+        break;
+      }
+      case CODE_KINDS.Let:
+        length += getGapLength(gap) + 3 + getGapLength(placement.innerIndent) + 2;
+        for (let slot = first; slot < first + count - 1; slot++) {
+          const definition = store.operands[slot];
+          length += getStoredHeadLength(store, definition, SPACE);
+          push(store.getOperand(definition, store.counts[definition] - 1), SPACE);
+        }
+        push(store.getOperand(node, count - 1), SPACE);
+        break;
+      case CODE_KINDS.Tuple:
+        length += getGapLength(gap) + 4;
+        pushList(first, first + count);
+        break;
+      case CODE_KINDS.Units:
+        length += getGapLength(gap) + 4 + 2 * (name.length - 1);
+        for (let position = 0; position < name.length; position++) {
+          length += String(name.charCodeAt(position)).length;
+        }
+        break;
+      case CODE_KINDS.SetEnumeration:
+        length += getGapLength(gap) + 2;
+        pushList(first, first + count);
+        break;
+      case CODE_KINDS.Record:
+        length += getGapLength(gap) + 2;
+        for (let slot = first; slot < first + count; slot++) {
+          const field = store.operands[slot];
+          length += (slot > first ? 2 : 0) + store.getName(field).length + 4;
+          push(store.getOperand(field, 0), SPACE);
+        }
+        break;
+      case CODE_KINDS.Except:
+        length += getGapLength(gap) + 1 + 7 + 1;
+        push(store.getOperand(node, 0), NO_GAP);
+        for (let slot = first + 1; slot < first + count; slot++) {
+          const update = store.operands[slot];
+          const steps = store.counts[update] - 1;
+          length += (slot > first + 1 ? 3 : 2) + 2;
+          for (let index = 0; index < steps; index++) {
+            const step = store.getOperand(update, index);
+            if (store.kinds[step] === CODE_KINDS.FieldStep) {
+              length += 1 + store.getName(step).length;
+            } else {
+              length += 2;
+              pushList(store.firsts[step], store.firsts[step] + store.counts[step]);
+            }
+          }
+          push(store.getOperand(update, steps), SPACE);
+        }
+        break;
+      case CODE_KINDS.FunctionApplication:
+        length += 2;
+        push(store.getOperand(node, 0), gap);
+        pushList(first + 1, first + count);
+        break;
+      case CODE_KINDS.FieldAccess:
+        length += 1 + name.length;
+        push(store.getOperand(node, 0), gap);
+        break;
+      case CODE_KINDS.FunctionConstruction:
+        length += getGapLength(gap) + 1 + 4 + 1;
+        pushBounds(first, first + count - 1, NO_GAP);
+        push(store.getOperand(node, count - 1), SPACE);
+        break;
+      case CODE_KINDS.Exists:
+        length += getGapLength(gap) + 2 + 2;
+        pushBounds(first, first + count - 1, SPACE);
+        push(store.getOperand(node, count - 1), SPACE);
+        break;
+      default:
+        throw new TlaUnsupportedError(`tla-ts can't print a node of kind ${store.kinds[node]}`);
+    }
+  }
+  return length;
+};
+
+export const getStoredCodeLength = (node: CodeNode) => {
+  const store = getCodeStore();
+  return (
+    getStoredHeadLength(store, node, NO_GAP) +
+    getStoredLength(store, store.getOperand(node, store.counts[node] - 1), SPACE)
+  );
+};
 
 const printCodeExpression = (expression: Expression) => {
   const layout = new Layout("", false);
@@ -1549,16 +1620,8 @@ const KINDS = new Map<Expression["kind"], number>(
   ).map((kind, index) => [kind, index]),
 );
 
-export class CodeShapes {
-  items = new Int32Array(1 << 16);
-  length = 0;
+export class CodeShapes extends Shapes {
   readonly words = new Map<string, number>();
-
-  add(item: number) {
-    if (this.length === this.items.length) this.items = grow(this.items);
-    this.items[this.length] = item;
-    this.length += 1;
-  }
 
   addWord(word: string) {
     const known = this.words.get(word);
@@ -1652,22 +1715,6 @@ export class CodeShapes {
       default:
         return;
     }
-  }
-
-  getHash(start: number) {
-    let hash = 0x811c9dc5;
-    for (let index = start; index < this.length; index++) {
-      hash = Math.imul(hash ^ this.items[index], 0x01000193);
-    }
-    return hash;
-  }
-
-  isSame(start: number, end: number, otherStart: number, otherEnd: number) {
-    if (end - start !== otherEnd - otherStart) return false;
-    for (let index = 0; index < end - start; index++) {
-      if (this.items[start + index] !== this.items[otherStart + index]) return false;
-    }
-    return true;
   }
 }
 
@@ -1786,6 +1833,121 @@ export const layOutStoredModule = (name: string, parts: readonly (string | CodeN
   );
 };
 
+export interface ShippedLayout {
+  lines: Int32Array;
+  columns: Int32Array;
+  endColumns: Int32Array;
+  trees: Int32Array;
+  recordFields: string[];
+}
+
+const writeLazyDefinition = (
+  store: CodeStore,
+  node: CodeNode,
+  layout: Layout,
+  lazyBodies: LazyBodies,
+  tree: number,
+  end: number,
+) => {
+  const written = writeStoredHead(store, node, NO_GAP, layout);
+  return {
+    bodyStart: written.bodyStart,
+    bodyNode: written.bodyNode,
+    definition: createLazyShell(
+      {
+        kind: "Operator",
+        name: written.definitionName,
+        params: written.paramNames.map((param, position) => ({
+          name: param,
+          arity: 0,
+          location: layout.getLocation(
+            written.paramTokens[position],
+            written.paramTokens[position],
+            written.paramTokens[position],
+          ),
+        })),
+        head: layout.getRange(written.name, written.head),
+        bodyRange: layout.getRange(written.bodyStart, end - 1),
+        isLocal: false,
+        isRecursive: false,
+        location: layout.getLocation(written.name, written.name, end - 1),
+      },
+      lazyBodies,
+      tree,
+    ),
+  };
+};
+
+export const layOutLazyModule = (
+  name: string,
+  parts: readonly (string | CodeNode)[],
+  shipped: ShippedLayout,
+  onBuilt: LazyBodies["onBuilt"],
+) => {
+  const store = getCodeStore();
+  const positions: GrowingPositions = {
+    module: name,
+    lines: shipped.lines,
+    columns: shipped.columns,
+    endColumns: shipped.endColumns,
+  };
+  const treeCount = shipped.trees.length / 3;
+  const bodyStarts = new Int32Array(treeCount);
+  const bodyNodes = new Int32Array(treeCount);
+  const lazyBodies: LazyBodies = {
+    build: (tree) => {
+      const replay = new Layout(name, true, positions);
+      replay.replayFrom(bodyStarts[tree]);
+      return writeStoredExpression(store, bodyNodes[tree], SPACE, replay);
+    },
+    onBuilt,
+  };
+  const layout = new Layout(name, true, positions);
+  const lines: string[] = [];
+  const definitions: OperatorDefinition[] = [];
+  for (const part of parts) {
+    if (typeof part === "string") {
+      for (const partLine of part.split("\n")) lines.push(partLine);
+      continue;
+    }
+    const tree = definitions.length;
+    layout.cursor = shipped.trees[3 * tree];
+    layout.line = shipped.trees[3 * tree + 2];
+    layout.column = 1;
+    const end = shipped.trees[3 * tree + 1];
+    const written = writeLazyDefinition(store, part, layout, lazyBodies, tree, end);
+    bodyStarts[tree] = written.bodyStart;
+    bodyNodes[tree] = written.bodyNode;
+    definitions.push(written.definition);
+    for (let blank = lines.length + 1; blank <= shipped.lines[end - 1]; blank++) lines.push("");
+  }
+  const text = lines.join("\n");
+  const module = parse(text, "tlc", tokenize(text));
+  const recursive = new Set(
+    module.units.flatMap((unit) =>
+      unit.kind === "Recursive" ? unit.declarations.map((declaration) => declaration.name) : [],
+    ),
+  );
+  for (const definition of definitions) definition.isRecursive = recursive.has(definition.name);
+  return {
+    module: {
+      ...module,
+      definitions: mergeByLine(
+        module.definitions,
+        definitions,
+        (definition) => definition.location.line,
+      ),
+      units: mergeByLine(
+        module.units,
+        definitions.map((definition): ModuleUnit => ({ kind: "Definition", definition })),
+        getUnitLine,
+      ),
+      recordFields: shipped.recordFields,
+    },
+    trees: definitions,
+  };
+};
+
 const layOutParts = <Tree>(
   name: string,
   parts: readonly (string | Tree)[],
@@ -1808,7 +1970,7 @@ const layOutParts = <Tree>(
   }
   const text = lines.join("\n");
   const tokens = tokenize(text);
-  const module = parseModuleTokens(text, tokens);
+  const module = parse(text, "tlc", tokens);
   const recursive = new Set(
     module.units.flatMap((unit) =>
       unit.kind === "Recursive" ? unit.declarations.map((declaration) => declaration.name) : [],
@@ -1819,6 +1981,7 @@ const layOutParts = <Tree>(
   }
   const texts = getModuleTexts(tokens, trees, layout);
   const definitions = trees.map((tree) => tree.definition);
+  const recordFields = [...new Set([...module.recordFields, ...layout.recordFields])].sort();
   return {
     module: {
       ...module,
@@ -1832,10 +1995,17 @@ const layOutParts = <Tree>(
         definitions.map((definition): ModuleUnit => ({ kind: "Definition", definition })),
         getUnitLine,
       ),
-      recordFields: [...new Set([...module.recordFields, ...layout.recordFields])].sort(),
+      recordFields,
     },
     texts,
     trees: definitions,
+    shipped: {
+      lines: layout.positions.lines.subarray(0, layout.getCount()),
+      columns: layout.positions.columns.subarray(0, layout.getCount()),
+      endColumns: layout.positions.endColumns.subarray(0, layout.getCount()),
+      trees: Int32Array.from(trees.flatMap((tree) => [tree.start, tree.end, tree.line])),
+      recordFields,
+    },
     length:
       parts.reduce((total, part) => total + (typeof part === "string" ? part.length : 0), 0) +
       layout.length +

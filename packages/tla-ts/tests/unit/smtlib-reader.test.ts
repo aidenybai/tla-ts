@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
 import { decideSmt } from "../../src/prover/smt/solver/solver";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 60000 }, (line) => output.push(line));
-  return output;
-};
+const run = (lines: string[]) => runSmtlib(lines, 60000);
 
 describe("set-logic after the first declaration, as Z3 5.3.2 prints it", () => {
   it("keeps the declared functions and the operators of every theory", () => {

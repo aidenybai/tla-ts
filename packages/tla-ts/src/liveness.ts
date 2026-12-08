@@ -77,6 +77,7 @@ import {
   type LiveState,
 } from "./tableau";
 import { isEqualLikeTlc, type Value } from "./values";
+import { withRangeEnd } from "./source-location";
 
 export interface ScopedExpression {
   expression: Expression;
@@ -957,7 +958,10 @@ export const toLiveExpression = (
                 ...expression,
                 operands: operands.slice(0, index + 2),
                 prefixEnds: prefixEnds.slice(0, index + 1),
-                location: { ...expression.location, range: { ...range, end: prefixEnds[index] } },
+                location: {
+                  ...expression.location,
+                  range: withRangeEnd(range, prefixEnds[index]),
+                },
               };
         return toWhole(
           node,
@@ -1149,7 +1153,6 @@ export const evaluateLive = <State>(
       return value;
     }
     case "Action":
-      if (expression.enabled && stateCache.get(expression.enabled) === false) return false;
       return next !== undefined && atoms.holdsAction(expression, state, next);
     case "Not":
       return !recurse(expression.body);

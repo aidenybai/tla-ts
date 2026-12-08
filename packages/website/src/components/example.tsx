@@ -28,8 +28,8 @@ import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
-import { Maze } from "./maze";
-import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
+import { Maze, type MazeCall } from "./maze";
+import { DIRECTIONS, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
 import { Code } from "./code";
 import type { TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
@@ -55,24 +55,16 @@ const TOUR_VIEWS: View[] = [
 const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
-const ARROW_KEYS = [
-  { key: "ArrowUp", move: [0, -1] },
-  { key: "ArrowLeft", move: [-1, 0] },
-  { key: "ArrowDown", move: [0, 1] },
-  { key: "ArrowRight", move: [1, 0] },
-];
-
 const getHeartKeys = (start: Square) => {
   const keysTo = new Map<string, string[]>([[`${start.x} ${start.y}`, []]]);
   const waiting = [start];
   for (const from of waiting) {
     const keys = keysTo.get(`${from.x} ${from.y}`) ?? [];
     if (from.x === MAZE_HEART.x && from.y === MAZE_HEART.y) return keys;
-    for (const arrow of ARROW_KEYS) {
-      const next = { x: from.x + arrow.move[0], y: from.y + arrow.move[1] };
-      const square = MAZE_MAP[next.y]?.[next.x];
-      if (square === undefined || square === "#" || keysTo.has(`${next.x} ${next.y}`)) continue;
-      keysTo.set(`${next.x} ${next.y}`, [...keys, arrow.key]);
+    for (const direction of DIRECTIONS) {
+      const next = getNextSquare(from, direction);
+      if (keysTo.has(`${next.x} ${next.y}`)) continue;
+      keysTo.set(`${next.x} ${next.y}`, [...keys, direction.key]);
       waiting.push(next);
     }
   }
@@ -110,11 +102,6 @@ const getMoveLines = (code: string) => {
   };
 };
 
-interface Call {
-  player: Square;
-  isMoved: boolean;
-}
-
 const getTourLines = (root: HTMLElement, first: number, last: number) =>
   [...root.querySelectorAll<HTMLElement>("[data-tour-zoom] [data-line]")].filter((line) => {
     const number = Number(line.dataset.line);
@@ -126,8 +113,8 @@ interface ExampleState {
   start: Square;
   setStart: (start: Square) => void;
   /** The reader's last move, until the start changes. */
-  call: Call | undefined;
-  setCall: (call: Call) => void;
+  call: MazeCall | undefined;
+  setCall: (call: MazeCall) => void;
   tla: Source | undefined;
   view: View;
   setView: (view: View) => void;
@@ -142,7 +129,6 @@ interface ExampleState {
   result: RunResult | undefined;
   path: SearchState[];
   hoverState: (stateId: string | undefined) => void;
-  run: () => void;
   /** Plays the tour, which runs the check on the way. */
   press: () => void;
   tourStep: number | undefined;
@@ -168,7 +154,7 @@ const ExampleRoot = (props: RootProps) => {
     () => ({ ...examples[0], typescript: placeStart(examples[0].typescript, start) }),
     [start],
   );
-  const [call, setCall] = useState<Call>();
+  const [call, setCall] = useState<MazeCall>();
   const [view, setView] = useState<View>("typescript");
   const [hasRun, setHasRun] = useState(false);
   const [isBugFound, setIsBugFound] = useState(false);
@@ -197,13 +183,7 @@ const ExampleRoot = (props: RootProps) => {
   useEffect(() => {
     if (!isRunWaiting || compiled === undefined) return;
     setIsRunWaiting(false);
-    runner.run({
-      source: compiled.compilation.tla,
-      config: compiled.compilation.config,
-      modules: compiled.compilation.modules,
-      isSearchShown: true,
-      typescript: { source: example.typescript.code, fileName: example.fileName },
-    });
+    runner.run({ typescript: { source: example.typescript.code, fileName: example.fileName } });
   }, [isRunWaiting, compiled, example, runner]);
   const run = () => {
     setHasRun(true);
@@ -315,7 +295,6 @@ const ExampleRoot = (props: RootProps) => {
         result,
         path,
         hoverState: setHoveredStateId,
-        run,
         tourStep,
         setTourStep: showTourStep,
         isFull,
@@ -619,7 +598,7 @@ const ExamplePreview = () => {
               isPaused={state.isTourPaused}
               isBugHeld={state.isBugHeld}
               isIntroHidden={state.isFull}
-              onCall={(player, isMoved) => state.setCall({ player, isMoved })}
+              onCall={state.setCall}
               onBugFound={state.findBug}
             />
           </div>

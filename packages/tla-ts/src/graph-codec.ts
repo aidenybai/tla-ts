@@ -1,5 +1,5 @@
 import { TlaGraphError } from "./errors";
-import { TokenLocation, type PositionTable } from "./source-location";
+import { TokenLocation, TokenRange, type PositionTable } from "./source-location";
 import { getPresent } from "./get-present";
 
 const UNDEFINED = 0;
@@ -22,7 +22,8 @@ const DEFERRED = 16;
 const LOCAL = 17;
 const LOCATION = 18;
 const BYTES = 19;
-const SMALL_START = 20;
+const RANGE = 20;
+const SMALL_START = 21;
 const BYTES_LENGTH = 1024;
 const SMALL_END = 1 << 28;
 
@@ -47,7 +48,7 @@ export interface EncodedGraph {
 type IsDeferred = (holder: object, key: string) => boolean;
 
 const getChildren = (value: object): unknown[] =>
-  value instanceof TokenLocation
+  value instanceof TokenLocation || value instanceof TokenRange
     ? [value.table]
     : Array.isArray(value)
       ? value
@@ -227,6 +228,14 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       write(value.table);
       write(value.startToken + 1);
       write(value.endToken + 1);
+      return;
+    }
+    if (value instanceof TokenRange) {
+      stream.push(RANGE);
+      write(value.module);
+      write(value.table);
+      write(value.startToken);
+      write(value.endToken);
       return;
     }
     if (prototype !== Object.prototype) throw new TlaGraphError("A graph holds only plain objects");
@@ -442,6 +451,18 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
         location.setRange(startToken, Number(read()) - 1);
         if (isShared) slots[slot] = location;
         return location;
+      }
+      case RANGE: {
+        const slots = local;
+        const slot = slots.length;
+        if (isShared) slots.push(undefined);
+        const module = String(read());
+        const table = read();
+        if (!isPositionTable(table)) throw new TlaGraphError("A range has no position table");
+        const startToken = Number(read());
+        const range = new TokenRange(module, table, startToken, Number(read()));
+        if (isShared) slots[slot] = range;
+        return range;
       }
       case OBJECT: {
         const shape = next();

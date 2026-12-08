@@ -1,3 +1,4 @@
+import { getBodyModule } from "./lazy-body";
 import {
   getChildren,
   getExceptAtExpression,
@@ -171,8 +172,16 @@ import {
 import type { RandomInterval } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
+import { withRangeEnd } from "./source-location";
 
 export type State = (Value | undefined)[];
+
+export const isComplete = (partial: State): partial is Value[] => {
+  for (let index = 0; index < partial.length; index++) {
+    if (partial[index] === undefined) return false;
+  }
+  return true;
+};
 
 export interface Builtin {
   kind: "Builtin";
@@ -475,7 +484,7 @@ export const createJunctionError = (
   }
   const end = expression.prefixEnds?.[Math.max(index, 1) - 1] ?? range.end;
   return new TlaEvaluationError(
-    `Attempted to evaluate an expression of form P ${expression.kind === "And" ? "/\\" : "\\/"} Q when ${index === 0 ? "P" : "Q"} was\n${getKindString(value)}.\n${describeRange({ ...expression, location: { ...expression.location, range: { ...range, end } } })}`,
+    `Attempted to evaluate an expression of form P ${expression.kind === "And" ? "/\\" : "\\/"} Q when ${index === 0 ? "P" : "Q"} was\n${getKindString(value)}.\n${describeRange({ ...expression, location: { ...expression.location, range: withRangeEnd(range, end) } })}`,
   );
 };
 
@@ -1441,16 +1450,20 @@ const createStartupShown = (environment: Environment) => {
 
 export type StartupEnumerator = (filter: Expression) => SetValue | undefined;
 
+interface StartupOptions {
+  enumerateCompiled?: StartupEnumerator;
+  isDeferring?: boolean;
+}
+
 export const evaluateStartupDefinitions = (
   modules: StartupModule[],
   environment: Environment,
-  enumerateCompiled?: StartupEnumerator,
-  isDeferring = true,
+  options: StartupOptions = {},
 ) => {
   const isShown = createStartupShown(environment);
   const isDeferred = (definition: Definition) =>
-    isDeferring &&
-    environment.runtimeModules.has(definition.body.location.range?.module ?? "") &&
+    options.isDeferring !== false &&
+    environment.runtimeModules.has(getBodyModule(definition) ?? "") &&
     !isShown(definition);
   for (const module of modules) {
     for (const substitute of module.substitutes) {
@@ -1472,12 +1485,15 @@ export const evaluateStartupDefinitions = (
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
-      if (!entry.isOverride && isDeferred(definition)) {
+      if (
+        !entry.isOverride &&
+        (environment.deferredStartup.has(definition) || isDeferred(definition))
+      ) {
         environment.deferredStartup.add(definition);
         continue;
       }
       try {
-        evaluateAtStartup(definition, definitionId, environment, enumerateCompiled);
+        evaluateAtStartup(definition, definitionId, environment, options.enumerateCompiled);
       } catch (error) {
         // TLC swallows whatever the definition throws, a stack overflow or an OutOfMemoryError included.
         if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
@@ -1486,17 +1502,6 @@ export const evaluateStartupDefinitions = (
     }
   }
 };
-
-export const getPendingStartup = (modules: readonly StartupModule[], environment: Environment) =>
-  modules.flatMap((module) => {
-    const substitutes = module.substitutes.filter(
-      (substitute) => getPendingSubstitute(substitute, environment) !== undefined,
-    );
-    const definitions = module.definitions.filter(
-      (entry) => getPendingDefinition(entry, environment) !== undefined,
-    );
-    return substitutes.length + definitions.length === 0 ? [] : [{ substitutes, definitions }];
-  });
 
 const isStateWithin = (state: State | undefined, cached: State | undefined) => {
   if (cached === undefined || state === cached) return true;
@@ -2718,7 +2723,11 @@ const headFingerprint = (
   };
 };
 
-export const createTracingEnvironment = (environment: Environment): Environment => ({
+export interface TracingEnvironment extends Environment {
+  callStack: CallStack;
+}
+
+export const createTracingEnvironment = (environment: Environment): TracingEnvironment => ({
   ...environment,
   evaluators: new WeakMap(),
   entryEvaluators: new WeakMap(),
@@ -2735,13 +2744,13 @@ export const createTracingEnvironment = (environment: Environment): Environment 
   },
 });
 
-export const createViewTracingEnvironment = (tracing: Environment): Environment => ({
+export const createViewTracingEnvironment = (tracing: TracingEnvironment): TracingEnvironment => ({
   ...createTracingEnvironment(tracing),
   callStack: {
     expressions: [],
     isFrozen: false,
     isSourcing: false,
-    sources: tracing.callStack?.sources ?? new WeakMap(),
+    sources: tracing.callStack.sources,
     childExpressions: [],
     childValues: [],
     childStart: 0,
@@ -2764,7 +2773,7 @@ const compileTracedJunction = (
     .slice(0, operands.length - 2)
     .map((end) => ({
       ...expression,
-      location: { ...expression.location, range: { ...range, end } },
+      location: { ...expression.location, range: withRangeEnd(range, end) },
     }))
     .reverse();
   const isAnd = expression.kind === "And";

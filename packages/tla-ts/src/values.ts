@@ -258,6 +258,18 @@ const VALUE_CANONICAL = 16;
 const VALUE_KEYS_ORDERLESS = 32;
 const VALUE_PAGE = 64;
 const VALUE_ENUMERATED_WITHIN = 128;
+export const VALUE_LAZY_RANGE = 256;
+const VALUE_NORMALIZE_ON_BUILD = 512;
+const VALUE_MARK_ON_BUILD = 1024;
+
+export interface SharedParts {
+  keys: Value[];
+  items: Value[];
+}
+
+export abstract class LazyRangeFunction {
+  abstract getSharedParts(): SharedParts | undefined;
+}
 
 export const markCanonical = (value: FunctionValue) => {
   value.flags |= VALUE_CANONICAL;
@@ -273,7 +285,8 @@ export const WEAK_MAP_BITS = 2;
 export const PROMISE_BITS = WEAK_MAP_BITS + PAGE_SIZE / 32;
 export const WEAK_CLASS_BITS = PROMISE_BITS + PAGE_SIZE / 32;
 export const ENTRY_CLASS_BITS = WEAK_CLASS_BITS + PAGE_SIZE / 32;
-export const EDGE_STARTS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
+export const REJECTION_BITS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
+export const EDGE_STARTS = REJECTION_BITS + PAGE_SIZE / 32;
 
 export class CanonicalPage implements FunctionValue {
   readonly kind = "Function";
@@ -294,6 +307,7 @@ export class CanonicalPage implements FunctionValue {
   makeRecord: (page: CanonicalPage, slot: number) => Value;
   writtenSlots: Int32Array | undefined;
   made: Value[] | undefined = undefined;
+  origin: CanonicalPage | undefined = undefined;
 
   constructor(
     edges: Int32Array,
@@ -322,7 +336,7 @@ export class CanonicalPage implements FunctionValue {
 
   get range(): Value[] {
     if (this.made !== undefined) return this.made;
-    const made = this.records.map((record, slot) => record ?? this.makeRecord(this, slot));
+    const made = this.records.map((record, slot) => record ?? makePageRecord(this, slot));
     this.records = made;
     this.made = made;
     return made;
@@ -332,8 +346,16 @@ export class CanonicalPage implements FunctionValue {
 export const isCanonicalPage = (value: Value): value is CanonicalPage =>
   value instanceof CanonicalPage;
 
+const makePageRecord = (page: CanonicalPage, slot: number): Value => {
+  const record =
+    page.origin === undefined ? page.makeRecord(page, slot) : getPageRecord(page.origin, slot);
+  page.records[slot] = record;
+  if ((page.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeDeeply(record);
+  return record;
+};
+
 export const getPageRecord = (page: CanonicalPage, slot: number) =>
-  (page.records[slot] ??= page.makeRecord(page, slot));
+  page.records[slot] ?? makePageRecord(page, slot);
 
 export const isWrittenSlot = (page: CanonicalPage, slot: number) =>
   page.writtenSlots !== undefined && ((page.writtenSlots[slot >> 5] >>> (slot & 31)) & 1) === 1;
@@ -363,7 +385,6 @@ const isPageHashReady = (page: CanonicalPage) =>
 const writePageRecord = (page: CanonicalPage, slot: number, record: Value) =>
   writePageRecords(page, [slot], [record]);
 
-/** A page with records written at slots, as EXCEPTs that write one at a time leave it. */
 export const writePageRecords = (page: CanonicalPage, slots: number[], values: Value[]) => {
   const writtenSlots = page.writtenSlots?.slice() ?? new Int32Array(PAGE_SIZE / 32);
   const records = page.records.slice();
@@ -385,6 +406,7 @@ export const writePageRecords = (page: CanonicalPage, slots: number[], values: V
     writtenSlots,
   );
   written.flags = VALUE_PAGE;
+  written.origin = page.origin ?? page;
   return written;
 };
 
@@ -412,6 +434,7 @@ export const truncatePage = (page: CanonicalPage, count: number) => {
     isWritten ? writtenSlots : undefined,
   );
   truncated.flags = VALUE_PAGE;
+  truncated.origin = page.origin ?? page;
   if (!isPageHashReady(page)) return truncated;
   let hash = page.hash;
   for (let slot = count; slot < page.records.length; slot++) {
@@ -1988,7 +2011,7 @@ export const sortLikeFcnRcdValue = (domain: Value[], range: Value[]) => {
   return createSortedFunction(domain, range);
 };
 
-const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
+export const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
 
 export const hasLazyKeys = (domain: Value) =>
   isMixedSet(domain) ||
@@ -2043,6 +2066,21 @@ const markNormalizedWithin = (
   if (value.kind === "Function" && (value.flags & VALUE_DEEPLY_NORMALIZED) === 0) {
     value.flags |= VALUE_DEEPLY_NORMALIZED;
     value.writtenKeys = undefined;
+    const parts =
+      (value.flags & VALUE_LAZY_RANGE) !== 0 && value instanceof LazyRangeFunction
+        ? value.getSharedParts()
+        : undefined;
+    if (parts !== undefined) {
+      value.flags |= VALUE_MARK_ON_BUILD;
+      if ((value.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeParts(parts);
+      for (let index = 0; index < parts.keys.length; index++) {
+        pending = markNormalizedWithin(parts.keys[index], depth + 1, pending);
+      }
+      for (let index = 0; index < parts.items.length; index++) {
+        pending = markNormalizedWithin(parts.items[index], depth + 1, pending);
+      }
+      return pending;
+    }
     for (let index = 0; index < value.domain.length; index++) {
       pending = markNormalizedWithin(value.domain[index], depth + 1, pending);
       pending = markNormalizedWithin(value.range[index], depth + 1, pending);
@@ -2097,6 +2135,21 @@ const normalizeDeeplyWithin = (
       walked.push(value);
       // TLC normalizes a function's values here, but only sorts its domain.
       value.writtenKeys = undefined;
+      if ((value.flags & VALUE_LAZY_RANGE) !== 0) {
+        value.flags |= VALUE_NORMALIZE_ON_BUILD;
+        return pending;
+      }
+      if (value instanceof CanonicalPage) {
+        value.flags |= VALUE_NORMALIZE_ON_BUILD;
+        const records = value.records;
+        for (let index = 0; index < records.length; index++) {
+          const record = records[index];
+          if (record !== undefined && !isScalarValue(record)) {
+            pending = normalizeDeeplyWithin(record, depth + 1, pending, walked);
+          }
+        }
+        return pending;
+      }
       for (let index = 0; index < value.domain.length; index++) {
         const key = value.domain[index];
         const item = value.range[index];
@@ -2143,15 +2196,40 @@ const normalizeDeeplyWithin = (
   }
 };
 
-export const normalizeDeeply = (value: Value): void => {
-  const walked: (SetValue | FunctionValue)[] = [];
-  const deeper = normalizeDeeplyWithin(value, 0, undefined, walked);
+const finishNormalizing = (
+  deeper: Value[] | undefined,
+  walked: (SetValue | FunctionValue)[],
+): void => {
   for (let inner = deeper?.pop(); inner !== undefined; inner = deeper?.pop()) {
     normalizeDeeplyWithin(inner, 0, deeper, walked);
   }
   for (let index = 0; index < walked.length; index++) {
     walked[index].flags |= VALUE_ENUMERATED_WITHIN;
   }
+};
+
+export const normalizeDeeply = (value: Value): void => {
+  const walked: (SetValue | FunctionValue)[] = [];
+  finishNormalizing(normalizeDeeplyWithin(value, 0, undefined, walked), walked);
+};
+
+const normalizeParts = (parts: SharedParts) => {
+  for (let index = 0; index < parts.keys.length; index++) {
+    if (!isScalarValue(parts.keys[index])) markNormalized(parts.keys[index]);
+  }
+  const walked: (SetValue | FunctionValue)[] = [];
+  let deeper: Value[] | undefined;
+  for (let index = 0; index < parts.items.length; index++) {
+    const item = parts.items[index];
+    if (!isScalarValue(item)) deeper = normalizeDeeplyWithin(item, 1, deeper, walked);
+  }
+  finishNormalizing(deeper, walked);
+};
+
+export const finishLazyRange = (value: FunctionValue, made: FunctionValue) => {
+  value.flags &= ~VALUE_LAZY_RANGE;
+  if ((value.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeDeeply(made);
+  if ((value.flags & VALUE_MARK_ON_BUILD) !== 0) markNormalized(made);
 };
 
 export const normalizeShallowly = (value: Value): void => {
@@ -2846,7 +2924,11 @@ const getEmptiness = (value: Value): boolean | undefined => {
 const getListLength = (list: Value[] | LazySubsets) =>
   Array.isArray(list) ? list.length : getLazySubsetCount(list);
 
-const getCartesianProduct = (lists: (Value[] | LazySubsets)[], isBounded: boolean) => {
+const getCartesianProduct = <Element>(
+  lists: (Value[] | LazySubsets)[],
+  isBounded: boolean,
+  createElement: (combination: Value[]) => Element,
+) => {
   const total = lists.reduce((product, list) => product * getListLength(list), 1);
   if (isBounded && total > getMaximumSetSize()) {
     // TLC's toSetEnum doesn't catch the -maxSetSize failure, so the set it enumerates adds no frame.
@@ -2854,21 +2936,24 @@ const getCartesianProduct = (lists: (Value[] | LazySubsets)[], isBounded: boolea
     throw new TlaSetBoundError(getSetBoundMessage());
   }
   if (total > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
-  const combinations: Value[][] = [];
+  // eslint-disable-next-line unicorn/no-new-array
+  const elements = new Array<Element>(total);
+  if (total === 0) return elements;
+  const lengths = lists.map(getListLength);
   const positions = lists.map(() => 0);
-  for (let count = 0; count < total; count++) {
-    combinations.push(
-      lists.map((list, index) =>
-        Array.isArray(list) ? list[positions[index]] : getLazySubsetAt(list, positions[index]),
-      ),
-    );
+  let combination = lists.map((list) => (Array.isArray(list) ? list[0] : getLazySubsetAt(list, 0)));
+  for (let count = 0; ; count++) {
+    elements[count] = createElement(combination);
+    if (count + 1 === total) return elements;
+    combination = combination.slice();
     for (let index = lists.length - 1; index >= 0; index--) {
-      positions[index]++;
-      if (positions[index] < getListLength(lists[index])) break;
-      positions[index] = 0;
+      const list = lists[index];
+      const position = positions[index] + 1 === lengths[index] ? 0 : positions[index] + 1;
+      positions[index] = position;
+      combination[index] = Array.isArray(list) ? list[position] : getLazySubsetAt(list, position);
+      if (position !== 0) break;
     }
   }
-  return combinations;
 };
 
 const advanceCombination = (indices: number[], length: number) => {
@@ -3326,7 +3411,8 @@ const enumerateSet = (
         getCartesianProduct(
           domain.map(() => range),
           isBounded,
-        ).map((combination) => createSortedFunction(domain, combination)),
+          (combination) => createSortedFunction(domain, combination),
+        ),
         value.cost,
       );
     }
@@ -3334,7 +3420,7 @@ const enumerateSet = (
       if (!isVersion174 && isEmptySet(value)) return [];
       const fields = getComponentElements(value, getElements, isBounded);
       return setCostModels(
-        getCartesianProduct(fields, isBounded).map((combination) =>
+        getCartesianProduct(fields, isBounded, (combination) =>
           createSortedRecord(value.names, combination),
         ),
         value.cost,
@@ -3343,7 +3429,7 @@ const enumerateSet = (
     case "ProductSet": {
       if (!isVersion174 && isEmptySet(value)) return [];
       const factors = getComponentElements(value, getElements, isBounded);
-      return setCostModels(getCartesianProduct(factors, isBounded).map(createTuple), value.cost);
+      return setCostModels(getCartesianProduct(factors, isBounded, createTuple), value.cost);
     }
     case "FilteredSet": {
       if (!isSetValue(value.base) || isOverriddenSet(value.base)) {
@@ -5920,7 +6006,6 @@ export const findDomainPosition = (functionValue: FunctionValue, key: Value) => 
     : undefined;
 };
 
-/** The position of a key in a function's domain, or -1 where the domain lacks it. */
 export const findKeyPosition = (functionValue: FunctionValue, argument: Value) =>
   findKeyIndexLikeTlc(functionValue, argument, describeMissingArgument);
 

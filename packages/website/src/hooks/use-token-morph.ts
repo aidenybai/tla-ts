@@ -22,14 +22,11 @@ interface CodeSnapshot {
   tokens: TokenSnapshot[];
   height: number;
   width: number;
-  moreLineCount: number;
 }
 
 const getTokenSnapshots = (container: HTMLElement): TokenSnapshot[] => {
   const origin = container.getBoundingClientRect();
-  return [
-    ...container.querySelectorAll<HTMLElement>(":scope > :not([data-more]) [data-token]"),
-  ].map((element) => {
+  return [...container.querySelectorAll<HTMLElement>(":scope > * [data-token]")].map((element) => {
     const box = element.getBoundingClientRect();
     return {
       element,
@@ -40,9 +37,6 @@ const getTokenSnapshots = (container: HTMLElement): TokenSnapshot[] => {
     };
   });
 };
-
-const getMoreLineCount = (container: HTMLElement) =>
-  container.querySelector(":scope > [data-more]")?.childElementCount ?? 0;
 
 const getMatchTexts = (tokens: TokenSnapshot[]) => {
   const hasComments = tokens.some((token) => token.isComment);
@@ -112,18 +106,15 @@ export const useTokenMorph = (
       if (snapshot === undefined || container.getAnimations().length > 0) return;
       const height = container.offsetHeight;
       const width = container.offsetWidth;
-      const moreLineCount = getMoreLineCount(container);
       snapshotRef.current = {
         code: snapshot.code,
         tokens: getTokenSnapshots(container),
         height,
         width,
-        moreLineCount,
       };
       if (
         height !== snapshot.height &&
         width === snapshot.width &&
-        moreLineCount === snapshot.moreLineCount &&
         !matchMedia("(prefers-reduced-motion: reduce)").matches
       )
         container.animate([{ height: `${snapshot.height}px` }, { height: `${height}px` }], {
@@ -146,7 +137,6 @@ export const useTokenMorph = (
       tokens,
       height,
       width: container.offsetWidth,
-      moreLineCount: getMoreLineCount(container),
     };
     if (before === undefined || before.code === code) return;
 

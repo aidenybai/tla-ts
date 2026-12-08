@@ -39,10 +39,11 @@ export interface ExportCounts {
   calledOnLiterals: number;
 }
 
-export const getExportCounts = (
-  sourceFile: ts.SourceFile,
-  model: { exportCounts: ExportCounts | undefined } | undefined,
-) =>
+interface CountedModel {
+  exportCounts: ExportCounts | undefined;
+}
+
+export const getExportCounts = (sourceFile: ts.SourceFile, model: CountedModel | undefined) =>
   model === undefined
     ? hasExports(sourceFile)
       ? { called: 0, functions: 0, calledOnLiterals: 0 }
@@ -93,7 +94,7 @@ interface Exported {
   imported?: { file: ts.SourceFile; name: string; path: string };
 }
 
-export interface SymmetricType {
+interface SymmetricType {
   name: string;
   values: string[];
 }
@@ -125,10 +126,14 @@ interface ReachedModule {
 
 const getBindingName = (node: BindingNode) => (ts.isIdentifier(node) ? node.text : "*default*");
 
-interface Constructor {
+interface CalledPath {
   path: readonly string[];
   module?: ReachedModule;
   isNew: boolean;
+  runner: readonly string[] | undefined;
+}
+
+interface Constructor extends CalledPath {
   parameters: {
     name: string;
     type: ts.Type;
@@ -138,7 +143,6 @@ interface Constructor {
   }[];
   returned: ts.Type;
   typeParameters: readonly ts.Type[];
-  runner: readonly string[] | undefined;
 }
 
 interface ConstructedPart {
@@ -150,6 +154,63 @@ interface DeferredField {
   token: string;
   constructor: Constructor;
   domains: readonly Domain[];
+}
+
+interface Substitution {
+  type: ts.Type;
+  level: number;
+}
+
+type ExpansionKey = ts.Type | ts.Symbol | undefined;
+
+type DomainEffect =
+  | { kind: "note"; group: number; note: string }
+  | { kind: "unsure"; group: number }
+  | { kind: "field"; index: number; deferred: DeferredField }
+  | { kind: "name"; token: string; prefix: string };
+
+interface DomainDepths {
+  mostExpanding: number;
+  leastExpandingCut: number;
+  mostConstructing: number;
+  leastConstructingCut: number;
+}
+
+interface DomainFrame extends DomainDepths {
+  expandingDepth: number;
+  constructingDepth: number;
+  effectStart: number;
+  reads: Map<ts.Type, Substitution | undefined>;
+  keys: Set<ExpansionKey>;
+  targets: Set<ts.Symbol>;
+  isOuter: boolean;
+}
+
+interface DomainSearch {
+  node?: ts.TypeNode;
+  isHeldOptional?: boolean;
+  isMethod?: boolean;
+}
+
+interface FieldSearch {
+  isHeldOptional?: (position: number) => boolean;
+  isMethod?: boolean;
+}
+
+interface DomainRow extends DomainDepths {
+  mask: number;
+  node: ts.TypeNode | undefined;
+  isHeldOptional: boolean;
+  isMethod: boolean;
+  isSampling: boolean;
+  eagerRung: number;
+  numberRung: number;
+  isRunAllowed: boolean;
+  found: (Domain | Infinite)[];
+  effects: DomainEffect[];
+  reads: Map<ts.Type, ts.Type | undefined>;
+  keys: ReadonlySet<ExpansionKey>;
+  targets: ReadonlySet<ts.Symbol | undefined>;
 }
 
 interface WrittenMember {
@@ -361,10 +422,12 @@ const mapRungs = <Result>(
 
 const FIELD_MARK = "\u0001";
 
+const NAME_MARK = "\u0002";
+
 const MOST_FIELD_SUFFIX = `_${Number.MAX_SAFE_INTEGER}`.length;
 
-const replaceFieldTokens = (text: string, replace: (token: string) => string) => {
-  if (!text.includes(FIELD_MARK)) return text;
+const replaceTokens = (text: string, mark: string, replace: (token: string) => string) => {
+  if (!text.includes(mark)) return text;
   let replaced = "";
   let start = 0;
   let isQuoted = false;
@@ -375,8 +438,8 @@ const replaceFieldTokens = (text: string, replace: (token: string) => string) =>
       else if (character === '"') isQuoted = false;
     } else if (character === '"') {
       isQuoted = true;
-    } else if (character === FIELD_MARK) {
-      const end = text.indexOf(FIELD_MARK, position + 1) + 1;
+    } else if (character === mark) {
+      const end = text.indexOf(mark, position + 1) + 1;
       replaced += text.slice(start, position) + replace(text.slice(position, end));
       start = end;
       position = end - 1;
@@ -870,11 +933,12 @@ export const frameModel = (
       return local === undefined ? [] : [local];
     }),
   ]);
-  const getCalledSignature = (type: ts.Type, initializer: ts.Expression) => {
+  const getCalledSignature = (type: ts.Type, initializer?: ts.Expression) => {
     const signatures = type.getCallSignatures();
     if (signatures.length === 0) return undefined;
-    const call = skipCasts(initializer);
+    const call = initializer === undefined ? undefined : skipCasts(initializer);
     const isDual =
+      call !== undefined &&
       ts.isCallExpression(call) &&
       /(^|\.)dual$/.test(call.expression.getText()) &&
       call.arguments.length === 2;
@@ -928,7 +992,26 @@ export const frameModel = (
     const type = ts.isVariableDeclaration(declaration) ? declaration.type : undefined;
     const isHidden = initializer !== undefined && type !== undefined && isCast(initializer);
     if (node?.body !== undefined && !isHidden) {
-      return [{ ...declared, node, body: node.body, tags: statementTags }];
+      const isOverloaded =
+        ts.isFunctionDeclaration(node) &&
+        (getSymbol(declared.identifier)?.declarations ?? []).some(
+          (candidate) => ts.isFunctionDeclaration(candidate) && candidate.body === undefined,
+        );
+      const overload = isOverloaded
+        ? getCalledSignature(checker.getTypeAtLocation(declared.identifier))
+        : undefined;
+      const overloaded = overload?.value.getDeclaration();
+      return overload === undefined || overloaded === undefined
+        ? [{ ...declared, node, body: node.body, tags: statementTags }]
+        : [
+            {
+              ...declared,
+              node: overloaded,
+              body: node.body,
+              tags: statementTags,
+              signature: overload,
+            },
+          ];
     }
     if (initializer === undefined) return [];
     if (type !== undefined && ts.isFunctionTypeNode(type)) {
@@ -1075,20 +1158,17 @@ export const frameModel = (
     types: readonly ts.Type[],
     nodes: readonly (ts.TypeNode | undefined)[],
     mask: number,
-    isHeldOptional: (position: number) => boolean = () => false,
-    isMethod = false,
+    fieldSearch: FieldSearch = {},
   ) => {
     let found = RUNGS.map((): Domain[] | Infinite => NO_DOMAINS);
     for (let position = 0; position < types.length; position++) {
       const listing = getRungMask(mask, (index) => Array.isArray(found[index]));
       if (listing === 0) break;
-      const domains = findSizedDomain(
-        types[position],
-        listing,
-        nodes[position],
-        isHeldOptional(position),
-        isMethod,
-      );
+      const domains = findSizedDomain(types[position], listing, {
+        node: nodes[position],
+        isHeldOptional: fieldSearch.isHeldOptional?.(position),
+        isMethod: fieldSearch.isMethod,
+      });
       const previous = found;
       found = mapRungs(mask, [previous, domains], (index) => {
         const before = previous[index];
@@ -1133,7 +1213,7 @@ export const frameModel = (
     if (outer.includes(type))
       return { kind: "function", keys: { kind: "string" }, values: new Map() };
     const getInner = (inner: ts.Type) => getShape(inner, [...outer, type]);
-    const substituted = substitutions.get(type);
+    const substituted = getSubstitution(type);
     if (substituted !== undefined && substituted !== type) return getInner(substituted);
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
@@ -1286,7 +1366,7 @@ export const frameModel = (
   let eagerRung = 0;
   let unsureRungs = 0;
   const getArrayDomain = (element: Domain, shortest: number, index: number): Domain => {
-    const length = names.getFresh("length");
+    const length = getBoundName("length");
     return {
       text: `UNION {[1..${length} -> (${element.text})] : ${length} \\in ${shortest}..${RUNGS[index].length}}`,
       size: Array.from(
@@ -1295,11 +1375,33 @@ export const frameModel = (
       ).reduce((sum, count) => sum + count, 0),
     };
   };
+  const domainFrames: DomainFrame[] = [];
+  const domainEffects: DomainEffect[] = [];
+  const domainRows = new Map<ts.Type, DomainRow[]>();
+  const addEffect = (effect: DomainEffect) => {
+    if (domainFrames.length > 0) domainEffects.push(effect);
+  };
+  const boundNames: string[] = [];
+  const getBoundName = (prefix: string) => {
+    const token = `${NAME_MARK}${boundNames.length}${NAME_MARK}`;
+    boundNames.push(names.getFresh(prefix));
+    addEffect({ kind: "name", token, prefix });
+    return token;
+  };
+  const copyBoundNames = (text: string, copies: ReadonlyMap<string, string>) =>
+    replaceTokens(text, NAME_MARK, (token) => copies.get(token) ?? token);
+  const writeBoundNames = (text: string) =>
+    replaceTokens(text, NAME_MARK, (token) => boundNames[Number(token.slice(1, -1))]);
   const assumed = RUNGS.map(() => new Set<string>());
   const addAssumed = (group: number, note: string) => {
     for (let index = 0; index < RUNGS.length; index++) {
       if (group & (1 << index)) assumed[index].add(note);
     }
+    addEffect({ kind: "note", group, note });
+  };
+  const addUnsure = (group: number) => {
+    unsureRungs |= group;
+    addEffect({ kind: "unsure", group });
   };
   const isMissing = (type: ts.Type) =>
     program.options.exactOptionalPropertyTypes === true &&
@@ -1469,7 +1571,7 @@ export const frameModel = (
         return symbol === undefined ? [] : getCandidates([symbol.name], symbol);
       }),
     ];
-    const imported = sourceFile.statements.map((statement) => {
+    const statementImports = sourceFile.statements.map((statement) => {
       const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
       if (clause === undefined || clause.isTypeOnly) return [];
       const importBindings = clause.namedBindings;
@@ -1535,8 +1637,8 @@ export const frameModel = (
           getCandidates([member.name], member).map((constructor) => ({ ...constructor, module })),
         );
     });
-    const groups = [own, ...imported, ...modules];
-    const runners = [own, ...imported].flat().filter((constructor) => {
+    const groups = [own, ...statementImports, ...modules];
+    const runners = [own, ...statementImports].flat().filter((constructor) => {
       const parameter = constructor.parameters.at(0);
       return (
         !constructor.isNew &&
@@ -1617,26 +1719,80 @@ export const frameModel = (
   const constructing: ts.Type[] = [];
   let isRunAllowed = true;
   const expanding: ts.Type[] = [];
-  const expandingByKey = new Map<ts.Type | ts.Symbol | undefined, ts.Type[]>();
+  const expandingKeys: ExpansionKey[] = [];
+  const expandingByKey = new Map<ExpansionKey, ts.Type[]>();
   const getExpansionKey = (type: ts.Type) =>
     type.flags & ts.TypeFlags.TypeParameter
       ? type.getSymbol()
       : getTypeArguments(type).length > 0
         ? getTarget(type)
         : type;
-  const enterExpansion = (key: ts.Type | ts.Symbol | undefined, type: ts.Type) => {
+  const enterExpansion = (key: ExpansionKey, type: ts.Type) => {
     expanding.push(type);
+    expandingKeys.push(key);
     const same = expandingByKey.get(key) ?? [];
     if (same.length === 0) expandingByKey.set(key, same);
     same.push(type);
     return same;
   };
-  const leaveExpansion = (key: ts.Type | ts.Symbol | undefined, same: ts.Type[]) => {
+  const leaveExpansion = (key: ExpansionKey, same: ts.Type[]) => {
     expanding.pop();
+    expandingKeys.pop();
     same.pop();
     if (same.length === 0) expandingByKey.delete(key);
   };
-  const substitutions = new Map<ts.Type, ts.Type>();
+  const substitutions = new Map<ts.Type, Substitution>();
+  const getSubstitution = (type: ts.Type) => {
+    const substitution = substitutions.get(type);
+    const frame = domainFrames.at(-1);
+    if (
+      frame !== undefined &&
+      type.flags & ts.TypeFlags.TypeParameter &&
+      (substitution === undefined || domainFrames.length - 1 >= substitution.level)
+    ) {
+      frame.reads.set(type, substitution);
+    }
+    return substitution?.type;
+  };
+  const markOuterFrames = (expandingIndex: number, constructingIndex: number) => {
+    for (let index = domainFrames.length - 1; index >= 0; index--) {
+      const frame = domainFrames[index];
+      if (
+        (expandingIndex === -1 || expandingIndex >= frame.expandingDepth) &&
+        (constructingIndex === -1 || constructingIndex >= frame.constructingDepth)
+      ) {
+        return;
+      }
+      frame.isOuter = true;
+    }
+  };
+  const readConstructedCut = (symbol: ts.Symbol | undefined) => {
+    const frame = domainFrames[domainFrames.length - 1];
+    const depth = constructing.length;
+    if (depth >= MOST_CONSTRUCTED_DEPTH) {
+      frame.leastConstructingCut = Math.min(frame.leastConstructingCut, depth);
+    } else {
+      frame.mostConstructing = Math.max(frame.mostConstructing, depth);
+    }
+    if (symbol === undefined) return;
+    frame.targets.add(symbol);
+    markOuterFrames(
+      expanding.findIndex((inner) => getTarget(inner) === symbol),
+      constructing.findIndex((inner) => getTarget(inner) === symbol),
+    );
+  };
+  const readListedCut = (key: ExpansionKey) => {
+    const frame = domainFrames.at(-1);
+    if (frame === undefined) return;
+    const depth = expanding.length;
+    if (depth >= MOST_NESTED_TYPES) {
+      frame.leastExpandingCut = Math.min(frame.leastExpandingCut, depth);
+    } else {
+      frame.mostExpanding = Math.max(frame.mostExpanding, depth);
+    }
+    frame.keys.add(key);
+    markOuterFrames(expandingKeys.indexOf(key), -1);
+  };
   const constructors = new Map<string, Constructor>();
   const constructedDomains = new Map<string, string>();
   const getFieldBase = (constructor: Constructor) =>
@@ -1645,7 +1801,7 @@ export const frameModel = (
     const base = getFieldBase(constructor);
     const domainKey = getDomainKey(
       parseModule(
-        `---- MODULE Field ----\nField == <<${domains.map((domain) => domain.text).join(", ")}>>\n====`,
+        `---- MODULE Field ----\nField == <<${domains.map((domain) => writeBoundNames(domain.text)).join(", ")}>>\n====`,
       ).definitions,
     );
     const getFree = (count: number): string => {
@@ -1677,11 +1833,15 @@ export const frameModel = (
     if (index === eagerRung) return getField(constructor, domains);
     const token = `${FIELD_MARK}${fieldBases.size}${FIELD_MARK}`;
     fieldBases.set(token, getFieldBase(constructor));
-    deferredFields[index].push({ token, constructor, domains });
+    addDeferred(index, { token, constructor, domains });
     return token;
   };
+  const addDeferred = (index: number, deferred: DeferredField) => {
+    deferredFields[index].push(deferred);
+    addEffect({ kind: "field", index, deferred });
+  };
   const resolveFields = (text: string) =>
-    replaceFieldTokens(text, (token) => resolvedFields.get(token) ?? token);
+    replaceTokens(text, FIELD_MARK, (token) => resolvedFields.get(token) ?? token);
   const replayFields = (index: number) => {
     for (const deferred of deferredFields[index]) {
       resolvedFields.set(
@@ -1695,6 +1855,7 @@ export const frameModel = (
   };
   const getConstructedDomain = (type: ts.Type, mask: number): (Domain | undefined)[] => {
     const symbol = getTarget(type);
+    readConstructedCut(symbol);
     if (
       constructing.length >= MOST_CONSTRUCTED_DEPTH ||
       symbol === undefined ||
@@ -1716,7 +1877,9 @@ export const frameModel = (
         const previous = new Map(
           [...instantiation.keys()].map((key) => [key, substitutions.get(key)] as const),
         );
-        for (const entry of instantiation) substitutions.set(entry[0], entry[1]);
+        for (const entry of instantiation) {
+          substitutions.set(entry[0], { type: entry[1], level: domainFrames.length });
+        }
         const getCalled = (count: number, calledMask: number): ConstructedPart[][] => {
           const parameters = constructor.parameters.slice(0, count);
           const last = parameters.at(-1);
@@ -1734,6 +1897,7 @@ export const frameModel = (
           const taken = assumed.map((notes, index) =>
             calledMask & (1 << index) ? [...notes] : NO_NOTES,
           );
+          const effectStart = domainEffects.length;
           constructing.push(type);
           const key = getExpansionKey(type);
           const same = enterExpansion(key, type);
@@ -1757,6 +1921,12 @@ export const frameModel = (
             if ((failedMask & (1 << index)) === 0) continue;
             assumed[index].clear();
             for (const entry of taken[index]) assumed[index].add(entry);
+          }
+          for (let index = effectStart; index < domainEffects.length; index++) {
+            const effect = domainEffects[index];
+            if (effect.kind === "note" && effect.group & failedMask) {
+              domainEffects[index] = { ...effect, group: effect.group & ~failedMask };
+            }
           }
           const shortest = failedMask === 0 ? undefined : getShorter(failedMask);
           return mapRungs(calledMask, [domains, shorter, shortest], (index) => {
@@ -1821,7 +1991,7 @@ export const frameModel = (
         `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`,
       );
       const texts = parts.map((part) => {
-        const bound = part.domains.map(() => names.getFresh("argument"));
+        const bound = part.domains.map(() => getBoundName("argument"));
         const record = `[constructed |-> [${getRungField(part.constructor, part.domains, group)} |-> <<${bound.join(", ")}>>]]`;
         return bound.length === 0
           ? `{${record}}`
@@ -1882,28 +2052,183 @@ export const frameModel = (
       mask,
       `Date := ${DATE_VALUES.map((value) => `new Date(${JSON.stringify(value)})`).join(", ")}`,
     );
-    const value = names.getFresh("value");
+    const value = getBoundName("value");
     return {
       text: `{[constructed |-> [${field} |-> <<${value}>>]] : ${value} \\in ${strings.text}}`,
       size: strings.size,
       isTagged: true,
     };
   };
+  const isValidRow = (row: DomainRow) => {
+    for (const read of row.reads) {
+      if (substitutions.get(read[0])?.type !== read[1]) return false;
+    }
+    for (let index = 0; index < expanding.length; index++) {
+      if (row.keys.has(expandingKeys[index]) || row.targets.has(getTarget(expanding[index]))) {
+        return false;
+      }
+    }
+    for (const outer of constructing) {
+      if (row.targets.has(getTarget(outer))) return false;
+    }
+    return (
+      expanding.length + row.mostExpanding < MOST_NESTED_TYPES &&
+      expanding.length + row.leastExpandingCut >= MOST_NESTED_TYPES &&
+      constructing.length + row.mostConstructing < MOST_CONSTRUCTED_DEPTH &&
+      constructing.length + row.leastConstructingCut >= MOST_CONSTRUCTED_DEPTH
+    );
+  };
+  const addReads = (
+    frame: DomainFrame,
+    level: number,
+    reads: Iterable<readonly [ts.Type, Substitution | undefined]>,
+  ) => {
+    for (const read of reads) {
+      if (read[1] === undefined || level >= read[1].level) frame.reads.set(read[0], read[1]);
+    }
+  };
+  const addDepths = (
+    frame: DomainFrame,
+    depths: DomainDepths,
+    expandingDepth: number,
+    constructingDepth: number,
+  ) => {
+    frame.mostExpanding = Math.max(frame.mostExpanding, expandingDepth + depths.mostExpanding);
+    frame.leastExpandingCut = Math.min(
+      frame.leastExpandingCut,
+      expandingDepth + depths.leastExpandingCut,
+    );
+    frame.mostConstructing = Math.max(
+      frame.mostConstructing,
+      constructingDepth + depths.mostConstructing,
+    );
+    frame.leastConstructingCut = Math.min(
+      frame.leastConstructingCut,
+      constructingDepth + depths.leastConstructingCut,
+    );
+  };
+  const copyDomainNames = (domain: Domain, copies: Map<string, string>) =>
+    domain.text.includes(NAME_MARK)
+      ? { ...domain, text: copyBoundNames(domain.text, copies) }
+      : domain;
+  const replayRow = (row: DomainRow) => {
+    const parent = domainFrames.at(-1);
+    if (parent !== undefined) {
+      addReads(
+        parent,
+        domainFrames.length - 1,
+        [...row.reads.keys()].map((read) => [read, substitutions.get(read)] as const),
+      );
+      for (const key of row.keys) parent.keys.add(key);
+      for (const target of row.targets) if (target !== undefined) parent.targets.add(target);
+      addDepths(parent, row, expanding.length, constructing.length);
+    }
+    const copies = new Map<string, string>();
+    for (const effect of row.effects) {
+      if (effect.kind === "name") {
+        copies.set(effect.token, getBoundName(effect.prefix));
+      } else if (effect.kind === "note") {
+        addAssumed(effect.group, copyBoundNames(effect.note, copies));
+      } else if (effect.kind === "unsure") {
+        addUnsure(effect.group);
+      } else {
+        addDeferred(effect.index, {
+          ...effect.deferred,
+          domains: effect.deferred.domains.map((domain) => copyDomainNames(domain, copies)),
+        });
+      }
+    }
+    const copied = new Map<Domain | Infinite, Domain | Infinite>();
+    return row.found.map((domain) => {
+      const known = copied.get(domain);
+      if (known !== undefined) return known;
+      const copy = isUnlisted(domain) ? domain : copyDomainNames(domain, copies);
+      copied.set(domain, copy);
+      return copy;
+    });
+  };
   const findSizedDomain = (
     type: ts.Type,
     mask: number,
-    node?: ts.TypeNode,
-    isHeldOptional = false,
-    isMethod = false,
+    search: DomainSearch = {},
+  ): (Domain | Infinite)[] => {
+    const isHeldOptional = search.isHeldOptional ?? false;
+    const isMethod = search.isMethod ?? false;
+    const rows = domainRows.get(type);
+    const row = rows?.find(
+      (candidate) =>
+        candidate.mask === mask &&
+        candidate.node === search.node &&
+        candidate.isHeldOptional === isHeldOptional &&
+        candidate.isMethod === isMethod &&
+        candidate.isSampling === isSampling &&
+        candidate.eagerRung === eagerRung &&
+        candidate.numberRung === numberRung &&
+        candidate.isRunAllowed === isRunAllowed &&
+        isValidRow(candidate),
+    );
+    if (row !== undefined) return replayRow(row);
+    const expandingDepth = expanding.length;
+    const constructingDepth = constructing.length;
+    const frame: DomainFrame = {
+      expandingDepth,
+      constructingDepth,
+      effectStart: domainEffects.length,
+      reads: new Map(),
+      keys: new Set(),
+      targets: new Set(),
+      isOuter: false,
+      mostExpanding: -Infinity,
+      leastExpandingCut: Infinity,
+      mostConstructing: -Infinity,
+      leastConstructingCut: Infinity,
+    };
+    domainFrames.push(frame);
+    const found = searchSizedDomain(type, mask, search);
+    domainFrames.pop();
+    const parent = domainFrames.at(-1);
+    if (parent !== undefined) {
+      addReads(parent, domainFrames.length - 1, frame.reads);
+      for (const key of frame.keys) parent.keys.add(key);
+      for (const target of frame.targets) parent.targets.add(target);
+      addDepths(parent, frame, 0, 0);
+    }
+    if (!frame.isOuter) {
+      const stored: DomainRow = {
+        mask,
+        node: search.node,
+        isHeldOptional,
+        isMethod,
+        isSampling,
+        eagerRung,
+        numberRung,
+        isRunAllowed,
+        found,
+        effects: domainEffects.slice(frame.effectStart),
+        reads: new Map([...frame.reads].map((read) => [read[0], read[1]?.type] as const)),
+        keys: frame.keys,
+        targets: frame.targets,
+        mostExpanding: frame.mostExpanding - expandingDepth,
+        leastExpandingCut: frame.leastExpandingCut - expandingDepth,
+        mostConstructing: frame.mostConstructing - constructingDepth,
+        leastConstructingCut: frame.leastConstructingCut - constructingDepth,
+      };
+      if (rows === undefined) domainRows.set(type, [stored]);
+      else rows.push(stored);
+    }
+    if (domainFrames.length === 0) domainEffects.length = 0;
+    return found;
+  };
+  const searchSizedDomain = (
+    type: ts.Type,
+    mask: number,
+    search: DomainSearch,
   ): (Domain | Infinite)[] => {
     if (isDateType(type) && isSampling) return getUniform(getDateDomain(type, mask));
     const isConstructing = hasMethods(type) && isSampling;
     const constructed = isConstructing ? getConstructedDomain(type, mask) : NOT_CONSTRUCTED;
     const listedMask = getRungMask(mask, (index) => constructed[index] === undefined);
-    const expanded =
-      listedMask === 0
-        ? NOT_LISTED
-        : findListedDomain(type, listedMask, node, isHeldOptional, isMethod);
+    const expanded = listedMask === 0 ? NOT_LISTED : findListedDomain(type, listedMask, search);
     const retriedMask =
       isConstructing || !isSampling
         ? 0
@@ -1932,11 +2257,10 @@ export const frameModel = (
   const findListedDomain = (
     type: ts.Type,
     mask: number,
-    node?: ts.TypeNode,
-    isHeldOptional = false,
-    isMethod = false,
+    search: DomainSearch = {},
   ): (Domain | Infinite)[] => {
     const key = getExpansionKey(type);
+    readListedCut(key);
     if (
       (expandingByKey.get(key) ?? NO_TYPES).some((outerType) => isSameExpansion(outerType, type))
     ) {
@@ -1949,7 +2273,7 @@ export const frameModel = (
       });
     }
     const same = enterExpansion(key, type);
-    const domains = findExpandedDomain(type, mask, node, isHeldOptional, isMethod);
+    const domains = findExpandedDomain(type, mask, search);
     leaveExpansion(key, same);
     return domains;
   };
@@ -1963,8 +2287,9 @@ export const frameModel = (
       (sum, field, position) =>
         sum +
         (keys[position].length +
-          replaceFieldTokens(
-            field.text,
+          replaceTokens(
+            writeBoundNames(field.text),
+            FIELD_MARK,
             (token) => `${fieldBases.get(token) ?? ""}${"_".repeat(suffix)}`,
           ).length +
           6) *
@@ -1974,13 +2299,14 @@ export const frameModel = (
   const findExpandedDomain = (
     type: ts.Type,
     mask: number,
-    node: ts.TypeNode | undefined,
-    isHeldOptional: boolean,
-    isMethod: boolean,
+    search: DomainSearch,
   ): (Domain | Infinite)[] => {
-    const substituted = substitutions.get(type);
+    const substituted = getSubstitution(type);
     if (substituted !== undefined && substituted !== type) {
-      return findSizedDomain(substituted, mask, undefined, isHeldOptional, isMethod);
+      return findSizedDomain(substituted, mask, {
+        isHeldOptional: search.isHeldOptional,
+        isMethod: search.isMethod,
+      });
     }
     if (!isSampling && isSampled(type)) {
       return getUniform(getInfinite(type, "tla-ts can choose only some of its values"));
@@ -2006,7 +2332,7 @@ export const frameModel = (
         mask,
         `${checker.typeToString(type)} := ${UNKNOWN_VALUES.map((value) => value.label).join(", ")}`,
       );
-      const index = names.getFresh("index");
+      const index = getBoundName("index");
       return getUniform({
         text: `{[unknown |-> ${index}] : ${index} \\in 1..${UNKNOWN_VALUES.length}}`,
         size: UNKNOWN_VALUES.length,
@@ -2015,10 +2341,10 @@ export const frameModel = (
     }
     if (type.flags & ts.TypeFlags.Boolean) return getUniform({ text: "BOOLEAN", size: 2 });
     if (type.isUnion()) {
-      const members = isHeldOptional
+      const members = search.isHeldOptional
         ? type.types.filter((member) => !isMissing(member))
         : type.types;
-      const writtenNode = findWrittenNode(type, node);
+      const writtenNode = findWrittenNode(type, search.node);
       const written = writtenNode === undefined ? [] : getWrittenMembers(writtenNode);
       const places = new Map<ts.Type, WrittenPlace>();
       for (let place = 0; place < written.length; place++) {
@@ -2062,8 +2388,7 @@ export const frameModel = (
         otherTypes.map((inner) => inner.member),
         otherTypes.map((inner) => inner.node),
         mask,
-        () => false,
-        isMethod,
+        { isMethod: search.isMethod },
       );
       return mapRungs(mask, [listedOthers], (index): Domain | Infinite => {
         const others = listedOthers[index];
@@ -2086,7 +2411,7 @@ export const frameModel = (
           ? others.map((other, position) => {
               const kind = getValueKind(otherTypes[position].member);
               if (other.isTagged === true || kind === "bigint") return other;
-              const value = names.getFresh("value");
+              const value = getBoundName("value");
               return {
                 text: `{[${kind} |-> ${value}] : ${value} \\in (${other.text})}`,
                 size: other.size,
@@ -2119,7 +2444,7 @@ export const frameModel = (
     if (literal !== undefined) return getUniform({ text: `{${literal}}`, size: 1 });
     if (type.flags & ts.TypeFlags.Number) return getUniform(RUNGS[numberRung].numbers);
     if (type.flags & ts.TypeFlags.BigInt) {
-      const integer = names.getFresh("integer");
+      const integer = getBoundName("integer");
       return getUniform({ text: `{[bigint |-> ${integer}] : ${integer} \\in -3..3}`, size: 7 });
     }
     if (type.flags & ts.TypeFlags.String) {
@@ -2134,7 +2459,7 @@ export const frameModel = (
     ) {
       const listedElements = findDomains(
         isTypeReference(type) ? checker.getTypeArguments(type) : [],
-        getArgumentNodes(type, node),
+        getArgumentNodes(type, search.node),
         mask,
       );
       const flags =
@@ -2155,7 +2480,7 @@ export const frameModel = (
             return { text: `SUBSET (${elements[0].text})`, size: 2 ** elements[0].size };
           }
           if (isMapType(type)) {
-            const keys = names.getFresh("keys");
+            const keys = getBoundName("keys");
             return {
               text: `UNION {[${keys} -> (${elements[1].text})] : ${keys} \\in SUBSET (${elements[0].text})}`,
               size: (1 + elements[1].size) ** elements[0].size,
@@ -2176,18 +2501,16 @@ export const frameModel = (
           if (elements.length > 1) {
             return { text: elements.map((element) => `(${element.text})`).join(" \\X "), size };
           }
-          const element = names.getFresh("element");
+          const element = getBoundName("element");
           return { text: `{<<${element}>> : ${element} \\in (${elements[0].text})}`, size };
         },
       );
     }
     const isIterable = getTypeName(type) === "Iterable";
     if ((checker.isArrayType(type) || isIterable) && isTypeReference(type)) {
-      const elements = findSizedDomain(
-        checker.getTypeArguments(type)[0],
-        mask,
-        getArgumentNodes(type, node)[0],
-      );
+      const elements = findSizedDomain(checker.getTypeArguments(type)[0], mask, {
+        node: getArgumentNodes(type, search.node)[0],
+      });
       return mapRungs(mask, [elements, RUNGS], (index, group) => {
         const element = elements[index];
         if (isUnlisted(element)) return element;
@@ -2236,9 +2559,9 @@ export const frameModel = (
         if (isUnlisted(keyDomain)) {
           addAssumed(
             group,
-            `${isMethod ? "methods" : "callbacks"} whose first argument no table keys as constants`,
+            `${search.isMethod ? "methods" : "callbacks"} whose first argument no table keys as constants`,
           );
-          const value = names.getFresh("value");
+          const value = getBoundName("value");
           return {
             text: `{[constant |-> ${value}] : ${value} \\in (${values.text})}`,
             size: values.size,
@@ -2246,9 +2569,9 @@ export const frameModel = (
         }
         addAssumed(
           group,
-          `${isMethod ? "methods" : "callbacks"} as tables of ${first === undefined ? "no argument" : "their first argument"}`,
+          `${search.isMethod ? "methods" : "callbacks"} as tables of ${first === undefined ? "no argument" : "their first argument"}`,
         );
-        const table = names.getFresh("table");
+        const table = getBoundName("table");
         return {
           text: `{[callback |-> ${table}] : ${table} \\in [(${keyDomain.text}) -> (${values.text})]}`,
           size: values.size ** keyDomain.size,
@@ -2257,7 +2580,7 @@ export const frameModel = (
     }
     const declared = type.getProperties();
     const writtenKeys = declared.some((property) => property.declarations === undefined)
-      ? (findWrittenKeys(type, node) ?? [])
+      ? (findWrittenKeys(type, search.node) ?? [])
       : undefined;
     const getKeyPlace = (name: string) => {
       const place = writtenKeys?.findIndex((members) => members.includes(name)) ?? -1;
@@ -2306,7 +2629,10 @@ export const frameModel = (
           product * (isOptionalField(position) ? field.size + 1 : field.size),
         1,
       );
-    const listedFields = findDomains(fieldTypes, fieldNodes, mask, isOptionalField, true);
+    const listedFields = findDomains(fieldTypes, fieldNodes, mask, {
+      isHeldOptional: isOptionalField,
+      isMethod: true,
+    });
     const outerNumbers = numberRung;
     const narrowedNumbers = RUNGS.map(() => outerNumbers);
     for (let narrower = outerNumbers + 1; narrower < RUNGS.length; narrower++) {
@@ -2316,7 +2642,10 @@ export const frameModel = (
       });
       if (largeMask === 0) break;
       numberRung = narrower;
-      const narrowed = findDomains(fieldTypes, fieldNodes, largeMask, isOptionalField, true);
+      const narrowed = findDomains(fieldTypes, fieldNodes, largeMask, {
+        isHeldOptional: isOptionalField,
+        isMethod: true,
+      });
       numberRung = outerNumbers;
       let isNarrowed = false;
       for (let index = 0; index < RUNGS.length; index++) {
@@ -2372,7 +2701,7 @@ export const frameModel = (
           );
         }
         if (getRecordLength(keys, fields, optional, MOST_FIELD_SUFFIX) > MOST_DOMAIN_CHARACTERS) {
-          unsureRungs |= group;
+          addUnsure(group);
         }
         const parts = Array.from({ length: 2 ** optional.length }, (_value, held) => {
           const shown = keys.flatMap((_innerValue, position) => {
@@ -2380,7 +2709,7 @@ export const frameModel = (
             return bit === -1 || held & (1 << bit) ? [position] : [];
           });
           return shown.length === 0
-            ? { text: `{[${names.getFresh("field")} \\in {} |-> TRUE]}`, size: 1 }
+            ? { text: `{[${getBoundName("field")} \\in {} |-> TRUE]}`, size: 1 }
             : {
                 text: `[${shown.map((position) => `${keys[position]} : (${fields[position].text})`).join(", ")}]`,
                 size: shown.reduce((product, position) => product * fields[position].size, 1),
@@ -2424,7 +2753,7 @@ export const frameModel = (
   };
   const findRungDomain = (type: ts.Type, node?: ts.TypeNode) => {
     eagerRung = RUNGS.indexOf(rung);
-    return findSizedDomain(type, 1 << eagerRung, node)[eagerRung];
+    return findSizedDomain(type, 1 << eagerRung, { node })[eagerRung];
   };
   const findDomain = (type: ts.Type, node: ts.TypeNode | undefined) =>
     getListedText(type, findRungDomain(type, node));
@@ -2434,7 +2763,7 @@ export const frameModel = (
   const getDomain = (parameter: Parameter) => {
     const node = parameter.node;
     const domain = findDomain(parameter.type, node.type);
-    if (!isInfinite(domain)) return domain;
+    if (!isInfinite(domain)) return writeBoundNames(domain);
     const name = ts.isIdentifier(node.name) ? node.name.text : undefined;
     if (name === undefined) throw new TlaTypeScriptError(getMessage(domain), node);
     throw new TlaTypeScriptError(
@@ -2681,8 +3010,8 @@ export const frameModel = (
     }
     const domains = parameters.map((parameter) =>
       parameter.node.dotDotDotToken === undefined
-        ? findSizedDomain(parameter.type, mask, parameter.node.type)
-        : findListedDomain(parameter.type, mask, parameter.node.type),
+        ? findSizedDomain(parameter.type, mask, { node: parameter.node.type })
+        : findListedDomain(parameter.type, mask, { node: parameter.node.type }),
     );
     const guarded: ReadonlyMap<Parameter, boolean> = isStep
       ? readGuards(definition, parameters)
@@ -2690,9 +3019,9 @@ export const frameModel = (
     return (index: number): ExportFacts => ({
       parameters,
       domains: domains.map((domain) => domain[index]),
-      assumed: [...new Set([...assumed[index]].map(resolveFields))].toSorted(
-        (left, right) => Number(right.includes(" := ")) - Number(left.includes(" := ")),
-      ),
+      assumed: [
+        ...new Set([...assumed[index]].map((note) => writeBoundNames(resolveFields(note)))),
+      ].toSorted((left, right) => Number(right.includes(" := ")) - Number(left.includes(" := "))),
       guarded,
     });
   };
@@ -2794,7 +3123,6 @@ export const frameModel = (
       : "";
     const props = getParameters(definition).at(0);
     const shownName = getShownName(definition);
-    const calledName = definition.imported?.path ?? definition.name;
     const untyped =
       reason === undefined || isStep || getTag(definition) !== undefined
         ? undefined
@@ -2808,13 +3136,13 @@ export const frameModel = (
     if (untyped !== undefined && sites.length > 0) {
       callSites.set(definition.name, sites);
       notes.push(
-        `tla-ts calls ${calledName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${untypedKind}: ${sites.map((site) => site.origin).join(", ")}`,
+        `tla-ts calls ${shownName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${untypedKind}: ${sites.map((site) => site.origin).join(", ")}`,
       );
       return true;
     }
     if (reason !== undefined)
       notes.push(
-        `tla-ts ${isComponent || isHook ? `renders no ${shownName}` : `calls no ${calledName}`}${signatureText}: ${reason}`,
+        `tla-ts ${isComponent || isHook ? "renders" : "calls"} no ${shownName}${signatureText}: ${reason}`,
       );
     else if (isComponent)
       notes.push(
@@ -2825,7 +3153,7 @@ export const frameModel = (
         `tla-ts renders ${shownName} as a React hook, in a component that calls it${definition.node.parameters.length === 0 ? "" : " with each argument list"}, with react-dom/server's renderToString${signatureText}${taking}`,
       );
     else if (signatureText !== "" || taking !== "")
-      notes.push(`tla-ts calls ${calledName}${signatureText}${taking}`);
+      notes.push(`tla-ts calls ${shownName}${signatureText}${taking}`);
     if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
   });
@@ -2883,7 +3211,7 @@ export const frameModel = (
       const variableNotes = assumed[RUNGS.indexOf(rung)];
       variableNotes.clear();
       const domain = findDomain(getType(declaration), declaration.type);
-      const taken = [...variableNotes];
+      const taken = [...variableNotes].map(writeBoundNames);
       if (isInfinite(domain)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
@@ -2893,7 +3221,7 @@ export const frameModel = (
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: only a call's arguments take ${taken.join("; ")}`,
         );
       } else {
-        init.push(`${variable.name} \\in ${domain}`);
+        init.push(`${variable.name} \\in ${writeBoundNames(domain)}`);
       }
     }
   }
@@ -2943,7 +3271,9 @@ export const frameModel = (
     const typeDomains = parameters.map((parameter, index) =>
       chosen.has(parameter) ? findDomain(parameter.type, parameter.node.type) : domains[index],
     );
-    const finite = typeDomains.flatMap((domain) => (isInfinite(domain) ? [] : [domain]));
+    const finite = typeDomains.flatMap((domain) =>
+      isInfinite(domain) ? [] : [writeBoundNames(domain)],
+    );
     if (finite.length < typeDomains.length) {
       fairness.push(`${kind}(${step})`);
       return;
@@ -3124,6 +3454,15 @@ export const frameModel = (
     ),
     ...(exits.length > 0 ? ["CHECK_DEADLOCK FALSE"] : []),
   ].join("\n");
+  const calledPaths = new Map<string, CalledPath>();
+  for (const [field, constructor] of constructors) {
+    calledPaths.set(field, {
+      path: constructor.path,
+      module: constructor.module,
+      isNew: constructor.isNew,
+      runner: constructor.runner,
+    });
+  }
   return {
     isScript: called.length === 0,
     exportCounts: hasExports(sourceFile)
@@ -3140,7 +3479,7 @@ export const frameModel = (
     notes,
     bindings,
     imported,
-    constructors,
+    constructors: calledPaths,
     properties: new Set(
       exported.flatMap((definition) => (definition.label === undefined ? [] : [definition.name])),
     ),

@@ -23,14 +23,21 @@ const LINE = TEST262_RUNS.map((run, index) => {
 const WIDE_GAP_PERCENT = 13;
 const NARROW_GAP_PERCENT = 26;
 
-const getSpacedLabels = (ticks: { label: string; index: number }[], gapPercent: number) =>
-  ticks.reduceRight<{ label: string; index: number }[]>(
-    (kept, tick) =>
-      kept.length === 0 || getX(kept[0].index) - getX(tick.index) >= gapPercent
-        ? [tick, ...kept]
-        : kept,
-    [],
-  );
+interface LabelTick {
+  label: string;
+  index: number;
+}
+
+const getSpacedLabels = (ticks: LabelTick[], gapPercent: number) => {
+  const kept: LabelTick[] = [];
+  for (let position = ticks.length - 1; position >= 0; position--) {
+    const tick = ticks[position];
+    if (kept.length === 0 || getX(kept[kept.length - 1].index) - getX(tick.index) >= gapPercent) {
+      kept.push(tick);
+    }
+  }
+  return kept.reverse();
+};
 
 const FIRST_OF_DATES = TEST262_RUNS.flatMap((run, index) =>
   run.label === TEST262_RUNS[index - 1]?.label ? [] : [{ label: run.label, index }],
@@ -149,25 +156,27 @@ export const Test262Chart = () => {
           ))}
         </div>
       </div>
-      <table className="sr-only">
-        <caption>test262 tests passing after each full run</caption>
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Passing</th>
-            <th>Share</th>
-          </tr>
-        </thead>
-        <tbody>
-          {TEST262_RUNS.map((run, runIndex) => (
-            <tr key={runIndex}>
-              <td>{run.label}</td>
-              <td>{run.passed.toLocaleString()}</td>
-              <td>{getTest262Percent(run)}</td>
+      <div className="sr-only">
+        <table>
+          <caption>test262 tests passing after each full run</caption>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Passing</th>
+              <th>Share</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {TEST262_RUNS.map((run, runIndex) => (
+              <tr key={runIndex}>
+                <td>{run.label}</td>
+                <td>{run.passed.toLocaleString()}</td>
+                <td>{getTest262Percent(run)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 };

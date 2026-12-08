@@ -8,24 +8,14 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import type { Search } from "@/lib/search";
 import { MazeBoard } from "./maze-board";
 import { useMazeReplay } from "./maze-replay";
-import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
-
-const DIRECTIONS = [
-  { name: "up", move: [0, -1], key: "ArrowUp", glyph: "↑" },
-  { name: "left", move: [-1, 0], key: "ArrowLeft", glyph: "←" },
-  { name: "down", move: [0, 1], key: "ArrowDown", glyph: "↓" },
-  { name: "right", move: [1, 0], key: "ArrowRight", glyph: "→" },
-] as const;
-
-type Direction = (typeof DIRECTIONS)[number];
-
-const getNextSquare = (from: Square, direction: Direction): Square => {
-  const next = { x: from.x + direction.move[0], y: from.y + direction.move[1] };
-  const square = MAZE_MAP[next.y]?.[next.x];
-  return square === undefined || square === "#" ? from : next;
-};
+import { DIRECTIONS, type Direction, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
 
 const isSame = (first: Square, second: Square) => first.x === second.x && first.y === second.y;
+
+export interface MazeCall {
+  player: Square;
+  isMoved: boolean;
+}
 
 interface MazeProps {
   start: Square;
@@ -37,7 +27,7 @@ interface MazeProps {
   isBugHeld: boolean;
   isIntroHidden: boolean;
   /** Runs on each move the reader asks for, with where it left the robot. */
-  onCall: (player: Square, isMoved: boolean) => void;
+  onCall: (call: MazeCall) => void;
   onBugFound: () => void;
 }
 
@@ -54,7 +44,10 @@ export const Maze = (props: MazeProps) => {
   const player = trail[trail.length - 1];
   const cameFrom = trail.at(-2);
   const hasBug = isSame(player, MAZE_HEART);
-  const replay = useMazeReplay(props.search, props.isPaused, props.isBugHeld);
+  const replay = useMazeReplay(props.search, {
+    isPaused: props.isPaused,
+    isBugHeld: props.isBugHeld,
+  });
   const isBugShown = replay ? replay.isBugShown : hasBug;
   const rootRef = useRef<HTMLDivElement>(null);
   const isInView = useInView(rootRef, { amount: 0.5 });
@@ -64,7 +57,7 @@ export const Maze = (props: MazeProps) => {
     const from = hasBug ? start : player;
     const next = getNextSquare(from, direction);
     setTrail(hasBug ? [start, next] : isSame(next, from) ? trail : [...trail, next]);
-    props.onCall(next, !isSame(next, from));
+    props.onCall({ player: next, isMoved: !isSame(next, from) });
     if (isSame(next, MAZE_HEART)) props.onBugFound();
   };
   useEffect(() => {

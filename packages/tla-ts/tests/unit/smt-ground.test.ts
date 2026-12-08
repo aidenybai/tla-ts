@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 5000 }, (line) => output.push(line));
-  return output;
-};
+const run = (lines: string[]) => runSmtlib(lines, 5000);
 
 const CLOSED_QUANTIFIER = "(forall ((y Int)) (> (f y) 0))";
 const FAILED_PROBE = '(error "tactic failed: fail tactic")';

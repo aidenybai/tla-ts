@@ -50,7 +50,12 @@ const checkOnTier = async (options: CheckOptions) => {
     isTierDeclined = true;
     return undefined;
   };
-  const result = await checkSequentially(options, 0, { now: () => 0 }, markTierDeclined);
+  const result = await checkSequentially(
+    options,
+    0,
+    { now: () => 0 },
+    { checkInParallel: markTierDeclined },
+  );
   return {
     isTierDeclined,
     counts: [result.generatedStates, result.distinctStates, result.depth],
@@ -175,8 +180,10 @@ describe("typed tier matches TLC", () => {
     ["AssumedClosure", 5],
     ["AssumedPaths", 5],
     ["LoopDependentBounds", 3],
+    ["StepLoopBounds", 541],
     ["ConstantTables", 151],
     ["FairDisjuncts", 337],
+    ["ScalarMemberships", 96],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -1079,6 +1086,35 @@ describe("typed tier matches TLC", () => {
       ).toEqual({ isTierDeclined: false, counts: [3, 2, 2], message: undefined });
     },
   );
+
+  it("leaves an operator argument unevaluated until the body reaches it, as TLC does", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nf == [n \\in 0..2 |-> n]\nPick(isLow, high) == IF isLow THEN 0 ELSE high\nLarger(a, b) == IF a > b THEN a ELSE b\nInit == x = 0\nNext == x' = Larger(Pick(x < 3, f[x + 5]), (x + 1) % 3)\n====",
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [4, 3, 3], message: undefined });
+  });
+
+  it("compares a next state with a function or sequence EXCEPT one index in a fairness condition, as TLC compares them", async () => {
+    const options = {
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES f, s\nvars == <<f, s>>\nInit == f = [n \\in 1..2 |-> 0] /\\ s = <<0, 0>>\nInc(n) == f' = [f EXCEPT ![n] = (@ + 1) % 3] /\\ s' = [s EXCEPT ![n] = f[n]]\nNext == Inc(1) \\/ Inc(2)\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(Inc(1))\nSettles == <>[](f[2] = 0)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Settles",
+    };
+    expect(await checkOnTier(options)).toEqual({
+      isTierDeclined: false,
+      counts: [33, 16, 7],
+      message: undefined,
+    });
+    const result = await check(options);
+    expect([result.status, result.violation?.trace.length, result.violation?.loopStart]).toEqual([
+      "liveness-violation",
+      7,
+      4,
+    ]);
+  });
 
   it("compiles membership, \\subseteq, \\cup, \\cap and \\ on sets of tuples, records and integers past a mask", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "SetOperations"))).toEqual({

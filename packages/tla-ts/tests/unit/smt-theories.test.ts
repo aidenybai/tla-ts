@@ -3,13 +3,9 @@ import { AstManager, OP_BADD, OP_BSUB, SORT_INT } from "../../src/prover/smt/sol
 import { mkBvApp } from "../../src/prover/smt/solver/bv-decl-plugin";
 import { Egraph } from "../../src/prover/smt/solver/euf/egraph";
 import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 60000 }, (line) => output.push(line));
-  return output;
-};
+const run = (lines: string[]) => runSmtlib(lines, 60000);
 
 const mkSwappedPair = (operator: number) => {
   const manager = new AstManager(new ResourceLimit(Infinity));

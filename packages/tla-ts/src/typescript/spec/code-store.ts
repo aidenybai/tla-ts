@@ -296,9 +296,6 @@ export const getDefinitionName = (definition: CodeNode) => store.getName(definit
 
 export const getDefinitionArity = (definition: CodeNode) => store.counts[definition] - 1;
 
-export const getDefinitionBody = (definition: CodeNode) =>
-  store.getOperand(definition, store.counts[definition] - 1);
-
 const MOST_INDENT = 6;
 const INDENTS = MOST_INDENT + 2;
 
@@ -311,10 +308,12 @@ export const getPlacementId = (
   (((indent + 1) * INDENTS + innerIndent + 1) * INDENTS + blankIndent + 1) * 2 +
   Number(isParenthesized);
 
-const getIndent = (id: number) => Math.floor(id / (2 * INDENTS * INDENTS)) - 1;
-const getInnerIndent = (id: number) => (Math.floor(id / (2 * INDENTS)) % INDENTS) - 1;
-const getBlankIndent = (id: number) => (Math.floor(id / 2) % INDENTS) - 1;
-const isParenthesizedId = (id: number) => id % 2 === 1;
+export const PLACEMENT_COUNT = INDENTS ** 3 * 2;
+
+export const getIndent = (id: number) => Math.floor(id / (2 * INDENTS * INDENTS)) - 1;
+export const getInnerIndent = (id: number) => (Math.floor(id / (2 * INDENTS)) % INDENTS) - 1;
+export const getBlankIndent = (id: number) => (Math.floor(id / 2) % INDENTS) - 1;
+export const isParenthesizedId = (id: number) => id % 2 === 1;
 
 const place = (
   node: CodeNode,
@@ -367,9 +366,21 @@ export const walkStoredCode = (
       for (const match of text.matchAll(CAPITALIZED)) visit(match[0], first === 34);
     }
   };
+  const slots: number[] = [];
+  const nodes: CodeNode[] = [];
   const walkAt = (slot: number) => {
-    const node = walk(codeStore.operands[slot]);
-    codeStore.operands[slot] = node;
+    const base = slots.length;
+    for (let tail = slot; tail >= 0;) {
+      const node = replace(codeStore.operands[tail]);
+      slots.push(tail);
+      nodes.push(node);
+      tail = walkOperands(node);
+    }
+    for (let index = slots.length - 1; index >= base; index--) {
+      codeStore.operands[slots[index]] = nodes[index];
+    }
+    slots.length = base;
+    nodes.length = base;
   };
   const walkRun = (start: number, end: number) => {
     for (let slot = start; slot < end; slot++) walkAt(slot);
@@ -378,8 +389,7 @@ export const walkStoredCode = (
     visitWords(texts[codeStore.names[bound]]);
     walkAt(codeStore.firsts[bound]);
   };
-  const walk = (input: CodeNode): CodeNode => {
-    const node = replace(input);
+  const walkOperands = (node: CodeNode): number => {
     const first = codeStore.firsts[node];
     const count = codeStore.counts[node];
     const name = texts[codeStore.names[node]];
@@ -407,8 +417,7 @@ export const walkStoredCode = (
         visitWords("THEN");
         walkAt(first + 1);
         visitWords("ELSE");
-        walkAt(first + 2);
-        break;
+        return first + 2;
       case CODE_KINDS.Case: {
         const hasOther = codeStore.names[node] === 1;
         visitWords("CASE");
@@ -432,8 +441,7 @@ export const walkStoredCode = (
           walkAt(definitionFirst + params);
         }
         visitWords("IN");
-        walkAt(first + count - 1);
-        break;
+        return first + count - 1;
       case CODE_KINDS.Tuple:
       case CODE_KINDS.SetEnumeration:
       case CODE_KINDS.FunctionApplication:
@@ -478,12 +486,15 @@ export const walkStoredCode = (
         walkAt(first + count - 1);
         break;
     }
-    return node;
+    return -1;
   };
-  return walk(root);
+  const node = replace(root);
+  const tail = walkOperands(node);
+  if (tail >= 0) walkAt(tail);
+  return node;
 };
 
-export class StoredShapes {
+export class Shapes {
   items = new Int32Array(1 << 16);
   length = 0;
 
@@ -494,6 +505,24 @@ export class StoredShapes {
     this.length += 1;
   }
 
+  getHash(start: number) {
+    let hash = 0x811c9dc5;
+    for (let index = start; index < this.length; index++) {
+      hash = Math.imul(hash ^ this.items[index], 0x01000193);
+    }
+    return hash;
+  }
+
+  isSame(start: number, end: number, otherStart: number, otherEnd: number) {
+    if (end - start !== otherEnd - otherStart) return false;
+    for (let index = 0; index < end - start; index++) {
+      if (this.items[start + index] !== this.items[otherStart + index]) return false;
+    }
+    return true;
+  }
+}
+
+export class StoredShapes extends Shapes {
   addHead(codeStore: CodeStore, definition: CodeNode) {
     const params = codeStore.counts[definition] - 1;
     const first = codeStore.firsts[definition];
@@ -575,21 +604,5 @@ export class StoredShapes {
       default:
         return;
     }
-  }
-
-  getHash(start: number) {
-    let hash = 0x811c9dc5;
-    for (let index = start; index < this.length; index++) {
-      hash = Math.imul(hash ^ this.items[index], 0x01000193);
-    }
-    return hash;
-  }
-
-  isSame(start: number, end: number, otherStart: number, otherEnd: number) {
-    if (end - start !== otherEnd - otherStart) return false;
-    for (let index = 0; index < end - start; index++) {
-      if (this.items[start + index] !== this.items[otherStart + index]) return false;
-    }
-    return true;
   }
 }

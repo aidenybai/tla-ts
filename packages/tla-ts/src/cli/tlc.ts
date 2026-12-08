@@ -2,7 +2,7 @@ import { fileSystem } from "../file-system";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
-import type { CheckOptions, ModuleOperator, CheckStatus } from "../check";
+import type { CheckOptions, LearnedSpec, ModuleOperator, CheckStatus, Violation } from "../check";
 import { parseConfig } from "../config";
 import {
   TlaConfigError,
@@ -27,12 +27,7 @@ import { trimJava } from "../java-string";
 import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
 import { CHECK_STACK_MB } from "../worker";
-import {
-  checkSharedGroups,
-  getSharedGroup,
-  holdBackOutput,
-  SHARED_PROGRAM_BUDGET,
-} from "./shared-groups";
+import { checkSharedGroups, getSharedGroup, holdBackOutput } from "./shared-groups";
 import type { CliSettings } from "../search";
 import { getDotHeader, type StateDump } from "../state-graph";
 import {
@@ -91,7 +86,7 @@ import {
   toLibraryPath,
   type JavaProperties,
 } from "./shared";
-import type { CompiledInput } from "./typescript";
+import type { CompiledInput, LearnedInput } from "./typescript";
 import {
   getHeldExports,
   getHeldOutput,
@@ -291,10 +286,9 @@ const checkSpec = async (
   held: HeldOutput | undefined,
   compiled?: CompiledInput,
 ) => {
-  const livenessCheck = args.livenessCheck;
   const version = printer.version;
   printWelcome(printer);
-  const temporary = java.temporaryDirectory ?? tmpdir();
+  const temporary = java.systemProperties.get("java.io.tmpdir") ?? tmpdir();
   // Deviation from TLC: FilenameToStream.java:185 prints this and returns null, so TLC fails with an NPE at the first standard module, where tla-ts reads its own copy and checks the spec.
   if (version !== "1.7.4" && !fileSystem.existsSync(temporary)) {
     console.error(
@@ -380,13 +374,12 @@ const checkSpec = async (
     printFinished();
     return nodeExit.code;
   };
-  const checkedName = compiled === undefined ? "" : basename(compiled.path);
   const exportLines =
     compiled?.exportCounts === undefined
       ? undefined
       : (await import("../typescript/spec/frame")).getExportLines(
           compiled.exportCounts,
-          checkedName,
+          basename(compiled.path),
         );
   const uncalledLine = exportLines?.uncalled;
   const skippedLine = exportLines?.skipped;
@@ -404,23 +397,37 @@ const checkSpec = async (
     if (exitCode !== EXIT_STATUS.abort) printFinished();
     return exitCode;
   };
-  const config = (() => {
+  const readConfig = (input: LearnedInput | undefined) => {
     try {
-      if (compiledConfig !== undefined) return parseConfig(compiledConfig, version);
-      const contents = fileSystem.readFileSync(configPath, "utf8");
-      const given = configPath.endsWith(".tla")
-        ? getEmbeddedConfig(contents, configPath.replaceAll(".tla", ""))
-        : contents;
-      const kept =
-        compiled === undefined
-          ? []
-          : compiled.config.split("\n").filter((line) => line.startsWith("CONSTANT"));
-      return parseConfig([given, ...kept].join("\n"), version);
+      const read = parseConfig(
+        args.configPath === undefined && input !== undefined
+          ? input.config
+          : [
+              configPath.endsWith(".tla")
+                ? getEmbeddedConfig(
+                    fileSystem.readFileSync(configPath, "utf8"),
+                    configPath.replaceAll(".tla", ""),
+                  )
+                : fileSystem.readFileSync(configPath, "utf8"),
+              ...(input?.config.split("\n").filter((line) => line.startsWith("CONSTANT")) ?? []),
+            ].join("\n"),
+        version,
+      );
+      // A script ends where Node's process exits, and a module's exports can always be called again.
+      if (
+        !args.isDeadlockChecked ||
+        compiled?.isScript ||
+        (compiled !== undefined && !args.isModuleDeadlockChecked)
+      ) {
+        read.checkDeadlock = false;
+      }
+      return read;
     } catch (error) {
       if (!(error instanceof TlaConfigError)) throw error;
       return error;
     }
-  })();
+  };
+  const config = readConfig(compiled);
   if (config instanceof TlaConfigError && version === "1.7.4") {
     printer.print(
       MESSAGE_CODE.general,
@@ -431,14 +438,6 @@ const checkSpec = async (
     return EXIT_STATUS.error;
   }
   if (config instanceof TlaConfigError) return printFailure(config);
-  // A script ends where Node's process exits, and a module's exports can always be called again.
-  if (
-    !args.isDeadlockChecked ||
-    compiled?.isScript ||
-    (compiled !== undefined && !args.isModuleDeadlockChecked)
-  ) {
-    config.checkDeadlock = false;
-  }
   const traceSpec = getTraceSpecLocation(
     args,
     version,
@@ -453,10 +452,9 @@ const checkSpec = async (
     printer.print(MESSAGE_CODE.startingSany, MESSAGE_LEVEL.none, "Starting SANY...");
   }
   const specName = isAbsoluteSpec ? fileName : specPath.replace(/\.tla$/, "");
-  const jar = getToolsJar(java);
   const isSpecFound = compiled !== undefined || fileSystem.existsSync(specPath);
   const reportMissingFile =
-    version === "1.7.4" ? createMissingFilePrinter174(specPath, java, jar) : undefined;
+    version === "1.7.4" ? createMissingFilePrinter174(specPath, java) : undefined;
   if (reportMissingFile) {
     if (!isSpecFound && !SANY_174_STANDARD_MODULES.has(fileName)) {
       reportMissingFile(`${fileName}.tla`);
@@ -537,26 +535,36 @@ const checkSpec = async (
                 loadModule(name) ?? standardModules.get(name) ?? extractModule(source, name),
               version,
             );
+      const getRuntimeInvariantSource = (name: string) =>
+        runtimeInvariants.find((invariant) => invariant.module === name)?.source;
+      const workerPrograms =
+        compiled !== undefined && args.workers > 1
+          ? await import("../typescript/spec/worker-program")
+          : undefined;
+      const getLearnedSpec = (input: LearnedInput): LearnedSpec => {
+        const learnedConfig = readConfig(input);
+        if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
+        const learnInput = input.learnEvalSource;
+        return {
+          source: input.source,
+          config: learnedConfig,
+          loadModule: (name) =>
+            getRuntimeInvariantSource(name) ?? input.loadModule(name) ?? loadFile(name),
+          preparedModules: input.preparedModules,
+          workerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
+          learnEvalSource: learnInput && ((key) => getLearnedSpec(learnInput(key))),
+        };
+      };
+      const learnCompiled = compiled?.learnEvalSource;
       const options: CheckOptions & CliSettings = {
+        learnEvalSource: learnCompiled && ((key) => getLearnedSpec(learnCompiled(key))),
         workers: args.workers,
-        workerProgram:
-          compiled !== undefined && compiled.base === undefined && args.workers > 1
-            ? (await import("../typescript/spec/worker-program")).encodeWorkerModules(
-                compiled.preparedModules,
-              )
-            : undefined,
-        livenessCheck:
-          livenessCheck === "off"
-            ? "off"
-            : ["final", "seqfinal"].includes(livenessCheck)
-              ? "final"
-              : "default",
+        workerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
+        livenessCheck: args.livenessCheck,
         seed: args.seed,
         fingerprintPolynomial: args.fingerprintIndex,
         maxSetSize: args.maxSetSize,
         preparedModules: compiled?.preparedModules,
-        base: compiled?.base,
-        rankedStrings: compiled?.strings,
         isLazyValueExpanded: args.isLazyValueExpanded,
         isViewPrinted: args.isViewPrinted,
         dump,
@@ -610,9 +618,7 @@ const checkSpec = async (
           name: invariant.name,
           module: invariant.module,
         })),
-        loadModule: (name) =>
-          runtimeInvariants.find((invariant) => invariant.module === name)?.source ??
-          loadModule(name),
+        loadModule: (name) => getRuntimeInvariantSource(name) ?? loadModule(name),
         overriddenModules: java.overriddenModules,
         loadClass: (name) => {
           const classPath = getClassPath(directory, name);
@@ -656,6 +662,7 @@ const checkSpec = async (
           isDiffTrace: args.isDiffTrace,
           actionStatistics: args.actionStatistics,
           behaviorFile: args.behaviorFile,
+          shownNames: compiled?.shownNames,
           onSimulation: (output) => {
             if (output.kind === "trace-spec") recordedTraceSpec = output.text;
             else printSimulation(printer, output, timing.startTime);
@@ -670,6 +677,7 @@ const checkSpec = async (
           ...options,
           maxDepth: args.dfidDepth,
           isDiffTrace: args.isDiffTrace,
+          shownNames: compiled?.shownNames,
           onOutput: (output) => {
             if (output.kind === "trace-spec") recordedTraceSpec = output.text;
             else if (output.kind === "success" && uncalledLine !== undefined)
@@ -687,7 +695,7 @@ const checkSpec = async (
       // V8's TurboFan compiles the checker's generated functions at a cost that a short search never repays.
       setFlagsFromString("--turbo-filter=-*");
       // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
-      if ((args.workers ?? 1) > 1) setFlagsFromString("--sparkplug");
+      if (args.workers > 1) setFlagsFromString("--sparkplug");
       const result = await check({ ...options, onLongSearch: optimizeEverywhere }).finally(
         optimizeEverywhere,
       );
@@ -701,7 +709,22 @@ const checkSpec = async (
         printFinished();
         return EXIT_STATUS.specEvaluationFailure;
       }
-      printResult(result, printer, timing);
+      const getShownName = (name: string) => compiled?.shownNames?.get(name) ?? name;
+      const showViolation = (violation: Violation | undefined) =>
+        violation && {
+          ...violation,
+          name: getShownName(violation.name),
+          properties: violation.properties?.map(getShownName),
+        };
+      printResult(
+        {
+          ...result,
+          violation: showViolation(result.violation),
+          additionalViolation: showViolation(result.additionalViolation),
+        },
+        printer,
+        timing,
+      );
       if (result.status === "success" && skippedLine !== undefined) console.log(skippedLine);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
@@ -844,19 +867,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   if (held !== undefined && (group?.count ?? paths.length) !== 1) releaseHeldOutput(held);
   if (isShared && group === undefined) {
     return shareFiles(paths.filter(isProgramPath), () =>
-      checkSharedGroups(process.argv.slice(2), paths, (first, count) => {
-        const programPaths = paths.slice(first, first + count).filter(isProgramPath);
-        return programPaths.length > 1
-          ? import("./typescript").then((typescript) =>
-              typescript.compileSharedProgram(
-                programPaths,
-                parsed.maxSetSize,
-                SHARED_PROGRAM_BUDGET,
-                parsed.isStrictThrows,
-              ),
-            )
-          : Promise.resolve(undefined);
-      }),
+      checkSharedGroups(process.argv.slice(2), paths),
     );
   }
   const groupPaths =
@@ -864,18 +875,6 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const programPaths = groupPaths.filter(isProgramPath);
   const checkGroup = async () => {
     const reportChecked = group !== undefined && group.count > 1 ? holdBackOutput() : undefined;
-    const program = group?.program;
-    const innerInputs =
-      program === undefined
-        ? []
-        : await (
-            await import("./typescript")
-          ).compileSharedFiles(program, {
-            maxSetSize: parsed.maxSetSize,
-            seed: parsed.seed,
-            fingerprintPolynomial: parsed.fingerprintIndex,
-            version,
-          });
     return shareFiles(programPaths, async () => {
       for (const [offset, path] of groupPaths.entries()) {
         const index = offset + (group?.first ?? 0);
@@ -903,15 +902,13 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           }
           try {
             const compiled = isTypeScript
-              ? (innerInputs[programPaths.indexOf(path)] ??
-                (await (
+              ? await (
                   await import("./typescript")
-                ).compileTypeScriptFile(
-                  path,
-                  parsed.maxSetSize,
-                  parsed.isStrictThrows,
-                  getHeldExports(),
-                )))
+                ).compileTypeScriptFile(path, {
+                  setBound: parsed.maxSetSize,
+                  isStrict: parsed.isStrictThrows,
+                  heldExports: getHeldExports(),
+                })
               : undefined;
             if (held !== undefined && (compiled?.exportTables?.size ?? 0) === 0) {
               releaseHeldOutput(held);
@@ -956,11 +953,8 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   return checked.find((exitCode) => exitCode !== EXIT_STATUS.success) ?? EXIT_STATUS.success;
 };
 
-const createMissingFilePrinter174 = (
-  specPath: string,
-  java: JavaProperties,
-  jar: string | undefined,
-) => {
+const createMissingFilePrinter174 = (specPath: string, java: JavaProperties) => {
+  const jar = getToolsJar(java);
   const specDirectory = specPath.slice(0, specPath.lastIndexOf("/") + 1);
   const isRelativeToDirectory = !isAbsolute(specPath) && specDirectory !== "";
   const libraries = (isRelativeToDirectory ? [specDirectory] : java.libraries).map(toLibraryPath);

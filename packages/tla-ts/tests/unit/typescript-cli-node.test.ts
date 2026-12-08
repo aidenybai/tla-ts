@@ -650,7 +650,7 @@ describe("the CLI with TypeScript files", () => {
 
     it("stops at a program whose TLA+ code passes the bound", () => {
       const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "values.mjs"), getScript(230_000, 230_000));
+      writeFileSync(join(directory, "values.mjs"), getScript(270_000, 270_000));
       expect(runNode(directory, "values.mjs").status).toBe(0);
       const result = runCli(directory, ["values.mjs"]);
       expect([0, 1]).not.toContain(result.status);
@@ -711,6 +711,19 @@ describe("the CLI with TypeScript files", () => {
       expect(getExit(result)).toEqual(getExit(runNode(directory, "clock.cjs")));
       expect(result.status).toBe(1);
     });
+
+    it("rejects a program that throws in each way a comparison of times with a number off the clock's grid goes", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "clock.cjs"),
+        'const start = performance.now();\nconst end = performance.now();\nif (0.05 < end - start) console.timeStamp("slow");\nthrow new Error("after");\n',
+      );
+      const result = runCli(directory, ["clock.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "clock.cjs")));
+      expect(result.stdout).toContain(
+        "tla-ts takes the run where the host's clock gives -(performance.now() read 2 - performance.now() read 1) < -0.05",
+      );
+    });
   });
 
   describe("stops a program as it loads without rerunning it for TLC's positions", () => {
@@ -758,7 +771,7 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
-  describe("checks each file's model from the state that importing the files in order leaves", () => {
+  describe("checks each file of a shared run as Node runs the file alone", () => {
     const writeModules = (directory: string) => {
       writeFileSync(join(directory, "package.json"), '{"type":"module"}');
       writeFileSync(
@@ -772,10 +785,6 @@ describe("the CLI with TypeScript files", () => {
       writeFileSync(
         join(directory, "second.ts"),
         'import { bump } from "./counter.ts";\nconst seen = bump();\nexport const isSecond = () => seen === 2;\n',
-      );
-      writeFileSync(
-        join(directory, "replay.mjs"),
-        'await import("./first.ts");\nconst second = await import("./second.ts");\nif (!second.isSecond()) throw new Error("isSecond");\n',
       );
       writeFileSync(
         join(directory, "alone.mjs"),
@@ -795,20 +804,33 @@ describe("the CLI with TypeScript files", () => {
               : (/^Error: .*$/m.exec(check)?.[0] ?? check),
         );
 
-    it("agrees with Node", () => {
+    const getMasked = (stdout: string) =>
+      stdout
+        .replace(/\[pid: \d+\]/g, "")
+        .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, "")
+        .replace(/Finished in \S+/g, "");
+
+    it("prints each file's check as a run of the file alone prints it", () => {
       const directory = writeModules(copyFixtures("passing"));
-      expect(runNode(directory, "replay.mjs").status).toBe(0);
-      const result = runCli(directory, ["-shared", "first.ts", "second.ts"]);
-      expect(getChecks(result.stdout)).toEqual(["pass", "pass"]);
-      expect(result.status).toBe(0);
+      expect(runNode(directory, "alone.mjs").status).toBe(0);
+      const flags = ["-fp", "7", "-seed", "1"];
+      const shared = runCli(directory, ["-shared", ...flags, "first.ts", "second.ts"]);
+      const alone = ["first.ts", "second.ts"].map(
+        (file) => `Checking ${file}\n${runCli(directory, [...flags, file]).stdout}`,
+      );
+      expect(getMasked(shared.stdout)).toBe(getMasked(alone.join("\n")));
+      expect(getChecks(shared.stdout)).toEqual([
+        "pass",
+        "Error: Invariant isSecond is violated by the initial state:",
+      ]);
     });
 
     it.each([
-      ["runs", "", ["pass", "pass", "uncalled"]],
-      ["throws", 'if (seen === 3) throw new Error("shared");\n', ["pass", "fail", "uncalled"]],
+      ["runs", ""],
+      ["throws where it runs after the others", 'if (seen === 3) throw new Error("shared");\n'],
     ])(
-      "checks a module without calls where the shared program %s",
-      (_kind, line, expected) => {
+      "checks a module without calls that %s",
+      (_kind, line) => {
         const directory = writeModules(copyFixtures("passing"));
         writeFileSync(
           join(directory, "third.ts"),
@@ -819,7 +841,7 @@ describe("the CLI with TypeScript files", () => {
           getChecks(result.stdout).map((check) =>
             check === "pass" || check === "uncalled" ? check : "fail",
           ),
-        ).toEqual(expected);
+        ).toEqual(["pass", "fail", "uncalled"]);
       },
       120_000,
     );
@@ -843,7 +865,7 @@ describe("the CLI with TypeScript files", () => {
         'import { bump } from "./counter.ts";\nconst seen = bump();\nexport const check = (n: 0 | 1) => {\n  if (n === 1) throw new Error(`seen ${seen}`);\n  return true;\n};\n',
       );
       const result = runCli(directory, ["-shared", "-strictThrows", "first.ts", "thrower.ts"]);
-      expect(result.stdout).toContain('"check throws: seen 2"');
+      expect(result.stdout).toContain('"check throws: seen 1"');
     });
 
     it("checks each file alone without it, as Node runs it alone", () => {
@@ -852,9 +874,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["first.ts", "second.ts"]);
       expect(getChecks(result.stdout)).toEqual([
         "pass",
-        expect.stringMatching(
-          /^Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramCode is false\.$/,
-        ),
+        "Error: Invariant isSecond is violated by the initial state:",
       ]);
     });
   });

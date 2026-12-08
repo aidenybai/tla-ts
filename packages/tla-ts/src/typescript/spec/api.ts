@@ -1,11 +1,10 @@
 import ts from "@typescript/typescript6";
 import type { CompiledSpec, CompileOptions } from "../../compile";
-import { isScript } from "../context";
-import { isEsModule } from "../exceptions";
-import { createLibrary } from "../program";
-import { createMemorySystem, getHostSystem } from "../system";
+import { isEsModule, isScript } from "../context";
+import { createLibrary, type Library } from "../program";
+import { createMemorySystem, getHostSystem, type ProgramSystem } from "../system";
 import { getClockRuns } from "./clock";
-import { compileToJsTla } from "./compile";
+import { compileToJsTla, type JsTlaSpec } from "./compile";
 import { type ExportCounts, getExportCounts } from "./frame";
 import { foldNames } from "./library";
 import { compileModelToJsTla } from "./model";
@@ -48,45 +47,56 @@ interface JsTlaCompiled extends CompiledSpec {
   exportCounts: ExportCounts | undefined;
 }
 
+interface ProgramSources {
+  library?: Library;
+  system?: ProgramSystem;
+}
+
 export const compileJsTla = (
   options: CompileOptions,
   runtime: JsTlaRuntime,
-  library = options.libraries === undefined ? undefined : createLibrary(options.libraries),
-  system = options.files === undefined && ts.sys !== undefined
-    ? getHostSystem()
-    : createMemorySystem(options.files ?? new Map(), {
-        fileName: options.fileName ?? "spec.ts",
-        source: options.source,
-      }),
+  sources: ProgramSources = {},
 ): JsTlaCompiled => {
+  const library =
+    sources.library ??
+    (options.libraries === undefined ? undefined : createLibrary(options.libraries));
+  const system =
+    sources.system ??
+    (options.files === undefined && ts.sys !== undefined
+      ? getHostSystem()
+      : createMemorySystem(options.files ?? new Map(), {
+          fileName: options.fileName ?? "spec.ts",
+          source: options.source,
+        }));
   const fileName = options.fileName ?? "spec.ts";
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
   const model = isScript(sourceFile)
     ? undefined
-    : compileModelToJsTla(options.source, fileName, runtime, library, true, undefined, system);
+    : compileModelToJsTla(options.source, fileName, runtime, { library, system });
   const isScriptFile = model === undefined || model.isScript;
   const spec =
     model !== undefined && !model.isScript
       ? model
-      : compileToJsTla(
-          options.source,
-          fileName,
-          runtime,
-          !system.isHost || isEsModule(sourceFile),
-          { steps: SCRIPT_STEPS, entries: [] },
+      : compileToJsTla(options.source, fileName, runtime, {
+          isModule: !system.isHost || isEsModule(sourceFile),
+          model: { steps: SCRIPT_STEPS, entries: [] },
           system,
-        );
-  return {
-    name: spec.name,
-    source: spec.source,
+        });
+  const getCompiled = (compiled: JsTlaSpec): CompiledSpec => ({
+    name: compiled.name,
+    source: compiled.source,
     // A spec without variables has a next-state action that TLC reads only within a formula.
     config: isScriptFile
-      ? spec.config.replace("INIT Init\nNEXT Next", "SPECIFICATION Spec")
-      : /^CHECK_DEADLOCK /m.test(spec.config)
-        ? spec.config
-        : `${spec.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`,
-    loadModule: spec.loadModule,
-    preparedModules: spec.preparedModules,
+      ? compiled.config.replace("INIT Init\nNEXT Next", "SPECIFICATION Spec")
+      : /^CHECK_DEADLOCK /m.test(compiled.config)
+        ? compiled.config
+        : `${compiled.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`,
+    loadModule: compiled.loadModule,
+    preparedModules: compiled.preparedModules,
+    learnEvalSource: (key) => getCompiled(compiled.learnEvalSource(key)),
+  });
+  return {
+    ...getCompiled(spec),
     codeLength: spec.codeLength,
     exportCounts: getExportCounts(sourceFile, model),
     regions: spec.regions.flatMap((region) => {
