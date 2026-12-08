@@ -1,13 +1,9 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 import { PATTERN_DATABASE } from "../../src/prover/smt/solver/pattern-database-text";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 5000 }, (line) => output.push(line));
-  return output.join("\n").split("\n");
-};
+const run = (lines: string[]) => runSmtlib(lines, 5000).join("\n").split("\n");
 
 const PREDICATES = ["(declare-fun p (Int Int) Bool)", "(declare-fun q (Int) Bool)"];
 

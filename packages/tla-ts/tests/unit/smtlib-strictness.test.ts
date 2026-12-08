@@ -1,13 +1,9 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
 import { Z3_PARAMETERS } from "../../src/prover/smt/solver/z3-parameters-text";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 60000 }, (line) => output.push(line));
-  return output;
-};
+const run = (lines: string[]) => runSmtlib(lines, 60000);
 
 describe("applications of the builtin operators, as Z3 5.3.2 makes them", () => {
   it("joins Bool with Int and Real, and coerces a Boolean argument to ite", () => {
