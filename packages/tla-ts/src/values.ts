@@ -375,7 +375,6 @@ const isPageHashReady = (page: CanonicalPage) =>
 const writePageRecord = (page: CanonicalPage, slot: number, record: Value) =>
   writePageRecords(page, [slot], [record]);
 
-/** A page with records written at slots, as EXCEPTs that write one at a time leave it. */
 export const writePageRecords = (page: CanonicalPage, slots: number[], values: Value[]) => {
   const writtenSlots = page.writtenSlots?.slice() ?? new Int32Array(PAGE_SIZE / 32);
   const records = page.records.slice();
@@ -5962,7 +5961,6 @@ export const findDomainPosition = (functionValue: FunctionValue, key: Value) => 
     : undefined;
 };
 
-/** The position of a key in a function's domain, or -1 where the domain lacks it. */
 export const findKeyPosition = (functionValue: FunctionValue, argument: Value) =>
   findKeyIndexLikeTlc(functionValue, argument, describeMissingArgument);
 
