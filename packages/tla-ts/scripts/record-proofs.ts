@@ -93,7 +93,7 @@ const recordModule = async (module: CorpusModule): Promise<ModuleProofRecord> =>
       LIBRARY_PATH,
       basename(module.path),
     ],
-    dirname(module.path),
+    { directory: dirname(module.path) },
   );
   const inputsDirectory = join(PROOF_INPUTS_DIRECTORY, module.id);
   rmSync(inputsDirectory, { recursive: true, force: true });

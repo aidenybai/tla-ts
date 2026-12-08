@@ -44,7 +44,7 @@ const runTlapm = async (path: string) => {
       LIBRARY_PATH,
       basename(path),
     ],
-    dirname(path),
+    { directory: dirname(path) },
   );
   rmSync(cacheDirectory, { recursive: true, force: true });
   return run.output;
