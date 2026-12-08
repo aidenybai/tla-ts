@@ -475,6 +475,10 @@ export const createEnvironment = (
       }
     };
   }
+  const print = (text: string) => {
+    runtime.printed++;
+    options.print(text);
+  };
   runtime.printPrompt =
     options.printPrompt ??
     ((text, code) => options.print(formatPrompt(runtime.isTool, text, code)));
@@ -631,7 +635,7 @@ export const createEnvironment = (
   const addStandardModule = (name: string): Symbols | undefined => {
     const cached = standardExports.get(name);
     if (cached) return cached;
-    const operators = getStandardOperators(name, options.print, runtime, options.files);
+    const operators = getStandardOperators(name, print, runtime, options.files);
     if (!operators) return undefined;
     for (const dependency of STANDARD_DEPENDENCIES.get(name) ?? []) addStandardModule(dependency);
     const exported: Symbols = new Map();
@@ -901,7 +905,7 @@ export const createEnvironment = (
       ANNOTATED_OVERRIDE_MODULES.has(name) || options.overriddenModules?.has(name) === true;
     for (const operator of getJavaOverrides(
       name,
-      options.print,
+      print,
       runtime,
       options.files,
       evaluateReplaced,

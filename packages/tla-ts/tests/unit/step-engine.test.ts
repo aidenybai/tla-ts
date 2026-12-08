@@ -2358,6 +2358,50 @@ export const add = (first: Box, second: Box) => first.value + second.value;
   });
 });
 
+describe("reuses a conversion within one expansion", () => {
+  const getSource = (most: number) =>
+    `class Box {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+}
+let total = 0;
+export const box = (value: 0 | 1 | 2): Box => new Box(value);
+export const add = (first: Box, second: Box) => {
+  total = Math.min(total + first.value + second.value, 6);
+  if (total > ${most}) throw new Error("total " + total);
+};
+`;
+  const runNode = (most: number) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--input-type=module-typescript",
+        "-e",
+        `${getSource(most)}add(box(2), box(2));\nadd(box(0), box(1));`,
+      ],
+      { encoding: "utf8" },
+    );
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(runNode(6).status).toBe(0);
+    const native = await checkModel(getSource(6), "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Convert reused")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
+    expect(getCounts(await checkModel(getSource(6), "on"))).toEqual(getCounts(native));
+  });
+
+  it("stops where Node and JS.tla stop on a larger total", async () => {
+    expect(runNode(4).stderr).toContain("Error: total 5");
+    const native = await checkModel(getSource(4), "differential");
+    expect(native.message).toContain("total 5");
+    expect(getEntries(native, "Convert reused")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(4), "off")));
+  });
+});
+
 describe("writes to an object whose record a set of arguments built", () => {
   const getSource = (most: number) =>
     `class Counter {
