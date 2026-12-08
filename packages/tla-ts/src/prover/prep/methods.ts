@@ -53,29 +53,35 @@ const DEFAULT_METHODS: Method[] = [
   { prover: "isabelle", timeLimitMs: ISABELLE_SECONDS * 1000, tactic: "auto" },
 ];
 
-const PROVERS: Record<string, { prover: Prover; seconds: number; isBudgeted?: boolean }> = {
-  zenon: { prover: "zenon", seconds: ZENON_SECONDS },
-  isabelle: { prover: "isabelle", seconds: ISABELLE_SECONDS },
-  yices: { prover: "yices", seconds: 30 },
-  ls4: { prover: "ls4", seconds: LS4_SECONDS },
-  z3: { prover: "z3", seconds: SMT_SECONDS, isBudgeted: true },
-  smt: { prover: "smt", seconds: SMT_SECONDS, isBudgeted: true },
-  cvc3: { prover: "cvc4", seconds: SMT_SECONDS },
-  cooper: { prover: "cooper", seconds: Infinity },
-  fail: { prover: "fail", seconds: Infinity },
-  smt2lib: { prover: "smt", seconds: SMT_SECONDS, isBudgeted: true },
-  smt2z3: { prover: "z3", seconds: SMT_SECONDS, isBudgeted: true },
-  smt3: { prover: "smt", seconds: SMT_SECONDS, isBudgeted: true },
-  z33: { prover: "z3", seconds: SMT_SECONDS, isBudgeted: true },
-  cvc33: { prover: "cvc4", seconds: SMT_SECONDS },
-  yices3: { prover: "yices", seconds: SMT_SECONDS },
-  verit: { prover: "verit", seconds: SMT_SECONDS },
-  zipper: { prover: "zipper", seconds: 30 },
-  spass: { prover: "spass", seconds: SMT_SECONDS },
-  tptp: { prover: "tptp", seconds: SMT_SECONDS },
-  trivial: { prover: "trivial", seconds: 0 },
-  ...Object.fromEntries([...FRONTENDS].map((name) => [name, { prover: name, seconds: 0 }])),
-};
+interface KnownProver {
+  prover: Prover;
+  seconds: number;
+  isBudgeted?: boolean;
+}
+
+const PROVERS = new Map<string, KnownProver>([
+  ["zenon", { prover: "zenon", seconds: ZENON_SECONDS }],
+  ["isabelle", { prover: "isabelle", seconds: ISABELLE_SECONDS }],
+  ["yices", { prover: "yices", seconds: 30 }],
+  ["ls4", { prover: "ls4", seconds: LS4_SECONDS }],
+  ["z3", { prover: "z3", seconds: SMT_SECONDS, isBudgeted: true }],
+  ["smt", { prover: "smt", seconds: SMT_SECONDS, isBudgeted: true }],
+  ["cvc3", { prover: "cvc4", seconds: SMT_SECONDS }],
+  ["cooper", { prover: "cooper", seconds: Infinity }],
+  ["fail", { prover: "fail", seconds: Infinity }],
+  ["smt2lib", { prover: "smt", seconds: SMT_SECONDS, isBudgeted: true }],
+  ["smt2z3", { prover: "z3", seconds: SMT_SECONDS, isBudgeted: true }],
+  ["smt3", { prover: "smt", seconds: SMT_SECONDS, isBudgeted: true }],
+  ["z33", { prover: "z3", seconds: SMT_SECONDS, isBudgeted: true }],
+  ["cvc33", { prover: "cvc4", seconds: SMT_SECONDS }],
+  ["yices3", { prover: "yices", seconds: SMT_SECONDS }],
+  ["verit", { prover: "verit", seconds: SMT_SECONDS }],
+  ["zipper", { prover: "zipper", seconds: 30 }],
+  ["spass", { prover: "spass", seconds: SMT_SECONDS }],
+  ["tptp", { prover: "tptp", seconds: SMT_SECONDS }],
+  ["trivial", { prover: "trivial", seconds: 0 }],
+  ...[...FRONTENDS].map((name): [string, KnownProver] => [name, { prover: name, seconds: 0 }]),
+]);
 
 const UNTIMED_PROVERS = new Set<Prover>(["cooper", "fail", "trivial", ...FRONTENDS]);
 
@@ -86,7 +92,7 @@ interface ProverLimits {
 }
 
 const getProverMethod = (name: string, limits: ProverLimits): Method => {
-  const known = Object.hasOwn(PROVERS, name) ? PROVERS[name] : undefined;
+  const known = PROVERS.get(name);
   if (!known) throw new TlaProverError(`Unknown prover: ${name}`);
   return {
     prover: known.prover,
@@ -215,7 +221,7 @@ const computeMethod = (settings: PragmaSetting[], args: Expr[], use: Locus | und
   if (values.args.length > 0) throw new TlaMethodError("Too many arguments", use);
   if (values.prover === undefined)
     throw new TlaMethodError("Missing prover name", settings[0].location);
-  const known = Object.hasOwn(PROVERS, values.prover) ? PROVERS[values.prover] : undefined;
+  const known = PROVERS.get(values.prover);
   if (!known) throw new TlaMethodError(`Unknown prover: ${values.prover}`, values.proverLocus);
   if (values.rlimit !== undefined && !known.isBudgeted)
     throw new TlaMethodError(
@@ -292,18 +298,18 @@ export const findMethods = (obligation: MethodObligation, defaultMethods = DEFAU
   };
 };
 
-const DEFAULT_METHOD_NAMES: Record<string, string> = {
-  zenon: "zenon",
-  smt: "smt",
-  z3: "z3",
-  cvc4: "cvc33",
-  yices: "yices3",
-  verit: "verit",
-  zipper: "zipper",
-  spass: "spass",
-  tptp: "tptp",
-  ls4: "ls4",
-};
+const DEFAULT_METHOD_NAMES = new Map([
+  ["zenon", "zenon"],
+  ["smt", "smt"],
+  ["z3", "z3"],
+  ["cvc4", "cvc33"],
+  ["yices", "yices3"],
+  ["verit", "verit"],
+  ["zipper", "zipper"],
+  ["spass", "spass"],
+  ["tptp", "tptp"],
+  ["ls4", "ls4"],
+]);
 
 export const parseDefaultMethods = (text: string) =>
   text.split(",").map((entry): Method => {
@@ -315,9 +321,7 @@ export const parseDefaultMethods = (text: string) =>
     if (name === "auto" || name === "blast" || name === "force")
       return getProverMethod("isabelle", { timeout: seconds, tactic: name });
     if (name === "fail") return { prover: "fail", timeLimitMs: Infinity };
-    const known = Object.hasOwn(DEFAULT_METHOD_NAMES, name)
-      ? DEFAULT_METHOD_NAMES[name]
-      : undefined;
+    const known = DEFAULT_METHOD_NAMES.get(name);
     if (known === undefined)
       throw new TlaProverError(`--method: unknown method ${JSON.stringify(name)}`);
     return getProverMethod(known, { timeout: seconds });

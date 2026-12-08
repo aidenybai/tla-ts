@@ -8,6 +8,7 @@ ClockForkStop == Assert(FALSE, "tla-ts can't tell which way a comparison of time
 ClockRangeStop == Assert(FALSE, "tla-ts can't bound how Node rounds a sum of a time the host's clock gives beyond 2^45 ms")
 ClockLostStop == Assert(FALSE, "tla-ts can't relate a sum of times the host's clock gives to the times it adds")
 ClockBlindStop == Assert(FALSE, "tla-ts can't relate a sum of times the host's clock gives to a time other than 0 where the comparison changes what the step does")
+ClockOffGridStop == Assert(FALSE, "tla-ts can't relate a time the host's clock gives to a number that isn't a multiple of 2^-9 ms where the comparison changes what the step does")
 ClockInf == [inf |-> TRUE]
 ClockZero == [c |-> [neg |-> FALSE, mag |-> <<>>], ns |-> TRUE]
 ClockStart == [nodes |-> <<>>, bounds |-> [i \in 0..0 |-> [j \in 0..0 |-> ClockZero]], last |-> 0, forced |-> Empty, taken |-> <<>>]
@@ -202,6 +203,19 @@ ClockDecide(s, u, v, c, truth) ==
      ELSE [s |-> [s EXCEPT !.time = [applied EXCEPT !.taken = Append(@, [choice |-> choice, count |-> Len(runs), isBlind |-> FALSE,
                                                                        fact |-> [u |-> u, v |-> v, c |-> c, run |-> run]])]],
            b |-> truth[CHOOSE o \in run : TRUE]]
+ClockIsOffGrid(v) == ~IsClock(v) /\ ~NumIsIntegral(NumMultiply(v.value, NumIntNum(512)))
+ClockOffGrid(s, u, v, c, k, truth) ==
+  LET t == s.time
+      low == IntegralNumberToBigInt(MathFloor(c))
+      isBelow == ClockAdmits(t, u, v, ClockBound(BigIntNeg(BigIntAdd(low, BigIntFromInt(1))), TRUE))
+      isAbove == ClockAdmits(t, v, u, ClockBound(low, TRUE))
+      runs == ClockGroups(SelectSeq(<<"lt", "eq", "gt">>, LAMBDA o : IF o = "lt" THEN isBelow ELSE IF o = "gt" THEN isAbove ELSE isBelow /\ isAbove), truth)
+      j == Len(t.taken) + 1
+      choice == IF t.forced = Empty THEN ClockForkStop ELSE IF j <= Len(t.forced) THEN t.forced[j] ELSE 1
+  IN IF Len(runs) = 1 THEN [s |-> s, b |-> truth[CHOOSE o \in runs[1] : TRUE]]
+     ELSE [s |-> [s EXCEPT !.time.taken = Append(@, [choice |-> choice, count |-> Len(runs), isBlind |-> TRUE,
+                                                     fact |-> [u |-> u, v |-> v, k |-> k, run |-> runs[choice]]])],
+           b |-> truth[CHOOSE o \in runs[choice] : TRUE]]
 ClockCompare(s, x, y, truth, unordered) ==
   LET a == ClockNumberOf(x)
       b == ClockNumberOf(y)
@@ -211,6 +225,10 @@ ClockCompare(s, x, y, truth, unordered) ==
   IN CASE ClockIsNaN(x) \/ ClockIsNaN(y) -> [s |-> s, b |-> unordered]
        [] ~IsClock(a) /\ a.value \in {PosInf, NegInf} -> [s |-> s, b |-> truth[IF a.value = PosInf THEN "gt" ELSE "lt"]]
        [] ~IsClock(b) /\ b.value \in {PosInf, NegInf} -> [s |-> s, b |-> truth[IF b.value = PosInf THEN "lt" ELSE "gt"]]
+       [] IsClock(b) /\ b.c = BigIntZero /\ ClockIsOffGrid(a) ->
+            ClockOffGrid(s, b.n, b.p, NumMultiply(a.value, NumIntNum(512)), NumUnaryMinus(a.value), truth)
+       [] IsClock(a) /\ a.c = BigIntZero /\ ClockIsOffGrid(b) ->
+            ClockOffGrid(s, a.p, a.n, NumUnaryMinus(NumMultiply(b.value, NumIntNum(512))), b.value, truth)
        [] (IsClock(a) /\ IsClock(b) /\ a.clock # b.clock) \/ ta = Empty \/ tb = Empty -> ClockStop
        [] delta = Empty -> ClockStop
        [] OTHER -> ClockDecide(s, delta.p, delta.n, delta.c, truth)
@@ -359,9 +377,11 @@ ClockStepEnd(s) ==
   IF s.time.nodes = <<>> THEN [s EXCEPT !.time = ClockStart]
   ELSE LET c == ClockCanon(s) IN [c EXCEPT !.time = [ClockStart EXCEPT !.nodes = c.time.nodes, !.bounds = c.time.bounds, !.last = c.time.last]]
 ClockJoin(texts) == IF texts = <<>> THEN "" ELSE Head(texts) \o ClockJoin(Tail(texts))
-ClockIntText(c) ==
-  LET units == NumToString(NumFromBigNat(c.neg, c.mag, -9)) IN
-  ClockJoin([i \in DOMAIN units |-> CASE units[i] = 45 -> "-" [] units[i] = 46 -> "." [] OTHER -> ClockDigits[units[i] - 47]])
+ClockNumberText(x) ==
+  LET units == NumToString(x) IN
+  ClockJoin([i \in DOMAIN units |-> CASE units[i] = 45 -> "-" [] units[i] = 46 -> "." [] units[i] = 43 -> "+" [] units[i] = 101 -> "e"
+                                       [] OTHER -> ClockDigits[units[i] - 47]])
+ClockIntText(c) == ClockNumberText(NumFromBigNat(c.neg, c.mag, -9))
 ClockNodeText(t, i) ==
   LET node == t.nodes[i] IN
   IF node.kind = "read"
@@ -381,7 +401,7 @@ ClockFactText(t, fact) ==
   ClockTermText(t, fact.u, fact.v, BigIntZero)
   \o (CASE fact.run = {"lt"} -> " < " [] fact.run = {"gt"} -> " > " [] fact.run = {"eq"} -> " = "
         [] fact.run = {"lt", "eq"} -> " <= " [] OTHER -> " >= ")
-  \o ClockIntText(BigIntNeg(fact.c))
+  \o (IF "k" \in DOMAIN fact THEN ClockNumberText(fact.k) ELSE ClockIntText(BigIntNeg(fact.c)))
 ClockTrace(s) ==
   IF s.time.taken = <<>> THEN TRUE
   ELSE PrintT("tla-ts takes the run where the host's clock gives "
@@ -489,6 +509,8 @@ ClockRuns(call, s) ==
   LET runs == ClockForks(call, s, <<>>)
       blind == {r \in runs : \E j \in DOMAIN r.s.time.taken : r.s.time.taken[j].isBlind}
       ends == [r \in blind |-> ClockRunEnd([r EXCEPT !.s.time.taken = <<>>])]
-  IN IF \A r \in blind : \A j \in DOMAIN r.s.time.taken :
-          (~r.s.time.taken[j].isBlind \/ \A b \in 1..r.s.time.taken[j].count : ClockHasTwin(blind, ends, r, j, b))
-     THEN runs ELSE ClockBlindStop`;
+      unmatched == UNION {{r.s.time.taken[j].fact : j \in {i \in DOMAIN r.s.time.taken :
+                            r.s.time.taken[i].isBlind /\ \E b \in 1..r.s.time.taken[i].count : ~ClockHasTwin(blind, ends, r, i, b)}} :
+                          r \in blind}
+  IN IF unmatched = {} THEN runs
+     ELSE IF \E fact \in unmatched : "k" \in DOMAIN fact THEN ClockOffGridStop ELSE ClockBlindStop`;

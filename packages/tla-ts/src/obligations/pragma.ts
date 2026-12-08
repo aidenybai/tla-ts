@@ -86,7 +86,7 @@ const getValue = (token: Token | undefined): PragmaValue | undefined => {
 
 const OLD_METHODS = new Map([
   ["smt", "smt"],
-  ["cvc3", "cvc4"],
+  ["cvc3", "cvc3"],
   ["yices", "yices"],
   ["z3", "z3"],
   ["cooper", "cooper"],
@@ -96,8 +96,8 @@ const OLD_METHODS = new Map([
   ["smt2z3", "z3"],
   ["smt3", "smt"],
   ["z33", "z3"],
-  ["cvc33", "cvc4"],
-  ["yices3", "yices"],
+  ["cvc33", "cvc33"],
+  ["yices3", "yices3"],
   ["verit", "verit"],
   ["zipper", "zipper"],
   ["spass", "spass"],

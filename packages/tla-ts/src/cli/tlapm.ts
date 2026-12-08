@@ -465,7 +465,7 @@ const proveModule = async (
   const theoryPath = `${directory}/${module.name}.thy`;
   fileSystem.writeFileSync(
     theoryPath,
-    encodeProofTheory(module.name, reports, module.obligations, settings.backends.isFlattened),
+    encodeProofTheory(module.name, reports, module.obligations, settings.backends),
   );
   console.log(`(* created new ${JSON.stringify(theoryPath)} *)`);
   knownResults.save(fingerprintsPath);

@@ -229,15 +229,7 @@ const checkWithWorkers = async (
   const specification = created.specification;
   reportStartup(specification, config, report);
   const environment = specification.environment;
-  const search = createSearch(
-    config,
-    environment,
-    () => created.order.getDeclarationOrder("variable"),
-    report,
-    [],
-    specification.runtimeInvariants,
-    specification.instanceActions,
-  );
+  const search = createSearch(config, environment, created, report, []);
   // Tool's constructor describes the specification before TLC creates the checker.
   getSpecDescription(config, environment, specification.instanceActions);
   if (findAssumptionViolation(specification.assumptions, environment)) return fallBack();
