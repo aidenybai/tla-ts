@@ -4,7 +4,6 @@ import type { Module } from "../ast";
 import { TlaSyntaxError, PcalRuntimeError, TlaSanyFatalError } from "../errors";
 import { tokenize } from "../lexer";
 import { extractModule, parse } from "../parser";
-import { createPcalParams } from "../pcal/ast";
 import { createPcalSession } from "../pcal/parse";
 import { validatePcalModule } from "../pcal/validate";
 import { parseSanySpecification, type ParsedSource, type SanySpecification } from "./generator";
@@ -137,7 +136,7 @@ export const getSanyReport = (
   const parseMessages: SanyMessage[] = [];
   let isParseReported = false;
   let isParseAborted = false;
-  const session = createPcalSession(createPcalParams(), log);
+  const session = createPcalSession(log);
   const loadedModules = new Map<string, ParsedSource>();
   const validations: Validation[] = [];
   const printValidations = () => {
