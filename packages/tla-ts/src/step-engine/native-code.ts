@@ -59,10 +59,10 @@ export class NIterated {
   readonly completion: NCompletion | undefined;
   readonly it: Value;
 
-  constructor(value: NativeValue, completion: NCompletion | undefined, it: Value) {
+  constructor(value: NativeValue, completion: NCompletion | undefined, iteratorRecord: Value) {
     this.value = value;
     this.completion = completion;
-    this.it = it;
+    this.it = iteratorRecord;
   }
 }
 
@@ -254,20 +254,20 @@ const tryFinallyThen = (completion: NCompletion, result: Slot) => {
   return updated.type === "normal" ? updated.value : abrupt(updated);
 };
 
-export const toIterated = (result: NativeValue | typeof ABRUPT, it: Value) =>
+export const toIterated = (result: NativeValue | typeof ABRUPT, iteratorRecord: Value) =>
   result === ABRUPT
-    ? new NIterated(undefined, registers.nativeHeap.completion, it)
-    : new NIterated(result, undefined, it);
+    ? new NIterated(undefined, registers.nativeHeap.completion, iteratorRecord)
+    : new NIterated(result, undefined, iteratorRecord);
 
 export const getIteratedResult = (iterated: NIterated) =>
   iterated.completion === undefined ? iterated.value : abrupt(iterated.completion);
 
-const fromIteratedCompletion = (completion: NCompletion, it: Value) => {
-  if (completion.type !== "normal") return new NIterated(undefined, completion, it);
+const fromIteratedCompletion = (completion: NCompletion, iteratorRecord: Value) => {
+  if (completion.type !== "normal") return new NIterated(undefined, completion, iteratorRecord);
   if (!isEmptyModel(completion.target)) {
     throw new TlaStepEngineFallback("a normal completion with a target");
   }
-  return new NIterated(completion.value, undefined, it);
+  return new NIterated(completion.value, undefined, iteratorRecord);
 };
 
 const getCompletion = (result: Slot) =>
@@ -830,11 +830,15 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
           "state",
         );
         const completion = compileCompletion(unit, scope, expression.fields[1].value);
-        const it = convert(unit, compileExpression(unit, scope, expression.fields[2].value), "raw");
+        const iteratorRecord = convert(
+          unit,
+          compileExpression(unit, scope, expression.fields[2].value),
+          "raw",
+        );
         nextVersion(unit);
         return {
           rep: "iterated",
-          js: `(${state}, fromIteratedCompletion(${completion}, toValue(${it})))`,
+          js: `(${state}, fromIteratedCompletion(${completion}, toValue(${iteratorRecord})))`,
         };
       }
       const fields = expression.fields.map(
