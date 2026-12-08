@@ -239,7 +239,7 @@ describe("the proof checker", () => {
 
   it("stops at the deadline or once the signal aborts", () => {
     const context = getContext([first, exprs.enot(first)]);
-    const passed = { deadline: Date.now() - 1, signal: undefined };
+    const passed = { deadline: -Infinity, signal: undefined };
     const aborted = { deadline: Infinity, signal: AbortSignal.abort() };
     expect(checkProof(getClosure(first), context, passed)).toBe(false);
     expect(checkProof(getClosure(first), context, aborted)).toBe(false);
