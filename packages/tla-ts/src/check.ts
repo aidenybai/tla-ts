@@ -2050,7 +2050,12 @@ const searchStates = (
     launched.workers = launchWorkers?.();
     const values = encodeWorkerValues(options.preparedModules ?? [], environment);
     return launched.workers?.start(
-      { values: values.values, modules: [...loadedModules], classes: [...loadedClasses] },
+      {
+        isRepeatSkipped: isLookupByFingerprint && !search.isConstrained,
+        values: values.values,
+        modules: [...loadedModules],
+        classes: [...loadedClasses],
+      },
       values.objects,
       states,
       depths,
