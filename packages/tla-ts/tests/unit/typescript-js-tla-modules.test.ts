@@ -1030,14 +1030,15 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
         ).toContain(THREW);
       });
 
-      it.each(["AbortSignal.any(1)", "AbortSignal.any([1])", "AbortSignal.any([new Proxy(AbortSignal.abort(), {})])"])(
-        "stops at %s",
-        async (use) => {
-          expect((await checkModules({ "main.js": `${use};` })).message).toContain(
-            "tla-ts can't throw Node's TypeError for an argument of AbortSignal.any",
-          );
-        },
-      );
+      it.each([
+        "AbortSignal.any(1)",
+        "AbortSignal.any([1])",
+        "AbortSignal.any([new Proxy(AbortSignal.abort(), {})])",
+      ])("stops at %s", async (use) => {
+        expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+          "tla-ts can't throw Node's TypeError for an argument of AbortSignal.any",
+        );
+      });
     });
 
     describe("aborts a signal of AbortSignal.timeout as Node's unref'd timer does", () => {
