@@ -107,6 +107,7 @@ interface Registry {
   context: Context | undefined;
   calls: number;
   interpretedDepth: number;
+  shapeChecked: WeakSet<object>;
 }
 
 type Binding =
@@ -145,6 +146,7 @@ const createRegistry = (environment: Environment): Registry => ({
   context: undefined,
   calls: 0,
   interpretedDepth: 0,
+  shapeChecked: new WeakSet(),
 });
 
 const isNativeEnvironment = (environment: Environment) =>
@@ -1421,9 +1423,7 @@ const getOutcome = (evaluate: () => Value): Outcome => {
   }
 };
 
-const shapeChecked = new WeakSet<object>();
-
-const isSameOutcome = (native: Outcome, interpreted: Outcome) =>
+const isSameOutcome = (native: Outcome, interpreted: Outcome, shapeChecked: WeakSet<object>) =>
   native.value === undefined
     ? native.error === BAIL ||
       isStackOverflow(native.error) ||
@@ -1500,7 +1500,7 @@ const createNativeOperatorCode = (
       if (NATIVE_MODE === "differential" && registry.context === undefined) {
         const nativeOutcome = getOutcome(() => evaluateNatively(call, context, bindings));
         const interpretedOutcome = getOutcome(() => evaluateInterpreted(context, bindings));
-        if (!isSameOutcome(nativeOutcome, interpretedOutcome)) {
+        if (!isSameOutcome(nativeOutcome, interpretedOutcome, registry.shapeChecked)) {
           throw nativeOutcome.error instanceof TlaNativeDifferenceError
             ? nativeOutcome.error
             : new TlaNativeDifferenceError(
