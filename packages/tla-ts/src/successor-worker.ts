@@ -259,8 +259,7 @@ const work = async (data: WorkerData) => {
           encoded.push(undefined);
           return true;
         }
-        const earlier =
-          startup.isRepeatSkipped && hash !== -1 ? encodedAt.get(hash) : undefined;
+        const earlier = startup.isRepeatSkipped && hash !== -1 ? encodedAt.get(hash) : undefined;
         if (
           earlier !== undefined &&
           fingerprints[2 * earlier] === first &&
