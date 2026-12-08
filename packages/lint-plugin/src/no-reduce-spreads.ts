@@ -2,8 +2,6 @@ import { defineRule } from "vite-plus/lint/plugins";
 import type { ESTree } from "vite-plus/lint/plugins";
 import { type FunctionNode, getEnclosingFunction, getMethodName } from "./syntax";
 
-// The accumulator's name, where the function is the reducer of a reduce seeded with a fresh
-// array or object.
 const getAccumulatorName = (reducer: FunctionNode): string | null => {
   const call = reducer.parent;
   if (call?.type !== "CallExpression" || call.arguments[0] !== reducer) return null;
@@ -14,7 +12,6 @@ const getAccumulatorName = (reducer: FunctionNode): string | null => {
   return accumulator?.type === "Identifier" ? accumulator.name : null;
 };
 
-// The array or object literals an expression evaluates to.
 const getLiterals = (value: ESTree.Expression): ESTree.Expression[] =>
   value.type === "ArrayExpression" || value.type === "ObjectExpression"
     ? [value]
@@ -24,7 +21,6 @@ const getLiterals = (value: ESTree.Expression): ESTree.Expression[] =>
         ? [...getLiterals(value.consequent), ...getLiterals(value.alternate)]
         : [];
 
-// Whether the literal copies the accumulator and adds to it.
 const isGrowingCopy = (literal: ESTree.Expression, name: string): boolean => {
   const members =
     literal.type === "ArrayExpression"
