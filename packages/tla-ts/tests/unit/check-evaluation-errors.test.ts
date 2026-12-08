@@ -4239,6 +4239,25 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  // Deviation from TLC: TLC prints the frames 5:10-43 and 5:38-43 of the action whose successors pass -maxSetSize in its replay.
+  it("prints the frames of the error it replays, where TLC's replay overflows an earlier action's successors past -maxSetSize", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == (\\E e \\in (x + 1)..(x + 3) : x' = e) \\/ (x' = CHOOSE e \\in {x} : e > 5)\n====",
+      config: "INIT Init\nNEXT Next",
+      maxSetSize: 2,
+    });
+    const ranges = result.failure?.callStack?.map((expression) => {
+      const range = expression.location.range;
+      return range && `${range.start.line}:${range.start.column}-${range.end.column}`;
+    });
+    expect([
+      [...new Set(ranges)],
+      [result.generatedStates, result.distinctStates, result.queuedStates],
+      result.failure?.exitCode,
+    ]).toEqual([["5:50-78", "5:55-78"], [4, 4, 3], 75]);
+  });
+
   it("records where the liveness check of a state fails after a successor of it is left incomplete, like TLC", async () => {
     const result = await check({
       source:
