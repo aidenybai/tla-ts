@@ -105,13 +105,20 @@ interface ViewMotion {
   duration?: number;
 }
 
-export const useStatechartState = (
-  search: Search,
-  colors: Record<string, string>,
-  onHover: (stateId: string | undefined) => void,
-  card: ChartCard | undefined,
-  isBugFramed: boolean,
-) => {
+export interface StatechartOptions {
+  search: Search;
+  colors: Record<string, string>;
+  onHover: (stateId: string | undefined) => void;
+  /** Draws each state as a card of this size instead of its text. */
+  card?: ChartCard;
+  /** Zooms out until the whole path to the failing state shows, and dims the rest. */
+  isBugFramed?: boolean;
+}
+
+export const useStatechartState = (options: StatechartOptions) => {
+  const search = options.search;
+  const card = options.card;
+  const isBugFramed = options.isBugFramed ?? false;
   const cardWidth = card?.width;
   const cardHeight = card?.height;
   const chart = useMemo(
@@ -368,7 +375,7 @@ export const useStatechartState = (
   const hover = (next: Focus | undefined) => {
     if (next?.kind === focus?.kind && next?.index === focus?.index) return;
     setFocus(next);
-    onHover(next?.kind === "cell" ? chart.states.at(next.index)?.id : undefined);
+    options.onHover(next?.kind === "cell" ? chart.states.at(next.index)?.id : undefined);
   };
 
   const handleLayout = useEffectEvent(() => fitView(LEAST_OPENING_ZOOM, { isSmooth: false }));
@@ -555,7 +562,7 @@ export const useStatechartState = (
     linkBoxes,
     shownArea,
     roles: chart.roles,
-    colors,
+    colors: options.colors,
     renderCard: card?.render,
     lit,
     picked,
