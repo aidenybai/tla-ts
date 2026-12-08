@@ -1,5 +1,5 @@
 import { isVirtualMachineError, TlaEvaluationError, TlaStackOverflowError } from "./errors";
-import { isExpressionImpure } from "./dependencies";
+import { isExpressionImpure, isImpureDefinition } from "./dependencies";
 import {
   getValueSources,
   hasRepeatedEffects,
@@ -38,6 +38,12 @@ export interface LiveSuccessor<State = Value[]> {
   index: number;
   state: State;
   action?: SpecAction;
+}
+
+export interface LiveSource<State = Value[]> {
+  index: number;
+  state: State;
+  level: number;
 }
 
 export interface Lasso {
@@ -106,9 +112,9 @@ interface LiveGraph<State> extends PeriodicGraph {
 
 interface SearchGraph<State> {
   getFingerprint: (successor: LiveSuccessor<State>) => number;
+  getLevel: (index: number) => number;
   forEachActionSuccessors: (
-    index: number,
-    state: State,
+    source: LiveSource<State>,
     onSuccessors: (successors: LiveSuccessor<State>[]) => void,
     replay?: Environment,
   ) => void;
@@ -124,8 +130,9 @@ interface LiveEvaluation<State> {
   holds: (position: number, state: State, next: State) => boolean;
   holdsStep?: (state: State, next: State, results: Int8Array) => void;
   isShared: boolean;
+  isLevelRead: boolean;
   isSame: (left: State, right: State) => boolean;
-  setSource: (source: number | undefined) => void;
+  setSource: (source: LiveSource<State> | undefined) => void;
 }
 
 interface Pool<Data extends Int32Array | Uint8Array> {
@@ -462,11 +469,15 @@ export const getLiveExpressions = (solutions: Solution[]) =>
     getAtomExpressions(atom).map((item) => item.expression),
   );
 
-const isSharingResults = (formula: LiveExpression, environment: Environment) => {
-  if (environment.coverage) return false;
+const getCheckedAtoms = (formula: LiveExpression) => {
   const formulaAtoms = new Set<LiveAtom>();
   collectAtoms(formula, formulaAtoms);
-  const checked = [...formulaAtoms].flatMap(getAtomExpressions);
+  return [...formulaAtoms].flatMap(getAtomExpressions);
+};
+
+const isSharingResults = (formula: LiveExpression, environment: Environment) => {
+  if (environment.coverage) return false;
+  const checked = getCheckedAtoms(formula);
   return checked.every((item) => item.scope === undefined)
     ? !isExpressionImpure(
         checked.map((item) => item.expression),
@@ -474,6 +485,19 @@ const isSharingResults = (formula: LiveExpression, environment: Environment) => 
         "repeated",
       )
     : !hasRepeatedEffects(environment);
+};
+
+const isReadingLevel = (formula: LiveExpression, environment: Environment) => {
+  const checked = getCheckedAtoms(formula);
+  return checked.every((item) => item.scope === undefined)
+    ? isExpressionImpure(
+        checked.map((item) => item.expression),
+        environment,
+        "leveled",
+      )
+    : [...environment.facts.ids.keys()].some((definition) =>
+        isImpureDefinition(definition, environment, "leveled"),
+      );
 };
 
 // TLC translates each property again, which evaluates its constant parts again.
@@ -613,13 +637,15 @@ export const createLivenessChecker = (
           : tracing.atoms.holdsState(atom, state);
       },
       isShared,
+      isLevelRead: isReadingLevel(formula, environment),
       isSame: isSameState,
       setSource: (source) => environment.runtime.setLivenessSource(source),
     },
     {
       getFingerprint: search.getFingerprint,
-      forEachActionSuccessors: (index, state, onSuccessors) =>
-        search.forEachActionSuccessors(index, state, onSuccessors, tracing.replay),
+      getLevel: search.getLevel,
+      forEachActionSuccessors: (source, onSuccessors) =>
+        search.forEachActionSuccessors(source, onSuccessors, tracing.replay),
       getGraphState: search.getGraphState,
     },
     environment.runtime.version !== "1.7.4",
@@ -688,6 +714,7 @@ export const createLiveGraph = <State>(
   const actionIds = new Map<string, number>();
   let capacityMultiplier = 1;
   const isShared = evaluation.isShared;
+  const isLevelRead = evaluation.isLevelRead;
   const holds = evaluation.holds;
   const setSource = evaluation.setSource;
   const positions = new Map(getLiveAtoms(solutions).map((atom, position) => [atom, position]));
@@ -904,8 +931,7 @@ export const createLiveGraph = <State>(
   };
   const checkState = (
     behavior: BehaviorGraph<State>,
-    source: number,
-    state: State,
+    source: LiveSource<State>,
     row: Int8Array,
     offset: number,
     results: Int32Array,
@@ -916,7 +942,7 @@ export const createLiveGraph = <State>(
       const checks = behavior.checks.states;
       results.fill(0, resultOffset, resultOffset + behavior.stateResults.length);
       for (let position = 0; position < checks.length; position++) {
-        if (runCheck(checks[position], state, row, offset)) {
+        if (runCheck(checks[position], source.state, row, offset)) {
           results[resultOffset + (position >> 5)] |= 1 << (position & 31);
         }
       }
@@ -926,8 +952,7 @@ export const createLiveGraph = <State>(
   };
   const checkAction = (
     behavior: BehaviorGraph<State>,
-    source: number,
-    state: State,
+    source: LiveSource<State>,
     row: Int8Array,
     offset: number,
     successor: State,
@@ -936,6 +961,7 @@ export const createLiveGraph = <State>(
     results: Uint8Array,
     resultOffset: number,
   ) => {
+    const state = source.state;
     setSource(source);
     try {
       const actions = behavior.checks.actions;
@@ -984,7 +1010,7 @@ export const createLiveGraph = <State>(
   const isConsistent = (
     behavior: BehaviorGraph<State>,
     node: number,
-    source: number | undefined,
+    source: LiveSource<State> | undefined,
     state: State,
     row: Int8Array,
     offset: number,
@@ -1131,17 +1157,17 @@ export const createLiveGraph = <State>(
   const expandLate = (
     behavior: BehaviorGraph<State>,
     tableau: Tableau,
-    state: State,
-    index: number,
+    source: LiveSource<State>,
     node: number,
     row: Int8Array,
     offset: number,
   ) => {
+    const state = source.state;
+    const index = source.index;
     const mark = lateWrites.length;
     checkState(
       behavior,
-      index,
-      state,
+      source,
       row,
       offset,
       behavior.nodeResults.data,
@@ -1153,10 +1179,10 @@ export const createLiveGraph = <State>(
     const successors: number[] = [];
     const selfResults = new Uint8Array(actionCount);
     if (tableauNode.successors.length > 0) {
-      checkAction(behavior, index, state, row, offset, state, createEdgeRows(1), 0, selfResults, 0);
+      checkAction(behavior, source, row, offset, state, createEdgeRows(1), 0, selfResults, 0);
     }
     for (const next of tableauNode.successors) {
-      if (!isConsistent(behavior, next, index, state, row, offset)) continue;
+      if (!isConsistent(behavior, next, source, state, row, offset)) continue;
       if (
         isAccepting(tableau, next) &&
         behavior.errorNode === undefined &&
@@ -1184,12 +1210,12 @@ export const createLiveGraph = <State>(
       const target = existing ?? recordNode(behavior, index, next);
       successors.push(target);
       actions.push(0);
-      if (existing === undefined) expandLate(behavior, tableau, state, index, target, row, offset);
+      if (existing === undefined) expandLate(behavior, tableau, source, target, row, offset);
     }
     const actionBatches = [selfResults];
     const stepBatches: LiveSuccessor<State>[][] = [];
     let stepCount = 1;
-    search.forEachActionSuccessors(index, state, (nextStates) => {
+    search.forEachActionSuccessors(source, (nextStates) => {
       const edges = createEdgeRows(nextStates.length);
       const results = new Uint8Array(nextStates.length * actionCount);
       actionBatches.push(results);
@@ -1199,8 +1225,7 @@ export const createLiveGraph = <State>(
         const successorRow = createRows(1);
         checkAction(
           behavior,
-          index,
-          state,
+          source,
           row,
           offset,
           successor.state,
@@ -1211,7 +1236,7 @@ export const createLiveGraph = <State>(
         );
         const isDone = behavior.isDone[successor.index] === true;
         for (const next of tableauNode.successors) {
-          if (!isConsistent(behavior, next, index, successor.state, successorRow, 0)) continue;
+          if (!isConsistent(behavior, next, source, successor.state, successorRow, 0)) continue;
           const existing = getNodeId(behavior, successor.index, next);
           if (existing !== undefined && successors.includes(existing)) continue;
           const target = existing ?? recordNode(behavior, successor.index, next);
@@ -1221,8 +1246,7 @@ export const createLiveGraph = <State>(
             expandLate(
               behavior,
               tableau,
-              successor.state,
-              successor.index,
+              { index: successor.index, state: successor.state, level: source.level + 1 },
               target,
               successorRow,
               0,
@@ -1262,12 +1286,13 @@ export const createLiveGraph = <State>(
     set: LiveSuccessor<State>[],
     rows: Int8Array,
     actionResults: Uint8Array,
-    index: number,
-    state: State,
+    source: LiveSource<State>,
   ) => {
+    const index = source.index;
+    const state = source.state;
     const atomCount = stateAtoms.size;
     const consistency = new Uint8Array(tableau.nodes.length * set.length);
-    setSource(index);
+    setSource(source);
     try {
       for (let node = 0; node < tableau.nodes.length; node++) {
         for (let position = 0; position < set.length; position++) {
@@ -1302,8 +1327,11 @@ export const createLiveGraph = <State>(
             expandLate(
               behavior,
               tableau,
-              successor.state,
-              successor.index,
+              {
+                index: successor.index,
+                state: successor.state,
+                level: successor.state === state ? source.level : source.level + 1,
+              },
               target,
               rows,
               position * atomCount,
@@ -1696,19 +1724,22 @@ export const createLiveGraph = <State>(
     },
     addState: (index, state, successors, isRerun) => {
       const set = getSuccessorSet(index, state, successors);
-      const rows = createRows(set.length);
-      let offset = 0;
+      let ownPosition = set.length;
+      // TLC's Worker keeps a step that Next takes back to the state at one level more than the state.
       for (let position = 0; position < set.length; position++) {
         const successor = set[position];
         if (
           successor.index === index &&
-          (successor.state === state || evaluation.isSame(successor.state, state))
+          (successor.state === state || (!isLevelRead && evaluation.isSame(successor.state, state)))
         ) {
-          offset = position * stateAtoms.size;
+          ownPosition = position;
           break;
         }
       }
+      const rows = createRows(ownPosition === set.length ? set.length + 1 : set.length);
+      const offset = ownPosition * stateAtoms.size;
       const edges = createEdgeRows(set.length);
+      const source = { index, state, level: search.getLevel(index) };
       for (const behavior of behaviors) {
         const actionCount = behavior.checks.actions.length;
         const actionResults = new Uint8Array(set.length * actionCount);
@@ -1716,8 +1747,7 @@ export const createLiveGraph = <State>(
           const successor = set[position];
           checkAction(
             behavior,
-            index,
-            state,
+            source,
             rows,
             offset,
             successor.state,
@@ -1727,7 +1757,7 @@ export const createLiveGraph = <State>(
             position * actionCount,
           );
         }
-        checkState(behavior, index, state, rows, offset, behavior.stateResults, 0);
+        checkState(behavior, source, rows, offset, behavior.stateResults, 0);
         const tableau = behavior.solution.tableau;
         // TLC's rerun for a call stack fails an assertion, without a call stack, on a branch that has every edge of the state.
         if (
@@ -1759,7 +1789,7 @@ export const createLiveGraph = <State>(
           addPlainState(behavior, set, actionResults, index);
           continue;
         }
-        const accepted = addTableauState(behavior, tableau, set, rows, actionResults, index, state);
+        const accepted = addTableauState(behavior, tableau, set, rows, actionResults, source);
         if (accepted) return accepted;
       }
       // TLC's Worker#doNextCheckLiveness grows the next SetOfStates only once LiveCheck#addNextState returns, so its rerun for a call stack sees the same order.

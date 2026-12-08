@@ -160,7 +160,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
           temporalProperties,
           search.spec.temporals,
           environment,
-          { getFingerprint: () => 0, forEachActionSuccessors: () => {} },
+          { getFingerprint: () => 0, getLevel: () => 0, forEachActionSuccessors: () => {} },
           // TLC opens the liveness dump, which it never closes, before it refuses to check liveness.
           options.dump?.dot
             ? createLivenessDump(options.dump, options.writeFile, options.version).createWriter

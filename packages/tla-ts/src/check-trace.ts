@@ -4,6 +4,7 @@ import type { ModelConfig } from "./config";
 import { TlaEvaluationError } from "./errors";
 import { isImpure, type Environment, type State } from "./evaluate";
 import { fingerprintModelState, getStateHash, isSameState } from "./fingerprints";
+import type { LiveSource } from "./liveness-checker";
 import type { Search } from "./search";
 import { getActionLabel, type SpecAction } from "./spec-description";
 import type { Successor } from "./successors";
@@ -44,7 +45,7 @@ export interface SearchPosition {
   isExpanding: boolean;
   candidate: Value[] | undefined;
   candidateLevel: number;
-  livenessSource: number;
+  livenessSource: LiveSource | undefined;
   rebuilt: RebuiltState | undefined;
 }
 
@@ -64,7 +65,6 @@ interface TraceContext {
   fingerprintStates: Value[][];
   parents: number[];
   actions: (string | undefined)[];
-  depths: number[];
   tracedSteps: WeakMap<TraceStep, TracedStep>;
   isTraceRebuilt: boolean;
   captureOutput: <Result>(rebuild: () => Result) => { result: Result; lines: OutputLine[] };
@@ -106,7 +106,6 @@ export const createTraceBuilder = (context: TraceContext) => {
   const search = context.search;
   const current = context.current;
   const states = context.states;
-  const depths = context.depths;
   const captureOutput = context.captureOutput;
   const is174 = runtime.version === "1.7.4";
   const isReducing = config.view !== undefined || config.symmetry !== undefined;
@@ -210,6 +209,7 @@ export const createTraceBuilder = (context: TraceContext) => {
   const findStepAction = (
     index: number,
     previous: Value[],
+    level: number,
     key: Value[],
     stepSearch: StepSearch,
   ) => {
@@ -218,13 +218,13 @@ export const createTraceBuilder = (context: TraceContext) => {
         ? isEqualState(key, successor.state)
         : isSameState(getFingerprintState(successor.state), key);
     return runWhileExpanding(index, () => {
-      current.rebuilt = { state: previous, level: depths[index] };
+      current.rebuilt = { state: previous, level };
       const drawn = stepSearch.isDrawnOn
         ? context.findSuccessorAction(previous, isMatch)
         : undefined;
       if (drawn) return drawn;
       // Deviation from TLC: when TLCTrace#printTrace and Worker#doPostCondition draw on and miss the step, printTrace leaks a NullPointerException and doPostCondition skips the postcondition.
-      rebuildFrom(previous, depths[index]);
+      rebuildFrom(previous, level);
       return context.findSuccessorAction(previous, isMatch);
     });
   };
@@ -263,6 +263,7 @@ export const createTraceBuilder = (context: TraceContext) => {
                 action: findStepAction(
                   path[position - 1],
                   steps[position - 1].state,
+                  position,
                   isHeld ? steps[position].state : context.fingerprintStates[path[position]],
                   { isHeld, isDrawnOn: stepSearch.isDrawnOn },
                 ),
@@ -451,9 +452,14 @@ export const createTraceBuilder = (context: TraceContext) => {
       ...(traceFailure && { traceFailure }),
     };
   };
-  const findSuccessorWithFingerprint = (state: Value[], source: number, target: number) =>
+  const findSuccessorWithFingerprint = (
+    state: Value[],
+    source: number,
+    level: number,
+    target: number,
+  ) =>
     runWhileExpanding(source, () => {
-      rebuildFrom(state, depths[source]);
+      rebuildFrom(state, level);
       return captureOutput(() =>
         context.findRebuiltSuccessor(state, (candidate) => hasFingerprint(candidate.state, target)),
       ).result;
@@ -481,6 +487,7 @@ export const createTraceBuilder = (context: TraceContext) => {
         const successor = findSuccessorWithFingerprint(
           previous,
           path[position - 1],
+          position,
           path[position],
         );
         if (!successor) throw new TlaEvaluationError(nextFailure);
@@ -512,9 +519,15 @@ export const createTraceBuilder = (context: TraceContext) => {
       rebuildInitialState(path[0], currentState);
       for (let position = 1; position < path.length; position++) {
         const source = path[position - 1];
-        findStepAction(source, states[source], context.fingerprintStates[path[position]], {
-          isHeld: false,
-        });
+        findStepAction(
+          source,
+          states[source],
+          position,
+          context.fingerprintStates[path[position]],
+          {
+            isHeld: false,
+          },
+        );
       }
       const rebuiltCurrent = path.length > 1 ? states[path[path.length - 2]] : currentState;
       if (isSeeded) runtime.runWithCurrentState(rebuiltCurrent, runtime.getRandom);
