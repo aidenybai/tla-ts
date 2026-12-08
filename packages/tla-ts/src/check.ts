@@ -36,6 +36,7 @@ import {
   type TracingEnvironment,
   type FingerprintFailure,
   type State,
+  isComplete,
 } from "./evaluate";
 import { getRootKey } from "./root-key";
 import { describeRange } from "./describe-expression";
@@ -120,7 +121,6 @@ import {
   forEachInitialState,
   forEachSuccessor,
   getInitialStates,
-  isComplete,
   type Successor,
 } from "./successors";
 import {

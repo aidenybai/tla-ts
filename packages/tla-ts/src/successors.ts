@@ -57,6 +57,7 @@ import {
   type Scope,
   type State,
   type UnchangedVariable,
+  isComplete,
 } from "./evaluate";
 import { describeLocation } from "./describe-expression";
 import { forEachChild } from "./instances";
@@ -1611,13 +1612,6 @@ export const holdsComposition = (first: Expression, second: Expression, context:
   return intermediates.some((intermediate) =>
     expectBooleanBody(evaluate(second, { ...context, state: intermediate }), second),
   );
-};
-
-export const isComplete = (partial: State): partial is Value[] => {
-  for (let index = 0; index < partial.length; index++) {
-    if (partial[index] === undefined) return false;
-  }
-  return true;
 };
 
 export const compileEnabled =

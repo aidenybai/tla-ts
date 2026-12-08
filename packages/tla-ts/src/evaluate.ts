@@ -174,6 +174,13 @@ import { describeRange, describeNode, describeLocation } from "./describe-expres
 
 export type State = (Value | undefined)[];
 
+export const isComplete = (partial: State): partial is Value[] => {
+  for (let index = 0; index < partial.length; index++) {
+    if (partial[index] === undefined) return false;
+  }
+  return true;
+};
+
 export interface Builtin {
   kind: "Builtin";
   name: string;
