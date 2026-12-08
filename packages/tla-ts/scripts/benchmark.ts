@@ -30,7 +30,7 @@ const parseStatistics = (output: string) => {
 };
 
 const measure = async (command: string, args: string[], cwd: string): Promise<Measurement> => {
-  const run = await runProcess(command, args, cwd);
+  const run = await runProcess(command, args, { directory: cwd });
   return { milliseconds: run.milliseconds, ...parseStatistics(`${run.stdout}${run.stderr}`) };
 };
 

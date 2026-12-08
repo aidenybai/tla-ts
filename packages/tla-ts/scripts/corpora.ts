@@ -38,13 +38,13 @@ export const MAIN_THREAD_STACK_MB = 1.15;
 export const getCorpora = (): Corpus[] =>
   JSON.parse(readFileSync(join(CONFORMANCE_DIRECTORY, "corpora.json"), "utf8"));
 
-export const listFiles = (directory: string, isSorted = false): string[] => {
-  const entries = readdirSync(directory);
-  return (isSorted ? entries.sort() : entries).flatMap((entry) => {
-    const path = join(directory, entry);
-    return statSync(path).isDirectory() ? listFiles(path, isSorted) : [path];
-  });
-};
+export const listFiles = (directory: string): string[] =>
+  readdirSync(directory)
+    .sort()
+    .flatMap((entry) => {
+      const path = join(directory, entry);
+      return statSync(path).isDirectory() ? listFiles(path) : [path];
+    });
 
 export const TEST262_DIRECTORY = join(CORPORA_DIRECTORY, "test262", "test");
 
@@ -173,16 +173,16 @@ interface ProcessRun {
   milliseconds: number;
 }
 
-export const runProcess = (
-  command: string,
-  args: string[],
-  directory?: string,
-  isOutputKept = true,
-) =>
+interface ProcessOptions {
+  directory?: string;
+  isOutputKept?: boolean;
+}
+
+export const runProcess = (command: string, args: string[], options: ProcessOptions = {}) =>
   new Promise<ProcessRun>((resolve) => {
     const startedAt = performance.now();
-    const output = isOutputKept ? "pipe" : "ignore";
-    const child = spawn(command, args, { cwd: directory, stdio: ["pipe", output, output] });
+    const output = options.isOutputKept === false ? "ignore" : "pipe";
+    const child = spawn(command, args, { cwd: options.directory, stdio: ["pipe", output, output] });
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     const chunks: Buffer[] = [];
