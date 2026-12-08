@@ -23,6 +23,7 @@ import {
   type Level,
   type Scope,
   type Sequent,
+  getHyp,
 } from "../../obligations/expression";
 import { renderDoc } from "../../obligations/format";
 import { getLevelInfo } from "../../obligations/levels";
@@ -30,12 +31,6 @@ import { printExpression } from "../../obligations/printer";
 import { getMd5 } from "./md5";
 
 type Rewrite = (scope: Scope | undefined, expression: Expr) => Expr;
-
-const getHyp = (scope: Scope | undefined, index: number) => {
-  const hyp = getScopeAt(scope, index - 1)?.hyp;
-  if (!hyp) throw new TlapmBugError();
-  return hyp;
-};
 
 const getLevel = (scope: Scope | undefined, expression: Expr) =>
   getLevelInfo(scope, expression).level;

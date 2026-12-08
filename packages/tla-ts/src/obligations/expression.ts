@@ -1,3 +1,4 @@
+import { TlapmBugError } from "../errors";
 import type { OldMethod, PragmaSetting } from "./pragma";
 
 export interface Locus {
@@ -343,6 +344,12 @@ export const getScopeAt = (scope: Scope | undefined, depth: number) => {
   let current = scope;
   for (let index = 0; index < depth && current; index++) current = current.rest;
   return current;
+};
+
+export const getHyp = (scope: Scope | undefined, index: number) => {
+  const hyp = getScopeAt(scope, index - 1)?.hyp;
+  if (!hyp) throw new TlapmBugError();
+  return hyp;
 };
 
 export const mapAccumulate = <State, Item, Result>(
