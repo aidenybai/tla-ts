@@ -547,9 +547,9 @@ const rebaseEnvironment = (row: EnvironmentRow, made: FunctionValue) => {
   row.bindings = undefined;
 };
 
-// V8 turns an array into a dictionary when a write lands more than 1,024 slots past its end.
+// V8 turns an array that is mostly holes into a dictionary when it grows.
 const reserveIds = (values: unknown[], size: number) => {
-  if (values.length <= size) values.length = size + 1;
+  for (let id = values.length; id <= size; id++) values.push(undefined);
 };
 
 const cloneBuckets = (buckets: Buckets | undefined) => {
