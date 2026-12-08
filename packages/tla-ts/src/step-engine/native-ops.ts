@@ -3393,7 +3393,6 @@ export const createNativePorts = (program: Program): NativePorts => {
     const options = args.length > 1 ? args[1] : undefined;
     if (
       !(target instanceof NObj) ||
-      options instanceof NObj ||
       !(
         message === undefined ||
         message === null ||
@@ -3402,6 +3401,12 @@ export const createNativePorts = (program: Program): NativePorts => {
         typeof message === "boolean"
       )
     ) {
+      return NONE;
+    }
+    const hasCause = options instanceof NObj ? hasOrdinaryProperty(options, "cause") : false;
+    const ownCause =
+      hasCause === true && options instanceof NObj ? heap().getOwn(options.id, "cause") : undefined;
+    if (hasCause === undefined || (hasCause && (ownCause === undefined || !isData(ownCause)))) {
       return NONE;
     }
     const targetClass = heap().getClass(target.id);
@@ -3431,6 +3436,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     if (message !== undefined)
       heap().putOwn(id, "message", dataDesc(String(message), true, false, true));
+    if (ownCause !== undefined)
+      heap().putOwn(id, "cause", dataDesc(ownCause.value, true, false, true));
     const trace = createRecord([
       ["callers", heap().getCallersTla()],
       ["target", toTla(target)],
