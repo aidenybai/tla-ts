@@ -19,7 +19,7 @@ import {
   type PlacedLink,
 } from "@/lib/statechart-layout";
 import { getSearchChart } from "@/lib/search-chart";
-import type { Search, SearchState } from "@/lib/search";
+import { getCallName, type Search, type SearchState } from "@/lib/search";
 
 const MOST_ZOOM = 2.5;
 const LEAST_ZOOM = 0.2;
@@ -63,7 +63,7 @@ type Gesture =
   | { kind: "move"; cell: number; travel: number; isAdding: boolean }
   | { kind: "box"; startX: number; startY: number };
 
-export const getStepName = (text: string) => text.replace(/^↑ /, "").replace(/\(.*$/, "");
+export const getStepName = (text: string) => getCallName(text.replace(/^↑ /, ""));
 
 export const getCardBox = (cell: PlacedCell): Box => ({
   left: cell.x - cell.width / 2 - CARD_MARGIN_PX,
