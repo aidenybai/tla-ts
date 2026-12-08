@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { createContext, Script } from "node:vm";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { createRandom } from "./random";
 
 interface Outcome {
   prints: string[];
@@ -88,14 +89,9 @@ const getBranches = (outcome: Outcome) =>
     ),
   );
 
-const createRandom = (seed: number) => {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-  };
+const createUnitRandom = (seed: number) => {
+  const random = createRandom(seed);
+  return () => random() / 4294967296;
 };
 
 type Clock = "perf" | "date";
@@ -199,7 +195,7 @@ const createRunner = (source: string) => {
 const TIMELINES = 4000;
 
 const checkProgram = async (seed: number, program: Program) => {
-  const random = createRandom(seed);
+  const random = createUnitRandom(seed);
   const outcome = await checkBranches(program.source);
   if (outcome.message !== undefined) return { source: program.source, stop: outcome.message };
   const branches = getBranches(outcome);
@@ -219,7 +215,7 @@ describe("forks a check at each comparison of the host's clock's times that Node
     it.each(Array.from({ length: 8 }, (_value, index) => index + 1))(
       "explores each outcome Node's doubles reach in program %i",
       async (seed) => {
-        const random = createRandom(seed * 7919 + (clock === "perf" ? 0 : 1));
+        const random = createUnitRandom(seed * 7919 + (clock === "perf" ? 0 : 1));
         const result = await checkProgram(seed, createProgram(random, clock));
         expect(result).toEqual({ ...result, unexplored: [], unwitnessed: [] });
       },
