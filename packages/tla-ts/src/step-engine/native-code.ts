@@ -25,11 +25,14 @@ import {
   FIELDS,
   getField,
   getFieldOf,
+  getList,
   getNumber,
   getString,
+  lookup,
   type Field,
 } from "./heap";
 import {
+  dataDesc,
   EMPTY,
   isEmptyModel,
   fromTla,
@@ -244,6 +247,72 @@ const updateEmpty = (completion: NCompletion, value: NativeValue) =>
   completion.value === EMPTY
     ? new NCompletion(completion.type, value, completion.target)
     : completion;
+
+const REGEXP_FIELDS = {
+  ok: createField("ok"),
+  pattern: createField("pattern"),
+  groups: createField("groups"),
+  singles: createField("singles"),
+};
+
+const getConstantUnits = (unit: Unit, scope: Map<string, Local>, expression: Expression) =>
+  expression.kind === "Apply" &&
+  getShortName(expression.operator) === "Str" &&
+  expression.args.length === 1
+    ? compileExpression(unit, scope, expression.args[0]).constant
+    : undefined;
+
+const compileRegExpSlots = (program: Program, source: Value, flags: Value) => {
+  const flagUnits = getList(flags).map(getNumber);
+  const flagText = String.fromCharCode(...flagUnits);
+  if (!/^[dgimsuvy]*$/.test(flagText) || new Set(flagUnits).size !== flagUnits.length) {
+    return undefined;
+  }
+  const isU = flagText.includes("u");
+  const isV = flagText.includes("v");
+  const parsed = callTla(program, "ParsePattern@ESRuntime", [source, isU, isV]);
+  if (getFieldOf(parsed, REGEXP_FIELDS.ok) !== true) return undefined;
+  const pattern = getFieldOf(parsed, REGEXP_FIELDS.pattern);
+  const groups = getFieldOf(pattern, REGEXP_FIELDS.groups);
+  const rer = createRecord([
+    ["ic", flagText.includes("i")],
+    ["multiline", flagText.includes("m")],
+    ["dotAll", flagText.includes("s")],
+    ["u", isU],
+    ["v", isV],
+    ["groups", groups],
+  ]);
+  return [
+    source,
+    flags,
+    callTla(program, "RxCompilePattern@ESRuntime", [pattern, rer]),
+    groups,
+    callTla(program, "RxFoldedSingles@ESRuntime", [
+      getFieldOf(pattern, REGEXP_FIELDS.singles),
+      rer,
+    ]),
+  ];
+};
+
+const createRegExp = (slots: Value[]) => {
+  const heap = registers.nativeHeap;
+  const prototype = heap.getRef(getNumber(lookup(heap.getField(FIELDS.realm), "RegExpPrototype")));
+  const id = heap.allocObject(
+    prototype,
+    "regexp",
+    createRecord([
+      ["source", slots[0]],
+      ["flags", slots[1]],
+      ["matcher", slots[2]],
+      ["groups", slots[3]],
+      ["foldedSingles", slots[4]],
+      ["realm", heap.getField(FIELDS.realmId)],
+      ["legacy", true],
+    ]),
+  );
+  heap.putOwn(id, "lastIndex", dataDesc(0, true, false, false));
+  return heap.getRef(id);
+};
 
 const tryFinallyThen = (completion: NCompletion, result: Slot) => {
   if (result === ABRUPT) {
@@ -1369,6 +1438,16 @@ const compileApply = (
       );
       return { rep: "result", js: `${read}(L)` };
     }
+    case "RegExpCreate": {
+      const source = getConstantUnits(unit, scope, args[1]);
+      const flags = getConstantUnits(unit, scope, args[2]);
+      if (source === undefined || flags === undefined) break;
+      const slots = compileRegExpSlots(unit.natives.program, source, flags);
+      if (slots === undefined) break;
+      const state = convert(unit, compileArg(0), "state");
+      nextVersion(unit);
+      return { rep: "result", js: `(${state}, createRegExp(${addReference(unit, slots)}))` };
+    }
     case "Arg": {
       const list = convert(unit, compileArg(0), "n");
       const index = convert(unit, compileArg(1), "raw");
@@ -1503,6 +1582,7 @@ const HELPERS = {
   updateFunction,
   abrupt,
   isElementOf,
+  createRegExp,
   tryFinallyThen,
   getResultCompletion,
   loopContinues,

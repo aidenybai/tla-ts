@@ -1552,6 +1552,87 @@ console.log(model.isSmall());`,
   });
 });
 
+describe("creates a RegExp from a literal natively", () => {
+  const shapes = String.raw`const make = () => /a(?<digit>\d)/gu;
+const getOutcome = () => {
+  const plain = /Generator\.next|~effect\/(?:Effect|Utils)/;
+  const first = make();
+  const second = make();
+  const lastIndex = Object.getOwnPropertyDescriptor(plain, "lastIndex");
+  const results = [
+    plain.test("at Generator.next (x)"),
+    plain.test("at ~effect/Utils"),
+    plain.test("other"),
+    plain.lastIndex,
+    plain.source,
+    plain.flags,
+    Object.getOwnPropertyNames(plain).join(","),
+    [lastIndex.value, lastIndex.writable, lastIndex.enumerable, lastIndex.configurable].join(","),
+    Object.getPrototypeOf(plain) === RegExp.prototype,
+    first === second,
+    first.exec("a1a2")?.groups?.digit,
+    first.lastIndex,
+    second.lastIndex,
+    first.exec("a1a2")?.[0],
+    first.lastIndex,
+    /[\q{ab}c]/v.test("ab"),
+    /x/dgimsy.flags,
+    /ß/i.test("SS"),
+    /\u{1F600}/u.source,
+  ];
+  return JSON.stringify(results);
+};
+`;
+  const node: unknown = runInNewContext(`${shapes}\ngetOutcome();`);
+  const getSource = (expected: string) =>
+    `${shapes}
+let count = 0;
+export const step = (n: 0 | 1) => {
+  const outcome = getOutcome();
+  if (outcome !== ${JSON.stringify(expected)}) throw new Error("wrong: " + outcome);
+  count = (count + n) % 2;
+  return count;
+};
+`;
+
+  it("agrees with Node and JS.tla without crossing into RegExpCreate", async () => {
+    expect(node).toBe(
+      JSON.stringify([
+        true,
+        true,
+        false,
+        0,
+        String.raw`Generator\.next|~effect\/(?:Effect|Utils)`,
+        "",
+        "lastIndex",
+        "0,true,false,false",
+        true,
+        false,
+        "1",
+        2,
+        0,
+        "a2",
+        4,
+        true,
+        "dgimsy",
+        false,
+        String.raw`\u{1F600}`,
+      ]),
+    );
+    const native = await checkModel(getSource(String(node)), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCrossed(native, ["RegExpCreate"])).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(String(node)), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("[]"), "differential");
+    expect(native.message).toContain("wrong: [true,true,false,0,");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("[]"), "off")));
+  });
+});
+
 describe("calls a built-in with a value from Math.random as JS.tla does", () => {
   const source = `const draws = [0];
 export const step = (n: 0 | 1) => {
