@@ -4036,7 +4036,12 @@ const compileMembership = (
           return `${isInRange.join(" && ")} && ${code}[${offset.join(" + ")}] === 1`;
         };
       }
-      const isScalar = type.kind === "Int" || type.kind === "Str" || type.kind === "Mix";
+      const isScalar =
+        type.kind === "Int" ||
+        type.kind === "Str" ||
+        type.kind === "Mix" ||
+        type.kind === "Bool" ||
+        (type.kind === "Set" && isMask(type, program.plains));
       if (isScalar && plains.length <= MAXIMUM_COMPARISONS) {
         return (name) => plains.map((plain) => `${name} === ${plain}`).join(" || ");
       }
