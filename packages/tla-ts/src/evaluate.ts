@@ -1,3 +1,4 @@
+import { getBodyModule } from "./lazy-body";
 import {
   getChildren,
   getExceptAtExpression,
@@ -1461,7 +1462,7 @@ export const evaluateStartupDefinitions = (
   const isShown = createStartupShown(environment);
   const isDeferred = (definition: Definition) =>
     options.isDeferring !== false &&
-    environment.runtimeModules.has(definition.body.location.range?.module ?? "") &&
+    environment.runtimeModules.has(getBodyModule(definition) ?? "") &&
     !isShown(definition);
   for (const module of modules) {
     for (const substitute of module.substitutes) {
@@ -1483,7 +1484,10 @@ export const evaluateStartupDefinitions = (
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
-      if (!entry.isOverride && isDeferred(definition)) {
+      if (
+        !entry.isOverride &&
+        (environment.deferredStartup.has(definition) || isDeferred(definition))
+      ) {
         environment.deferredStartup.add(definition);
         continue;
       }

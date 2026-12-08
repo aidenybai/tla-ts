@@ -1,3 +1,4 @@
+import { getBuiltBody } from "./lazy-body";
 import {
   getArgumentName,
   getChildren,
@@ -2242,6 +2243,7 @@ export const createEnvironment = (
       if (
         definition.kind === "Operator" &&
         accepted === undefined &&
+        getBuiltBody(definition) !== undefined &&
         isUnresolved(definition.body)
       ) {
         unresolvedBodyKeys.add(key);
