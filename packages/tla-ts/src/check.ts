@@ -2556,29 +2556,29 @@ const searchStates = (
       isRebuilt &&
       forEachActionSuccessor(getLastState(), undefined, () => true) === 0;
     if (isDeadlocked || violated) {
-      const parent = { index: initialIndex };
+      let parentIndex = initialIndex;
       for (const step of steps) {
-        visitSuccessor(parent.index, step.successor, [], undefined, step.action);
-        parent.index = states.length - 1;
+        visitSuccessor(parentIndex, step.successor, [], undefined, step.action);
+        parentIndex = states.length - 1;
       }
       adoptTypedSearch(typed);
-      Object.assign(current, { index: parent.index, candidate: undefined, isExpanding: true });
+      Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
       if (violating && violated) {
-        const found = lookUpSuccessor(states[parent.index], violating.successor);
+        const found = lookUpSuccessor(states[parentIndex], violating.successor);
         current.candidate = violating.successor.state;
-        current.candidateLevel = depths[parent.index] + 1;
+        current.candidateLevel = depths[parentIndex] + 1;
         return withOutDegrees(
           reportViolation(violatedInvariant ? "invariant-violation" : "liveness-violation", {
             name: violated.name,
             ...getViolationTrace(
-              parent.index,
+              parentIndex,
               violating.successor,
               found.isInModel && !found.isSeen,
             ),
           }),
         );
       }
-      const result = expandState(parent.index, []);
+      const result = expandState(parentIndex, []);
       if (result) return result;
     }
   }
