@@ -1287,6 +1287,11 @@ const runFingerprinter = (
     code.zeroRuns,
   );
 
+interface KeyPosition {
+  key: Plain;
+  position: number;
+}
+
 interface Program {
   environment: Environment;
   plains: Plains;
@@ -1301,7 +1306,7 @@ interface Program {
   };
   permuters: Map<Type, string>;
   indexes: Int32Array[];
-  lookups: Map<number, { key: Plain; position: number }[]>[];
+  lookups: Map<number, KeyPosition[]>[];
   variableTypes: Type[];
   enabledTypes: Type[];
   names: { count: number };
@@ -1732,7 +1737,7 @@ const getIndexCode = (program: Program, type: FnType, code: string) => {
     columns.slice(column + 1).reduce((product, next) => product * next.size, 1),
   );
   if (!isBoxed || strides[0] * columns[0].size > MAXIMUM_BITMAP) {
-    const lookup = new Map<number, { key: Plain; position: number }[]>();
+    const lookup = new Map<number, KeyPosition[]>();
     for (let position = 0; position < keys.length; position++) {
       const key = keys[position];
 
@@ -2441,6 +2446,8 @@ const getExpansion = (
     eager && !definition.isRecursive
       ? { names: eager, params: getLeadingParams(program, definition, scope) }
       : undefined;
+  const getNames = (definition: OperatorDefinition) =>
+    eager && definition.isRecursive ? undefined : names;
   if (binding) {
     const definition = binding.definition;
     const scope = new Map([
@@ -2450,7 +2457,7 @@ const getExpansion = (
         definition,
         expression.args,
         frame,
-        names,
+        getNames(definition),
         getEager(definition, binding.scope),
       ),
     ]);
@@ -2465,7 +2472,7 @@ const getExpansion = (
         definition,
         expression.args,
         frame,
-        names,
+        getNames(definition),
         getEager(definition, new Map()),
       ),
     };
@@ -7396,7 +7403,7 @@ const HELPERS = {
     return [keys, values];
   },
   maximumSetSize: getMaximumSetSize,
-  position: (lookup: Map<number, { key: Plain; position: number }[]>, key: Plain) =>
+  position: (lookup: Map<number, KeyPosition[]>, key: Plain) =>
     lookup.get(hashPlain(key))?.find((entry) => isSame(entry.key, key))?.position ?? -1,
   isIn: (buckets: Map<number, Plain[]>, plain: Plain) =>
     buckets.get(hashPlain(plain))?.some((item) => isSame(item, plain)) === true,
@@ -8984,7 +8991,7 @@ interface CodeInputs {
   bitmaps: Uint8Array[];
   ranks: Int32Array;
   indexes: Int32Array[];
-  lookups: Map<number, { key: Plain; position: number }[]>[];
+  lookups: Map<number, KeyPosition[]>[];
   atoms: Int32Array[];
   preimages: Int32Array[];
   valueCount: number;

@@ -51,7 +51,6 @@ export interface Recording {
 export interface SuiteTest {
   id: string;
   suite: string;
-  // A tlapm test whose file is the input of one backend runs that backend alone.
   kind: "tlc" | "tlapm" | "backend";
   path: string;
   fileName: string;

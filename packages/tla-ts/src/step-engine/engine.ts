@@ -137,12 +137,14 @@ export interface Counts {
   entries: Map<string, number>;
   fallbacks: Map<string, number>;
   crossings: Map<string, number>;
+  pureCrossingSites: Map<string, number>;
 }
 
 export const counts: Counts = {
   entries: new Map(),
   fallbacks: new Map(),
   crossings: new Map(),
+  pureCrossingSites: new Map(),
 };
 
 export const addCount = (map: Map<string, number>, key: string) => {

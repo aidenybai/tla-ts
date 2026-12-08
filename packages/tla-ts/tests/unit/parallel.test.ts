@@ -214,7 +214,7 @@ describe("check with workers matches TLC", () => {
     const checked = tlaTs
       .check({
         source:
-          "---- MODULE Slow ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in 1..500\nNext == x <= 500 /\\ (\\A i \\in 1..10000 : i > 0) /\\ x' = x + 500\n====",
+          "---- MODULE Slow ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in 1..500\nNext == x <= 500 /\\ (\\A i \\in 1..100000 : i > 0) /\\ x' = x + 500\n====",
         config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
         workers: 2,
         maxSetSize: INTERPRETED_SET_SIZE,

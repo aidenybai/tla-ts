@@ -24,7 +24,7 @@ export interface CheckerRuntime {
   getCurrentState: () => Value[] | undefined;
   getFingerprint: (state: Value[]) => bigint;
   getRandom: () => JavaRandom;
-  reseedRandom: () => void;
+  runWithStateObject: <Result>(stateObject: object, evaluate: () => Result) => Result;
   runWithNewRandom: <Result>(evaluate: () => Result) => Result;
   runWithCurrentState: <Result>(state: Value[] | undefined, evaluate: () => Result) => Result;
   runWithEvalControl: <Result>(control: EvalControl, evaluate: () => Result) => Result;
@@ -68,7 +68,8 @@ export interface CheckerRuntime {
 export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerRuntime => {
   const startupRandom = createJavaRandom(seed);
   let workerRandom = createJavaRandom(seed);
-  let seededState: Value[] | undefined;
+  let seededObject: object | undefined;
+  let currentObject: object | undefined;
   let isStartup = false;
   let isWorkerStateSet = false;
   let workerState: Value[] | undefined;
@@ -93,25 +94,33 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
       if (isStartup) return startupRandom;
       const state = isWorkerStateSet ? workerState : runtime.getCurrentState();
       if (state === undefined) return isWorkerStateSet ? workerRandom : startupRandom;
-      if (state !== seededState) {
+      // TLC's TLCStateRandom reseeds when it draws for another state object, and each state TLC rebuilds is a new object.
+      const stateObject = currentObject ?? state;
+      if (stateObject !== seededObject) {
         workerRandom.setSeed(runtime.getFingerprint(state) ^ BigInt.asUintN(64, seed));
-        seededState = state;
+        seededObject = stateObject;
       }
       return workerRandom;
     },
-    reseedRandom: () => {
-      seededState = undefined;
+    runWithStateObject: (stateObject, evaluate) => {
+      const outer = currentObject;
+      currentObject = stateObject;
+      try {
+        return evaluate();
+      } finally {
+        currentObject = outer;
+      }
     },
     runWithNewRandom: (evaluate) => {
       const random = workerRandom;
-      const state = seededState;
+      const seeded = seededObject;
       workerRandom = createJavaRandom(seed);
-      seededState = undefined;
+      seededObject = undefined;
       try {
         return evaluate();
       } finally {
         workerRandom = random;
-        seededState = state;
+        seededObject = seeded;
       }
     },
     runWithCurrentState: (state, evaluate) => {

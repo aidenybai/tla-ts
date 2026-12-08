@@ -23,8 +23,13 @@ const LINE = TEST262_RUNS.map((run, index) => {
 const WIDE_GAP_PERCENT = 13;
 const NARROW_GAP_PERCENT = 26;
 
-const getSpacedLabels = (ticks: { label: string; index: number }[], gapPercent: number) => {
-  const kept: { label: string; index: number }[] = [];
+interface LabelTick {
+  label: string;
+  index: number;
+}
+
+const getSpacedLabels = (ticks: LabelTick[], gapPercent: number) => {
+  const kept: LabelTick[] = [];
   for (let position = ticks.length - 1; position >= 0; position--) {
     const tick = ticks[position];
     if (kept.length === 0 || getX(kept[kept.length - 1].index) - getX(tick.index) >= gapPercent) {
