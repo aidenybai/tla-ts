@@ -117,57 +117,47 @@ const getCommonJsAssignments = (sourceFile: ts.SourceFile) =>
           : [];
       });
 
-const getCommonJsProperties = (sourceFile: ts.SourceFile) =>
-  getCommonJsAssignments(sourceFile).reduce(
-    (exported, assignment) => {
-      const right = assignment.right;
-      const isBinding = ts.isIdentifier(assignment.target);
-      if (assignment.name !== undefined) {
-        return isBinding && exported.isDetached
-          ? exported
-          : {
-              ...exported,
-              properties: new Map([
-                ...exported.properties,
-                [
-                  assignment.name.text,
-                  { left: assignment.left, identifier: assignment.name, value: right },
-                ],
-              ]),
-            };
+interface CommonJsProperty {
+  left: ts.Expression;
+  identifier: ts.Identifier;
+  value: ts.Expression | ts.ObjectLiteralElementLike;
+}
+
+const getCommonJsProperties = (sourceFile: ts.SourceFile) => {
+  let isDetached = false;
+  let properties = new Map<string, CommonJsProperty>();
+  for (const assignment of getCommonJsAssignments(sourceFile)) {
+    const right = assignment.right;
+    const isBinding = ts.isIdentifier(assignment.target);
+    if (assignment.name !== undefined) {
+      if (!isBinding || !isDetached) {
+        properties.set(assignment.name.text, {
+          left: assignment.left,
+          identifier: assignment.name,
+          value: right,
+        });
       }
-      return {
-        isDetached: true,
-        properties: isBinding
-          ? exported.properties
-          : new Map(
-              ts.isObjectLiteralExpression(right)
-                ? right.properties.flatMap((property) =>
-                    property.name !== undefined && ts.isIdentifier(property.name)
-                      ? [
-                          [
-                            property.name.text,
-                            { left: assignment.left, identifier: property.name, value: property },
-                          ] as const,
-                        ]
-                      : [],
-                  )
-                : [],
-            ),
-      };
-    },
-    {
-      isDetached: false,
-      properties: new Map<
-        string,
-        {
-          left: ts.Expression;
-          identifier: ts.Identifier;
-          value: ts.Expression | ts.ObjectLiteralElementLike;
-        }
-      >(),
-    },
-  ).properties;
+      continue;
+    }
+    isDetached = true;
+    if (isBinding) continue;
+    properties = new Map(
+      ts.isObjectLiteralExpression(right)
+        ? right.properties.flatMap((property) =>
+            property.name !== undefined && ts.isIdentifier(property.name)
+              ? [
+                  [
+                    property.name.text,
+                    { left: assignment.left, identifier: property.name, value: property },
+                  ] as const,
+                ]
+              : [],
+          )
+        : [],
+    );
+  }
+  return properties;
+};
 
 export const getCommonJsExports = (sourceFile: ts.SourceFile) =>
   new Map(
