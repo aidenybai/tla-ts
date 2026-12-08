@@ -18,8 +18,6 @@ export const getJsTlaCompilation = (
     name: compiled.name,
     source,
     tla: code.trimEnd(),
-    config: compiled.config,
-    modules: { ProgramCode: code },
     sourceMarks: compiled.regions.map((region) => ({
       name: region.name,
       start: region.start,

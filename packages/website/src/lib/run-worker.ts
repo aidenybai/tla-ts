@@ -1,4 +1,4 @@
-import { check, formatValue, parseModule, TlaError, type CheckResult, type Value } from "tla";
+import { check, formatValue, TlaError, type CheckResult, type Value } from "tla";
 import {
   isStackOverflow,
   STACK_OVERFLOW_MESSAGE,
@@ -13,11 +13,7 @@ import { getErrorResult } from "./run-error";
 import { getSearch, type Search } from "./search";
 
 export interface RunRequest {
-  source: string;
-  config: string;
-  modules?: Record<string, string>;
-  isSearchShown?: boolean;
-  typescript?: CompileRequest;
+  typescript: CompileRequest;
 }
 
 export interface LineNote {
@@ -95,19 +91,7 @@ const jsTla = Promise.all([
 
 const getRun = async (request: RunRequest) => {
   const loaded = await jsTla;
-  if (request.typescript === undefined) {
-    return {
-      spec: {
-        source: request.source,
-        config: request.config,
-        loadModule: (name: string) => request.modules?.[name],
-      },
-      shown: parseModule(request.source),
-      uncalledLine: undefined,
-    };
-  }
-  const files = request.typescript.files ?? loaded.files;
-  const spec = loaded.compile({ ...request.typescript, files }, loaded.runtime, {
+  const spec = loaded.compile({ ...request.typescript, files: loaded.files }, loaded.runtime, {
     library: loaded.library,
   });
   checkCodeLength(spec.codeLength);
@@ -157,19 +141,17 @@ const checkRun = async (
 const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
   const run = await getRun(request);
   const config = run.spec.config;
-  const checked = await checkRun(run.spec, request.isSearchShown === true).catch(
-    (error: unknown) => {
-      if (!(error instanceof GraphOmittedError) && !(error instanceof TlaDumpLimitError)) {
-        throw error;
-      }
-      return checkRun(run.spec, false).then((rerun) => ({
-        ...rerun,
-        omittedPast: error instanceof TlaDumpLimitError ? error.states : MOST_GRAPH_STATES,
-      }));
-    },
-  );
+  const checked = await checkRun(run.spec, true).catch((error: unknown) => {
+    if (!(error instanceof GraphOmittedError) && !(error instanceof TlaDumpLimitError)) {
+      throw error;
+    }
+    return checkRun(run.spec, false).then((rerun) => ({
+      ...rerun,
+      omittedPast: error instanceof TlaDumpLimitError ? error.states : MOST_GRAPH_STATES,
+    }));
+  });
   const result = checked.result;
-  if (request.typescript !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {
+  if (result.failure?.message === STACK_OVERFLOW_MESSAGE) {
     throw new TlaStackLimitError(WORKER_STACK, result.depth);
   }
   if (result.status === "success" && run.uncalledLine !== undefined) {
@@ -200,9 +182,7 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
         : undefined,
     graphOmittedPast: checked.omittedPast,
     notes: [
-      ...(lastStep === undefined ||
-      variableLine === undefined ||
-      (request.isSearchShown && checked.omittedPast === undefined)
+      ...(lastStep === undefined || variableLine === undefined || checked.omittedPast === undefined
         ? []
         : [getNote(variableLine, getStateText(lastStep.state), "neutral")]),
       ...(lastStep === undefined || violatedLine === undefined
@@ -217,11 +197,9 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
 // The stack that a browser gives its worker, about half of Node's, whose size it doesn't tell.
 const WORKER_STACK = "the browser worker's stack";
 
-const getErrorMessage = (error: unknown, isTypeScript: boolean) =>
+const getErrorMessage = (error: unknown) =>
   isStackOverflow(error) || error instanceof TlaStackOverflowError
-    ? isTypeScript
-      ? new TlaStackLimitError(WORKER_STACK).message
-      : STACK_OVERFLOW_MESSAGE
+    ? new TlaStackLimitError(WORKER_STACK).message
     : error instanceof TlaError
       ? error.message
       : `tla-ts failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
@@ -234,13 +212,13 @@ const getCompiled = async (request: CompileRequest): Promise<CompileResponse> =>
       request.source,
       request.fileName,
       loaded.runtime,
-      request.files ?? loaded.files,
+      loaded.files,
       loaded.library,
     );
     checkCodeLength(compilation.tla.length);
     return { ...response, compilation };
   } catch (error) {
-    return { ...response, error: getErrorMessage(error, true) };
+    return { ...response, error: getErrorMessage(error) };
   }
 };
 
@@ -255,10 +233,10 @@ self.onmessage = async (event: MessageEvent<JsTlaRequest>) => {
   try {
     self.postMessage(await getCheckResult(request));
   } catch (error) {
-    self.postMessage(getErrorResult(getErrorMessage(error, request.typescript !== undefined)));
+    self.postMessage(getErrorResult(getErrorMessage(error)));
   }
 };
 
 self.addEventListener("unhandledrejection", (event) => {
-  self.postMessage({ failed: getErrorMessage(event.reason, true) } satisfies JsTlaResponse);
+  self.postMessage({ failed: getErrorMessage(event.reason) } satisfies JsTlaResponse);
 });
