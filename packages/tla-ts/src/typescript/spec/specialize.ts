@@ -1861,7 +1861,8 @@ export const specialize = (
       let previous = "e0";
       for (const [index, element] of name.elements.entries()) {
         const id = index + 1;
-        const withIt = (result: Operand, it: Operand) => apply("WithIt", [result, it]);
+        const withIt = (result: Operand, iteratorRecord: Operand) =>
+          apply("WithIt", [result, iteratorRecord]);
         const step = ((): CodeNode => {
           if (ts.isOmittedExpression(element)) {
             return checked(
@@ -2096,7 +2097,8 @@ export const specialize = (
       let previous = "e0";
       for (const [index, element] of node.elements.entries()) {
         const id = index + 1;
-        const withIt = (result: Operand, it: Operand) => apply("WithIt", [result, it]);
+        const withIt = (result: Operand, iteratorRecord: Operand) =>
+          apply("WithIt", [result, iteratorRecord]);
         const step = ((): CodeNode => {
           if (ts.isOmittedExpression(element)) {
             return checked(
