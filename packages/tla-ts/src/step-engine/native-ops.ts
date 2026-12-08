@@ -130,6 +130,34 @@ const isUnitsOf = (units: Value, text: string) => {
   return true;
 };
 
+const compareUnitsTo = (units: Value, text: string) => {
+  if (typeof units !== "object" || units.kind !== "Function") {
+    throw new TlaStepEngineFallback("an export name that isn't a string");
+  }
+  const range = units.range;
+  const length = Math.min(range.length, text.length);
+  for (let index = 0; index < length; index++) {
+    const unit = range[index];
+    if (typeof unit !== "number")
+      throw new TlaStepEngineFallback("an export name that isn't a string");
+    if (unit !== text.charCodeAt(index)) return unit - text.charCodeAt(index);
+  }
+  return range.length - text.length;
+};
+
+const hasSortedName = (names: Value[], text: string) => {
+  let low = 0;
+  let high = names.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const comparison = compareUnitsTo(names[middle], text);
+    if (comparison === 0) return true;
+    if (comparison < 0) low = middle + 1;
+    else high = middle - 1;
+  }
+  return false;
+};
+
 const PAD_MOST = 1 << 20;
 const ASCII = /^\p{ASCII}*$/u;
 const NUMBER_TESTS = new Map([
@@ -685,8 +713,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   const getExport = (id: number, name: string): NativeValue | typeof NONE => {
     const slots = heap().getSlots(id);
     if (getField(slots, FIELDS.deferred) !== false || name === "then") return NONE;
-    if (!getList(getFieldOf(slots, FIELDS.exports)).some((inner) => isUnitsOf(inner, name)))
-      return undefined;
+    if (!hasSortedName(getList(getFieldOf(slots, FIELDS.exports)), name)) return undefined;
     const record = lookup(heap().getField(FIELDS.modules), getFieldOf(slots, FIELDS.module));
     if (record === undefined || getField(record, FIELDS.kind) === "synthetic") return NONE;
     const local = getList(getFieldOf(record, FIELDS.localExports)).find((entry) =>
