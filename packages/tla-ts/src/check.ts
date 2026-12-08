@@ -1423,6 +1423,7 @@ const searchStates = (
     depths,
     tracedSteps,
     isTraceRebuilt,
+    hasPostconditions,
     captureOutput,
     forEachInitialState: forEachSpecInitialState,
     findRebuiltInitialState,
