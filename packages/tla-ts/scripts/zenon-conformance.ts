@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { encodeForBackend } from "../src/prover/prove";
 import type { PrintedObligation } from "../src/obligations";
+import { TlaError } from "../src/errors";
 import { runZenon } from "../src/prover/zenon/decide";
 import { CORPORA_DIRECTORY, formatSeconds, getMedian, getOption } from "./corpora";
 import {
@@ -38,7 +39,7 @@ const getModule = (moduleId: string) => {
     try {
       return getObligationsById(join(CORPORA_DIRECTORY, moduleId));
     } catch (error) {
-      if (error instanceof Error) return undefined;
+      if (error instanceof TlaError) return undefined;
       throw error;
     }
   })();
