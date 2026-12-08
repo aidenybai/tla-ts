@@ -174,7 +174,7 @@ If a workaround needs a paragraph to justify it, fix the code. If a comment expl
 - Prefer specs ported from `tlaplus/Examples` and TLC's own tests over synthetic fixtures.
 - Take expected values from the reference tool's output. A bug fix comes with a test that fails without it.
 - Never weaken a test to make it pass. Fix the cause. A refactor never changes an assertion, expected value, title or input.
-- Keep each `it` under about 1.5 s on an idle machine, because CI uses vitest's 5 s default. Split slow cases into separate `it`s instead of adding timeouts.
+- Keep each `it` under about 1.5 s on an idle machine. Split slow cases into separate `it`s instead of adding timeouts. A file whose cases each check a whole model belongs in `SLOW_TESTS` in `packages/tla-ts/vite.config.ts`.
 - Remove the temporary directories a test creates. Do not commit the `*_TTrace_*` files that test runs leave.
 
 ## Website
