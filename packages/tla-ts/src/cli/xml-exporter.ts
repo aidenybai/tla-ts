@@ -190,7 +190,7 @@ export const exportXml174 = (args: string[], jar: string | undefined) => {
   process.stderr.write(sany.text);
   if (sany.specification === undefined) {
     return printXmlExporterException(
-      `tla2sany.xml.XMLExportingException: spec ${(path && getSanyModuleName(fileSystem.readFileSync(path, "utf8"), "1.7.4")) ?? "null"} is malformed - does not have a root module`,
+      `tla2sany.xml.XMLExportingException: spec ${(path && getSanyModuleName(fileSystem.readFileSync(path, "utf8"))) ?? "null"} is malformed - does not have a root module`,
       110,
     );
   }

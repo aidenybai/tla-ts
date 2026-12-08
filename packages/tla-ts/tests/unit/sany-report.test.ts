@@ -2389,7 +2389,7 @@ Spec == Init /\\ [][Next]_x
 
   it("names the specification by a root module that parses but has semantic errors", () => {
     const text = "---- MODULE Named ----\nCONSTANT C\nTHEOREM TRUE BY DEF C\n====\n";
-    expect(getSanyModuleName(text, "1.7.4")).toBe("Named");
+    expect(getSanyModuleName(text)).toBe("Named");
   });
 
   it("locates a substitution for a parameter of the definition at its target", () => {
