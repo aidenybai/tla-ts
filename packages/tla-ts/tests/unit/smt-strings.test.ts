@@ -4,13 +4,9 @@ import { L_TRUE } from "../../src/prover/smt/solver/lbool";
 import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
 import { SmtKernel } from "../../src/prover/smt/solver/smt-kernel";
 import { parseSmtlib } from "../../src/prover/smt/solver/smtlib-parser";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 60000 }, (line) => output.push(line));
-  return output;
-};
+const run = (lines: string[]) => runSmtlib(lines, 60000);
 
 describe("simplify over strings and regular expressions", () => {
   it("evaluates the string operators on literals", () => {
