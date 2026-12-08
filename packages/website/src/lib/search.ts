@@ -100,10 +100,12 @@ export const getSearch = (
   };
 };
 
+export const getCallName = (call: string) => call.replace(/\(.*/s, "");
+
 export const getStateNames = (state: SearchState) =>
   state.call === undefined
     ? state.variables.map((variable) => variable.name)
-    : [state.call.replace(/\(.*/, "")];
+    : [getCallName(state.call)];
 
 export const getPath = (
   states: Map<string, SearchState>,

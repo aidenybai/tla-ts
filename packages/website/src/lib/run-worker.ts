@@ -10,7 +10,7 @@ import type { JsTlaHost } from "../../../tla-ts/src/typescript/spec/prepare";
 import { checkCodeLength } from "./code-length";
 import type { CompileRequest, CompileResponse, JsTlaRequest, JsTlaResponse } from "./js-tla-worker";
 import { getErrorResult } from "./run-error";
-import { getSearch, type Search } from "./search";
+import { getCallName, getSearch, type Search } from "./search";
 
 export interface RunRequest {
   typescript: CompileRequest;
@@ -177,7 +177,7 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
     search:
       graphs.length > 0
         ? getSearch(graphs[0], lastStep && getStateText(lastStep.state), (call) =>
-            call === undefined ? initLine : getDefinitionLine(call.replace(/\(.*$/, "")),
+            call === undefined ? initLine : getDefinitionLine(getCallName(call)),
           )
         : undefined,
     graphOmittedPast: checked.omittedPast,
