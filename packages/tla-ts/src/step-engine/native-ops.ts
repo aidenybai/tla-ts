@@ -12,6 +12,7 @@ import {
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
 import {
+  DECLARATIVE_KINDS,
   FIELDS,
   getField,
   getFieldOf,
@@ -80,7 +81,6 @@ import {
 
 type Result = NativeValue | typeof ABRUPT;
 
-const DECLARATIVE = new Set(["declarative", "catch", "function", "module"]);
 const CALLABLE = new Set(["function", "builtin", "bound", "proxy", "wrapped"]);
 const GET_EXOTIC = new Set(["proxy", "arguments", "typedArray", "namespace", "string"]);
 const OWN_EXOTIC = new Set(["proxy", "string", "arguments", "typedArray", "namespace"]);
@@ -666,7 +666,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     },
   );
 
-  const isDeclarative = (id: number) => DECLARATIVE.has(heap().getKind(id));
+  const isDeclarative = (id: number) => DECLARATIVE_KINDS.has(heap().getKind(id));
   const getImported = (value: NativeValue): NativeValue | typeof NONE => {
     const target = toTla(value);
     const module = lookup(heap().getField(FIELDS.modules), getFieldOf(target, FIELDS.module));
@@ -715,7 +715,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, start: Value, name: string, strict: Value, position: Value) => {
       for (let id = getNumber(start); id !== 0;) {
         const kind = heap().getKind(id);
-        if (DECLARATIVE.has(kind)) {
+        if (DECLARATIVE_KINDS.has(kind)) {
           const found = heap().getBinding(id, name);
           if (found === undefined) {
             id = heap().getOuter(id);
@@ -974,7 +974,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       return getPrimitive(base, toKey(reference.name), getThisValue(reference));
     } else if (base instanceof NEnvBase && typeof reference.name === "string") {
       const kind = heap().getKind(base.env);
-      if (DECLARATIVE.has(kind)) {
+      if (DECLARATIVE_KINDS.has(kind)) {
         const found = heap().getBinding(base.env, reference.name);
         if (
           found !== undefined &&
