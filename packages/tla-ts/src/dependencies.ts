@@ -7,7 +7,6 @@ import {
   type Definition,
   type Expression,
 } from "./ast";
-import { TlaSharedBaseError } from "./errors";
 import type { Closure, Environment } from "./evaluate";
 import { hasSubstitutedName } from "./instances";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
@@ -40,7 +39,6 @@ export interface DefinitionFacts {
   getLetEffects: (definition: Definition) => number | undefined;
   isVaryingBody: (body: Expression) => boolean;
   isStreamedBody: (body: Expression) => boolean;
-  base: BaseFacts | undefined;
 }
 
 interface VaryingParts {
@@ -52,18 +50,6 @@ interface VaryingParts {
 interface WalkedBodies {
   parameterBodies: ReadonlySet<Expression>;
   streamedBodies: ReadonlySet<Expression>;
-}
-
-const NO_WALKED_BODIES: WalkedBodies = { parameterBodies: new Set(), streamedBodies: new Set() };
-
-export interface BaseFacts {
-  definitions: readonly Definition[];
-  ids: ReadonlyMap<Definition, number>;
-  rows: Uint32Array;
-  effects: Uint32Array;
-  getLetEffects: (definition: Definition) => number | undefined;
-  varying: VaryingParts;
-  assumptions: ReadonlySet<Expression>;
 }
 
 interface EffectRows {
@@ -477,20 +463,14 @@ interface EdgeLists {
   targets: Int32Array;
 }
 
-const closeRows = (
-  local: Uint32Array,
-  words: number,
-  edges: EdgeLists,
-  mask: number,
-  offset = 0,
-) => {
+const closeRows = (local: Uint32Array, words: number, edges: EdgeLists, mask: number) => {
   const count = edges.starts.length - 1;
   const starts = edges.starts;
   const targets = edges.targets;
   const closed = local.slice();
-  const index = new Int32Array(count).fill(-1, offset);
+  const index = new Int32Array(count).fill(-1);
   const lowLink = new Int32Array(count);
-  const component = new Int32Array(count).fill(-2, 0, offset).fill(-1, offset);
+  const component = new Int32Array(count).fill(-1);
   const stack: number[] = [];
   const frames: number[] = [];
   let nextIndex = 0;
@@ -506,7 +486,7 @@ const closeRows = (
     index[node] = lowLink[node] = nextIndex++;
     stack.push(node);
   };
-  for (let root = offset; root < count; root++) {
+  for (let root = 0; root < count; root++) {
     if (index[root] !== -1) continue;
     enter(root);
     while (frames.length > 0) {
@@ -615,33 +595,6 @@ const collectLetDefinitions = (
   return numbered;
 };
 
-const getBaseRows = (base: BaseFacts, words: number, count: number) => {
-  const length = base.definitions.length;
-  const getRows = (getWord: (id: number) => number) => {
-    const rows = new Uint32Array(count * words);
-    for (let id = 0; id < length; id++) rows[id * words] = getWord(id);
-    return rows;
-  };
-  return {
-    reads: getRows((id) => base.rows[id] & READ_MASK),
-    levels: getRows((id) => base.rows[id] & TEMPORAL_LEVEL_FLAGS),
-    startup: getRows((id) => base.rows[id] & ABOVE_CONSTANT_BOUND),
-    shown: getRows((id) => ((base.rows[id] & REEVALUATION_SHOWN) === 0 ? 0 : IMPURE)),
-    purity: getRows((id) => base.rows[id] & PURITY_MASK),
-    effects: getRows((id) => base.effects[id]),
-  };
-};
-
-const EMPTY_BASE: BaseFacts = {
-  definitions: [],
-  ids: new Map(),
-  rows: new Uint32Array(0),
-  effects: new Uint32Array(0),
-  getLetEffects: () => undefined,
-  varying: { bodies: new Set(), hasEffectfulValue: false, getWalked: () => NO_WALKED_BODIES },
-  assumptions: new Set(),
-};
-
 export interface LocalFacts {
   rows: Uint32Array;
   edgeStarts: Int32Array;
@@ -657,38 +610,20 @@ export const createDefinitionFacts = (
   environment: DefinitionNames,
   assumptions: Expression[],
   prepared: ReadonlyMap<Definition, PreparedFacts> = new Map(),
-  base: BaseFacts = EMPTY_BASE,
-  baseDefinitions?: readonly Definition[],
   letOwners: readonly LetOwners[] = [],
   shared?: LocalFacts,
   onLocalFacts?: (local: LocalFacts) => void,
 ): DefinitionFacts => {
   const definitions = [...new Set(environment.definitions.values())];
-  const offset = base.definitions.length;
   const words = 1 + ((environment.variables.length + 31) >>> 5);
-  const isPrefix = (prefix: readonly Definition[]) =>
-    prefix.every((definition, id) => definitions[id] === definition);
-  if (!isPrefix(base.definitions) || (offset > 0 && base.rows.length !== offset)) {
-    throw new TlaSharedBaseError(
-      "base-definitions",
-      "a file's link changes its base's definitions",
-    );
-  }
-  if (baseDefinitions !== undefined && (!isPrefix(baseDefinitions) || words !== 1)) {
-    throw new TlaSharedBaseError(
-      "base-definitions",
-      "the modules they share declare variables, or their config changes their definitions",
-    );
-  }
-  const ids = new Map(base.ids);
+  const ids = new Map<Definition, number>();
   for (let id = 0; id < definitions.length; id++) {
     const definition = definitions[id];
 
-    if (id >= offset) ids.set(definition, id);
+    ids.set(definition, id);
   }
-  const baseRows = getBaseRows(base, words, definitions.length);
-  const local = baseRows.reads;
-  const localImpurity = baseRows.purity;
+  const local = new Uint32Array(definitions.length * words);
+  const localImpurity = new Uint32Array(definitions.length * words);
   const lets: LetColumns = {
     numbers: new Map(),
     parents: shared === undefined ? [] : Array.from(shared.letParents),
@@ -711,7 +646,6 @@ export const createDefinitionFacts = (
 
       edgeStarts[id] = callees.length;
       letFirsts[id] = lets.parents.length;
-      if (id < offset) continue;
       const preparedFacts = prepared.get(definition);
       const isPrepared = preparedFacts !== undefined && preparedFacts.row.length === words;
       if (isPrepared) letStarts[id] = lets.parents.length;
@@ -722,7 +656,7 @@ export const createDefinitionFacts = (
       localImpurity[id * words] = row[0] & PURITY_MASK;
     }
     edgeStarts[definitions.length] = callees.length;
-    if (onLocalFacts !== undefined && offset === 0) {
+    if (onLocalFacts !== undefined) {
       onLocalFacts({
         rows: shareNumbers(Uint32Array, local),
         edgeStarts: shareNumbers(Int32Array, edgeStarts),
@@ -760,31 +694,23 @@ export const createDefinitionFacts = (
     starts[definitions.length] = targets.length;
     return { starts, targets: Int32Array.from(targets) };
   };
-  const getPassRows = (passRows: Uint32Array, from: Uint32Array) => {
-    passRows.set(from.subarray(offset * words), offset * words);
-    return passRows;
-  };
   const readEdges = getEdgeLists((edge) => (edgeFlags[edge] & OVERRIDDEN_EDGE) === 0);
-  const reads = closeRows(local, words, readEdges, READ_MASK, offset);
+  const reads = closeRows(local, words, readEdges, READ_MASK);
   const levels = closeRows(
-    getPassRows(baseRows.levels, local),
+    local.slice(),
     words,
     getEdgeLists((edge) => (edgeFlags[edge] & (OVERRIDDEN_EDGE | LEVEL_EDGE)) === LEVEL_EDGE),
     TEMPORAL_LEVEL_FLAGS,
-    offset,
   );
   const startup = closeRows(
-    getPassRows(baseRows.startup, local),
+    local.slice(),
     words,
     getEdgeLists((edge) => (edgeFlags[edge] & (OVERRIDDEN_EDGE | BOUND_EDGE)) === BOUND_EDGE),
     ABOVE_CONSTANT_BOUND,
-    offset,
   );
-  const shown = getPassRows(baseRows.shown, localImpurity);
+  const shown = localImpurity.slice();
   const closedShown =
-    environment.substitutions.size > 0
-      ? closeRows(shown, words, readEdges, SHOWN_MASK, offset)
-      : shown;
+    environment.substitutions.size > 0 ? closeRows(shown, words, readEdges, SHOWN_MASK) : shown;
   const purity = closeRows(
     localImpurity,
     words,
@@ -798,20 +724,15 @@ export const createDefinitionFacts = (
           (closedShown[callees[edge] * words] & SHOWN_MASK) !== 0),
     ),
     PURITY_MASK,
-    offset,
   );
   const rows = reads.map((word, position) =>
-    position < offset * words
-      ? position % words === 0
-        ? base.rows[position / words]
-        : 0
-      : position % words === 0
-        ? (word & READ_MASK) |
-          (startup[position] & ABOVE_CONSTANT_BOUND) |
-          (levels[position] & TEMPORAL_LEVEL_FLAGS) |
-          (purity[position] & PURITY_MASK) |
-          ((closedShown[position] & SHOWN_MASK) === 0 ? 0 : REEVALUATION_SHOWN)
-        : word,
+    position % words === 0
+      ? (word & READ_MASK) |
+        (startup[position] & ABOVE_CONSTANT_BOUND) |
+        (levels[position] & TEMPORAL_LEVEL_FLAGS) |
+        (purity[position] & PURITY_MASK) |
+        ((closedShown[position] & SHOWN_MASK) === 0 ? 0 : REEVALUATION_SHOWN)
+      : word,
   );
   for (let edge = 0; edge < callees.length; edge++) {
     if (owners[edge] === -1) continue;
@@ -841,53 +762,25 @@ export const createDefinitionFacts = (
   };
   const getLetEffects = (definition: Definition) => {
     const number = lets.numbers.get(definition) ?? getPreparedLetNumber(definition);
-    return number === undefined ? base.getLetEffects(definition) : lets.effects[number];
+    return number === undefined ? undefined : lets.effects[number];
   };
-  const effects = closeRows(
-    getPassRows(baseRows.effects, localImpurity),
+  const effects = closeRows(localImpurity.slice(), words, readEdges, EFFECT_MASK);
+  const varying = collectReachedBodies(definitions, assumptions, environment, {
+    ids,
+    effects,
+    rows,
     words,
-    readEdges,
-    EFFECT_MASK,
-    offset,
-  );
-  const ownAssumptions = assumptions.filter((assumption) => !base.assumptions.has(assumption));
-  const varying = collectReachedBodies(
-    definitions,
-    ownAssumptions,
-    environment,
-    { ids, effects, rows, words },
-    offset,
-    baseDefinitions !== undefined,
-  );
-  const hasEffectfulValue = base.varying.hasEffectfulValue || varying.hasEffectfulValue;
+  });
+  const hasEffectfulValue = varying.hasEffectfulValue;
   return {
     ids,
     rows,
     words,
     getLetEffects,
     isVaryingBody: (body) =>
-      base.varying.bodies.has(body) ||
       varying.bodies.has(body) ||
-      (hasEffectfulValue &&
-        (base.varying.getWalked().parameterBodies.has(body) ||
-          varying.getWalked().parameterBodies.has(body))),
-    isStreamedBody: (body) =>
-      base.varying.getWalked().streamedBodies.has(body) ||
-      varying.getWalked().streamedBodies.has(body),
-    base:
-      baseDefinitions &&
-      (() => {
-        const count = baseDefinitions.length;
-        return {
-          definitions: baseDefinitions,
-          ids: new Map(baseDefinitions.map((definition, id) => [definition, id])),
-          rows: rows.slice(0, count),
-          effects: effects.slice(0, count),
-          getLetEffects,
-          varying,
-          assumptions: new Set(assumptions),
-        };
-      })(),
+      (hasEffectfulValue && varying.getWalked().parameterBodies.has(body)),
+    isStreamedBody: (body) => varying.getWalked().streamedBodies.has(body),
   };
 };
 
@@ -966,8 +859,6 @@ const collectReachedBodies = (
   assumptions: Expression[],
   environment: DefinitionNames,
   effectRows: EffectRows,
-  offset: number,
-  isComplete: boolean,
 ): VaryingParts => {
   const varyingBodies = new Set<Expression>();
   const streamedBodies = new Set<Expression>();
@@ -1128,13 +1019,13 @@ const collectReachedBodies = (
       visitDefinition(definition, new Map(), isEffectful);
     }
   };
-  for (let id = offset; id < definitions.length; id++) {
+  for (let id = 0; id < definitions.length; id++) {
     if (isEffectfulDefinition(id)) visitBody(definitions[id], true);
   }
   for (const assumption of assumptions) visit(assumption, new Map(), hasEffect([assumption]));
-  const isEveryBodyWalked = hasEffectfulValue || isComplete;
+  const isEveryBodyWalked = hasEffectfulValue;
   const walked = { parameterBodies, streamedBodies };
-  let walkedCount = offset;
+  let walkedCount = 0;
   return {
     bodies: varyingBodies,
     hasEffectfulValue,

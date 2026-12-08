@@ -333,11 +333,6 @@ BeforeOf(s, from, names) ==
   LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(BindingValue(from, names[i]))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
-export const SHARED_MODEL_DEFINITIONS = MODEL_DEFINITIONS.slice(
-  MODEL_DEFINITIONS.indexOf("Mutators =="),
-  MODEL_DEFINITIONS.indexOf("RECURSIVE SetToSeq(_)"),
-);
-
 const getUnits = (text: string) =>
   `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
 
@@ -560,12 +555,11 @@ interface ModelPlan {
   isStrict: boolean;
   entries: ReadonlySet<string>;
   reads: string;
-  isShareable: boolean;
   domDefinitions: readonly CodeDefinition[] | undefined;
-  getSteps: (file: number) => string;
+  getSteps: () => string;
   extensions: readonly string[];
   assumptions: readonly string[];
-  finish: (compiled: JsTlaSpec, shared?: number) => JsTlaModel;
+  finish: (compiled: JsTlaSpec) => JsTlaModel;
 }
 
 const isReadingImportMeta = (node: ts.Node): boolean =>
@@ -2376,7 +2370,7 @@ export const planModel = (
       `EndlessCount == TLCGet("level") <= ${ENDLESS_STEPS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't check a model whose states never end: an action counts ${today.endlessCount} on at each step, and the check stopped after every state within ${ENDLESS_STEPS} steps`)})`,
     );
   }
-  const getModelSteps = (innerFile: number, start: string) =>
+  const getModelSteps = () =>
     [
       "CONSTANTS TsNull, TsUndefined",
       `VARIABLE ${variable}`,
@@ -2384,14 +2378,14 @@ export const planModel = (
       "CanonicalState(s) == CanonicalStateOf(s, InitialState)",
       settle,
       isModule
-        ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, ${innerFile}>>]).env)`
+        ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, 1>>]).env)`
         : isCommonJs
           ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[1].module, Str(${getUnits("exports")}))), Str(${getUnits(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
           : "ModelContext(s) == ScriptContext(s)",
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
       MODEL_DEFINITIONS,
-      `ModelLoad(s) == ${start}`,
+      "ModelLoad(s) == Completed(ApplyTo(RunProgram, s)).s",
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
       ...(lowered === undefined
         ? [
@@ -2422,8 +2416,7 @@ export const planModel = (
           .map((name) => `ASSUME ${assumedNames.get(name) ?? name}`)
       : []),
   ];
-  const assumed = `${assumptions.join("\n")}${assumptions.length === 0 ? "" : "\n"}====\n`;
-  const finish = (compiled: JsTlaSpec, shared?: number): JsTlaModel => {
+  const finish = (compiled: JsTlaSpec): JsTlaModel => {
     const configLines = [
       ...getModelConstants(compiled.config),
       config.specification === undefined
@@ -2449,19 +2442,8 @@ export const planModel = (
       "ALIAS ModelAlias",
       "",
     ];
-    const modelCode =
-      shared === undefined
-        ? undefined
-        : `---- MODULE ProgramModel ----\nEXTENDS ProgramCode, ESCanonical\n${getModelSteps(shared, "Completed(SharedRun).s").replace(SHARED_MODEL_DEFINITIONS, "")}\n${assumed}`;
     return {
       ...compiled,
-      source:
-        shared === undefined
-          ? compiled.source
-          : compiled.source.replace(
-              ", ProgramCode\n",
-              ", ProgramCode, ESCanonical, ProgramModel\n",
-            ),
       config: configLines.join("\n"),
       preparedModules: [
         ...compiled.preparedModules,
@@ -2470,15 +2452,13 @@ export const planModel = (
         ),
       ],
       loadModule: (name) =>
-        name === "ProgramModel" && modelCode !== undefined
-          ? modelCode
-          : name === "ESCanonical"
-            ? CANONICAL_MODULE
-            : name === "ESNative" && lowered !== undefined
-              ? NATIVE_MODULE
-              : compiled.loadModule(name),
+        name === "ESCanonical"
+          ? CANONICAL_MODULE
+          : name === "ESNative" && lowered !== undefined
+            ? NATIVE_MODULE
+            : compiled.loadModule(name),
       isScript: false,
-      learnEvalSource: (key) => finish(compiled.learnEvalSource(key), shared),
+      learnEvalSource: (key) => finish(compiled.learnEvalSource(key)),
       notes,
       exportCounts: today.exportCounts,
       frame: `${today.text}\n${today.config}`,
@@ -2495,17 +2475,15 @@ export const planModel = (
     isStrict: !isDriven && !isModule && !isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
-    isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
     domDefinitions: isDriven ? getDomDefinitions(getDomDeclarations(options.library)) : undefined,
-    getSteps: (innerFile: number) =>
-      getModelSteps(innerFile, "Completed(ApplyTo(RunProgram, s)).s"),
+    getSteps: getModelSteps,
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
     assumptions,
     finish,
   };
 };
 
-export const getModelConstants = (config: string) => [
+const getModelConstants = (config: string) => [
   ...config
     .trimEnd()
     .split("\n")
@@ -2531,7 +2509,7 @@ export const compileModelToJsTla = (
     compileToJsTla(plan.code, fileName, runtime, {
       isModule: plan.isModule,
       model: {
-        steps: plan.getSteps(1),
+        steps: plan.getSteps(),
         entries: [...plan.entries],
         hasProcess: true,
         isStrict: plan.isStrict,
