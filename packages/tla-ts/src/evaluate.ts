@@ -1,3 +1,4 @@
+import { getBodyModule } from "./lazy-body";
 import {
   getChildren,
   getExceptAtExpression,
@@ -171,6 +172,7 @@ import {
 import type { RandomInterval } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
+import { withRangeEnd } from "./source-location";
 
 export type State = (Value | undefined)[];
 
@@ -482,7 +484,7 @@ export const createJunctionError = (
   }
   const end = expression.prefixEnds?.[Math.max(index, 1) - 1] ?? range.end;
   return new TlaEvaluationError(
-    `Attempted to evaluate an expression of form P ${expression.kind === "And" ? "/\\" : "\\/"} Q when ${index === 0 ? "P" : "Q"} was\n${getKindString(value)}.\n${describeRange({ ...expression, location: { ...expression.location, range: { ...range, end } } })}`,
+    `Attempted to evaluate an expression of form P ${expression.kind === "And" ? "/\\" : "\\/"} Q when ${index === 0 ? "P" : "Q"} was\n${getKindString(value)}.\n${describeRange({ ...expression, location: { ...expression.location, range: withRangeEnd(range, end) } })}`,
   );
 };
 
@@ -1461,7 +1463,7 @@ export const evaluateStartupDefinitions = (
   const isShown = createStartupShown(environment);
   const isDeferred = (definition: Definition) =>
     options.isDeferring !== false &&
-    environment.runtimeModules.has(definition.body.location.range?.module ?? "") &&
+    environment.runtimeModules.has(getBodyModule(definition) ?? "") &&
     !isShown(definition);
   for (const module of modules) {
     for (const substitute of module.substitutes) {
@@ -1483,7 +1485,10 @@ export const evaluateStartupDefinitions = (
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
-      if (!entry.isOverride && isDeferred(definition)) {
+      if (
+        !entry.isOverride &&
+        (environment.deferredStartup.has(definition) || isDeferred(definition))
+      ) {
         environment.deferredStartup.add(definition);
         continue;
       }
@@ -2768,7 +2773,7 @@ const compileTracedJunction = (
     .slice(0, operands.length - 2)
     .map((end) => ({
       ...expression,
-      location: { ...expression.location, range: { ...range, end } },
+      location: { ...expression.location, range: withRangeEnd(range, end) },
     }))
     .reverse();
   const isAnd = expression.kind === "And";

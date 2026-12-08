@@ -11,7 +11,8 @@ import { TlaUnsupportedError } from "../../errors";
 import { tokenize, type Token } from "../../lexer";
 import { INFIX_OPERATORS, parenthesizedRanges, parse } from "../../parser";
 import { formatString } from "../../printer";
-import { TokenLocation } from "../../source-location";
+import { TokenLocation, TokenRange } from "../../source-location";
+import { createLazyShell, type LazyBodies } from "../../lazy-body";
 import { getParsedTexts } from "../../tlc/order";
 import {
   CODE_KINDS,
@@ -376,19 +377,32 @@ class Layout {
   line = 1;
   column = 1;
   length = 0;
+  cursor = -1;
 
-  constructor(module: string, isLocating: boolean) {
-    this.positions = {
+  constructor(module: string, isLocating: boolean, replayed?: GrowingPositions) {
+    this.positions = replayed ?? {
       module,
       lines: new Int32Array(1024),
       columns: new Int32Array(1024),
       endColumns: new Int32Array(1024),
     };
     this.isLocating = isLocating;
-    this.placements = new Int32Array(isLocating ? 1024 : 0);
+    this.placements = new Int32Array(isLocating && replayed === undefined ? 1024 : 0);
+  }
+
+  replayFrom(token: number) {
+    this.cursor = token;
+    this.line = this.positions.lines[token - 1];
+    this.column = this.positions.endColumns[token - 1] + 1;
   }
 
   write(text: string, gap: number) {
+    if (this.cursor >= 0) {
+      const replayed = this.cursor++;
+      this.line = this.positions.lines[replayed];
+      this.column = this.positions.endColumns[replayed] + 1;
+      return replayed;
+    }
     const index = this.texts.length;
     const positions = this.positions;
     if (index === positions.lines.length) {
@@ -422,16 +436,11 @@ class Layout {
   }
 
   getCount() {
-    return this.texts.length;
+    return this.cursor >= 0 ? this.cursor : this.texts.length;
   }
 
-  getRange(start: number, end: number): SourceRange {
-    const positions = this.positions;
-    return {
-      module: positions.module,
-      start: { line: positions.lines[start], column: positions.columns[start] },
-      end: { line: positions.lines[end], column: positions.endColumns[end] },
-    };
+  getRange(start: number, end: number) {
+    return new TokenRange(this.positions.module, this.positions, start, end);
   }
 
   getLocation(token: number, start: number, end: number) {
@@ -444,7 +453,7 @@ class Layout {
   locate(node: { location: SourceLocation }, token: number, start: number) {
     if (!this.isLocating) return;
     this.placements[token] = getPlacement(node.location).id;
-    node.location = this.getLocation(token, start, this.texts.length - 1);
+    node.location = this.getLocation(token, start, this.getCount() - 1);
   }
 
   getLocatedPlacement(location: SourceLocation) {
@@ -1203,12 +1212,7 @@ const writeStoredTokens = (
   }
 };
 
-const writeStoredDefinition = (
-  store: CodeStore,
-  node: CodeNode,
-  gap: number,
-  layout: Layout,
-): OperatorDefinition => {
+const writeStoredHead = (store: CodeStore, node: CodeNode, gap: number, layout: Layout) => {
   const placement = store.placements[node];
   const params = store.counts[node] - 1;
   const definitionName = store.getName(node);
@@ -1226,19 +1230,37 @@ const writeStoredDefinition = (
   if (params > 0) layout.write(")", NO_GAP);
   const head = layout.getCount() - 1;
   layout.write("==", SPACE);
-  const bodyStart = layout.getCount();
-  const body = writeStoredExpression(store, store.getOperand(node, params), SPACE, layout);
-  const definition = defineOperator(definitionName, paramNames, body);
+  return {
+    placement,
+    definitionName,
+    name,
+    paramNames,
+    paramTokens,
+    head,
+    bodyStart: layout.getCount(),
+    bodyNode: store.getOperand(node, params),
+  };
+};
+
+const writeStoredDefinition = (
+  store: CodeStore,
+  node: CodeNode,
+  gap: number,
+  layout: Layout,
+): OperatorDefinition => {
+  const written = writeStoredHead(store, node, gap, layout);
+  const body = writeStoredExpression(store, written.bodyNode, SPACE, layout);
+  const definition = defineOperator(written.definitionName, written.paramNames, body);
   for (const [position, param] of definition.params.entries()) {
     param.location = layout.getLocation(
-      paramTokens[position],
-      paramTokens[position],
-      paramTokens[position],
+      written.paramTokens[position],
+      written.paramTokens[position],
+      written.paramTokens[position],
     );
   }
-  definition.head = layout.getRange(name, head);
-  definition.bodyRange = layout.getRange(bodyStart, layout.getCount() - 1);
-  locateStored(definition, placement, name, name, layout);
+  definition.head = layout.getRange(written.name, written.head);
+  definition.bodyRange = layout.getRange(written.bodyStart, layout.getCount() - 1);
+  locateStored(definition, written.placement, written.name, written.name, layout);
   return definition;
 };
 
@@ -1811,6 +1833,121 @@ export const layOutStoredModule = (name: string, parts: readonly (string | CodeN
   );
 };
 
+export interface ShippedLayout {
+  lines: Int32Array;
+  columns: Int32Array;
+  endColumns: Int32Array;
+  trees: Int32Array;
+  recordFields: string[];
+}
+
+const writeLazyDefinition = (
+  store: CodeStore,
+  node: CodeNode,
+  layout: Layout,
+  lazyBodies: LazyBodies,
+  tree: number,
+  end: number,
+) => {
+  const written = writeStoredHead(store, node, NO_GAP, layout);
+  return {
+    bodyStart: written.bodyStart,
+    bodyNode: written.bodyNode,
+    definition: createLazyShell(
+      {
+        kind: "Operator",
+        name: written.definitionName,
+        params: written.paramNames.map((param, position) => ({
+          name: param,
+          arity: 0,
+          location: layout.getLocation(
+            written.paramTokens[position],
+            written.paramTokens[position],
+            written.paramTokens[position],
+          ),
+        })),
+        head: layout.getRange(written.name, written.head),
+        bodyRange: layout.getRange(written.bodyStart, end - 1),
+        isLocal: false,
+        isRecursive: false,
+        location: layout.getLocation(written.name, written.name, end - 1),
+      },
+      lazyBodies,
+      tree,
+    ),
+  };
+};
+
+export const layOutLazyModule = (
+  name: string,
+  parts: readonly (string | CodeNode)[],
+  shipped: ShippedLayout,
+  onBuilt: LazyBodies["onBuilt"],
+) => {
+  const store = getCodeStore();
+  const positions: GrowingPositions = {
+    module: name,
+    lines: shipped.lines,
+    columns: shipped.columns,
+    endColumns: shipped.endColumns,
+  };
+  const treeCount = shipped.trees.length / 3;
+  const bodyStarts = new Int32Array(treeCount);
+  const bodyNodes = new Int32Array(treeCount);
+  const lazyBodies: LazyBodies = {
+    build: (tree) => {
+      const replay = new Layout(name, true, positions);
+      replay.replayFrom(bodyStarts[tree]);
+      return writeStoredExpression(store, bodyNodes[tree], SPACE, replay);
+    },
+    onBuilt,
+  };
+  const layout = new Layout(name, true, positions);
+  const lines: string[] = [];
+  const definitions: OperatorDefinition[] = [];
+  for (const part of parts) {
+    if (typeof part === "string") {
+      for (const partLine of part.split("\n")) lines.push(partLine);
+      continue;
+    }
+    const tree = definitions.length;
+    layout.cursor = shipped.trees[3 * tree];
+    layout.line = shipped.trees[3 * tree + 2];
+    layout.column = 1;
+    const end = shipped.trees[3 * tree + 1];
+    const written = writeLazyDefinition(store, part, layout, lazyBodies, tree, end);
+    bodyStarts[tree] = written.bodyStart;
+    bodyNodes[tree] = written.bodyNode;
+    definitions.push(written.definition);
+    for (let blank = lines.length + 1; blank <= shipped.lines[end - 1]; blank++) lines.push("");
+  }
+  const text = lines.join("\n");
+  const module = parse(text, "tlc", tokenize(text));
+  const recursive = new Set(
+    module.units.flatMap((unit) =>
+      unit.kind === "Recursive" ? unit.declarations.map((declaration) => declaration.name) : [],
+    ),
+  );
+  for (const definition of definitions) definition.isRecursive = recursive.has(definition.name);
+  return {
+    module: {
+      ...module,
+      definitions: mergeByLine(
+        module.definitions,
+        definitions,
+        (definition) => definition.location.line,
+      ),
+      units: mergeByLine(
+        module.units,
+        definitions.map((definition): ModuleUnit => ({ kind: "Definition", definition })),
+        getUnitLine,
+      ),
+      recordFields: shipped.recordFields,
+    },
+    trees: definitions,
+  };
+};
+
 const layOutParts = <Tree>(
   name: string,
   parts: readonly (string | Tree)[],
@@ -1844,6 +1981,7 @@ const layOutParts = <Tree>(
   }
   const texts = getModuleTexts(tokens, trees, layout);
   const definitions = trees.map((tree) => tree.definition);
+  const recordFields = [...new Set([...module.recordFields, ...layout.recordFields])].sort();
   return {
     module: {
       ...module,
@@ -1857,10 +1995,17 @@ const layOutParts = <Tree>(
         definitions.map((definition): ModuleUnit => ({ kind: "Definition", definition })),
         getUnitLine,
       ),
-      recordFields: [...new Set([...module.recordFields, ...layout.recordFields])].sort(),
+      recordFields,
     },
     texts,
     trees: definitions,
+    shipped: {
+      lines: layout.positions.lines.subarray(0, layout.getCount()),
+      columns: layout.positions.columns.subarray(0, layout.getCount()),
+      endColumns: layout.positions.endColumns.subarray(0, layout.getCount()),
+      trees: Int32Array.from(trees.flatMap((tree) => [tree.start, tree.end, tree.line])),
+      recordFields,
+    },
     length:
       parts.reduce((total, part) => total + (typeof part === "string" ? part.length : 0), 0) +
       layout.length +

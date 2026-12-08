@@ -105,6 +105,7 @@ const isWrapped = (value: NativeValue) =>
   value instanceof NSym;
 
 const INDEX_KEY = /^(?:0|[1-9]\d*)$/;
+const NO_ENVIRONMENT = 0;
 
 const NONE: unique symbol = Symbol("none");
 const SCANNED_INDICES = 100;
@@ -405,6 +406,26 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["state", "n", "n"],
     "result",
     (_state: unknown, target: NativeValue, key: NativeValue) => get(target, key),
+  );
+  define(
+    "GetValueProperty",
+    ["state", "n", "n"],
+    "result",
+    (_state: unknown, value: NativeValue, key: NativeValue) =>
+      value instanceof NObj
+        ? checkFetched(getV(value, key, value))
+        : isWrapped(value) && isKey(key)
+          ? checkFetched(getPrimitive(value, key, value))
+          : crossing("GetValueProperty", ["state", "n", "n"], [STATE, value, key]),
+  );
+  define(
+    "RequireObjectCoercible",
+    ["state", "n"],
+    "result",
+    (_state: unknown, value: NativeValue) =>
+      value === undefined || value === null
+        ? crossing("RequireObjectCoercible", ["state", "n"], [STATE, value])
+        : value,
   );
   const defineOwn = (id: number, key: NKey, descriptor: NDesc): Result | undefined => {
     const current = heap().getOwn(id, key);
@@ -1105,6 +1126,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (_state: unknown, reference: NativeValue, value: NativeValue) =>
       initializeReferenced(toRef(reference), value),
+  );
+  define(
+    "BindReference",
+    ["state", "n", "n", "raw"],
+    "result",
+    (_state: unknown, reference: NativeValue, value: NativeValue, environment: Value) =>
+      getNumber(environment) === NO_ENVIRONMENT
+        ? putValue(reference, value)
+        : initializeReferenced(toRef(reference), value),
   );
   define(
     "InitializeReferencedThen",

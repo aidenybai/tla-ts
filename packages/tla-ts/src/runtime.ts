@@ -30,6 +30,7 @@ export interface CheckerRuntime {
   getCurrentState: () => Value[] | undefined;
   getFingerprint: (state: Value[]) => bigint;
   getRandom: () => JavaRandom;
+  reseedRandom: () => void;
   runWithStateObject: <Result>(stateObject: object, evaluate: () => Result) => Result;
   keepStateObject: (searchState: Value[], stateObject: object, state: Value[]) => void;
   runWithNewRandom: <Result>(evaluate: () => Result) => Result;
@@ -76,11 +77,22 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
   const startupRandom = createJavaRandom(seed);
   let workerRandom = createJavaRandom(seed);
   let seededObject: object | undefined;
+  let seedState: Value[] | undefined;
   let currentObject: object | undefined;
   let kept: KeptStateObject | undefined;
   let isStartup = false;
   let isWorkerStateSet = false;
   let workerState: Value[] | undefined;
+  const setSeedState = (state: Value[]) => {
+    // TLC's Tool#evalAlias leaves the state it evaluates current, so the search draws for that state's object until it takes its next state.
+    const keptObject =
+      currentObject === undefined && kept?.searchState === state ? kept : undefined;
+    // TLC's TLCStateRandom reseeds when it draws for another state object, and each state TLC rebuilds is a new object.
+    const stateObject = keptObject?.stateObject ?? currentObject ?? state;
+    if (stateObject === seededObject) return;
+    seededObject = stateObject;
+    seedState = keptObject?.state ?? state;
+  };
   const runtime: CheckerRuntime = {
     getLevel: () => 0,
     getBehavior: () => [],
@@ -101,19 +113,17 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     getRandom: () => {
       if (isStartup) return startupRandom;
       const state = isWorkerStateSet ? workerState : runtime.getCurrentState();
-      if (state === undefined) return isWorkerStateSet ? workerRandom : startupRandom;
-      // TLC's Tool#evalAlias leaves the state it evaluates current, so the search draws for that state's object until it takes its next state.
-      const keptObject =
-        currentObject === undefined && kept?.searchState === state ? kept : undefined;
-      // TLC's TLCStateRandom reseeds when it draws for another state object, and each state TLC rebuilds is a new object.
-      const stateObject = keptObject?.stateObject ?? currentObject ?? state;
-      if (stateObject !== seededObject) {
-        workerRandom.setSeed(
-          runtime.getFingerprint(keptObject?.state ?? state) ^ BigInt.asUintN(64, seed),
-        );
-        seededObject = stateObject;
+      if (state === undefined && !isWorkerStateSet) return startupRandom;
+      if (state !== undefined) setSeedState(state);
+      if (seedState !== undefined) {
+        workerRandom.setSeed(runtime.getFingerprint(seedState) ^ BigInt.asUintN(64, seed));
+        seedState = undefined;
       }
       return workerRandom;
+    },
+    reseedRandom: () => {
+      const state = isWorkerStateSet ? workerState : runtime.getCurrentState();
+      if (!isStartup && state !== undefined) setSeedState(state);
     },
     runWithStateObject: (stateObject, evaluate) => {
       const outer = currentObject;
@@ -130,13 +140,16 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     runWithNewRandom: (evaluate) => {
       const random = workerRandom;
       const seeded = seededObject;
+      const pending = seedState;
       workerRandom = createJavaRandom(seed);
       seededObject = undefined;
+      seedState = undefined;
       try {
         return evaluate();
       } finally {
         workerRandom = random;
         seededObject = seeded;
+        seedState = pending;
       }
     },
     runWithCurrentState: (state, evaluate) => {

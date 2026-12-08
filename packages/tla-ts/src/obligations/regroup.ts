@@ -1,5 +1,6 @@
 import type { Expression, SourceLocation } from "../ast";
 import { lookupOperator, type Operator } from "./operators";
+import { withRangeEnd, withRangeStart } from "../source-location";
 
 type Grouping =
   | { kind: "Attached"; expression: Expression }
@@ -25,7 +26,7 @@ const getEnd = (expression: Expression) => expression.location.range?.end;
 const withEnd = (expression: Expression, end: SourceLocation | undefined): Expression => {
   const range = expression.location.range;
   return range && end
-    ? { ...expression, location: { ...expression.location, range: { ...range, end } } }
+    ? { ...expression, location: { ...expression.location, range: withRangeEnd(range, end) } }
     : expression;
 };
 
@@ -70,7 +71,7 @@ export const regroup = (expression: Extract<Expression, { kind: "Apply" }>): Exp
       args: [operand, right],
       location:
         range && start
-          ? { ...expression.location, range: { ...range, start } }
+          ? { ...expression.location, range: withRangeStart(range, start) }
           : expression.location,
     };
   };

@@ -1600,14 +1600,14 @@ const getComparerCode = (program: Program, type: Type): string => {
 
 type CompareCode = (left: string, right: string) => string;
 
-const getPositionCode = (compare: CompareCode) =>
-  `let low = 0; for (let high = set.length; low < high;) { const middle = (low + high) >>> 1; if (${compare("set[middle]", "element")} < 0) low = middle + 1; else high = middle; }`;
+const getSearchCode = (compare: CompareCode) =>
+  `for (let high = set.length; low < high;) { const middle = (low + high) >>> 1; if (${compare("set[middle]", "element")} < 0) low = middle + 1; else high = middle; }`;
 
 const getAddCode = (compare: CompareCode) =>
-  `${getPositionCode(compare)} if (low < set.length && ${compare("set[low]", "element")} === 0) return set; const result = set.slice(0, low); result.push(element); for (let index = low; index < set.length; index++) result.push(set[index]); return result;`;
+  `let low = 0; ${getSearchCode(compare)} if (low < set.length && ${compare("set[low]", "element")} === 0) return set; const result = set.slice(0, low); result.push(element); for (let index = low; index < set.length; index++) result.push(set[index]); return result;`;
 
 const getRemoveCode = (compare: CompareCode) =>
-  `${getPositionCode(compare)} if (low === set.length || ${compare("set[low]", "element")} !== 0) return set; const result = new Array(set.length - 1); for (let index = 0; index < low; index++) result[index] = set[index]; for (let index = low + 1; index < set.length; index++) result[index - 1] = set[index]; return result;`;
+  `let low = 0; if (set.length === 0 || set[0] !== element) { ${getSearchCode(compare)} if (low === set.length || ${compare("set[low]", "element")} !== 0) return set; } const result = new Array(set.length - 1); for (let index = 0; index < low; index++) result[index] = set[index]; for (let index = low + 1; index < set.length; index++) result[index - 1] = set[index]; return result;`;
 
 interface Kept {
   isCommonKept: boolean;
@@ -4036,7 +4036,12 @@ const compileMembership = (
           return `${isInRange.join(" && ")} && ${code}[${offset.join(" + ")}] === 1`;
         };
       }
-      const isScalar = type.kind === "Int" || type.kind === "Str" || type.kind === "Mix";
+      const isScalar =
+        type.kind === "Int" ||
+        type.kind === "Str" ||
+        type.kind === "Mix" ||
+        type.kind === "Bool" ||
+        (type.kind === "Set" && isMask(type, program.plains));
       if (isScalar && plains.length <= MAXIMUM_COMPARISONS) {
         return (name) => plains.map((plain) => `${name} === ${plain}`).join(" || ");
       }
@@ -9204,13 +9209,17 @@ interface StateTable {
 
 const growTable = (table: StateTable) => {
   const old = table.slots;
-  table.slots = new Int32Array(old.length * 2);
-  table.mask = table.mask * 2 + 1;
+  const slots = new Int32Array(old.length * 2);
+  const mask = table.mask * 2 + 1;
+  table.slots = slots;
+  table.mask = mask;
   for (let position = 0; position < old.length; position += 3) {
     if (old[position + 2] === 0) continue;
-    let slot = old[position] & table.mask;
-    while (table.slots[slot * 3 + 2] !== 0) slot = (slot + 1) & table.mask;
-    table.slots.set(old.subarray(position, position + 3), slot * 3);
+    let slot = old[position] & mask;
+    while (slots[slot * 3 + 2] !== 0) slot = (slot + 1) & mask;
+    slots[slot * 3] = old[position];
+    slots[slot * 3 + 1] = old[position + 1];
+    slots[slot * 3 + 2] = old[position + 2];
   }
 };
 

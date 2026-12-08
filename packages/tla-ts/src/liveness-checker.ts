@@ -1050,16 +1050,19 @@ export const createLiveGraph = <State>(
       const old = table.slots;
       table.slots = new Int32Array(old.length * 2);
       table.shift--;
-      for (let slot = 0; slot < old.length; slot += 3) {
-        if (old[slot] !== 0) {
-          table.slots.set(
-            old.subarray(slot, slot + 3),
-            getNodeSlot(table, old[slot] - 1, old[slot + 1]),
-          );
+      for (let position = 0; position < old.length; position += 3) {
+        if (old[position] !== 0) {
+          const target = getNodeSlot(table, old[position] - 1, old[position + 1]);
+          table.slots[target] = old[position];
+          table.slots[target + 1] = old[position + 1];
+          table.slots[target + 2] = old[position + 2];
         }
       }
     }
-    table.slots.set([state + 1, tableauNode, node], getNodeSlot(table, state, tableauNode));
+    const slot = getNodeSlot(table, state, tableauNode);
+    table.slots[slot] = state + 1;
+    table.slots[slot + 1] = tableauNode;
+    table.slots[slot + 2] = node;
     if (state < 0) return node;
     const last = behavior.lastNodes.data[state] ?? NO_NODE;
     if (last === NO_NODE) writeToPool(behavior.firstNodes, state, [node]);

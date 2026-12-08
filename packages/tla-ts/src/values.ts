@@ -260,6 +260,16 @@ const VALUE_PAGE = 64;
 const VALUE_ENUMERATED_WITHIN = 128;
 export const VALUE_LAZY_RANGE = 256;
 const VALUE_NORMALIZE_ON_BUILD = 512;
+const VALUE_MARK_ON_BUILD = 1024;
+
+export interface SharedParts {
+  keys: Value[];
+  items: Value[];
+}
+
+export abstract class LazyRangeFunction {
+  abstract getSharedParts(): SharedParts | undefined;
+}
 
 export const markCanonical = (value: FunctionValue) => {
   value.flags |= VALUE_CANONICAL;
@@ -2056,6 +2066,21 @@ const markNormalizedWithin = (
   if (value.kind === "Function" && (value.flags & VALUE_DEEPLY_NORMALIZED) === 0) {
     value.flags |= VALUE_DEEPLY_NORMALIZED;
     value.writtenKeys = undefined;
+    const parts =
+      (value.flags & VALUE_LAZY_RANGE) !== 0 && value instanceof LazyRangeFunction
+        ? value.getSharedParts()
+        : undefined;
+    if (parts !== undefined) {
+      value.flags |= VALUE_MARK_ON_BUILD;
+      if ((value.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeParts(parts);
+      for (let index = 0; index < parts.keys.length; index++) {
+        pending = markNormalizedWithin(parts.keys[index], depth + 1, pending);
+      }
+      for (let index = 0; index < parts.items.length; index++) {
+        pending = markNormalizedWithin(parts.items[index], depth + 1, pending);
+      }
+      return pending;
+    }
     for (let index = 0; index < value.domain.length; index++) {
       pending = markNormalizedWithin(value.domain[index], depth + 1, pending);
       pending = markNormalizedWithin(value.range[index], depth + 1, pending);
@@ -2171,9 +2196,10 @@ const normalizeDeeplyWithin = (
   }
 };
 
-export const normalizeDeeply = (value: Value): void => {
-  const walked: (SetValue | FunctionValue)[] = [];
-  const deeper = normalizeDeeplyWithin(value, 0, undefined, walked);
+const finishNormalizing = (
+  deeper: Value[] | undefined,
+  walked: (SetValue | FunctionValue)[],
+): void => {
   for (let inner = deeper?.pop(); inner !== undefined; inner = deeper?.pop()) {
     normalizeDeeplyWithin(inner, 0, deeper, walked);
   }
@@ -2182,9 +2208,28 @@ export const normalizeDeeply = (value: Value): void => {
   }
 };
 
+export const normalizeDeeply = (value: Value): void => {
+  const walked: (SetValue | FunctionValue)[] = [];
+  finishNormalizing(normalizeDeeplyWithin(value, 0, undefined, walked), walked);
+};
+
+const normalizeParts = (parts: SharedParts) => {
+  for (let index = 0; index < parts.keys.length; index++) {
+    if (!isScalarValue(parts.keys[index])) markNormalized(parts.keys[index]);
+  }
+  const walked: (SetValue | FunctionValue)[] = [];
+  let deeper: Value[] | undefined;
+  for (let index = 0; index < parts.items.length; index++) {
+    const item = parts.items[index];
+    if (!isScalarValue(item)) deeper = normalizeDeeplyWithin(item, 1, deeper, walked);
+  }
+  finishNormalizing(deeper, walked);
+};
+
 export const finishLazyRange = (value: FunctionValue, made: FunctionValue) => {
   value.flags &= ~VALUE_LAZY_RANGE;
   if ((value.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeDeeply(made);
+  if ((value.flags & VALUE_MARK_ON_BUILD) !== 0) markNormalized(made);
 };
 
 export const normalizeShallowly = (value: Value): void => {
