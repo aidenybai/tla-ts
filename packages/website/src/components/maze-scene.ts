@@ -197,14 +197,13 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
   let step = { from: vec(0, 0, 0), to: vec(0, 0, 0), startedAt: 0, isFirst: true };
   let aspect = 1;
 
-  const drawBot = (bot: Frame, fill: number[], isCheering: boolean, isWhole: boolean) => {
+  const drawBot = (bot: Frame, fill: number[], isCheering: boolean) => {
     renderer.drawWire(meshes.botHead, bot, {
       tone: fill,
       kind: KIND.visor,
       cheer: isCheering ? 1 : 0,
       visor: BOT_VISOR,
     });
-    if (!isWhole) return;
     renderer.drawWire(meshes.botCap, within(bot, place(vec(0, 0.92, -0.04))), { tone: fill });
     for (const side of [-1, 1])
       renderer.drawWire(meshes.botEar, within(bot, place(vec(side * 1.03, -0.06, -0.04))), {
@@ -262,7 +261,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
       view.yaw,
       vec(BOT.size, BOT.size, BOT.size),
     );
-    drawBot(bot, colours.wireFill, view.isHeartTaken && hasArrived, true);
+    drawBot(bot, colours.wireFill, view.isHeartTaken && hasArrived);
 
     renderer.drawBlended(() => {
       for (const square of view.reached)

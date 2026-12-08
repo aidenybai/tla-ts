@@ -20,7 +20,7 @@ const NO_MARKS: Mark[] = [];
 export const usePlaygroundState = () => {
   const file = usePlaygroundFile();
   const compiler = useCompile(file.source, file.fileName);
-  const runner = useRun(true);
+  const runner = useRun({ isWarm: true });
 
   useEffect(() => {
     addEventListener("pagehide", clearCrashNotes);
