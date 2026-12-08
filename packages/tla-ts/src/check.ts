@@ -1427,6 +1427,7 @@ const searchStates = (
     actions,
     tracedSteps,
     isTraceRebuilt,
+    hasPostconditions,
     captureOutput,
     forEachInitialState: forEachSpecInitialState,
     findRebuiltInitialState,
