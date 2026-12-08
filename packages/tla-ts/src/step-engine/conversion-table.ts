@@ -12,6 +12,7 @@ const STATE_HASH_DEPTH = 2;
 const INPUT_HASH_DEPTH = 6;
 const MAX_DEPTH = 64;
 const INITIAL_SLOTS = 1024;
+const MAX_ENTRIES = 16_384;
 
 const isPlainFunction = (value: Value): value is FunctionValue =>
   typeof value === "object" &&
@@ -67,7 +68,10 @@ export class ConversionTable {
   private results: Value[] = [];
 
   find(source: State, hash: number, converter: number, state: Value, input: Value) {
-    if (source !== this.source) this.clear(source);
+    if (source !== this.source) {
+      this.source = source;
+      this.clear();
+    }
     const mask = this.slots.length - 1;
     for (let slot = getFirstSlot(hash, mask); this.slots[slot] !== 0; slot = (slot + 1) & mask) {
       const entry = this.slots[slot] - 1;
@@ -84,6 +88,7 @@ export class ConversionTable {
   }
 
   add(hash: number, converter: number, state: Value, input: Value, result: Value) {
+    if (this.hashes.length === MAX_ENTRIES) this.clear();
     const entry = this.hashes.length;
     this.hashes.push(hash);
     this.converters.push(converter);
@@ -103,8 +108,7 @@ export class ConversionTable {
     this.slots[slot] = entry + 1;
   }
 
-  private clear(source: State) {
-    this.source = source;
+  private clear() {
     this.slots.fill(0);
     this.hashes.length = 0;
     this.converters.length = 0;
