@@ -306,13 +306,18 @@ const getSamples = () => {
 };
 const SAMPLES = getSamples();
 
-const merge = (parts: Part[]) =>
-  parts.reduce<Part[]>((merged, part) => {
+const merge = (parts: Part[]) => {
+  const merged: Part[] = [];
+  for (const part of parts) {
     const last = merged.at(-1);
-    return last?.field === "literal" && part.field === "literal"
-      ? [...merged.slice(0, -1), { field: "literal", style: last.style + part.style }]
-      : [...merged, part];
-  }, []);
+    if (last?.field === "literal" && part.field === "literal") {
+      merged[merged.length - 1] = { field: "literal", style: last.style + part.style };
+    } else {
+      merged.push(part);
+    }
+  }
+  return merged;
+};
 
 const getKey = (kind: string, calendar: string, bag: Record<string, Value>) =>
   [

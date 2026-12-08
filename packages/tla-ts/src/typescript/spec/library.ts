@@ -19,13 +19,18 @@ export interface GeneratedDefinition {
   arity: number;
 }
 
+export interface OwnedProperty {
+  owner: string;
+  key: string;
+}
+
 export interface Library {
   definitions: Map<string, Definition>;
   order: string[];
   families: Family[];
   triggers: Map<string, Set<string>>;
   internalKeys: Set<string>;
-  properties: { owner: string; key: string }[];
+  properties: OwnedProperty[];
   modules: Map<string, string>;
 }
 
@@ -143,7 +148,7 @@ const ITERATOR_PROTOTYPES = new Set(["IteratorPrototype", "AsyncIteratorPrototyp
 interface PartTables {
   groups: [name: string, group: string][];
   triggers: [group: string, words: string[]][];
-  properties: { owner: string; key: string }[];
+  properties: OwnedProperty[];
 }
 
 export interface JsTlaFiles {

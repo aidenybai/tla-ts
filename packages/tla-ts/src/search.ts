@@ -43,7 +43,6 @@ import {
 } from "./dependencies";
 import {
   createEnvironment,
-  type EnvironmentBase,
   type ResolvedModuleOperator,
   type RuntimeInvariant,
 } from "./environment";
@@ -51,7 +50,6 @@ import {
   TlaConfigError,
   TlaEvaluationError,
   TlaModuleError,
-  TlaSharedBaseError,
   TlaWarningAsError,
   UNEXPECTED_EXCEPTION,
   formatRange,
@@ -60,7 +58,6 @@ import {
   evaluate,
   evaluateStartupDefinitions,
   type StartupEnumerator,
-  getPendingStartup,
   getStartupValue,
   hasReplayedConstant,
   hasReplayedDefinition,
@@ -130,7 +127,7 @@ import {
   MISSING_INIT_174,
   withHeadline,
 } from "./tlc/messages";
-import { createTlcOrder, type SharedContexts } from "./tlc/order";
+import { createTlcOrder } from "./tlc/order";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { ParsedSource } from "./sany/generator";
 import { getPrimedRanges, walkSuccessors } from "./tlc/replay";
@@ -144,7 +141,6 @@ import {
   formatValue,
   freezeStringOrder,
   getModelValues,
-  getRankedStrings,
   getWrittenPairs,
   isEqualLikeTlc,
   isFunctionValue,
@@ -174,35 +170,12 @@ export interface CliSettings {
   parsedSources?: ReadonlyMap<string, ParsedSource>;
   // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
   overriddenModules?: ReadonlySet<string>;
-  base?: CheckBase;
   rankedStrings?: readonly string[];
   workerProgram?: WorkerProgram;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
 }
-
-export interface CheckBase {
-  environment: EnvironmentBase;
-  strings: readonly string[];
-  // The contexts of the base's modules, which TLC's orders read.
-  contexts: SharedContexts;
-  valueStrings: ReadonlySet<string>;
-}
-
-const getValueStrings = (values: readonly unknown[]) => {
-  const strings = new Set<string>();
-  const visited = new Set<object>();
-  const pending = [...values];
-  while (pending.length > 0) {
-    const value = pending.pop();
-    if (typeof value === "string") strings.add(value);
-    if (typeof value !== "object" || value === null || visited.has(value)) continue;
-    visited.add(value);
-    for (const item of Array.isArray(value) ? value : Object.values(value)) pending.push(item);
-  }
-  return strings;
-};
 
 interface EnvironmentSettings
   extends
@@ -234,7 +207,6 @@ interface EnvironmentSettings
   localFacts?: LocalFacts;
   onLocalFacts?: (local: LocalFacts) => void;
   isStringOrderFrozen?: boolean;
-  ownModule?: string;
 }
 
 interface NamedExpression {
@@ -1119,7 +1091,6 @@ export const createCheckEnvironment = (
     options.source,
     options.loadModule,
     options.preparedModules,
-    options.base?.contexts,
     options.parsedSources,
   );
   const getOperatorModules = (kind: ModuleOperator["kind"]) =>
@@ -1139,10 +1110,7 @@ export const createCheckEnvironment = (
   setStringOrder(
     options.rankedStrings !== undefined && runtimeModules.length + rootExtendees.length === 0
       ? options.rankedStrings
-      : [
-          ...order.getStringOrder(config, runtimeModules, rootExtendees),
-          ...(options.base?.strings ?? []),
-        ],
+      : order.getStringOrder(config, runtimeModules, rootExtendees),
   );
   setValueOptions(options);
   setFingerprintPolynomial(options.fingerprintPolynomial ?? 0);
@@ -1181,64 +1149,8 @@ export const createCheckEnvironment = (
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
     isCovered: options.coverage !== undefined,
-    base: options.base?.environment,
-    ownModule: options.ownModule,
   });
   return { order, specification };
-};
-
-export const createCheckBase = (
-  config: ModelConfig,
-  options: EnvironmentSettings,
-  ownModule: string,
-): CheckBase => {
-  const shown: string[] = [];
-  const created = createCheckEnvironment(config, { ...options, ownModule }, (text) =>
-    shown.push(text),
-  );
-  const specification = created.specification;
-  const environment = specification.environment;
-  environment.runtime.warn = (_code, text) => shown.push(text);
-  evaluateStartupDefinitions(specification.startupModules, environment, { isDeferring: false });
-  const link = specification.linkedBase;
-  const facts = environment.facts.base;
-  const startup = specification.baseStartup;
-  if (shown.length > 0 || link === undefined || facts === undefined || startup === undefined) {
-    throw new TlaSharedBaseError("base-output", `their shared modules show output as they start`);
-  }
-  const startupValues = environment.startupValues.slice(0, facts.definitions.length);
-  const contexts = created.order.getSharedContexts(ownModule);
-  const starts = new Map(
-    [...contexts.starts].flatMap((entry) => {
-      const definitions = specification.getStartupDefinitions(
-        entry[0] === "" ? undefined : entry[0],
-        entry[1].table.inserted
-          .filter((item) => item.kind === "definition")
-          .map((item) => item.name),
-      );
-      return definitions === undefined
-        ? []
-        : [
-            [
-              entry[0],
-              getPendingStartup([{ substitutes: [], definitions }], environment).flatMap(
-                (module) => module.definitions,
-              ),
-            ],
-          ];
-    }),
-  );
-  return {
-    environment: {
-      link,
-      facts,
-      startupValues,
-      startup: { ...startup, modules: getPendingStartup(startup.modules, environment), starts },
-    },
-    strings: getRankedStrings(),
-    valueStrings: getValueStrings(startupValues),
-    contexts,
-  };
 };
 
 export const createOutputCapture = (onPrint: (text: string) => void) => {

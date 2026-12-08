@@ -1498,17 +1498,6 @@ export const evaluateStartupDefinitions = (
   }
 };
 
-export const getPendingStartup = (modules: readonly StartupModule[], environment: Environment) =>
-  modules.flatMap((module) => {
-    const substitutes = module.substitutes.filter(
-      (substitute) => getPendingSubstitute(substitute, environment) !== undefined,
-    );
-    const definitions = module.definitions.filter(
-      (entry) => getPendingDefinition(entry, environment) !== undefined,
-    );
-    return substitutes.length + definitions.length === 0 ? [] : [{ substitutes, definitions }];
-  });
-
 const isStateWithin = (state: State | undefined, cached: State | undefined) => {
   if (cached === undefined || state === cached) return true;
   try {

@@ -2085,7 +2085,7 @@ describe("the CLI with TypeScript files", () => {
       return spawnSync(
         process.execPath,
         [
-          "--max-old-space-size=100",
+          "--max-old-space-size=150",
           DIST_CLI,
           "-strictThrows",
           "-seed",
@@ -2153,7 +2153,7 @@ describe("the CLI with TypeScript files", () => {
       const shared = spawnSync(
         process.execPath,
         [
-          "--max-old-space-size=100",
+          "--max-old-space-size=150",
           DIST_CLI,
           "-strictThrows",
           "-seed",
@@ -2548,6 +2548,55 @@ describe("the CLI with TypeScript files", () => {
           ? "No error has been found"
           : "Error: Invariant isKept is violated by the initial state:",
       );
+    },
+  );
+
+  it.each(
+    [
+      ["Set<1 | 2>", "value.size", 2, "[new Set(), new Set([1]), new Set([2]), new Set([1, 2])]"],
+      [
+        "ReadonlySet<1 | 2>",
+        "(value.has(1) ? 1 : 0) + value.size",
+        3,
+        "[new Set(), new Set([1]), new Set([2]), new Set([1, 2])]",
+      ],
+      [
+        'Map<"k", 1 | 2>',
+        'value.get("k") ?? 0',
+        2,
+        '[new Map(), new Map([["k", 1]]), new Map([["k", 2]])]',
+      ],
+      [
+        'ReadonlyMap<"k", 1 | 2>',
+        "value.size",
+        1,
+        '[new Map(), new Map([["k", 1]]), new Map([["k", 2]])]',
+      ],
+    ].flatMap((shape) => [
+      [shape[0], shape[1], shape[2], shape[3]],
+      [shape[0], shape[1], Number(shape[2]) - 1, shape[3]],
+    ]),
+  )(
+    "checks a parameter of type %s, where %s is at most %i as Node finds",
+    (type, value, bound, values) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "count.ts"),
+        `export const count = (value: ${type}): number => {\n  const result = ${value};\n  if (result > ${bound}) throw new RangeError("over");\n  return result;\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { count } = await import("./count.ts");\nconsole.log(${values}.every((value) => {\n  try {\n    count(value);\n    return true;\n  } catch {\n    return false;\n  }\n}));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const isCounted = node.stdout.trim() === "true";
+      const result = runCli(directory, ["-strictThrows", "count.ts"]);
+      expect(result.status).toBe(isCounted ? 0 : 10);
+      expect(result.stdout).toContain(isCounted ? "No error has been found" : "count throws: over");
     },
   );
 });

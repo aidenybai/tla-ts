@@ -218,6 +218,11 @@ const LOCALE_METHODS = new Set([
   "localeCompare",
 ]);
 
+interface IteratorStep {
+  value: NativeValue;
+  isDone: boolean;
+}
+
 export const createNativePorts = (program: Program): NativePorts => {
   const ports = new Map<string, Port>();
   const natives: NativePorts = {
@@ -1988,7 +1993,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     (
       context: NativeValue,
       loop: Value,
-      it: NativeValue,
+      iteratorRecord: NativeValue,
       value: NativeValue,
       result: Result,
     ): Slot => {
@@ -2005,7 +2010,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           : completion,
       );
       if (getField(loop, FIELDS.iterationKind) === "enumerate") return ABRUPT;
-      return crossing("ForInOfClose", ["raw", "n", "result"], [loop, it, ABRUPT]);
+      return crossing("ForInOfClose", ["raw", "n", "result"], [loop, iteratorRecord, ABRUPT]);
     },
   );
   define(
@@ -2030,12 +2035,15 @@ export const createNativePorts = (program: Program): NativePorts => {
         return crossing("ForInOfHeadThen", ["n", "raw", "result"], [context, loop, result]);
       }
       const text = getField(loop, FIELDS.text);
-      const it = getIterator(result, text === undefined || isEmptyModel(text) ? undefined : text);
-      if (it === ABRUPT) return ABRUPT;
+      const iteratorRecord = getIterator(
+        result,
+        text === undefined || isEmptyModel(text) ? undefined : text,
+      );
+      if (iteratorRecord === ABRUPT) return ABRUPT;
       return runLoop(
         natives,
         context,
-        updateFunction(loop, ["it"], 0, () => toTla(it)),
+        updateFunction(loop, ["it"], 0, () => toTla(iteratorRecord)),
         undefined,
       );
     },
@@ -2061,13 +2069,12 @@ export const createNativePorts = (program: Program): NativePorts => {
         strict,
       ),
   );
-  const setDone = (it: Value) => updateFunction(it, ["done"], 0, () => true);
-  const stepIterator = (
-    it: Value,
-  ): { value: NativeValue; isDone: boolean } | typeof NONE | typeof ABRUPT => {
-    if (getField(it, FIELDS.kind) !== "js") return NONE;
-    const next = fromTla(getFieldOf(it, FIELDS.next));
-    const iterator = fromTla(getFieldOf(it, FIELDS.iterator));
+  const setDone = (iteratorRecord: Value) =>
+    updateFunction(iteratorRecord, ["done"], 0, () => true);
+  const stepIterator = (iteratorRecord: Value): IteratorStep | typeof NONE | typeof ABRUPT => {
+    if (getField(iteratorRecord, FIELDS.kind) !== "js") return NONE;
+    const next = fromTla(getFieldOf(iteratorRecord, FIELDS.next));
+    const iterator = fromTla(getFieldOf(iteratorRecord, FIELDS.iterator));
     if (
       next instanceof NObj &&
       heap().getClass(next.id) === "builtin" &&
@@ -2091,42 +2098,51 @@ export const createNativePorts = (program: Program): NativePorts => {
     const value = get(result, "value");
     return value === ABRUPT ? ABRUPT : { value, isDone: false };
   };
-  define("IteratorNextForBinding", ["state", "raw"], "iterated", (_state: unknown, it: Value) => {
-    if (getField(it, FIELDS.done) === true) return new NIterated(undefined, undefined, it);
-    const stepped = stepIterator(it);
-    if (stepped === NONE) {
-      return cross(program, "IteratorNextForBinding@ESRuntime", ["state", "raw"], "iterated", [
-        STATE,
-        it,
-      ]);
-    }
-    if (stepped === ABRUPT) return toIterated(ABRUPT, setDone(it));
-    return stepped.isDone
-      ? new NIterated(undefined, undefined, setDone(it))
-      : new NIterated(stepped.value, undefined, it);
-  });
+  define(
+    "IteratorNextForBinding",
+    ["state", "raw"],
+    "iterated",
+    (_state: unknown, iteratorRecord: Value) => {
+      if (getField(iteratorRecord, FIELDS.done) === true)
+        return new NIterated(undefined, undefined, iteratorRecord);
+      const stepped = stepIterator(iteratorRecord);
+      if (stepped === NONE) {
+        return cross(program, "IteratorNextForBinding@ESRuntime", ["state", "raw"], "iterated", [
+          STATE,
+          iteratorRecord,
+        ]);
+      }
+      if (stepped === ABRUPT) return toIterated(ABRUPT, setDone(iteratorRecord));
+      return stepped.isDone
+        ? new NIterated(undefined, undefined, setDone(iteratorRecord))
+        : new NIterated(stepped.value, undefined, iteratorRecord);
+    },
+  );
   define(
     "IteratorBindThen",
     ["n", "raw", "raw", "result"],
     "iterated",
-    (reference: NativeValue, environment: Value, it: Value, result: Result) => {
-      if (result === ABRUPT) return toIterated(ABRUPT, it);
+    (reference: NativeValue, environment: Value, iteratorRecord: Value, result: Result) => {
+      if (result === ABRUPT) return toIterated(ABRUPT, iteratorRecord);
       const bound =
         environment === 0
           ? putValue(reference, result)
           : initializeReferenced(toRef(reference), result);
-      return toIterated(bound, it);
+      return toIterated(bound, iteratorRecord);
     },
   );
-  define("WithIt", ["result", "raw"], "iterated", (result: Result, it: Value) =>
-    toIterated(result, it),
+  define("WithIt", ["result", "raw"], "iterated", (result: Result, iteratorRecord: Value) =>
+    toIterated(result, iteratorRecord),
   );
   define("IteratorEndThen", ["iterated"], "result", (iterated: NIterated) => {
-    const it = iterated.it;
-    if (getField(it, FIELDS.done) === true || getField(it, FIELDS.kind) === "list") {
+    const iteratorRecord = iterated.it;
+    if (
+      getField(iteratorRecord, FIELDS.done) === true ||
+      getField(iteratorRecord, FIELDS.kind) === "list"
+    ) {
       return getIteratedResult(iterated);
     }
-    const iterator = fromTla(getFieldOf(it, FIELDS.iterator));
+    const iterator = fromTla(getFieldOf(iteratorRecord, FIELDS.iterator));
     const method = iterator instanceof NObj ? getChainData(iterator, "return") : NONE;
     return method === undefined || method === null
       ? getIteratedResult(iterated)
@@ -3192,9 +3208,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const intrinsic = (name: string) =>
     heap().getRef(getNumber(lookup(heap().getField(FIELDS.realm), name)));
-  const arrayIteratorResume = (
-    target: NativeValue,
-  ): { value: NativeValue; isDone: boolean } | typeof NONE | typeof ABRUPT => {
+  const arrayIteratorResume = (target: NativeValue): IteratorStep | typeof NONE | typeof ABRUPT => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== "arrayIterator") return NONE;
     const slots = heap().getSlots(target.id);
     const kind = getField(slots, FIELDS.kind);

@@ -615,13 +615,13 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
         expression.kind === "Let" &&
         expression.definitions.some((definition) => getRootOverride(definition.name, 0))
       ) {
-        let definitions = expression.definitions.map(getLetAlias);
+        const definitions = expression.definitions.map(getLetAlias);
         for (
           let added = getAddedCopies(definitions, expression);
           added.length > 0;
           added = getAddedCopies(definitions, expression)
         ) {
-          definitions = [...definitions, ...added.map(getLetAlias)];
+          definitions.push(...added.map(getLetAlias));
         }
         expression.definitions = sortByDependencies(definitions);
       }

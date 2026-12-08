@@ -41,6 +41,7 @@ import {
   type NativePorts,
   type Slot,
 } from "./step-engine/native-code";
+import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import { NativeHeap } from "./step-engine/native-heap";
 import { createNativePorts } from "./step-engine/native-ops";
 import {
@@ -53,14 +54,7 @@ import {
   unitsToString,
 } from "./step-engine/native-values";
 
-type Mode = "off" | "on" | "differential" | "differential-nested";
-
-const MODE: Mode = ((text) =>
-  text === "off" || text === "differential" || text === "differential-nested" ? text : "on")(
-  globalThis.process?.env?.TLA_TS_STEP_ENGINE,
-);
-
-export const IS_STEP_ENGINE_ON = MODE !== "off";
+export const IS_STEP_ENGINE_ON = STEP_ENGINE_MODE !== "off";
 
 interface EngineProgram {
   program: Program;
@@ -382,7 +376,7 @@ export const createStepEngineOperators = (
         const name = hook[0];
         const callReplaced = isHookConverter ? callConverter : replaced;
         if (
-          MODE === "off" ||
+          STEP_ENGINE_MODE === "off" ||
           stepEngine.isComparing ||
           context === undefined ||
           context.environment.callStack !== undefined
@@ -400,7 +394,8 @@ export const createStepEngineOperators = (
           stepEngine.hookDepth--;
         }
         if (native === undefined) return callReplaced(name, args, context);
-        if (MODE === "on" || (MODE === "differential" && isNested)) return native;
+        if (STEP_ENGINE_MODE === "on" || (STEP_ENGINE_MODE === "differential" && isNested))
+          return native;
         addCount(counts.entries, `${name} compared`);
         stepEngine.isComparing = true;
         let tla: Value;

@@ -1,0 +1,9 @@
+const iterator = from(source)[Symbol.asyncIterator]();
+
+const first = iterator.next();
+const second = iterator.next();
+
+// the source closes here
+
+await second; // { done: true }
+await first; // never settles

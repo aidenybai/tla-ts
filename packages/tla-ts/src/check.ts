@@ -507,6 +507,11 @@ interface LaunchedWorkers {
   workers?: SuccessorLaunch;
 }
 
+interface TypedStep {
+  successor: Successor;
+  action: SpecAction | undefined;
+}
+
 const searchStates = (
   options: CheckOptions & CliSettings,
   launched: LaunchedWorkers,
@@ -1422,6 +1427,7 @@ const searchStates = (
     actions,
     tracedSteps,
     isTraceRebuilt,
+    hasPostconditions,
     captureOutput,
     forEachInitialState: forEachSpecInitialState,
     findRebuiltInitialState,
@@ -2531,7 +2537,7 @@ const searchStates = (
   const path = typed?.deadlock ?? typed?.violation;
   const initialIndex = path ? states.findIndex((state) => path.isPathState(0, state)) : -1;
   if (typed && path && initialIndex !== -1) {
-    const steps: { successor: Successor; action: SpecAction | undefined }[] = [];
+    const steps: TypedStep[] = [];
     const getLastState = () => steps.at(-1)?.successor.state ?? states[initialIndex];
     for (let position = 1; position === steps.length + 1 && position < path.length; position++) {
       canonicalizeState(getLastState());
@@ -2556,33 +2562,33 @@ const searchStates = (
       isRebuilt &&
       forEachActionSuccessor(getLastState(), undefined, () => true) === 0;
     if (isDeadlocked || violated) {
-      const parent = { index: initialIndex };
+      let parentIndex = initialIndex;
       for (const step of steps) {
-        visitSuccessor(parent.index, step.successor, [], undefined, step.action);
-        parent.index = states.length - 1;
+        visitSuccessor(parentIndex, step.successor, [], undefined, step.action);
+        parentIndex = states.length - 1;
       }
       adoptTypedSearch(typed);
-      Object.assign(current, { index: parent.index, candidate: undefined, isExpanding: true });
+      Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
       if (violating && violated) {
-        const found = lookUpSuccessor(states[parent.index], violating.successor);
+        const found = lookUpSuccessor(states[parentIndex], violating.successor);
         current.candidate = violating.successor.state;
-        current.candidateLevel = depths[parent.index] + 1;
+        current.candidateLevel = depths[parentIndex] + 1;
         return withOutDegrees(
           reportViolation(violatedInvariant ? "invariant-violation" : "liveness-violation", {
             name: violated.name,
             ...getViolationTrace(
-              parent.index,
+              parentIndex,
               violating.successor,
               found.isInModel && !found.isSeen,
             ),
           }),
         );
       }
-      const result = expandState(parent.index, []);
+      const result = expandState(parentIndex, []);
       if (result) return result;
     }
   }
-  const lassoSteps = new Map<number, { successor: Successor; action: SpecAction | undefined }>();
+  const lassoSteps = new Map<number, TypedStep>();
   for (const entry of typed?.lasso?.states ?? []) {
     const initial = entry.parent === -1 ? states.find(entry.isState) : undefined;
     if (initial) {

@@ -2,7 +2,7 @@ import type { Expression } from "./ast";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import { canonicalCounts, isCheckKept } from "./js-tla-canonical";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
-import { DECLARATIVE_KINDS } from "./step-engine/heap";
+import { createShape, DECLARATIVE_KINDS, isFunctionValue, type Shape } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
 import {
   evaluate,
@@ -15,17 +15,14 @@ import {
 import {
   applyFunction,
   combineFunctions,
-  compareValues,
   createFunction,
   createRecord,
-  createSortedRecord,
   createSortedSet,
   createTuple,
   findDomainPosition,
   getDomain,
   getFieldSlots,
   getPageRecord,
-  getRecordShape,
   getSequenceElements,
   getShape,
   isCanonicalPage,
@@ -43,11 +40,8 @@ import {
 
 type CallReplaced = (name: string, args: Value[], context: Context | undefined) => Value;
 
-const isFunction = (value: Value | undefined): value is FunctionValue =>
-  typeof value === "object" && value.kind === "Function";
-
 const getField = (value: Value | undefined, field: string) => {
-  if (!isFunction(value)) return undefined;
+  if (!isFunctionValue(value)) return undefined;
   if (getShape(value) > 0) {
     const slot = getFieldSlots(field)[value.shape];
     return slot >= 0 ? value.range[slot] : undefined;
@@ -68,29 +62,7 @@ const getList = (value: Value | undefined) =>
   value === undefined ? undefined : getSequenceElements(value);
 
 const getTuple = (value: Value | undefined) =>
-  isFunction(value) ? getSequenceElements(value) : undefined;
-
-const createShape = (written: string[]) => {
-  let names: string[] | undefined;
-  let order: number[] | undefined;
-  let shape: number | undefined;
-  return (values: Value[]) => {
-    order ??= written
-      .map((_value, index) => index)
-      .sort((left, right) => compareValues(written[left], written[right]));
-    names ??= order.map((index) => written[index]);
-    shape ??= getRecordShape(names);
-    const record = createSortedRecord(
-      names,
-      order.map((index) => values[index]),
-      shape,
-    );
-    if (names.some((name, index) => name !== written[index])) record.writtenKeys = written;
-    return record;
-  };
-};
-
-type Shape = ReturnType<typeof createShape>;
+  isFunctionValue(value) ? getSequenceElements(value) : undefined;
 
 interface Shapes {
   number: Shape;
@@ -169,7 +141,7 @@ const getTruthy = (value: Value) => (COMPOSITES.has(getType(value) ?? "") ? true
 
 const getProperty = (shapes: Shapes, object: Value, key: Value) => {
   const values = getField(object, "vals");
-  if (!isFunction(values)) return undefined;
+  if (!isFunctionValue(values)) return undefined;
   const index = values.domain.findIndex((inner) => valuesEqual(inner, key));
   return index === -1 ? createBail(shapes) : values.range[index];
 };
@@ -473,7 +445,7 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
       if (getType(args[0]) !== "lobject" || getType(args[2]) === undefined) return undefined;
       if (getType(args[2]) === "bail") return createBail(shapes);
       const values = getField(args[0], "vals");
-      return isFunction(values) && values.domain.some((key) => valuesEqual(key, args[1]))
+      return isFunctionValue(values) && values.domain.some((key) => valuesEqual(key, args[1]))
         ? setProperty(args[0], args[1], args[2])
         : undefined;
     }),
@@ -486,7 +458,7 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
         const key = getField(args[1], "value");
         const values = getField(args[0], "vals");
         return key !== undefined &&
-          isFunction(values) &&
+          isFunctionValue(values) &&
           values.domain.some((inner) => valuesEqual(inner, key))
           ? setProperty(args[0], key, args[2])
           : undefined;
@@ -1149,10 +1121,10 @@ const addSlotClocks = (
 
 const addObjectClocks = (object: Value | undefined, scan: ClockScan) => {
   const props = getField(object, "props");
-  if (isFunction(props)) {
+  if (isFunctionValue(props)) {
     for (let bucket = 0; bucket < props.range.length; bucket++) {
       const keyed = props.range[bucket];
-      if (!isFunction(keyed)) continue;
+      if (!isFunctionValue(keyed)) continue;
       for (let key = 0; key < keyed.range.length; key++) {
         addClockNodes(getField(keyed.range[key], "value"), scan);
       }
@@ -1166,7 +1138,7 @@ const addEnvironmentClocks = (environment: Value | undefined, scan: ClockScan) =
   const kind = getField(environment, "kind");
   if (kind === "declarative" || kind === "catch" || kind === "function" || kind === "module") {
     const bindings = getField(environment, "b");
-    if (isFunction(bindings)) {
+    if (isFunctionValue(bindings)) {
       for (let index = 0; index < bindings.range.length; index++) {
         addClockNodes(getField(bindings.range[index], "value"), scan);
       }
@@ -1230,10 +1202,10 @@ const getOwnDescriptor = (
 ) => {
   const units = getIndexUnits(key);
   const props = getField(object, "props");
-  if (units === undefined || key === undefined || !isFunction(props)) return undefined;
+  if (units === undefined || key === undefined || !isFunctionValue(props)) return undefined;
   const bucket = getBucket(units);
   const keys = getEntry(props, bucket);
-  if (keys !== undefined && !isFunction(keys)) return undefined;
+  if (keys !== undefined && !isFunctionValue(keys)) return undefined;
   return (
     (keys === undefined ? undefined : getEntry(keys, key)) ??
     (getField(object, "randomKeys") === undefined ? absent : undefined)
@@ -1284,11 +1256,11 @@ const isChainWritable = (
 const putNewProp = (record: Value, key: Value, units: number[], descriptor: Value) => {
   const props = getField(record, "props");
   const keys = getTuple(getField(record, "keys"));
-  if (!isFunction(props) || keys === undefined) return undefined;
+  if (!isFunctionValue(props) || keys === undefined) return undefined;
   const bucket = getBucket(units);
   const pair = createFunction([[key, descriptor]]);
   const bucketProps = getEntry(props, bucket);
-  if (bucketProps !== undefined && !isFunction(bucketProps)) return undefined;
+  if (bucketProps !== undefined && !isFunctionValue(bucketProps)) return undefined;
   const withProps = updateFunction(record, ["props"], 0, () =>
     bucketProps === undefined
       ? combineFunctions(createFunction([[bucket, pair]]), props)
@@ -1405,13 +1377,13 @@ const getHasBinding = (
   const kind = getField(environment, "kind");
   const bindings = getField(environment, "b");
   if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
-    return isFunction(bindings)
+    return isFunctionValue(bindings)
       ? createOk(shapes, state, createBool(shapes, hasKey(bindings, name)), constants.empty)
       : undefined;
   }
   if (kind === "global") {
     const declarative = getField(getEnvironment(state, getField(environment, "declRec") ?? 0), "b");
-    if (!isFunction(declarative)) return undefined;
+    if (!isFunctionValue(declarative)) return undefined;
     if (hasKey(declarative, name)) {
       return createOk(shapes, state, createBool(shapes, true), constants.empty);
     }
@@ -1455,7 +1427,7 @@ const getImportValue = (
   const name = getUnitsValue(getField(target, "name"));
   const bindings = getField(environment, "b");
   const binding =
-    name !== undefined && getField(environment, "kind") === "module" && isFunction(bindings)
+    name !== undefined && getField(environment, "kind") === "module" && isFunctionValue(bindings)
       ? getEntry(bindings, name)
       : undefined;
   const value = getField(binding, "value");
@@ -1478,7 +1450,7 @@ const getBindingValue = (
   const kind = getField(environment, "kind");
   const bindings = getField(environment, "b");
   if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
-    const binding = isFunction(bindings) ? getEntry(bindings, name) : undefined;
+    const binding = isFunctionValue(bindings) ? getEntry(bindings, name) : undefined;
     if (binding === undefined) return undefined;
     const value = getField(binding, "value");
     const isModule = kind === "module";
@@ -1495,7 +1467,7 @@ const getBindingValue = (
   if (kind === "global") {
     const declarativeEnvironment = getEnvironment(state, getField(environment, "declRec") ?? 0);
     const declarative = getField(declarativeEnvironment, "b");
-    if (!isFunction(declarative) || declarativeEnvironment === undefined) return undefined;
+    if (!isFunctionValue(declarative) || declarativeEnvironment === undefined) return undefined;
     const target = hasKey(declarative, name)
       ? declarativeEnvironment
       : getEnvironment(state, getField(environment, "objRec") ?? 0);
@@ -1743,7 +1715,7 @@ const getIdentifierValue = (
         : undefined;
     }
     const bindings = getField(environment, "b");
-    if (typeof kind !== "string" || !DECLARATIVE_KINDS.has(kind) || !isFunction(bindings)) {
+    if (typeof kind !== "string" || !DECLARATIVE_KINDS.has(kind) || !isFunctionValue(bindings)) {
       return undefined;
     }
     if (hasKey(bindings, name)) {
@@ -2009,7 +1981,7 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       if (values === undefined) return undefined;
       for (let index = 0; index < values.length; index++) {
         const value = values[index];
-        if (!isFunction(value) || value.functionClass !== "record") return undefined;
+        if (!isFunctionValue(value) || value.functionClass !== "record") return undefined;
         if (getField(value, "host") !== undefined) return undefined;
       }
       return false;

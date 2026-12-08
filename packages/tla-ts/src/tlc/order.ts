@@ -42,17 +42,6 @@ export interface SymbolTable {
   inserted: SymbolEntry[];
   ownStart: number;
   enumerate: () => SymbolEntry[];
-  fork: () => SymbolTable;
-}
-
-interface ContextStart {
-  extended: readonly string[];
-  table: SymbolTable;
-}
-
-export interface SharedContexts {
-  tables: ReadonlyMap<string, SymbolTable>;
-  starts: ReadonlyMap<string, ContextStart>;
 }
 
 interface ParsedModule {
@@ -119,23 +108,11 @@ const CANONICAL_OPERATORS = new Map(
 
 const getCanonicalName = (name: string) => CANONICAL_OPERATORS.get(name) ?? name;
 
-const NO_SHARED_KEYS: readonly ReadonlySet<string>[] = [];
-
-const createSymbolTable = (
-  start = {
-    buckets: Array.from({ length: 11 }, (): SymbolEntry[] => []),
-    threshold: 8,
-    sharedKeys: NO_SHARED_KEYS,
-    inserted: new Array<SymbolEntry>(),
-    isForked: false,
-  },
-): SymbolTable => {
-  let buckets = start.buckets;
-  let threshold = start.threshold;
-  let ownBuckets = new Uint8Array(buckets.length).fill(start.isForked ? 0 : 1);
-  let sharedKeys = start.sharedKeys;
-  let keys = new Set<string>();
-  const inserted = start.inserted;
+const createSymbolTable = (): SymbolTable => {
+  let buckets = Array.from({ length: 11 }, (): SymbolEntry[] => []);
+  let threshold = 8;
+  const keys = new Set<string>();
+  const inserted: SymbolEntry[] = [];
   const forEachEntry = (visit: (entry: SymbolEntry) => void) => {
     for (let index = buckets.length - 1; index >= 0; index--) {
       const bucket = buckets[index];
@@ -147,19 +124,13 @@ const createSymbolTable = (
     const rehashed: SymbolEntry[][] = Array.from({ length: capacity }, () => []);
     forEachEntry((entry) => rehashed[entry.hash % capacity].push(entry));
     buckets = rehashed;
-    ownBuckets = new Uint8Array(capacity).fill(1);
     threshold = Math.floor(capacity * 0.75);
   };
   const table: SymbolTable = {
     put: (entry) => {
-      if (keys.has(entry.key) || sharedKeys.some((shared) => shared.has(entry.key))) return;
+      if (keys.has(entry.key)) return;
       if (inserted.length >= threshold) rehash();
-      const index = entry.hash % buckets.length;
-      if (ownBuckets[index] === 0) {
-        buckets[index] = buckets[index].slice();
-        ownBuckets[index] = 1;
-      }
-      buckets[index].push(entry);
+      buckets[entry.hash % buckets.length].push(entry);
       keys.add(entry.key);
       inserted.push(entry);
     },
@@ -169,20 +140,6 @@ const createSymbolTable = (
       const entries: SymbolEntry[] = [];
       forEachEntry((entry) => entries.push(entry));
       return entries;
-    },
-    fork: () => {
-      if (keys.size > 0) {
-        sharedKeys = [...sharedKeys, keys];
-        keys = new Set();
-      }
-      ownBuckets.fill(0);
-      return createSymbolTable({
-        buckets: buckets.slice(),
-        threshold,
-        sharedKeys,
-        inserted: inserted.slice(),
-        isForked: true,
-      });
     },
   };
   return table;
@@ -429,8 +386,13 @@ const getStrings = (tokens: TokenList) => {
   return strings;
 };
 
+interface ModuleRange {
+  start: number;
+  end: number;
+}
+
 const getRanges = (tokens: TokenList) => {
-  const ranges = new Map<string, { start: number; end: number }>();
+  const ranges = new Map<string, ModuleRange>();
   const open: { name: string; start: number }[] = [];
   for (let index = 0; index < tokens.length; index++) {
     const kind = tokens.getKind(index);
@@ -451,7 +413,7 @@ const findModule = (modules: Module[], name: string): Module | undefined =>
 
 interface ModuleText {
   tokens: TokenList;
-  ranges: Map<string, { start: number; end: number }>;
+  ranges: Map<string, ModuleRange>;
   getModule: () => Module;
 }
 
@@ -619,10 +581,7 @@ const internStrings = (module: Module, intern: (text: string) => void) => {
   }
 };
 
-const createContexts = (
-  getParsed: ModuleSet,
-  shared: SharedContexts = { tables: new Map(), starts: new Map() },
-) => {
+const createContexts = (getParsed: ModuleSet) => {
   const getUnits = (unit: ParsedModule) => {
     const module = unit.getModule();
     const tokens = unit.tokens;
@@ -759,7 +718,6 @@ const createContexts = (
   };
 
   const contexts = new Map<string, SymbolTable>();
-  const startLengths = new Map<string, number>();
   // SANY copies the builtins into a file module's context, but not into an inner module's.
   const putStart = (table: SymbolTable, unit: ParsedModule, extended: readonly string[]) => {
     if (!unit.isNested) {
@@ -773,50 +731,18 @@ const createContexts = (
     }
   };
   const getContext = (name: string | undefined): SymbolTable => {
-    const cached =
-      contexts.get(name ?? "") ?? (name === undefined ? undefined : shared.tables.get(name));
+    const cached = contexts.get(name ?? "");
     if (cached) return cached;
     const unit = getParsed(name);
-    const extended = unit.getModule().extends;
-    const start = shared.starts.get(name ?? "");
-    const isStarted =
-      start !== undefined &&
-      !unit.isNested &&
-      start.extended.every((other, index) => extended[index] === other && shared.tables.has(other));
-    const table = isStarted ? start.table.fork() : createSymbolTable();
+    const table = createSymbolTable();
     contexts.set(name ?? "", table);
-    if (isStarted) {
-      startLengths.set(name ?? "", table.inserted.length);
-      putStart(table, unit, extended.slice(start.extended.length));
-    } else putStart(table, unit, extended);
+    putStart(table, unit, unit.getModule().extends);
     table.ownStart = table.inserted.length;
     for (const item of getUnits(unit)) item.apply(table);
     return table;
   };
   return {
     getContext,
-    getStartLength: (name: string | undefined) => {
-      getContext(name);
-      return startLengths.get(name ?? "");
-    },
-    getSharedContexts: (ownModule: string): SharedContexts => {
-      getContext(undefined);
-      return {
-        tables: new Map([...contexts].filter((entry) => entry[0] !== "" && entry[0] !== ownModule)),
-        starts: new Map(
-          ["", ownModule].map((name) => {
-            const unit = getParsed(name === "" ? undefined : name);
-            const extended = unit.getModule().extends;
-            const before = extended.includes(ownModule)
-              ? extended.slice(0, extended.indexOf(ownModule))
-              : extended;
-            const table = createSymbolTable();
-            putStart(table, unit, before);
-            return [name, { extended: before, table }];
-          }),
-        ),
-      };
-    },
     getOwnEntries: (name: string | undefined) => {
       const table = getContext(name);
       return table.inserted.slice(table.ownStart);
@@ -974,13 +900,11 @@ export interface TlcOrder {
   ) => string[];
   getDeclarationOrder: (kind: "variable" | "constant", module?: string) => string[];
   getDefinitionOrder: (module: string | undefined) => string[];
-  getDefinitionsAfterStart: (module: string | undefined) => string[] | undefined;
   getInstanceDeclarations: (module: string) => string[];
   getInstanceDefinitions: (module: string) => string[];
   hasInstancedDefinition: (module: string) => boolean;
   getInnerModuleOrder: (module: string | undefined) => string[];
   createDefinitionOrder: () => (name: string | undefined) => string[];
-  getSharedContexts: (ownModule: string) => SharedContexts;
   getModule: (name: string | undefined, source: string) => Module;
   parseFile: (source: string, name: string) => Module;
   getLoadedSource: (name: string) => string | undefined;
@@ -991,13 +915,12 @@ export const createTlcOrder = (
   source: string | Module,
   loadModule: ModuleLoader,
   prepared: readonly PreparedModule[] = [],
-  sharedContexts?: SharedContexts,
   parsedSources: ReadonlyMap<string, ParsedSource> = new Map(),
 ): TlcOrder => {
   const modules = createModuleSet(source, loadModule, prepared, parsedSources);
   const getParsed = modules.getParsed;
   let contexts: ReturnType<typeof createContexts> | undefined;
-  const getContexts = () => (contexts ??= createContexts(getParsed, sharedContexts));
+  const getContexts = () => (contexts ??= createContexts(getParsed));
   return {
     getStringOrder: (config, runtimeModules, rootExtendees) =>
       getStringOrder(getParsed, source, config, runtimeModules, rootExtendees),
@@ -1013,17 +936,6 @@ export const createTlcOrder = (
         .getContext(module)
         .inserted.filter((entry) => entry.kind === "definition")
         .map((entry) => entry.name),
-    getDefinitionsAfterStart: (module) => {
-      const moduleContexts = getContexts();
-      const length = moduleContexts.getStartLength(module);
-      return length === undefined
-        ? undefined
-        : moduleContexts
-            .getContext(module)
-            .inserted.slice(length)
-            .filter((entry) => entry.kind === "definition")
-            .map((entry) => entry.name);
-    },
     getInstanceDeclarations: (module) =>
       getContexts()
         .getContext(module)
@@ -1047,7 +959,6 @@ export const createTlcOrder = (
     parseFile: modules.parseFile,
     getLoadedSource: modules.getLoadedSource,
     getPreparedModule: (name) => prepared.find((item) => item.name === name),
-    getSharedContexts: (ownModule) => getContexts().getSharedContexts(ownModule),
     createDefinitionOrder: () => {
       const moduleContexts = getContexts();
       moduleContexts.getContext(undefined);

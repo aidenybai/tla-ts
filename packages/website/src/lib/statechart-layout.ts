@@ -21,7 +21,6 @@ export interface ChartArrow {
 export interface PlacedCell {
   id: string;
   text: string;
-  group: string;
   x: number;
   top: number;
   width: number;
@@ -621,7 +620,6 @@ export const getChartLayout = (
     cells: cells.map((cell): PlacedCell => ({
       id: cell.id,
       text: cell.text,
-      group: groupOf.get(cell.id) ?? "",
       x: cell.x,
       top: getTop(cell),
       width: cell.width,

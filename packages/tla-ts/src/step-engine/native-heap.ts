@@ -547,6 +547,11 @@ const rebaseEnvironment = (row: EnvironmentRow, made: FunctionValue) => {
   row.bindings = undefined;
 };
 
+// V8 turns an array that is mostly holes into a dictionary when it grows.
+const reserveIds = (values: unknown[], size: number) => {
+  for (let id = values.length; id <= size; id++) values.push(undefined);
+};
+
 const cloneBuckets = (buckets: Buckets | undefined) => {
   if (buckets === undefined) return undefined;
   const cloned: Buckets = new Map();
@@ -630,6 +635,45 @@ export class NativeHeap {
     this.objectMark = getNumber(getField(mark, FIELDS.objects));
     this.environmentMark = getNumber(getField(mark, FIELDS.environments));
     this.fields.clear();
+    this.reserveObjects();
+    this.reserveEnvironments();
+  }
+
+  private reserveObjects() {
+    const size = this.objectSize;
+    reserveIds(this.refs, size);
+    reserveIds(this.objectSource, size);
+    reserveIds(this.objectBase, size);
+    reserveIds(this.objectClass, size);
+    reserveIds(this.proto, size);
+    reserveIds(this.ext, size);
+    reserveIds(this.isRandomKeyed, size);
+    reserveIds(this.slots, size);
+    reserveIds(this.privs, size);
+    reserveIds(this.propsTla, size);
+    reserveIds(this.keysTla, size);
+    reserveIds(this.buckets, size);
+    reserveIds(this.reads, size);
+    reserveIds(this.keys, size);
+    reserveIds(this.isObjectDirty, size);
+    reserveIds(this.isObjectShared, size);
+  }
+
+  private reserveEnvironments() {
+    const size = this.environmentSize;
+    reserveIds(this.environmentSource, size);
+    reserveIds(this.environmentBase, size);
+    reserveIds(this.kind, size);
+    reserveIds(this.outer, size);
+    reserveIds(this.environmentNames, size);
+    reserveIds(this.environmentShape, size);
+    reserveIds(this.environmentValues, size);
+    reserveIds(this.bindingsTla, size);
+    reserveIds(this.bindings, size);
+    reserveIds(this.bindingReads, size);
+    reserveIds(this.hasBindings, size);
+    reserveIds(this.isEnvironmentDirty, size);
+    reserveIds(this.isEnvironmentShared, size);
   }
 
   private checkObject(id: number) {
