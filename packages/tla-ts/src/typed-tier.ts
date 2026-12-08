@@ -1600,14 +1600,14 @@ const getComparerCode = (program: Program, type: Type): string => {
 
 type CompareCode = (left: string, right: string) => string;
 
-const getPositionCode = (compare: CompareCode) =>
-  `let low = 0; for (let high = set.length; low < high;) { const middle = (low + high) >>> 1; if (${compare("set[middle]", "element")} < 0) low = middle + 1; else high = middle; }`;
+const getSearchCode = (compare: CompareCode) =>
+  `for (let high = set.length; low < high;) { const middle = (low + high) >>> 1; if (${compare("set[middle]", "element")} < 0) low = middle + 1; else high = middle; }`;
 
 const getAddCode = (compare: CompareCode) =>
-  `${getPositionCode(compare)} if (low < set.length && ${compare("set[low]", "element")} === 0) return set; const result = set.slice(0, low); result.push(element); for (let index = low; index < set.length; index++) result.push(set[index]); return result;`;
+  `let low = 0; ${getSearchCode(compare)} if (low < set.length && ${compare("set[low]", "element")} === 0) return set; const result = set.slice(0, low); result.push(element); for (let index = low; index < set.length; index++) result.push(set[index]); return result;`;
 
 const getRemoveCode = (compare: CompareCode) =>
-  `${getPositionCode(compare)} if (low === set.length || ${compare("set[low]", "element")} !== 0) return set; const result = new Array(set.length - 1); for (let index = 0; index < low; index++) result[index] = set[index]; for (let index = low + 1; index < set.length; index++) result[index - 1] = set[index]; return result;`;
+  `let low = 0; if (set.length === 0 || set[0] !== element) { ${getSearchCode(compare)} if (low === set.length || ${compare("set[low]", "element")} !== 0) return set; } const result = new Array(set.length - 1); for (let index = 0; index < low; index++) result[index] = set[index]; for (let index = low + 1; index < set.length; index++) result[index - 1] = set[index]; return result;`;
 
 interface Kept {
   isCommonKept: boolean;
