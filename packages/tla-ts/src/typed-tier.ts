@@ -1944,6 +1944,7 @@ interface Loop {
   outer: ReadonlySet<Binding>;
   names: LazyDefinition[];
   parent: Loop | undefined;
+  isAction: boolean;
 }
 
 interface SetLoop {
@@ -2349,10 +2350,7 @@ const bindArguments = (
     }
     const value = compileValue(program, innerArgument, frame);
     const current = frame.isNext ? undefined : source;
-    const isName =
-      innerArgument.kind === "Identifier" ||
-      innerArgument.kind === "Number" ||
-      innerArgument.kind === "String";
+    const isName = isNameOrLiteral(innerArgument);
     const isLeading = eager?.params[nextLeading] === param.name;
     if (isLeading) {
       nextLeading = isByName || (isName && !isInfallible(value)) ? Infinity : nextLeading + 1;
@@ -3012,6 +3010,9 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
   return getSetBound(program, { type: value.type, emit: () => getLazyCode(name) }, true);
 };
 
+const isNameOrLiteral = (expression: Expression) =>
+  expression.kind === "Identifier" || expression.kind === "Number" || expression.kind === "String";
+
 const getInvariantLoop = (program: Program, expression: Expression, frame: Frame) => {
   if (
     expression.kind === "FunctionApplication" ||
@@ -3026,21 +3027,65 @@ const getInvariantLoop = (program: Program, expression: Expression, frame: Frame
     return undefined;
   }
   let target: Loop | undefined;
-  for (
-    let loop = frame.loop;
-    loop && isLoopInvariant(program, expression, frame.scope, loop.outer, new Set());
-    loop = loop.parent
-  ) {
+  for (let loop = frame.loop; loop; loop = loop.parent) {
+    if (
+      (loop.isAction && !isEnumerating(program, expression, frame.scope)) ||
+      !isLoopInvariant(program, expression, frame.scope, loop, new Set())
+    ) {
+      break;
+    }
     target = loop;
   }
   return target;
+};
+
+const ENUMERATING_KINDS = new Set<Expression["kind"]>([
+  "Forall",
+  "Exists",
+  "Choose",
+  "SetFilter",
+  "SetMap",
+  "FunctionConstruction",
+  "FunctionSet",
+  "RecordSet",
+  "Product",
+]);
+
+const isEnumerating = (
+  program: Program,
+  expression: Expression,
+  scope: TierScope,
+  visited = new Set<Definition>(),
+): boolean => {
+  const visit = (inner: Expression): boolean => {
+    if (ENUMERATING_KINDS.has(inner.kind)) return true;
+    const name = getReferencedName(inner);
+    const binding = name === undefined ? undefined : scope.get(name);
+    if (binding?.kind === "Operator" && !visited.has(binding.definition)) {
+      visited.add(binding.definition);
+      if (isEnumerating(program, binding.definition.body, binding.scope, visited)) return true;
+    }
+    const definition =
+      name === undefined ||
+      binding ||
+      isLocallyResolved(inner) ||
+      getBuiltin(name, program.environment) !== undefined
+        ? undefined
+        : getDefinition(name, program.environment);
+    if (definition && !visited.has(definition)) {
+      visited.add(definition);
+      if (isEnumerating(program, definition.body, new Map(), visited)) return true;
+    }
+    return getChildren(inner).some(visit);
+  };
+  return visit(expression);
 };
 
 const isLoopInvariant = (
   program: Program,
   expression: Expression,
   scope: TierScope,
-  outer: ReadonlySet<Binding>,
+  loop: Loop,
   visited: Set<Binding>,
 ): boolean => {
   const visit = (inner: Expression): boolean => {
@@ -3052,13 +3097,14 @@ const isLoopInvariant = (
     if (
       binding &&
       !visited.has(binding) &&
-      (binding.kind === "Operator" || (!outer.has(binding) && binding.constant === undefined))
+      (binding.kind === "Operator" || (!loop.outer.has(binding) && binding.constant === undefined))
     ) {
       visited.add(binding);
       const source = binding.kind === "Operator" ? binding : binding.source;
       if (
         !source ||
-        !isLoopInvariant(program, source.definition.body, source.scope, outer, visited)
+        (binding.kind === "Code" && loop.isAction && !isNameOrLiteral(source.definition.body)) ||
+        !isLoopInvariant(program, source.definition.body, source.scope, loop, visited)
       ) {
         return false;
       }
@@ -3268,7 +3314,12 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
     });
     return bindPattern(program, current, pattern.names, element, loop.element, name);
   }, frame.scope);
-  const loop: Loop = { outer: new Set(frame.scope.values()), names: [], parent: frame.loop };
+  const loop: Loop = {
+    outer: new Set(frame.scope.values()),
+    names: [],
+    parent: frame.loop,
+    isAction: isFirstFastest,
+  };
   const getHeaders = () =>
     `${getDeclarationHeader(program, loop.names)}${(isFirstFastest ? loops.toReversed() : loops).map((inner) => inner.header(inner.name)).join(" ")}`;
   return { scope, loops, getHeaders, frame: { ...frame, scope, loop } };
@@ -6178,6 +6229,7 @@ interface Pending {
   inlining: Definition[];
   variables?: string[];
   stateFunctions?: StateFunctionBindings[];
+  loop?: Loop;
 }
 
 type StepMode = "Next" | "Enabled" | "Init";
@@ -6202,6 +6254,7 @@ const getStepFrame = (
         variables: item.variables ?? getVariableCodes(program),
         isNext: false,
         stateFunctions: item.stateFunctions,
+        loop: item.loop,
       };
 
 // TLC finds an action enabled where its conjuncts hold, whatever variables it leaves unassigned.
@@ -6261,7 +6314,12 @@ const compileStep = (
   const [first, ...rest] = pending;
   const expression = first.expression;
   const frame = getStepFrame(program, first, primed, mode);
-  const continueWith = (scope: TierScope, expressions: Expression[], inlining = first.inlining) =>
+  const continueWith = (
+    scope: TierScope,
+    expressions: Expression[],
+    inlining = first.inlining,
+    loop = first.loop,
+  ) =>
     compileStep(
       program,
       [
@@ -6271,6 +6329,7 @@ const compileStep = (
           inlining,
           variables: first.variables,
           stateFunctions: first.stateFunctions,
+          loop,
         })),
         ...rest,
       ],
@@ -6289,11 +6348,15 @@ const compileStep = (
     case "Or": {
       const depth = program.inlining.length;
       const compileBranch = (operand: Expression) => {
+        const hoisted: [Loop, number][] = [];
+        for (let loop = first.loop; loop; loop = loop.parent)
+          hoisted.push([loop, loop.names.length]);
         try {
           return continueWith(first.scope, [operand]);
         } catch (error) {
           if (error !== UNKNOWN) throw error;
           program.inlining.length = depth;
+          for (const [loop, length] of hoisted) loop.names.length = length;
           return undefined;
         }
       };
@@ -6323,7 +6386,7 @@ const compileStep = (
         for (const bound of expression.bounds) rejectStreamedBound(program, bound.set, frame.scope);
       }
       const bounds = compileBounds(program, expression.bounds, frame, true);
-      const body = continueWith(bounds.scope, [expression.body]);
+      const body = continueWith(bounds.scope, [expression.body], first.inlining, bounds.frame.loop);
       return () => `${bounds.getHeaders()} { ${body()} }`;
     }
     case "If": {
