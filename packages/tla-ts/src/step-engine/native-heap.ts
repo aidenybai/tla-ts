@@ -1,4 +1,4 @@
-import { TlaStepEngineFallback } from "../errors";
+import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "../errors";
 import {
   appendPageRecord,
   combineFunctions,
@@ -8,6 +8,7 @@ import {
   getPageRecord,
   getShape,
   isCanonicalPage,
+  LazyRangeFunction,
   REJECTION_BITS,
   truncatePage,
   updateFunction,
@@ -15,6 +16,7 @@ import {
   writePageRecords,
   type CanonicalPage,
   type FunctionValue,
+  type SharedParts,
   type Value,
 } from "../values";
 import { registers, type Constants } from "./engine";
@@ -40,6 +42,7 @@ import {
   descriptorFromTla,
   fromTla,
   getBucket,
+  hasNoLimbs,
   isEmptyModel,
   keyFromTla,
   keyToTla,
@@ -52,6 +55,7 @@ import {
   type NDesc,
   type NKey,
 } from "./native-values";
+import { STEP_ENGINE_MODE } from "./mode";
 
 const PAGE_BITS = 8;
 const PAGE_SIZE = 1 << PAGE_BITS;
@@ -223,19 +227,56 @@ type Buckets = Map<number, Map<HeapKey, NDesc>>;
 const getSlotsTla = (slots: Value): Value =>
   typeof slots === "number" ? registers.constants.makeData([toTla(slots)]) : slots;
 
-const deriveWith = <Row extends ObjectRow | EnvironmentRow>(
+const withRow = <Row extends ObjectRow | EnvironmentRow, Result>(
   row: Row,
-  derive: (row: Row) => Value,
-): FunctionValue => {
+  use: (row: Row) => Result,
+): Result => {
   const heap = registers.nativeHeap;
   const constants = registers.constants;
   registers.nativeHeap = row.heap;
   registers.constants = row.constants;
   try {
-    return getFunction(derive(row));
+    return use(row);
   } finally {
     registers.nativeHeap = heap;
     registers.constants = constants;
+  }
+};
+
+const addReached = (value: Value, reached: Set<Value>) => {
+  const stack = [value];
+  for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
+    if (typeof next !== "object" || reached.has(next)) continue;
+    if (next.kind === "Set") {
+      reached.add(next);
+      for (let index = 0; index < next.elements.length; index++) stack.push(next.elements[index]);
+    }
+    if (next.kind === "Function") {
+      reached.add(next);
+      for (let index = 0; index < next.domain.length; index++) {
+        stack.push(next.domain[index], next.range[index]);
+      }
+    }
+  }
+};
+
+const checkSharedParts = <Row extends ObjectRow | EnvironmentRow>(
+  row: Row,
+  build: (row: Row) => Value,
+) => {
+  const parts = row.getSharedParts();
+  if (parts === undefined) return;
+  const first = new Set<Value>();
+  addReached(withRow(row, build), first);
+  const second = new Set<Value>();
+  addReached(withRow(row, build), second);
+  const listed = new Set<Value>();
+  for (const part of parts.keys.concat(parts.items)) addReached(part, listed);
+  const shared = [...first].filter((value) => second.has(value));
+  if (shared.length !== listed.size || shared.some((value) => !listed.has(value))) {
+    throw new TlaStepEngineDifferenceError(
+      `The step engine marks ${listed.size} values that a heap row shares, where its record shares ${shared.length}`,
+    );
   }
 };
 
@@ -327,7 +368,45 @@ const buildObject = (row: ObjectRow): Value => {
 const deriveObject = (row: ObjectRow) =>
   row.base === undefined ? buildObject(row) : updateObject(row, row.base);
 
-class ObjectRow implements FunctionValue {
+const getObjectParts = (row: ObjectRow): SharedParts => {
+  const keys: Value[] = [];
+  const items: Value[] = [];
+  const emptyTuple = registers.constants.emptyTuple;
+  const buckets = row.buckets;
+  if (buckets === undefined) items.push(row.propsTla);
+  else {
+    const source = row.propsTla;
+    let pairCount = buckets.size;
+    if (isFunctionValue(source)) {
+      for (let index = 0; index < source.domain.length; index++) {
+        const bucket = source.domain[index];
+        if (typeof bucket !== "number" || !buckets.has(bucket)) {
+          keys.push(bucket);
+          items.push(source.range[index]);
+          pairCount++;
+        }
+      }
+    }
+    for (const written of buckets.values()) {
+      for (const [key, descriptor] of written) {
+        keys.push(getKeyTla(key));
+        items.push(toTla(descriptor));
+      }
+      if (written.size === 0) items.push(emptyTuple);
+    }
+    if (pairCount === 0) items.push(emptyTuple);
+  }
+  const rowKeys = row.keys;
+  if (rowKeys === undefined) items.push(row.keysTla);
+  else for (const key of rowKeys) items.push(getKeyTla(key));
+  items.push(toTla(row.proto));
+  if (typeof row.slots !== "number") items.push(row.slots);
+  else if (hasNoLimbs(row.slots)) items.push(emptyTuple);
+  items.push(row.privs);
+  return { keys, items };
+};
+
+class ObjectRow extends LazyRangeFunction implements FunctionValue {
   readonly kind = "Function";
   domain: Value[];
   hash = 0;
@@ -353,6 +432,7 @@ class ObjectRow implements FunctionValue {
   made: FunctionValue | undefined = undefined;
 
   constructor(heap: NativeHeap, id: number) {
+    super();
     const constants = registers.constants;
     const base = heap.objectBase[id];
     const isRandomKeyed = heap.isRandomKeyed[id];
@@ -379,11 +459,15 @@ class ObjectRow implements FunctionValue {
 
   get range(): Value[] {
     if (this.made === undefined) {
-      this.made = deriveWith(this, deriveObject);
+      this.made = getFunction(withRow(this, deriveObject));
       finishLazyRange(this, this.made);
       rebaseObject(this, this.made);
     }
     return this.made.range;
+  }
+
+  getSharedParts() {
+    return this.base === undefined ? withRow(this, getObjectParts) : undefined;
   }
 }
 
@@ -473,7 +557,21 @@ const deriveEnvironment = (row: EnvironmentRow) =>
     ? updateEnvironment(row, getFunction(row.base))
     : buildEnvironment(row, row.builtShape);
 
-class EnvironmentRow implements FunctionValue {
+const getEnvironmentParts = (row: EnvironmentRow): SharedParts => {
+  const items: Value[] = [];
+  for (let index = 0; index < row.names.length; index++) {
+    if (row.names[index] !== "kind" && row.names[index] !== "outer") items.push(row.values[index]);
+  }
+  const native = row.bindings;
+  if (row.hasBindings && native === undefined) items.push(row.bindingsTla);
+  if (row.hasBindings && native !== undefined) {
+    for (const binding of native.values()) items.push(bindingToTla(binding));
+    if (native.size === 0) items.push(registers.constants.emptyTuple);
+  }
+  return { keys: [], items };
+};
+
+class EnvironmentRow extends LazyRangeFunction implements FunctionValue {
   readonly kind = "Function";
   domain: Value[];
   hash = 0;
@@ -497,6 +595,7 @@ class EnvironmentRow implements FunctionValue {
   made: FunctionValue | undefined = undefined;
 
   constructor(heap: NativeHeap, id: number) {
+    super();
     const base = heap.environmentBase[id];
     const hasBindings = heap.hasBindings[id];
     const isUpdated = base !== undefined && hasBindingsField(base) === hasBindings;
@@ -525,11 +624,15 @@ class EnvironmentRow implements FunctionValue {
 
   get range(): Value[] {
     if (this.made === undefined) {
-      this.made = deriveWith(this, deriveEnvironment);
+      this.made = getFunction(withRow(this, deriveEnvironment));
       finishLazyRange(this, this.made);
       rebaseEnvironment(this, this.made);
     }
     return this.made.range;
+  }
+
+  getSharedParts() {
+    return this.builtShape === undefined ? undefined : withRow(this, getEnvironmentParts);
   }
 }
 
@@ -1262,13 +1365,14 @@ export class NativeHeap {
   }
 
   makeObject(id: number): Value {
-    const record = deriveWith(new ObjectRow(this, id), deriveObject);
+    const record = getFunction(withRow(new ObjectRow(this, id), deriveObject));
     this.decodeObject(id, record);
     return record;
   }
 
   private publishObject(id: number): Value {
     const row = new ObjectRow(this, id);
+    if (STEP_ENGINE_MODE === "differential") checkSharedParts(row, deriveObject);
     this.objectSource[id] = row;
     this.isObjectShared[id] = true;
     return row;
@@ -1276,6 +1380,7 @@ export class NativeHeap {
 
   private publishEnvironment(id: number): Value {
     const row = new EnvironmentRow(this, id);
+    if (STEP_ENGINE_MODE === "differential") checkSharedParts(row, deriveEnvironment);
     this.environmentSource[id] = row;
     this.isEnvironmentShared[id] = true;
     return row;

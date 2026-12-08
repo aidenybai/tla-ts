@@ -23,7 +23,13 @@ import {
   makeRecord,
 } from "../../src/js-tla-canonical";
 import { createCheckEnvironment, reportStartup } from "../../src/search";
-import { encodeWorkerModules, readWorkerProgram } from "../../src/typescript/spec/worker-program";
+import {
+  encodeWorkerModules,
+  readWorkerProgram,
+  type WorkerProgram,
+} from "../../src/typescript/spec/worker-program";
+import { getBuiltBody } from "../../src/lazy-body";
+import { TokenLocation } from "../../src/source-location";
 import { encodeWorkerValues, installWorkerValues } from "../../src/typescript/spec/worker-values";
 import {
   addLocalCost,
@@ -45,9 +51,9 @@ import type { PreparedModule } from "../../src/tlc/order";
 import { createEnvironment } from "../../src/environment";
 import type { OperatorLevels } from "../../src/levels";
 import type { PlainRecord } from "../../src/plain-module";
-import type { LocalFacts } from "../../src/dependencies";
+import { type LetOwners, type LocalFacts, noteLetOwners } from "../../src/dependencies";
 import type { Environment } from "../../src/evaluate";
-import type { Expression } from "../../src/ast";
+import { type Definition, type Expression, getDefinitionExpressions } from "../../src/ast";
 import { forEachChild } from "../../src/instances";
 import { DIST_CLI } from "./cli-harness";
 import {
@@ -478,6 +484,15 @@ describe("the states a search lets its workers claim", () => {
 
 const WORKERS = join(import.meta.dirname, "../fixtures/typescript/workers");
 
+const getLocatedDump = (value: unknown) =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    item instanceof TokenLocation
+      ? { line: item.line, column: item.column, range: item.range }
+      : ArrayBuffer.isView(item)
+        ? undefined
+        : item,
+  );
+
 const checkWorkers = (file: string, args: string[], variables?: NodeJS.ProcessEnv) =>
   spawnSync(
     process.execPath,
@@ -491,6 +506,63 @@ const getShown = (stdout: string) =>
     .filter((line) => !/^(?:Running |Starting\.\.\.|Progress\(|Finished in )/.test(line))
     .map((line) => line.replace(/ at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.$/, "."));
 
+const linkCode = (
+  compiled: Awaited<ReturnType<typeof compileTypeScriptFile>>,
+  preparedModules: readonly PreparedModule[],
+  localFacts?: LocalFacts,
+) => {
+  const found: LocalFacts[] = [];
+  const records: PlainRecord[] = [];
+  const code = preparedModules.find((module) => module.name === "ProgramCode")?.module;
+  const environment = createEnvironment(parseConfig(compiled.config), {
+    source: compiled.source,
+    loadModule: compiled.loadModule,
+    preparedModules,
+    onPlainModule: (module, record) => {
+      if (module === code) records.push(record());
+    },
+    localFacts,
+    onLocalFacts: (local) => {
+      found.push(local);
+    },
+    print: () => {},
+    files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+  }).environment;
+  return { environment, found, records };
+};
+
+const getLetEffects = (environment: Environment) => {
+  const effects: (number | undefined)[] = [];
+  const visit = (expression: Expression) => {
+    if (expression.kind === "Let") {
+      for (const definition of expression.definitions) {
+        effects.push(environment.facts.getLetEffects(definition));
+      }
+    }
+    forEachChild(expression, visit);
+  };
+  for (const definition of environment.facts.ids.keys()) {
+    if (definition.kind === "Operator") visit(definition.body);
+  }
+  return effects;
+};
+
+const getLetOwnerNames = (definitions: readonly Definition[], letOwners: LetOwners | undefined) => {
+  const names: string[] = [];
+  const visit = (expression: Expression) => {
+    if (expression.kind === "Let") {
+      for (const definition of expression.definitions) {
+        names.push(`${definition.name} in ${String(letOwners?.get(definition)?.name)}`);
+      }
+    }
+    forEachChild(expression, visit);
+  };
+  for (const definition of definitions) {
+    for (const expression of getDefinitionExpressions(definition)) visit(expression);
+  }
+  return names;
+};
+
 describe("a worker's program", () => {
   it("lays out the program's code as the compile did", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
@@ -503,6 +575,49 @@ describe("a worker's program", () => {
     expect(getCode(prepared)?.checkedLiterals?.size).toBe(
       getCode(compiled.preparedModules)?.checkedLiterals?.size,
     );
+  });
+
+  it("builds each body of the program's code on its first read, with the facts the compile derived", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "walk.ts"));
+    const runtime = await getJsTlaRuntime();
+    const getCode = (modules: readonly PreparedModule[]) =>
+      modules.find((module) => module.name === "ProgramCode");
+    const written = encodeWorkerModules(compiled.preparedModules);
+    const layout = written.modules.find((module) => module.kind === "layout");
+    const checked = linkCode(compiled, compiled.preparedModules);
+    const workerModules = readWorkerProgram(
+      { ...structuredClone(written), plain: checked.records[0] },
+      runtime,
+    );
+    const lazy = getCode(workerModules);
+    const eager = getCode(compiled.preparedModules);
+    expect(
+      lazy?.module.definitions.filter((definition) => getBuiltBody(definition) === undefined)
+        .length,
+    ).toBe(layout?.kind === "layout" ? layout.shipped.trees.length / 3 : -1);
+    const replayed = linkCode(compiled, workerModules, checked.found[0]);
+    const dump = getLocatedDump(lazy?.module);
+    expect(dump).toBe(getLocatedDump(eager?.module));
+    const eagerOwners: LetOwners = new WeakMap();
+    for (const definition of eager?.module.definitions ?? [])
+      noteLetOwners(definition, eagerOwners);
+    const owners = getLetOwnerNames(lazy?.module.definitions ?? [], lazy?.letOwners);
+    expect(owners).toEqual(getLetOwnerNames(eager?.module.definitions ?? [], eagerOwners));
+    expect(owners.some((owner) => owner.endsWith(" in undefined"))).toBe(false);
+    expect([lazy?.hasLetInstances, lazy?.checkedLiterals?.size, lazy?.texts]).toEqual([
+      eager?.hasLetInstances,
+      eager?.checkedLiterals?.size,
+      eager?.texts,
+    ]);
+    expect(Array.from(replayed.environment.facts.rows)).toEqual(
+      Array.from(checked.environment.facts.rows),
+    );
+    expect(getLetEffects(replayed.environment)).toEqual(getLetEffects(checked.environment));
+    const getReadDump = (program: WorkerProgram) =>
+      getLocatedDump(getCode(readWorkerProgram(program, runtime))?.module);
+    const unshifted = getReadDump(structuredClone(written));
+    if (layout?.kind === "layout") layout.shipped.trees[0] += 1;
+    expect(getReadDump(structuredClone(written))).not.toBe(unshifted);
   });
 
   it("reads the compile's code rows in place and keeps no copy of them or of the layout", async () => {
@@ -629,55 +744,24 @@ describe("a worker's program", () => {
 
   it("gives a worker the local facts the check found, so it reads the facts the check read", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "walk.ts"));
-    const config = parseConfig(compiled.config);
     const written = encodeWorkerModules(compiled.preparedModules);
-    const found: LocalFacts[] = [];
-    const records: PlainRecord[] = [];
-    const link = (preparedModules: readonly PreparedModule[], localFacts?: LocalFacts) => {
-      const code = preparedModules.find((module) => module.name === "ProgramCode")?.module;
-      return createEnvironment(config, {
-        source: compiled.source,
-        loadModule: compiled.loadModule,
-        preparedModules,
-        onPlainModule: (module, record) => {
-          if (module === code) records.push(record());
-        },
-        localFacts,
-        onLocalFacts: (local) => {
-          found.push(local);
-        },
-        print: () => {},
-        files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
-      }).environment;
-    };
-    const getLetEffects = (environment: Environment) => {
-      const effects: (number | undefined)[] = [];
-      const visit = (expression: Expression) => {
-        if (expression.kind === "Let") {
-          for (const definition of expression.definitions) {
-            effects.push(environment.facts.getLetEffects(definition));
-          }
-        }
-        forEachChild(expression, visit);
-      };
-      for (const definition of environment.facts.ids.keys()) {
-        if (definition.kind === "Operator") visit(definition.body);
-      }
-      return effects;
-    };
-    const checked = link(compiled.preparedModules);
-    const replayed = link(
+    const checked = linkCode(compiled, compiled.preparedModules);
+    const found = checked.found;
+    const replayed = linkCode(
+      compiled,
       readWorkerProgram(
-        { ...structuredClone(written), plain: records[0] },
+        { ...structuredClone(written), plain: checked.records[0] },
         await getJsTlaRuntime(),
       ),
       found[0],
     );
-    const checkedEffects = getLetEffects(checked);
+    const checkedEffects = getLetEffects(checked.environment);
     expect([found.length, found[0].rows.buffer instanceof SharedArrayBuffer]).toEqual([1, true]);
     expect(checkedEffects.some((effects) => effects !== undefined)).toBe(true);
-    expect(Array.from(replayed.facts.rows)).toEqual(Array.from(checked.facts.rows));
-    expect(getLetEffects(replayed)).toEqual(checkedEffects);
+    expect(Array.from(replayed.environment.facts.rows)).toEqual(
+      Array.from(checked.environment.facts.rows),
+    );
+    expect(getLetEffects(replayed.environment)).toEqual(checkedEffects);
   });
 });
 
