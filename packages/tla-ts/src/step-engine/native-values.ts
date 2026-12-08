@@ -463,7 +463,7 @@ export const getBucket = (key: string) => {
 
 export type NKey = string | NSym;
 
-export const getPropertyKey = (value: NativeValue): NKey => {
+const getPropertyKey = (value: NativeValue): NKey => {
   if (typeof value !== "string" && !(value instanceof NSym)) {
     throw new TlaStepEngineFallback("a property key that isn't one");
   }
