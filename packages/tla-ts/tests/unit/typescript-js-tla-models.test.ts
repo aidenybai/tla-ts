@@ -1708,6 +1708,24 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  it.each([
+    ["model", "const doubled = [1, 2].map((value) => value * 2);", "doubled[1]"],
+    [
+      "heap",
+      "const doublers = [(value: number) => value * 2, (value: number) => value * 4];",
+      "doublers[1](1)",
+    ],
+  ])(
+    "keeps the state in its %s variable where a binding is %s",
+    async (variable, binding, value) => {
+      const result = await checkModel(
+        `${binding}\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += 1;\n};\nexport const isFour = () => ${value} === 4 && count <= 2;\n`,
+      );
+      expect(getCounts(result)).toEqual(["deadlock", 3, 3]);
+      expect(result.code).toMatch(new RegExp(`^VARIABLE ${variable}$`, "m"));
+    },
+  );
+
   describe("lowers the values an initial state chooses without making them on the heap", () => {
     const symmetric = `
       type Key = "a" | "b";
