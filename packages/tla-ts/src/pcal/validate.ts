@@ -377,12 +377,7 @@ export const validatePcalModule = (
       isFair,
     );
     ast = result.ast;
-    translatePcalAlgorithm(
-      result.ast,
-      result.shouldOmitPC,
-      result.hasDefaultInitialization,
-      session.log,
-    );
+    translatePcalAlgorithm(result, session.log);
   } catch (error) {
     if (!(error instanceof PcalError)) throw error;
     reportPcalError(session, error);
