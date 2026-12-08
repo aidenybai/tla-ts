@@ -893,6 +893,7 @@ export const createDefinitionFacts = (
     { ids, effects, rows, words },
     offset,
     baseDefinitions !== undefined,
+    storedModules,
   );
   const hasEffectfulValue = base.varying.hasEffectfulValue || varying.hasEffectfulValue;
   return {
@@ -1003,6 +1004,7 @@ const collectReachedBodies = (
   effectRows: EffectRows,
   offset: number,
   isComplete: boolean,
+  storedModules: readonly StoredBodies[],
 ): VaryingParts => {
   const varyingBodies = new Set<Expression>();
   const streamedBodies = new Set<Expression>();
@@ -1176,9 +1178,11 @@ const collectReachedBodies = (
     getWalked: () => {
       for (; walkedCount < definitions.length; walkedCount++) {
         if (isEffectfulDefinition(walkedCount)) continue;
-        if (isEveryBodyWalked || isStreamedDefinition(walkedCount)) {
-          visitBody(definitions[walkedCount], false);
-        }
+        if (!isEveryBodyWalked && !isStreamedDefinition(walkedCount)) continue;
+        const definition = definitions[walkedCount];
+        const unbuilt = storedModules.find((bodies) => bodies.unbuilt.has(definition));
+        if (unbuilt === undefined) visitBody(definition, false);
+        else unbuilt.walks.set(definition, () => visitBody(definition, false));
       }
       return walked;
     },

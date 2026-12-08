@@ -1957,6 +1957,7 @@ export interface StoredResolution {
 export interface StoredBodies {
   store: CodeStore;
   unbuilt: Map<Definition, CodeNode>;
+  walks: Map<Definition, () => void>;
   resolution: StoredResolution | undefined;
   letOwners: LetOwners;
 }
@@ -2051,6 +2052,11 @@ const deferBody = (definition: OperatorDefinition, bodies: StoredBodies, build: 
       const body = build();
       definition.body = body;
       noteLetOwners(definition, bodies.letOwners);
+      const walk = bodies.walks.get(definition);
+      if (walk !== undefined) {
+        bodies.walks.delete(definition);
+        walk();
+      }
       return body;
     },
     set: (body: Expression) => {
@@ -2140,6 +2146,7 @@ export const layOutStoredModule = (name: string, parts: readonly (string | CodeN
   const bodies: StoredBodies = {
     store,
     unbuilt: new Map(),
+    walks: new Map(),
     resolution: undefined,
     letOwners: new WeakMap(),
   };
