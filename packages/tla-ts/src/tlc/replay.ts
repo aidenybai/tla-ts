@@ -58,6 +58,7 @@ import {
   type State,
   toUnspecifiedSubscriptError,
   type UnchangedVariable,
+  isComplete,
 } from "../evaluate";
 import { describeNode, describeRange } from "../describe-expression";
 import {
@@ -178,8 +179,6 @@ const getContext = (replay: Replay, scope: Scope | undefined, partial: State): C
         next: partial,
         isNaming: true,
       };
-
-const isComplete = (partial: State): partial is Value[] => !partial.includes(undefined);
 
 const getEmptyState = (environment: Environment) => environment.variables.map(() => undefined);
 

@@ -31,7 +31,8 @@ import { getNumber } from "./specialize";
 import type { JsTlaRuntime } from "./prepare";
 import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getDomDefinitions, getReactProject } from "./react";
 import { getModuleFormat } from "./resolve";
-import { getHostSystem } from "../system";
+import { getHostSystem, type ProgramSystem } from "../system";
+import { isTlaString } from "./units";
 
 interface JsTlaModel extends JsTlaSpec {
   isScript: false;
@@ -572,18 +573,28 @@ interface ModelPlan {
   finish: (compiled: JsTlaSpec, shared?: number) => JsTlaModel;
 }
 
+const isReadingImportMeta = (node: ts.Node): boolean =>
+  (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) ||
+  (ts.forEachChild(node, isReadingImportMeta) ?? false);
+
+interface ModelOptions {
+  library?: Library;
+  isLowerable?: boolean;
+  // The most values that TLC puts in a set, as its -maxSetSize sets it.
+  setBound?: number;
+  system?: ProgramSystem;
+  isStrict?: boolean;
+  heldExports?: ReadonlyMap<number, string>;
+}
+
 export const planModel = (
   source: string,
   fileName: string,
   runtime: JsTlaRuntime,
-  library?: Library,
-  isLowerable = true,
-  // The most values that TLC puts in a set, as its -maxSetSize sets it.
-  setBound?: number,
-  system = getHostSystem(),
-  isStrict = false,
-  heldExports: ReadonlyMap<number, string> = new Map(),
+  options: ModelOptions = {},
 ): ModelPlan | JsTlaScript => {
+  const system = options.system ?? getHostSystem();
+  const isStrict = options.isStrict ?? false;
   const text = getCompiledText(fileName, source, system);
   const file = parseFile(fileName, text);
   const identifiers = new Set<string>();
@@ -610,7 +621,8 @@ export const planModel = (
           !statement.isTypeOnly),
     ) ||
     (getModuleFormat(fileName, text, system) === "module" &&
-      hostGlobals.some((name) => name !== "process" && identifiers.has(name)));
+      (hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+        isReadingImportMeta(file)));
   const commonJsExports = getCommonJsExports(file);
   const commonJsFunctions = getCommonJsFunctions(file);
   const isCommonJs =
@@ -629,13 +641,13 @@ export const planModel = (
   const today = frameModel(
     source,
     fileName,
-    library,
+    options.library,
     runtime.names,
-    setBound,
+    options.setBound,
     LOCAL_NAMES,
     system,
     getReactProject(file, fileName, isCommonJs, system),
-    heldExports,
+    options.heldExports ?? new Map(),
   );
   if (today.isScript) {
     return {
@@ -1121,7 +1133,13 @@ export const planModel = (
       const names = new Set(
         domain.elements.flatMap((element) => (element.kind === "Identifier" ? [element.name] : [])),
       );
-      const primitive = [...kinds][0] ?? "Undefined";
+      const unlisted = domain.elements.flatMap((element) =>
+        element.kind === "String" && !isTlaString(element.value) ? [element] : [],
+      );
+      const primitive =
+        unlisted.length === 0
+          ? ([...kinds][0] ?? "Undefined")
+          : `Str(CASE ${unlisted.map((element) => `x = ${printExpression(element)} -> ${getUnits(element.value)}`).join(" [] ")} [] OTHER -> StringUnits(x))`;
       return plain(
         `${names.has("Null") ? "IF x = TsNull THEN Null ELSE " : ""}${names.has("Undefined") ? "IF x = TsUndefined THEN Undefined ELSE " : ""}${primitive}`,
       );
@@ -1547,7 +1565,7 @@ export const planModel = (
   const isAsync = /\b(?:async|Promise|then|setTimeout)\b/.test(text);
   const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
   const lowered =
-    isAsync || isModule || isCommonJs || !isLowerable || isRenamed || isDriven
+    isAsync || isModule || isCommonJs || options.isLowerable === false || isRenamed || isDriven
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
@@ -2458,7 +2476,7 @@ export const planModel = (
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
-    domDefinitions: isDriven ? getDomDefinitions(getDomDeclarations(library)) : undefined,
+    domDefinitions: isDriven ? getDomDefinitions(getDomDeclarations(options.library)) : undefined,
     getSteps: (innerFile: number) =>
       getModelSteps(innerFile, "Completed(ApplyTo(RunProgram, s)).s"),
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
@@ -2484,32 +2502,15 @@ export const compileModelToJsTla = (
   source: string,
   fileName: string,
   runtime: JsTlaRuntime,
-  library?: Library,
-  isLowerable = true,
-  setBound?: number,
-  system = getHostSystem(),
-  isStrict = false,
-  heldExports?: ReadonlyMap<number, string>,
+  options: ModelOptions = {},
 ): JsTlaModel | JsTlaScript => {
-  const plan = planModel(
-    source,
-    fileName,
-    runtime,
-    library,
-    isLowerable,
-    setBound,
-    system,
-    isStrict,
-    heldExports,
-  );
+  const system = options.system ?? getHostSystem();
+  const plan = planModel(source, fileName, runtime, { ...options, system });
   if (plan.isScript) return plan;
   return plan.finish(
-    compileToJsTla(
-      plan.code,
-      fileName,
-      runtime,
-      plan.isModule,
-      {
+    compileToJsTla(plan.code, fileName, runtime, {
+      isModule: plan.isModule,
+      model: {
         steps: plan.getSteps(1),
         entries: [...plan.entries],
         hasProcess: true,
@@ -2519,6 +2520,6 @@ export const compileModelToJsTla = (
         domDefinitions: plan.domDefinitions,
       },
       system,
-    ),
+    }),
   );
 };

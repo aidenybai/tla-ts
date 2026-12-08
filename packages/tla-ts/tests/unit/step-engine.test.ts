@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { Worker } from "node:worker_threads";
-import { afterAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, describe, expect, it, onTestFinished } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
 
 interface EngineResult {
@@ -50,7 +51,7 @@ const createWorker = (mode: Mode) => {
     counts.fallbacks.clear();
     counts.crossings.clear();
     try {
-      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, true, undefined, undefined, true);
+      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: true });
       const code = compiled.loadModule("ProgramCode");
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
@@ -702,6 +703,7 @@ export const step = (n: 0 | 1) => {
 
   it("copies a string's code units the same number of times however many a loop reads", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+    onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
     const getCopies = (length: number) => {
       const coverage = join(directory, `coverage-${length}`);
       writeFileSync(
@@ -730,7 +732,6 @@ if (hash !== ${length * 120}) throw new Error("hash " + hash);
     const copies = getCopies(20);
     expect(copies).toBeGreaterThan(0);
     expect(getCopies(400)).toBe(copies);
-    rmSync(directory, { recursive: true, force: true });
   });
 });
 
@@ -1095,6 +1096,342 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("runs try statements natively", () => {
+  const shapes = `const log: string[] = [];
+const returns = (value: number) => {
+  try {
+    if (value > 0) return value * 2;
+    throw new Error("negative " + value);
+  } finally {
+    log.push("returns " + value);
+  }
+};
+const breaks = (values: number[]) => {
+  let total = 0;
+  for (const value of values) {
+    try {
+      if (value < 0) break;
+      if (value === 2) continue;
+      total += value;
+    } finally {
+      log.push("breaks " + value);
+    }
+  }
+  return total;
+};
+const throwsInFinally = () => {
+  try {
+    return 1;
+  } finally {
+    throw new Error("from finally");
+  }
+};
+const returnsInFinally = () => {
+  try {
+    throw new Error("lost");
+  } finally {
+    return 2;
+  }
+};
+const catches = (run: () => unknown) => {
+  try {
+    return run();
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+};
+const destructures = (run: () => unknown) => {
+  try {
+    return run();
+  } catch ({ message }) {
+    return "destructured " + message;
+  }
+};
+const catchesAll = (run: () => unknown) => {
+  try {
+    return run();
+  } catch {
+    return "caught";
+  } finally {
+    log.push("catchesAll");
+  }
+};
+const rethrows = () => {
+  try {
+    throw new Error("first");
+  } catch (error) {
+    throw new Error("from catch " + (error instanceof Error ? error.message : ""));
+  } finally {
+    log.push("rethrows");
+  }
+};
+const getOutcome = () => {
+  log.length = 0;
+  const results = [
+    returns(3),
+    catches(() => returns(-1)),
+    breaks([1, 2, 3, -1, 5]),
+    catches(throwsInFinally),
+    returnsInFinally(),
+    destructures(() => returns(-3)),
+    catchesAll(() => returns(-2)),
+    catches(rethrows),
+    catches(() => {
+      throw 7;
+    }),
+  ];
+  return JSON.stringify({ results, log });
+};
+`;
+  const node: unknown = runInNewContext(`${stripTypeScriptTypes(shapes)}\ngetOutcome();`);
+  const getSource = (expected: string) =>
+    `${shapes}
+let count = 0;
+export const step = (n: 0 | 1) => {
+  const outcome = getOutcome();
+  if (outcome !== ${JSON.stringify(expected)}) throw new Error("wrong: " + outcome);
+  count = (count + n) % 2;
+  return count;
+};
+`;
+
+  it("agrees with Node and JS.tla without crossing into a try", async () => {
+    expect(node).toBe(
+      JSON.stringify({
+        results: [
+          6,
+          "negative -1",
+          4,
+          "from finally",
+          2,
+          "destructured negative -3",
+          "caught",
+          "from catch first",
+          "7",
+        ],
+        log: [
+          "returns 3",
+          "returns -1",
+          "breaks 1",
+          "breaks 2",
+          "breaks 3",
+          "breaks -1",
+          "returns -3",
+          "returns -2",
+          "catchesAll",
+          "rethrows",
+        ],
+      }),
+    );
+    const native = await checkModel(getSource(String(node)), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCrossed(native, ["Try"])).toEqual([]);
+    expect(native.fallbacks.filter((entry) => entry[0].includes("Try"))).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(String(node)), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("{}"), "differential");
+    expect(native.message).toContain(String.raw`wrong: {\"results\":[6,\"negative -1\",4,`);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("{}"), "off")));
+  });
+});
+
+describe("falls back to JS.tla where a try suspends", () => {
+  const shapes = `const log: string[] = [];
+function* numbers() {
+  try {
+    yield 1;
+    yield 2;
+  } finally {
+    log.push("numbers");
+  }
+}
+const getOutcome = () => {
+  log.length = 0;
+  const iterator = numbers();
+  const first = iterator.next().value;
+  iterator.return(0);
+  return JSON.stringify({ first, all: [...numbers()], log });
+};
+`;
+  const node: unknown = runInNewContext(`${stripTypeScriptTypes(shapes)}\ngetOutcome();`);
+  const getSource = (expected: string) =>
+    `${shapes}
+let count = 0;
+export const step = (n: 0 | 1) => {
+  const outcome = getOutcome();
+  if (outcome !== ${JSON.stringify(expected)}) throw new Error("wrong: " + outcome);
+  count = (count + n) % 2;
+  return count;
+};
+`;
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(node).toBe(JSON.stringify({ first: 1, all: [1, 2], log: ["numbers", "numbers"] }));
+    const native = await checkModel(getSource(String(node)), "differential");
+    expect(native.fallbacks.some((entry) => entry[0] === "native: a suspension")).toBe(true);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(String(node)), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("{}"), "differential");
+    expect(native.message).toContain(String.raw`wrong: {\"first\":1,`);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("{}"), "off")));
+  });
+});
+
+describe("constructs an Error with a cause natively", () => {
+  const shapes = `const inherited = Object.create({ cause: "from proto" });
+const getOutcome = () => {
+  const withCause = new Error("outer", { cause: "inner" });
+  const undefinedCause = new Error("none", { cause: undefined });
+  const noCause = new Error("plain", {});
+  const nested = new Error("top", { cause: new Error("bottom", { cause: 7 }) });
+  const described = Object.getOwnPropertyDescriptor(withCause, "cause");
+  return JSON.stringify({
+    keys: Object.getOwnPropertyNames(withCause),
+    cause: withCause.cause,
+    described: [described?.writable, described?.enumerable, described?.configurable],
+    hasUndefined: Object.hasOwn(undefinedCause, "cause"),
+    undefinedKeys: Object.getOwnPropertyNames(undefinedCause),
+    hasNone: Object.hasOwn(noCause, "cause"),
+    nested: [nested.cause instanceof Error ? nested.cause.message : "", nested.cause instanceof Error ? nested.cause.cause : 0],
+    inherited: new Error("inherited", inherited).cause,
+  });
+};
+`;
+  const node: unknown = runInNewContext(`${shapes}\ngetOutcome();`);
+  const getSource = (expected: string) =>
+    `${shapes}
+let count = 0;
+export const step = (n: 0 | 1) => {
+  const outcome = getOutcome();
+  if (outcome !== ${JSON.stringify(expected)}) throw new Error("wrong: " + outcome);
+  count = (count + n) % 2;
+  return count;
+};
+`;
+  const getDirect = (message: string) =>
+    `let count = 0;
+export const step = (n: 0 | 1) => {
+  const error = new Error("m" + n, { cause: n });
+  if (error.cause !== ${message === "" ? "n" : "2"}) throw new Error("wrong cause " + error.cause);
+  count = (count + n) % 2;
+  return count;
+};
+`;
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(node).toBe(
+      JSON.stringify({
+        keys: ["stack", "message", "cause"],
+        cause: "inner",
+        described: [true, false, true],
+        hasUndefined: true,
+        undefinedKeys: ["stack", "message", "cause"],
+        hasNone: false,
+        nested: ["bottom", 7],
+        inherited: "from proto",
+      }),
+    );
+    const native = await checkModel(getSource(String(node)), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(String(node)), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("{}"), "differential");
+    expect(native.message).toContain(
+      String.raw`wrong: {\"keys\":[\"stack\",\"message\",\"cause\"],`,
+    );
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("{}"), "off")));
+  });
+
+  it("doesn't cross into ErrorBuiltin for an own cause", async () => {
+    const native = await checkModel(getDirect(""), "differential");
+    expect(getCrossed(native, ["ErrorBuiltin"])).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getDirect(""), "off")));
+    const wrong = await checkModel(getDirect("2"), "differential");
+    expect(wrong.message).toContain("wrong cause 0");
+    expect(getCounts(wrong)).toEqual(getCounts(await checkModel(getDirect("2"), "off")));
+  });
+});
+
+describe("runs Array.prototype.find natively", () => {
+  const shapes = `const seen = [];
+const items = [{ id: 1, name: "a" }, { id: 2, name: "b" }, { id: 3, name: "c" }];
+const getOutcome = () => {
+  seen.length = 0;
+  const sparse = [1, , 3];
+  const growing = [1, 2];
+  const results = [
+    items.find((item) => item.id === 2)?.name,
+    items.find((item) => item.id === 9),
+    sparse.find((value, index) => {
+      seen.push(index + ":" + value);
+      return value === 3;
+    }),
+    growing.find((value, index, array) => {
+      array.push(value + 10);
+      return value > 5;
+    }),
+    growing.length,
+    items.find(function (item) {
+      return item.id === this.wanted;
+    }, { wanted: 3 })?.name,
+    [0, "", null, "x"].find((value) => value),
+  ];
+  let thrown = "";
+  try {
+    items.find((item) => {
+      if (item.id === 2) throw new Error("at " + item.name);
+      return false;
+    });
+  } catch (error) {
+    thrown = error instanceof Error ? error.message : "";
+  }
+  return JSON.stringify({ results, seen, thrown });
+};
+`;
+  const node: unknown = runInNewContext(`${shapes}\ngetOutcome();`);
+  const getSource = (expected: string) =>
+    `${shapes}
+let count = 0;
+export const step = (n: 0 | 1) => {
+  const outcome = getOutcome();
+  if (outcome !== ${JSON.stringify(expected)}) throw new Error("wrong: " + outcome);
+  count = (count + n) % 2;
+  return count;
+};
+`;
+
+  it("agrees with Node and JS.tla without crossing into ArrayBuiltin", async () => {
+    expect(node).toBe(
+      JSON.stringify({
+        results: ["b", null, 3, null, 4, "c", "x"],
+        seen: ["0:1", "1:undefined", "2:3"],
+        thrown: "at b",
+      }),
+    );
+    const native = await checkModel(getSource(String(node)), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCrossed(native, ["ArrayBuiltin"])).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(String(node)), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("{}"), "differential");
+    expect(native.message).toContain(String.raw`wrong: {\"results\":[\"b\",null,3,`);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("{}"), "off")));
+  });
+});
+
 describe("calls a built-in with a value from Math.random as JS.tla does", () => {
   const source = `const draws = [0];
 export const step = (n: 0 | 1) => {
@@ -1359,6 +1696,24 @@ describe("finds a rejection that nothing handles after a library's checked call"
     const native = await checkModel(getSource(true), "differential");
     expect(native.status).toBe("success");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(true), "off")));
+  });
+});
+
+describe("finds a rejection that the module left as it loaded", () => {
+  const source = `const held = Promise.reject(new Error("held as it loaded"));
+export const add = (a: 0 | 1, b: 0 | 1) => (held === undefined ? 0 : a + b);
+`;
+  const loadUnchecked: [string, string] = [
+    "LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE RunTasks(u.s))",
+    "RunTasks(j.s))",
+  ];
+
+  it("reports it from a page that a checked call leaves unchanged, as JS.tla does", async () => {
+    const off = await checkModel(source, "off", "spec.ts", loadUnchecked);
+    expect(off.message).toContain("held as it loaded");
+    const native = await checkModel(source, "on", "spec.ts", loadUnchecked);
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(off));
   });
 });
 

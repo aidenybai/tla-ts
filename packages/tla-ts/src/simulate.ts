@@ -22,7 +22,7 @@ import {
   UNEXPECTED_EXCEPTION,
   WRONG_INVOCATION_EXCEPTION,
 } from "./errors";
-import type { State } from "./evaluate";
+import { isComplete, type State } from "./evaluate";
 import { describeNode } from "./describe-expression";
 import { EXIT_STATUS, getMessageExitStatus, withLivenessChecksExitCode } from "./exit-codes";
 import { getHashMapOrder, getJavaHashCode } from "./java-hash";
@@ -500,7 +500,10 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       const successor = trace[position + 1] ?? node;
       return {
         action: node.action.name,
-        label: getActionLabel(node.action, options.version, node.level === 1),
+        label: getActionLabel(node.action, {
+          version: options.version,
+          isInitial: node.level === 1,
+        }),
         state:
           config.alias === undefined
             ? toRecord(node.state)
@@ -508,7 +511,6 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
                 config.alias,
                 node.incomplete ?? node.state,
                 successor.incomplete ?? successor.state,
-                options.isTool ?? false,
               ),
       };
     });
@@ -528,8 +530,6 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     createCounterExample(runtime, [toRecord(node.state)], [], undefined);
 
   const initialStates: TraceNode[] = [];
-  const isComplete = (state: (Value | undefined)[]): state is Value[] =>
-    state.every((value) => value !== undefined);
   const generated: (Value | undefined)[][] = [];
   const reportInitialException = (error: unknown, state: Value[] | undefined) => {
     const failure = toEvaluationError(error);
@@ -862,7 +862,9 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         properties: found.properties,
         trace: steps,
         loopStart,
-        loopLabel: back && getActionLabel(back.action, options.version, back.level === 1),
+        loopLabel:
+          back &&
+          getActionLabel(back.action, { version: options.version, isInitial: back.level === 1 }),
       },
       failures: found.failures.map((failure) => toException(failure, last)),
       counterExample: getCounterExample(lasso, steps, { start: loopStart, action: loopAction }),
@@ -922,7 +924,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       const fileName = `${options.behaviorFile}_${worker.id}_${worker.traceCount}`;
       const states = getTrace(currentNode, search.getTlcOrder()).map(
         (node, index) =>
-          `\\* <${getActionLabel(node.action, options.version)}>\nSTATE_${index + 1} == \n${formatState(toRecord(node.state))}\n\n`,
+          `\\* <${getActionLabel(node.action, { version: options.version })}>\nSTATE_${index + 1} == \n${formatState(toRecord(node.state))}\n\n`,
       );
       writeOutputFile(
         fileName,

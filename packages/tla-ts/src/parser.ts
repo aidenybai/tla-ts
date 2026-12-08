@@ -555,7 +555,7 @@ export const extractModule = (source: string, name: string) => {
 
 type ParseMode = "tlc" | "tlapm" | "sany";
 
-const parse = (
+export const parse = (
   source: string,
   mode: ParseMode,
   sourceTokens = tokenize(source, mode === "tlapm"),
@@ -2964,9 +2964,3 @@ const parse = (
 };
 
 export const parseModule = (source: string) => parse(source, "tlc");
-
-export const parseModuleTokens = (source: string, tokens: Token[]) => parse(source, "tlc", tokens);
-
-export const parseTlapmModule = (source: string) => parse(source, "tlapm");
-
-export const parseSanyModule = (source: string, tokens?: Token[]) => parse(source, "sany", tokens);

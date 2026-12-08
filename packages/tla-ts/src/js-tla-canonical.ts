@@ -33,6 +33,7 @@ import {
   PAGE_BITS,
   PAGE_SIZE,
   PROMISE_BITS,
+  REJECTION_BITS,
   setFunctionClass,
   toFiniteFunction,
   toFiniteSet,
@@ -313,7 +314,7 @@ export const createSlotPlan = (source: Value, hash: number, located: readonly nu
   return plan;
 };
 
-export interface PlanLevels {
+interface PlanLevels {
   keys: Int32Array;
   bases: Int32Array;
   entries: Int32Array;
@@ -1839,7 +1840,13 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         if (walk !== objectWalk) continue;
         if (nodePage === undefined) {
           const objectClass = getString(slots.sources[slot], "class");
-          if (objectClass === "promise") setSlotBit(pageScratch, PROMISE_BITS, slot);
+          if (objectClass === "promise") {
+            setSlotBit(pageScratch, PROMISE_BITS, slot);
+            const promise = get(slots.sources[slot], "slots");
+            if (get(promise, "state") === "rejected" && get(promise, "isHandled") !== true) {
+              setSlotBit(pageScratch, REJECTION_BITS, slot);
+            }
+          }
           if (WEAK_CLASSES.has(objectClass)) setSlotBit(pageScratch, WEAK_CLASS_BITS, slot);
           if (ENTRY_CLASSES.has(objectClass)) setSlotBit(pageScratch, ENTRY_CLASS_BITS, slot);
           continue;
@@ -2079,7 +2086,7 @@ export const isCheckKept = (before: Value, after: Value): boolean | undefined =>
   );
 };
 
-export const noteFallback = (reason: string) => {
+const noteFallback = (reason: string) => {
   canonicalCounts.fallbacks.set(reason, (canonicalCounts.fallbacks.get(reason) ?? 0) + 1);
   return undefined;
 };

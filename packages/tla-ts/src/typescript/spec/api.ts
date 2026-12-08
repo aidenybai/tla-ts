@@ -1,9 +1,8 @@
 import ts from "@typescript/typescript6";
 import type { CompiledSpec, CompileOptions } from "../../compile";
-import { isScript } from "../context";
-import { isEsModule } from "../exceptions";
-import { createLibrary } from "../program";
-import { createMemorySystem, getHostSystem } from "../system";
+import { isEsModule, isScript } from "../context";
+import { createLibrary, type Library } from "../program";
+import { createMemorySystem, getHostSystem, type ProgramSystem } from "../system";
 import { getClockRuns } from "./clock";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
 import { type ExportCounts, getExportCounts } from "./frame";
@@ -48,34 +47,41 @@ interface JsTlaCompiled extends CompiledSpec {
   exportCounts: ExportCounts | undefined;
 }
 
+interface ProgramSources {
+  library?: Library;
+  system?: ProgramSystem;
+}
+
 export const compileJsTla = (
   options: CompileOptions,
   runtime: JsTlaRuntime,
-  library = options.libraries === undefined ? undefined : createLibrary(options.libraries),
-  system = options.files === undefined && ts.sys !== undefined
-    ? getHostSystem()
-    : createMemorySystem(options.files ?? new Map(), {
-        fileName: options.fileName ?? "spec.ts",
-        source: options.source,
-      }),
+  sources: ProgramSources = {},
 ): JsTlaCompiled => {
+  const library =
+    sources.library ??
+    (options.libraries === undefined ? undefined : createLibrary(options.libraries));
+  const system =
+    sources.system ??
+    (options.files === undefined && ts.sys !== undefined
+      ? getHostSystem()
+      : createMemorySystem(options.files ?? new Map(), {
+          fileName: options.fileName ?? "spec.ts",
+          source: options.source,
+        }));
   const fileName = options.fileName ?? "spec.ts";
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
   const model = isScript(sourceFile)
     ? undefined
-    : compileModelToJsTla(options.source, fileName, runtime, library, true, undefined, system);
+    : compileModelToJsTla(options.source, fileName, runtime, { library, system });
   const isScriptFile = model === undefined || model.isScript;
   const spec =
     model !== undefined && !model.isScript
       ? model
-      : compileToJsTla(
-          options.source,
-          fileName,
-          runtime,
-          !system.isHost || isEsModule(sourceFile),
-          { steps: SCRIPT_STEPS, entries: [] },
+      : compileToJsTla(options.source, fileName, runtime, {
+          isModule: !system.isHost || isEsModule(sourceFile),
+          model: { steps: SCRIPT_STEPS, entries: [] },
           system,
-        );
+        });
   const getCompiled = (compiled: JsTlaSpec): CompiledSpec => ({
     name: compiled.name,
     source: compiled.source,

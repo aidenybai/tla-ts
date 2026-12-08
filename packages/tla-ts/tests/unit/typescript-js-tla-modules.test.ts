@@ -35,7 +35,7 @@ const worker = new Worker(
     const loaded = await loading;
     try {
       const model = spec.candidates === undefined ? undefined : { steps: loaded.steps, entries: [], candidates: spec.candidates };
-      const compiled = loaded.compileToJsTla(readFileSync(spec.path, "utf8"), spec.path, loaded.runtime, spec.isModule, model);
+      const compiled = loaded.compileToJsTla(readFileSync(spec.path, "utf8"), spec.path, loaded.runtime, { isModule: spec.isModule, model });
       const result = await loaded.check({ ...compiled, workers: 1, onPrint: () => {} });
       parentPort.postMessage({ id: spec.id, status: result.status, message: result.failure?.message, code: spec.isCodeReturned ? compiled.loadModule("ProgramCode") : undefined });
     } catch (error) {

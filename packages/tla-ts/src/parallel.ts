@@ -156,8 +156,7 @@ export const checkWithClock = async (
         { ...attemptOptions, config, ...createAttempt() },
         startedAt,
         clock,
-        undefined,
-        true,
+        { isTypedTierSkipped: true },
       );
     };
     const workerCount = attemptOptions.workers ?? 1;
@@ -176,11 +175,8 @@ export const checkWithClock = async (
       (attemptOptions.moduleOperators?.length ?? 0) > 0;
     if (isSequential)
       return checkSequentially({ ...attemptOptions, config, ...createAttempt() }, startedAt, clock);
-    return checkSequentially(
-      { ...attemptOptions, config, ...createAttempt() },
-      startedAt,
-      clock,
-      (search, description) =>
+    return checkSequentially({ ...attemptOptions, config, ...createAttempt() }, startedAt, clock, {
+      checkInParallel: (search, description) =>
         search.spec.init === undefined ||
         search.spec.next === undefined ||
         search.properties.liveness.length > 0 ||
@@ -188,7 +184,7 @@ export const checkWithClock = async (
         search.isImpure()
           ? undefined
           : checkWithWorkers(config, attemptOptions, createAttempt(), fallBack),
-    );
+    });
   };
   const checkLearning = async (
     attemptOptions: CheckOptions & CliSettings,
@@ -227,9 +223,8 @@ const checkWithWorkers = async (
   };
   const created = createCheckEnvironment(
     config,
-    { ...options, loadModule, loadClass, moduleOperators: undefined },
+    { ...options, loadModule, loadClass, moduleOperators: undefined, isStringOrderFrozen: true },
     attempt.onPrint,
-    true,
   );
   const specification = created.specification;
   reportStartup(specification, config, report);

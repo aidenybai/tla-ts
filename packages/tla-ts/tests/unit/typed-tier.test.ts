@@ -50,7 +50,12 @@ const checkOnTier = async (options: CheckOptions) => {
     isTierDeclined = true;
     return undefined;
   };
-  const result = await checkSequentially(options, 0, { now: () => 0 }, markTierDeclined);
+  const result = await checkSequentially(
+    options,
+    0,
+    { now: () => 0 },
+    { checkInParallel: markTierDeclined },
+  );
   return {
     isTierDeclined,
     counts: [result.generatedStates, result.distinctStates, result.depth],
@@ -1088,6 +1093,25 @@ describe("typed tier matches TLC", () => {
         config: "INIT Init\nNEXT Next",
       }),
     ).toEqual({ isTierDeclined: false, counts: [4, 3, 3], message: undefined });
+  });
+
+  it("compares a next state with a function or sequence EXCEPT one index in a fairness condition, as TLC compares them", async () => {
+    const options = {
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES f, s\nvars == <<f, s>>\nInit == f = [n \\in 1..2 |-> 0] /\\ s = <<0, 0>>\nInc(n) == f' = [f EXCEPT ![n] = (@ + 1) % 3] /\\ s' = [s EXCEPT ![n] = f[n]]\nNext == Inc(1) \\/ Inc(2)\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(Inc(1))\nSettles == <>[](f[2] = 0)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Settles",
+    };
+    expect(await checkOnTier(options)).toEqual({
+      isTierDeclined: false,
+      counts: [33, 16, 7],
+      message: undefined,
+    });
+    const result = await check(options);
+    expect([result.status, result.violation?.trace.length, result.violation?.loopStart]).toEqual([
+      "liveness-violation",
+      7,
+      4,
+    ]);
   });
 
   it("compiles membership, \\subseteq, \\cup, \\cap and \\ on sets of tuples, records and integers past a mask", async () => {

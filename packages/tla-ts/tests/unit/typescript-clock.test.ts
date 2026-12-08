@@ -39,7 +39,7 @@ const WORKER = `const { register } = require("node:module");
   parentPort.on("message", async (request) => {
     const loaded = await loading;
     try {
-      const compiled = loaded.compileToJsTla(readFileSync(request.path, "utf8"), request.path, loaded.runtime, true, { steps: loaded.steps, entries: [] });
+      const compiled = loaded.compileToJsTla(readFileSync(request.path, "utf8"), request.path, loaded.runtime, { isModule: true, model: { steps: loaded.steps, entries: [] } });
       const prints = [];
       const result = await loaded.check({ ...compiled, workers: 1, onPrint: (text) => prints.push(text) });
       parentPort.postMessage({ id: request.id, prints, message: result.failure?.message });

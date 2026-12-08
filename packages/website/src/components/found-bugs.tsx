@@ -95,6 +95,8 @@ const BUGS = [
   },
 ];
 
+export const BugCount = () => BUGS.length;
+
 const ProjectLogo = (props: LogoProps) => (
   <svg
     aria-hidden
@@ -103,25 +105,6 @@ const ProjectLogo = (props: LogoProps) => (
   >
     <path d={props.logo.path} />
   </svg>
-);
-
-export const FoundBugs = () => (
-  <a
-    href="#case-studies"
-    className="group flex w-fit items-center gap-3 rounded-full text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-faint"
-  >
-    <span aria-hidden className="flex shrink-0 -space-x-1.5">
-      {BUGS.map((bug) => (
-        <span
-          key={bug.url}
-          className="flex size-7 items-center justify-center rounded-full border bg-card text-foreground ring-2 ring-background"
-        >
-          <ProjectLogo logo={bug.logo} className="h-3 w-3.5" />
-        </span>
-      ))}
-    </span>
-    <span>Found {BUGS.length} bugs in popular projects</span>
-  </a>
 );
 
 export const CaseStudies = () => (

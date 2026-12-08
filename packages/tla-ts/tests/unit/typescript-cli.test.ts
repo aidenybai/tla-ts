@@ -696,6 +696,92 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
+  it.each([
+    ["s.length > 2", "[]"],
+    ['s === "°C"', '["thrown"]'],
+  ])(
+    "agrees with Node where an export takes string literals outside ASCII and throws where %s",
+    (thrownWhere, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "unit.ts"),
+        `export const f = (s: "é" | "°C" | "😀" | "a"): number => {\n  if (${thrownWhere}) throw new Error("thrown");\n  return s.length;\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { f } = await import(${JSON.stringify(pathToFileURL(join(directory, "unit.ts")).href)});\nconst thrown = new Set();\nfor (const s of ["é", "°C", "😀", "a"]) {\n  try {\n    f(s);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "unit.ts"]);
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "f throws: thrown",
+      );
+    },
+  );
+
+  it.each([
+    ['"string"', "[]"],
+    ['"number"', '["thrown"]'],
+  ])(
+    "agrees with Node where an export of a module without imports reads import.meta's url as a %s",
+    (urlType, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "meta.ts"),
+        `export const f = (x: 1 | 2): string => {\n  if (typeof import.meta.url !== ${urlType}) throw new Error("thrown");\n  return typeof import.meta.url + x;\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { f } = await import(${JSON.stringify(pathToFileURL(join(directory, "meta.ts")).href)});\nconst thrown = new Set();\nfor (const x of [1, 2]) {\n  try {\n    f(x);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "meta.ts"]);
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "f throws: thrown",
+      );
+    },
+  );
+
+  it.each([
+    ["object", true],
+    ["1 | 2", false],
+  ])(
+    "names each export it calls no part of as Node imports it, where it takes %s",
+    (type, isUnlisted) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "names.ts"),
+        `export const $ = (s: ${type}): number => 1;\nexport const $$ = (s: ${type}): number => 2;\nexport const f = (s: ${type}): number => 3;\nexport const café = (s: ${type}): number => 4;\nexport const $async = async (s: ${type}): Promise<number> => 5;\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          'console.log(JSON.stringify(Object.keys(await import("./names.ts"))));',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const exported: string[] = JSON.parse(node.stdout);
+      const result = runCli(directory, ["names.ts"]);
+      expect((result.stdout.match(/(?<=^tla-ts calls no )\S+(?=:)/gm) ?? []).toSorted()).toEqual(
+        isUnlisted ? exported.toSorted() : ["$async"],
+      );
+    },
+  );
+
   describe("reports each export that throws, with its own message, where -strictThrows fails on any throw", () => {
     const getModel = (secondThrows: string) =>
       `export const first = (n: 0 | 1 | 2) => {\n  if (n === 1) throw new Error("first " + n);\n  return n;\n};\nexport const second = (flag: boolean) => {\n  if (${secondThrows}) throw new RangeError("second " + flag);\n  return flag;\n};\nexport const third = (n: 0 | 1) => n + 1;\n`;

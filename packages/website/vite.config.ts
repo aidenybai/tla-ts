@@ -331,12 +331,7 @@ const readPackageFiles = () => {
     passed: ReadonlyMap<string, string>,
     system?: ProgramSystem,
   ) => {
-    const compiled = compileJsTla(
-      { ...program, files: passed },
-      getJsTlaRuntime(),
-      undefined,
-      system,
-    );
+    const compiled = compileJsTla({ ...program, files: passed }, getJsTlaRuntime(), { system });
     return `${compiled.config}\n${compiled.loadModule("ProgramCode")}`;
   };
   const codes = programs.map((program) => {
@@ -414,7 +409,7 @@ const logoFiles = (): Plugin => ({
   },
 });
 
-const ROUTES = ["/playground"];
+const ROUTES = ["/playground", "/blog"];
 const ORIGIN = "https://tla-ts.com";
 const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;

@@ -1,22 +1,22 @@
-import { IconBrandGithub, IconTriangleFill } from "@pierre/icons";
-import { Code } from "@/components/code";
 import { BenchmarkChart } from "@/components/benchmark-chart";
 import { Example } from "@/components/example";
 import { Hero } from "@/components/hero";
+import { Install } from "@/components/install";
+import { ScrollFade } from "@/components/scroll-fade";
 import { Section } from "@/components/section";
-import { Prompt } from "@/components/prompt";
+import { ExamplesLink, ProjectLinks } from "@/components/project-links";
 import { Content } from "@/components/content";
 import { Footer } from "@/components/footer";
-import { CaseStudies, FoundBugs } from "@/components/found-bugs";
+import { CaseStudies } from "@/components/found-bugs";
 import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { Link } from "@/components/ui/link";
-import { install, prompt, reference } from "virtual:site-data";
+import { reference } from "virtual:site-data";
 import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
 
 const Page = () => (
   <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">
+    <ScrollFade />
     <Hero.Root>
       <Hero.Title>TLA-ts</Hero.Title>
       <Hero.Body>
@@ -24,19 +24,7 @@ const Page = () => (
           Formally verify TypeScript code with{" "}
           <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
         </p>
-        <div className="flex gap-2">
-          <a
-            href="https://github.com/aidenybai/tla-ts"
-            className={buttonVariants({ variant: "default" })}
-          >
-            <IconBrandGithub aria-hidden data-icon="inline-start" className="size-4" />
-            GitHub
-          </a>
-          <a href="/playground" className={buttonVariants()}>
-            <IconTriangleFill data-icon="inline-start" className="size-2.5 rotate-90" />
-            Playground
-          </a>
-        </div>
+        <ProjectLinks />
       </Hero.Body>
     </Hero.Root>
     <div className="mt-20 flex flex-col gap-20">
@@ -57,23 +45,9 @@ const Page = () => (
           <Example.Hint />
           <Example.Tour />
         </Example.Root>
-        <FoundBugs />
+        <ExamplesLink />
       </Section.Root>
-      <Section.Root>
-        <Section.Title>Install</Section.Title>
-        <p className="text-pretty">Paste this prompt into your coding agent:</p>
-        <Prompt text={prompt} />
-        <p className="text-pretty">Or install it yourself:</p>
-        <Code.Root source={install}>
-          <Code.Content />
-          <Code.Actions>
-            <Code.Copy />
-          </Code.Actions>
-        </Code.Root>
-        <p className="text-pretty">
-          Or skip the install and run <InlineCode>npx tla [file].ts</InlineCode> directly.
-        </p>
-      </Section.Root>
+      <Install />
       <Section.Root>
         <Section.Title>Case studies</Section.Title>
         <p className="text-pretty">TLA-ts found these bugs in popular TypeScript projects:</p>

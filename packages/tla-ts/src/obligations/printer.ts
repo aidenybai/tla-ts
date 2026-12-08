@@ -184,7 +184,7 @@ const LEVEL_NAMES = {
   Unknown: "UNKNOWN",
 };
 
-const createPrinter = (hyps: Hyp[] = [], options: PrinterOptions = {}) => {
+const createPrinter = (hyps: Hyp[], options: PrinterOptions = {}) => {
   const context = createContext();
   const printExpr = (expression: Expr): Doc => printMinimal(formatExpr(expression));
 

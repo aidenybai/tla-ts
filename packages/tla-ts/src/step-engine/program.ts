@@ -15,7 +15,7 @@ export interface Program {
   inferred: Map<string, Kind | undefined>;
 }
 
-const getShortName = (key: string) => key.slice(0, key.indexOf("@") >>> 0);
+export const getShortName = (key: string) => key.slice(0, key.indexOf("@") >>> 0);
 
 export const getGlobalValue = (
   program: Program,

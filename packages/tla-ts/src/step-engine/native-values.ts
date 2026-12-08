@@ -53,7 +53,7 @@ export class NLocalBase {
   }
 }
 
-export type NBase = NEnvBase | NLocalBase | typeof UNRESOLVABLE | NativeValue;
+type NBase = NEnvBase | NLocalBase | typeof UNRESOLVABLE | NativeValue;
 
 export class NRef {
   readonly base: NBase;
@@ -332,16 +332,14 @@ export const toTla = (value: NativeValue): Value => {
   return value;
 };
 
-const getModelName = (value: Value) => (isModelValue(value) ? value.name : undefined);
-
 export const isEmptyModel = (value: Value) =>
-  getModelName(value) === getModelName(registers.constants.empty);
+  isModelValue(value) && value.name === registers.constants.empty.name;
 
 export const fromTla = (value: Value): NativeValue => {
   if (typeof value !== "object") return new Raw(value);
   if (isModelValue(value)) {
-    if (value.name === getModelName(registers.constants.empty)) return EMPTY;
-    if (value.name === getModelName(registers.constants.absent)) return ABSENT;
+    if (value.name === registers.constants.empty.name) return EMPTY;
+    if (value.name === registers.constants.absent.name) return ABSENT;
     return value;
   }
   if (value.kind !== "Function") return value;

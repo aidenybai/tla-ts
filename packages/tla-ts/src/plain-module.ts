@@ -84,7 +84,7 @@ const hasFormal = (callee: OperatorLevels, name: string) => {
   return false;
 };
 
-export interface PlainModule {
+interface PlainModule {
   levels: OperatorLevels[];
   isWide: boolean;
   hasQualifiedKey: boolean;
