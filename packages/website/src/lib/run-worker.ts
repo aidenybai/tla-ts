@@ -216,9 +216,9 @@ const getCompiled = async (request: CompileRequest): Promise<CompileResponse> =>
       loaded.library,
     );
     checkCodeLength(compilation.tla.length);
-    return { ...response, compilation };
+    return { ...response, kind: "compiled", compilation };
   } catch (error) {
-    return { ...response, error: getErrorMessage(error) };
+    return { ...response, kind: "failed", error: getErrorMessage(error) };
   }
 };
 
