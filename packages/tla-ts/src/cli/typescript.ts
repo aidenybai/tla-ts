@@ -810,6 +810,11 @@ interface SharedFile {
   shownNames?: ReadonlyMap<string, string>;
 }
 
+interface ShownView {
+  names: readonly string[];
+  leaves: readonly string[];
+}
+
 export type SharedProgram =
   | { kind: "alone"; shown: string[] }
   | { kind: "oversize"; characters: number }
@@ -818,7 +823,7 @@ export type SharedProgram =
       characters: number;
       config: string;
       code: string;
-      view: { names: readonly string[]; leaves: readonly string[] };
+      view: ShownView;
       files: (SharedFile | undefined)[];
       shown: string[];
     };
@@ -867,7 +872,7 @@ export const compileSharedProgram = async (
   if (members.length < 2) return { kind: "alone", shown: [] };
   const models = plans.flatMap((plan) => (plan === undefined || plan.isScript ? [] : [plan]));
   const numbered: string[] = [];
-  const views: { names: readonly string[]; leaves: readonly string[] }[] = [];
+  const views: ShownView[] = [];
   try {
     const spec = compileToJsTla(
       members.map((path) => `import ${JSON.stringify(fileSystem.realpathSync(path))};`).join("\n"),

@@ -187,6 +187,21 @@ interface NativeFunctions {
   getExpressionOperator: (node: ts.Expression, parameters: string[]) => string | undefined;
 }
 
+interface Purity {
+  isPure: boolean;
+  isFresh: boolean;
+}
+
+interface PropertyPath {
+  root: string;
+  keys: string[];
+}
+
+interface PathRoot {
+  root: string;
+  depth: number;
+}
+
 export const getNativeFunctions = (
   file: ts.SourceFile,
   lowered: readonly string[],
@@ -865,10 +880,7 @@ export const getNativeFunctions = (
     return undefined;
   };
 
-  const getPath = (
-    node: ts.Expression,
-    scope: Scope,
-  ): { root: string; keys: string[] } | undefined => {
+  const getPath = (node: ts.Expression, scope: Scope): PropertyPath | undefined => {
     if (
       ts.isParenthesizedExpression(node) ||
       ts.isNonNullExpression(node) ||
@@ -900,7 +912,7 @@ export const getNativeFunctions = (
   };
 
   const updatePath = (
-    path: { root: string; keys: string[] },
+    path: PropertyPath,
     scope: Scope,
     change: (value: string) => string,
     rest: (mName: string, result: string) => string | undefined,
@@ -924,7 +936,7 @@ export const getNativeFunctions = (
       : `LET ${[...reads, `${changed} == ${change(containers.at(-1) ?? "")}`, `${updated} == ${rebuilt}`].join("\n  ")}\n  IN IF ${updated}.type = "bail" THEN LBail ELSE\n  LET ${mName} == [${scope.m} EXCEPT !.${path.root} = ${updated}] IN\n  ${next}`;
   };
 
-  const getPathRoot = (node: ts.Expression): { root: string; depth: number } | undefined => {
+  const getPathRoot = (node: ts.Expression): PathRoot | undefined => {
     if (
       ts.isParenthesizedExpression(node) ||
       ts.isNonNullExpression(node) ||
@@ -939,7 +951,7 @@ export const getNativeFunctions = (
     return base === undefined ? undefined : { root: base.root, depth: base.depth + 1 };
   };
 
-  const getChange = (node: ts.Node): { root: string; depth: number } | "any" | undefined => {
+  const getChange = (node: ts.Node): PathRoot | "any" | undefined => {
     if (
       ts.isBinaryExpression(node) &&
       (node.operatorToken.kind === ts.SyntaxKind.EqualsToken ||
@@ -1028,7 +1040,7 @@ export const getNativeFunctions = (
     statements: readonly ts.Statement[],
     scope: Scope,
     rest: Rest,
-    state: { isPure: boolean; isFresh: boolean },
+    state: Purity,
   ): string | undefined => {
     if (statements.length === 0) return rest(scope.m, scope.w);
     const statement = statements[0];
@@ -1129,7 +1141,7 @@ export const getNativeFunctions = (
     node: ts.Expression,
     scope: Scope,
     next: Rest,
-    state: { isPure: boolean; isFresh: boolean },
+    state: Purity,
   ): string | undefined => {
     const written = (mName: string) => {
       state.isPure = false;
@@ -1479,11 +1491,7 @@ export const getNativeFunctions = (
     };
   };
 
-  const compileBody = (
-    functionNode: FunctionNode,
-    scope: Scope,
-    state: { isPure: boolean; isFresh: boolean },
-  ) => {
+  const compileBody = (functionNode: FunctionNode, scope: Scope, state: Purity) => {
     const body = functionNode.body;
     if (body === undefined) return undefined;
     if (ts.isBlock(body)) {

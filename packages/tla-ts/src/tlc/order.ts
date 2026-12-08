@@ -429,8 +429,13 @@ const getStrings = (tokens: TokenList) => {
   return strings;
 };
 
+interface ModuleRange {
+  start: number;
+  end: number;
+}
+
 const getRanges = (tokens: TokenList) => {
-  const ranges = new Map<string, { start: number; end: number }>();
+  const ranges = new Map<string, ModuleRange>();
   const open: { name: string; start: number }[] = [];
   for (let index = 0; index < tokens.length; index++) {
     const kind = tokens.getKind(index);
@@ -451,7 +456,7 @@ const findModule = (modules: Module[], name: string): Module | undefined =>
 
 interface ModuleText {
   tokens: TokenList;
-  ranges: Map<string, { start: number; end: number }>;
+  ranges: Map<string, ModuleRange>;
   getModule: () => Module;
 }
 
