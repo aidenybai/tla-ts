@@ -68,9 +68,11 @@ import {
   type CodeNode,
   type CodeStore,
   codeUnits,
+  createInts,
   defineOperator,
   getCodeStore,
   getTextHash,
+  grow,
   INLINE_PLACEMENT,
   installCodeStore,
   isCodeUnitText,
@@ -499,30 +501,43 @@ const compactCode = (
   const store = getCodeStore();
   if (isRowsMoved) store.moveRows();
   const renamed = new Map<string, string>();
+  let renamedIds = new Int32Array(store.texts.length);
+  let renamedModules = new Int32Array(store.texts.length);
+  const moduleNumbers = new Map<string | undefined, number>([[undefined, 0]]);
   const isDropped = new Uint8Array(definitions.length);
   const firsts = new Map<string, string>();
   const shapes = new StoredShapes();
   const firstShapes = new Map<number, NamedSpan[]>();
   let module: string | undefined;
+  let moduleNumber = 0;
+  const setRenamed = (name: string, target: string, nameModule: string | undefined) => {
+    renamed.set(name, target);
+    const id = store.getTextId(name);
+    renamedIds = grow(renamedIds, id + 1, createInts);
+    renamedModules = grow(renamedModules, id + 1, createInts);
+    renamedIds[id] = store.getTextId(target) + 1;
+    renamedModules[id] = moduleNumbers.get(nameModule) ?? moduleNumbers.size;
+    moduleNumbers.set(nameModule, renamedModules[id]);
+  };
   const rename = (text: string) =>
     text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => renamed.get(name) ?? name);
   const renameNode = (node: CodeNode) => {
     const kind = store.kinds[node];
-    if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) {
-      const name = renamed.get(store.getName(node));
-      if (name !== undefined) store.names[node] = store.getTextId(name);
+    const id = store.names[node];
+    if (
+      (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) &&
+      id < renamedIds.length &&
+      renamedIds[id] !== 0
+    ) {
+      store.names[node] = renamedIds[id] - 1;
     }
     return node;
   };
   const renameModuleNode = (node: CodeNode) => {
-    const kind = store.kinds[node];
-    if (
-      (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) &&
-      modules.get(store.getName(node)) === module
-    ) {
-      renameNode(node);
-    }
-    return node;
+    const id = store.names[node];
+    return id < renamedModules.length && renamedModules[id] === moduleNumber
+      ? renameNode(node)
+      : node;
   };
   const isStoredNumbers = (node: CodeNode) => {
     const count = store.counts[node];
@@ -570,7 +585,7 @@ const compactCode = (
         const first = firsts.get(key);
         if (first === undefined) firsts.set(key, name);
         else {
-          renamed.set(name, first);
+          setRenamed(name, first, modules.get(name));
           isDropped[index] = 1;
         }
       }
@@ -582,6 +597,7 @@ const compactCode = (
       return { name, arity: definition.arity, code };
     }
     module = modules.get(name);
+    moduleNumber = moduleNumbers.get(module) ?? -1;
     const start = shapes.length;
     shapes.startContent();
     shapes.addHead(store, code);
@@ -603,9 +619,9 @@ const compactCode = (
         `tla-ts can't name two different definitions ${contentName}, whose contents hash alike`,
       );
     }
-    if (contentName !== name) renamed.set(name, contentName);
+    if (contentName !== name) setRenamed(name, contentName, module);
     if (first !== undefined) {
-      renamed.set(name, first.name);
+      setRenamed(name, first.name, module);
       isDropped[index] = 1;
       shapes.length = start;
     } else {

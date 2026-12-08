@@ -37,7 +37,7 @@ export const CODE_KINDS = {
 
 export const INLINE_PLACEMENT = 0;
 
-const grow = <Items extends Uint8Array | Uint16Array | Int32Array>(
+export const grow = <Items extends Uint8Array | Uint16Array | Int32Array>(
   items: Items,
   length: number,
   create: (size: number) => Items,
@@ -48,7 +48,7 @@ const grow = <Items extends Uint8Array | Uint16Array | Int32Array>(
   return grown;
 };
 
-const createInts = (size: number) => new Int32Array(size);
+export const createInts = (size: number) => new Int32Array(size);
 
 export interface CodeRows {
   kinds: Uint8Array;
@@ -80,19 +80,11 @@ export class CodeStore {
   operandSize = 0;
   readonly texts: string[] = [];
   readonly textIds = new Map<string, number>();
-  textLows: Int32Array = new Int32Array(1 << 12);
-  textHighs: Int32Array = new Int32Array(1 << 12);
 
   getTextId(text: string) {
     const known = this.textIds.get(text);
     if (known !== undefined) return known;
     const id = this.texts.length;
-    if (id === this.textLows.length) {
-      this.textLows = grow(this.textLows, id + 1, createInts);
-      this.textHighs = grow(this.textHighs, id + 1, createInts);
-    }
-    this.textLows[id] = getTextLow(text);
-    this.textHighs[id] = getTextHigh(text);
     this.texts.push(text);
     this.textIds.set(text, id);
     return id;
@@ -580,8 +572,23 @@ export class Shapes {
 }
 
 export class StoredShapes extends Shapes {
+  textLows = new Int32Array(1 << 16);
+  textHighs = new Int32Array(1 << 16);
+  hashedTexts = 0;
+
   addName(codeStore: CodeStore, name: number) {
-    this.addHashed(name, codeStore.textLows[name], codeStore.textHighs[name]);
+    if (name >= this.hashedTexts) this.hashTexts(codeStore.texts);
+    this.addHashed(name, this.textLows[name], this.textHighs[name]);
+  }
+
+  hashTexts(texts: readonly string[]) {
+    this.textLows = grow(this.textLows, texts.length, createInts);
+    this.textHighs = grow(this.textHighs, texts.length, createInts);
+    for (let id = this.hashedTexts; id < texts.length; id++) {
+      this.textLows[id] = getTextLow(texts[id]);
+      this.textHighs[id] = getTextHigh(texts[id]);
+    }
+    this.hashedTexts = texts.length;
   }
 
   addHead(codeStore: CodeStore, definition: CodeNode) {
