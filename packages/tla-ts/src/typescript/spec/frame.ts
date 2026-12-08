@@ -1568,7 +1568,7 @@ export const frameModel = (
         return symbol === undefined ? [] : getCandidates([symbol.name], symbol);
       }),
     ];
-    const imported = sourceFile.statements.map((statement) => {
+    const statementImports = sourceFile.statements.map((statement) => {
       const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
       if (clause === undefined || clause.isTypeOnly) return [];
       const importBindings = clause.namedBindings;
@@ -1634,8 +1634,8 @@ export const frameModel = (
           getCandidates([member.name], member).map((constructor) => ({ ...constructor, module })),
         );
     });
-    const groups = [own, ...imported, ...modules];
-    const runners = [own, ...imported].flat().filter((constructor) => {
+    const groups = [own, ...statementImports, ...modules];
+    const runners = [own, ...statementImports].flat().filter((constructor) => {
       const parameter = constructor.parameters.at(0);
       return (
         !constructor.isNew &&

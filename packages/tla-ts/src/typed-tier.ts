@@ -2854,25 +2854,25 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
     const fields = [...setExpression.fields].sort((left, right) =>
       left.name < right.name ? -1 : 1,
     );
-    const names = fields.map((field) => field.name);
+    const fieldNames = fields.map((field) => field.name);
     const loops = fields.map((field) => ({
       name: getName(program, "q"),
       ...compileBound(program, field.value, frame),
     }));
     const element = createRecord(
-      names,
+      fieldNames,
       loops.map((loop) => loop.element),
     );
-    const nested = names
+    const nested = fieldNames
       .toSorted((left, right) => compareValues(left, right))
-      .map((name) => loops[names.indexOf(name)]);
+      .map((name) => loops[fieldNames.indexOf(name)]);
     return {
       element,
       header: (name) => {
         const resolved = resolveType(element);
         if (resolved.kind !== "Rec") throw UNSUPPORTED;
-        const shape = getShapeIndex(resolved, names);
-        const values = resolved.shapes[shape].map((field) => loops[names.indexOf(field)].name);
+        const shape = getShapeIndex(resolved, fieldNames);
+        const values = resolved.shapes[shape].map((field) => loops[fieldNames.indexOf(field)].name);
         const record = resolved.shapes.length === 1 ? values : [shape, ...values];
         const innerOnce = getName(program, "o");
         const counted = getName(program, "o");
