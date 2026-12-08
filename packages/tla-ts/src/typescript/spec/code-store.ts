@@ -296,9 +296,6 @@ export const getDefinitionName = (definition: CodeNode) => store.getName(definit
 
 export const getDefinitionArity = (definition: CodeNode) => store.counts[definition] - 1;
 
-export const getDefinitionBody = (definition: CodeNode) =>
-  store.getOperand(definition, store.counts[definition] - 1);
-
 const MOST_INDENT = 6;
 const INDENTS = MOST_INDENT + 2;
 
@@ -497,7 +494,7 @@ export const walkStoredCode = (
   return node;
 };
 
-export class StoredShapes {
+export class Shapes {
   items = new Int32Array(1 << 16);
   length = 0;
 
@@ -508,6 +505,24 @@ export class StoredShapes {
     this.length += 1;
   }
 
+  getHash(start: number) {
+    let hash = 0x811c9dc5;
+    for (let index = start; index < this.length; index++) {
+      hash = Math.imul(hash ^ this.items[index], 0x01000193);
+    }
+    return hash;
+  }
+
+  isSame(start: number, end: number, otherStart: number, otherEnd: number) {
+    if (end - start !== otherEnd - otherStart) return false;
+    for (let index = 0; index < end - start; index++) {
+      if (this.items[start + index] !== this.items[otherStart + index]) return false;
+    }
+    return true;
+  }
+}
+
+export class StoredShapes extends Shapes {
   addHead(codeStore: CodeStore, definition: CodeNode) {
     const params = codeStore.counts[definition] - 1;
     const first = codeStore.firsts[definition];
@@ -589,21 +604,5 @@ export class StoredShapes {
       default:
         return;
     }
-  }
-
-  getHash(start: number) {
-    let hash = 0x811c9dc5;
-    for (let index = start; index < this.length; index++) {
-      hash = Math.imul(hash ^ this.items[index], 0x01000193);
-    }
-    return hash;
-  }
-
-  isSame(start: number, end: number, otherStart: number, otherEnd: number) {
-    if (end - start !== otherEnd - otherStart) return false;
-    for (let index = 0; index < end - start; index++) {
-      if (this.items[start + index] !== this.items[otherStart + index]) return false;
-    }
-    return true;
   }
 }

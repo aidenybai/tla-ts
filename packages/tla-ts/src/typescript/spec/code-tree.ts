@@ -24,6 +24,7 @@ import {
   getPlacementId,
   isParenthesizedId,
   PLACEMENT_COUNT,
+  Shapes,
 } from "./code-store";
 
 class Placement implements SourceLocation {
@@ -1597,16 +1598,8 @@ const KINDS = new Map<Expression["kind"], number>(
   ).map((kind, index) => [kind, index]),
 );
 
-export class CodeShapes {
-  items = new Int32Array(1 << 16);
-  length = 0;
+export class CodeShapes extends Shapes {
   readonly words = new Map<string, number>();
-
-  add(item: number) {
-    if (this.length === this.items.length) this.items = grow(this.items);
-    this.items[this.length] = item;
-    this.length += 1;
-  }
 
   addWord(word: string) {
     const known = this.words.get(word);
@@ -1700,22 +1693,6 @@ export class CodeShapes {
       default:
         return;
     }
-  }
-
-  getHash(start: number) {
-    let hash = 0x811c9dc5;
-    for (let index = start; index < this.length; index++) {
-      hash = Math.imul(hash ^ this.items[index], 0x01000193);
-    }
-    return hash;
-  }
-
-  isSame(start: number, end: number, otherStart: number, otherEnd: number) {
-    if (end - start !== otherEnd - otherStart) return false;
-    for (let index = 0; index < end - start; index++) {
-      if (this.items[start + index] !== this.items[otherStart + index]) return false;
-    }
-    return true;
   }
 }
 
