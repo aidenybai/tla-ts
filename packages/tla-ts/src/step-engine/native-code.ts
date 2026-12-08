@@ -2,7 +2,14 @@ import type { Definition, Expression } from "../ast";
 import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
-import { applyFunction, createRecord, updateFunction, valuesEqual, type Value } from "../values";
+import {
+  applyFunction,
+  createRecord,
+  isElementOf,
+  updateFunction,
+  valuesEqual,
+  type Value,
+} from "../values";
 import {
   callTla,
   getGlobalValue,
@@ -711,6 +718,11 @@ const compileTruth = (unit: Unit, scope: Map<string, Local>, expression: Express
     if (name === "IsSuspended" && args.length === 1) {
       compileExpression(unit, scope, args[0]);
       return "false";
+    }
+    if (name === "\\in" && args.length === 2) {
+      const element = convert(unit, compileExpression(unit, scope, args[0]), "raw");
+      const set = convert(unit, compileExpression(unit, scope, args[1]), "raw");
+      return `isElementOf(toValue(${element}), toValue(${set}))`;
     }
     const stateIndex = args.findIndex(
       (argument) => isLocal(argument) && scope.get(getLocalName(argument))?.rep === "state",
@@ -1447,6 +1459,7 @@ const compileCrossing = (
   if (result !== "n") nextVersion(unit);
   const isPure = !reps.includes("state") && !reps.includes("result") && result === "n";
   unit.isCrossing ||= !isPure;
+  if (isPure) addCount(counts.pureCrossingSites, key);
   return isPure
     ? { rep: "raw", js: `callPure(${program}, ${JSON.stringify(key)}, ${repsJs}, ${values})` }
     : {
@@ -1485,6 +1498,7 @@ const HELPERS = {
   createRecord,
   updateFunction,
   abrupt,
+  isElementOf,
   tryFinallyThen,
   getResultCompletion,
   loopContinues,
