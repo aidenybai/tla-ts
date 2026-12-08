@@ -389,6 +389,9 @@ export const createTraceBuilder = (context: TraceContext) => {
         : step.result.isMissed
           ? runtime.runWithNewRandom(() => getStepAlias(alias))
           : getStepAlias(alias);
+      if (aliased && traceOptions.isCurrentKept && position === last && !step.result.isMissed) {
+        runtime.keepStateObject(steps[last - 1].state, stateObjects[last], steps[last].state);
+      }
       const fingerprinted = getPrintedFingerprint(position, aliased?.result);
       return {
         ...step,

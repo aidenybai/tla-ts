@@ -390,6 +390,35 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     },
   );
 
+  it("goes on drawing for the last state whose ALIAS a trace evaluated under -continue, as TLC's Tool#evalAlias leaves it current", async () => {
+    const events: unknown[] = [];
+    await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nA == x' = 1\nB == PrintT(<<\"B\", RandomElement(1..1000)>>) /\\ x' = 2\nNext == A \\/ B\nInv == x = 0\nAlias == [x |-> x, r |-> RandomElement(1..1000)]\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias",
+      seed: 4n,
+      isContinued: true,
+      onPrint: (text) => events.push(text),
+      onProgress: (progress) => {
+        if (progress.kind !== "violation") return;
+        events.push(progress.violation.trace.map((step) => [step.state.r, step.output ?? []]));
+      },
+    });
+    expect(events).toEqual([
+      [
+        [773, []],
+        [484, []],
+      ],
+      '<<"B", 436>>',
+      [
+        [773, []],
+        [203, ['<<"B", 379>>']],
+      ],
+      '<<"B", 484>>',
+      '<<"B", 203>>',
+    ]);
+  });
+
   // Deviation from TLC: TLC misses the initial state, skips the rest of the rebuild and skips the postcondition.
   it("rebuilds the trace and checks the postcondition once the rebuild for it draws a different random initial state", async () => {
     const result = await check({
