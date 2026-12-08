@@ -32,7 +32,7 @@ import {
   isEqualLikeTlc,
   isModelValue,
   isNormalizedSet,
-  PROMISE_BITS,
+  REJECTION_BITS,
   type FunctionValue,
   type OperatorValue,
   updateFunction,
@@ -1962,7 +1962,7 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
         for (let slot = 0; slot < HEAP_PAGE_SIZE && first + slot < size; slot++) {
           if (canonical !== undefined) {
             const bits =
-              (canonical.edges[PROMISE_BITS + (slot >> 5)] |
+              (canonical.edges[REJECTION_BITS + (slot >> 5)] |
                 (canonical.writtenSlots?.[slot >> 5] ?? 0)) >>>
               (slot & 31);
             if (bits === 0) {

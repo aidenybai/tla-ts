@@ -174,6 +174,13 @@ import { describeRange, describeNode, describeLocation } from "./describe-expres
 
 export type State = (Value | undefined)[];
 
+export const isComplete = (partial: State): partial is Value[] => {
+  for (let index = 0; index < partial.length; index++) {
+    if (partial[index] === undefined) return false;
+  }
+  return true;
+};
+
 export interface Builtin {
   kind: "Builtin";
   name: string;
@@ -2718,7 +2725,11 @@ const headFingerprint = (
   };
 };
 
-export const createTracingEnvironment = (environment: Environment): Environment => ({
+export interface TracingEnvironment extends Environment {
+  callStack: CallStack;
+}
+
+export const createTracingEnvironment = (environment: Environment): TracingEnvironment => ({
   ...environment,
   evaluators: new WeakMap(),
   entryEvaluators: new WeakMap(),
@@ -2735,13 +2746,13 @@ export const createTracingEnvironment = (environment: Environment): Environment 
   },
 });
 
-export const createViewTracingEnvironment = (tracing: Environment): Environment => ({
+export const createViewTracingEnvironment = (tracing: TracingEnvironment): TracingEnvironment => ({
   ...createTracingEnvironment(tracing),
   callStack: {
     expressions: [],
     isFrozen: false,
     isSourcing: false,
-    sources: tracing.callStack?.sources ?? new WeakMap(),
+    sources: tracing.callStack.sources,
     childExpressions: [],
     childValues: [],
     childStart: 0,

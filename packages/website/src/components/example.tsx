@@ -28,7 +28,7 @@ import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
-import { Maze } from "./maze";
+import { Maze, type MazeCall } from "./maze";
 import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
 import { Code } from "./code";
 import type { TourStep } from "./tour";
@@ -110,11 +110,6 @@ const getMoveLines = (code: string) => {
   };
 };
 
-interface Call {
-  player: Square;
-  isMoved: boolean;
-}
-
 const getTourLines = (root: HTMLElement, first: number, last: number) =>
   [...root.querySelectorAll<HTMLElement>("[data-tour-zoom] [data-line]")].filter((line) => {
     const number = Number(line.dataset.line);
@@ -126,8 +121,8 @@ interface ExampleState {
   start: Square;
   setStart: (start: Square) => void;
   /** The reader's last move, until the start changes. */
-  call: Call | undefined;
-  setCall: (call: Call) => void;
+  call: MazeCall | undefined;
+  setCall: (call: MazeCall) => void;
   tla: Source | undefined;
   view: View;
   setView: (view: View) => void;
@@ -142,7 +137,6 @@ interface ExampleState {
   result: RunResult | undefined;
   path: SearchState[];
   hoverState: (stateId: string | undefined) => void;
-  run: () => void;
   /** Plays the tour, which runs the check on the way. */
   press: () => void;
   tourStep: number | undefined;
@@ -168,7 +162,7 @@ const ExampleRoot = (props: RootProps) => {
     () => ({ ...examples[0], typescript: placeStart(examples[0].typescript, start) }),
     [start],
   );
-  const [call, setCall] = useState<Call>();
+  const [call, setCall] = useState<MazeCall>();
   const [view, setView] = useState<View>("typescript");
   const [hasRun, setHasRun] = useState(false);
   const [isBugFound, setIsBugFound] = useState(false);
@@ -197,13 +191,7 @@ const ExampleRoot = (props: RootProps) => {
   useEffect(() => {
     if (!isRunWaiting || compiled === undefined) return;
     setIsRunWaiting(false);
-    runner.run({
-      source: compiled.compilation.tla,
-      config: compiled.compilation.config,
-      modules: compiled.compilation.modules,
-      isSearchShown: true,
-      typescript: { source: example.typescript.code, fileName: example.fileName },
-    });
+    runner.run({ typescript: { source: example.typescript.code, fileName: example.fileName } });
   }, [isRunWaiting, compiled, example, runner]);
   const run = () => {
     setHasRun(true);
@@ -315,7 +303,6 @@ const ExampleRoot = (props: RootProps) => {
         result,
         path,
         hoverState: setHoveredStateId,
-        run,
         tourStep,
         setTourStep: showTourStep,
         isFull,
@@ -619,7 +606,7 @@ const ExamplePreview = () => {
               isPaused={state.isTourPaused}
               isBugHeld={state.isBugHeld}
               isIntroHidden={state.isFull}
-              onCall={(player, isMoved) => state.setCall({ player, isMoved })}
+              onCall={state.setCall}
               onBugFound={state.findBug}
             />
           </div>

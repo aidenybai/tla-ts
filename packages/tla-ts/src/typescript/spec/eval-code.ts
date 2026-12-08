@@ -28,12 +28,12 @@ export type FunctionParse =
   | { kind: "parsed"; node: ts.FunctionExpression }
   | { kind: "unknown" };
 
-export type EvalSource =
+type EvalSource =
   | { kind: "rejected"; key: EvalKey }
   | { kind: "unknown"; key: EvalKey }
   | { kind: "parsed"; key: EvalKey; sourceFile: ts.SourceFile };
 
-export type FunctionKind = "normal" | "generator" | "async" | "asyncGenerator";
+type FunctionKind = "normal" | "generator" | "async" | "asyncGenerator";
 
 export interface FunctionKey {
   kind: FunctionKind;
@@ -41,7 +41,7 @@ export interface FunctionKey {
   body: string;
 }
 
-export type FunctionSource =
+type FunctionSource =
   | { kind: "rejected"; key: FunctionKey }
   | { kind: "unknown"; key: FunctionKey }
   | { kind: "parsed"; key: FunctionKey; node: ts.FunctionExpression };

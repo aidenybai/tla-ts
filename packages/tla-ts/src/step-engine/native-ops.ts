@@ -249,7 +249,7 @@ export const createNativePorts = (program: Program): NativePorts => {
 
   const isStrictlyEqual = (left: NativeValue, right: NativeValue): boolean => {
     if (!isPlain(left) || !isPlain(right)) return pure("IsStrictlyEqual", [left, right]) === true;
-    return left === right || (typeof left === "number" && left === right);
+    return left === right;
   };
   const isHtmlDdaId = (() => {
     const realms = getList(heap().getField(FIELDS.realms));
@@ -2706,7 +2706,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       return NONE;
     }
-    if (builtin === "Array" && (method === "every" || method === "some" || method === "forEach")) {
+    if (
+      builtin === "Array" &&
+      (method === "every" || method === "some" || method === "forEach" || method === "find")
+    ) {
       return visitArray(method, thisValue, first, second);
     }
     if (builtin === "Array" && method === "values" && thisValue instanceof NObj) {
@@ -3174,13 +3177,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (length === undefined || !isData(length) || typeof length.value !== "number") return NONE;
     for (let index = 0; index < length.value; index++) {
       const key = String(index);
-      if (hasOrdinaryProperty(target, key) !== true) continue;
+      if (method !== "find" && hasOrdinaryProperty(target, key) !== true) continue;
       const value = checkFetched(getV(target, key, target));
       if (value === ABRUPT) return ABRUPT;
       const result = callFunction(callback, thisArg, [value, index, target]);
       if (result === ABRUPT) return ABRUPT;
       if (method === "every" && !toBoolean(result)) return false;
-      if (method === "some" && toBoolean(result)) return true;
+      if ((method === "some" || method === "find") && toBoolean(result)) {
+        return method === "some" ? true : value;
+      }
     }
     return method === "every" ? true : method === "some" ? false : undefined;
   };

@@ -1,6 +1,6 @@
 import { fileSystem } from "../file-system";
 import { availableParallelism } from "node:os";
-import type { ModuleOperator } from "../check";
+import type { CheckOptions, ModuleOperator } from "../check";
 import { parseJavaDouble } from "../java-string";
 import type { ActionStatistics } from "../tlc/action-graph";
 import { MAXIMUM_INTEGER } from "../values";
@@ -14,7 +14,7 @@ export interface TlcArguments {
   // The workers -workers asks for, or undefined, for TLC's one, or several for a large program.
   workers: number | undefined;
   coverage: number | undefined;
-  livenessCheck: string;
+  livenessCheck: NonNullable<CheckOptions["livenessCheck"]>;
   dump: string[] | undefined;
   fingerprintIndex: number | undefined;
   maxSetSize: number | undefined;
@@ -347,7 +347,9 @@ const VALUE_FLAGS: Record<string, ValueFlag> = {
   "-lncheck": {
     missing: "Error: expect a strategy such as final for -lncheck option.",
     apply: (parsed, strategy) => {
-      parsed.livenessCheck = strategy.toLowerCase();
+      const lowered = strategy.toLowerCase();
+      parsed.livenessCheck =
+        lowered === "off" ? "off" : ["final", "seqfinal"].includes(lowered) ? "final" : "default";
     },
   },
   "-config": {

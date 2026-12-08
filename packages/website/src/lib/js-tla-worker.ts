@@ -6,7 +6,6 @@ import { createPartsContext } from "./utils";
 export interface CompileRequest {
   source: string;
   fileName: string;
-  files?: ReadonlyMap<string, string>;
 }
 
 export interface CompileResponse {
@@ -112,8 +111,8 @@ export const createJsTlaWorker = () => {
     run: (request: RunRequest, onResult: (result: RunResult) => void) => {
       runListener = onResult;
       leaveCrashNote("run", {
-        fileName: request.typescript?.fileName ?? "the spec",
-        characters: (request.typescript?.source ?? request.source).length,
+        fileName: request.typescript.fileName,
+        characters: request.typescript.source.length,
       });
       getWorker().postMessage(request satisfies JsTlaRequest);
     },

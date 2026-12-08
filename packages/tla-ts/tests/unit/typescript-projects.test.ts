@@ -32,7 +32,7 @@ describe("a check of a program in a tsconfig.json project", () => {
         return memory.readDirectory(...parameters);
       },
     };
-    compileToJsTla(source, "main.ts", runtime, true, undefined, system);
+    compileToJsTla(source, "main.ts", runtime, { isModule: true, system });
     expect(listings).toBe(1);
   });
 });
