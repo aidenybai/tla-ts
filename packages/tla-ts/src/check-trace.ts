@@ -136,9 +136,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     runtime.getLevel = getAliasLevel;
     runtime.getBehavior = getAliasBehavior;
     try {
-      return captureOutput(() =>
-        search.evaluateAlias(alias, state, successor, options.isTool ?? false),
-      );
+      return captureOutput(() => search.evaluateAlias(alias, state, successor));
     } finally {
       runtime.getLevel = searchLevel;
       runtime.getBehavior = searchBehavior;

@@ -511,7 +511,6 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
                 config.alias,
                 node.incomplete ?? node.state,
                 successor.incomplete ?? successor.state,
-                options.isTool ?? false,
               ),
       };
     });

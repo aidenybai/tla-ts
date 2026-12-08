@@ -1510,7 +1510,7 @@ const searchStates = (
     signature: getActionSignature(action),
   });
   const getGraphState = (state: Value[], level: number) =>
-    search.getGraphState(state, runtime.getFingerprint(state), level, options.isTool ?? false);
+    search.getGraphState(state, runtime.getFingerprint(state), level);
 
   const visitInitialState = (state: Value[]) => {
     runtime.generatedStates++;
