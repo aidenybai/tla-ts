@@ -86,8 +86,7 @@ describe("checks of the files of a group from its base", () => {
     ).toEqual(["false\n", "true\n"]);
     const program = await compileSharedProgram(
       ["first.ts", "second.ts", "late.ts", "counted.ts"].map((file) => join(directory, file)),
-      undefined,
-      Infinity,
+      { budget: Infinity },
     );
     if (program.kind !== "compiled") throw new Error("the files share no program");
     const inputs = await compileSharedFiles(program, {

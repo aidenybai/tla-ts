@@ -10,7 +10,6 @@ import {
   getErrorNote,
   getLocationText,
   getParamFresh,
-  getScopeAt,
   isBuiltinApply,
   mapChildren,
   mapScoped,
@@ -19,6 +18,7 @@ import {
   type Warn,
   type Param,
   type Scope,
+  getHyp,
 } from "./expression";
 import { getLevelInfo, LEVEL_NUMBERS } from "./levels";
 import { expandFairness, rewriteUnchanged } from "./temporal";
@@ -44,12 +44,6 @@ const NESTED_CDOT =
   "Nested occurrence of the operator `\\cdot` found in scope of `ENABLED` when expanding `ENABLED`. Using the proof directive `ExpandCdot` from the module `TLAPS` is expected to avoid this error.";
 
 const NESTED_CDOT_SPACED = `${NESTED_CDOT} For example, writing \`BY ExpandCdot\`.`;
-
-const getHyp = (scope: Scope | undefined, index: number) => {
-  const hyp = getScopeAt(scope, index - 1)?.hyp;
-  if (!hyp) throw new TlapmBugError();
-  return hyp;
-};
 
 const isActionOperator = (
   expression: Expr,

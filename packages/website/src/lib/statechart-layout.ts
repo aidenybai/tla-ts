@@ -46,14 +46,6 @@ export interface PlacedLink {
   labelWidth: number;
 }
 
-export interface PlacedFrame {
-  name: string;
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-}
-
 interface Cell {
   kind: "state" | "lane";
   id: string;

@@ -338,12 +338,12 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (status !== 0) continue;
       if (isInModel) {
         initialEntries.push({ state, fingerprint, level: 1 });
-        stateWriter?.writeInitialState(search.getGraphState(state, fingerprint, 1, isTool));
+        stateWriter?.writeInitialState(search.getGraphState(state, fingerprint, 1));
       }
       const alias = () =>
         config.alias === undefined
           ? search.toRecord(state)
-          : search.evaluateAlias(config.alias, state, state, isTool);
+          : search.evaluateAlias(config.alias, state, state);
       const reportInvariant = (name: string) =>
         message(
           MESSAGE_CODE.invariantViolatedInitial,
@@ -496,7 +496,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const state = entry.state;
     evaluatedState = state;
     evaluatedLevel = entry.level;
-    const source = stateWriter && search.getGraphState(state, entry.fingerprint, depth + 1, isTool);
+    const source = stateWriter && search.getGraphState(state, entry.fingerprint, depth + 1);
     let isDeadlocked = true;
     let isAllDone = true;
     let isNoLeaf = true;
@@ -530,7 +530,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
             if (source) {
               stateWriter?.writeUnlabeledSuccessor(
                 source,
-                search.getGraphState(successor, fingerprint, depth + 2, isTool),
+                search.getGraphState(successor, fingerprint, depth + 2),
                 status !== 0,
               );
             }
@@ -666,8 +666,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const level = entry.level;
     evaluatedState = entry.state;
     evaluatedLevel = level;
-    const source =
-      stateWriter && search.getGraphState(entry.state, entry.fingerprint, level, isTool);
+    const source = stateWriter && search.getGraphState(entry.state, entry.fingerprint, level);
     try {
       const isPassed = (covered?.actions ?? nextActions).every((action) => {
         const successors: Value[][] = [];
@@ -686,7 +685,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
                 if (source) {
                   stateWriter?.writeUnlabeledSuccessor(
                     source,
-                    search.getGraphState(successor, fingerprint, level + 1, isTool),
+                    search.getGraphState(successor, fingerprint, level + 1),
                     !isNew,
                   );
                 }

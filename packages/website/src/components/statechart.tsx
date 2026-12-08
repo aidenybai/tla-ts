@@ -77,7 +77,7 @@ const StatechartRoot = (props: RootProps) => {
         onDoubleClick={(event) => {
           if (state.getTarget(event.target, "cell") !== undefined) return;
           if (event.target instanceof Element && event.target.closest("[data-chrome]")) return;
-          state.zoomAt(event.clientX, event.clientY, DOUBLE_CLICK_ZOOM, true);
+          state.zoomAt(event.clientX, event.clientY, DOUBLE_CLICK_ZOOM, { isSmooth: true });
         }}
         onKeyDown={state.handleKeyDown}
         className="relative size-full cursor-grab touch-none overflow-hidden outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset active:cursor-grabbing"
@@ -365,7 +365,7 @@ const StatechartControls = () => {
         <ToolbarButton label="Zoom out" onClick={() => state.zoomFromCenter(1 / ZOOM_STEP)}>
           <IconMinus />
         </ToolbarButton>
-        <ToolbarButton label="Fit to view" onClick={() => state.fitView(true, 0)}>
+        <ToolbarButton label="Fit to view" onClick={() => state.fitView(0, { isSmooth: true })}>
           <IconFullscreen />
         </ToolbarButton>
       </ToolbarRoot>

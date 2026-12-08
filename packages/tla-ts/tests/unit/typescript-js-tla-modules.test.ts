@@ -742,7 +742,6 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
 
     it.each([
-      ["AbortSignal.timeout(1)", "AbortSignal.timeout"],
       ["AbortSignal.any([])", "AbortSignal.any"],
       ["AbortSignal.name", "AbortSignal"],
       ["AbortSignal.abort = null", "AbortSignal"],
@@ -973,6 +972,70 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
       ])("stops at %s", async (use, name) => {
         expect((await checkModules({ "main.js": `${use};` })).message).toContain(
           `tla-ts can't run ${name}`,
+        );
+      });
+    });
+
+    describe("aborts a signal of AbortSignal.timeout as Node's unref'd timer does", () => {
+      const getTimeout = (expected: string) => ({
+        "main.js": `const log = [];
+        const first = AbortSignal.timeout(0);
+        log.push(first.aborted, first.reason);
+        first.addEventListener("abort", function (event) {
+          log.push("abort", this === first, first.aborted, first.reason.name, first.reason.message, first.reason.code, event.type, event.target === first);
+          Promise.resolve().then(() => log.push("job"));
+        });
+        const second = AbortSignal.timeout(1);
+        second.addEventListener("abort", () => log.push("second", second.reason === first.reason, second.reason.name));
+        setTimeout(() => log.push("timer"), 0);
+        AbortSignal.timeout(1).addEventListener("abort", () => log.push("third"));
+        setTimeout(() => {
+          AbortSignal.timeout(0).addEventListener("abort", () => { throw new Error("fired"); });
+          AbortSignal.timeout(5000).addEventListener("abort", () => { throw new Error("fired"); });
+          const result = log.join();
+          if (result !== "${expected}") throw new Error(result);
+        }, 1);
+`,
+      });
+
+      it("agrees with Node", async () => {
+        expect(
+          (
+            await checkModules(
+              getTimeout(
+                "false,,abort,true,true,TimeoutError,The operation was aborted due to timeout,23,abort,true,job,second,false,TimeoutError,timer,third",
+              ),
+            )
+          ).message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(
+          (
+            await checkModules(
+              getTimeout(
+                "false,,abort,true,true,TimeoutError,The operation was aborted due to timeout,23,abort,true,job,timer,second,false,TimeoutError,third",
+              ),
+            )
+          ).message,
+        ).toContain(THREW);
+      });
+
+      it.each([
+        ["AbortSignal.timeout(-1)", "throw Node's error for a delay of AbortSignal.timeout"],
+        ["AbortSignal.timeout(2 ** 31)", "print the TimeoutOverflowWarning"],
+        [
+          "setTimeout(() => {}, 0); AbortSignal.timeout(0)",
+          "tell whether Node fires the timer of AbortSignal.timeout before it exits",
+        ],
+        [
+          "AbortSignal.timeout(2); setTimeout(() => {}, 0)",
+          "tell when Node fires the timer of AbortSignal.timeout among other tasks",
+        ],
+      ])("stops at %s", async (use, message) => {
+        expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+          `tla-ts can't ${message}`,
         );
       });
     });

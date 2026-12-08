@@ -19,14 +19,13 @@ export const getCalleeName = (call: ESTree.CallExpression): string | null => {
 export const isReassigned = (variable: Variable): boolean =>
   variable.references.some((reference) => reference.isWrite() && !reference.init);
 
-export const isInsideFunction = (node: ESTree.Node): boolean => {
+export const getEnclosingFunction = (node: ESTree.Node): FunctionNode | null => {
   let ancestor: ESTree.Node | null = node.parent;
-  while (ancestor) {
-    if (isFunctionNode(ancestor)) return true;
-    ancestor = ancestor.parent;
-  }
-  return false;
+  while (ancestor && !isFunctionNode(ancestor)) ancestor = ancestor.parent;
+  return ancestor;
 };
+
+export const isInsideFunction = (node: ESTree.Node): boolean => getEnclosingFunction(node) !== null;
 
 const LOOPS = new Set([
   "ForStatement",

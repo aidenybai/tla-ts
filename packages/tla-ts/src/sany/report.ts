@@ -4,7 +4,6 @@ import type { Module } from "../ast";
 import { TlaSyntaxError, PcalRuntimeError, TlaSanyFatalError } from "../errors";
 import { tokenize } from "../lexer";
 import { extractModule, parse } from "../parser";
-import { createPcalParams } from "../pcal/ast";
 import { createPcalSession } from "../pcal/parse";
 import { validatePcalModule } from "../pcal/validate";
 import { parseSanySpecification, type ParsedSource, type SanySpecification } from "./generator";
@@ -34,7 +33,6 @@ export type SanyModuleOrigin = "file" | "root file" | "standard";
 
 export interface SanyReportOptions {
   fileName?: string;
-  rootSource?: string;
   describeFile?: (moduleName: string, origin: SanyModuleOrigin) => string;
   isXmlExport?: boolean;
   version?: TlcVersion;
@@ -101,10 +99,8 @@ const parseValidatedModule = (text: string) => {
   }
 };
 
-export const getSanyModuleName = (text: string, version?: TlcVersion) =>
-  version === "1.7.4" && getSany174LexicalError(text) !== undefined
-    ? undefined
-    : parseValidatedModule(text)?.module.name;
+export const getSanyModuleName = (text: string) =>
+  getSany174LexicalError(text) === undefined ? parseValidatedModule(text)?.module.name : undefined;
 
 export const getSanyReport = (
   rootPath: string,
@@ -114,12 +110,10 @@ export const getSanyReport = (
   const rootName = basename(rootPath, ".tla");
   const standardModules = getSanyStandardModules(options.version);
   const name = options.fileName ?? rootName;
-  const isRootFile = options.rootSource !== undefined || fileSystem.existsSync(rootPath);
-  const source =
-    options.rootSource ??
-    (fileSystem.existsSync(rootPath)
-      ? fileSystem.readFileSync(rootPath, "utf8")
-      : standardModules.get(rootName));
+  const isRootFile = fileSystem.existsSync(rootPath);
+  const source = isRootFile
+    ? fileSystem.readFileSync(rootPath, "utf8")
+    : standardModules.get(rootName);
   const lines: string[] = [];
   const write = (text: string) => {
     lines.push(text);
@@ -137,7 +131,7 @@ export const getSanyReport = (
   const parseMessages: SanyMessage[] = [];
   let isParseReported = false;
   let isParseAborted = false;
-  const session = createPcalSession(createPcalParams(), log);
+  const session = createPcalSession(log);
   const loadedModules = new Map<string, ParsedSource>();
   const validations: Validation[] = [];
   const printValidations = () => {
