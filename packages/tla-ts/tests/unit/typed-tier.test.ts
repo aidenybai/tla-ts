@@ -180,6 +180,7 @@ describe("typed tier matches TLC", () => {
     ["AssumedClosure", 5],
     ["AssumedPaths", 5],
     ["LoopDependentBounds", 3],
+    ["StepLoopBounds", 541],
     ["ConstantTables", 151],
     ["FairDisjuncts", 337],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {

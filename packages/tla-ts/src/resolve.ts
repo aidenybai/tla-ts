@@ -1,3 +1,4 @@
+import { getBuiltBody } from "./lazy-body";
 import {
   getChildren,
   isLocallyResolved,
@@ -3380,7 +3381,7 @@ export const resolveModule = (
       }),
   });
   const isDefinitionBody = (statement: Expression | AssumeProve) =>
-    module.definitions.some((definition) => definition.body === statement);
+    module.definitions.some((definition) => getBuiltBody(definition) === statement);
   const bindDeclarations = (innerDeclarations: Declaration[], kind: "Constant" | "Variable") =>
     innerDeclarations.map((declaration) =>
       createCheck(declaration.location, undefined, false, (inner) => {

@@ -8,6 +8,8 @@ import {
   formatValue,
   getPageRecord,
   getValueFingerprint,
+  LazyRangeFunction,
+  markNormalized,
   normalizeDeeply,
   truncatePage,
   VALUE_LAZY_RANGE,
@@ -71,6 +73,80 @@ describe("normalizes a function whose range a getter builds", () => {
     normalizeDeeply(createTuple([lazy]));
     expect(formatValue(lazy)).toBe(formatValue(eager));
     expect(formatValue(lazy)).not.toBe(formatValue(buildRecord()));
+    expect(getValueFingerprint(lazy)).toBe(getValueFingerprint(eager));
+    expect(lazy.builds).toBe(1);
+  });
+});
+
+const buildDescriptor = () =>
+  createWrittenRecord(
+    ["configurable", "value"],
+    [1, 0],
+    [createTuple([3]), true],
+    ["value", "configurable"],
+  );
+
+const buildSharingRecord = (descriptor: Value) =>
+  createRecord([
+    ["props", createRecord([["x", descriptor]])],
+    ["class", "ordinary"],
+  ]);
+
+class SharingRecord extends LazyRangeFunction implements FunctionValue {
+  readonly kind = "Function";
+  domain: Value[];
+  hash = 0;
+  fingerprint = 0;
+  writtenKeys: Value[] | undefined;
+  functionClass: FunctionValue["functionClass"] = "record";
+  shape = 0;
+  flags = VALUE_LAZY_RANGE;
+  builds = 0;
+  made: FunctionValue | undefined = undefined;
+  readonly descriptor: Value;
+
+  constructor(descriptor: Value) {
+    super();
+    const shown = buildSharingRecord(descriptor);
+    this.domain = shown.domain;
+    this.writtenKeys = shown.writtenKeys;
+    this.descriptor = descriptor;
+  }
+
+  get range(): Value[] {
+    if (this.made === undefined) {
+      this.builds++;
+      this.made = buildSharingRecord(this.descriptor);
+      finishLazyRange(this, this.made);
+    }
+    return this.made.range;
+  }
+
+  getSharedParts() {
+    return { keys: [], items: [this.descriptor] };
+  }
+}
+
+describe("marks a function whose range a getter builds", () => {
+  it("builds nothing to mark it, and marks the values it shares", () => {
+    const descriptor = buildDescriptor();
+    const lazy = new SharingRecord(descriptor);
+    markNormalized(createTuple([lazy]));
+    expect(lazy.builds).toBe(0);
+    expect(formatValue(descriptor)).not.toBe(formatValue(buildDescriptor()));
+  });
+
+  it("builds the form that marking the built range eagerly makes", () => {
+    const eager = buildSharingRecord(buildDescriptor());
+    normalizeDeeply(createTuple([eager]));
+    markNormalized(createTuple([eager]));
+    const descriptor = buildDescriptor();
+    const lazy = new SharingRecord(descriptor);
+    normalizeDeeply(createTuple([lazy]));
+    markNormalized(createTuple([lazy]));
+    expect(formatValue(descriptor)).not.toBe(formatValue(buildDescriptor()));
+    expect(lazy.builds).toBe(0);
+    expect(formatValue(lazy)).toBe(formatValue(eager));
     expect(getValueFingerprint(lazy)).toBe(getValueFingerprint(eager));
     expect(lazy.builds).toBe(1);
   });

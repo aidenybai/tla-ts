@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness";
+import { DIST_CLI } from "./cli-harness";
 
 describe("the CLI with TypeScript files", () => {
   describe.each([
@@ -646,6 +647,61 @@ describe("the CLI with TypeScript files", () => {
       expect(getExit(runCli(directory, ["caught.ts"]))).toEqual([0, ""]);
     },
   );
+
+  describe("marks the objects of a startup table without building their records", () => {
+    const getSource = (most: number) => `export class Box {
+  readonly v: 0 | 1;
+  readonly label: string;
+  constructor(v: 0 | 1) {
+    this.v = v;
+    this.label = "b" + v;
+    Object.defineProperty(this, "hidden", { value: [v], enumerable: false });
+  }
+}
+export const measure = (box: Box) => {
+  const size = box.v * 2 + box.label.length;
+  if (size > ${most}) throw new RangeError("size " + size);
+  return size;
+};
+`;
+    const runMode = (directory: string, mode: string) =>
+      spawnSync(process.execPath, [DIST_CLI, "-strictThrows", "model.ts"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, TLA_TS_STEP_ENGINE: mode },
+      });
+    const getReport = (result: ReturnType<typeof runMode>) =>
+      result.stdout
+        .split("\n")
+        .filter((line) => !/seed|pid|Starting|Finished|at \(20/.test(line))
+        .join("\n");
+
+    it.each([
+      [3, "size 4"],
+      [4, "fits"],
+    ])("agrees with Node and JS.tla where a size must stay at most %s", (most, expected) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), getSource(most));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); try { model.measure(new model.Box(0)); model.measure(new model.Box(1)); console.log("fits"); } catch (error) { console.log(error.message); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(expected);
+      const native = runMode(directory, "differential");
+      const off = runMode(directory, "off");
+      expect(native.stderr).toBe("");
+      expect(native.status).toBe(expected === "fits" ? 0 : 10);
+      expect(native.stdout).toContain(
+        expected === "fits" ? "No error has been found" : "measure throws: size 4",
+      );
+      expect(getReport(native)).toBe(getReport(off));
+    });
+  });
 
   describe("checks no export of a module whose exported functions it calls none of", () => {
     const getModule = (expected: number) =>
