@@ -3744,3 +3744,50 @@ describe("the CLI leaves a missing -Djava.io.tmpdir uncreated, as TLC does", () 
     expect([result.status, isCreated]).toEqual([0, false]);
   });
 });
+
+describe("the CLI asks for a bug report when tla-ts itself crashes", () => {
+  const PLANTED = [
+    'import fs from "node:fs";',
+    "const read = fs.readFileSync;",
+    "fs.readFileSync = function (path, ...rest) {",
+    '  if (/(M\\.tla|p\\.ts)$/.test(String(path))) throw new Error("planted failure");',
+    "  return read.call(this, path, ...rest);",
+    "};",
+  ].join("\n");
+
+  const runIn = (file: string, preload: string[]) => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-crash-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====\n",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\n");
+    writeFileSync(join(directory, "p.ts"), "export const f = (a: boolean): boolean => a;\n");
+    writeFileSync(join(directory, "planted.mjs"), PLANTED);
+    return spawnSync(process.execPath, [...preload, DIST_CLI, "-noGenerateSpecTE", file], {
+      cwd: directory,
+      encoding: "utf8",
+    });
+  };
+
+  it.each(["M.tla", "p.ts"])(
+    "prints the error and a prefilled issue link when %s's run throws",
+    (file) => {
+      const result = runIn(file, ["--import", "./planted.mjs"]);
+      const link = result.stderr.split("\n").find((line) => line.startsWith("https://"));
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("Error: planted failure");
+      expect(result.stderr).toContain("tla-ts crashed. This is a bug in tla-ts.");
+      const query = new URL(link ?? "").searchParams;
+      expect(query.get("title")).toBe("Crash: Error: planted failure");
+      expect(query.get("body")).toContain(`Command: \`tla-ts -noGenerateSpecTE ${file}\``);
+    },
+  );
+
+  it("asks for no report when the run ends normally", () => {
+    const result = runIn("M.tla", []);
+    expect(result.status).toBe(0);
+    expect(result.stderr).not.toContain("tla-ts crashed");
+  });
+});
