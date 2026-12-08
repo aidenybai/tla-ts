@@ -8,22 +8,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import type { Search } from "@/lib/search";
 import { MazeBoard } from "./maze-board";
 import { useMazeReplay } from "./maze-replay";
-import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
-
-const DIRECTIONS = [
-  { name: "up", move: [0, -1], key: "ArrowUp", glyph: "↑" },
-  { name: "left", move: [-1, 0], key: "ArrowLeft", glyph: "←" },
-  { name: "down", move: [0, 1], key: "ArrowDown", glyph: "↓" },
-  { name: "right", move: [1, 0], key: "ArrowRight", glyph: "→" },
-] as const;
-
-type Direction = (typeof DIRECTIONS)[number];
-
-const getNextSquare = (from: Square, direction: Direction): Square => {
-  const next = { x: from.x + direction.move[0], y: from.y + direction.move[1] };
-  const square = MAZE_MAP[next.y]?.[next.x];
-  return square === undefined || square === "#" ? from : next;
-};
+import { DIRECTIONS, type Direction, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
 
 const isSame = (first: Square, second: Square) => first.x === second.x && first.y === second.y;
 
