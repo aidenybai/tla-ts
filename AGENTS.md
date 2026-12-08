@@ -179,5 +179,5 @@ If a workaround needs a paragraph to justify it, fix the code. If a comment expl
 
 ## Website
 
-- Build `packages/website` from compound components. Merge class names with `cn` from `src/lib/utils.ts`.
+- Build `packages/website` from compound components. Merge class names with `cn` from the `cn` package.
 - Run react-doctor on changed components.
