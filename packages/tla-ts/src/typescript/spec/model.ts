@@ -2518,12 +2518,9 @@ export const compileModelToJsTla = (
   const plan = planModel(source, fileName, runtime, { ...options, system });
   if (plan.isScript) return plan;
   return plan.finish(
-    compileToJsTla(
-      plan.code,
-      fileName,
-      runtime,
-      plan.isModule,
-      {
+    compileToJsTla(plan.code, fileName, runtime, {
+      isModule: plan.isModule,
+      model: {
         steps: plan.getSteps(1),
         entries: [...plan.entries],
         hasProcess: true,
@@ -2534,6 +2531,6 @@ export const compileModelToJsTla = (
         domDefinitions: plan.domDefinitions,
       },
       system,
-    ),
+    }),
   );
 };

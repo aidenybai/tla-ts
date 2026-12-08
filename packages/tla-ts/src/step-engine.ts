@@ -109,24 +109,26 @@ const runNative = (
   finish = (result: Slot): Value => toResultTla(registers.nativeHeap.materialize(), result),
 ): Value | undefined => {
   if (typeof state !== "object" || state.kind !== "Function") return undefined;
-  const saved = { nativeHeap: registers.nativeHeap, constants: registers.constants };
+  const savedHeap = registers.nativeHeap;
+  const savedConstants = registers.constants;
   stepEngine.nativeDepth++;
   try {
     registers.constants = engine.constants;
     if (stepEngine.nativeDepth === 1) {
       engine.heap = engine.heap?.restart(state) ?? new NativeHeap(state);
       registers.nativeHeap = engine.heap;
-    } else saved.nativeHeap.rebase(state);
+    } else savedHeap.rebase(state);
     engine.natives ??= createNativePorts(engine.program);
     const result = run(engine.natives);
     return result === NOT_COMPILED ? undefined : finish(result);
   } catch (error) {
     if (!(error instanceof TlaStepEngineFallback)) throw error;
     addCount(counts.fallbacks, `native: ${error.message}`);
-    if (stepEngine.nativeDepth > 1) saved.nativeHeap.discard();
+    if (stepEngine.nativeDepth > 1) savedHeap.discard();
     return undefined;
   } finally {
-    Object.assign(registers, saved);
+    registers.nativeHeap = savedHeap;
+    registers.constants = savedConstants;
     stepEngine.nativeDepth--;
   }
 };
@@ -370,54 +372,57 @@ export const createStepEngineOperators = (
       : callOperatorCode(definition, context, args);
   };
   const converters = definitionNames.filter(isConverter).map((name): [string, number] => [name, 2]);
-  return [...HOOKS, ...converters].map((hook) => ({
-    kind: "Builtin",
-    name: hook[0],
-    arity: hook[1],
-    evaluate: (args, context) => {
-      const name = hook[0];
-      const callReplaced = isConverter(name) ? callConverter : replaced;
-      if (
-        MODE === "off" ||
-        stepEngine.isComparing ||
-        context === undefined ||
-        context.environment.callStack !== undefined
-      ) {
-        return callReplaced(name, args, context);
-      }
-      const isNested = stepEngine.hookDepth > 0;
-      stepEngine.hookDepth++;
-      let native: Value | undefined;
-      try {
-        native = isConverter(name)
-          ? runConverter(stepEngine, name, args, context)
-          : runNativeHook(stepEngine, name, args, context);
-      } finally {
-        stepEngine.hookDepth--;
-      }
-      if (native === undefined) return callReplaced(name, args, context);
-      if (MODE === "on" || (MODE === "differential" && isNested)) return native;
-      addCount(counts.entries, `${name} compared`);
-      stepEngine.isComparing = true;
-      let tla: Value;
-      try {
-        tla = callReplaced(name, args, context);
-      } catch (error) {
-        if (!(error instanceof TlaError)) throw error;
-        throw new TlaStepEngineDifferenceError(
-          `The step engine's ${name} returns a value where JS.tla stops:\n${error.message}`,
-        );
-      } finally {
-        stepEngine.isComparing = false;
-      }
-      if (!valuesEqual(native, tla)) {
-        throw new TlaStepEngineDifferenceError(
-          `The step engine's ${name} differs from JS.tla's:\n${describeDifference(native, tla)}`,
-        );
-      }
-      return tla;
-    },
-    evaluateUnary: undefined,
-    evaluateBinary: undefined,
-  }));
+  return [...HOOKS, ...converters].map((hook) => {
+    const isHookConverter = isConverter(hook[0]);
+    return {
+      kind: "Builtin",
+      name: hook[0],
+      arity: hook[1],
+      evaluate: (args, context) => {
+        const name = hook[0];
+        const callReplaced = isHookConverter ? callConverter : replaced;
+        if (
+          MODE === "off" ||
+          stepEngine.isComparing ||
+          context === undefined ||
+          context.environment.callStack !== undefined
+        ) {
+          return callReplaced(name, args, context);
+        }
+        const isNested = stepEngine.hookDepth > 0;
+        stepEngine.hookDepth++;
+        let native: Value | undefined;
+        try {
+          native = isHookConverter
+            ? runConverter(stepEngine, name, args, context)
+            : runNativeHook(stepEngine, name, args, context);
+        } finally {
+          stepEngine.hookDepth--;
+        }
+        if (native === undefined) return callReplaced(name, args, context);
+        if (MODE === "on" || (MODE === "differential" && isNested)) return native;
+        addCount(counts.entries, `${name} compared`);
+        stepEngine.isComparing = true;
+        let tla: Value;
+        try {
+          tla = callReplaced(name, args, context);
+        } catch (error) {
+          if (!(error instanceof TlaError)) throw error;
+          throw new TlaStepEngineDifferenceError(
+            `The step engine's ${name} returns a value where JS.tla stops:\n${error.message}`,
+          );
+        } finally {
+          stepEngine.isComparing = false;
+        }
+        if (!valuesEqual(native, tla)) {
+          throw new TlaStepEngineDifferenceError(
+            `The step engine's ${name} differs from JS.tla's:\n${describeDifference(native, tla)}`,
+          );
+        }
+        return tla;
+      },
+      evaluateUnary: undefined,
+      evaluateBinary: undefined,
+    };
+  });
 };

@@ -23,6 +23,7 @@ import {
   getUnassignedVariables,
   type Builtin,
   type Environment,
+  isComplete,
 } from "../evaluate";
 import { getRootKey } from "../root-key";
 import { describeRange } from "../describe-expression";
@@ -177,9 +178,6 @@ const describeNode = (expression: Expression) =>
       ? expression.text
       : describeRange(expression);
 
-const isCompleteState = (state: (Value | undefined)[]): state is Value[] =>
-  state.every((value) => value !== undefined);
-
 const getMentionedLevel = (
   expression: Expression,
   environment: Environment,
@@ -246,7 +244,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
     defineStateOperator("Trace", 0, (_args, context) => {
       const variables = context?.environment.variables ?? [];
       const state = context?.state ?? variables.map(() => undefined);
-      if (!context || state.length < variables.length || !isCompleteState(state)) {
+      if (!context || state.length < variables.length || !isComplete(state)) {
         const unassigned = getUnassignedVariables(state, variables);
         throw new TlaEvaluationError(
           `In evaluating TLCExt!Trace, the state is not completely specified yet (variable${unassigned.length > 1 ? "s" : ""} ${unassigned.join(", ")} undefined).`,
@@ -308,7 +306,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         // A simulation remembers no states, so TLC evaluates the guard before it looks at the successor.
         if (runtime.getSimulationValue === undefined) {
           // Deviation from TLC: TLCExt#pickSuccessor fingerprints a partial successor and fails, where TLCExt.tla promises TRUE.
-          if (!isCompleteState(next)) return true;
+          if (!isComplete(next)) return true;
           if (context?.next && runtime.isSeen(next)) return true;
         }
         const guard = getOperator(args, 0, "PickSuccessor");
@@ -321,9 +319,9 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         if (
           isPicked ||
           !context?.next ||
-          !isCompleteState(next) ||
+          !isComplete(next) ||
           !context.state ||
-          !isCompleteState(context.state)
+          !isComplete(context.state)
         ) {
           return true;
         }
@@ -431,7 +429,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
 
 export const createTraceStateOperator = (runtime: CheckerRuntime) =>
   defineLazyOperator("_TLCState", 1, (_args, context) =>
-    context?.state && isCompleteState(context.state)
+    context?.state && isComplete(context.state)
       ? createTlcRecord(Object.entries(runtime.toRecord(context.state)))
       : createRecord([]),
   );

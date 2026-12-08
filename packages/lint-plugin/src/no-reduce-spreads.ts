@@ -1,6 +1,6 @@
 import { defineRule } from "vite-plus/lint/plugins";
 import type { ESTree } from "vite-plus/lint/plugins";
-import { type FunctionNode, isFunctionNode } from "./syntax";
+import { type FunctionNode, getEnclosingFunction } from "./syntax";
 
 // The accumulator's name, where the function is the reducer of a reduce seeded with a fresh
 // array or object.
@@ -39,12 +39,6 @@ const isGrowingCopy = (literal: ESTree.Expression, name: string): boolean => {
     member.argument.type === "Identifier" &&
     member.argument.name === name;
   return members.some(isAccumulator) && members.some((member) => !isAccumulator(member));
-};
-
-const getEnclosingFunction = (node: ESTree.Node): FunctionNode | null => {
-  let ancestor: ESTree.Node | null = node.parent;
-  while (ancestor && !isFunctionNode(ancestor)) ancestor = ancestor.parent;
-  return ancestor;
 };
 
 export const noReduceSpreads = defineRule({

@@ -1680,7 +1680,7 @@ export const rejectModuleEntry = (source: string, fileName: string, system = get
     if (system.isHost) getRunProgram(fileName);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
     const transpiled = transpileFile(path, text, kind, true);
-    if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code, true)) return;
+    if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;
     const file = prepareFile(path, text, kind, transpiled, names);
     const parser = createModulesParser();
     try {
@@ -2212,15 +2212,23 @@ const checkReferenceLayout = (
   }
 };
 
+interface SourceOptions {
+  isModule?: boolean;
+  model?: JsTlaSteps;
+  system?: ProgramSystem;
+  learned?: readonly LearnedSource[];
+}
+
 export const compileToJsTla = (
   source: string,
   fileName: string,
   runtime: JsTlaRuntime,
-  isModule = false,
-  model: JsTlaSteps = { steps: SCRIPT_STEPS, entries: [] },
-  system = getHostSystem(),
-  learned: readonly LearnedSource[] = [],
+  options: SourceOptions = {},
 ): JsTlaSpec => {
+  const isModule = options.isModule ?? false;
+  const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
+  const system = options.system ?? getHostSystem();
+  const learned = options.learned ?? [];
   const compiled = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
       loadFiles(source.toWellFormed(), fileName, isModule, model, names, system, isPruned);
@@ -2615,9 +2623,11 @@ export const compileToJsTla = (
     preparedModules: [...runtime.modules, view, code.programCode],
     typelessModules: compiled.typelessModules,
     learnEvalSource: (key) =>
-      compileToJsTla(source, fileName, runtime, isModule, model, system, [
-        ...learned,
-        getLearnedSource(key),
-      ]),
+      compileToJsTla(source, fileName, runtime, {
+        isModule,
+        model,
+        system,
+        learned: [...learned, getLearnedSource(key)],
+      }),
   };
 };

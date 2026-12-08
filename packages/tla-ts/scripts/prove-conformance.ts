@@ -7,7 +7,7 @@ import { findMethods, type Method } from "../src/prover/prep/methods";
 import { encodeForBackend } from "../src/prover/prove";
 import { isBackend } from "../src/prover/verdict";
 import { CONFORMANCE_DIRECTORY, CORPORA_DIRECTORY, writeResults } from "./corpora";
-import { runWithCpuLimit } from "./cpu-limit";
+import { createCpuLimitedRunner } from "./cpu-limit";
 import { tlaTs } from "./dist";
 import { runModuleWorkers } from "./module-workers";
 import {
@@ -97,6 +97,8 @@ const getVerdict = (expected: ObligationRecord, actual: ProofObligation | undefi
     return "prover";
   return "agree";
 };
+
+const runWithCpuLimit = createCpuLimitedRunner();
 
 const getCpuProof = async (
   obligation: PrintedObligation,

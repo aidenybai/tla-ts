@@ -20,7 +20,7 @@ const NO_MARKS: Mark[] = [];
 export const usePlaygroundState = () => {
   const file = usePlaygroundFile();
   const compiler = useCompile(file.source, file.fileName);
-  const runner = useRun(true);
+  const runner = useRun({ isWarm: true });
 
   useEffect(() => {
     addEventListener("pagehide", clearCrashNotes);
@@ -102,13 +102,7 @@ export const usePlaygroundState = () => {
   const run = () => {
     if (!isRunnable) return;
     usePlaygroundView.getState().setIsResultShown(true);
-    runner.run({
-      source: compilation.tla,
-      config: compilation.config,
-      modules: compilation.modules,
-      isSearchShown: true,
-      typescript: { source: file.source, fileName: file.fileName },
-    });
+    runner.run({ typescript: { source: file.source, fileName: file.fileName } });
   };
   const discardRun = () => {
     runner.stop();

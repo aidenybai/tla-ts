@@ -6,7 +6,7 @@ import {
   type Definition,
   type Expression,
 } from "./ast";
-import type { ConfigValue, ConstantAssignment, ModelConfig } from "./config";
+import type { ConfigValue, ModelConfig } from "./config";
 import {
   TlaConfigError,
   TlaEvaluationError,
@@ -49,8 +49,13 @@ interface ConfigName {
   module?: string;
 }
 
+interface ConfigRow {
+  args: ConfigValue[];
+  value: ConfigValue;
+}
+
 interface ConfigTable extends ConfigName {
-  rows: ConstantAssignment[];
+  rows: ConfigRow[];
 }
 
 interface LinkedSpecification {
@@ -266,12 +271,12 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
         module: assignment.module,
         rows: [],
       };
-      if (table.rows.length > 0 && table.rows[0].args?.length !== assignment.args.length) {
+      if (table.rows.length > 0 && table.rows[0].args.length !== assignment.args.length) {
         throw new TlaConfigError(
           `The arity of the operator ${assignment.name} is inconsistent in the configuration file.`,
         );
       }
-      table.rows.push(assignment);
+      table.rows.push({ args: assignment.args, value: assignment.value });
       tables.set(tableKey, table);
     }
   };
@@ -442,7 +447,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
   const setTable = (table: ConfigTable) => {
     const toRowValue = isConstant(table) ? toConstantValue : toLiteralValue;
     const rows = table.rows.map((row): [Value[], Value] => [
-      (row.args ?? []).map(toRowValue),
+      row.args.map(toRowValue),
       toRowValue(row.value),
     ]);
     for (const key of getScopedKeys(table))
@@ -465,7 +470,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     const forwarded = values.get(`!${target}`);
     if (forwarded) setValue({ name }, forwarded.value, [getRootKey(name)]);
     for (const row of tables.get(`!${target}`)?.rows ?? [])
-      for (const value of [...(row.args ?? []), row.value]) toConstantValue(value);
+      for (const value of [...row.args, row.value]) toConstantValue(value);
     const targetArity = getTargetArity(target);
     const arity = linked.root.constants.find((constant) => constant.name === name)?.arity;
     if (targetArity !== undefined && targetArity !== arity) throw createArityError(name, target);

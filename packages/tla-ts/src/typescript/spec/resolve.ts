@@ -344,11 +344,7 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-interface Failure {
-  isInvalidTarget: boolean;
-}
-const INVALID_TARGET: Failure = { isInvalidTarget: true };
-const FAILURE: Failure = { isInvalidTarget: false };
+type Failure = "invalid-target" | "failure";
 
 // Node rejects a . or .. or node_modules segment, but only warns of an empty one.
 const INVALID_SEGMENT =
@@ -372,13 +368,13 @@ const resolveTarget = (
       ) {
         throw getStop(`imports ${JSON.stringify(target)}, another package`);
       }
-      return INVALID_TARGET;
+      return "invalid-target";
     }
-    if (INVALID_SEGMENT.test(target.slice(2))) return INVALID_TARGET;
+    if (INVALID_SEGMENT.test(target.slice(2))) return "invalid-target";
     const resolved = new URL(target, packageUrl);
-    if (!resolved.pathname.startsWith(new URL(".", packageUrl).pathname)) return INVALID_TARGET;
+    if (!resolved.pathname.startsWith(new URL(".", packageUrl).pathname)) return "invalid-target";
     if (subpath === "") return resolved;
-    if (INVALID_SEGMENT.test(subpath)) return FAILURE;
+    if (INVALID_SEGMENT.test(subpath)) return "failure";
     const replaced = URL.parse(resolved.href.replaceAll("*", () => subpath));
     if (replaced === null) throw getStop(`maps the subpath ${subpath} to no URL`);
     return replaced;
@@ -399,7 +395,7 @@ const resolveTarget = (
       );
       return found === undefined
         ? resolveFirst(index + 1, last)
-        : found === null || found === INVALID_TARGET
+        : found === null || found === "invalid-target"
           ? resolveFirst(index + 1, found)
           : found;
     };
@@ -410,7 +406,7 @@ const resolveTarget = (
     if (
       keys.some((key) => `${Number(key)}` === key && Number(key) >= 0 && Number(key) < 2 ** 32 - 1)
     ) {
-      return FAILURE;
+      return "failure";
     }
     for (const key of keys) {
       if (key !== "default" && !conditions.has(key)) continue;
@@ -426,7 +422,7 @@ const resolveTarget = (
     }
     return undefined;
   }
-  return target === null ? null : INVALID_TARGET;
+  return target === null ? null : "invalid-target";
 };
 
 const comparePatternKeys = (left: string, right: string) => {

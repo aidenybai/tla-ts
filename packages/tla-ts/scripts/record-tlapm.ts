@@ -17,6 +17,7 @@ import {
 import {
   collapseWhitespace,
   getDigest,
+  getTlapmAbort,
   TLAPM_PATH,
   TLAPM_TEXT_PATH,
   type TlapmDigest,
@@ -43,7 +44,7 @@ const runTlapm = async (path: string) => {
       LIBRARY_PATH,
       basename(path),
     ],
-    dirname(path),
+    { directory: dirname(path) },
   );
   rmSync(cacheDirectory, { recursive: true, force: true });
   return run.output;
@@ -54,10 +55,7 @@ const getError = (output: string, messages: Map<string, string>[]) =>
     ...messages
       .filter((fields) => ["warning", "error"].includes(fields.get("type") ?? ""))
       .map((fields) => (fields.get("msg") ?? "").trim()),
-    output
-      .split("\n")
-      .find((line) => line.includes("tlapm ending abnormally"))
-      ?.trim() ?? "",
+    getTlapmAbort(output) ?? "",
   ]
     .filter((line) => line !== "")
     .join("\n")
@@ -67,7 +65,7 @@ const getError = (output: string, messages: Map<string, string>[]) =>
 const recordModule = async (module: CorpusModule): Promise<TlapmResult> => {
   const output = await runTlapm(module.path);
   const messages = parseToolboxMessages(output);
-  if (output.includes("tlapm ending abnormally")) {
+  if (getTlapmAbort(output) !== undefined) {
     return { id: module.id, status: "error", error: getError(output, messages) };
   }
   const obligations = messages
