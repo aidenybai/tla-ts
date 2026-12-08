@@ -671,6 +671,7 @@ const checkSpec = async (
           isDiffTrace: args.isDiffTrace,
           actionStatistics: args.actionStatistics,
           behaviorFile: args.behaviorFile,
+          shownNames: compiled?.shownNames,
           onSimulation: (output) => {
             if (output.kind === "trace-spec") recordedTraceSpec = output.text;
             else printSimulation(printer, output, timing.startTime);
@@ -685,6 +686,7 @@ const checkSpec = async (
           ...options,
           maxDepth: args.dfidDepth,
           isDiffTrace: args.isDiffTrace,
+          shownNames: compiled?.shownNames,
           onOutput: (output) => {
             if (output.kind === "trace-spec") recordedTraceSpec = output.text;
             else if (output.kind === "success" && uncalledLine !== undefined)
