@@ -3,7 +3,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { mapChildren } from "../../instances";
 import { parseModule } from "../../parser";
 import { printDefinition } from "../../printer";
-import { CODE_KINDS, getCodeStore, walkStoredCode } from "./code-store";
+import { CODE_KINDS, type CodeNode, getCodeStore, walkStoredCode } from "./code-store";
 import { type CodeDefinition, forEachBodyName, materializeDefinition, walkCode } from "./code-tree";
 
 const printText = (definition: OperatorDefinition) => printDefinition(definition).join("\n");
@@ -11,6 +11,32 @@ const printText = (definition: OperatorDefinition) => printDefinition(definition
 const SUSPENDING = ["YieldThen", "YieldStarThen", "AwaitThen", "ReturnThen", "DisposeThen"];
 
 const LOCATION = { line: 0, column: 0 };
+
+const LOOP_BASE = "LoopBase";
+
+const getLinkedLoopName = (base: string, local: string) =>
+  base.startsWith(LOOP_BASE) ? `Loop${base.slice(LOOP_BASE.length)}x${local}` : undefined;
+
+const getLoopName = (value: Expression) => {
+  if (value.kind === "Number") return `Loop${value.text ?? value.value}`;
+  return value.kind === "Apply" &&
+    value.operator === "+" &&
+    value.args[0].kind === "Identifier" &&
+    value.args[1].kind === "Number"
+    ? getLinkedLoopName(value.args[0].name, value.args[1].text ?? String(value.args[1].value))
+    : undefined;
+};
+
+const getStoredLoopName = (value: CodeNode) => {
+  const store = getCodeStore();
+  if (store.kinds[value] === CODE_KINDS.Number) return `Loop${store.getName(value)}`;
+  if (store.kinds[value] !== CODE_KINDS.Apply || store.getName(value) !== "+") return undefined;
+  const base = store.getOperand(value, 0);
+  const local = store.getOperand(value, 1);
+  return store.kinds[base] === CODE_KINDS.Identifier && store.kinds[local] === CODE_KINDS.Number
+    ? getLinkedLoopName(store.getName(base), store.getName(local))
+    : undefined;
+};
 
 const STRICT_KINDS = new Set<Expression["kind"]>([
   "Apply",
@@ -37,8 +63,10 @@ const getReferencedNames = (definition: CodeDefinition) => {
   if (definition.tree === undefined && definition.code === undefined) {
     forEachBodyName(definition, (name) => names.add(name));
     const text = definition.text ?? "";
-    for (const match of text.slice(text.indexOf("==")).matchAll(/\bid \|-> (\d+), labels \|->/g)) {
-      names.add(`Loop${match[1]}`);
+    for (const match of text
+      .slice(text.indexOf("=="))
+      .matchAll(/\bid \|-> (?:LoopBase([\da-z]+) \+ )?(\d+), labels \|->/g)) {
+      names.add(match[1] === undefined ? `Loop${match[2]}` : `Loop${match[1]}x${match[2]}`);
     }
     return names;
   }
@@ -54,13 +82,12 @@ const getReferencedNames = (definition: CodeDefinition) => {
         for (let position = 0; position < count - 1; position++) {
           const field = store.getOperand(node, position);
           const value = store.getOperand(field, 0);
-          if (
+          const loop =
             store.getName(field) === "id" &&
-            store.kinds[value] === CODE_KINDS.Number &&
             store.getName(store.getOperand(node, position + 1)) === "labels"
-          ) {
-            names.add(`Loop${store.getName(value)}`);
-          }
+              ? getStoredLoopName(value)
+              : undefined;
+          if (loop !== undefined) names.add(loop);
         }
         return node;
       },
@@ -76,9 +103,9 @@ const getReferencedNames = (definition: CodeDefinition) => {
       if (expression.kind === "Record") {
         for (const [position, field] of expression.fields.entries()) {
           const next = expression.fields[position + 1];
-          if (field.name === "id" && field.value.kind === "Number" && next?.name === "labels") {
-            names.add(`Loop${field.value.text ?? field.value.value}`);
-          }
+          const loop =
+            field.name === "id" && next?.name === "labels" ? getLoopName(field.value) : undefined;
+          if (loop !== undefined) names.add(loop);
         }
       }
       return expression;
@@ -104,7 +131,7 @@ export const suspendDefinitions = (
 ): CodeDefinition[] => {
   const readers = new Map<string, string[]>();
   for (const definition of definitions) {
-    if (/^Code\d+$/.test(definition.name)) continue;
+    if (/^Code[\da-z]+$/.test(definition.name)) continue;
     for (const name of getReferencedNames(definition)) {
       const names = readers.get(name);
       if (names === undefined) readers.set(name, [definition.name]);
@@ -124,10 +151,7 @@ export const suspendDefinitions = (
     expression.kind === "Record" &&
     expression.fields.some((field) => field.name === "labels") &&
     expression.fields.some(
-      (field) =>
-        field.name === "id" &&
-        field.value.kind === "Number" &&
-        suspending.has(`Loop${field.value.value}`),
+      (field) => field.name === "id" && suspending.has(getLoopName(field.value) ?? ""),
     );
   const isSuspending = (expression: Expression): boolean =>
     (expression.kind === "Apply" &&

@@ -70,6 +70,7 @@ import {
   codeUnits,
   defineOperator,
   getCodeStore,
+  getTextHash,
   INLINE_PLACEMENT,
   installCodeStore,
   isCodeUnitText,
@@ -197,23 +198,21 @@ const getUnitsSequence = (texts: readonly string[]): UnitsSequence =>
     ? { key: texts.map((text) => String.fromCharCode(Number(text))).join(""), isUnits: true }
     : { key: `<<${texts.join(", ")}>>`, isUnits: false };
 
-const MAX_INLINE_UNITS = 3;
+const CONTENT_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
-interface SequenceCounts {
-  units: Map<string, number>;
-  numbers: Map<string, number>;
-}
+const CONTENT_WIDTH = 9;
 
-const createSequenceCounts = (): SequenceCounts => ({ units: new Map(), numbers: new Map() });
+const getContentPrefix = (name: string, module: string) => name.slice(0, name.lastIndexOf(module));
 
-const countSequence = (counts: SequenceCounts, sequence: UnitsSequence) => {
-  const byKey = sequence.isUnits ? counts.units : counts.numbers;
-  byKey.set(sequence.key, (byKey.get(sequence.key) ?? 0) + 1);
+const getContentName = (prefix: string, hash: number) => {
+  let name = "";
+  let rest = hash;
+  for (let digit = 0; digit < CONTENT_WIDTH; digit++) {
+    name = CONTENT_DIGITS[rest % CONTENT_DIGITS.length] + name;
+    rest = Math.floor(rest / CONTENT_DIGITS.length);
+  }
+  return `${prefix}${name}`;
 };
-
-const isInlined = (sequence: UnitsSequence, counts: SequenceCounts) =>
-  (sequence.isUnits ? sequence.key.length : getSequenceNumbers(sequence).length) <=
-    MAX_INLINE_UNITS && (sequence.isUnits ? counts.units : counts.numbers).get(sequence.key) === 1;
 
 const getStoredUnitsDefinition = (unitsName: string, sequence: UnitsSequence) => {
   const units = getSequenceNumbers(sequence);
@@ -228,15 +227,19 @@ const getStoredUnitsDefinition = (unitsName: string, sequence: UnitsSequence) =>
 };
 
 const createUnitsNames = () => {
-  const byUnits = new Map<string, string>();
-  const byText = new Map<string, string>();
+  const keys = new Map<string, string>();
   const sequences: { name: string; sequence: UnitsSequence }[] = [];
   const getName = (sequence: UnitsSequence) => {
-    const names = sequence.isUnits ? byUnits : byText;
-    const known = names.get(sequence.key);
-    if (known !== undefined) return known;
-    const name = `Units${sequences.length + 1}`;
-    names.set(sequence.key, name);
+    const key = `${sequence.isUnits ? "u" : "n"}${sequence.key}`;
+    const name = getContentName("Units", getTextHash(key));
+    const known = keys.get(name);
+    if (known === key) return name;
+    if (known !== undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't name two different sequences ${name}, whose contents hash alike`,
+      );
+    }
+    keys.set(name, key);
     sequences.push({ name, sequence });
     return name;
   };
@@ -314,27 +317,37 @@ interface NamedSpan {
   end: number;
 }
 
-const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
-  const merged = new Map<string, string>();
+const compact = (
+  definitions: readonly CodeDefinition[],
+  modules: ReadonlyMap<string, string>,
+): NamedDefinition[] => {
+  const renamed = new Map<string, string>();
+  const isDropped = new Uint8Array(definitions.length);
   const firsts = new Map<string, string>();
   const shapes = new CodeShapes();
   const firstTrees = new Map<number, NamedSpan[]>();
+  let module: string | undefined;
   const rename = (text: string) =>
-    text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => merged.get(name) ?? name);
+    text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => renamed.get(name) ?? name);
   const renameNode = (expression: Expression) => {
     if (expression.kind === "Identifier")
-      expression.name = merged.get(expression.name) ?? expression.name;
+      expression.name = renamed.get(expression.name) ?? expression.name;
     if (expression.kind === "Apply") {
-      expression.operator = merged.get(expression.operator) ?? expression.operator;
+      expression.operator = renamed.get(expression.operator) ?? expression.operator;
     }
     return expression;
   };
+  const renameModuleNode = (expression: Expression) =>
+    (expression.kind === "Identifier" && modules.get(expression.name) === module) ||
+    (expression.kind === "Apply" && modules.get(expression.operator) === module)
+      ? renameNode(expression)
+      : expression;
   const foldAndShape = (expression: Expression) => {
-    const node = renameNode(foldNode(expression));
+    const node = renameModuleNode(foldNode(expression));
     shapes.addNode(node);
     return node;
   };
-  const folded = definitions.map((definition): CodeDefinition => {
+  const folded = definitions.map((definition, index): CodeDefinition => {
     const name = HOOKS.has(definition.name) ? `Program${definition.name}` : definition.name;
     if (definition.tree === undefined) {
       const text = foldNames(
@@ -344,7 +357,10 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
         const key = `${definition.arity} ${rename(text).slice(name.length)}`;
         const first = firsts.get(key);
         if (first === undefined) firsts.set(key, name);
-        else merged.set(name, first);
+        else {
+          renamed.set(name, first);
+          isDropped[index] = 1;
+        }
       }
       return { name, arity: definition.arity, text };
     }
@@ -353,23 +369,32 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
       tree.body = walkCode(tree.body, foldNode);
       return { name, arity: definition.arity, tree };
     }
+    module = modules.get(name);
+    const prefix = module === undefined ? "" : getContentPrefix(name, module);
     const start = shapes.length;
+    shapes.startContent(prefix);
     shapes.addHead(tree);
     tree.body = walkCode(tree.body, foldAndShape);
-    const hash = shapes.getHash(start);
+    const hash = shapes.getContentHash();
+    const contentName = module === undefined ? name : getContentName(prefix, hash);
     const candidates = firstTrees.get(hash);
-    const first = candidates?.find((candidate) =>
-      shapes.isSame(candidate.start, candidate.end, start, shapes.length),
+    const first = candidates?.find(
+      (candidate) =>
+        (module === undefined || candidate.name === contentName) &&
+        shapes.isSame(candidate.start, candidate.end, start, shapes.length),
     );
+    if (contentName !== name) renamed.set(name, contentName);
     if (first !== undefined) {
-      merged.set(name, first.name);
+      renamed.set(name, first.name);
+      isDropped[index] = 1;
       shapes.length = start;
     } else {
-      const shape = { name, start, end: shapes.length };
+      tree.name = contentName;
+      const shape = { name: contentName, start, end: shapes.length };
       if (candidates === undefined) firstTrees.set(hash, [shape]);
       else candidates.push(shape);
     }
-    return { name, arity: definition.arity, tree };
+    return { name: contentName, arity: definition.arity, tree };
   });
   const unitsNames = createUnitsNames();
   const getTreeSequence = (expression: Expression & { kind: "Tuple" }) =>
@@ -378,34 +403,24 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
         element.kind === "Number" ? (element.text ?? String(element.value)) : "",
       ),
     );
-  const keptDefinitions = folded.filter((definition) => !merged.has(definition.name));
-  const sequenceCounts = createSequenceCounts();
-  for (const definition of keptDefinitions) {
-    if (definition.tree === undefined) continue;
-    walkCode(definition.tree.body, (expression) => {
-      if (isUnits(expression) && expression.kind === "Tuple") {
-        countSequence(sequenceCounts, getTreeSequence(expression));
-      }
-      return expression;
-    });
-  }
   const renameUnits = (expression: Expression) =>
-    isUnits(expression) &&
-    expression.kind === "Tuple" &&
-    !isInlined(getTreeSequence(expression), sequenceCounts)
+    isUnits(expression) && expression.kind === "Tuple"
       ? materializeCode(getCodeStore(), ref(unitsNames.getName(getTreeSequence(expression))))
       : renameNode(expression);
-  const kept = keptDefinitions.map((definition) => {
+  const kept = folded.flatMap((definition, index) => {
+    if (isDropped[index] === 1) return [];
     const tree = definition.tree;
     if (tree !== undefined) {
       const named = getTreeWords(definition);
       tree.body = walkCode(tree.body, renameUnits, visitWord(named));
-      return named;
+      return [named];
     }
-    return getTextWords({
-      ...definition,
-      text: unitsNames.renameText(rename(definition.text ?? "")),
-    });
+    return [
+      getTextWords({
+        ...definition,
+        text: unitsNames.renameText(rename(definition.text ?? "")),
+      }),
+    ];
   });
   return [
     ...unitsNames.sequences.map((entry) => {
@@ -478,21 +493,34 @@ const SEQUENCE = 3;
 
 const compactCode = (
   definitions: readonly CodeDefinition[],
+  modules: ReadonlyMap<string, string>,
   isRowsMoved: boolean,
-): NamedDefinition[] => {
+) => {
   const store = getCodeStore();
   if (isRowsMoved) store.moveRows();
-  const merged = new Map<string, string>();
+  const renamed = new Map<string, string>();
+  const isDropped = new Uint8Array(definitions.length);
   const firsts = new Map<string, string>();
   const shapes = new StoredShapes();
   const firstShapes = new Map<number, NamedSpan[]>();
+  let module: string | undefined;
   const rename = (text: string) =>
-    text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => merged.get(name) ?? name);
+    text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => renamed.get(name) ?? name);
   const renameNode = (node: CodeNode) => {
     const kind = store.kinds[node];
     if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) {
-      const name = merged.get(store.getName(node));
+      const name = renamed.get(store.getName(node));
       if (name !== undefined) store.names[node] = store.getTextId(name);
+    }
+    return node;
+  };
+  const renameModuleNode = (node: CodeNode) => {
+    const kind = store.kinds[node];
+    if (
+      (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) &&
+      modules.get(store.getName(node)) === module
+    ) {
+      renameNode(node);
     }
     return node;
   };
@@ -526,11 +554,11 @@ const compactCode = (
       ? addEvent(isInString ? STRING_WORD : WORD, word, -1)
       : addEvent(NAME_WORD, "", node);
   const foldAndShape = (node: CodeNode) => {
-    const folded = renameNode(foldStoredNode(store, node));
+    const folded = renameModuleNode(foldStoredNode(store, node));
     shapes.addNode(store, folded);
     return record(folded);
   };
-  const foldDefinition = (definition: CodeDefinition): CodeDefinition => {
+  const foldDefinition = (definition: CodeDefinition, index: number): CodeDefinition => {
     const name = HOOKS.has(definition.name) ? `Program${definition.name}` : definition.name;
     const code = definition.code;
     if (code === undefined) {
@@ -541,7 +569,10 @@ const compactCode = (
         const key = `${definition.arity} ${rename(text).slice(name.length)}`;
         const first = firsts.get(key);
         if (first === undefined) firsts.set(key, name);
-        else merged.set(name, first);
+        else {
+          renamed.set(name, first);
+          isDropped[index] = 1;
+        }
       }
       return { name, arity: definition.arity, text };
     }
@@ -550,26 +581,44 @@ const compactCode = (
       walkStoredBody(store, code, (node) => record(foldStoredNode(store, node)), recordWord);
       return { name, arity: definition.arity, code };
     }
+    module = modules.get(name);
+    const prefix = module === undefined ? "" : getContentPrefix(name, module);
     const start = shapes.length;
+    shapes.startContent(prefix);
     shapes.addHead(store, code);
     walkStoredBody(store, code, foldAndShape, recordWord);
-    const hash = shapes.getHash(start);
+    const hash = shapes.getContentHash();
+    const contentName = module === undefined ? name : getContentName(prefix, hash);
     const candidates = firstShapes.get(hash);
-    const first = candidates?.find((candidate) =>
-      shapes.isSame(candidate.start, candidate.end, start, shapes.length),
+    const first = candidates?.find(
+      (candidate) =>
+        (module === undefined || candidate.name === contentName) &&
+        shapes.isSame(candidate.start, candidate.end, start, shapes.length),
     );
+    if (
+      first === undefined &&
+      module !== undefined &&
+      candidates?.some((candidate) => candidate.name === contentName)
+    ) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't name two different definitions ${contentName}, whose contents hash alike`,
+      );
+    }
+    if (contentName !== name) renamed.set(name, contentName);
     if (first !== undefined) {
-      merged.set(name, first.name);
+      renamed.set(name, first.name);
+      isDropped[index] = 1;
       shapes.length = start;
     } else {
-      const shape = { name, start, end: shapes.length };
+      store.names[code] = store.getTextId(contentName);
+      const shape = { name: contentName, start, end: shapes.length };
       if (candidates === undefined) firstShapes.set(hash, [shape]);
       else candidates.push(shape);
     }
-    return { name, arity: definition.arity, code };
+    return { name: contentName, arity: definition.arity, code };
   };
-  const folded = definitions.map((definition) => {
-    const result = foldDefinition(definition);
+  const folded = definitions.map((definition, index) => {
+    const result = foldDefinition(definition, index);
     eventEnds.push(eventKinds.length);
     namedEnds.push(named.length);
     return result;
@@ -583,21 +632,9 @@ const compactCode = (
             store.getName(store.getOperand(node, position)),
           ),
         );
-  const sequenceCounts = createSequenceCounts();
-  const eventSequences: UnitsSequence[] = [];
-  for (let index = 0; index < folded.length; index++) {
-    if (merged.has(folded[index].name)) continue;
-    for (let event = index === 0 ? 0 : eventEnds[index - 1]; event < eventEnds[index]; event++) {
-      if (eventKinds[event] === SEQUENCE) {
-        const sequence = getStoredSequence(eventNodes[event]);
-        eventSequences[event] = sequence;
-        countSequence(sequenceCounts, sequence);
-      }
-    }
-  }
-  const nameSequence = (node: CodeNode, sequence: UnitsSequence) => {
+  const nameSequence = (node: CodeNode) => {
     if (store.kinds[node] === CODE_KINDS.Identifier) return store.getName(node);
-    const name = unitsNames.getName(sequence);
+    const name = unitsNames.getName(getStoredSequence(node));
     store.kinds[node] = CODE_KINDS.Identifier;
     store.placements[node] = INLINE_PLACEMENT;
     store.names[node] = store.getTextId(name);
@@ -606,7 +643,7 @@ const compactCode = (
   };
   if (isRowsMoved) store.moveRows();
   const kept = folded.flatMap((definition, index) => {
-    if (merged.has(definition.name)) return [];
+    if (isDropped[index] === 1) return [];
     if (definition.code === undefined) {
       return [
         getTextWords({ ...definition, text: unitsNames.renameText(rename(definition.text ?? "")) }),
@@ -625,21 +662,22 @@ const compactCode = (
       const kind = eventKinds[event];
       if (kind === WORD || kind === STRING_WORD) visit(eventWords[event], kind === STRING_WORD);
       else if (kind === NAME_WORD) visit(store.getName(eventNodes[event]), false);
-      else if (!isInlined(eventSequences[event], sequenceCounts)) {
-        visit(nameSequence(eventNodes[event], eventSequences[event]), false);
-      }
+      else visit(nameSequence(eventNodes[event]), false);
     }
     return [words];
   });
-  return [
-    ...unitsNames.sequences.map((entry) => {
-      const code = getStoredUnitsDefinition(entry.name, entry.sequence);
-      const words = getStoredWords(store, { name: entry.name, arity: 0, code });
-      walkStoredBody(store, code, keepStoredNode, visitWord(words));
-      return words;
-    }),
-    ...kept,
-  ];
+  return {
+    named: [
+      ...unitsNames.sequences.map((entry) => {
+        const code = getStoredUnitsDefinition(entry.name, entry.sequence);
+        const words = getStoredWords(store, { name: entry.name, arity: 0, code });
+        walkStoredBody(store, code, keepStoredNode, visitWord(words));
+        return words;
+      }),
+      ...kept,
+    ],
+    renamed,
+  };
 };
 
 const keepNode = (expression: Expression) => expression;
@@ -2511,10 +2549,15 @@ export const compileToJsTla = (
                 tree: materializeDefinition(store, definition.code),
               },
         );
-  const named = compactCode(
+  const links = [...program.links].map((link) =>
+    getTextWords({ name: link[0], arity: 0, text: `${link[0]} == ${link[1]}` }),
+  );
+  const compacted = compactCode(
     suspendDefinitions([...program.definitions, ...hostDefinitions], runtime.resumableSteps),
+    program.definitionModules,
     referenceTrees !== undefined,
   );
+  const named = [...compacted.named, ...links];
   const definitions = named.map((item) => item.definition);
   const length = definitions.reduce(
     (total, definition) =>
@@ -2598,7 +2641,13 @@ export const compileToJsTla = (
   const code = layOutProgramCode(parts);
   const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
-    const reference = compact(suspendDefinitions(referenceTrees, runtime.resumableSteps));
+    const reference = [
+      ...compact(
+        suspendDefinitions(referenceTrees, runtime.resumableSteps),
+        program.definitionModules,
+      ),
+      ...links,
+    ];
     checkReferenceLayout(
       laidOut,
       layOutModule(
@@ -2624,7 +2673,12 @@ export const compileToJsTla = (
           ]),
       "",
     ].join("\n"),
-    regions: program.regions,
+    regions: program.regions.map((region) => ({
+      names: region.names,
+      definitions: [
+        ...new Set(region.definitions.map((name) => compacted.renamed.get(name) ?? name)),
+      ],
+    })),
     loadModule: code.loadModule,
     codeLength: laidOut.length,
     preparedModules: [...runtime.modules, view, code.programCode],

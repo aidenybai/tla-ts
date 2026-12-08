@@ -1605,7 +1605,7 @@ export class CodeShapes extends Shapes {
     const known = this.words.get(word);
     const id = known ?? this.words.size;
     if (known === undefined) this.words.set(word, id);
-    this.add(id);
+    this.addText(id, word);
   }
 
   addBounds(bounds: readonly Bound[]) {

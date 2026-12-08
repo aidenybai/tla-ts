@@ -494,15 +494,66 @@ export const walkStoredCode = (
   return node;
 };
 
+const HASH_LOW = 0xde_ad_be_ef;
+const HASH_HIGH = 0x41_c6_ce_57;
+
+const finishHash = (low: number, high: number) => {
+  const finalLow =
+    Math.imul(low ^ (low >>> 16), 2_246_822_507) ^ Math.imul(high ^ (high >>> 13), 3_266_489_909);
+  const finalHigh =
+    Math.imul(high ^ (high >>> 16), 2_246_822_507) ^
+    Math.imul(finalLow ^ (finalLow >>> 13), 3_266_489_909);
+  return 4_294_967_296 * (2_097_151 & finalHigh) + (finalLow >>> 0);
+};
+
+export const getTextHash = (text: string) => {
+  let low = HASH_LOW;
+  let high = HASH_HIGH;
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index);
+    low = Math.imul(low ^ unit, 2_654_435_761);
+    high = Math.imul(high ^ unit, 1_597_334_677);
+  }
+  return finishHash(low, high);
+};
+
 export class Shapes {
   items = new Int32Array(1 << 16);
   length = 0;
+  low = HASH_LOW;
+  high = HASH_HIGH;
 
-  add(item: number) {
+  push(item: number) {
     if (this.length === this.items.length)
       this.items = grow(this.items, this.length + 1, createInts);
     this.items[this.length] = item;
     this.length += 1;
+  }
+
+  mix(unit: number) {
+    this.low = Math.imul(this.low ^ unit, 2_654_435_761);
+    this.high = Math.imul(this.high ^ unit, 1_597_334_677);
+  }
+
+  add(item: number) {
+    this.push(item);
+    this.mix(item);
+  }
+
+  addText(item: number, text: string) {
+    this.push(item);
+    this.mix(text.length);
+    for (let index = 0; index < text.length; index++) this.mix(text.charCodeAt(index));
+  }
+
+  startContent(prefix: string) {
+    this.low = HASH_LOW;
+    this.high = HASH_HIGH;
+    for (let index = 0; index < prefix.length; index++) this.mix(prefix.charCodeAt(index));
+  }
+
+  getContentHash() {
+    return finishHash(this.low, this.high);
   }
 
   getHash(start: number) {
@@ -523,18 +574,49 @@ export class Shapes {
 }
 
 export class StoredShapes extends Shapes {
+  addName(codeStore: CodeStore, name: number) {
+    this.addText(name, codeStore.texts[name]);
+  }
+
   addHead(codeStore: CodeStore, definition: CodeNode) {
     const params = codeStore.counts[definition] - 1;
     const first = codeStore.firsts[definition];
     this.add(codeStore.placements[definition]);
     this.add(params);
     for (let param = 0; param < params; param++) {
-      this.add(codeStore.names[codeStore.operands[first + param]]);
+      this.addName(codeStore, codeStore.names[codeStore.operands[first + param]]);
+    }
+  }
+
+  addUnits(codeStore: CodeStore, node: CodeNode) {
+    const units = codeStore.texts[codeStore.names[node]];
+    this.push(CODE_KINDS.Units);
+    this.push(codeStore.placements[node]);
+    this.push(codeStore.names[node]);
+    this.mix(CODE_KINDS.Tuple);
+    this.mix(codeStore.placements[node]);
+    this.mix(units.length);
+    for (let position = 0; position < units.length; position++) {
+      const unit = units.charCodeAt(position);
+      let scale = 1;
+      let digitCount = 1;
+      while (scale * 10 <= unit) {
+        scale *= 10;
+        digitCount += 1;
+      }
+      this.mix(CODE_KINDS.Number);
+      this.mix(INLINE_PLACEMENT);
+      this.mix(digitCount);
+      for (; scale >= 1; scale /= 10) this.mix(48 + (Math.floor(unit / scale) % 10));
     }
   }
 
   addNode(codeStore: CodeStore, node: CodeNode) {
     const kind = codeStore.kinds[node];
+    if (kind === CODE_KINDS.Units) {
+      this.addUnits(codeStore, node);
+      return;
+    }
     const first = codeStore.firsts[node];
     const count = codeStore.counts[node];
     this.add(kind);
@@ -544,11 +626,10 @@ export class StoredShapes extends Shapes {
       case CODE_KINDS.String:
       case CODE_KINDS.Identifier:
       case CODE_KINDS.FieldAccess:
-      case CODE_KINDS.Units:
-        this.add(codeStore.names[node]);
+        this.addName(codeStore, codeStore.names[node]);
         return;
       case CODE_KINDS.Apply:
-        this.add(codeStore.names[node]);
+        this.addName(codeStore, codeStore.names[node]);
         this.add(count);
         return;
       case CODE_KINDS.Case: {
@@ -561,7 +642,7 @@ export class StoredShapes extends Shapes {
         this.add(count - 1);
         for (let slot = first; slot < first + count - 1; slot++) {
           const definition = codeStore.operands[slot];
-          this.add(codeStore.names[definition]);
+          this.addName(codeStore, codeStore.names[definition]);
           this.addHead(codeStore, definition);
         }
         return;
@@ -572,7 +653,7 @@ export class StoredShapes extends Shapes {
       case CODE_KINDS.Record:
         this.add(count);
         for (let slot = first; slot < first + count; slot++) {
-          this.add(codeStore.names[codeStore.operands[slot]]);
+          this.addName(codeStore, codeStore.names[codeStore.operands[slot]]);
         }
         return;
       case CODE_KINDS.Except:
@@ -585,7 +666,7 @@ export class StoredShapes extends Shapes {
             const step = codeStore.operands[codeStore.firsts[update] + index];
             if (codeStore.kinds[step] === CODE_KINDS.FieldStep) {
               this.add(-1);
-              this.add(codeStore.names[step]);
+              this.addName(codeStore, codeStore.names[step]);
             } else this.add(codeStore.counts[step]);
           }
         }
@@ -598,7 +679,7 @@ export class StoredShapes extends Shapes {
         this.add(count - 1);
         for (let slot = first; slot < first + count - 1; slot++) {
           this.add(-1);
-          this.add(codeStore.names[codeStore.operands[slot]]);
+          this.addName(codeStore, codeStore.names[codeStore.operands[slot]]);
         }
         return;
       default:

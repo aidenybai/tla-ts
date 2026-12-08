@@ -2112,6 +2112,37 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("resumes a module's async function that awaits inside a for, while and do loop", () => {
+    const getSource = (expected: string) => `
+      const log: string[] = [];
+      const settle = (value: number) => new Promise<number>((resolve) => resolve(value));
+      async function main() {
+        for (let index = 0; index < 3; index++) log.push(String(await settle(index)));
+        let count = 0;
+        while (count < 2) {
+          count += await settle(1);
+          log.push("w" + count);
+        }
+        do {
+          log.push("d" + (await settle(count)));
+        } while (false);
+        return log.join("|");
+      }
+      log.push("sync");
+      main().then((result) => {
+        if (result !== "${expected}") throw new Error(result);
+      });
+    `;
+
+    it("agrees with Node", async () => {
+      expect((await checkModule(getSource("sync|0|1|2|w1|w2|d2"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkModule(getSource("sync|0|1|2|w1|w2|d3"))).message).toContain(THREW);
+    });
+  });
+
   describe("queues an async generator's results as promises", () => {
     const getSource = (expected: string) => `
       const log: unknown[] = [];
@@ -4182,7 +4213,7 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
   describe("stops at a direct eval whose context or string differs from the one it compiled", () => {
     const getSource = (code: string) =>
       `class Keyed extends Object { #p = 1; constructor() { super(); this.v = eval(${code}); } }\nif (new Keyed().v !== 2) throw new Error("v");\n`;
-    const pattern = String.raw`\[goal \|-> "eval", source \|-> (Units\d+), strict \|-> TRUE, newTarget \|-> TRUE, superProperty \|-> TRUE, superCall \|-> TRUE, privateNames \|-> \{(Units\d+)\}\]`;
+    const pattern = String.raw`\[goal \|-> "eval", source \|-> (Units\w+), strict \|-> TRUE, newTarget \|-> TRUE, superProperty \|-> TRUE, superCall \|-> TRUE, privateNames \|-> \{(Units\w+)\}\]`;
     const key =
       '[goal |-> "eval", source |-> $1, strict |-> TRUE, newTarget |-> TRUE, superProperty |-> TRUE, superCall |-> TRUE, privateNames |-> {$2}]';
     const MISSED = "tla-ts can't run eval of a string that the program doesn't spell out";

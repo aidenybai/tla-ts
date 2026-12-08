@@ -19,6 +19,7 @@ import {
   getCodeStore,
   getDefinitionArity,
   getDefinitionName,
+  getTextHash,
   ifThen,
   installCodeStore,
   letIn,
@@ -120,6 +121,8 @@ export interface ProgramRegion {
 
 interface SpecializedProgram {
   definitions: CodeDefinition[];
+  definitionModules: ReadonlyMap<string, string>;
+  links: ReadonlyMap<string, number>;
   evals: { entries: EvalEntry[]; functions: FunctionEntry[] } | undefined;
   regions: ProgramRegion[];
   words: Set<string>;
@@ -1022,6 +1025,50 @@ const METHOD_PRODUCTIONS = {
   asyncGenerator: "AsyncGeneratorMethod",
 };
 
+interface ModuleStarts {
+  code: number;
+  loop: number;
+  body: number;
+  instantiation: number;
+  template: number;
+  define: number;
+}
+
+interface CompiledModule {
+  key: string;
+  starts: ModuleStarts;
+}
+
+type LinkedKind = Exclude<keyof ModuleStarts, "define">;
+
+const LINK_PREFIXES: Record<LinkedKind, string> = {
+  code: "CodeBase",
+  loop: "LoopBase",
+  body: "BodyBase",
+  instantiation: "InstantiationBase",
+  template: "TemplateBase",
+};
+
+const KEY_WIDTH = 6;
+
+const getModuleKeys = (files: readonly ProgramFile[]) => {
+  const keys = files.map((file) =>
+    (getTextHash(`${file.kind}\n${file.sourceFile.text}`) % 36 ** KEY_WIDTH)
+      .toString(36)
+      .padStart(KEY_WIDTH, "0"),
+  );
+  const twins = new Map<string, number[]>();
+  for (const [index, key] of keys.entries()) twins.set(key, [...(twins.get(key) ?? []), index]);
+  return keys.map((key, index) => {
+    const indexes = twins.get(key) ?? [];
+    if (indexes.length === 1) return key;
+    const ranked = indexes.toSorted((left, right) =>
+      files[left].path < files[right].path ? -1 : files[left].path > files[right].path ? 1 : 0,
+    );
+    return `${key}y${ranked.indexOf(index)}`;
+  });
+};
+
 export const isHostProcess = (files: readonly ProgramFile[]) =>
   files[0].kind !== "script" && !files.some((file) => isProcessDeclared(file.sourceFile));
 
@@ -1111,12 +1158,45 @@ export const specialize = (
   const words = new Set<string>();
   const argumentCounts = new Set<ts.PropertyAccessExpression>();
   const identifiers = new Set<string>();
-  const codes: { id: number; definition?: CodeNode }[] = [];
+  const codes: { id: number; name: string; module?: string; definition?: CodeNode }[] = [];
   const emptyFunctionCodes: number[] = [];
   const bodies: Code[] = [];
   let isAsync = false;
-  const loops: { id: number; body?: CodeNode }[] = [];
+  const loops: { id: number; name: string; module?: string; body?: CodeNode }[] = [];
   let count = 0;
+  const moduleKeys = getModuleKeys(files);
+  const linkValues = new Map<string, number>();
+  let current: CompiledModule | undefined;
+  const getLinked = (name: string, value: number) => {
+    linkValues.set(name, value);
+    return name;
+  };
+  const getFileNumber = (file: number) =>
+    file === 0 || file > files.length
+      ? numeral(file)
+      : getLinked(`FileNumber${moduleKeys[file - 1]}`, file);
+  const getFileOf = (node: ts.Node) => getFileNumber(fileNumbers.get(node.getSourceFile()) ?? 0);
+  const getLinkedNumber = (kind: LinkedKind, value: number) =>
+    current === undefined
+      ? numeral(value)
+      : apply("+", [
+          getLinked(`${LINK_PREFIXES[kind]}${current.key}`, current.starts[kind]),
+          numeral(value - current.starts[kind]),
+        ]);
+  const getOwnName = (prefix: string, kind: keyof ModuleStarts, value: number) =>
+    current === undefined
+      ? `${prefix}${value}`
+      : `${prefix}${current.key}x${value - current.starts[kind]}`;
+  const getLinkedSite = (node: ts.Node) => {
+    const sourceFile = node.getSourceFile();
+    const file = fileNumbers.get(sourceFile) ?? 0;
+    return file === 0 || file > files.length
+      ? numeral(getSite(node))
+      : apply("+", [
+          getLinked(`SiteBase${moduleKeys[file - 1]}`, fileStarts.get(sourceFile) ?? 0),
+          numeral(node.getStart()),
+        ]);
+  };
   let templateSites = 0;
   const regions: ProgramRegion[] = [];
   let isInRegion = false;
@@ -1133,8 +1213,8 @@ export const specialize = (
     isInRegion = false;
     const added = [
       ...definitions.slice(first.definition).map(getDefinitionName),
-      ...codes.slice(first.code).map((code) => `Code${code.id}`),
-      ...loops.slice(first.loop).map((loop) => `Loop${loop.id}`),
+      ...codes.slice(first.code).map((code) => code.name),
+      ...loops.slice(first.loop).map((loop) => loop.name),
     ];
     if (added.length > 0) regions.push({ names, definitions: added });
     return compiled;
@@ -1159,10 +1239,11 @@ export const specialize = (
       position.line === 0 && files[file - 1].kind === "commonjs"
         ? sourceFile.text.indexOf("{ ") + 2
         : 0;
-    const numbers = [file, position.line + 1, position.character + 1 - wrapper];
-    return numbers.every((number) => number >= 0 && number <= 0xffff)
-      ? codeUnits(String.fromCharCode(...numbers))
-      : tuple(numbers.map(numeral));
+    return tuple([
+      getFileNumber(file),
+      numeral(position.line + 1),
+      numeral(position.character + 1 - wrapper),
+    ]);
   };
 
   const getIdentifierPosition = (node: ts.Identifier) => {
@@ -1195,7 +1276,7 @@ export const specialize = (
       throw new TlaTypeScriptError("tla-ts can't find the source text of this code", node);
     }
     return tuple([
-      numeral(fileNumbers.get(node.getSourceFile()) ?? 0),
+      getFileOf(node),
       numeral(segment.at + range.start - segment.start + 1),
       numeral(segment.at + range.end - segment.start),
     ]);
@@ -1210,12 +1291,13 @@ export const specialize = (
     flavor: Flavor = "normal",
     isBare = false,
   ) => {
+    const name = getOwnName("CodeRecord", "code", id);
     addDefinition(
       defineOperator(
-        `CodeRecord${id}`,
+        name,
         [],
         recordOf([
-          ["id", numeral(id)],
+          ["id", getLinkedNumber("code", id)],
           ["strict", getBool(isStrict)],
           ["kind", string(flavor)],
           ["length", numeral(length)],
@@ -1225,7 +1307,7 @@ export const specialize = (
         ]),
       ),
     );
-    return `CodeRecord${id}`;
+    return name;
   };
 
   const getNaming = (node: ts.Node, kind: string, literal: LiteralName) => {
@@ -1289,12 +1371,14 @@ export const specialize = (
     );
   };
 
-  const addDefinition = (definition: CodeNode) => {
+  const definitionModules = new Map<string, string>();
+  const addDefinition = (definition: CodeNode, module = current?.key) => {
     definitions.push(definition);
+    if (module !== undefined) definitionModules.set(getDefinitionName(definition), module);
   };
   const define = (prefix: string, parameters: string[], body: Operand) => {
     count += 1;
-    const name = `${prefix}${count}`;
+    const name = getOwnName(prefix, "define", count);
     addDefinition(defineOperator(name, parameters, onLine(toCode(body), 2)));
     return name;
   };
@@ -1340,7 +1424,7 @@ export const specialize = (
     const records = entries.map((entry) => {
       instantiations.push(entry.instantiate);
       return recordOf([
-        ["code", numeral(instantiations.length)],
+        ["code", getLinkedNumber("instantiation", instantiations.length)],
         ["mode", string(entry.mode)],
         ["name", codeUnits(entry.name)],
         ["slot", numeral(entry.slot)],
@@ -1616,7 +1700,7 @@ export const specialize = (
             options("r.s", "ctx"),
             apply("HostImportCall", [
               "o.s",
-              numeral(fileNumbers.get(node.getSourceFile()) ?? 0),
+              getFileOf(node),
               apply("Val", ["r"]),
               apply("Val", ["o"]),
             ]),
@@ -2578,7 +2662,7 @@ export const specialize = (
               "f.s",
               tuple([
                 isEvalCode(node) ? apply("TemplateParse", ["f.s", "ctx.lex"]) : numeral(0),
-                numeral(templateSites),
+                getLinkedNumber("template", templateSites),
               ]),
               recordOf([
                 ["TemplateCookedList", tuple(cooked)],
@@ -2973,16 +3057,16 @@ export const specialize = (
 
   const fieldCode = (node: ts.PropertyDeclaration, initializer: ts.Expression) => {
     const id = codes.length + 1;
-    codes.push({ id });
+    codes.push({ id, name: getOwnName("Code", "code", id), module: current?.key });
     const evaluation = named(
       initializer,
       { isStrict: true, isAsyncGenerator: false },
       dot(dot(apply("O", ["s", "f"]), "slots"), "initializerName"),
     );
     codes[id - 1] = {
-      id,
+      ...codes[id - 1],
       definition: defineOperator(
-        `Code${id}`,
+        codes[id - 1].name,
         ["s", "f", "ctx", "args"],
         onLine(
           checked(
@@ -3220,7 +3304,7 @@ export const specialize = (
       locals,
     };
     const id = codes.length + 1;
-    codes.push({ id });
+    codes.push({ id, name: getOwnName("Code", "code", id), module: current?.key });
     const isPlain =
       isSimple &&
       !hasDuplicates &&
@@ -3448,9 +3532,7 @@ export const specialize = (
                   apply("\\cup", [
                     exceptAt(),
                     setOf(
-                      hoisted.map((declaration) =>
-                        tuple(["varEnv", numeral(getSite(declaration))]),
-                      ),
+                      hoisted.map((declaration) => tuple(["varEnv", getLinkedSite(declaration)])),
                     ),
                   ]),
                 ],
@@ -3523,7 +3605,10 @@ export const specialize = (
               "f",
               string(flavor === "generator" ? "GeneratorPrototype" : "AsyncGeneratorPrototype"),
               string(flavor),
-              apply("GeneratorSlots", [context, recordOf([["code", numeral(bodyNumber)]])]),
+              apply("GeneratorSlots", [
+                context,
+                recordOf([["code", getLinkedNumber("body", bodyNumber)]]),
+              ]),
             ]),
             apply("Abrupt", ["g.s", getCompletion("return", apply("Val", ["g"]), "Empty")]),
           )
@@ -3601,15 +3686,17 @@ export const specialize = (
           : getSteps();
     const parameterList = ["s", "f", "ctx", "args"];
     if (slotCount > 0 && !isUnnamed) {
-      addDefinition(defineOperator(`Body${id}`, parameterList, onLine(run, 2)));
+      addDefinition(defineOperator(getOwnName("Body", "code", id), parameterList, onLine(run, 2)));
     }
     if (flavor === "async" && !isUnnamed) {
-      addDefinition(defineOperator(`AsyncBody${id}`, parameterList, onLine(run, 2)));
+      addDefinition(
+        defineOperator(getOwnName("AsyncBody", "code", id), parameterList, onLine(run, 2)),
+      );
     }
     codes[id - 1] = {
-      id,
+      ...codes[id - 1],
       definition: defineOperator(
-        `Code${id}`,
+        codes[id - 1].name,
         parameterList,
         onLine(
           flavor === "async" && !isUnnamed
@@ -3626,7 +3713,7 @@ export const specialize = (
                     "started",
                     apply("AsyncFunctionStep", [
                       apply("Val", ["cap"]),
-                      apply(`AsyncBody${id}`, ["cap.s", "f", "ctx", "args"]),
+                      apply(getOwnName("AsyncBody", "code", id), ["cap.s", "f", "ctx", "args"]),
                     ]),
                   ]),
                 ],
@@ -3641,7 +3728,7 @@ export const specialize = (
                     defineOperator(
                       "r",
                       [],
-                      apply(`Body${id}`, [
+                      apply(getOwnName("Body", "code", id), [
                         except("s", [[[pathTo("frame")], getFrame()]]),
                         "f",
                         "ctx",
@@ -4117,10 +4204,7 @@ export const specialize = (
       if (scope.isStrict) return (state) => apply("Ok", [state, "Empty"]);
       return (state, context) =>
         ifThen(
-          apply("\\in", [
-            tuple([dot(context, "var"), numeral(getSite(node))]),
-            dot(state, "hoisted"),
-          ]),
+          apply("\\in", [tuple([dot(context, "var"), getLinkedSite(node)]), dot(state, "hoisted")]),
           apply("HoistedFunctionEvaluation", [
             state,
             context,
@@ -4205,9 +4289,8 @@ export const specialize = (
     }
     if (ts.isThrowStatement(node)) {
       const thrown = value(node.expression, scope);
-      const site = [fileNumbers.get(node.getSourceFile()) ?? 0, throwIndexes.get(node) ?? 0];
-      return (state, context) =>
-        apply("ThrowAtThen", [tuple(site.map(numeral)), thrown(state, context)]);
+      const site = tuple([getFileOf(node), numeral(throwIndexes.get(node) ?? 0)]);
+      return (state, context) => apply("ThrowAtThen", [site, thrown(state, context)]);
     }
     if (ts.isBreakStatement(node) || ts.isContinueStatement(node)) {
       const type = ts.isBreakStatement(node) ? "break" : "continue";
@@ -4470,11 +4553,11 @@ export const specialize = (
     labels: string[],
   ): Code => {
     const id = loops.length + 1;
-    loops.push({ id });
+    loops.push({ id, name: getOwnName("Loop", "loop", id), module: current?.key });
     const getLabels = () => setOf(labels.map(codeUnits));
     const getLoop = (lets: Operand) =>
       recordOf([
-        ["id", numeral(id)],
+        ["id", getLinkedNumber("loop", id)],
         ["labels", getLabels()],
         ["lets", lets],
       ]);
@@ -4649,7 +4732,7 @@ export const specialize = (
     const isAwait = ts.isForOfStatement(node) && node.awaitModifier !== undefined;
     if (isAwait) isAsync = true;
     const id = loops.length + 1;
-    loops.push({ id });
+    loops.push({ id, name: getOwnName("Loop", "loop", id), module: current?.key });
     const initializer = node.initializer;
     const body = statement(node.statement, scope, []);
     let bind: CodeNode;
@@ -4822,7 +4905,7 @@ export const specialize = (
         apply("ForInOfHeadThen", [
           "ctx",
           recordOf([
-            ["id", numeral(id)],
+            ["id", getLinkedNumber("loop", id)],
             ["labels", setOf(labels.map(codeUnits))],
             ["lets", tuple([])],
             ["it", "Empty"],
@@ -5061,7 +5144,7 @@ export const specialize = (
               hoisted.map((declaration) =>
                 recordOf([
                   ["name", codeUnits(declaration.name?.text ?? "*default*")],
-                  ["site", numeral(getSite(declaration))],
+                  ["site", getLinkedSite(declaration)],
                 ]),
               ),
             ),
@@ -5219,7 +5302,7 @@ export const specialize = (
                     "BindingIdentifier",
                     recordOf([["name", codeUnits(declaration.name?.text ?? "*default*")]]),
                   ],
-                  ["site", numeral(getSite(declaration))],
+                  ["site", getLinkedSite(declaration)],
                 ]),
               ),
             ),
@@ -5312,7 +5395,9 @@ export const specialize = (
     file.targets.size === 0
       ? tuple([])
       : [...file.targets]
-          .map((target) => parenthesized(apply(":>", [codeUnits(target[0]), numeral(target[1])])))
+          .map((target) =>
+            parenthesized(apply(":>", [codeUnits(target[0]), getFileNumber(target[1])])),
+          )
           .reduce((left, right) => apply("@@", [left, right]));
   const getNames = (file: ProgramFile) => setOf((file.names ?? []).map(codeUnits));
   const getFailures = (file: ProgramFile) => {
@@ -5571,13 +5656,13 @@ export const specialize = (
     });
     addDefinition(
       defineOperator(
-        `ModuleNode${number}`,
+        `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
-          ["file", numeral(number)],
+          ["file", getFileNumber(number)],
           ["kind", string("module")],
-          ["facade", numeral(file.facade ?? 0)],
-          ["body", recordOf([["code", numeral(bodies.length)]])],
+          ["facade", getFileNumber(file.facade ?? 0)],
+          ["body", recordOf([["code", getLinkedNumber("body", bodies.length)]])],
           ["hasTopLevelAwait", getBool(hasTopLevelAwait(file.sourceFile))],
           ["imports", tuple(imports)],
           ["exports", tuple(exports)],
@@ -5607,10 +5692,10 @@ export const specialize = (
     const addNode = (code: Operand) =>
       addDefinition(
         defineOperator(
-          `ModuleNode${number}`,
+          `ModuleNode${moduleKeys[number - 1]}`,
           [],
           recordOf([
-            ["file", numeral(number)],
+            ["file", getFileNumber(number)],
             ["kind", string("commonjs")],
             ["code", code],
             ["filename", codeUnits(file.path)],
@@ -5657,10 +5742,10 @@ export const specialize = (
   if (entry.kind === "script" && files.length > 1) {
     addDefinition(
       defineOperator(
-        "ModuleNode1",
+        `ModuleNode${moduleKeys[0]}`,
         [],
         recordOf([
-          ["file", numeral(1)],
+          ["file", getFileNumber(1)],
           ["kind", string("script")],
           ["targets", getTargets(entry)],
           ["names", getNames(entry)],
@@ -5673,10 +5758,10 @@ export const specialize = (
   const jsonCode = (file: ProgramFile, number: number) => {
     addDefinition(
       defineOperator(
-        `ModuleNode${number}`,
+        `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
-          ["file", numeral(number)],
+          ["file", getFileNumber(number)],
           ["kind", string("json")],
           ["isValid", getBool(file.json !== undefined)],
           ["text", codeUnits((file.json ?? "").replace(/^\uFEFF/, ""))],
@@ -5689,10 +5774,10 @@ export const specialize = (
   const rejectedCode = (number: number) => {
     addDefinition(
       defineOperator(
-        `ModuleNode${number}`,
+        `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
-          ["file", numeral(number)],
+          ["file", getFileNumber(number)],
           ["kind", string("rejected")],
         ]),
       ),
@@ -5718,10 +5803,10 @@ export const specialize = (
     );
     addDefinition(
       defineOperator(
-        `ModuleNode${number}`,
+        `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
-          ["file", numeral(number)],
+          ["file", getFileNumber(number)],
           ["kind", string("host")],
           ["code", code],
         ]),
@@ -5729,8 +5814,19 @@ export const specialize = (
     );
     return undefined;
   };
-  const moduleDeclarations = files.map((file, index) =>
-    file.kind === "host"
+  const moduleDeclarations = files.map((file, index) => {
+    current = {
+      key: moduleKeys[index],
+      starts: {
+        code: codes.length,
+        loop: loops.length,
+        body: bodies.length,
+        instantiation: instantiations.length,
+        template: templateSites,
+        define: count,
+      },
+    };
+    return file.kind === "host"
       ? hostCode(file, index + 1)
       : file.kind === "module"
         ? file.isRejected === true
@@ -5740,8 +5836,9 @@ export const specialize = (
           ? commonJsCode(file, index + 1)
           : file.kind === "json"
             ? jsonCode(file, index + 1)
-            : undefined,
-  );
+            : undefined;
+  });
+  current = undefined;
   const program =
     entry.kind === "module"
       ? apply("RunModuleNode", ["s", apply("ModuleNode", [numeral(1)])])
@@ -5804,7 +5901,7 @@ export const specialize = (
     ["s", "f", "ctx", "args", "id"],
     "id",
     codes.length,
-    (code) => apply(`Code${code}`, ["s", "f", "ctx", "args"]),
+    (code) => apply(codes[code - 1].name, ["s", "f", "ctx", "args"]),
     "tla-ts can't call a function the program doesn't define",
   );
   defineDispatch(
@@ -5816,20 +5913,21 @@ export const specialize = (
     "tla-ts can't run a generator the program doesn't define",
   );
   for (const code of codes) {
-    if (code.definition !== undefined) addDefinition(code.definition);
+    if (code.definition !== undefined) addDefinition(code.definition, code.module);
   }
   defineDispatch(
     "LoopIteration",
     ["s", "ctx", "loop", "v"],
     "loop.id",
     loops.length,
-    (id) => apply(`Loop${id}`, ["s", "ctx", "loop", "v"]),
+    (id) => apply(loops[id - 1].name, ["s", "ctx", "loop", "v"]),
     "tla-ts can't run a loop the program doesn't have",
   );
-  for (const current of loops) {
-    if (current.body !== undefined) {
+  for (const compiledLoop of loops) {
+    if (compiledLoop.body !== undefined) {
       addDefinition(
-        defineOperator(`Loop${current.id}`, ["s", "ctx", "loop", "v"], onLine(current.body, 2)),
+        defineOperator(compiledLoop.name, ["s", "ctx", "loop", "v"], onLine(compiledLoop.body, 2)),
+        compiledLoop.module,
       );
     }
   }
@@ -5838,7 +5936,7 @@ export const specialize = (
     ["id"],
     "id",
     files.length === 1 && entry.kind === "script" ? 0 : files.length,
-    (number) => `ModuleNode${number}`,
+    (number) => `ModuleNode${moduleKeys[number - 1]}`,
     "tla-ts can't load a module the program doesn't have",
   );
   defineDispatch(
@@ -5923,6 +6021,8 @@ export const specialize = (
       arity: getDefinitionArity(definition),
       code: definition,
     })),
+    definitionModules,
+    links: linkValues,
     evals: evals.hasCalls ? { entries: evalEntries, functions: functionEntries } : undefined,
     regions,
     words,

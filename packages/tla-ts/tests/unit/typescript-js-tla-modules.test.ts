@@ -67,23 +67,24 @@ const ready = new Promise((resolve) => {
 });
 beforeAll(() => ready);
 
-const checkModules = (files: Record<string, string>, isModule = true, isCodeReturned = false) => {
+const writeModules = (files: Record<string, string>) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-modules-"));
   directories.push(directory);
   for (const entry of Object.entries({ "package.json": '{ "type": "module" }', ...files })) {
     mkdirSync(dirname(join(directory, entry[0])), { recursive: true });
     writeFileSync(join(directory, entry[0]), entry[1]);
   }
-  return new Promise<ModuleResult>((resolve) => {
-    worker.postMessage({
-      id: pending.length,
-      path: join(directory, "main.js"),
-      isModule,
-      isCodeReturned,
-    });
+  return directory;
+};
+
+const checkFile = (path: string, isModule: boolean, isCodeReturned: boolean) =>
+  new Promise<ModuleResult>((resolve) => {
+    worker.postMessage({ id: pending.length, path, isModule, isCodeReturned });
     pending.push(resolve);
   });
-};
+
+const checkModules = (files: Record<string, string>, isModule = true, isCodeReturned = false) =>
+  checkFile(join(writeModules(files), "main.js"), isModule, isCodeReturned);
 
 const checkEntry = (files: Record<string, string>, entry: string) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-kinds-"));
@@ -2555,5 +2556,84 @@ describe("loads each kind of file as Node does", () => {
         expect.stringContaining(message),
       ]);
     });
+  });
+});
+
+describe("compiles an imported module to the same definitions in every program that imports it", () => {
+  const LINK =
+    /^(?:FileNumber|CodeBase|LoopBase|BodyBase|InstantiationBase|TemplateBase|SiteBase)([\da-z]+)$/;
+  const SHARED = `export const log = [];
+export const record = (value) => {
+  for (let index = 0; index < 2; index++) log.push(value + index);
+  return log.length;
+};
+`;
+  const AFTER = `import { twice } from "./other.js";
+import "./user.cjs";
+import { log, record } from "./shared.js";
+log.push(...twice(3));
+record(1);`;
+  const FILES = {
+    "other.js": `${SHARED}export const twice = (value) => [value * 2, value * 2];\n`,
+    "shared.js": SHARED,
+    "user.cjs": 'require("./shared.js");\n',
+    "alone.js": getMain(
+      'import "./user.cjs";\nimport { log, record } from "./shared.js";\nrecord(1);',
+      "1,2",
+    ),
+    "after.js": getMain(AFTER, "6,6,1,2"),
+  };
+  const getWords = (text: string) => text.match(/\b[A-Za-z_]\w*\b/g) ?? [];
+  const getKeys = (code: string) =>
+    new Set(getWords(code).flatMap((word) => LINK.exec(word)?.slice(1, 2) ?? []));
+  const getModuleDefinitions = (code: string, key: string) => {
+    const definitions = new Map(
+      code
+        .slice(0, code.lastIndexOf("\n===="))
+        .split(/\n(?=[A-Za-z_]\w*(?:\([^)\n]*\))? ==)/)
+        .map((text) => [/^\w+/.exec(text)?.[0] ?? "", text] as const),
+    );
+    const isOwn = (word: string) => LINK.exec(word)?.[1] === key && !word.startsWith("FileNumber");
+    const unvisited = [...definitions.entries()]
+      .filter(
+        (entry) =>
+          !LINK.test(entry[0]) &&
+          (getWords(entry[1]).some(isOwn) || entry[1].includes(`[file |-> FileNumber${key},`)),
+      )
+      .map((entry) => entry[0]);
+    const reached = new Map<string, string>();
+    for (let name = unvisited.pop(); name !== undefined; name = unvisited.pop()) {
+      const text = definitions.get(name);
+      if (
+        text === undefined ||
+        reached.has(name) ||
+        LINK.test(name) ||
+        name.startsWith("Program")
+      ) {
+        continue;
+      }
+      reached.set(name, text);
+      unvisited.push(...getWords(text));
+    }
+    return reached;
+  };
+
+  it("agrees with Node", async () => {
+    const directory = writeModules(FILES);
+    const alone = await checkFile(join(directory, "alone.js"), true, true);
+    const after = await checkFile(join(directory, "after.js"), true, true);
+    expect([alone.message, after.message]).toEqual([undefined, undefined]);
+    const aloneKeys = getKeys(alone.code ?? "");
+    const shared = [...getKeys(after.code ?? "")].filter((key) => aloneKeys.has(key));
+    expect(shared).toHaveLength(3);
+    const reached = shared.map((key) => getModuleDefinitions(alone.code ?? "", key));
+    expect(reached.map((definitions) => definitions.size > 0)).toEqual([true, true, true]);
+    expect(shared.map((key) => getModuleDefinitions(after.code ?? "", key))).toEqual(reached);
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      (await checkModules({ ...FILES, "main.js": getMain(AFTER, "6,6,1,3") })).message,
+    ).toContain(THREW);
   });
 });
