@@ -293,7 +293,7 @@ const checkSpec = async (
 ) => {
   const version = printer.version;
   printWelcome(printer);
-  const temporary = java.temporaryDirectory ?? tmpdir();
+  const temporary = java.systemProperties.get("java.io.tmpdir") ?? tmpdir();
   // Deviation from TLC: FilenameToStream.java:185 prints this and returns null, so TLC fails with an NPE at the first standard module, where tla-ts reads its own copy and checks the spec.
   if (version !== "1.7.4" && !fileSystem.existsSync(temporary)) {
     console.error(
