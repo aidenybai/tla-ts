@@ -2441,6 +2441,8 @@ const getExpansion = (
     eager && !definition.isRecursive
       ? { names: eager, params: getLeadingParams(program, definition, scope) }
       : undefined;
+  const getNames = (definition: OperatorDefinition) =>
+    eager && definition.isRecursive ? undefined : names;
   if (binding) {
     const definition = binding.definition;
     const scope = new Map([
@@ -2450,7 +2452,7 @@ const getExpansion = (
         definition,
         expression.args,
         frame,
-        names,
+        getNames(definition),
         getEager(definition, binding.scope),
       ),
     ]);
@@ -2465,7 +2467,7 @@ const getExpansion = (
         definition,
         expression.args,
         frame,
-        names,
+        getNames(definition),
         getEager(definition, new Map()),
       ),
     };
