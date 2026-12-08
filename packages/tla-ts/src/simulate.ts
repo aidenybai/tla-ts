@@ -93,6 +93,7 @@ interface SimulationOptions extends CheckOptions {
   actionStatistics?: ActionStatistics;
   /** TLC's -simulate file=, which writes each behavior that ends without an error to <file>_0_<n> through writeFile. */
   behaviorFile?: string;
+  shownNames?: ReadonlyMap<string, string>;
   onSimulation: (output: SimulationOutput) => void;
   clock?: Clock;
 }
@@ -268,6 +269,7 @@ const createScheduler = (
 export const simulate = (options: SimulationOptions & CliSettings): number => {
   const output = options.onSimulation;
   const clock = options.clock ?? performance;
+  const getShownName = (name: string) => options.shownNames?.get(name) ?? name;
   const capture = createOutputCapture(options.onPrint ?? console.log);
   const prepared = prepareSearch({ ...options, onPrint: capture.print });
   const config = prepared.config;
@@ -611,7 +613,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         const alias = toTraceSteps([node])[0].state;
         reportMessage(
           MESSAGE_CODE.invariantViolatedInitial,
-          `Invariant ${violated.name} is violated by the initial state:\n${formatState(alias)}`,
+          `Invariant ${getShownName(violated.name)} is violated by the initial state:\n${formatState(alias)}`,
         );
         runtime.counterExample = getInitialCounterExample(node);
         reportPostcondition();
@@ -649,7 +651,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         const alias = toTraceSteps([node])[0].state;
         reportMessage(
           MESSAGE_CODE.propertyViolatedInitial,
-          `Property ${predicate.name} is violated by the initial state:\n${formatState(alias)}`,
+          `Property ${getShownName(predicate.name)} is violated by the initial state:\n${formatState(alias)}`,
         );
         runtime.counterExample = getInitialCounterExample(node);
         reportPostcondition();
@@ -766,7 +768,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         if (violated) {
           failure = toWorkerError(
             MESSAGE_CODE.invariantViolatedBehavior,
-            `Invariant ${violated.name} is violated.`,
+            `Invariant ${getShownName(violated.name)} is violated.`,
             node,
           );
           return true;
@@ -775,7 +777,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         if (property) {
           failure = toWorkerError(
             MESSAGE_CODE.actionPropertyViolatedBehavior,
-            `Action property ${property.name} is violated.`,
+            `Action property ${getShownName(property.name)} is violated.`,
             node,
           );
           return true;

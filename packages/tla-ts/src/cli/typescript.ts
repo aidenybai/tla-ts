@@ -62,6 +62,7 @@ export interface CompiledInput extends LearnedInput {
   base?: CheckBase;
   strings?: readonly string[];
   exportTables?: ReadonlyMap<string, number>;
+  shownNames?: ReadonlyMap<string, string>;
 }
 
 const TLC_ESCAPES = new Map([
@@ -658,6 +659,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
     exportCounts: getExportCounts(sourceFile, model),
     frame: model?.isScript === false ? model.frame : undefined,
     exportTables: model?.isScript === false ? model.exportTables : undefined,
+    shownNames: model?.isScript === false ? model.shownNames : undefined,
   };
 };
 
@@ -805,6 +807,7 @@ interface SharedFile {
   notes: string[];
   exportCounts: ExportCounts | undefined;
   frame?: string;
+  shownNames?: ReadonlyMap<string, string>;
 }
 
 export type SharedProgram =
@@ -940,6 +943,7 @@ export const compileSharedProgram = async (
         notes: model.notes,
         exportCounts: model.exportCounts,
         frame: model.frame,
+        shownNames: model.shownNames,
       };
     });
     return {
@@ -1068,6 +1072,7 @@ export const compileSharedFiles = async (
             notes: file.notes,
             exportCounts: file.exportCounts,
             frame: file.frame,
+            shownNames: file.shownNames,
           },
     );
     const sample = inputs.find((input) => input !== undefined);

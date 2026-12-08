@@ -34,6 +34,7 @@ interface JsTlaModel extends JsTlaSpec {
   exportCounts: ExportCounts | undefined;
   frame: string;
   exportTables: ReadonlyMap<string, number>;
+  shownNames: ReadonlyMap<string, string>;
 }
 
 const ENDLESS_STEPS = 20;
@@ -1908,6 +1909,13 @@ export const planModel = (
   };
   for (const item of config.invariants) defineInvariant(item);
   for (const item of config.constraints) defineInvariant(item);
+  const getShownName = (name: string) => {
+    const binding = bindings.get(name);
+    return (
+      today.imported.get(binding ?? "")?.path ??
+      (binding === "*default*" ? "default" : (binding ?? name))
+    );
+  };
   const thrown: string[] = [];
   const changes: string[] = [];
   const convertedTables = new Map<string, string>();
@@ -2030,10 +2038,7 @@ export const planModel = (
       );
       thrown.push(outcome);
       const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
-      const binding = bindings.get(name);
-      const shownName =
-        today.imported.get(binding ?? "")?.path ??
-        (binding === "*default*" ? "default" : (binding ?? name));
+      const shownName = getShownName(name);
       const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(IF ${outcome}[2] THEN ${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1] ELSE ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
@@ -2476,6 +2481,9 @@ export const planModel = (
       exportCounts: today.exportCounts,
       frame: `${today.text}\n${today.config}`,
       exportTables,
+      shownNames: new Map(
+        [...config.invariants, ...config.properties].map((name) => [name, getShownName(name)]),
+      ),
     };
   };
   return {
