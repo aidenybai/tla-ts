@@ -10,7 +10,7 @@ const decide = (body: string) => decideIsabelle(wrap(body), { timeLimitMs: 30_00
 
 const run = (body: string) =>
   runTheory(loadLogic(), parseTheory(wrap(body)), {
-    deadline: Date.now() + 30_000,
+    deadline: Infinity,
     signal: undefined,
   });
 

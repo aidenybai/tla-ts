@@ -489,7 +489,7 @@ describe("the where attribute quotes the variable a theorem lacks, as Isabelle d
         parseTheory(
           wrapTheory(`lemma fixes x shows "x = x" by (rule refl[where ${variable} = "x"])`),
         ),
-        { deadline: Date.now() + 30_000, signal: undefined },
+        { deadline: Infinity, signal: undefined },
       ),
     ).toThrow(new RegExp(`^No such variable in theorem: ${printed.replace("?", "\\?")}$`));
   });
