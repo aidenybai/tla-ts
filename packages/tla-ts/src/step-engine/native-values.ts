@@ -188,6 +188,11 @@ export const dataDesc = (
 const INT_LIMIT = 1073741824;
 const view = new DataView(new ArrayBuffer(8));
 
+export const hasNoLimbs = (number: number) =>
+  !Number.isFinite(number) ||
+  Object.is(number, -0) ||
+  (Number.isInteger(number) && Math.abs(number) < INT_LIMIT);
+
 export const numberToTla = (number: number): Value => {
   const constants = registers.constants;
   const emptyTuple = constants.emptyTuple;
