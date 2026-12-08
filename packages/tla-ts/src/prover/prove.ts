@@ -155,7 +155,6 @@ interface Encoder {
   getNote?: (decision: Decision) => string | undefined;
 }
 
-// The frontend for every backend but LS4, Isabelle included.
 const shipFirstOrder = (sequent: Sequent, settings: BackendSettings) => {
   const processed = processObligation(sequent);
   return settings.isFlattened ? flatten(processed) : processed;

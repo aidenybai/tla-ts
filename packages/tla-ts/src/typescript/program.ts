@@ -291,7 +291,6 @@ export const getProjectCompilerOptions = (path: string, system: ProgramSystem) =
   return project === undefined ? undefined : getProjectOptions(project.options);
 };
 
-/** The code file whose types the program of a check of entry reads for the values an import brings. */
 export const getTypedFile = (
   literal: ts.StringLiteralLike,
   entry: string,
