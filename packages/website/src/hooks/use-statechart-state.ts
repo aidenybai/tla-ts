@@ -172,29 +172,17 @@ export const useStatechartState = (
       if (!moved.has(link.fromIndex) && !moved.has(link.toIndex)) return link;
       const upper = cells[link.fromIndex];
       const lower = cells[link.toIndex];
-      const upX = upper.x + link.fromDx;
-      const upBottom = upper.top + upper.height;
-      const lowX = lower.x + link.toDx;
-      const lowTop = lower.top + (link.isSide ? lower.height : 0);
-      const shape = getCurve(
-        upX,
-        upBottom,
-        lowX,
-        lowTop,
-        link.isUp,
-        link.place,
-        LABEL_HEIGHT_PX,
-        link.lanes,
-        link.isSide,
-      );
-      const box = getLabelBox(
-        getCurvePoints(upX, upBottom, lowX, lowTop, link.isUp, link.lanes, link.isSide),
-        link.labelWidth,
-        cards,
-        taken,
-        [],
-        [],
-      );
+      const ends = {
+        upX: upper.x + link.fromDx,
+        upBottom: upper.top + upper.height,
+        lowX: lower.x + link.toDx,
+        lowTop: lower.top + (link.isSide ? lower.height : 0),
+        isUp: link.isUp,
+        lanes: link.lanes,
+        isSide: link.isSide,
+      };
+      const shape = getCurve(ends, link.place);
+      const box = getLabelBox(getCurvePoints(ends), link.labelWidth, cards, taken, [], []);
       taken.push(box);
       return {
         ...link,
