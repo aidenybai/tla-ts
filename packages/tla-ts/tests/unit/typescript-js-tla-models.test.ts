@@ -226,7 +226,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("rejects another result", async () => {
       const result = await checkModel(getSource(4));
-      expect(result.status).toBe("assumption-violation");
+      expect(result.status).toBe("invariant-violation");
       expect(result.message ?? "").not.toContain("The invariant of isTotal is equal to FALSE");
     });
   });
@@ -2711,7 +2711,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "IN IF i = 0 THEN True ELSE IF rs[i].type",
         "IN IF i = 0 THEN False ELSE IF rs[i].type",
       ]);
-      expect(result.status).toBe("assumption-violation");
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("the native call differs from JS.tla's");
     });
   });
 

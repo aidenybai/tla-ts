@@ -8,7 +8,7 @@ import {
   getPageRecord,
   getShape,
   isCanonicalPage,
-  PROMISE_BITS,
+  REJECTION_BITS,
   truncatePage,
   updateFunction,
   VALUE_LAZY_RANGE,
@@ -30,6 +30,7 @@ import {
   getList,
   getNumber,
   getString,
+  isFunctionValue,
   lookup,
   type EnvironmentLayout,
   type Field,
@@ -140,9 +141,6 @@ const bindingToTla = (binding: NBinding) => {
   ]);
   return binding.tla;
 };
-
-const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
-  typeof value === "object" && value.kind === "Function";
 
 class NRandomKey {
   readonly value: Value;
@@ -340,18 +338,18 @@ class ObjectRow implements FunctionValue {
   flags = VALUE_LAZY_RANGE;
   readonly heap: NativeHeap;
   readonly constants: Constants;
-  readonly base: FunctionValue | undefined;
+  base: FunctionValue | undefined;
   readonly proto: NativeValue;
   readonly ext: boolean;
   readonly isRandomKeyed: boolean;
   readonly objectClass: string;
   readonly slots: Value;
   readonly privs: Value;
-  readonly propsTla: Value;
-  readonly keysTla: Value;
-  readonly buckets: Buckets | undefined;
-  readonly keys: HeapKey[] | undefined;
-  readonly reads: Map<NKey, NDesc | null> | undefined;
+  propsTla: Value;
+  keysTla: Value;
+  buckets: Buckets | undefined;
+  keys: HeapKey[] | undefined;
+  reads: Map<NKey, NDesc | null> | undefined;
   made: FunctionValue | undefined = undefined;
 
   constructor(heap: NativeHeap, id: number) {
@@ -383,10 +381,30 @@ class ObjectRow implements FunctionValue {
     if (this.made === undefined) {
       this.made = deriveWith(this, deriveObject);
       finishLazyRange(this, this.made);
+      rebaseObject(this, this.made);
     }
     return this.made.range;
   }
 }
+
+const rebaseObject = (row: ObjectRow, made: FunctionValue) => {
+  const buckets = row.buckets;
+  const reads = row.reads;
+  if (reads !== undefined) {
+    const rebased = new Map<NKey, NDesc | null>();
+    for (const [key, read] of reads) {
+      const written = buckets?.get(typeof key === "string" ? getBucket(key) : NAMED);
+      const descriptor = written === undefined ? read : written.get(key);
+      if (descriptor !== undefined) rebased.set(key, descriptor);
+    }
+    row.reads = rebased;
+  }
+  row.base = made;
+  row.propsTla = getFieldOf(made, FIELDS.props);
+  row.keysTla = getFieldOf(made, FIELDS.keys);
+  row.buckets = undefined;
+  row.keys = undefined;
+};
 
 export const getObjectClass = (record: Value | undefined) =>
   record instanceof ObjectRow ? record.objectClass : getField(record, FIELDS.class);
@@ -466,15 +484,15 @@ class EnvironmentRow implements FunctionValue {
   flags = VALUE_LAZY_RANGE;
   readonly heap: NativeHeap;
   readonly constants: Constants;
-  readonly base: FunctionValue | undefined;
-  readonly builtShape: Shape | undefined;
+  base: FunctionValue | undefined;
+  builtShape: Shape | undefined;
   readonly environmentKind: string;
   readonly outer: number;
   readonly names: string[];
   readonly values: Value[];
-  readonly bindingsTla: Value;
-  readonly bindings: Map<string, NBinding> | undefined;
-  readonly bindingReads: Map<string, NBinding | null> | undefined;
+  bindingsTla: Value;
+  bindings: Map<string, NBinding> | undefined;
+  bindingReads: Map<string, NBinding | null> | undefined;
   readonly hasBindings: boolean;
   made: FunctionValue | undefined = undefined;
 
@@ -509,10 +527,25 @@ class EnvironmentRow implements FunctionValue {
     if (this.made === undefined) {
       this.made = deriveWith(this, deriveEnvironment);
       finishLazyRange(this, this.made);
+      rebaseEnvironment(this, this.made);
     }
     return this.made.range;
   }
 }
+
+const rebaseEnvironment = (row: EnvironmentRow, made: FunctionValue) => {
+  const bindings = row.bindings;
+  const reads = row.bindingReads;
+  if (reads !== undefined) {
+    const rebased = new Map<string, NBinding | null>();
+    for (const [name, read] of reads) rebased.set(name, bindings?.get(name) ?? read);
+    row.bindingReads = rebased;
+  }
+  row.base = made;
+  row.builtShape = undefined;
+  if (row.hasBindings) row.bindingsTla = getFieldOf(made, FIELDS.b);
+  row.bindings = undefined;
+};
 
 const cloneBuckets = (buckets: Buckets | undefined) => {
   if (buckets === undefined) return undefined;
@@ -776,13 +809,12 @@ export class NativeHeap {
       const id = this.dirtyObjects[index];
       if (this.objectClass[id] === "promise" && isRejection(this.slots[id])) return true;
     }
-    for (let id = 1; id <= this.objectSize; id++) {
-      if (this.isObjectDirty[id] === true) continue;
+    for (let id = 1; id <= this.baseObjectSize; id++) {
       const source = this.objectPages[(id - 1) >> PAGE_BITS];
       const slot = (id - 1) & (PAGE_SIZE - 1);
       if (isCanonicalPage(source)) {
         const bits =
-          (source.edges[PROMISE_BITS + (slot >> 5)] | (source.writtenSlots?.[slot >> 5] ?? 0)) >>>
+          (source.edges[REJECTION_BITS + (slot >> 5)] | (source.writtenSlots?.[slot >> 5] ?? 0)) >>>
           (slot & 31);
         if (bits === 0) {
           id = ((id - 1) | 31) + 1;
@@ -790,7 +822,9 @@ export class NativeHeap {
         }
         if ((bits & 1) === 0) continue;
       }
-      if (isRejectedPromise(getRecordAt(source, slot))) return true;
+      if (this.isObjectDirty[id] !== true && isRejectedPromise(getRecordAt(source, slot))) {
+        return true;
+      }
     }
     return false;
   }

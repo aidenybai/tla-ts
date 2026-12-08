@@ -24,7 +24,7 @@ import { getUnique, type Counter, type ObligationKind } from "./proof";
 import type { OldMethod } from "./pragma";
 import { createSimplifier } from "./simplify";
 import { createModuleConverter } from "./source";
-import { tokenize } from "../lexer";
+import { tokenize, MODULE_HEADER } from "../lexer";
 import { parse } from "../parser";
 import type { Module } from "../ast";
 
@@ -35,7 +35,6 @@ interface ObligationSource {
 
 export interface PrintedObligation {
   id: number;
-  location: string;
   locus: Locus | undefined;
   text: string;
   kind: ObligationKind;
@@ -59,11 +58,9 @@ interface ObligationOptions {
   printing?: PrinterOptions;
 }
 
-const MODULE_HEADER = /-{4,} *MODULE/;
-
 const END_FAILURE = "Unexpected EOF";
 
-const formatLocus = (locus: Locus | undefined) =>
+export const formatLocus = (locus: Locus | undefined) =>
   locus ? `${locus.startLine}:${locus.startColumn}:${locus.endLine}:${locus.endColumn}` : "";
 
 const findTab = (source: string) => {
@@ -331,7 +328,6 @@ export const getObligations = (
       return [
         {
           id: index + 1,
-          location: formatLocus(location),
           locus: location,
           text,
           kind: obligation.kind,

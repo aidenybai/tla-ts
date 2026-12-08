@@ -2,6 +2,7 @@ import { getTlcFingerprint } from "./tlc/fingerprint";
 import { createJavaRandom, type JavaRandom } from "./tlc/random";
 import { createFunction, createRecord, type Value } from "./values";
 import type { EvalControl } from "./evaluate";
+import type { LiveSource } from "./liveness-checker";
 import type { SpecAction } from "./spec-description";
 import type { TlcVersion } from "./tlc/version";
 
@@ -19,7 +20,7 @@ export interface CheckerRuntime {
   counterExample: Value | undefined;
   counterExamples: WeakSet<Value & object>;
   deferred: ((next: Value[]) => void) | undefined;
-  setLivenessSource: (index: number | undefined) => void;
+  setLivenessSource: (source: LiveSource | undefined) => void;
   getCurrentState: () => Value[] | undefined;
   getFingerprint: (state: Value[]) => bigint;
   getRandom: () => JavaRandom;

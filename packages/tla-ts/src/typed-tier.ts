@@ -204,6 +204,7 @@ interface Compiled {
   type: Type;
   emit: () => string;
   isInfallible?: () => boolean;
+  emitEqualTo?: (other: string) => string | undefined;
 }
 
 const isInfallible = (compiled: Compiled) => compiled.isInfallible?.() === true;
@@ -4581,6 +4582,31 @@ const compileExcept = (
       });
       return `(() => { const ${result} = (${base.emit()}).slice(); ${statements.join(" ")} return ${result}; })()`;
     },
+    emitEqualTo: (other) => {
+      const resolved = closeType(base.type);
+      if (
+        updates.length !== 1 ||
+        updates[0].steps.length !== 1 ||
+        (resolved.kind !== "Fn" && resolved.kind !== "Seq") ||
+        getMap(resolved)
+      )
+        return undefined;
+      rejectMixedKeys(resolved);
+      const update = updates[0];
+      const element = resolved.kind === "Fn" ? resolved.range : resolved.element;
+      const left = getName(program, "t");
+      const right = getName(program, "x");
+      const index = getName(program, "i");
+      const value = getName(program, "e");
+      const position = getName(program, "j");
+      const same = getSameCode(
+        program,
+        element,
+        `${left}[${position}]`,
+        `${position} === ${index} ? ${value} : ${right}[${position}]`,
+      );
+      return `(() => { const ${left} = (${other}); const ${right} = (${base.emit()}); const ${index} = ${update.steps[0](right).index}; if (${index} < 0 || ${index} >= ${right}.length) H.deopt(); const ${update.old} = ${right}[${index}]; const ${value} = ${update.value.emit()}; if (${left}.length !== ${right}.length) return false; for (let ${position} = 0; ${position} < ${right}.length; ${position}++) { if (!(${same})) return false; } return true; })()`;
+    },
   };
 };
 
@@ -5011,13 +5037,16 @@ const compileBuiltin = (
           },
         };
       }
-      return binary(
-        left,
-        right,
-        createBool(),
-        (leftCode, rightCode) =>
-          `${isEqual ? "" : "!"}(${getSameCode(program, left.type, leftCode, rightCode)})`,
-      );
+      return {
+        type: createBool(),
+        emit: () => {
+          const leftCode = left.emit();
+          const same =
+            right.emitEqualTo?.(leftCode) ??
+            getSameCode(program, left.type, leftCode, right.emit());
+          return `${isEqual ? "" : "!"}(${same})`;
+        },
+      };
     }
     const arithmetic = ARITHMETIC.get(operator);
     if (arithmetic) {
@@ -9667,14 +9696,17 @@ const search = (
         },
         holdsStep: stepPositions.length > 0 ? compiled.liveStep : undefined,
         isShared: true,
+        isLevelRead: false,
         isSame: isImaged ? isSame : () => true,
         setSource: () => {},
       },
       {
         getFingerprint: (successor) => liveFingerprints.data[successor.index],
-        forEachActionSuccessors: (index, state, onSuccessors) => {
+        getLevel: (index) => getDepth(index),
+        forEachActionSuccessors: (source, onSuccessors) => {
+          const state = source.state;
           const successors: LiveSuccessor<Plain[]>[] = [];
-          program.level.value = getDepth(index) + 1;
+          program.level.value = source.level + 1;
           compiled.next(state, (successor) => {
             if (!isInModel(compiled, successor, state)) return;
             hashState(compiled, isEncoded, successor, keys, keyHash);
@@ -9727,9 +9759,14 @@ const search = (
   const level = { depth: 1, end: statistics.distinct };
   const depthEnds: number[] = [];
   const getDepth = (index: number) => {
-    let depth = 1;
-    while (depth <= depthEnds.length && index >= depthEnds[depth - 1]) depth++;
-    return depth;
+    let low = 0;
+    let high = depthEnds.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (index >= depthEnds[middle]) low = middle + 1;
+      else high = middle;
+    }
+    return low + 1;
   };
   const expansion = { successors: 0, newStates: 0 };
   const liveSuccessors: LiveSuccessor<Plain[]>[] = [];

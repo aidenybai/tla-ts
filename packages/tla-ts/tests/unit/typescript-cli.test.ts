@@ -754,6 +754,88 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it.each([
+    ["object", true],
+    ["1 | 2", false],
+  ])(
+    "names each export it calls no part of as Node imports it, where it takes %s",
+    (type, isUnlisted) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "names.ts"),
+        `export const $ = (s: ${type}): number => 1;\nexport const $$ = (s: ${type}): number => 2;\nexport const f = (s: ${type}): number => 3;\nexport const café = (s: ${type}): number => 4;\nexport const $async = async (s: ${type}): Promise<number> => 5;\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          'console.log(JSON.stringify(Object.keys(await import("./names.ts"))));',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const exported: string[] = JSON.parse(node.stdout);
+      const result = runCli(directory, ["names.ts"]);
+      expect((result.stdout.match(/(?<=^tla-ts calls no )\S+(?=:)/gm) ?? []).toSorted()).toEqual(
+        isUnlisted ? exported.toSorted() : ["$async"],
+      );
+    },
+  );
+
+  it.each(["!==", "==="])(
+    "names an invariant of a module without state that Node finds false, where it compares %s",
+    (operator) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "deno.ts"),
+        `export const isDeno = () => typeof Deno ${operator} "undefined";\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "-e", 'console.log((await import("./deno.ts")).isDeno());'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const result = runCli(directory, ["deno.ts"]);
+      expect(result.status).toBe(node.stdout.trim() === "true" ? 0 : 12);
+      expect(result.stdout).toContain(
+        node.stdout.trim() === "true"
+          ? "No error has been found"
+          : "Error: Invariant isDeno is violated by the initial state:",
+      );
+    },
+  );
+
+  it.each([
+    [
+      "a comment",
+      "// comment\nlet t: ReturnType<typeof setTimeout> | null = null;\nexport const start = (): void => {\n  if (t === null) t = setTimeout(() => {}, 10);\n};\n",
+    ],
+    [
+      "export on the same line",
+      "export const start = (): void => { if (t === undefined) t = setTimeout(() => {}, 10); };\nlet t: ReturnType<typeof setTimeout> | undefined;\n",
+    ],
+    [
+      "a list of exports",
+      "export {\n  start,\n};\nlet t: ReturnType<typeof setTimeout> | undefined;\nconst start = (): void => {\n  if (t === undefined) t = setTimeout(() => {}, 10);\n};\n",
+    ],
+  ])("stops at the place where Node reads setTimeout, after %s", (_label, source) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "timer.ts"), source);
+    const node = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `globalThis.setTimeout = undefined;\nconst { start } = await import("./timer.ts");\ntry {\n  start();\n} catch (error) {\n  console.log(/timer\\.ts:\\d+:\\d+/.exec(error.stack)[0]);\n}`,
+      ],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(getExit(runCli(directory, ["timer.ts"]))).toEqual([
+      255,
+      `TlaTypeScriptError: ${node.stdout.trim()} tla-ts can't read the value of setTimeout\n`,
+    ]);
+  });
+
   describe("reports each export that throws, with its own message, where -strictThrows fails on any throw", () => {
     const getModel = (secondThrows: string) =>
       `export const first = (n: 0 | 1 | 2) => {\n  if (n === 1) throw new Error("first " + n);\n  return n;\n};\nexport const second = (flag: boolean) => {\n  if (${secondThrows}) throw new RangeError("second " + flag);\n  return flag;\n};\nexport const third = (n: 0 | 1) => n + 1;\n`;
@@ -2389,4 +2471,38 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("No error has been found");
     });
   });
+
+  it.each([
+    ["f", 2, []],
+    ["$small", 2, []],
+    ["f", 3, []],
+    ["f", 2, ["-simulate", "num=10"]],
+    ["f", 0, ["-simulate", "num=10"]],
+    ["$small", 2, ["-dfid", "5"]],
+    ["f", 0, ["-dfid", "5"]],
+  ])(
+    "names the invariant %s that holds below %i as the module exports it, with flags %j",
+    (name, bound, flags) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "count.ts"),
+        `let n = 0;\nexport const inc = () => {\n  if (n < 2) n++;\n};\nexport const ${name} = () => n < ${bound};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import("./count.ts");\nconst held = [m[${JSON.stringify(name)}]()];\nfor (let step = 0; step < 2; step++) {\n  m.inc();\n  held.push(m[${JSON.stringify(name)}]());\n}\nconsole.log(held.every(Boolean));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const isHeld = node.stdout.trim() === "true";
+      const result = runCli(directory, [...flags, "count.ts"]);
+      expect(result.status).toBe(isHeld ? 0 : 12);
+      expect(result.stdout).toContain(
+        isHeld ? "No error has been found" : `Error: Invariant ${name} is violated`,
+      );
+    },
+  );
 });

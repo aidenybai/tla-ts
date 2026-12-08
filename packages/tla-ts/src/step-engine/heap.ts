@@ -13,8 +13,6 @@ import {
 } from "../values";
 import { TlaStepEngineFallback } from "../errors";
 
-export const NAMED_BUCKET = -1;
-
 export const createShape = (written: string[]) => {
   const order = written
     .map((_entry, index) => index)
@@ -53,7 +51,9 @@ export const createEnvironmentLayout = (names: string[]): EnvironmentLayout => (
   builtShape: createShape(getBuiltNames(names, true)),
 });
 
-const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
+export const DECLARATIVE_KINDS = new Set(["declarative", "catch", "function", "module"]);
+
+export const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
 
 export interface Field {
@@ -281,43 +281,4 @@ export const findUnitsPosition = (map: Value, text: string, typedShape: number) 
     else high = middle - 1;
   }
   return -1;
-};
-
-const getUnitsKey = (units: Value): string => {
-  const elements = getList(units);
-  let text = "";
-  for (let index = 0; index < elements.length; index++) {
-    text += String.fromCharCode(getNumber(elements[index]));
-  }
-  return text;
-};
-
-export const getPropertyKey = (key: Value): string => {
-  const type = getField(key, FIELDS.type);
-  if (type === "string") return `s${getUnitsKey(getFieldOf(key, FIELDS.value))}`;
-  if (type === "symbol") return `y${getNumber(getField(key, FIELDS.id))}`;
-  throw new TlaStepEngineFallback("a property key of another type");
-};
-
-const INDEX_LIMIT = [52, 50, 57, 52, 57, 54, 55, 50, 57, 53];
-
-export const getBucket = (key: string) => {
-  if (key.charCodeAt(0) !== 115 || key.length === 1 || key.length > 11) return NAMED_BUCKET;
-  const length = key.length - 1;
-  for (let index = 1; index < key.length; index++) {
-    const unit = key.charCodeAt(index);
-    if (unit < 48 || unit > 57) return NAMED_BUCKET;
-  }
-  if (length > 1 && key.charCodeAt(1) === 48) return NAMED_BUCKET;
-  if (length === INDEX_LIMIT.length) {
-    for (let index = 0; index < length; index++) {
-      const unit = key.charCodeAt(index + 1);
-      if (unit !== INDEX_LIMIT[index]) {
-        if (unit > INDEX_LIMIT[index]) return NAMED_BUCKET;
-        break;
-      }
-      if (index === length - 1) return NAMED_BUCKET;
-    }
-  }
-  return length <= 2 ? 0 : Number(key.slice(1, -2));
 };

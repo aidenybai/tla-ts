@@ -1,4 +1,5 @@
 import { defineRule } from "vite-plus/lint/plugins";
+import { getMethodName } from "./syntax";
 
 export const noCharSplits = defineRule({
   meta: {
@@ -8,9 +9,7 @@ export const noCharSplits = defineRule({
   },
   create: (context) => ({
     CallExpression: (node) => {
-      const callee = node.callee;
-      if (callee.type !== "MemberExpression" || callee.computed) return;
-      if (callee.property.type !== "Identifier" || callee.property.name !== "split") return;
+      if (getMethodName(node) !== "split") return;
       const separator = node.arguments[0];
       if (node.arguments.length === 1 && separator.type === "Literal" && separator.value === "") {
         context.report({ node, messageId: "split" });

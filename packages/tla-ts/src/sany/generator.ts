@@ -323,7 +323,11 @@ export const parseSanySpecification = (
     const cached = sources.get(name);
     if (cached) return cached;
     if (text === undefined) {
-      throw new TlaMissingModuleError(name, importer, options.version !== "1.7.4");
+      throw new TlaMissingModuleError(
+        name,
+        importer,
+        options.version === "1.7.4" ? undefined : importer,
+      );
     }
     options.onParse?.(name);
     const parsed = parseSource(name, text);

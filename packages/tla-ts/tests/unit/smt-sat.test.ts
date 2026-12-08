@@ -10,6 +10,7 @@ import { IncSatSolver } from "../../src/prover/smt/solver/sat/inc-sat-solver";
 import { Solver } from "../../src/prover/smt/solver/sat/solver";
 import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
 import { type CardinalityEncoding, PsortNw } from "../../src/prover/smt/solver/sorting-network";
+import { createRandom } from "./random";
 
 const run = (lines: string[]) => {
   const output: string[] = [];
@@ -20,13 +21,7 @@ const run = (lines: string[]) => {
 const NUM_VARS = 54;
 
 const getClauses = () => {
-  let state = 8;
-  const getNext = () => {
-    state = (state + 0x6d2b79f5) | 0;
-    const mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    const remixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return (remixed ^ (remixed >>> 14)) >>> 0;
-  };
+  const getNext = createRandom(8);
   return Array.from({ length: 221 }, () => {
     const clause: { boolVar: number; isNegated: boolean }[] = [];
     while (clause.length < 3) {

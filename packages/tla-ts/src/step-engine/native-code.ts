@@ -6,6 +6,7 @@ import { applyFunction, createRecord, updateFunction, valuesEqual, type Value } 
 import {
   callTla,
   getGlobalValue,
+  getShortName,
   getTlaDefinition,
   inferKind,
   isStop,
@@ -119,7 +120,7 @@ const getResultCompletion = (locals: Slot[], slot: number) =>
 interface Code {
   rep: Rep;
   js: string;
-  constant?: { value: Value };
+  constant?: Value;
 }
 
 interface Local {
@@ -130,7 +131,6 @@ interface Local {
 }
 
 interface Unit {
-  program: Program;
   exceptAt?: number;
   natives: NativePorts;
   slotCount: number;
@@ -222,8 +222,6 @@ const getDispatched = (
   table[id] = fragment;
   return fragment;
 };
-
-const getShortName = (key: string) => key.slice(0, key.indexOf("@") >>> 0);
 
 const nextVersion = (unit: Unit) => {
   unit.version = ++unit.versions;
@@ -461,7 +459,7 @@ const addFunction = (unit: Unit, getText: (name: string) => string) => {
 const raw = (unit: Unit, value: Value): Code => ({
   rep: "raw",
   js: addReference(unit, value),
-  constant: { value },
+  constant: value,
 });
 
 const toNativeConstant = (value: Value): NativeValue => {
@@ -476,14 +474,14 @@ const convert = (unit: Unit, code: Code, rep: Rep): string => {
   if (rep === code.rep) return code.js;
   if (rep === "n" && code.rep === "raw") {
     if (code.constant !== undefined) {
-      return addReference(unit, toNativeConstant(code.constant.value));
+      return addReference(unit, toNativeConstant(code.constant));
     }
     return `fromTla(toValue(${code.js}))`;
   }
   if (rep === "raw" && code.rep === "n") return `toRaw(toNative(${code.js}))`;
   if (rep === "units") {
     if (code.constant !== undefined) {
-      return addReference(unit, unitsToString(code.constant.value));
+      return addReference(unit, unitsToString(code.constant));
     }
     if (code.rep === "raw") return `unitsToString(toValue(${code.js}))`;
   }
@@ -592,11 +590,15 @@ const callPure = (program: Program, key: string, reps: Rep[], values: Slot[]) =>
     values.map((value, index) => (reps[index] === "n" ? toTla(toNative(value)) : toValue(value))),
   );
 
+interface LocalRead {
+  isValueOnly?: boolean;
+}
+
 const compileLocal = (
   unit: Unit,
   scope: Map<string, Local>,
   name: string,
-  isValueOnly = false,
+  read: LocalRead = {},
 ): Code => {
   const local = scope.get(name);
   if (local === undefined) throw new TlaStepEngineFallback(`the local ${name}`);
@@ -606,12 +608,12 @@ const compileLocal = (
     return { rep: "state", js: "STATE" };
   }
   if (local.rep === "result") {
-    if (local.version !== unit.version && !isValueOnly) {
+    if (local.version !== unit.version && !read.isValueOnly) {
       throw new TlaStepEngineFallback("a stale result");
     }
     return { rep: "result", js: `readResult(L, ${slot})` };
   }
-  if (local.rep === "iterated" && local.version !== unit.version && !isValueOnly) {
+  if (local.rep === "iterated" && local.version !== unit.version && !read.isValueOnly) {
     throw new TlaStepEngineFallback("a stale iterated result");
   }
   return { rep: local.rep, js: `L[${slot}]` };
@@ -675,7 +677,7 @@ const compileTruth = (unit: Unit, scope: Map<string, Local>, expression: Express
     expression.bounds[0].pattern.kind === "Name"
   ) {
     const set = compileExpression(unit, scope, expression.bounds[0].set);
-    const elements = set.constant?.value;
+    const elements = set.constant;
     if (typeof elements !== "object" || elements.kind !== "Set") {
       throw new TlaStepEngineFallback("a quantifier over another set");
     }
@@ -743,7 +745,7 @@ const compileEquand = (unit: Unit, scope: Map<string, Local>, expression: Expres
   const code = compileExpression(unit, scope, expression);
   if (code.rep === "raw") {
     if (code.constant !== undefined) {
-      const value = code.constant.value;
+      const value = code.constant;
       return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
         ? code.js
         : addReference(unit, toNativeConstant(value));
@@ -762,7 +764,7 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       if (isLocal(expression)) return compileLocal(unit, scope, expression.name);
       if (expression.name === "TRUE") return raw(unit, true);
       if (expression.name === "FALSE") return raw(unit, false);
-      return raw(unit, getGlobalValue(unit.program, expression));
+      return raw(unit, getGlobalValue(unit.natives.program, expression));
     case "Let":
       return compileLet(unit, scope, expression);
     case "If":
@@ -772,7 +774,10 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       if (constant !== undefined) return raw(unit, constant);
       const codes = expression.elements.map((element) => compileExpression(unit, scope, element));
       if (codes.every((code) => code.constant !== undefined)) {
-        return raw(unit, evaluate(expression, { ...unit.program.context, scope: undefined }));
+        return raw(
+          unit,
+          evaluate(expression, { ...unit.natives.program.context, scope: undefined }),
+        );
       }
       const elements = codes.map((code) => `toNative(${convert(unit, code, "n")})`);
       return { rep: "n", js: `[${elements.join(", ")}]` };
@@ -782,7 +787,10 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
         !JSON.stringify(expression).includes('"Local"') &&
         !JSON.stringify(expression).includes('"ExceptAt"')
       ) {
-        return raw(unit, evaluate(expression, { ...unit.program.context, scope: undefined }));
+        return raw(
+          unit,
+          evaluate(expression, { ...unit.natives.program.context, scope: undefined }),
+        );
       }
       const names = expression.fields.map((field) => field.name).join(",");
       if (
@@ -838,7 +846,7 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       if (JSON.stringify(expression).includes('"Local"')) {
         throw new TlaStepEngineFallback(`a ${expression.kind} of locals`);
       }
-      return raw(unit, evaluate(expression, { ...unit.program.context, scope: undefined }));
+      return raw(unit, evaluate(expression, { ...unit.natives.program.context, scope: undefined }));
     case "FieldAccess":
       return compileFieldAccess(unit, scope, expression);
     case "Except":
@@ -896,7 +904,7 @@ const compilePure = (unit: Unit, scope: Map<string, Local>, expression: Expressi
   );
   return {
     rep: "raw",
-    js: `evaluatePure(${addReference(unit, unit.program)}, ${addReference(unit, expression)}, ${addReference(unit, names)}, [${values.join(", ")}])`,
+    js: `evaluatePure(${addReference(unit, unit.natives.program)}, ${addReference(unit, expression)}, ${addReference(unit, names)}, [${values.join(", ")}])`,
   };
 };
 
@@ -1089,11 +1097,14 @@ const compileFieldAccess = (
   ) {
     return {
       rep: "n",
-      js: `getVal(${compileLocal(unit, scope, getLocalName(inner.record), true).js})`,
+      js: `getVal(${compileLocal(unit, scope, getLocalName(inner.record), { isValueOnly: true }).js})`,
     };
   }
   if (field === "it" && isLocal(inner) && scope.get(getLocalName(inner))?.rep === "iterated") {
-    return { rep: "raw", js: `${compileLocal(unit, scope, getLocalName(inner), true).js}.it` };
+    return {
+      rep: "raw",
+      js: `${compileLocal(unit, scope, getLocalName(inner), { isValueOnly: true }).js}.it`,
+    };
   }
   const record = compileExpression(unit, scope, inner);
   if (record.rep === "iterated" && field === "s") {
@@ -1116,7 +1127,7 @@ const compileFieldAccess = (
     };
   }
   if (record.constant !== undefined) {
-    return raw(unit, getFieldOf(record.constant.value, createField(field)));
+    return raw(unit, getFieldOf(record.constant, createField(field)));
   }
   const isRaw = RAW_FIELDS.has(field);
   return {
@@ -1266,7 +1277,7 @@ const compileApply = (
     }
     case "Val": {
       const result = isLocal(args[0])
-        ? compileLocal(unit, scope, getLocalName(args[0]), true)
+        ? compileLocal(unit, scope, getLocalName(args[0]), { isValueOnly: true })
         : compileArg(0);
       if (result.rep === "iterated") return { rep: "n", js: `getIteratedVal(${result.js})` };
       if (result.rep !== "result") throw new TlaStepEngineFallback("Val of another rep");
@@ -1308,13 +1319,13 @@ const compileApply = (
     case "Str": {
       const units = compileArg(0);
       if (units.constant !== undefined) {
-        return { rep: "n", js: addReference(unit, unitsToString(units.constant.value)) };
+        return { rep: "n", js: addReference(unit, unitsToString(units.constant)) };
       }
       return { rep: "n", js: convert(unit, units, "units") };
     }
     case "LocalReference":
       if (args.every((argument) => argument.kind !== "Identifier" || !isLocal(argument))) {
-        const values = args.map((_arg, index) => compileArg(index).constant?.value);
+        const values = args.map((_arg, index) => compileArg(index).constant);
         if (values.every((value) => value !== undefined)) {
           const reference = new NRef(
             new NLocalBase(getNumber(values[0]), values[1] === true),
@@ -1329,9 +1340,9 @@ const compileApply = (
     case "LocalValue": {
       if (args[1].kind !== "Number") break;
       const state = convert(unit, compileArg(0), "state");
-      const index = getNumber(compileArg(1).constant?.value) - 1;
+      const index = getNumber(compileArg(1).constant) - 1;
       const nameValue = convert(unit, compileArg(2), "raw");
-      const program = addReference(unit, unit.program);
+      const program = addReference(unit, unit.natives.program);
       const reps = addReference(unit, ["state", "raw", "raw"]);
       unit.isCrossing = true;
       nextVersion(unit);
@@ -1373,7 +1384,7 @@ const compileApply = (
     }
     return { rep: port.ret, js: `${addReference(unit, port.run)}(${values.join(", ")})` };
   }
-  const definition = getTlaDefinition(unit.program, key);
+  const definition = getTlaDefinition(unit.natives.program, key);
   if (key.endsWith("@ProgramCode") && definition?.kind === "Operator") {
     const fragment = getFragment(unit.natives, key);
     if (fragment !== null) return compileFragmentCall(unit, scope, args, fragment);
@@ -1424,13 +1435,13 @@ const compileCrossing = (
   const reps = codes.map((code): Rep => (code.rep === "units" ? "raw" : code.rep));
   if (reps.includes("record")) throw new TlaStepEngineFallback(`a record passed to ${key}`);
   const kind = inferKind(
-    unit.program,
+    unit.natives.program,
     key,
     reps.map((rep) => KIND_OF[rep]),
   );
   if (kind === undefined) throw new TlaStepEngineFallback(`${key} of an unknown kind`);
   const result = REP_OF[kind];
-  const program = addReference(unit, unit.program);
+  const program = addReference(unit, unit.natives.program);
   const repsJs = addReference(unit, reps);
   const values = `[${codes.map((code) => code.js).join(", ")}]`;
   if (result !== "n") nextVersion(unit);
@@ -1552,7 +1563,6 @@ const compileFragment = (
     throw new TlaStepEngineFallback("a fragment where code generation isn't allowed");
   }
   const unit: Unit = {
-    program: natives.program,
     natives,
     slotCount: definition.params.length,
     version: 0,

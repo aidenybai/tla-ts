@@ -4,6 +4,7 @@ import {
   type Module,
   parseModule,
   TlaConfigError,
+  TlaError,
   TlaEvaluationError,
   TlaSyntaxError,
   TlaUnsupportedError,
@@ -101,11 +102,9 @@ const analyze = (path: string): ParseOutcome => {
     if (error instanceof TlaUnsupportedError)
       return { status: "unsupported", error: error.message };
     if (error instanceof TlaSyntaxError) return { status: "error", error: error.message };
+    if (!(error instanceof TlaError)) throw error;
     if (!(error instanceof TlaConfigError) && !(error instanceof TlaEvaluationError))
-      return {
-        status: "error",
-        error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
-      };
+      return { status: "error", error: `${error.name}: ${error.message}` };
   }
   return { status: "ok", module: getDigest(parseModule(source)) };
 };

@@ -311,10 +311,12 @@ export const getPlacementId = (
   (((indent + 1) * INDENTS + innerIndent + 1) * INDENTS + blankIndent + 1) * 2 +
   Number(isParenthesized);
 
-const getIndent = (id: number) => Math.floor(id / (2 * INDENTS * INDENTS)) - 1;
-const getInnerIndent = (id: number) => (Math.floor(id / (2 * INDENTS)) % INDENTS) - 1;
-const getBlankIndent = (id: number) => (Math.floor(id / 2) % INDENTS) - 1;
-const isParenthesizedId = (id: number) => id % 2 === 1;
+export const PLACEMENT_COUNT = INDENTS ** 3 * 2;
+
+export const getIndent = (id: number) => Math.floor(id / (2 * INDENTS * INDENTS)) - 1;
+export const getInnerIndent = (id: number) => (Math.floor(id / (2 * INDENTS)) % INDENTS) - 1;
+export const getBlankIndent = (id: number) => (Math.floor(id / 2) % INDENTS) - 1;
+export const isParenthesizedId = (id: number) => id % 2 === 1;
 
 const place = (
   node: CodeNode,

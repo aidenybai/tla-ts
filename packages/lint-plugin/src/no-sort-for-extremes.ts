@@ -1,12 +1,12 @@
 import { defineRule } from "vite-plus/lint/plugins";
 import type { ESTree } from "vite-plus/lint/plugins";
+import { getMethodName } from "./syntax";
 
-const isSortCall = (node: ESTree.Node): boolean =>
-  node.type === "CallExpression" &&
-  node.callee.type === "MemberExpression" &&
-  !node.callee.computed &&
-  node.callee.property.type === "Identifier" &&
-  (node.callee.property.name === "sort" || node.callee.property.name === "toSorted");
+const isSortCall = (node: ESTree.Node): boolean => {
+  if (node.type !== "CallExpression") return false;
+  const method = getMethodName(node);
+  return method === "sort" || method === "toSorted";
+};
 
 const isEnd = (node: ESTree.Node): boolean =>
   (node.type === "Literal" && node.value === 0) ||

@@ -57,6 +57,7 @@ interface DepthFirstOptions extends CheckOptions {
   maxDepth: number;
   /** TLC's -difftrace, which prints each state of an invariant's behavior as its changes from the last. */
   isDiffTrace?: boolean;
+  shownNames?: ReadonlyMap<string, string>;
   onOutput: (output: DepthFirstOutput) => void;
 }
 
@@ -139,6 +140,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const output = options.onOutput;
   const isTool = options.isTool ?? false;
   const isContinued = options.isContinued ?? false;
+  const getShownName = (name: string) => options.shownNames?.get(name) ?? name;
   const prepared = prepareSearch(options);
   const config = prepared.config;
   const environment = prepared.environment;
@@ -160,7 +162,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
           temporalProperties,
           search.spec.temporals,
           environment,
-          { getFingerprint: () => 0, forEachActionSuccessors: () => {} },
+          { getFingerprint: () => 0, getLevel: () => 0, forEachActionSuccessors: () => {} },
           // TLC opens the liveness dump, which it never closes, before it refuses to check liveness.
           options.dump?.dot
             ? createLivenessDump(options.dump, options.writeFile, options.version).createWriter
@@ -338,16 +340,16 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (status !== 0) continue;
       if (isInModel) {
         initialEntries.push({ state, fingerprint, level: 1 });
-        stateWriter?.writeInitialState(search.getGraphState(state, fingerprint, 1, isTool));
+        stateWriter?.writeInitialState(search.getGraphState(state, fingerprint, 1));
       }
       const alias = () =>
         config.alias === undefined
           ? search.toRecord(state)
-          : search.evaluateAlias(config.alias, state, state, isTool);
+          : search.evaluateAlias(config.alias, state, state);
       const reportInvariant = (name: string) =>
         message(
           MESSAGE_CODE.invariantViolatedInitial,
-          `Invariant ${name} is violated by the initial state:\n${formatState(alias())}`,
+          `Invariant ${getShownName(name)} is violated by the initial state:\n${formatState(alias())}`,
         );
       if (isContinued) {
         search.forEachViolatedInvariant(state, (invariant) => {
@@ -364,7 +366,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (predicate) {
         message(
           MESSAGE_CODE.propertyViolatedInitial,
-          `Property ${predicate.name} is violated by the initial state:\n${formatState(alias())}`,
+          `Property ${getShownName(predicate.name)} is violated by the initial state:\n${formatState(alias())}`,
         );
         return MESSAGE_CODE.propertyViolatedInitial;
       }
@@ -430,7 +432,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (invariant) {
         return {
           code: MESSAGE_CODE.invariantViolatedBehavior,
-          text: `Invariant ${invariant.name} is violated.`,
+          text: `Invariant ${getShownName(invariant.name)} is violated.`,
           isViolated: true,
         };
       }
@@ -438,7 +440,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       return (
         property && {
           code: MESSAGE_CODE.actionPropertyViolatedBehavior,
-          text: `Action property ${property.name} is violated.`,
+          text: `Action property ${getShownName(property.name)} is violated.`,
           isViolated: true,
         }
       );
@@ -496,7 +498,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const state = entry.state;
     evaluatedState = state;
     evaluatedLevel = entry.level;
-    const source = stateWriter && search.getGraphState(state, entry.fingerprint, depth + 1, isTool);
+    const source = stateWriter && search.getGraphState(state, entry.fingerprint, depth + 1);
     let isDeadlocked = true;
     let isAllDone = true;
     let isNoLeaf = true;
@@ -530,7 +532,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
             if (source) {
               stateWriter?.writeUnlabeledSuccessor(
                 source,
-                search.getGraphState(successor, fingerprint, depth + 2, isTool),
+                search.getGraphState(successor, fingerprint, depth + 2),
                 status !== 0,
               );
             }
@@ -666,8 +668,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const level = entry.level;
     evaluatedState = entry.state;
     evaluatedLevel = level;
-    const source =
-      stateWriter && search.getGraphState(entry.state, entry.fingerprint, level, isTool);
+    const source = stateWriter && search.getGraphState(entry.state, entry.fingerprint, level);
     try {
       const isPassed = (covered?.actions ?? nextActions).every((action) => {
         const successors: Value[][] = [];
@@ -686,7 +687,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
                 if (source) {
                   stateWriter?.writeUnlabeledSuccessor(
                     source,
-                    search.getGraphState(successor, fingerprint, level + 1, isTool),
+                    search.getGraphState(successor, fingerprint, level + 1),
                     !isNew,
                   );
                 }

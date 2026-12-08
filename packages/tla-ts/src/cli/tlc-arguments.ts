@@ -145,21 +145,24 @@ const getDumpedTrace = (
   communityModule,
 });
 
-const DUMPED_TRACES: Record<string, TraceFormat> = {
-  json: getDumpedTrace("_JsonTrace", "_JsonTrace", "_JsonTraceFile", undefined),
-  tla: getDumpedTrace(
-    "_TLAPlusCounterExample",
-    "_TLAPlusCounterExample",
-    "_TLAPlusCounterExampleFile",
-    "IOUtils",
-  ),
-  tlc: getDumpedTrace("_TLCTrace", "_TLCTrace", "_TLCTraceFile", undefined),
-  tlcplain: getDumpedTrace("_TLCTracePlain", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
-  tlcTESpec: getDumpedTrace("_TLCTESpec", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
-  tlcaction: getDumpedTrace("_TLCActionTrace", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
-  dot: getDumpedTrace("_DotTrace", "_DotTrace", "_DotTraceFile", "GraphViz"),
-  cbor: getDumpedTrace("_CBORTrace", "_CBORTrace", "_CBORTraceFile", "CBOR"),
-};
+const DUMPED_TRACES = new Map<string, TraceFormat>([
+  ["json", getDumpedTrace("_JsonTrace", "_JsonTrace", "_JsonTraceFile", undefined)],
+  [
+    "tla",
+    getDumpedTrace(
+      "_TLAPlusCounterExample",
+      "_TLAPlusCounterExample",
+      "_TLAPlusCounterExampleFile",
+      "IOUtils",
+    ),
+  ],
+  ["tlc", getDumpedTrace("_TLCTrace", "_TLCTrace", "_TLCTraceFile", undefined)],
+  ["tlcplain", getDumpedTrace("_TLCTracePlain", "_TLCTrace", "_TLCTraceFile", "IOUtils")],
+  ["tlcTESpec", getDumpedTrace("_TLCTESpec", "_TLCTrace", "_TLCTraceFile", "IOUtils")],
+  ["tlcaction", getDumpedTrace("_TLCActionTrace", "_TLCTrace", "_TLCTraceFile", "IOUtils")],
+  ["dot", getDumpedTrace("_DotTrace", "_DotTrace", "_DotTraceFile", "GraphViz")],
+  ["cbor", getDumpedTrace("_CBORTrace", "_CBORTrace", "_CBORTraceFile", "CBOR")],
+]);
 
 const getLoadedTrace = (module: string, prefix: string): TraceFormat => ({
   module,
@@ -171,10 +174,10 @@ const getLoadedTrace = (module: string, prefix: string): TraceFormat => ({
   communityModule: undefined,
 });
 
-const LOADED_TRACES: Record<string, TraceFormat> = {
-  tlc: getLoadedTrace("_TLCTrace", "_TLCTrace"),
-  json: getLoadedTrace("_JsonTrace", "_JsonTrace"),
-};
+const LOADED_TRACES = new Map<string, TraceFormat>([
+  ["tlc", getLoadedTrace("_TLCTrace", "_TLCTrace")],
+  ["json", getLoadedTrace("_JsonTrace", "_JsonTrace")],
+]);
 
 const isInRanges = (ranges: number[][], code: number) =>
   ranges.some((range) => code >= range[0] && code <= range[1]);
@@ -252,45 +255,78 @@ const createDefaults = (): TlcArguments => ({
   communityTraceModules: [],
 });
 
-const SWITCHES: Record<string, (parsed: TlcArguments) => void> = {
-  "-modelcheck": () => {},
-  "-difftrace": (parsed) => {
-    parsed.isDiffTrace = true;
-  },
-  "-deadlock": (parsed) => {
-    parsed.isDeadlockChecked = false;
-  },
-  "-checkDeadlock": (parsed) => {
-    parsed.isModuleDeadlockChecked = true;
-  },
-  "-cleanup": () => {},
-  "-frame": (parsed) => {
-    parsed.isFramePrinted = true;
-  },
-  "-strictThrows": (parsed) => {
-    parsed.isStrictThrows = true;
-  },
-  "-shared": (parsed) => {
-    parsed.isShared = true;
-  },
-  "-nowarning": (parsed) => {
-    parsed.isWarningEnabled = false;
-  },
-  "-gzip": () => {},
-  "-terse": (parsed) => {
-    parsed.isLazyValueExpanded = false;
-  },
-  "-continue": (parsed) => {
-    parsed.isContinued = true;
-  },
-  "-view": (parsed) => {
-    parsed.isViewPrinted = true;
-  },
-  "-debug": () => {},
-  "-tool": (parsed) => {
-    parsed.isTool = true;
-  },
-};
+const SWITCHES = new Map<string, (parsed: TlcArguments) => void>([
+  ["-modelcheck", () => {}],
+  [
+    "-difftrace",
+    (parsed) => {
+      parsed.isDiffTrace = true;
+    },
+  ],
+  [
+    "-deadlock",
+    (parsed) => {
+      parsed.isDeadlockChecked = false;
+    },
+  ],
+  [
+    "-checkDeadlock",
+    (parsed) => {
+      parsed.isModuleDeadlockChecked = true;
+    },
+  ],
+  ["-cleanup", () => {}],
+  [
+    "-frame",
+    (parsed) => {
+      parsed.isFramePrinted = true;
+    },
+  ],
+  [
+    "-strictThrows",
+    (parsed) => {
+      parsed.isStrictThrows = true;
+    },
+  ],
+  [
+    "-shared",
+    (parsed) => {
+      parsed.isShared = true;
+    },
+  ],
+  [
+    "-nowarning",
+    (parsed) => {
+      parsed.isWarningEnabled = false;
+    },
+  ],
+  ["-gzip", () => {}],
+  [
+    "-terse",
+    (parsed) => {
+      parsed.isLazyValueExpanded = false;
+    },
+  ],
+  [
+    "-continue",
+    (parsed) => {
+      parsed.isContinued = true;
+    },
+  ],
+  [
+    "-view",
+    (parsed) => {
+      parsed.isViewPrinted = true;
+    },
+  ],
+  ["-debug", () => {}],
+  [
+    "-tool",
+    (parsed) => {
+      parsed.isTool = true;
+    },
+  ],
+]);
 
 interface ValueFlag {
   missing: string;
@@ -325,171 +361,232 @@ const getIntervalFlag = (
   }),
 });
 
-const VALUE_FLAGS: Record<string, ValueFlag> = {
-  "-teSpecOutDir": {
-    missing: "Error: expected a path for -teSpecOutDir option.",
-    apply: (parsed, path) => {
-      parsed.traceSpecPath = path;
+const VALUE_FLAGS = new Map<string, ValueFlag>([
+  [
+    "-teSpecOutDir",
+    {
+      missing: "Error: expected a path for -teSpecOutDir option.",
+      apply: (parsed, path) => {
+        parsed.traceSpecPath = path;
+      },
     },
-  },
-  "-userFile": {
-    missing: "Error: need to specify the full qualified file.",
-    apply: (parsed, path) => {
-      try {
-        fileSystem.closeSync(fileSystem.openSync(path, "w"));
-      } catch (error) {
-        if (getErrorCode(error) === undefined) throw error;
-        return "Error: Failed to create user output log file.";
-      }
-      parsed.userFile = path;
+  ],
+  [
+    "-userFile",
+    {
+      missing: "Error: need to specify the full qualified file.",
+      apply: (parsed, path) => {
+        try {
+          fileSystem.closeSync(fileSystem.openSync(path, "w"));
+        } catch (error) {
+          if (getErrorCode(error) === undefined) throw error;
+          return "Error: Failed to create user output log file.";
+        }
+        parsed.userFile = path;
+      },
     },
-  },
-  "-lncheck": {
-    missing: "Error: expect a strategy such as final for -lncheck option.",
-    apply: (parsed, strategy) => {
-      const lowered = strategy.toLowerCase();
-      parsed.livenessCheck =
-        lowered === "off" ? "off" : ["final", "seqfinal"].includes(lowered) ? "final" : "default";
+  ],
+  [
+    "-lncheck",
+    {
+      missing: "Error: expect a strategy such as final for -lncheck option.",
+      apply: (parsed, strategy) => {
+        const lowered = strategy.toLowerCase();
+        parsed.livenessCheck =
+          lowered === "off" ? "off" : ["final", "seqfinal"].includes(lowered) ? "final" : "default";
+      },
     },
-  },
-  "-config": {
-    missing: "Error: expect a file name for -config option.",
-    apply: (parsed, path) => {
-      const name = path.replace(/\.cfg$/, "");
-      parsed.configPath = name.endsWith(".tla") ? name : `${name}.cfg`;
+  ],
+  [
+    "-config",
+    {
+      missing: "Error: expect a file name for -config option.",
+      apply: (parsed, path) => {
+        const name = path.replace(/\.cfg$/, "");
+        parsed.configPath = name.endsWith(".tla") ? name : `${name}.cfg`;
+      },
     },
-  },
-  "-coverage": getIntervalFlag(
-    "coverage",
-    "Error: coverage report interval required.",
-    "Error: An integer for coverage report interval required.",
-    (parsed, minutes) => {
-      parsed.coverage = minutes;
-    },
-  ),
-  "-checkpoint": getIntervalFlag(
-    "checkpoint",
-    "Error: checkpoint interval required.",
-    "Error: An integer for checkpoint interval is required.",
-    (parsed, minutes) => {
-      parsed.isCheckpointRequested = minutes > 0;
-    },
-  ),
-  "-depth": {
-    missing: "Error: trace length required.",
-    apply: applyInteger(32, "Error: An integer for trace length required.", (parsed, depth) => {
-      parsed.traceDepth = Number(depth);
-    }),
-  },
-  "-seed": {
-    missing: "Error: seed required.",
-    apply: applyInteger(64, "Error: An integer for seed required.", (parsed, seed) => {
-      parsed.seed = seed;
-    }),
-  },
-  "-aril": {
-    missing: "Error: aril required.",
-    apply: applyInteger(64, "Error: An integer for aril required.", (parsed, aril) => {
-      parsed.aril = aril;
-    }),
-  },
-  "-maxSetSize": {
-    missing: "Error: maxSetSize required.",
-    apply: applyInteger(32, "Error: An integer for maxSetSize required.", (parsed, bound, text) => {
-      if (bound < 1n) {
-        return `Error: Value in interval [0, ${MAXIMUM_INTEGER}] for maxSetSize required. But encountered ${text}`;
-      }
-      parsed.maxSetSize = Number(bound);
-    }),
-  },
-  "-recover": {
-    missing: "Error: need to specify the metadata directory for recovery.",
-    apply: (parsed, directory) => {
-      parsed.recoverDirectory = directory;
-    },
-  },
-  "-metadir": {
-    missing: "Error: need to specify the metadata directory.",
-    apply: (parsed, directory) => {
-      parsed.metadir = directory;
-    },
-  },
-  "-workers": {
-    missing: "Error: expect an integer or 'auto' for -workers option.",
-    apply: (parsed, text) => {
-      const count =
-        text.trim().toLowerCase() === "auto"
-          ? BigInt(availableParallelism())
-          : parseJavaInteger(text, 32);
-      if (count === undefined) {
-        return `Error: worker number or 'auto' required. But encountered ${text}`;
-      }
-      if (count < 1n) return "Error: at least one worker required.";
-      parsed.workers = Number(count);
-    },
-  },
-  "-dfid": {
-    missing: "Error: expect a nonnegative integer for -dfid option.",
-    apply: applyInteger(
-      32,
-      "Error: expect a nonnegative integer for -dfid option.",
-      (parsed, depth) => {
-        if (depth < 0n) return "Error: expect a nonnegative integer for -dfid option.";
-        parsed.dfidDepth = Number(depth);
+  ],
+  [
+    "-coverage",
+    getIntervalFlag(
+      "coverage",
+      "Error: coverage report interval required.",
+      "Error: An integer for coverage report interval required.",
+      (parsed, minutes) => {
+        parsed.coverage = minutes;
       },
     ),
-  },
-  "-fp": {
-    missing: "Error: expect an integer for -fp option.",
-    apply: applyInteger(32, "Error: A number for -fp is required.", (parsed, index) => {
-      if (index < 0n || index >= FINGERPRINT_POLYNOMIALS) {
-        return `Error: The number for -fp must be between 0 and ${FINGERPRINT_POLYNOMIALS - 1} (inclusive).`;
-      }
-      parsed.fingerprintIndex = Number(index);
-    }),
-  },
-  "-fpmem": {
-    missing: "Error: fpset memory size required.",
-    apply: (_parsed, text) => {
-      const size = parseJavaDouble(text);
-      if (size === undefined || size < 0 || Number.isNaN(size)) {
-        return `Error: An positive integer or a fraction for fpset memory size/percentage required. But encountered ${text}`;
-      }
-      if (size > 1) {
-        process.stdout.write(
-          "Using -fpmem with an abolute memory value has been deprecated. Please allocate memory for the TLC process via the JVM mechanisms and use -fpmem to set the fraction to be used for fingerprint storage.\n",
-        );
-      }
-    },
-  },
-  "-fpbits": {
-    missing: "Error: fpbits required.",
-    apply: applyInteger(32, "Error: An integer for fpbits required.", (_parsed, bits, text) =>
-      bits < 0n || bits > 30n
-        ? `Error: Value in interval [0, 30] for fpbits required. But encountered ${text}`
-        : undefined,
+  ],
+  [
+    "-checkpoint",
+    getIntervalFlag(
+      "checkpoint",
+      "Error: checkpoint interval required.",
+      "Error: An integer for checkpoint interval is required.",
+      (parsed, minutes) => {
+        parsed.isCheckpointRequested = minutes > 0;
+      },
     ),
-  },
-};
+  ],
+  [
+    "-depth",
+    {
+      missing: "Error: trace length required.",
+      apply: applyInteger(32, "Error: An integer for trace length required.", (parsed, depth) => {
+        parsed.traceDepth = Number(depth);
+      }),
+    },
+  ],
+  [
+    "-seed",
+    {
+      missing: "Error: seed required.",
+      apply: applyInteger(64, "Error: An integer for seed required.", (parsed, seed) => {
+        parsed.seed = seed;
+      }),
+    },
+  ],
+  [
+    "-aril",
+    {
+      missing: "Error: aril required.",
+      apply: applyInteger(64, "Error: An integer for aril required.", (parsed, aril) => {
+        parsed.aril = aril;
+      }),
+    },
+  ],
+  [
+    "-maxSetSize",
+    {
+      missing: "Error: maxSetSize required.",
+      apply: applyInteger(
+        32,
+        "Error: An integer for maxSetSize required.",
+        (parsed, bound, text) => {
+          if (bound < 1n) {
+            return `Error: Value in interval [0, ${MAXIMUM_INTEGER}] for maxSetSize required. But encountered ${text}`;
+          }
+          parsed.maxSetSize = Number(bound);
+        },
+      ),
+    },
+  ],
+  [
+    "-recover",
+    {
+      missing: "Error: need to specify the metadata directory for recovery.",
+      apply: (parsed, directory) => {
+        parsed.recoverDirectory = directory;
+      },
+    },
+  ],
+  [
+    "-metadir",
+    {
+      missing: "Error: need to specify the metadata directory.",
+      apply: (parsed, directory) => {
+        parsed.metadir = directory;
+      },
+    },
+  ],
+  [
+    "-workers",
+    {
+      missing: "Error: expect an integer or 'auto' for -workers option.",
+      apply: (parsed, text) => {
+        const count =
+          text.trim().toLowerCase() === "auto"
+            ? BigInt(availableParallelism())
+            : parseJavaInteger(text, 32);
+        if (count === undefined) {
+          return `Error: worker number or 'auto' required. But encountered ${text}`;
+        }
+        if (count < 1n) return "Error: at least one worker required.";
+        parsed.workers = Number(count);
+      },
+    },
+  ],
+  [
+    "-dfid",
+    {
+      missing: "Error: expect a nonnegative integer for -dfid option.",
+      apply: applyInteger(
+        32,
+        "Error: expect a nonnegative integer for -dfid option.",
+        (parsed, depth) => {
+          if (depth < 0n) return "Error: expect a nonnegative integer for -dfid option.";
+          parsed.dfidDepth = Number(depth);
+        },
+      ),
+    },
+  ],
+  [
+    "-fp",
+    {
+      missing: "Error: expect an integer for -fp option.",
+      apply: applyInteger(32, "Error: A number for -fp is required.", (parsed, index) => {
+        if (index < 0n || index >= FINGERPRINT_POLYNOMIALS) {
+          return `Error: The number for -fp must be between 0 and ${FINGERPRINT_POLYNOMIALS - 1} (inclusive).`;
+        }
+        parsed.fingerprintIndex = Number(index);
+      }),
+    },
+  ],
+  [
+    "-fpmem",
+    {
+      missing: "Error: fpset memory size required.",
+      apply: (_parsed, text) => {
+        const size = parseJavaDouble(text);
+        if (size === undefined || size < 0 || Number.isNaN(size)) {
+          return `Error: An positive integer or a fraction for fpset memory size/percentage required. But encountered ${text}`;
+        }
+        if (size > 1) {
+          process.stdout.write(
+            "Using -fpmem with an abolute memory value has been deprecated. Please allocate memory for the TLC process via the JVM mechanisms and use -fpmem to set the fraction to be used for fingerprint storage.\n",
+          );
+        }
+      },
+    },
+  ],
+  [
+    "-fpbits",
+    {
+      missing: "Error: fpbits required.",
+      apply: applyInteger(32, "Error: An integer for fpbits required.", (_parsed, bits, text) =>
+        bits < 0n || bits > 30n
+          ? `Error: Value in interval [0, 30] for fpbits required. But encountered ${text}`
+          : undefined,
+      ),
+    },
+  ],
+]);
 
 interface TraceFlag {
   name: string;
   missing: string;
-  formats: Record<string, TraceFormat>;
+  formats: ReadonlyMap<string, TraceFormat>;
 }
 
-const TRACE_FLAGS: Record<string, TraceFlag> = {
-  "-loadtrace": {
-    name: "-loadTrace",
-    missing: "Error: A format and a file name for loading traces required.",
-    formats: LOADED_TRACES,
-  },
-  "-dumptrace": {
-    name: "-dumpTrace",
-    missing: "Error: A format and a file name for dumping traces required.",
-    formats: DUMPED_TRACES,
-  },
-};
+const TRACE_FLAGS = new Map<string, TraceFlag>([
+  [
+    "-loadtrace",
+    {
+      name: "-loadTrace",
+      missing: "Error: A format and a file name for loading traces required.",
+      formats: LOADED_TRACES,
+    },
+  ],
+  [
+    "-dumptrace",
+    {
+      name: "-dumpTrace",
+      missing: "Error: A format and a file name for dumping traces required.",
+      formats: DUMPED_TRACES,
+    },
+  ],
+]);
 
 export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsError | "usage" => {
   const parsed = createDefaults();
@@ -510,14 +607,16 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
   const take = () => args[argumentIndex++];
   while (argumentIndex < args.length) {
     const flag = take();
-    if (Object.hasOwn(SWITCHES, flag)) {
-      SWITCHES[flag](parsed);
+    const applySwitch = SWITCHES.get(flag);
+    if (applySwitch) {
+      applySwitch(parsed);
       continue;
     }
-    if (Object.hasOwn(VALUE_FLAGS, flag)) {
+    const valueFlag = VALUE_FLAGS.get(flag);
+    if (valueFlag) {
       const text = take();
-      if (text === undefined) return reject(VALUE_FLAGS[flag].missing);
-      const error = VALUE_FLAGS[flag].apply(parsed, text);
+      if (text === undefined) return reject(valueFlag.missing);
+      const error = valueFlag.apply(parsed, text);
       if (error !== undefined) return reject(error);
       continue;
     }
@@ -656,20 +755,20 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
         return reject("Error: A file name for dumping states required.");
       continue;
     }
-    if (Object.hasOwn(TRACE_FLAGS, flag.toLowerCase())) {
-      const traceFlag = TRACE_FLAGS[flag.toLowerCase()];
+    const traceFlag = TRACE_FLAGS.get(flag.toLowerCase());
+    if (traceFlag) {
       if (argumentIndex + 1 >= args.length) return reject(traceFlag.missing);
       const format = take();
       const path = take();
-      const name = Object.keys(traceFlag.formats).find(
-        (key) => key.toLowerCase() === format.toLowerCase(),
+      const entry = [...traceFlag.formats].find(
+        (item) => item[0].toLowerCase() === format.toLowerCase(),
       );
-      if (name === undefined) {
+      if (entry === undefined) {
         return reject(`Error: Unknown format ${format} given to ${traceFlag.name}.`);
       }
-      const trace = traceFlag.formats[name];
+      const trace = entry[1];
       if (trace.communityModule !== undefined) {
-        parsed.communityTraceModules.push({ format: name, module: trace.communityModule });
+        parsed.communityTraceModules.push({ format: entry[0], module: trace.communityModule });
       }
       parsed.moduleOperators.push(
         ...trace.operators.map((operator) => ({

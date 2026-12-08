@@ -35,7 +35,6 @@ const NODE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 
 const getText = (label: string) => label.replaceAll("\\n", "\n").replaceAll(/\\(.)/g, "$1");
 
-// Reads the state graph TLC dumps as DOT, where each state follows the step that found it.
 export const getSearch = (
   graph: string,
   failingState: string | undefined,
@@ -100,10 +99,12 @@ export const getSearch = (
   };
 };
 
+export const getCallName = (call: string) => call.replace(/\(.*/s, "");
+
 export const getStateNames = (state: SearchState) =>
   state.call === undefined
     ? state.variables.map((variable) => variable.name)
-    : [state.call.replace(/\(.*/, "")];
+    : [getCallName(state.call)];
 
 export const getPath = (
   states: Map<string, SearchState>,

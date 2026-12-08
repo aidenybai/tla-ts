@@ -63,8 +63,6 @@ type Gesture =
   | { kind: "move"; cell: number; travel: number; isAdding: boolean }
   | { kind: "box"; startX: number; startY: number };
 
-export const getStepName = (text: string) => text.replace(/^↑ /, "").replace(/\(.*$/, "");
-
 export const getCardBox = (cell: PlacedCell): Box => ({
   left: cell.x - cell.width / 2 - CARD_MARGIN_PX,
   right: cell.x + cell.width / 2 + CARD_MARGIN_PX,
@@ -100,13 +98,25 @@ export interface ChartCard {
   render: (state: SearchState) => ReactNode;
 }
 
-export const useStatechartState = (
-  search: Search,
-  colors: Record<string, string>,
-  onHover: (stateId: string | undefined) => void,
-  card: ChartCard | undefined,
-  isBugFramed: boolean,
-) => {
+interface ViewMotion {
+  isSmooth: boolean;
+  duration?: number;
+}
+
+export interface StatechartOptions {
+  search: Search;
+  colors: Record<string, string>;
+  onHover: (stateId: string | undefined) => void;
+  /** Draws each state as a card of this size instead of its text. */
+  card?: ChartCard;
+  /** Zooms out until the whole path to the failing state shows, and dims the rest. */
+  isBugFramed?: boolean;
+}
+
+export const useStatechartState = (options: StatechartOptions) => {
+  const search = options.search;
+  const card = options.card;
+  const isBugFramed = options.isBugFramed ?? false;
   const cardWidth = card?.width;
   const cardHeight = card?.height;
   const chart = useMemo(
@@ -167,29 +177,17 @@ export const useStatechartState = (
       if (!moved.has(link.fromIndex) && !moved.has(link.toIndex)) return link;
       const upper = cells[link.fromIndex];
       const lower = cells[link.toIndex];
-      const upX = upper.x + link.fromDx;
-      const upBottom = upper.top + upper.height;
-      const lowX = lower.x + link.toDx;
-      const lowTop = lower.top + (link.isSide ? lower.height : 0);
-      const shape = getCurve(
-        upX,
-        upBottom,
-        lowX,
-        lowTop,
-        link.isUp,
-        link.place,
-        LABEL_HEIGHT_PX,
-        link.lanes,
-        link.isSide,
-      );
-      const box = getLabelBox(
-        getCurvePoints(upX, upBottom, lowX, lowTop, link.isUp, link.lanes, link.isSide),
-        link.labelWidth,
-        cards,
-        taken,
-        [],
-        [],
-      );
+      const ends = {
+        upX: upper.x + link.fromDx,
+        upBottom: upper.top + upper.height,
+        lowX: lower.x + link.toDx,
+        lowTop: lower.top + (link.isSide ? lower.height : 0),
+        isUp: link.isUp,
+        lanes: link.lanes,
+        isSide: link.isSide,
+      };
+      const shape = getCurve(ends, link.place);
+      const box = getLabelBox(getCurvePoints(ends), link.labelWidth, cards, taken, [], []);
       taken.push(box);
       return {
         ...link,
@@ -203,13 +201,15 @@ export const useStatechartState = (
 
   const linkBoxes = useMemo(() => links.map(getLinkBox), [links]);
 
-  const applyView = (isSmooth: boolean, duration = SMOOTH_MS) => {
+  const applyView = (motion: ViewMotion) => {
     const surface = surfaceRef.current;
     const zoom = zoomRef.current;
     const root = rootRef.current;
     const view = viewRef.current;
     if (surface === null || zoom === null || root === null) return;
-    const transition = isSmooth ? `transform ${duration}ms cubic-bezier(0.25, 1, 0.5, 1)` : "";
+    const transition = motion.isSmooth
+      ? `transform ${motion.duration ?? SMOOTH_MS}ms cubic-bezier(0.25, 1, 0.5, 1)`
+      : "";
     surface.style.transition = transition;
     zoom.style.transition = transition;
     surface.style.transform = `translate(${view.left}px, ${view.top}px)`;
@@ -245,7 +245,7 @@ export const useStatechartState = (
     shown.setAttribute("width", String(width));
     shown.setAttribute("height", String(height));
   };
-  const fitView = (isSmooth: boolean, leastScale: number) => {
+  const fitView = (leastScale: number, motion: ViewMotion) => {
     const root = rootRef.current;
     if (root === null) return;
     const width = layout.right - layout.left;
@@ -263,7 +263,7 @@ export const useStatechartState = (
           : root.clientWidth / 2 - (start.x - layout.left) * scale,
       top: Math.max(0, (root.clientHeight - height * scale) / 2),
     };
-    applyView(isSmooth);
+    applyView(motion);
   };
   const frameBug = () => {
     const root = rootRef.current;
@@ -290,9 +290,9 @@ export const useStatechartState = (
       left: root.clientWidth / 2 - ((left + right) / 2 - layout.left) * scale,
       top: root.clientHeight / 2 - ((top + bottom) / 2 - layout.top) * scale,
     };
-    applyView(true, FRAME_MS);
+    applyView({ isSmooth: true, duration: FRAME_MS });
   };
-  const zoomAt = (clientX: number, clientY: number, factor: number, isSmooth: boolean) => {
+  const zoomAt = (clientX: number, clientY: number, factor: number, motion: ViewMotion) => {
     const root = rootRef.current;
     if (root === null) return;
     const bounds = root.getBoundingClientRect();
@@ -301,17 +301,19 @@ export const useStatechartState = (
     view.left = clientX - bounds.left - ((clientX - bounds.left - view.left) * scale) / view.scale;
     view.top = clientY - bounds.top - ((clientY - bounds.top - view.top) * scale) / view.scale;
     view.scale = scale;
-    applyView(isSmooth);
+    applyView(motion);
   };
   const zoomFromCenter = (factor: number) => {
     const bounds = rootRef.current?.getBoundingClientRect();
     if (bounds === undefined) return;
-    zoomAt(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, factor, true);
+    zoomAt(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, factor, {
+      isSmooth: true,
+    });
   };
-  const panBy = (left: number, top: number, isSmooth: boolean) => {
+  const panBy = (left: number, top: number, motion: ViewMotion) => {
     viewRef.current.left += left;
     viewRef.current.top += top;
-    applyView(isSmooth);
+    applyView(motion);
   };
   const lookAt = (x: number, y: number) => {
     const root = rootRef.current;
@@ -319,7 +321,7 @@ export const useStatechartState = (
     const view = viewRef.current;
     view.left = root.clientWidth / 2 - (x - layout.left) * view.scale;
     view.top = root.clientHeight / 2 - (y - layout.top) * view.scale;
-    applyView(false);
+    applyView({ isSmooth: false });
   };
   const moveCells = (indexes: Iterable<number>, left: number, top: number) => {
     setMoved((current) => {
@@ -359,14 +361,14 @@ export const useStatechartState = (
   const hover = (next: Focus | undefined) => {
     if (next?.kind === focus?.kind && next?.index === focus?.index) return;
     setFocus(next);
-    onHover(next?.kind === "cell" ? chart.states.at(next.index)?.id : undefined);
+    options.onHover(next?.kind === "cell" ? chart.states.at(next.index)?.id : undefined);
   };
 
-  const handleLayout = useEffectEvent(() => fitView(false, LEAST_OPENING_ZOOM));
+  const handleLayout = useEffectEvent(() => fitView(LEAST_OPENING_ZOOM, { isSmooth: false }));
   const handleFrame = useEffectEvent(() => {
     if (isBugFramed) frameBug();
   });
-  const handleResize = useEffectEvent(() => applyView(false));
+  const handleResize = useEffectEvent(() => applyView({ isSmooth: false }));
   const handleWheel = useEffectEvent((event: WheelEvent) => {
     event.preventDefault();
     const isWheel =
@@ -379,9 +381,9 @@ export const useStatechartState = (
         event.clientX,
         event.clientY,
         Math.exp(-event.deltaY * (event.ctrlKey ? PINCH_ZOOM : KEY_ZOOM)),
-        false,
+        { isSmooth: false },
       );
-    } else panBy(-event.deltaX, -event.deltaY, false);
+    } else panBy(-event.deltaX, -event.deltaY, { isSmooth: false });
   });
   useLayoutEffect(() => {
     handleLayout();
@@ -431,7 +433,7 @@ export const useStatechartState = (
         (event.clientY + other.y) / 2,
         Math.hypot(event.clientX - other.x, event.clientY - other.y) /
           Math.hypot(last.x - other.x, last.y - other.y),
-        false,
+        { isSmooth: false },
       );
       return;
     }
@@ -439,7 +441,7 @@ export const useStatechartState = (
     const root = event.currentTarget.getBoundingClientRect();
     if (gesture.kind === "pan") {
       gesture.travel += Math.abs(event.movementX) + Math.abs(event.movementY);
-      panBy(event.movementX, event.movementY, false);
+      panBy(event.movementX, event.movementY, { isSmooth: false });
     }
     if (gesture.kind === "box") {
       setMarquee({
@@ -465,7 +467,7 @@ export const useStatechartState = (
               ? -EDGE_PAN_PX
               : 0,
       };
-      if (drift.left !== 0 || drift.top !== 0) panBy(drift.left, drift.top, false);
+      if (drift.left !== 0 || drift.top !== 0) panBy(drift.left, drift.top, { isSmooth: false });
       const scale = viewRef.current.scale;
       moveCells(
         picked.has(gesture.cell) ? picked : [gesture.cell],
@@ -531,10 +533,10 @@ export const useStatechartState = (
       event.preventDefault();
       const step = event.shiftKey ? LARGE_NUDGE_PX : NUDGE_PX;
       if (picked.size > 0) moveCells(picked, arrow[0] * step, arrow[1] * step);
-      else panBy(-arrow[0] * PAN_STEP_PX, -arrow[1] * PAN_STEP_PX, true);
+      else panBy(-arrow[0] * PAN_STEP_PX, -arrow[1] * PAN_STEP_PX, { isSmooth: true });
     } else if (event.key === "+" || event.key === "=") zoomFromCenter(ZOOM_STEP);
     else if (event.key === "-") zoomFromCenter(1 / ZOOM_STEP);
-    else if (event.key === "0") fitView(true, 0);
+    else if (event.key === "0") fitView(0, { isSmooth: true });
     else if (event.key === "Escape") setPicked(new Set());
   };
 
@@ -546,7 +548,7 @@ export const useStatechartState = (
     linkBoxes,
     shownArea,
     roles: chart.roles,
-    colors,
+    colors: options.colors,
     renderCard: card?.render,
     lit,
     picked,

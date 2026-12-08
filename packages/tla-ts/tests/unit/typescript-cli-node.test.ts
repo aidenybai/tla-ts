@@ -711,6 +711,19 @@ describe("the CLI with TypeScript files", () => {
       expect(getExit(result)).toEqual(getExit(runNode(directory, "clock.cjs")));
       expect(result.status).toBe(1);
     });
+
+    it("rejects a program that throws in each way a comparison of times with a number off the clock's grid goes", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "clock.cjs"),
+        'const start = performance.now();\nconst end = performance.now();\nif (0.05 < end - start) console.timeStamp("slow");\nthrow new Error("after");\n',
+      );
+      const result = runCli(directory, ["clock.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "clock.cjs")));
+      expect(result.stdout).toContain(
+        "tla-ts takes the run where the host's clock gives -(performance.now() read 2 - performance.now() read 1) < -0.05",
+      );
+    });
   });
 
   describe("stops a program as it loads without rerunning it for TLC's positions", () => {
@@ -852,9 +865,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["first.ts", "second.ts"]);
       expect(getChecks(result.stdout)).toEqual([
         "pass",
-        expect.stringMatching(
-          /^Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramCode is false\.$/,
-        ),
+        "Error: Invariant isSecond is violated by the initial state:",
       ]);
     });
   });

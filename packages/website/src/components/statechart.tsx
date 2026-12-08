@@ -8,20 +8,20 @@ import {
 } from "@pierre/icons";
 import { memo, type PointerEvent, type ReactNode } from "react";
 import { cn } from "cn";
-import type { Box, PlacedCell, PlacedLink } from "@/lib/statechart-layout";
+import { getStepText, type Box, type PlacedCell, type PlacedLink } from "@/lib/statechart-layout";
 import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
 import {
   DOUBLE_CLICK_ZOOM,
   getCardBox,
-  getStepName,
   isTouching,
   START_MARK_PX,
   useStatechartState,
   type ChartCard,
+  type StatechartOptions,
   ZOOM_STEP,
 } from "@/hooks/use-statechart-state";
 import type { ChartRole } from "@/lib/search-chart";
-import type { Search, SearchState } from "@/lib/search";
+import { getCallName, type SearchState } from "@/lib/search";
 import { createPartsContext } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -32,25 +32,12 @@ const ICON_PX = 14;
 const statechartContext =
   createPartsContext<ReturnType<typeof useStatechartState>>("Statechart.Root");
 
-interface RootProps {
-  search: Search;
-  colors: Record<string, string>;
-  onHover: (stateId: string | undefined) => void;
-  /** Draws each state as a card of this size instead of its text. */
-  card?: ChartCard;
-  /** Zooms out until the whole path to the failing state shows, and dims the rest. */
-  isBugFramed?: boolean;
+interface RootProps extends StatechartOptions {
   children: ReactNode;
 }
 
 const StatechartRoot = (props: RootProps) => {
-  const state = useStatechartState(
-    props.search,
-    props.colors,
-    props.onHover,
-    props.card,
-    props.isBugFramed ?? false,
-  );
+  const state = useStatechartState(props);
   return (
     <statechartContext.PartsContext value={state}>
       <div
@@ -77,7 +64,7 @@ const StatechartRoot = (props: RootProps) => {
         onDoubleClick={(event) => {
           if (state.getTarget(event.target, "cell") !== undefined) return;
           if (event.target instanceof Element && event.target.closest("[data-chrome]")) return;
-          state.zoomAt(event.clientX, event.clientY, DOUBLE_CLICK_ZOOM, true);
+          state.zoomAt(event.clientX, event.clientY, DOUBLE_CLICK_ZOOM, { isSmooth: true });
         }}
         onKeyDown={state.handleKeyDown}
         className="relative size-full cursor-grab touch-none overflow-hidden outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset active:cursor-grabbing"
@@ -140,7 +127,7 @@ const ChartLabel = memo((props: LinkProps) => (
       props.link.isOnBugPath ? "fill-destructive" : props.color ? "fill-current" : "fill-faint",
     )}
   >
-    {props.link.text}
+    {getStepText(props.link)}
   </text>
 ));
 
@@ -283,7 +270,7 @@ const StatechartCanvas = (props: CanvasProps) => {
   const height = layout.bottom - layout.top;
   const viewBox = `${layout.left} ${layout.top} ${width} ${height}`;
   const isFocused = state.lit.cells.length > 0;
-  const getColor = (index: number) => state.colors[getStepName(state.links[index].text)];
+  const getColor = (index: number) => state.colors[getCallName(state.links[index].label)];
   return (
     <div
       ref={state.surfaceRef}
@@ -365,7 +352,7 @@ const StatechartControls = () => {
         <ToolbarButton label="Zoom out" onClick={() => state.zoomFromCenter(1 / ZOOM_STEP)}>
           <IconMinus />
         </ToolbarButton>
-        <ToolbarButton label="Fit to view" onClick={() => state.fitView(true, 0)}>
+        <ToolbarButton label="Fit to view" onClick={() => state.fitView(0, { isSmooth: true })}>
           <IconFullscreen />
         </ToolbarButton>
       </ToolbarRoot>

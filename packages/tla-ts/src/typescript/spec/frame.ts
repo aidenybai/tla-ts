@@ -183,6 +183,17 @@ interface DomainFrame extends DomainDepths {
   isOuter: boolean;
 }
 
+interface DomainSearch {
+  node?: ts.TypeNode;
+  isHeldOptional?: boolean;
+  isMethod?: boolean;
+}
+
+interface FieldSearch {
+  isHeldOptional?: (position: number) => boolean;
+  isMethod?: boolean;
+}
+
 interface DomainRow extends DomainDepths {
   mask: number;
   node: ts.TypeNode | undefined;
@@ -1144,20 +1155,17 @@ export const frameModel = (
     types: readonly ts.Type[],
     nodes: readonly (ts.TypeNode | undefined)[],
     mask: number,
-    isHeldOptional: (position: number) => boolean = () => false,
-    isMethod = false,
+    fieldSearch: FieldSearch = {},
   ) => {
     let found = RUNGS.map((): Domain[] | Infinite => NO_DOMAINS);
     for (let position = 0; position < types.length; position++) {
       const listing = getRungMask(mask, (index) => Array.isArray(found[index]));
       if (listing === 0) break;
-      const domains = findSizedDomain(
-        types[position],
-        listing,
-        nodes[position],
-        isHeldOptional(position),
-        isMethod,
-      );
+      const domains = findSizedDomain(types[position], listing, {
+        node: nodes[position],
+        isHeldOptional: fieldSearch.isHeldOptional?.(position),
+        isMethod: fieldSearch.isMethod,
+      });
       const previous = found;
       found = mapRungs(mask, [previous, domains], (index) => {
         const before = previous[index];
@@ -2139,15 +2147,15 @@ export const frameModel = (
   const findSizedDomain = (
     type: ts.Type,
     mask: number,
-    node?: ts.TypeNode,
-    isHeldOptional = false,
-    isMethod = false,
+    search: DomainSearch = {},
   ): (Domain | Infinite)[] => {
+    const isHeldOptional = search.isHeldOptional ?? false;
+    const isMethod = search.isMethod ?? false;
     const rows = domainRows.get(type);
     const row = rows?.find(
       (candidate) =>
         candidate.mask === mask &&
-        candidate.node === node &&
+        candidate.node === search.node &&
         candidate.isHeldOptional === isHeldOptional &&
         candidate.isMethod === isMethod &&
         candidate.isSampling === isSampling &&
@@ -2173,7 +2181,7 @@ export const frameModel = (
       leastConstructingCut: Infinity,
     };
     domainFrames.push(frame);
-    const found = searchSizedDomain(type, mask, node, isHeldOptional, isMethod);
+    const found = searchSizedDomain(type, mask, search);
     domainFrames.pop();
     const parent = domainFrames.at(-1);
     if (parent !== undefined) {
@@ -2185,7 +2193,7 @@ export const frameModel = (
     if (!frame.isOuter) {
       const stored: DomainRow = {
         mask,
-        node,
+        node: search.node,
         isHeldOptional,
         isMethod,
         isSampling,
@@ -2211,18 +2219,13 @@ export const frameModel = (
   const searchSizedDomain = (
     type: ts.Type,
     mask: number,
-    node: ts.TypeNode | undefined,
-    isHeldOptional: boolean,
-    isMethod: boolean,
+    search: DomainSearch,
   ): (Domain | Infinite)[] => {
     if (isDateType(type) && isSampling) return getUniform(getDateDomain(type, mask));
     const isConstructing = hasMethods(type) && isSampling;
     const constructed = isConstructing ? getConstructedDomain(type, mask) : NOT_CONSTRUCTED;
     const listedMask = getRungMask(mask, (index) => constructed[index] === undefined);
-    const expanded =
-      listedMask === 0
-        ? NOT_LISTED
-        : findListedDomain(type, listedMask, node, isHeldOptional, isMethod);
+    const expanded = listedMask === 0 ? NOT_LISTED : findListedDomain(type, listedMask, search);
     const retriedMask =
       isConstructing || !isSampling
         ? 0
@@ -2251,9 +2254,7 @@ export const frameModel = (
   const findListedDomain = (
     type: ts.Type,
     mask: number,
-    node?: ts.TypeNode,
-    isHeldOptional = false,
-    isMethod = false,
+    search: DomainSearch = {},
   ): (Domain | Infinite)[] => {
     const key = getExpansionKey(type);
     readListedCut(key);
@@ -2269,7 +2270,7 @@ export const frameModel = (
       });
     }
     const same = enterExpansion(key, type);
-    const domains = findExpandedDomain(type, mask, node, isHeldOptional, isMethod);
+    const domains = findExpandedDomain(type, mask, search);
     leaveExpansion(key, same);
     return domains;
   };
@@ -2295,13 +2296,14 @@ export const frameModel = (
   const findExpandedDomain = (
     type: ts.Type,
     mask: number,
-    node: ts.TypeNode | undefined,
-    isHeldOptional: boolean,
-    isMethod: boolean,
+    search: DomainSearch,
   ): (Domain | Infinite)[] => {
     const substituted = getSubstitution(type);
     if (substituted !== undefined && substituted !== type) {
-      return findSizedDomain(substituted, mask, undefined, isHeldOptional, isMethod);
+      return findSizedDomain(substituted, mask, {
+        isHeldOptional: search.isHeldOptional,
+        isMethod: search.isMethod,
+      });
     }
     if (!isSampling && isSampled(type)) {
       return getUniform(getInfinite(type, "tla-ts can choose only some of its values"));
@@ -2336,10 +2338,10 @@ export const frameModel = (
     }
     if (type.flags & ts.TypeFlags.Boolean) return getUniform({ text: "BOOLEAN", size: 2 });
     if (type.isUnion()) {
-      const members = isHeldOptional
+      const members = search.isHeldOptional
         ? type.types.filter((member) => !isMissing(member))
         : type.types;
-      const writtenNode = findWrittenNode(type, node);
+      const writtenNode = findWrittenNode(type, search.node);
       const written = writtenNode === undefined ? [] : getWrittenMembers(writtenNode);
       const places = new Map<ts.Type, WrittenPlace>();
       for (let place = 0; place < written.length; place++) {
@@ -2383,8 +2385,7 @@ export const frameModel = (
         otherTypes.map((inner) => inner.member),
         otherTypes.map((inner) => inner.node),
         mask,
-        () => false,
-        isMethod,
+        { isMethod: search.isMethod },
       );
       return mapRungs(mask, [listedOthers], (index): Domain | Infinite => {
         const others = listedOthers[index];
@@ -2455,7 +2456,7 @@ export const frameModel = (
     ) {
       const listedElements = findDomains(
         isTypeReference(type) ? checker.getTypeArguments(type) : [],
-        getArgumentNodes(type, node),
+        getArgumentNodes(type, search.node),
         mask,
       );
       const flags =
@@ -2504,11 +2505,9 @@ export const frameModel = (
     }
     const isIterable = getTypeName(type) === "Iterable";
     if ((checker.isArrayType(type) || isIterable) && isTypeReference(type)) {
-      const elements = findSizedDomain(
-        checker.getTypeArguments(type)[0],
-        mask,
-        getArgumentNodes(type, node)[0],
-      );
+      const elements = findSizedDomain(checker.getTypeArguments(type)[0], mask, {
+        node: getArgumentNodes(type, search.node)[0],
+      });
       return mapRungs(mask, [elements, RUNGS], (index, group) => {
         const element = elements[index];
         if (isUnlisted(element)) return element;
@@ -2557,7 +2556,7 @@ export const frameModel = (
         if (isUnlisted(keyDomain)) {
           addAssumed(
             group,
-            `${isMethod ? "methods" : "callbacks"} whose first argument no table keys as constants`,
+            `${search.isMethod ? "methods" : "callbacks"} whose first argument no table keys as constants`,
           );
           const value = getBoundName("value");
           return {
@@ -2567,7 +2566,7 @@ export const frameModel = (
         }
         addAssumed(
           group,
-          `${isMethod ? "methods" : "callbacks"} as tables of ${first === undefined ? "no argument" : "their first argument"}`,
+          `${search.isMethod ? "methods" : "callbacks"} as tables of ${first === undefined ? "no argument" : "their first argument"}`,
         );
         const table = getBoundName("table");
         return {
@@ -2578,7 +2577,7 @@ export const frameModel = (
     }
     const declared = type.getProperties();
     const writtenKeys = declared.some((property) => property.declarations === undefined)
-      ? (findWrittenKeys(type, node) ?? [])
+      ? (findWrittenKeys(type, search.node) ?? [])
       : undefined;
     const getKeyPlace = (name: string) => {
       const place = writtenKeys?.findIndex((members) => members.includes(name)) ?? -1;
@@ -2627,7 +2626,10 @@ export const frameModel = (
           product * (isOptionalField(position) ? field.size + 1 : field.size),
         1,
       );
-    const listedFields = findDomains(fieldTypes, fieldNodes, mask, isOptionalField, true);
+    const listedFields = findDomains(fieldTypes, fieldNodes, mask, {
+      isHeldOptional: isOptionalField,
+      isMethod: true,
+    });
     const outerNumbers = numberRung;
     const narrowedNumbers = RUNGS.map(() => outerNumbers);
     for (let narrower = outerNumbers + 1; narrower < RUNGS.length; narrower++) {
@@ -2637,7 +2639,10 @@ export const frameModel = (
       });
       if (largeMask === 0) break;
       numberRung = narrower;
-      const narrowed = findDomains(fieldTypes, fieldNodes, largeMask, isOptionalField, true);
+      const narrowed = findDomains(fieldTypes, fieldNodes, largeMask, {
+        isHeldOptional: isOptionalField,
+        isMethod: true,
+      });
       numberRung = outerNumbers;
       let isNarrowed = false;
       for (let index = 0; index < RUNGS.length; index++) {
@@ -2745,7 +2750,7 @@ export const frameModel = (
   };
   const findRungDomain = (type: ts.Type, node?: ts.TypeNode) => {
     eagerRung = RUNGS.indexOf(rung);
-    return findSizedDomain(type, 1 << eagerRung, node)[eagerRung];
+    return findSizedDomain(type, 1 << eagerRung, { node })[eagerRung];
   };
   const findDomain = (type: ts.Type, node: ts.TypeNode | undefined) =>
     getListedText(type, findRungDomain(type, node));
@@ -3002,8 +3007,8 @@ export const frameModel = (
     }
     const domains = parameters.map((parameter) =>
       parameter.node.dotDotDotToken === undefined
-        ? findSizedDomain(parameter.type, mask, parameter.node.type)
-        : findListedDomain(parameter.type, mask, parameter.node.type),
+        ? findSizedDomain(parameter.type, mask, { node: parameter.node.type })
+        : findListedDomain(parameter.type, mask, { node: parameter.node.type }),
     );
     const guarded: ReadonlyMap<Parameter, boolean> = isStep
       ? readGuards(definition, parameters)
@@ -3115,7 +3120,6 @@ export const frameModel = (
       : "";
     const props = getParameters(definition).at(0);
     const shownName = getShownName(definition);
-    const calledName = definition.imported?.path ?? definition.name;
     const untyped =
       reason === undefined || isStep || getTag(definition) !== undefined
         ? undefined
@@ -3129,13 +3133,13 @@ export const frameModel = (
     if (untyped !== undefined && sites.length > 0) {
       callSites.set(definition.name, sites);
       notes.push(
-        `tla-ts calls ${calledName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${untypedKind}: ${sites.map((site) => site.origin).join(", ")}`,
+        `tla-ts calls ${shownName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${untypedKind}: ${sites.map((site) => site.origin).join(", ")}`,
       );
       return true;
     }
     if (reason !== undefined)
       notes.push(
-        `tla-ts ${isComponent || isHook ? `renders no ${shownName}` : `calls no ${calledName}`}${signatureText}: ${reason}`,
+        `tla-ts ${isComponent || isHook ? "renders" : "calls"} no ${shownName}${signatureText}: ${reason}`,
       );
     else if (isComponent)
       notes.push(
@@ -3146,7 +3150,7 @@ export const frameModel = (
         `tla-ts renders ${shownName} as a React hook, in a component that calls it${definition.node.parameters.length === 0 ? "" : " with each argument list"}, with react-dom/server's renderToString${signatureText}${taking}`,
       );
     else if (signatureText !== "" || taking !== "")
-      notes.push(`tla-ts calls ${calledName}${signatureText}${taking}`);
+      notes.push(`tla-ts calls ${shownName}${signatureText}${taking}`);
     if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
   });

@@ -2,6 +2,7 @@ import type { Expression } from "./ast";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import { canonicalCounts, isCheckKept } from "./js-tla-canonical";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
+import { DECLARATIVE_KINDS } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
 import {
   evaluate,
@@ -32,7 +33,7 @@ import {
   isEqualLikeTlc,
   isModelValue,
   isNormalizedSet,
-  PROMISE_BITS,
+  REJECTION_BITS,
   type FunctionValue,
   type OperatorValue,
   updateFunction,
@@ -1373,8 +1374,6 @@ const assignKeys = (
   return written === undefined ? undefined : { state: written, index };
 };
 
-const DECLARATIVE_KINDS = new Set(["declarative", "catch", "function", "module"]);
-
 const createOk = (shapes: Shapes, state: Value, value: Value, empty: Value) =>
   shapes.ok([state, shapes.completion(["normal", value, empty])]);
 
@@ -1962,7 +1961,7 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
         for (let slot = 0; slot < HEAP_PAGE_SIZE && first + slot < size; slot++) {
           if (canonical !== undefined) {
             const bits =
-              (canonical.edges[PROMISE_BITS + (slot >> 5)] |
+              (canonical.edges[REJECTION_BITS + (slot >> 5)] |
                 (canonical.writtenSlots?.[slot >> 5] ?? 0)) >>>
               (slot & 31);
             if (bits === 0) {

@@ -40,7 +40,7 @@ const matching = new Set(
 const models = findModels().filter((model) => matching.has(model.id));
 
 const time = async (command: string, args: string[], directory: string) =>
-  (await runProcess(command, args, directory, false)).milliseconds;
+  (await runProcess(command, args, { directory, isOutputKept: false })).milliseconds;
 
 const timings: Timing[] = [];
 for (const model of models) {

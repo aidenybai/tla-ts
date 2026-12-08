@@ -19,13 +19,7 @@ import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { type CodeDefinition, printCode } from "./code-tree";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
-import {
-  frameModel,
-  getDomainKey,
-  type ExportCounts,
-  type StateVariable,
-  UNKNOWN_VALUES,
-} from "./frame";
+import { frameModel, getDomainKey, type ExportCounts, UNKNOWN_VALUES } from "./frame";
 import { foldNames } from "./library";
 import { getNumber } from "./specialize";
 import type { JsTlaRuntime } from "./prepare";
@@ -36,11 +30,11 @@ import { isTlaString } from "./units";
 
 interface JsTlaModel extends JsTlaSpec {
   isScript: false;
-  variables: StateVariable[];
   notes: string[];
   exportCounts: ExportCounts | undefined;
   frame: string;
   exportTables: ReadonlyMap<string, number>;
+  shownNames: ReadonlyMap<string, string>;
 }
 
 const ENDLESS_STEPS = 20;
@@ -563,6 +557,7 @@ interface ModelPlan {
   isScript: false;
   code: string;
   isModule: boolean;
+  isStrict: boolean;
   entries: ReadonlySet<string>;
   reads: string;
   isShareable: boolean;
@@ -1914,6 +1909,13 @@ export const planModel = (
   };
   for (const item of config.invariants) defineInvariant(item);
   for (const item of config.constraints) defineInvariant(item);
+  const getShownName = (name: string) => {
+    const binding = bindings.get(name);
+    return (
+      today.imported.get(binding ?? "")?.path ??
+      (binding === "*default*" ? "default" : (binding ?? name))
+    );
+  };
   const thrown: string[] = [];
   const changes: string[] = [];
   const convertedTables = new Map<string, string>();
@@ -2036,10 +2038,7 @@ export const planModel = (
       );
       thrown.push(outcome);
       const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
-      const binding = bindings.get(name);
-      const shownName =
-        today.imported.get(binding ?? "")?.path ??
-        (binding === "*default*" ? "default" : (binding ?? name));
+      const shownName = getShownName(name);
       const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(IF ${outcome}[2] THEN ${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1] ELSE ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
@@ -2233,10 +2232,16 @@ export const planModel = (
       if (definition.kind === "Operator") checkSteps.push(definition.body);
     }
   }
+  const startConditions = [
+    ...changes,
+    ...config.invariants
+      .filter((name) => !checkStepNames.has(name))
+      .map((name) => `~${assumedNames.get(name) ?? name}`),
+  ];
   steps.push(
     ...(isStateless
       ? [
-          `Init == ${variable} \\in ${changes.length === 0 ? "{}" : `IF ${changes.join(" \\/ ")} THEN {${started}} ELSE {}`}`,
+          `Init == ${variable} \\in ${startConditions.length === 0 ? "{}" : `IF ${startConditions.join(" \\/ ")} THEN {${started}} ELSE {}`}`,
           "ModuleRuns == ModelStartState.objs.size > 0",
           "ASSUME ModuleRuns",
         ]
@@ -2299,11 +2304,23 @@ export const planModel = (
     isModule
       ? []
       : ts.isExportDeclaration(statement) && statement.moduleSpecifier === undefined
-        ? [{ start: statement.getStart(), end: statement.getEnd(), text: "" }]
+        ? [
+            {
+              start: statement.getStart(),
+              end: statement.getEnd(),
+              text: statement.getText().replace(/\S/g, " "),
+            },
+          ]
         : ts.canHaveModifiers(statement)
           ? (ts.getModifiers(statement) ?? []).flatMap((modifier) =>
               modifier.kind === ts.SyntaxKind.ExportKeyword
-                ? [{ start: modifier.getStart(), end: modifier.getEnd(), text: "" }]
+                ? [
+                    {
+                      start: modifier.getStart(),
+                      end: modifier.getEnd(),
+                      text: modifier.getText().replace(/\S/g, " "),
+                    },
+                  ]
                 : [],
             )
           : [],
@@ -2398,7 +2415,9 @@ export const planModel = (
     ),
     ...(returned === undefined ? [] : [`ASSUME ${returned}`]),
     ...(isStateless
-      ? config.invariants.map((name) => `ASSUME ${assumedNames.get(name) ?? name}`)
+      ? config.invariants
+          .filter((name) => checkStepNames.has(name))
+          .map((name) => `ASSUME ${assumedNames.get(name) ?? name}`)
       : []),
   ];
   const assumed = `${assumptions.join("\n")}${assumptions.length === 0 ? "" : "\n"}====\n`;
@@ -2458,21 +2477,20 @@ export const planModel = (
               : compiled.loadModule(name),
       isScript: false,
       learnEvalSource: (key) => finish(compiled.learnEvalSource(key), shared),
-      variables: today.variables,
       notes,
       exportCounts: today.exportCounts,
       frame: `${today.text}\n${today.config}`,
       exportTables,
+      shownNames: new Map(
+        [...config.invariants, ...config.properties].map((name) => [name, getShownName(name)]),
+      ),
     };
   };
   return {
     isScript: false,
-    code: isDriven
-      ? `${DRIVER_IMPORT}${augmented}`
-      : isModule || isCommonJs
-        ? augmented
-        : `"use strict";\n${augmented}`,
+    code: isDriven ? `${DRIVER_IMPORT}${augmented}` : augmented,
     isModule: isModule || isCommonJs,
+    isStrict: !isDriven && !isModule && !isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
@@ -2508,21 +2526,19 @@ export const compileModelToJsTla = (
   const plan = planModel(source, fileName, runtime, { ...options, system });
   if (plan.isScript) return plan;
   return plan.finish(
-    compileToJsTla(
-      plan.code,
-      fileName,
-      runtime,
-      plan.isModule,
-      {
+    compileToJsTla(plan.code, fileName, runtime, {
+      isModule: plan.isModule,
+      model: {
         steps: plan.getSteps(1),
         entries: [...plan.entries],
         hasProcess: true,
+        isStrict: plan.isStrict,
         reads: plan.reads,
         extensions: plan.extensions,
         assumptions: plan.assumptions,
         domDefinitions: plan.domDefinitions,
       },
       system,
-    ),
+    }),
   );
 };

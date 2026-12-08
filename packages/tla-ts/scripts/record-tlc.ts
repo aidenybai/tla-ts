@@ -86,7 +86,7 @@ const runTlc = async (model: CorpusModel): Promise<ExpectedResult> => {
       metadataDirectory,
       specArgs: ["-config", model.configPath, model.specPath],
     }),
-    model.directory,
+    { directory: model.directory },
   );
   rmSync(metadataDirectory, { recursive: true, force: true });
   const status = getStatus(run.exitCode, run.output);

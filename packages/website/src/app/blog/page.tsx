@@ -23,10 +23,9 @@ const SHIFT_PARAGRAPHS = [
 ];
 
 const REASON_PARAGRAPHS = [
-  "People already don’t understand all the code their software contains, and this trend will continue. Traditionally we handled that with human review, architecture, tests, lints, QA, security teams, and observability. But agents can now produce far more code than those systems were designed to check.",
-  "A lot of the current fixes are still shallow. Lints, skills, `AGENTS.md`, and extra review agents all help, but everything is a function of compute: if you had unlimited tokens and time, you could let agents review each other forever. Tokens are slow and expensive, so you need strategies that direct agents toward useful work.",
-  "Why did models get so good at math so quickly? Once you define a metric that a model can hillclimb, it gets better, and a proof either checks or it doesn’t. Coding kind of has signals like this too (it compiles, types pass, tests pass), but none of them actually tell you the program is correct. It can pass all of them and still break on some sequence nobody tried.",
-  "Formal verification is that signal for code. It gives the agent a property to check and a counterexample when it fails.",
+  "We don’t really handwrite code anymore, we run agents (sometimes thousands of them). The old way of checking was a human reading the diff and writing tests, and that can’t keep up with how much code agents produce.",
+  "If compute were free you could just sic a ton of adversarial agents on every change, but tokens are slow and expensive, so you need to point them at something. Property testing and deterministic simulation testing help, but they’re still not exhaustive.",
+  "If we keep generating software we can’t personally understand or exhaustively test, we need something that can. That’s formal verification.",
 ];
 
 const TODAY_PARAGRAPHS = [
@@ -38,7 +37,8 @@ const WHY_PARAGRAPHS = [
   "I’m a JavaScript nerd at heart, and JavaScript has honestly always been unreliable to write (for a long list of reasons). TypeScript solved some of those problems, but what if you took it to the max?",
   "TLA-ts starts from the code you already have. You run `npx tla counter.ts`, it turns your file into a TLA+ model, checks every state it can get into, and tells you the steps that break it (you can model check or prove, depending on how strict you want to be).",
   "You do still have to say what “correct” means (there’s honestly no way around this), but you write it as a normal exported function that returns true/false, e.g. `export const small = () => count < 3`, right next to your code instead of in a separate `counter.tla` file.",
-  "This is very exciting, because potentially for the first time we can write programs that are formally correct. That has real implications for things like security, in a day and age where AI cyber capabilities are getting increasingly potent in an environment of insecure, human-coded software.",
+  "It’s mostly for people who don’t know formal verification and don’t want to spend a month learning it. You don’t write TLA+ or proofs, you just ask your agent to run it and see if it finds a real bug. The translation is a normal program and not a model call, so it doesn’t cost tokens. And as the project matures you keep the checks around to catch regressions (the model is rebuilt from the code every time, so there’s no spec to drift).",
+  "This is very exciting, because potentially for the first time we can write programs we can actually check. That has real implications for things like security, in a day and age where AI cyber capabilities are getting increasingly potent in an environment of insecure, human-coded software.",
 ];
 
 const INTERNALS_PARAGRAPHS = [
@@ -97,14 +97,30 @@ const Page = () => (
     </Article.Byline>
     <Article.Body>
       <p className="text-pretty">
-        I’m excited to share a preview of TLA-ts, which formally verifies TypeScript. Agents can now
-        write code faster than anyone can check it, and the bottleneck in software engineering is
-        moving a question of <em>verifying</em> the code.
+        Math is seeing a renaissance because of formal verification. Models got good at math fast
+        because a proof is either right or wrong, so there’s a metric to hill climb on, and we now
+        have proofs for problems we assumed were 100 years away (see{" "}
+        <Link href="https://en.wikipedia.org/wiki/Alp%C3%B6ge's_proof_of_the_Riemann_hypothesis">
+          Riemann
+        </Link>
+        ). You can see the opposite in fields like law or writing, where there’s no objective right
+        or wrong and progress has been much slower.
       </p>
       <p className="text-pretty">
-        TLA-ts solves this by taking your existing TypeScript/JavaScript code, turning it into TLA+,
-        and gives your coding agent the sequences of events that break it (the kind of bugs you
-        probably wouldn’t think to write a test for).
+        Software engineering sits somewhere in the middle. Writing the code is more or less solved,
+        but knowing whether it’s correct is not. The way we check today is testing, which is just a
+        program that tests the main program, and it’s leaky: it can’t cover every state the program
+        can get into, and the tests themselves can be flaky, underspecified, or just wrong. Security
+        is the most obvious symptom of this, because an attacker (now an agent) only needs the one
+        edge case you didn’t think of.
+      </p>
+      <p className="text-pretty">
+        So I’m excited to share a preview of TLA-ts, which formally verifies TypeScript.
+      </p>
+      <p className="text-pretty">
+        It takes your existing TypeScript/JavaScript code, turns it into TLA+, and gives your coding
+        agent the sequences of events that break it (the kind of bugs you probably wouldn’t think to
+        write a test for).
       </p>
       <p className="text-pretty">
         If you haven’t seen it yet, you can ask your agent to check out the website or just poke
@@ -124,13 +140,9 @@ const Page = () => (
           dumb autocomplete, and handwriting a proof for a web app felt pretty impractical.
         </p>
         <p className="text-pretty">
-          Jump to 2026 and everything has radically changed. In mathematics land, there seems to be
-          a new proof coming out every week (see{" "}
-          <Link href="https://en.wikipedia.org/wiki/Alp%C3%B6ge's_proof_of_the_Riemann_hypothesis">
-            Riemann
-          </Link>
-          ). And in software, code generation is more or less solved, which is what got my
-          attention: there’s now a significant amount of hype from very prolific developers (see{" "}
+          Jump to 2026 and everything has radically changed. In software, code generation is more or
+          less solved, which is what got my attention: there’s now a significant amount of hype from
+          very prolific developers (see{" "}
           <Link href="https://x.com/bcherny/status/2102543349102338309">Boris tweet</Link>,{" "}
           <Link href="https://x.com/poteto/status/2118416074601545968">poteto tweet</Link>) using
           formal verification to check their systems for bugs.

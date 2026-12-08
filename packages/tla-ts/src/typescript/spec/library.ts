@@ -1,3 +1,4 @@
+import { TlaError } from "../../errors";
 interface Definition {
   name: string;
   text: string;
@@ -29,6 +30,47 @@ export interface Library {
 }
 
 const HEADER = /^([A-Z][A-Za-z0-9_]*)(?:\((.*)\))?\s*==/;
+const GENERATED_HEADER = /^([A-Z][A-Za-z0-9_]*)(?:\((.*?)\))?\s*==/;
+
+export interface DefinitionPatch {
+  name: string;
+  from: string;
+  to: string;
+  isEvery?: boolean;
+}
+
+export const getGeneratedDefinition = (text: string): GeneratedDefinition => {
+  const header = GENERATED_HEADER.exec(text);
+  return {
+    name: header?.[1] ?? "",
+    arity: header?.[2] === undefined ? 0 : header[2].split(",").length,
+    text,
+  };
+};
+
+export const getPatchedDefinitions = (
+  library: Library,
+  overrides: readonly GeneratedDefinition[],
+  patches: readonly DefinitionPatch[],
+) => {
+  const patched = new Map(overrides.map((definition) => [definition.name, definition]));
+  const changed = new Map<string, GeneratedDefinition>();
+  for (const patch of patches) {
+    const definition =
+      changed.get(patch.name) ?? patched.get(patch.name) ?? library.definitions.get(patch.name);
+    if (definition === undefined || !definition.text.includes(patch.from)) {
+      throw new TlaError(`JS.tla's ${patch.name} no longer reads as the compiled spec patches it`);
+    }
+    changed.set(patch.name, {
+      ...definition,
+      text:
+        patch.isEvery === true
+          ? definition.text.replaceAll(patch.from, patch.to)
+          : definition.text.replace(patch.from, patch.to),
+    });
+  }
+  return [...changed.values()];
+};
 
 const getHeader = (definition: string) =>
   definition.split("\n").find((line) => !line.startsWith("\\*")) ?? "";

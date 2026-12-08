@@ -2,7 +2,7 @@ import { fileSystem } from "../file-system";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
-import type { CheckOptions, LearnedSpec, ModuleOperator, CheckStatus } from "../check";
+import type { CheckOptions, LearnedSpec, ModuleOperator, CheckStatus, Violation } from "../check";
 import { parseConfig } from "../config";
 import {
   TlaConfigError,
@@ -293,7 +293,7 @@ const checkSpec = async (
 ) => {
   const version = printer.version;
   printWelcome(printer);
-  const temporary = java.temporaryDirectory ?? tmpdir();
+  const temporary = java.systemProperties.get("java.io.tmpdir") ?? tmpdir();
   // Deviation from TLC: FilenameToStream.java:185 prints this and returns null, so TLC fails with an NPE at the first standard module, where tla-ts reads its own copy and checks the spec.
   if (version !== "1.7.4" && !fileSystem.existsSync(temporary)) {
     console.error(
@@ -379,13 +379,12 @@ const checkSpec = async (
     printFinished();
     return nodeExit.code;
   };
-  const checkedName = compiled === undefined ? "" : basename(compiled.path);
   const exportLines =
     compiled?.exportCounts === undefined
       ? undefined
       : (await import("../typescript/spec/frame")).getExportLines(
           compiled.exportCounts,
-          checkedName,
+          basename(compiled.path),
         );
   const uncalledLine = exportLines?.uncalled;
   const skippedLine = exportLines?.skipped;
@@ -458,10 +457,9 @@ const checkSpec = async (
     printer.print(MESSAGE_CODE.startingSany, MESSAGE_LEVEL.none, "Starting SANY...");
   }
   const specName = isAbsoluteSpec ? fileName : specPath.replace(/\.tla$/, "");
-  const jar = getToolsJar(java);
   const isSpecFound = compiled !== undefined || fileSystem.existsSync(specPath);
   const reportMissingFile =
-    version === "1.7.4" ? createMissingFilePrinter174(specPath, java, jar) : undefined;
+    version === "1.7.4" ? createMissingFilePrinter174(specPath, java) : undefined;
   if (reportMissingFile) {
     if (!isSpecFound && !SANY_174_STANDARD_MODULES.has(fileName)) {
       reportMissingFile(`${fileName}.tla`);
@@ -671,6 +669,7 @@ const checkSpec = async (
           isDiffTrace: args.isDiffTrace,
           actionStatistics: args.actionStatistics,
           behaviorFile: args.behaviorFile,
+          shownNames: compiled?.shownNames,
           onSimulation: (output) => {
             if (output.kind === "trace-spec") recordedTraceSpec = output.text;
             else printSimulation(printer, output, timing.startTime);
@@ -685,6 +684,7 @@ const checkSpec = async (
           ...options,
           maxDepth: args.dfidDepth,
           isDiffTrace: args.isDiffTrace,
+          shownNames: compiled?.shownNames,
           onOutput: (output) => {
             if (output.kind === "trace-spec") recordedTraceSpec = output.text;
             else if (output.kind === "success" && uncalledLine !== undefined)
@@ -702,7 +702,7 @@ const checkSpec = async (
       // V8's TurboFan compiles the checker's generated functions at a cost that a short search never repays.
       setFlagsFromString("--turbo-filter=-*");
       // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
-      if ((args.workers ?? 1) > 1) setFlagsFromString("--sparkplug");
+      if (args.workers > 1) setFlagsFromString("--sparkplug");
       const result = await check({ ...options, onLongSearch: optimizeEverywhere }).finally(
         optimizeEverywhere,
       );
@@ -716,7 +716,22 @@ const checkSpec = async (
         printFinished();
         return EXIT_STATUS.specEvaluationFailure;
       }
-      printResult(result, printer, timing);
+      const getShownName = (name: string) => compiled?.shownNames?.get(name) ?? name;
+      const showViolation = (violation: Violation | undefined) =>
+        violation && {
+          ...violation,
+          name: getShownName(violation.name),
+          properties: violation.properties?.map(getShownName),
+        };
+      printResult(
+        {
+          ...result,
+          violation: showViolation(result.violation),
+          additionalViolation: showViolation(result.additionalViolation),
+        },
+        printer,
+        timing,
+      );
       if (result.status === "success" && skippedLine !== undefined) console.log(skippedLine);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
@@ -863,12 +878,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
         const programPaths = paths.slice(first, first + count).filter(isProgramPath);
         return programPaths.length > 1
           ? import("./typescript").then((typescript) =>
-              typescript.compileSharedProgram(
-                programPaths,
-                parsed.maxSetSize,
-                SHARED_PROGRAM_BUDGET,
-                parsed.isStrictThrows,
-              ),
+              typescript.compileSharedProgram(programPaths, {
+                setBound: parsed.maxSetSize,
+                budget: SHARED_PROGRAM_BUDGET,
+                isStrict: parsed.isStrictThrows,
+              }),
             )
           : Promise.resolve(undefined);
       }),
@@ -921,12 +935,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               ? (innerInputs[programPaths.indexOf(path)] ??
                 (await (
                   await import("./typescript")
-                ).compileTypeScriptFile(
-                  path,
-                  parsed.maxSetSize,
-                  parsed.isStrictThrows,
-                  getHeldExports(),
-                )))
+                ).compileTypeScriptFile(path, {
+                  setBound: parsed.maxSetSize,
+                  isStrict: parsed.isStrictThrows,
+                  heldExports: getHeldExports(),
+                })))
               : undefined;
             if (held !== undefined && (compiled?.exportTables?.size ?? 0) === 0) {
               releaseHeldOutput(held);
@@ -971,11 +984,8 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   return checked.find((exitCode) => exitCode !== EXIT_STATUS.success) ?? EXIT_STATUS.success;
 };
 
-const createMissingFilePrinter174 = (
-  specPath: string,
-  java: JavaProperties,
-  jar: string | undefined,
-) => {
+const createMissingFilePrinter174 = (specPath: string, java: JavaProperties) => {
+  const jar = getToolsJar(java);
   const specDirectory = specPath.slice(0, specPath.lastIndexOf("/") + 1);
   const isRelativeToDirectory = !isAbsolute(specPath) && specDirectory !== "";
   const libraries = (isRelativeToDirectory ? [specDirectory] : java.libraries).map(toLibraryPath);

@@ -192,29 +192,26 @@ const resolveLiteral = (
   literal: ts.StringLiteralLike,
   containingFile: string,
   containingSourceFile: ts.SourceFile,
-  isValue: boolean,
   options: ts.CompilerOptions,
   host: ts.ModuleResolutionHost,
   redirectedReference: ts.ResolvedProjectReference | undefined,
   system: ProgramSystem,
 ): ts.ResolvedModuleWithFailedLookupLocations => {
-  const resolved =
-    isJavaScriptFile(containingFile) && isValue
-      ? undefined
-      : ts.resolveModuleName(
-          literal.text,
-          containingFile,
-          options,
-          host,
-          undefined,
-          redirectedReference,
-        );
+  const resolved = isJavaScriptFile(containingFile)
+    ? undefined
+    : ts.resolveModuleName(
+        literal.text,
+        containingFile,
+        options,
+        host,
+        undefined,
+        redirectedReference,
+      );
   const resolvedExtension = resolved?.resolvedModule?.extension;
   if (resolvedExtension === ts.Extension.Json) return { resolvedModule: undefined };
   if (
     resolved !== undefined &&
-    (!isValue ||
-      (resolvedExtension !== undefined && !JAVASCRIPT_EXTENSIONS.has(resolvedExtension)) ||
+    ((resolvedExtension !== undefined && !JAVASCRIPT_EXTENSIONS.has(resolvedExtension)) ||
       containingSourceFile.isDeclarationFile ||
       isTypeImport(literal))
   ) {
@@ -294,7 +291,6 @@ export const getProjectCompilerOptions = (path: string, system: ProgramSystem) =
   return project === undefined ? undefined : getProjectOptions(project.options);
 };
 
-/** The code file whose types the program of a check of entry reads for the values an import brings. */
 export const getTypedFile = (
   literal: ts.StringLiteralLike,
   entry: string,
@@ -305,7 +301,6 @@ export const getTypedFile = (
     literal,
     literal.getSourceFile().fileName,
     literal.getSourceFile(),
-    true,
     getProjectCompilerOptions(entry, system) ?? COMPILER_OPTIONS,
     system,
     undefined,
@@ -650,7 +645,6 @@ const createRootsProgram = (
                 literal,
                 containingFile,
                 containingSourceFile,
-                true,
                 resolutionOptions,
                 host,
                 redirectedReference,

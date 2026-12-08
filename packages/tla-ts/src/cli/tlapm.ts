@@ -7,6 +7,7 @@ import { EXIT_STATUS } from "../exit-codes";
 import type { LineRange } from "../obligations/generate";
 import { getAtPrefix, getLocusText, type ObligationWarning } from "../obligations/expression";
 import {
+  formatLocus,
   formatSummary,
   getObligations,
   WHOLE_MODULE,
@@ -233,7 +234,7 @@ const printObligationMessage = (obligation: PrintedObligation, status: string, f
   printToolboxMessage([
     "type:obligation",
     `id:${obligation.id}`,
-    `loc:${obligation.location}`,
+    `loc:${formatLocus(obligation.locus)}`,
     `status:${status}`,
     ...fields,
   ]);
@@ -465,7 +466,7 @@ const proveModule = async (
   const theoryPath = `${directory}/${module.name}.thy`;
   fileSystem.writeFileSync(
     theoryPath,
-    encodeProofTheory(module.name, reports, module.obligations, settings.backends.isFlattened),
+    encodeProofTheory(module.name, reports, module.obligations, settings.backends),
   );
   console.log(`(* created new ${JSON.stringify(theoryPath)} *)`);
   knownResults.save(fingerprintsPath);

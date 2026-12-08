@@ -62,6 +62,7 @@ export interface CompiledInput extends LearnedInput {
   base?: CheckBase;
   strings?: readonly string[];
   exportTables?: ReadonlyMap<string, number>;
+  shownNames?: ReadonlyMap<string, string>;
 }
 
 const TLC_ESCAPES = new Map([
@@ -508,12 +509,19 @@ const getTypelessWarnings = async (
   );
 };
 
-const compileJsTlaEntry = async (
-  path: string,
-  setBound?: number,
-  isStrictThrows = false,
-  heldExports: ReadonlyMap<number, string> = new Map(),
-): Promise<CompiledInput> => {
+interface EntryOptions {
+  setBound?: number;
+  isStrict?: boolean;
+  heldExports?: ReadonlyMap<number, string>;
+}
+
+interface SharedOptions {
+  setBound?: number;
+  budget: number;
+  isStrict?: boolean;
+}
+
+const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
   const { isScript } = await import("../typescript/context");
@@ -614,21 +622,16 @@ const compileJsTlaEntry = async (
   const model = isScript(sourceFile)
     ? undefined
     : (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
-        setBound,
+        ...options,
         system,
-        isStrict: isStrictThrows,
-        heldExports,
       });
   const isScriptFile = model === undefined || model.isScript;
   const spec =
     model !== undefined && !model.isScript
       ? model
-      : compileToJsTla(
-          source,
-          path,
-          runtime,
-          true,
-          {
+      : compileToJsTla(source, path, runtime, {
+          isModule: true,
+          model: {
             steps: (files) =>
               getJsTlaScriptSteps(
                 files.flatMap(getNodeFile),
@@ -638,7 +641,7 @@ const compileJsTlaEntry = async (
             entries: [],
           },
           system,
-        );
+        });
   const getLearned = (learned: JsTlaSpec): LearnedInput => ({
     source: learned.source,
     config: learned.config,
@@ -656,6 +659,7 @@ const compileJsTlaEntry = async (
     exportCounts: getExportCounts(sourceFile, model),
     frame: model?.isScript === false ? model.frame : undefined,
     exportTables: model?.isScript === false ? model.exportTables : undefined,
+    shownNames: model?.isScript === false ? model.shownNames : undefined,
   };
 };
 
@@ -687,9 +691,11 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
 
 const compileNodeExit = async (path: string, stderr: string) => {
   const { compileToJsTla } = await import("../typescript/spec/compile");
-  const spec = compileToJsTla("", path, await getJsTlaRuntime(), false, {
-    steps: `VARIABLE programDone\nInit == Assert(FALSE, ${getTlaString(stderr)}) /\\ programDone = TRUE\nNext == UNCHANGED programDone`,
-    entries: [],
+  const spec = compileToJsTla("", path, await getJsTlaRuntime(), {
+    model: {
+      steps: `VARIABLE programDone\nInit == Assert(FALSE, ${getTlaString(stderr)}) /\\ programDone = TRUE\nNext == UNCHANGED programDone`,
+      entries: [],
+    },
   });
   return {
     path,
@@ -699,7 +705,6 @@ const compileNodeExit = async (path: string, stderr: string) => {
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
     isScript: true,
-    isPrepared: true,
     notes: [],
   };
 };
@@ -753,17 +758,13 @@ const compileCommonJsLoadFailure = async (path: string, error: TlaCommonJsLoadEr
 
 export const compileTypeScriptFile = (
   path: string,
-  setBound?: number,
-  isStrictThrows = false,
-  heldExports?: ReadonlyMap<number, string>,
+  options: EntryOptions = {},
 ): Promise<CompiledInput> =>
   import("../typescript/program").then((program) => {
     const realPath = fileSystem.realpathSync(path);
     const resolvedPath = realPath === resolve(path) ? path : realPath;
     return program
-      .shareParsedFiles(() =>
-        compileJsTlaEntry(resolvedPath, setBound, isStrictThrows, heldExports),
-      )
+      .shareParsedFiles(() => compileJsTlaEntry(resolvedPath, options))
       .catch((error: unknown) =>
         error instanceof TlaStrippingError
           ? compileRejection(resolvedPath, error)
@@ -806,6 +807,7 @@ interface SharedFile {
   notes: string[];
   exportCounts: ExportCounts | undefined;
   frame?: string;
+  shownNames?: ReadonlyMap<string, string>;
 }
 
 export type SharedProgram =
@@ -833,9 +835,7 @@ const getSharedLoader =
 
 export const compileSharedProgram = async (
   paths: readonly string[],
-  setBound: number | undefined,
-  budget: number,
-  isStrictThrows = false,
+  options: SharedOptions,
 ): Promise<SharedProgram> => {
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
   const { getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
@@ -852,9 +852,9 @@ export const compileSharedProgram = async (
     try {
       rejectModuleEntry(source, path);
       const plan = planModel(source, path, runtime, {
-        setBound,
+        setBound: options.setBound,
         system,
-        isStrict: isStrictThrows,
+        isStrict: options.isStrict,
       });
       if (plan.isScript) return getModuleFormat(path, text) === "module" ? plan : undefined;
       return plan.isShareable ? plan : undefined;
@@ -879,16 +879,18 @@ export const compileSharedProgram = async (
           return runtime.getView(names, leaves);
         },
       },
-      true,
       {
-        steps: (files) => {
-          numbered.push(...files.map((file) => file.path));
-          return `${SHARED_STEPS}\n${SHARED_MODEL_DEFINITIONS}`;
+        isModule: true,
+        model: {
+          steps: (files) => {
+            numbered.push(...files.map((file) => file.path));
+            return `${SHARED_STEPS}\n${SHARED_MODEL_DEFINITIONS}`;
+          },
+          entries: [...new Set(models.flatMap((plan) => [...plan.entries]))],
+          reads: models.flatMap((plan) => [plan.reads, plan.getSteps(1)]).join("\n"),
         },
-        entries: [...new Set(models.flatMap((plan) => [...plan.entries]))],
-        reads: models.flatMap((plan) => [plan.reads, plan.getSteps(1)]).join("\n"),
+        system,
       },
-      system,
     );
     const typeless = spec.typelessModules[0];
     if (typeless !== undefined) {
@@ -900,7 +902,7 @@ export const compileSharedProgram = async (
       };
     }
     const code = spec.loadModule("ProgramCode") ?? "";
-    if (code.length > budget) return { kind: "oversize", characters: code.length };
+    if (code.length > options.budget) return { kind: "oversize", characters: code.length };
     const shown: string[] = [];
     const files = paths.map((path, index): SharedFile | undefined => {
       const plan = plans[index];
@@ -941,6 +943,7 @@ export const compileSharedProgram = async (
         notes: model.notes,
         exportCounts: model.exportCounts,
         frame: model.frame,
+        shownNames: model.shownNames,
       };
     });
     return {
@@ -1069,6 +1072,7 @@ export const compileSharedFiles = async (
             notes: file.notes,
             exportCounts: file.exportCounts,
             frame: file.frame,
+            shownNames: file.shownNames,
           },
     );
     const sample = inputs.find((input) => input !== undefined);

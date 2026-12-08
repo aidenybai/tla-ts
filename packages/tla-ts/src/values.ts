@@ -275,7 +275,8 @@ export const WEAK_MAP_BITS = 2;
 export const PROMISE_BITS = WEAK_MAP_BITS + PAGE_SIZE / 32;
 export const WEAK_CLASS_BITS = PROMISE_BITS + PAGE_SIZE / 32;
 export const ENTRY_CLASS_BITS = WEAK_CLASS_BITS + PAGE_SIZE / 32;
-export const EDGE_STARTS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
+export const REJECTION_BITS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
+export const EDGE_STARTS = REJECTION_BITS + PAGE_SIZE / 32;
 
 export class CanonicalPage implements FunctionValue {
   readonly kind = "Function";
@@ -374,7 +375,6 @@ const isPageHashReady = (page: CanonicalPage) =>
 const writePageRecord = (page: CanonicalPage, slot: number, record: Value) =>
   writePageRecords(page, [slot], [record]);
 
-/** A page with records written at slots, as EXCEPTs that write one at a time leave it. */
 export const writePageRecords = (page: CanonicalPage, slots: number[], values: Value[]) => {
   const writtenSlots = page.writtenSlots?.slice() ?? new Int32Array(PAGE_SIZE / 32);
   const records = page.records.slice();
@@ -2001,7 +2001,7 @@ export const sortLikeFcnRcdValue = (domain: Value[], range: Value[]) => {
   return createSortedFunction(domain, range);
 };
 
-const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
+export const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
 
 export const hasLazyKeys = (domain: Value) =>
   isMixedSet(domain) ||
@@ -5961,7 +5961,6 @@ export const findDomainPosition = (functionValue: FunctionValue, key: Value) => 
     : undefined;
 };
 
-/** The position of a key in a function's domain, or -1 where the domain lacks it. */
 export const findKeyPosition = (functionValue: FunctionValue, argument: Value) =>
   findKeyIndexLikeTlc(functionValue, argument, describeMissingArgument);
 

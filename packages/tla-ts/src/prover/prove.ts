@@ -10,7 +10,7 @@ import {
   type Sequent,
   type Warn,
 } from "../obligations/expression";
-import { getObligations, type PrintedObligation } from "../obligations";
+import { formatLocus, getObligations, type PrintedObligation } from "../obligations";
 import { renderDoc } from "../obligations/format";
 import { formatObligation, printSequent, type PrinterOptions } from "../obligations/printer";
 import { isWorkerSupported } from "../worker";
@@ -89,13 +89,8 @@ export type ProofAttempt =
   // Cooper's method, which tlapm warns it no longer has.
   | { kind: "unavailable"; method: Method; warning: string; shipped: string }
   | { kind: "skipped"; method: Method; reason: string }
-  | {
-      kind: "stored" | "reused";
-      method: Method;
-      isProved: boolean;
-      reason?: string;
-      shipped?: string;
-    };
+  | { kind: "stored"; method: Method; isProved: boolean; reason?: string }
+  | { kind: "reused"; method: Method; isProved: boolean; reason?: string; shipped?: string };
 
 interface ProofResult {
   obligation: ProofObligation;
@@ -160,10 +155,9 @@ interface Encoder {
   getNote?: (decision: Decision) => string | undefined;
 }
 
-// The frontend for every backend but LS4, Isabelle included.
-const shipFirstOrder = (sequent: Sequent, isFlattened: boolean) => {
+const shipFirstOrder = (sequent: Sequent, settings: BackendSettings) => {
   const processed = processObligation(sequent);
-  return isFlattened ? flatten(processed) : processed;
+  return settings.isFlattened ? flatten(processed) : processed;
 };
 
 const getLocation = (obligation: PrintedObligation) =>
@@ -172,7 +166,7 @@ const getLocation = (obligation: PrintedObligation) =>
     : "<unknown location>";
 
 const encodeSmtProblem = (input: BackendInput) => {
-  const shipped = shipFirstOrder(input.sequent, input.settings.isFlattened);
+  const shipped = shipFirstOrder(input.sequent, input.settings);
   const encoding = encodeSmt(
     shipped,
     input.session,
@@ -201,9 +195,7 @@ const ENCODERS: Record<Backend, Encoder> = {
   z3: { encode: encodeSmtProblem, suffix: ".smt2", isCaseNumbered: true, getNote: getSmtNote },
   zenon: {
     encode: (input) =>
-      input.write(
-        encodeZenon(input.obligation.id, shipFirstOrder(input.sequent, input.settings.isFlattened)),
-      ),
+      input.write(encodeZenon(input.obligation.id, shipFirstOrder(input.sequent, input.settings))),
     suffix: ".znn",
     getProof: (_method, input, decision) =>
       `\n(* BEGIN ZENON INPUT\n;; zenon -p0 -x tla -oisar -max-time 1d\n${input}\nEND ZENON  INPUT *)\n${decision.output ?? ""}`,
@@ -212,7 +204,7 @@ const ENCODERS: Record<Backend, Encoder> = {
     encode: (input) =>
       encodeIsabelle(
         input.obligation.id,
-        shipFirstOrder(input.sequent, input.settings.isFlattened),
+        shipFirstOrder(input.sequent, input.settings),
         input.method.tactic ?? "auto",
         input.name,
         { location: getLocation(input.obligation), fingerprint: input.fingerprint },
@@ -254,7 +246,7 @@ const getModuleName = (source: string) => /-{4,}\s*MODULE\s+(\w+)/.exec(source)?
 
 const getObligationBase = (obligation: PrintedObligation): ObligationBase => ({
   id: obligation.id,
-  location: obligation.location,
+  location: formatLocus(obligation.locus),
   text: obligation.text,
 });
 
@@ -302,7 +294,7 @@ export const encodeProofTheory = (
   name: string,
   reports: ProofReport[],
   obligations: PrintedObligation[],
-  isFlattened: boolean,
+  settings: BackendSettings,
 ) =>
   encodeIsabelleTheory(
     name,
@@ -312,7 +304,7 @@ export const encodeProofTheory = (
           ? [
               {
                 id: report.obligation.id,
-                sequent: shipFirstOrder(normalizeExpand(obligations[index]), isFlattened),
+                sequent: shipFirstOrder(normalizeExpand(obligations[index]), settings),
                 proof: attempt.proof,
               },
             ]
@@ -490,7 +482,7 @@ const proveWithBackends = async (
         kind: "unavailable",
         method,
         warning,
-        shipped: `${formatObligation(shipFirstOrder(sequent, run.settings.isFlattened))}\n`,
+        shipped: `${formatObligation(shipFirstOrder(sequent, run.settings))}\n`,
       });
       failures.push({ reason: warning.trim(), isDecided: true });
       continue;

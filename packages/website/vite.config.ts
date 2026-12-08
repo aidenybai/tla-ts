@@ -331,12 +331,7 @@ const readPackageFiles = () => {
     passed: ReadonlyMap<string, string>,
     system?: ProgramSystem,
   ) => {
-    const compiled = compileJsTla(
-      { ...program, files: passed },
-      getJsTlaRuntime(),
-      undefined,
-      system,
-    );
+    const compiled = compileJsTla({ ...program, files: passed }, getJsTlaRuntime(), { system });
     return `${compiled.config}\n${compiled.loadModule("ProgramCode")}`;
   };
   const codes = programs.map((program) => {

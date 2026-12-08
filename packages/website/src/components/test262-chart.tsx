@@ -149,25 +149,27 @@ export const Test262Chart = () => {
           ))}
         </div>
       </div>
-      <table className="sr-only">
-        <caption>test262 tests passing after each full run</caption>
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Passing</th>
-            <th>Share</th>
-          </tr>
-        </thead>
-        <tbody>
-          {TEST262_RUNS.map((run, runIndex) => (
-            <tr key={runIndex}>
-              <td>{run.label}</td>
-              <td>{run.passed.toLocaleString()}</td>
-              <td>{getTest262Percent(run)}</td>
+      <div className="sr-only">
+        <table>
+          <caption>test262 tests passing after each full run</caption>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Passing</th>
+              <th>Share</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {TEST262_RUNS.map((run, runIndex) => (
+              <tr key={runIndex}>
+                <td>{run.label}</td>
+                <td>{run.passed.toLocaleString()}</td>
+                <td>{getTest262Percent(run)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 };

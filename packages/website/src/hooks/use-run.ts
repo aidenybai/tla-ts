@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { clearCrashNote, jsTlaWorkerContext } from "@/lib/js-tla-worker";
 import type { RunRequest, RunResult } from "@/lib/run-worker";
 
-export const useRun = (isWarm = false) => {
+export const useRun = () => {
   const worker = jsTlaWorkerContext.useParts();
   const [result, setResult] = useState<RunResult | undefined>(undefined);
   const [isRunning, setIsRunning] = useState(false);
@@ -15,10 +15,6 @@ export const useRun = (isWarm = false) => {
   useEffect(() => {
     if (result !== undefined) clearCrashNote("run");
   }, [result]);
-
-  useEffect(() => {
-    if (isWarm) worker.start();
-  }, [isWarm, worker]);
 
   const run = (request: RunRequest) => {
     worker.stopRun();

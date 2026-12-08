@@ -29,3 +29,9 @@ export const getDigest = (text: string) =>
   createHash("sha256").update(text).digest("hex").slice(0, 16);
 
 export const collapseWhitespace = (text: string) => text.split(/\s+/).join(" ").trim();
+
+export const getTlapmAbort = (output: string) =>
+  output
+    .split("\n")
+    .find((line) => line.includes("tlapm ending abnormally"))
+    ?.trim();

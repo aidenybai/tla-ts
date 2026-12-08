@@ -12,14 +12,11 @@ export const getJsTlaCompilation = (
   files: ReadonlyMap<string, string>,
   library?: Library,
 ): Compilation => {
-  const compiled = compileJsTla({ source, fileName, files }, runtime, library);
+  const compiled = compileJsTla({ source, fileName, files }, runtime, { library });
   const code = compiled.loadModule("ProgramCode") ?? "";
   return {
-    name: compiled.name,
     source,
     tla: code.trimEnd(),
-    config: compiled.config,
-    modules: { ProgramCode: code },
     sourceMarks: compiled.regions.map((region) => ({
       name: region.name,
       start: region.start,
