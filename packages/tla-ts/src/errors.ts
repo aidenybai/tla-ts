@@ -676,13 +676,3 @@ export class TlaInvariantError extends TlaError {
     this.name = "TlaInvariantError";
   }
 }
-
-export class TlaSharedBaseError extends TlaError {
-  readonly code: string;
-
-  constructor(code: string, message: string) {
-    super(message);
-    this.name = "TlaSharedBaseError";
-    this.code = code;
-  }
-}

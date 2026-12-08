@@ -3,12 +3,10 @@ import { getErrorExitCode, TlaHeapLimitError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
 import { CHECK_STACK_MB } from "../worker";
 import { createHeldOutput, flushHeldOutput, releaseOutOfHeap } from "./held-output";
-import type { SharedProgram } from "./typescript";
 
 interface SharedGroup {
   first: number;
   count: number;
-  program?: Exclude<SharedProgram, { kind: "oversize" }>;
 }
 
 interface FileReport {
@@ -96,24 +94,14 @@ const checkGroup = (
       });
   });
 
-export const SHARED_PROGRAM_BUDGET = 20_000_000;
-
-export const checkSharedGroups = async (
-  argv: string[],
-  paths: readonly string[],
-  compileGroup: (first: number, count: number) => Promise<SharedProgram | undefined>,
-) => {
+export const checkSharedGroups = async (argv: string[], paths: readonly string[]) => {
   const exitCodes: number[] = [];
   const heapMb =
     process.getBuiltinModule("node:worker_threads").resourceLimits.maxOldGenerationSizeMb ?? 0;
-  const getFitting = (size: number, characters: number) =>
-    Math.max(1, Math.floor((size * SHARED_PROGRAM_BUDGET) / characters));
   const checkFrom = async (first: number, count: number): Promise<void> => {
     if (first >= paths.length) return;
     const size = Math.min(count, paths.length - first);
-    const program = await compileGroup(first, size);
-    if (program?.kind === "oversize") return checkFrom(first, getFitting(size, program.characters));
-    const checked = await checkGroup(argv, { first, count: size, program }, exitCodes);
+    const checked = await checkGroup(argv, { first, count: size }, exitCodes);
     if (checked === 0 && size === 1) {
       const stop = new TlaHeapLimitError(heapMb);
       console.error(`${stop.name}: ${stop.message}`);
@@ -126,10 +114,7 @@ export const checkSharedGroups = async (
       );
       return checkFrom(first + checked, 1);
     }
-    return checkFrom(
-      first + size,
-      program?.kind === "compiled" ? getFitting(size, program.characters) : paths.length,
-    );
+    return checkFrom(first + size, paths.length);
   };
   await checkFrom(0, paths.length);
   return exitCodes.find((exitCode) => exitCode !== EXIT_STATUS.success) ?? EXIT_STATUS.success;

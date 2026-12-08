@@ -27,12 +27,7 @@ import { trimJava } from "../java-string";
 import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
 import { CHECK_STACK_MB } from "../worker";
-import {
-  checkSharedGroups,
-  getSharedGroup,
-  holdBackOutput,
-  SHARED_PROGRAM_BUDGET,
-} from "./shared-groups";
+import { checkSharedGroups, getSharedGroup, holdBackOutput } from "./shared-groups";
 import type { CliSettings } from "../search";
 import { getDotHeader, type StateDump } from "../state-graph";
 import {
@@ -543,7 +538,7 @@ const checkSpec = async (
       const getRuntimeInvariantSource = (name: string) =>
         runtimeInvariants.find((invariant) => invariant.module === name)?.source;
       const workerPrograms =
-        compiled !== undefined && compiled.base === undefined && args.workers > 1
+        compiled !== undefined && args.workers > 1
           ? await import("../typescript/spec/worker-program")
           : undefined;
       const getLearnedSpec = (input: LearnedInput): LearnedSpec => {
@@ -570,8 +565,6 @@ const checkSpec = async (
         fingerprintPolynomial: args.fingerprintIndex,
         maxSetSize: args.maxSetSize,
         preparedModules: compiled?.preparedModules,
-        base: compiled?.base,
-        rankedStrings: compiled?.strings,
         isLazyValueExpanded: args.isLazyValueExpanded,
         isViewPrinted: args.isViewPrinted,
         dump,
@@ -874,18 +867,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   if (held !== undefined && (group?.count ?? paths.length) !== 1) releaseHeldOutput(held);
   if (isShared && group === undefined) {
     return shareFiles(paths.filter(isProgramPath), () =>
-      checkSharedGroups(process.argv.slice(2), paths, (first, count) => {
-        const programPaths = paths.slice(first, first + count).filter(isProgramPath);
-        return programPaths.length > 1
-          ? import("./typescript").then((typescript) =>
-              typescript.compileSharedProgram(programPaths, {
-                setBound: parsed.maxSetSize,
-                budget: SHARED_PROGRAM_BUDGET,
-                isStrict: parsed.isStrictThrows,
-              }),
-            )
-          : Promise.resolve(undefined);
-      }),
+      checkSharedGroups(process.argv.slice(2), paths),
     );
   }
   const groupPaths =
@@ -893,18 +875,6 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const programPaths = groupPaths.filter(isProgramPath);
   const checkGroup = async () => {
     const reportChecked = group !== undefined && group.count > 1 ? holdBackOutput() : undefined;
-    const program = group?.program;
-    const innerInputs =
-      program === undefined
-        ? []
-        : await (
-            await import("./typescript")
-          ).compileSharedFiles(program, {
-            maxSetSize: parsed.maxSetSize,
-            seed: parsed.seed,
-            fingerprintPolynomial: parsed.fingerprintIndex,
-            version,
-          });
     return shareFiles(programPaths, async () => {
       for (const [offset, path] of groupPaths.entries()) {
         const index = offset + (group?.first ?? 0);
@@ -932,14 +902,13 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           }
           try {
             const compiled = isTypeScript
-              ? (innerInputs[programPaths.indexOf(path)] ??
-                (await (
+              ? await (
                   await import("./typescript")
                 ).compileTypeScriptFile(path, {
                   setBound: parsed.maxSetSize,
                   isStrict: parsed.isStrictThrows,
                   heldExports: getHeldExports(),
-                })))
+                })
               : undefined;
             if (held !== undefined && (compiled?.exportTables?.size ?? 0) === 0) {
               releaseHeldOutput(held);
