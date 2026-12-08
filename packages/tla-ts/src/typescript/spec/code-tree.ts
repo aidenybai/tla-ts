@@ -13,7 +13,18 @@ import { INFIX_OPERATORS, parenthesizedRanges, parse } from "../../parser";
 import { formatString } from "../../printer";
 import { TokenLocation } from "../../source-location";
 import { getParsedTexts } from "../../tlc/order";
-import { CODE_KINDS, type CodeNode, type CodeStore, getCodeStore } from "./code-store";
+import {
+  CODE_KINDS,
+  type CodeNode,
+  type CodeStore,
+  getBlankIndent,
+  getCodeStore,
+  getIndent,
+  getInnerIndent,
+  getPlacementId,
+  isParenthesizedId,
+  PLACEMENT_COUNT,
+} from "./code-store";
 
 class Placement implements SourceLocation {
   readonly line = 0;
@@ -42,29 +53,10 @@ class Placement implements SourceLocation {
 const NO_GAP = -2;
 const SPACE = -1;
 
-const MOST_INDENT = 6;
-
-const INDENTS = MOST_INDENT + 2;
-
-const getPlacementId = (
-  indent: number,
-  isParenthesized: boolean,
-  innerIndent: number,
-  blankIndent: number,
-) =>
-  (((indent + 1) * INDENTS + innerIndent + 1) * INDENTS + blankIndent + 1) * 2 +
-  Number(isParenthesized);
-
 const PLACEMENTS = Array.from(
-  { length: INDENTS ** 3 * 2 },
+  { length: PLACEMENT_COUNT },
   (_value, id) =>
-    new Placement(
-      id,
-      Math.floor(id / (2 * INDENTS * INDENTS)) - 1,
-      id % 2 === 1,
-      (Math.floor(id / (2 * INDENTS)) % INDENTS) - 1,
-      (Math.floor(id / 2) % INDENTS) - 1,
-    ),
+    new Placement(id, getIndent(id), isParenthesizedId(id), getInnerIndent(id), getBlankIndent(id)),
 );
 
 const INLINE = PLACEMENTS[getPlacementId(SPACE, false, SPACE, -1)];
