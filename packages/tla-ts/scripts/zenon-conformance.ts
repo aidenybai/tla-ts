@@ -30,24 +30,20 @@ const runs = readProofRecords()
   )
   .filter((_value, index) => index % shard[1] === shard[0] - 1);
 
-let currentModuleId = "";
-let currentObligations: Map<number, PrintedObligation> | undefined;
-const getModule = (moduleId: string) => {
-  if (currentModuleId === moduleId) return currentObligations;
-  currentModuleId = moduleId;
-  currentObligations = (() => {
-    try {
-      return getObligationsById(join(CORPORA_DIRECTORY, moduleId));
-    } catch (error) {
-      if (error instanceof TlaError) return undefined;
-      throw error;
-    }
-  })();
-  return currentObligations;
+const loadObligations = (moduleId: string) => {
+  try {
+    return getObligationsById(join(CORPORA_DIRECTORY, moduleId));
+  } catch (error) {
+    if (error instanceof TlaError) return undefined;
+    throw error;
+  }
 };
 
-const getEncoderOutcome = (moduleId: string, id: number, input: string) => {
-  const obligations = getModule(moduleId);
+const getEncoderOutcome = (
+  obligations: Map<number, PrintedObligation> | undefined,
+  id: number,
+  input: string,
+) => {
   if (obligations === undefined) return "module error";
   const obligation = obligations.get(id);
   if (obligation === undefined) return "missing";
@@ -77,38 +73,41 @@ const runReference = (path: string) => {
   };
 };
 
-const results = runs.map((run) => {
-  const name = `${run.moduleId} #${run.id}`;
-  const encoderOutcome = getEncoderOutcome(run.moduleId, run.id, run.record.input);
-  if (encoderOutcome !== "match") console.log(`encoder ${encoderOutcome.padEnd(12)} ${name}`);
-  const path = join(PROOF_INPUTS_DIRECTORY, run.moduleId, `${run.id}.znn`);
-  if (!existsSync(path)) return { encoderOutcome };
-  const isFound = run.record.verdict === "unsat";
-  const start = performance.now();
-  const zenon = runZenon(readFileSync(path, "utf8"), { timeLimitMs: TIME_LIMIT_MS });
-  const elapsed = performance.now() - start;
-  const isProved = zenon.isar !== undefined;
-  if (isFound !== isProved) console.log(`prover  ${isFound ? "miss" : "surplus"}      ${name}`);
-  const reference = runReference(path);
-  if (reference !== undefined && reference.isProved !== isProved)
-    console.log(`binary  ${reference.isProved ? "miss" : "surplus"}      ${name}`);
-  const isCounted =
-    reference?.nodesSearched !== undefined &&
-    zenon.failure !== "time limit" &&
-    zenon.failure !== "memory limit";
-  if (isCounted && reference.nodesSearched !== zenon.nodesSearched)
-    console.log(`nodes   ${zenon.nodesSearched} vs ${reference.nodesSearched}  ${name}`);
-  return {
-    encoderOutcome,
-    prover: {
-      isFound,
-      isProved,
-      elapsed,
-      reference,
-      isCounted,
-      isSameCount: isCounted && reference.nodesSearched === zenon.nodesSearched,
-    },
-  };
+const results = [...Map.groupBy(runs, (run) => run.moduleId)].flatMap((entry) => {
+  const obligations = loadObligations(entry[0]);
+  return entry[1].map((run) => {
+    const name = `${run.moduleId} #${run.id}`;
+    const encoderOutcome = getEncoderOutcome(obligations, run.id, run.record.input);
+    if (encoderOutcome !== "match") console.log(`encoder ${encoderOutcome.padEnd(12)} ${name}`);
+    const path = join(PROOF_INPUTS_DIRECTORY, run.moduleId, `${run.id}.znn`);
+    if (!existsSync(path)) return { encoderOutcome };
+    const isFound = run.record.verdict === "unsat";
+    const start = performance.now();
+    const zenon = runZenon(readFileSync(path, "utf8"), { timeLimitMs: TIME_LIMIT_MS });
+    const elapsed = performance.now() - start;
+    const isProved = zenon.isar !== undefined;
+    if (isFound !== isProved) console.log(`prover  ${isFound ? "miss" : "surplus"}      ${name}`);
+    const reference = runReference(path);
+    if (reference !== undefined && reference.isProved !== isProved)
+      console.log(`binary  ${reference.isProved ? "miss" : "surplus"}      ${name}`);
+    const isCounted =
+      reference?.nodesSearched !== undefined &&
+      zenon.failure !== "time limit" &&
+      zenon.failure !== "memory limit";
+    if (isCounted && reference.nodesSearched !== zenon.nodesSearched)
+      console.log(`nodes   ${zenon.nodesSearched} vs ${reference.nodesSearched}  ${name}`);
+    return {
+      encoderOutcome,
+      prover: {
+        isFound,
+        isProved,
+        elapsed,
+        reference,
+        isCounted,
+        isSameCount: isCounted && reference.nodesSearched === zenon.nodesSearched,
+      },
+    };
+  });
 });
 
 const encoderCounts = new Map<string, number>();
