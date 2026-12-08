@@ -62,6 +62,7 @@ import {
   type Value,
   type ValueCostModel,
 } from "./values";
+import { withRangeEnd } from "./source-location";
 
 export type CoverageKind = "init" | "next" | "invariant" | "constraint" | "implied";
 
@@ -607,7 +608,7 @@ export const buildCoverage = (
           const prefix = walkJunction(
             expression,
             count - 1,
-            range && end ? { ...range, end } : range,
+            range && end ? withRangeEnd(range, end) : range,
             locals,
           );
           coverage.prefixes[stack.at(-1) ?? -1] = prefix;

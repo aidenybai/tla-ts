@@ -62,6 +62,7 @@ import {
   type SelectionArguments,
   type SubexpressionRecords,
 } from "./resolve";
+import { withRangeEnd } from "./source-location";
 
 export type Lookup = (name: string) => Definition | undefined;
 
@@ -401,7 +402,7 @@ const selectSubexpression = (
     const end =
       reference.selectorRanges?.[selectors.findLastIndex((selector) => selector.kind === "Name")];
     return report(
-      start && end && { ...start, end: end.end },
+      start && end && withRangeEnd(start, end.end),
       `Unknown operator: \`${names.join("!")}'.`,
     );
   };

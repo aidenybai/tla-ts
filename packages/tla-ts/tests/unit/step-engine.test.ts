@@ -649,6 +649,60 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("destructures an object natively", () => {
+  const getSource = (inherited: number) =>
+    `const base = { inherited: 5 };
+const key = Symbol.for("key");
+const pick = ({ own, inherited }: { own: number; inherited: number }) => own + inherited;
+export const step = (n: 0 | 1) => {
+  let reads = 0;
+  const source = Object.create(base, {
+    counted: { get: () => ++reads, enumerable: true },
+    [key]: { value: 7 },
+  });
+  source.own = n;
+  source.nested = { inner: { deep: n + 1 }, list: [n] };
+  const { own, inherited, counted, missing = 1, nested: { inner: { deep }, list: [first] }, [key]: symbolic } = source;
+  var { counted: again } = source;
+  let thrown = "";
+  try {
+    const { absent } = (n === 0 ? null : undefined) as unknown as { absent: number };
+    thrown = String(absent);
+  } catch (error) {
+    thrown = (error as Error).constructor.name;
+  }
+  const text = [own, inherited, counted, missing, deep, first, symbolic, again, reads, pick(source), thrown].join(" ");
+  if (text !== \`\${n} ${inherited} 1 1 \${n + 1} \${n} 7 2 2 \${n + 5} TypeError\`) throw new Error(text);
+  return text;
+};
+`;
+  const runNode = (inherited: number) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--input-type=module-typescript",
+        "-e",
+        `${getSource(inherited)}for (const n of [0, 1] as const) step(n);`,
+      ],
+      { encoding: "utf8" },
+    );
+
+  it("agrees with Node and JS.tla without crossing into it", async () => {
+    expect(runNode(5).status).toBe(0);
+    const native = await checkModel(getSource(5), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["GetValueProperty", "BindReference"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(5), "off")));
+  });
+
+  it("stops where Node and JS.tla stop on another result", async () => {
+    expect(runNode(6).stderr).toContain("Error: 0 5 1 1 1 0 7 2 2 5 TypeError");
+    const native = await checkModel(getSource(6), "differential");
+    expect(native.message).toContain("0 5 1 1 1 0 7 2 2 5 TypeError");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
+  });
+});
+
 describe("runs iteration, declarations and operators natively", () => {
   const getSource = (expected: number) =>
     `export const step = (n: 0 | 1) => {

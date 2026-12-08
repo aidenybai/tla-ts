@@ -89,6 +89,7 @@ import { CORE_OPERATORS } from "../standard-modules";
 import type { SuccessorGenerator } from "../successors";
 import { MESSAGE_CODE } from "./messages";
 import { createRandomInterval, getRandomSubset, nextPrime } from "./random";
+import { withRangeEnd } from "../source-location";
 
 interface ReplayAction {
   expression: Expression;
@@ -193,7 +194,7 @@ const getPrefix = (expression: Expression & { kind: "And" | "Or" }, count: numbe
   const range = expression.location.range;
   const end = expression.prefixEnds?.[count - 2];
   const location: SourceLocation =
-    range && end ? { ...first, range: { ...range, end } } : expression.location;
+    range && end ? { ...first, range: withRangeEnd(range, end) } : expression.location;
   return { ...expression, operands: expression.operands.slice(0, count), location };
 };
 

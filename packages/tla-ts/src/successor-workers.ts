@@ -96,6 +96,7 @@ export interface WorkerStart {
 export interface WorkerStartup {
   strings: string[];
   flags: number;
+  isRepeatSkipped: boolean;
   values: WorkerValues;
   modules: WorkerStart["modules"];
   classes: WorkerStart["classes"];

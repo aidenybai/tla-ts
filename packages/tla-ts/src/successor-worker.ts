@@ -135,6 +135,7 @@ const work = async (data: WorkerData) => {
   raiseValueFlags(startup.flags);
   if (getValueFlags() !== startup.flags) return end();
   const decode = createStateDecoder(environment.variables.length);
+  const encodedAt = new Map<number, number>();
   const queued = new Map<
     number,
     { state: Value[] | undefined; level: number; table: ObjectTable }
@@ -247,24 +248,30 @@ const work = async (data: WorkerData) => {
     }
     const numbers = entry.table.numbers;
     const encoded: (EncodedStates | undefined)[] = [];
+    encodedAt.clear();
     const isEncoded =
       isKept &&
       successors.every((successor, position) => {
-        if (
-          hashes[position] !== -1 &&
-          hasSeenFingerprint(
-            seenSlots,
-            hashes[position],
-            fingerprints[2 * position],
-            fingerprints[2 * position + 1],
-          )
-        ) {
+        const hash = hashes[position];
+        const first = fingerprints[2 * position];
+        const second = fingerprints[2 * position + 1];
+        if (hash !== -1 && hasSeenFingerprint(seenSlots, hash, first, second)) {
           encoded.push(undefined);
+          return true;
+        }
+        const earlier = startup.isRepeatSkipped && hash !== -1 ? encodedAt.get(hash) : undefined;
+        if (
+          earlier !== undefined &&
+          fingerprints[2 * earlier] === first &&
+          fingerprints[2 * earlier + 1] === second
+        ) {
+          encoded.push(encoded[earlier]);
           return true;
         }
         const encoder = createStateEncoder();
         if (!encoder.encode(successor.state, numbers)) return false;
         encoded.push(encoder.finish());
+        if (hash !== -1 && earlier === undefined) encodedAt.set(hash, position);
         return true;
       });
     const result: WorkerResult = {
