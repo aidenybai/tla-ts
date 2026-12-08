@@ -51,6 +51,8 @@ export const createEnvironmentLayout = (names: string[]): EnvironmentLayout => (
   builtShape: createShape(getBuiltNames(names, true)),
 });
 
+export const DECLARATIVE_KINDS = new Set(["declarative", "catch", "function", "module"]);
+
 export const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
 
