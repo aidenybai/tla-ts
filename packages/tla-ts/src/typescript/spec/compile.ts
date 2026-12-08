@@ -200,6 +200,8 @@ const getUnitsSequence = (texts: readonly string[]): UnitsSequence =>
     ? { key: texts.map((text) => String.fromCharCode(Number(text))).join(""), isUnits: true }
     : { key: `<<${texts.join(", ")}>>`, isUnits: false };
 
+const MAX_INLINE_UNITS = 3;
+
 const CONTENT_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 const CONTENT_WIDTH = 9;
@@ -406,7 +408,9 @@ const compact = (
       ),
     );
   const renameUnits = (expression: Expression) =>
-    isUnits(expression) && expression.kind === "Tuple"
+    isUnits(expression) &&
+    expression.kind === "Tuple" &&
+    expression.elements.length > MAX_INLINE_UNITS
       ? materializeCode(getCodeStore(), ref(unitsNames.getName(getTreeSequence(expression))))
       : renameNode(expression);
   const kept = folded.flatMap((definition, index) => {
@@ -647,6 +651,10 @@ const compactCode = (
             store.getName(store.getOperand(node, position)),
           ),
         );
+  const isInlinedSequence = (node: CodeNode) =>
+    store.kinds[node] !== CODE_KINDS.Identifier &&
+    (store.kinds[node] === CODE_KINDS.Units ? store.getName(node).length : store.counts[node]) <=
+      MAX_INLINE_UNITS;
   const nameSequence = (node: CodeNode) => {
     if (store.kinds[node] === CODE_KINDS.Identifier) return store.getName(node);
     const name = unitsNames.getName(getStoredSequence(node));
@@ -677,7 +685,9 @@ const compactCode = (
       const kind = eventKinds[event];
       if (kind === WORD || kind === STRING_WORD) visit(eventWords[event], kind === STRING_WORD);
       else if (kind === NAME_WORD) visit(store.getName(eventNodes[event]), false);
-      else visit(nameSequence(eventNodes[event]), false);
+      else if (!isInlinedSequence(eventNodes[event])) {
+        visit(nameSequence(eventNodes[event]), false);
+      }
     }
     return [words];
   });
