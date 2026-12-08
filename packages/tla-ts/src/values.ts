@@ -2001,7 +2001,7 @@ export const sortLikeFcnRcdValue = (domain: Value[], range: Value[]) => {
   return createSortedFunction(domain, range);
 };
 
-const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
+export const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
 
 export const hasLazyKeys = (domain: Value) =>
   isMixedSet(domain) ||

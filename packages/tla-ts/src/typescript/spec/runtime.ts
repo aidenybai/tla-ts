@@ -17,7 +17,13 @@ import {
   type CodeNode,
 } from "./code-store";
 import type { CodeDefinition } from "./code-tree";
-import type { GeneratedDefinition, Library } from "./library";
+import {
+  type DefinitionPatch,
+  type GeneratedDefinition,
+  getGeneratedDefinition,
+  getPatchedDefinitions,
+  type Library,
+} from "./library";
 import type { HostRealm, RuntimeRealm } from "./realm";
 import { CALENDAR_TABLES } from "../calendars";
 import { DATE_FORMATS } from "../date-formats";
@@ -586,7 +592,8 @@ const DEFINITIONS = [
   IN HiddenSet(filled, s.hostHandler, SV("signalMethods"), Val(methods))`,
   `AbortSignalObject(s, aborted, reason) ==
   LET target == Alloc(SignalMethods(s), MakeObject(Null, "ordinary", [hostName |-> N("AbortSignal")]))
-      filled == HiddenFields(target.s, target.v, <<<<SV("aborted"), aborted>>, <<SV("reason"), reason>>, <<SV("events"), Undefined>>>>)
+      filled == HiddenFields(target.s, target.v, <<<<SV("aborted"), aborted>>, <<SV("reason"), reason>>, <<SV("events"), Undefined>>,
+                                                       <<SV("dependents"), Undefined>>>>)
   IN StoppingProxy(filled, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"]>>)`,
   `HiddenGet(s, o, key) == OwnDataValue(O(s, o), key)`,
   `HiddenSet(s, o, key, value) == CreateDataProperty(s, o, key, value).s`,
@@ -664,9 +671,54 @@ const DEFINITIONS = [
   `DOMExceptionObject(s, fields) ==
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("DOMException")]))
   IN StoppingProxy(target.s, target.v, N("DOMException"), <<[trap |-> SV("get"), method |-> "domExceptionGet", data |-> fields]>>)`,
+  // Node marks every dependent signal aborted before it runs the listeners of any of them.
   `AbortSignalWith(s, signal, reason) ==
-  LET d == DispatchAbort(SetPortField(SetPortField(s, signal, SV("aborted"), True), signal, SV("reason"), reason), signal)
-  IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, Undefined)`,
+  LET marked == SetPortField(SetPortField(s, signal, SV("aborted"), True), signal, SV("reason"), reason)
+      dependents == MarkDependents(marked, PortField(marked, signal, SV("dependents")), reason, <<>>)
+      d == DispatchAbort(dependents.s, signal)
+  IN IF IsAbrupt(d) THEN d ELSE DispatchEach(d.s, dependents.signals)`,
+  `MarkDependents(s, node, reason, signals) ==
+  IF node \\in {Absent, Undefined} THEN [s |-> s, signals |-> signals] ELSE
+  LET dependent == HiddenGet(s, node, SV("value")) IN
+  IF PortField(s, dependent, SV("aborted")) = True THEN MarkDependents(s, HiddenGet(s, node, SV("next")), reason, signals)
+  ELSE MarkDependents(SetPortField(SetPortField(s, dependent, SV("reason"), reason), dependent, SV("aborted"), True),
+                      HiddenGet(s, node, SV("next")), reason, Append(signals, dependent))`,
+  `DispatchEach(s, signals) ==
+  IF signals = <<>> THEN Ok(s, Undefined) ELSE
+  LET d == DispatchAbort(s, Head(signals)) IN IF IsAbrupt(d) THEN d ELSE DispatchEach(d.s, Tail(signals))`,
+  `AddLink(s, signal, key, value) ==
+  LET head == PortField(s, signal, key) IN
+  IF head \\in {Absent, Undefined} THEN LET node == NewLink(s, value) IN SetPortField(node.s, signal, key, Val(node))
+  ELSE AppendLink(s, head, value)`,
+  `AppendLink(s, node, value) ==
+  IF HiddenGet(s, node, SV("value")) = value THEN s
+  ELSE IF HiddenGet(s, node, SV("next")) = Undefined THEN LET link == NewLink(s, value) IN HiddenSet(link.s, node, SV("next"), Val(link))
+  ELSE AppendLink(s, HiddenGet(s, node, SV("next")), value)`,
+  `NewLink(s, value) ==
+  LET node == OrdinaryObjectCreate(s, Null) IN Ok(HiddenFields(node.s, Val(node), <<<<SV("value"), value>>, <<SV("next"), Undefined>>>>), Val(node))`,
+  // Node reads a sequence of signals as Web IDL does: no iterator close, and next read once.
+  `SignalSequence(s, iterator, next, signals) ==
+  LET r == Call(s, next, iterator, <<>>) IN
+  IF IsAbrupt(r) THEN r ELSE IF ~IsObject(Val(r)) THEN SequenceStop ELSE
+  LET done == Get(r.s, Val(r), SV("done")) IN
+  IF IsAbrupt(done) THEN done ELSE IF ToBoolean(Val(done)) = True THEN Ok(done.s, signals) ELSE
+  LET value == Get(done.s, Val(r), SV("value")) IN
+  IF IsAbrupt(value) THEN value ELSE IF ~IsHostObject(value.s, Val(value), N("AbortSignal")) THEN SequenceStop
+  ELSE SignalSequence(value.s, iterator, next, Append(signals, Val(value)))`,
+  `SequenceStop == Assert(FALSE, "tla-ts can't throw Node's TypeError for an argument of AbortSignal.any that isn't a sequence of AbortSignals")`,
+  `AnyFrom(s, result, signals) ==
+  IF signals = <<>> THEN FollowSources(s, result, PortField(s, result, SV("sources"))) ELSE
+  LET signal == Head(signals)
+      sources == HiddenGet(s, O(s, signal).slots.target, SV("sources"))
+  IN IF PortField(s, signal, SV("aborted")) = True
+     THEN Ok(SetPortField(SetPortField(s, result, SV("aborted"), True), result, SV("reason"), PortField(s, signal, SV("reason"))), result)
+     ELSE IF sources = Absent THEN AnyFrom(AddLink(s, result, SV("sources"), signal), result, Tail(signals))
+     ELSE AnyFrom(AddSources(s, result, sources), result, Tail(signals))`,
+  `AddSources(s, result, node) ==
+  IF node = Undefined THEN s ELSE AddSources(AddLink(s, result, SV("sources"), HiddenGet(s, node, SV("value"))), result, HiddenGet(s, node, SV("next")))`,
+  `FollowSources(s, result, node) ==
+  IF node = Undefined THEN Ok(s, result)
+  ELSE FollowSources(AddLink(s, HiddenGet(s, node, SV("value")), SV("dependents"), result), result, HiddenGet(s, node, SV("next")))`,
   `MessageChannelConstructor(s) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 0, N("MessageChannel"), TRUE, N("MessageChannel"), s.realmId))
       post == HostMethod(f.s, N("postMessage"), 0, TRUE, N("MessagePort"), "portPostMessage", Empty)
@@ -807,7 +859,7 @@ const DEFINITIONS = [
   IF name # N("AbortSignal") THEN Ok(s, f) ELSE
   LET abort == CreateBuiltinFunction(s, <<"Module", "signalAbort">>, 0, N("abort"), Empty)
       timeout == CreateBuiltinFunction(abort.s, <<"Module", "signalTimeout">>, 1, N("timeout"), Empty)
-      any == CreateBuiltinFunction(timeout.s, <<"Module", "hostStop">>, 1, N("any"), N("AbortSignal.any"))
+      any == CreateBuiltinFunction(timeout.s, <<"Module", "signalAny">>, 1, N("any"), Empty)
       d == DefineHostStatics(any.s, f, <<<<SV("abort"), Val(abort)>>, <<SV("timeout"), Val(timeout)>>, <<SV("any"), Val(any)>>>>)
   IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, f)`,
   `DefineHostStatics(s, f, pairs) ==
@@ -1182,14 +1234,7 @@ export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   LET characters == <<${[...CHARACTERS.values()].map((character) => `"${character}"`).join(", ")}>>
       units == <<${[...CHARACTERS.keys()].join(", ")}>>
   IN [c \\in {characters[i] : i \\in 1..Len(characters)} |-> units[CHOOSE i \\in 1..Len(characters) : characters[i] = c]]`,
-].map((text) => {
-  const header = /^([A-Z][A-Za-z0-9_]*)(?:\((.*?)\))?\s*==/.exec(text);
-  return {
-    name: header?.[1] ?? "",
-    arity: header?.[2] === undefined ? 0 : header[2].split(",").length,
-    text,
-  };
-});
+].map(getGeneratedDefinition);
 
 export const INTERPRETER = new Set([
   "Evaluate",
@@ -1778,6 +1823,20 @@ const HOST_PATCHES = [
     [] m = "signalTimedOut" ->
          LET reason == DOMExceptionObject(s, [name |-> SV("TimeoutError"), message |-> SV("The operation was aborted due to timeout"), code |-> IntV(23)])
          IN AbortSignalWith(reason.s, this, Val(reason))
+    [] m = "signalAny" ->
+         LET signals == Arg(args, 1) IN
+         IF ~IsObject(signals) THEN SequenceStop ELSE
+         LET method == Get(s, signals, SymIterator) IN
+         IF IsAbrupt(method) THEN method ELSE IF ~IsCallable(method.s, Val(method)) THEN SequenceStop ELSE
+         LET iterator == Call(method.s, Val(method), signals, <<>>) IN
+         IF IsAbrupt(iterator) THEN iterator ELSE IF ~IsObject(Val(iterator)) THEN SequenceStop ELSE
+         LET next == Get(iterator.s, Val(iterator), SV("next")) IN
+         IF IsAbrupt(next) THEN next ELSE IF ~IsCallable(next.s, Val(next)) THEN SequenceStop ELSE
+         LET list == SignalSequence(next.s, Val(iterator), Val(next), <<>>) IN
+         IF IsAbrupt(list) THEN list ELSE
+         LET result == AbortSignalObject(list.s, False, Undefined)
+             composite == SetPortField(result.s, Val(result), SV("sources"), Undefined)
+         IN IF Val(list) = <<>> THEN Ok(composite, Val(result)) ELSE AnyFrom(composite, Val(result), Val(list))
     [] m = "signalAbort" ->
          LET reason == AbortReason(s, Arg(args, 1)) IN AbortSignalObject(reason.s, True, Val(reason))
     [] m = "textEncoderGet" ->
@@ -1982,14 +2041,7 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
       return `${definition.text.replace(" ==", ` ==\n  IF HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`)}`;
     }),
   ]
-    .map((text) => {
-      const header = /^([A-Z][A-Za-z0-9_]*)(?:\((.*?)\))?\s*==/.exec(text);
-      return {
-        name: header?.[1] ?? "",
-        arity: header?.[2] === undefined ? 0 : header[2].split(",").length,
-        text,
-      };
-    })
+    .map(getGeneratedDefinition)
     .concat([
       ...[...Map.groupBy(HOST_PATCHES, (patch) => patch.name)].map((entry) => {
         const definition = library.definitions.get(entry[0]);
@@ -2021,7 +2073,7 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
 const getReadError = (base: string, key: string, position: string) =>
   `ThrowMessageAt(s, "TypeError", N("Cannot read properties of ") \\o PrimitiveToUnits(${base}) \\o N(" (reading '") \\o MessageKey(s, ${key}) \\o N("')"), ${position})`;
 
-const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boolean }[] = [
+const MESSAGE_PATCHES: DefinitionPatch[] = [
   {
     name: "JSONParse",
     from: `IF tree = None THEN ThrowError(str.s, "SyntaxError")`,
@@ -2238,22 +2290,7 @@ export const getMessageDefinitions = (
   overrides: readonly GeneratedDefinition[],
   realm: RuntimeRealm,
 ): GeneratedDefinition[] => {
-  const patched = new Map(overrides.map((definition) => [definition.name, definition]));
-  const changed = new Map<string, GeneratedDefinition>();
-  for (const patch of MESSAGE_PATCHES) {
-    const definition =
-      changed.get(patch.name) ?? patched.get(patch.name) ?? library.definitions.get(patch.name);
-    if (definition === undefined || !definition.text.includes(patch.from)) {
-      throw new TlaError(`JS.tla's ${patch.name} no longer reads as the compiled spec patches it`);
-    }
-    changed.set(patch.name, {
-      ...definition,
-      text:
-        patch.isEvery === true
-          ? definition.text.replaceAll(patch.from, patch.to)
-          : definition.text.replace(patch.from, patch.to),
-    });
-  }
+  const changed = getPatchedDefinitions(library, overrides, MESSAGE_PATCHES);
   const hostNames = [
     ...realm.moduleGlobals.map((global) => global.name),
     "require",
@@ -2263,7 +2300,7 @@ export const getMessageDefinitions = (
     "__dirname",
   ];
   return [
-    ...changed.values(),
+    ...changed,
     {
       name: "NotDefined",
       arity: 3,

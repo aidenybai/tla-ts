@@ -818,9 +818,7 @@ describe("the CLI with TypeScript files", () => {
       const shared = runCli(directory, ["-shared", "first.ts", "second.ts"]);
       expect(getChecks(shared.stdout)).toEqual([
         "pass",
-        expect.stringMatching(
-          /^Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramModel is false\.$/,
-        ),
+        "Error: Invariant isSecond is violated by the initial state:",
       ]);
       expect([shared.status, getShown(shared.stdout)]).toEqual([
         alone.status,

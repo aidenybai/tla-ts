@@ -379,9 +379,7 @@ describe("the CLI with TypeScript files", () => {
       writeFileSync(join(directory, "kinds.ts"), getModel("count < 2"));
       const result = runCli(directory, ["kinds.ts"]);
       expect(result.status).not.toBe(0);
-      expect(result.stdout).toMatch(
-        /Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramModel is false/,
-      );
+      expect(result.stdout).toContain("Error: Invariant isSmall is violated by the initial state:");
       expect(result.stdout).not.toContain("The invariant of isSmall is equal to FALSE");
     });
   });

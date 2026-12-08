@@ -16,13 +16,9 @@ import { Rewriter } from "../../src/prover/smt/solver/rewriter";
 import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter-options";
 import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
 import { createCommandReader, createSmtlibReader } from "../../src/prover/smt/solver/smtlib-parser";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 60000 }, (line) => output.push(line));
-  return output;
-};
+const run = (lines: string[]) => runSmtlib(lines, 60000);
 
 // The expected lines are the output of Z3 5.3.2 on the same script.
 describe("tactics keep the dependencies Z3 keeps", () => {

@@ -145,21 +145,24 @@ const getDumpedTrace = (
   communityModule,
 });
 
-const DUMPED_TRACES: Record<string, TraceFormat> = {
-  json: getDumpedTrace("_JsonTrace", "_JsonTrace", "_JsonTraceFile", undefined),
-  tla: getDumpedTrace(
-    "_TLAPlusCounterExample",
-    "_TLAPlusCounterExample",
-    "_TLAPlusCounterExampleFile",
-    "IOUtils",
-  ),
-  tlc: getDumpedTrace("_TLCTrace", "_TLCTrace", "_TLCTraceFile", undefined),
-  tlcplain: getDumpedTrace("_TLCTracePlain", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
-  tlcTESpec: getDumpedTrace("_TLCTESpec", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
-  tlcaction: getDumpedTrace("_TLCActionTrace", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
-  dot: getDumpedTrace("_DotTrace", "_DotTrace", "_DotTraceFile", "GraphViz"),
-  cbor: getDumpedTrace("_CBORTrace", "_CBORTrace", "_CBORTraceFile", "CBOR"),
-};
+const DUMPED_TRACES = new Map<string, TraceFormat>([
+  ["json", getDumpedTrace("_JsonTrace", "_JsonTrace", "_JsonTraceFile", undefined)],
+  [
+    "tla",
+    getDumpedTrace(
+      "_TLAPlusCounterExample",
+      "_TLAPlusCounterExample",
+      "_TLAPlusCounterExampleFile",
+      "IOUtils",
+    ),
+  ],
+  ["tlc", getDumpedTrace("_TLCTrace", "_TLCTrace", "_TLCTraceFile", undefined)],
+  ["tlcplain", getDumpedTrace("_TLCTracePlain", "_TLCTrace", "_TLCTraceFile", "IOUtils")],
+  ["tlcTESpec", getDumpedTrace("_TLCTESpec", "_TLCTrace", "_TLCTraceFile", "IOUtils")],
+  ["tlcaction", getDumpedTrace("_TLCActionTrace", "_TLCTrace", "_TLCTraceFile", "IOUtils")],
+  ["dot", getDumpedTrace("_DotTrace", "_DotTrace", "_DotTraceFile", "GraphViz")],
+  ["cbor", getDumpedTrace("_CBORTrace", "_CBORTrace", "_CBORTraceFile", "CBOR")],
+]);
 
 const getLoadedTrace = (module: string, prefix: string): TraceFormat => ({
   module,
@@ -171,10 +174,10 @@ const getLoadedTrace = (module: string, prefix: string): TraceFormat => ({
   communityModule: undefined,
 });
 
-const LOADED_TRACES: Record<string, TraceFormat> = {
-  tlc: getLoadedTrace("_TLCTrace", "_TLCTrace"),
-  json: getLoadedTrace("_JsonTrace", "_JsonTrace"),
-};
+const LOADED_TRACES = new Map<string, TraceFormat>([
+  ["tlc", getLoadedTrace("_TLCTrace", "_TLCTrace")],
+  ["json", getLoadedTrace("_JsonTrace", "_JsonTrace")],
+]);
 
 const isInRanges = (ranges: number[][], code: number) =>
   ranges.some((range) => code >= range[0] && code <= range[1]);
@@ -563,7 +566,7 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
 interface TraceFlag {
   name: string;
   missing: string;
-  formats: Record<string, TraceFormat>;
+  formats: ReadonlyMap<string, TraceFormat>;
 }
 
 const TRACE_FLAGS = new Map<string, TraceFlag>([
@@ -757,15 +760,15 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
       if (argumentIndex + 1 >= args.length) return reject(traceFlag.missing);
       const format = take();
       const path = take();
-      const name = Object.keys(traceFlag.formats).find(
-        (key) => key.toLowerCase() === format.toLowerCase(),
+      const entry = [...traceFlag.formats].find(
+        (item) => item[0].toLowerCase() === format.toLowerCase(),
       );
-      if (name === undefined) {
+      if (entry === undefined) {
         return reject(`Error: Unknown format ${format} given to ${traceFlag.name}.`);
       }
-      const trace = traceFlag.formats[name];
+      const trace = entry[1];
       if (trace.communityModule !== undefined) {
-        parsed.communityTraceModules.push({ format: name, module: trace.communityModule });
+        parsed.communityTraceModules.push({ format: entry[0], module: trace.communityModule });
       }
       parsed.moduleOperators.push(
         ...trace.operators.map((operator) => ({

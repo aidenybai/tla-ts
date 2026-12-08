@@ -512,17 +512,13 @@ const DEBUG_FLAGS = new Set([
 export const runTlapm = async (args: string[]) => {
   const parsed = TLAPM_COMMAND.parse(args);
   const isProcessing = !parsed.has("-N") && !parsed.has("--summary");
-  const debugFlags = parsed.options
-    .flatMap((option) =>
-      option.name === "--debug" ? option.values.flatMap((value) => value.split(",")) : [],
-    )
-    .reduce(
-      (flags, flag) =>
-        flag.startsWith("-")
-          ? new Set([...flags].filter((innerFlag) => innerFlag !== flag.slice(1)))
-          : new Set([...flags, flag]),
-      new Set<string>(),
-    );
+  const debugFlags = new Set<string>();
+  for (const flag of parsed.options.flatMap((option) =>
+    option.name === "--debug" ? option.values.flatMap((value) => value.split(",")) : [],
+  )) {
+    if (flag.startsWith("-")) debugFlags.delete(flag.slice(1));
+    else debugFlags.add(flag);
+  }
   const printing = {
     isShowingHidden: debugFlags.has("hidden"),
     isShowingAllDefinitions: debugFlags.has("alldefs"),
@@ -569,10 +565,10 @@ export const runTlapm = async (args: string[]) => {
     if (option.name === "--line") return start === 0 ? WHOLE_MODULE : { start, end: start };
     return range;
   }, WHOLE_MODULE);
-  const directories = modulePaths.reduce(
-    (found, path) => (found.includes(dirname(path)) ? found : [dirname(path), ...found]),
-    getLibraryDirectories(parsed),
-  );
+  const directories = getLibraryDirectories(parsed);
+  for (const path of modulePaths) {
+    if (!directories.includes(dirname(path))) directories.unshift(dirname(path));
+  }
   const moduleNames = new Set<string>();
   const errorSettings: ObligationWarning[] = [];
   const generation = generateObligations(() => {

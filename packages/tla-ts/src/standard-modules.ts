@@ -89,6 +89,7 @@ import {
   createUnion,
   EMPTY_SET,
   isEnumeratedSet,
+  isMixedSet,
   type IntervalValue,
   type MixedSetValue,
   type SetOperationValue,
@@ -114,8 +115,6 @@ const getBalancedUnion = (sets: SetValue[], start: number, end: number): SetValu
 const SET_OPERATORS: SetOperationValue["operator"][] = ["\\cup", "\\cap", "\\"];
 
 type ReducibleSet = SetValue | MixedSetValue | IntervalValue;
-
-const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
 
 const isNormalizedReducible = (set: ReducibleSet) =>
   set.kind === "Interval" || isNormalizedSet(set);
