@@ -31,7 +31,6 @@ import { encodePtl } from "./ptl/encode";
 import { encodeSmt } from "./smt/encode";
 import type { EncodingSession, SmtEncoding } from "./smt/rewrite";
 import { encodeZenon } from "./zenon/encode";
-import type { TlapmHost, TlapmResult } from "./tlapm/tlapm";
 import { TLAPM_LIBRARY } from "./tlapm-library";
 import { isBackend, type Backend, type Decision, type Verdict } from "./verdict";
 
@@ -68,7 +67,6 @@ export interface ProveResult {
 export interface ProveOptions {
   source: string;
   loadModule?: (name: string) => string | undefined;
-  backend?: "tla-ts" | "tlapm";
   signal?: AbortSignal;
   onObligation?: (obligation: ProofObligation) => void;
   workers?: number;
@@ -677,29 +675,11 @@ export const proveObligations = async (
   return reports;
 };
 
-const getTlapmObligation = (
-  obligation: PrintedObligation,
-  result: TlapmResult | undefined,
-): ProofObligation => ({
-  ...getObligationBase(obligation),
-  ...(result ?? { status: "unsupported", reason: "tlapm reported no result" }),
-});
-
-export const prove = (options: ProveOptions): Promise<ProveResult> =>
-  proveOnHost(options, undefined);
-
-export const proveOnHost = async (
-  options: ProveOptions,
-  host: TlapmHost | undefined,
-): Promise<ProveResult> => {
-  const name = getModuleName(options.source);
-  const modules = new Map<string, string>();
+export const prove = async (options: ProveOptions): Promise<ProveResult> => {
   const results = getObligations(
-    [{ file: `${name}.tla`, source: options.source }],
+    [{ file: `${getModuleName(options.source)}.tla`, source: options.source }],
     (moduleName) => {
-      const source = options.loadModule?.(moduleName);
-      if (source !== undefined) modules.set(moduleName, source);
-      const loaded = source ?? TLAPM_LIBRARY.get(moduleName);
+      const loaded = options.loadModule?.(moduleName) ?? TLAPM_LIBRARY.get(moduleName);
       return loaded === undefined ? undefined : { file: `${moduleName}.tla`, source: loaded };
     },
   );
@@ -708,30 +688,6 @@ export const proveOnHost = async (
     missingProofCount: results.reduce((total, result) => total + result.summary.absent.length, 0),
     omittedProofCount: results.reduce((total, result) => total + result.summary.omitted.length, 0),
   };
-  if (options.backend === "tlapm") {
-    if (typeof process === "undefined" || process.versions?.node === undefined)
-      throw new TlaUnsupportedError("The tlapm backend runs only in Node and Bun.");
-    const tlapm = await import("./tlapm/tlapm");
-    const byId = new Map(obligations.map((obligation) => [obligation.id, obligation]));
-    const reported = await tlapm.proveWithTlapm(
-      name,
-      new Map([[name, options.source], ...modules]),
-      {
-        host,
-        signal: options.signal,
-        onResult: (id, result) => {
-          const obligation = byId.get(id);
-          if (obligation) options.onObligation?.(getTlapmObligation(obligation, result));
-        },
-      },
-    );
-    return {
-      obligations: obligations.map((obligation) =>
-        getTlapmObligation(obligation, reported.get(obligation.id)),
-      ),
-      ...counts,
-    };
-  }
   const reports = await proveObligations(obligations, {
     workers: options.workers,
     signal: options.signal,
