@@ -1,4 +1,5 @@
 import { defineRule } from "vite-plus/lint/plugins";
+import { getMethodName } from "./syntax";
 
 export const noQueueShifts = defineRule({
   meta: {
@@ -8,10 +9,9 @@ export const noQueueShifts = defineRule({
   },
   create: (context) => ({
     CallExpression: (node) => {
-      const callee = node.callee;
-      if (callee.type !== "MemberExpression" || callee.computed) return;
-      if (callee.property.type !== "Identifier" || callee.property.name !== "shift") return;
-      if (node.arguments.length === 0) context.report({ node, messageId: "shift" });
+      if (getMethodName(node) === "shift" && node.arguments.length === 0) {
+        context.report({ node, messageId: "shift" });
+      }
     },
   }),
 });

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useMemo, type ReactNode } from "react";
 import { Statechart } from "@/components/statechart";
 import { getHighlightColors } from "@/lib/highlight-colors";
 import { usePlaygroundView } from "@/lib/playground-view";
+import { getCallName } from "@/lib/search";
 import { usePlayground } from "./playground-context";
 
 interface CodeProps {
@@ -43,9 +44,7 @@ export const PlaygroundChart = () => {
   const edges = playground.result?.search?.edges;
   const colors = useMemo(
     () => ({
-      ...getHighlightColors(
-        (edges ?? []).flatMap((edge) => edge.calls.map((call) => call.replace(/\(.*$/, ""))),
-      ),
+      ...getHighlightColors((edges ?? []).flatMap((edge) => edge.calls.map(getCallName))),
       ...playground.colors,
     }),
     [edges, playground.colors],

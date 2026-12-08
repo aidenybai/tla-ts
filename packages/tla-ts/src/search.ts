@@ -44,7 +44,6 @@ import {
 import {
   createEnvironment,
   type EnvironmentBase,
-  type InstanceAction,
   type ResolvedModuleOperator,
   type RuntimeInvariant,
 } from "./environment";
@@ -398,7 +397,7 @@ export const reportStartup = (
   onProgress?.({ kind: "parsed" });
   for (const override of specification.javaOverrides)
     onProgress?.({ kind: "java-override", ...override });
-  evaluateStartupDefinitions(specification.startupModules, environment, enumerateCompiled);
+  evaluateStartupDefinitions(specification.startupModules, environment, { enumerateCompiled });
   for (const name of config.invariants) {
     const definition = getConfigPredicate("invariant", name, environment);
     if (!definition) {
@@ -1200,7 +1199,7 @@ export const createCheckBase = (
   const specification = created.specification;
   const environment = specification.environment;
   environment.runtime.warn = (_code, text) => shown.push(text);
-  evaluateStartupDefinitions(specification.startupModules, environment, undefined, false);
+  evaluateStartupDefinitions(specification.startupModules, environment, { isDeferring: false });
   const link = specification.linkedBase;
   const facts = environment.facts.base;
   const startup = specification.baseStartup;
@@ -1326,11 +1325,9 @@ export const prepareSearch = (options: CheckOptions) => {
   const search = createSearch(
     config,
     environment,
-    () => created.order.getDeclarationOrder("variable"),
+    created,
     options.onProgress,
     specification.moduleOperators,
-    specification.runtimeInvariants,
-    specification.instanceActions,
     specification.linkTraceOperator,
   );
   const getCoverage = () =>
@@ -1456,13 +1453,14 @@ export const createMissingOperatorError = (operator: ModuleOperator) =>
 export const createSearch = (
   config: ModelConfig,
   environment: Environment,
-  getVariableOrder: () => string[],
+  created: ReturnType<typeof createCheckEnvironment>,
   onProgress: CheckOptions["onProgress"],
   moduleOperators: ResolvedModuleOperator[],
-  runtimeInvariants: RuntimeInvariant[],
-  instanceActions: ReadonlyMap<string, InstanceAction>,
   linkTraceOperator?: () => ResolvedModuleOperator,
 ): Search => {
+  const getVariableOrder = () => created.order.getDeclarationOrder("variable");
+  const runtimeInvariants = created.specification.runtimeInvariants;
+  const instanceActions = created.specification.instanceActions;
   const getOperatorKey = (operator: ResolvedModuleOperator) => {
     if (operator.key === undefined) throw createMissingOperatorError(operator);
     return { name: operator.operator, key: operator.key };

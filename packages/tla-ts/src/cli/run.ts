@@ -8,8 +8,6 @@ const JAVA_MAIN_CLASSES = ["tlc2.TLC", "tla2sany.xml.XMLExporter"];
 
 const TLA_LIBRARY_PROPERTY = "-DTLA-Library=";
 
-const TEMPORARY_DIRECTORY_PROPERTY = "-Djava.io.tmpdir=";
-
 const TLC_VERSION_PROPERTY = "-Dtla-ts.tlc=";
 
 const getJavaLaunch = (args: string[]) => {
@@ -26,8 +24,6 @@ const getJavaLaunch = (args: string[]) => {
       return { mainClass: "tlc2.TLC", args: args.slice(index + 2), java };
     } else if (argument.startsWith(TLA_LIBRARY_PROPERTY)) {
       java.libraries.push(...argument.slice(TLA_LIBRARY_PROPERTY.length).split(delimiter));
-    } else if (argument.startsWith(TEMPORARY_DIRECTORY_PROPERTY)) {
-      java.temporaryDirectory = argument.slice(TEMPORARY_DIRECTORY_PROPERTY.length);
     } else if (argument.startsWith(TLC_VERSION_PROPERTY)) {
       java.tlcVersion =
         argument.slice(TLC_VERSION_PROPERTY.length) === "1.7.4" ? "1.7.4" : "master";

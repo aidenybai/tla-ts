@@ -2,6 +2,7 @@ import type { Expression } from "./ast";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import { canonicalCounts, isCheckKept } from "./js-tla-canonical";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
+import { DECLARATIVE_KINDS } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
 import {
   evaluate,
@@ -1373,8 +1374,6 @@ const assignKeys = (
   const written = setObject(state, toId, target);
   return written === undefined ? undefined : { state: written, index };
 };
-
-const DECLARATIVE_KINDS = new Set(["declarative", "catch", "function", "module"]);
 
 const createOk = (shapes: Shapes, state: Value, value: Value, empty: Value) =>
   shapes.ok([state, shapes.completion(["normal", value, empty])]);

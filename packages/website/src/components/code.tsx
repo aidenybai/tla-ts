@@ -50,9 +50,9 @@ interface RootProps {
   search?: Search;
   path?: SearchState[];
   onHoverState?: (stateId: string | undefined) => void;
-  /** Lines whose numbers can be dragged. Each carries `data-scrub`. */
   /** Morphs the old tokens into the new ones when it changes. Defaults to the code. */
   morphKey?: string;
+  /** Lines whose numbers can be dragged. Each carries `data-scrub`. */
   scrubLines?: number[];
   children: ReactNode;
 }

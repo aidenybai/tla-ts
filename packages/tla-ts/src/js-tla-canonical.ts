@@ -955,7 +955,6 @@ interface WalkLog {
   weakNodes: Int32Array;
 }
 
-/** A canonical state's empty output, which keeps the log of the walk that made it for its steps. */
 export class CanonicalOut implements FunctionValue {
   readonly kind = "Function";
   domain: Value[] = [];
@@ -982,7 +981,6 @@ const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: numb
   record !== undefined &&
   (record === page.records[slot] || valuesEqual(record, getPageRecord(page, slot)));
 
-/** A canonical output read from another worker, with the log of the walk that made its state. */
 export const createCanonicalOut = (
   numbers: Int32Array,
   weakMaps: Int32Array,
@@ -1005,7 +1003,6 @@ export const getCanonicalOutNumbers = (out: CanonicalOut) =>
     out.log.environmentCount,
   );
 
-/** Gives each canonical output read from another worker the state whose steps its log is for. */
 export const attachWalkLogs = (state: Value[]) => {
   for (const value of state) {
     if (!isRecordValue(value)) continue;
@@ -1994,7 +1991,6 @@ const isSameBut = (left: Value, right: Value, slotField: string) => {
   return true;
 };
 
-/** The model's CheckKept of a step from s to t, or undefined where the TLA+ definition decides. */
 export const isCheckKept = (before: Value, after: Value): boolean | undefined => {
   if (!isRecordValue(before) || !isRecordValue(after)) return undefined;
   if (before.domain.length !== after.domain.length) return false;
@@ -2091,7 +2087,6 @@ const noteFallback = (reason: string) => {
   return undefined;
 };
 
-/** How many canonical forms of steps reused the walk of their start, and why the others didn't. */
 export const canonicalCounts = {
   reused: 0,
   full: 0,

@@ -1312,6 +1312,69 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("reads whether a program exits natively in a try with a finally", () => {
+  const shapes = `const log = [];
+const settle = (value) => {
+  try {
+    if (value < 0) throw new Error("negative");
+    return value * 2;
+  } catch (error) {
+    return error instanceof Error ? error.message : "";
+  } finally {
+    log.push(value);
+  }
+};
+const getOutcome = () => {
+  log.length = 0;
+  return JSON.stringify({ results: [settle(1), settle(-1)], log });
+};
+`;
+  const node: unknown = runInNewContext(`${shapes}\ngetOutcome();`);
+  const getSource = (expected: string) =>
+    `${shapes}
+let count = 0;
+export const step = (n: 0 | 1) => {
+  const outcome = getOutcome();
+  if (outcome !== ${JSON.stringify(expected)}) throw new Error("wrong: " + outcome);
+  count = (count + n) % 2;
+  return count;
+};
+`;
+  const exits = `let count = 0;
+let marks = "";
+export const step = (n: 0 | 1) => {
+  try {
+    if (count === 2 && n === 1) process.exit();
+    marks = marks.slice(-2) + "t";
+    count = (count + 1) % 3;
+  } finally {
+    marks = marks.slice(-2) + "f";
+  }
+};
+`;
+
+  it("agrees with Node and JS.tla without crossing into IsExiting", async () => {
+    expect(node).toBe(JSON.stringify({ results: [2, "negative"], log: [1, -1] }));
+    const native = await checkModel(getSource(String(node)), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCrossed(native, ["IsExiting", "Try"])).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(String(node)), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("{}"), "differential");
+    expect(native.message).toContain(String.raw`wrong: {\"results\":[2,\"negative\"],`);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("{}"), "off")));
+  });
+
+  it("skips the finally where the program exits, as JS.tla does", async () => {
+    const native = await checkModel(exits, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(exits, "off")));
+  });
+});
+
 describe("constructs an Error with a cause natively", () => {
   const shapes = `const inherited = Object.create({ cause: "from proto" });
 const getOutcome = () => {

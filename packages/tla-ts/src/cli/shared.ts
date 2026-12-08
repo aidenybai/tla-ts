@@ -120,7 +120,6 @@ export interface JavaProperties {
   systemProperties: Map<string, string>;
   libraries: string[];
   classPath?: string;
-  temporaryDirectory?: string;
   tlcVersion?: TlcVersion;
   // The modules TLC overrides in Java, which the classes beside the class path's TLCOverrides name.
   overriddenModules?: ReadonlySet<string>;

@@ -120,7 +120,7 @@ const getResultCompletion = (locals: Slot[], slot: number) =>
 interface Code {
   rep: Rep;
   js: string;
-  constant?: { value: Value };
+  constant?: Value;
 }
 
 interface Local {
@@ -459,7 +459,7 @@ const addFunction = (unit: Unit, getText: (name: string) => string) => {
 const raw = (unit: Unit, value: Value): Code => ({
   rep: "raw",
   js: addReference(unit, value),
-  constant: { value },
+  constant: value,
 });
 
 const toNativeConstant = (value: Value): NativeValue => {
@@ -474,14 +474,14 @@ const convert = (unit: Unit, code: Code, rep: Rep): string => {
   if (rep === code.rep) return code.js;
   if (rep === "n" && code.rep === "raw") {
     if (code.constant !== undefined) {
-      return addReference(unit, toNativeConstant(code.constant.value));
+      return addReference(unit, toNativeConstant(code.constant));
     }
     return `fromTla(toValue(${code.js}))`;
   }
   if (rep === "raw" && code.rep === "n") return `toRaw(toNative(${code.js}))`;
   if (rep === "units") {
     if (code.constant !== undefined) {
-      return addReference(unit, unitsToString(code.constant.value));
+      return addReference(unit, unitsToString(code.constant));
     }
     if (code.rep === "raw") return `unitsToString(toValue(${code.js}))`;
   }
@@ -677,7 +677,7 @@ const compileTruth = (unit: Unit, scope: Map<string, Local>, expression: Express
     expression.bounds[0].pattern.kind === "Name"
   ) {
     const set = compileExpression(unit, scope, expression.bounds[0].set);
-    const elements = set.constant?.value;
+    const elements = set.constant;
     if (typeof elements !== "object" || elements.kind !== "Set") {
       throw new TlaStepEngineFallback("a quantifier over another set");
     }
@@ -745,7 +745,7 @@ const compileEquand = (unit: Unit, scope: Map<string, Local>, expression: Expres
   const code = compileExpression(unit, scope, expression);
   if (code.rep === "raw") {
     if (code.constant !== undefined) {
-      const value = code.constant.value;
+      const value = code.constant;
       return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
         ? code.js
         : addReference(unit, toNativeConstant(value));
@@ -1127,7 +1127,7 @@ const compileFieldAccess = (
     };
   }
   if (record.constant !== undefined) {
-    return raw(unit, getFieldOf(record.constant.value, createField(field)));
+    return raw(unit, getFieldOf(record.constant, createField(field)));
   }
   const isRaw = RAW_FIELDS.has(field);
   return {
@@ -1319,13 +1319,13 @@ const compileApply = (
     case "Str": {
       const units = compileArg(0);
       if (units.constant !== undefined) {
-        return { rep: "n", js: addReference(unit, unitsToString(units.constant.value)) };
+        return { rep: "n", js: addReference(unit, unitsToString(units.constant)) };
       }
       return { rep: "n", js: convert(unit, units, "units") };
     }
     case "LocalReference":
       if (args.every((argument) => argument.kind !== "Identifier" || !isLocal(argument))) {
-        const values = args.map((_arg, index) => compileArg(index).constant?.value);
+        const values = args.map((_arg, index) => compileArg(index).constant);
         if (values.every((value) => value !== undefined)) {
           const reference = new NRef(
             new NLocalBase(getNumber(values[0]), values[1] === true),
@@ -1340,7 +1340,7 @@ const compileApply = (
     case "LocalValue": {
       if (args[1].kind !== "Number") break;
       const state = convert(unit, compileArg(0), "state");
-      const index = getNumber(compileArg(1).constant?.value) - 1;
+      const index = getNumber(compileArg(1).constant) - 1;
       const nameValue = convert(unit, compileArg(2), "raw");
       const program = addReference(unit, unit.natives.program);
       const reps = addReference(unit, ["state", "raw", "raw"]);

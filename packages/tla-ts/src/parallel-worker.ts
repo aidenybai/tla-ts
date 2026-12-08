@@ -44,15 +44,7 @@ const runWorker = (start: StartMessage, parent: Port<CoordinatorMessage | StartM
   const specification = created.specification;
   const environment = specification.environment;
   evaluateStartupDefinitions(specification.startupModules, environment);
-  const search = createSearch(
-    start.config,
-    environment,
-    () => created.order.getDeclarationOrder("variable"),
-    undefined,
-    [],
-    specification.runtimeInvariants,
-    specification.instanceActions,
-  );
+  const search = createSearch(start.config, environment, created, undefined, []);
   const nextAction = search.spec.next;
   if (nextAction === undefined)
     return parent.postMessage({ type: "abort" } satisfies WorkerMessage);

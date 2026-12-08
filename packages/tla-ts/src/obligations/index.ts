@@ -35,7 +35,6 @@ interface ObligationSource {
 
 export interface PrintedObligation {
   id: number;
-  location: string;
   locus: Locus | undefined;
   text: string;
   kind: ObligationKind;
@@ -61,7 +60,7 @@ interface ObligationOptions {
 
 const END_FAILURE = "Unexpected EOF";
 
-const formatLocus = (locus: Locus | undefined) =>
+export const formatLocus = (locus: Locus | undefined) =>
   locus ? `${locus.startLine}:${locus.startColumn}:${locus.endLine}:${locus.endColumn}` : "";
 
 const findTab = (source: string) => {
@@ -329,7 +328,6 @@ export const getObligations = (
       return [
         {
           id: index + 1,
-          location: formatLocus(location),
           locus: location,
           text,
           kind: obligation.kind,

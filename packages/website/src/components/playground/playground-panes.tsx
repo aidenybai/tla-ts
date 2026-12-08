@@ -184,9 +184,9 @@ export const PlaygroundArrows = () => {
   const hoveredName = usePlaygroundView((view) => view.hoveredName);
   const isArrowsShown = usePlaygroundView((view) => view.isArrowsShown);
   const outputLines = useMemo(() => {
-    const lines: Record<string, number> = {};
+    const lines = new Map<string, number>();
     for (const [index, marks] of playground.outputLineMarks.entries()) {
-      for (const mark of marks) lines[mark.name] ??= index + 1;
+      for (const mark of marks) if (!lines.has(mark.name)) lines.set(mark.name, index + 1);
     }
     return lines;
   }, [playground.outputLineMarks]);

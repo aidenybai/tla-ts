@@ -29,7 +29,7 @@ import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
 import { Maze, type MazeCall } from "./maze";
-import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
+import { DIRECTIONS, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
 import { Code } from "./code";
 import type { TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
@@ -55,24 +55,16 @@ const TOUR_VIEWS: View[] = [
 const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
-const ARROW_KEYS = [
-  { key: "ArrowUp", move: [0, -1] },
-  { key: "ArrowLeft", move: [-1, 0] },
-  { key: "ArrowDown", move: [0, 1] },
-  { key: "ArrowRight", move: [1, 0] },
-];
-
 const getHeartKeys = (start: Square) => {
   const keysTo = new Map<string, string[]>([[`${start.x} ${start.y}`, []]]);
   const waiting = [start];
   for (const from of waiting) {
     const keys = keysTo.get(`${from.x} ${from.y}`) ?? [];
     if (from.x === MAZE_HEART.x && from.y === MAZE_HEART.y) return keys;
-    for (const arrow of ARROW_KEYS) {
-      const next = { x: from.x + arrow.move[0], y: from.y + arrow.move[1] };
-      const square = MAZE_MAP[next.y]?.[next.x];
-      if (square === undefined || square === "#" || keysTo.has(`${next.x} ${next.y}`)) continue;
-      keysTo.set(`${next.x} ${next.y}`, [...keys, arrow.key]);
+    for (const direction of DIRECTIONS) {
+      const next = getNextSquare(from, direction);
+      if (keysTo.has(`${next.x} ${next.y}`)) continue;
+      keysTo.set(`${next.x} ${next.y}`, [...keys, direction.key]);
       waiting.push(next);
     }
   }

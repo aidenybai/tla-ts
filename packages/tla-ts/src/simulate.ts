@@ -130,18 +130,25 @@ interface TraceNode {
   incomplete?: State;
 }
 
-interface WorkerError {
+interface TraceError {
+  kind: "trace";
   code: number;
   message: string;
   toolMessage: string;
   node: TraceNode;
   isException: boolean;
   isSummarized: boolean;
-  violation?: Violation;
-  failures?: FailureMessage[];
-  counterExample?: Value;
-  traceSpec?: string;
 }
+
+interface LivenessError extends Omit<TraceError, "kind"> {
+  kind: "liveness";
+  violation: Violation;
+  failures: FailureMessage[];
+  counterExample: Value;
+  traceSpec: string | undefined;
+}
+
+type WorkerError = TraceError | LivenessError;
 
 interface SimulationWorker {
   id: number;
@@ -730,7 +737,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     return periodicStatus === EXIT_STATUS.assumptionViolation;
   };
 
-  const toWorkerError = (code: number, text: string, node: TraceNode): WorkerError => ({
+  const toWorkerError = (code: number, text: string, node: TraceNode): TraceError => ({
+    kind: "trace",
     code,
     message: text,
     toolMessage: text,
@@ -856,6 +864,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     const loopAction = back ? toActionValue(back.action) : createActionRecord(undefined);
     return {
       ...toWorkerError(MESSAGE_CODE.temporalPropertyViolated, "", last),
+      kind: "liveness",
       isException: true,
       violation: {
         name: found.properties[0],
@@ -938,6 +947,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     const coded = isEvalException(failure) ? undefined : getCodedMessage(failure.message);
     if (coded) {
       return {
+        kind: "trace",
         code: coded.code,
         message: failure.message,
         toolMessage: formatInnerMessage(coded.code, failure.message, true),
@@ -948,6 +958,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     }
     const prefix = getUnexpectedPrefix(failure);
     return {
+      kind: "trace",
       code: MESSAGE_CODE.general,
       message: `${prefix}${failure.message}`,
       toolMessage: `${prefix}${formatNestedMessage(failure.message, true)}`,
@@ -1042,8 +1053,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   };
 
   const printError = (error: WorkerError) => {
-    if (error.violation) {
-      for (const failure of error.failures ?? [])
+    if (error.kind === "liveness") {
+      for (const failure of error.failures)
         reportMessage(failure.code, failure.message, failure.toolMessage);
       options.onProgress?.({
         kind: "violation",
@@ -1148,7 +1159,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     (error) => error.isException || !isContinued || FATAL_CODES.has(error.code),
   );
   const reported = printed === -1 ? errors : errors.slice(0, printed + 1);
-  const trailing = errors.slice(printed + 1).find((error) => error.violation);
+  const trailing = errors.slice(printed + 1).find((error) => error.kind === "liveness");
   // TLC's LiveCheck1 prints the violation a worker finds after the error the Simulator reported, without the Simulator's summary.
   const printedErrors = trailing ? [...reported, { ...trailing, isSummarized: false }] : reported;
   for (const error of printedErrors.slice(flushedErrorCount)) {
@@ -1160,8 +1171,9 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const errorStatus = decisive ? getMessageExitStatus(decisive.code) : EXIT_STATUS.success;
   if (last) {
     runtime.counterExample =
-      last.counterExample ??
-      getCounterExample(walkTrace(getTrace(last.node, search.getTlcOrder())));
+      last.kind === "liveness"
+        ? last.counterExample
+        : getCounterExample(walkTrace(getTrace(last.node, search.getTlcOrder())));
   }
   const postcondition = reportPostcondition();
   const postconditionStatus = postcondition

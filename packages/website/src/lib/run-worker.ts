@@ -10,7 +10,7 @@ import type { JsTlaHost } from "../../../tla-ts/src/typescript/spec/prepare";
 import { checkCodeLength } from "./code-length";
 import type { CompileRequest, CompileResponse, JsTlaRequest, JsTlaResponse } from "./js-tla-worker";
 import { getErrorResult } from "./run-error";
-import { getSearch, type Search } from "./search";
+import { getCallName, getSearch, type Search } from "./search";
 
 export interface RunRequest {
   typescript: CompileRequest;
@@ -107,22 +107,26 @@ const getRun = async (request: RunRequest) => {
   };
 };
 
+interface CheckRunOptions {
+  isSearchShown: boolean;
+}
+
 const checkRun = async (
   spec: Awaited<ReturnType<typeof getRun>>["spec"],
-  isSearchShown: boolean,
+  options: CheckRunOptions,
 ) => {
   const graphs: string[] = [];
   const result = await check({
     ...spec,
     maxStoredValues: MOST_STORED_VALUES,
-    dump: isSearchShown
+    dump: options.isSearchShown
       ? { path: "search.dot", dot: true, actionLabels: true, maxLength: MOST_GRAPH_LENGTH }
       : undefined,
     writeFile: (_path, content) =>
       graphs.push(typeof content === "string" ? content : new TextDecoder().decode(content)),
     onProgress: (progress) => {
       if (
-        isSearchShown &&
+        options.isSearchShown &&
         progress.kind === "progress" &&
         progress.statistics.distinctStates > MOST_GRAPH_STATES
       ) {
@@ -130,7 +134,7 @@ const checkRun = async (
       }
     },
   });
-  const isGraphOmitted = isSearchShown && result.distinctStates > MOST_GRAPH_STATES;
+  const isGraphOmitted = options.isSearchShown && result.distinctStates > MOST_GRAPH_STATES;
   return {
     result,
     graphs: isGraphOmitted ? [] : graphs,
@@ -141,11 +145,11 @@ const checkRun = async (
 const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
   const run = await getRun(request);
   const config = run.spec.config;
-  const checked = await checkRun(run.spec, true).catch((error: unknown) => {
+  const checked = await checkRun(run.spec, { isSearchShown: true }).catch((error: unknown) => {
     if (!(error instanceof GraphOmittedError) && !(error instanceof TlaDumpLimitError)) {
       throw error;
     }
-    return checkRun(run.spec, false).then((rerun) => ({
+    return checkRun(run.spec, { isSearchShown: false }).then((rerun) => ({
       ...rerun,
       omittedPast: error instanceof TlaDumpLimitError ? error.states : MOST_GRAPH_STATES,
     }));
@@ -177,7 +181,7 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
     search:
       graphs.length > 0
         ? getSearch(graphs[0], lastStep && getStateText(lastStep.state), (call) =>
-            call === undefined ? initLine : getDefinitionLine(call.replace(/\(.*$/, "")),
+            call === undefined ? initLine : getDefinitionLine(getCallName(call)),
           )
         : undefined,
     graphOmittedPast: checked.omittedPast,
@@ -216,9 +220,9 @@ const getCompiled = async (request: CompileRequest): Promise<CompileResponse> =>
       loaded.library,
     );
     checkCodeLength(compilation.tla.length);
-    return { ...response, compilation };
+    return { ...response, kind: "compiled", compilation };
   } catch (error) {
-    return { ...response, error: getErrorMessage(error) };
+    return { ...response, kind: "failed", error: getErrorMessage(error) };
   }
 };
 

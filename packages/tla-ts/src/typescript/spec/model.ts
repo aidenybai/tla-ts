@@ -563,6 +563,7 @@ interface ModelPlan {
   isScript: false;
   code: string;
   isModule: boolean;
+  isStrict: boolean;
   entries: ReadonlySet<string>;
   reads: string;
   hasOwnModel: boolean;
@@ -2300,11 +2301,23 @@ export const planModel = (
     isModule
       ? []
       : ts.isExportDeclaration(statement) && statement.moduleSpecifier === undefined
-        ? [{ start: statement.getStart(), end: statement.getEnd(), text: "" }]
+        ? [
+            {
+              start: statement.getStart(),
+              end: statement.getEnd(),
+              text: statement.getText().replace(/\S/g, " "),
+            },
+          ]
         : ts.canHaveModifiers(statement)
           ? (ts.getModifiers(statement) ?? []).flatMap((modifier) =>
               modifier.kind === ts.SyntaxKind.ExportKeyword
-                ? [{ start: modifier.getStart(), end: modifier.getEnd(), text: "" }]
+                ? [
+                    {
+                      start: modifier.getStart(),
+                      end: modifier.getEnd(),
+                      text: modifier.getText().replace(/\S/g, " "),
+                    },
+                  ]
                 : [],
             )
           : [],
@@ -2469,12 +2482,9 @@ export const planModel = (
   };
   return {
     isScript: false,
-    code: isDriven
-      ? `${DRIVER_IMPORT}${augmented}`
-      : isModule || isCommonJs
-        ? augmented
-        : `"use strict";\n${augmented}`,
+    code: isDriven ? `${DRIVER_IMPORT}${augmented}` : augmented,
     isModule: isModule || isCommonJs,
+    isStrict: !isDriven && !isModule && !isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     hasOwnModel,
@@ -2517,6 +2527,7 @@ export const compileModelToJsTla = (
         ? {
             steps: SHARED_MODEL_DEFINITIONS,
             entries: [...plan.entries],
+            isStrict: plan.isStrict,
             reads: `${plan.reads}\n${plan.getSteps(1)}`,
             domDefinitions: plan.domDefinitions,
           }
@@ -2524,6 +2535,7 @@ export const compileModelToJsTla = (
             steps: plan.getSteps(1),
             entries: [...plan.entries],
             hasProcess: true,
+            isStrict: plan.isStrict,
             reads: plan.reads,
             extensions: plan.extensions,
             assumptions: plan.assumptions,

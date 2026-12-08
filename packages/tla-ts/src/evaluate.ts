@@ -1448,15 +1448,19 @@ const createStartupShown = (environment: Environment) => {
 
 export type StartupEnumerator = (filter: Expression) => SetValue | undefined;
 
+interface StartupOptions {
+  enumerateCompiled?: StartupEnumerator;
+  isDeferring?: boolean;
+}
+
 export const evaluateStartupDefinitions = (
   modules: StartupModule[],
   environment: Environment,
-  enumerateCompiled?: StartupEnumerator,
-  isDeferring = true,
+  options: StartupOptions = {},
 ) => {
   const isShown = createStartupShown(environment);
   const isDeferred = (definition: Definition) =>
-    isDeferring &&
+    options.isDeferring !== false &&
     environment.runtimeModules.has(definition.body.location.range?.module ?? "") &&
     !isShown(definition);
   for (const module of modules) {
@@ -1484,7 +1488,7 @@ export const evaluateStartupDefinitions = (
         continue;
       }
       try {
-        evaluateAtStartup(definition, definitionId, environment, enumerateCompiled);
+        evaluateAtStartup(definition, definitionId, environment, options.enumerateCompiled);
       } catch (error) {
         // TLC swallows whatever the definition throws, a stack overflow or an OutOfMemoryError included.
         if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;

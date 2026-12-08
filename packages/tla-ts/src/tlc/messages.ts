@@ -475,14 +475,14 @@ const UNEXPECTED_EXCEPTION_PREFIXES = [
   UNEXPECTED_EVAL_EXCEPTION,
 ];
 
-const formatErrorMessage = (error: TlaEvaluationError, isTool: boolean): string => {
+const formatErrorMessage = (error: TlaEvaluationError): string => {
   if (error instanceof TlaHeadedError) {
-    return `${error.headline}\n${formatErrorMessage(error.inner, isTool)}`;
+    return `${error.headline}\n${formatErrorMessage(error.inner)}`;
   }
   const message = error.message;
   if (error instanceof TlaUncodedError) return message;
   const prefix = UNEXPECTED_EXCEPTION_PREFIXES.find((start) => message.startsWith(start)) ?? "";
-  return `${prefix}${formatNestedMessage(message.slice(prefix.length), isTool)}`;
+  return `${prefix}${formatNestedMessage(message.slice(prefix.length), true)}`;
 };
 
 export interface FailureMessage {
@@ -500,7 +500,7 @@ export const getFailureMessage = (
     return {
       code: error.messageCode,
       message,
-      toolMessage: formatErrorMessage(error, true),
+      toolMessage: formatErrorMessage(error),
     };
   }
   if (error instanceof TlaStackOverflowError) {
@@ -530,6 +530,6 @@ export const getFailureMessage = (
   return {
     code: MESSAGE_CODE.general,
     message: `${prefix}${message}`,
-    toolMessage: `${prefix}${formatErrorMessage(error, true)}`,
+    toolMessage: `${prefix}${formatErrorMessage(error)}`,
   };
 };

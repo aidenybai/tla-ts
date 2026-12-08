@@ -63,8 +63,6 @@ type Gesture =
   | { kind: "move"; cell: number; travel: number; isAdding: boolean }
   | { kind: "box"; startX: number; startY: number };
 
-export const getStepName = (text: string) => text.replace(/^↑ /, "").replace(/\(.*$/, "");
-
 export const getCardBox = (cell: PlacedCell): Box => ({
   left: cell.x - cell.width / 2 - CARD_MARGIN_PX,
   right: cell.x + cell.width / 2 + CARD_MARGIN_PX,
@@ -105,13 +103,20 @@ interface ViewMotion {
   duration?: number;
 }
 
-export const useStatechartState = (
-  search: Search,
-  colors: Record<string, string>,
-  onHover: (stateId: string | undefined) => void,
-  card: ChartCard | undefined,
-  isBugFramed: boolean,
-) => {
+export interface StatechartOptions {
+  search: Search;
+  colors: Record<string, string>;
+  onHover: (stateId: string | undefined) => void;
+  /** Draws each state as a card of this size instead of its text. */
+  card?: ChartCard;
+  /** Zooms out until the whole path to the failing state shows, and dims the rest. */
+  isBugFramed?: boolean;
+}
+
+export const useStatechartState = (options: StatechartOptions) => {
+  const search = options.search;
+  const card = options.card;
+  const isBugFramed = options.isBugFramed ?? false;
   const cardWidth = card?.width;
   const cardHeight = card?.height;
   const chart = useMemo(
@@ -172,29 +177,17 @@ export const useStatechartState = (
       if (!moved.has(link.fromIndex) && !moved.has(link.toIndex)) return link;
       const upper = cells[link.fromIndex];
       const lower = cells[link.toIndex];
-      const upX = upper.x + link.fromDx;
-      const upBottom = upper.top + upper.height;
-      const lowX = lower.x + link.toDx;
-      const lowTop = lower.top + (link.isSide ? lower.height : 0);
-      const shape = getCurve(
-        upX,
-        upBottom,
-        lowX,
-        lowTop,
-        link.isUp,
-        link.place,
-        LABEL_HEIGHT_PX,
-        link.lanes,
-        link.isSide,
-      );
-      const box = getLabelBox(
-        getCurvePoints(upX, upBottom, lowX, lowTop, link.isUp, link.lanes, link.isSide),
-        link.labelWidth,
-        cards,
-        taken,
-        [],
-        [],
-      );
+      const ends = {
+        upX: upper.x + link.fromDx,
+        upBottom: upper.top + upper.height,
+        lowX: lower.x + link.toDx,
+        lowTop: lower.top + (link.isSide ? lower.height : 0),
+        isUp: link.isUp,
+        lanes: link.lanes,
+        isSide: link.isSide,
+      };
+      const shape = getCurve(ends, link.place);
+      const box = getLabelBox(getCurvePoints(ends), link.labelWidth, cards, taken, [], []);
       taken.push(box);
       return {
         ...link,
@@ -368,7 +361,7 @@ export const useStatechartState = (
   const hover = (next: Focus | undefined) => {
     if (next?.kind === focus?.kind && next?.index === focus?.index) return;
     setFocus(next);
-    onHover(next?.kind === "cell" ? chart.states.at(next.index)?.id : undefined);
+    options.onHover(next?.kind === "cell" ? chart.states.at(next.index)?.id : undefined);
   };
 
   const handleLayout = useEffectEvent(() => fitView(LEAST_OPENING_ZOOM, { isSmooth: false }));
@@ -555,7 +548,7 @@ export const useStatechartState = (
     linkBoxes,
     shownArea,
     roles: chart.roles,
-    colors,
+    colors: options.colors,
     renderCard: card?.render,
     lit,
     picked,
