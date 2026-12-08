@@ -102,13 +102,7 @@ export const usePlaygroundState = () => {
   const run = () => {
     if (!isRunnable) return;
     usePlaygroundView.getState().setIsResultShown(true);
-    runner.run({
-      source: compilation.tla,
-      config: compilation.config,
-      modules: compilation.modules,
-      isSearchShown: true,
-      typescript: { source: file.source, fileName: file.fileName },
-    });
+    runner.run({ typescript: { source: file.source, fileName: file.fileName } });
   };
   const discardRun = () => {
     runner.stop();

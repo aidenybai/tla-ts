@@ -197,13 +197,7 @@ const ExampleRoot = (props: RootProps) => {
   useEffect(() => {
     if (!isRunWaiting || compiled === undefined) return;
     setIsRunWaiting(false);
-    runner.run({
-      source: compiled.compilation.tla,
-      config: compiled.compilation.config,
-      modules: compiled.compilation.modules,
-      isSearchShown: true,
-      typescript: { source: example.typescript.code, fileName: example.fileName },
-    });
+    runner.run({ typescript: { source: example.typescript.code, fileName: example.fileName } });
   }, [isRunWaiting, compiled, example, runner]);
   const run = () => {
     setHasRun(true);
