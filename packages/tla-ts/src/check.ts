@@ -700,11 +700,9 @@ const searchStates = (
   const search = createSearch(
     config,
     environment,
-    () => created.order.getDeclarationOrder("variable"),
+    created,
     options.onProgress,
     specification.moduleOperators,
-    specification.runtimeInvariants,
-    specification.instanceActions,
     specification.linkTraceOperator,
   );
   const findViolatedAssumption = () =>

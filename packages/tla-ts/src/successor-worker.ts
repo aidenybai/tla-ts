@@ -126,11 +126,9 @@ const work = async (data: WorkerData) => {
   const search = createSearch(
     start.config,
     environment,
-    () => created.order.getDeclarationOrder("variable"),
+    created,
     undefined,
     specification.moduleOperators,
-    specification.runtimeInvariants,
-    specification.instanceActions,
   );
   const next = search.spec.next;
   if (next === undefined || getRankedCount() > startup.strings.length) return end();

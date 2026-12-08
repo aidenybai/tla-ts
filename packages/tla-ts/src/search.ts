@@ -44,7 +44,6 @@ import {
 import {
   createEnvironment,
   type EnvironmentBase,
-  type InstanceAction,
   type ResolvedModuleOperator,
   type RuntimeInvariant,
 } from "./environment";
@@ -1326,11 +1325,9 @@ export const prepareSearch = (options: CheckOptions) => {
   const search = createSearch(
     config,
     environment,
-    () => created.order.getDeclarationOrder("variable"),
+    created,
     options.onProgress,
     specification.moduleOperators,
-    specification.runtimeInvariants,
-    specification.instanceActions,
     specification.linkTraceOperator,
   );
   const getCoverage = () =>
@@ -1456,13 +1453,14 @@ export const createMissingOperatorError = (operator: ModuleOperator) =>
 export const createSearch = (
   config: ModelConfig,
   environment: Environment,
-  getVariableOrder: () => string[],
+  created: ReturnType<typeof createCheckEnvironment>,
   onProgress: CheckOptions["onProgress"],
   moduleOperators: ResolvedModuleOperator[],
-  runtimeInvariants: RuntimeInvariant[],
-  instanceActions: ReadonlyMap<string, InstanceAction>,
   linkTraceOperator?: () => ResolvedModuleOperator,
 ): Search => {
+  const getVariableOrder = () => created.order.getDeclarationOrder("variable");
+  const runtimeInvariants = created.specification.runtimeInvariants;
+  const instanceActions = created.specification.instanceActions;
   const getOperatorKey = (operator: ResolvedModuleOperator) => {
     if (operator.key === undefined) throw createMissingOperatorError(operator);
     return { name: operator.operator, key: operator.key };
