@@ -22,6 +22,7 @@ import {
   getMadeKey,
   makeRecord,
 } from "../../src/js-tla-canonical";
+import { natives } from "../../src/js-tla-native";
 import { createCheckEnvironment, reportStartup } from "../../src/search";
 import {
   encodeWorkerModules,
@@ -518,6 +519,7 @@ const linkCode = (
     source: compiled.source,
     loadModule: compiled.loadModule,
     preparedModules,
+    natives,
     onPlainModule: (module, record) => {
       if (module === code) records.push(record());
     },
@@ -649,7 +651,7 @@ describe("a worker's program", () => {
   it("starts the spec that the check started, with the values of its startup", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const config = parseConfig(compiled.config);
-    const settings = { source: compiled.source, loadModule: compiled.loadModule };
+    const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
     const written = encodeWorkerModules(compiled.preparedModules)();
     const check = createCheckEnvironment(
       config,
@@ -685,7 +687,7 @@ describe("a worker's program", () => {
   it("reads a state that holds the runtime's initial state as the worker's own", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const config = parseConfig(compiled.config);
-    const settings = { source: compiled.source, loadModule: compiled.loadModule };
+    const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
     const written = encodeWorkerModules(compiled.preparedModules)();
     const check = createCheckEnvironment(
       config,

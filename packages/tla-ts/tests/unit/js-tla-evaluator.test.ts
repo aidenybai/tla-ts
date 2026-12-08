@@ -4,10 +4,12 @@ process.env.TLA_TS_NATIVE = "differential";
 let source: typeof import("../../src");
 let config: typeof import("../../src/config");
 let search: typeof import("../../src/search");
+let native: typeof import("../../src/js-tla-native");
 beforeAll(async () => {
   source = await import("../../src");
   config = await import("../../src/config");
   search = await import("../../src/search");
+  native = await import("../../src/js-tla-native");
 });
 
 const RUNTIME = `---- MODULE Runtime ----
@@ -175,6 +177,7 @@ Init == v = Counted
 Next == UNCHANGED v
 ====`,
         preparedModules: [{ ...PREPARED_RUNTIME, module: source.parseModule(RUNTIME) }],
+        natives: native.natives,
       },
       () => {},
     ).specification;

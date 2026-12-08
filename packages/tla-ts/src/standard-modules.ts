@@ -1,11 +1,4 @@
-import { JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
-import {
-  createJsTlaNativeOperators,
-  createJsTlaProgramOperators,
-  createEsBigNatOperators,
-  createEsNumberOperators,
-  createEsRuntimeOperators,
-} from "./js-tla-native";
+import type { Natives } from "./js-tla-native";
 import { TlaEvaluationError, TlaModuleError, TlaSetBoundError } from "./errors";
 import {
   checkJavaArity,
@@ -631,6 +624,7 @@ export const getJavaOverrides = (
   overriddenModules: ReadonlySet<string> | undefined,
   environmentVariables: ReadonlyMap<string, string>,
   definitionNames: readonly string[],
+  natives: Natives | undefined,
 ) => {
   const community = overriddenModules?.has(name)
     ? getCommunityOverrides(name, files, environmentVariables)
@@ -640,12 +634,8 @@ export const getJavaOverrides = (
   }
   if (community) return community;
   if (name === "TransitiveClosure") return TRANSITIVE_CLOSURE_OPERATORS;
-  if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
-  if (name === "ESNative") return createJsTlaNativeOperators(evaluateReplaced);
-  if (name === "ESBigNat") return createEsBigNatOperators(evaluateReplaced);
-  if (name === "ESNumber") return createEsNumberOperators(evaluateReplaced);
-  if (name === "ESRuntime") return createEsRuntimeOperators(evaluateReplaced);
-  if (name === "ProgramCode") return createJsTlaProgramOperators(evaluateReplaced, definitionNames);
+  const nativeOverrides = natives?.getOverrides(name, evaluateReplaced, definitionNames);
+  if (nativeOverrides) return nativeOverrides;
   if (name === "AnySet") {
     return [
       overrideWithJava(

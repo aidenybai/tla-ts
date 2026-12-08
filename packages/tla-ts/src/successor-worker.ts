@@ -1,5 +1,6 @@
 import type { MessagePort } from "node:worker_threads";
 import { getJsTlaRuntime } from "./compile";
+import { natives } from "./js-tla-native";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
 import {
   CLAIM,
@@ -104,6 +105,7 @@ const work = async (data: WorkerData) => {
       loadModule: (name) => modules.get(name),
       loadClass: (name) => classes.get(name),
       preparedModules,
+      natives,
       localFacts: start.program.localFacts,
     },
     () => {

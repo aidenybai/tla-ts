@@ -20,7 +20,7 @@ import type { ModuleOperator } from "./check";
 import type { ModelConfig } from "./config";
 import { getEntryCode, generateOperator } from "./codegen";
 import { applyConfig, createScopedOverrides, type CopySource } from "./environment-config";
-import { createNativeCompiler } from "./js-tla-evaluator";
+import type { Natives } from "./js-tla-native";
 import type { FileSystem } from "./json";
 import {
   createSanyError,
@@ -157,6 +157,8 @@ interface EnvironmentOptions {
   source: string | Module;
   loadModule: ((name: string) => string | undefined) | undefined;
   preparedModules?: readonly PreparedModule[];
+  // The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads.
+  natives?: Natives;
   // Receives the levels SANY's checks found for the definitions of each module they checked.
   onModuleLevels?: (module: Module, levels: (OperatorLevels | undefined)[]) => void;
   /** Receives each module whose definitions the plain check accepted, with what records the check. */
@@ -919,6 +921,7 @@ export const createEnvironment = (
       options.overriddenModules,
       options.environmentVariables ?? new Map(),
       linked.module.definitions.map((definition) => definition.name),
+      options.natives,
     ) ?? []) {
       const symbol = linked.visible.get(operator.name);
       if (symbol?.kind !== "Definition") continue;
@@ -2546,7 +2549,10 @@ export const createEnvironment = (
       generateOperator,
       compileEnabled,
       holdsComposition,
-      ...createNativeCompiler(),
+      ...(options.natives?.createNativeCompiler() ?? {
+        getNativeOperatorCode: () => undefined,
+        getNativeOperatorCount: () => 0,
+      }),
     },
     definitions,
     theorems,

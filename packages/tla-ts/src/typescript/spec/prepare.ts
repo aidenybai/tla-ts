@@ -1,6 +1,7 @@
 import type { Definition, Module } from "../../ast";
 import { parseConfig } from "../../config";
 import { createEnvironment } from "../../environment";
+import { natives } from "../../js-tla-native";
 import { TlaGraphError, TlaError } from "../../errors";
 import { evaluateStartupDefinitions, getStartupValue } from "../../evaluate";
 import type { OperatorLevels } from "../../levels";
@@ -208,6 +209,7 @@ const prepareModules = (
     source: ROOT,
     loadModule: (name) => (name === "ProgramCode" ? program : undefined),
     preparedModules: [...extended, ...modules],
+    natives,
     onModuleLevels: (module, moduleLevels) => levels.set(module, moduleLevels),
     print: (text) => {
       warning ??= text;
@@ -226,6 +228,7 @@ const prepareModules = (
       source: ROOT,
       loadModule: (name) => (name === "ProgramCode" ? program : undefined),
       preparedModules: [...extended, ...accepted],
+      natives,
     },
     () => {},
   ).specification;

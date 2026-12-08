@@ -6,6 +6,7 @@ import {
   isSharedFingerprintsFull,
   writeStateFingerprint,
 } from "./fingerprints";
+import type { Natives } from "./js-tla-native";
 import type { CoordinatorMessage, StartMessage, WorkerMessage } from "./parallel";
 import { createCheckEnvironment, createSearch } from "./search";
 import { getSuccessors, type Successor } from "./successors";
@@ -32,13 +33,23 @@ interface Expansion {
   canonicalize: (state: Value[]) => Value[];
 }
 
-const runWorker = (start: StartMessage, parent: Port<CoordinatorMessage | StartMessage>) => {
+const runWorker = (
+  start: StartMessage,
+  parent: Port<CoordinatorMessage | StartMessage>,
+  natives: Natives | undefined,
+) => {
   const modules = new Map(start.modules);
   const loadModule = (name: string) => modules.get(name);
   const classes = new Map(start.classes);
   const created = createCheckEnvironment(
     start.config,
-    { ...start, loadModule, loadClass: (name) => classes.get(name), isStringOrderFrozen: true },
+    {
+      ...start,
+      loadModule,
+      loadClass: (name) => classes.get(name),
+      natives,
+      isStringOrderFrozen: true,
+    },
     () => {},
   );
   const specification = created.specification;
@@ -256,11 +267,15 @@ void getParentPort<CoordinatorMessage | StartMessage>().then((parent) => {
     const message = event.data;
     if (message.type !== "start") return;
     parent.removeEventListener?.("message", onStart);
-    try {
-      runWorker(message, parent);
-    } catch {
-      parent.postMessage({ type: "abort" } satisfies WorkerMessage);
-    }
+    const start = (natives: Natives | undefined) => {
+      try {
+        runWorker(message, parent, natives);
+      } catch {
+        parent.postMessage({ type: "abort" } satisfies WorkerMessage);
+      }
+    };
+    if (!message.hasNatives) return start(undefined);
+    void import("./js-tla-native").then((module) => start(module.natives));
   };
   parent.addEventListener("message", onStart);
   parent.start?.();

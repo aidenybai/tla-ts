@@ -1,6 +1,7 @@
 import type { Expression } from "./ast";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
-import { canonicalCounts, isCheckKept } from "./js-tla-canonical";
+import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import { createNativeCompiler } from "./js-tla-evaluator";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import { createShape, DECLARATIVE_KINDS, isFunctionValue, type Shape } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
@@ -255,7 +256,7 @@ const throwEvalGroup = (message: string) => () => {
   throw new TlaEvalSourceError(message, undefined);
 };
 
-export const createJsTlaProgramOperators = (
+const createJsTlaProgramOperators = (
   callReplaced: CallReplaced,
   definitionNames: readonly string[],
 ): Builtin[] => {
@@ -297,7 +298,7 @@ export const createJsTlaProgramOperators = (
   ];
 };
 
-export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
+const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
   const lengthUnits = getUnits("length");
@@ -727,7 +728,7 @@ const BITWISE = new Map<Value, (left: number, right: number) => number>([
   ["xor", (left, right) => left ^ right],
 ]);
 
-export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
+const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
   const zero = shapes.number(["int", false, 0, createTuple([]), 0]);
@@ -843,7 +844,7 @@ const multiplySmall = (limbs: number[], factor: number) => {
 
 const MOST_COLUMN_PRODUCTS = 16_384;
 
-export const createEsBigNatOperators = (callReplaced: CallReplaced): Builtin[] => {
+const createEsBigNatOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
     define("BNAdd", 2, (args) => {
@@ -1865,7 +1866,7 @@ const getFloatFromBytes = (bytes: number[], precision: number, exponentBits: num
   return isNegative ? -magnitude : magnitude;
 };
 
-export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
+const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
   const heapGet: KeptEvaluation = {
@@ -2118,3 +2119,25 @@ const COMPARED_TYPES = new Set([
 ]);
 
 const isIntNumber = (value: Value) => getField(getField(value, "value"), "k") === "int";
+
+export interface Natives {
+  getOverrides: (
+    name: string,
+    callReplaced: CallReplaced,
+    definitionNames: readonly string[],
+  ) => Builtin[] | undefined;
+  createNativeCompiler: typeof createNativeCompiler;
+}
+
+export const natives: Natives = {
+  getOverrides: (name, callReplaced, definitionNames) => {
+    if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
+    if (name === "ESNative") return createJsTlaNativeOperators(callReplaced);
+    if (name === "ESBigNat") return createEsBigNatOperators(callReplaced);
+    if (name === "ESNumber") return createEsNumberOperators(callReplaced);
+    if (name === "ESRuntime") return createEsRuntimeOperators(callReplaced);
+    if (name === "ProgramCode") return createJsTlaProgramOperators(callReplaced, definitionNames);
+    return undefined;
+  },
+  createNativeCompiler,
+};

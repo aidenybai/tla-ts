@@ -250,4 +250,21 @@ describe("Java module overrides match TLC", () => {
     });
     expect([result.status, matched]).toEqual(["success", []]);
   });
+
+  it("keeps the definitions of a spec's own module named like a module of JS.tla", async () => {
+    const result = await check({
+      source:
+        "---- MODULE Root ----\nEXTENDS ESCanonical\nVARIABLE x\nInit == x = CanonicalStateOf(1, 2)\nNext == UNCHANGED x\nInv == x = <<1, 2>>\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) =>
+        name === "ESCanonical"
+          ? "---- MODULE ESCanonical ----\nCanonicalStateOf(state, initial) == <<state, initial>>\n===="
+          : undefined,
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      1,
+    ]);
+  });
 });
