@@ -60,7 +60,6 @@ interface ParsedModule {
   start: number;
   end: number;
   isNested: boolean;
-  // Whether the module comes as a syntax tree without tokens, from which TLC's orders read it.
   isTreeOnly: boolean;
   getModule: () => Module;
   texts?: ModuleTexts;
