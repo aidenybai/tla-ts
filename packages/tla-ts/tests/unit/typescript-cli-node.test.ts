@@ -713,6 +713,40 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("takes each way of a loop that waits on the host's clock", () => {
+    const getScript = (most: number) =>
+      `const start = performance.now();\nlet spins = 0;\nwhile (spins < ${most} && performance.now() - start < 1000) spins += 1;\nif (spins > 3) throw new Error("spins");\n`;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "wait.cjs"), getScript(3));
+      expect(runNode(directory, "wait.cjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["wait.cjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "wait.cjs"), getScript(4));
+      const result = runCli(directory, ["wait.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "wait.cjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("stops where the loop may compare the clock's times without end", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "wait.cjs"),
+        "const start = performance.now();\nwhile (performance.now() - start < 1);\n",
+      );
+      expect(runNode(directory, "wait.cjs").status).toBe(0);
+      const result = runCli(directory, ["wait.cjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't take each way of a step whose comparisons of times the host's clock gives fork more than 16 times",
+      );
+    });
+  });
+
   describe("stops a program as it loads without rerunning it for TLC's positions", () => {
     it("prints the stop and exits as TLC's rerun would", () => {
       const directory = copyFixtures("passing");
