@@ -93,10 +93,10 @@ const Page = () => (
     </Article.Byline>
     <Article.Body>
       <Prose>
-        Lately my timeline keeps asking some version of [is this actually useful, should we be
-        looking into it?](https://x.com/thdxr/status/2127093586923528395) about formal verification.
-        In my [last post](/blog/1) I rambled about why I think it matters now, but I kind of skipped
-        over what it actually is, and I don’t think most people know what TLA+ even does.
+        A lot of people have been asking whether formal verification is actually useful (see [dax’s
+        tweet](https://x.com/thdxr/status/2127093586923528395)). In my [last post](/blog/1) I
+        rambled about why I think it matters now, but I kind of skipped over what it actually is,
+        and I don’t think most people know what TLA+ even does.
       </Prose>
       <Prose>
         So this is the primer for that: what formal verification means, how TLA+ works, and how Lean
