@@ -1189,6 +1189,7 @@ export const planModel = (
           ? getConverter(bound.set.args[0])
           : undefined;
       if (!isArray && keys === undefined) return unsupported(domain, type);
+      if (keys !== undefined) entries.add("Map");
       return lowerAs(
         define("Convert", (name) =>
           keys === undefined
@@ -1266,6 +1267,7 @@ export const planModel = (
     }
     if (domain.kind === "Apply" && domain.operator === "SUBSET") {
       const element = getConverter(domain.args[0]);
+      entries.add("Set");
       return lowerAs(
         define(
           "Convert",
