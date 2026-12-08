@@ -218,6 +218,11 @@ const LOCALE_METHODS = new Set([
   "localeCompare",
 ]);
 
+interface IteratorStep {
+  value: NativeValue;
+  isDone: boolean;
+}
+
 export const createNativePorts = (program: Program): NativePorts => {
   const ports = new Map<string, Port>();
   const natives: NativePorts = {
@@ -2062,9 +2067,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       ),
   );
   const setDone = (it: Value) => updateFunction(it, ["done"], 0, () => true);
-  const stepIterator = (
-    it: Value,
-  ): { value: NativeValue; isDone: boolean } | typeof NONE | typeof ABRUPT => {
+  const stepIterator = (it: Value): IteratorStep | typeof NONE | typeof ABRUPT => {
     if (getField(it, FIELDS.kind) !== "js") return NONE;
     const next = fromTla(getFieldOf(it, FIELDS.next));
     const iterator = fromTla(getFieldOf(it, FIELDS.iterator));
@@ -3192,9 +3195,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const intrinsic = (name: string) =>
     heap().getRef(getNumber(lookup(heap().getField(FIELDS.realm), name)));
-  const arrayIteratorResume = (
-    target: NativeValue,
-  ): { value: NativeValue; isDone: boolean } | typeof NONE | typeof ABRUPT => {
+  const arrayIteratorResume = (target: NativeValue): IteratorStep | typeof NONE | typeof ABRUPT => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== "arrayIterator") return NONE;
     const slots = heap().getSlots(target.id);
     const kind = getField(slots, FIELDS.kind);

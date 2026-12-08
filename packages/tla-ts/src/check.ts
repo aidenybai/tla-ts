@@ -507,6 +507,11 @@ interface LaunchedWorkers {
   workers?: SuccessorLaunch;
 }
 
+interface TypedStep {
+  successor: Successor;
+  action: SpecAction | undefined;
+}
+
 const searchStates = (
   options: CheckOptions & CliSettings,
   launched: LaunchedWorkers,
@@ -2531,7 +2536,7 @@ const searchStates = (
   const path = typed?.deadlock ?? typed?.violation;
   const initialIndex = path ? states.findIndex((state) => path.isPathState(0, state)) : -1;
   if (typed && path && initialIndex !== -1) {
-    const steps: { successor: Successor; action: SpecAction | undefined }[] = [];
+    const steps: TypedStep[] = [];
     const getLastState = () => steps.at(-1)?.successor.state ?? states[initialIndex];
     for (let position = 1; position === steps.length + 1 && position < path.length; position++) {
       canonicalizeState(getLastState());
@@ -2582,7 +2587,7 @@ const searchStates = (
       if (result) return result;
     }
   }
-  const lassoSteps = new Map<number, { successor: Successor; action: SpecAction | undefined }>();
+  const lassoSteps = new Map<number, TypedStep>();
   for (const entry of typed?.lasso?.states ?? []) {
     const initial = entry.parent === -1 ? states.find(entry.isState) : undefined;
     if (initial) {

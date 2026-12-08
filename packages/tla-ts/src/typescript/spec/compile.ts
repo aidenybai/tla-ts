@@ -308,11 +308,17 @@ const getTextWords = (definition: CodeDefinition) => {
   return named;
 };
 
+interface NamedSpan {
+  name: string;
+  start: number;
+  end: number;
+}
+
 const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
   const merged = new Map<string, string>();
   const firsts = new Map<string, string>();
   const shapes = new CodeShapes();
-  const firstTrees = new Map<number, { name: string; start: number; end: number }[]>();
+  const firstTrees = new Map<number, NamedSpan[]>();
   const rename = (text: string) =>
     text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => merged.get(name) ?? name);
   const renameNode = (expression: Expression) => {
@@ -479,7 +485,7 @@ const compactCode = (
   const merged = new Map<string, string>();
   const firsts = new Map<string, string>();
   const shapes = new StoredShapes();
-  const firstShapes = new Map<number, { name: string; start: number; end: number }[]>();
+  const firstShapes = new Map<number, NamedSpan[]>();
   const rename = (text: string) =>
     text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => merged.get(name) ?? name);
   const renameNode = (node: CodeNode) => {
