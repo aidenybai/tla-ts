@@ -69,11 +69,7 @@ export class ConversionTable {
   find(source: State, hash: number, converter: number, state: Value, input: Value) {
     if (source !== this.source) this.clear(source);
     const mask = this.slots.length - 1;
-    for (
-      let slot = getFirstSlot(hash, mask);
-      this.slots[slot] !== 0;
-      slot = (slot + 1) & mask
-    ) {
+    for (let slot = getFirstSlot(hash, mask); this.slots[slot] !== 0; slot = (slot + 1) & mask) {
       const entry = this.slots[slot] - 1;
       if (
         this.hashes[entry] === hash &&
