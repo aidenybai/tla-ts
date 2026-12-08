@@ -1,5 +1,10 @@
-import { TlaError } from "../../errors";
-import type { GeneratedDefinition, Library } from "./library";
+import {
+  type DefinitionPatch,
+  type GeneratedDefinition,
+  getGeneratedDefinition,
+  getPatchedDefinitions,
+  type Library,
+} from "./library";
 
 const READ_STOP = `Assert(FALSE, "tla-ts can't read a value made from Math.random, which the host picks at random")`;
 const EQUAL_STOP = `Assert(FALSE, "tla-ts can't tell whether a value made from Math.random equals another, as the host picks its value at random")`;
@@ -99,7 +104,7 @@ const getKeyArm = (call: string) => ({
     [] o.class = "proxy" -> ${call}`,
 });
 
-const PATCHES: { name: string; from: string; to: string }[] = [
+const PATCHES: DefinitionPatch[] = [
   {
     name: "NumberBuiltin",
     from: `CASE m = "constructor" ->`,
@@ -276,28 +281,12 @@ const PATCHES: { name: string; from: string; to: string }[] = [
   },
 ];
 
-const getHeader = (text: string) => {
-  const header = /^([A-Z][A-Za-z0-9_]*)(?:\((.*?)\))?\s*==/.exec(text);
-  return {
-    name: header?.[1] ?? "",
-    arity: header?.[2] === undefined ? 0 : header[2].split(",").length,
-    text,
-  };
-};
-
 export const getRandomDefinitions = (
   library: Library,
   overrides: readonly GeneratedDefinition[],
 ): GeneratedDefinition[] => {
-  const patched = new Map(overrides.map((definition) => [definition.name, definition]));
-  const changed = new Map<string, GeneratedDefinition>();
-  for (const patch of PATCHES) {
-    const definition =
-      changed.get(patch.name) ?? patched.get(patch.name) ?? library.definitions.get(patch.name);
-    if (definition === undefined || !definition.text.includes(patch.from)) {
-      throw new TlaError(`JS.tla's ${patch.name} no longer reads as the compiled spec patches it`);
-    }
-    changed.set(patch.name, { ...definition, text: definition.text.replace(patch.from, patch.to) });
-  }
-  return [...DEFINITIONS.map(getHeader), ...changed.values()];
+  return [
+    ...DEFINITIONS.map(getGeneratedDefinition),
+    ...getPatchedDefinitions(library, overrides, PATCHES),
+  ];
 };

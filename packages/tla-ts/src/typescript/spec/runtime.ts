@@ -17,7 +17,13 @@ import {
   type CodeNode,
 } from "./code-store";
 import type { CodeDefinition } from "./code-tree";
-import type { GeneratedDefinition, Library } from "./library";
+import {
+  type DefinitionPatch,
+  type GeneratedDefinition,
+  getGeneratedDefinition,
+  getPatchedDefinitions,
+  type Library,
+} from "./library";
 import type { HostRealm, RuntimeRealm } from "./realm";
 import { CALENDAR_TABLES } from "../calendars";
 import { DATE_FORMATS } from "../date-formats";
@@ -1182,14 +1188,7 @@ export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   LET characters == <<${[...CHARACTERS.values()].map((character) => `"${character}"`).join(", ")}>>
       units == <<${[...CHARACTERS.keys()].join(", ")}>>
   IN [c \\in {characters[i] : i \\in 1..Len(characters)} |-> units[CHOOSE i \\in 1..Len(characters) : characters[i] = c]]`,
-].map((text) => {
-  const header = /^([A-Z][A-Za-z0-9_]*)(?:\((.*?)\))?\s*==/.exec(text);
-  return {
-    name: header?.[1] ?? "",
-    arity: header?.[2] === undefined ? 0 : header[2].split(",").length,
-    text,
-  };
-});
+].map(getGeneratedDefinition);
 
 export const INTERPRETER = new Set([
   "Evaluate",
@@ -1982,14 +1981,7 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
       return `${definition.text.replace(" ==", ` ==\n  IF HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`)}`;
     }),
   ]
-    .map((text) => {
-      const header = /^([A-Z][A-Za-z0-9_]*)(?:\((.*?)\))?\s*==/.exec(text);
-      return {
-        name: header?.[1] ?? "",
-        arity: header?.[2] === undefined ? 0 : header[2].split(",").length,
-        text,
-      };
-    })
+    .map(getGeneratedDefinition)
     .concat([
       ...[...Map.groupBy(HOST_PATCHES, (patch) => patch.name)].map((entry) => {
         const definition = library.definitions.get(entry[0]);
@@ -2021,7 +2013,7 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
 const getReadError = (base: string, key: string, position: string) =>
   `ThrowMessageAt(s, "TypeError", N("Cannot read properties of ") \\o PrimitiveToUnits(${base}) \\o N(" (reading '") \\o MessageKey(s, ${key}) \\o N("')"), ${position})`;
 
-const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boolean }[] = [
+const MESSAGE_PATCHES: DefinitionPatch[] = [
   {
     name: "JSONParse",
     from: `IF tree = None THEN ThrowError(str.s, "SyntaxError")`,
@@ -2238,22 +2230,7 @@ export const getMessageDefinitions = (
   overrides: readonly GeneratedDefinition[],
   realm: RuntimeRealm,
 ): GeneratedDefinition[] => {
-  const patched = new Map(overrides.map((definition) => [definition.name, definition]));
-  const changed = new Map<string, GeneratedDefinition>();
-  for (const patch of MESSAGE_PATCHES) {
-    const definition =
-      changed.get(patch.name) ?? patched.get(patch.name) ?? library.definitions.get(patch.name);
-    if (definition === undefined || !definition.text.includes(patch.from)) {
-      throw new TlaError(`JS.tla's ${patch.name} no longer reads as the compiled spec patches it`);
-    }
-    changed.set(patch.name, {
-      ...definition,
-      text:
-        patch.isEvery === true
-          ? definition.text.replaceAll(patch.from, patch.to)
-          : definition.text.replace(patch.from, patch.to),
-    });
-  }
+  const changed = getPatchedDefinitions(library, overrides, MESSAGE_PATCHES);
   const hostNames = [
     ...realm.moduleGlobals.map((global) => global.name),
     "require",
@@ -2263,7 +2240,7 @@ export const getMessageDefinitions = (
     "__dirname",
   ];
   return [
-    ...changed.values(),
+    ...changed,
     {
       name: "NotDefined",
       arity: 3,
