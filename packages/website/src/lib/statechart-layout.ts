@@ -37,7 +37,7 @@ export interface PlacedLink {
   fromDx: number;
   toDx: number;
   lanes: number[];
-  text: string;
+  label: string;
   isOnBugPath: boolean;
   line: string;
   head: string;
@@ -203,8 +203,8 @@ export const getCurve = (ends: CurveEnds, place: string) => {
   };
 };
 
-const getStepText = (curve: Curve) =>
-  curve.isUp || curve.isSide ? `↑ ${curve.label}` : curve.label;
+export const getStepText = (step: Pick<Curve, "isUp" | "isSide" | "label">) =>
+  step.isUp || step.isSide ? `↑ ${step.label}` : step.label;
 
 const isOverlapping = (first: Box, second: Box) =>
   first.left < second.right &&
@@ -638,7 +638,7 @@ export const getChartLayout = (
         fromDx: route.fromDx,
         toDx: route.toDx,
         lanes: route.laneSpots,
-        text: getStepText(route.curve),
+        label: route.curve.label,
         isOnBugPath: route.curve.isOnBugPath,
         line: route.shape.line,
         head: route.shape.head,

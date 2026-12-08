@@ -8,12 +8,11 @@ import {
 } from "@pierre/icons";
 import { memo, type PointerEvent, type ReactNode } from "react";
 import { cn } from "cn";
-import type { Box, PlacedCell, PlacedLink } from "@/lib/statechart-layout";
+import { getStepText, type Box, type PlacedCell, type PlacedLink } from "@/lib/statechart-layout";
 import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
 import {
   DOUBLE_CLICK_ZOOM,
   getCardBox,
-  getStepName,
   isTouching,
   START_MARK_PX,
   useStatechartState,
@@ -22,7 +21,7 @@ import {
   ZOOM_STEP,
 } from "@/hooks/use-statechart-state";
 import type { ChartRole } from "@/lib/search-chart";
-import type { SearchState } from "@/lib/search";
+import { getCallName, type SearchState } from "@/lib/search";
 import { createPartsContext } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -128,7 +127,7 @@ const ChartLabel = memo((props: LinkProps) => (
       props.link.isOnBugPath ? "fill-destructive" : props.color ? "fill-current" : "fill-faint",
     )}
   >
-    {props.link.text}
+    {getStepText(props.link)}
   </text>
 ));
 
@@ -271,7 +270,7 @@ const StatechartCanvas = (props: CanvasProps) => {
   const height = layout.bottom - layout.top;
   const viewBox = `${layout.left} ${layout.top} ${width} ${height}`;
   const isFocused = state.lit.cells.length > 0;
-  const getColor = (index: number) => state.colors[getStepName(state.links[index].text)];
+  const getColor = (index: number) => state.colors[getCallName(state.links[index].label)];
   return (
     <div
       ref={state.surfaceRef}
