@@ -9204,13 +9204,17 @@ interface StateTable {
 
 const growTable = (table: StateTable) => {
   const old = table.slots;
-  table.slots = new Int32Array(old.length * 2);
-  table.mask = table.mask * 2 + 1;
+  const slots = new Int32Array(old.length * 2);
+  const mask = table.mask * 2 + 1;
+  table.slots = slots;
+  table.mask = mask;
   for (let position = 0; position < old.length; position += 3) {
     if (old[position + 2] === 0) continue;
-    let slot = old[position] & table.mask;
-    while (table.slots[slot * 3 + 2] !== 0) slot = (slot + 1) & table.mask;
-    table.slots.set(old.subarray(position, position + 3), slot * 3);
+    let slot = old[position] & mask;
+    while (slots[slot * 3 + 2] !== 0) slot = (slot + 1) & mask;
+    slots[slot * 3] = old[position];
+    slots[slot * 3 + 1] = old[position + 1];
+    slots[slot * 3 + 2] = old[position + 2];
   }
 };
 

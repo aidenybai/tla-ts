@@ -1,3 +1,4 @@
+import { getBuiltBody } from "./lazy-body";
 import {
   isRecursiveConstruction,
   type AssumeProve,
@@ -3227,7 +3228,8 @@ export const checkModuleLevels = (
         ),
         [
           ...module.definitions.flatMap((definition, position) =>
-            definition.name.includes("!") || statementBodies.has(definition.body)
+            definition.name.includes("!") ||
+            (getBuiltBody(definition) !== undefined && statementBodies.has(definition.body))
               ? []
               : [
                   createCheck(definition.location, () => {

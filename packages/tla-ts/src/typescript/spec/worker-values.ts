@@ -6,6 +6,7 @@ import type { Value } from "../../values";
 export interface WorkerValues {
   valued: [module: number, definition: number][];
   values: EncodedStates;
+  deferred: [module: number, definition: number][];
 }
 
 export const encodeWorkerValues = (
@@ -26,6 +27,11 @@ export const encodeWorkerValues = (
   const values: WorkerValues = {
     valued: kept.map((index) => entries[index].key),
     values: encoder.finish(),
+    deferred: preparedModules.flatMap((prepared, moduleIndex) =>
+      prepared.module.definitions.flatMap((definition, definitionIndex): [number, number][] =>
+        environment.deferredStartup.has(definition) ? [[moduleIndex, definitionIndex]] : [],
+      ),
+    ),
   };
   return { values, objects: encoder.getObjects() };
 };
@@ -41,6 +47,9 @@ export const installWorkerValues = (
     const definition = preparedModules[key[0]].module.definitions[key[1]];
     const id = environment.facts.ids.get(definition);
     if (id !== undefined) environment.startupValues[id] = decoded[index];
+  }
+  for (const key of values.deferred) {
+    environment.deferredStartup.add(preparedModules[key[0]].module.definitions[key[1]]);
   }
   return objectLists[0] ?? [];
 };
