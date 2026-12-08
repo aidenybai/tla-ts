@@ -190,6 +190,26 @@ describe("tlapm computes a method from a pragma", () => {
     ]);
   });
 
+  it.each([
+    ["cvc3", "cvc4"],
+    ["cvc33", "cvc4"],
+    ["yices3", "yices"],
+  ])("reads the old-style method %s as tlapm's %s with its 5 s limit", (name, prover) => {
+    const directory = writeModule(
+      "Old",
+      `---- MODULE Old ----\nEXTENDS Naturals\nTHEOREM \\A x \\in Nat : x + 0 = x\n  OBVIOUS (*{ by (${name}) }*)\n====\n`,
+    );
+    expect(getResultLines(runTlapmIn(directory, [...PROVE, "Old.tla"]).stderr)).toEqual([
+      "@!!status:to be proved",
+      "@!!status:failed",
+      `@!!prover:${prover}`,
+      "@!!meth:time-limit: 5",
+      "@!!already:false",
+      "[ERROR]: Could not prove or check:",
+      "[ERROR]: 1/1 obligation failed.",
+    ]);
+  });
+
   it("reads underscores in an rlimit budget", () => {
     const directory = writeModule(
       "Budget",
