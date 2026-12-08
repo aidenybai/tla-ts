@@ -147,7 +147,13 @@ const NOT_COMPILED: unique symbol = Symbol("not compiled");
 
 const EXPORTS_PREFIX = "module.exports.";
 
-const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram) => {
+const runModelCall = (
+  stepEngine: StepEngine,
+  hook: string,
+  args: Value[],
+  engine: EngineProgram,
+  finish?: (result: Slot) => Value,
+) => {
   const name = unitsToString(args[1]);
   const called = name.startsWith(EXPORTS_PREFIX)
     ? callTla(engine.program, "CalledValue@ProgramCode", [args[0], args[1]])
@@ -170,10 +176,10 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
         binding === undefined ||
         modelCall === undefined
       ) {
-        addCount(counts.fallbacks, "native: AssumedOf without its ports");
+        addCount(counts.fallbacks, `native: ${hook} without its ports`);
         return NOT_COMPILED;
       }
-      addCount(counts.entries, "AssumedOf");
+      addCount(counts.entries, hook);
       if (called === undefined) return modelCall.run(STATE, args[1], fromTla(args[2]));
       const func = fromTla(getFieldOf(getFieldOf(called, FIELDS.c), FIELDS.value));
       const helper = callTla(engine.program, "ActionHelper@ProgramCode", [args[1]]);
@@ -194,7 +200,7 @@ const runAssumed = (stepEngine: StepEngine, args: Value[], engine: EngineProgram
       }
       return settled === ABRUPT ? ABRUPT : result;
     },
-    (result) => getAssumed(args[0], result),
+    finish,
   );
 };
 
@@ -237,8 +243,14 @@ const runConverter = (stepEngine: StepEngine, name: string, args: Value[], conte
 };
 
 const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], context: Context) =>
-  name === "AssumedOf"
-    ? runAssumed(stepEngine, args, getProgram(stepEngine, context))
+  name === "AssumedOf" || name === "ActionCall"
+    ? runModelCall(
+        stepEngine,
+        name,
+        args,
+        getProgram(stepEngine, context),
+        name === "AssumedOf" ? (result) => getAssumed(args[0], result) : undefined,
+      )
     : runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
         const id = name === "Program" ? 0 : getHookId(name, args);
         const fragment =
@@ -343,6 +355,7 @@ const HOOKS: [string, number][] = [
   ["ProgramRunBody", 3],
   ["ProgramModuleDeclarations", 3],
   ["AssumedOf", 3],
+  ["ActionCall", 3],
 ];
 
 const CONVERTER = /^Convert\d+$/;
