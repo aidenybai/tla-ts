@@ -142,9 +142,9 @@ const work = async (data: WorkerData) => {
   let table = createObjectTable(-1);
   let seenSlots = new Int32Array(start.seen);
   const receive = () => {
-    let received = threads.receiveMessageOnPort(port);
-    while (received) {
-      const update: WorkerUpdate = received.message;
+    let incoming = threads.receiveMessageOnPort(port);
+    while (incoming) {
+      const update: WorkerUpdate = incoming.message;
       for (const item of update.strings) rankString(item);
       raiseValueFlags(update.flags);
       if (update.seen !== undefined) seenSlots = new Int32Array(update.seen);
@@ -155,7 +155,7 @@ const work = async (data: WorkerData) => {
         if (state !== undefined) addTableObjects(table, objectLists[0] ?? []);
         queued.set(update.first + offset, { state, level: update.levels[offset], table });
       }
-      received = threads.receiveMessageOnPort(port);
+      incoming = threads.receiveMessageOnPort(port);
     }
   };
   const send = (result: WorkerResult) => {
