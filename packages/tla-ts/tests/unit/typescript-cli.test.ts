@@ -754,6 +754,34 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it.each([
+    ["object", true],
+    ["1 | 2", false],
+  ])(
+    "names each export it calls no part of as Node imports it, where it takes %s",
+    (type, isUnlisted) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "names.ts"),
+        `export const $ = (s: ${type}): number => 1;\nexport const $$ = (s: ${type}): number => 2;\nexport const f = (s: ${type}): number => 3;\nexport const café = (s: ${type}): number => 4;\nexport const $async = async (s: ${type}): Promise<number> => 5;\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          'console.log(JSON.stringify(Object.keys(await import("./names.ts"))));',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const exported: string[] = JSON.parse(node.stdout);
+      const result = runCli(directory, ["names.ts"]);
+      expect((result.stdout.match(/(?<=^tla-ts calls no )\S+(?=:)/gm) ?? []).toSorted()).toEqual(
+        isUnlisted ? exported.toSorted() : ["$async"],
+      );
+    },
+  );
+
   describe("reports each export that throws, with its own message, where -strictThrows fails on any throw", () => {
     const getModel = (secondThrows: string) =>
       `export const first = (n: 0 | 1 | 2) => {\n  if (n === 1) throw new Error("first " + n);\n  return n;\n};\nexport const second = (flag: boolean) => {\n  if (${secondThrows}) throw new RangeError("second " + flag);\n  return flag;\n};\nexport const third = (n: 0 | 1) => n + 1;\n`;

@@ -87,7 +87,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
       }
       if (workerData.isBrowser) setNodeGlobals(Object.fromEntries(Object.keys(nodeGlobals).map((name) => [name, undefined])));
       const spec = request.isRecorded
-        ? api.compileJsTla(options, runtime, request.isLibraryPassed ? browserLibrary : undefined)
+        ? api.compileJsTla(options, runtime, { library: request.isLibraryPassed ? browserLibrary : undefined })
         : await compile.compile(options);
       setNodeGlobals(nodeGlobals);
       process.getBuiltinModule = getBuiltinModule;

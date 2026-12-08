@@ -379,13 +379,12 @@ const checkSpec = async (
     printFinished();
     return nodeExit.code;
   };
-  const checkedName = compiled === undefined ? "" : basename(compiled.path);
   const exportLines =
     compiled?.exportCounts === undefined
       ? undefined
       : (await import("../typescript/spec/frame")).getExportLines(
           compiled.exportCounts,
-          checkedName,
+          basename(compiled.path),
         );
   const uncalledLine = exportLines?.uncalled;
   const skippedLine = exportLines?.skipped;
@@ -458,10 +457,9 @@ const checkSpec = async (
     printer.print(MESSAGE_CODE.startingSany, MESSAGE_LEVEL.none, "Starting SANY...");
   }
   const specName = isAbsoluteSpec ? fileName : specPath.replace(/\.tla$/, "");
-  const jar = getToolsJar(java);
   const isSpecFound = compiled !== undefined || fileSystem.existsSync(specPath);
   const reportMissingFile =
-    version === "1.7.4" ? createMissingFilePrinter174(specPath, java, jar) : undefined;
+    version === "1.7.4" ? createMissingFilePrinter174(specPath, java) : undefined;
   if (reportMissingFile) {
     if (!isSpecFound && !SANY_174_STANDARD_MODULES.has(fileName)) {
       reportMissingFile(`${fileName}.tla`);
@@ -702,7 +700,7 @@ const checkSpec = async (
       // V8's TurboFan compiles the checker's generated functions at a cost that a short search never repays.
       setFlagsFromString("--turbo-filter=-*");
       // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
-      if ((args.workers ?? 1) > 1) setFlagsFromString("--sparkplug");
+      if (args.workers > 1) setFlagsFromString("--sparkplug");
       const result = await check({ ...options, onLongSearch: optimizeEverywhere }).finally(
         optimizeEverywhere,
       );
@@ -863,12 +861,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
         const programPaths = paths.slice(first, first + count).filter(isProgramPath);
         return programPaths.length > 1
           ? import("./typescript").then((typescript) =>
-              typescript.compileSharedProgram(
-                programPaths,
-                parsed.maxSetSize,
-                SHARED_PROGRAM_BUDGET,
-                parsed.isStrictThrows,
-              ),
+              typescript.compileSharedProgram(programPaths, {
+                setBound: parsed.maxSetSize,
+                budget: SHARED_PROGRAM_BUDGET,
+                isStrict: parsed.isStrictThrows,
+              }),
             )
           : Promise.resolve(undefined);
       }),
@@ -921,12 +918,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               ? (innerInputs[programPaths.indexOf(path)] ??
                 (await (
                   await import("./typescript")
-                ).compileTypeScriptFile(
-                  path,
-                  parsed.maxSetSize,
-                  parsed.isStrictThrows,
-                  getHeldExports(),
-                )))
+                ).compileTypeScriptFile(path, {
+                  setBound: parsed.maxSetSize,
+                  isStrict: parsed.isStrictThrows,
+                  heldExports: getHeldExports(),
+                })))
               : undefined;
             if (held !== undefined && (compiled?.exportTables?.size ?? 0) === 0) {
               releaseHeldOutput(held);
@@ -971,11 +967,8 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   return checked.find((exitCode) => exitCode !== EXIT_STATUS.success) ?? EXIT_STATUS.success;
 };
 
-const createMissingFilePrinter174 = (
-  specPath: string,
-  java: JavaProperties,
-  jar: string | undefined,
-) => {
+const createMissingFilePrinter174 = (specPath: string, java: JavaProperties) => {
+  const jar = getToolsJar(java);
   const specDirectory = specPath.slice(0, specPath.lastIndexOf("/") + 1);
   const isRelativeToDirectory = !isAbsolute(specPath) && specDirectory !== "";
   const libraries = (isRelativeToDirectory ? [specDirectory] : java.libraries).map(toLibraryPath);

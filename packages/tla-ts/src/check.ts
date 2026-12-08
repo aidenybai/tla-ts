@@ -36,6 +36,7 @@ import {
   type TracingEnvironment,
   type FingerprintFailure,
   type State,
+  isComplete,
 } from "./evaluate";
 import { getRootKey } from "./root-key";
 import { describeRange } from "./describe-expression";
@@ -120,7 +121,6 @@ import {
   forEachInitialState,
   forEachSuccessor,
   getInitialStates,
-  isComplete,
   type Successor,
 } from "./successors";
 import {
@@ -1328,7 +1328,7 @@ const searchStates = (
                   trace.length + 1,
                   {
                     action: actionName,
-                    label: action && getActionLabel(action, options.version),
+                    label: action && getActionLabel(action, { version: options.version }),
                     output: found.lines,
                   },
                   action,
@@ -2465,7 +2465,9 @@ const searchStates = (
     const loop = isStuttering
       ? { result: undefined, lines: [] }
       : captureOutput(() =>
-          traces.findStepAction(cycleEnd, lastState, fingerprintStates[cycleStart], false),
+          traces.findStepAction(cycleEnd, lastState, fingerprintStates[cycleStart], {
+            isHeld: false,
+          }),
         );
     const back =
       isStuttering || loop.result
@@ -2493,7 +2495,7 @@ const searchStates = (
         trace,
         traceOutput: loop.lines,
         loopStart,
-        loopLabel: loop.result && getActionLabel(loop.result, options.version),
+        loopLabel: loop.result && getActionLabel(loop.result, { version: options.version }),
         warning: isStuttering && lasso.isCycleConstrained ? getStutteringWarning() : undefined,
       },
       getStepState,

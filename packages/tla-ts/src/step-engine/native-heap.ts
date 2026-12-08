@@ -8,7 +8,7 @@ import {
   getPageRecord,
   getShape,
   isCanonicalPage,
-  PROMISE_BITS,
+  REJECTION_BITS,
   truncatePage,
   updateFunction,
   VALUE_LAZY_RANGE,
@@ -30,6 +30,7 @@ import {
   getList,
   getNumber,
   getString,
+  isFunctionValue,
   lookup,
   type EnvironmentLayout,
   type Field,
@@ -140,9 +141,6 @@ const bindingToTla = (binding: NBinding) => {
   ]);
   return binding.tla;
 };
-
-const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
-  typeof value === "object" && value.kind === "Function";
 
 class NRandomKey {
   readonly value: Value;
@@ -782,7 +780,7 @@ export class NativeHeap {
       const slot = (id - 1) & (PAGE_SIZE - 1);
       if (isCanonicalPage(source)) {
         const bits =
-          (source.edges[PROMISE_BITS + (slot >> 5)] | (source.writtenSlots?.[slot >> 5] ?? 0)) >>>
+          (source.edges[REJECTION_BITS + (slot >> 5)] | (source.writtenSlots?.[slot >> 5] ?? 0)) >>>
           (slot & 31);
         if (bits === 0) {
           id = ((id - 1) | 31) + 1;

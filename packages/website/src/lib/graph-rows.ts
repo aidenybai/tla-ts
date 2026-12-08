@@ -8,8 +8,8 @@ export interface GraphRow {
   hasNextSibling: boolean;
 }
 
-export const getGraphRows = (search: Search, limit: number) => {
-  const states = search.listedStates.slice(0, limit);
+export const getGraphRows = (search: Search) => {
+  const states = search.listedStates;
   const indexes = new Map(states.map((state, index) => [state.id, index]));
   const finders = new Map<string, string>();
   for (const edge of search.edges) {

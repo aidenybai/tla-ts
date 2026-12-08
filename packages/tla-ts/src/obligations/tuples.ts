@@ -86,11 +86,9 @@ export const expandQuant = (
   }, body);
 };
 
-export const expandChoose = (
-  binder: { kind: "Choose"; domain: Expr | undefined } | { kind: "SetSt"; domain: Expr },
-  names: string[],
-  body: Expr,
-): Expr => {
+type ChooseBinder = { kind: "Choose"; domain: Expr | undefined } | { kind: "SetSt"; domain: Expr };
+
+export const expandChoose = (binder: ChooseBinder, names: string[], body: Expr): Expr => {
   const name = `${binder.kind.toLowerCase()}#${names[0]}`;
   return {
     ...binder,
