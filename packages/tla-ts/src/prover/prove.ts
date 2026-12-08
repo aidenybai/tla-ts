@@ -10,7 +10,7 @@ import {
   type Sequent,
   type Warn,
 } from "../obligations/expression";
-import { getObligations, type PrintedObligation } from "../obligations";
+import { formatLocus, getObligations, type PrintedObligation } from "../obligations";
 import { renderDoc } from "../obligations/format";
 import { formatObligation, printSequent, type PrinterOptions } from "../obligations/printer";
 import { isWorkerSupported } from "../worker";
@@ -246,7 +246,7 @@ const getModuleName = (source: string) => /-{4,}\s*MODULE\s+(\w+)/.exec(source)?
 
 const getObligationBase = (obligation: PrintedObligation): ObligationBase => ({
   id: obligation.id,
-  location: obligation.location,
+  location: formatLocus(obligation.locus),
   text: obligation.text,
 });
 

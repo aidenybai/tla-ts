@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { TlaError, TlaUnsupportedError } from "../src/errors";
-import type { PrintedObligation } from "../src/obligations";
+import { formatLocus, type PrintedObligation } from "../src/obligations";
 import {
   CONFORMANCE_DIRECTORY,
   CORPORA_DIRECTORY,
@@ -43,7 +43,7 @@ const analyze = (path: string): Outcome => {
 const isSameText = (expected: TlapmObligation | undefined, actual: PrintedObligation | undefined) =>
   expected !== undefined &&
   actual !== undefined &&
-  expected.loc === actual.location &&
+  expected.loc === formatLocus(actual.locus) &&
   expected.text === getDigest(collapseWhitespace(actual.text));
 
 const findDifference = (expected: TlapmDigest, actual: Outcome, texts: TlapmResult | undefined) => {
