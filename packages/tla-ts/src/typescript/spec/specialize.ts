@@ -1042,11 +1042,11 @@ interface CompiledModule {
 type LinkedKind = Exclude<keyof ModuleStarts, "define">;
 
 const LINK_PREFIXES: Record<LinkedKind, string> = {
-  code: "CodeBase",
-  loop: "LoopBase",
-  body: "BodyBase",
-  instantiation: "InstantiationBase",
-  template: "TemplateBase",
+  code: "KC",
+  loop: "KL",
+  body: "KB",
+  instantiation: "KI",
+  template: "KT",
 };
 
 const KEY_WIDTH = 6;
@@ -1174,7 +1174,7 @@ export const specialize = (
   const getFileNumber = (file: number) =>
     file === 0 || file > files.length
       ? numeral(file)
-      : getLinked(`FileNumber${moduleKeys[file - 1]}`, file);
+      : getLinked(`KF${moduleKeys[file - 1]}`, file);
   const getFileOf = (node: ts.Node) => getFileNumber(fileNumbers.get(node.getSourceFile()) ?? 0);
   const getLinkedNumber = (kind: LinkedKind, value: number) =>
     current === undefined
@@ -1193,7 +1193,7 @@ export const specialize = (
     return file === 0 || file > files.length
       ? numeral(getSite(node))
       : apply("+", [
-          getLinked(`SiteBase${moduleKeys[file - 1]}`, fileStarts.get(sourceFile) ?? 0),
+          getLinked(`KS${moduleKeys[file - 1]}`, fileStarts.get(sourceFile) ?? 0),
           numeral(node.getStart()),
         ]);
   };

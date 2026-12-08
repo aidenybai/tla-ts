@@ -12,7 +12,7 @@ const SUSPENDING = ["YieldThen", "YieldStarThen", "AwaitThen", "ReturnThen", "Di
 
 const LOCATION = { line: 0, column: 0 };
 
-const LOOP_BASE = "LoopBase";
+const LOOP_BASE = "KL";
 
 const getLinkedLoopName = (base: string, local: string) =>
   base.startsWith(LOOP_BASE) ? `Loop${base.slice(LOOP_BASE.length)}x${local}` : undefined;
@@ -65,7 +65,7 @@ const getReferencedNames = (definition: CodeDefinition) => {
     const text = definition.text ?? "";
     for (const match of text
       .slice(text.indexOf("=="))
-      .matchAll(/\bid \|-> (?:LoopBase([\da-z]+) \+ )?(\d+), labels \|->/g)) {
+      .matchAll(/\bid \|-> (?:KL([\da-z]+) \+ )?(\d+), labels \|->/g)) {
       names.add(match[1] === undefined ? `Loop${match[2]}` : `Loop${match[1]}x${match[2]}`);
     }
     return names;

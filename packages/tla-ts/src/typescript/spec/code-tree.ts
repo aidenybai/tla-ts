@@ -22,6 +22,8 @@ import {
   getIndent,
   getInnerIndent,
   getPlacementId,
+  getTextHigh,
+  getTextLow,
   isParenthesizedId,
   PLACEMENT_COUNT,
   Shapes,
@@ -1600,12 +1602,18 @@ const KINDS = new Map<Expression["kind"], number>(
 
 export class CodeShapes extends Shapes {
   readonly words = new Map<string, number>();
+  readonly wordLows: number[] = [];
+  readonly wordHighs: number[] = [];
 
   addWord(word: string) {
     const known = this.words.get(word);
     const id = known ?? this.words.size;
-    if (known === undefined) this.words.set(word, id);
-    this.addText(id, word);
+    if (known === undefined) {
+      this.words.set(word, id);
+      this.wordLows.push(getTextLow(word));
+      this.wordHighs.push(getTextHigh(word));
+    }
+    this.addHashed(id, this.wordLows[id], this.wordHighs[id]);
   }
 
   addBounds(bounds: readonly Bound[]) {

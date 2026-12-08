@@ -2560,8 +2560,7 @@ describe("loads each kind of file as Node does", () => {
 });
 
 describe("compiles an imported module to the same definitions in every program that imports it", () => {
-  const LINK =
-    /^(?:FileNumber|CodeBase|LoopBase|BodyBase|InstantiationBase|TemplateBase|SiteBase)([\da-z]+)$/;
+  const LINK = /^K[FCLBITS]([\da-z]+)$/;
   const SHARED = `export const log = [];
 export const record = (value) => {
   for (let index = 0; index < 2; index++) log.push(value + index);
@@ -2593,12 +2592,12 @@ record(1);`;
         .split(/\n(?=[A-Za-z_]\w*(?:\([^)\n]*\))? ==)/)
         .map((text) => [/^\w+/.exec(text)?.[0] ?? "", text] as const),
     );
-    const isOwn = (word: string) => LINK.exec(word)?.[1] === key && !word.startsWith("FileNumber");
+    const isOwn = (word: string) => LINK.exec(word)?.[1] === key && !word.startsWith("KF");
     const unvisited = [...definitions.entries()]
       .filter(
         (entry) =>
           !LINK.test(entry[0]) &&
-          (getWords(entry[1]).some(isOwn) || entry[1].includes(`[file |-> FileNumber${key},`)),
+          (getWords(entry[1]).some(isOwn) || entry[1].includes(`[file |-> KF${key},`)),
       )
       .map((entry) => entry[0]);
     const reached = new Map<string, string>();

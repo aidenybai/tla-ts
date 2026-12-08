@@ -80,11 +80,19 @@ export class CodeStore {
   operandSize = 0;
   readonly texts: string[] = [];
   readonly textIds = new Map<string, number>();
+  textLows: Int32Array = new Int32Array(1 << 12);
+  textHighs: Int32Array = new Int32Array(1 << 12);
 
   getTextId(text: string) {
     const known = this.textIds.get(text);
     if (known !== undefined) return known;
     const id = this.texts.length;
+    if (id === this.textLows.length) {
+      this.textLows = grow(this.textLows, id + 1, createInts);
+      this.textHighs = grow(this.textHighs, id + 1, createInts);
+    }
+    this.textLows[id] = getTextLow(text);
+    this.textHighs[id] = getTextHigh(text);
     this.texts.push(text);
     this.textIds.set(text, id);
     return id;
@@ -506,16 +514,23 @@ const finishHash = (low: number, high: number) => {
   return 4_294_967_296 * (2_097_151 & finalHigh) + (finalLow >>> 0);
 };
 
-export const getTextHash = (text: string) => {
+export const getTextLow = (text: string) => {
   let low = HASH_LOW;
+  for (let index = 0; index < text.length; index++) {
+    low = Math.imul(low ^ text.charCodeAt(index), 2_654_435_761);
+  }
+  return low;
+};
+
+export const getTextHigh = (text: string) => {
   let high = HASH_HIGH;
   for (let index = 0; index < text.length; index++) {
-    const unit = text.charCodeAt(index);
-    low = Math.imul(low ^ unit, 2_654_435_761);
-    high = Math.imul(high ^ unit, 1_597_334_677);
+    high = Math.imul(high ^ text.charCodeAt(index), 1_597_334_677);
   }
-  return finishHash(low, high);
+  return high;
 };
+
+export const getTextHash = (text: string) => finishHash(getTextLow(text), getTextHigh(text));
 
 export class Shapes {
   items = new Int32Array(1 << 16);
@@ -540,28 +555,19 @@ export class Shapes {
     this.mix(item);
   }
 
-  addText(item: number, text: string) {
+  addHashed(item: number, low: number, high: number) {
     this.push(item);
-    this.mix(text.length);
-    for (let index = 0; index < text.length; index++) this.mix(text.charCodeAt(index));
+    this.mix(low);
+    this.mix(high);
   }
 
-  startContent(prefix: string) {
+  startContent() {
     this.low = HASH_LOW;
     this.high = HASH_HIGH;
-    for (let index = 0; index < prefix.length; index++) this.mix(prefix.charCodeAt(index));
   }
 
   getContentHash() {
     return finishHash(this.low, this.high);
-  }
-
-  getHash(start: number) {
-    let hash = 0x811c9dc5;
-    for (let index = start; index < this.length; index++) {
-      hash = Math.imul(hash ^ this.items[index], 0x01000193);
-    }
-    return hash;
   }
 
   isSame(start: number, end: number, otherStart: number, otherEnd: number) {
@@ -575,7 +581,7 @@ export class Shapes {
 
 export class StoredShapes extends Shapes {
   addName(codeStore: CodeStore, name: number) {
-    this.addText(name, codeStore.texts[name]);
+    this.addHashed(name, codeStore.textLows[name], codeStore.textHighs[name]);
   }
 
   addHead(codeStore: CodeStore, definition: CodeNode) {
@@ -599,15 +605,18 @@ export class StoredShapes extends Shapes {
     for (let position = 0; position < units.length; position++) {
       const unit = units.charCodeAt(position);
       let scale = 1;
-      let digitCount = 1;
-      while (scale * 10 <= unit) {
-        scale *= 10;
-        digitCount += 1;
+      while (scale * 10 <= unit) scale *= 10;
+      let low = HASH_LOW;
+      let high = HASH_HIGH;
+      for (; scale >= 1; scale /= 10) {
+        const digit = 48 + (Math.floor(unit / scale) % 10);
+        low = Math.imul(low ^ digit, 2_654_435_761);
+        high = Math.imul(high ^ digit, 1_597_334_677);
       }
       this.mix(CODE_KINDS.Number);
       this.mix(INLINE_PLACEMENT);
-      this.mix(digitCount);
-      for (; scale >= 1; scale /= 10) this.mix(48 + (Math.floor(unit / scale) % 10));
+      this.mix(low);
+      this.mix(high);
     }
   }
 

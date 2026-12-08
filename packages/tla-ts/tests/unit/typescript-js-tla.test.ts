@@ -4213,7 +4213,7 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
   describe("stops at a direct eval whose context or string differs from the one it compiled", () => {
     const getSource = (code: string) =>
       `class Keyed extends Object { #p = 1; constructor() { super(); this.v = eval(${code}); } }\nif (new Keyed().v !== 2) throw new Error("v");\n`;
-    const pattern = String.raw`\[goal \|-> "eval", source \|-> (Units\w+), strict \|-> TRUE, newTarget \|-> TRUE, superProperty \|-> TRUE, superCall \|-> TRUE, privateNames \|-> \{(Units\w+)\}\]`;
+    const pattern = String.raw`\[goal \|-> "eval", source \|-> (U\w+), strict \|-> TRUE, newTarget \|-> TRUE, superProperty \|-> TRUE, superCall \|-> TRUE, privateNames \|-> \{(U\w+)\}\]`;
     const key =
       '[goal |-> "eval", source |-> $1, strict |-> TRUE, newTarget |-> TRUE, superProperty |-> TRUE, superCall |-> TRUE, privateNames |-> {$2}]';
     const MISSED = "tla-ts can't run eval of a string that the program doesn't spell out";

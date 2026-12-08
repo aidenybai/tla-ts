@@ -202,8 +202,6 @@ const CONTENT_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrst
 
 const CONTENT_WIDTH = 9;
 
-const getContentPrefix = (name: string, module: string) => name.slice(0, name.lastIndexOf(module));
-
 const getContentName = (prefix: string, hash: number) => {
   let name = "";
   let rest = hash;
@@ -227,19 +225,22 @@ const getStoredUnitsDefinition = (unitsName: string, sequence: UnitsSequence) =>
 };
 
 const createUnitsNames = () => {
-  const keys = new Map<string, string>();
+  const byUnits = new Map<string, string>();
+  const byNumbers = new Map<string, string>();
+  const takenNames = new Set<string>();
   const sequences: { name: string; sequence: UnitsSequence }[] = [];
   const getName = (sequence: UnitsSequence) => {
-    const key = `${sequence.isUnits ? "u" : "n"}${sequence.key}`;
-    const name = getContentName("Units", getTextHash(key));
-    const known = keys.get(name);
-    if (known === key) return name;
-    if (known !== undefined) {
+    const names = sequence.isUnits ? byUnits : byNumbers;
+    const known = names.get(sequence.key);
+    if (known !== undefined) return known;
+    const name = getContentName("U", getTextHash(`${sequence.isUnits ? "u" : "n"}${sequence.key}`));
+    if (takenNames.has(name)) {
       throw new TlaTypeScriptError(
         `tla-ts can't name two different sequences ${name}, whose contents hash alike`,
       );
     }
-    keys.set(name, key);
+    takenNames.add(name);
+    names.set(sequence.key, name);
     sequences.push({ name, sequence });
     return name;
   };
@@ -370,13 +371,12 @@ const compact = (
       return { name, arity: definition.arity, tree };
     }
     module = modules.get(name);
-    const prefix = module === undefined ? "" : getContentPrefix(name, module);
     const start = shapes.length;
-    shapes.startContent(prefix);
+    shapes.startContent();
     shapes.addHead(tree);
     tree.body = walkCode(tree.body, foldAndShape);
     const hash = shapes.getContentHash();
-    const contentName = module === undefined ? name : getContentName(prefix, hash);
+    const contentName = module === undefined ? name : getContentName("D", hash);
     const candidates = firstTrees.get(hash);
     const first = candidates?.find(
       (candidate) =>
@@ -582,13 +582,12 @@ const compactCode = (
       return { name, arity: definition.arity, code };
     }
     module = modules.get(name);
-    const prefix = module === undefined ? "" : getContentPrefix(name, module);
     const start = shapes.length;
-    shapes.startContent(prefix);
+    shapes.startContent();
     shapes.addHead(store, code);
     walkStoredBody(store, code, foldAndShape, recordWord);
     const hash = shapes.getContentHash();
-    const contentName = module === undefined ? name : getContentName(prefix, hash);
+    const contentName = module === undefined ? name : getContentName("D", hash);
     const candidates = firstShapes.get(hash);
     const first = candidates?.find(
       (candidate) =>
