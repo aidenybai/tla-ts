@@ -1,15 +1,13 @@
 import { defineRule } from "vite-plus/lint/plugins";
 import type { ESTree } from "vite-plus/lint/plugins";
-import { type FunctionNode, getEnclosingFunction } from "./syntax";
+import { type FunctionNode, getEnclosingFunction, getMethodName } from "./syntax";
 
 // The accumulator's name, where the function is the reducer of a reduce seeded with a fresh
 // array or object.
 const getAccumulatorName = (reducer: FunctionNode): string | null => {
   const call = reducer.parent;
   if (call?.type !== "CallExpression" || call.arguments[0] !== reducer) return null;
-  const callee = call.callee;
-  if (callee.type !== "MemberExpression" || callee.computed) return null;
-  if (callee.property.type !== "Identifier" || callee.property.name !== "reduce") return null;
+  if (getMethodName(call) !== "reduce") return null;
   const seed = call.arguments[1];
   if (seed?.type !== "ArrayExpression" && seed?.type !== "ObjectExpression") return null;
   const accumulator = reducer.params[0];
