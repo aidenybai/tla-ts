@@ -18,10 +18,11 @@ import {
   START_MARK_PX,
   useStatechartState,
   type ChartCard,
+  type StatechartOptions,
   ZOOM_STEP,
 } from "@/hooks/use-statechart-state";
 import type { ChartRole } from "@/lib/search-chart";
-import type { Search, SearchState } from "@/lib/search";
+import type { SearchState } from "@/lib/search";
 import { createPartsContext } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -32,25 +33,12 @@ const ICON_PX = 14;
 const statechartContext =
   createPartsContext<ReturnType<typeof useStatechartState>>("Statechart.Root");
 
-interface RootProps {
-  search: Search;
-  colors: Record<string, string>;
-  onHover: (stateId: string | undefined) => void;
-  /** Draws each state as a card of this size instead of its text. */
-  card?: ChartCard;
-  /** Zooms out until the whole path to the failing state shows, and dims the rest. */
-  isBugFramed?: boolean;
+interface RootProps extends StatechartOptions {
   children: ReactNode;
 }
 
 const StatechartRoot = (props: RootProps) => {
-  const state = useStatechartState(
-    props.search,
-    props.colors,
-    props.onHover,
-    props.card,
-    props.isBugFramed ?? false,
-  );
+  const state = useStatechartState(props);
   return (
     <statechartContext.PartsContext value={state}>
       <div
