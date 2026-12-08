@@ -1,5 +1,10 @@
-import { TlaError } from "../../errors";
-import type { GeneratedDefinition, Library } from "./library";
+import {
+  type DefinitionPatch,
+  type GeneratedDefinition,
+  getGeneratedDefinition,
+  getPatchedDefinitions,
+  type Library,
+} from "./library";
 
 export const CLOCK_STOP = `Assert(FALSE, "tla-ts can't read the host's clock, whose time each run reads anew")`;
 
@@ -407,7 +412,7 @@ ClockTrace(s) ==
   ELSE PrintT("tla-ts takes the run where the host's clock gives "
               \o ClockJoin([i \in DOMAIN s.time.taken |-> (IF i = 1 THEN "" ELSE ", ") \o ClockFactText(s.time, s.time.taken[i].fact)]))`;
 
-const PATCHES: { name: string; from: string; to: string }[] = [
+const PATCHES: DefinitionPatch[] = [
   {
     name: "IsLessThan",
     from: "     ELSE Ok(second.s, IsLessThanPrimitive(px, py))",
@@ -465,30 +470,14 @@ const PATCHES: { name: string; from: string; to: string }[] = [
   },
 ];
 
-const getHeader = (text: string) => {
-  const header = /^([A-Z][A-Za-z0-9_]*)(?:\((.*?)\))?\s*==/.exec(text);
-  return {
-    name: header?.[1] ?? "",
-    arity: header?.[2] === undefined ? 0 : header[2].split(",").length,
-    text,
-  };
-};
-
 export const getClockDefinitions = (
   library: Library,
   overrides: readonly GeneratedDefinition[],
 ): GeneratedDefinition[] => {
-  const patched = new Map(overrides.map((definition) => [definition.name, definition]));
-  const changed = new Map<string, GeneratedDefinition>();
-  for (const patch of PATCHES) {
-    const definition =
-      changed.get(patch.name) ?? patched.get(patch.name) ?? library.definitions.get(patch.name);
-    if (definition === undefined || !definition.text.includes(patch.from)) {
-      throw new TlaError(`JS.tla's ${patch.name} no longer reads as the compiled spec patches it`);
-    }
-    changed.set(patch.name, { ...definition, text: definition.text.replace(patch.from, patch.to) });
-  }
-  return [...DEFINITIONS.split(/\n(?=[A-Z])/).map(getHeader), ...changed.values()];
+  return [
+    ...DEFINITIONS.split(/\n(?=[A-Z])/).map(getGeneratedDefinition),
+    ...getPatchedDefinitions(library, overrides, PATCHES),
+  ];
 };
 
 export const getClockRuns = (run: string, end = "r") => String.raw`RECURSIVE ClockForks(_, _, _)
