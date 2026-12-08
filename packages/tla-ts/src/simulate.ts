@@ -268,7 +268,7 @@ const createScheduler = (
 
 export const simulate = (options: SimulationOptions & CliSettings): number => {
   const output = options.onSimulation;
-  const clock = options.clock ?? performance;
+  const clock = options.clock ?? Date;
   const getShownName = (name: string) => options.shownNames?.get(name) ?? name;
   const capture = createOutputCapture(options.onPrint ?? console.log);
   const prepared = prepareSearch({ ...options, onPrint: capture.print });

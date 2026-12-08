@@ -93,7 +93,8 @@ interface Attempt {
 
 /** Model checks a spec as TLC does. It runs one check at a time, so a callback must not start another check. */
 export const check = (options: CheckOptions & CliSettings): Promise<CheckResult> =>
-  checkWithClock(options, performance);
+  // TLC times its periodic work in whole milliseconds of wall time, from System.currentTimeMillis().
+  checkWithClock(options, Date);
 
 export const checkWithClock = async (
   options: CheckOptions & CliSettings,
