@@ -24,7 +24,7 @@ import { getUnique, type Counter, type ObligationKind } from "./proof";
 import type { OldMethod } from "./pragma";
 import { createSimplifier } from "./simplify";
 import { createModuleConverter } from "./source";
-import { tokenize } from "../lexer";
+import { tokenize, MODULE_HEADER } from "../lexer";
 import { parse } from "../parser";
 import type { Module } from "../ast";
 
@@ -58,8 +58,6 @@ interface ObligationOptions {
   onWarning?: Warn;
   printing?: PrinterOptions;
 }
-
-const MODULE_HEADER = /-{4,} *MODULE/;
 
 const END_FAILURE = "Unexpected EOF";
 

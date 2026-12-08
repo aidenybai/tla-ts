@@ -324,7 +324,7 @@ export const getNumeralValue = (text: string) =>
     ? parseInt(text.slice(2), NUMBER_BASES.get(text[1].toLowerCase()))
     : Number(text);
 
-const MODULE_HEADER = /-{4,} *MODULE/;
+export const MODULE_HEADER = /-{4,} *MODULE/;
 
 const CODE_TAB = 9;
 const CODE_NEWLINE = 10;

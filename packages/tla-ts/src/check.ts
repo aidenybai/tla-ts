@@ -36,6 +36,7 @@ import {
   type TracingEnvironment,
   type FingerprintFailure,
   type State,
+  isComplete,
 } from "./evaluate";
 import { getRootKey } from "./root-key";
 import { describeRange } from "./describe-expression";
@@ -120,7 +121,6 @@ import {
   forEachInitialState,
   forEachSuccessor,
   getInitialStates,
-  isComplete,
   type Successor,
 } from "./successors";
 import {
@@ -1510,7 +1510,7 @@ const searchStates = (
     signature: getActionSignature(action),
   });
   const getGraphState = (state: Value[], level: number) =>
-    search.getGraphState(state, runtime.getFingerprint(state), level, options.isTool ?? false);
+    search.getGraphState(state, runtime.getFingerprint(state), level);
 
   const visitInitialState = (state: Value[]) => {
     runtime.generatedStates++;

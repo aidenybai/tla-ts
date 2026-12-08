@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { DIST_CLI, getToolSequence, createCliHarness } from "./cli-harness";
 
 const cli = createCliHarness();
@@ -22,6 +22,7 @@ const runCli = (directory: string, name: string, args: string[] = []) =>
 
 const runCliWithUserFile = (directory: string, args: string[], input?: string) => {
   const userDirectory = mkdtempSync(join(tmpdir(), "user-file-"));
+  onTestFinished(() => rmSync(userDirectory, { recursive: true }));
   const path = join(userDirectory, "user.txt");
   const result = cli.runCliWith(
     directory,
@@ -29,7 +30,6 @@ const runCliWithUserFile = (directory: string, args: string[], input?: string) =
     input,
   );
   const written = readFileSync(path, "utf8");
-  rmSync(userDirectory, { recursive: true });
   return { result, written };
 };
 

@@ -22,7 +22,7 @@ import {
   UNEXPECTED_EXCEPTION,
   WRONG_INVOCATION_EXCEPTION,
 } from "./errors";
-import type { State } from "./evaluate";
+import { isComplete, type State } from "./evaluate";
 import { describeNode } from "./describe-expression";
 import { EXIT_STATUS, getMessageExitStatus, withLivenessChecksExitCode } from "./exit-codes";
 import { getHashMapOrder, getJavaHashCode } from "./java-hash";
@@ -511,7 +511,6 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
                 config.alias,
                 node.incomplete ?? node.state,
                 successor.incomplete ?? successor.state,
-                options.isTool ?? false,
               ),
       };
     });
@@ -531,8 +530,6 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     createCounterExample(runtime, [toRecord(node.state)], [], undefined);
 
   const initialStates: TraceNode[] = [];
-  const isComplete = (state: (Value | undefined)[]): state is Value[] =>
-    state.every((value) => value !== undefined);
   const generated: (Value | undefined)[][] = [];
   const reportInitialException = (error: unknown, state: Value[] | undefined) => {
     const failure = toEvaluationError(error);

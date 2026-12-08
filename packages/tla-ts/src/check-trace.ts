@@ -90,6 +90,11 @@ const isEqualOnRebuild = (value: Value, other: Value) => {
   }
 };
 
+interface StepSearch {
+  isHeld: boolean;
+  isDrawnOn?: boolean;
+}
+
 const INITIAL_RECOVERY_FAILURE = "Failed to recover the initial state from its fingerprint.";
 export const NEXT_RECOVERY_FAILURE = "Failed to recover the next state from its fingerprint.";
 
@@ -131,9 +136,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     runtime.getLevel = getAliasLevel;
     runtime.getBehavior = getAliasBehavior;
     try {
-      return captureOutput(() =>
-        search.evaluateAlias(alias, state, successor, options.isTool ?? false),
-      );
+      return captureOutput(() => search.evaluateAlias(alias, state, successor));
     } finally {
       runtime.getLevel = searchLevel;
       runtime.getBehavior = searchBehavior;
@@ -208,7 +211,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     index: number,
     previous: Value[],
     key: Value[],
-    stepSearch: { isHeld: boolean; isDrawnOn?: boolean },
+    stepSearch: StepSearch,
   ) => {
     const isMatch = (successor: Successor) =>
       stepSearch.isHeld
@@ -250,10 +253,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     const last = steps.length - 1;
     const isPrintFingerprinted =
       known > 0 && !is174 && (last > 0 || traceOptions.incomplete !== undefined);
-    const findPositionAction = (
-      position: number,
-      stepSearch: { isDrawnOn?: boolean; isHeld?: boolean } = {},
-    ) => {
+    const findPositionAction = (position: number, stepSearch: Partial<StepSearch> = {}) => {
       const isHeld = stepSearch.isHeld ?? (known === 2 && position === last);
       return position === 0 || steps[position].action === "Stuttering"
         ? { result: { action: undefined }, lines: [] }

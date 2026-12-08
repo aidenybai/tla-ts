@@ -270,7 +270,13 @@ const getModuleBinding = (name: string, unit: Unit, range: SourceRange | undefin
 };
 
 export const isSameRange = (left: SourceRange | undefined, right: SourceRange | undefined) =>
-  left !== undefined && right !== undefined && formatRange(left) === formatRange(right);
+  left !== undefined &&
+  right !== undefined &&
+  left.module === right.module &&
+  left.start.line === right.start.line &&
+  left.start.column === right.start.column &&
+  left.end.line === right.end.line &&
+  left.end.column === right.end.column;
 
 const isBindable = (name: string, current: Binding | undefined, added: Binding, unit: Unit) => {
   if (current === undefined) return true;
@@ -486,7 +492,7 @@ const getSelectors = (reference: Reference): Selector[] =>
       ? getNameSelectors(reference.name, [], undefined)
       : getNameSelectors(reference.operator, reference.args, reference.argumentCounts);
 
-const getBoundSets = (bounds: Bound[]) =>
+export const getBoundSets = (bounds: Bound[]) =>
   bounds
     .filter((bound, index) => index === 0 || bounds[index - 1].set !== bound.set)
     .map((bound) => bound.set);
