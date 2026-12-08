@@ -508,12 +508,19 @@ const getTypelessWarnings = async (
   );
 };
 
-const compileJsTlaEntry = async (
-  path: string,
-  setBound?: number,
-  isStrictThrows = false,
-  heldExports: ReadonlyMap<number, string> = new Map(),
-): Promise<CompiledInput> => {
+interface EntryOptions {
+  setBound?: number;
+  isStrict?: boolean;
+  heldExports?: ReadonlyMap<number, string>;
+}
+
+interface SharedOptions {
+  setBound?: number;
+  budget: number;
+  isStrict?: boolean;
+}
+
+const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
   const { isScript } = await import("../typescript/context");
@@ -614,10 +621,8 @@ const compileJsTlaEntry = async (
   const model = isScript(sourceFile)
     ? undefined
     : (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
-        setBound,
+        ...options,
         system,
-        isStrict: isStrictThrows,
-        heldExports,
       });
   const isScriptFile = model === undefined || model.isScript;
   const spec =
@@ -751,17 +756,13 @@ const compileCommonJsLoadFailure = async (path: string, error: TlaCommonJsLoadEr
 
 export const compileTypeScriptFile = (
   path: string,
-  setBound?: number,
-  isStrictThrows = false,
-  heldExports?: ReadonlyMap<number, string>,
+  options: EntryOptions = {},
 ): Promise<CompiledInput> =>
   import("../typescript/program").then((program) => {
     const realPath = fileSystem.realpathSync(path);
     const resolvedPath = realPath === resolve(path) ? path : realPath;
     return program
-      .shareParsedFiles(() =>
-        compileJsTlaEntry(resolvedPath, setBound, isStrictThrows, heldExports),
-      )
+      .shareParsedFiles(() => compileJsTlaEntry(resolvedPath, options))
       .catch((error: unknown) =>
         error instanceof TlaStrippingError
           ? compileRejection(resolvedPath, error)
@@ -831,9 +832,7 @@ const getSharedLoader =
 
 export const compileSharedProgram = async (
   paths: readonly string[],
-  setBound: number | undefined,
-  budget: number,
-  isStrictThrows = false,
+  options: SharedOptions,
 ): Promise<SharedProgram> => {
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
   const { getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
@@ -850,9 +849,9 @@ export const compileSharedProgram = async (
     try {
       rejectModuleEntry(source, path);
       const plan = planModel(source, path, runtime, {
-        setBound,
+        setBound: options.setBound,
         system,
-        isStrict: isStrictThrows,
+        isStrict: options.isStrict,
       });
       if (plan.isScript) return getModuleFormat(path, text) === "module" ? plan : undefined;
       return plan.isShareable ? plan : undefined;
@@ -900,7 +899,7 @@ export const compileSharedProgram = async (
       };
     }
     const code = spec.loadModule("ProgramCode") ?? "";
-    if (code.length > budget) return { kind: "oversize", characters: code.length };
+    if (code.length > options.budget) return { kind: "oversize", characters: code.length };
     const shown: string[] = [];
     const files = paths.map((path, index): SharedFile | undefined => {
       const plan = plans[index];
