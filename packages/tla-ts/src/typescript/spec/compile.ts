@@ -2052,6 +2052,7 @@ const loadFiles = (
 };
 
 const NAME = String.raw`[A-Za-z_][A-Za-z0-9_]*`;
+const LEADING_NAME = new RegExp(String.raw`^\s*(${NAME})`);
 
 const getBindings = (text: string) => {
   const list = String.raw`${NAME}(?:\s*,\s*${NAME})*`;
@@ -2068,7 +2069,7 @@ const getBindings = (text: string) => {
       match
         .slice(1)
         .flatMap((group) => (group ?? "").split(","))
-        .flatMap((part) => new RegExp(String.raw`^\s*(${NAME})`).exec(part)?.[1] ?? [])
+        .flatMap((part) => LEADING_NAME.exec(part)?.[1] ?? [])
         .map((name) => ({ name, index: match.index })),
     ),
   );

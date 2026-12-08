@@ -146,7 +146,7 @@ const serializeValue = (value: Value, variableNames: string[]) => {
     writeInt(0);
     writeInt(variableNames.indexOf(text));
     writeInt(text.length);
-    for (const unit of text.split("")) writeByte(unit.charCodeAt(0));
+    for (let index = 0; index < text.length; index++) writeByte(text.charCodeAt(index));
   };
   const writeHandle = (index: number) => {
     writeByte(TAGS.handle);
