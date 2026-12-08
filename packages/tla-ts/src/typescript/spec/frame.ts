@@ -126,10 +126,14 @@ interface ReachedModule {
 
 const getBindingName = (node: BindingNode) => (ts.isIdentifier(node) ? node.text : "*default*");
 
-interface Constructor {
+interface CalledPath {
   path: readonly string[];
   module?: ReachedModule;
   isNew: boolean;
+  runner: readonly string[] | undefined;
+}
+
+interface Constructor extends CalledPath {
   parameters: {
     name: string;
     type: ts.Type;
@@ -139,7 +143,6 @@ interface Constructor {
   }[];
   returned: ts.Type;
   typeParameters: readonly ts.Type[];
-  runner: readonly string[] | undefined;
 }
 
 interface ConstructedPart {
@@ -3451,6 +3454,15 @@ export const frameModel = (
     ),
     ...(exits.length > 0 ? ["CHECK_DEADLOCK FALSE"] : []),
   ].join("\n");
+  const calledPaths = new Map<string, CalledPath>();
+  for (const [field, constructor] of constructors) {
+    calledPaths.set(field, {
+      path: constructor.path,
+      module: constructor.module,
+      isNew: constructor.isNew,
+      runner: constructor.runner,
+    });
+  }
   return {
     isScript: called.length === 0,
     exportCounts: hasExports(sourceFile)
@@ -3467,7 +3479,7 @@ export const frameModel = (
     notes,
     bindings,
     imported,
-    constructors,
+    constructors: calledPaths,
     properties: new Set(
       exported.flatMap((definition) => (definition.label === undefined ? [] : [definition.name])),
     ),
