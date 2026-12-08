@@ -2508,6 +2508,51 @@ describe("the CLI with TypeScript files", () => {
 
   it.each(
     [
+      [
+        "an inline function",
+        "const handlers = { double: (value: number) => value * 2 };",
+        "handlers.double(1)",
+      ],
+      ["an accessor", "const box = {\n  get value() {\n    return 2;\n  },\n};", "box.value"],
+      ["what Object.freeze returns", "const config = Object.freeze({ max: 2 });", "config.max"],
+      [
+        "a __proto__ key",
+        "const child = { __proto__: { inherited: 1 }, own: 1 };",
+        "child.own + Object.getPrototypeOf(child).inherited",
+      ],
+      ["a Symbol key", 'const tagged = { [Symbol("tag")]: 1, count: 2 };', "tagged.count"],
+      ["a Date", "const epoch = new Date(2);", "epoch.getTime()"],
+      ["an array with holes", "const sparse = [1, , 2];", "sparse.length - 1"],
+    ].flatMap((shape) => [
+      [shape[0], shape[2], 2, shape[1]],
+      [shape[0], shape[2], 1, shape[1]],
+    ]),
+  )(
+    "checks a binding that keeps %s, where Node finds %s at most %i",
+    (_label, value, bound, binding) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "kept.ts"),
+        `${binding}\nexport const isKept = () => ${value} <= ${bound};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "-e", 'console.log((await import("./kept.ts")).isKept());'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const isKept = node.stdout.trim() === "true";
+      const result = runCli(directory, ["kept.ts"]);
+      expect(result.status).toBe(isKept ? 0 : 12);
+      expect(result.stdout).toContain(
+        isKept
+          ? "No error has been found"
+          : "Error: Invariant isKept is violated by the initial state:",
+      );
+    },
+  );
+
+  it.each(
+    [
       ["Set<1 | 2>", "value.size", 2, "[new Set(), new Set([1]), new Set([2]), new Set([1, 2])]"],
       [
         "ReadonlySet<1 | 2>",
