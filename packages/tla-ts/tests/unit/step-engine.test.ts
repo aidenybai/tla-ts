@@ -17,6 +17,7 @@ interface EngineResult {
   entries: [string, number][];
   fallbacks: [string, number][];
   crossings: [string, number][];
+  pureCrossingSites: [string, number][];
   isHeapKept: boolean;
   rankedCount: number;
 }
@@ -50,6 +51,7 @@ const createWorker = (mode: Mode) => {
     counts.entries.clear();
     counts.fallbacks.clear();
     counts.crossings.clear();
+    counts.pureCrossingSites.clear();
     try {
       const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: true });
       const code = compiled.loadModule("ProgramCode");
@@ -71,11 +73,12 @@ const createWorker = (mode: Mode) => {
         entries: [...counts.entries],
         fallbacks: [...counts.fallbacks],
         crossings: [...counts.crossings],
+        pureCrossingSites: [...counts.pureCrossingSites],
         isHeapKept: loaded.registers.nativeHeap !== undefined,
         rankedCount: loaded.getRankedCount(),
       });
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, entries: [], fallbacks: [], crossings: [], isHeapKept: false });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false });
     }
   });`,
     {
@@ -1350,6 +1353,60 @@ export const step = (n: 0 | 1) => {
     const native = await checkModel(getSource("{}"), "differential");
     expect(native.message).toContain(String.raw`wrong: {\"results\":[\"b\",null,3,`);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("{}"), "off")));
+  });
+});
+
+describe("checks set membership natively", () => {
+  const getSource = (bound: number) => `export interface Fail {
+  readonly _tag: "Fail";
+  readonly label: "a" | "b";
+}
+export interface Die {
+  readonly _tag: "Die";
+}
+export interface Bag {
+  readonly reason: Fail | Die | undefined;
+}
+let total = 0;
+export const take = (bag: Bag) => {
+  const reason = bag.reason;
+  total = (total + (reason === undefined ? 1 : reason._tag === "Die" ? 4 : reason.label === "a" ? 2 : 3)) % 7;
+};
+export const isSmall = () => total < ${bound};
+`;
+  const node = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `const model = await import("data:text/javascript," + encodeURIComponent(${JSON.stringify(stripTypeScriptTypes(getSource(6)))}));
+for (const reason of [{ _tag: "Fail", label: "a" }, { _tag: "Fail", label: "b" }, undefined]) model.take({ reason });
+console.log(model.isSmall());`,
+    ],
+    { encoding: "utf8" },
+  ).stdout.trim();
+
+  it("agrees with JS.tla over records, strings and model values", async () => {
+    const native = await checkModel(getSource(7), "differential");
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(native.pureCrossingSites.filter((entry) => entry[0] === "\\in")).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(7), "off")));
+  });
+
+  it("counts a crossing into \\in where the converter compares its answer to TRUE", async () => {
+    const native = await checkModel(getSource(7), "on", "spec.ts", [
+      "IF x \\in Convert7In2 THEN",
+      "IF (x \\in Convert7In2) = TRUE THEN",
+    ]);
+    expect(native.pureCrossingSites).toContainEqual(["\\in", 1]);
+  });
+
+  it("stops where Node and JS.tla find a larger total", async () => {
+    expect(node).toBe("false");
+    const native = await checkModel(getSource(6), "differential");
+    expect(native.status).toBe("invariant-violation");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
   });
 });
 
