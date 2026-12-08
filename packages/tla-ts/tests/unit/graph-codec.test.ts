@@ -1,8 +1,11 @@
 import { deepStrictEqual } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { parseModule } from "../../src";
 import { TlaGraphError } from "../../src/errors";
 import { decodeGraph, encodeGraph } from "../../src/graph-codec";
+import { TokenLocation } from "../../src/source-location";
 import {
   createSortedFunction,
   createTuple,
@@ -97,6 +100,24 @@ describe("graphs", () => {
       }
     }
     expect(encoded.tables[1].filter((keys) => keys.includes("endColumns"))).toHaveLength(1);
+  });
+
+  it("read back every range of a module at the tokens of the module's positions", () => {
+    const module = parseModule(
+      readFileSync(
+        join(import.meta.dirname, "../fixtures/typed-tier/car-talk/CarTalkPuzzle.tla"),
+        "utf8",
+      ),
+    );
+    const read = decodeGraph(JSON.parse(JSON.stringify(encodeGraph(module))));
+    deepStrictEqual(read, module);
+    const dump = JSON.stringify(read);
+    expect(dump).toBe(JSON.stringify(module));
+    expect(dump.match(/"bodyRange":\{"module"/g)?.length).toBeGreaterThan(10);
+    if (!(read.location instanceof TokenLocation))
+      throw new TlaGraphError("The module has no positions");
+    read.location.table.endColumns.fill(0);
+    expect(JSON.stringify(read)).not.toBe(dump);
   });
 
   it("reject what JSON can't hold", () => {

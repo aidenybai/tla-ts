@@ -29,6 +29,7 @@ import { getAtSteps, getDefEntryBinder, parenthesizedRanges } from "./parser";
 import type { DefEntryError } from "./sany/generator-def-entries";
 import { formatSanyLocation } from "./sany/nodes";
 import { resolveSynonym } from "./tlc/jar-data";
+import { withRangeEnd, withRangeStart } from "./source-location";
 
 export type SymbolKind =
   | "Builtin"
@@ -551,7 +552,7 @@ const getJunctionOperands = (expression: Expression & { kind: "And" | "Or" }) =>
       ...expression,
       operands: operands.slice(0, -1),
       prefixEnds: expression.prefixEnds?.slice(0, -1),
-      location: { ...expression.location, range: { ...range, end } },
+      location: { ...expression.location, range: withRangeEnd(range, end) },
     },
     operands[operands.length - 1],
   ];
@@ -1065,13 +1066,12 @@ const getSymbolArity = (
       );
     }
     unit.errors.push({
-      location: formatRange({
-        ...range,
-        start: {
+      location: formatRange(
+        withRangeStart(range, {
           line: range.end.line,
           column: range.end.column - name.slice(name.lastIndexOf("!") + 1).length + 1,
-        },
-      }),
+        }),
+      ),
       message: `Operator name ${name} is incomplete.`,
     });
     return undefined;
@@ -1997,7 +1997,7 @@ const resolveExpression = (
       // SANY locates the identifier of an unbounded CHOOSE x at the CHOOSE.
       const ranges =
         !expression.set && expression.pattern.kind === "Name" && range
-          ? [{ ...range, end: { ...range.start, column: range.start.column + 5 } }]
+          ? [withRangeEnd(range, { ...range.start, column: range.start.column + 5 })]
           : expression.pattern.ranges;
       resolveExpression(
         expression.body,
@@ -2110,7 +2110,7 @@ const resolveExpression = (
       const range = expression.location.range;
       if (range) {
         unit.errors.push({
-          location: formatRange({ ...range, end: range.start }),
+          location: formatRange(withRangeEnd(range, range.start)),
           message: "Unsupported expression type `['.",
         });
       }
@@ -2303,10 +2303,12 @@ const reportUnknownModule = (fact: Fact & { kind: "ModuleFact" }, unit: Unit) =>
   const range = fact.location.range;
   if (unit.isModuleKnown(fact.name, fact.location) || !range) return;
   unit.errors.push({
-    location: formatRange({
-      ...range,
-      start: { line: range.end.line, column: range.end.column - fact.name.length + 1 },
-    }),
+    location: formatRange(
+      withRangeStart(range, {
+        line: range.end.line,
+        column: range.end.column - fact.name.length + 1,
+      }),
+    ),
     message: `Module \`${fact.name}' used without being extended or instantiated.`,
   });
 };
@@ -2477,7 +2479,7 @@ const isDefinitionSelected = (
       selector.kind === "Name" ? [selector.name] : [],
     );
     return report(
-      first && last && { ...first, end: last.end },
+      first && last && withRangeEnd(first, last.end),
       `Unknown operator: \`${resolveSynonym(names.join("!"))}'.`,
     );
   }
@@ -2597,7 +2599,7 @@ const resolveAssumeProve = (
   const report = (message: string) => {
     if (!range) return;
     const end = { ...range.start, column: range.start.column + (isBoxed ? 7 : 5) };
-    unit.errors.push({ location: formatRange({ ...range, end }), message });
+    unit.errors.push({ location: formatRange(withRangeEnd(range, end)), message });
   };
   if (isBoxed !== (assumeProve.isProveBoxed === true)) {
     report(
@@ -2734,7 +2736,7 @@ const resolveStep = (
   const numberRange =
     step.name === undefined
       ? undefined
-      : { ...step.head, end: { ...start, column: start.column + step.token.length - 1 } };
+      : withRangeEnd(step.head, { ...start, column: start.column + step.token.length - 1 });
   if (numberRange && (step.token[1] === "*" || step.token[1] === "+")) {
     unit.errors.push({
       location: formatRange(numberRange),

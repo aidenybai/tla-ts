@@ -41,6 +41,7 @@ import {
 } from "./resolve";
 import { resolveSynonym } from "./tlc/jar-data";
 import { STANDARD_LEVELS } from "./standard-definitions";
+import { withRangeEnd } from "./source-location";
 
 export interface LevelData {
   level: number;
@@ -1622,7 +1623,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
           }
           if (!isMixed(levels)) continue;
           errors.push({
-            location: formatRange({ ...start, end: end.end }),
+            location: formatRange(withRangeEnd(start, end.end)),
             message: `${name} has both temporal formula and action as arguments.`,
           });
           isPrefixMixed = true;
