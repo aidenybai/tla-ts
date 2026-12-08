@@ -183,6 +183,7 @@ describe("typed tier matches TLC", () => {
     ["StepLoopBounds", 541],
     ["ConstantTables", 151],
     ["FairDisjuncts", 337],
+    ["ScalarMemberships", 96],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
