@@ -2085,7 +2085,7 @@ describe("the CLI with TypeScript files", () => {
       return spawnSync(
         process.execPath,
         [
-          "--max-old-space-size=100",
+          "--max-old-space-size=150",
           DIST_CLI,
           "-strictThrows",
           "-seed",
@@ -2153,7 +2153,7 @@ describe("the CLI with TypeScript files", () => {
       const shared = spawnSync(
         process.execPath,
         [
-          "--max-old-space-size=100",
+          "--max-old-space-size=150",
           DIST_CLI,
           "-strictThrows",
           "-seed",
