@@ -23,11 +23,9 @@ interface StateRowProps {
   indent: number;
   gutter: number;
   isDimmed: boolean;
-  isButton: boolean;
 }
 
 const StateRow = memo((props: StateRowProps) => {
-  const Box = props.isButton ? "button" : "span";
   return (
     <li
       style={{
@@ -80,13 +78,12 @@ const StateRow = memo((props: StateRowProps) => {
           <span className="self-center whitespace-nowrap">{props.row.state.call}</span>
         )}
       </span>
-      <Box
-        type={props.isButton ? "button" : undefined}
+      <button
+        type="button"
         data-state-id={props.row.state.id}
         title={props.row.state.text}
         className={cn(
-          "relative max-w-full truncate rounded-md border px-2 py-0.5 font-mono outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          props.isButton && "cursor-pointer",
+          "relative max-w-full cursor-pointer truncate rounded-md border px-2 py-0.5 font-mono outline-none focus-visible:ring-2 focus-visible:ring-ring",
           props.row.state.isFailing
             ? "border-transparent bg-destructive/15 text-destructive"
             : "bg-card text-foreground",
@@ -94,26 +91,22 @@ const StateRow = memo((props: StateRowProps) => {
         )}
       >
         {props.row.state.change}
-      </Box>
+      </button>
     </li>
   );
 });
 
 interface StateGraphProps {
   search: Search;
-  limit?: number;
   path: SearchState[];
   onHover: (stateId: string | undefined) => void;
-  onSelect?: (state: SearchState) => void;
+  onSelect: (state: SearchState) => void;
   className?: string;
 }
 
 const StateGraphRoot = (props: StateGraphProps) => {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const graph = useMemo(
-    () => getGraphRows(props.search, props.limit ?? Infinity),
-    [props.search, props.limit],
-  );
+  const graph = useMemo(() => getGraphRows(props.search), [props.search]);
   const virtualizer = useVirtualizer({
     count: graph.rows.length,
     getScrollElement: () => scrollRef.current,
@@ -153,7 +146,6 @@ const StateGraphRoot = (props: StateGraphProps) => {
           ),
         );
   const pathIds = new Set(props.path.map((state) => state.id));
-  const hiddenCount = props.search.listedStates.length - graph.rows.length;
   const getStateId = (target: EventTarget) =>
     target instanceof Element
       ? target.closest<HTMLElement>("[data-state-id]")?.dataset.stateId
@@ -178,7 +170,7 @@ const StateGraphRoot = (props: StateGraphProps) => {
         onClick={(event) => {
           const stateId = getStateId(event.target);
           const row = graph.rows.find((found) => found.state.id === stateId);
-          if (row) props.onSelect?.(row.state);
+          if (row) props.onSelect(row.state);
         }}
         style={{
           height: virtualizer.getTotalSize() - LINK_HEIGHT_PX,
@@ -203,11 +195,9 @@ const StateGraphRoot = (props: StateGraphProps) => {
             indent={indent}
             gutter={gutter}
             isDimmed={pathIds.size > 0 && !pathIds.has(graph.rows[item.index].state.id)}
-            isButton={props.onSelect !== undefined}
           />
         ))}
       </ol>
-      {hiddenCount > 0 && <p className="mt-3">and {hiddenCount.toLocaleString()} more</p>}
     </div>
   );
 };

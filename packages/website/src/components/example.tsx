@@ -142,7 +142,6 @@ interface ExampleState {
   result: RunResult | undefined;
   path: SearchState[];
   hoverState: (stateId: string | undefined) => void;
-  run: () => void;
   /** Plays the tour, which runs the check on the way. */
   press: () => void;
   tourStep: number | undefined;
@@ -309,7 +308,6 @@ const ExampleRoot = (props: RootProps) => {
         result,
         path,
         hoverState: setHoveredStateId,
-        run,
         tourStep,
         setTourStep: showTourStep,
         isFull,
