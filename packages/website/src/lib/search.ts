@@ -1,7 +1,6 @@
 interface StateVariable {
   name: string;
   value: string;
-  isChanged: boolean;
 }
 
 export interface SearchState {
@@ -80,7 +79,6 @@ export const getSearch = (
       variables: variables.map((variable) => ({
         name: variable.slice(0, variable.indexOf(" = ")),
         value: variable.slice(variable.indexOf(" = ") + 3),
-        isChanged: changed.includes(variable),
       })),
       isFailing: text === failingState,
     });
