@@ -2165,3 +2165,81 @@ export const add = (first: Box, second: Box) => first.value + second.value;
     expect(native.rankedCount).toBe(tla.rankedCount);
   });
 });
+
+describe("writes to an object whose record a set of arguments built", () => {
+  const getSource = (most: number) =>
+    `class Counter {
+  count: number;
+  constructor(count: number) {
+    this.count = count;
+  }
+  bump() {
+    this.count += 1;
+    return this.count;
+  }
+}
+export const counter = (start: 0 | 1): Counter => new Counter(start);
+export const bumpTwice = (counter: Counter) => {
+  counter.bump();
+  const count = counter.bump();
+  if (count > ${most}) throw new Error("too far: " + count);
+  return count;
+};
+`;
+  const runNode = (most: number) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--input-type=module-typescript",
+        "-e",
+        `${getSource(most)}for (const start of [0, 1] as const) bumpTwice(counter(start));`,
+      ],
+      { encoding: "utf8" },
+    );
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(runNode(3).status).toBe(0);
+    const native = await checkModel(getSource(3), "default");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
+  });
+
+  it("stops where Node and JS.tla stop on another result", async () => {
+    expect(runNode(2).stderr).toContain("too far: 3");
+    const native = await checkModel(getSource(2), "default");
+    expect(native.message).toContain("too far: 3");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+});
+
+describe("reads an object's properties as each state left them once a later state built it", () => {
+  const getSource = (most: number) =>
+    `const box = { count: 0 };
+let shadow = 0;
+let ticks = 0;
+export const bump = () => {
+  if (box.count === 3) return;
+  box.count += 1;
+  shadow += 1;
+  if (box.count > ${most}) throw new Error("too far: " + box.count);
+};
+export const tick = () => {
+  ticks = (ticks + 1) % 2;
+  if (box.count !== shadow) throw new Error("read " + box.count + " after writing " + shadow);
+};
+`;
+
+  it("agrees with JS.tla across sibling states", async () => {
+    const native = await checkModel(getSource(3), "default");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(2), "default");
+    expect(native.message).toContain("too far: 3");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+});
