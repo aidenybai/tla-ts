@@ -337,7 +337,10 @@ export const createTraceBuilder = (context: TraceContext) => {
     const getReseedOutput = (position: number, stateObject: object) =>
       runtime.runWithStateObject(
         stateObject,
-        () => captureAtState(steps[position].state, position + 1, () => runtime.getRandom()).lines,
+        () =>
+          captureAtState(steps[position].state, position + 1, () =>
+            config.view === undefined ? runtime.reseedRandom() : runtime.getRandom(),
+          ).lines,
       );
     const prefix = runtime.runWithNewRandom(() => ({
       actions: steps.slice(0, rebuiltFirst).map((_step, position) => findTraceAction(position)),
