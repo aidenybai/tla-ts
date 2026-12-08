@@ -29,6 +29,7 @@ import {
   type ObligationRecord,
   type ObligationStatus,
 } from "./proof-records";
+import { getTlapmAbort } from "./tlapm-digest";
 import { RecordingError } from "./errors";
 
 const CONCURRENCY = Math.max(1, Math.floor(availableParallelism() / 2));
@@ -175,10 +176,7 @@ const recordModule = async (module: CorpusModule): Promise<ModuleProofRecord> =>
   }
   rmSync(cacheDirectory, { recursive: true, force: true });
 
-  const error = run.output
-    .split("\n")
-    .find((line) => line.includes("tlapm ending abnormally"))
-    ?.trim();
+  const error = getTlapmAbort(run.output);
   return {
     id: module.id,
     ...(error !== undefined && { error }),

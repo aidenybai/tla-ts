@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { TlaUnsupportedError } from "../src/errors";
+import { TlaError, TlaUnsupportedError } from "../src/errors";
 import type { PrintedObligation } from "../src/obligations";
 import {
   CONFORMANCE_DIRECTORY,
@@ -35,11 +35,8 @@ const analyze = (path: string): Outcome => {
   } catch (error) {
     if (error instanceof TlaUnsupportedError)
       return { status: "unsupported", error: error.message, obligations: [] };
-    return {
-      status: "error",
-      error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
-      obligations: [],
-    };
+    if (!(error instanceof TlaError)) throw error;
+    return { status: "error", error: `${error.name}: ${error.message}`, obligations: [] };
   }
 };
 

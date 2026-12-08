@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getTlcArgs, getToolPath, runProcess } from "./corpora";
+import { formatSeconds, getTlcArgs, getToolPath, runProcess } from "./corpora";
 
 interface Measurement {
   milliseconds: number;
@@ -65,8 +65,6 @@ const getMedianRun = async (run: () => Promise<Measurement>) => {
     Math.floor(measurements.length / 2)
   ];
 };
-
-const formatSeconds = (milliseconds: number) => `${(milliseconds / 1000).toFixed(2)}s`;
 
 const rows = [];
 for (const name of readdirSync(BENCHMARKS_DIRECTORY).sort()) {

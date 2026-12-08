@@ -2,7 +2,6 @@ import {
   getFunctionConstruction,
   getOpDefBody,
   isLocallyResolved,
-  type Bound,
   type Definition,
   type Expression,
   type SourceLocation,
@@ -19,7 +18,15 @@ import {
   syntheticIdentifiers,
   type Substitution,
 } from "./instances";
-import { isInstantiated, SELECTION_NAME, untracedExpressions } from "./resolve";
+import {
+  getBoundNames,
+  getBoundSets,
+  getPatternNames,
+  isInstantiated,
+  isSameRange,
+  SELECTION_NAME,
+  untracedExpressions,
+} from "./resolve";
 import type { Environment, Scope } from "./evaluate";
 import { getRootKey } from "./root-key";
 import { describeNode } from "./describe-expression";
@@ -312,15 +319,6 @@ export const addCoverageRelation = (
   return node;
 };
 
-const isSameRange = (left: SourceRange | undefined, right: SourceRange | undefined) =>
-  left !== undefined &&
-  right !== undefined &&
-  left.module === right.module &&
-  left.start.line === right.start.line &&
-  left.start.column === right.start.column &&
-  left.end.line === right.end.line &&
-  left.end.column === right.end.column;
-
 const getPredicateRange = (expression: Expression) =>
   getActionPredicate(expression).location.range ?? expression.location.range;
 
@@ -386,11 +384,6 @@ const getHashtableOrder = (definitions: Definition[]) => {
   return buckets.toReversed().flat();
 };
 
-const getBoundSets = (bounds: Bound[]) =>
-  bounds.flatMap((bound, index) =>
-    index > 0 && bounds[index - 1].set === bound.set ? [] : [bound.set],
-  );
-
 const bindNames = (
   names: string[],
   locals: Local | undefined,
@@ -428,11 +421,6 @@ const bindLocalDefinitions = (definitions: Definition[], locals: Local | undefin
   for (let local = inner; local !== locals && local; local = local.parent) local.scope = inner;
   return inner;
 };
-
-const getBoundNames = (bounds: Bound[]) =>
-  bounds.flatMap((bound) =>
-    bound.pattern.kind === "Name" ? [bound.pattern.name] : bound.pattern.names,
-  );
 
 const getSubstitutedRange = (expression: Expression) =>
   substitutionFrames.get(expression)?.find((frame) => !frameSubstitutions.has(frame))?.location
@@ -839,10 +827,7 @@ export const buildCoverage = (
       case "Choose":
         enter(expression, range, () => {
           const pattern = expression.pattern;
-          walk(
-            expression.body,
-            bindNames(pattern.kind === "Name" ? [pattern.name] : pattern.names, locals),
-          );
+          walk(expression.body, bindNames(getPatternNames(pattern), locals));
           if (expression.set) walk(expression.set, locals);
         });
         return;

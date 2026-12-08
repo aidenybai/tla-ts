@@ -1,4 +1,5 @@
 import { PcalError, PcalBugError } from "../errors";
+import type { PcalParseResult } from "./parse";
 import {
   createNormalizedPcalExpr,
   createPcalBase,
@@ -1135,15 +1136,11 @@ const checkPcalTlaGen = (explodedAst: PcalAlgorithm, shouldOmitPC: boolean) => {
     checkBody(item);
 };
 
-export const translatePcalAlgorithm = (
-  ast: PcalAlgorithm,
-  shouldOmitPC: boolean,
-  hasDefaultInitialization: boolean,
-  log: (line: string) => void,
-) => {
+export const translatePcalAlgorithm = (parsed: PcalParseResult, log: (line: string) => void) => {
+  const ast = parsed.ast;
   const table = createPcalSymbolTable(ast);
   if (disambiguatePcalSymbols(table)) log("Warning: symbols were renamed.");
   fixPcalIds(ast, table, log);
-  checkPcalTlaGen(explodePcalAlgorithm(ast, table, shouldOmitPC), shouldOmitPC);
-  if (hasDefaultInitialization) checkForDefaultInitValue(table);
+  checkPcalTlaGen(explodePcalAlgorithm(ast, table, parsed.shouldOmitPC), parsed.shouldOmitPC);
+  if (parsed.hasDefaultInitialization) checkForDefaultInitValue(table);
 };

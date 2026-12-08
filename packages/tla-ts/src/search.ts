@@ -942,18 +942,8 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
 export interface Search {
   properties: Properties;
   toRecord: (state: Value[]) => Record<string, Value>;
-  evaluateAlias: (
-    alias: string,
-    state: State,
-    next: State | undefined,
-    isTool: boolean,
-  ) => Record<string, Value>;
-  getGraphState: (
-    state: Value[],
-    fingerprint: bigint,
-    level: number,
-    isTool: boolean,
-  ) => GraphState;
+  evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
+  getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
   spec: Specification;
   getFingerprintState: (state: Value[], viewEnvironment?: Environment) => Value[];
   getViewState: (state: Value[]) => Value[];
@@ -1822,7 +1812,6 @@ export const createSearch = (
     alias: string,
     state: State,
     next: State | undefined,
-    isTool: boolean,
   ): Record<string, Value> | undefined => {
     try {
       getConfigDefinition("alias", alias, environment);
@@ -1836,12 +1825,12 @@ export const createSearch = (
       if (!(error instanceof TlaConfigError || error instanceof TlaEvaluationError)) throw error;
       return {
         ...getStateRecord(state),
-        [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, isTool),
+        [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, runtime.isTool),
       };
     }
   };
-  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next, isTool) => {
-    const record = getAliasRecord(alias, state, next, isTool);
+  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next) => {
+    const record = getAliasRecord(alias, state, next);
     return record ? setAliasedState(record, () => getStateRecord(state)) : getStateRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
@@ -1851,14 +1840,12 @@ export const createSearch = (
     spec,
     toRecord,
     evaluateAlias,
-    getGraphState: (state, fingerprint, level, isTool) => ({
+    getGraphState: (state, fingerprint, level) => ({
       fingerprint: BigInt.asIntN(64, fingerprint),
       level,
       getRecord: () => toRecord(state),
       getAlias: () =>
-        config.alias === undefined
-          ? undefined
-          : getAliasRecord(config.alias, state, undefined, isTool),
+        config.alias === undefined ? undefined : getAliasRecord(config.alias, state, undefined),
     }),
     isSymmetric: symmetryGroup !== undefined,
     isViewed: view !== undefined,
