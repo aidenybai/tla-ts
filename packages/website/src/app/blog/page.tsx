@@ -1,4 +1,6 @@
+import { snippets } from "virtual:site-data";
 import { Article } from "@/components/article";
+import { Code } from "@/components/code";
 import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
 import { BugCount, CaseStudies } from "@/components/found-bugs";
@@ -34,10 +36,16 @@ const TODAY_PARAGRAPHS = [
   "But this comes with some inherent problems. First, you need to ensure your intent matches the behavior of the program (these are typically logic or “intent mismatch” errors). Then you need to keep a separate file in sync: if you have `Dashboard.tsx`, you also need a `Dashboard.tla` file to model check or prove it. And if the spec doesn’t match the code, it is wrong, which is exactly what happens when the code drifts and the spec is outdated.",
 ];
 
+const WHY_INTRO =
+  "I’m a JavaScript nerd at heart, and JavaScript has honestly always been unreliable to write (for a long list of reasons). TypeScript solved some of those problems, but what if you took it to the max?";
+const WHY_COUNTER = "TLA-ts starts from the code you already have. Say you have a counter:";
+const WHY_CORRECT =
+  "You do still have to say what “correct” means (there’s honestly no way around this), but you write it as a normal exported function that returns true/false, right next to your code instead of in a separate `counter.tla` file:";
+const WHY_RUN =
+  "Then you run `npx tla counter.ts`. It turns your file into a TLA+ model, checks every state it can get into, and tells you the steps that break it (you can model check or prove, depending on how strict you want to be). Here’s what comes back (trimmed):";
+const WHY_RESULT =
+  "Nobody wrote a test that calls `increment` three times. TLA-ts just tried every call it could make until `small` came back false.";
 const WHY_PARAGRAPHS = [
-  "I’m a JavaScript nerd at heart, and JavaScript has honestly always been unreliable to write (for a long list of reasons). TypeScript solved some of those problems, but what if you took it to the max?",
-  "TLA-ts starts from the code you already have. You run `npx tla counter.ts`, it turns your file into a TLA+ model, checks every state it can get into, and tells you the steps that break it (you can model check or prove, depending on how strict you want to be).",
-  "You do still have to say what “correct” means (there’s honestly no way around this), but you write it as a normal exported function that returns true/false, e.g. `export const small = () => count < 3`, right next to your code instead of in a separate `counter.tla` file.",
   "It’s mostly for people who don’t know formal verification and don’t want to spend a month learning it. You don’t write TLA+ or proofs, you just ask your agent to run it and see if it finds a real bug. The translation is a normal program and not a model call, so it doesn’t cost tokens. And as the project matures you keep the checks around to catch regressions (the model is rebuilt from the code every time, so there’s no spec to drift).",
   "This is very exciting, because potentially for the first time we can write programs that are formally correct. That has real implications for things like security, in a day and age where AI cyber capabilities are getting increasingly potent in an environment of insecure, human-coded software.",
 ];
@@ -74,6 +82,16 @@ const Paragraphs = (props: ParagraphsProps) =>
       {renderProse(paragraph)}
     </p>
   ));
+
+interface SnippetProps {
+  name: string;
+}
+
+const Snippet = (props: SnippetProps) => (
+  <Code.Root source={snippets[props.name]}>
+    <Code.Content />
+  </Code.Root>
+);
 
 const Page = () => (
   <Article.Root>
@@ -176,6 +194,13 @@ const Page = () => (
       </Section.Root>
       <Section.Root>
         <Section.Title>{WHY_TITLE}</Section.Title>
+        <Paragraphs>{[WHY_INTRO, WHY_COUNTER]}</Paragraphs>
+        <Snippet name="counter.ts.txt" />
+        <Paragraphs>{[WHY_CORRECT]}</Paragraphs>
+        <Snippet name="small.ts.txt" />
+        <Paragraphs>{[WHY_RUN]}</Paragraphs>
+        <Snippet name="counter-trace.txt" />
+        <Paragraphs>{[WHY_RESULT]}</Paragraphs>
         <Paragraphs>{WHY_PARAGRAPHS}</Paragraphs>
       </Section.Root>
       <Section.Root>
@@ -219,9 +244,16 @@ const Page = () => (
         </p>
         <p className="text-pretty">
           {renderProse(
-            "Take the SolidJS one. `from()` lets you read a subscription one value at a time by calling `next()`. If you call `next()` and the source sends a value, the promise resolves, all good. But if you call `next()` twice before anything comes in and then the source closes, the first promise never settles (it just hangs forever).",
+            "Take the SolidJS one. `from()` lets you read a subscription one value at a time by calling `next()`. If you call `next()` and the source sends a value, the promise resolves, all good. But if you call `next()` twice before anything comes in and then the source closes, the first promise never settles (it just hangs forever):",
           )}
         </p>
+        <Snippet name="pending.ts.txt" />
+        <p className="text-pretty">
+          {renderProse(
+            "The reason is that `from()` only remembered one waiting call at a time, so the second `next()` overwrote the first one:",
+          )}
+        </p>
+        <Snippet name="waiting.ts.txt" />
         <p className="text-pretty">
           {renderProse(
             "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time, which is exactly the kind of thing I’d never think to test. TLA-ts found this one (",

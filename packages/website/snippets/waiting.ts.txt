@@ -1,0 +1,6 @@
+let waiting = null;
+
+const next = () =>
+  new Promise((resolve, reject) => {
+    waiting = { resolve, reject };
+  });
