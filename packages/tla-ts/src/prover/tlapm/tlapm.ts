@@ -1,8 +1,8 @@
 import { TlaProverError, TlaUnsupportedError } from "../../errors";
+import { fileSystem } from "../../file-system";
 
 // Loaded at runtime so browser bundles leave them out. prove loads this module only in Node and Bun.
 const childProcess = process.getBuiltinModule("node:child_process");
-const fileSystem = process.getBuiltinModule("node:fs");
 const operatingSystem = process.getBuiltinModule("node:os");
 const path = process.getBuiltinModule("node:path");
 
