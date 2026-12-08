@@ -48,6 +48,7 @@ import {
   type UseDef,
   type Usable,
 } from "./proof";
+import { withRangeEnd } from "../source-location";
 
 const BUILTINS = new Map<string, Builtin>(
   Object.entries({
@@ -909,7 +910,7 @@ export const createModuleConverter = (
       case "Use":
       case "Hide": {
         const location = mergeLoci(
-          getRangeLocus({ ...step.head, end: step.head.start }),
+          getRangeLocus(withRangeEnd(step.head, step.head.start)),
           getUseLocus(body),
         );
         const usable = convertUsable(body);

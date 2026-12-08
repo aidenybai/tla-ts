@@ -11,7 +11,7 @@ import { TlaUnsupportedError } from "../../errors";
 import { tokenize, type Token } from "../../lexer";
 import { INFIX_OPERATORS, parenthesizedRanges, parse } from "../../parser";
 import { formatString } from "../../printer";
-import { TokenLocation } from "../../source-location";
+import { TokenLocation, TokenRange } from "../../source-location";
 import { createLazyShell, type LazyBodies } from "../../lazy-body";
 import { getParsedTexts } from "../../tlc/order";
 import {
@@ -439,13 +439,8 @@ class Layout {
     return this.cursor >= 0 ? this.cursor : this.texts.length;
   }
 
-  getRange(start: number, end: number): SourceRange {
-    const positions = this.positions;
-    return {
-      module: positions.module,
-      start: { line: positions.lines[start], column: positions.columns[start] },
-      end: { line: positions.lines[end], column: positions.endColumns[end] },
-    };
+  getRange(start: number, end: number) {
+    return new TokenRange(this.positions.module, this.positions, start, end);
   }
 
   getLocation(token: number, start: number, end: number) {

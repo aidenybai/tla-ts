@@ -54,3 +54,55 @@ export class TokenLocation implements SourceLocation {
     return { line: this.line, column: this.column, range: this.range };
   }
 }
+
+export class TokenRange implements SourceRange {
+  readonly module: string;
+  readonly #table: PositionTable;
+  readonly #startToken: number;
+  readonly #endToken: number;
+
+  constructor(module: string, table: PositionTable, startToken: number, endToken: number) {
+    this.module = module;
+    this.#table = table;
+    this.#startToken = startToken;
+    this.#endToken = endToken;
+  }
+
+  get table() {
+    return this.#table;
+  }
+
+  get startToken() {
+    return this.#startToken;
+  }
+
+  get endToken() {
+    return this.#endToken;
+  }
+
+  get start(): SourceLocation {
+    const table = this.#table;
+    return { line: table.lines[this.#startToken], column: table.columns[this.#startToken] };
+  }
+
+  get end(): SourceLocation {
+    const table = this.#table;
+    return { line: table.lines[this.#endToken], column: table.endColumns[this.#endToken] };
+  }
+
+  toJSON() {
+    return { module: this.module, start: this.start, end: this.end };
+  }
+}
+
+export const withRangeStart = (range: SourceRange, start: SourceLocation): SourceRange => ({
+  module: range.module,
+  start,
+  end: range.end,
+});
+
+export const withRangeEnd = (range: SourceRange, end: SourceLocation): SourceRange => ({
+  module: range.module,
+  start: range.start,
+  end,
+});
