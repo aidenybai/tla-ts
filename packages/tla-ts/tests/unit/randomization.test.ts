@@ -466,6 +466,131 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     },
   );
 
+  it.each([
+    [
+      "an ALIAS that draws nothing",
+      "Init == n = 0 /\\ x = 0\nA == PrintT(<<\"A\", RandomElement(1..1000)>>) /\\ n' = n + 1 /\\ x' = x\nInv == n < 2\nAlias == [n |-> n, x |-> x]",
+      ['<<"A", 794>>', '<<"A", 811>>'],
+    ],
+    [
+      "an ALIAS whose last step printing the trace misses",
+      'Init == n = 0 /\\ x = 0 /\\ PrintT(<<"I", RandomElement(1..1000)>>)\nA == PrintT(<<"A", RandomElement(1..1000)>>) /\\ n\' = n + 1 /\\ x\' = RandomElement(0..3)\nInv == n < 1\nAlias == [n |-> n, x |-> x, r |-> RandomElement(1..1000)]',
+      ['<<"I", 794>>', '<<"A", 607>>'],
+    ],
+  ])(
+    "seeds the rebuild for the postcondition for the state printing the trace left current, as TLC's RandomEnumerableValues does, with %s",
+    async (_name, definitions, traceOutput) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES n, x\n${definitions}\nNext == A\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias",
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect(result.violation?.traceOutput).toEqual(traceOutput);
+    },
+  );
+
+  it.each([
+    [
+      "an action that always draws",
+      "A == PrintT(<<\"A\", RandomElement(1..1000)>>) /\\ n' = n + 1 /\\ x' = RandomElement(0..3)\nInv == n < 3",
+      "",
+      [
+        ['<<"view", 0, 0>>', '<<"view", 0, 0>>', '<<"A", 915>>', '<<"view", 1, 1>>'],
+        [
+          '<<"view", 0, 0>>',
+          '<<"view", 0, 0>>',
+          '<<"A", 915>>',
+          '<<"view", 1, 1>>',
+          '<<"view", 1, 1>>',
+          '<<"A", 464>>',
+          '<<"view", 2, 3>>',
+          '<<"A", 314>>',
+        ],
+      ],
+    ],
+    [
+      "a deadlock",
+      "A == n < 3 /\\ PrintT(<<\"A\", RandomElement(1..1000)>>) /\\ n' = n + 1 /\\ x' = RandomElement(0..3)\nInv == TRUE",
+      "",
+      [
+        [
+          '<<"view", 0, 0>>',
+          '<<"view", 0, 0>>',
+          '<<"A", 915>>',
+          '<<"view", 1, 1>>',
+          '<<"view", 1, 1>>',
+          '<<"A", 464>>',
+          '<<"view", 2, 3>>',
+        ],
+        [
+          '<<"view", 0, 0>>',
+          '<<"view", 0, 0>>',
+          '<<"A", 915>>',
+          '<<"view", 1, 1>>',
+          '<<"view", 1, 1>>',
+          '<<"A", 464>>',
+          '<<"view", 2, 3>>',
+          '<<"view", 2, 3>>',
+          '<<"A", 643>>',
+        ],
+      ],
+    ],
+    [
+      "an action that draws only from the initial state, and an ALIAS",
+      "A == PrintT(<<\"A\", IF n = 0 THEN RandomElement(1..1000) ELSE 0>>) /\\ n' = n + 1 /\\ x' = (x + 1) % 4\nInv == n < 4\nAlias == [n |-> n, x |-> x, r |-> RandomElement(1..1000)]",
+      "\nALIAS Alias",
+      [
+        [
+          '<<"view", 0, 0>>',
+          '<<"view", 0, 0>>',
+          '<<"A", 915>>',
+          '<<"view", 1, 1>>',
+          '<<"A", 0>>',
+          '<<"view", 2, 2>>',
+          '<<"view", 1, 1>>',
+        ],
+        [
+          '<<"view", 0, 0>>',
+          '<<"view", 0, 0>>',
+          '<<"A", 915>>',
+          '<<"view", 1, 1>>',
+          '<<"A", 0>>',
+          '<<"view", 2, 2>>',
+          '<<"A", 0>>',
+          '<<"view", 3, 3>>',
+          '<<"view", 2, 2>>',
+          '<<"A", 0>>',
+          '<<"view", 0, 0>>',
+          '<<"view", 1, 1>>',
+          '<<"view", 2, 2>>',
+          '<<"view", 3, 3>>',
+          '<<"view", 4, 0>>',
+        ],
+      ],
+    ],
+    [
+      "a CONSTRAINT that draws",
+      "A == n' = n + 1 /\\ x' = x\nInv == n < 3\nConstraint == n + RandomElement(0..2) < 10",
+      "\nCONSTRAINT Constraint",
+      [
+        ['<<"view", 0, 0>>', '<<"view", 1, 0>>', '<<"view", 0, 0>>'],
+        ['<<"view", 0, 0>>', '<<"view", 1, 0>>', '<<"view", 2, 0>>', '<<"view", 1, 0>>'],
+      ],
+    ],
+  ])(
+    "evaluates the VIEW as a rebuilt trace's generator reseeds only for a state object it didn't last draw for, as TLC's RandomEnumerableValues does, for %s",
+    async (_name, definitions, extraConfig, outputs) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES n, x\nInit == n = 0 /\\ x = 0\n${definitions}\nNext == A\nView == IF PrintT(<<"view", n, x>>) THEN <<n, x>> ELSE <<>>\n====`,
+        config: `INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View${extraConfig}`,
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect([result.violation?.trace[0].output, result.violation?.traceOutput]).toEqual(outputs);
+    },
+  );
+
   // Deviation from TLC: TLC misses the initial state, skips the rest of the rebuild and skips the postcondition.
   it("rebuilds the trace and checks the postcondition once the rebuild for it draws a different random initial state", async () => {
     const result = await check({
