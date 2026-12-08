@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { TlaUnsupportedError } from "../src/errors";
+import { TlaError, TlaUnsupportedError } from "../src/errors";
 import { decidePtl } from "../src/prover/ptl/decide";
 import { encodeForBackend } from "../src/prover/prove";
 import { CONFORMANCE_DIRECTORY, CORPORA_DIRECTORY, getOption, listFiles } from "./corpora";
@@ -37,7 +37,8 @@ for (const record of readProofRecords().filter((innerRecord) => innerRecord.ls4.
     try {
       return getModuleObligations(join(CORPORA_DIRECTORY, record.id));
     } catch (error) {
-      return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+      if (!(error instanceof TlaError)) throw error;
+      return `${error.name}: ${error.message}`;
     }
   })();
   if (typeof outcome === "string") {
