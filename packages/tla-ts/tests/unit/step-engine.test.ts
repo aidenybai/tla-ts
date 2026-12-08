@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { Worker } from "node:worker_threads";
-import { afterAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, describe, expect, it, onTestFinished } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
 
 interface EngineResult {
@@ -703,6 +703,7 @@ export const step = (n: 0 | 1) => {
 
   it("copies a string's code units the same number of times however many a loop reads", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+    onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
     const getCopies = (length: number) => {
       const coverage = join(directory, `coverage-${length}`);
       writeFileSync(
@@ -731,7 +732,6 @@ if (hash !== ${length * 120}) throw new Error("hash " + hash);
     const copies = getCopies(20);
     expect(copies).toBeGreaterThan(0);
     expect(getCopies(400)).toBe(copies);
-    rmSync(directory, { recursive: true, force: true });
   });
 });
 
