@@ -15,7 +15,6 @@ export const getJsTlaCompilation = (
   const compiled = compileJsTla({ source, fileName, files }, runtime, { library });
   const code = compiled.loadModule("ProgramCode") ?? "";
   return {
-    name: compiled.name,
     source,
     tla: code.trimEnd(),
     sourceMarks: compiled.regions.map((region) => ({
