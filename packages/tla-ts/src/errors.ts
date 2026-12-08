@@ -85,11 +85,8 @@ export class TlaSanyFatalError extends TlaSyntaxError {
 }
 
 export class TlaMissingModuleError extends TlaSanyFatalError {
-  constructor(name: string, importer: string | undefined, isLocated = true) {
-    super(
-      `Cannot find source file for module ${name} imported in module ${importer}.`,
-      isLocated ? importer : undefined,
-    );
+  constructor(name: string, importer: string | undefined, location: string | undefined) {
+    super(`Cannot find source file for module ${name} imported in module ${importer}.`, location);
   }
 }
 
