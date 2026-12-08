@@ -19,13 +19,7 @@ import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { type CodeDefinition, printCode } from "./code-tree";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
-import {
-  frameModel,
-  getDomainKey,
-  type ExportCounts,
-  type StateVariable,
-  UNKNOWN_VALUES,
-} from "./frame";
+import { frameModel, getDomainKey, type ExportCounts, UNKNOWN_VALUES } from "./frame";
 import { foldNames } from "./library";
 import { getNumber } from "./specialize";
 import type { JsTlaRuntime } from "./prepare";
@@ -36,7 +30,6 @@ import { isTlaString } from "./units";
 
 interface JsTlaModel extends JsTlaSpec {
   isScript: false;
-  variables: StateVariable[];
   notes: string[];
   exportCounts: ExportCounts | undefined;
   frame: string;
@@ -2479,7 +2472,6 @@ export const planModel = (
               : compiled.loadModule(name),
       isScript: false,
       learnEvalSource: (key) => finish(compiled.learnEvalSource(key), shared),
-      variables: today.variables,
       notes,
       exportCounts: today.exportCounts,
       frame: `${today.text}\n${today.config}`,
