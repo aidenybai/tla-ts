@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import initial from "virtual:initial-compilation";
 import { compilations } from "virtual:compilations";
 import {
+  type CompiledResponse,
   type CompileRequest,
   type CompileResponse,
   clearCrashNote,
@@ -12,7 +13,7 @@ import type { createHighlighter } from "@/lib/highlighter";
 
 interface CompileState {
   response: CompileResponse | undefined;
-  compiled: CompileResponse | undefined;
+  compiled: CompiledResponse | undefined;
 }
 
 const SLOW_LOAD_MS = 4000;
@@ -32,7 +33,7 @@ export const useCompile = (source: string, fileName: string) => {
     const receive = (response: CompileResponse) =>
       setState((previous) => ({
         response,
-        compiled: response.compilation ? response : previous.compiled,
+        compiled: response.kind === "compiled" ? response : previous.compiled,
       }));
     void import("@/lib/highlighter")
       .then((loaded) => loaded.createHighlighter())
@@ -81,7 +82,10 @@ export const useCompile = (source: string, fileName: string) => {
     tokens,
     compilation,
     tla,
-    error: !isBuilt && state.response?.source === source ? state.response.error : undefined,
+    error:
+      !isBuilt && state.response?.source === source && state.response.kind === "failed"
+        ? state.response.error
+        : undefined,
     isCompiling: !isBuilt && state.response?.source !== source,
     start: () => setIsStarted(true),
   };
