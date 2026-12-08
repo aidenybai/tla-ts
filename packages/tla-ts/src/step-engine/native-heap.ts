@@ -956,21 +956,24 @@ export class NativeHeap {
       const id = this.dirtyObjects[index];
       if (this.objectClass[id] === "promise" && isRejection(this.slots[id])) return true;
     }
-    for (let id = 1; id <= this.baseObjectSize; id++) {
-      const source = this.objectPages[(id - 1) >> PAGE_BITS];
-      const slot = (id - 1) & (PAGE_SIZE - 1);
-      if (isCanonicalPage(source)) {
-        const bits =
-          (source.edges[REJECTION_BITS + (slot >> 5)] | (source.writtenSlots?.[slot >> 5] ?? 0)) >>>
-          (slot & 31);
-        if (bits === 0) {
-          id = ((id - 1) | 31) + 1;
-          continue;
+    for (let first = 0; first < this.baseObjectSize; first += PAGE_SIZE) {
+      const source = this.objectPages[first >> PAGE_BITS];
+      const end = Math.min(PAGE_SIZE, this.baseObjectSize - first);
+      const isCanonical = isCanonicalPage(source);
+      for (let word = 0; word << 5 < end; word++) {
+        const bits = isCanonical
+          ? source.edges[REJECTION_BITS + word] | (source.writtenSlots?.[word] ?? 0)
+          : -1;
+        if (bits === 0) continue;
+        for (let slot = word << 5; slot < end && slot < (word + 1) << 5; slot++) {
+          if (
+            ((bits >>> (slot & 31)) & 1) === 1 &&
+            this.isObjectDirty[first + slot + 1] !== true &&
+            isRejectedPromise(getRecordAt(source, slot))
+          ) {
+            return true;
+          }
         }
-        if ((bits & 1) === 0) continue;
-      }
-      if (this.isObjectDirty[id] !== true && isRejectedPromise(getRecordAt(source, slot))) {
-        return true;
       }
     }
     return false;
