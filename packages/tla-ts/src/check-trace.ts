@@ -93,10 +93,11 @@ const isEqualOnRebuild = (value: Value, other: Value) => {
 
 interface StepSearch {
   isHeld: boolean;
-  drawnFrom?: object;
+  stateObject?: object;
 }
 
 interface PositionSearch extends Partial<StepSearch> {
+  drawnFrom?: object;
   isMissKept?: boolean;
 }
 
@@ -182,13 +183,11 @@ export const createTraceBuilder = (context: TraceContext) => {
   };
   const captureAtState = <Result>(state: Value[], level: number, evaluate: () => Result) =>
     runAtState(state, level, () => captureOutput(evaluate));
-  // TLC fingerprints a state, which evaluates the VIEW, as StatePrinter prints it and as TLCTrace's random generator seeds itself for it.
-  const getViewOutput = (state: Value[], level: number, view: { isSeeding?: boolean } = {}) =>
+  // TLC fingerprints a state, which evaluates the VIEW, as StatePrinter prints it.
+  const getViewOutput = (state: Value[], level: number) =>
     config.view === undefined
       ? []
-      : captureAtState(state, level, () =>
-          view.isSeeding ? runtime.getRandom() : getFingerprintState(state),
-        ).lines;
+      : captureAtState(state, level, () => getFingerprintState(state)).lines;
   // TLC's ModelChecker#printTraceAndStop reports the error StatePrinter throws as it fingerprints the step it prints.
   const getStateFingerprint = (state: Value[], level: number) =>
     captureAtState(state, level, () => {
@@ -230,7 +229,7 @@ export const createTraceBuilder = (context: TraceContext) => {
         ? isEqualState(key, successor.state)
         : isSameState(getFingerprintState(successor.state), key);
     return runWhileExpanding(index, () =>
-      rebuildFrom(previous, level, stepSearch.drawnFrom ?? {}, () =>
+      rebuildFrom(previous, level, stepSearch.stateObject ?? {}, () =>
         context.findSuccessorAction(previous, isMatch),
       ),
     );
@@ -265,16 +264,16 @@ export const createTraceBuilder = (context: TraceContext) => {
       return position === 0 || steps[position].action === "Stuttering"
         ? { result: { action: undefined, isMissed: false }, lines: [] }
         : captureOutput(() => {
-            const findAction = (drawnFrom: object | undefined) =>
+            const findAction = (stateObject: object | undefined) =>
               findStepAction(
                 path[position - 1],
                 steps[position - 1].state,
                 position,
                 isHeld ? steps[position].state : context.fingerprintStates[path[position]],
-                { isHeld, drawnFrom },
+                { isHeld, stateObject },
               );
             try {
-              const action = findAction(stepSearch.drawnFrom);
+              const action = findAction(stepSearch.drawnFrom ?? stepSearch.stateObject);
               const isMissed = action === undefined && stepSearch.drawnFrom !== undefined;
               // Deviation from TLC: when TLCTrace#printTrace and Worker#doPostCondition draw on and miss the step, printTrace leaks a NullPointerException or reports a bug(4) or bug(5), and doPostCondition skips the postcondition.
               const isRedrawn = isMissed && !stepSearch.isMissKept;
@@ -293,15 +292,18 @@ export const createTraceBuilder = (context: TraceContext) => {
     const stateObjects = steps.map((step, position) =>
       known === 2 && last === 1 && position === 0 ? step.state : {},
     );
+    const rebuiltObjects = steps.map(() => ({}));
     // TLC's TLCTrace#printTrace rebuilds the step to a known successor from the state object the search found it in, so it draws on from where the search stopped unless a rebuilt state drew since.
+    const getTraceDrawnFrom = (position: number) =>
+      known === 2 && position === last && !is174
+        ? states[path[position - 1]]
+        : position === rebuilt && alias !== undefined
+          ? stateObjects[position - 1]
+          : undefined;
     const findTraceAction = (position: number) =>
       findPositionAction(position, {
-        drawnFrom:
-          known === 2 && position === last && !is174
-            ? steps[position - 1].state
-            : position === rebuilt && alias !== undefined
-              ? stateObjects[position - 1]
-              : undefined,
+        drawnFrom: getTraceDrawnFrom(position),
+        stateObject: rebuiltObjects[position - 1],
       });
     const getAlias = (
       name: string,
@@ -331,13 +333,23 @@ export const createTraceBuilder = (context: TraceContext) => {
     const rebuiltFirst = isLasso ? loopPosition + 1 : rebuilt;
     const aliasLag = isLasso ? 1 : 0;
     const isAliasedInTurn = (known > 0 || isLasso) && alias !== undefined;
-    const prefixActions = runtime.runWithNewRandom(() =>
-      steps.slice(0, rebuiltFirst).map((_step, position) => findTraceAction(position)),
-    );
-    const seedOutput =
-      isPrintFingerprinted && rebuilt > 1
-        ? getViewOutput(steps[rebuilt - 2].state, rebuilt - 1, { isSeeding: true })
-        : [];
+    // TLC's RandomEnumerableValues reseeds each generator TLCTrace#getTrace swaps for the state object TLC has current, unless it last drew for that object, and fingerprints the state, which evaluates the VIEW.
+    const getReseedOutput = (position: number, stateObject: object) =>
+      runtime.runWithStateObject(
+        stateObject,
+        () =>
+          captureAtState(steps[position].state, position + 1, () =>
+            config.view === undefined ? runtime.reseedRandom() : runtime.getRandom(),
+          ).lines,
+      );
+    const prefix = runtime.runWithNewRandom(() => ({
+      actions: steps.slice(0, rebuiltFirst).map((_step, position) => findTraceAction(position)),
+      seedOutput:
+        isPrintFingerprinted && rebuilt > 1
+          ? getReseedOutput(rebuilt - 2, rebuiltObjects[rebuilt - 2])
+          : [],
+    }));
+    const prefixActions = prefix.actions;
     // TLC's StatePrinter fingerprints the state it prints. With an ALIAS, that state binds each variable to the alias's field of its name, and StatePrinter skips it unless the fields name every variable.
     const getPrintedFingerprint = (
       position: number,
@@ -390,7 +402,7 @@ export const createTraceBuilder = (context: TraceContext) => {
           ? runtime.runWithNewRandom(() => getStepAlias(alias))
           : getStepAlias(alias);
       if (aliased && traceOptions.isCurrentKept && position === last && !step.result.isMissed) {
-        runtime.keepStateObject(steps[last - 1].state, stateObjects[last], steps[last].state);
+        runtime.keepStateObject(states[path[last - 1]], stateObjects[last], steps[last].state);
       }
       const fingerprinted = getPrintedFingerprint(position, aliased?.result);
       return {
@@ -444,34 +456,42 @@ export const createTraceBuilder = (context: TraceContext) => {
           );
     const aliases = inTurnAliases ?? getAliases();
     const getAliasOutput = (position: number) => aliases[position]?.lines ?? [];
+    // TLC's TLCTrace#printTrace leaves the last state's ALIAS object current, or the object it rebuilt the last step from when it has no ALIAS or misses the last step.
+    const isLastAliased = alias !== undefined && !stepActions[last].result.isMissed;
     // Deviation from TLC: it misses a random initial state here and skips the postcondition.
-    const seedPosition = alias === undefined ? last - 1 : last;
+    const seedPosition = isLastAliased ? last : last - 1;
+    const seedObject = isLastAliased
+      ? stateObjects[last]
+      : (getTraceDrawnFrom(last) ?? rebuiltObjects[last - 1]);
+    const getSeededInitialOutput = () =>
+      captureOutput(() =>
+        runtime.runWithStateObject(seedObject, () =>
+          rebuildInitialState(path[0], steps[seedPosition].state),
+        ),
+      ).lines;
     // TLC's Worker#doPostCondition reads from the trace file only up to the predecessor of a successor it didn't write there, and rebuilds that predecessor's step outside TLCTrace#getTrace's generator.
     const isSuccessorUnwritten = known === 2 && !traceOptions.isSuccessorWritten;
     const prefixEnd = isSuccessorUnwritten ? last - 1 : last;
-    // TLCTrace#getTrace reseeds from the state its loop leaves current, which is the one printTrace left when the trace has one step.
-    const reseedPosition = prefixEnd > 1 ? prefixEnd - 2 : seedPosition;
-    // TLC's Worker#doPostCondition reads an initial predecessor from its fingerprint with the search's generator, which draws for the state printTrace left current.
-    const isLastAliased = alias !== undefined && !stepActions[last].result.isMissed;
+    const postconditionObjects = steps.map(() => ({}));
     const rebuiltPrefixOutput = !isRebuiltAgain
       ? []
       : isSuccessorUnwritten && last === 1
-        ? [
-            getViewOutput(steps[0].state, 1),
-            captureOutput(() =>
-              runtime.runWithStateObject(isLastAliased ? stateObjects[1] : steps[0].state, () =>
-                rebuildInitialState(path[0], steps[isLastAliased ? 1 : 0].state),
-              ),
-            ).lines,
-          ]
+        ? // TLC's Worker#doPostCondition reads an initial predecessor from its fingerprint with the search's generator.
+          [getViewOutput(steps[0].state, 1), getSeededInitialOutput()]
         : [
-            getViewOutput(steps[seedPosition].state, seedPosition + 1, { isSeeding: true }),
+            getReseedOutput(seedPosition, seedObject),
             ...runtime.runWithNewRandom(() => [
-              captureOutput(() => rebuildInitialState(path[0], steps[seedPosition].state)).lines,
-              ...steps
-                .slice(1, prefixEnd)
-                .map((_step, position) => findPositionAction(position + 1).lines),
-              getViewOutput(steps[reseedPosition].state, reseedPosition + 1, { isSeeding: true }),
+              getSeededInitialOutput(),
+              ...steps.slice(1, prefixEnd).map(
+                (_step, position) =>
+                  findPositionAction(position + 1, {
+                    stateObject: postconditionObjects[position],
+                  }).lines,
+              ),
+              // TLCTrace#getTrace reseeds from the state its loop leaves current, which is the one printTrace left when the trace has one step.
+              prefixEnd > 1
+                ? getReseedOutput(prefixEnd - 2, postconditionObjects[prefixEnd - 2])
+                : getReseedOutput(seedPosition, seedObject),
             ]),
           ];
     const rebuiltCurrent =
@@ -481,7 +501,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     const isMissKept = !context.hasPostconditions;
     const rebuiltLast = isRebuiltAgain
       ? findPositionAction(last, {
-          drawnFrom: known === 2 ? steps[last - 1].state : undefined,
+          drawnFrom: known === 2 ? states[path[last - 1]] : undefined,
           isHeld: true,
           isMissKept,
         })
@@ -514,7 +534,7 @@ export const createTraceBuilder = (context: TraceContext) => {
           getAliasOutput(last),
         ].flat()
       : rebuilt > 0
-        ? [initialOutput, ...outputs.slice(1, rebuilt), seedOutput].flat()
+        ? [initialOutput, ...outputs.slice(1, rebuilt), prefix.seedOutput].flat()
         : [];
     return {
       trace: printed.map((step, position) => {
