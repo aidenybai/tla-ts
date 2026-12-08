@@ -33,6 +33,7 @@ interface TraceOptions {
   isCurrentKept?: boolean;
   isRebuildFailureKept?: boolean;
   isSuccessorWritten?: boolean;
+  isSearchPath?: boolean;
 }
 
 interface RebuiltState {
@@ -94,6 +95,7 @@ const isEqualOnRebuild = (value: Value, other: Value) => {
 interface StepSearch {
   isHeld: boolean;
   stateObject?: object;
+  printedState?: Value[];
 }
 
 interface PositionSearch extends Partial<StepSearch> {
@@ -227,7 +229,9 @@ export const createTraceBuilder = (context: TraceContext) => {
     const isMatch = (successor: Successor) =>
       stepSearch.isHeld
         ? isEqualState(key, successor.state)
-        : isSameState(getFingerprintState(successor.state), key);
+        : isSameState(getFingerprintState(successor.state), key) &&
+          (stepSearch.printedState === undefined ||
+            isEqualState(stepSearch.printedState, successor.state));
     return runWhileExpanding(index, () =>
       rebuildFrom(previous, level, stepSearch.stateObject ?? {}, () =>
         context.findSuccessorAction(previous, isMatch),
@@ -261,6 +265,7 @@ export const createTraceBuilder = (context: TraceContext) => {
       known > 0 && !is174 && (last > 0 || traceOptions.incomplete !== undefined);
     const findPositionAction = (position: number, stepSearch: PositionSearch = {}) => {
       const isHeld = stepSearch.isHeld ?? (known === 2 && position === last);
+      const printedState = traceOptions.isSearchPath ? steps[position].state : undefined;
       return position === 0 || steps[position].action === "Stuttering"
         ? { result: { action: undefined, isMissed: false }, lines: [] }
         : captureOutput(() => {
@@ -270,7 +275,7 @@ export const createTraceBuilder = (context: TraceContext) => {
                 steps[position - 1].state,
                 position,
                 isHeld ? steps[position].state : context.fingerprintStates[path[position]],
-                { isHeld, stateObject },
+                { isHeld, stateObject, printedState },
               );
             try {
               const action = findAction(stepSearch.drawnFrom ?? stepSearch.stateObject);
@@ -586,7 +591,7 @@ export const createTraceBuilder = (context: TraceContext) => {
           ).result,
       ),
     );
-  const getPathStates = (path: number[], nextFailure: string) => {
+  const getPathStates = (path: number[]) => {
     const registers = new Map(runtime.registers);
     const namedRegisters = new Map(runtime.namedRegisters);
     const properties = new Map(runtime.properties);
@@ -598,7 +603,7 @@ export const createTraceBuilder = (context: TraceContext) => {
             )
           : states[path[0]],
       ).result;
-      if (!initial) throw new TlaEvaluationError(INITIAL_RECOVERY_FAILURE);
+      if (!initial) return [];
       const innerSteps: Successor[] = [{ state: initial, action: undefined }];
       for (let position = 1; position < path.length; position++) {
         const previous = innerSteps[position - 1].state;
@@ -612,7 +617,7 @@ export const createTraceBuilder = (context: TraceContext) => {
           position,
           path[position],
         );
-        if (!successor) throw new TlaEvaluationError(nextFailure);
+        if (!successor) break;
         innerSteps.push(successor);
       }
       return innerSteps;
@@ -657,15 +662,18 @@ export const createTraceBuilder = (context: TraceContext) => {
   };
   const getTrace = (index: number, lastSuccessor?: Successor, traceOptions: TraceOptions = {}) => {
     const path = getIndexPath(index);
-    const steps =
-      isReducing && path.length > 1
-        ? getPathStates(path, INITIAL_RECOVERY_FAILURE)
-        : path.map((position) => ({
-            state: states[position],
-            action: context.actions[position],
-          }));
-    if (!lastSuccessor) return toTrace(steps, path, traceOptions);
-    return toTrace([...steps, lastSuccessor], path, { ...traceOptions, known: 2 });
+    const rebuiltSteps = isReducing && path.length > 1 ? getPathStates(path) : [];
+    // Deviation from TLC: it fails with a TLC bug(2) or bug(4) when a step it rebuilds draws differently or reads a TLCGet value the search changed, where tla-ts prints the states the search found, labeled only by an action that still yields them.
+    const isRebuilt = rebuiltSteps.length === path.length;
+    const isSearchPath = isReducing && !isRebuilt;
+    const steps = isRebuilt
+      ? rebuiltSteps
+      : path.map((position) => ({
+          state: states[position],
+          action: context.actions[position],
+        }));
+    if (!lastSuccessor) return toTrace(steps, path, { ...traceOptions, isSearchPath });
+    return toTrace([...steps, lastSuccessor], path, { ...traceOptions, isSearchPath, known: 2 });
   };
   const getStateTrace = (index: number, traceOptions: TraceOptions = {}): Behavior => {
     if (context.parents[index] !== -1) return getTrace(index, undefined, traceOptions);
@@ -716,7 +724,12 @@ export const createTraceBuilder = (context: TraceContext) => {
     context.tracedSteps.set(traceStep, { state, action });
     return traceStep;
   };
-  const getPathSteps = (path: number[]) => getPathStates(path, NEXT_RECOVERY_FAILURE);
+  const getPathSteps = (path: number[]) => {
+    const steps = getPathStates(path);
+    if (steps.length === 0) throw new TlaEvaluationError(INITIAL_RECOVERY_FAILURE);
+    if (steps.length < path.length) throw new TlaEvaluationError(NEXT_RECOVERY_FAILURE);
+    return steps;
+  };
   return {
     toTrace,
     findStepAction,
