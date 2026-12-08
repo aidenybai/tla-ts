@@ -2,7 +2,6 @@ import { defineRule } from "vite-plus/lint/plugins";
 import type { ESTree } from "vite-plus/lint/plugins";
 import { getEnclosingLoop } from "./syntax";
 
-// Whether the value copies all of `name` into a new array or object.
 const isCopyOf = (value: ESTree.Expression, name: string): boolean => {
   if (value.type === "ArrayExpression") {
     return value.elements.some(
