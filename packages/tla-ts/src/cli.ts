@@ -3,6 +3,7 @@ import { fileSystem } from "./file-system";
 import { enableCompileCache } from "node:module";
 import { join } from "node:path";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
+import { version } from "../package.json";
 import { getErrorExitCode, TlaHeapLimitError } from "./errors";
 import {
   createHeldOutput,
@@ -26,6 +27,19 @@ const isCompileCached =
   (javaTmpdir === undefined || fileSystem.existsSync(javaTmpdir)) &&
   enableCompileCache?.(javaTmpdir && join(javaTmpdir, "node-compile-cache"))?.directory !==
     undefined;
+
+const ISSUES_URL = "https://github.com/aidenybai/tla-ts/issues/new";
+
+const reportCrash = (error: unknown) => {
+  const text = error instanceof Error ? (error.stack ?? String(error)) : String(error);
+  const body = `tla-ts ${version} crashed on Node.js ${process.version}.\n\nCommand: \`tla-ts ${process.argv.slice(2).join(" ")}\`\n\n\`\`\`\n${text.split("\n").slice(0, 20).join("\n")}\n\`\`\``;
+  const query = new URLSearchParams({ title: `Crash: ${text.split("\n", 1)[0]}`, body });
+  console.error(text);
+  console.error(
+    `\ntla-ts crashed. This is a bug in tla-ts. Please report it with the command you ran and the output above:\n${ISSUES_URL}?${query}`,
+  );
+  process.exit(1);
+};
 
 const runOnWorker = (heldExports: readonly number[]) => {
   const heapMb = Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20);
@@ -55,7 +69,7 @@ const runOnWorker = (heldExports: readonly number[]) => {
     .on("error", (error: Error & { code?: string }) => {
       if (error.code !== "ERR_WORKER_OUT_OF_MEMORY") {
         flushHeldOutput(held);
-        throw error;
+        reportCrash(error);
       }
       isOutOfHeap = true;
       const retried = releaseOutOfHeap(held, heldExports);
@@ -87,9 +101,9 @@ const getWrite =
 
 void import("./cli/shared").then((shared) => {
   const isProgram = process.argv.slice(2).some(shared.isProgramArgument);
-  if (isProgram && process.getBuiltinModule("node:worker_threads").isMainThread) {
-    return runOnWorker([]);
-  }
+  const isMain = !isProgram || process.getBuiltinModule("node:worker_threads").isMainThread;
+  if (isMain) process.on("uncaughtException", reportCrash);
+  if (isProgram && isMain) return runOnWorker([]);
   // Node's worker_threads, loaded before ./cli/run, slows a TLA+ check by up to 9%, and only a program runs on a worker.
   const held = isProgram ? getHeldOutput() : undefined;
   process.stdout.write = getWrite(1, held);
