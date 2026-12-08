@@ -102,9 +102,18 @@ describe("checks of the files of a group from its base", () => {
       if (input === undefined) throw new Error("a file has no spec");
       const shared = await checkInput(input, base);
       expect(shared).toEqual(await checkInput(input));
-      results.push(typeof shared === "string" ? shared : shared.status);
+      results.push(
+        typeof shared === "string"
+          ? shared
+          : [shared.status, shared.violation?.name, shared.violation?.trace.length],
+      );
     }
-    expect(results).toEqual(["success", "success", "assumption-violation", "success"]);
+    expect(results).toEqual([
+      ["success", undefined, undefined],
+      ["success", undefined, undefined],
+      ["invariant-violation", "isFirst", 1],
+      ["success", undefined, undefined],
+    ]);
     expect(getBaseState(base)).toEqual(before);
   });
 });

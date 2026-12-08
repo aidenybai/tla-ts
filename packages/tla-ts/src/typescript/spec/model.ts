@@ -2234,10 +2234,16 @@ export const planModel = (
       if (definition.kind === "Operator") checkSteps.push(definition.body);
     }
   }
+  const startConditions = [
+    ...changes,
+    ...config.invariants
+      .filter((name) => !checkStepNames.has(name))
+      .map((name) => `~${assumedNames.get(name) ?? name}`),
+  ];
   steps.push(
     ...(isStateless
       ? [
-          `Init == ${variable} \\in ${changes.length === 0 ? "{}" : `IF ${changes.join(" \\/ ")} THEN {${started}} ELSE {}`}`,
+          `Init == ${variable} \\in ${startConditions.length === 0 ? "{}" : `IF ${startConditions.join(" \\/ ")} THEN {${started}} ELSE {}`}`,
           "ModuleRuns == ModelStartState.objs.size > 0",
           "ASSUME ModuleRuns",
         ]
@@ -2411,7 +2417,9 @@ export const planModel = (
     ),
     ...(returned === undefined ? [] : [`ASSUME ${returned}`]),
     ...(isStateless
-      ? config.invariants.map((name) => `ASSUME ${assumedNames.get(name) ?? name}`)
+      ? config.invariants
+          .filter((name) => checkStepNames.has(name))
+          .map((name) => `ASSUME ${assumedNames.get(name) ?? name}`)
       : []),
   ];
   const assumed = `${assumptions.join("\n")}${assumptions.length === 0 ? "" : "\n"}====\n`;

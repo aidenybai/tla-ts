@@ -782,6 +782,29 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it.each(["!==", "==="])(
+    "names an invariant of a module without state that Node finds false, where it compares %s",
+    (operator) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "deno.ts"),
+        `export const isDeno = () => typeof Deno ${operator} "undefined";\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "-e", 'console.log((await import("./deno.ts")).isDeno());'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const result = runCli(directory, ["deno.ts"]);
+      expect(result.status).toBe(node.stdout.trim() === "true" ? 0 : 12);
+      expect(result.stdout).toContain(
+        node.stdout.trim() === "true"
+          ? "No error has been found"
+          : "Error: Invariant isDeno is violated by the initial state:",
+      );
+    },
+  );
+
   it.each([
     [
       "a comment",

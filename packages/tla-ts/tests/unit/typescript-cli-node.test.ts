@@ -865,9 +865,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["first.ts", "second.ts"]);
       expect(getChecks(result.stdout)).toEqual([
         "pass",
-        expect.stringMatching(
-          /^Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramCode is false\.$/,
-        ),
+        "Error: Invariant isSecond is violated by the initial state:",
       ]);
     });
   });
