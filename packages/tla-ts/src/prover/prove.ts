@@ -89,13 +89,8 @@ export type ProofAttempt =
   // Cooper's method, which tlapm warns it no longer has.
   | { kind: "unavailable"; method: Method; warning: string; shipped: string }
   | { kind: "skipped"; method: Method; reason: string }
-  | {
-      kind: "stored" | "reused";
-      method: Method;
-      isProved: boolean;
-      reason?: string;
-      shipped?: string;
-    };
+  | { kind: "stored"; method: Method; isProved: boolean; reason?: string }
+  | { kind: "reused"; method: Method; isProved: boolean; reason?: string; shipped?: string };
 
 interface ProofResult {
   obligation: ProofObligation;
