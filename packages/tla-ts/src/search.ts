@@ -398,7 +398,7 @@ export const reportStartup = (
   onProgress?.({ kind: "parsed" });
   for (const override of specification.javaOverrides)
     onProgress?.({ kind: "java-override", ...override });
-  evaluateStartupDefinitions(specification.startupModules, environment, enumerateCompiled);
+  evaluateStartupDefinitions(specification.startupModules, environment, { enumerateCompiled });
   for (const name of config.invariants) {
     const definition = getConfigPredicate("invariant", name, environment);
     if (!definition) {
@@ -1200,7 +1200,7 @@ export const createCheckBase = (
   const specification = created.specification;
   const environment = specification.environment;
   environment.runtime.warn = (_code, text) => shown.push(text);
-  evaluateStartupDefinitions(specification.startupModules, environment, undefined, false);
+  evaluateStartupDefinitions(specification.startupModules, environment, { isDeferring: false });
   const link = specification.linkedBase;
   const facts = environment.facts.base;
   const startup = specification.baseStartup;
