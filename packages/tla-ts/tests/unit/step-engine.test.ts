@@ -537,6 +537,26 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+const runScript = (source: string, modes: string[]) => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+  writeFileSync(join(directory, "spec.js"), source);
+  const results = modes.map((mode) => {
+    const result = spawnSync(
+      process.execPath,
+      [DIST_CLI, "-workers", "1", "-noGenerateSpecTE", "spec.js"],
+      { cwd: directory, encoding: "utf8", env: { ...process.env, TLA_TS_STEP_ENGINE: mode } },
+    );
+    return {
+      status: result.status,
+      output: (result.stdout + result.stderr)
+        .split("\n")
+        .filter((line) => !/^(Running|Starting|Finished)/.test(line)),
+    };
+  });
+  rmSync(directory, { recursive: true, force: true });
+  return results;
+};
+
 describe("runs a script's builtins natively", () => {
   const getSource = (expected: number) =>
     `const seen = new Set();
@@ -550,29 +570,10 @@ for (const value of [1, 2, 2, 3]) add.call({ prefix: "n" }, value);
 const total = length + seen.size + Object.keys(list).length + Object.keys({ a: 1, b: list }).length;
 if (total !== ${expected}) throw new Error("total " + total);
 `;
-  const runCli = (source: string, modes: string[]) => {
-    const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
-    writeFileSync(join(directory, "spec.js"), source);
-    const results = modes.map((mode) => {
-      const result = spawnSync(
-        process.execPath,
-        [DIST_CLI, "-workers", "1", "-noGenerateSpecTE", "spec.js"],
-        { cwd: directory, encoding: "utf8", env: { ...process.env, TLA_TS_STEP_ENGINE: mode } },
-      );
-      return {
-        status: result.status,
-        output: (result.stdout + result.stderr)
-          .split("\n")
-          .filter((line) => !/^(Running|Starting|Finished)/.test(line)),
-      };
-    });
-    rmSync(directory, { recursive: true, force: true });
-    return results;
-  };
 
   it("agrees with Node and JS.tla", () => {
     expect(spawnSync(process.execPath, ["-e", getSource(21)]).status).toBe(0);
-    const [native, off] = runCli(getSource(21), ["differential", "off"]);
+    const [native, off] = runScript(getSource(21), ["differential", "off"]);
     expect(native.status).toBe(0);
     expect(native).toEqual(off);
   });
@@ -581,9 +582,63 @@ if (total !== ${expected}) throw new Error("total " + total);
     expect(
       spawnSync(process.execPath, ["-e", getSource(22)], { encoding: "utf8" }).stderr,
     ).toContain("Error: total 21");
-    const [native, off] = runCli(getSource(22), ["differential", "off"]);
+    const [native, off] = runScript(getSource(22), ["differential", "off"]);
     expect(native.output).toContain("Error: total 21");
     expect(native).toEqual(off);
+  });
+});
+
+describe("applies a function to a list of arguments natively", () => {
+  const getSource = (expected: string) =>
+    `function sloppy(a) { arguments[0] = 9; return a; }
+function strict(a) { "use strict"; arguments[0] = 9; return a; }
+function sum(a, b, c) { return [a, b, c].map(String).join(","); }
+function forward() { "use strict"; return sum.apply(this, arguments); }
+function forwardSloppy(a) { a = 7; return sum.apply(this, arguments); }
+let reads = 0;
+const counted = { get length() { reads += 1; return 2; }, 0: "x", 1: "y" };
+const holed = [1, , 3];
+let thrown = "";
+try { sum.apply(undefined, { length: 10000001 }); } catch (error) { thrown = error.name; }
+const text = [sloppy(1), strict(1), forward(1, 2), forwardSloppy(4), sum.apply(undefined, holed),
+  sum.apply(null, counted), reads, sum.apply(undefined, null), sum.apply(undefined), thrown].join(" ");
+if (text !== "${expected}") throw new Error(text);
+`;
+  const expected =
+    "9 1 1,2,undefined 7,undefined,undefined 1,undefined,3 x,y,undefined 1 undefined,undefined,undefined undefined,undefined,undefined RangeError";
+  const aliased = expected.replace("9 1", "1 1");
+
+  it("agrees with Node and JS.tla", () => {
+    expect(spawnSync(process.execPath, ["-e", getSource(expected)]).status).toBe(0);
+    const [native, off] = runScript(getSource(expected), ["differential", "off"]);
+    expect(native.status).toBe(0);
+    expect(native).toEqual(off);
+  });
+
+  it("throws where Node throws on a sloppy parameter that its arguments don't alias", () => {
+    expect(
+      spawnSync(process.execPath, ["-e", getSource(aliased)], { encoding: "utf8" }).stderr,
+    ).toContain(`Error: ${expected}`);
+    const [native, off] = runScript(getSource(aliased), ["differential", "off"]);
+    expect(native.output.join("\n")).toContain(`Error: ${expected}`);
+    expect(native).toEqual(off);
+  });
+
+  it("forwards a strict function's arguments without crossing into JS.tla", async () => {
+    const source = `const sum = (a: number, b: number) => a + b;
+function forward(_a: number, _b: number) {
+  return sum.apply(undefined, arguments as unknown as [number, number]);
+}
+export const step = (n: 0 | 1) => {
+  const total = forward(n, 1);
+  if (total !== n + 1) throw new Error("total " + total);
+  return total;
+};
+`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["FunctionBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 });
 

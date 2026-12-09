@@ -841,6 +841,28 @@ it("prints a state whose function the RL scheduler fails to fingerprint, where T
   ]);
 });
 
+// Deviation from TLC: TLC prints the same counts, then RLSimulationWorker#postTrace throws a NullPointerException and TLC exits with 255.
+it("learns from a behavior whose stuttering steps the liveness check drops under the RL scheduler", () => {
+  let summary: SimulationStatistics | undefined;
+  const status = simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' \\in {x, 1 - x}\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nLive == []<>(x = 0)\n====",
+    config: "SPECIFICATION Spec\nPROPERTY Live",
+    seed: 4n,
+    traceDepth: 6,
+    traceCount: 4n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "rl",
+    onSimulation: (output) => {
+      if (output.kind === "summary") summary = output.statistics;
+    },
+  });
+  expect([status, summary?.generatedStates, summary?.traces, summary?.levelMean]).toEqual([
+    0, 49, 4, 5,
+  ]);
+});
+
 it.each([false, true])(
   "reports a set beyond -maxSetSize as TLC's WrongInvocationException and prints the summary after the behavior (generating: %s)",
   (isGenerating) => {
