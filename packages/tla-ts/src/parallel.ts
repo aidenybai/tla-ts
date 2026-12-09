@@ -61,6 +61,7 @@ export interface StartMessage extends Pick<
   requests: Int32Array;
   remaining: Int32Array;
   counts: BigInt64Array;
+  hasNatives: boolean;
 }
 
 interface LevelMessage {
@@ -199,12 +200,16 @@ export const checkWithClock = async (
       return checkLearning({ ...attemptOptions, ...attemptOptions.learnEvalSource(error.key) });
     }
   };
-  return checkLearning(options);
+  return checkLearning(
+    options.natives === undefined && options.preparedModules !== undefined
+      ? { ...options, natives: (await import("./js-tla-native")).natives }
+      : options,
+  );
 };
 
 const checkWithWorkers = async (
   config: ModelConfig,
-  options: CheckOptions,
+  options: CheckOptions & Pick<CliSettings, "natives">,
   attempt: Attempt,
   fallBack: (createdString?: string) => CheckResult | Promise<CheckResult>,
 ): Promise<CheckResult> => {
@@ -420,6 +425,7 @@ const checkWithWorkers = async (
       requests,
       remaining,
       counts,
+      hasNatives: options.natives !== undefined,
     };
     worker.postMessage(message, [
       ...ports.filter((port) => port !== undefined),

@@ -556,6 +556,7 @@ const checkSpec = async (
         };
       };
       const learnCompiled = compiled?.learnEvalSource;
+      const natives = compiled && (await import("../js-tla-native")).natives;
       const options: CheckOptions & CliSettings = {
         learnEvalSource: learnCompiled && ((key) => getLearnedSpec(learnCompiled(key))),
         workers: args.workers,
@@ -565,6 +566,7 @@ const checkSpec = async (
         fingerprintPolynomial: args.fingerprintIndex,
         maxSetSize: args.maxSetSize,
         preparedModules: compiled?.preparedModules,
+        natives,
         isLazyValueExpanded: args.isLazyValueExpanded,
         isViewPrinted: args.isViewPrinted,
         dump,
