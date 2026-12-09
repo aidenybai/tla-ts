@@ -44,7 +44,6 @@ import {
   getHostLocale,
   getHostRealmFacts,
   getHostTimeZone,
-  getUnitsOf,
   LOCALE_METHODS,
 } from "./runtime";
 import type { Expression, SourceRange } from "../../ast";
@@ -84,7 +83,7 @@ import {
   withInnerLines,
 } from "./code-store";
 import { layOutProgramCode } from "./program-code";
-import { getPatchedUnits, isTlaString } from "./units";
+import { getPatchedUnits, getUnitsOf, isTlaString } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
 import { DOM_MODEL, DOM_MODULE } from "./react";
 import { NODE_IMPORT } from "./node-import";

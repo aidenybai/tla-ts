@@ -25,7 +25,7 @@ import {
 import { getClockRuns } from "../typescript/spec/clock";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
-import { getPatchedUnits } from "../typescript/spec/units";
+import { getPatchedUnits, getUnitsOf } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { JsTlaSpec } from "../typescript/spec/compile";
 import type { Value } from "../values";
@@ -340,10 +340,8 @@ const getJsTlaScriptSteps = (
   unsettledText: string | undefined,
   hasMissingRequires: boolean,
 ) => {
-  const getUnits = (text: string) =>
-    `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
   const getLineUnits = (line: string) => {
-    const units = getUnits(line);
+    const units = getUnitsOf(line);
     const patched = printCode(getPatchedUnits(line));
     return patched.length < units.length ? patched : units;
   };
@@ -387,7 +385,7 @@ const getJsTlaScriptSteps = (
   return `VARIABLE programDone
 ThrowSiteLocation(site) ==
   CASE ${files.flatMap((file) => [...file.sites].map((entry) => `site = <<${file.number}, ${entry[0]}>> -> ${getTlaString(entry[1])}\n    [] `)).join("")}OTHER -> Empty
-FileUrls == ${getByFile((file) => getUnits(file.url))}
+FileUrls == ${getByFile((file) => getUnitsOf(file.url))}
 FileLines == ${getByFile((file) => getByLine(file, getLineUnits))}
 FilePads == ${getByFile((file) => getByLine(file, getPad))}
 UnitCharacters == ${getFunction(characters.filter((character) => character.length === 1).map((character) => `${character.charCodeAt(0)} :> ${getTlaString(character)}`))}

@@ -73,3 +73,6 @@ export const getPatchedUnits = (text: string) => {
         ),
       );
 };
+
+export const getUnitsOf = (text: string) =>
+  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
