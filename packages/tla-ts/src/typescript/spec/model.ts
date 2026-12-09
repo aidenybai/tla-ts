@@ -2092,12 +2092,12 @@ export const planModel = (
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[CHOOSE v \\in f : TRUE].thrown[1]), TRUE>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
+          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE IN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1]), TRUE, ${bounds.length === 1 ? "<<v>>" : "v"}>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
       );
       thrown.push(outcome);
       const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const shownName = getShownName(name);
-      const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(IF ${outcome}[2] THEN ${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1] ELSE ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
+      const printed = `IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]]) ELSE PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
         defineCheckStep(name, isStrict ? "CheckStepOf" : "FaultStepOf", bounds);
