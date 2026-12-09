@@ -1821,6 +1821,14 @@ const loadFiles = (
     }
     return innerNames;
   };
+  const compiledTexts = new Map<string, string>();
+  const readCompiled = (path: string) => {
+    const found = compiledTexts.get(path);
+    if (found !== undefined) return found;
+    const text = getCompiledText(path, readFile(path), system);
+    compiledTexts.set(path, text);
+    return text;
+  };
   const facades = new Map<string, string>();
   const prepare = (path: string) => {
     const original = facades.get(path);
@@ -1832,9 +1840,11 @@ const loadFiles = (
           ? DOM_MODEL
           : original !== undefined
             ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
-            : path === entry && host.isCompiled === true
-              ? source
-              : getCompiledText(path, path === entry ? source : readFile(path), system);
+            : path === entry
+              ? host.isCompiled === true
+                ? source
+                : getCompiledText(path, source, system)
+              : readCompiled(path);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     const kind =
       builtin !== undefined
@@ -1985,9 +1995,7 @@ const loadFiles = (
             literal !== undefined &&
             ts.isCallExpression(literal.parent) &&
             !isImportCall(literal.parent);
-          const targetText = target.endsWith(".json")
-            ? undefined
-            : getCompiledText(target, readFile(target), system);
+          const targetText = target.endsWith(".json") ? undefined : readCompiled(target);
           if (
             isRequire &&
             targetText !== undefined &&
@@ -2005,7 +2013,7 @@ const loadFiles = (
             kind === "commonjs" &&
             !target.endsWith(".json") &&
             !facades.has(facade) &&
-            getKind(target, getCompiledText(target, readFile(target), system)) === "module"
+            getKind(target, readCompiled(target)) === "module"
           ) {
             facades.set(facade, target);
             numbers.set(facade, numbers.size + 1);
