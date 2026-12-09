@@ -2135,6 +2135,9 @@ const searchStates = (
     return replay?.callStack.length && !replay.fingerprint ? replay.callStack : undefined;
   };
   const addFailedLiveState = (index: number, liveSuccessors: LiveSuccessor[]): FailedLiveState => {
+    if (liveness && stateWriter) {
+      stateWriter.writeStuttering(getGraphState(states[index], depths[index]));
+    }
     try {
       liveness?.addState(index, states[index], liveSuccessors);
       return { kind: "checked", callStack: undefined };
