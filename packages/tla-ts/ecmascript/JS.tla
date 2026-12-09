@@ -2064,6 +2064,7 @@ LexicalDeclarationTypes == {"ClassDeclaration", "LexicalDeclaration", "UsingDecl
 BreakableStatementTypes ==
   {"DoWhileStatement", "WhileStatement", "ForStatement", "ForInStatement", "ForOfStatement",
    "ForAwaitStatement", "SwitchStatement"}
+LoopRepeatText == "A loop never ends: its iterations repeat a state"
 NoEnv == 0
 CoreIntrinsics ==
   << IntrinsicObject("ObjectPrototype", "", "immutableProto", [none |-> TRUE]),
@@ -8237,7 +8238,11 @@ LoopRun(s, ctx, loop, v, k) ==
   IF k = 0 THEN LoopIteration(s, ctx, loop, v) ELSE LoopRunThen(loop, k, LoopRun(s, ctx, loop, v, k - 1))
 LoopRunThen(loop, k, r) ==
   IF IsSuspended(r) THEN Pass(r, "LoopRunThen", <<loop, k>>) ELSE IF r.c.type = "iterate" THEN LoopRun(r.s, r.ctx, loop, Val(r), k - 1) ELSE r
-LoopFrom(s, ctx, loop, v, k) == LoopFromThen(loop, k, LoopRun(s, ctx, loop, v, k))
+\* Deviation from Node: a loop whose 2^k iterations, from the 2^10th on, end in the state they began in stops, where Node runs it forever.
+LoopFrom(s, ctx, loop, v, k) ==
+  LET r == LoopRun(s, ctx, loop, v, k) IN
+  IF k >= 10 /\ r.c.type = "iterate" /\ r.s = s /\ r.ctx = ctx /\ Val(r) = v THEN Assert(FALSE, LoopRepeatText)
+  ELSE LoopFromThen(loop, k, r)
 LoopFromThen(loop, k, r) ==
   IF IsSuspended(r) THEN Pass(r, "LoopFromThen", <<loop, k>>) ELSE IF r.c.type = "iterate" THEN LoopFrom(r.s, r.ctx, loop, Val(r), k + 1) ELSE r
 \* The do-while statement (§14.7.2.2).
