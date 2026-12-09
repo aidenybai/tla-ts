@@ -436,6 +436,51 @@ export const read = (key: "a" | "b") => table[key] + origin.x;
 const getCrossed = (result: EngineResult, names: string[]) =>
   result.crossings.filter((entry) => names.some((name) => entry[0].startsWith(name)));
 
+describe("makes a module's context natively", () => {
+  const source = `import { start } from "./lib.ts";
+var count = start;
+function bump(by: number) {
+  count = (count + by) % 3;
+  return count;
+}
+class Counter {
+  #total = start;
+  add(by: number) {
+    this.#total = (this.#total + by) % 2;
+    return this.#total;
+  }
+}
+const counter = new Counter();
+export const step = (n: 0 | 1) => [bump(n + 1), counter.add(n)].join();
+`;
+  const library = "export const start = 0;\n";
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+  writeFileSync(join(directory, "lib.ts"), library);
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+  const fileName = join(directory, "spec.ts");
+
+  it("agrees with Node and JS.tla without crossing into ModuleContext", async () => {
+    const node = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module-typescript",
+        "-e",
+        `${source.replace('import { start } from "./lib.ts";', library)}console.log(step(0), step(1), step(1));`,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(node.stdout.trim()).toBe("1,0 0,1 2,0");
+    const native = await checkModel(source, "differential", fileName);
+    expect(getEntries(native, "Program")).toBeGreaterThan(0);
+    expect(getEntries(native, "ActionCall")).toBeGreaterThan(0);
+    expect(
+      native.pureCrossingSites.filter((entry) => entry[0].startsWith("ModuleContext")),
+    ).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off", fileName)));
+  });
+});
+
 describe("reads a namespace's exports, which JS.tla sorts by code units, natively", () => {
   const names = ["B", "a", "aaa", "ab", "b", "ba", "c"];
   const source = `import * as lib from "./lib.ts";
