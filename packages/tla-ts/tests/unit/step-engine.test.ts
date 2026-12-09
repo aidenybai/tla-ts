@@ -2417,7 +2417,7 @@ describe("reads what a crossing into JS.tla changed in an object it read before"
   const items = [n, n + 1, n + 2];
   const boxes = [{ value: n }, { value: n + 1 }];
   const first = items[0] + boxes[0].value;
-  items.splice(0, 1);
+  items.shift();
   boxes.reverse();
   const total = first + items[0] + items.length + boxes[0].value;
   if (total > ${most}) throw new Error("too much: " + total);
@@ -2613,6 +2613,134 @@ export const drain = (n: 0 | 1 | 2) => {
   it("stops where JS.tla stops on another result", async () => {
     const native = await checkModel(getSource(`${POPPED}!`, POP), "differential");
     expect(native.message).toContain(`wrong: ${POPPED}`);
+  });
+});
+
+describe("splices an array natively", () => {
+  const SPLICED =
+    "3:_.2.3./3:0._.5.|0:/8:0.7.8._.2.3._.5.|2:3._./6:0._.2.x.y.5.|4:2.3._.5./2:0._.|0:/6:0._.2.3._.5.|6:0._.2.3._.5./0:|0:/7:6.0._.2.3._.5.|0:/7:0.2._.2.3._.5.|";
+  const getSource = (expected: string, last: string) =>
+    `let kept: number[] = [];
+const show = (items: unknown[]) => {
+  let text = \`\${items.length}:\`;
+  for (let index = 0; index < items.length; index++) {
+    text += index in items ? \`\${String(items[index])}.\` : "_.";
+  }
+  return text;
+};
+export const cut = (n: 0 | 1 | 2) => {
+  const splices = [
+    (items: unknown[]) => items.splice(1, 3),
+    (items: unknown[]) => items.splice(1, 0, 7, 8),
+    (items: unknown[]) => items.splice(-3, 2, "x", "y"),
+    (items: unknown[]) => items.splice(n),
+    (items: unknown[]) => items.splice(),
+    (items: unknown[]) => items.splice(Number.NaN, Number.POSITIVE_INFINITY),
+    (items: unknown[]) => items.splice(Number.NEGATIVE_INFINITY, -1, 6),
+    (items: unknown[]) => items.splice(1.7, undefined, 2),
+  ];
+  let summary = "";
+  for (const splice of splices) {
+    const items: unknown[] = [0, , 2, 3, , 5];
+    const removed = splice(items);
+    summary += \`\${show(removed)}/\${show(items)}|\`;
+  }
+  if (n === 2 && summary !== "${expected}") throw new Error("wrong: " + summary);
+  if (n === 2) {
+    kept = [7, 8, 9, 10];
+    ${last}
+  }
+  return summary;
+};
+`;
+  const DELETE = `Object.defineProperty(kept, 2, { configurable: false });
+    try {
+      kept.splice(0, 2);
+    } catch (error) {
+      throw new Error((error as Error).name + " at length " + kept.length);
+    }`;
+  const LENGTH = `Object.defineProperty(kept, "length", { writable: false });
+    kept.splice(1, 1);`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(SPLICED, LENGTH), "differential");
+    expect(native.message).toContain("Cannot assign to read only property 'length'");
+    expect(getCrossed(native, ["ArrayBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(SPLICED, LENGTH), "off")),
+    );
+  });
+
+  it("throws at an element it can't delete, as JS.tla does", async () => {
+    const native = await checkModel(getSource(SPLICED, DELETE), "differential");
+    expect(native.message).toContain("TypeError at length 4");
+    expect(getCrossed(native, ["ArrayBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(SPLICED, DELETE), "off")),
+    );
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${SPLICED}!`, LENGTH), "differential");
+    expect(native.message).toContain(`wrong: ${SPLICED}`);
+  });
+});
+
+describe("closes an iterator without a return method natively", () => {
+  const getSource = (most: number) =>
+    `export const find = (n: 0 | 1 | 2) => {
+  let total = 0;
+  for (const value of [n, n + 1, n + 2]) {
+    if (value > n) break;
+    total += value;
+  }
+  for (const [key] of new Map([[n, 1], [n + 1, 2]])) {
+    total += key;
+    break;
+  }
+  const custom = {
+    [Symbol.iterator]: () => ({ next: () => ({ done: false, value: n }), return: null }),
+  };
+  for (const value of custom) {
+    total += value;
+    break;
+  }
+  const make = function* () {
+    try {
+      yield n;
+      yield n + 1;
+    } finally {
+      total += 100;
+    }
+  };
+  for (const value of make()) {
+    total += value;
+    break;
+  }
+  try {
+    Array.from(new Set([n, n + 1]), (value) => {
+      if (value > n) throw new Error("stop");
+      return value;
+    });
+  } catch {
+    total += 1000;
+  }
+  if (total > ${most}) throw new Error("too much: " + total);
+  return total;
+};
+`;
+
+  it("agrees with JS.tla, crossing only to call a return method", async () => {
+    const native = await checkModel(getSource(1108), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["ForInOfClose"])).toEqual([["ForInOfClose@ESRuntime", 3]]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1108), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(1107), "differential");
+    expect(native.message).toContain("too much: 1108");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1107), "off")));
   });
 });
 

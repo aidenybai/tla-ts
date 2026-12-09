@@ -224,6 +224,14 @@ const SYNC_LOOP = createRecord([
 ]);
 const ARRAY_SPECIES = createTuple(["Array", "species"]);
 
+const isIndexArgument = (value: NativeValue) => value === undefined || typeof value === "number";
+
+const getRelativeIndex = (value: NativeValue, length: number, fallback: number) => {
+  if (value === undefined) return fallback;
+  const integer = Math.trunc(getNumber(value)) || 0;
+  return integer < 0 ? Math.max(length + integer, 0) : Math.min(integer, length);
+};
+
 const isSimple = (value: NativeValue) =>
   value === undefined || typeof value === "number" || typeof value === "string";
 
@@ -2071,8 +2079,10 @@ export const createNativePorts = (program: Program): NativePorts => {
           ? new NCompletion(completion.type, value, completion.target)
           : completion,
       );
-      if (getField(loop, FIELDS.iterationKind) === "enumerate") return ABRUPT;
-      return crossing("ForInOfClose", ["raw", "n", "result"], [loop, iteratorRecord, ABRUPT]);
+      return getField(loop, FIELDS.iterationKind) === "enumerate" ||
+        hasNoReturnMethod(toTla(iteratorRecord))
+        ? ABRUPT
+        : crossing("ForInOfClose", ["raw", "n", "result"], [loop, iteratorRecord, ABRUPT]);
     },
   );
   define(
@@ -2204,9 +2214,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     ) {
       return getIteratedResult(iterated);
     }
-    const iterator = fromTla(getFieldOf(iteratorRecord, FIELDS.iterator));
-    const method = iterator instanceof NObj ? getChainData(iterator, "return") : NONE;
-    return method === undefined || method === null
+    return hasNoReturnMethod(iteratorRecord)
       ? getIteratedResult(iterated)
       : cross(program, "IteratorEndThen@ESRuntime", ["iterated"], "result", [iterated]);
   });
@@ -2873,7 +2881,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (builtin === "Array" && method === "from") {
       return arrayFrom(thisValue, first, second, args.length > 2 ? args[2] : undefined);
     }
-    if (builtin === "Array" && method === "slice") return sliceArray(thisValue, first, second);
+    if (builtin === "Array" && (method === "slice" || method === "splice")) {
+      return method === "slice"
+        ? sliceArray(thisValue, first, second)
+        : spliceArray(thisValue, args);
+    }
     if (builtin === "Reflect" && method === "ownKeys" && first instanceof NObj) {
       const objectClass = heap().getClass(first.id);
       if (
@@ -3455,6 +3467,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return undefined;
   };
+  const hasNoReturnMethod = (iteratorRecord: Value) => {
+    const iterator = fromTla(getFieldOf(iteratorRecord, FIELDS.iterator));
+    const method = iterator instanceof NObj ? getChainData(iterator, "return") : NONE;
+    return method === undefined || method === null;
+  };
   const arraySpeciesCreate = (target: NObj, length: number): NObj | typeof NONE => {
     const array = intrinsic("Array");
     if (getChainData(target, "constructor") !== array) return NONE;
@@ -3503,15 +3520,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     end: NativeValue,
   ): Result | typeof NONE => {
     const length = getOrdinaryLength(target);
-    const isIndex = (value: NativeValue) => value === undefined || typeof value === "number";
-    if (length === undefined || !isIndex(start) || !isIndex(end)) return NONE;
-    const getRelative = (value: NativeValue, fallback: number) => {
-      if (value === undefined) return fallback;
-      const integer = Math.trunc(getNumber(value)) || 0;
-      return integer < 0 ? Math.max(length + integer, 0) : Math.min(integer, length);
-    };
-    const first = getRelative(start, 0);
-    const final = getRelative(end, length);
+    if (length === undefined || !isIndexArgument(start) || !isIndexArgument(end)) return NONE;
+    const first = getRelativeIndex(start, length, 0);
+    const final = getRelativeIndex(end, length, length);
     const count = Math.max(final - first, 0);
     const made = arraySpeciesCreate(toObject(target), count);
     if (made === NONE) return NONE;
@@ -3532,6 +3543,73 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (isPresent === undefined)
       throw new TlaStepEngineFallback("an array whose prototype went exotic");
     return isPresent;
+  };
+  const moveIndex = (target: NObj, source: number, destination: number): Result => {
+    const sourceKey = String(source);
+    const destinationKey = String(destination);
+    if (!hasIndex(target, sourceKey)) {
+      return dropIndex(target.id, destination)
+        ? true
+        : crossing("ThrowTypeError", ["state"], [STATE]);
+    }
+    const value = checkFetched(getV(target, sourceKey, target));
+    if (value === ABRUPT) return ABRUPT;
+    const written = setV(target, destinationKey, value, target);
+    if (written === false)
+      return crossing("SetFailure", ["state", "n", "n"], [STATE, target, destinationKey]);
+    return written;
+  };
+  const spliceArray = (target: NativeValue, args: NativeValue[]): Result | typeof NONE => {
+    const length = getOrdinaryLength(target);
+    const start = args.length > 0 ? args[0] : undefined;
+    const count = args.length > 1 ? args[1] : undefined;
+    if (length === undefined || !isIndexArgument(start) || !isIndexArgument(count)) return NONE;
+    const first = getRelativeIndex(start, length, 0);
+    const itemCount = Math.max(args.length - 2, 0);
+    const deleteCount =
+      args.length === 0
+        ? 0
+        : args.length === 1
+          ? length - first
+          : Math.min(
+              Math.max(count === undefined ? 0 : Math.trunc(getNumber(count)) || 0, 0),
+              length - first,
+            );
+    const newLength = length - deleteCount + itemCount;
+    const array = toObject(target);
+    const made = arraySpeciesCreate(array, deleteCount);
+    if (made === NONE) return NONE;
+    for (let index = first; index < first + deleteCount; index++) {
+      const key = String(index);
+      if (!hasIndex(array, key)) continue;
+      const value = checkFetched(getV(array, key, target));
+      if (value === ABRUPT) return ABRUPT;
+      if (createDataPropertyOrThrow(made, String(index - first), value) === ABRUPT) return ABRUPT;
+    }
+    heap().putOwn(made.id, "length", dataDesc(deleteCount, true, false, false));
+    const moveCount = length - deleteCount - first;
+    if (itemCount < deleteCount) {
+      for (let index = 0; index < moveCount; index++) {
+        const moved = moveIndex(array, first + deleteCount + index, first + itemCount + index);
+        if (moved !== true) return moved;
+      }
+      for (let index = length - 1; index >= newLength; index--) {
+        if (!dropIndex(array.id, index)) return crossing("ThrowTypeError", ["state"], [STATE]);
+      }
+    } else if (deleteCount < itemCount) {
+      for (let index = 0; index < moveCount; index++) {
+        const moved = moveIndex(array, length - 1 - index, newLength - 1 - index);
+        if (moved !== true) return moved;
+      }
+    }
+    for (let index = 0; index < itemCount; index++) {
+      const key = String(first + index);
+      const written = setV(array, key, args[index + 2], array);
+      if (written === ABRUPT) return ABRUPT;
+      if (written === false)
+        return crossing("SetFailure", ["state", "n", "n"], [STATE, array, key]);
+    }
+    return setLength(array, newLength, made);
   };
   const getStackTraceLimit = (): Value | typeof NONE => {
     let current: NativeValue = intrinsic("Error");
@@ -3725,7 +3803,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       const written =
         mapped === ABRUPT ? ABRUPT : createDataPropertyOrThrow(made, String(index), mapped);
       if (written === ABRUPT) {
-        return crossing("ForInOfClose", ["raw", "raw", "result"], [SYNC_LOOP, record, ABRUPT]);
+        return hasNoReturnMethod(record)
+          ? ABRUPT
+          : crossing("ForInOfClose", ["raw", "raw", "result"], [SYNC_LOOP, record, ABRUPT]);
       }
     }
     const length = heap().getOwn(made.id, "length");
