@@ -2796,6 +2796,40 @@ export const unpack = (n: 0 | 1 | 2) => {
   });
 });
 
+describe("converts an argument after one whose construction wrote but made nothing", () => {
+  const source = `class Box {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+}
+const boxes = [new Box(0), new Box(1)];
+let history = 0;
+export const box = (value: 0 | 1): Box => {
+  history = (history * 3 + value + 1) % 81;
+  return boxes[value];
+};
+export const pair = (first: Box, second: Box) => {
+  const seen = history;
+  history = 0;
+  return seen + first.value + second.value;
+};
+`;
+
+  it("agrees with Node and JS.tla on the second construction's state", async () => {
+    const node = spawnSync(
+      process.execPath,
+      ["--input-type=module-typescript", "-e", `${source}console.log(pair(box(0), box(1)));`],
+      { encoding: "utf8" },
+    );
+    expect(node.stdout.trim()).toBe("6");
+    const native = await checkModel(source, "differential");
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("converts a check's arguments natively", () => {
   const getSource = (constructed: string) =>
     `${constructed}class Box {
