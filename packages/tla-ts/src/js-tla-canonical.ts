@@ -3,6 +3,7 @@ import { TlaEvaluationError, TlaModuleError } from "./errors";
 import { EXIT_STATUS } from "./exit-codes";
 import { prettyPrint } from "./pretty-print";
 import { writeStateFingerprint } from "./fingerprints";
+import { FIELDS, type Field } from "./step-engine/heap";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import {
   applyFunction,
@@ -23,6 +24,7 @@ import {
   getPageHash,
   getPageRecord,
   getSequenceElements,
+  getShape,
   getValueFingerprint,
   getValueHash,
   isCanonical,
@@ -73,23 +75,26 @@ const findFieldIndex = (domain: Value[], field: string) => {
   return -1;
 };
 
-const get = (record: Value, field: string) => {
+const getFieldIndex = (record: FunctionValue, field: Field) =>
+  getShape(record) > 0 ? field.slots[record.shape] : findFieldIndex(record.domain, field.name);
+
+const get = (record: Value, field: Field) => {
   if (typeof record === "object" && record.kind === "Function") {
-    const index = findFieldIndex(record.domain, field);
+    const index = getFieldIndex(record, field);
     if (index !== -1) return record.range[index];
   }
-  return applyFunction(record, field);
+  return applyFunction(record, field.name);
 };
 
-const getNumber = (record: Value, field: string) => {
+const getNumber = (record: Value, field: Field) => {
   const value = get(record, field);
-  if (typeof value !== "number") throw new TlaEvaluationError(`${field} isn't a number`);
+  if (typeof value !== "number") throw new TlaEvaluationError(`${field.name} isn't a number`);
   return value;
 };
 
-const getString = (record: Value, field: string) => {
+const getString = (record: Value, field: Field) => {
   const value = get(record, field);
-  if (typeof value !== "string") throw new TlaEvaluationError(`${field} isn't a string`);
+  if (typeof value !== "string") throw new TlaEvaluationError(`${field.name} isn't a string`);
   return value;
 };
 
@@ -99,8 +104,8 @@ const getList = (value: Value) => {
   return elements;
 };
 
-const hasField = (record: Value, field: string) =>
-  toFiniteFunction(record).domain.some((key) => key === field);
+const hasField = (record: Value, field: Field) =>
+  getFieldIndex(toFiniteFunction(record), field) !== -1;
 
 const isModelValue = (value: Value, name: string) =>
   typeof value === "object" && value.kind === "ModelValue" && value.name === name;
@@ -181,7 +186,7 @@ const except = (record: Value, changes: Record<string, (inner: Value, record: Va
 };
 
 const createHeapReader = (heap: Value) => {
-  const pages = getList(get(heap, "pages"));
+  const pages = getList(get(heap, FIELDS.pages));
   const pageRecords: Value[][] = [];
   return (index: number) => {
     const position = Math.floor((index - 1) / PAGE_SIZE);
@@ -195,7 +200,7 @@ const createHeapReader = (heap: Value) => {
 const createHeap = (before: Value, size: number, pages: Value[]) =>
   toRecord(before, [
     ["size", size],
-    ["pages", toTuple(get(before, "pages"), pages)],
+    ["pages", toTuple(get(before, FIELDS.pages), pages)],
   ]);
 
 const renameRef = (value: Value, number: number) => {
@@ -205,7 +210,7 @@ const renameRef = (value: Value, number: number) => {
       ["id", number],
     ]);
   }
-  const position = findFieldIndex(value.domain, "id");
+  const position = getFieldIndex(value, FIELDS.id);
   if (value.range[position] === number) return value;
   const range = value.range.slice();
   range[position] = number;
@@ -219,7 +224,7 @@ const getRefBase = (value: Value) => {
   const renamed = toFiniteFunction(
     isPlainOf(value, "record") && value.domain.length === 2 ? value : renameRef(value, 0),
   );
-  const id = renamed.range[findFieldIndex(renamed.domain, "id")];
+  const id = renamed.range[getFieldIndex(renamed, FIELDS.id)];
   return {
     hash: (getValueHash(renamed) - getEntryContribution(ID_HASH, getValueHash(id))) | 0,
     fingerprint:
@@ -524,8 +529,8 @@ const pushRef = (node: number, refs: number[], path: Path) => {
 };
 
 const objectRef = (value: Value, realm: Realm, refs: number[], path: Path) => {
-  if (getString(value, "type") === "object") {
-    const id = getNumber(value, "id");
+  if (getString(value, FIELDS.type) === "object") {
+    const id = getNumber(value, FIELDS.id);
     if (id > realm.objects) pushRef(id, refs, path);
   }
 };
@@ -544,14 +549,14 @@ type Refs = (value: Value, realm: Realm, refs: number[], path: Path) => void;
 
 const fieldRefs = (
   record: Value,
-  field: string,
+  field: Field,
   realm: Realm,
   refs: number[],
   path: Path,
   getRefs: Refs,
 ) => {
   const value = get(record, field);
-  path.steps.push(findFieldIndex(toFiniteFunction(record).domain, field) * 2);
+  path.steps.push(getFieldIndex(toFiniteFunction(record), field) * 2);
   getRefs(value, realm, refs, path);
   path.steps.pop();
 };
@@ -569,18 +574,18 @@ const valueRefs = (list: Value, realm: Realm, refs: number[], path: Path) =>
   tupleRefs(list, realm, refs, path, maybeRef);
 
 const elementRefs = (element: Value, realm: Realm, refs: number[], path: Path) => {
-  fieldRefs(element, "value", realm, refs, path, maybeRef);
-  fieldRefs(element, "get", realm, refs, path, maybeRef);
-  fieldRefs(element, "set", realm, refs, path, maybeRef);
-  if (!hasField(element, "init")) return;
+  fieldRefs(element, FIELDS.value, realm, refs, path, maybeRef);
+  fieldRefs(element, FIELDS.get, realm, refs, path, maybeRef);
+  fieldRefs(element, FIELDS.set, realm, refs, path, maybeRef);
+  if (!hasField(element, FIELDS.init)) return;
   if (
-    getList(get(element, "decorators")).length > 0 ||
-    !isModelValue(get(element, "extra"), "Empty")
+    getList(get(element, FIELDS.decorators)).length > 0 ||
+    !isModelValue(get(element, FIELDS.extra), "Empty")
   ) {
     throw createUnkeptError("a decorated class element");
   }
-  fieldRefs(element, "init", realm, refs, path, maybeRef);
-  fieldRefs(element, "initializers", realm, refs, path, valueRefs);
+  fieldRefs(element, FIELDS.init, realm, refs, path, maybeRef);
+  fieldRefs(element, FIELDS.initializers, realm, refs, path, valueRefs);
 };
 
 const elementListRefs = (list: Value, realm: Realm, refs: number[], path: Path) =>
@@ -618,7 +623,7 @@ const INTL_CLASSES = new Set([
   "intlSegmentIterator",
 ]);
 
-const INTL_SLOTS = ["boundFormat", "boundCompare", "segmenter"];
+const INTL_SLOTS = [FIELDS.boundFormat, FIELDS.boundCompare, FIELDS.segmenter];
 
 const OBJECT_DATA_BUILTINS = new Set([
   "Promise resolveFunction",
@@ -648,10 +653,10 @@ const getDomain = (record: Value) =>
     .sort();
 
 const isObjectDataBuiltin = (slots: Value) =>
-  OBJECT_DATA_BUILTINS.has(getList(get(slots, "id")).map(String).join(" "));
+  OBJECT_DATA_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
 
 const isAsyncResourceBuiltin = (slots: Value) =>
-  getList(get(slots, "id")).map(String).join(" ") === "Module asyncResource";
+  getList(get(slots, FIELDS.id)).map(String).join(" ") === "Module asyncResource";
 
 const DEFAULT_CONSTRUCTOR_SLOTS = [
   ...BUILTIN_SLOTS,
@@ -663,7 +668,7 @@ const DEFAULT_CONSTRUCTOR_SLOTS = [
 ].sort();
 
 const isDefaultConstructor = (slots: Value) => {
-  const id = getList(get(slots, "id"));
+  const id = getList(get(slots, FIELDS.id));
   return id.length === 2 && id[0] === "Class" && id[1] === "default";
 };
 
@@ -680,83 +685,86 @@ const NAMED_BUILTINS = new Set([
 ]);
 
 const isNamedBuiltin = (slots: Value) =>
-  NAMED_BUILTINS.has(getList(get(slots, "id")).map(String).join(" "));
+  NAMED_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
 
 const isPlainBuiltin = (slots: Value) =>
   getDomain(slots).join() === BUILTIN_SLOTS.join() &&
   (isObjectDataBuiltin(slots) ||
     isAsyncResourceBuiltin(slots) ||
     isNamedBuiltin(slots) ||
-    isModelValue(get(slots, "data"), "Empty"));
+    isModelValue(get(slots, FIELDS.data), "Empty"));
 
 const classElementRefs = (slots: Value, realm: Realm, refs: number[], path: Path) => {
-  fieldRefs(slots, "fields", realm, refs, path, elementListRefs);
-  fieldRefs(slots, "privateMethods", realm, refs, path, elementListRefs);
-  if (!isModelValue(get(slots, "initializers"), "Empty")) {
-    fieldRefs(slots, "initializers", realm, refs, path, valueRefs);
+  fieldRefs(slots, FIELDS.fields, realm, refs, path, elementListRefs);
+  fieldRefs(slots, FIELDS.privateMethods, realm, refs, path, elementListRefs);
+  if (!isModelValue(get(slots, FIELDS.initializers), "Empty")) {
+    fieldRefs(slots, FIELDS.initializers, realm, refs, path, valueRefs);
   }
 };
 
 const mapEntryRefs = (entry: Value, realm: Realm, refs: number[], path: Path) => {
   if (isModelValue(entry, "Empty")) return;
-  fieldRefs(entry, "key", realm, refs, path, maybeRef);
-  fieldRefs(entry, "value", realm, refs, path, maybeRef);
+  fieldRefs(entry, FIELDS.key, realm, refs, path, maybeRef);
+  fieldRefs(entry, FIELDS.value, realm, refs, path, maybeRef);
 };
 
 const mapDataRefs = (list: Value, realm: Realm, refs: number[], path: Path) =>
   tupleRefs(list, realm, refs, path, mapEntryRefs);
 
 const asyncResourceRefs = (data: Value, realm: Realm, refs: number[], path: Path) => {
-  fieldRefs(data, "run", realm, refs, path, objectRef);
-  fieldRefs(data, "destroy", realm, refs, path, objectRef);
+  fieldRefs(data, FIELDS.run, realm, refs, path, objectRef);
+  fieldRefs(data, FIELDS.destroy, realm, refs, path, objectRef);
 };
 
 const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
-  const objectClass = getString(object, "class");
-  const slots = get(object, "slots");
-  path.steps.push(findFieldIndex(toFiniteFunction(object).domain, "slots") * 2);
+  const objectClass = getString(object, FIELDS.class);
+  const slots = get(object, FIELDS.slots);
+  path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.slots) * 2);
   if (PLAIN_CLASSES.has(objectClass)) {
-    if (hasField(slots, "initializers")) {
-      fieldRefs(slots, "initializers", realm, refs, path, valueRefs);
+    if (hasField(slots, FIELDS.initializers)) {
+      fieldRefs(slots, FIELDS.initializers, realm, refs, path, valueRefs);
     }
   } else if (objectClass === "function") {
-    fieldRefs(slots, "env", realm, refs, path, environmentRef);
-    fieldRefs(slots, "home", realm, refs, path, maybeRef);
+    fieldRefs(slots, FIELDS.env, realm, refs, path, environmentRef);
+    fieldRefs(slots, FIELDS.home, realm, refs, path, maybeRef);
     classElementRefs(slots, realm, refs, path);
   } else if (objectClass === "bound") {
-    fieldRefs(slots, "target", realm, refs, path, objectRef);
-    fieldRefs(slots, "this", realm, refs, path, maybeRef);
-    fieldRefs(slots, "args", realm, refs, path, valueRefs);
+    fieldRefs(slots, FIELDS.target, realm, refs, path, objectRef);
+    fieldRefs(slots, FIELDS.this, realm, refs, path, maybeRef);
+    fieldRefs(slots, FIELDS.args, realm, refs, path, valueRefs);
   } else if (objectClass === "map") {
-    fieldRefs(slots, "mapData", realm, refs, path, mapDataRefs);
+    fieldRefs(slots, FIELDS.mapData, realm, refs, path, mapDataRefs);
   } else if (objectClass === "set") {
-    fieldRefs(slots, "setData", realm, refs, path, valueRefs);
+    fieldRefs(slots, FIELDS.setData, realm, refs, path, valueRefs);
   } else if (VIEW_CLASSES.has(objectClass)) {
-    fieldRefs(slots, "buffer", realm, refs, path, maybeRef);
+    fieldRefs(slots, FIELDS.buffer, realm, refs, path, maybeRef);
   } else if (INTL_CLASSES.has(objectClass)) {
     for (const field of INTL_SLOTS) {
       if (hasField(slots, field)) fieldRefs(slots, field, realm, refs, path, maybeRef);
     }
   } else if (objectClass === "proxy") {
-    fieldRefs(slots, "target", realm, refs, path, maybeRef);
-    fieldRefs(slots, "handler", realm, refs, path, maybeRef);
+    fieldRefs(slots, FIELDS.target, realm, refs, path, maybeRef);
+    fieldRefs(slots, FIELDS.handler, realm, refs, path, maybeRef);
   } else if (objectClass === "promise") {
-    if (getString(slots, "state") === "pending") throw createUnkeptError("a pending promise");
-    fieldRefs(slots, "result", realm, refs, path, maybeRef);
+    if (getString(slots, FIELDS.state) === "pending") throw createUnkeptError("a pending promise");
+    fieldRefs(slots, FIELDS.result, realm, refs, path, maybeRef);
   } else if (objectClass === "cell" && getDomain(slots).join() === "promise") {
-    fieldRefs(slots, "promise", realm, refs, path, maybeRef);
+    fieldRefs(slots, FIELDS.promise, realm, refs, path, maybeRef);
   } else if (objectClass === "cell" && getDomain(slots).join() === "reject,resolve") {
-    fieldRefs(slots, "resolve", realm, refs, path, maybeRef);
-    fieldRefs(slots, "reject", realm, refs, path, maybeRef);
+    fieldRefs(slots, FIELDS.resolve, realm, refs, path, maybeRef);
+    fieldRefs(slots, FIELDS.reject, realm, refs, path, maybeRef);
   } else if (objectClass === "cell" && getDomain(slots).join() === "value") {
-    fieldRefs(slots, "value", realm, refs, path, maybeRef);
+    fieldRefs(slots, FIELDS.value, realm, refs, path, maybeRef);
   } else if (objectClass === "weakMap" || objectClass === "weakSet" || objectClass === "weakRef") {
-  } else if (objectClass === "finalizationRegistry" && getList(get(slots, "cells")).length === 0) {
-    fieldRefs(slots, "cleanupCallback", realm, refs, path, objectRef);
+  } else if (
+    objectClass === "finalizationRegistry" &&
+    getList(get(slots, FIELDS.cells)).length === 0
+  ) {
+    fieldRefs(slots, FIELDS.cleanupCallback, realm, refs, path, objectRef);
   } else if (objectClass === "builtin" && isPlainBuiltin(slots)) {
-    if (isObjectDataBuiltin(slots)) fieldRefs(slots, "data", realm, refs, path, objectRef);
+    if (isObjectDataBuiltin(slots)) fieldRefs(slots, FIELDS.data, realm, refs, path, objectRef);
     if (isAsyncResourceBuiltin(slots)) {
-      fieldRefs(slots, "data", realm, refs, path, asyncResourceRefs);
+      fieldRefs(slots, FIELDS.data, realm, refs, path, asyncResourceRefs);
     }
   } else if (
     objectClass === "builtin" &&
@@ -771,14 +779,17 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
 };
 
 const getIndex = (key: Value) =>
-  getList(get(key, "value")).reduce<number>((total, unit) => total * 10 + Number(unit) - 48, 0);
+  getList(get(key, FIELDS.value)).reduce<number>(
+    (total, unit) => total * 10 + Number(unit) - 48,
+    0,
+  );
 
 const KEY_TYPES = ["string", "symbol"];
 
 const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: Path) => {
-  fieldRefs(descriptor, "value", realm, refs, path, maybeRef);
-  fieldRefs(descriptor, "get", realm, refs, path, maybeRef);
-  fieldRefs(descriptor, "set", realm, refs, path, maybeRef);
+  fieldRefs(descriptor, FIELDS.value, realm, refs, path, maybeRef);
+  fieldRefs(descriptor, FIELDS.get, realm, refs, path, maybeRef);
+  fieldRefs(descriptor, FIELDS.set, realm, refs, path, maybeRef);
 };
 
 const positionRefs = (
@@ -816,9 +827,9 @@ const bucketRefs = (value: Value, realm: Realm, refs: number[], path: Path) => {
 };
 
 const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
-  fieldRefs(object, "proto", realm, refs, path, maybeRef);
-  const props = toFiniteFunction(get(object, "props"));
-  path.steps.push(findFieldIndex(toFiniteFunction(object).domain, "props") * 2);
+  fieldRefs(object, FIELDS.proto, realm, refs, path, maybeRef);
+  const props = toFiniteFunction(get(object, FIELDS.props));
+  path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
   let namedPosition = -1;
   let isAscending = true;
   let previousBucket = -Infinity;
@@ -843,10 +854,10 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
       .sort((left, right) => Number(left.bucket) - Number(right.bucket)))
       positionRefs(props, entry.position, realm, refs, path, bucketRefs);
   }
-  const keys = getList(get(object, "keys"));
+  const keys = getList(get(object, FIELDS.keys));
   for (const type of KEY_TYPES) {
     for (let index = 0; index < keys.length; index++) {
-      if (getString(keys[index], "type") !== type) continue;
+      if (getString(keys[index], FIELDS.type) !== type) continue;
       if (namedPosition === -1) throw new TlaEvaluationError("A key has no bucket");
       const named = toFiniteFunction(props.range[namedPosition]);
       path.steps.push(namedPosition * 2);
@@ -855,7 +866,7 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
     }
   }
   path.steps.pop();
-  fieldRefs(object, "privs", realm, refs, path, elementListRefs);
+  fieldRefs(object, FIELDS.privs, realm, refs, path, elementListRefs);
   slotRefs(object, realm, refs, path);
 };
 
@@ -867,7 +878,7 @@ const compareUnits = (left: Value[], right: Value[]) => {
 };
 
 const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Path) =>
-  fieldRefs(binding, "value", realm, refs, path, maybeRef);
+  fieldRefs(binding, FIELDS.value, realm, refs, path, maybeRef);
 
 const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) => {
   const functionValue = toFiniteFunction(bindings);
@@ -878,31 +889,38 @@ const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) 
 };
 
 const environmentRefs = (environment: Value, realm: Realm, refs: number[], path: Path) => {
-  fieldRefs(environment, "outer", realm, refs, path, environmentRef);
-  const kind = getString(environment, "kind");
+  fieldRefs(environment, FIELDS.outer, realm, refs, path, environmentRef);
+  const kind = getString(environment, FIELDS.kind);
   if (kind === "declarative" || kind === "catch") {
-    fieldRefs(environment, "b", realm, refs, path, bindingRefs);
+    fieldRefs(environment, FIELDS.b, realm, refs, path, bindingRefs);
   } else if (kind === "function") {
-    fieldRefs(environment, "b", realm, refs, path, bindingRefs);
-    fieldRefs(environment, "this", realm, refs, path, maybeRef);
-    fieldRefs(environment, "fn", realm, refs, path, objectRef);
-    fieldRefs(environment, "newTarget", realm, refs, path, maybeRef);
-  } else if (kind === "object") fieldRefs(environment, "obj", realm, refs, path, objectRef);
-  else if (kind === "global") fieldRefs(environment, "this", realm, refs, path, maybeRef);
-  else if (kind === "module") fieldRefs(environment, "b", realm, refs, path, bindingRefs);
+    fieldRefs(environment, FIELDS.b, realm, refs, path, bindingRefs);
+    fieldRefs(environment, FIELDS.this, realm, refs, path, maybeRef);
+    fieldRefs(environment, FIELDS.fn, realm, refs, path, objectRef);
+    fieldRefs(environment, FIELDS.newTarget, realm, refs, path, maybeRef);
+  } else if (kind === "object") fieldRefs(environment, FIELDS.obj, realm, refs, path, objectRef);
+  else if (kind === "global") fieldRefs(environment, FIELDS.this, realm, refs, path, maybeRef);
+  else if (kind === "module") fieldRefs(environment, FIELDS.b, realm, refs, path, bindingRefs);
   else throw createUnkeptError(`an environment of kind ${kind}`);
 };
 
 const moduleRefs = (module: Value, realm: Realm, refs: number[], path: Path) => {
-  const environment = get(module, "env");
+  const environment = get(module, FIELDS.env);
   if (environment !== 0) environmentRef(environment, realm, refs, path);
-  for (const field of ["namespace", "deferredNamespace", "meta", "value", "moduleSource", "error"])
+  for (const field of [
+    FIELDS.namespace,
+    FIELDS.deferredNamespace,
+    FIELDS.meta,
+    FIELDS.value,
+    FIELDS.moduleSource,
+    FIELDS.error,
+  ])
     maybeRef(get(module, field), realm, refs, path);
-  const capability = get(module, "capability");
+  const capability = get(module, FIELDS.capability);
   if (isModelValue(capability, "Empty")) return;
-  objectRef(get(capability, "promise"), realm, refs, path);
-  maybeRef(get(capability, "resolve"), realm, refs, path);
-  maybeRef(get(capability, "reject"), realm, refs, path);
+  objectRef(get(capability, FIELDS.promise), realm, refs, path);
+  maybeRef(get(capability, FIELDS.resolve), realm, refs, path);
+  maybeRef(get(capability, FIELDS.reject), realm, refs, path);
 };
 
 const IN_PLACE = 1;
@@ -1007,7 +1025,7 @@ export const getCanonicalOutNumbers = (out: CanonicalOut) =>
 export const attachWalkLogs = (state: Value[]) => {
   for (const value of state) {
     if (!isRecordValue(value)) continue;
-    const index = findFieldIndex(value.domain, "out");
+    const index = getFieldIndex(value, FIELDS.out);
     const out = index === -1 ? undefined : value.range[index];
     if (out instanceof CanonicalOut && out.log.state === undefined) out.log.state = value;
   }
@@ -1022,34 +1040,34 @@ const areSameEdges = (refs: number[], edges: Int32Array) =>
   refs.length === edges.length && refs.every((ref, index) => ref === edges[index]);
 
 const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean): Value => {
-  const isEmptyList = (field: string) => getList(get(state, field)).length === 0;
+  const isEmptyList = (field: Field) => getList(get(state, field)).length === 0;
   if (
-    !isEmptyList("jobs") ||
-    !isEmptyList("tasks") ||
-    !valuesEqual(get(state, "callers"), NULL) ||
-    getList(get(state, "realms")).length > 1 ||
-    !isEmptyList("waiters") ||
-    !isEmptyList("disposables")
+    !isEmptyList(FIELDS.jobs) ||
+    !isEmptyList(FIELDS.tasks) ||
+    !valuesEqual(get(state, FIELDS.callers), NULL) ||
+    getList(get(state, FIELDS.realms)).length > 1 ||
+    !isEmptyList(FIELDS.waiters) ||
+    !isEmptyList(FIELDS.disposables)
   ) {
     throw createUnkeptError("pending work");
   }
-  const required = toFiniteFunction(get(state, "required"));
-  if (required.range.some((entry) => get(entry, "loaded") !== true)) {
+  const required = toFiniteFunction(get(state, FIELDS.required));
+  if (required.range.some((entry) => get(entry, FIELDS.loaded) !== true)) {
     throw createUnkeptError("a module that require is loading");
   }
-  const objs = get(state, "objs");
-  const envs = get(state, "envs");
-  const initialObjs = get(initial, "objs");
+  const objs = get(state, FIELDS.objs);
+  const envs = get(state, FIELDS.envs);
+  const initialObjs = get(initial, FIELDS.objs);
   const realm = {
-    objects: getNumber(initialObjs, "size"),
-    environments: getNumber(get(initial, "envs"), "size"),
+    objects: getNumber(initialObjs, FIELDS.size),
+    environments: getNumber(get(initial, FIELDS.envs), FIELDS.size),
   };
-  const pages = getList(get(objs, "pages"));
-  const initialPages = getList(get(initialObjs, "pages"));
+  const pages = getList(get(objs, FIELDS.pages));
+  const initialPages = getList(get(initialObjs, FIELDS.pages));
   const getObject = createHeapReader(objs);
   const getInitialObject = createHeapReader(initialObjs);
   const getEnvironment = createHeapReader(envs);
-  const environmentPages = getList(get(envs, "pages"));
+  const environmentPages = getList(get(envs, FIELDS.pages));
   const getCanonicalPages = (heapPages: Value[]) =>
     heapPages.map((page) =>
       isIncremental &&
@@ -1070,12 +1088,12 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   };
   const findReusedLog = () => {
     if (!isIncremental) return undefined;
-    const out = get(state, "out");
+    const out = get(state, FIELDS.out);
     const fromLog = out instanceof CanonicalOut ? out.log : undefined;
     const from = fromLog?.state;
     if (fromLog === undefined || from === undefined)
       return noteFallback("the start has no walk log");
-    const fromObjs = get(from, "objs");
+    const fromObjs = get(from, FIELDS.objs);
     if (
       fromLog.realm.objects !== realm.objects ||
       fromLog.realm.environments !== realm.environments ||
@@ -1083,10 +1101,11 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     ) {
       return noteFallback("the realm or the fields differ");
     }
-    const changedField = toFiniteFunction(state).domain.find(
-      (field) =>
+    const stateFunction = toFiniteFunction(state);
+    const changedField = stateFunction.domain.find(
+      (field, index) =>
         !STEP_FIELDS.has(String(field)) &&
-        !valuesEqual(get(state, String(field)), get(from, String(field))),
+        !valuesEqual(stateFunction.range[index], applyFunction(from, field)),
     );
     if (changedField !== undefined) return noteFallback(`the step changed ${String(changedField)}`);
     const written: number[] = [];
@@ -1128,7 +1147,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
           getRefs(getRecord(id), refs);
           if (!areSameEdges(refs, getSlotEdges(fromPage, slot))) {
             noteFallback(
-              `the step changed the edges of a ${sign > 0 ? String(get(getRecord(id), "class")) : "environment"}`,
+              `the step changed the edges of a ${sign > 0 ? String(get(getRecord(id), FIELDS.class)) : "environment"}`,
             );
             return false;
           }
@@ -1138,8 +1157,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       return true;
     };
     const path: Path = { steps: [], located: [], count: 0 };
-    const fromObjectPages = getList(get(fromObjs, "pages"));
-    const fromEnvironmentPages = getList(get(get(from, "envs"), "pages"));
+    const fromObjectPages = getList(get(fromObjs, FIELDS.pages));
+    const fromEnvironmentPages = getList(get(get(from, FIELDS.envs), FIELDS.pages));
     const isObjectsKept = findWritten(
       pages,
       fromObjectPages,
@@ -1165,7 +1184,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
           fromObjectPages,
           fromEnvironmentPages,
           getFromObject: createHeapReader(fromObjs),
-          fromObjectSize: getNumber(fromObjs, "size"),
+          fromObjectSize: getNumber(fromObjs, FIELDS.size),
         }
       : undefined;
   };
@@ -1183,8 +1202,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       if (!valuesEqual(getObject(id), getInitialObject(id))) changed.push(id);
     }
   }
-  const objectWalk = resetHeapWalk(OBJECT_WALK, getNumber(objs, "size"));
-  const environmentWalk = resetHeapWalk(ENVIRONMENT_WALK, getNumber(envs, "size"));
+  const objectWalk = resetHeapWalk(OBJECT_WALK, getNumber(objs, FIELDS.size));
+  const environmentWalk = resetHeapWalk(ENVIRONMENT_WALK, getNumber(envs, FIELDS.size));
   const order: number[] = [];
   const weakMaps: number[] = [];
   const objectNumbers = objectWalk.numbers;
@@ -1266,8 +1285,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       else {
         const object = getObject(node);
         objectRefs(object, realm, refs, path);
-        isWeakMap = getString(object, "class") === "weakMap";
-        isWeak = WEAK_CLASSES.has(getString(object, "class"));
+        isWeakMap = getString(object, FIELDS.class) === "weakMap";
+        isWeak = WEAK_CLASSES.has(getString(object, FIELDS.class));
       }
       walkedLocations.set(node, sortLocated(path.located));
       path.located.length = 0;
@@ -1304,20 +1323,21 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       objectWalk.nodes[id] = id;
       walkNode(id, id);
     }
-    const templates = toFiniteFunction(get(state, "templates"));
+    const templates = toFiniteFunction(get(state, FIELDS.templates));
     for (const entry of templates.domain
       .map((key, position) => ({ key: Number(key), value: templates.range[position] }))
       .sort((left, right) => left.key - right.key))
       objectRef(entry.value, realm, roots, rootPath);
     moduleRefsFirst = roots.length;
-    for (const module of getList(get(state, "modules"))) moduleRefs(module, realm, roots, rootPath);
+    for (const module of getList(get(state, FIELDS.modules)))
+      moduleRefs(module, realm, roots, rootPath);
     moduleRefsEnd = roots.length;
     for (const pair of required.domain
       .map((file, position) => ({ file: Number(file), entry: required.range[position] }))
       .sort((left, right) => left.file - right.file))
-      objectRef(get(pair.entry, "module"), realm, roots, rootPath);
-    maybeRef(get(state, "hostHandler"), realm, roots, rootPath);
-    maybeRef(get(state, "hostImport"), realm, roots, rootPath);
+      objectRef(get(pair.entry, FIELDS.module), realm, roots, rootPath);
+    maybeRef(get(state, FIELDS.hostHandler), realm, roots, rootPath);
+    maybeRef(get(state, FIELDS.hostImport), realm, roots, rootPath);
     for (const item of roots) reach(item);
   } else {
     objectCount = reused.log.objectCount;
@@ -1354,9 +1374,9 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         }
       : { ...reused.log, state: undefined };
   const getWeakKeyNumber = (key: Value) => {
-    if (getString(key, "type") !== "object")
+    if (getString(key, FIELDS.type) !== "object")
       throw createUnkeptError("a weak collection keyed by a symbol");
-    const id = getNumber(key, "id");
+    const id = getNumber(key, FIELDS.id);
     const number = getObjectNumber(id);
     return id <= realm.objects ? id : number === 0 ? undefined : number;
   };
@@ -1364,7 +1384,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     const more: number[] = [];
     for (let index = 0; index < weakMaps.length; index++) {
       const node = weakMaps[index];
-      const data = toFiniteFunction(get(get(getObject(node), "slots"), "weakMapData"));
+      const data = toFiniteFunction(get(get(getObject(node), FIELDS.slots), FIELDS.weakMapData));
       const keyNumbers: number[] = [];
       const positions: number[] = [];
       for (let position = 0; position < data.domain.length; position++) {
@@ -1388,8 +1408,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     return number;
   };
   const renameValue = (value: Value): Value => {
-    if (getString(value, "type") !== "object") return value;
-    const id = getNumber(value, "id");
+    if (getString(value, FIELDS.type) !== "object") return value;
+    const id = getNumber(value, FIELDS.id);
     return id <= realm.objects ? value : renameRef(value, getNew(id));
   };
   const renameMaybe = (value: Value) => (isAbsentOrEmpty(value) ? value : renameValue(value));
@@ -1403,7 +1423,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   const initChanges = { init: renameMaybe, initializers: renameValues };
   const renameElement = (element: Value) => {
     const renamed = except(element, descriptorChanges);
-    return hasField(element, "init") ? except(renamed, initChanges) : renamed;
+    return hasField(element, FIELDS.init) ? except(renamed, initChanges) : renamed;
   };
   const renameElements = (list: Value) => mapTuple(list, renameElement);
   const renameInitializers = (inner: Value) =>
@@ -1413,7 +1433,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     trace: (trace: Value) => toRecord(trace, [["dropped", true]]),
   };
   const viewChanges = { buffer: renameMaybe };
-  const intlChanges = Object.fromEntries(INTL_SLOTS.map((field) => [field, renameMaybe]));
+  const intlChanges = Object.fromEntries(INTL_SLOTS.map((field) => [field.name, renameMaybe]));
   const functionChanges = {
     env: renameEnvironment,
     home: renameMaybe,
@@ -1422,8 +1442,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     initializers: renameInitializers,
   };
   const renameSlots = (object: Value) => {
-    const objectClass = getString(object, "class");
-    const slots = get(object, "slots");
+    const objectClass = getString(object, FIELDS.class);
+    const slots = get(object, FIELDS.slots);
     if (PLAIN_CLASSES.has(objectClass)) return except(slots, plainChanges);
     if (VIEW_CLASSES.has(objectClass)) return except(slots, viewChanges);
     if (INTL_CLASSES.has(objectClass)) return except(slots, intlChanges);
@@ -1441,8 +1461,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
                 .filter((entry) => !isModelValue(entry, "Empty"))
                 .map((entry) =>
                   toRecord(entry, [
-                    ["key", renameMaybe(get(entry, "key"))],
-                    ["value", renameMaybe(get(entry, "value"))],
+                    ["key", renameMaybe(get(entry, FIELDS.key))],
+                    ["value", renameMaybe(get(entry, FIELDS.value))],
                   ]),
                 ),
             ),
@@ -1468,7 +1488,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
               const key = data.domain[position];
               const keyNumber = getWeakKeyNumber(key);
               if (keyNumber === undefined) continue;
-              if (keyNumber !== getNumber(key, "id")) isOrderKept = false;
+              if (keyNumber !== getNumber(key, FIELDS.id)) isOrderKept = false;
               domain.push(renameValue(key));
               range.push(renameMaybe(data.range[position]));
             }
@@ -1503,7 +1523,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       case "cell":
         return mapRange(slots, renameMaybe);
       case "builtin":
-        return isDefaultConstructor(slots) && hasField(slots, "fields")
+        return isDefaultConstructor(slots) && hasField(slots, FIELDS.fields)
           ? except(slots, {
               fields: renameElements,
               privateMethods: renameElements,
@@ -1572,7 +1592,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   const objectEnvironmentChanges = { outer: renameEnvironment, obj: renameValue };
   const globalChanges = { outer: renameEnvironment, this: renameMaybe };
   const renameEnvironmentRecord = (environment: Value) => {
-    const kind = getString(environment, "kind");
+    const kind = getString(environment, FIELDS.kind);
     return except(
       environment,
       kind === "declarative" || kind === "catch" || kind === "module"
@@ -1638,14 +1658,14 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     );
   };
   const isWeakUnmoved = (record: Value) => {
-    const slots = get(record, "slots");
-    const isKeyUnmoved = (key: Value) => getWeakKeyNumber(key) === getNumber(key, "id");
-    const objectClass = getString(record, "class");
-    if (objectClass === "weakRef") return isKeyUnmoved(get(slots, "weakRefTarget"));
+    const slots = get(record, FIELDS.slots);
+    const isKeyUnmoved = (key: Value) => getWeakKeyNumber(key) === getNumber(key, FIELDS.id);
+    const objectClass = getString(record, FIELDS.class);
+    if (objectClass === "weakRef") return isKeyUnmoved(get(slots, FIELDS.weakRefTarget));
     if (objectClass === "weakSet") {
-      return toFiniteSet(get(slots, "weakSetData")).elements.every(isKeyUnmoved);
+      return toFiniteSet(get(slots, FIELDS.weakSetData)).elements.every(isKeyUnmoved);
     }
-    const data = toFiniteFunction(get(slots, "weakMapData"));
+    const data = toFiniteFunction(get(slots, FIELDS.weakMapData));
     return data.domain.every(
       (key, position) =>
         isKeyUnmoved(key) && renameMaybe(data.range[position]) === data.range[position],
@@ -1655,11 +1675,11 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     if (reused === undefined || isWeakRegionMoved || node > reused.fromObjectSize) return undefined;
     const record = getObject(node);
     const fromRecord = reused.getFromObject(node);
-    if (get(record, "class") !== "weakMap" || !isSameBut(fromRecord, record, "weakMapData")) {
+    if (get(record, FIELDS.class) !== "weakMap" || !isSameBut(fromRecord, record, "weakMapData")) {
       return undefined;
     }
-    const data = toFiniteFunction(get(get(record, "slots"), "weakMapData"));
-    const fromData = toFiniteFunction(get(get(fromRecord, "slots"), "weakMapData"));
+    const data = toFiniteFunction(get(get(record, FIELDS.slots), FIELDS.weakMapData));
+    const fromData = toFiniteFunction(get(get(fromRecord, FIELDS.slots), FIELDS.weakMapData));
     let fromIndex = 0;
     for (let position = 0; position < data.domain.length; position++) {
       const key = data.domain[position];
@@ -1702,7 +1722,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     const record = page === undefined ? getRecord(node) : getPageRecord(page, slot);
     const isCanonicalRecord = isIncremental && (page !== undefined || isCanonical(record));
     const objectClass =
-      isCanonicalRecord && node > 0 && page === undefined ? getString(record, "class") : "";
+      isCanonicalRecord && node > 0 && page === undefined ? getString(record, FIELDS.class) : "";
     const isWeak =
       page === undefined
         ? WEAK_CLASSES.has(objectClass)
@@ -1837,11 +1857,14 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         );
         if (walk !== objectWalk) continue;
         if (nodePage === undefined) {
-          const objectClass = getString(slots.sources[slot], "class");
+          const objectClass = getString(slots.sources[slot], FIELDS.class);
           if (objectClass === "promise") {
             setSlotBit(pageScratch, PROMISE_BITS, slot);
-            const promise = get(slots.sources[slot], "slots");
-            if (get(promise, "state") === "rejected" && get(promise, "isHandled") !== true) {
+            const promise = get(slots.sources[slot], FIELDS.slots);
+            if (
+              get(promise, FIELDS.state) === "rejected" &&
+              get(promise, FIELDS.isHandled) !== true
+            ) {
               setSlotBit(pageScratch, REJECTION_BITS, slot);
             }
           }
@@ -1941,9 +1964,9 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
                   isModelValue(capability, "Empty")
                     ? capability
                     : toRecord(capability, [
-                        ["promise", renameValue(get(capability, "promise"))],
-                        ["resolve", renameMaybe(get(capability, "resolve"))],
-                        ["reject", renameMaybe(get(capability, "reject"))],
+                        ["promise", renameValue(get(capability, FIELDS.promise))],
+                        ["resolve", renameMaybe(get(capability, FIELDS.resolve))],
+                        ["reject", renameMaybe(get(capability, FIELDS.reject))],
                       ]),
               }),
             ),
@@ -2008,18 +2031,18 @@ export const isCheckKept = (before: Value, after: Value): boolean | undefined =>
       continue;
     if (!valuesEqual(before.range[index], after.range[index])) return false;
   }
-  const mark = get(before, "writeMark");
-  const objectMark = getNumber(mark, "objects");
+  const mark = get(before, FIELDS.writeMark);
+  const objectMark = getNumber(mark, FIELDS.objects);
   const isHeapKept = (
-    heap: string,
+    heap: Field,
     heapMark: number,
     isRecordKept: (record: Value, kept: Value) => boolean,
   ) => {
     const beforeHeap = get(before, heap);
     const afterHeap = get(after, heap);
-    if (getNumber(afterHeap, "size") < heapMark) return false;
-    const beforePages = getList(get(beforeHeap, "pages"));
-    const afterPages = getList(get(afterHeap, "pages"));
+    if (getNumber(afterHeap, FIELDS.size) < heapMark) return false;
+    const beforePages = getList(get(beforeHeap, FIELDS.pages));
+    const afterPages = getList(get(afterHeap, FIELDS.pages));
     for (let position = 0; position * PAGE_SIZE < heapMark; position++) {
       const beforePage = beforePages[position];
       const afterPage = afterPages[position];
@@ -2048,14 +2071,16 @@ export const isCheckKept = (before: Value, after: Value): boolean | undefined =>
     return true;
   };
   const isNewKey = (key: Value) =>
-    isRecordValue(key) && get(key, "type") === "object" && getNumber(key, "id") > objectMark;
+    isRecordValue(key) &&
+    get(key, FIELDS.type) === "object" &&
+    getNumber(key, FIELDS.id) > objectMark;
   const isWeakKept = (record: Value, kept: Value) => {
     if (valuesEqual(record, kept)) return true;
-    const objectClass = get(record, "class");
+    const objectClass = get(record, FIELDS.class);
     if (objectClass === "weakMap") {
       if (!isSameBut(record, kept, "weakMapData")) return false;
-      const data = toFiniteFunction(get(get(record, "slots"), "weakMapData"));
-      const keptData = toFiniteFunction(get(get(kept, "slots"), "weakMapData"));
+      const data = toFiniteFunction(get(get(record, FIELDS.slots), FIELDS.weakMapData));
+      const keptData = toFiniteFunction(get(get(kept, FIELDS.slots), FIELDS.weakMapData));
       let position = 0;
       for (let keptIndex = 0; keptIndex < keptData.domain.length; keptIndex++) {
         const key = keptData.domain[keptIndex];
@@ -2068,8 +2093,8 @@ export const isCheckKept = (before: Value, after: Value): boolean | undefined =>
     }
     if (objectClass === "weakSet") {
       if (!isSameBut(record, kept, "weakSetData")) return false;
-      const data = get(get(record, "slots"), "weakSetData");
-      const keptData = get(get(kept, "slots"), "weakSetData");
+      const data = get(get(record, FIELDS.slots), FIELDS.weakSetData);
+      const keptData = get(get(kept, FIELDS.slots), FIELDS.weakSetData);
       return (
         toFiniteSet(data).elements.every((key) => isElementOf(key, keptData)) &&
         toFiniteSet(keptData).elements.every((key) => isElementOf(key, data) || isNewKey(key))
@@ -2078,8 +2103,8 @@ export const isCheckKept = (before: Value, after: Value): boolean | undefined =>
     return false;
   };
   return (
-    isHeapKept("envs", getNumber(mark, "environments"), valuesEqual) &&
-    isHeapKept("objs", objectMark, isWeakKept)
+    isHeapKept(FIELDS.envs, getNumber(mark, FIELDS.environments), valuesEqual) &&
+    isHeapKept(FIELDS.objs, objectMark, isWeakKept)
   );
 };
 
@@ -2102,9 +2127,9 @@ const areSameForms = (left: Value, right: Value) =>
   valuesEqual(left, right) &&
   getValueHash(left) === getValueHash(right) &&
   getFingerprint(left) === getFingerprint(right) &&
-  ["objs", "envs"].every((heap) => {
-    const rightPages = getList(get(get(right, heap), "pages"));
-    return getList(get(get(left, heap), "pages")).every((page, index) => {
+  [FIELDS.objs, FIELDS.envs].every((heap) => {
+    const rightPages = getList(get(get(right, heap), FIELDS.pages));
+    return getList(get(get(left, heap), FIELDS.pages)).every((page, index) => {
       const rightPage = rightPages[index];
       return (
         !isCanonicalPage(page) ||
