@@ -420,6 +420,11 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("IsStrictlyEqual", ["n", "n"], "raw", isStrictlyEqual);
   define("Bool", ["raw"], "n", (value: Value) => value === true);
   define("IntV", ["raw"], "n", (value: Value) => getNumber(value));
+  define("WithLex", ["n", "raw"], "n", (context: NativeValue, environment: Value) =>
+    context instanceof NCtx && typeof environment === "number"
+      ? new NCtx(environment, context.var, context.priv, context.func, context.gen)
+      : fromTla(callTla(program, "WithLex@ESRuntime", [toTla(context), environment])),
+  );
   define("Num", ["raw"], "n", (value: Value) => numberFromTla(value));
   define(
     "Reference",

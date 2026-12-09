@@ -2938,6 +2938,56 @@ export const visit = (n: 0 | 1) => {
   });
 });
 
+describe("enters a block scope natively", () => {
+  const getSource = (expected: string) =>
+    `export const scope = (n: 0 | 1) => {
+  const x = n;
+  const read: (() => unknown)[] = [];
+  {
+    const y = n + 2;
+    const early = () => y;
+    {
+      const y = n + 5;
+      read.push(() => y);
+    }
+    read.push(early);
+    for (let i = 0; i < 2; i++) {
+      const y = i + 3;
+      read.push(() => y * 10 + i);
+    }
+    for (const y of [7, 8]) read.push(() => y);
+    try {
+      throw 9;
+    } catch (y) {
+      read.push(() => y);
+    }
+    read.push(() => y);
+  }
+  read.push(() => x);
+  const seen = read.map((get) => String(get())).join(",");
+  if (n === 1 && seen !== "${expected}") throw new Error("wrong: " + seen);
+  return seen;
+};
+`;
+  const SEEN = "6,3,30,41,7,8,9,3,1";
+
+  it("agrees with Node and JS.tla without calling into JS.tla", async () => {
+    const native = await checkModel(getSource(SEEN), "differential");
+    expect(native.status).toBe("success");
+    expect(native.fallbacks).toEqual([]);
+    expect(native.pureCrossingSites.filter((entry) => entry[0] === "WithLex@ESRuntime")).toEqual(
+      [],
+    );
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(SEEN), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${SEEN}!`), "differential");
+    expect(native.message).toContain(`wrong: ${SEEN}`);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(`${SEEN}!`), "off")));
+  });
+});
+
 describe("computes with BigInts natively", () => {
   const getSource = (expected: string) =>
     `const values = [0n, 1n, -1n, 7n, -32768n, 9007199254740995n, -123456789012345678901234567890n];
