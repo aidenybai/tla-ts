@@ -59,6 +59,38 @@ it("collects the initial states in a StateVec that -maxSetSize bounds, as TLC's 
   expect(messages.at(-1)?.message).toBe("0 states generated, 0 distinct states found.");
 });
 
+it.each([
+  ["each state of a deadlocked behavior", "", "<<0, 1>> <<1, 2>> <<2, 3>>"],
+  [
+    "each state of a behavior that violates an invariant",
+    "INVARIANT Inv",
+    "<<0, 1>> <<1, 2>> <<2, 3>>",
+  ],
+  ["an initial state an invariant fails to evaluate on", "INVARIANT InvError", "<<0, 1>>"],
+])(
+  'prints the VIEW of %s at the printed state\'s level, as TLC evaluates TLCGet("level") on that state',
+  (_kind, property, views) => {
+    const texts: string[] = [];
+    checkDepthFirst({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x\' = x + 1\nInv == x < 2\nInvError == x + {} = 1\nView == <<x, TLCGet("level")>>\n====',
+      config: `INIT Init\nNEXT Next\nVIEW View\n${property}`,
+      maxDepth: 4,
+      isViewPrinted: true,
+      onOutput: (output) => {
+        if (output.kind === "behavior") texts.push(...output.states);
+        if (output.kind === "message") texts.push(output.message);
+      },
+    });
+    expect(
+      texts
+        .join("\n")
+        .match(/<<\d, \d>>/g)
+        ?.join(" "),
+    ).toBe(views);
+  },
+);
+
 it("starts the random generator over from the seed at each level, as TLC's new DFIDWorker does", () => {
   const prints: string[] = [];
   checkDepthFirst({
