@@ -2624,6 +2624,43 @@ const combineSortedFunctions = (left: FunctionValue, right: FunctionValue): Func
   return combined;
 };
 
+export const insertSortedEntry = (
+  functionValue: FunctionValue,
+  position: number,
+  key: Value,
+  value: Value,
+) => {
+  const domain = functionValue.domain;
+  const range = functionValue.range;
+  const length = domain.length;
+  if (length + 1 > getMaximumSetSize() || !isOrderless(key) || !hasOrderlessKeys(functionValue)) {
+    return undefined;
+  }
+  const keys = getWrittenKeys(functionValue);
+  // eslint-disable-next-line unicorn/no-new-array
+  const insertedDomain = new Array<Value>(length + 1);
+  // eslint-disable-next-line unicorn/no-new-array
+  const insertedRange = new Array<Value>(length + 1);
+  for (let index = 0; index < position; index++) {
+    insertedDomain[index] = domain[index];
+    insertedRange[index] = range[index];
+  }
+  insertedDomain[position] = key;
+  insertedRange[position] = value;
+  for (let index = position; index < length; index++) {
+    insertedDomain[index + 1] = domain[index];
+    insertedRange[index + 1] = range[index];
+  }
+  const inserted = createSortedFunction(insertedDomain, insertedRange);
+  inserted.flags |= VALUE_KEYS_ORDERLESS;
+  for (let index = 0; index <= length; index++) {
+    if ((index === 0 ? key : keys[index - 1]) !== insertedDomain[index]) {
+      return setWrittenOrder(inserted, [key].concat(keys));
+    }
+  }
+  return inserted;
+};
+
 const findDroppedKeys = (left: FunctionValue, right: FunctionValue) => {
   if (!hasOrderlessKeys(left) || !hasOrderlessKeys(right)) return undefined;
   const dropped = new Set<Value>();
@@ -6495,7 +6532,45 @@ export const createChangedFunction = (source: FunctionValue, range: Value[]) => 
   return changed;
 };
 
-const setFunctionValue = (finite: FunctionValue, position: number, next: Value) => {
+const isHashedFunction = (value: Value): value is FunctionValue =>
+  typeof value === "object" &&
+  value.kind === "Function" &&
+  value.hash !== 0 &&
+  value.hash !== UNFINGERPRINTABLE_HASH;
+
+export const hashInsertedEntry = (
+  holder: Value,
+  functionValue: FunctionValue,
+  inserted: FunctionValue,
+  key: Value,
+  value: Value,
+) => {
+  if (typeof holder !== "object" || holder.kind !== "Function" || holder instanceof CanonicalPage) {
+    return;
+  }
+  const isHolderHashed = holder.hash !== 0 && holder.hash !== UNFINGERPRINTABLE_HASH;
+  if ((!isHolderHashed && holder.fingerprint === 0) || !isHashedFunction(functionValue)) return;
+  const domain = functionValue.domain;
+  const range = functionValue.range;
+  let isFingerprinted = holder.fingerprint !== 0 && functionValue.fingerprint !== 0;
+  for (let index = 0; index < domain.length; index++) {
+    const entryKey = domain[index];
+    const entryValue = range[index];
+    if (!isHashedFunction(entryKey) || !isHashedFunction(entryValue)) return;
+    isFingerprinted &&= entryKey.fingerprint !== 0 && entryValue.fingerprint !== 0;
+  }
+  const keyHash = getReadyHash(key);
+  if (keyHash === UNREADY_HASH || keyHash === UNFINGERPRINTABLE_HASH) return;
+  const valueHash = getReadyHash(value);
+  if (valueHash === UNREADY_HASH || valueHash === UNFINGERPRINTABLE_HASH) return;
+  const hash = (functionValue.hash + getEntryContribution(keyHash, valueHash)) | 0;
+  inserted.hash = hash;
+  if (isFingerprinted && hash !== UNREADY_HASH && hash !== UNFINGERPRINTABLE_HASH) {
+    inserted.fingerprint = (functionValue.fingerprint + getEntryFingerprint(key, value)) | 0;
+  }
+};
+
+export const setFunctionValue = (finite: FunctionValue, position: number, next: Value) => {
   const range = [...finite.range];
   const previous = finite.range[position];
   range[position] = next;
