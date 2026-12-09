@@ -3959,6 +3959,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (module === undefined) throw new TlaStepEngineFallback("a module that isn't loaded");
     return module;
   });
+  define("ModuleContext", ["raw"], "n", (environment: Value) => {
+    const id = getNumber(environment);
+    return new NCtx(id, id, registers.constants.noPrivateEnvironment, null, null);
+  });
   define(
     "CreateArrayFromList",
     ["state", "n"],
