@@ -1055,6 +1055,18 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
+  it("checks the SMT solver's mix as a function that leaves the program's state as it was", () => {
+    const directory = copyFixtures("passing");
+    const hash = join(import.meta.dirname, "../../src/prover/smt/solver/hash.ts");
+    writeFileSync(
+      join(directory, "mix.ts"),
+      `import { mkMix } from ${JSON.stringify(hash)};\nexport const mixOnce = (value: number) => mkMix(value, 1, 2);\n`,
+    );
+    const result = runCli(directory, ["mix.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("0 states generated, 0 distinct states found");
+  });
+
   describe("stops where the spec binds an export's name again after it defines it", () => {
     const getModel = (name: string) =>
       `export const ${name} = (flag: boolean) => {\n  if (flag) throw new Error("${name} " + flag);\n  return 1;\n};\nexport const two = (flag: boolean) => {\n  if (flag) throw new Error("two " + flag);\n  return 2;\n};\n`;
