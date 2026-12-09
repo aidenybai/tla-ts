@@ -1,4 +1,4 @@
-import { TlaStepEngineFallback } from "../errors";
+import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "../errors";
 import {
   combineFunctions,
   createFunction,
@@ -11,6 +11,7 @@ import {
 } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
+import { STEP_ENGINE_MODE } from "./mode";
 import {
   DECLARATIVE_KINDS,
   FIELDS,
@@ -157,6 +158,46 @@ const hasSortedUnits = (names: Value[], text: string) => {
     else high = middle - 1;
   }
   return false;
+};
+
+const getLocalExportNames = (program: Program) => {
+  const byFile = new Map<number, Map<string, string>>();
+  for (
+    let file = 1;
+    getTlaDefinition(program, `ModuleNode${file}@ProgramCode`) !== undefined;
+    file++
+  ) {
+    const node = callTla(program, `ModuleNode${file}@ProgramCode`, []);
+    if (getField(node, FIELDS.kind) !== "module") continue;
+    const importedNames = new Set(
+      getList(getFieldOf(node, FIELDS.imports)).map((entry) =>
+        unitsToString(getFieldOf(entry, FIELDS.localName)),
+      ),
+    );
+    const names = new Map<string, string>();
+    for (const entry of getList(getFieldOf(node, FIELDS.exports))) {
+      const localName = unitsToString(getFieldOf(entry, FIELDS.localName));
+      if (getFieldOf(entry, FIELDS.form) !== "local" || importedNames.has(localName)) continue;
+      const exportName = unitsToString(getFieldOf(entry, FIELDS.exportName));
+      if (!names.has(exportName)) names.set(exportName, localName);
+    }
+    byFile.set(file, names);
+  }
+  return byFile;
+};
+
+const checkLocalExport = (record: Value, name: string, localName: string | undefined) => {
+  const local = getList(getFieldOf(record, FIELDS.localExports)).find((entry) =>
+    isUnitsOf(getFieldOf(entry, FIELDS.exportName), name),
+  );
+  if (
+    (local === undefined ? undefined : unitsToString(getFieldOf(local, FIELDS.localName))) !==
+    localName
+  ) {
+    throw new TlaStepEngineDifferenceError(
+      `The step engine reads the local export ${name} as ${String(localName)}, where its module record has another`,
+    );
+  }
 };
 
 const PAD_MOST = 1 << 20;
@@ -736,22 +777,21 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (getType(found.value) === "import") return getImported(found.value);
     return found.init ? found.value : NONE;
   };
+  const localExportNames = getLocalExportNames(program);
   const getExport = (id: number, name: string): NativeValue | typeof NONE => {
     const slots = heap().getSlots(id);
     if (getField(slots, FIELDS.deferred) !== false || name === "then") return NONE;
     if (!hasSortedUnits(getList(getFieldOf(slots, FIELDS.exports)), name)) return undefined;
     const record = lookup(heap().getField(FIELDS.modules), getFieldOf(slots, FIELDS.module));
     if (record === undefined || getField(record, FIELDS.kind) === "synthetic") return NONE;
-    const local = getList(getFieldOf(record, FIELDS.localExports)).find((entry) =>
-      isUnitsOf(getFieldOf(entry, FIELDS.exportName), name),
-    );
+    const localName = localExportNames
+      .get(getNumber(getFieldOf(getFieldOf(record, FIELDS.node), FIELDS.file)))
+      ?.get(name);
+    if (STEP_ENGINE_MODE === "differential") checkLocalExport(record, name, localName);
     const environment = getNumber(getField(record, FIELDS.env));
-    if (local === undefined || environment === 0 || heap().getKind(environment) !== "module")
+    if (localName === undefined || environment === 0 || heap().getKind(environment) !== "module")
       return NONE;
-    const found = heap().getBinding(
-      environment,
-      unitsToString(getFieldOf(local, FIELDS.localName)),
-    );
+    const found = heap().getBinding(environment, localName);
     if (found === undefined) return NONE;
     if (getType(found.value) === "import") return getImported(found.value);
     return found.init ? found.value : NONE;
