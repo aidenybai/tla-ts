@@ -119,6 +119,35 @@ it.each([
   },
 );
 
+it('prints the trace of an action that reads TLCGet("stats") under a VIEW once the statistics forbid the step', async () => {
+  const result = await check({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ TLCGet("stats").distinct < 3 /\\ x\' = x + 1\nInv == x < 2\nView == x\n====',
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View",
+  });
+  expect(result.violation?.trace.map((step) => [step.state.x, step.action, step.label])).toEqual([
+    [0, undefined, undefined],
+    [1, "Next", undefined],
+    [2, "Next", undefined],
+  ]);
+});
+
+it("labels a step of the search's trace under a VIEW only by an action that still yields its state", async () => {
+  const result = await check({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES n, x\nInit == n = 0 /\\ x = 0\nA == TLCGet(\"stats\").distinct < 4 /\\ n < 3 /\\ n' = n + 1 /\\ x' = 0\nB == n < 3 /\\ n' = n + 1 /\\ x' = 1\nNext == A \\/ B\nInv == n < 3\nView == IF n = 1 THEN <<n>> ELSE <<n, x>>\n====",
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View",
+  });
+  expect(
+    result.violation?.trace.map((step) => [step.state.n, step.state.x, step.action, step.label]),
+  ).toEqual([
+    [0, 0, undefined, undefined],
+    [1, 0, "A", undefined],
+    [2, 0, "A", undefined],
+    [3, 1, "B", "B line 6, col 6 to line 6, col 34 of module M"],
+  ]);
+});
+
 it('prints the trace of a sub-action of \\E that reads TLCGet("stats") with the sub-action\'s name once the statistics forbid the step', async () => {
   const result = await check({
     source:
