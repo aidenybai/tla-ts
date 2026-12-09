@@ -2446,6 +2446,32 @@ export const add = (first: Box, second: Box) => {
   });
 });
 
+describe("records no conversion that stops on the host's Math.random or clock", () => {
+  const getSource = (read: string) =>
+    `class Box {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = ${read};
+  }
+}
+let total = 0;
+export const box = (value: 0 | 1): Box => new Box(value);
+export const add = (first: Box, second: Box) => {
+  total = (total + first.value + second.value) % 3;
+};
+`;
+
+  it.each([
+    ["value + Math.random()", "can't read a value made from Math.random"],
+    ["Date.now() > 5 ? value : 0", "can't tell which way a comparison of times"],
+  ])("stops where JS.tla stops on %s", async (read, message) => {
+    const native = await checkModel(getSource(read), "differential");
+    expect(native.message).toContain(message);
+    expect(getEntries(native, "Convert reused")).toBe(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(read), "off")));
+  });
+});
+
 describe("writes to an object whose record a set of arguments built", () => {
   const getSource = (most: number) =>
     `class Counter {
