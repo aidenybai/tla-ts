@@ -44,22 +44,33 @@ const getWorkerModule = (prepared: PreparedModule): WorkerModule =>
     : prepared.layout !== undefined
       ? {
           kind: "layout",
-          rows: shareCodeRows(prepared.layout.rows),
+          rows: prepared.layout.rows,
           parts: prepared.layout.parts,
-          shipped: {
-            lines: shareNumbers(Int32Array, prepared.layout.shipped.lines),
-            columns: shareNumbers(Int32Array, prepared.layout.shipped.columns),
-            endColumns: shareNumbers(Int32Array, prepared.layout.shipped.endColumns),
-            trees: shareNumbers(Int32Array, prepared.layout.shipped.trees),
-            recordFields: prepared.layout.shipped.recordFields,
-          },
+          shipped: prepared.layout.shipped,
           texts: prepared.texts,
         }
       : prepared.facts !== undefined
         ? { kind: "runtime", name: prepared.name }
         : { kind: "program" };
 
-export const encodeWorkerModules = (preparedModules: readonly PreparedModule[]): WorkerProgram => {
+const shareWorkerModule = (workerModule: WorkerModule): WorkerModule =>
+  workerModule.kind === "layout"
+    ? {
+        ...workerModule,
+        rows: shareCodeRows(workerModule.rows),
+        shipped: {
+          lines: shareNumbers(Int32Array, workerModule.shipped.lines),
+          columns: shareNumbers(Int32Array, workerModule.shipped.columns),
+          endColumns: shareNumbers(Int32Array, workerModule.shipped.endColumns),
+          trees: shareNumbers(Int32Array, workerModule.shipped.trees),
+          recordFields: workerModule.shipped.recordFields,
+        },
+      }
+    : workerModule;
+
+export const encodeWorkerModules = (
+  preparedModules: readonly PreparedModule[],
+): (() => WorkerProgram) => {
   const modules = preparedModules.map(getWorkerModule);
   const programs = preparedModules.filter((_prepared, index) => modules[index].kind === "program");
   const definitions = new Set<object>(programs.flatMap((prepared) => prepared.module.definitions));
@@ -74,7 +85,7 @@ export const encodeWorkerModules = (preparedModules: readonly PreparedModule[]):
     })),
     (holder, key) => key === "body" && definitions.has(holder),
   );
-  return { modules, graph };
+  return () => ({ modules: modules.map(shareWorkerModule), graph });
 };
 
 const withoutText = (prepared: Omit<PreparedModule, "text" | "tokens">): PreparedModule => ({
