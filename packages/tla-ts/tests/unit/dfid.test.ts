@@ -475,13 +475,13 @@ it("prints a deadlocked second initial state once, where TLC's DFIDWorker#printE
   ]);
 });
 
-const checkContinued = (definitions: string, config: string) => {
+const checkDepthFirstLines = (definitions: string, config: string, isContinued: boolean) => {
   const lines: string[] = [];
   const exitCode = checkDepthFirst({
     source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n${definitions}\n====`,
     config: `${config}\nCHECK_DEADLOCK FALSE`,
     maxDepth: 5,
-    isContinued: true,
+    isContinued,
     onOutput: (output) => {
       if (output.kind === "message") lines.push(output.message);
       if (output.kind === "behavior") lines.push(...output.states);
@@ -522,9 +522,10 @@ it.each([
   "reports a stack overflow in %s again as an unexpected StackOverflowError under -continue, as TLC's DFIDWorker#run does",
   (_name, definitions, config, behavior, counts) => {
     expect(
-      checkContinued(
+      checkDepthFirstLines(
         `RECURSIVE Spin(_)\nSpin(n) == IF n = -1 THEN 0 ELSE Spin(n + 1)\nInit == x = 0\n${definitions}`,
         config,
+        true,
       ),
     ).toEqual([
       255,
@@ -560,7 +561,7 @@ it.each([
 ])(
   "exits with the status of %s that fails to evaluate again in the replay under -continue, where TLC's DFIDModelChecker#printTrace throws a ClassCastException and TLC exits 255",
   (_name, definitions, config, exitCode, error, counts) => {
-    expect(checkContinued(`Init == x = 0\n${definitions}`, config)).toEqual([
+    expect(checkDepthFirstLines(`Init == x = 0\n${definitions}`, config, true)).toEqual([
       exitCode,
       [
         "Finished computing initial states: 1 states generated, with 1 of them distinct.",
@@ -571,6 +572,50 @@ it.each([
         "x = 1\n",
         "3 nested expressions",
         counts,
+      ],
+    ]);
+  },
+);
+
+// Deviation from TLC: DFIDModelChecker#printTrace throws a ClassCastException on the main thread after setErrState records the failure the replay finds, so TLC exits with its status, 13, 13 and 12 here.
+it.each([
+  [
+    "an action property that fails to evaluate",
+    "Next == x < 2 /\\ x' = x + 1\nSpec == Init /\\ [][Next]_x\nProp == [][1 \\div (1 - x') >= 0]_x",
+    "SPECIFICATION Spec\nINVARIANT Inv\nPROPERTY Prop",
+    ["3 nested expressions", "3 states generated, 2 distinct states found."],
+  ],
+  [
+    "a violated action property",
+    "Next == x < 2 /\\ x' = x + 1\nSpec == Init /\\ [][Next]_x\nProp == [][x' # 1]_x",
+    "SPECIFICATION Spec\nINVARIANT Inv\nPROPERTY Prop",
+    ["3 states generated, 2 distinct states found."],
+  ],
+  [
+    "a violated invariant of a later successor",
+    "Next == x' \\in {x + 1, x + 2}\nInv2 == x # 2",
+    "INIT Init\nNEXT Next\nINVARIANT Inv\nINVARIANT Inv2",
+    ["5 states generated, 3 distinct states found."],
+  ],
+])(
+  "exits with the status of an invariant that fails to evaluate when its replay finds %s, and prints nested expressions only for an evaluation error, as TLC's DFIDModelChecker does",
+  (_name, definitions, config, ending) => {
+    expect(
+      checkDepthFirstLines(
+        `Init == x = 0\nInv == x # 1 \\/ 1 \\div 0 = 0\n${definitions}`,
+        config,
+        false,
+      ),
+    ).toEqual([
+      76,
+      [
+        "Finished computing initial states: 1 states generated, with 1 of them distinct.",
+        "Starting level 2: 1 states generated, 1 distinct states found.",
+        "Evaluating invariant Inv failed.",
+        "The behavior up to this point is:",
+        "x = 0\n",
+        "x = 1\n",
+        ...ending,
       ],
     ]);
   },
