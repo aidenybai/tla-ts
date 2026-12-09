@@ -596,22 +596,6 @@ export const planModel = (
     ...runtime.realm.scriptGlobals,
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
-  const isModule =
-    file.statements.some(
-      (statement) =>
-        (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
-        (ts.canHaveModifiers(statement) &&
-          (ts.getModifiers(statement) ?? []).some(
-            (modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword,
-          )) ||
-        (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
-        (ts.isExportDeclaration(statement) &&
-          statement.moduleSpecifier !== undefined &&
-          !statement.isTypeOnly),
-    ) ||
-    (getModuleFormat(fileName, text, system) === "module" &&
-      (hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
-        isReadingImportMeta(file)));
   const commonJsExports = getCommonJsExports(file);
   const commonJsFunctions = getCommonJsFunctions(file);
   const isCommonJs =
@@ -637,6 +621,7 @@ export const planModel = (
     system,
     getReactProject(file, fileName, isCommonJs, system),
     options.heldExports ?? new Map(),
+    file,
   );
   if (today.isScript) {
     return {
@@ -645,6 +630,23 @@ export const planModel = (
       exportCounts: today.exportCounts,
     };
   }
+  const isModule =
+    file.statements.some(
+      (statement) =>
+        (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
+        (ts.canHaveModifiers(statement) &&
+          (ts.getModifiers(statement) ?? []).some(
+            (modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword,
+          )) ||
+        (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+        (ts.isExportDeclaration(statement) &&
+          statement.moduleSpecifier !== undefined &&
+          !statement.isTypeOnly),
+    ) ||
+    (getModuleFormat(fileName, text, system) === "module" &&
+      (hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+        isReadingImportMeta(file) ||
+        [...today.constructors.values()].some((constructor) => constructor.module !== undefined)));
   const module = today.source;
   const config = parseConfig(today.config);
   const bindings = today.bindings;
@@ -2513,6 +2515,7 @@ export const compileModelToJsTla = (
         entries: [...plan.entries],
         hasProcess: true,
         isStrict: plan.isStrict,
+        isCompiled: true,
         reads: plan.reads,
         extensions: plan.extensions,
         assumptions: plan.assumptions,
