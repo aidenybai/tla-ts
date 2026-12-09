@@ -1,4 +1,5 @@
 import type { State } from "../evaluate";
+import { FIELDS, getFieldOf } from "./heap";
 import {
   combineHash,
   getValueHash,
@@ -8,7 +9,6 @@ import {
   type Value,
 } from "../values";
 
-const STATE_HASH_DEPTH = 2;
 const INPUT_HASH_DEPTH = 6;
 const MAX_DEPTH = 64;
 const INITIAL_SLOTS = 1024;
@@ -52,53 +52,79 @@ const isSameKey = (left: Value, right: Value, depth: number): boolean => {
   return true;
 };
 
-export const getConversionHash = (converter: number, state: Value, input: Value) =>
-  combineHash(
-    combineHash(converter, getKeyHash(state, STATE_HASH_DEPTH)),
-    getKeyHash(input, INPUT_HASH_DEPTH),
-  );
+const getConversionHash = (converter: number, stateKey: number, input: Value) =>
+  combineHash(combineHash(converter, stateKey), getKeyHash(input, INPUT_HASH_DEPTH));
 
 export class ConversionTable {
   private source: State | undefined = undefined;
   private slots = new Int32Array(INITIAL_SLOTS);
   private hashes: number[] = [];
   private converters: number[] = [];
+  private stateKeys: number[] = [];
   private states: Value[] = [];
   private inputs: Value[] = [];
   private results: Value[] = [];
+  private previousEntry = -1;
+  private previousState: Value | undefined = undefined;
+  private pendingHash = 0;
+  private pendingConverter = 0;
+  private pendingStateKey = 0;
+  private pendingState: Value = false;
+  private pendingInput: Value = false;
 
-  find(source: State, hash: number, converter: number, state: Value, input: Value) {
+  find(source: State, converter: number, state: Value, input: Value) {
     if (source !== this.source) {
       this.source = source;
       this.clear();
     }
+    const stateKey = state === this.previousState ? this.previousEntry + 1 : 0;
+    const hash = getConversionHash(converter, stateKey, input);
+    this.pendingHash = hash;
+    this.pendingConverter = converter;
+    this.pendingStateKey = stateKey;
+    this.pendingState = state;
+    this.pendingInput = input;
+    this.setPrevious(-1);
     const mask = this.slots.length - 1;
     for (let slot = getFirstSlot(hash, mask); this.slots[slot] !== 0; slot = (slot + 1) & mask) {
       const entry = this.slots[slot] - 1;
       if (
         this.hashes[entry] === hash &&
         this.converters[entry] === converter &&
+        this.stateKeys[entry] === stateKey &&
         isSameKey(this.inputs[entry], input, MAX_DEPTH) &&
-        isSameKey(this.states[entry], state, MAX_DEPTH)
+        (stateKey !== 0 || isSameKey(this.states[entry], state, MAX_DEPTH))
       ) {
+        this.setPrevious(entry);
         return this.results[entry];
       }
     }
     return undefined;
   }
 
-  add(hash: number, converter: number, state: Value, input: Value, result: Value) {
-    if (this.hashes.length === MAX_ENTRIES) this.clear();
+  add(result: Value) {
+    if (this.hashes.length === MAX_ENTRIES) {
+      this.clear();
+      this.pendingHash = getConversionHash(this.pendingConverter, 0, this.pendingInput);
+      this.pendingStateKey = 0;
+    }
     const entry = this.hashes.length;
-    this.hashes.push(hash);
-    this.converters.push(converter);
-    this.states.push(state);
-    this.inputs.push(input);
+    this.hashes.push(this.pendingHash);
+    this.converters.push(this.pendingConverter);
+    this.stateKeys.push(this.pendingStateKey);
+    this.states.push(this.pendingState);
+    this.inputs.push(this.pendingInput);
     this.results.push(result);
     if (this.hashes.length * 2 > this.slots.length) {
       this.slots = new Int32Array(this.slots.length * 2);
       for (let index = 0; index < this.hashes.length; index++) this.insert(index);
     } else this.insert(entry);
+    this.setPrevious(entry);
+  }
+
+  private setPrevious(entry: number) {
+    this.previousEntry = entry;
+    this.previousState = entry === -1 ? undefined : getFieldOf(this.results[entry], FIELDS.s);
   }
 
   private insert(entry: number) {
@@ -112,9 +138,11 @@ export class ConversionTable {
     this.slots.fill(0);
     this.hashes.length = 0;
     this.converters.length = 0;
+    this.stateKeys.length = 0;
     this.states.length = 0;
     this.inputs.length = 0;
     this.results.length = 0;
+    this.setPrevious(-1);
   }
 }
 

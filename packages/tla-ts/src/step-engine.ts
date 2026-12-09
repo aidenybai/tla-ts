@@ -41,7 +41,7 @@ import {
   type NativePorts,
   type Slot,
 } from "./step-engine/native-code";
-import { ConversionTable, getConversionHash } from "./step-engine/conversion-table";
+import { ConversionTable } from "./step-engine/conversion-table";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import { NativeHeap } from "./step-engine/native-heap";
 import { createNativePorts } from "./step-engine/native-ops";
@@ -260,8 +260,7 @@ const convert = (
   const engine = getProgram(stepEngine, context);
   const source = isNested || context.next === undefined ? undefined : context.state;
   if (source === undefined) return runConverter(stepEngine, engine, name, args);
-  const hash = getConversionHash(converter, args[0], args[1]);
-  const found = stepEngine.conversions.find(source, hash, converter, args[0], args[1]);
+  const found = stepEngine.conversions.find(source, converter, args[0], args[1]);
   if (found !== undefined) {
     addCount(counts.entries, "Convert reused");
     return found;
@@ -275,7 +274,7 @@ const convert = (
     stepEngine.fallbacks === fallbacks &&
     runtime.printed === printed
   ) {
-    stepEngine.conversions.add(hash, converter, args[0], args[1], converted);
+    stepEngine.conversions.add(converted);
   }
   return converted;
 };
