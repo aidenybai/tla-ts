@@ -545,7 +545,6 @@ interface Converter {
 interface ConstructedTable {
   construct: string;
   built: string;
-  constructs: string;
   stop: string;
 }
 
@@ -926,7 +925,6 @@ export const planModel = (
     const table = {
       construct,
       built,
-      constructs: define("Constructs", (name) => `${name}(x) == ${built}[x].c.type # "throw"`),
       stop: JSON.stringify(
         `tla-ts can't build a value with ${constructor?.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`}, as every call of it throws: `,
       ),
@@ -939,7 +937,7 @@ export const planModel = (
   ): expression is Extract<Expression, { kind: "SetFilter" }> =>
     expression.kind === "SetFilter" &&
     expression.predicate.kind === "Apply" &&
-    /^Constructs\d+$/.test(expression.predicate.operator);
+    /^Constructs\d*$/.test(expression.predicate.operator);
   const getConstructsFilters = (
     expression: Expression,
   ): Extract<Expression, { kind: "SetFilter" }>[] | undefined => {
@@ -947,6 +945,26 @@ export const planModel = (
     if (expression.kind !== "Apply" || expression.operator !== "\\cup") return undefined;
     const filters = expression.args.map(getConstructsFilters);
     return filters.every((found) => found !== undefined) ? filters.flat() : undefined;
+  };
+  const groupFilters = new Map<string, string[]>();
+  const getGroupFilters = (tables: ConstructedTable[]) => {
+    const key = tables.map((table) => table.built).join(" ");
+    const known = groupFilters.get(key);
+    if (known !== undefined) return known;
+    const isAnyBuilt = define(
+      "IsAnyBuilt",
+      (name) =>
+        `${name} == ${tables.map((table) => `(\\E x \\in DOMAIN ${table.built} : ${table.built}[x].c.type # "throw")`).join(" \\/ ")}`,
+    );
+    const operators = tables.map((table) =>
+      define(
+        "Constructs",
+        (name) =>
+          `${name}(x) == ${table.built}[x].c.type # "throw" \\/ (~${isAnyBuilt} /\\ Assert(FALSE, ${table.stop} \\o CheckText(${table.built}[x])))`,
+      ),
+    );
+    groupFilters.set(key, operators);
+    return operators;
   };
   const stopUnlessAnyBuilt = (node: unknown) => {
     if (typeof node !== "object" || node === null) return;
@@ -956,26 +974,17 @@ export const planModel = (
       for (const value of Object.values(node)) stopUnlessAnyBuilt(value);
       return;
     }
-    const tables = filters.map((filter) => getConstructedTable(filter.bound.set));
-    const isAnyBuilt = define(
-      "IsAnyBuilt",
-      (name) =>
-        `${name} == ${tables.map((table) => `(\\E x \\in DOMAIN ${table.built} : ${table.built}[x].c.type # "throw")`).join(" \\/ ")}`,
+    const operators = getGroupFilters(
+      filters.map((filter) => getConstructedTable(filter.bound.set)),
     );
     for (const [index, filter] of filters.entries()) {
-      const table = tables[index];
       const location = filter.location;
       filter.predicate = {
         kind: "Apply",
-        operator: define(
-          "Constructs",
-          (name) =>
-            `${name}(x) == ${table.built}[x].c.type # "throw" \\/ (~${isAnyBuilt} /\\ Assert(FALSE, ${table.stop} \\o CheckText(${table.built}[x])))`,
-        ),
+        operator: operators[index],
         args: [{ kind: "Identifier", name: "constructed", location }],
         location,
       };
-      stopUnlessAnyBuilt(filter.bound.set);
     }
   };
   const filterConstructed = (expression: Expression): Expression =>
@@ -983,13 +992,15 @@ export const planModel = (
       if (typeof value !== "object" || value === null || !isExpression(value)) return value;
       if (isConstructsFilter(value) && isConstructsFilter(value.bound.set)) return value.bound.set;
       if (getConstructed(value) === undefined) return value;
+      stopUnlessAnyBuilt(value);
+      getConstructedTable(value);
       const location = value.location;
       return {
         kind: "SetFilter",
         bound: { pattern: { kind: "Name", name: "constructed" }, set: value },
         predicate: {
           kind: "Apply",
-          operator: getConstructedTable(value).constructs,
+          operator: "Constructs",
           args: [{ kind: "Identifier", name: "constructed", location }],
           location,
         },
