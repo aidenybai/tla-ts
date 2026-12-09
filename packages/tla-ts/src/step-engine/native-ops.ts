@@ -425,6 +425,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       ? new NCtx(environment, context.var, context.priv, context.func, context.gen)
       : fromTla(callTla(program, "WithLex@ESRuntime", [toTla(context), environment])),
   );
+  define("Num", ["raw"], "n", (value: Value) => numberFromTla(value));
   define(
     "Reference",
     ["n", "n", "raw", "n"],
