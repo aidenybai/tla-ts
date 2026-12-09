@@ -2881,8 +2881,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (builtin === "Array" && method === "from") {
       return arrayFrom(thisValue, first, second, args.length > 2 ? args[2] : undefined);
     }
-    if (builtin === "Array" && method === "slice") return sliceArray(thisValue, first, second);
-    if (builtin === "Array" && method === "splice") return spliceArray(thisValue, args);
+    if (builtin === "Array" && (method === "slice" || method === "splice")) {
+      return method === "slice"
+        ? sliceArray(thisValue, first, second)
+        : spliceArray(thisValue, args);
+    }
     if (builtin === "Reflect" && method === "ownKeys" && first instanceof NObj) {
       const objectClass = heap().getClass(first.id);
       if (
