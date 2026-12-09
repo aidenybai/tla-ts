@@ -3033,6 +3033,32 @@ export const mix = (n: 0 | 1 | 2) => {
   });
 });
 
+describe("reads the type of a BigInt natively", () => {
+  const getSource = (expected: string) =>
+    `const values: unknown[] = [0n, -123456789012345678901234567890n, 1, "x", undefined, null, true, Symbol.iterator, {}, () => 0];
+export const kinds = (n: 0 | 1) => {
+  const summary = values.map((value) => typeof value).join(",");
+  if (n === 1 && summary !== "${expected}") throw new Error("wrong: " + summary);
+  return summary;
+};
+`;
+  const KINDS = "bigint,bigint,number,string,undefined,object,boolean,symbol,object,function";
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(KINDS), "differential");
+    expect(native.status).toBe("success");
+    expect(native.fallbacks).toEqual([]);
+    expect(getCrossed(native, ["TypeofThen"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(KINDS), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${KINDS}!`), "differential");
+    expect(native.message).toContain(`wrong: ${KINDS}`);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(`${KINDS}!`), "off")));
+  });
+});
+
 describe("pops and shortens an array natively", () => {
   const POPPED = "true,two,1,|0|0|undefined|0|2|2|false|3|1|6|1";
   const getSource = (expected: string, last: string) =>
