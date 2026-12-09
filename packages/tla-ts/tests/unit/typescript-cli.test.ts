@@ -1030,6 +1030,18 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it("checks a program whose text holds TLA+ that binds a name the runtime defines", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "quoted.ts"),
+      '// F(a) == LET L == 1 IN a\nif ([1, 2].length !== 2) throw new Error("length");\n',
+    );
+    expect(runNode(directory, "quoted.ts").status).toBe(0);
+    const result = runCli(directory, ["quoted.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+  });
+
   describe("stops where the spec binds an export's name again after it defines it", () => {
     const getModel = (name: string) =>
       `export const ${name} = (flag: boolean) => {\n  if (flag) throw new Error("${name} " + flag);\n  return 1;\n};\nexport const two = (flag: boolean) => {\n  if (flag) throw new Error("two " + flag);\n  return 2;\n};\n`;
