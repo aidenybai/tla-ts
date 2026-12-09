@@ -2460,6 +2460,64 @@ export const rank = (n: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
   });
 });
 
+describe("reads an array whose prototype turns into a proxy partway through", () => {
+  const VISITED =
+    "forEach:undefined:1;undefined;3;:0.2:1|map:0.1.2::0.2:1|slice:0.1.2::0.2:1|reduce:1;undefined;3;::0.2:1|sort:1.3.undefined::0.1.2:1";
+  const getSource = (expected: string) =>
+    `const run = (method: string) => {
+  const log: string[] = [];
+  const proxy = new Proxy(Array.prototype, {
+    has: (target, key) => {
+      log.push(String(key));
+      return key === "1" || Reflect.has(target, key);
+    },
+  });
+  const items: unknown[] = [];
+  items[2] = 3;
+  Object.defineProperty(items, 0, {
+    get: () => {
+      Object.setPrototypeOf(items, proxy);
+      return 1;
+    },
+    set: () => {},
+    configurable: true,
+    enumerable: true,
+  });
+  let seen = "";
+  const result =
+    method === "forEach"
+      ? items.forEach((value) => {
+          seen += \`\${String(value)};\`;
+        })
+      : method === "map"
+        ? Object.keys(items.map((value) => String(value))).join(".")
+        : method === "slice"
+          ? Object.keys(items.slice(0)).join(".")
+          : method === "reduce"
+            ? items.reduce((total, value) => \`\${String(total)}\${String(value)};\`, "")
+            : items.sort().map((value) => String(value)).join(".");
+  return \`\${method}:\${String(result)}:\${seen}:\${Object.keys(items).join(".")}:\${log.join(",")}\`;
+};
+export const visit = (n: 0 | 1) => {
+  const summary = ["forEach", "map", "slice", "reduce", "sort"].map(run).join("|");
+  if (summary !== "${expected}") throw new Error("wrong: " + summary);
+  return n;
+};
+`;
+
+  it("asks the proxy, as Node and JS.tla do", async () => {
+    const native = await checkModel(getSource(VISITED), "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(VISITED), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${VISITED}!`), "differential");
+    expect(native.message).toContain(`wrong: ${VISITED}`);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(`${VISITED}!`), "off")));
+  });
+});
+
 describe("pops and shortens an array natively", () => {
   const POPPED = "true,two,1,|0|0|undefined|0|2|2|false|3|1|6|1";
   const getSource = (expected: string, last: string) =>
