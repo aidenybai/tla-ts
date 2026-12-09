@@ -1458,7 +1458,7 @@ const THREAD_DEPENDENT_EXPORTS = new Set([
   "resourceLimits",
 ]);
 
-const getHostFacade = (id: string) => (system: ProgramSystem) => {
+const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
   const values = Object.keys(host).map((key) => {
@@ -1492,11 +1492,11 @@ const getHostFacade = (id: string) => (system: ProgramSystem) => {
     isComplete: names.length === values.length,
     text: `"use strict";
 const stub = (name, target) => {
-  const stop = () => process.getBuiltinModule("tla-ts:host:" + name);
+  const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
   return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
 };
 const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
-const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:host:${id}`)});
+const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
 module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}"}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? "get: (_target, key) => (Object.hasOwn(values, key) ? values[key] : stop())" : `${trap}: stop`)).join(", ")} });
 `,
   };
@@ -1519,7 +1519,9 @@ const LIBRARIES = new Map([
     "https",
     "module",
     "tty",
-  ].map((id) => [`node:${id}`, getHostFacade(id)] as const),
+    "v8",
+  ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
+  ...["url", "zlib"].map((id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const),
 ]);
 
 const getLibrary = (name: string) =>
