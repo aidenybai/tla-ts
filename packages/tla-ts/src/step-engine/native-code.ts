@@ -515,6 +515,8 @@ const REP_OF: Record<Kind, Rep> = {
   iterated: "iterated",
 };
 
+const FIRST_REPEAT_MARK = 10;
+
 const RAW_FIELDS = new Set(["lex", "var", "priv", "labels", "lets", "id", "type", "slot"]);
 
 const isLocal = (expression: Expression) =>
@@ -1856,6 +1858,9 @@ export const runLoop = (
   const loopValue = fromTla(loop);
   let context = initialContext;
   let value = start;
+  let mark = 0;
+  let remaining = 1;
+  let before: Value | undefined;
   for (;;) {
     let result: NativeValue | typeof ABRUPT;
     if (fragment === null) {
@@ -1879,5 +1884,20 @@ export const runLoop = (
     if (completion.type !== "iterate") return ABRUPT;
     context = completion.ctx;
     value = completion.value;
+    if (--remaining !== 0) continue;
+    if (mark >= FIRST_REPEAT_MARK - 1) {
+      const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+      if (before !== undefined && valuesEqual(before, after)) {
+        return crossResult(
+          natives.program,
+          "LoopFrom@ESRuntime",
+          ["state", "n", "raw", "n", "raw"],
+          [STATE, context, loop, value, mark],
+        );
+      }
+      before = after;
+    }
+    mark++;
+    remaining = 2 ** mark;
   }
 };

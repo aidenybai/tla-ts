@@ -1042,6 +1042,19 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
   });
 
+  it("reports a loop whose iterations repeat a state, which Node runs forever", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "endless.ts"),
+      "export const shrink = (values: number[], size: number) => {\n  while (values.length > size) values.pop();\n  return values.length;\n};\n",
+    );
+    const result = runCli(directory, ["endless.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      'the second argument was:\n"A loop never ends: its iterations repeat a state"',
+    );
+  });
+
   describe("stops where the spec binds an export's name again after it defines it", () => {
     const getModel = (name: string) =>
       `export const ${name} = (flag: boolean) => {\n  if (flag) throw new Error("${name} " + flag);\n  return 1;\n};\nexport const two = (flag: boolean) => {\n  if (flag) throw new Error("two " + flag);\n  return 2;\n};\n`;
