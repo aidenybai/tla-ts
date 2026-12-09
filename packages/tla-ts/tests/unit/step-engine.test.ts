@@ -2121,6 +2121,50 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("reads numbers and sequences natively", () => {
+  const getSource = (expected: string) =>
+    `const scale = [0.1, 5e-324, 1.7976931348623157e308, 9007199254740993, 4294967296, -2147483649, 0.5];
+const weigh = (first = 1, ...rest: number[]) => (first * (rest.length + 1)) / 8;
+export const sum = (items: (0 | 1 | 2)[], n: 0 | 1) => {
+  let total = n - 0.25;
+  for (const item of items) {
+    const factor = item === 0 ? weigh() : weigh(item, 4, 5);
+    for (const value of scale) total = (total + value * (item - 1) * factor) / (items.length + 1);
+  }
+  if (items.length === 2 && items[0] === 2 && items[1] === 1 && n === 1 && total !== ${expected}) {
+    throw new Error("wrong: " + total);
+  }
+  return total;
+};
+`;
+  const PORTED = ["Num@ESRuntime", "Len", "Head", "Tail", "\\o"];
+
+  it("agrees with Node and JS.tla without calling into JS.tla", async () => {
+    const native = await checkModel(getSource("2.5370075909588028e+302"), "differential");
+    expect(native.status).toBe("success");
+    expect(native.pureCrossingSites.filter((entry) => PORTED.includes(entry[0]))).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource("2.5370075909588028e+302"), "off")),
+    );
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("0"), "differential");
+    expect(native.message).toContain("wrong: 2.5370075909588028e+302");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("0"), "off")));
+  });
+
+  it("stops at the Tail of an empty sequence, as TLC does", async () => {
+    const change: [string, string] = ["Tail(listValues)", "Tail(Tail(listValues))"];
+    const source = getSource("2.5370075909588028e+302");
+    const native = await checkModel(source, "differential", "spec.ts", change);
+    expect(native.message).toContain("Attempted to apply Tail to the empty sequence.");
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(source, "off", "spec.ts", change)),
+    );
+  });
+});
+
 describe("checks set membership natively", () => {
   const getSource = (bound: number) => `export interface Fail {
   readonly _tag: "Fail";
