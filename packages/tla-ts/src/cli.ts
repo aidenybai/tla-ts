@@ -110,12 +110,14 @@ void import("./cli/shared").then((shared) => {
   process.stderr.write = getWrite(2, held);
   // V8's Sparkplug compiles warm functions to baseline code that a CLI run's mostly cold front end never repays.
   setFlagsFromString("--no-sparkplug");
-  // V8 caches only functions compiled with their script, so the CLI's modules compile whole.
+  // V8 caches only functions compiled with their script, so the CLI's modules and a program's natives compile whole.
   if (isCompileCached) setFlagsFromString("--no-lazy");
-  return import("./cli/run").then(async (module) => {
-    setFlagsFromString("--lazy");
-    await module.runCli();
-    // Node's exit drains V8's platform tasks, which finishes an incremental GC that a finished run never needs. A program's worker thread ends faster without process.exit().
-    if (!isProgram) process.exit();
-  });
+  return Promise.all([import("./cli/run"), isProgram && import("./js-tla-native")]).then(
+    async (modules) => {
+      setFlagsFromString("--lazy");
+      await modules[0].runCli();
+      // Node's exit drains V8's platform tasks, which finishes an incremental GC that a finished run never needs. A program's worker thread ends faster without process.exit().
+      if (!isProgram) process.exit();
+    },
+  );
 });
