@@ -9,7 +9,6 @@ import {
   type Value,
 } from "../values";
 
-const INPUT_HASH_DEPTH = 6;
 const MAX_DEPTH = 64;
 const INITIAL_SLOTS = 1024;
 const MAX_ENTRIES = 16_384;
@@ -28,6 +27,7 @@ const getKeyHash = (value: Value, depth: number): number => {
   let hash = value.range.length;
   if (depth === 0) return hash;
   for (let index = 0; index < value.range.length; index++) {
+    hash = combineHash(hash, getKeyHash(value.domain[index], depth - 1));
     hash = combineHash(hash, getKeyHash(value.range[index], depth - 1));
   }
   return hash;
@@ -53,7 +53,7 @@ const isSameKey = (left: Value, right: Value, depth: number): boolean => {
 };
 
 const getConversionHash = (converter: number, stateKey: number, input: Value) =>
-  combineHash(combineHash(converter, stateKey), getKeyHash(input, INPUT_HASH_DEPTH));
+  combineHash(combineHash(converter, stateKey), getKeyHash(input, MAX_DEPTH));
 
 export class ConversionTable {
   private source: State | undefined = undefined;
@@ -146,4 +146,5 @@ export class ConversionTable {
   }
 }
 
-const getFirstSlot = (hash: number, mask: number) => (Math.imul(hash, 0x9e3779b1) >>> 0) & mask;
+const getFirstSlot = (hash: number, mask: number) =>
+  Math.imul(hash, 0x9e3779b1) >>> Math.clz32(mask);
