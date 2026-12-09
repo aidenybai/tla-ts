@@ -6528,7 +6528,7 @@ const compileStep = (
       if (args.length === 2 && (expression.operator === "=" || expression.operator === "\\in")) {
         const index =
           mode === "Init"
-            ? getInitVariable(program, args[0], first.scope)
+            ? getVariable(program, args[0], first.scope)
             : getPrimedVariable(program, args[0], first.scope);
         if (index !== undefined && primed[index] === undefined) {
           return compileAssignment(program, expression, index, frame, primed, rest, mode);
@@ -6635,27 +6635,31 @@ const hasPrime = (expression: Expression): boolean =>
   expression.kind === "Enabled" ||
   getChildren(expression).some(hasPrime);
 
-// TLC assigns a variable in Init that a parameter stands for, as it does a primed one in Next.
-const getInitVariable = (
+// TLC follows a name without parameters to the argument or definition it stands for.
+const getNamedOperator = (program: Program, name: string, scope: TierScope) => {
+  const binding = scope.get(name);
+  const source = binding?.kind === "Code" ? binding.source : binding;
+  if (source?.kind === "Operator")
+    return source.definition.params.length === 0 ? source : undefined;
+  if (binding) return undefined;
+  const global = findGlobalName(name, program.environment);
+  return global?.kind === "Definition" &&
+    global.definition.kind === "Operator" &&
+    global.definition.params.length === 0
+    ? { definition: global.definition, scope: new Map() }
+    : undefined;
+};
+
+const getVariable = (
   program: Program,
   expression: Expression,
   scope: TierScope,
 ): number | undefined => {
   if (expression.kind !== "Identifier") return undefined;
-  const binding = scope.get(expression.name);
-  const source = binding?.kind === "Code" ? binding.source : binding;
-  if (source?.kind === "Operator" && source.definition.params.length === 0) {
-    return getInitVariable(program, source.definition.body, source.scope);
-  }
-  if (binding) return undefined;
+  const operator = getNamedOperator(program, expression.name, scope);
+  if (operator) return getVariable(program, operator.definition.body, operator.scope);
+  if (scope.has(expression.name)) return undefined;
   const global = findGlobalName(expression.name, program.environment);
-  if (
-    global?.kind === "Definition" &&
-    global.definition.kind === "Operator" &&
-    global.definition.params.length === 0
-  ) {
-    return getInitVariable(program, global.definition.body, new Map());
-  }
   return global?.kind === "Variable" ? global.index : undefined;
 };
 
@@ -6664,16 +6668,12 @@ const getPrimedVariable = (
   expression: Expression,
   scope: TierScope,
 ): number | undefined => {
-  // TLC finds the variable that a parameter primes in the argument it stands for.
-  const binding = expression.kind === "Identifier" ? scope.get(expression.name) : undefined;
-  if (binding?.kind === "Operator" && binding.definition.params.length === 0) {
-    return getPrimedVariable(program, binding.definition.body, binding.scope);
-  }
-  if (expression.kind !== "Prime" || expression.expression.kind !== "Identifier") return undefined;
-  const name = expression.expression.name;
-  if (scope.has(name)) return undefined;
-  const global = findGlobalName(name, program.environment);
-  return global?.kind === "Variable" ? global.index : undefined;
+  if (expression.kind === "Prime") return getVariable(program, expression.expression, scope);
+  const operator =
+    expression.kind === "Identifier"
+      ? getNamedOperator(program, expression.name, scope)
+      : undefined;
+  return operator && getPrimedVariable(program, operator.definition.body, operator.scope);
 };
 
 const compileAssignment = (
