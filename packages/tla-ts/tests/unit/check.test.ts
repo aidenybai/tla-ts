@@ -2936,6 +2936,25 @@ ASSUME TLCFP(a) = -887695703
   });
 
   it.each([
+    ["a tuple", "<<n>>", 54],
+    ["a record", '[c |-> "b", p |-> n]', 69],
+  ])(
+    "charges no cost for comparing %s with its permutation under symmetry, as TLC's permute keeps its class",
+    async (_name, value, end) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS N\nVARIABLES y, w\nInit == y = 0 /\\ w = "z"\nNext == y < 2 /\\ \\E n \\in N : y' = y + 1 /\\ w' = ${value}\nSym == Permutations(N)\n====`,
+        "CONSTANTS N = {n1, n2}\nSYMMETRY Sym\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.[1]).toEqual([
+        "line 6, col 9 to line 6, col 13 of module M: 2",
+        "|line 6, col 9 to line 6, col 9 of module M: 3",
+        `line 6, col 31 to line 6, col ${end} of module M: 4`,
+        "line 6, col 27 to line 6, col 27 of module M: 2",
+      ]);
+    },
+  );
+
+  it.each([
     ["<>(\\E k \\in {} : x = 0) /\\ <>(\\E k \\in {} : x = 0)", 1],
     ["<>(IF TRUE THEN TRUE ELSE x = 0) /\\ <>(IF TRUE THEN TRUE ELSE x = 0)", 1],
     [
