@@ -196,6 +196,12 @@ export interface RuntimeInvariant {
   module: string | undefined;
 }
 
+// V8 keeps the variables that any closure in a function captures alive with each closure, so the deferred record closes over only its arguments.
+const deferPlainRecord =
+  (...args: Parameters<typeof recordPlainModule>) =>
+  () =>
+    recordPlainModule(...args);
+
 const RUNTIME_VARIABLES = ["TLCGet", "Trace", "CounterExample"];
 export interface ResolvedModuleOperator extends ModuleOperator {
   key: string | undefined;
@@ -2107,7 +2113,7 @@ export const createEnvironment = (
       if (recorded?.isPrefix === isPrefix) return replayPlainModule(checked, recorded);
       const result = checkPlainModule(checked, plainContext, isPrefix);
       if (result) {
-        options.onPlainModule?.(parsed, () => recordPlainModule(checked, result, isPrefix));
+        options.onPlainModule?.(parsed, deferPlainRecord(checked, result, isPrefix));
       }
       return result;
     };

@@ -1,6 +1,6 @@
 {
   "name": "tla",
-  "version": "0.0.15",
+  "version": "0.0.16",
   "description": "A TLA+ interpreter and model checker in TypeScript, 2× faster than TLC",
   "keywords": [
     "formal verification",

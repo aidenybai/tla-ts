@@ -130,6 +130,18 @@ describe("evaluation errors match TLC", () => {
     expect(getFailureSummary(result)).toEqual(["error", ["0", "1", "2"], [3, 3, 0, 3], 76]);
   });
 
+  it("exits with the invariant's status when ENABLED fails in an invariant of a successor, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nA == (CASE x = 0 -> x' = 1)\nNext == x < 1 /\\ x' = x + 1\nInv == ENABLED A \\/ x > 5\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect(result.failure?.message).toBe(
+      "Evaluating invariant Inv failed.\nIn computing ENABLED, TLC encountered a CASE with no conditions true.\nline 5, col 7 to line 5, col 26 of module M",
+    );
+    expect(getFailureSummary(result)).toEqual(["error", ["0", "1"], [2, 2, 0, 2], 76]);
+  });
+
   it.each([
     [
       "0 \\in [{1} -> {2}]",
@@ -4237,6 +4249,25 @@ describe("evaluation errors match TLC", () => {
       undefined,
       [70, 22, 15],
     ]);
+  });
+
+  // Deviation from TLC: TLC prints the frames 5:10-43 and 5:38-43 of the action whose successors pass -maxSetSize in its replay.
+  it("prints the frames of the error it replays, where TLC's replay overflows an earlier action's successors past -maxSetSize", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == (\\E e \\in (x + 1)..(x + 3) : x' = e) \\/ (x' = CHOOSE e \\in {x} : e > 5)\n====",
+      config: "INIT Init\nNEXT Next",
+      maxSetSize: 2,
+    });
+    const ranges = result.failure?.callStack?.map((expression) => {
+      const range = expression.location.range;
+      return range && `${range.start.line}:${range.start.column}-${range.end.column}`;
+    });
+    expect([
+      [...new Set(ranges)],
+      [result.generatedStates, result.distinctStates, result.queuedStates],
+      result.failure?.exitCode,
+    ]).toEqual([["5:50-78", "5:55-78"], [4, 4, 3], 75]);
   });
 
   it("records where the liveness check of a state fails after a successor of it is left incomplete, like TLC", async () => {

@@ -347,6 +347,15 @@ class Document extends Node {
       removeEventListener: Node.prototype.removeEventListener,
       dispatchEvent: Node.prototype.dispatchEvent,
       ...frames,
+      get self() {
+        return view;
+      },
+      set self(value) {
+        Reflect.set(windowMissing, "self", value, view);
+      },
+      get top() {
+        return view;
+      },
     };
     Object.setPrototypeOf(view, windowMissing);
     setOwn(this, {
