@@ -1953,12 +1953,12 @@ export const frameModel = (
     const getGroupParts = (isRun: boolean, groupMask: number) => {
       let found = RUNGS.map(() => NO_PARTS);
       for (const group of constructorGroups) {
+        const typeConstructors = group.get(symbol);
+        if (typeConstructors === undefined) continue;
         const missing = getRungMask(groupMask, (index) => found[index].length === 0);
         if (missing === 0) break;
         const parts = getParts(
-          (group.get(symbol) ?? []).filter(
-            (constructor) => (constructor.runner !== undefined) === isRun,
-          ),
+          typeConstructors.filter((constructor) => (constructor.runner !== undefined) === isRun),
           missing,
         );
         const before = found;
