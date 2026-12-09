@@ -3519,6 +3519,35 @@ VARIABLE x
     });
   });
 
+  it("reads an option's argument past a character outside the Basic Multilingual Plane", () => {
+    const report = getReport({
+      Counter: COUNTER.replace(
+        "(* --algorithm",
+        "(* PlusCal options (-spec A\u{1F600}B) *)\n(* --algorithm",
+      ),
+    });
+    expect(report).toEqual({ text: "Labels added.\n", isFailed: false });
+  });
+
+  it("names an unknown option that ends in a character outside the Basic Multilingual Plane", () => {
+    const report = getReport({
+      Counter: COUNTER.replace(
+        "(* --algorithm",
+        "(* PlusCal options (-label\u{1F600}) *)\n(* --algorithm",
+      ),
+    });
+    expect(report).toEqual({
+      text: joinLines([
+        "",
+        "Unrecoverable error:",
+        " -- Command-line error: Unknown or illegal option in options statement: -label\u{1F600}..",
+        "",
+        "Labels added.",
+      ]),
+      isFailed: false,
+    });
+  });
+
   it("rejects a specification whose algorithm it cannot uncomment", () => {
     const report = getReport({
       Quote: `---- MODULE Quote ----

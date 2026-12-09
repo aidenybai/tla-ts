@@ -109,6 +109,7 @@ const NO_ENVIRONMENT = 0;
 
 const NONE: unique symbol = Symbol("none");
 const SCANNED_INDICES = 100;
+const CREATE_LIST_FROM_ARRAY_LIKE_LIMIT = 10_000_000;
 
 const isPrimitive = (value: NativeValue) =>
   typeof value === "string" ||
@@ -2719,6 +2720,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (builtin === "Function" && method === "call") {
       return isCallable(thisValue) ? callFunction(thisValue, first, args.slice(1)) : NONE;
     }
+    if (builtin === "Function" && method === "apply" && isCallable(thisValue)) {
+      return applyFunction(thisValue, first, second);
+    }
     if (builtin === "Array" && method === "push") return pushArray(thisValue, args);
     if (builtin === "Array" && method === "pop") return popArray(thisValue);
     if (builtin === "Object" && method === "keys") return getEnumerableKeys(first);
@@ -3154,6 +3158,34 @@ export const createNativePorts = (program: Program): NativePorts => {
     return objectClass === "function" || objectClass === "builtin"
       ? callObjectAt(toObject(func), thisValue, args, emptyTuple())
       : crossing("Call", ["state", "n", "n", "n"], [STATE, func, thisValue, args]);
+  };
+  const applyFunction = (
+    func: NativeValue,
+    thisValue: NativeValue,
+    list: NativeValue,
+  ): Result | typeof NONE => {
+    if (list === undefined || list === null) return callFunction(func, thisValue, []);
+    if (!(list instanceof NObj)) return NONE;
+    const listClass = heap().getClass(list.id);
+    if (listClass !== "ordinary" && listClass !== "array") return NONE;
+    const length = heap().getOwn(list.id, "length");
+    if (
+      length === undefined ||
+      !isData(length) ||
+      typeof length.value !== "number" ||
+      !Number.isInteger(length.value) ||
+      length.value < 0 ||
+      length.value > CREATE_LIST_FROM_ARRAY_LIKE_LIMIT
+    ) {
+      return NONE;
+    }
+    const values: NativeValue[] = Array.from({ length: length.value });
+    for (let index = 0; index < values.length; index++) {
+      const value = checkFetched(getV(list, String(index), list));
+      if (value === ABRUPT) return ABRUPT;
+      values[index] = value;
+    }
+    return callFunction(func, thisValue, values);
   };
   define(
     "NewNamedAt",
