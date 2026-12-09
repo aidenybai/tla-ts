@@ -813,9 +813,12 @@ export const setValueOptions = (options: ValueOptions) => {
   printing.isViewPrinted = options.isViewPrinted ?? false;
 };
 
-const viewTexts = new WeakMap<Record<string, Value>, () => string>();
+const viewTexts = new WeakMap<Record<string, Value>, (level: number | undefined) => string>();
 
-export const setViewText = (state: Record<string, Value>, getText: () => string) => {
+export const setViewText = (
+  state: Record<string, Value>,
+  getText: (level: number | undefined) => string,
+) => {
   if (printing.isViewPrinted) viewTexts.set(state, getText);
   return state;
 };
@@ -7401,9 +7404,13 @@ const formatJava = (format: string, args: string[]) => {
   return isFitting ? text : undefined;
 };
 
-export const formatState = (state: Record<string, Value>, previous?: Record<string, Value>) => {
+export const formatState = (
+  state: Record<string, Value>,
+  previous?: Record<string, Value>,
+  level?: number,
+) => {
   const getViewText = previous ? undefined : viewTexts.get(state);
-  if (getViewText) return getViewText();
+  if (getViewText) return getViewText(level);
   const entries = Object.entries(state);
   const alias = aliasNames.get(state);
   const isFormatted = alias !== undefined && "_format" in state;
@@ -7437,12 +7444,16 @@ export const formatFingerprintedState = (
   state: Record<string, Value>,
   previous: Record<string, Value> | undefined,
   fingerprinted: Value[],
+  level: number,
 ) => {
-  const text = formatState(state, previous);
+  const text = formatState(state, previous, level);
   for (const item of fingerprinted) markNormalized(item);
   return text;
 };
 
+export const formatInitialState = (state: Record<string, Value>) =>
+  formatState(state, undefined, 1);
+
 // TLCStateMut#toString evaluates the VIEW under -view, and what that throws while TLC reports an error escapes to TLC#process.
 export const formatErrorState = (state: Record<string, Value>) =>
-  withProcessException(() => formatState(state));
+  withProcessException(() => formatInitialState(state));

@@ -72,6 +72,7 @@ import {
   createRecord,
   formatErrorState,
   formatFingerprintedState,
+  formatInitialState,
   formatState,
   getDiffBase,
   getFingerprintError,
@@ -116,7 +117,7 @@ export type SimulationOutput =
       printedStates: string[];
       printFailure: string | undefined;
     }
-  | { kind: "error-state"; state: Record<string, Value> }
+  | { kind: "error-state"; state: Record<string, Value>; level: number }
   | CoverageOutput
   | TraceSpecOutput
   | { kind: "progress"; statistics: SimulationStatistics }
@@ -602,7 +603,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     if (!isComplete(state)) {
       reportMessage(
         MESSAGE_CODE.initialStateIncomplete,
-        `State is not completely specified by the initial predicate:\n${formatState(toRecord(state))}`,
+        `State is not completely specified by the initial predicate:\n${formatInitialState(toRecord(state))}`,
       );
       return EXIT_STATUS.error;
     }
@@ -613,7 +614,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         const alias = toTraceSteps([node])[0].state;
         reportMessage(
           MESSAGE_CODE.invariantViolatedInitial,
-          `Invariant ${getShownName(violated.name)} is violated by the initial state:\n${formatState(alias)}`,
+          `Invariant ${getShownName(violated.name)} is violated by the initial state:\n${formatInitialState(alias)}`,
         );
         runtime.counterExample = getInitialCounterExample(node);
         reportPostcondition();
@@ -651,7 +652,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         const alias = toTraceSteps([node])[0].state;
         reportMessage(
           MESSAGE_CODE.propertyViolatedInitial,
-          `Property ${getShownName(predicate.name)} is violated by the initial state:\n${formatState(alias)}`,
+          `Property ${getShownName(predicate.name)} is violated by the initial state:\n${formatInitialState(alias)}`,
         );
         runtime.counterExample = getInitialCounterExample(node);
         reportPostcondition();
@@ -935,7 +936,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       const fileName = `${options.behaviorFile}_${worker.id}_${worker.traceCount}`;
       const states = getTrace(currentNode, search.getTlcOrder()).map(
         (node, index) =>
-          `\\* <${getActionLabel(node.action, { version: options.version })}>\nSTATE_${index + 1} == \n${formatState(toRecord(node.state))}\n\n`,
+          `\\* <${getActionLabel(node.action, { version: options.version })}>\nSTATE_${index + 1} == \n${formatState(toRecord(node.state), undefined, node.level)}\n\n`,
       );
       writeOutputFile(
         fileName,
@@ -1002,7 +1003,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const printBehavior = (trace: TraceNode[], positions: number[]) => {
     if (traceDepth === INFINITE_DEPTH) {
       // TLC prints the error state of an unbounded behavior alone, as TLCState#toString does, without the alias.
-      output({ kind: "error-state", state: toRecord(trace[trace.length - 1].state) });
+      const last = trace[trace.length - 1];
+      output({ kind: "error-state", state: toRecord(last.state), level: last.level });
       return;
     }
     const steps: TraceStep[] = [];
@@ -1029,6 +1031,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
               environment.variables.every((name) => Object.hasOwn(step.state, name))
               ? environment.variables.map((name) => step.state[name])
               : [],
+            node.level,
           ),
         );
       } catch (error) {
