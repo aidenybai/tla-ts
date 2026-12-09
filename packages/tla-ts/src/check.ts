@@ -143,12 +143,7 @@ import {
 } from "./tlc/tlcext-operators";
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
-import {
-  launchSuccessorWorkers,
-  type SuccessorLaunch,
-  type SuccessorWorkers,
-} from "./successor-workers";
-import { encodeWorkerValues } from "./typescript/spec/worker-values";
+import type { SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import {
@@ -561,15 +556,17 @@ const searchStates = (
     output.print,
   );
   const source = options.source;
+  const launcher = options.successorWorkers;
   const launchWorkers =
     getWorkerProgram !== undefined &&
+    launcher !== undefined &&
     typeof source === "string" &&
     options.maxStoredValues === undefined &&
     options.coverage === undefined &&
     options.dump === undefined &&
     !options.isContinued
       ? () =>
-          launchSuccessorWorkers(
+          launcher.launch(
             {
               source,
               program: { ...getWorkerProgram(), plain: recordPlain?.(), localFacts },
@@ -2049,18 +2046,21 @@ const searchStates = (
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
     launched.workers = launchWorkers?.();
-    const values = encodeWorkerValues(options.preparedModules ?? [], environment);
-    return launched.workers?.start(
-      {
-        isRepeatSkipped: isLookupByFingerprint && !search.isConstrained,
-        values: values.values,
-        modules: [...loadedModules],
-        classes: [...loadedClasses],
-      },
-      values.objects,
-      states,
-      depths,
-      index,
+    const values = launcher?.encodeValues(options.preparedModules ?? [], environment);
+    return (
+      values &&
+      launched.workers?.start(
+        {
+          isRepeatSkipped: isLookupByFingerprint && !search.isConstrained,
+          values: values.values,
+          modules: [...loadedModules],
+          classes: [...loadedClasses],
+        },
+        values.objects,
+        states,
+        depths,
+        index,
+      )
     );
   };
   const addGenerated = (count: number) => {

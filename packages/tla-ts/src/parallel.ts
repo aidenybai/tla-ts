@@ -33,7 +33,7 @@ import {
 import { getSpecDescription } from "./spec-description";
 import { forEachInitialState } from "./successors";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
-import { createStateEncoder, type EncodedStates } from "./transfer";
+import type { EncodedStates, StateEncoder } from "./transfer";
 import { createCanonicalizer, getUnorderedString, type Value } from "./values";
 import { spawnWorker } from "./worker";
 
@@ -145,6 +145,7 @@ export const checkWithClock = async (
       },
     };
   };
+  const transfer = (options.workers ?? 1) < 2 ? undefined : await import("./transfer");
   const checkAttempt = (attemptOptions: CheckOptions & CliSettings) => {
     const config =
       typeof attemptOptions.config === "string"
@@ -161,9 +162,8 @@ export const checkWithClock = async (
         { isTypedTierSkipped: true },
       );
     };
-    const workerCount = attemptOptions.workers ?? 1;
     const isSequential =
-      workerCount < 2 ||
+      transfer === undefined ||
       typeof SharedArrayBuffer !== "function" ||
       attemptOptions.dump !== undefined ||
       attemptOptions.coverage !== undefined ||
@@ -185,7 +185,13 @@ export const checkWithClock = async (
         description.isNextOverlapping ||
         search.isImpure()
           ? undefined
-          : checkWithWorkers(config, attemptOptions, createAttempt(), fallBack),
+          : checkWithWorkers(
+              config,
+              attemptOptions,
+              createAttempt(),
+              fallBack,
+              transfer.createStateEncoder,
+            ),
     });
   };
   const checkLearning = async (
@@ -200,11 +206,15 @@ export const checkWithClock = async (
       return checkLearning({ ...attemptOptions, ...attemptOptions.learnEvalSource(error.key) });
     }
   };
-  return checkLearning(
+  const natives =
     options.natives === undefined && options.preparedModules !== undefined
-      ? { ...options, natives: (await import("./js-tla-native")).natives }
-      : options,
-  );
+      ? (await import("./js-tla-native")).natives
+      : options.natives;
+  const successorWorkers =
+    options.successorWorkers === undefined && options.getWorkerProgram !== undefined
+      ? (await import("./successor-workers")).successorWorkerLauncher
+      : options.successorWorkers;
+  return checkLearning({ ...options, natives, successorWorkers });
 };
 
 const checkWithWorkers = async (
@@ -212,6 +222,7 @@ const checkWithWorkers = async (
   options: CheckOptions & Pick<CliSettings, "natives">,
   attempt: Attempt,
   fallBack: (createdString?: string) => CheckResult | Promise<CheckResult>,
+  createStateEncoder: () => StateEncoder,
 ): Promise<CheckResult> => {
   const workerCount = options.workers ?? 1;
   const report = attempt.onProgress;

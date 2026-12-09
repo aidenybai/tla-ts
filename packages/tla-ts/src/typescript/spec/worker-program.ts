@@ -1,9 +1,8 @@
-import { type LetOwners, type LocalFacts, noteLetOwners } from "../../dependencies";
+import { type LetOwners, type LocalFacts, noteLetOwners, shareNumbers } from "../../dependencies";
 import { TlaError, TlaGraphError } from "../../errors";
 import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
 import { getBuiltBody } from "../../lazy-body";
 import { type PlainRecord, replayDefinitionNames } from "../../plain-module";
-import { shareNumbers } from "../../transfer";
 import type { PreparedModule } from "../../tlc/order";
 import { type CodeRows, installCodeStore, shareCodeRows } from "./code-store";
 import { layOutLazyModule, type ShippedLayout } from "./code-tree";
