@@ -214,6 +214,7 @@ export const findUnnamedCommonJsExport = (sourceFile: ts.SourceFile) => {
       ?.left ??
     (whole !== undefined &&
     (ts.isFunctionLike(whole.right) ||
+      (ts.isIdentifier(whole.right) && isFunctionName(sourceFile, whole.right.text)) ||
       (ts.isObjectLiteralExpression(whole.right) &&
         whole.right.properties.some(
           (property) =>
@@ -263,20 +264,23 @@ export const hasExports = (sourceFile: ts.SourceFile) =>
         )),
   );
 
+const isFunctionName = (sourceFile: ts.SourceFile, name: string) =>
+  sourceFile.statements.some((other) =>
+    ts.isFunctionDeclaration(other)
+      ? other.name?.text === name && other.body !== undefined
+      : ts.isVariableStatement(other) &&
+        other.declarationList.declarations.some(
+          (declaration) =>
+            ts.isIdentifier(declaration.name) &&
+            declaration.name.text === name &&
+            getAnyFunction(declaration)?.body !== undefined,
+        ),
+  );
+
 const isFunctionExportedByDefault = (sourceFile: ts.SourceFile, statement: ts.ExportAssignment) => {
   const expression = statement.expression;
   return ts.isIdentifier(expression) && statement.isExportEquals !== true
-    ? sourceFile.statements.some((other) =>
-        ts.isFunctionDeclaration(other)
-          ? other.name?.text === expression.text && other.body !== undefined
-          : ts.isVariableStatement(other) &&
-            other.declarationList.declarations.some(
-              (declaration) =>
-                ts.isIdentifier(declaration.name) &&
-                declaration.name.text === expression.text &&
-                getAnyFunction(declaration)?.body !== undefined,
-            ),
-      )
+    ? isFunctionName(sourceFile, expression.text)
     : getFunction(statement)?.body !== undefined;
 };
 

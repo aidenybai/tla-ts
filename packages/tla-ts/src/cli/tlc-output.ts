@@ -40,7 +40,7 @@ import {
   MESSAGE_LEVEL,
   type MessagePrinter,
 } from "../tlc/messages";
-import { formatErrorState, formatState, getDiffBase } from "../values";
+import { formatErrorState, formatInitialState, formatState, getDiffBase } from "../values";
 import type { SeededArguments } from "./tlc-arguments";
 
 const printInitialStatesProgress = (printer: MessagePrinter, count: number) =>
@@ -86,7 +86,7 @@ const printTraceOutput = (printer: MessagePrinter, lines: OutputLine[] | undefin
     printer.print(
       headline.code,
       MESSAGE_LEVEL.error,
-      `${headline.text}\n${formatState(line.state)}`,
+      `${headline.text}\n${formatInitialState(line.state)}`,
     );
   }
 };
@@ -138,6 +138,7 @@ const printTrace = (
         formatState(
           step.state,
           isDiffed ? getDiffBase(step.state, trace[index - 1].state) : undefined,
+          index + 1,
         ),
       );
     }
@@ -471,7 +472,7 @@ const printViolation = (status: CheckStatus, violation: Violation, printer: Mess
   if (isInitial) printTraceOutput(printer, violation.trace[0].aliasOutput);
   if (headline) {
     const text = isInitial
-      ? `${headline.text}\n${formatState(violation.trace[0].state)}`
+      ? `${headline.text}\n${formatInitialState(violation.trace[0].state)}`
       : headline.text;
     print(headline.code, MESSAGE_LEVEL.error, text);
   }
@@ -726,7 +727,11 @@ export const printSimulation = (
       return;
     case "error-state":
       print(MESSAGE_CODE.errorState, MESSAGE_LEVEL.none, "The error state is:\n");
-      print(MESSAGE_CODE.statePrint1, MESSAGE_LEVEL.state, `:\n${formatState(output.state)}`);
+      print(
+        MESSAGE_CODE.statePrint1,
+        MESSAGE_LEVEL.state,
+        `:\n${formatState(output.state, undefined, output.level)}`,
+      );
       return;
     case "progress": {
       const statistics = output.statistics;

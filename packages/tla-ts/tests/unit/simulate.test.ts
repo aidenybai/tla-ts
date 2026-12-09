@@ -863,6 +863,65 @@ it("learns from a behavior whose stuttering steps the liveness check drops under
   ]);
 });
 
+it.each([
+  [
+    "each state of the behavior",
+    "INVARIANT Inv",
+    10,
+    undefined,
+    "<<0, 1>> <<1, 2>> <<2, 3>> <<3, 4>>",
+  ],
+  ["the error state of an unbounded behavior", "INVARIANT Inv", 2147483647, undefined, "<<3, 4>>"],
+  ["each state of a behavior file", "", 6, "t", "<<0, 1>> <<1, 2>> <<2, 3>> <<3, 4>> <<4, 5>>"],
+  ["an initial state that violates an invariant", "INVARIANT InvInit", 10, undefined, "<<0, 1>>"],
+  [
+    "an initial state an invariant fails to evaluate on",
+    "INVARIANT InvError",
+    10,
+    undefined,
+    "<<0, 1>>",
+  ],
+])(
+  'prints the VIEW of %s at the printed state\'s level, as TLC evaluates TLCGet("level") on that state',
+  (_kind, config, traceDepth, behaviorFile, views) => {
+    const lines: string[] = [];
+    simulate({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' \\in {x, x + 1}\nView == <<x, TLCGet("level")>>\nInv == x < 3\nInvInit == x > 0\nInvError == x + {} = 1\n====',
+      config: `INIT Init\nNEXT Next\nVIEW View\n${config}`,
+      seed: 4n,
+      traceDepth,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      isViewPrinted: true,
+      behaviorFile,
+      writeFile: (_path, content) => {
+        if (typeof content === "string") lines.push(content);
+      },
+      onSimulation: (output) =>
+        printSimulation(
+          {
+            isTool: false,
+            isDiffTrace: false,
+            version: "master",
+            print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+            printOutput: (text) => lines.push(text),
+          },
+          output,
+          Date.now(),
+        ),
+    });
+    expect(
+      lines
+        .join("\n")
+        .match(/<<\d, \d>>/g)
+        ?.join(" "),
+    ).toBe(views);
+  },
+);
+
 it.each([false, true])(
   "reports a set beyond -maxSetSize as TLC's WrongInvocationException and prints the summary after the behavior (generating: %s)",
   (isGenerating) => {

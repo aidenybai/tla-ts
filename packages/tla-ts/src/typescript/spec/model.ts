@@ -920,10 +920,20 @@ export const planModel = (
       (name) =>
         `${name} == TLCEval([x \\in ${printExpression(domain)} |-> ${construct}(${stepStart}, x)])`,
     );
+    const constructor = today.constructors.get(getConstructed(domain)?.name ?? "");
+    const call = `${constructor?.isNew === true ? "new " : ""}${constructor?.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor?.path.join(".")}`;
+    const isAnyBuilt = define(
+      "IsAnyBuilt",
+      (name) => `${name} == \\E x \\in DOMAIN ${built} : ${built}[x].c.type # "throw"`,
+    );
     const table = {
       construct,
       built,
-      constructs: define("Constructs", (name) => `${name}(x) == ${built}[x].c.type # "throw"`),
+      constructs: define(
+        "Constructs",
+        (name) =>
+          `${name}(x) == ${built}[x].c.type # "throw" \\/ (~${isAnyBuilt} /\\ Assert(FALSE, ${JSON.stringify(`tla-ts can't build a value with ${constructor?.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`}, as every call of it throws: `)} \\o CheckText(${built}[x])))`,
+      ),
     };
     constructedTables.set(key, table);
     return table;

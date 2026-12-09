@@ -47,6 +47,7 @@ import {
   createModelValue,
   formatErrorState,
   formatFingerprintedState,
+  formatInitialState,
   formatState,
   getSetBound,
   isSameValue,
@@ -326,7 +327,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (!state.every((value) => value !== undefined)) {
         message(
           MESSAGE_CODE.initialStateIncomplete,
-          `State is not completely specified by the initial predicate:\n${formatState(toRecord(state))}`,
+          `State is not completely specified by the initial predicate:\n${formatInitialState(toRecord(state))}`,
         );
         return MESSAGE_CODE.initialStateIncomplete;
       }
@@ -349,7 +350,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       const reportInvariant = (name: string) =>
         message(
           MESSAGE_CODE.invariantViolatedInitial,
-          `Invariant ${getShownName(name)} is violated by the initial state:\n${formatState(alias())}`,
+          `Invariant ${getShownName(name)} is violated by the initial state:\n${formatInitialState(alias())}`,
         );
       if (isContinued) {
         search.forEachViolatedInvariant(state, (invariant) => {
@@ -366,7 +367,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (predicate) {
         message(
           MESSAGE_CODE.propertyViolatedInitial,
-          `Property ${getShownName(predicate.name)} is violated by the initial state:\n${formatState(alias())}`,
+          `Property ${getShownName(predicate.name)} is violated by the initial state:\n${formatInitialState(alias())}`,
         );
         return MESSAGE_CODE.propertyViolatedInitial;
       }
@@ -483,8 +484,9 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
               record,
               options.isDiffTrace ? records[index - 1] : undefined,
               Object.values(record),
+              index + 1,
             )
-          : formatState(record),
+          : formatState(record, undefined, index + 1),
       ),
       isInvariant,
     });

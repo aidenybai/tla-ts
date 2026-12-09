@@ -14,7 +14,9 @@ import {
   TlaSyntaxError,
 } from "../../src";
 import type { CheckResult, OutputLine } from "../../src/check";
+import { printCheckProgress, printResult, type Timing } from "../../src/cli/tlc-output";
 import { createSanyError, UNEXPECTED_EVAL_EXCEPTION, UNEXPECTED_EXCEPTION } from "../../src/errors";
+import { formatMessage, type MessagePrinter } from "../../src/tlc/messages";
 import type { TlcVersion } from "../../src/tlc/version";
 import { formatState } from "../../src/values";
 import {
@@ -1619,6 +1621,62 @@ IsTwo == x \\in {2, 3}
         isViewPrinted: true,
       });
       expect(formatState(result.violation?.trace[0].state ?? {})).toBe(text);
+    },
+  );
+
+  it.each([
+    ["an invariant violation", "x' = x + 1", "INVARIANT Inv", "<<0, 1>> <<1, 2>> <<2, 0>>"],
+    ["a deadlock", "x < 2 /\\ x' = x + 1", "", "<<0, 1>> <<1, 2>> <<2, 0>>"],
+    [
+      "a failed next-state relation",
+      "IF x = 2 THEN x' = x + {} ELSE x' = x + 1",
+      "",
+      "<<0, 1>> <<1, 2>> <<2, 0>>",
+    ],
+    [
+      "a liveness violation",
+      "x' = (x + 1) % 2",
+      "PROPERTY Live",
+      "<<0, 1>> <<1, 2>> <<0, 0>> <<1, 1>> <<0, 2>> <<1, 0>>",
+    ],
+    [
+      "an invariant that fails to evaluate on the initial state",
+      "x' = x + 1",
+      "INVARIANT InvError",
+      "<<0, 1>>",
+    ],
+  ])(
+    'prints the VIEW of each state in the trace of %s at that state\'s level, as TLC evaluates TLCGet("level") on the printed state',
+    async (_kind, next, property, views) => {
+      const lines: string[] = [];
+      const printer: MessagePrinter = {
+        isTool: false,
+        isDiffTrace: false,
+        version: "master",
+        print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+        printOutput: (text) => lines.push(text),
+      };
+      const timing: Timing = {
+        startTime: Date.now(),
+        isParsed: true,
+        livenessStartTime: undefined,
+        lastProgress: undefined,
+      };
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nInv == x < 2\nInvError == x + {} = 1\nLive == <>(x = 5)\nView == <<x, TLCGet("level") % 3>>\n====`,
+        config: `SPECIFICATION Spec\nVIEW View\n${property}`,
+        isViewPrinted: true,
+        onProgress: (progress) => {
+          if (progress.kind === "violation") printCheckProgress(printer, progress, timing, ".");
+        },
+      });
+      printResult(result, printer, timing);
+      expect(
+        lines
+          .join("\n")
+          .match(/<<\d, \d>>/g)
+          ?.join(" "),
+      ).toBe(views);
     },
   );
 

@@ -3350,7 +3350,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (length === undefined || !isData(length) || typeof length.value !== "number") return NONE;
     for (let index = 0; index < length.value; index++) {
       const key = String(index);
-      if (method !== "find" && hasOrdinaryProperty(target, key) !== true) continue;
+      if (method !== "find" && !hasIndex(target, key)) continue;
       const value = checkFetched(getV(target, key, target));
       if (value === ABRUPT) return ABRUPT;
       const result = callFunction(callback, thisArg, [value, index, target]);
@@ -3505,7 +3505,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (made === NONE) return NONE;
     for (let index = 0; index < length; index++) {
       const key = String(index);
-      if (hasOrdinaryProperty(toObject(target), key) !== true) continue;
+      if (!hasIndex(toObject(target), key)) continue;
       const value = checkFetched(getV(toObject(target), key, target));
       if (value === ABRUPT) return ABRUPT;
       const result = callFunction(callback, thisArg, [value, index, target]);
@@ -3528,7 +3528,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (made === NONE) return NONE;
     for (let index = first; index < final; index++) {
       const key = String(index);
-      if (hasOrdinaryProperty(toObject(target), key) !== true) continue;
+      if (!hasIndex(toObject(target), key)) continue;
       const value = checkFetched(getV(toObject(target), key, target));
       if (value === ABRUPT) return ABRUPT;
       if (createDataPropertyOrThrow(made, String(index - first), value) === ABRUPT) {
@@ -3729,7 +3729,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     let index = method === "reduce" ? 0 : length - 1;
     let accumulator: Result = args.length > 1 ? args[1] : undefined;
     if (args.length < 2) {
-      while (index !== bound && hasOrdinaryProperty(object, String(index)) !== true) {
+      while (index !== bound && !hasIndex(object, String(index))) {
         index += step;
       }
       if (index === bound) return NONE;
@@ -3739,7 +3739,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     for (; index !== bound; index += step) {
       const key = String(index);
-      if (hasOrdinaryProperty(object, key) !== true) continue;
+      if (!hasIndex(object, key)) continue;
       const value = checkFetched(getV(object, key, target));
       if (value === ABRUPT) return ABRUPT;
       accumulator = callFunction(callback, undefined, [accumulator, value, index, target]);
@@ -3908,7 +3908,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const items: NativeValue[] = [];
     for (let index = 0; index < length; index++) {
       const key = String(index);
-      if (hasOrdinaryProperty(object, key) !== true) continue;
+      if (!hasIndex(object, key)) continue;
       const value = checkFetched(getV(object, key, target));
       if (value === ABRUPT) return ABRUPT;
       items.push(value);
