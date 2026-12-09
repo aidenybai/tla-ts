@@ -1478,6 +1478,71 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     privateMethods: renameElements,
     initializers: renameInitializers,
   };
+  let renamedNode = 0;
+  const getChangedWeakMapData = (data: FunctionValue) => {
+    if (reused === undefined || isWeakRegionMoved || renamedNode > reused.fromObjectSize) {
+      return undefined;
+    }
+    const fromRecord = reused.getFromObject(renamedNode);
+    if (get(fromRecord, FIELDS.class) !== "weakMap") return undefined;
+    const fromData = toFiniteFunction(get(get(fromRecord, FIELDS.slots), FIELDS.weakMapData));
+    let hash = getValueHash(fromData);
+    if (isUnfingerprintableHash(hash)) return undefined;
+    let fingerprint = getValueFingerprint(fromData);
+    const domain: Value[] = [];
+    const range: Value[] = [];
+    let isOrderKept = true;
+    let fromIndex = 0;
+    for (let position = 0; position < data.domain.length; position++) {
+      const key = data.domain[position];
+      const isFromKey = fromIndex < fromData.domain.length && fromData.domain[fromIndex] === key;
+      const fromValue = isFromKey ? fromData.range[fromIndex++] : undefined;
+      const keyNumber = getWeakKeyNumber(key);
+      const isKeyKept = keyNumber === getNumber(key, FIELDS.id);
+      if (keyNumber !== undefined && !isKeyKept) isOrderKept = false;
+      const renamedValue = keyNumber === undefined ? undefined : renameMaybe(data.range[position]);
+      if (isKeyKept && renamedValue !== undefined && renamedValue === fromValue) {
+        domain.push(key);
+        range.push(renamedValue);
+        continue;
+      }
+      if (fromValue !== undefined) {
+        hash = (hash - getEntryContribution(getValueHash(key), getValueHash(fromValue))) | 0;
+        fingerprint =
+          (fingerprint -
+            getEntryFingerprintOf(getValueFingerprint(key), getValueFingerprint(fromValue))) |
+          0;
+      }
+      if (renamedValue === undefined) continue;
+      const renamedKey = isFromKey && isKeyKept ? key : renameValue(key);
+      domain.push(renamedKey);
+      range.push(renamedValue);
+      const keyHash = getValueHash(renamedKey);
+      const valueHash = getValueHash(renamedValue);
+      if (isUnfingerprintableHash(keyHash) || isUnfingerprintableHash(valueHash)) return undefined;
+      hash = (hash + getEntryContribution(keyHash, valueHash)) | 0;
+      fingerprint =
+        (fingerprint +
+          getEntryFingerprintOf(
+            getValueFingerprint(renamedKey),
+            getValueFingerprint(renamedValue),
+          )) |
+        0;
+    }
+    if (fromIndex !== fromData.domain.length) return undefined;
+    const renamed = isOrderKept
+      ? createSortedFunction(domain, range)
+      : createFunction(domain.map((key, position): [Value, Value] => [key, range[position]]));
+    if (canonicalCounts.isDifferential) {
+      const recomputed = createSortedFunction(renamed.domain, renamed.range);
+      if (getValueHash(recomputed) !== hash || getValueFingerprint(recomputed) !== fingerprint) {
+        throw new TlaEvaluationError("A WeakMap's adjusted hash differs from its full hash");
+      }
+    }
+    renamed.hash = hash;
+    renamed.fingerprint = fingerprint;
+    return renamed;
+  };
   const renameSlots = (object: Value) => {
     const objectClass = getString(object, FIELDS.class);
     const slots = get(object, FIELDS.slots);
@@ -1518,6 +1583,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         return except(slots, {
           weakMapData: (inner) => {
             const data = toFiniteFunction(inner);
+            const changedData = getChangedWeakMapData(data);
+            if (changedData !== undefined) return changedData;
             const domain: Value[] = [];
             const range: Value[] = [];
             let isOrderKept = true;
@@ -1786,6 +1853,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         : makeLater(page.sources[slot], located, page.plans[slot], slots);
     }
     isEveryPositionKept = true;
+    renamedNode = node;
     const renamed = markCanonical(renameRecord(record));
     if (!isEveryPositionKept) walkedLocations.set(node, undefined);
     const hash = getValueHash(renamed);

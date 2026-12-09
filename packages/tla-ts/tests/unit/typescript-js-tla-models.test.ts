@@ -634,6 +634,28 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("keeps the WeakMap entries a step leaves and renames the ones it adds", () => {
+    const getSource = (operator: string) =>
+      `const rows = Array.from({ length: 50 }, (_, index) => ({ index }));\nconst cache = new WeakMap<object, number | { keys?: object[] }>();\nrows.forEach((row, index) => cache.set(row, index));\nlet count = 0;\nexport const tick = () => {\n  if (count < 3) {\n    const holder: { keys?: object[] } = {};\n    const first = {};\n    const second = {};\n    holder.keys = [second, first];\n    cache.set(rows[3], holder);\n    cache.set(first, count);\n    cache.set(second, -1 - count);\n    if (count === 2) cache.delete(rows[10]);\n    count += 1;\n  }\n};\nexport const isCached = () => {\n  const holder = cache.get(rows[3]);\n  return (\n    count ${operator} 3 &&\n    rows.every((row, index) => index === 3 || cache.get(row) === (index === 10 && count === 3 ? undefined : index)) &&\n    (typeof holder === "object" ? holder.keys !== undefined && cache.get(holder.keys[1]) === count - 1 && cache.get(holder.keys[0]) === -count : count === 0 && holder === 3)\n  );\n};\n`;
+
+    it("agrees with Node", async () => {
+      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 4, 4]);
+    });
+
+    it("rejects another result", async () => {
+      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 4, 4]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      const result = await checkModel(getSource("<="), "spec.ts", "compared");
+      expect(getCounts(result)).toEqual(["deadlock", 4, 4]);
+      expect(result.fallbacks.map((fallback) => fallback[0])).toEqual([
+        "the start has no walk log",
+      ]);
+      expect(result.reused).toBeGreaterThan(0);
+    });
+  });
+
   describe("checks a function named as one of the runtime's operators", () => {
     const getSource = (thrown: number) =>
       `export function BigInt(n: 0 | 1) {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n;\n}\n`;
