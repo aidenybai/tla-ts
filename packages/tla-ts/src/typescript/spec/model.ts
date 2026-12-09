@@ -546,6 +546,7 @@ interface ConstructedTable {
   construct: string;
   built: string;
   constructs: string;
+  stop: string;
 }
 
 interface ModelPlan {
@@ -922,17 +923,12 @@ export const planModel = (
     );
     const constructor = today.constructors.get(getConstructed(domain)?.name ?? "");
     const call = `${constructor?.isNew === true ? "new " : ""}${constructor?.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor?.path.join(".")}`;
-    const isAnyBuilt = define(
-      "IsAnyBuilt",
-      (name) => `${name} == \\E x \\in DOMAIN ${built} : ${built}[x].c.type # "throw"`,
-    );
     const table = {
       construct,
       built,
-      constructs: define(
-        "Constructs",
-        (name) =>
-          `${name}(x) == ${built}[x].c.type # "throw" \\/ (~${isAnyBuilt} /\\ Assert(FALSE, ${JSON.stringify(`tla-ts can't build a value with ${constructor?.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`}, as every call of it throws: `)} \\o CheckText(${built}[x])))`,
+      constructs: define("Constructs", (name) => `${name}(x) == ${built}[x].c.type # "throw"`),
+      stop: JSON.stringify(
+        `tla-ts can't build a value with ${constructor?.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`}, as every call of it throws: `,
       ),
     };
     constructedTables.set(key, table);
@@ -944,6 +940,44 @@ export const planModel = (
     expression.kind === "SetFilter" &&
     expression.predicate.kind === "Apply" &&
     /^Constructs\d+$/.test(expression.predicate.operator);
+  const getConstructsFilters = (
+    expression: Expression,
+  ): Extract<Expression, { kind: "SetFilter" }>[] | undefined => {
+    if (isConstructsFilter(expression)) return [expression];
+    if (expression.kind !== "Apply" || expression.operator !== "\\cup") return undefined;
+    const filters = expression.args.map(getConstructsFilters);
+    return filters.every((found) => found !== undefined) ? filters.flat() : undefined;
+  };
+  const stopUnlessAnyBuilt = (node: unknown) => {
+    if (typeof node !== "object" || node === null) return;
+    const filters =
+      !Array.isArray(node) && isExpression(node) ? getConstructsFilters(node) : undefined;
+    if (filters === undefined) {
+      for (const value of Object.values(node)) stopUnlessAnyBuilt(value);
+      return;
+    }
+    const tables = filters.map((filter) => getConstructedTable(filter.bound.set));
+    const isAnyBuilt = define(
+      "IsAnyBuilt",
+      (name) =>
+        `${name} == ${tables.map((table) => `(\\E x \\in DOMAIN ${table.built} : ${table.built}[x].c.type # "throw")`).join(" \\/ ")}`,
+    );
+    for (const [index, filter] of filters.entries()) {
+      const table = tables[index];
+      const location = filter.location;
+      filter.predicate = {
+        kind: "Apply",
+        operator: define(
+          "Constructs",
+          (name) =>
+            `${name}(x) == ${table.built}[x].c.type # "throw" \\/ (~${isAnyBuilt} /\\ Assert(FALSE, ${table.stop} \\o CheckText(${table.built}[x])))`,
+        ),
+        args: [{ kind: "Identifier", name: "constructed", location }],
+        location,
+      };
+      stopUnlessAnyBuilt(filter.bound.set);
+    }
+  };
   const filterConstructed = (expression: Expression): Expression =>
     JSON.parse(JSON.stringify(expression), (_value, value: unknown) => {
       if (typeof value !== "object" || value === null || !isExpression(value)) return value;
@@ -962,6 +996,11 @@ export const planModel = (
         location,
       };
     });
+  const filterBuilt = (expression: Expression) => {
+    const filtered = filterConstructed(expression);
+    stopUnlessAnyBuilt(filtered);
+    return filtered;
+  };
   const opaque = new Set<string>();
   const lowerings = new Map<string, string | undefined>();
   const lowerAs = (name: string, innerText: string | undefined) => {
@@ -1058,7 +1097,7 @@ export const planModel = (
               ...renamed,
               bounds: renamed.bounds.map((bound) => ({
                 ...bound,
-                set: filterConstructed(bound.set),
+                set: filterBuilt(bound.set),
               })),
             }
           : renamed,
@@ -1426,7 +1465,7 @@ export const planModel = (
         `tla-ts can't read today's state in ${printExpression(expression)} on JS.tla yet`,
       );
     }
-    return filterConstructed(copyDefinitions(renameModelValues(expression)));
+    return filterBuilt(copyDefinitions(renameModelValues(expression)));
   };
   const getApplication = (expression: Expression): Application | undefined =>
     expression.kind === "Apply" && exported.has(expression.operator)
