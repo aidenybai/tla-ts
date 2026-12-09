@@ -1626,7 +1626,7 @@ export const isEnabled = (expression: Expression, context: Context): boolean => 
   const outerControl = runtime.evalControl;
   runtime.evalControl = "Enabled";
   try {
-    if (environment.callStack || (environment.coverage && environment.coverage.current >= 0)) {
+    if (environment.callStack || environment.coverage) {
       return replayEnabled(expression, context.scope, state, environment);
     }
     const run: Run = {

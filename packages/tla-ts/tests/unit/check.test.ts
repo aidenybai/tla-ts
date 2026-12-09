@@ -2955,6 +2955,35 @@ ASSUME TLCFP(a) = -887695703
   );
 
   it.each([
+    ["fairness", "WF_vars(Add) /\\ WF_vars(Look)", "<>(x = 2)"],
+    ["a property", "WF_vars(Add)", "[]<>(ENABLED Look \\/ x = 2)"],
+  ])(
+    "charges the sets a state holds for each ENABLED that liveness checks in %s, as TLC's enabled enumerates them",
+    async (_name, fairness, property) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES s, x\nvars == <<s, x>>\nInit == s = {} /\\ x = 0\nAdd == x < 2 /\\ x' = x + 1 /\\ s' = s \\cup {x}\nLook == \\E c \\in s : c > 5\nNext == Add \\/ (Look /\\ UNCHANGED vars)\nSpec == Init /\\ [][Next]_vars /\\ ${fairness}\nProp == ${property}\n====`,
+        "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.slice(0, 2)).toEqual([
+        [
+          "line 5, col 9 to line 5, col 14 of module M: 1:3",
+          "line 5, col 19 to line 5, col 23 of module M: 1",
+        ],
+        [
+          "line 6, col 8 to line 6, col 12 of module M: 2",
+          "|line 6, col 8 to line 6, col 8 of module M: 3",
+          "line 6, col 17 to line 6, col 26 of module M: 2",
+          "line 6, col 31 to line 6, col 45 of module M: 2",
+          "|line 6, col 36 to line 6, col 45 of module M: 2",
+          "||line 6, col 36 to line 6, col 36 of module M: 2",
+          "||line 6, col 43 to line 6, col 45 of module M: 2:8",
+          "|||line 6, col 44 to line 6, col 44 of module M: 2",
+        ],
+      ]);
+    },
+  );
+
+  it.each([
     ["<>(\\E k \\in {} : x = 0) /\\ <>(\\E k \\in {} : x = 0)", 1],
     ["<>(IF TRUE THEN TRUE ELSE x = 0) /\\ <>(IF TRUE THEN TRUE ELSE x = 0)", 1],
     [

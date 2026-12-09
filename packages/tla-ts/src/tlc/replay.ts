@@ -1390,10 +1390,7 @@ const createReplay = (
 ): Replay => ({
   environment,
   callStack: environment.callStack,
-  coverage:
-    kind === "enabled" && environment.coverage !== undefined && environment.coverage.current < 0
-      ? undefined
-      : environment.coverage,
+  coverage: environment.coverage,
   isInit: kind === "init",
   isEnabled: kind === "enabled",
   current,
