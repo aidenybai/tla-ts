@@ -482,9 +482,46 @@ const pushSlot = (
   slots.plans[offset] = plan;
 };
 
+const keepSlots = (slots: Slots, page: CanonicalPage, first: number, end: number) => {
+  for (let slot = first; slot < end; slot++) {
+    slots.hashes[slot] = page.hashes[slot];
+    slots.fingerprints[slot] = page.fingerprints[slot];
+    slots.isInPlace[slot] = 1;
+    slots.records[slot] = page.records[slot];
+    slots.sources[slot] = page.sources[slot];
+    slots.plans[slot] = page.plans[slot];
+  }
+  slots.count = end;
+};
+
 const WEAK_CLASSES = new Set(["weakMap", "weakSet", "weakRef"]);
 
 const ENTRY_CLASSES = new Set(["map", "set"]);
+
+const setClassBits = (edges: Int32Array, source: Value, slot: number) => {
+  const objectClass = getString(source, FIELDS.class);
+  if (objectClass === "promise") {
+    setSlotBit(edges, PROMISE_BITS, slot);
+    const promise = get(source, FIELDS.slots);
+    if (get(promise, FIELDS.state) === "rejected" && get(promise, FIELDS.isHandled) !== true) {
+      setSlotBit(edges, REJECTION_BITS, slot);
+    }
+  }
+  if (WEAK_CLASSES.has(objectClass)) setSlotBit(edges, WEAK_CLASS_BITS, slot);
+  if (ENTRY_CLASSES.has(objectClass)) setSlotBit(edges, ENTRY_CLASS_BITS, slot);
+};
+
+const copySlotBits = (edges: Int32Array, from: Int32Array, first: number, end: number) => {
+  const firstWord = first >> 5;
+  const lastWord = (end - 1) >> 5;
+  for (let bits = PROMISE_BITS; bits < EDGE_STARTS; bits += PAGE_SIZE / 32) {
+    for (let word = firstWord; word <= lastWord; word++) {
+      const low = word === firstWord ? first & 31 : 0;
+      const high = word === lastWord ? (end - 1) & 31 : 31;
+      edges[bits + word] |= from[bits + word] & ((-1 >>> (31 - high + low)) << low);
+    }
+  }
+};
 
 interface Path {
   steps: number[];
@@ -1608,6 +1645,12 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   let pageAt = EDGE_NODES;
   const getLocated = (node: number, isByRecord: boolean, page: CanonicalPage | undefined) =>
     isByRecord ? walkedLocations.get(node) : page?.locations[getSlot(node)];
+  const reserveScratch = (length: number) => {
+    if (pageAt + length <= pageScratch.length) return;
+    const grown = new Int32Array(2 * (pageAt + length));
+    grown.set(pageScratch);
+    pageScratch = grown;
+  };
   const planLevels = createPlanLevels();
   let isEveryPositionKept = true;
   const getRecord = (node: number) => (node > 0 ? getObject(node) : getEnvironment(-node));
@@ -1813,36 +1856,62 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       pageScratch[1] = realm.environments;
       // eslint-disable-next-line unicorn/no-new-array
       const locations = new Array<number[] | undefined>(count);
+      const fromPage =
+        reused === undefined
+          ? undefined
+          : (walk === objectWalk ? reused.fromObjectPages : reused.fromEnvironmentPages)[page];
+      const keptPage = fromPage !== undefined && isCanonicalPage(fromPage) ? fromPage : undefined;
       for (let slot = 0; slot < count; slot++) {
         const number = first + slot + 1;
         const isWalked = walk.nodes[number] !== 0;
         const node = isWalked ? walk.nodes[number] : walk === objectWalk ? number : -number;
         const nodePage = getPage(node);
-        const flags = walk.flags[number];
-        const edgeEnd = walk.ends[number];
-        if (pageAt + edgeEnd - walk.starts[number] > pageScratch.length) {
-          const grown = new Int32Array(2 * (pageAt + edgeEnd - walk.starts[number]));
-          grown.set(pageScratch);
-          pageScratch = grown;
-        }
-        pageScratch[EDGE_STARTS + slot] = pageAt;
-        const fromPage =
-          reused === undefined || isWalked
-            ? undefined
-            : (walk === objectWalk ? reused.fromObjectPages : reused.fromEnvironmentPages)[page];
-        if (fromPage !== undefined && isCanonicalPage(fromPage)) {
-          const nodeSlot = getSlot(node);
-          const keptFirst = fromPage.edges[EDGE_STARTS + nodeSlot];
-          const keptEnd = fromPage.edges[EDGE_STARTS + nodeSlot + 1];
-          if (pageAt + keptEnd - keptFirst > pageScratch.length) {
-            const grown = new Int32Array(2 * (pageAt + keptEnd - keptFirst));
-            grown.set(pageScratch);
-            pageScratch = grown;
+        const isKeptPage = !isWalked && keptPage !== undefined;
+        if (isKeptPage && !hasSlotBit(keptPage.edges, WEAK_CLASS_BITS, slot)) {
+          let end = slot + 1;
+          while (
+            end < count &&
+            walk.nodes[first + end + 1] === 0 &&
+            !hasSlotBit(keptPage.edges, WEAK_CLASS_BITS, end) &&
+            getPage(walk === objectWalk ? first + end + 1 : -first - end - 1) === nodePage
+          ) {
+            end++;
+          }
+          const keptFirst = keptPage.edges[EDGE_STARTS + slot];
+          const keptEnd = keptPage.edges[EDGE_STARTS + end];
+          reserveScratch(keptEnd - keptFirst);
+          for (let kept = slot; kept < end; kept++) {
+            pageScratch[EDGE_STARTS + kept] =
+              pageAt + keptPage.edges[EDGE_STARTS + kept] - keptFirst;
+            locations[kept] = keptPage.locations[kept];
           }
           for (let index = keptFirst; index < keptEnd; index++) {
-            pageScratch[pageAt++] = fromPage.edges[index];
+            pageScratch[pageAt++] = keptPage.edges[index];
           }
-          rename(node, number, EDGES_UNMOVED, fromPage, renameRecord, slots);
+          keepSlots(slots, keptPage, slot, end);
+          if (walk === objectWalk) {
+            if (nodePage === undefined) {
+              for (let kept = slot; kept < end; kept++) {
+                setClassBits(pageScratch, slots.sources[kept], kept);
+              }
+            } else copySlotBits(pageScratch, nodePage.edges, slot, end);
+          }
+          slot = end - 1;
+          continue;
+        }
+        const flags = walk.flags[number];
+        const edgeEnd = walk.ends[number];
+        reserveScratch(edgeEnd - walk.starts[number]);
+        pageScratch[EDGE_STARTS + slot] = pageAt;
+        if (isKeptPage) {
+          const nodeSlot = getSlot(node);
+          const keptFirst = keptPage.edges[EDGE_STARTS + nodeSlot];
+          const keptEnd = keptPage.edges[EDGE_STARTS + nodeSlot + 1];
+          reserveScratch(keptEnd - keptFirst);
+          for (let index = keptFirst; index < keptEnd; index++) {
+            pageScratch[pageAt++] = keptPage.edges[index];
+          }
+          rename(node, number, EDGES_UNMOVED, keptPage, renameRecord, slots);
         } else {
           for (let index = walk.starts[number]; index < edgeEnd; index++) {
             pageScratch[pageAt++] = walk.renamed[index];
@@ -1853,23 +1922,11 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         locations[slot] = getLocated(
           node,
           (flags & BY_RECORD) !== 0,
-          fromPage !== undefined && isCanonicalPage(fromPage) ? fromPage : nodePage,
+          isKeptPage ? keptPage : nodePage,
         );
         if (walk !== objectWalk) continue;
         if (nodePage === undefined) {
-          const objectClass = getString(slots.sources[slot], FIELDS.class);
-          if (objectClass === "promise") {
-            setSlotBit(pageScratch, PROMISE_BITS, slot);
-            const promise = get(slots.sources[slot], FIELDS.slots);
-            if (
-              get(promise, FIELDS.state) === "rejected" &&
-              get(promise, FIELDS.isHandled) !== true
-            ) {
-              setSlotBit(pageScratch, REJECTION_BITS, slot);
-            }
-          }
-          if (WEAK_CLASSES.has(objectClass)) setSlotBit(pageScratch, WEAK_CLASS_BITS, slot);
-          if (ENTRY_CLASSES.has(objectClass)) setSlotBit(pageScratch, ENTRY_CLASS_BITS, slot);
+          setClassBits(pageScratch, slots.sources[slot], slot);
           continue;
         }
         const nodeSlot = getSlot(node);
