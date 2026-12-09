@@ -137,6 +137,7 @@ interface JsTlaSteps {
   // Defines Node's process where a script reads it, as a model that runs as a script needs.
   hasProcess?: boolean;
   isStrict?: boolean;
+  isCompiled?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
@@ -1723,7 +1724,10 @@ const loadFiles = (
   source: string,
   fileName: string,
   isModule: boolean,
-  host: Pick<JsTlaSteps, "isTest262Host" | "candidates" | "domDefinitions" | "isStrict">,
+  host: Pick<
+    JsTlaSteps,
+    "isTest262Host" | "candidates" | "domDefinitions" | "isStrict" | "isCompiled"
+  >,
   names: ParsedNames,
   system: ProgramSystem,
   isPruned: boolean,
@@ -1739,7 +1743,7 @@ const loadFiles = (
   if (isScript && !/\bimport\s*\(/.test(source)) {
     const wrapper = host.isStrict === true ? STRICT_WRAPPER : undefined;
     const transpiled = transpile(
-      getCompiledText(fileName, source, system),
+      host.isCompiled === true ? source : getCompiledText(fileName, source, system),
       fileName,
       false,
       wrapper,
@@ -1828,7 +1832,9 @@ const loadFiles = (
           ? DOM_MODEL
           : original !== undefined
             ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
-            : getCompiledText(path, path === entry ? source : readFile(path), system);
+            : path === entry && host.isCompiled === true
+              ? source
+              : getCompiledText(path, path === entry ? source : readFile(path), system);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     const kind =
       builtin !== undefined
