@@ -325,6 +325,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("IsStrictlyEqual", ["n", "n"], "raw", isStrictlyEqual);
   define("Bool", ["raw"], "n", (value: Value) => value === true);
   define("IntV", ["raw"], "n", (value: Value) => getNumber(value));
+  define("Num", ["raw"], "n", (value: Value) => numberFromTla(value));
   define(
     "Reference",
     ["n", "n", "raw", "n"],

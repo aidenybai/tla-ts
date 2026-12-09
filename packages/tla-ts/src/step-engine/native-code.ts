@@ -5,9 +5,13 @@ import { TlaStepEngineFallback } from "../errors";
 import {
   applyFunction,
   createRecord,
+  createTuple,
+  getFunctionClass,
+  getSequenceElements,
   isElementOf,
   updateFunction,
   valuesEqual,
+  type FunctionValue,
   type Value,
 } from "../values";
 import {
@@ -665,6 +669,51 @@ const callPure = (program: Program, key: string, reps: Rep[], values: Slot[]) =>
     key,
     values.map((value, index) => (reps[index] === "n" ? toTla(toNative(value)) : toValue(value))),
   );
+
+const isTlaFunction = (value: NativeValue): value is FunctionValue =>
+  typeof value === "object" && value !== null && "kind" in value && value.kind === "Function";
+
+const getTupleElements = (value: NativeValue) =>
+  isTlaFunction(value) ? getSequenceElements(value) : undefined;
+
+const getSequenceLength = (program: Program, list: NativeValue): Value =>
+  Array.isArray(list) ? list.length : callPure(program, "Len", ["n"], [list]);
+
+const getSequenceHead = (program: Program, list: NativeValue): Value => {
+  const elements = getTupleElements(list);
+  return elements === undefined || elements.length === 0
+    ? callPure(program, "Head", ["n"], [list])
+    : elements[0];
+};
+
+const getSequenceTail = (program: Program, list: NativeValue): Value => {
+  const elements = getTupleElements(list);
+  return elements === undefined || elements.length === 0
+    ? callPure(program, "Tail", ["n"], [list])
+    : createTuple(elements.slice(1));
+};
+
+const concatSequences = (program: Program, left: NativeValue, right: NativeValue): Value => {
+  const rightElements = getTupleElements(right);
+  if (!Array.isArray(left) || rightElements === undefined) {
+    return callPure(program, "\\o", ["n", "n"], [left, right]);
+  }
+  if (left.length === 0 && isTlaFunction(right) && getFunctionClass(right) === "tuple")
+    return right;
+  const elements: Value[] = Array.from({ length: left.length + rightElements.length });
+  for (let index = 0; index < left.length; index++) elements[index] = toTla(left[index]);
+  for (let index = 0; index < rightElements.length; index++) {
+    elements[left.length + index] = rightElements[index];
+  }
+  return createTuple(elements);
+};
+
+const SEQUENCE_OPERATORS = new Map([
+  ["Len", "getSequenceLength"],
+  ["Head", "getSequenceHead"],
+  ["Tail", "getSequenceTail"],
+  ["\\o", "concatSequences"],
+]);
 
 interface LocalRead {
   isValueOnly?: boolean;
@@ -1465,6 +1514,14 @@ const compileApply = (
     }
     default:
   }
+  const sequenceOperator = SEQUENCE_OPERATORS.get(key);
+  if (sequenceOperator !== undefined && getTlaDefinition(unit.natives.program, key) === undefined) {
+    const values = args.map((_arg, index) => convert(unit, compileArg(index), "n"));
+    return {
+      rep: "raw",
+      js: `${sequenceOperator}(${addReference(unit, unit.natives.program)}, ${values.join(", ")})`,
+    };
+  }
   const port = unit.natives.ports.get(name);
   if (port !== undefined && (key.endsWith("@ESRuntime") || MODEL_PORTS.has(key))) {
     if (port.params.length !== args.length) throw new TlaStepEngineFallback(`${name}'s arity`);
@@ -1601,6 +1658,10 @@ const HELPERS = {
   getArgument,
   setFrame,
   callPure,
+  getSequenceLength,
+  getSequenceHead,
+  getSequenceTail,
+  concatSequences,
 };
 
 export const getFragment = (natives: NativePorts, key: string): Fragment | null => {
