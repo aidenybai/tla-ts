@@ -12,6 +12,8 @@ const NODE_OPTIONS: ts.CompilerOptions = {
   moduleResolution: ts.ModuleResolutionKind.NodeNext,
 };
 
+const BUNDLER_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"];
+
 const RESOLVER_URL = "file:///tla-ts-resolve.mjs";
 const RESOLVE_REQUEST = "tla-ts:resolve";
 
@@ -629,7 +631,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
             isRequire ? ts.ModuleKind.CommonJS : ts.ModuleKind.ESNext,
           ).resolvedModule;
     const typeScriptFile = typeScriptModule?.resolvedFileName;
-    const named = /^\.\.?\//.test(specifier)
+    const named = /^\.\.?(?:\/|$)/.test(specifier)
       ? decodeURIComponent(new URL(specifier, `file://${containingFile}`).pathname)
       : undefined;
     if (
@@ -651,16 +653,28 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
       options.moduleResolution === ts.ModuleResolutionKind.Bundler &&
       withNode?.file === undefined &&
       typeScriptModule?.isExternalLibraryImport === false &&
-      Object.keys(options.paths ?? {}).some((pattern) => {
-        const star = pattern.indexOf("*");
-        return star === -1
-          ? specifier === pattern
-          : specifier.length >= pattern.length - 1 &&
-              specifier.startsWith(pattern.slice(0, star)) &&
-              specifier.endsWith(pattern.slice(star + 1));
-      })
+      (named !== undefined ||
+        Object.keys(options.paths ?? {}).some((pattern) => {
+          const star = pattern.indexOf("*");
+          return star === -1
+            ? specifier === pattern
+            : specifier.length >= pattern.length - 1 &&
+                specifier.startsWith(pattern.slice(0, star)) &&
+                specifier.endsWith(pattern.slice(star + 1));
+        }))
     ) {
-      return { file: typeScriptFile, isMissing: false, failure: undefined };
+      const resolved = typeScriptModule.resolvedFileName;
+      const base = resolved.slice(0, resolved.lastIndexOf("."));
+      const candidates = BUNDLER_EXTENSIONS.map((extension) => `${base}${extension}`).filter(
+        (candidate) => system.fileExists(candidate),
+      );
+      if (!specifier.endsWith(resolved.slice(base.length)) && candidates.length > 1) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't tell which of ${candidates.map((candidate) => candidate.slice(candidate.lastIndexOf("/") + 1)).join(", ")} a bundler loads for ${specifier}, as bundlers pick different ones`,
+          literal,
+        );
+      }
+      return { file: resolved, isMissing: false, failure: undefined };
     }
     const node =
       withNode ??
