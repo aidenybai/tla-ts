@@ -436,6 +436,42 @@ export const read = (key: "a" | "b") => table[key] + origin.x;
 const getCrossed = (result: EngineResult, names: string[]) =>
   result.crossings.filter((entry) => names.some((name) => entry[0].startsWith(name)));
 
+describe("reads a namespace's exports, which JS.tla sorts by code units, natively", () => {
+  const names = ["B", "a", "aaa", "ab", "b", "ba", "c"];
+  const source = `import * as lib from "./lib.ts";
+const names = ${JSON.stringify(names)} as const;
+export const read = (key: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
+  const value = lib[names[key]];
+  if (value !== key + 1) throw new Error("wrong: " + names[key]);
+  return value;
+};
+`;
+  const library = names.map((name, index) => `export const ${name} = ${index + 1};\n`).join("");
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+  writeFileSync(join(directory, "lib.ts"), library);
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+  const fileName = join(directory, "spec.ts");
+  const node = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `const lib = await import("data:text/javascript," + encodeURIComponent(${JSON.stringify(library)}));
+console.log(${JSON.stringify(names)}.map((name) => lib[name]).join());`,
+    ],
+    { encoding: "utf8" },
+  ).stdout.trim();
+
+  it("agrees with Node and JS.tla without crossing into GetV", async () => {
+    expect(node).toBe("1,2,3,4,5,6,7");
+    const native = await checkModel(source, "differential", fileName);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(getCrossed(native, ["GetV"])).toEqual([]);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off", fileName)));
+  });
+});
+
 describe("runs a call over native values", () => {
   const getSource = (most: number) =>
     `const zero = -0;
