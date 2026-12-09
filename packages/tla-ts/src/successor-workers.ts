@@ -1,10 +1,24 @@
 import type { CheckOptions } from "./check";
 import type { ModelConfig } from "./config";
-import { addSeenFingerprint, createSeenFingerprints, type SeenFingerprints } from "./fingerprints";
+import {
+  addSeenFingerprint,
+  createSeenFingerprints,
+  getStateHash,
+  hasSeenFingerprint,
+  type SeenFingerprints,
+  writeStateFingerprint,
+} from "./fingerprints";
 import type { CliSettings } from "./search";
 import type { Successor } from "./successors";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
-import { getRankedCount, getRankedStrings, getValueFlags, rankString, type Value } from "./values";
+import {
+  getFingerprintError,
+  getRankedCount,
+  getRankedStrings,
+  getValueFlags,
+  rankString,
+  type Value,
+} from "./values";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { WorkerValues } from "./typescript/spec/worker-values";
 import { CHECK_STACK_MB } from "./worker";
@@ -152,6 +166,45 @@ export interface WorkerResult {
   marks: number[];
   flags: number;
 }
+
+export const createSuccessorList = (seen: Int32Array, isRepeatSkipped: boolean) => {
+  const states: (Value[] | undefined)[] = [];
+  const repeats: number[] = [];
+  const hashes: number[] = [];
+  const fingerprints: number[] = [];
+  const firstAt = new Map<number, number>();
+  const fingerprint = new Int32Array(2);
+  const add = (state: Value[]) => {
+    const position = states.length;
+    if (state.some((value) => getFingerprintError(value) !== undefined)) {
+      states.push(state);
+      repeats.push(-1);
+      hashes.push(-1);
+      fingerprints.push(0, 0);
+      return;
+    }
+    const hash = getStateHash(state);
+    writeStateFingerprint(state, fingerprint);
+    const first = fingerprint[0];
+    const second = fingerprint[1];
+    hashes.push(hash);
+    fingerprints.push(first, second);
+    if (hasSeenFingerprint(seen, hash, first, second)) {
+      states.push(undefined);
+      repeats.push(-1);
+      return;
+    }
+    const earlier = isRepeatSkipped ? firstAt.get(hash) : undefined;
+    const isRepeat =
+      earlier !== undefined &&
+      fingerprints[2 * earlier] === first &&
+      fingerprints[2 * earlier + 1] === second;
+    states.push(isRepeat ? undefined : state);
+    repeats.push(isRepeat ? earlier : -1);
+    if (earlier === undefined) firstAt.set(hash, position);
+  };
+  return { states, repeats, hashes, fingerprints, add };
+};
 
 export const notify = (control: Int32Array, word: number) => {
   Atomics.add(control, word, 1);
