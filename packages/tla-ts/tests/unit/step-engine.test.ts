@@ -517,6 +517,56 @@ console.log(${JSON.stringify(names)}.map((name) => lib[name]).join());`,
   });
 });
 
+describe("reads a namespace's renamed, default and re-exported names natively", () => {
+  const names = ["plain", "renamed", "default", "base", "again", "other", "space"];
+  const source = `import * as lib from "./lib.ts";
+const names = ${JSON.stringify(names)} as const;
+export const read = (key: 0 | 1 | 2 | 3 | 4 | 5 | 6) => {
+  const value = lib[names[key]];
+  const read = typeof value === "function" ? value() : typeof value === "object" ? value.other + 1 : value;
+  if (read !== key + 1) throw new Error("wrong: " + names[key]);
+  return read;
+};
+`;
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+  writeFileSync(join(directory, "base.ts"), "export const base = 4;\nexport const other = 6;\n");
+  writeFileSync(
+    join(directory, "lib.ts"),
+    `import { base } from "./base.ts";
+const hidden = 2;
+export const plain = 1;
+export { hidden as renamed };
+export default function named() {
+  return 3;
+}
+export { base };
+export const again = base + 1;
+export { other } from "./base.ts";
+export * as space from "./base.ts";
+`,
+  );
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+  const fileName = join(directory, "spec.ts");
+  const node = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `const lib = await import(${JSON.stringify(pathToFileURL(join(directory, "lib.ts")).href)});
+console.log([lib.plain, lib.renamed, lib.default(), lib.base, lib.again, lib.other, lib.space.other + 1].join());`,
+    ],
+    { encoding: "utf8" },
+  ).stdout.trim();
+
+  it("agrees with Node and JS.tla on each export's binding", async () => {
+    expect(node).toBe("1,2,3,4,5,6,7");
+    const native = await checkModel(source, "differential", fileName);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off", fileName)));
+  });
+});
+
 describe("runs a call over native values", () => {
   const getSource = (most: number) =>
     `const zero = -0;
