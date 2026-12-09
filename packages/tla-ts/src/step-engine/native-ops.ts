@@ -284,6 +284,28 @@ const getBigInt = (value: Value) => {
   return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
 };
 
+const compareMagnitudes = (left: Value[], right: Value[]) => {
+  if (left.length !== right.length) return left.length < right.length ? -1 : 1;
+  for (let index = left.length - 1; index >= 0; index--) {
+    const leftLimb = getNumber(left[index]);
+    const rightLimb = getNumber(right[index]);
+    if (leftLimb !== rightLimb) return leftLimb < rightLimb ? -1 : 1;
+  }
+  return 0;
+};
+
+const isBigIntLess = (left: Value, right: Value) => {
+  const leftBigInt = getFieldOf(left, FIELDS.value);
+  const rightBigInt = getFieldOf(right, FIELDS.value);
+  const isLeftNegative = getField(leftBigInt, FIELDS.neg) === true;
+  if (isLeftNegative !== (getField(rightBigInt, FIELDS.neg) === true)) return isLeftNegative;
+  const leftMagnitude = getList(getFieldOf(leftBigInt, FIELDS.mag));
+  const rightMagnitude = getList(getFieldOf(rightBigInt, FIELDS.mag));
+  return isLeftNegative
+    ? compareMagnitudes(rightMagnitude, leftMagnitude) < 0
+    : compareMagnitudes(leftMagnitude, rightMagnitude) < 0;
+};
+
 const bigIntToTla = (value: bigint) => {
   const isNegative = value < 0n;
   const limbs: Value[] = [];
@@ -1372,17 +1394,15 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
       }
       if (isBigInt(left) && isBigInt(right)) {
-        const leftValue = getBigInt(left);
-        const rightValue = getBigInt(right);
         switch (operator) {
           case "<":
-            return leftValue < rightValue;
+            return isBigIntLess(left, right);
           case ">":
-            return leftValue > rightValue;
+            return isBigIntLess(right, left);
           case "<=":
-            return leftValue <= rightValue;
+            return !isBigIntLess(right, left);
           case ">=":
-            return leftValue >= rightValue;
+            return !isBigIntLess(left, right);
           default:
         }
       }

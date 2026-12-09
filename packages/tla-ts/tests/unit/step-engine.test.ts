@@ -3059,6 +3059,32 @@ export const kinds = (n: 0 | 1) => {
   });
 });
 
+describe("compares BigInts of many limbs natively", () => {
+  const getSource = (expected: number) =>
+    `const values = [2n ** 3000n, 2n ** 3000n + 1n, -(2n ** 3000n), 3n * 2n ** 2999n, 2n ** 3000n + 2n ** 1500n, 5n];
+export const compare = (n: 0 | 1) => {
+  let less = 0;
+  for (const left of values) {
+    for (const right of values) {
+      if (left < right) less += 1;
+      if (left > right) less += 10;
+      if (left <= right) less += 100;
+      if (left >= right) less += 1000;
+    }
+  }
+  if (n === 1 && less !== ${expected}) throw new Error("wrong: " + less);
+  return less;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(23265), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["RelationalRightThen"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(23265), "off")));
+  });
+});
+
 describe("pops and shortens an array natively", () => {
   const POPPED = "true,two,1,|0|0|undefined|0|2|2|false|3|1|6|1";
   const getSource = (expected: string, last: string) =>
