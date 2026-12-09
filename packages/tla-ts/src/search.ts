@@ -171,7 +171,7 @@ export interface CliSettings {
   // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
   overriddenModules?: ReadonlySet<string>;
   rankedStrings?: readonly string[];
-  workerProgram?: WorkerProgram;
+  getWorkerProgram?: () => WorkerProgram;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
@@ -1695,7 +1695,21 @@ export const createSearch = (
     viewDefinition?.body.kind === "Tuple" &&
     viewNames.length === viewElements.length &&
     new Set(viewNames).size === viewNames.length;
-  const getViewText = (expression: Expression, state: Value[]) =>
+  const getPrintedViewValue = (
+    expression: Expression,
+    state: Value[],
+    level: number | undefined,
+  ) => {
+    if (level === undefined) return getViewValue(expression, state);
+    const searchLevel = runtime.getLevel;
+    runtime.getLevel = () => level;
+    try {
+      return getViewValue(expression, state);
+    } finally {
+      runtime.getLevel = searchLevel;
+    }
+  };
+  const getViewText = (expression: Expression, state: Value[], level: number | undefined) =>
     isStateView
       ? getTlcOrder()
           .filter((index) => viewNames.includes(environment.variables[index]))
@@ -1704,7 +1718,7 @@ export const createSearch = (
               `/\\ ${environment.variables[index]} = ${prettyPrint(formatValue(state[index]))}\n`,
           )
           .join("")
-      : prettyPrint(formatValue(getViewValue(expression, state)));
+      : prettyPrint(formatValue(getPrintedViewValue(expression, state, level)));
   const holdsActionConstraint = (constraint: NamedExpression, state: Value[], next: State) =>
     holdsLikeTlc(constraint.expression, getContext(environment, state, next));
   const toRecord = (state: Value[]): Record<string, Value> => {
@@ -1713,7 +1727,7 @@ export const createSearch = (
     );
     return view === undefined
       ? record
-      : setViewText(record, () => getViewText(view.expression, state));
+      : setViewText(record, (level) => getViewText(view.expression, state, level));
   };
   runtime.toRecord = toRecord;
   const getStateRecord = (state: State) =>

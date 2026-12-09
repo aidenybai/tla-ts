@@ -566,7 +566,7 @@ const getLetOwnerNames = (definitions: readonly Definition[], letOwners: LetOwne
 describe("a worker's program", () => {
   it("lays out the program's code as the compile did", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
-    const written = structuredClone(encodeWorkerModules(compiled.preparedModules));
+    const written = structuredClone(encodeWorkerModules(compiled.preparedModules)());
     const prepared = readWorkerProgram(written, await getJsTlaRuntime());
     const getCode = (modules: readonly PreparedModule[]) =>
       modules.find((module) => module.name === "ProgramCode");
@@ -577,12 +577,22 @@ describe("a worker's program", () => {
     );
   });
 
+  it("lays out the program's code as the compile did after another file compiles", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const getProgram = encodeWorkerModules(compiled.preparedModules);
+    await compileTypeScriptFile(join(WORKERS, "walk.ts"));
+    const prepared = readWorkerProgram(structuredClone(getProgram()), await getJsTlaRuntime());
+    const getCode = (modules: readonly PreparedModule[]) =>
+      modules.find((module) => module.name === "ProgramCode");
+    expect(getCode(prepared)?.module).toEqual(getCode(compiled.preparedModules)?.module);
+  });
+
   it("builds each body of the program's code on its first read, with the facts the compile derived", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "walk.ts"));
     const runtime = await getJsTlaRuntime();
     const getCode = (modules: readonly PreparedModule[]) =>
       modules.find((module) => module.name === "ProgramCode");
-    const written = encodeWorkerModules(compiled.preparedModules);
+    const written = encodeWorkerModules(compiled.preparedModules)();
     const layout = written.modules.find((module) => module.kind === "layout");
     const checked = linkCode(compiled, compiled.preparedModules);
     const workerModules = readWorkerProgram(
@@ -622,7 +632,7 @@ describe("a worker's program", () => {
 
   it("reads the compile's code rows in place and keeps no copy of them or of the layout", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
-    const written = encodeWorkerModules(compiled.preparedModules);
+    const written = encodeWorkerModules(compiled.preparedModules)();
     const layout = written.modules.find((module) => module.kind === "layout");
     const prepared = readWorkerProgram(structuredClone(written), await getJsTlaRuntime());
     const code = prepared.find((module) => module.name === "ProgramCode");
@@ -640,7 +650,7 @@ describe("a worker's program", () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const config = parseConfig(compiled.config);
     const settings = { source: compiled.source, loadModule: compiled.loadModule };
-    const written = encodeWorkerModules(compiled.preparedModules);
+    const written = encodeWorkerModules(compiled.preparedModules)();
     const check = createCheckEnvironment(
       config,
       { ...settings, preparedModules: compiled.preparedModules },
@@ -676,7 +686,7 @@ describe("a worker's program", () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const config = parseConfig(compiled.config);
     const settings = { source: compiled.source, loadModule: compiled.loadModule };
-    const written = encodeWorkerModules(compiled.preparedModules);
+    const written = encodeWorkerModules(compiled.preparedModules)();
     const check = createCheckEnvironment(
       config,
       { ...settings, preparedModules: compiled.preparedModules },
@@ -710,7 +720,7 @@ describe("a worker's program", () => {
   it("replays the check's plain check of its program, with the names and levels it found", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "walk.ts"));
     const config = parseConfig(compiled.config);
-    const written = encodeWorkerModules(compiled.preparedModules);
+    const written = encodeWorkerModules(compiled.preparedModules)();
     const link = (preparedModules: readonly PreparedModule[]) => {
       const code = preparedModules.find((module) => module.name === "ProgramCode")?.module;
       const levels: (OperatorLevels | undefined)[][] = [];
@@ -744,7 +754,7 @@ describe("a worker's program", () => {
 
   it("gives a worker the local facts the check found, so it reads the facts the check read", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "walk.ts"));
-    const written = encodeWorkerModules(compiled.preparedModules);
+    const written = encodeWorkerModules(compiled.preparedModules)();
     const checked = linkCode(compiled, compiled.preparedModules);
     const found = checked.found;
     const replayed = linkCode(
@@ -821,7 +831,7 @@ describe("a check on several workers", () => {
       workerData: {
         start: {
           source: compiled.source,
-          program: encodeWorkerModules(compiled.preparedModules),
+          program: encodeWorkerModules(compiled.preparedModules)(),
           config: parseConfig(compiled.config),
           settings: {},
           modules: [],

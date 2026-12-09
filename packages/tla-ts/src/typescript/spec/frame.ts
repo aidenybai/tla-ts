@@ -24,7 +24,7 @@ import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames } from "../names";
 import { getOuterParts } from "./locals";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
-import { createProgram, type Library } from "../program";
+import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem } from "../system";
 import { createModuleExports } from "./module-exports";
 import { createComponentReader, type ReactProject } from "./react";
@@ -698,6 +698,7 @@ export const frameModel = (
   system = getHostSystem(),
   react?: ReactProject,
   heldExports: ReadonlyMap<number, string> = new Map(),
+  compiled = parseFile(fileName, getCompiledText(fileName, source, system)),
 ) => {
   const program = createProgram(source, fileName.replaceAll("\\", "/"), library, system);
   const sourceFile = program.sourceFile;
@@ -1571,6 +1572,20 @@ export const frameModel = (
         return symbol === undefined ? [] : getCandidates([symbol.name], symbol);
       }),
     ];
+    const bound = new Set(
+      compiled.statements.flatMap((statement) => {
+        const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
+        const importBindings = clause?.namedBindings;
+        return [
+          ...(clause?.name === undefined ? [] : [clause.name.text]),
+          ...(importBindings === undefined
+            ? []
+            : ts.isNamespaceImport(importBindings)
+              ? [importBindings.name.text]
+              : importBindings.elements.map((element) => element.name.text)),
+        ];
+      }),
+    );
     const statementImports = sourceFile.statements.map((statement) => {
       const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
       if (clause === undefined || clause.isTypeOnly) return [];
@@ -1578,11 +1593,13 @@ export const frameModel = (
       const named =
         importBindings !== undefined && ts.isNamedImports(importBindings)
           ? importBindings.elements
-              .filter((element) => !element.isTypeOnly)
+              .filter((element) => !element.isTypeOnly && bound.has(element.name.text))
               .map((element) => element.name)
           : [];
       const module =
-        importBindings !== undefined && ts.isNamespaceImport(importBindings)
+        importBindings !== undefined &&
+        ts.isNamespaceImport(importBindings) &&
+        bound.has(importBindings.name.text)
           ? getSymbol(importBindings.name)
           : undefined;
       const members =
@@ -1593,20 +1610,22 @@ export const frameModel = (
               .toSorted((left, right) => getPosition(left) - getPosition(right))
               .flatMap((member) => getCandidates([module.name, member.name], member));
       return [
-        ...[...(clause.name === undefined ? [] : [clause.name]), ...named].flatMap((name) => {
+        ...[
+          ...(clause.name === undefined || !bound.has(clause.name.text) ? [] : [clause.name]),
+          ...named,
+        ].flatMap((name) => {
           const symbol = getSymbol(name);
           return symbol === undefined ? [] : getCandidates([name.text], symbol);
         }),
         ...members,
       ];
     });
-    // The files that Node loads through the checked file's relative imports, nearest first.
-    const reached: ts.SourceFile[] = [];
-    const visit = (file: ts.SourceFile) => {
-      for (const statement of file.statements) {
+    const getImported = (file: ts.SourceFile, isTypeIncluded: boolean) =>
+      file.statements.flatMap((statement) => {
         const specifier =
-          (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
-          (ts.isExportDeclaration(statement) && !statement.isTypeOnly)
+          (ts.isImportDeclaration(statement) &&
+            (isTypeIncluded || statement.importClause?.isTypeOnly !== true)) ||
+          (ts.isExportDeclaration(statement) && (isTypeIncluded || !statement.isTypeOnly))
             ? statement.moduleSpecifier
             : undefined;
         const declaration =
@@ -1615,23 +1634,48 @@ export const frameModel = (
           /^\.\.?\//.test(specifier.text)
             ? checker.getSymbolAtLocation(specifier)?.valueDeclaration
             : undefined;
-        if (
-          declaration !== undefined &&
+        return declaration !== undefined &&
           ts.isSourceFile(declaration) &&
-          !declaration.isDeclarationFile &&
-          declaration !== sourceFile &&
-          !reached.includes(declaration)
-        ) {
-          reached.push(declaration);
-        }
+          !declaration.isDeclarationFile
+          ? [declaration]
+          : [];
+      });
+    const reached: ts.SourceFile[] = [];
+    const visit = (file: ts.SourceFile, isTypeIncluded: boolean) => {
+      for (const target of getImported(file, isTypeIncluded)) {
+        if (target !== sourceFile && !reached.includes(target)) reached.push(target);
       }
     };
-    visit(sourceFile);
-    for (const file of reached) visit(file);
-    const modules = reached.map((file, index) => {
+    visit(sourceFile, false);
+    for (const file of reached) visit(file, false);
+    const loaded = reached.length;
+    visit(sourceFile, true);
+    for (const file of reached) visit(file, true);
+    const valueImports = new Map(reached.map((file) => [file, getImported(file, false)]));
+    const loaders = new Set([sourceFile]);
+    let isGrowing = true;
+    while (isGrowing) {
+      isGrowing = false;
+      for (const [importer, targets] of valueImports) {
+        if (!loaders.has(importer) && targets.some((target) => loaders.has(target))) {
+          loaders.add(importer);
+          isGrowing = true;
+        }
+      }
+    }
+    const importable = reached.filter((file, index) => index < loaded || !loaders.has(file));
+    const modules = importable.map((file, index) => {
       const module = { binding: `$tlaTsModule${index}`, specifier: getSpecifier(file) };
       const symbol = checker.getSymbolAtLocation(file);
       return (symbol === undefined ? [] : checker.getExportsOfModule(symbol))
+        .filter(
+          (member) =>
+            index < loaded ||
+            ((member.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(member) : member)
+              .flags &
+              ts.SymbolFlags.Class) !==
+              0,
+        )
         .toSorted((left, right) => getPosition(left) - getPosition(right))
         .flatMap((member) =>
           getCandidates([member.name], member).map((constructor) => ({ ...constructor, module })),

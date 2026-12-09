@@ -1697,6 +1697,167 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("constructs a value with the class of a module that the checked file imports only for a type", () => {
+    const writeModules = (grow: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "limit.ts"),
+        "export class Limit {\n  count = 0;\n  most: 1 | 2;\n  constructor(most: 1 | 2) {\n    this.most = most;\n  }\n  inc() {\n    this.count++;\n    return this.count <= this.most;\n  }\n}\n",
+      );
+      writeFileSync(
+        join(directory, "manager.ts"),
+        'import { Limit } from "./limit.ts";\nexport class Manager {\n  limit: Limit;\n  constructor(limit: Limit) {\n    this.limit = limit;\n  }\n  grow() {\n    return this.limit.inc();\n  }\n}\n',
+      );
+      writeFileSync(
+        join(directory, "grow.ts"),
+        `import { Manager } from "./manager.ts";\nexport const grow = (manager: Manager) => ${grow};\n`,
+      );
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{ "compilerOptions": { "module": "nodenext", "allowImportingTsExtensions": true, "noEmit": true } }\n',
+      );
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      return directory;
+    };
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { Limit } from "./limit.ts";
+          import { Manager } from "./manager.ts";
+          import { grow } from "./grow.ts";
+          for (const most of [1, 2]) { try { console.log(grow(new Manager(new Limit(most)))); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = writeModules("manager.grow()");
+      expect(runInNode(directory)).toBe("true\ntrue\n");
+      const result = runCli(directory, ["grow.ts"]);
+      expect(result.stdout).toContain(
+        'tla-ts calls grow with Limit := new import("./limit.ts").Limit(most); Manager := new import("./manager.ts").Manager(limit)',
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = writeModules(
+        "(manager.grow() && manager.grow() ? manager : undefined)!.limit.count",
+      );
+      const fault = "TypeError: Cannot read properties of undefined (reading 'limit')";
+      expect(runInNode(directory)).toBe(`${fault}\n2\n`);
+      const result = runCli(directory, ["grow.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
+  it("stops where every value that a constructor builds throws, as no call of the export can run", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "limit.ts"),
+      'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Limit } from "./limit.ts";\nexport const use = (limit: Limit) => limit.most.toFixed(-1);\n',
+    );
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.stdout).toContain("tla-ts calls use with Limit := new Limit(most)");
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      `the second argument was:\n"tla-ts can't build a value with new Limit, as every call of it throws: most is below 3"`,
+    );
+  });
+
+  describe("constructs a value with the class of a module that a type-only import names", () => {
+    const writeModules = (grow: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "limit.ts"),
+        "export class Limit {\n  count = 0;\n  most: 1 | 2;\n  constructor(most: 1 | 2) {\n    this.most = most;\n  }\n  inc() {\n    this.count++;\n    return this.count <= this.most;\n  }\n}\n",
+      );
+      writeFileSync(
+        join(directory, "manager.ts"),
+        'import type { Limit } from "./limit.ts";\nexport class Manager {\n  limit: Limit;\n  constructor(limit: Limit) {\n    this.limit = limit;\n  }\n  grow() {\n    return this.limit.inc();\n  }\n}\n',
+      );
+      writeFileSync(
+        join(directory, "grow.ts"),
+        `import type { Manager } from "./manager.ts";\nexport const grow = (manager: Manager) => ${grow};\n`,
+      );
+      return directory;
+    };
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { Limit } from "./limit.ts";
+          import { Manager } from "./manager.ts";
+          import { grow } from "./grow.ts";
+          for (const most of [1, 2]) { try { console.log(grow(new Manager(new Limit(most)))); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = writeModules("manager.grow()");
+      expect(runInNode(directory)).toBe("true\ntrue\n");
+      const result = runCli(directory, ["grow.ts"]);
+      expect(result.stdout).toContain(
+        'tla-ts calls grow with Limit := new import("./limit.ts").Limit(most); Manager := new import("./manager.ts").Manager(limit)',
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = writeModules(
+        "(manager.grow() && manager.grow() ? manager : undefined)!.limit.count",
+      );
+      const fault = "TypeError: Cannot read properties of undefined (reading 'limit')";
+      expect(runInNode(directory)).toBe(`${fault}\n2\n`);
+      const result = runCli(directory, ["grow.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
+  it("builds no value with a module that a type-only import names and that loads the checked file", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+    writeFileSync(
+      join(directory, "manager.ts"),
+      'import { STEP } from "./grow.ts";\nconst step = STEP;\nexport class Manager {\n  count = 0;\n  grow() {\n    this.count += step;\n    return this.count;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "grow.ts"),
+      'import type { Manager } from "./manager.ts";\nexport const STEP = 1;\nexport const grow = (manager: Manager) => manager.grow();\n',
+    );
+    expect(
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { Manager } from "./manager.ts";\nimport { grow } from "./grow.ts";\nconsole.log(grow(new Manager()));',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout,
+    ).toBe("1\n");
+    const result = runCli(directory, ["grow.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts calls no grow: its parameter manager is an instance of a class, whose values tla-ts can't list",
+    );
+    expect(result.stdout).not.toContain("before initialization");
+  });
+
   describe("constructs a value with a call that leaves out an optional parameter whose values tla-ts can't list", () => {
     const writeModules = (read: string) => {
       const directory = copyFixtures("passing");
@@ -2405,6 +2566,20 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).not.toContain("No error has been found");
       expect(result.stderr).toContain(message);
     });
+  });
+
+  it.each([
+    ["a function declaration", "function generate(value) {\n  return value.a.b;\n}"],
+    ["an arrow function", "const generate = (value) => value.a.b;"],
+  ])("stops at a module.exports that holds %s by its name", (_value, declaration) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "generate.cjs"), `${declaration}\nmodule.exports = generate;\n`);
+    const result = runCli(directory, ["generate.cjs"]);
+    expect(result.stdout).not.toContain("No error has been found");
+    expect(result.status).toBe(255);
+    expect(result.stderr).toContain(
+      "tla-ts can't check a function that module.exports sets without a binding that names it, as exports.name = name names one",
+    );
   });
 
   describe("checks a model whose exports change the state of a module it imports", () => {

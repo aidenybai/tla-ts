@@ -551,7 +551,7 @@ const checkSpec = async (
           loadModule: (name) =>
             getRuntimeInvariantSource(name) ?? input.loadModule(name) ?? loadFile(name),
           preparedModules: input.preparedModules,
-          workerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
+          getWorkerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
           learnEvalSource: learnInput && ((key) => getLearnedSpec(learnInput(key))),
         };
       };
@@ -559,7 +559,7 @@ const checkSpec = async (
       const options: CheckOptions & CliSettings = {
         learnEvalSource: learnCompiled && ((key) => getLearnedSpec(learnCompiled(key))),
         workers: args.workers,
-        workerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
+        getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
         livenessCheck: args.livenessCheck,
         seed: args.seed,
         fingerprintPolynomial: args.fingerprintIndex,
