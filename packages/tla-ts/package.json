@@ -1,6 +1,6 @@
 {
   "name": "tla",
-  "version": "0.0.17",
+  "version": "0.0.18",
   "description": "A TLA+ interpreter and model checker in TypeScript, 2× faster than TLC",
   "keywords": [
     "formal verification",
@@ -83,6 +83,7 @@
     "conformance:tlapm": "bun scripts/run.ts tlapm-conformance",
     "conformance:zenon": "bun scripts/run.ts zenon-conformance",
     "publint": "publint",
+    "self-check": "pnpm build && bun scripts/run.ts self-check",
     "test": "vp test",
     "typecheck": "tsc --noEmit"
   },

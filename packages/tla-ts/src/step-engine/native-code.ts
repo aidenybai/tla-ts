@@ -576,7 +576,9 @@ const convert = (unit: Unit, code: Code, rep: Rep): string => {
   throw new TlaStepEngineFallback(`a ${code.rep} where a ${rep} is`);
 };
 
-const isHeapEqual = (value: Value) => valuesEqual(registers.nativeHeap.materialize(), value);
+const isHeapEqual = (value: Value) =>
+  getField(getField(value, FIELDS.objs), FIELDS.size) === registers.nativeHeap.objectSize &&
+  valuesEqual(registers.nativeHeap.materialize(), value);
 
 const adoptResult = (record: Value) => {
   const heap = registers.nativeHeap;

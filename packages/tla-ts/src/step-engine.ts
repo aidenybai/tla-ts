@@ -41,6 +41,7 @@ import {
   type NativePorts,
   type Slot,
 } from "./step-engine/native-code";
+import { ConversionTable } from "./step-engine/conversion-table";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import { NativeHeap } from "./step-engine/native-heap";
 import { createNativePorts } from "./step-engine/native-ops";
@@ -68,6 +69,8 @@ interface StepEngine {
   isComparing: boolean;
   hookDepth: number;
   nativeDepth: number;
+  fallbacks: number;
+  conversions: ConversionTable;
 }
 
 const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => {
@@ -220,8 +223,12 @@ const getConverted = (result: Slot): Value => {
 const isNativeConverter = (fragment: Fragment | null): fragment is Fragment =>
   fragment !== null && fragment.rep === "record" && !fragment.isCrossing;
 
-const runConverter = (stepEngine: StepEngine, name: string, args: Value[], context: Context) => {
-  const engine = getProgram(stepEngine, context);
+const runConverter = (
+  stepEngine: StepEngine,
+  engine: EngineProgram,
+  name: string,
+  args: Value[],
+) => {
   const key = `${name}@ProgramCode`;
   const known = engine.natives?.fragments.get(key);
   if (known !== undefined && !isNativeConverter(known)) return undefined;
@@ -240,6 +247,36 @@ const runConverter = (stepEngine: StepEngine, name: string, args: Value[], conte
     },
     getConverted,
   );
+};
+
+const convert = (
+  stepEngine: StepEngine,
+  converter: number,
+  name: string,
+  args: Value[],
+  context: Context,
+  isNested: boolean,
+) => {
+  const engine = getProgram(stepEngine, context);
+  const source = isNested || context.next === undefined ? undefined : context.state;
+  if (source === undefined) return runConverter(stepEngine, engine, name, args);
+  const found = stepEngine.conversions.find(source, converter, args[0], args[1]);
+  if (found !== undefined) {
+    addCount(counts.entries, "Convert reused");
+    return found;
+  }
+  const runtime = context.environment.runtime;
+  const fallbacks = stepEngine.fallbacks;
+  const printed = runtime.printed;
+  const converted = runConverter(stepEngine, engine, name, args);
+  if (
+    converted !== undefined &&
+    stepEngine.fallbacks === fallbacks &&
+    runtime.printed === printed
+  ) {
+    stepEngine.conversions.add(converted);
+  }
+  return converted;
 };
 
 const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], context: Context) =>
@@ -371,6 +408,8 @@ export const createStepEngineOperators = (
     isComparing: false,
     hookDepth: 0,
     nativeDepth: 0,
+    fallbacks: 0,
+    conversions: new ConversionTable(),
   };
   const callConverter = (name: string, args: Value[], context: Context | undefined) => {
     const definition = context?.environment.replacedDefinitions.get(`${name}@ProgramCode`);
@@ -379,7 +418,7 @@ export const createStepEngineOperators = (
       : callOperatorCode(definition, context, args);
   };
   const converters = definitionNames.filter(isConverter).map((name): [string, number] => [name, 2]);
-  return [...HOOKS, ...converters].map((hook) => {
+  return [...HOOKS, ...converters].map((hook, hookIndex) => {
     const isHookConverter = isConverter(hook[0]);
     return {
       kind: "Builtin",
@@ -401,12 +440,15 @@ export const createStepEngineOperators = (
         let native: Value | undefined;
         try {
           native = isHookConverter
-            ? runConverter(stepEngine, name, args, context)
+            ? convert(stepEngine, hookIndex, name, args, context, isNested)
             : runNativeHook(stepEngine, name, args, context);
         } finally {
           stepEngine.hookDepth--;
         }
-        if (native === undefined) return callReplaced(name, args, context);
+        if (native === undefined) {
+          stepEngine.fallbacks++;
+          return callReplaced(name, args, context);
+        }
         if (STEP_ENGINE_MODE === "on" || (STEP_ENGINE_MODE === "differential" && isNested))
           return native;
         addCount(counts.entries, `${name} compared`);
