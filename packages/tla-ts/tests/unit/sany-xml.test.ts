@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { TlaSyntaxError, TlaUnsupportedError } from "../../src/errors";
-import { parseSanySpecification } from "../../src/sany/generator";
+import { generateSanySpecification } from "../../src/sany/generator";
 import { checkModuleLevels } from "../../src/sany/levels";
+import { parseSanySpecification } from "../../src/sany/parse";
 import { SANY_STANDARD_MODULES } from "../../src/sany/modules";
 import { getDeclarations, getOpDefs, type ModuleNode } from "../../src/sany/nodes";
 import { exportSanyXml } from "../../src/sany/xml";
@@ -31,7 +32,7 @@ const loadModule = (name: string) =>
   name === "CounterSteps" ? COUNTER_STEPS : SANY_STANDARD_MODULES.get(name);
 
 const generate = (source = SPEC) => {
-  const specification = parseSanySpecification(source, loadModule).generate();
+  const specification = generateSanySpecification(parseSanySpecification(source, loadModule));
   for (const module of specification.modules)
     checkModuleLevels(module, { messages: [], isTlc174: false });
   return specification;
@@ -230,12 +231,17 @@ THEOREM TRUE
   });
 
   const export174 = (source: string) => () =>
-    exportSanyXml(parseSanySpecification(source, loadModule, { version: "1.7.4" }).generate(), {
-      version: "1.7.4",
-      isRestricted: false,
-      isUncommented: false,
-      isTerse: false,
-    });
+    exportSanyXml(
+      generateSanySpecification(parseSanySpecification(source, loadModule, { version: "1.7.4" }), {
+        version: "1.7.4",
+      }),
+      {
+        version: "1.7.4",
+        isRestricted: false,
+        isUncommented: false,
+        isTerse: false,
+      },
+    );
   const formatFrames = (frames: string[]) => frames.map((frame) => `\tat tla2sany.${frame}`);
   const DEFINITION_FRAMES = [
     "semantic.OpDefNode.getSymbolElement(OpDefNode.java:1392)",

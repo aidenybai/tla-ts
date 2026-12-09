@@ -7,7 +7,7 @@ import {
   type Module,
 } from "../ast";
 import { BUILTIN_OPERATORS } from "./builtins";
-import type { ParsedSanySource } from "./generator";
+import type { ParsedSanySource } from "./parse";
 import {
   formatSanyLocation,
   getContextSymbol,
