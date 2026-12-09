@@ -137,6 +137,7 @@ interface JsTlaSteps {
   // Defines Node's process where a script reads it, as a model that runs as a script needs.
   hasProcess?: boolean;
   isStrict?: boolean;
+  isCompiled?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
@@ -1004,6 +1005,27 @@ const hasEarlyError = (
 const isImportCall = (node: ts.Node): node is ts.CallExpression =>
   ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword;
 
+const getBuiltinModuleIds = (sourceFile: ts.SourceFile) => {
+  const ids: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "getBuiltinModule" &&
+      node.arguments.length > 0 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      ids.push(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  if (sourceFile.text.includes("getBuiltinModule")) visit(sourceFile);
+  return ids;
+};
+
+const getBuiltinModuleFile = (id: string) =>
+  `${id.startsWith("node:") ? id : `node:${id}`}:commonjs`;
+
 const isOnlyImportCalled = (sourceFile: ts.SourceFile, specifier: string) => {
   const isRequested = (node: ts.Node): boolean =>
     ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -1458,7 +1480,7 @@ const THREAD_DEPENDENT_EXPORTS = new Set([
   "resourceLimits",
 ]);
 
-const getHostFacade = (id: string) => (system: ProgramSystem) => {
+const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
   const values = Object.keys(host).map((key) => {
@@ -1492,11 +1514,11 @@ const getHostFacade = (id: string) => (system: ProgramSystem) => {
     isComplete: names.length === values.length,
     text: `"use strict";
 const stub = (name, target) => {
-  const stop = () => process.getBuiltinModule("tla-ts:host:" + name);
+  const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
   return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
 };
 const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
-const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:host:${id}`)});
+const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
 module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}"}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? "get: (_target, key) => (Object.hasOwn(values, key) ? values[key] : stop())" : `${trap}: stop`)).join(", ")} });
 `,
   };
@@ -1519,7 +1541,9 @@ const LIBRARIES = new Map([
     "https",
     "module",
     "tty",
-  ].map((id) => [`node:${id}`, getHostFacade(id)] as const),
+    "v8",
+  ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
+  ...["url", "zlib"].map((id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const),
 ]);
 
 const getLibrary = (name: string) =>
@@ -1700,7 +1724,10 @@ const loadFiles = (
   source: string,
   fileName: string,
   isModule: boolean,
-  host: Pick<JsTlaSteps, "isTest262Host" | "candidates" | "domDefinitions" | "isStrict">,
+  host: Pick<
+    JsTlaSteps,
+    "isTest262Host" | "candidates" | "domDefinitions" | "isStrict" | "isCompiled"
+  >,
   names: ParsedNames,
   system: ProgramSystem,
   isPruned: boolean,
@@ -1716,7 +1743,7 @@ const loadFiles = (
   if (isScript && !/\bimport\s*\(/.test(source)) {
     const wrapper = host.isStrict === true ? STRICT_WRAPPER : undefined;
     const transpiled = transpile(
-      getCompiledText(fileName, source, system),
+      host.isCompiled === true ? source : getCompiledText(fileName, source, system),
       fileName,
       false,
       wrapper,
@@ -1805,7 +1832,9 @@ const loadFiles = (
           ? DOM_MODEL
           : original !== undefined
             ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
-            : getCompiledText(path, path === entry ? source : readFile(path), system);
+            : path === entry && host.isCompiled === true
+              ? source
+              : getCompiledText(path, path === entry ? source : readFile(path), system);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     const kind =
       builtin !== undefined
@@ -1985,6 +2014,16 @@ const loadFiles = (
         },
       ),
     );
+    for (const id of isFacade ? [] : getBuiltinModuleIds(sourceFile)) {
+      const builtin = getBuiltinModuleFile(id);
+      if (
+        process.getBuiltinModule("node:module").isBuiltin(id) &&
+        getLibrary(builtin) !== undefined &&
+        !numbers.has(builtin)
+      ) {
+        numbers.set(builtin, numbers.size + 1);
+      }
+    }
     files.push({
       sourceFile,
       path,
@@ -2095,6 +2134,22 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           ? system.resolvePath(file.path)
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
+
+const getHostBuiltinModule = (files: readonly ProgramFile[]) => {
+  const ids = new Set(
+    files.flatMap((file) =>
+      file.path.startsWith("node:") ? [] : getBuiltinModuleIds(file.sourceFile),
+    ),
+  );
+  const numbers = new Map(files.map((file, index) => [file.path, index + 1]));
+  const cases = [...ids].map(
+    (id) =>
+      `id = ${getUnitsOf(id)} -> ${process.getBuiltinModule("node:module").isBuiltin(id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
+  );
+  return cases.length === 0
+    ? "HostBuiltinModule(id) == -2"
+    : `HostBuiltinModule(id) ==\n  CASE ${[...cases, "OTHER -> -2"].join("\n    [] ")}`;
+};
 
 const PROCESS_WORD = /\bprocess\b/;
 
@@ -2443,6 +2498,11 @@ export const compileToJsTla = (
       name: "HostProcess",
       arity: 1,
       text: getHostProcess(files, system.resolvePath(fileName), system),
+    },
+    {
+      name: "HostBuiltinModule",
+      arity: 1,
+      text: getHostBuiltinModule(files),
     },
     {
       name: "HostNavigator",

@@ -171,7 +171,7 @@ export interface CliSettings {
   // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
   overriddenModules?: ReadonlySet<string>;
   rankedStrings?: readonly string[];
-  workerProgram?: WorkerProgram;
+  getWorkerProgram?: () => WorkerProgram;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;

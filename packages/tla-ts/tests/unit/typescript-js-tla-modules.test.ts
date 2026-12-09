@@ -1515,6 +1515,61 @@ describe("calls process.getBuiltinModule as Node does, and stops at every other 
   });
 });
 
+describe("loads the built-in module that a literal in a call of process.getBuiltinModule names, as Node does", () => {
+  const LIB = 'module.exports = [require("fs"), require("path")];\n';
+  const LOG = `import fsDefault from "node:fs";
+import * as fsNamespace from "node:fs";
+import required from "./lib.cjs";
+const fs = process.getBuiltinModule("fs");
+const path = globalThis.process?.getBuiltinModule?.("node:path");
+const log = [fs === fsDefault, fs === fsNamespace, fs === process.getBuiltinModule("node:fs"), fs === required[0], path === required[1], path.join("a", "b"), typeof fs.readFileSync, process.getBuiltinModule("test"), process.getBuiltinModule("NODE:FS"), process.getBuiltinModule("lodash"), process.getBuiltinModule("./fs")].map(String);
+`;
+  const getFiles = (expected: string) => ({
+    "lib.cjs": LIB,
+    "main.js": `${LOG}if (log.join() !== ${JSON.stringify(expected)}) throw new Error(log.join());\n`,
+  });
+  const getNodeLog = () => {
+    const directory = mkdtempSync(join(tmpdir(), "js-tla-builtin-"));
+    directories.push(directory);
+    for (const entry of Object.entries({
+      "package.json": '{ "type": "module" }',
+      "lib.cjs": LIB,
+      "main.js": `${LOG}console.log(log.join());\n`,
+    }))
+      writeFileSync(join(directory, entry[0]), entry[1]);
+    return spawnSync(process.execPath, [join(directory, "main.js")], {
+      encoding: "utf8",
+    }).stdout.trim();
+  };
+
+  it("agrees with Node", async () => {
+    expect((await checkModules(getFiles(getNodeLog()))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    const log = getNodeLog().replace("a/b", "a\\b");
+    expect((await checkModules(getFiles(log))).message).toContain(THREW);
+  });
+
+  it.each([
+    ['process.getBuiltinModule("node:test");', "tla-ts can't load the module node:test"],
+    [
+      'process.getBuiltinModule("node:fs").readFileSync("x");',
+      "tla-ts can't run Node's fs.readFileSync, which reads or changes the host",
+    ],
+    [
+      'process.getBuiltinModule(["f", "s"].join(""));',
+      "tla-ts can't load a built-in module other than one that a string literal in a call of getBuiltinModule names",
+    ],
+    [
+      'const load = process.getBuiltinModule;\nload("node:path");',
+      "tla-ts can't load a built-in module other than one that a string literal in a call of getBuiltinModule names",
+    ],
+  ])("stops at %s", async (source, stop) => {
+    expect((await checkModules({ "main.js": source })).message).toContain(stop);
+  });
+});
+
 describe("delivers a MessagePort's messages in order, as Node does", () => {
   const getFiles = (expected: string) => ({
     "package.json": '{ "type": "module" }',

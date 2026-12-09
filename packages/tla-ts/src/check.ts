@@ -219,7 +219,7 @@ export interface LearnedSpec {
   config: string | ModelConfig;
   loadModule?: (name: string) => string | undefined;
   preparedModules?: readonly PreparedModule[];
-  workerProgram?: WorkerProgram;
+  getWorkerProgram?: () => WorkerProgram;
   learnEvalSource?: (key: Value | undefined) => LearnedSpec;
 }
 
@@ -529,7 +529,7 @@ const searchStates = (
   const captureOutput = output.captureOutput;
   const loadedModules = new Map<string, string | undefined>();
   const loadedClasses = new Map<string, Uint8Array | undefined>();
-  const workerModules = options.workerProgram;
+  const getWorkerProgram = options.getWorkerProgram;
   const laidOut = options.preparedModules?.find(
     (prepared) => prepared.layout !== undefined,
   )?.module;
@@ -537,7 +537,7 @@ const searchStates = (
   let localFacts: LocalFacts | undefined;
   const created = createCheckEnvironment(
     config,
-    workerModules === undefined
+    getWorkerProgram === undefined
       ? options
       : {
           ...options,
@@ -562,7 +562,7 @@ const searchStates = (
   );
   const source = options.source;
   const launchWorkers =
-    workerModules !== undefined &&
+    getWorkerProgram !== undefined &&
     typeof source === "string" &&
     options.maxStoredValues === undefined &&
     options.coverage === undefined &&
@@ -572,7 +572,7 @@ const searchStates = (
           launchSuccessorWorkers(
             {
               source,
-              program: { ...workerModules, plain: recordPlain?.(), localFacts },
+              program: { ...getWorkerProgram(), plain: recordPlain?.(), localFacts },
               config,
               settings: {
                 seed: options.seed,

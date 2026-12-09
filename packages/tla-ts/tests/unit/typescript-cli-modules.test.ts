@@ -19,6 +19,32 @@ const getWarnedExit = (result: ReturnType<typeof runNode>) =>
     typeof part === "string" ? part.replace(/^\(node:\d+\) /gm, "(node) ") : part,
   );
 
+const runViteBuild = async (directory: string) => {
+  await build({
+    root: directory,
+    logLevel: "silent",
+    configFile: false,
+    resolve: { tsconfigPaths: true },
+    build: { ssr: "main.ts", outDir: "out" },
+  });
+  return runNode(directory, "out/main.js");
+};
+
+const writeBundlerProject = (files: Record<string, string>) => {
+  const directory = join(copyFixtures("passing"), "app");
+  const project = {
+    "package.json": '{ "type": "module" }\n',
+    "tsconfig.json":
+      '{ "compilerOptions": { "module": "esnext", "moduleResolution": "bundler", "strict": true, "allowJs": true } }\n',
+    ...files,
+  };
+  for (const entry of Object.entries(project)) {
+    mkdirSync(dirname(join(directory, entry[0])), { recursive: true });
+    writeFileSync(join(directory, entry[0]), entry[1]);
+  }
+  return directory;
+};
+
 // Node's exit running tsc's output of a project's main.ts, and the CLI's checking main.ts.
 const runTscOutput = (directory: string) => {
   const project = ts.getParsedCommandLineOfConfigFile(
@@ -82,6 +108,8 @@ describe("the CLI with TypeScript files", () => {
         '{ "compilerOptions": { "module": "preserve", "moduleResolution": "bundler", "allowImportingTsExtensions": true, "noEmit": true } }\n',
       "bundler/other.js": "export const two = 2;\n",
       "bundler/dir/index.js": "export const two = 2;\n",
+      "inferred/tsconfig.json": '{ "compilerOptions": { "module": "esnext" } }\n',
+      "inferred/other.ts": "export const two = 2;\n",
       "flow.mjs": 'import typeof * as API from "./other.js";\n',
       "bad.mjs": "export const three = 1 +* 2;\n",
     };
@@ -258,8 +286,14 @@ describe("the CLI with TypeScript files", () => {
         'import { two } from "./dir/index";\nconsole.log(two);\n',
       ],
       [
-        "an extensionless name under a bundler tsconfig",
+        "an extensionless name of no file under a bundler tsconfig",
         "bundler/main.ts",
+        'import { two } from "./absent";\nconsole.log(two);\n',
+        'import { two } from "./another";\nconsole.log(two);\n',
+      ],
+      [
+        "an extensionless name under a tsconfig whose bundler resolution TypeScript only infers",
+        "inferred/main.ts",
         'import { two } from "./other";\nconsole.log(two);\n',
         'import { two } from "./another";\nconsole.log(two);\n',
       ],
@@ -277,9 +311,9 @@ describe("the CLI with TypeScript files", () => {
       ],
       [
         "a directory",
-        "bundler/main.ts",
+        "main.mjs",
         'import { two } from "./dir";\nconsole.log(two);\n',
-        'import { two } from "../dir";\nconsole.log(two);\n',
+        'import { two } from "./bundler/dir";\nconsole.log(two);\n',
       ],
       [
         "a module whose syntax TypeScript and Node reject",
@@ -443,26 +477,15 @@ describe("the CLI with TypeScript files", () => {
       return directory;
     };
 
-    const runBuild = async (directory: string) => {
-      await build({
-        root: directory,
-        logLevel: "silent",
-        configFile: false,
-        resolve: { tsconfigPaths: true },
-        build: { ssr: "main.ts", outDir: "out" },
-      });
-      return runNode(directory, "out/main.js");
-    };
-
     it("agrees with Node", async () => {
       const directory = getRun("2");
-      expect(getExit(await runBuild(directory))).toEqual([0, ""]);
+      expect(getExit(await runViteBuild(directory))).toEqual([0, ""]);
       expect(getExit(runCli(directory, ["main.ts"]))).toEqual([0, ""]);
     });
 
     it("rejects another result", async () => {
       const directory = getRun("3");
-      const node = await runBuild(directory);
+      const node = await runViteBuild(directory);
       const cli = runCli(directory, ["main.ts"]);
       expect(node.status).toBe(1);
       expect(node.stderr).toContain("Error: two");
@@ -470,6 +493,59 @@ describe("the CLI with TypeScript files", () => {
       expect(cli.stderr).toContain("Error: two");
     });
   });
+
+  describe.each([
+    ["a file", "./two", "two.ts"],
+    ["a directory's index", "./lib", "lib/index.ts"],
+    ["its own directory's index", ".", "index.ts"],
+  ])(
+    "loads a relative specifier without an extension that names %s in a bundler project, as Vite's build runs it",
+    (_title, specifier, file) => {
+      const getRun = (two: string) =>
+        writeBundlerProject({
+          [file]: "export const two: number = 2;\n",
+          "main.ts": `import { two } from "${specifier}";\nif (two !== ${two}) {\n    throw new Error("two");\n}\n`,
+        });
+
+      it("agrees with Node", async () => {
+        const directory = getRun("2");
+        expect(getExit(await runViteBuild(directory))).toEqual([0, ""]);
+        expect(getExit(runCli(directory, ["main.ts"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", async () => {
+        const directory = getRun("3");
+        const node = await runViteBuild(directory);
+        const cli = runCli(directory, ["main.ts"]);
+        expect(node.status).toBe(1);
+        expect(node.stderr).toContain("Error: two");
+        expect(cli.status).toBe(1);
+        expect(cli.stderr).toContain("Error: two");
+      });
+    },
+  );
+
+  it.each([
+    ["./foo", { "foo.ts": "ts", "foo.js": "js" }, "foo.ts, foo.js", "js"],
+    ["./foo", { "foo.ts": "ts", "foo.tsx": "tsx" }, "foo.ts, foo.tsx", "ts"],
+    ["./lib", { "lib/index.ts": "ts", "lib/index.js": "js" }, "index.ts, index.js", "js"],
+  ])(
+    "stops at %s in a bundler project where it names %o, which bundlers choose between differently",
+    async (specifier, sources, shown, vite) => {
+      const directory = writeBundlerProject({
+        ...Object.fromEntries(
+          Object.entries(sources).map((entry) => [entry[0], `export const v = "${entry[1]}";\n`]),
+        ),
+        "main.ts": `import { v } from "${specifier}";\nthrow new Error(v);\n`,
+      });
+      expect((await runViteBuild(directory)).stderr).toContain(`Error: ${vite}`);
+      const result = runCli(directory, ["main.ts"]);
+      expect(result.status).toBe(255);
+      expect(result.stderr).toBe(
+        `TlaTypeScriptError: main.ts:1:19 tla-ts can't tell which of ${shown} a bundler loads for ${specifier}, as bundlers pick different ones\n`,
+      );
+    },
+  );
 
   describe.each([
     ["a .js name to its .ts source", "two.ts", "./two.js"],

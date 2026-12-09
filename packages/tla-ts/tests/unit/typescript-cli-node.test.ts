@@ -530,6 +530,40 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
+    it("imports node:v8, node:url and node:zlib, as Node does", () => {
+      const getModules = (check: string) =>
+        `import v8, { getHeapStatistics } from "node:v8";\nimport { URL, fileURLToPath } from "node:url";\nimport * as zlib from "node:zlib";\nconst facts = [typeof v8, typeof getHeapStatistics, URL === globalThis.URL, typeof fileURLToPath, typeof zlib.gzipSync, typeof zlib.constants].join();\n${check}\n`;
+      const directory = writeFacts("modules.mjs", getModules, false);
+      expect(runNode(directory, "modules.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["modules.mjs"]))).toEqual([0, ""]);
+      const wrong = writeFacts("modules.mjs", getModules, true);
+      const result = runCli(wrong, ["modules.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(wrong, "modules.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it.each([
+      [
+        'import { getHeapStatistics } from "node:v8";\ngetHeapStatistics();\n',
+        "tla-ts can't run Node's v8.getHeapStatistics, which reads or changes the host",
+      ],
+      [
+        'import { fileURLToPath } from "node:url";\nfileURLToPath("file:///a");\n',
+        "tla-ts can't run Node's url.fileURLToPath, which it doesn't model yet",
+      ],
+      [
+        'import { gzipSync } from "node:zlib";\ngzipSync("a");\n',
+        "tla-ts can't run Node's zlib.gzipSync, which it doesn't model yet",
+      ],
+    ])("stops where a program runs %s", (source, stop) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "run.mjs"), source);
+      expect(runNode(directory, "run.mjs").status).toBe(0);
+      const result = runCli(directory, ["run.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(stop);
+    });
+
     it("stops where a program reads the host", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
