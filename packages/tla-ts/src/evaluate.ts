@@ -194,6 +194,7 @@ export interface Builtin {
   isLevelConstant?: boolean;
   isActionLevel?: boolean;
   isLazy?: boolean;
+  isReplacedBodyAnalyzed?: boolean;
   evaluateLazy?: (args: Expression[], context: Context) => Value;
   kept?: KeptEvaluation;
   evaluateValues?: (args: Value[], context: Context) => Value | undefined;
