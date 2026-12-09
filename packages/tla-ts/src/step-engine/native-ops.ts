@@ -5,6 +5,7 @@ import {
   createRecord,
   createSet,
   createTuple,
+  setFunctionValue,
   updateFunction,
   valuesEqual,
   type Value,
@@ -14,12 +15,14 @@ import { registers, STATE } from "./engine";
 import {
   DECLARATIVE_KINDS,
   FIELDS,
+  findRecordKey,
   getField,
   getFieldOf,
   getFunction,
   getList,
   getNumber,
   getString,
+  insertRecordKey,
   lookup,
 } from "./heap";
 import {
@@ -2899,15 +2902,25 @@ export const createNativePorts = (program: Program): NativePorts => {
     const data = getFieldOf(slots, field);
     const key = toTla(first);
     if (isMap) {
-      const found = lookup(data, key);
+      const position = findRecordKey(data, key);
+      const found =
+        position === undefined
+          ? lookup(data, key)
+          : position === -1
+            ? undefined
+            : getFunction(data).range[position];
       if (method === "get") return found === undefined ? undefined : fromTla(found);
       if (method === "has") return found !== undefined;
       if (method !== "set") return NONE;
       const value = toTla(second);
       const written =
-        found === undefined
-          ? combineFunctions(createFunction([[key, value]]), getFunction(data))
-          : updateFunction(data, [key], 0, () => value);
+        position === -1
+          ? insertRecordKey(slots, getFunction(data), key, value)
+          : position !== undefined
+            ? setFunctionValue(getFunction(data), position, value)
+            : found === undefined
+              ? combineFunctions(createFunction([[key, value]]), getFunction(data))
+              : updateFunction(data, [key], 0, () => value);
       heap().setSlots(
         thisValue.id,
         updateFunction(slots, [field.name], 0, () => written),
