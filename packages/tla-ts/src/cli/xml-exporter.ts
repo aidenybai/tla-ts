@@ -117,7 +117,7 @@ const parseXmlExportArgs = (args: string[], flagNames: Set<string>): XmlExportAr
   return lastFlagIndex === args.length - 2 ? parsed : { ...parsed, error: "several-files" };
 };
 
-export const exportXml = (args: string[]) => {
+export const exportXml = async (args: string[]) => {
   const parsed = parseXmlExportArgs(args, new Set(["-o", "-t", "-r", "-u"]));
   if (parsed.error) return printXmlExportUsageError(ARGUMENT_ERRORS[parsed.error].message);
   const name = args[args.length - 1];
@@ -133,7 +133,7 @@ export const exportXml = (args: string[]) => {
   if (path === undefined && !SANY_STANDARD_MODULES.has(fileName.slice(0, -".tla".length))) {
     printMissingFile(process.cwd(), `./${fileName}`, parsed.includes);
   }
-  const sany = getSanyReport(path ?? fileName, createModuleLoader(directories), {
+  const sany = await getSanyReport(path ?? fileName, createModuleLoader(directories), {
     fileName: name,
     isXmlExport: true,
   }).analyze();
@@ -157,7 +157,7 @@ const printXmlExporterException = (exception: string, line: number) => {
   return XML_EXPORT_EXIT_CODE.uncaughtException;
 };
 
-export const exportXml174 = (args: string[], jar: string | undefined) => {
+export const exportXml174 = async (args: string[], jar: string | undefined) => {
   const parsed = parseXmlExportArgs(args, new Set(["-o"]));
   if (parsed.error) {
     return printXmlExporterException(
@@ -178,7 +178,7 @@ export const exportXml174 = (args: string[], jar: string | undefined) => {
     innerPrintMissingFile(fileName);
     return EXIT_STATUS.success;
   }
-  const sany = getSanyReport(
+  const sany = await getSanyReport(
     path ?? fileName,
     reportMissingModules174(createModuleLoader(directories), innerPrintMissingFile),
     {

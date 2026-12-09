@@ -129,7 +129,7 @@ import {
 } from "./tlc/messages";
 import { createTlcOrder } from "./tlc/order";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
-import type { ParsedSource } from "./sany/generator";
+import type { ParsedSource } from "./sany/parse";
 import { getPrimedRanges, walkSuccessors } from "./tlc/replay";
 import { getTlcFingerprint, getTlcFingerprints, setFingerprintPolynomial } from "./tlc/fingerprint";
 import { writeTraceSpec } from "./tlc/trace-spec";
