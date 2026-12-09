@@ -288,6 +288,13 @@ export const ENTRY_CLASS_BITS = WEAK_CLASS_BITS + PAGE_SIZE / 32;
 export const REJECTION_BITS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
 export const EDGE_STARTS = REJECTION_BITS + PAGE_SIZE / 32;
 
+const hasRejectionBits = (edges: Int32Array) => {
+  for (let word = REJECTION_BITS; word < EDGE_STARTS; word++) {
+    if (edges[word] !== 0) return true;
+  }
+  return false;
+};
+
 export class CanonicalPage implements FunctionValue {
   readonly kind = "Function";
   domain: Value[];
@@ -308,6 +315,7 @@ export class CanonicalPage implements FunctionValue {
   writtenSlots: Int32Array | undefined;
   made: Value[] | undefined = undefined;
   origin: CanonicalPage | undefined = undefined;
+  hasRejection: boolean;
 
   constructor(
     edges: Int32Array,
@@ -332,6 +340,7 @@ export class CanonicalPage implements FunctionValue {
     this.fingerprints = fingerprints;
     this.makeRecord = makeRecord;
     this.writtenSlots = writtenSlots;
+    this.hasRejection = hasRejectionBits(edges);
   }
 
   get range(): Value[] {

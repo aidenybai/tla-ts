@@ -949,10 +949,14 @@ export class NativeHeap {
       const source = this.objectPages[first >> PAGE_BITS];
       const end = Math.min(PAGE_SIZE, this.baseObjectSize - first);
       const isCanonical = isCanonicalPage(source);
+      const isRejectionFree =
+        isCanonical && !source.hasRejection && source.writtenSlots === undefined;
+      if (isRejectionFree && STEP_ENGINE_MODE !== "differential") continue;
       for (let word = 0; word << 5 < end; word++) {
-        const bits = isCanonical
-          ? source.edges[REJECTION_BITS + word] | (source.writtenSlots?.[word] ?? 0)
-          : -1;
+        const bits =
+          isCanonical && !isRejectionFree
+            ? source.edges[REJECTION_BITS + word] | (source.writtenSlots?.[word] ?? 0)
+            : -1;
         if (bits === 0) continue;
         for (let slot = word << 5; slot < end && slot < (word + 1) << 5; slot++) {
           if (
@@ -960,6 +964,11 @@ export class NativeHeap {
             this.isObjectDirty[first + slot + 1] !== true &&
             isRejectedPromise(getRecordAt(source, slot))
           ) {
+            if (isRejectionFree) {
+              throw new TlaStepEngineDifferenceError(
+                "The step engine skips a rejection on a page whose rejection bits are clear",
+              );
+            }
             return true;
           }
         }
