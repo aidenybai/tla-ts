@@ -173,7 +173,7 @@ export interface CliSettings {
   overriddenModules?: ReadonlySet<string>;
   rankedStrings?: readonly string[];
   getWorkerProgram?: () => WorkerProgram;
-  // The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads.
+  /** The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads. */
   natives?: Natives;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;

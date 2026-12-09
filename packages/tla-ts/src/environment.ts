@@ -157,7 +157,7 @@ interface EnvironmentOptions {
   source: string | Module;
   loadModule: ((name: string) => string | undefined) | undefined;
   preparedModules?: readonly PreparedModule[];
-  // The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads.
+  /** The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads. */
   natives?: Natives;
   // Receives the levels SANY's checks found for the definitions of each module they checked.
   onModuleLevels?: (module: Module, levels: (OperatorLevels | undefined)[]) => void;
