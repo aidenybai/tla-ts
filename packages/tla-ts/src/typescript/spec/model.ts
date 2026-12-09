@@ -576,7 +576,7 @@ interface ModelOptions {
   heldExports?: ReadonlyMap<number, string>;
 }
 
-export const planModel = (
+const planModel = (
   source: string,
   fileName: string,
   runtime: JsTlaRuntime,
