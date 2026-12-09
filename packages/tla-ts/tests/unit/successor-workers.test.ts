@@ -38,6 +38,7 @@ import {
   addTableObjects,
   createExpansionCosts,
   createObjectTable,
+  createSuccessorList,
   extendStringOrder,
   getClaimLimit,
   getClaimWord,
@@ -441,6 +442,56 @@ describe("the fingerprints a search shares with its workers", () => {
       hasSeenFingerprint(firstSlots, ...keys[grownAt]),
       hasSeenFingerprint(seen.slots, ...keys[grownAt]),
     ]).toEqual([true, true, false, true]);
+  });
+});
+
+const getKeptSuccessors = (isRepeatSkipped: boolean) => {
+  const seen = createSeenFingerprints();
+  addSeenFingerprint(seen, ...getStateKey([createTuple([9, "seen"])]));
+  const successors = createSuccessorList(seen.slots, isRepeatSkipped);
+  const states: Value[][] = [
+    [createTuple([1, "a"])],
+    [createTuple([2, "b"])],
+    [createTuple([1, "a"])],
+    [createTuple([9, "seen"])],
+    [createTuple([2, "b"])],
+    [createTuple([3, "c"])],
+    [createTuple([3936, "c"])],
+    [createTuple([5927, "c"])],
+  ];
+  for (const state of states) successors.add(state);
+  return {
+    kept: successors.states.map((state) => (state === undefined ? -1 : states.indexOf(state))),
+    repeats: successors.repeats,
+    keys: Array.from(states.keys(), (position) => [
+      successors.hashes[position],
+      successors.fingerprints[2 * position],
+      successors.fingerprints[2 * position + 1],
+    ]),
+    expected: states.map(getStateKey),
+  };
+};
+
+describe("the successors a worker keeps of a state it expands", () => {
+  it("are the first with each fingerprint, none that the search has seen, and each one's key", () => {
+    const successors = getKeptSuccessors(true);
+    expect(successors.kept).toEqual([0, 1, -1, -1, -1, 5, 6, 7]);
+    expect(successors.repeats).toEqual([-1, -1, 0, -1, 1, -1, -1, -1]);
+    expect(successors.keys).toEqual(successors.expected);
+  });
+
+  it("keep a successor whose hash alone repeats an earlier one's", () => {
+    const successors = getKeptSuccessors(true);
+    const keys = successors.keys;
+    expect([keys[7][0] === keys[6][0], keys[7][1] === keys[6][1], successors.kept[7]]).toEqual([
+      true,
+      false,
+      7,
+    ]);
+  });
+
+  it("are each that the search hasn't seen where the search keeps repeated successors", () => {
+    expect(getKeptSuccessors(false).kept).toEqual([0, 1, 2, -1, 4, 5, 6, 7]);
   });
 });
 
