@@ -80,6 +80,7 @@ import {
   printMissingFile,
   printMissingFile174,
   reportErrors,
+  isProgramArgument,
   isProgramPath,
   reportMissingModules174,
   resolveModulePath,
@@ -851,7 +852,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           .map((directory) => resolveModulePath(directory, path))
           .find(fileSystem.existsSync) ?? path);
   const paths = [...new Set(specPaths.map(findSpec))];
-  const held = getHeldOutput();
+  const held = process.argv.slice(2).some(isProgramArgument) ? getHeldOutput() : undefined;
   // Most of a TypeScript check's code runs a few times, which V8 runs without feedback.
   if (paths.some(isProgramPath)) setFlagsFromString("--no-lazy-feedback-allocation");
   const exitCodes: number[] = [];
