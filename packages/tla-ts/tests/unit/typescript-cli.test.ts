@@ -2466,6 +2466,20 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it.each([
+    ["a function declaration", "function generate(value) {\n  return value.a.b;\n}"],
+    ["an arrow function", "const generate = (value) => value.a.b;"],
+  ])("stops at a module.exports that holds %s by its name", (_value, declaration) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "generate.cjs"), `${declaration}\nmodule.exports = generate;\n`);
+    const result = runCli(directory, ["generate.cjs"]);
+    expect(result.stdout).not.toContain("No error has been found");
+    expect(result.status).toBe(255);
+    expect(result.stderr).toContain(
+      "tla-ts can't check a function that module.exports sets without a binding that names it, as exports.name = name names one",
+    );
+  });
+
   describe("checks a model whose exports change the state of a module it imports", () => {
     const STORE = [
       "let count: number = 0;",
