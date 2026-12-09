@@ -545,7 +545,7 @@ interface Converter {
 interface ConstructedTable {
   construct: string;
   built: string;
-  constructs: string;
+  stop: string;
 }
 
 interface ModelPlan {
@@ -922,17 +922,11 @@ export const planModel = (
     );
     const constructor = today.constructors.get(getConstructed(domain)?.name ?? "");
     const call = `${constructor?.isNew === true ? "new " : ""}${constructor?.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor?.path.join(".")}`;
-    const isAnyBuilt = define(
-      "IsAnyBuilt",
-      (name) => `${name} == \\E x \\in DOMAIN ${built} : ${built}[x].c.type # "throw"`,
-    );
     const table = {
       construct,
       built,
-      constructs: define(
-        "Constructs",
-        (name) =>
-          `${name}(x) == ${built}[x].c.type # "throw" \\/ (~${isAnyBuilt} /\\ Assert(FALSE, ${JSON.stringify(`tla-ts can't build a value with ${constructor?.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`}, as every call of it throws: `)} \\o CheckText(${built}[x])))`,
+      stop: JSON.stringify(
+        `tla-ts can't build a value with ${constructor?.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`}, as every call of it throws: `,
       ),
     };
     constructedTables.set(key, table);
@@ -943,25 +937,81 @@ export const planModel = (
   ): expression is Extract<Expression, { kind: "SetFilter" }> =>
     expression.kind === "SetFilter" &&
     expression.predicate.kind === "Apply" &&
-    /^Constructs\d+$/.test(expression.predicate.operator);
+    /^Constructs\d*$/.test(expression.predicate.operator);
+  const getConstructsFilters = (
+    expression: Expression,
+  ): Extract<Expression, { kind: "SetFilter" }>[] | undefined => {
+    if (isConstructsFilter(expression)) return [expression];
+    if (expression.kind !== "Apply" || expression.operator !== "\\cup") return undefined;
+    const filters = expression.args.map(getConstructsFilters);
+    return filters.every((found) => found !== undefined) ? filters.flat() : undefined;
+  };
+  const groupFilters = new Map<string, string[]>();
+  const getGroupFilters = (tables: ConstructedTable[]) => {
+    const key = tables.map((table) => table.built).join(" ");
+    const known = groupFilters.get(key);
+    if (known !== undefined) return known;
+    const isAnyBuilt = define(
+      "IsAnyBuilt",
+      (name) =>
+        `${name} == ${tables.map((table) => `(\\E x \\in DOMAIN ${table.built} : ${table.built}[x].c.type # "throw")`).join(" \\/ ")}`,
+    );
+    const operators = tables.map((table) =>
+      define(
+        "Constructs",
+        (name) =>
+          `${name}(x) == ${table.built}[x].c.type # "throw" \\/ (~${isAnyBuilt} /\\ Assert(FALSE, ${table.stop} \\o CheckText(${table.built}[x])))`,
+      ),
+    );
+    groupFilters.set(key, operators);
+    return operators;
+  };
+  const stopUnlessAnyBuilt = (node: unknown) => {
+    if (typeof node !== "object" || node === null) return;
+    const filters =
+      !Array.isArray(node) && isExpression(node) ? getConstructsFilters(node) : undefined;
+    if (filters === undefined) {
+      for (const value of Object.values(node)) stopUnlessAnyBuilt(value);
+      return;
+    }
+    const operators = getGroupFilters(
+      filters.map((filter) => getConstructedTable(filter.bound.set)),
+    );
+    for (const [index, filter] of filters.entries()) {
+      const location = filter.location;
+      filter.predicate = {
+        kind: "Apply",
+        operator: operators[index],
+        args: [{ kind: "Identifier", name: "constructed", location }],
+        location,
+      };
+    }
+  };
   const filterConstructed = (expression: Expression): Expression =>
     JSON.parse(JSON.stringify(expression), (_value, value: unknown) => {
       if (typeof value !== "object" || value === null || !isExpression(value)) return value;
       if (isConstructsFilter(value) && isConstructsFilter(value.bound.set)) return value.bound.set;
       if (getConstructed(value) === undefined) return value;
+      stopUnlessAnyBuilt(value);
+      getConstructedTable(value);
       const location = value.location;
       return {
         kind: "SetFilter",
         bound: { pattern: { kind: "Name", name: "constructed" }, set: value },
         predicate: {
           kind: "Apply",
-          operator: getConstructedTable(value).constructs,
+          operator: "Constructs",
           args: [{ kind: "Identifier", name: "constructed", location }],
           location,
         },
         location,
       };
     });
+  const filterBuilt = (expression: Expression) => {
+    const filtered = filterConstructed(expression);
+    stopUnlessAnyBuilt(filtered);
+    return filtered;
+  };
   const opaque = new Set<string>();
   const lowerings = new Map<string, string | undefined>();
   const lowerAs = (name: string, innerText: string | undefined) => {
@@ -1058,7 +1108,7 @@ export const planModel = (
               ...renamed,
               bounds: renamed.bounds.map((bound) => ({
                 ...bound,
-                set: filterConstructed(bound.set),
+                set: filterBuilt(bound.set),
               })),
             }
           : renamed,
@@ -1426,7 +1476,7 @@ export const planModel = (
         `tla-ts can't read today's state in ${printExpression(expression)} on JS.tla yet`,
       );
     }
-    return filterConstructed(copyDefinitions(renameModelValues(expression)));
+    return filterBuilt(copyDefinitions(renameModelValues(expression)));
   };
   const getApplication = (expression: Expression): Application | undefined =>
     expression.kind === "Apply" && exported.has(expression.operator)
@@ -2042,12 +2092,12 @@ export const planModel = (
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[CHOOSE v \\in f : TRUE].thrown[1]), TRUE>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
+          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE IN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1]), TRUE, ${bounds.length === 1 ? "<<v>>" : "v"}>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
       );
       thrown.push(outcome);
       const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const shownName = getShownName(name);
-      const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(IF ${outcome}[2] THEN ${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1] ELSE ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
+      const printed = `IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]]) ELSE PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
         defineCheckStep(name, isStrict ? "CheckStepOf" : "FaultStepOf", bounds);

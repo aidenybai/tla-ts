@@ -12,6 +12,7 @@ export type Kind = "value" | "state" | "result" | "record" | "iterated";
 export interface Constants {
   undefinedValue: Value;
   nullValue: Value;
+  noPrivateEnvironment: Value;
   trueValue: Value;
   falseValue: Value;
   empty: ModelValue;
@@ -60,6 +61,7 @@ export const createConstants = (environment: Environment, getValue: (name: strin
   return {
     undefinedValue: getValue("Undefined@ESRuntime"),
     nullValue: getValue("Null@ESRuntime"),
+    noPrivateEnvironment: getValue("NoPrivateEnvironment@ESRuntime"),
     trueValue: getValue("True@ESRuntime"),
     falseValue: getValue("False@ESRuntime"),
     empty,

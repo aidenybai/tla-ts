@@ -298,7 +298,7 @@ export const parseSanySpecification = (
   const externalModules = new Map<string, ModuleNode>();
   const sources = new Map<
     string,
-    ParsedSource & { file: SourceFile; dependencies: ReturnType<typeof getDependencies> }
+    ParsedSource & { dependencies: ReturnType<typeof getDependencies> }
   >();
 
   const parseSource = (name: string, text: string) => {
@@ -339,7 +339,6 @@ export const parseSanySpecification = (
       );
     }
     const entry = {
-      file: createSourceFile(module.name, text, parsed.tokens),
       text,
       tokens: parsed.tokens,
       module,
@@ -644,7 +643,12 @@ export const parseSanySpecification = (
       const entry = getSource(name, undefined);
       const context = createContext();
       for (const builtin of builtins.toReversed()) addToContext(context, builtin);
-      const module = generateModule(entry.module, entry.file, undefined, [context]);
+      const module = generateModule(
+        entry.module,
+        createSourceFile(name, entry.text, entry.tokens),
+        undefined,
+        [context],
+      );
       externalModules.set(name, module);
       options.onModule?.(module, messages);
       return module;

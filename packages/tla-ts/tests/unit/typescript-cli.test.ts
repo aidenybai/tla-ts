@@ -854,7 +854,9 @@ describe("the CLI with TypeScript files", () => {
       expect(runInNode(directory, "m.third(0); m.third(1)").status).toBe(0);
       const result = runCli(directory, ["-strictThrows", "three.ts"]);
       expect(result.status).toBe(10);
-      expect(result.stdout).toContain('"first throws: first 1"\n"second throws: second false"\n');
+      expect(result.stdout).toContain(
+        '"first throws: first 1"\n[function |-> "first", arguments |-> <<1>>]\n"second throws: second false"\n[function |-> "second", arguments |-> <<FALSE>>]\n',
+      );
       expect(result.stdout).not.toContain("third throws");
       expect(result.stdout).toContain('the second argument was:\n"first 1"');
     });
@@ -1756,6 +1758,25 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it("shows the arguments of the call that throws", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "pick.ts"),
+      'const limits: Record<string, number | undefined> = { a: 3 };\nexport const pick = (name: "a" | "b", count: 1 | 2) =>\n  count === 2 ? (limits[name] as number).toFixed(count) : name;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { pick } from "./pick.ts";\nfor (const name of ["a", "b"] as const) for (const count of [1, 2] as const) {\n  try {\n    pick(name, count);\n  } catch (error) {\n    console.log(name, count, String(error));\n  }\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`b 2 ${fault}\n`);
+    const result = runCli(directory, ["pick.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"pick throws: ${fault}"\n[function |-> "pick", arguments |-> <<"b", 2>>]\n`,
+    );
+  });
+
   it("stops where every value that a constructor builds throws, as no call of the export can run", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -1772,6 +1793,45 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain(
       `the second argument was:\n"tla-ts can't build a value with new Limit, as every call of it throws: most is below 3"`,
     );
+  });
+
+  describe("builds a value with a module's other factories where one of them always throws", () => {
+    const writeModules = (most: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "box.ts"),
+        'export interface Box {\n  readonly value: number;\n  read(): number;\n}\nexport const make = (value: 1 | 2): Box => ({ value, read: () => value });\nexport const broken = (): Box => {\n  throw new TypeError("broken never builds a box");\n};\n',
+      );
+      writeFileSync(
+        join(directory, "use.ts"),
+        `import { type Box } from "./box.ts";\nexport const use = (box: Box) => (box.read() > ${most} ? undefined : box)!.value;\n`,
+      );
+      writeFileSync(
+        join(directory, "calls.ts"),
+        'import { broken, make } from "./box.ts";\nimport { use } from "./use.ts";\nuse(make(1));\nuse(make(2));\ntry {\n  broken();\n} catch (error) {\n  if (!(error instanceof TypeError)) throw error;\n}\n',
+      );
+      return directory;
+    };
+
+    it("checks the calls that make builds", () => {
+      const directory = writeModules(2);
+      expect(runNode(directory, "calls.ts").status).toBe(0);
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.stdout).toContain(
+        'tla-ts calls use with Box := import("./box.ts").make(value), import("./box.ts").broken()',
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("stops where Node stops on a box that make builds", () => {
+      const directory = writeModules(1);
+      const fault = "TypeError: Cannot read properties of undefined (reading 'value')";
+      expect(runNode(directory, "calls.ts").stderr).toContain(fault);
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`"use throws: ${fault}"`);
+    });
   });
 
   describe("constructs a value with the class of a module that a type-only import names", () => {
