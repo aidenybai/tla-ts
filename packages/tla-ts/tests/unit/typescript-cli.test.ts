@@ -1756,6 +1756,24 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it("stops where every value that a constructor builds throws, as no call of the export can run", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "limit.ts"),
+      'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Limit } from "./limit.ts";\nexport const use = (limit: Limit) => limit.most.toFixed(-1);\n',
+    );
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.stdout).toContain("tla-ts calls use with Limit := new Limit(most)");
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      `the second argument was:\n"tla-ts can't build a value with new Limit, as every call of it throws: most is below 3"`,
+    );
+  });
+
   describe("constructs a value with a call that leaves out an optional parameter whose values tla-ts can't list", () => {
     const writeModules = (read: string) => {
       const directory = copyFixtures("passing");
