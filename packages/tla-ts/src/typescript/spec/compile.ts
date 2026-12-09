@@ -2516,18 +2516,41 @@ export const compileToJsTla = (
     referenceTrees !== undefined,
   );
   const definitions = named.map((item) => item.definition);
-  const length = definitions.reduce(
-    (total, definition) =>
-      total +
+  const sizes = definitions.map(
+    (definition) =>
       1 +
       (definition.code === undefined
         ? (definition.text ?? "").length
         : getStoredCodeLength(definition.code)),
-    -1,
   );
+  const length = sizes.reduce((total, size) => total + size, -1);
   if (length > MOST_CODE_CHARACTERS) {
+    const definitionFiles = new Map(
+      program.definitions.map((definition, index) => [
+        definition.name,
+        program.definitionFiles[index],
+      ]),
+    );
+    const hostNames = new Set(hostDefinitions.map((definition) => definition.name));
+    for (const item of named) {
+      const file = definitionFiles.get(item.definition.name) ?? 0;
+      if (file === 0) continue;
+      for (const read of item.reads) {
+        if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
+      }
+    }
+    const fileSizes = files.map(() => 0);
+    for (const [index, definition] of definitions.entries()) {
+      const file = definitionFiles.get(definition.name) ?? 0;
+      if (file > 0) fileSizes[file - 1] += sizes[index];
+    }
+    const largest = files
+      .map((file, index) => ({ path: file.path, size: fileSizes[index] }))
+      .filter((file) => file.size > 0)
+      .sort((left, right) => right.size - left.size)
+      .slice(0, 10);
     throw new TlaTypeScriptError(
-      `tla-ts can't check a program whose TLA+ spec has more than ${MOST_CODE_CHARACTERS} characters: this program's has ${length}, which a check would parse and run past Node's default heap`,
+      `tla-ts can't check a program whose TLA+ spec has more than ${MOST_CODE_CHARACTERS} characters: this program's has ${length}, which a check would parse and run past Node's default heap. Its largest files by characters are ${largest.map((file) => `${file.path} (${file.size})`).join(", ")}`,
     );
   }
   const steps = typeof model.steps === "string" ? model.steps : model.steps(files);
