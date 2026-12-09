@@ -2084,7 +2084,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       return isCallable(value) ? "function" : "object";
     }
     if (value instanceof NSym) return "symbol";
-    return isPrimitive(value) ? getType(value) : undefined;
+    if (isPrimitive(value)) return getType(value);
+    return isBigInt(value) ? "bigint" : undefined;
   };
   define("TypeofThen", ["result"], "result", (reference: Result) => {
     if (reference === ABRUPT) return ABRUPT;
