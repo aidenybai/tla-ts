@@ -2117,8 +2117,12 @@ const getBindings = (text: string) => {
     new RegExp(String.raw`<<(${list})>>\s*\\in\b`, "g"),
     new RegExp(String.raw`\bLAMBDA\s+(${list})\s*:`, "g"),
   ];
+  const code = text.replace(
+    /"[^"\\\n]*(?:\\.[^"\\\n]*)*"/g,
+    (literal) => `"${" ".repeat(literal.length - 2)}"`,
+  );
   return patterns.flatMap((pattern) =>
-    [...text.matchAll(pattern)].flatMap((match) =>
+    [...code.matchAll(pattern)].flatMap((match) =>
       match
         .slice(1)
         .flatMap((group) => (group ?? "").split(","))
