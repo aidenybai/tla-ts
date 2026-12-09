@@ -7,6 +7,25 @@ import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it, onTestFinished } from "vite-plus/test";
+import {
+  createShape,
+  findRecordKey,
+  getNumber,
+  insertRecordKey,
+  lookup,
+} from "../../src/step-engine/heap";
+import {
+  combineFunctions,
+  createFunction,
+  createRecord,
+  createSortedFunction,
+  getEntryContribution,
+  getValueFingerprint,
+  getValueHash,
+  updateFunction,
+  type FunctionValue,
+  type Value,
+} from "../../src/values";
 import { DIST_CLI } from "./cli-harness";
 
 interface EngineResult {
@@ -665,6 +684,220 @@ export const step = (n: 0 | 1) => {
     const native = await checkModel(getSource(6), "differential");
     expect(native.message).toContain("wrong: 5");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
+  });
+});
+
+describe("adds a WeakMap key as combineFunctions does", () => {
+  const makeRef = createShape(["id", "type"]);
+  const makeKey = (id: number, isShaped: boolean) =>
+    isShaped
+      ? makeRef([id, "object"])
+      : createRecord([
+          ["id", id],
+          ["type", "object"],
+        ]);
+  const getIds = (keys: Value[] | undefined) => keys?.map((key) => lookup(key, "id"));
+  const getMap = (holder: Value) => {
+    const map = lookup(holder, "data");
+    if (typeof map !== "object" || map.kind !== "Function") throw new Error("no map");
+    return map;
+  };
+  const describeMap = (map: FunctionValue) => [
+    getIds(map.domain),
+    map.domain.map((key) => typeof key === "object" && key.kind === "Function" && key.writtenKeys),
+    map.range,
+    getIds(map.writtenKeys),
+    map.flags,
+    map.functionClass,
+    map.shape,
+    map.hash,
+    map.fingerprint,
+  ];
+
+  it.each(["unhashed", "hashed", "fingerprinted", "map-hashed"])(
+    "held by a %s record",
+    (holding) => {
+      const hold = () => {
+        const map = createFunction([]);
+        if (holding === "map-hashed") getValueHash(map);
+        const holder = createRecord([["data", map]]);
+        if (holding === "hashed") getValueHash(holder);
+        if (holding === "fingerprinted") getValueFingerprint(holder);
+        return holder;
+      };
+      let inserted: Value = hold();
+      let combined: Value = hold();
+      let isWrapped = false;
+      for (const id of [7, 2, 10, 4, 1, 11, 5, 9, 3, 8, 0, 12, 6, 13, -1]) {
+        const map = getMap(inserted);
+        const key = makeKey(id, id % 2 === 0);
+        expect(findRecordKey(map, key)).toBe(-1);
+        const written = insertRecordKey(inserted, map, key, createRecord([["value", id * 1000]]));
+        const expected = combineFunctions(
+          createFunction([[makeKey(id, id % 2 === 0), createRecord([["value", id * 1000]])]]),
+          getMap(combined),
+        );
+        inserted = updateFunction(inserted, ["data"], 0, () => written);
+        combined = updateFunction(combined, ["data"], 0, () => expected);
+        expect(describeMap(written)).toEqual(describeMap(expected));
+        expect(describeMap(getMap(inserted))).toEqual(describeMap(getMap(combined)));
+        const sum =
+          map.hash +
+          getEntryContribution(
+            getValueHash(makeRef([id, "object"])),
+            getValueHash(createRecord([["value", id * 1000]])),
+          );
+        isWrapped ||= map.hash !== 0 && sum !== (sum | 0);
+        for (const [index, found] of written.domain.entries()) {
+          const foundId = getNumber(lookup(found, "id"));
+          expect(findRecordKey(written, makeKey(foundId, foundId % 2 !== 0))).toBe(index);
+          expect(findRecordKey(written, found)).toBe(written.domain.length > 8 ? index : undefined);
+        }
+      }
+      expect(isWrapped).toBe(holding === "hashed" || holding === "fingerprinted");
+    },
+  );
+
+  it("leaves the hash to the walk where an entry isn't hashed yet", () => {
+    const interval: Value = { kind: "Interval", low: 1, high: 3 };
+    const hold = () => {
+      const holder = createRecord([["data", createFunction([[makeRef([5, "object"]), interval]])]]);
+      getValueHash(holder);
+      return holder;
+    };
+    let inserted: Value = hold();
+    let combined: Value = hold();
+    for (const id of [2, 9]) {
+      const written = insertRecordKey(
+        inserted,
+        getMap(inserted),
+        makeRef([id, "object"]),
+        createRecord([["value", id]]),
+      );
+      const expected = combineFunctions(
+        createFunction([[makeRef([id, "object"]), createRecord([["value", id]])]]),
+        getMap(combined),
+      );
+      inserted = updateFunction(inserted, ["data"], 0, () => written);
+      combined = updateFunction(combined, ["data"], 0, () => expected);
+      expect(describeMap(written)).toEqual(describeMap(expected));
+      expect(written.hash).toBe(0);
+    }
+  });
+
+  it("leaves the fingerprint to the walk where an entry has none yet", () => {
+    const hold = () => {
+      const map = createFunction([[makeKey(1, true), createRecord([["value", 1]])]]);
+      getValueHash(map);
+      map.fingerprint = getValueFingerprint(
+        createFunction([[makeKey(1, true), createRecord([["value", 1]])]]),
+      );
+      const holder = createRecord([["data", map]]);
+      getValueFingerprint(holder);
+      return holder;
+    };
+    const inserted = hold();
+    const combined = hold();
+    const written = insertRecordKey(
+      inserted,
+      getMap(inserted),
+      makeKey(2, true),
+      createRecord([["value", 2]]),
+    );
+    const expected = combineFunctions(
+      createFunction([[makeKey(2, true), createRecord([["value", 2]])]]),
+      getMap(combined),
+    );
+    expect(describeMap(getMap(updateFunction(inserted, ["data"], 0, () => written)))).toEqual(
+      describeMap(getMap(updateFunction(combined, ["data"], 0, () => expected))),
+    );
+  });
+
+  it("leaves a key of another shape to lookup", () => {
+    const map = createFunction(
+      [0, 1, 2, 3, 4, 5, 6, 7, 8].map((id) => [
+        createRecord([
+          ["at", id],
+          ["kind", "object"],
+        ]),
+        id,
+      ]),
+    );
+    expect(findRecordKey(map, makeKey(4, true))).toBeUndefined();
+  });
+
+  it("leaves a key that holds a record to lookup, even where it meets itself", () => {
+    const map = createFunction(
+      [0, 1, 2, 3, 4, 5, 6, 7, 8].map((id) => [
+        createRecord([
+          ["id", id],
+          ["type", createRecord([["kind", "object"]])],
+        ]),
+        id,
+      ]),
+    );
+    expect(findRecordKey(map, map.domain[4])).toBeUndefined();
+  });
+
+  it("leaves a map with a key in written order to combineFunctions", () => {
+    const makeWritten = createShape(["type", "id"]);
+    const makeMap = () =>
+      createSortedFunction(
+        [
+          ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((id) => makeRef([id, "object"])),
+          makeWritten(["object", 9]),
+        ],
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((id) => createRecord([["value", id]])),
+      );
+    const holder = createRecord([["data", makeMap()]]);
+    const written = insertRecordKey(holder, getMap(holder), makeRef([-1, "object"]), 0);
+    const expected = combineFunctions(createFunction([[makeRef([-1, "object"]), 0]]), makeMap());
+    expect(describeMap(written)).toEqual(describeMap(expected));
+  });
+});
+
+describe("finds and adds WeakMap keys natively by their object ids", () => {
+  const getSource = (expected: number) =>
+    `const objects = Array.from({ length: 13 }, (_value, index) => ({ index }));
+const cache = new WeakMap<object, number>();
+const small = new WeakMap<object, number>();
+const values = objects.map(() => 0);
+for (const index of [7, 2, 10, 4, 1, 11, 5, 9, 3, 8]) {
+  cache.set(objects[index], index);
+  values[index] = index;
+}
+const put = (index: number, first: number) => {
+  const value = values[index] === 0 ? first : 3 - values[index];
+  cache.set(objects[index], value);
+  small.set(objects[index], value);
+  cache.set(objects[5], 5);
+  values[index] = value;
+  let matched = 0;
+  for (let at = 0; at < objects.length; at++) {
+    const expected = values[at] === 0 ? undefined : values[at];
+    if (cache.get(objects[at]) === expected && cache.has(objects[at]) === (expected !== undefined)) matched++;
+    if (at % 6 === 0 && small.get(objects[at]) === expected && small.has(objects[at]) === (expected !== undefined)) matched++;
+  }
+  if (matched !== ${expected}) throw new Error("wrong: " + matched);
+  return matched;
+};
+export const putOne = (n: 0 | 1 | 2) => put(n * 6, 1);
+export const putTwo = (n: 0 | 1 | 2) => put(n * 6, 2);
+`;
+
+  it("agrees with JS.tla on every state without crossing into it", async () => {
+    const native = await checkModel(getSource(16), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["WeakMapBuiltin"])).toEqual([]);
+    const counts = getCounts(await checkModel(getSource(16), "off"));
+    expect(getCounts(native)).toEqual(counts);
+    expect(getCounts(await checkModel(getSource(16), "default"))).toEqual(counts);
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(17), "differential");
+    expect(native.message).toContain("wrong: 16");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(17), "off")));
   });
 });
 
@@ -2290,6 +2523,54 @@ describe("finds a rejection that nothing handles after a library's checked call"
   });
 });
 
+describe("finds a rejection that JS.tla makes in a crossing after a clean settle", () => {
+  const source = `let made = 0;
+const late = new Proxy(
+  { value: 0 },
+  {
+    get: (target, key) => {
+      Promise.reject(new Error("late: " + made));
+      return Reflect.get(target, key);
+    },
+  },
+);
+export interface Box {
+  readonly value: number;
+}
+export const box = (value: 0 | 1): Box => {
+  made = Math.min(made + 1, 3);
+  return made > 2 ? { value: value + late.value } : { value };
+};
+export const total = (boxes: (key: 0 | 1 | 2) => Box) =>
+  boxes(0).value + boxes(1).value + boxes(2).value;
+`;
+
+  const node = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `const model = await import("data:text/javascript," + encodeURIComponent(${JSON.stringify(stripTypeScriptTypes(source))}));
+const boxes = [model.box(0), model.box(0), model.box(1)];
+model.total((key) => boxes[key]);`,
+    ],
+    { encoding: "utf8" },
+  );
+
+  it("stops with the rejection's reason, as Node and JS.tla do", async () => {
+    expect(node.stderr).toContain("Error: late: 3");
+    const native = await checkModel(source, "differential");
+    expect(getCrossed(native, ["GetV"])).not.toEqual([]);
+    expect(native.message).toContain("late: 3");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("stops there where pages with clear rejection bits go unscanned", async () => {
+    const native = await checkModel(source, "on");
+    expect(native.message).toContain("late: 3");
+  });
+});
+
 describe("finds a rejection that the module left as it loaded", () => {
   const source = `const held = Promise.reject(new Error("held as it loaded"));
 export const add = (a: 0 | 1, b: 0 | 1) => (held === undefined ? 0 : a + b);
@@ -2660,6 +2941,51 @@ describe("enters a block scope natively", () => {
     const native = await checkModel(getSource(`${SEEN}!`), "differential");
     expect(native.message).toContain(`wrong: ${SEEN}`);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(`${SEEN}!`), "off")));
+  });
+});
+
+describe("computes with BigInts natively", () => {
+  const getSource = (expected: string) =>
+    `const values = [0n, 1n, -1n, 7n, -32768n, 9007199254740995n, -123456789012345678901234567890n];
+export const mix = (n: 0 | 1 | 2) => {
+  let check = 0n;
+  let less = 0;
+  for (const left of values) {
+    for (const right of values) {
+      check = (check * 31n + left + right) % 1000000007n;
+      check = (check * 31n + left - right) % 1000000007n;
+      check = (check * 31n + left * right * BigInt(n + 1)) % 1000000007n;
+      check = (check * 31n + BigInt(Number(left * right))) % 1000000007n;
+      if (right !== 0n) check = (check * 31n + left / right + left % right) % 1000000007n;
+      check = (check * 31n - left + ~right) % 1000000007n;
+      if (left < right) less += 1;
+      if (left > right) less += 10;
+      if (left <= right) less += 100;
+      if (left >= right) less += 1000;
+    }
+  }
+  const summary = \`\${Number(check)}|\${less}\`;
+  if (n === 2 && summary !== "${expected}") throw new Error("wrong: " + summary);
+  return summary;
+};
+`;
+  const PORTED = ["BinaryRightThen", "RelationalRightThen", "UnaryThen", "NumberBuiltin"];
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource("966503571|31031"), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, PORTED)).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource("966503571|31031"), "off")),
+    );
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("966503571|31030"), "differential");
+    expect(native.message).toContain("wrong: 966503571|31031");
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource("966503571|31030"), "off")),
+    );
   });
 });
 

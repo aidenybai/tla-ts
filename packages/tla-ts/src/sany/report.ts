@@ -6,12 +6,12 @@ import { tokenize } from "../lexer";
 import { extractModule, parse } from "../parser";
 import { createPcalSession } from "../pcal/parse";
 import { validatePcalModule } from "../pcal/validate";
-import { parseSanySpecification, type ParsedSource, type SanySpecification } from "./generator";
-import { checkModuleLevels } from "./levels";
+import type { SanySpecification } from "./generator";
 import { getSany174LexicalError } from "./lexer";
 import { isLintClean, lintSanyModule } from "./linter";
 import { getSanyStandardModules } from "./modules";
 import { formatSanyLocation, type SanyMessage } from "./nodes";
+import { parseSanySpecification, type ParsedSource } from "./parse";
 import type { TlcVersion } from "../tlc/version";
 
 interface SanyReport {
@@ -23,7 +23,7 @@ interface SanyReport {
 interface ParsedSanyReport {
   // Whether SANY's checks of a spec that a check's own front end accepts print only what accept does.
   isAcceptable: boolean;
-  analyze: () => SanyReport;
+  analyze: () => Promise<SanyReport>;
   accept: () => void;
   // The modules SANY parsed, by their texts, which a check reads rather than parsing them again.
   shareModules: () => ReadonlyMap<string, ParsedSource>;
@@ -279,24 +279,6 @@ export const getSanyReport = (
           if (moduleName === rootName) validate(rootName);
           printValidations();
         },
-        onAnalyze: analyzeModule,
-        onModule: (module, messages) => {
-          if (isParseAborted) return;
-          if (messages.every((message) => message.isWarning))
-            checkModuleLevels(module, { messages, isTlc174 });
-          if (messages.length === 0) return;
-          if (messages.some((message) => !message.isWarning)) isFailed = true;
-          if (isTlc174) return log(`Semantic errors:\n\n${formatErrors(messages)}`);
-          const warnings = messages.filter((message) => message.isWarning);
-          if (warnings.length > 0) {
-            warn(`*** Warnings: ${warnings.length}\n`);
-            for (const warning of warnings) warn(`${formatMessage(warning)}\n\n\n`);
-          }
-          const errors = messages.filter((message) => !message.isWarning);
-          if (errors.length === 0) return;
-          log(`Semantic errors:\n\n*** Errors: ${errors.length}\n`);
-          for (const error of errors) log(`${formatMessage(error)}\n\n`);
-        },
       });
     } catch (error) {
       reportFailure(error);
@@ -304,20 +286,44 @@ export const getSanyReport = (
     }
   })();
   const getLintedNames = () =>
-    parsed?.sources.flatMap((parsedSource) =>
+    parsed?.flatMap((parsedSource) =>
       UNLINTED_MODULES.has(parsedSource.module.name) ? [] : [parsedSource.module.name],
     ) ?? [];
   // A check renames the names of the modules it reads, so SANY parses them again from their tokens.
   let isShared = false;
-  const analyze = (): SanyReport => {
+  const analyze = async (): Promise<SanyReport> => {
     if (isShared) {
-      for (const parsedSource of parsed?.sources ?? []) {
+      for (const parsedSource of parsed ?? []) {
         parsedSource.module = parse(parsedSource.text, "sany", parsedSource.tokens);
       }
     }
+    const [generator, levels] = await Promise.all([import("./generator"), import("./levels")]);
     const specification = (() => {
       try {
-        return parsed?.generate();
+        return (
+          parsed &&
+          generator.generateSanySpecification(parsed, {
+            version: options.version,
+            onAnalyze: analyzeModule,
+            onModule: (module, messages) => {
+              if (isParseAborted) return;
+              if (messages.every((message) => message.isWarning))
+                levels.checkModuleLevels(module, { messages, isTlc174 });
+              if (messages.length === 0) return;
+              if (messages.some((message) => !message.isWarning)) isFailed = true;
+              if (isTlc174) return log(`Semantic errors:\n\n${formatErrors(messages)}`);
+              const warnings = messages.filter((message) => message.isWarning);
+              if (warnings.length > 0) {
+                warn(`*** Warnings: ${warnings.length}\n`);
+                for (const warning of warnings) warn(`${formatMessage(warning)}\n\n\n`);
+              }
+              const errors = messages.filter((message) => !message.isWarning);
+              if (errors.length === 0) return;
+              log(`Semantic errors:\n\n*** Errors: ${errors.length}\n`);
+              for (const error of errors) log(`${formatMessage(error)}\n\n`);
+            },
+          })
+        );
       } catch (error) {
         reportFailure(error);
         return undefined;
@@ -349,17 +355,17 @@ export const getSanyReport = (
       !options.isXmlExport &&
       !isTlc174 &&
       parseMessages.every((message) => message.isWarning) &&
-      isLintClean(parsed.sources, new Set(getLintedNames())),
+      isLintClean(parsed, new Set(getLintedNames())),
     analyze,
     accept: () => {
-      for (const parsedSource of parsed?.sources ?? []) analyzeModule(parsedSource.module.name);
+      for (const parsedSource of parsed ?? []) analyzeModule(parsedSource.module.name);
       reportParseMessages();
       if (describeFile)
         for (const moduleName of getLintedNames()) log(`Linting of module ${moduleName}`);
     },
     shareModules: () => {
       isShared = true;
-      return new Map(parsed?.sources.map((parsedSource) => [parsedSource.text, parsedSource]));
+      return new Map(parsed?.map((parsedSource) => [parsedSource.text, parsedSource]));
     },
   };
 };

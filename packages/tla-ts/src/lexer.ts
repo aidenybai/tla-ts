@@ -1,5 +1,7 @@
 import { TlaSyntaxError } from "./errors";
 import { getEndOfFile } from "./sany/lexer";
+import { SANY_STANDARD_MODULES } from "./sany/modules";
+import { STANDARD_TOKENS } from "./sany/standard-tokens";
 
 type TokenKind =
   | "Identifier"
@@ -557,7 +559,7 @@ class Lexer {
   }
 }
 
-export const tokenize = (source: string, isTlapm = false): Token[] => {
+export const scanTokens = (source: string, isTlapm: boolean): Token[] => {
   const headerMatch = MODULE_HEADER.exec(source);
   if (!headerMatch) {
     // SANY skips the text before a module header, so it fails at the end of the file.
@@ -685,6 +687,7 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
       tokens.push({
         kind: "String",
         text: characters.join(""),
+        spelling: undefined,
         line: startLine,
         column,
         endColumn: lexer.getColumn() - 1,
@@ -751,6 +754,44 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
   }
 
   const endColumn = lexer.getColumn();
-  tokens.push({ kind: "End", text: "", line: lexer.line, column: endColumn, endColumn });
+  tokens.push({
+    kind: "End",
+    text: "",
+    spelling: undefined,
+    line: lexer.line,
+    column: endColumn,
+    endColumn,
+  });
   return tokens;
+};
+
+const STORED_TOKENS = new Map(
+  [...SANY_STANDARD_MODULES].map((entry) => [entry[1], STANDARD_TOKENS[entry[0]]]),
+);
+
+const readStoredTokens = (stored: string): Token[] => {
+  const data: [[TokenKind, string, string?][], number[]] = JSON.parse(stored);
+  const entries = data[0];
+  const numbers = data[1];
+  const tokens: Token[] = [];
+  let line = 0;
+  for (let index = 0; index < numbers.length; index += 4) {
+    const entry = entries[numbers[index]];
+    const column = numbers[index + 2];
+    line += numbers[index + 1];
+    tokens.push({
+      kind: entry[0],
+      text: entry[1],
+      spelling: entry[2],
+      line,
+      column,
+      endColumn: column + numbers[index + 3],
+    });
+  }
+  return tokens;
+};
+
+export const tokenize = (source: string, isTlapm = false): Token[] => {
+  const stored = isTlapm ? undefined : STORED_TOKENS.get(source);
+  return stored === undefined ? scanTokens(source, isTlapm) : readStoredTokens(stored);
 };

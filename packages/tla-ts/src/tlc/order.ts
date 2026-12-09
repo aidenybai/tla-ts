@@ -16,7 +16,7 @@ import type { OperatorLevels } from "../levels";
 import { tokenize, type Token } from "../lexer";
 import { extractModule, parse, parseModule } from "../parser";
 import { isBefore } from "../resolve";
-import type { ParsedSource } from "../sany/generator";
+import type { ParsedSource } from "../sany/parse";
 import { SANY_STANDARD_MODULES } from "../sany/modules";
 import { getSanyParseError } from "../sany/parse-error";
 import {

@@ -1,8 +1,9 @@
 import { TlaEvaluationError, TlaSyntaxError } from "../errors";
 import { EXIT_STATUS, setExitCode } from "../exit-codes";
 import { parseModule } from "../parser";
-import { parseSanySpecification } from "../sany/generator";
+import { generateSanySpecification } from "../sany/generator";
 import { checkModuleLevels } from "../sany/levels";
+import { parseSanySpecification } from "../sany/parse";
 import type { ModuleNode, OpDefNode, SymbolNode } from "../sany/nodes";
 import type { TlcVersion } from "../tlc/version";
 import type { RuntimeInvariantTemplate } from "./tlc-arguments";
@@ -48,7 +49,7 @@ const checkDebuggerExpression = (
   let isLevelCorrect = false;
   const specification = (() => {
     try {
-      return parseSanySpecification(source, loadModule, {
+      return generateSanySpecification(parseSanySpecification(source, loadModule, { version }), {
         version,
         onModule: (module, messages) => {
           const isCorrect = () => messages.every((message) => message.isWarning);
@@ -61,7 +62,7 @@ const checkDebuggerExpression = (
           isSemanticCorrect = true;
           isLevelCorrect = isLevelChecked && isCorrect();
         },
-      }).generate();
+      });
     } catch (error) {
       if (!(error instanceof TlaSyntaxError)) throw error;
       throw createFailure("Semantic error");

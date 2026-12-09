@@ -5,6 +5,7 @@ import {
   createRecord,
   createSet,
   createTuple,
+  setFunctionValue,
   updateFunction,
   valuesEqual,
   type Value,
@@ -15,12 +16,14 @@ import { STEP_ENGINE_MODE } from "./mode";
 import {
   DECLARATIVE_KINDS,
   FIELDS,
+  findRecordKey,
   getField,
   getFieldOf,
   getFunction,
   getList,
   getNumber,
   getString,
+  insertRecordKey,
   lookup,
 } from "./heap";
 import {
@@ -264,6 +267,49 @@ const SYNC_LOOP = createRecord([
   ["iteratorKind", "sync"],
 ]);
 const ARRAY_SPECIES = createTuple(["Array", "species"]);
+
+const isBigInt = (value: NativeValue): value is Value =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  getField(value, FIELDS.type) === "bigint";
+
+const getBigInt = (value: Value) => {
+  const bigint = getFieldOf(value, FIELDS.value);
+  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
+  let magnitude = 0n;
+  for (let index = limbs.length - 1; index >= 0; index--) {
+    magnitude = (magnitude << 15n) + BigInt(getNumber(limbs[index]));
+  }
+  return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
+};
+
+const bigIntToTla = (value: bigint) => {
+  const isNegative = value < 0n;
+  const limbs: Value[] = [];
+  for (let magnitude = isNegative ? -value : value; magnitude > 0n; magnitude >>= 15n) {
+    limbs.push(Number(magnitude & 32767n));
+  }
+  const constants = registers.constants;
+  return constants.makeTyped(["bigint", constants.makeBigInt([isNegative, createTuple(limbs)])]);
+};
+
+const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | typeof NONE => {
+  switch (operator) {
+    case "+":
+      return bigIntToTla(left + right);
+    case "-":
+      return bigIntToTla(left - right);
+    case "*":
+      return bigIntToTla(left * right);
+    case "/":
+      return right === 0n ? NONE : bigIntToTla(left / right);
+    case "%":
+      return right === 0n ? NONE : bigIntToTla(left % right);
+    default:
+      return NONE;
+  }
+};
 
 const isIndexArgument = (value: NativeValue) => value === undefined || typeof value === "number";
 
@@ -1324,6 +1370,21 @@ export const createNativePorts = (program: Program): NativePorts => {
           default:
         }
       }
+      if (isBigInt(left) && isBigInt(right)) {
+        const leftValue = getBigInt(left);
+        const rightValue = getBigInt(right);
+        switch (operator) {
+          case "<":
+            return leftValue < rightValue;
+          case ">":
+            return leftValue > rightValue;
+          case "<=":
+            return leftValue <= rightValue;
+          case ">=":
+            return leftValue >= rightValue;
+          default:
+        }
+      }
       return crossing("RelationalRightThen", ["n", "raw", "result"], [left, operator, right]);
     },
   );
@@ -1966,6 +2027,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     ) {
       return String(left) + String(right);
     }
+    if (isBigInt(left) && isBigInt(right)) {
+      return applyBigInt(getBigInt(left), operator, getBigInt(right));
+    }
     return NONE;
   };
   define(
@@ -2005,6 +2069,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (operator === "-") return -value;
       if (operator === "+") return value;
       if (operator === "~") return ~value;
+    }
+    if (isBigInt(value)) {
+      if (operator === "-") return bigIntToTla(-getBigInt(value));
+      if (operator === "~") return bigIntToTla(~getBigInt(value));
     }
     return crossing("UnaryThen", ["raw", "result"], [operator, value]);
   });
@@ -2564,6 +2632,9 @@ export const createNativePorts = (program: Program): NativePorts => {
         ? String(first)
         : NONE;
     }
+    if (builtin === "Number" && newTarget === undefined && isBigInt(first)) {
+      return Number(getBigInt(first));
+    }
     if (builtin === "BigInt") {
       return newTarget === undefined &&
         args.every((argument) => isPlain(argument)) &&
@@ -2956,15 +3027,25 @@ export const createNativePorts = (program: Program): NativePorts => {
     const data = getFieldOf(slots, field);
     const key = toTla(first);
     if (isMap) {
-      const found = lookup(data, key);
+      const position = findRecordKey(data, key);
+      const found =
+        position === undefined
+          ? lookup(data, key)
+          : position === -1
+            ? undefined
+            : getFunction(data).range[position];
       if (method === "get") return found === undefined ? undefined : fromTla(found);
       if (method === "has") return found !== undefined;
       if (method !== "set") return NONE;
       const value = toTla(second);
       const written =
-        found === undefined
-          ? combineFunctions(createFunction([[key, value]]), getFunction(data))
-          : updateFunction(data, [key], 0, () => value);
+        position === -1
+          ? insertRecordKey(slots, getFunction(data), key, value)
+          : position !== undefined
+            ? setFunctionValue(getFunction(data), position, value)
+            : found === undefined
+              ? combineFunctions(createFunction([[key, value]]), getFunction(data))
+              : updateFunction(data, [key], 0, () => value);
       heap().setSlots(
         thisValue.id,
         updateFunction(slots, [field.name], 0, () => written),

@@ -21,6 +21,7 @@ export interface Constants {
   makeCompletion: Shape;
   makeResult: Shape;
   makeTyped: Shape;
+  makeBigInt: Shape;
   makeObjectRef: Shape;
   makeDescriptor: Shape;
   makeBinding: Shape;
@@ -69,6 +70,7 @@ export const createConstants = (environment: Environment, getValue: (name: strin
     makeCompletion: createShape(["type", "value", "target"]),
     makeResult: createShape(["s", "c"]),
     makeTyped: createShape(["type", "value"]),
+    makeBigInt: createShape(["neg", "mag"]),
     makeObjectRef: createShape(["type", "id"]),
     makeDescriptor: createShape(["value", "writable", "get", "set", "enumerable", "configurable"]),
     makeBinding: createShape(["value", "mutable", "init", "strict", "deletable"]),

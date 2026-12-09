@@ -49,7 +49,6 @@ import {
   OUT_OF_MEMORY_MESSAGE,
   zeroPad,
 } from "../tlc/messages";
-import { getRuntimeInvariants } from "./runtime-invariants";
 import {
   drawSeeds,
   parseTlcArguments,
@@ -502,7 +501,7 @@ const checkSpec = async (
           },
         );
   const checkParsedSpec = async (deferredSany: typeof sany): Promise<number> => {
-    const report = deferredSany === undefined ? sany?.analyze() : undefined;
+    const report = deferredSany === undefined ? await sany?.analyze() : undefined;
     const specification = report?.specification;
     if (report !== undefined && (report.isFailed || specification === undefined)) {
       printCheckProgress(printer, { kind: "parsed" }, timing, directory);
@@ -528,7 +527,7 @@ const checkSpec = async (
               module: undefined,
               source: undefined,
             }))
-          : getRuntimeInvariants(
+          : (await import("./runtime-invariants")).getRuntimeInvariants(
               source,
               specification.root,
               args.invariants,
