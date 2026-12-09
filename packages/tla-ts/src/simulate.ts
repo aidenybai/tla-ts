@@ -929,7 +929,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     statistics.levelMean += Math.trunc(delta / Math.max(statistics.traces, 1));
     // Deviation from TLC: it packs m2 into the high 32 bits of one AtomicLong, so its variance wraps once m2 reaches 2^32.
     statistics.levelM2 += delta * (length - statistics.levelMean);
-    // Deviation from TLC: it learns after file= drops the stuttering steps, and RLSimulationWorker#postTrace then walks past the initial state into a NullPointerException.
+    // Deviation from TLC: it learns after a liveness check or file= drops the stuttering steps, and RLSimulationWorker#postTrace then walks past the initial state into a NullPointerException.
     if (options.scheduler === "rl") scheduler.learnTrace(currentNode);
     if (options.behaviorFile !== undefined) {
       const fileName = `${options.behaviorFile}_${worker.id}_${worker.traceCount}`;

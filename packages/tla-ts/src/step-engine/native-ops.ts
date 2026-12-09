@@ -109,6 +109,7 @@ const NO_ENVIRONMENT = 0;
 
 const NONE: unique symbol = Symbol("none");
 const SCANNED_INDICES = 100;
+const CREATE_LIST_FROM_ARRAY_LIKE_LIMIT = 10_000_000;
 
 const isPrimitive = (value: NativeValue) =>
   typeof value === "string" ||
@@ -159,6 +160,11 @@ const MATH_OTHERS = new Set([
 ]);
 
 const DESCRIPTOR_FIELDS = ["enumerable", "configurable", "value", "writable", "get", "set"];
+
+const COLLECTION_METHODS = new Map([
+  ["Map", new Set(["clear", "delete", "get", "has", "set", "size"])],
+  ["Set", new Set(["add", "clear", "delete", "has", "size"])],
+]);
 
 const COLLECTIONS = new Map([
   ["Map", ["map", "mapData"]],
@@ -2590,25 +2596,74 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     return symbol;
   };
-  const addToSet = (target: NativeValue, value: NativeValue): Result | typeof NONE => {
-    if (!(target instanceof NObj) || !isPlain(value) || heap().getClass(target.id) !== "set") {
+  const getKeyIndex = (list: Value[], value: NativeValue, isMap: boolean) => {
+    for (let index = 0; index < list.length; index++) {
+      const element = list[index];
+      if (isEmptyModel(element)) continue;
+      const native = fromTla(isMap ? getFieldOf(element, FIELDS.key) : element);
+      if (!isPlain(native)) return NONE;
+      if (native === value || (Number.isNaN(native) && Number.isNaN(value))) return index;
+    }
+    return -1;
+  };
+  const getLiveCount = (list: Value[]) => {
+    let count = 0;
+    for (let index = 0; index < list.length; index++) {
+      if (!isEmptyModel(list[index])) count++;
+    }
+    return count;
+  };
+  const runCollectionMethod = (
+    builtin: string,
+    method: string,
+    target: NativeValue,
+    key: NativeValue,
+    value: NativeValue,
+  ): Result | typeof NONE => {
+    const isMap = builtin === "Map";
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== (isMap ? "map" : "set")) {
       return NONE;
     }
+    const field = isMap ? FIELDS.mapData : FIELDS.setData;
     const slots = heap().getSlots(target.id);
-    const list = getList(getFieldOf(slots, FIELDS.setData));
-    let isFound = false;
-    for (const element of list) {
-      if (isEmptyModel(element)) continue;
-      const native = fromTla(element);
-      if (!isPlain(native)) return NONE;
-      isFound ||= native === value || (Number.isNaN(native) && Number.isNaN(value));
+    const data = getFieldOf(slots, field);
+    const list = getList(data);
+    const writeData = (written: Value) =>
+      heap().setSlots(
+        target.id,
+        updateFunction(slots, [field.name], 0, () => written),
+      );
+    if (method === "size") return getLiveCount(list);
+    if (method === "clear") {
+      writeData(createTuple(Array.from({ length: list.length }, () => registers.constants.empty)));
+      return undefined;
     }
-    if (isFound) return target;
-    const key = Object.is(value, -0) ? 0 : value;
-    heap().setSlots(
-      target.id,
-      updateFunction(slots, ["setData"], 0, () => createTuple([...list, toTla(key)])),
-    );
+    if (!isPlain(key)) return NONE;
+    const index = getKeyIndex(list, key, isMap);
+    if (index === NONE) return NONE;
+    if (method === "has") return index !== -1;
+    if (method === "delete") {
+      if (index === -1) return false;
+      writeData(updateFunction(data, [index + 1], 0, () => registers.constants.empty));
+      return true;
+    }
+    if (method === "get") {
+      return index === -1 ? undefined : fromTla(getFieldOf(list[index], FIELDS.value));
+    }
+    if (index !== -1) {
+      if (isMap) writeData(updateFunction(data, [index + 1, "value"], 0, () => toTla(value)));
+      return target;
+    }
+    const canonical = toTla(Object.is(key, -0) ? 0 : key);
+    const appended: Value[] = Array.from({ length: list.length + 1 });
+    for (let position = 0; position < list.length; position++) appended[position] = list[position];
+    appended[list.length] = isMap
+      ? createRecord([
+          ["key", canonical],
+          ["value", toTla(value)],
+        ])
+      : canonical;
+    writeData(createTuple(appended));
     return target;
   };
   const createArrayFromList = (values: NativeValue[]) => {
@@ -2714,10 +2769,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (builtin === "Symbol" && method === "for" && typeof first === "string") {
       return symbolFor(first);
     }
-    if (builtin === "Set" && method === "add") return addToSet(thisValue, first);
+    if (COLLECTION_METHODS.get(builtin)?.has(method) === true) {
+      return runCollectionMethod(builtin, method, thisValue, first, second);
+    }
     if (builtin === "Date") return runDateMethod(method, thisValue, args);
     if (builtin === "Function" && method === "call") {
       return isCallable(thisValue) ? callFunction(thisValue, first, args.slice(1)) : NONE;
+    }
+    if (builtin === "Function" && method === "apply" && isCallable(thisValue)) {
+      return applyFunction(thisValue, first, second);
     }
     if (builtin === "Array" && method === "push") return pushArray(thisValue, args);
     if (builtin === "Array" && method === "pop") return popArray(thisValue);
@@ -3154,6 +3214,34 @@ export const createNativePorts = (program: Program): NativePorts => {
     return objectClass === "function" || objectClass === "builtin"
       ? callObjectAt(toObject(func), thisValue, args, emptyTuple())
       : crossing("Call", ["state", "n", "n", "n"], [STATE, func, thisValue, args]);
+  };
+  const applyFunction = (
+    func: NativeValue,
+    thisValue: NativeValue,
+    list: NativeValue,
+  ): Result | typeof NONE => {
+    if (list === undefined || list === null) return callFunction(func, thisValue, []);
+    if (!(list instanceof NObj)) return NONE;
+    const listClass = heap().getClass(list.id);
+    if (listClass !== "ordinary" && listClass !== "array") return NONE;
+    const length = heap().getOwn(list.id, "length");
+    if (
+      length === undefined ||
+      !isData(length) ||
+      typeof length.value !== "number" ||
+      !Number.isInteger(length.value) ||
+      length.value < 0 ||
+      length.value > CREATE_LIST_FROM_ARRAY_LIKE_LIMIT
+    ) {
+      return NONE;
+    }
+    const values: NativeValue[] = Array.from({ length: length.value });
+    for (let index = 0; index < values.length; index++) {
+      const value = checkFetched(getV(list, String(index), list));
+      if (value === ABRUPT) return ABRUPT;
+      values[index] = value;
+    }
+    return callFunction(func, thisValue, values);
   };
   define(
     "NewNamedAt",

@@ -41,13 +41,14 @@ const reportPcalError = (session: PcalSession, error: PcalError) =>
   );
 
 const removeTabs = (lines: string[]) =>
-  lines.map(
-    (line) =>
-      `${Array.from(line).reduce(
-        (result, char) =>
-          char === "\t" ? result + " ".repeat(8 - (result.length % 8)) : result + char,
-        "",
-      )} `,
+  lines.map((line) =>
+    line.includes("\t")
+      ? `${Array.from(line).reduce(
+          (result, char) =>
+            char === "\t" ? result + " ".repeat(8 - (result.length % 8)) : result + char,
+          "",
+        )} `
+      : `${line} `,
   );
 
 const findTokenPair = (lines: string[], start: number, first: string, second: string) => {
@@ -79,8 +80,9 @@ const gotoNextNonSpace = (lines: string[], location: PcalSearchLocation) => {
 };
 
 const getNextDelimiter = (line: string, column: number, delimiters: string) => {
-  const index = Array.from(line.slice(column)).findIndex((char) => delimiters.includes(char));
-  return index === -1 ? line.length : column + line.slice(column, column + index).length;
+  let end = column;
+  while (end < line.length && !delimiters.includes(line[end])) end += 1;
+  return end;
 };
 
 const isIdChar = (char: string) => /^[\p{L}\p{Nd}_]$/u.test(char);
@@ -88,7 +90,7 @@ const isIdChar = (char: string) => /^[\p{L}\p{Nd}_]$/u.test(char);
 const findToken = (lines: string[], location: PcalSearchLocation, token: string) => {
   while (location.line < lines.length) {
     const line = gotoNextNonSpace(lines, location);
-    if (line.slice(location.column).startsWith(token)) {
+    if (line.startsWith(token, location.column)) {
       const end = location.column + token.length;
       if (end >= line.length || !/^[\p{L}_]$/u.test(line[end])) {
         location.column = getNextDelimiter(line, end, " ");
