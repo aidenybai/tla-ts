@@ -853,10 +853,12 @@ const visitAssignment = (
         : { kind: "Subset", base: value, cost: undefined };
   if (typeof set === "object" && set !== value) replay.callStack?.sources.set(set, source);
   if (assigned !== undefined) {
-    return (
-      evaluateAt(replay, node, expression, context) === true &&
-      proceed(replay, items, partial, node)
-    );
+    const isMember = replay.coverage ? replay.coverage.isMember : isElementOf;
+    const sets = setTrace.sets;
+    sets?.push(set);
+    const isContained = runAt(replay, node, () => isMember(assigned, set));
+    sets?.pop();
+    return isContained && proceed(replay, items, partial, node);
   }
   if (!isTlcEnumerable(set))
     throw createRunError(replay, getNotEnumerableMessage(replay, expression));
