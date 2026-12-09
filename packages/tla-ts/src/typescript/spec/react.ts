@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { resolveImport } from "../common-js";
 import { isTypeReference, skipCasts } from "../context";
 import type { ProgramSystem } from "../system";
-import { getUnitsOf } from "./runtime";
+import { getUnitsOf } from "./units";
 
 export interface ReactProject {
   isReactJsx: boolean;

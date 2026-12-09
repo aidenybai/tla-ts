@@ -1,7 +1,7 @@
 import { TlaError } from "../../errors";
 import { CLOCK_STOP } from "./clock";
 import { JSON_ERROR_DEFINITIONS } from "./json-errors";
-import { CHARACTERS, joinInHalves } from "./units";
+import { CHARACTERS, getUnitsOf, joinInHalves } from "./units";
 import {
   apply,
   caseOf,
@@ -2711,6 +2711,3 @@ export const getHostLocale = (
         ),
       };
 };
-
-export const getUnitsOf = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
