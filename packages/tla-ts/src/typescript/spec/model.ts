@@ -711,12 +711,14 @@ const planModel = (
       ts.isFunctionDeclaration(statement) &&
       (isExported || (statement.name !== undefined && listed.has(statement.name.text)))
     ) {
-      exported.set(statement.name?.text ?? "*default*", {
-        parameters: statement.parameters.map((parameter) => parameter.name.getText()),
-        types: statement.parameters.map((parameter) => parameter.type),
+      const name = statement.name?.text ?? "*default*";
+      const called = today.signatures.get(name) ?? statement;
+      exported.set(name, {
+        parameters: called.parameters.map((parameter) => parameter.name.getText()),
+        types: called.parameters.map((parameter) => parameter.type),
         tags: getTags(statement),
         documented: getDocumentedErrors(statement),
-        node: statement,
+        node: called,
       });
     }
     if (ts.isExportAssignment(statement) && statement.isExportEquals !== true) {
