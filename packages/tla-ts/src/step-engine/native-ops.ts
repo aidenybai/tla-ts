@@ -265,6 +265,49 @@ const SYNC_LOOP = createRecord([
 ]);
 const ARRAY_SPECIES = createTuple(["Array", "species"]);
 
+const isBigInt = (value: NativeValue): value is Value =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  getField(value, FIELDS.type) === "bigint";
+
+const getBigInt = (value: Value) => {
+  const bigint = getFieldOf(value, FIELDS.value);
+  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
+  let magnitude = 0n;
+  for (let index = limbs.length - 1; index >= 0; index--) {
+    magnitude = (magnitude << 15n) + BigInt(getNumber(limbs[index]));
+  }
+  return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
+};
+
+const bigIntToTla = (value: bigint) => {
+  const isNegative = value < 0n;
+  const limbs: Value[] = [];
+  for (let magnitude = isNegative ? -value : value; magnitude > 0n; magnitude >>= 15n) {
+    limbs.push(Number(magnitude & 32767n));
+  }
+  const constants = registers.constants;
+  return constants.makeTyped(["bigint", constants.makeBigInt([isNegative, createTuple(limbs)])]);
+};
+
+const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | typeof NONE => {
+  switch (operator) {
+    case "+":
+      return bigIntToTla(left + right);
+    case "-":
+      return bigIntToTla(left - right);
+    case "*":
+      return bigIntToTla(left * right);
+    case "/":
+      return right === 0n ? NONE : bigIntToTla(left / right);
+    case "%":
+      return right === 0n ? NONE : bigIntToTla(left % right);
+    default:
+      return NONE;
+  }
+};
+
 const isIndexArgument = (value: NativeValue) => value === undefined || typeof value === "number";
 
 const getRelativeIndex = (value: NativeValue, length: number, fallback: number) => {
@@ -1319,6 +1362,21 @@ export const createNativePorts = (program: Program): NativePorts => {
           default:
         }
       }
+      if (isBigInt(left) && isBigInt(right)) {
+        const leftValue = getBigInt(left);
+        const rightValue = getBigInt(right);
+        switch (operator) {
+          case "<":
+            return leftValue < rightValue;
+          case ">":
+            return leftValue > rightValue;
+          case "<=":
+            return leftValue <= rightValue;
+          case ">=":
+            return leftValue >= rightValue;
+          default:
+        }
+      }
       return crossing("RelationalRightThen", ["n", "raw", "result"], [left, operator, right]);
     },
   );
@@ -1961,6 +2019,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     ) {
       return String(left) + String(right);
     }
+    if (isBigInt(left) && isBigInt(right)) {
+      return applyBigInt(getBigInt(left), operator, getBigInt(right));
+    }
     return NONE;
   };
   define(
@@ -2000,6 +2061,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (operator === "-") return -value;
       if (operator === "+") return value;
       if (operator === "~") return ~value;
+    }
+    if (isBigInt(value)) {
+      if (operator === "-") return bigIntToTla(-getBigInt(value));
+      if (operator === "~") return bigIntToTla(~getBigInt(value));
     }
     return crossing("UnaryThen", ["raw", "result"], [operator, value]);
   });
@@ -2558,6 +2623,9 @@ export const createNativePorts = (program: Program): NativePorts => {
         first === null
         ? String(first)
         : NONE;
+    }
+    if (builtin === "Number" && newTarget === undefined && isBigInt(first)) {
+      return Number(getBigInt(first));
     }
     if (builtin === "BigInt") {
       return newTarget === undefined &&

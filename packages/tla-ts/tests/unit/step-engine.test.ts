@@ -2661,6 +2661,51 @@ export const visit = (n: 0 | 1) => {
   });
 });
 
+describe("computes with BigInts natively", () => {
+  const getSource = (expected: string) =>
+    `const values = [0n, 1n, -1n, 7n, -32768n, 9007199254740995n, -123456789012345678901234567890n];
+export const mix = (n: 0 | 1 | 2) => {
+  let check = 0n;
+  let less = 0;
+  for (const left of values) {
+    for (const right of values) {
+      check = (check * 31n + left + right) % 1000000007n;
+      check = (check * 31n + left - right) % 1000000007n;
+      check = (check * 31n + left * right * BigInt(n + 1)) % 1000000007n;
+      check = (check * 31n + BigInt(Number(left * right))) % 1000000007n;
+      if (right !== 0n) check = (check * 31n + left / right + left % right) % 1000000007n;
+      check = (check * 31n - left + ~right) % 1000000007n;
+      if (left < right) less += 1;
+      if (left > right) less += 10;
+      if (left <= right) less += 100;
+      if (left >= right) less += 1000;
+    }
+  }
+  const summary = \`\${Number(check)}|\${less}\`;
+  if (n === 2 && summary !== "${expected}") throw new Error("wrong: " + summary);
+  return summary;
+};
+`;
+  const PORTED = ["BinaryRightThen", "RelationalRightThen", "UnaryThen", "NumberBuiltin"];
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource("966503571|31031"), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, PORTED)).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource("966503571|31031"), "off")),
+    );
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("966503571|31030"), "differential");
+    expect(native.message).toContain("wrong: 966503571|31031");
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource("966503571|31030"), "off")),
+    );
+  });
+});
+
 describe("pops and shortens an array natively", () => {
   const POPPED = "true,two,1,|0|0|undefined|0|2|2|false|3|1|6|1";
   const getSource = (expected: string, last: string) =>

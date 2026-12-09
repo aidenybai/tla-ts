@@ -149,6 +149,7 @@ export const FIELDS = {
   localName: createField("localName"),
   m: createField("m"),
   mapData: createField("mapData"),
+  mag: createField("mag"),
   meta: createField("meta"),
   mode: createField("mode"),
   module: createField("module"),
