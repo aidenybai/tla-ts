@@ -315,7 +315,7 @@ const getComputation = (run: RunKind) =>
   run.isInit ? "initial states" : run.isEnabled ? "ENABLED" : "next states";
 
 const setRunExitCode = (run: RunKind, error: TlaEvaluationError) =>
-  run.isInit ? error : setExitCode(error, EXIT_STATUS.error);
+  run.isInit || run.isEnabled ? error : setExitCode(error, EXIT_STATUS.error);
 
 export const createRunError = (run: RunKind, message: string) =>
   setRunExitCode(run, new TlaEvaluationError(message));

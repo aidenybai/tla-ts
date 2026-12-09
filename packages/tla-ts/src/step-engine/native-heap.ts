@@ -1,6 +1,5 @@
 import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "../errors";
 import {
-  appendPageRecord,
   combineFunctions,
   createFunction,
   createTuple,
@@ -14,7 +13,6 @@ import {
   updateFunction,
   VALUE_LAZY_RANGE,
   writePageRecords,
-  type CanonicalPage,
   type FunctionValue,
   type SharedParts,
   type Value,
@@ -212,15 +210,6 @@ const isRejection = (slots: Value | undefined) =>
 
 const isRejectedPromise = (record: Value) =>
   getObjectClass(record) === "promise" && isRejection(getObjectSlots(record));
-
-const appendRecords = (page: CanonicalPage, records: Value[]) =>
-  records.reduce<Value>(
-    (appended, record) =>
-      isCanonicalPage(appended)
-        ? appendPageRecord(appended, record)
-        : createTuple(getList(appended).concat([record])),
-    page,
-  );
 
 type Buckets = Map<number, Map<HeapKey, NDesc>>;
 
@@ -1541,22 +1530,25 @@ export class NativeHeap {
         }
         cursor++;
       }
-      if (page !== undefined && slots.length > 0) {
-        if (isCanonicalPage(page)) page = writePageRecords(page, slots, records);
-        else {
+      if (page !== undefined && isCanonicalPage(page)) {
+        for (let slot = pageLength; slot < length; slot++) {
+          slots.push(slot);
+          records.push(makeRecord(first + slot + 1));
+        }
+        if (slots.length > 0) page = writePageRecords(page, slots, records);
+      } else {
+        if (page !== undefined && slots.length > 0) {
           const range = getList(page).slice();
           for (let write = 0; write < slots.length; write++) range[slots[write]] = records[write];
           page = createTuple(range);
         }
-      }
-      if (pageLength < length) {
-        const appended: Value[] = [];
-        for (let slot = pageLength; slot < length; slot++) {
-          appended.push(makeRecord(first + slot + 1));
+        if (pageLength < length) {
+          const appended: Value[] = [];
+          for (let slot = pageLength; slot < length; slot++) {
+            appended.push(makeRecord(first + slot + 1));
+          }
+          page = createTuple(page === undefined ? appended : getList(page).concat(appended));
         }
-        if (page === undefined) page = createTuple(appended);
-        else if (isCanonicalPage(page)) page = appendRecords(page, appended);
-        else page = createTuple(getList(page).concat(appended));
       }
       if (page === undefined) throw new TlaStepEngineFallback("a page that wasn't made");
       if (page !== pages[index]) isChanged = true;

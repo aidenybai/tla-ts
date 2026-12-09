@@ -567,24 +567,130 @@ const add = function (value) {
   seen.add(this.prefix + value);
 };
 for (const value of [1, 2, 2, 3]) add.call({ prefix: "n" }, value);
-const total = length + seen.size + Object.keys(list).length + Object.keys({ a: 1, b: list }).length;
+const counts = new Map();
+const key = {};
+for (const value of list) counts.set(value, (counts.get(value) ?? 0) + 1);
+counts.set(key, 5);
+counts.set(-0, 1);
+counts.set(0, counts.get(-0) + 1);
+seen.add(NaN);
+const found =
+  counts.get(2) + counts.get(key) + counts.get(0) + (counts.has(-0) ? 1 : 0) +
+  (counts.get({}) === undefined ? 1 : 0) + (seen.has(NaN) ? 1 : 0) + (seen.has("n2") ? 1 : 0) +
+  (seen.has(2) ? 10 : 0) + counts.size;
+const total = length + seen.size + Object.keys(list).length + Object.keys({ a: 1, b: list }).length + found;
 if (total !== ${expected}) throw new Error("total " + total);
 `;
 
   it("agrees with Node and JS.tla", () => {
-    expect(spawnSync(process.execPath, ["-e", getSource(21)]).status).toBe(0);
-    const [native, off] = runScript(getSource(21), ["differential", "off"]);
+    expect(spawnSync(process.execPath, ["-e", getSource(43)]).status).toBe(0);
+    const [native, off] = runScript(getSource(43), ["differential", "off"]);
     expect(native.status).toBe(0);
     expect(native).toEqual(off);
   });
 
   it("throws where Node throws", () => {
     expect(
-      spawnSync(process.execPath, ["-e", getSource(22)], { encoding: "utf8" }).stderr,
-    ).toContain("Error: total 21");
-    const [native, off] = runScript(getSource(22), ["differential", "off"]);
-    expect(native.output).toContain("Error: total 21");
+      spawnSync(process.execPath, ["-e", getSource(44)], { encoding: "utf8" }).stderr,
+    ).toContain("Error: total 43");
+    const [native, off] = runScript(getSource(44), ["differential", "off"]);
+    expect(native.output).toContain("Error: total 43");
     expect(native).toEqual(off);
+  });
+});
+
+describe("runs a Map's and a Set's lookups and writes natively", () => {
+  const getSource = (expected: number) =>
+    `const counts = new Map<unknown, number>();
+const seen = new Set<unknown>();
+const key = {};
+export const step = (n: 0 | 1) => {
+  counts.set(n === 0 ? -0 : key, ((counts.get(n === 0 ? 0 : key) ?? 0) + 1) % 2);
+  counts.delete(n === 0 ? "gone" : NaN);
+  seen.add(n === 0 ? NaN : -0);
+  seen.delete(n === 0 ? 0 : NaN);
+  if (n === 1 && counts.size > 1) counts.clear();
+  const total = counts.size + seen.size + (counts.has(0) ? 1 : 0) + (seen.has(NaN) ? 2 : 0);
+  if (total > ${expected}) throw new Error("total " + total);
+  return total;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(6), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["MapBuiltin", "SetBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(5), "differential");
+    expect(native.message).toContain("total 6");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(5), "off")));
+  });
+});
+
+describe("iterates a Map and a Set in insertion order as natively written entries leave it", () => {
+  const getSource = (expected: string) =>
+    `const kept = new Map([["b", 1], ["a", 2]]);
+const tags = new Set(["y", "x"]);
+export const step = (n: 0 | 1) => {
+  const map = new Map<unknown, number>([["c", 1], ["a", 2], [-0, 3], ["b", 4]]);
+  const seen: unknown[] = [];
+  for (const [key, value] of map) {
+    seen.push(key);
+    if (key === "a") {
+      map.delete("b");
+      map.delete("c");
+      map.set("c", value + n);
+    }
+  }
+  const set = new Set<unknown>(["z", "x", NaN]);
+  set.forEach((value) => {
+    seen.push(value);
+    if (value === "z") {
+      set.delete("x");
+      set.add("y");
+      set.add(NaN);
+    }
+  });
+  kept.delete("b");
+  kept.set("b", n);
+  tags.delete("y");
+  tags.add("y");
+  seen.push(...kept.keys(), ...tags, map.size, set.size);
+  map.clear();
+  seen.push(map.size, map.get("a"), map.has(0));
+  const text = seen.join(" ");
+  if (text !== "${expected}") throw new Error(text);
+  return text;
+};
+`;
+  const runNode = (expected: string) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--input-type=module-typescript",
+        "-e",
+        `${getSource(expected)}for (const n of [0, 1] as const) step(n);`,
+      ],
+      { encoding: "utf8" },
+    );
+  const inserted = "c a 0 c z NaN y a b x y 3 3 0  false";
+  const byKey = "0 a c NaN y z a b x y 3 3 0  false";
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(runNode(inserted).status).toBe(0);
+    const native = await checkModel(getSource(inserted), "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(inserted), "off")));
+  });
+
+  it("stops where Node and JS.tla stop on entries in key order", async () => {
+    expect(runNode(byKey).stderr).toContain(`Error: ${inserted}`);
+    const native = await checkModel(getSource(byKey), "differential");
+    expect(native.message).toContain(inserted);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(byKey), "off")));
   });
 });
 

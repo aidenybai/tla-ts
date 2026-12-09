@@ -8,8 +8,11 @@ import {
 
 export const CLOCK_STOP = `Assert(FALSE, "tla-ts can't read the host's clock, whose time each run reads anew")`;
 
+const MOST_CLOCK_FORKS = 16;
+
 const DEFINITIONS = String.raw`ClockStop == ${CLOCK_STOP}
 ClockForkStop == Assert(FALSE, "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step, which alone takes each way")
+ClockForksStop == Assert(FALSE, "tla-ts can't take each way of a step whose comparisons of times the host's clock gives fork more than ${MOST_CLOCK_FORKS} times")
 ClockRangeStop == Assert(FALSE, "tla-ts can't bound how Node rounds a sum of a time the host's clock gives beyond 2^45 ms")
 ClockLostStop == Assert(FALSE, "tla-ts can't relate a sum of times the host's clock gives to the times it adds")
 ClockBlindStop == Assert(FALSE, "tla-ts can't relate a sum of times the host's clock gives to a time other than 0 where the comparison changes what the step does")
@@ -190,7 +193,7 @@ ClockDecide(s, u, v, c, truth) ==
       feasible == ClockOutcomes(t, u, v, c, BigIntZero) \cap ClockFeasible(t, syncs)
       runs == ClockGroups(SelectSeq(<<"lt", "eq", "gt">>, LAMBDA o : o \in feasible), truth)
       j == Len(t.taken) + 1
-      choice == IF t.forced = Empty THEN ClockForkStop ELSE IF j <= Len(t.forced) THEN t.forced[j] ELSE 1
+      choice == IF t.forced = Empty THEN ClockForkStop ELSE IF j <= Len(t.forced) THEN t.forced[j] ELSE IF j > ${MOST_CLOCK_FORKS} THEN ClockForksStop ELSE 1
       run == runs[choice]
       applied == ClockApplyAll(ClockApply(t, u, v, c, run, BigIntZero), syncs, run)
       splits == ClockSplits(t, IF u = 0 THEN v ELSE u, IF u = 0 THEN "lt" ELSE "gt")
