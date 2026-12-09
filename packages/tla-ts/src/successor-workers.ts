@@ -6,8 +6,8 @@ import type { Successor } from "./successors";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import { getRankedCount, getRankedStrings, getValueFlags, rankString, type Value } from "./values";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
-import type { WorkerValues } from "./typescript/spec/worker-values";
-import { CHECK_STACK_MB } from "./worker";
+import { encodeWorkerValues, type WorkerValues } from "./typescript/spec/worker-values";
+import { CHECK_STACK_MB, getWorkerThreads, type WorkerThreads } from "./worker";
 
 // Deviation from TLC: reports what one worker does, where TLC's workers can vary between runs.
 
@@ -169,15 +169,6 @@ export interface SuccessorWorkers {
   stop: () => void;
 }
 
-interface WorkerThreads {
-  Worker: typeof import("node:worker_threads").Worker;
-  MessageChannel: typeof import("node:worker_threads").MessageChannel;
-  receiveMessageOnPort: typeof import("node:worker_threads").receiveMessageOnPort;
-}
-
-export const getWorkerThreads = (): WorkerThreads | undefined =>
-  globalThis.process?.getBuiltinModule?.("node:worker_threads");
-
 const getHeapLimitMb = () => {
   const v8: typeof import("node:v8") | undefined =
     globalThis.process?.getBuiltinModule?.("node:v8");
@@ -195,7 +186,7 @@ export interface SuccessorLaunch {
   stop: () => void;
 }
 
-export const launchSuccessorWorkers = (
+const launchSuccessorWorkers = (
   start: Omit<WorkerStart, "control" | "window" | "strings" | "seen">,
   count: number,
 ): SuccessorLaunch | undefined => {
@@ -435,4 +426,14 @@ const startSuccessorWorkers = (
       launched.stop();
     },
   };
+};
+
+export interface SuccessorWorkerLauncher {
+  launch: typeof launchSuccessorWorkers;
+  encodeValues: typeof encodeWorkerValues;
+}
+
+export const successorWorkerLauncher: SuccessorWorkerLauncher = {
+  launch: launchSuccessorWorkers,
+  encodeValues: encodeWorkerValues,
 };

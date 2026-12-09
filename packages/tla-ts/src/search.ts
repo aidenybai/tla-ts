@@ -130,6 +130,7 @@ import {
 import { createTlcOrder } from "./tlc/order";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { Natives } from "./js-tla-native";
+import type { SuccessorWorkerLauncher } from "./successor-workers";
 import type { ParsedSource } from "./sany/parse";
 import { getPrimedRanges, walkSuccessors } from "./tlc/replay";
 import { getTlcFingerprint, getTlcFingerprints, setFingerprintPolynomial } from "./tlc/fingerprint";
@@ -173,6 +174,8 @@ export interface CliSettings {
   overriddenModules?: ReadonlySet<string>;
   rankedStrings?: readonly string[];
   getWorkerProgram?: () => WorkerProgram;
+  /** Starts the successor workers of a spec that sets getWorkerProgram. */
+  successorWorkers?: SuccessorWorkerLauncher;
   /** The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads. */
   natives?: Natives;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.

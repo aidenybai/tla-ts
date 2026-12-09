@@ -11,7 +11,20 @@ import type { Closure, Environment } from "./evaluate";
 import { hasSubstitutedName } from "./instances";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getBoundNames } from "./resolve";
-import { shareNumbers } from "./transfer";
+
+interface NumbersType<Numbers> {
+  new (buffer: SharedArrayBuffer): Numbers;
+  readonly BYTES_PER_ELEMENT: number;
+}
+
+export const shareNumbers = <Numbers extends Uint8Array | Uint16Array | Int32Array | Uint32Array>(
+  ArrayType: NumbersType<Numbers>,
+  numbers: ArrayLike<number>,
+) => {
+  const shared = new ArrayType(new SharedArrayBuffer(numbers.length * ArrayType.BYTES_PER_ELEMENT));
+  shared.set(numbers);
+  return shared;
+};
 
 interface DefinitionNames extends Pick<
   Environment,

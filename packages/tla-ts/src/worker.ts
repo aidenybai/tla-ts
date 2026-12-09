@@ -31,6 +31,15 @@ interface WebWorker<Message> {
 
 declare const Worker: new <Message>(url: URL, options: { type: "module" }) => WebWorker<Message>;
 
+export interface WorkerThreads {
+  Worker: typeof import("node:worker_threads").Worker;
+  MessageChannel: typeof import("node:worker_threads").MessageChannel;
+  receiveMessageOnPort: typeof import("node:worker_threads").receiveMessageOnPort;
+}
+
+export const getWorkerThreads = (): WorkerThreads | undefined =>
+  globalThis.process?.getBuiltinModule?.("node:worker_threads");
+
 interface ParentThreads<Message> {
   parentPort: Port<Message>;
 }
