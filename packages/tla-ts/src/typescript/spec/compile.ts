@@ -1004,6 +1004,27 @@ const hasEarlyError = (
 const isImportCall = (node: ts.Node): node is ts.CallExpression =>
   ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword;
 
+const getBuiltinModuleIds = (sourceFile: ts.SourceFile) => {
+  const ids: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "getBuiltinModule" &&
+      node.arguments.length > 0 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      ids.push(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  if (sourceFile.text.includes("getBuiltinModule")) visit(sourceFile);
+  return ids;
+};
+
+const getBuiltinModuleFile = (id: string) =>
+  `${id.startsWith("node:") ? id : `node:${id}`}:commonjs`;
+
 const isOnlyImportCalled = (sourceFile: ts.SourceFile, specifier: string) => {
   const isRequested = (node: ts.Node): boolean =>
     ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -1985,6 +2006,16 @@ const loadFiles = (
         },
       ),
     );
+    for (const id of isFacade ? [] : getBuiltinModuleIds(sourceFile)) {
+      const builtin = getBuiltinModuleFile(id);
+      if (
+        process.getBuiltinModule("node:module").isBuiltin(id) &&
+        getLibrary(builtin) !== undefined &&
+        !numbers.has(builtin)
+      ) {
+        numbers.set(builtin, numbers.size + 1);
+      }
+    }
     files.push({
       sourceFile,
       path,
@@ -2095,6 +2126,22 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           ? system.resolvePath(file.path)
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
+
+const getHostBuiltinModule = (files: readonly ProgramFile[]) => {
+  const ids = new Set(
+    files.flatMap((file) =>
+      file.path.startsWith("node:") ? [] : getBuiltinModuleIds(file.sourceFile),
+    ),
+  );
+  const numbers = new Map(files.map((file, index) => [file.path, index + 1]));
+  const cases = [...ids].map(
+    (id) =>
+      `id = ${getUnitsOf(id)} -> ${process.getBuiltinModule("node:module").isBuiltin(id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
+  );
+  return cases.length === 0
+    ? "HostBuiltinModule(id) == -2"
+    : `HostBuiltinModule(id) ==\n  CASE ${[...cases, "OTHER -> -2"].join("\n    [] ")}`;
+};
 
 const PROCESS_WORD = /\bprocess\b/;
 
@@ -2443,6 +2490,11 @@ export const compileToJsTla = (
       name: "HostProcess",
       arity: 1,
       text: getHostProcess(files, system.resolvePath(fileName), system),
+    },
+    {
+      name: "HostBuiltinModule",
+      arity: 1,
+      text: getHostBuiltinModule(files),
     },
     {
       name: "HostNavigator",

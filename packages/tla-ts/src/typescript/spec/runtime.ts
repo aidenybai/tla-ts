@@ -1919,7 +1919,13 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} THEN UtilModule(list.s)
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:dom") THEN DomMissing(list.s, Arg(Val(list), 2))
-         ELSE IF Arg(Val(list), 1) \\notin {SV("node:async_hooks"), SV("async_hooks")} THEN HostStop(N("getBuiltinModule")) ELSE AsyncHooksModule(list.s)
+         ELSE IF Arg(Val(list), 1) \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(list.s)
+         ELSE IF ~IsString(Arg(Val(list), 1)) THEN HostStop(N("getBuiltinModule"))
+         ELSE LET file == HostBuiltinModule(Arg(Val(list), 1).value) IN
+           IF file = 0 THEN Ok(list.s, Undefined)
+           ELSE IF file = -1 THEN Assert(FALSE, "tla-ts can't load the module " \\o UnitsText(Arg(Val(list), 1).value))
+           ELSE IF file = -2 THEN Assert(FALSE, "tla-ts can't load a built-in module other than one that a string literal in a call of getBuiltinModule names")
+           ELSE RequireFile(list.s, file, 0)
     [] m \\in {"envGet", "envHas"} ->
          IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE
          LET entry == EnvironmentEntry(Arg(args, 2)) IN
