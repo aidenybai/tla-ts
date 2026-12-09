@@ -2053,6 +2053,54 @@ describe("finds a rejection that nothing handles after a library's checked call"
   });
 });
 
+describe("finds a rejection that JS.tla makes in a crossing after a clean settle", () => {
+  const source = `let made = 0;
+const late = new Proxy(
+  { value: 0 },
+  {
+    get: (target, key) => {
+      Promise.reject(new Error("late: " + made));
+      return Reflect.get(target, key);
+    },
+  },
+);
+export interface Box {
+  readonly value: number;
+}
+export const box = (value: 0 | 1): Box => {
+  made = Math.min(made + 1, 3);
+  return made > 2 ? { value: value + late.value } : { value };
+};
+export const total = (boxes: (key: 0 | 1 | 2) => Box) =>
+  boxes(0).value + boxes(1).value + boxes(2).value;
+`;
+
+  const node = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `const model = await import("data:text/javascript," + encodeURIComponent(${JSON.stringify(stripTypeScriptTypes(source))}));
+const boxes = [model.box(0), model.box(0), model.box(1)];
+model.total((key) => boxes[key]);`,
+    ],
+    { encoding: "utf8" },
+  );
+
+  it("stops with the rejection's reason, as Node and JS.tla do", async () => {
+    expect(node.stderr).toContain("Error: late: 3");
+    const native = await checkModel(source, "differential");
+    expect(getCrossed(native, ["GetV"])).not.toEqual([]);
+    expect(native.message).toContain("late: 3");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("stops there where pages with clear rejection bits go unscanned", async () => {
+    const native = await checkModel(source, "on");
+    expect(native.message).toContain("late: 3");
+  });
+});
+
 describe("finds a rejection that the module left as it loaded", () => {
   const source = `const held = Promise.reject(new Error("held as it loaded"));
 export const add = (a: 0 | 1, b: 0 | 1) => (held === undefined ? 0 : a + b);
