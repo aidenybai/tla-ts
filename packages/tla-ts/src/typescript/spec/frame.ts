@@ -89,7 +89,7 @@ interface Exported {
   node: FunctionNode | ts.SignatureDeclaration;
   body: ts.ConciseBody;
   tags: Map<string, string>;
-  signature?: { value: ts.Signature; note: string };
+  signature?: { value: ts.Signature; note: string; isArityDispatched: boolean };
   label?: string;
   imported?: { file: ts.SourceFile; name: string; path: string };
 }
@@ -961,7 +961,7 @@ export const frameModel = (
       : arity !== undefined
         ? `its data-first signature ${shown}, which dual dispatches to by its arity, ${arity}`
         : `its signature ${shown}, which takes the most parameters, and which dual dispatches to by its predicate`;
-    return { value, note };
+    return { value, note, isArityDispatched: arity !== undefined };
   };
   const getPropertyExport = (
     exported: ReturnType<typeof getCommonJsFunctions>[number],
@@ -2824,8 +2824,9 @@ export const frameModel = (
       node,
     );
   };
+  const keptCounts = new Map<Exported, number>();
   const getParameters = (definition: Exported): Parameter[] =>
-    definition.node.parameters.map((node, index) => {
+    definition.node.parameters.slice(0, keptCounts.get(definition)).map((node, index) => {
       const symbol = definition.signature?.value.getParameters()[index];
       return {
         node,
@@ -2956,11 +2957,10 @@ export const frameModel = (
   const getUnlistedKind = (type: ts.Type, node?: ts.TypeNode): string | undefined => {
     if (type.flags & ts.TypeFlags.Any) return node === undefined ? UNTYPED_KIND : ANY_KIND;
     if (type.flags & ts.TypeFlags.Unknown) return "unknown";
-    if (
-      checker.isArrayType(type) &&
-      getTypeArguments(type).some((element) => element.flags & ts.TypeFlags.Any)
-    ) {
-      return `an array of ${ANY_KIND}`;
+    if (checker.isArrayType(type) || checker.isTupleType(type)) {
+      return getTypeArguments(type).some((element) => element.flags & ts.TypeFlags.Any)
+        ? `an array of ${ANY_KIND}`
+        : undefined;
     }
     if (type.isUnion()) {
       const kinds = type.types.map((member) => getUnlistedKind(member));
@@ -3011,6 +3011,30 @@ export const frameModel = (
     );
     return index === -1 ? undefined : { parameter: facts.parameters[index], index };
   };
+  const getUnlistedReason = (unlisted: Parameter, domain: Domain | Infinite) => {
+    const type = unlisted.type;
+    const kind = getUnlistedKind(type, unlisted.node.type);
+    const listedText = getListedText(type, domain);
+    const kinds = getMixedKinds(type);
+    if (kind !== undefined) {
+      return `its parameter ${unlisted.name} is ${kind}, whose values tla-ts can't list`;
+    }
+    return isInfinite(listedText) && listedText.isIncomparable === true && kinds.length > 1
+      ? `its parameter ${unlisted.name} is a union of ${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}, whose values TLC can't compare`
+      : `its parameter ${unlisted.name} takes values it can't list: ${isInfinite(listedText) ? getMessage(listedText) : ""}`;
+  };
+  const isLeftOut = (facts: ExportFacts, index: number) => {
+    const parameter = facts.parameters[index];
+    const kind = getUnlistedKind(parameter.type, parameter.node.type);
+    return (
+      parameter.node.dotDotDotToken === undefined &&
+      checker.isOptionalParameter(parameter.node) &&
+      !facts.guarded.has(parameter) &&
+      kind !== UNTYPED_KIND &&
+      kind !== ANY_KIND &&
+      isInfinite(getListedText(parameter.type, facts.domains[index]))
+    );
+  };
   const getUncalledReason = (definition: Exported, facts: ExportFacts) => {
     if (getTag(definition) !== undefined) return undefined;
     const found = findUnlisted(facts);
@@ -3018,19 +3042,7 @@ export const frameModel = (
     if (found === undefined && count > setBound) {
       return `its parameters make ${count.toLocaleString("en-US")} argument lists, more than the ${setBound.toLocaleString("en-US")} it lists`;
     }
-    if (found !== undefined) {
-      const unlisted = found.parameter;
-      const type = unlisted.type;
-      const kind = getUnlistedKind(type, unlisted.node.type);
-      const domain = getListedText(type, facts.domains[found.index]);
-      const kinds = getMixedKinds(type);
-      if (kind !== undefined) {
-        return `its parameter ${unlisted.name} is ${kind}, whose values tla-ts can't list`;
-      }
-      return isInfinite(domain) && domain.isIncomparable === true && kinds.length > 1
-        ? `its parameter ${unlisted.name} is a union of ${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}, whose values TLC can't compare`
-        : `its parameter ${unlisted.name} takes values it can't list: ${isInfinite(domain) ? getMessage(domain) : ""}`;
-    }
+    if (found !== undefined) return getUnlistedReason(found.parameter, facts.domains[found.index]);
     return definition.node.parameters.length === 0 &&
       (ts.isFunctionDeclaration(definition.node) ||
         ts.isArrowFunction(definition.node) ||
@@ -3157,6 +3169,28 @@ export const frameModel = (
     });
     rung = fitting ?? RUNGS[RUNGS.length - 1];
     rungs.set(definition, rung);
+    const isShortenable =
+      !isComponent &&
+      !isHook &&
+      getTag(definition) === undefined &&
+      definition.signature?.isArityDispatched !== true;
+    let kept = facts.parameters.length;
+    while (isShortenable && kept > 0 && isLeftOut(facts, kept - 1)) kept--;
+    const shownName = getShownName(definition);
+    const leftOut = facts.parameters
+      .slice(kept)
+      .map(
+        (parameter, index) =>
+          `tla-ts calls ${shownName} without ${parameter.name}: ${getUnlistedReason(parameter, facts.domains[kept + index])}`,
+      );
+    if (kept < facts.parameters.length) {
+      facts = {
+        parameters: facts.parameters.slice(0, kept),
+        domains: facts.domains.slice(0, kept),
+        assumed: facts.assumed,
+        guarded: facts.guarded,
+      };
+    }
     const taken = facts.assumed;
     const count = getListCount(facts);
     const reason =
@@ -3175,7 +3209,6 @@ export const frameModel = (
       ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
       : "";
     const props = getParameters(definition).at(0);
-    const shownName = getShownName(definition);
     const untyped =
       reason === undefined || isStep || getTag(definition) !== undefined
         ? undefined
@@ -3207,6 +3240,10 @@ export const frameModel = (
       );
     else if (signatureText !== "" || taking !== "")
       notes.push(`tla-ts calls ${shownName}${signatureText}${taking}`);
+    if (reason === undefined && leftOut.length > 0) {
+      keptCounts.set(definition, kept);
+      notes.push(...leftOut);
+    }
     if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
   });
@@ -3552,6 +3589,7 @@ export const frameModel = (
     symmetric,
     unsettled,
     callSites,
+    keptCounts: new Map([...keptCounts].map((entry) => [entry[0].name, entry[1]] as const)),
     endlessCount: endless?.getText(),
     components: new Set(
       called.flatMap((definition) => (components.has(definition) ? [definition.name] : [])),

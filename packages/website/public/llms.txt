@@ -1,0 +1,14 @@
+# TLA-ts
+
+> Formally verify TypeScript code with TLA+. TLA-ts transpiles TypeScript/JavaScript into TLA+ and model checks it. Run `npx tla [file].ts`.
+
+## Docs
+
+- [README](https://tla-ts.com/index.md): How it works, the prompt to give a coding agent, the CLI and API reference, and benchmarks
+- [Formally Verified TypeScript](https://tla-ts.com/blog): Why I built TLA-ts to formally verify TypeScript with TLA+.
+- [Playground](https://tla-ts.com/playground): Model check TypeScript in the browser and read the TLA+ it compiles to
+
+## Source
+
+- [GitHub](https://github.com/aidenybai/tla-ts): Source code and issues
+- [npm](https://www.npmjs.com/package/tla): The `tla` package

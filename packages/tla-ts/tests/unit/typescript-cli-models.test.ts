@@ -962,5 +962,26 @@ export const measure = (box: Box) => {
         "tla-ts calls no shoutAll: its parameter texts is an array of any, whose values tla-ts can't list\n",
       );
     });
+
+    it("gives the reason it can't list an array instead of calling it an object with methods", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "lib.ts"),
+        [
+          "export const countRows = (rows: number[][]) => rows.length;",
+          "export const countWaits = (waits: Promise<number>[]) => waits.length;",
+          "",
+        ].join("\n"),
+      );
+      const result = runCli(directory, ["lib.ts"]);
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain(
+        [
+          "tla-ts calls no countRows: its parameter rows takes values it can't list: number[][] isn't finite: it has more than 1000000 values, which TLC lists at most",
+          "tla-ts calls no countWaits: its parameter waits takes values it can't list: its type nests more than 24 types",
+          "",
+        ].join("\n"),
+      );
+    });
   });
 });
