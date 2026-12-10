@@ -61,7 +61,7 @@ import {
   WORKER_GONE,
   WORKER_READY,
 } from "../../src/successor-control";
-import { createStateDecoder, createStateEncoder } from "../../src/transfer";
+import { createReceivedObjects, createStateDecoder, createStateEncoder } from "../../src/transfer";
 import type { PreparedModule } from "../../src/tlc/order";
 import { createEnvironment } from "../../src/environment";
 import type { OperatorLevels } from "../../src/levels";
@@ -349,6 +349,49 @@ describe("a worker's states", () => {
       true,
       searchTable.objects.length,
     ]);
+  });
+
+  it("read in any order from the states before them as the states the search holds", () => {
+    const first = createParent();
+    const kept = toFunction(first[1]).range;
+    const second = [first[0], createTuple([kept[0], "changed", ...kept.slice(2)]), first[2]];
+    const searchTable = createObjectTable(0);
+    const received = createReceivedObjects(first.length, []);
+    const handles = [first, second].map((state) => {
+      const encoder = createStateEncoder();
+      expect(encoder.encode(state, searchTable.numbers)).toBe(true);
+      addTableObjects(searchTable, encoder.getObjects());
+      return received.add(encoder.finish());
+    });
+    const secondCopy = received.read(handles[1] ?? -1);
+    const firstCopy = received.read(handles[0] ?? -1);
+    expect([
+      firstCopy.map(describeValue),
+      secondCopy.map(describeValue),
+      secondCopy[0] === firstCopy[0],
+      secondCopy[2] === firstCopy[2],
+    ]).toEqual([first.map(describeValue), second.map(describeValue), true, true]);
+  });
+
+  it("read the last of a long chain of states, each of which holds the one before", () => {
+    const searchTable = createObjectTable(0);
+    const received = createReceivedObjects(1, []);
+    let value: Value = createTuple([0]);
+    let handle: number | undefined;
+    for (let index = 0; index < 20_000; index++) {
+      value = createTuple([value]);
+      const encoder = createStateEncoder();
+      expect(encoder.encode([value], searchTable.numbers)).toBe(true);
+      addTableObjects(searchTable, encoder.getObjects());
+      handle = received.add(encoder.finish());
+    }
+    let copy = received.read(handle ?? -1)[0];
+    let depth = 0;
+    while (toFunction(copy).range[0] !== 0) {
+      copy = toFunction(copy).range[0];
+      depth++;
+    }
+    expect(depth).toBe(20_000);
   });
 
   it("keep the walk log of a canonical state, for the canonical forms of its steps", () => {

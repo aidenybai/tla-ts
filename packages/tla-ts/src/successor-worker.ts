@@ -18,11 +18,8 @@ import {
 } from "./successor-control";
 import {
   getThreadTime,
-  addTableObjects,
-  createObjectTable,
   createSuccessorList,
   extendStringOrder,
-  type ObjectTable,
   type WorkerResult,
   type WorkerData,
   type WorkerStartup,
@@ -31,7 +28,12 @@ import {
 import { forEachSuccessor } from "./successors";
 import { readWorkerProgram } from "./typescript/spec/worker-program";
 import { installWorkerValues } from "./typescript/spec/worker-values";
-import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
+import {
+  createReceivedObjects,
+  createStateEncoder,
+  type EncodedStates,
+  type ReceivedObjects,
+} from "./transfer";
 import {
   freezeStringOrder,
   getModelValueCount,
@@ -42,8 +44,12 @@ import {
   raiseValueFlags,
   rankString,
   truncateStringOrder,
-  type Value,
 } from "./values";
+
+interface ReceivedTable {
+  epoch: number;
+  objects: ReceivedObjects;
+}
 
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
@@ -116,12 +122,12 @@ const work = async (data: WorkerData) => {
   }
   raiseValueFlags(startup.flags);
   if (getValueFlags() !== startup.flags) return end();
-  const decode = createStateDecoder(environment.variables.length);
+  const width = environment.variables.length;
   const queued = new Map<
     number,
-    { state: Value[] | undefined; level: number; table: ObjectTable }
+    { state: number | undefined; level: number; table: ReceivedTable }
   >();
-  let table = createObjectTable(-1);
+  let table: ReceivedTable = { epoch: -1, objects: createReceivedObjects(width, []) };
   let seenSlots = new Int32Array(start.seen);
   const receive = () => {
     let incoming = threads.receiveMessageOnPort(port);
@@ -130,12 +136,15 @@ const work = async (data: WorkerData) => {
       for (const item of update.strings) rankString(item);
       raiseValueFlags(update.flags);
       if (update.seen !== undefined) seenSlots = new Int32Array(update.seen);
-      if (update.epoch !== table.epoch) table = createObjectTable(update.epoch, seeds);
+      if (update.epoch !== table.epoch) {
+        table = { epoch: update.epoch, objects: createReceivedObjects(width, seeds) };
+      }
       for (let offset = 0; offset < update.states.length; offset++) {
-        const objectLists: object[][] = [];
-        const state = decode(update.states[offset], table.objects, objectLists)[0];
-        if (state !== undefined) addTableObjects(table, objectLists[0] ?? []);
-        queued.set(update.first + offset, { state, level: update.levels[offset], table });
+        queued.set(update.first + offset, {
+          state: table.objects.add(update.states[offset]),
+          level: update.levels[offset],
+          table,
+        });
       }
       incoming = threads.receiveMessageOnPort(port);
     }
@@ -166,9 +175,9 @@ const work = async (data: WorkerData) => {
     const entry = queued.get(index);
     queued.delete(index);
     if (entry === undefined) return end();
+    const parent = entry.state === undefined ? undefined : entry.table.objects.read(entry.state);
     const flags = getValueFlags();
     const modelValueCount = getModelValueCount();
-    const parent = entry.state;
     if (parent === undefined) {
       return send({
         index,
@@ -220,7 +229,7 @@ const work = async (data: WorkerData) => {
       isOrdered &&
       getValueFlags() === flags &&
       getModelValueCount() === modelValueCount;
-    const numbers = entry.table.numbers;
+    const numbers = entry.table.objects.numbers;
     const encoded: (EncodedStates | undefined)[] = [];
     const isEncoded =
       isKept &&
