@@ -14,7 +14,7 @@
       "destination": "https://raw.githubusercontent.com/aidenybai/tla-ts/main/README.md"
     },
     {
-      "source": "/(index.md|llms.txt)",
+      "source": "/(index.md|llms-full.txt)",
       "destination": "https://raw.githubusercontent.com/aidenybai/tla-ts/main/README.md"
     },
     {
@@ -57,7 +57,7 @@
       ]
     },
     {
-      "source": "/(index.md|llms.txt)",
+      "source": "/(index.md|llms.txt|llms-full.txt)",
       "headers": [
         {
           "key": "Content-Type",
