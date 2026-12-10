@@ -1288,13 +1288,18 @@ const getStoredHeadLength = (store: CodeStore, node: CodeNode, gap: number) => {
 };
 
 export interface LengthFloor {
-  renamed: ReadonlySet<string>;
+  renamed: Uint8Array;
   shortestName: number;
   getReplacedLength: (node: CodeNode) => number | undefined;
 }
 
-const getNameLength = (name: string, floor: LengthFloor | undefined) =>
-  floor !== undefined && floor.renamed.has(name)
+const getNameLength = (
+  store: CodeStore,
+  node: CodeNode,
+  name: string,
+  floor: LengthFloor | undefined,
+) =>
+  floor !== undefined && floor.renamed[store.names[node]] === 1
     ? Math.min(name.length, floor.shortestName)
     : name.length;
 
@@ -1349,7 +1354,7 @@ const getStoredLength = (
     switch (store.kinds[node]) {
       case CODE_KINDS.Number:
       case CODE_KINDS.Identifier:
-        length += getGapLength(gap) + getNameLength(name, floor);
+        length += getGapLength(gap) + getNameLength(store, node, name, floor);
         break;
       case CODE_KINDS.String:
         length += getGapLength(gap) + formatString(name).length;
@@ -1369,7 +1374,7 @@ const getStoredLength = (
           length += getGapLength(gap) + name.length;
           push(store.getOperand(node, 0), SPACE);
         } else {
-          length += getGapLength(gap) + getNameLength(name, floor) + 2;
+          length += getGapLength(gap) + getNameLength(store, node, name, floor) + 2;
           pushList(first, first + count);
         }
         break;

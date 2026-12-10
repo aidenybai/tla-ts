@@ -60,7 +60,7 @@ const mixNode = (hash: number, kind: number, name: number, count: number) =>
 const getShapeHash = (
   store: CodeStore,
   definition: CodeNode,
-  renamed: ReadonlySet<number>,
+  renamed: Uint8Array,
   strId: number,
 ) => {
   let hash = 0x811c9dc5;
@@ -82,7 +82,7 @@ const getShapeHash = (
     const name = store.names[node];
     const isRenamed =
       node === definition ||
-      ((kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) && renamed.has(name));
+      ((kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) && renamed[name] === 1);
     hash = mixNode(
       hash,
       kind,
@@ -100,26 +100,33 @@ const getShapeHash = (
 
 export const getLeastLengths = (definitions: readonly CodeDefinition[]) => {
   const store = getCodeStore();
-  const names = [
+  const renamed = new Uint8Array(store.texts.length);
+  for (const name of [
     ...definitions.map((definition) => definition.name),
     ...[...HOOKS.keys()].flatMap((hook) => [hook, `Program${hook}`]),
-  ];
+  ]) {
+    const id = store.textIds.get(name);
+    if (id !== undefined) renamed[id] = 1;
+  }
   const floor: LengthFloor = {
-    renamed: new Set(names),
+    renamed,
     shortestName: definitions.reduce(
       (shortest, definition) => Math.min(shortest, definition.name.length),
       Infinity,
     ),
     getReplacedLength: (node) => getReplacedLength(store, node),
   };
-  const renamed = new Set(names.flatMap((name) => store.textIds.get(name) ?? []));
   const strId = store.textIds.get("Str") ?? -2;
-  const shapes = new Set<number>();
-  return definitions.map((definition) => {
-    if (definition.code === undefined) return 0;
-    const hash = getShapeHash(store, definition.code, renamed, strId);
-    if (shapes.has(hash)) return 0;
-    shapes.add(hash);
-    return 1 + getLeastCodeLength(definition.code, floor);
-  });
+  const hashes = definitions.map((definition) =>
+    definition.code === undefined ? 0 : getShapeHash(store, definition.code, renamed, strId),
+  );
+  const firsts = new Map<number, number>();
+  for (const [index, hash] of hashes.entries()) {
+    if (definitions[index].code !== undefined && !firsts.has(hash)) firsts.set(hash, index);
+  }
+  return definitions.map((definition, index) =>
+    definition.code === undefined || firsts.get(hashes[index]) !== index
+      ? 0
+      : 1 + getLeastCodeLength(definition.code, floor),
+  );
 };
