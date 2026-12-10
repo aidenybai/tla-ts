@@ -1661,7 +1661,7 @@ describe("the CLI with TypeScript files", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
       join(directory, "deep.ts"),
-      'const depth = (n: number): number => (n === 0 ? 0 : 1 + depth(n - 1));\nif (depth(4000) !== 4000) throw new Error("wrong depth");\n',
+      'const depth = (n: number): number => (n === 0 ? 0 : 1 + depth(n - 1));\nif (depth(8000) !== 8000) throw new Error("wrong depth");\n',
     );
     expect(getExit(runNode(directory, "deep.ts"))).toEqual([0, ""]);
     expect(getExit(runCli(directory, ["deep.ts"]))).toEqual([

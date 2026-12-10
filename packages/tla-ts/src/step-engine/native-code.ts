@@ -155,6 +155,7 @@ interface Unit {
   references: unknown[];
   functions: string[];
   isCrossing: boolean;
+  inlined: number;
 }
 
 export interface Fragment {
@@ -1550,10 +1551,98 @@ const compileApply = (
   }
   const definition = getTlaDefinition(unit.natives.program, key);
   if (key.endsWith("@ProgramCode") && definition?.kind === "Operator") {
-    const fragment = getFragment(unit.natives, key);
-    if (fragment !== null) return compileFragmentCall(unit, scope, args, fragment);
+    if (
+      !definition.isRecursive &&
+      unit.inlined < INLINED_MOST &&
+      unit.natives.fragments.get(key) !== null
+    ) {
+      const inlined = inlineFragment(unit, scope, args, key, definition);
+      if (inlined !== undefined) return inlined;
+    } else {
+      const fragment = getFragment(unit.natives, key);
+      if (fragment !== null) return compileFragmentCall(unit, scope, args, fragment);
+    }
   }
   return compileCrossing(unit, scope, expression);
+};
+
+const INLINED_MOST = 64;
+
+const getFrameSaving = (slot: number) =>
+  `(registers.nativeHeap.getFrame(), L[${slot}] = new NSavedFrame(registers.nativeHeap.frame, registers.nativeHeap.frameTla))`;
+
+const getParamScope = (unit: Unit, definition: Definition & { kind: "Operator" }) => {
+  const scope = new Map<string, Local>();
+  for (let index = 0; index < definition.params.length; index++) {
+    const param = definition.params[index];
+    if (param.arity > 0) throw new TlaStepEngineFallback("an operator parameter");
+    scope.set(param.name, {
+      slot: index === 0 ? 0 : unit.slotCount++,
+      rep: index === 0 ? "state" : "n",
+      version: unit.version,
+      isEntryState: index === 0,
+    });
+  }
+  if (definition.params[0]?.name !== "s") throw new TlaStepEngineFallback("a fragment of no state");
+  return scope;
+};
+
+const compileInlinedBody = (
+  unit: Unit,
+  key: string,
+  definition: Definition & { kind: "Operator" },
+) => {
+  const slotCount = unit.slotCount;
+  const version = unit.version;
+  const inlined = unit.inlined++;
+  try {
+    const body = compileExpression(unit, getParamScope(unit, definition), definition.body);
+    unit.version = version;
+    return { slotBase: slotCount - 1, body };
+  } catch (error) {
+    if (!(error instanceof TlaStepEngineFallback)) throw error;
+    addCount(counts.fallbacks, `native: ${key}: ${error.message}`);
+    unit.natives.fragments.set(key, null);
+    unit.slotCount = slotCount;
+    unit.version = version;
+    unit.inlined = inlined;
+    return undefined;
+  }
+};
+
+const inlineFragment = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  args: Expression[],
+  key: string,
+  definition: Definition & { kind: "Operator" },
+): Code | undefined => {
+  const entryFrameSlot = unit.entryFrameSlot;
+  unit.entryFrameSlot = undefined;
+  const inlined = compileInlinedBody(unit, key, definition);
+  const frameSlot = unit.entryFrameSlot;
+  unit.entryFrameSlot = entryFrameSlot;
+  if (inlined === undefined) return undefined;
+  const steps = args.map((argument, index) => {
+    const value = convert(
+      unit,
+      compileExpression(unit, scope, argument),
+      index === 0 ? "state" : "n",
+    );
+    return index === 0 ? value : `L[${inlined.slotBase + index}] = ${value}`;
+  });
+  const body = inlined.body;
+  if (
+    body.rep === "state" ||
+    body.rep === "result" ||
+    body.rep === "record" ||
+    body.rep === "iterated"
+  ) {
+    nextVersion(unit);
+  }
+  if (frameSlot !== undefined) steps.push(getFrameSaving(frameSlot));
+  steps.push(body.js);
+  return { rep: body.rep, js: `(${steps.join(", ")})` };
 };
 
 const MODEL_PORTS = new Set([
@@ -1736,32 +1825,19 @@ const compileFragment = (
   }
   const unit: Unit = {
     natives,
-    slotCount: definition.params.length,
+    slotCount: 1,
     version: 0,
     versions: 0,
     entryFrameSlot: undefined,
     references: [],
     isCrossing: false,
     functions: [],
+    inlined: 0,
   };
-  const scope = new Map<string, Local>();
-  for (let index = 0; index < definition.params.length; index++) {
-    const param = definition.params[index];
-    if (param.arity > 0) throw new TlaStepEngineFallback("an operator parameter");
-    scope.set(param.name, {
-      slot: index,
-      rep: index === 0 ? "state" : "n",
-      version: 0,
-      isEntryState: index === 0,
-    });
-  }
-  if (definition.params[0]?.name !== "s") throw new TlaStepEngineFallback("a fragment of no state");
+  const scope = getParamScope(unit, definition);
   const body = compileExpression(unit, scope, definition.body);
   const frameSlot = unit.entryFrameSlot;
-  const saving =
-    frameSlot === undefined
-      ? ""
-      : `const heap = registers.nativeHeap; heap.getFrame(); L[${frameSlot}] = new NSavedFrame(heap.frame, heap.frameTla); `;
+  const saving = frameSlot === undefined ? "" : `${getFrameSaving(frameSlot)}; `;
   const result = body.rep === "raw" ? `fromTla(toValue(${body.js}))` : body.js;
   const source = `"use strict"; ${unit.references.map((_reference, index) => `const r${index} = references[${index}];`).join(" ")}
 ${unit.functions.join("\n")}
