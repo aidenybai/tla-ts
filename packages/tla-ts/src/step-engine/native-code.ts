@@ -23,6 +23,7 @@ import {
   isStop,
   type Program,
 } from "./program";
+import { getDispatchArm } from "./dispatch-table";
 import { addCount, counts, registers, STATE, type Kind } from "./engine";
 import {
   createField,
@@ -206,7 +207,8 @@ const resolveDispatch = (natives: NativePorts, hook: string, args: Value[]) => {
       (inner, param, index) => (index === 0 ? inner : bindValue(inner, param.name, args[index])),
       undefined,
     );
-    let expression = definition.body;
+    let expression =
+      getDispatchArm(natives.program.context.environment, hook, args) ?? definition.body;
     while (expression.kind === "If") {
       expression = evaluate(expression.condition, { ...natives.program.context, scope })
         ? expression.consequent

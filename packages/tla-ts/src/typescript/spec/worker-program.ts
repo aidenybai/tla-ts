@@ -127,7 +127,7 @@ export const readWorkerProgram = (
         module: laidOut.module,
         levels: undefined,
         texts: workerModule.texts,
-        ...getCodeFacts(workerModule.parts, laidOut.trees),
+        ...getCodeFacts(workerModule.parts, laidOut),
         plain: program.plain,
         letOwners,
       });

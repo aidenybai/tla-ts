@@ -114,6 +114,7 @@ import {
 } from "./standard-modules";
 import { compileEnabled, holdsComposition } from "./successors";
 import { getStandardModule, getStandardRange, STANDARD_LEVELS } from "./standard-definitions";
+import { type DispatchTable, getDispatchArm } from "./step-engine/dispatch-table";
 import {
   createModuleSubexpressions,
   type Lookup,
@@ -448,6 +449,7 @@ export const createEnvironment = (
   const standardExports = new Map<string, Symbols>();
   const standardSources = new Map<string, LinkedModule>();
   const replacedDefinitions = new Map<string, Definition>();
+  const dispatchTables = new Map<string, DispatchTable>();
   const getReplacedLevelDefinition = (key: string, name: string) =>
     getSignatureLevels(name) === undefined ? replacedDefinitions.get(key) : undefined;
   // SANY levels the source definition of an operator that a Java override replaces.
@@ -879,7 +881,8 @@ export const createEnvironment = (
 
   const overrideWithJava = (name: string, linked: LinkedModule) => {
     const evaluateReplaced = (operator: string, args: Value[], context: Context | undefined) => {
-      const definition = replacedDefinitions.get(linked.visible.get(operator)?.key ?? operator);
+      const key = linked.visible.get(operator)?.key ?? operator;
+      const definition = replacedDefinitions.get(key);
       const expressions = args.flatMap((argument) =>
         typeof argument === "object" && argument.kind === "Operator" && argument.expression
           ? [argument.expression]
@@ -888,7 +891,7 @@ export const createEnvironment = (
       if (definition?.kind !== "Operator" || !context || args.length !== definition.params.length) {
         throw new TlaEvaluationError(`No definition of ${operator} to fall back to`);
       }
-      return evaluate(definition.body, {
+      return evaluate(getDispatchArm(context.environment, key, args) ?? definition.body, {
         environment: context.environment,
         scope:
           expressions.length === args.length
@@ -2111,6 +2114,8 @@ export const createEnvironment = (
     };
     const prepared = order.getPreparedModule(parsed.name);
     const ownPrepared = prepared?.module === parsed ? prepared : undefined;
+    for (const [name, table] of ownPrepared?.dispatches ?? [])
+      dispatchTables.set(getKey({ name }), table);
     const recorded = ownPrepared?.plain;
     const checkPlain = (checked: Module, isPrefix: boolean) => {
       if (recorded?.isPrefix === isPrefix) return replayPlainModule(checked, recorded);
@@ -2559,6 +2564,7 @@ export const createEnvironment = (
     rootKeys,
     builtins,
     replacedDefinitions,
+    dispatchTables,
     constants,
     bodyValues,
     substitutions,

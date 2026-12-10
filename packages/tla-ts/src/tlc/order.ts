@@ -2,6 +2,7 @@ import type { ViewTables } from "../module-view";
 import type { CodeRows } from "../typescript/spec/code-store";
 import type { ShippedLayout } from "../typescript/spec/code-tree";
 import type { PlainRecord } from "../plain-module";
+import type { DispatchTable } from "../step-engine/dispatch-table";
 import {
   type Definition,
   type Expression,
@@ -93,6 +94,8 @@ export interface PreparedModule {
   layout?: { rows: CodeRows; parts: readonly (string | number)[]; shipped: ShippedLayout };
   /** @internal The main thread's plain check of ProgramCode, which a check's worker replays. */
   plain?: PlainRecord;
+  /** @internal ProgramCode's dispatching definitions by name, each with its arms by id. */
+  dispatches?: ReadonlyMap<string, DispatchTable>;
 }
 
 interface ModuleUnit {

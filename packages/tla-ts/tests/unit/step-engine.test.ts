@@ -3610,6 +3610,33 @@ export const add = (by: 1 | 2) => total.bump(by);
     expect(off.output).toContain("3. Line 726, column 3 to line 729, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
+
+  it("prints the dispatch's nested expressions for a fault inside a called function", () => {
+    const source = `let calls = 0;
+const size = (n: number) => (calls > 0 ? 70_000_000 : 8) + n;
+const make = (n: number) => new ArrayBuffer(size(n)).byteLength;
+export const run = (n: 0 | 1) => {
+  const length = make(n);
+  calls += 1;
+  return length;
+};
+`;
+    const [native, off] = runScript(source, ["on", "off"], "spec.ts");
+    expect(off.output).toContain(
+      '"tla-ts can\'t build an ArrayBuffer of more than 67108864 bytes"',
+    );
+    expect(off.output.filter((line) => line.includes("Line 110,"))).toEqual([
+      "71. Line 110, column 3 to line 110, column 112 in ProgramCode",
+      "72. Line 110, column 91 to line 110, column 112 in ProgramCode",
+      "161. Line 110, column 3 to line 110, column 112 in ProgramCode",
+      "162. Line 110, column 19 to line 110, column 84 in ProgramCode",
+      "163. Line 110, column 63 to line 110, column 84 in ProgramCode",
+    ]);
+    expect(off.output).toContain(
+      "219. Line 12926, column 43 to line 12926, column 71 in ESRuntime",
+    );
+    expect(native).toEqual(off);
+  });
 });
 
 describe("writes to an object whose record a set of arguments built", () => {
@@ -4359,5 +4386,44 @@ const result = [kind, Object.getPrototypeOf(make()()) === Array.prototype].join(
     expect(native.message).toEqual(
       (await checkTest262Script(getSource("object,false"), "off")).message,
     );
+  });
+});
+
+describe("dispatches each call of program code to its function", () => {
+  const getSource = (most: number) =>
+    `const add = (a: number, b: number) => a + b;
+const sub = (a: number, b: number) => a - b;
+const mul = (a: number, b: number) => a * b;
+const pick = [add, sub, mul];
+function* steps(limit: number) {
+  for (let index = 0; index < limit; index++) yield pick[index % 3](index, 2);
+}
+let total = 0;
+export const step = (n: 0 | 1) => {
+  for (const value of steps(3 + n)) total = (total + value) % 11;
+  if (total > ${most}) throw new Error("too far: " + total);
+  return total;
+};
+`;
+  const runNode = (most: number, calls: string) =>
+    spawnSync(
+      process.execPath,
+      ["--input-type=module-typescript", "-e", `${getSource(most)}${calls}`],
+      { encoding: "utf8" },
+    );
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(runNode(10, "step(0); step(1); step(1);").status).toBe(0);
+    const native = await checkModel(getSource(10), "default");
+    expect(native.status).toBe("success");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(10), "off")));
+  });
+
+  it("stops where Node and JS.tla stop on another result", async () => {
+    expect(runNode(6, "step(1);").stderr).toContain("too far: 10");
+    const native = await checkModel(getSource(6), "default");
+    expect(native.message).toContain("too far: 10");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
   });
 });

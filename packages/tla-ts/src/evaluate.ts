@@ -169,6 +169,7 @@ import {
   someSubset,
   stopFirstAttempt,
 } from "./values";
+import type { DispatchTable } from "./step-engine/dispatch-table";
 import type { RandomInterval } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
@@ -312,6 +313,7 @@ export interface Environment {
   rootKeys: Map<string, string>;
   builtins: Map<string, Builtin>;
   replacedDefinitions: ReadonlyMap<string, Definition>;
+  dispatchTables: ReadonlyMap<string, DispatchTable>;
   constants: Map<string, Value>;
   bodyValues: WeakMap<Expression, Value>;
   substitutions: Map<string, string>;

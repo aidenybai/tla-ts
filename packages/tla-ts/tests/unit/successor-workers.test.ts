@@ -673,7 +673,7 @@ describe("a worker's program", () => {
     expect(
       lazy?.module.definitions.filter((definition) => getBuiltBody(definition) === undefined)
         .length,
-    ).toBe(layout?.kind === "layout" ? layout.shipped.trees.length / 3 : -1);
+    ).toBe(layout?.kind === "layout" ? layout.shipped.trees.length / 3 - 5 : -1);
     const replayed = linkCode(compiled, workerModules, checked.found[0]);
     const dump = getLocatedDump(lazy?.module);
     expect(dump).toBe(getLocatedDump(eager?.module));
