@@ -20,6 +20,7 @@ import {
   TlaCommonJsLoadError,
   TlaLinkError,
   TlaStrippingError,
+  TlaTypeScriptError,
   type TypelessModule,
 } from "../errors";
 import { getClockRuns } from "../typescript/spec/clock";
@@ -743,6 +744,7 @@ export const compileTypeScriptFile = (
   options: EntryOptions = {},
 ): Promise<CompiledInput> =>
   import("../typescript/program").then((program) => {
+    if (!fileSystem.existsSync(path)) throw new TlaTypeScriptError(`Can't read ${path}`);
     const realPath = fileSystem.realpathSync(path);
     const resolvedPath = realPath === resolve(path) ? path : realPath;
     return program
