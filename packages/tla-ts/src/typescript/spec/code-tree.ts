@@ -1472,11 +1472,8 @@ const getStoredLength = (
 
 export const getLeastCodeLength = (node: CodeNode, floor: LengthFloor | undefined) => {
   const store = getCodeStore();
-  const name = store.getName(node);
   return (
-    getStoredHeadLength(store, node, NO_GAP) -
-    name.length +
-    getNameLength(name, floor) +
+    getStoredHeadLength(store, node, NO_GAP) +
     getStoredLength(store, store.getOperand(node, store.counts[node] - 1), SPACE, floor)
   );
 };

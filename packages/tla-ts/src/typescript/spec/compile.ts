@@ -476,7 +476,7 @@ const STRING_WORD = 1;
 const NAME_WORD = 2;
 const SEQUENCE = 3;
 
-const compactCode = (
+export const compactCode = (
   definitions: readonly CodeDefinition[],
   isRowsMoved: boolean,
 ): NamedDefinition[] => {
