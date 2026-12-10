@@ -125,9 +125,16 @@ const Page = () => (
     <Article.Body>
       <p className="text-pretty">
         Math is experiencing a renaissance as agents improve at formal verification. In just the
-        past 3 months, leading frontier model labs have solved multiple holy grail millennium prize
-        problems. Formal verification in math has traditionally made a lot of sense, since there is
-        almost always an objective true or false. Conversely, subjectively-graded fields like law or
+        past 3 months, leading frontier model labs have solved{" "}
+        <Link href="https://openai.com/index/navier-stokes-solution/">multiple</Link>{" "}
+        <Link href="https://www.scientificamerican.com/article/humans-and-ai-race-to-blow-up-maths-toughest-equations/">
+          holy grail
+        </Link>{" "}
+        <Link href="https://en.wikipedia.org/wiki/Alp%C3%B6ge's_proof_of_the_Riemann_hypothesis">
+          millennium prize problems
+        </Link>
+        . Formal verification in math has traditionally made a lot of sense, since there is almost
+        always an objective true or false. Conversely, subjectively-graded fields like law or
         writing have seen much slower progress.
       </p>
       <p className="text-pretty">
@@ -175,15 +182,20 @@ const Page = () => (
         </p>
         <p className="text-pretty">
           Jump to 2026 and everything has radically changed. In mathematics land, there seems to be
-          a new proof coming out every week (see{" "}
+          a{" "}
           <Link href="https://en.wikipedia.org/wiki/Alp%C3%B6ge's_proof_of_the_Riemann_hypothesis">
-            Riemann
+            new proof coming out every week
           </Link>
-          ). And in software, code generation is more or less solved, which is what got my
-          attention. There’s now a significant amount of hype from very prolific developers (see{" "}
-          <Link href="https://x.com/bcherny/status/2102543349102338309">Boris tweet</Link>,{" "}
-          <Link href="https://x.com/poteto/status/2118416074601545968">poteto tweet</Link>) using
-          formal verification to check their systems for bugs.
+          . And in software, code generation is more or less solved, which is what got my attention.
+          There’s now a{" "}
+          <Link href="https://x.com/bcherny/status/2102543349102338309">
+            significant amount of hype
+          </Link>{" "}
+          from{" "}
+          <Link href="https://x.com/poteto/status/2118416074601545968">
+            very prolific developers
+          </Link>{" "}
+          using formal verification to check their systems for bugs.
         </p>
         <Paragraphs>{SHIFT_PARAGRAPHS}</Paragraphs>
         <Article.Aside>
