@@ -149,7 +149,7 @@ const formatTime = (seconds: number) =>
 const MARKER_CLASS_NAME =
   "pointer-events-none absolute top-0 left-0 -skew-x-6 rounded-[3px_9px_4px_10px] bg-reading opacity-0 mix-blend-multiply filter-[url(#reading-brush)] transition-[translate,width,height] duration-100 ease-out motion-reduce:transition-none dark:mix-blend-normal";
 const READING_WORD_CLASS_NAME =
-  "inline-block [text-decoration:inherit] transition-[scale] duration-150 ease-out motion-reduce:transition-none";
+  "inline-block text-foreground [text-decoration:inherit] transition-[scale,color] duration-150 ease-out motion-reduce:transition-none";
 const READING_WORD_SCALE = 1.3;
 const READABLE_SELECTOR =
   "main > h1, [data-article-body] > p, [data-article-body] > section > :is(h2, p, aside), [data-article-body] > section > ol > li, [data-article-body] tbody tr";
@@ -258,7 +258,10 @@ const ArticleListen = (props: ListenProps) => {
         if (leavingWord && leavingRange) unwrapWord(leavingWord, leavingRange);
         leavingRange = readingRange;
         leavingWord = readingWord;
-        if (leavingWord) leavingWord.style.scale = "";
+        if (leavingWord) {
+          leavingWord.style.scale = "";
+          leavingWord.classList.remove("text-foreground");
+        }
         readingRange = range;
         const lines: DOMRect[] = [];
         for (const piece of range.getClientRects()) {
@@ -312,6 +315,10 @@ const ArticleListen = (props: ListenProps) => {
       main.removeAttribute("data-listening");
     };
   }, [hasStarted, props.words]);
+
+  useEffect(() => {
+    audioRef.current?.closest("main")?.toggleAttribute("data-narrating", !isPaused);
+  }, [isPaused]);
 
   return (
     <>
