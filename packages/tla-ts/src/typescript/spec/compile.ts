@@ -147,7 +147,7 @@ interface JsTlaSteps {
 
 const MOST_BROWSER_CODE_CHARACTERS = 55_000_000;
 const CODE_CHARACTERS_PER_HEAP_MB = 13_120;
-const CHARACTERS_PER_NODE = 32;
+const CHARACTERS_PER_NODE = 5;
 
 const getStringUnits = (units: readonly number[]) => {
   const text = units.map((unit) => String.fromCharCode(unit)).join("");
