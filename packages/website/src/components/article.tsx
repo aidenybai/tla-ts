@@ -170,7 +170,7 @@ const ArticleListen = (props: ListenProps) => {
           else audioRef.current?.pause();
         }}
       >
-        <span data-icon="inline-start">
+        <span data-icon="inline-start" className="flex">
           <PlayPauseIcon isPaused={isPaused} />
         </span>
         {isPaused ? "Listen" : "Pause"}
