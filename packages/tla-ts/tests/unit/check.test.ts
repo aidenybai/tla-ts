@@ -2646,6 +2646,59 @@ ASSUME TLCFP(a) = -887695703
     );
   });
 
+  it.each([
+    [
+      "tests inequality",
+      "\\E t \\in {<<k>> : k \\in Keys} : t # x",
+      [
+        "line 8, col 8 to line 8, col 44 of module M: 3",
+        "|line 8, col 40 to line 8, col 44 of module M: 5",
+        "|line 8, col 17 to line 8, col 36 of module M: 3:8",
+        "||line 8, col 18 to line 8, col 22 of module M: 9:1",
+        "|||line 8, col 20 to line 8, col 20 of module M: 9",
+        "||line 8, col 32 to line 8, col 35 of module M: 3",
+      ],
+    ],
+    [
+      "adds a model value to a set of tuples",
+      "x \\in {<<k>> : k \\in Keys} \\union {NIL}",
+      [
+        "line 8, col 8 to line 8, col 46 of module M: 3",
+        "|line 8, col 8 to line 8, col 8 of module M: 3",
+        "|line 8, col 14 to line 8, col 46 of module M: 3",
+        "||line 8, col 14 to line 8, col 33 of module M: 3",
+        "|||line 8, col 15 to line 8, col 19 of module M: 9:12",
+        "||||line 8, col 17 to line 8, col 17 of module M: 9",
+        "|||line 8, col 29 to line 8, col 32 of module M: 3",
+        "||line 8, col 42 to line 8, col 46 of module M: 3:6",
+        "|||line 8, col 43 to line 8, col 45 of module M: 3",
+      ],
+    ],
+    [
+      "sorts a set",
+      "\\A k \\in Keys : {x, <<k>>} = {<<k>>, x}",
+      [
+        "line 8, col 8 to line 8, col 46 of module M: 3",
+        "|line 8, col 24 to line 8, col 46 of module M: 9",
+        "||line 8, col 24 to line 8, col 33 of module M: 9",
+        "|||line 8, col 25 to line 8, col 25 of module M: 9",
+        "|||line 8, col 28 to line 8, col 32 of module M: 9:3",
+        "||||line 8, col 30 to line 8, col 30 of module M: 9",
+        "||line 8, col 37 to line 8, col 46 of module M: 9",
+        "|line 8, col 17 to line 8, col 20 of module M: 3",
+      ],
+    ],
+  ])(
+    "charges a tuple that %s against a model value, as TLC's TupleValue converts itself to a function",
+    async (_title, invariant, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT NIL\nVARIABLES x, y\nKeys == {"A", "B", "C"}\nInit == x = NIL /\\ y = 0\nNext == y < 2 /\\ y' = y + 1 /\\ x' = <<"A">>\nInv == ${invariant}\n====`,
+        "CONSTANT NIL = NIL\nINIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("explores the mutex state space", async () => {
     const result = await checkFixture("mutex", "Mutex");
     expect(result.status).toBe("success");

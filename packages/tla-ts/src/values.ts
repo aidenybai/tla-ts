@@ -1097,6 +1097,7 @@ export const compareValues = (left: Value, right: Value): number => {
       return left.rank - right.rank;
     }
     if (leftKind === "ModelValue" || rightKind === "ModelValue") {
+      if (leftKind === "Function" && left.functionClass === "tuple") toFunctionRecord(left);
       checkModelValueTypes(left, right, false);
       return leftKind === "ModelValue" ? -1 : 1;
     }
@@ -1435,6 +1436,7 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   }
   if (isModelValue(left) || isModelValue(right)) {
     if (left.kind === "LazyFunction") toFiniteFunction(left);
+    if (left.kind === "Function" && left.functionClass === "tuple") toFunctionRecord(left);
     checkModelValueTypes(left, right, true);
     return isModelValue(left) && isModelValue(right) && left.name === right.name;
   }
