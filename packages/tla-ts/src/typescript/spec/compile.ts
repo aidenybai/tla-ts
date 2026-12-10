@@ -1730,7 +1730,8 @@ const loadFiles = (
   names: ParsedNames,
   system: ProgramSystem,
   isPruned: boolean,
-): ProgramFile[] => {
+): { files: ProgramFile[]; isPruning: boolean } => {
+  let isPruning = false;
   const getKind = (path: string, text: string): ProgramFile["kind"] =>
     host.isTest262Host === true ? "module" : getModuleFormat(path, text, system);
   const readFile = (path: string) => {
@@ -1755,15 +1756,18 @@ const loadFiles = (
     );
     // Node runs nothing of a script that it fails to parse.
     rejectScriptEarlyErrors(sourceFile);
-    return [
-      {
-        sourceFile,
-        path: fileName,
-        kind: "script",
-        targets: new Map(),
-        exportNames: [],
-      },
-    ];
+    return {
+      files: [
+        {
+          sourceFile,
+          path: fileName,
+          kind: "script",
+          targets: new Map(),
+          exportNames: [],
+        },
+      ],
+      isPruning: false,
+    };
   }
   const resolveModule = createModuleResolver(fileName, system);
   const resolve = (literal: ts.StringLiteralLike) => {
@@ -1925,7 +1929,11 @@ const loadFiles = (
             : [];
         });
     const requested = new Map([...written, ...candidates]);
-    const isDead = (call: ts.CallExpression) => isPruned && isDeadCode(call, false, system);
+    const isDead = (call: ts.CallExpression) => {
+      const isSkipped = isPruned && isDeadCode(call, false, system);
+      if (isSkipped) isPruning = true;
+      return isSkipped;
+    };
     const failures = new Map<string, ResolutionFailure>();
     const missingRequires = new Set<string>();
     const isFacade = path.startsWith("node:");
@@ -2085,22 +2093,25 @@ const loadFiles = (
       isImportCall(node) || (ts.forEachChild(node, visit) ?? false);
     return visit(file.sourceFile);
   });
-  return isImporting
-    ? [
-        ...withFacades,
-        {
-          sourceFile: parse(
-            transpile(NODE_IMPORT, "node-import.js", false).code,
-            "node-import.js",
-            false,
-          ),
-          path: "node:internal/modules/esm/import",
-          kind: "host" as const,
-          targets: new Map(),
-          exportNames: [],
-        },
-      ]
-    : withFacades;
+  return {
+    files: isImporting
+      ? [
+          ...withFacades,
+          {
+            sourceFile: parse(
+              transpile(NODE_IMPORT, "node-import.js", false).code,
+              "node-import.js",
+              false,
+            ),
+            path: "node:internal/modules/esm/import",
+            kind: "host" as const,
+            targets: new Map(),
+            exportNames: [],
+          },
+        ]
+      : withFacades,
+    isPruning,
+  };
 };
 
 const NAME = String.raw`[A-Za-z_][A-Za-z0-9_]*`;
@@ -2307,10 +2318,9 @@ export const compileToJsTla = (
       loadFiles(source.toWellFormed(), fileName, isModule, model, names, system, isPruned);
     const pruned = getOutcome(() => load(true));
     const loaded =
-      "value" in pruned &&
-      (isHostProcess(pruned.value) || !pruned.value.some((file) => file.kind === "commonjs"))
-        ? pruned.value
-        : load(false);
+      "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
+        ? pruned.value.files
+        : load(false).files;
     const linking = getLinking(loaded, system);
     const typeless = getTypelessModules(linking);
     const failure = linking.failure;
