@@ -2493,23 +2493,25 @@ export const isImpure = (environment: Environment) =>
   );
 
 const isReplayed = (definition: Definition, environment: Environment) =>
-  isImpureDefinition(definition, environment, "replayed") &&
   getStartupValue(definition, environment) === undefined;
 
 export const hasReplayedDefinition = (environment: Environment) =>
-  [...environment.facts.ids.keys()].some((definition) => isReplayed(definition, environment));
+  environment.facts
+    .getReplayedDefinitions()
+    .some((definition) => isReplayed(definition, environment));
 
 export const hasReplayedConstant = (environment: Environment) =>
-  [...environment.facts.ids.keys()].some(
-    (definition) =>
-      !(definition.kind === "Operator" && definition.params.length > 0) &&
-      isConstantLevel(definition, environment) &&
-      isReplayed(definition, environment),
-  );
+  environment.facts
+    .getReplayedDefinitions()
+    .some(
+      (definition) =>
+        !(definition.kind === "Operator" && definition.params.length > 0) &&
+        isConstantLevel(definition, environment) &&
+        isReplayed(definition, environment),
+    );
 
 export const hasReplayedStartupValue = (environment: Environment) =>
-  [...environment.facts.ids.keys()].some((definition) => {
-    if (!isImpureDefinition(definition, environment, "replayed")) return false;
+  environment.facts.getReplayedDefinitions().some((definition) => {
     const startup = getStartupValue(definition, environment);
     return startup !== undefined && hasLazyPart(startup);
   });
