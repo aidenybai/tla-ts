@@ -4119,6 +4119,19 @@ export const tick = (n: 0 | 1) => {
     );
   });
 
+  it("reads the raw value an inlined child returns", async () => {
+    const units: [string, string] = [
+      "MemberValue5(s, ctx, pos) ==\n  LET r == LocalValue(s, 2, Units3) IN IF IsAbrupt(r) THEN r ELSE PropertyValue(r.s, Val(r), Str(Units2), pos)",
+      "UnitsOf(s, ctx) == Units2\nMemberValue5(s, ctx, pos) ==\n  LET r == LocalValue(s, 2, Units3) IN IF IsAbrupt(r) THEN r ELSE PropertyValue(r.s, Val(r), Str(UnitsOf(r.s, ctx)), pos)",
+    ];
+    const native = await checkModel(getSource(3), "differential", "spec.ts", units);
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(3), "off", "spec.ts", units)),
+    );
+  });
+
   it("agrees with JS.tla where a declined child is shared", async () => {
     const native = await checkModel(getSource(3), "differential", "spec.ts", SHARED[1]);
     expect(native.status).toBe("success");
@@ -4168,6 +4181,19 @@ export const tick = (n: 0 | 1) => {
     `Code1(s, f, ctx, args) ==\n  ${code}`,
     `Framed1(s, f, ctx, args) == LET r == Body1(s, f, ctx, args) IN [r EXCEPT !.s.frame = s.frame]\nCode1(s, f, ctx, args) ==\n  ${code.replace("Body1", "Framed1")}`,
   ];
+  const SAVED: [string, string] = [
+    FRAMED[0],
+    `Framed1(s, f, ctx, args) == LET r == Body1(s, f, ctx, args) IN [r EXCEPT !.s.frame = s.frame]\nCode1(s, f, ctx, args) ==\n  LET q == [Ok(s, Empty) EXCEPT !.s.frame = s.frame] IN\n  ${code.replace("Body1([s EXCEPT", "Framed1([q.s EXCEPT")}`,
+  ];
+
+  it("keeps the frame its parent saved", async () => {
+    const native = await checkModel(getSource(3), "differential", "spec.ts", SAVED);
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(3), "off", "spec.ts", SAVED)),
+    );
+  });
 
   it("agrees with JS.tla", async () => {
     const native = await checkModel(getSource(3), "differential", "spec.ts", FRAMED);

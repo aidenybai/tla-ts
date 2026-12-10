@@ -1587,9 +1587,6 @@ const getParamScope = (unit: Unit, definition: Definition & { kind: "Operator" }
   return scope;
 };
 
-const toFragmentCode = (body: Code): Code =>
-  body.rep === "raw" ? { rep: "n", js: `fromTla(toValue(${body.js}))` } : body;
-
 const compileInlinedBody = (
   unit: Unit,
   key: string,
@@ -1597,9 +1594,6 @@ const compileInlinedBody = (
 ) => {
   const slotCount = unit.slotCount;
   const version = unit.version;
-  const references = unit.references.length;
-  const functions = unit.functions.length;
-  const isCrossing = unit.isCrossing;
   const inlined = unit.inlined++;
   try {
     const body = compileExpression(unit, getParamScope(unit, definition), definition.body);
@@ -1611,9 +1605,6 @@ const compileInlinedBody = (
     unit.natives.fragments.set(key, null);
     unit.slotCount = slotCount;
     unit.version = version;
-    unit.references.length = references;
-    unit.functions.length = functions;
-    unit.isCrossing = isCrossing;
     unit.inlined = inlined;
     return undefined;
   }
@@ -1640,18 +1631,18 @@ const inlineFragment = (
     );
     return index === 0 ? value : `L[${inlined.slotBase + index}] = ${value}`;
   });
-  const result = toFragmentCode(inlined.body);
+  const body = inlined.body;
   if (
-    result.rep === "state" ||
-    result.rep === "result" ||
-    result.rep === "record" ||
-    result.rep === "iterated"
+    body.rep === "state" ||
+    body.rep === "result" ||
+    body.rep === "record" ||
+    body.rep === "iterated"
   ) {
     nextVersion(unit);
   }
   if (frameSlot !== undefined) steps.push(getFrameSaving(frameSlot));
-  steps.push(result.js);
-  return { rep: result.rep, js: `(${steps.join(", ")})` };
+  steps.push(body.js);
+  return { rep: body.rep, js: `(${steps.join(", ")})` };
 };
 
 const MODEL_PORTS = new Set([
@@ -1847,16 +1838,16 @@ const compileFragment = (
   const body = compileExpression(unit, scope, definition.body);
   const frameSlot = unit.entryFrameSlot;
   const saving = frameSlot === undefined ? "" : `${getFrameSaving(frameSlot)}; `;
-  const result = toFragmentCode(body);
+  const result = body.rep === "raw" ? `fromTla(toValue(${body.js}))` : body.js;
   const source = `"use strict"; ${unit.references.map((_reference, index) => `const r${index} = references[${index}];`).join(" ")}
 ${unit.functions.join("\n")}
-return function native_${key.replace(/\W/g, "_")}(L) { ${saving}return ${result.js}; };
+return function native_${key.replace(/\W/g, "_")}(L) { ${saving}return ${result}; };
 //# sourceURL=native:${key}`;
   // eslint-disable-next-line no-new-func
   const factory = new Function(...Object.keys(HELPERS), "references", source);
   const run: Run = factory(...Object.values(HELPERS), unit.references);
   return {
-    rep: result.rep,
+    rep: body.rep === "raw" ? "n" : body.rep,
     slotCount: unit.slotCount,
     arity: definition.params.length,
     isCrossing: unit.isCrossing,
