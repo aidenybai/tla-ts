@@ -697,6 +697,38 @@ describe("the CLI with TypeScript files", () => {
   });
 
   it.each([
+    ["pattern !== undefined", "[]"],
+    ["bound === 1", '["thrown"]'],
+  ])(
+    "agrees with Node where an export throws on %s, leaving out an optional parameter whose values tla-ts can't list",
+    (thrownWhere, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "bound.ts"),
+        `export const isAbove = (bound: 0 | 1, pattern?: RegExp) => {\n  if (${thrownWhere}) throw new Error("thrown");\n  return bound;\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { isAbove } = await import(${JSON.stringify(pathToFileURL(join(directory, "bound.ts")).href)});\nconst thrown = new Set();\nfor (const bound of [0, 1]) {\n  try {\n    isAbove(bound);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "bound.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls isAbove without pattern: its parameter pattern is a union with an object with methods, whose values tla-ts can't list\n",
+      );
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "isAbove throws: thrown",
+      );
+    },
+  );
+
+  it.each([
     ["fs.length > 1", "[]"],
     ["fs.length === 1 && fs[0](a) === 1", '["thrown"]'],
   ])(
