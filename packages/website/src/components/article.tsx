@@ -146,6 +146,8 @@ const ArticleByline = (props: BylineProps) => (
 const formatTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
+const MARKER_CLASS_NAME =
+  "pointer-events-none absolute top-0 left-0 -skew-x-6 rounded-[3px_9px_4px_10px] bg-reading opacity-0 mix-blend-multiply filter-[url(#reading-brush)] transition-[translate,width] duration-100 ease-out motion-reduce:transition-none dark:mix-blend-normal";
 const READABLE_SELECTOR =
   "main > h1, [data-article-body] > p, [data-article-body] > section > :is(h2, p, aside), [data-article-body] > section > ol > li, [data-article-body] tbody tr";
 
@@ -183,12 +185,15 @@ const ArticleListen = (props: ListenProps) => {
   const [currentTime, setCurrentTime] = useState(0);
   const didSeekRef = useRef(false);
   const markerRef = useRef<HTMLSpanElement>(null);
+  const wrappedMarkerRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const audio = audioRef.current;
-    const marker = markerRef.current;
+    const markers = [markerRef.current, wrappedMarkerRef.current].filter(
+      (marker) => marker !== null,
+    );
     const main = audio?.closest("main");
-    if (!hasStarted || !audio || !marker || !main) return;
+    if (!hasStarted || !audio || !main) return;
     const elements = Array.from(main.querySelectorAll(READABLE_SELECTOR));
     const blocks = elements.map(getWordRanges);
     let readingRange: Range | undefined;
@@ -234,7 +239,8 @@ const ArticleListen = (props: ListenProps) => {
           isFollowing = previous.bottom > 0 && previous.top < window.innerHeight;
         }
         readingRange = range;
-        const bounds = range.getBoundingClientRect();
+        const lines = Array.from(range.getClientRects()).filter((line) => line.width > 0);
+        const bounds = lines[0] ?? range.getBoundingClientRect();
         const origin = main.getBoundingClientRect();
         const top = Math.round(bounds.top - origin.top) - 2;
         const isNewLine = top !== markerTop;
@@ -245,12 +251,16 @@ const ArticleListen = (props: ListenProps) => {
           });
         }
         didSeekRef.current = false;
-        marker.style.transition = isNewLine ? "none" : "";
         markerTop = top;
-        marker.style.translate = `${bounds.left - origin.left - 4}px ${top}px`;
-        marker.style.width = `${bounds.width + 8}px`;
-        marker.style.height = `${bounds.height + 4}px`;
-        marker.style.opacity = "1";
+        for (const [lineIndex, marker] of markers.entries()) {
+          const line = lineIndex === 0 ? bounds : lines[lineIndex];
+          marker.style.opacity = line ? "1" : "0";
+          if (!line) continue;
+          marker.style.transition = isNewLine || lineIndex > 0 ? "none" : "";
+          marker.style.translate = `${line.left - origin.left - 4}px ${Math.round(line.top - origin.top) - 2}px`;
+          marker.style.width = `${line.width + 8}px`;
+          marker.style.height = `${line.height + 4}px`;
+        }
       }
       frame = requestAnimationFrame(update);
     });
@@ -264,11 +274,8 @@ const ArticleListen = (props: ListenProps) => {
 
   return (
     <>
-      <span
-        ref={markerRef}
-        aria-hidden
-        className="pointer-events-none absolute top-0 left-0 -skew-x-6 rounded-[3px_9px_4px_10px] bg-reading opacity-0 mix-blend-multiply filter-[url(#reading-brush)] transition-[translate,width] duration-100 ease-out motion-reduce:transition-none dark:mix-blend-normal"
-      />
+      <span ref={markerRef} aria-hidden className={MARKER_CLASS_NAME} />
+      <span ref={wrappedMarkerRef} aria-hidden className={MARKER_CLASS_NAME} />
       <svg aria-hidden className="absolute size-0">
         <filter id="reading-brush" x="-10%" y="-30%" width="120%" height="160%">
           <feTurbulence type="fractalNoise" baseFrequency="0.03 0.35" numOctaves="2" seed="4" />
