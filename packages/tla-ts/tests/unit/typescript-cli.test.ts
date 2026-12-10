@@ -751,6 +751,26 @@ describe("the CLI with TypeScript files", () => {
   });
 
   it.each([
+    ["export const isEmpty = () => false;\n", 12],
+    ["", 0],
+  ])(
+    "checks a boolean function that a call builds for throws, not as an invariant, beside %j",
+    (written, status) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "constants.ts"),
+        `const constant =\n  <A>(value: A): (() => A) =>\n  () =>\n    value;\nexport const constFalse: () => boolean = constant(false);\nexport const constTrue = constant(true);\n${written}`,
+      );
+      const result = runCli(directory, ["constants.ts"]);
+      expect(result.stdout).not.toContain("Invariant constFalse");
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        status === 0 ? "No error has been found" : "Invariant isEmpty is violated",
+      );
+    },
+  );
+
+  it.each([
     ["s.length > 2", "[]"],
     ['s === "°C"', '["thrown"]'],
   ])(
