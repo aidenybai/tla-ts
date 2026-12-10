@@ -74,6 +74,7 @@ import {
   numberFromTla,
   numberToTla,
   Raw,
+  namesToUnits,
   stringToUnits,
   toList,
   toTla,
@@ -863,12 +864,23 @@ export const createNativePorts = (program: Program): NativePorts => {
   const getExport = (id: number, name: string): NativeValue | typeof NONE => {
     const slots = heap().getSlots(id);
     if (getField(slots, FIELDS.deferred) !== false || name === "then") return NONE;
-    if (!hasSortedUnits(getList(getFieldOf(slots, FIELDS.exports)), name)) return undefined;
     const record = lookup(heap().getField(FIELDS.modules), getFieldOf(slots, FIELDS.module));
-    if (record === undefined || getField(record, FIELDS.kind) === "synthetic") return NONE;
-    const localName = localExportNames
-      .get(getNumber(getFieldOf(getFieldOf(record, FIELDS.node), FIELDS.file)))
-      ?.get(name);
+    const isSourceText = record !== undefined && getField(record, FIELDS.kind) !== "synthetic";
+    const localName = isSourceText
+      ? localExportNames
+          .get(getNumber(getFieldOf(getFieldOf(record, FIELDS.node), FIELDS.file)))
+          ?.get(name)
+      : undefined;
+    if (
+      (localName === undefined || STEP_ENGINE_MODE === "differential") &&
+      !hasSortedUnits(getList(getFieldOf(slots, FIELDS.exports)), name)
+    ) {
+      if (localName === undefined) return undefined;
+      throw new TlaStepEngineDifferenceError(
+        `The step engine reads the local export ${name}, where its namespace doesn't export it`,
+      );
+    }
+    if (!isSourceText) return NONE;
     if (STEP_ENGINE_MODE === "differential") checkLocalExport(record, name, localName);
     const environment = getNumber(getField(record, FIELDS.env));
     if (localName === undefined || environment === 0 || heap().getKind(environment) !== "module")
@@ -991,47 +1003,53 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
     return true;
   };
-  const createBindings = (id: number, names: Value, hasDuplicates: boolean) => {
+  const createBindings = (id: number, names: string[], hasDuplicates: boolean) => {
     if (!isDeclarative(id))
       throw new TlaStepEngineFallback("CreateBindings of another environment");
-    for (const units of getList(names)) {
-      const name = unitsToString(units);
+    for (let index = 0; index < names.length; index++) {
+      const name = names[index];
       if (heap().getBinding(id, name) !== undefined) continue;
       heap().setBinding(id, name, new NBinding(undefined, true, hasDuplicates, false, false));
     }
   };
   define(
     "CreateBindings",
-    ["state", "raw", "raw", "raw", "raw"],
+    ["state", "raw", "names", "raw", "raw"],
     "state",
-    (_state: unknown, environment: Value, names: Value, _strict: Value, hasDuplicates: Value) => {
+    (
+      _state: unknown,
+      environment: Value,
+      names: string[],
+      _strict: Value,
+      hasDuplicates: Value,
+    ) => {
       createBindings(getNumber(environment), names, hasDuplicates === true);
       return STATE;
     },
   );
   define(
     "CreateVarBindings",
-    ["state", "raw", "raw", "raw", "raw", "raw"],
+    ["state", "raw", "names", "raw", "raw", "raw"],
     "state",
     (
       _state: unknown,
       environment: Value,
-      names: Value,
+      names: string[],
       paramEnv: Value,
       copy: Value,
       copied: Value,
     ): Slot => {
       const id = getNumber(environment);
-      if (getList(names).length === 0) return STATE;
+      if (names.length === 0) return STATE;
       if (copy === true || !isDeclarative(id)) {
         return crossingState(
           "CreateVarBindings",
           ["state", "raw", "raw", "raw", "raw", "raw"],
-          [STATE, environment, names, paramEnv, copy, copied],
+          [STATE, environment, namesToUnits(names), paramEnv, copy, copied],
         );
       }
-      for (const units of getList(names)) {
-        const name = unitsToString(units);
+      for (let index = 0; index < names.length; index++) {
+        const name = names[index];
         heap().setBinding(id, name, new NBinding(undefined, true, false, false, false));
         initializeBinding(id, name, undefined);
       }
@@ -1070,12 +1088,12 @@ export const createNativePorts = (program: Program): NativePorts => {
     ]);
   define(
     "PlainInstantiation",
-    ["state", "n", "raw", "n", "raw"],
+    ["state", "n", "names", "n", "raw"],
     "record",
     (
       _state: unknown,
       contextValue: NativeValue,
-      names: Value,
+      names: string[],
       args: NativeValue,
       strict: Value,
     ) => {
@@ -1083,15 +1101,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       const lex = context.lex;
       createBindings(lex, names, false);
       const values = toList(args);
-      const nameList = getList(names);
-      for (let index = 0; index < nameList.length; index++) {
-        const units = nameList[index];
+      for (let index = 0; index < names.length; index++) {
         if (
-          !initializeBinding(
-            lex,
-            unitsToString(units),
-            index < values.length ? values[index] : undefined,
-          )
+          !initializeBinding(lex, names[index], index < values.length ? values[index] : undefined)
         ) {
           throw new TlaStepEngineFallback("arguments bound in another environment");
         }
@@ -1523,15 +1535,14 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   define(
     "SetFunctionName",
-    ["state", "n", "n", "raw"],
+    ["state", "n", "n", "units"],
     "state",
-    (_state: unknown, func: NativeValue, name: NativeValue, prefix: Value) => {
+    (_state: unknown, func: NativeValue, name: NativeValue, prefix: string) => {
       const units = getFunctionName(name);
-      const prefixText = unitsToString(prefix);
       heap().putOwn(
         getId(func),
         "name",
-        dataDesc(prefixText === "" ? units : `${prefixText} ${units}`, false, false, true),
+        dataDesc(prefix === "" ? units : `${prefix} ${units}`, false, false, true),
       );
       return STATE;
     },
@@ -1779,21 +1790,20 @@ export const createNativePorts = (program: Program): NativePorts => {
   );
   define(
     "BlockBindNames",
-    ["state", "raw", "raw", "raw"],
+    ["state", "raw", "names", "raw"],
     "state",
-    (_state: unknown, environment: Value, names: Value, isConst: Value) => {
+    (_state: unknown, environment: Value, names: string[], isConst: Value) => {
       const id = getNumber(environment);
       if (!isDeclarative(id)) {
         return crossingState(
           "BlockBindNames",
           ["state", "raw", "raw", "raw"],
-          [STATE, environment, names, isConst],
+          [STATE, environment, namesToUnits(names), isConst],
         );
       }
       const current = heap();
-      const list = getList(names);
-      for (let index = 0; index < list.length; index++) {
-        const name = unitsToString(list[index]);
+      for (let index = 0; index < names.length; index++) {
+        const name = names[index];
         if (isConst === true) {
           current.setBinding(id, name, new NBinding(undefined, false, false, true, false));
         } else if (current.getBinding(id, name) === undefined) {
