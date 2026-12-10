@@ -25,7 +25,6 @@ const Page = () => (
           <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
         </p>
         <ProjectLinks />
-        <BlogLink />
       </Hero.Body>
     </Hero.Root>
     <div className="mt-20 flex flex-col gap-20">
@@ -72,6 +71,7 @@ const Page = () => (
           conformance with <Link href="https://github.com/tc39/test262">test262</Link>.
         </p>
         <Test262Chart />
+        <BlogLink />
       </Section.Root>
     </div>
     <Footer />
