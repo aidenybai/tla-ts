@@ -87,7 +87,7 @@
   --radius: 0.5rem;
   --prose: #42413e;
   --faint: #74746e;
-  --reading: #fde04780;
+  --narration: #f93600;
   --success: #22863a;
   --agent: #c15f3c;
   --syntax-number: #005cc5;
@@ -118,7 +118,7 @@
   --ring: #62605b;
   --prose: #cdccc8;
   --faint: #8a8982;
-  --reading: #fde04740;
+  --narration: #f93600;
   --success: #85e89d;
   --agent: #d97757;
   --syntax-number: #79b8ff;
@@ -160,7 +160,6 @@
   --color-ring: var(--ring);
   --color-prose: var(--prose);
   --color-faint: var(--faint);
-  --color-reading: var(--reading);
   --color-success: var(--success);
   --color-agent: var(--agent);
   --color-syntax-number: var(--syntax-number);
@@ -600,18 +599,90 @@
   [data-listening] [data-article-body] > section > :is(h2, p, aside, ol),
   [data-listening] [data-article-body] tbody {
     cursor: pointer;
-    transition: color 200ms ease;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    [data-listening] :is(h1, p, h2, aside, ol, tbody) {
-      transition: none;
-    }
   }
 }
 
-[data-narrating] > h1,
-[data-narrating] [data-article-body] > p,
-[data-narrating] [data-article-body] > section > :is(h2, p, aside, ol),
-[data-narrating] [data-article-body] tbody {
-  color: color-mix(in oklab, currentColor 40%, transparent);
+::highlight(narration-unread) {
+  color: color-mix(in oklab, var(--foreground) 15%, transparent);
+}
+::highlight(narration-preview) {
+  color: color-mix(in oklab, var(--foreground) 45%, transparent);
+}
+::highlight(narration-wave-0) {
+  color: color-mix(
+    in oklab,
+    color-mix(
+        in oklab,
+        color-mix(in oklab, var(--foreground) 22%, var(--narration)) 15%,
+        transparent
+      )
+      25%,
+    color-mix(in oklab, var(--foreground) 15%, transparent)
+  );
+}
+::highlight(narration-wave-1) {
+  color: color-mix(
+    in oklab,
+    color-mix(
+        in oklab,
+        color-mix(in oklab, var(--foreground) 22%, var(--narration)) 15%,
+        transparent
+      )
+      75%,
+    color-mix(in oklab, var(--foreground) 15%, transparent)
+  );
+}
+::highlight(narration-wave-2) {
+  color: color-mix(
+    in oklab,
+    var(--narration) 17%,
+    color-mix(
+      in oklab,
+      color-mix(in oklab, var(--foreground) 22%, var(--narration)) 15%,
+      transparent
+    )
+  );
+}
+::highlight(narration-wave-3) {
+  color: color-mix(
+    in oklab,
+    var(--narration) 50%,
+    color-mix(
+      in oklab,
+      color-mix(in oklab, var(--foreground) 22%, var(--narration)) 15%,
+      transparent
+    )
+  );
+}
+::highlight(narration-wave-4) {
+  color: color-mix(
+    in oklab,
+    var(--narration) 83%,
+    color-mix(
+      in oklab,
+      color-mix(in oklab, var(--foreground) 22%, var(--narration)) 15%,
+      transparent
+    )
+  );
+}
+::highlight(narration-wave-5) {
+  color: color-mix(in oklab, var(--foreground) 7%, var(--narration));
+}
+::highlight(narration-wave-6) {
+  color: color-mix(in oklab, var(--foreground) 21%, var(--narration));
+}
+::highlight(narration-wave-7) {
+  color: color-mix(in oklab, var(--foreground) 36%, var(--narration));
+}
+::highlight(narration-wave-8) {
+  color: color-mix(in oklab, var(--foreground) 50%, var(--narration));
+}
+::highlight(narration-wave-9) {
+  color: color-mix(in oklab, var(--foreground) 64%, var(--narration));
+}
+::highlight(narration-wave-10) {
+  color: color-mix(in oklab, var(--foreground) 79%, var(--narration));
+}
+::highlight(narration-wave-11) {
+  color: color-mix(in oklab, var(--foreground) 93%, var(--narration));
 }

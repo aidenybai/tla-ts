@@ -146,11 +146,9 @@ const ArticleByline = (props: BylineProps) => (
 const formatTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
-const MARKER_CLASS_NAME =
-  "pointer-events-none absolute top-0 left-0 -skew-x-6 rounded-[3px_9px_4px_10px] bg-reading opacity-0 mix-blend-multiply filter-[url(#reading-brush)] transition-[translate,width,height] duration-100 ease-out motion-reduce:transition-none dark:mix-blend-normal";
-const READING_WORD_CLASS_NAME =
-  "inline-block text-foreground [text-decoration:inherit] transition-[scale,color] duration-150 ease-out motion-reduce:transition-none";
-const READING_WORD_SCALE = 1.3;
+const WAVE_STEP_COUNT = 12;
+const WAVE_SECONDS = 0.7;
+const LETTER_STAGGER_SECONDS = 0.03;
 const READABLE_SELECTOR =
   "main > h1, [data-article-body] > p, [data-article-body] > section > :is(h2, p, aside), [data-article-body] > section > ol > li, [data-article-body] tbody tr";
 
@@ -181,12 +179,12 @@ const getWordRanges = (block: Element) => {
   return ranges;
 };
 
-const unwrapWord = (word: HTMLSpanElement, range: Range) => {
-  const text = word.firstChild;
-  if (!text) return;
-  word.replaceWith(text);
-  range.selectNodeContents(text);
-};
+const getWaveStep = (elapsed: number) =>
+  elapsed < 0.084
+    ? Math.floor(elapsed / 0.042)
+    : elapsed < 0.21
+      ? 2 + Math.floor((elapsed - 0.084) / 0.042)
+      : 5 + Math.floor((elapsed - 0.21) / 0.07);
 
 const ArticleListen = (props: ListenProps) => {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -194,38 +192,28 @@ const ArticleListen = (props: ListenProps) => {
   const [hasStarted, setHasStarted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const didSeekRef = useRef(false);
-  const markerRef = useRef<HTMLSpanElement>(null);
-  const wrappedMarkerRef = useRef<HTMLSpanElement>(null);
-
   useEffect(() => {
     const audio = audioRef.current;
-    const markers = [markerRef.current, wrappedMarkerRef.current].filter(
-      (marker) => marker !== null,
-    );
     const main = audio?.closest("main");
     if (!hasStarted || !audio || !main) return;
     const elements = Array.from(main.querySelectorAll(READABLE_SELECTOR));
     const blocks = elements.map(getWordRanges);
+    const unread = new Highlight();
+    const preview = new Highlight();
+    preview.priority = 1;
+    const waves = Array.from({ length: WAVE_STEP_COUNT }, () => new Highlight());
+    CSS.highlights.set("narration-unread", unread);
+    CSS.highlights.set("narration-preview", preview);
+    for (const [step, wave] of waves.entries()) CSS.highlights.set(`narration-wave-${step}`, wave);
     let readingRange: Range | undefined;
-    let readingWord: HTMLSpanElement | undefined;
-    let leavingRange: Range | undefined;
-    let leavingWord: HTMLSpanElement | undefined;
-    let markerTop = 0;
+    let readingBlockIndex = -1;
+    let hoveredWordIndex = -1;
+    let lineTop = 0;
     let isFollowing = false;
     const forgetRange = () => {
-      if (readingWord && readingRange) unwrapWord(readingWord, readingRange);
-      if (leavingWord && leavingRange) unwrapWord(leavingWord, leavingRange);
       readingRange = undefined;
-      readingWord = undefined;
-      leavingWord = undefined;
     };
-    const jumpToWord = (event: MouseEvent) => {
-      if (!(event.target instanceof Element) || !getSelection()?.isCollapsed) return;
-      if (event.target.closest("a, button")) return;
-      const block = event.target.closest(READABLE_SELECTOR);
-      const blockIndex = block ? elements.indexOf(block) : -1;
-      const starts = props.words[blockIndex];
-      if (!starts) return;
+    const getNearestWordIndex = (blockIndex: number, event: MouseEvent) => {
       let nearestIndex = 0;
       let nearestDistance = Infinity;
       for (const [wordIndex, range] of blocks[blockIndex].entries()) {
@@ -239,97 +227,98 @@ const ArticleListen = (props: ListenProps) => {
           nearestIndex = wordIndex;
         }
       }
-      audio.currentTime = starts[Math.min(nearestIndex, starts.length - 1)];
+      return nearestIndex;
+    };
+    const previewWord = (event: MouseEvent) => {
+      const block = event.target instanceof Element && event.target.closest(READABLE_SELECTOR);
+      hoveredWordIndex =
+        block && block === elements[readingBlockIndex]
+          ? getNearestWordIndex(readingBlockIndex, event)
+          : -1;
+    };
+    const jumpToWord = (event: MouseEvent) => {
+      if (!(event.target instanceof Element) || !getSelection()?.isCollapsed) return;
+      if (event.target.closest("a, button")) return;
+      const block = event.target.closest(READABLE_SELECTOR);
+      const blockIndex = block ? elements.indexOf(block) : -1;
+      const starts = props.words[blockIndex];
+      if (!starts) return;
+      audio.currentTime =
+        starts[Math.min(getNearestWordIndex(blockIndex, event), starts.length - 1)];
       void audio.play().catch(() => undefined);
     };
     window.addEventListener("resize", forgetRange);
     main.addEventListener("click", jumpToWord);
+    main.addEventListener("mousemove", previewWord);
     main.toggleAttribute("data-listening", true);
     let frame = requestAnimationFrame(function update() {
       const time = audio.currentTime;
       const blockIndex = props.words.findLastIndex((starts) => starts[0] <= time);
-      const range =
-        blocks[blockIndex]?.[props.words[blockIndex].findLastIndex((start) => start <= time)];
+      const starts = props.words[blockIndex] ?? [];
+      const ranges = blocks[blockIndex] ?? [];
+      const wordIndex = starts.findLastIndex((start) => start <= time);
+      const range = ranges[wordIndex];
+      readingBlockIndex = blockIndex;
       if (range && range !== readingRange) {
         if (readingRange) {
           const previous = readingRange.getBoundingClientRect();
           isFollowing = previous.bottom > 0 && previous.top < window.innerHeight;
         }
-        if (leavingWord && leavingRange) unwrapWord(leavingWord, leavingRange);
-        leavingRange = readingRange;
-        leavingWord = readingWord;
-        if (leavingWord) {
-          leavingWord.style.scale = "";
-          leavingWord.classList.remove("text-foreground");
-        }
         readingRange = range;
-        const lines: DOMRect[] = [];
-        for (const piece of range.getClientRects()) {
-          const line = lines.at(-1);
-          if (line && Math.abs(line.top - piece.top) < line.height / 2) {
-            lines[lines.length - 1] = new DOMRect(
-              Math.min(line.left, piece.left),
-              line.top,
-              Math.max(line.right, piece.right) - Math.min(line.left, piece.left),
-              line.height,
-            );
-          } else lines.push(piece);
-        }
-        const bounds = lines[0] ?? range.getBoundingClientRect();
-        const origin = main.getBoundingClientRect();
-        const top = Math.round(bounds.top - origin.top) - 2;
-        const isNewLine = top !== markerTop;
-        if (isNewLine && (isFollowing || didSeekRef.current)) {
+        const bounds = range.getClientRects()[0] ?? range.getBoundingClientRect();
+        const top = Math.round(bounds.top + window.scrollY);
+        if (top !== lineTop && (isFollowing || didSeekRef.current)) {
           window.scrollBy({
             top: bounds.top + bounds.height / 2 - window.innerHeight / 2,
             behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
           });
         }
         didSeekRef.current = false;
-        markerTop = top;
-        readingWord = lines.length === 1 ? document.createElement("span") : undefined;
-        const growth = readingWord ? READING_WORD_SCALE - 1 : 0;
-        for (const [lineIndex, marker] of markers.entries()) {
-          const line = lineIndex === 0 ? bounds : lines[lineIndex];
-          marker.style.opacity = line ? "1" : "0";
-          if (!line) continue;
-          marker.style.transition = isNewLine || lineIndex > 0 ? "none" : "";
-          marker.style.translate = `${line.left - origin.left - 4 - (line.width * growth) / 2}px ${Math.round(line.top - origin.top) - 2 - (line.height * growth) / 2}px`;
-          marker.style.width = `${line.width * (1 + growth) + 8}px`;
-          marker.style.height = `${line.height * (1 + growth) + 4}px`;
+        lineTop = top;
+      }
+      unread.clear();
+      preview.clear();
+      for (const wave of waves) wave.clear();
+      if (!audio.paused) {
+        for (let index = wordIndex; index >= 0 && starts[index] > time - 2; index--) {
+          const word = ranges[index];
+          if (!word) continue;
+          for (let offset = word.startOffset; offset < word.endOffset; offset++) {
+            const elapsed =
+              time - starts[index] - LETTER_STAGGER_SECONDS * (offset - word.startOffset);
+            if (elapsed >= WAVE_SECONDS) continue;
+            const letter = new Range();
+            letter.setStart(word.startContainer, offset);
+            letter.setEnd(word.startContainer, offset + 1);
+            (elapsed <= 0 ? unread : waves[getWaveStep(elapsed)]).add(letter);
+          }
         }
-        if (readingWord) {
-          readingWord.className = READING_WORD_CLASS_NAME;
-          range.surroundContents(readingWord);
-          readingWord.getBoundingClientRect();
-          readingWord.style.scale = String(READING_WORD_SCALE);
+        const nextWord = ranges[wordIndex + 1];
+        if (nextWord) {
+          const rest = new Range();
+          rest.setStart(nextWord.startContainer, nextWord.startOffset);
+          rest.setEnd(elements[blockIndex], elements[blockIndex].childNodes.length);
+          unread.add(rest);
         }
+        const hoveredWord = hoveredWordIndex > wordIndex && ranges[hoveredWordIndex];
+        if (hoveredWord) preview.add(hoveredWord);
       }
       frame = requestAnimationFrame(update);
     });
     return () => {
       cancelAnimationFrame(frame);
-      forgetRange();
       window.removeEventListener("resize", forgetRange);
       main.removeEventListener("click", jumpToWord);
+      main.removeEventListener("mousemove", previewWord);
       main.removeAttribute("data-listening");
+      CSS.highlights.delete("narration-unread");
+      CSS.highlights.delete("narration-preview");
+      for (const step of waves.keys()) CSS.highlights.delete(`narration-wave-${step}`);
     };
   }, [hasStarted, props.words]);
 
-  useEffect(() => {
-    audioRef.current?.closest("main")?.toggleAttribute("data-narrating", !isPaused);
-  }, [isPaused]);
-
   return (
     <>
-      <span ref={markerRef} aria-hidden className={MARKER_CLASS_NAME} />
-      <span ref={wrappedMarkerRef} aria-hidden className={MARKER_CLASS_NAME} />
-      <svg aria-hidden className="absolute size-0">
-        <filter id="reading-brush" x="-10%" y="-30%" width="120%" height="160%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.03 0.35" numOctaves="2" seed="4" />
-          <feDisplacementMap in="SourceGraphic" scale="5" />
-        </filter>
-      </svg>
       <div
         className={cn(
           "mt-4 flex items-center gap-3",
