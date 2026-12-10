@@ -88,6 +88,7 @@ import {
 } from "./shared";
 import type { CompiledInput, LearnedInput } from "./typescript";
 import {
+  clearHeldOutput,
   getHeldExports,
   getHeldOutput,
   type HeldOutput,
@@ -367,6 +368,13 @@ const checkSpec = async (
   const getNodeExit = compiled?.isScript ? (await import("./typescript")).getNodeExit : undefined;
   const isLimitStop =
     compiled === undefined ? undefined : (await import("./typescript")).isLimitStop;
+  const isLoweredStop =
+    compiled?.isLowered === true ? (await import("./typescript")).isLoweredStop : undefined;
+  const dropLoweredRun = (message: string | undefined) =>
+    message !== undefined &&
+    held !== undefined &&
+    isLoweredStop?.(message) === true &&
+    clearHeldOutput(held);
   const getScriptExit = (message: string) => {
     const nodeExit = getNodeExit?.(message);
     if (nodeExit === undefined) return undefined;
@@ -500,7 +508,7 @@ const checkSpec = async (
             onPrintError: (text) => process.stderr.write(text),
           },
         );
-  const checkParsedSpec = async (deferredSany: typeof sany): Promise<number> => {
+  const checkParsedSpec = async (deferredSany: typeof sany): Promise<number | "heap"> => {
     const report = deferredSany === undefined ? await sany?.analyze() : undefined;
     const specification = report?.specification;
     if (report !== undefined && (report.isFailed || specification === undefined)) {
@@ -590,7 +598,10 @@ const checkSpec = async (
         errorCodes: args.errorCodes,
         version,
         onProgress: (progress) => {
-          if (held !== undefined && progress.kind === "initial-states-started") {
+          if (
+            held !== undefined &&
+            progress.kind === (compiled?.isLowered === true ? "progress" : "initial-states-started")
+          ) {
             releaseHeldOutput(held);
           }
           printCheckProgress(printer, progress, timing, directory);
@@ -653,6 +664,7 @@ const checkSpec = async (
       };
       // Deviation from TLC: its recorder appends every trace it prints to one trace spec, as under -continue or after a simulation error, which is no behavior of the spec, so tla-ts writes the last trace's.
       let recordedTraceSpec: string | undefined;
+      let loweredStop: string | undefined;
       if (args.mode !== "model-check") {
         const status = (await import("../simulate")).simulate({
           ...options,
@@ -666,10 +678,14 @@ const checkSpec = async (
           behaviorFile: args.behaviorFile,
           shownNames: compiled?.shownNames,
           onSimulation: (output) => {
+            if (output.kind === "message" && isLoweredStop?.(output.message) === true) {
+              loweredStop = output.message;
+            }
             if (output.kind === "trace-spec") recordedTraceSpec = output.text;
             else printSimulation(printer, output, timing.startTime);
           },
         });
+        if (dropLoweredRun(loweredStop)) return "heap";
         printFinished();
         writeTraceExplorationSpec(recordedTraceSpec);
         return status;
@@ -681,6 +697,9 @@ const checkSpec = async (
           isDiffTrace: args.isDiffTrace,
           shownNames: compiled?.shownNames,
           onOutput: (output) => {
+            if (output.kind === "message" && isLoweredStop?.(output.message) === true) {
+              loweredStop = output.message;
+            }
             if (output.kind === "trace-spec") recordedTraceSpec = output.text;
             else if (output.kind === "success" && uncalledLine !== undefined)
               console.log(uncalledLine);
@@ -688,6 +707,7 @@ const checkSpec = async (
             if (output.kind === "success" && skippedLine !== undefined) console.log(skippedLine);
           },
         });
+        if (dropLoweredRun(loweredStop)) return "heap";
         printFinished();
         writeTraceExplorationSpec(recordedTraceSpec);
         return status === EXIT_STATUS.success && uncalledLine !== undefined
@@ -704,6 +724,8 @@ const checkSpec = async (
       if (compiled !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {
         throw new TlaStackLimitError(CHECK_STACK_MB, result.depth);
       }
+      const stopMessage = result.failure?.message ?? result.violation?.message;
+      if (dropLoweredRun(stopMessage)) return "heap";
       const nodeExit = result.failure && getScriptExit(result.failure.message);
       if (nodeExit !== undefined) return nodeExit;
       if (result.status === "success" && uncalledLine !== undefined) {
@@ -730,7 +752,6 @@ const checkSpec = async (
       if (result.status === "success" && skippedLine !== undefined) console.log(skippedLine);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
-      const stopMessage = result.failure?.message ?? result.violation?.message;
       return stopMessage !== undefined && isLimitStop?.(stopMessage) === true
         ? EXIT_STATUS.specEvaluationFailure
         : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
@@ -881,18 +902,20 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
       for (const [offset, path] of groupPaths.entries()) {
         const index = offset + (group?.first ?? 0);
         if (index > 0) console.log("");
-        const printer = createMessagePrinter({
-          isTool: parsed.isTool,
-          isWarningEnabled: parsed.isWarningEnabled,
-          isDiffTrace: parsed.isDiffTrace,
-          version,
-          suppressedCodes: parsed.suppressedCodes,
-          errorCodes: parsed.errorCodes,
-          onOutput:
-            userFile === undefined
-              ? undefined
-              : (text) => fileSystem.appendFileSync(userFile, `${text}\n`),
-        });
+        const createPrinter = () =>
+          createMessagePrinter({
+            isTool: parsed.isTool,
+            isWarningEnabled: parsed.isWarningEnabled,
+            isDiffTrace: parsed.isDiffTrace,
+            version,
+            suppressedCodes: parsed.suppressedCodes,
+            errorCodes: parsed.errorCodes,
+            onOutput:
+              userFile === undefined
+                ? undefined
+                : (text) => fileSystem.appendFileSync(userFile, `${text}\n`),
+          });
+        const printer = createPrinter();
         const exitCode = await reportErrors(async () => {
           const isTypeScript = isProgramPath(path);
           if (paths.length > 1) {
@@ -902,7 +925,10 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
             );
           }
-          try {
+          const checkFile = async (
+            filePrinter: MessagePrinter,
+            isLowerable: boolean,
+          ): Promise<number> => {
             const compiled = isTypeScript
               ? await (
                   await import("./typescript")
@@ -910,9 +936,14 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                   setBound: parsed.maxSetSize,
                   isStrict: parsed.isStrictThrows,
                   heldExports: getHeldExports(),
+                  isLowerable,
                 })
               : undefined;
-            if (held !== undefined && (compiled?.exportTables?.size ?? 0) === 0) {
+            if (
+              held !== undefined &&
+              compiled?.isLowered !== true &&
+              (compiled?.exportTables?.size ?? 0) === 0
+            ) {
               releaseHeldOutput(held);
             }
             for (const note of compiled?.notes ?? []) console.log(note);
@@ -924,7 +955,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               await new Promise((onTick) => process.nextTick(onTick));
             }
             if (parsed.isFramePrinted && compiled?.frame !== undefined) console.log(compiled.frame);
-            return await checkSpec(
+            const status = await checkSpec(
               compiled?.specPath ?? path,
               drawSeeds(
                 parsed,
@@ -934,10 +965,14 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               ),
               dump,
               java,
-              printer,
+              filePrinter,
               held,
               compiled,
             );
+            return status === "heap" ? checkFile(createPrinter(), false) : status;
+          };
+          try {
+            return await checkFile(printer, true);
           } catch (error) {
             if (!isStackOverflow(error)) throw error;
             throw isTypeScript

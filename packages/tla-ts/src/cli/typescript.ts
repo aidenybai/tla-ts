@@ -55,6 +55,7 @@ export interface CompiledInput extends LearnedInput {
   frame?: string;
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
+  isLowered?: boolean;
 }
 
 const TLC_ESCAPES = new Map([
@@ -156,6 +157,15 @@ const getAssertText = (message: string) =>
 
 export const isLimitStop = (message: string) =>
   getAssertText(message)?.startsWith("tla-ts can't ") === true;
+
+export const isLoweredStop = (message: string) => {
+  const text = getAssertText(message);
+  return (
+    text !== undefined &&
+    text.startsWith("tla-ts can't keep ") &&
+    text.endsWith(" in a model's lowered state yet")
+  );
+};
 
 export const getNodeExit = (message: string) => {
   const text = getAssertText(message);
@@ -503,6 +513,7 @@ interface EntryOptions {
   setBound?: number;
   isStrict?: boolean;
   heldExports?: ReadonlyMap<number, string>;
+  isLowerable?: boolean;
 }
 
 const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<CompiledInput> => {
@@ -644,6 +655,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
     frame: model?.isScript === false ? model.frame : undefined,
     exportTables: model?.isScript === false ? model.exportTables : undefined,
     shownNames: model?.isScript === false ? model.shownNames : undefined,
+    isLowered: model?.isScript === false && model.isLowered,
   };
 };
 
