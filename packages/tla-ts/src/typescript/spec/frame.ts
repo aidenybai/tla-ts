@@ -1927,8 +1927,17 @@ export const frameModel = (
         const getCalled = (count: number, calledMask: number): ConstructedPart[][] => {
           const parameters = constructor.parameters.slice(0, count);
           const last = parameters.at(-1);
+          const restType =
+            last?.isRest === true && last.type.flags & ts.TypeFlags.TypeParameter
+              ? getConstraint(last.type)
+              : last?.type;
+          const isRestRequired =
+            restType !== undefined &&
+            isTypeReference(restType) &&
+            isTupleTarget(restType.target) &&
+            restType.target.minLength > 0;
           const getShorter = (shorterMask: number) =>
-            last !== undefined && (last.isOptional || last.isRest)
+            last !== undefined && (last.isOptional || (last.isRest && !isRestRequired))
               ? getCalled(count - 1, shorterMask)
               : RUNGS.map(() => NO_PARTS);
           if (
