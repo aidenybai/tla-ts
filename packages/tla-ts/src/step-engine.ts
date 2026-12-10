@@ -3,9 +3,12 @@ import { TlaError, TlaStepEngineDifferenceError, TlaStepEngineFallback } from ".
 import { isCheckKept } from "./js-tla-canonical";
 import {
   createRecord,
+  createSet,
   createTuple,
+  EMPTY_SET,
   formatValue,
   isCanonicalPage,
+  updateFunction,
   valuesEqual,
   type Value,
 } from "./values";
@@ -279,6 +282,130 @@ const convert = (
   return converted;
 };
 
+type StepKind = "CheckStepOf" | "FaultStepOf" | "SettledStepOf";
+
+interface ConvertedStep {
+  kind: StepKind;
+  twin: string;
+  key: string;
+  converter: number;
+}
+
+const CONVERTED_STEP = /^(Check\d+)(CheckStepOf|FaultStepOf|SettledStepOf)(Convert\d+)$/;
+
+const isStepKind = (kind: string): kind is StepKind =>
+  kind === "CheckStepOf" || kind === "FaultStepOf" || kind === "SettledStepOf";
+
+const getStepped = (
+  engine: EngineProgram,
+  kind: StepKind,
+  before: Value,
+  forced: Value,
+  documented: Value,
+  result: Slot,
+): Value => {
+  const heap = registers.nativeHeap;
+  const time = heap.getField(FIELDS.time);
+  if (getList(getFieldOf(time, FIELDS.taken)).length > 0) {
+    throw new TlaStepEngineFallback("a check step that compares times the host's clock gives");
+  }
+  heap.setField(
+    "time",
+    updateFunction(time, ["forced"], 0, () => forced),
+  );
+  if (result === ABRUPT) {
+    if (kind !== "FaultStepOf" || heap.completion.type !== "throw") {
+      throw new TlaStepEngineFallback("a check step that stops");
+    }
+    const thrown = toResultTla(heap.materialize(), result);
+    if (callTla(engine.program, "IsFault@ProgramCode", [thrown, documented]) !== false) {
+      throw new TlaStepEngineFallback("a check step that throws a fault");
+    }
+    return EMPTY_SET;
+  }
+  if (
+    kind === "SettledStepOf" &&
+    valuesEqual(toTla(toNative(result)), registers.constants.falseValue)
+  ) {
+    throw new TlaStepEngineFallback("a settled check step that returns false");
+  }
+  if (!heap.isWritten) return EMPTY_SET;
+  const after = heap.materialize();
+  const isKept = isCheckKept(before, after);
+  if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
+  return isKept ? EMPTY_SET : createSet([callTla(engine.program, "StepEnd@ProgramCode", [after])]);
+};
+
+const runConversion = (fragment: Fragment, input: Value) => {
+  addCount(counts.entries, "Convert");
+  const converted = runFragment(fragment, [new Raw(input)]);
+  if (!(converted instanceof NRecord)) {
+    throw new TlaStepEngineFallback("a conversion of another rep");
+  }
+  return toNative(converted.fields.v);
+};
+
+const runConvertedStep = (
+  stepEngine: StepEngine,
+  step: ConvertedStep,
+  name: string,
+  args: Value[],
+  context: Context,
+  isNested: boolean,
+) => {
+  if (unitsToString(args[1]).startsWith(EXPORTS_PREFIX)) return undefined;
+  const engine = getProgram(stepEngine, context);
+  const known = engine.natives?.fragments.get(step.key);
+  if (known !== undefined && !isNativeConverter(known)) return undefined;
+  const input = args[args.length - 1];
+  const source = isNested || context.next === undefined ? undefined : context.state;
+  const found =
+    source === undefined
+      ? undefined
+      : stepEngine.conversions.find(source, step.converter, args[0], input);
+  if (found !== undefined) addCount(counts.entries, "Convert reused");
+  const documented = step.kind === "FaultStepOf" ? args[3] : EMPTY_SET;
+  let before: Value = args[0];
+  let forced: Value = false;
+  return runNative(
+    stepEngine,
+    engine,
+    found === undefined ? args[0] : getFieldOf(found, FIELDS.s),
+    (natives) => {
+      const modelCall = natives.ports.get("ModelCall");
+      const fragment = getFragment(natives, step.key);
+      if (modelCall === undefined || !isNativeConverter(fragment)) {
+        addCount(counts.fallbacks, `native: ${name} that doesn't compile`);
+        return NOT_COMPILED;
+      }
+      const heap = registers.nativeHeap;
+      const value =
+        found === undefined ? runConversion(fragment, input) : fromTla(getFieldOf(found, FIELDS.v));
+      before =
+        found !== undefined
+          ? heap.state
+          : heap.isWritten
+            ? heap.materialize()
+            : heap.getFieldState();
+      const time = heap.getField(FIELDS.time);
+      forced = getFieldOf(time, FIELDS.forced);
+      const empty = registers.constants.emptyTuple;
+      heap.setField(
+        "time",
+        updateFunction(
+          updateFunction(time, ["forced"], 0, () => empty),
+          ["taken"],
+          0,
+          () => empty,
+        ),
+      );
+      addCount(counts.entries, "ConvertedStep");
+      return modelCall.run(STATE, args[1], [...toList(fromTla(args[2])), value]);
+    },
+    (result) => getStepped(engine, step.kind, before, forced, documented, result),
+  );
+};
+
 const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], context: Context) =>
   name === "AssumedOf" || name === "ActionCall"
     ? runModelCall(
@@ -418,15 +545,37 @@ export const createStepEngineOperators = (
       : callOperatorCode(definition, context, args);
   };
   const converters = definitionNames.filter(isConverter).map((name): [string, number] => [name, 2]);
-  return [...HOOKS, ...converters].map((hook, hookIndex) => {
+  const hooks = [...HOOKS, ...converters];
+  const hookIndexes = new Map(hooks.map((hook, index) => [hook[0], index]));
+  const convertedSteps = definitionNames.flatMap((name): [string, number, ConvertedStep][] => {
+    const match = CONVERTED_STEP.exec(name);
+    const converter = match === null ? undefined : hookIndexes.get(match[3]);
+    if (match === null || !isStepKind(match[2]) || converter === undefined) return [];
+    return [
+      [
+        match[1],
+        1,
+        { kind: match[2], twin: `${name}@ProgramCode`, key: `${match[3]}@ProgramCode`, converter },
+      ],
+    ];
+  });
+  return [
+    ...hooks.map((hook): [string, number, ConvertedStep | undefined] => [...hook, undefined]),
+    ...convertedSteps,
+  ].map((hook, hookIndex) => {
     const isHookConverter = isConverter(hook[0]);
+    const step = hook[2];
     return {
       kind: "Builtin",
       name: hook[0],
       arity: hook[1],
       evaluate: (args, context) => {
         const name = hook[0];
-        const callReplaced = isHookConverter ? callConverter : replaced;
+        // TLC prints a fault's nested expressions, which only the interpreter records.
+        const callReplaced =
+          isHookConverter || (step !== undefined && context?.environment.callStack === undefined)
+            ? callConverter
+            : replaced;
         if (
           STEP_ENGINE_MODE === "off" ||
           stepEngine.isComparing ||
@@ -435,13 +584,22 @@ export const createStepEngineOperators = (
         ) {
           return callReplaced(name, args, context);
         }
+        const twin =
+          step === undefined ? undefined : context.environment.definitions.get(step.twin);
+        const stepArgs =
+          twin?.kind === "Operator" ? getList(callOperatorCode(twin, context, args)) : undefined;
         const isNested = stepEngine.hookDepth > 0;
         stepEngine.hookDepth++;
         let native: Value | undefined;
         try {
-          native = isHookConverter
-            ? convert(stepEngine, hookIndex, name, args, context, isNested)
-            : runNativeHook(stepEngine, name, args, context);
+          native =
+            step !== undefined
+              ? stepArgs === undefined
+                ? undefined
+                : runConvertedStep(stepEngine, step, name, stepArgs, context, isNested)
+              : isHookConverter
+                ? convert(stepEngine, hookIndex, name, args, context, isNested)
+                : runNativeHook(stepEngine, name, args, context);
         } finally {
           stepEngine.hookDepth--;
         }
@@ -473,6 +631,7 @@ export const createStepEngineOperators = (
       },
       evaluateUnary: undefined,
       evaluateBinary: undefined,
+      isReplacedBodyAnalyzed: step !== undefined,
     };
   });
 };

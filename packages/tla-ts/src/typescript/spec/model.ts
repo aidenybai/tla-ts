@@ -1511,7 +1511,7 @@ const planModel = (
     const guard = getGuard(action, parameter);
     const read = guard.parameters.map((name) => {
       const index = exported.get(action)?.parameters.indexOf(name) ?? -1;
-      const choice = guardChoices.get(`${action} ${index}`);
+      const choice = guardChoices.get(action)?.get(index);
       return {
         bound: parameters[index],
         converter: boundConverters.get(`${action} ${index}`),
@@ -1548,7 +1548,10 @@ const planModel = (
             (name) =>
               `${name}(a) ==\n  LET n == ${nativeGuard} IN\n  IF n.type # "bail" /\\ n.v.type = "lset" /\\ LPrimitives(n.v) THEN {Shown(ModelBase, e, 0) : e \\in Range(n.v.elems)} ELSE ${jsTla}(a)`,
           );
-    guardChoices.set(`${action} ${position}`, guard);
+    guardChoices.set(
+      action,
+      (guardChoices.get(action) ?? new Map<number, Guard>()).set(position, guard),
+    );
     return {
       kind: "Apply",
       operator: "ApplyTo",
@@ -1571,7 +1574,7 @@ const planModel = (
     };
   };
   const boundConverters = new Map<string, string>();
-  const guardChoices = new Map<string, Guard>();
+  const guardChoices = new Map<string, Map<number, Guard>>();
   const rewriteBound = (bound: Bound, application: Application | undefined): Bound => {
     if (bound.pattern.kind !== "Name" || application === undefined) {
       throw new TlaTypeScriptError("tla-ts can't bind these parameters on JS.tla yet");
@@ -1690,7 +1693,7 @@ const planModel = (
         : native?.getOperator(name);
     const parameters = exported.get(argumentsOf)?.parameters ?? [];
     const args = parameters.map((_value, index) => {
-      const guard = guardChoices.get(`${argumentsOf} ${index}`);
+      const guard = guardChoices.get(argumentsOf)?.get(index);
       const converter = boundConverters.get(`${argumentsOf} ${index}`);
       if (guard !== undefined) {
         const call = getNativeGuardCall(argumentsOf, guard, model, values);
@@ -1756,15 +1759,18 @@ const planModel = (
     callSiteOperators.set(name, operator);
     return operator;
   };
-  const getArguments = (action: string, state: string, values: (position: number) => string) => {
-    const parameters = exported.get(action)?.parameters ?? [];
-    if (today.callSites.has(action))
-      return `${getCallSiteArguments(action)}(${state}, ${values(0)})`;
+  const getLeadingArguments = (
+    action: string,
+    total: number,
+    state: string,
+    values: (position: number) => string,
+  ) => {
+    const parameters = (exported.get(action)?.parameters ?? []).slice(0, total);
     return parameters.length === 0
       ? `[s |-> ${state}, args |-> <<>>]`
       : `LET ${parameters
           .map((_value, index) => {
-            const choice = guardChoices.get(`${action} ${index}`);
+            const choice = guardChoices.get(action)?.get(index);
             const converter = boundConverters.get(`${action} ${index}`);
             const previous = index === 0 ? state : `e${index}.s`;
             return choice !== undefined
@@ -1781,6 +1787,10 @@ const planModel = (
             "\n      ",
           )}\n  IN [s |-> e${parameters.length}.s, args |-> ${getArgumentList(action, parameters.length)}]`;
   };
+  const getArguments = (action: string, state: string, values: (position: number) => string) =>
+    today.callSites.has(action)
+      ? `${getCallSiteArguments(action)}(${state}, ${values(0)})`
+      : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
@@ -1818,12 +1828,27 @@ const planModel = (
     return innerConverters;
   };
   const defineCheck = (name: string, kind: CheckKind, bounds: Bound[]) => {
-    addCheckedFunction(name, bounds);
-    const operator = define(
-      "Check",
-      (operatorName) =>
-        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, `StepStart(${getState("a[1]")})`, (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${kind}(converted.s, ${getBinding(name)}, converted.args${kind === "FaultStepOf" || kind === "FaultReturnsOf" ? `, ${getDocumented(name)}` : ""})`,
-    );
+    const innerConverters = addCheckedFunction(name, bounds);
+    const last = innerConverters.length - 1;
+    const converter = innerConverters.at(-1);
+    const fused =
+      (kind === "CheckStepOf" || kind === "FaultStepOf" || kind === "SettledStepOf") &&
+      converter !== undefined &&
+      !isRestAt(name, last) &&
+      !guardChoices.get(name)?.has(last)
+        ? `${kind}${converter}`
+        : undefined;
+    const documented =
+      kind === "FaultStepOf" || kind === "FaultReturnsOf" ? `, ${getDocumented(name)}` : "";
+    const start = `StepStart(${getState("a[1]")})`;
+    const getValue = (index: number) => `a[${index + 2}]`;
+    const operator = define("Check", (operatorName) => {
+      const check = `${operatorName}(a) ==\n  LET converted == ${getArguments(name, start, getValue).replaceAll("\n", "\n      ")}\n  IN ${kind}(converted.s, ${getBinding(name)}, converted.args${documented})`;
+      // TLC prints ProgramCode's lines and columns in a trace, so the fused twin moves none.
+      return fused === undefined
+        ? check
+        : `${check} ${operatorName}${fused}(a) == LET converted == ${getLeadingArguments(name, last, start, getValue).replaceAll("\n", " ")} IN <<converted.s, ${getBinding(name)}, converted.args${documented}, ${getValue(last)}>>`;
+    });
     const nativeCall = getNativeCall(name, "a[1]", (index) => `a[${index + 2}]`);
     const checked =
       nativeCall === undefined
@@ -2023,7 +2048,7 @@ const planModel = (
       bounds.length > 0 &&
       native === undefined &&
       !today.callSites.has(name) &&
-      bounds.every((_bound, index) => !guardChoices.has(`${name} ${index}`)) &&
+      bounds.every((_bound, index) => !guardChoices.get(name)?.has(index)) &&
       !hasRest(name)
     ) {
       const innerConverters = addCheckedFunction(name, bounds);

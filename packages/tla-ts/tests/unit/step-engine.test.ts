@@ -901,13 +901,13 @@ export const putTwo = (n: 0 | 1 | 2) => put(n * 6, 2);
   });
 });
 
-const runScript = (source: string, modes: string[]) => {
+const runScript = (source: string, modes: string[], fileName = "spec.js") => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
-  writeFileSync(join(directory, "spec.js"), source);
+  writeFileSync(join(directory, fileName), source);
   const results = modes.map((mode) => {
     const result = spawnSync(
       process.execPath,
-      [DIST_CLI, "-workers", "1", "-noGenerateSpecTE", "spec.js"],
+      [DIST_CLI, "-workers", "1", "-noGenerateSpecTE", fileName],
       { cwd: directory, encoding: "utf8", env: { ...process.env, TLA_TS_STEP_ENGINE: mode } },
     );
     return {
@@ -3453,6 +3453,140 @@ export const add = (first: Box, second: Box) => {
     expect(native.message).toContain(message);
     expect(getEntries(native, "Convert reused")).toBe(0);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(read), "off")));
+  });
+});
+
+describe("converts a check step's last argument in the call's native run", () => {
+  const runNode = (source: string, calls: string) =>
+    spawnSync(
+      process.execPath,
+      ["--input-type=module-typescript", "-e", `${source}console.log(${calls});`],
+      { encoding: "utf8" },
+    );
+
+  it("agrees with Node and JS.tla where the conversion only makes objects", async () => {
+    const source = `class Box {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+}
+class Counter {
+  count = 0;
+  bump(by: number) {
+    this.count = (this.count + by) % 4;
+    return this.count;
+  }
+}
+const total = new Counter();
+export const box = (value: 0 | 1 | 2): Box => new Box(value);
+export const pair = (by: 1 | 2, item: Box) => total.bump(by * 2 + item.value);
+export const add = (by: 1 | 2) => total.bump(by);
+`;
+    expect(runNode(source, "pair(2, box(1)), add(2), pair(1, box(0))").stdout).toBe("1 3 1\n");
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "ConvertedStep")).toBeGreaterThan(0);
+    expect(getEntries(native, "Convert reused")).toBeGreaterThan(0);
+    expect(native.fallbacks.filter((entry) => entry[0].startsWith("native:"))).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("agrees with Node and JS.tla where the conversion writes what existed", async () => {
+    const source = `class Counter {
+  count = 0;
+  bump(by: number) {
+    this.count = (this.count + by) % 3;
+    return this.count;
+  }
+}
+const history = new Counter();
+const last = new Counter();
+class Box {
+  readonly value: number;
+  constructor(value: number) {
+    history.bump(1);
+    this.value = value;
+  }
+}
+export const box = (value: 0 | 1): Box => new Box(value);
+export const both = (first: Box, second: Box) => first.value + second.value;
+export const read = (item: Box) =>
+  item.value + history.count + (item.value === 1 ? last.bump(history.count) : last.count);
+`;
+    expect(
+      runNode(source, "read(box(0)), read(box(1)), read(box(0)), both(box(1), box(0))").stdout,
+    ).toBe("1 5 2 1\n");
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "ConvertedStep")).toBeGreaterThan(0);
+    expect(getEntries(native, "Convert reused")).toBeGreaterThan(0);
+    expect(native.fallbacks.filter((entry) => entry[0].startsWith("native:"))).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("takes each way where the call compares times the host's clock gives, as JS.tla does", async () => {
+    const source = `class Box {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+}
+class Counter {
+  count = 0;
+  bump(by: number) {
+    this.count = (this.count + by) % 4;
+    return this.count;
+  }
+}
+const total = new Counter();
+export const box = (value: 1 | 2): Box => new Box(value);
+export const tick = (item: Box) => {
+  if (total.count === 0) return total.bump(item.value);
+  const start = performance.now();
+  return performance.now() - start > 0 ? total.bump(item.value) : total.count;
+};
+`;
+    expect(runNode(source, "typeof tick(box(1))").stdout).toBe("number\n");
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(native.fallbacks.map((entry) => entry[0])).toContain(
+      "native: a check step that compares times the host's clock gives",
+    );
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("prints a fault's trace and nested expressions as JS.tla does", () => {
+    const source = `class Box {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+}
+class Counter {
+  count = 0;
+  calls = 0;
+  bump(by: number) {
+    this.count = (this.count + by) % 7;
+    this.calls = Math.min(this.calls + 1, 2);
+    const items: number[][] = [[1]];
+    return this.calls === 2 && this.count === 4 ? items[1][0] : this.count;
+  }
+}
+const total = new Counter();
+export const box = (value: 0 | 1 | 2): Box => new Box(value);
+export const pair = (by: 1 | 2, item: Box) => total.bump(by * 2 + item.value);
+export const add = (by: 1 | 2) => total.bump(by);
+`;
+    expect(runNode(source, "pair(1, box(0)), add(2)").stderr).toContain(
+      "TypeError: Cannot read properties of undefined (reading '0')",
+    );
+    const [native, off] = runScript(source, ["on", "off"], "spec.ts");
+    expect(off.output).toContain(
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 730, col 19 to line 730, col 64 of module ProgramCode>",
+    );
+    expect(off.output).toContain("3. Line 726, column 3 to line 729, column 72 in ProgramCode");
+    expect(native).toEqual(off);
   });
 });
 

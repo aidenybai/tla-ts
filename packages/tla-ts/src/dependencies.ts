@@ -42,6 +42,12 @@ interface DefinitionNames extends Pick<
 
 const isLetSubstitute = (definition: Definition) => "isLetSubstitute" in definition;
 
+const getAnalyzedDefinition = (environment: DefinitionNames, key: string) =>
+  environment.definitions.get(key) ??
+  (environment.builtins.get(key)?.isReplacedBodyAnalyzed === true
+    ? environment.replacedDefinitions.get(key)
+    : undefined);
+
 const getFactExpressions = (definition: Definition, environment: DefinitionNames) =>
   environment.bodyValues.has(definition.body) ? [] : getDefinitionExpressions(definition);
 
@@ -231,7 +237,7 @@ const collectLocalFacts = (
     }
     if (name !== undefined && !isLocal) {
       const target = environment.substitutions.get(name) ?? name;
-      const definition = environment.definitions.get(target);
+      const definition = getAnalyzedDefinition(environment, target);
       const isOverridden = environment.constants.has(name);
       const variableIndex = environment.variableIndex.get(name);
       const builtin = environment.builtins.get(target);
@@ -457,7 +463,7 @@ const readPreparedFacts = (
     lets.effects.push(prepared.letEffects[index]);
   }
   for (const [index, name] of prepared.names.entries()) {
-    const callee = environment.definitions.get(environment.substitutions.get(name) ?? name);
+    const callee = getAnalyzedDefinition(environment, environment.substitutions.get(name) ?? name);
     if (callee === undefined) continue;
     const owner = prepared.owners[index];
     addEdge(
@@ -627,7 +633,14 @@ export const createDefinitionFacts = (
   shared?: LocalFacts,
   onLocalFacts?: (local: LocalFacts) => void,
 ): DefinitionFacts => {
-  const definitions = [...new Set(environment.definitions.values())];
+  const definitions = [
+    ...new Set([
+      ...environment.definitions.values(),
+      ...[...environment.replacedDefinitions].flatMap((entry) =>
+        environment.builtins.get(entry[0])?.isReplacedBodyAnalyzed === true ? [entry[1]] : [],
+      ),
+    ]),
+  ];
   const words = 1 + ((environment.variables.length + 31) >>> 5);
   const ids = new Map<Definition, number>();
   for (let id = 0; id < definitions.length; id++) {

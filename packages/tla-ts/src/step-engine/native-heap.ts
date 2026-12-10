@@ -1388,9 +1388,8 @@ export class NativeHeap {
   }
 
   materialize(): FunctionValue {
-    let state: Value = this.state;
     const objectHeap = this.materializeHeap(
-      getFieldOf(state, FIELDS.objs),
+      getFieldOf(this.state, FIELDS.objs),
       this.objectPages,
       this.baseObjectSize,
       this.objectSize,
@@ -1398,29 +1397,14 @@ export class NativeHeap {
       (id) => this.publishObject(id),
     );
     const environmentHeap = this.materializeHeap(
-      getFieldOf(state, FIELDS.envs),
+      getFieldOf(this.state, FIELDS.envs),
       this.environmentPages,
       this.baseEnvironmentSize,
       this.environmentSize,
       this.dirtyEnvironments,
       (id) => this.publishEnvironment(id),
     );
-    const set = (field: Field, value: Value) => {
-      if (getFieldOf(state, field) !== value) {
-        state = updateFunction(state, [field.name], 0, () => value);
-      }
-    };
-    set(FIELDS.objs, objectHeap);
-    set(FIELDS.envs, environmentHeap);
-    set(FIELDS.envsHeld, this.envsHeld);
-    set(FIELDS.written, this.isWritten);
-    if (this.frame !== undefined) {
-      this.frameTla ??= createTuple(this.frame.map(toTla));
-      set(FIELDS.frame, this.frameTla);
-    }
-    if (this.isCallersRead) set(FIELDS.callers, getFrameTla(this.callers));
-    for (const [name, value] of this.fields) set(createField(name), value);
-    this.state = getFunction(state);
+    this.state = this.getStateWith(objectHeap, environmentHeap);
     this.objectPages = getList(getFieldOf(objectHeap, FIELDS.pages));
     this.environmentPages = getList(getFieldOf(environmentHeap, FIELDS.pages));
     this.baseObjectSize = this.objectSize;
@@ -1439,6 +1423,33 @@ export class NativeHeap {
     this.madeRefs = [];
     this.fields.clear();
     return this.state;
+  }
+
+  getFieldState(): FunctionValue {
+    return this.getStateWith(
+      getFieldOf(this.state, FIELDS.objs),
+      getFieldOf(this.state, FIELDS.envs),
+    );
+  }
+
+  private getStateWith(objectHeap: Value, environmentHeap: Value): FunctionValue {
+    let state: Value = this.state;
+    const set = (field: Field, value: Value) => {
+      if (getFieldOf(state, field) !== value) {
+        state = updateFunction(state, [field.name], 0, () => value);
+      }
+    };
+    set(FIELDS.objs, objectHeap);
+    set(FIELDS.envs, environmentHeap);
+    set(FIELDS.envsHeld, this.envsHeld);
+    set(FIELDS.written, this.isWritten);
+    if (this.frame !== undefined) {
+      this.frameTla ??= createTuple(this.frame.map(toTla));
+      set(FIELDS.frame, this.frameTla);
+    }
+    if (this.isCallersRead) set(FIELDS.callers, getFrameTla(this.callers));
+    for (const [name, value] of this.fields) set(createField(name), value);
+    return getFunction(state);
   }
 
   rebase(state: Value) {
