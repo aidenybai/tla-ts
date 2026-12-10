@@ -3105,6 +3105,19 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("checks a symmetry whose definition is a LET, where TLC throws a ClassCastException", async () => {
+    const warnings: CheckProgress[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS TLC\nCONSTANTS a, b\nVARIABLE x\nInit == x \\in {a, b}\nNext == UNCHANGED x\nSym == LET Q == {a, b} IN Permutations(Q)\n====",
+      config: "CONSTANTS a = a\nb = b\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      onProgress: (progress) => {
+        if (progress.kind === "warning") warnings.push(progress);
+      },
+    });
+    expect([result.status, result.distinctStates, warnings]).toEqual(["success", 1, []]);
+  });
+
   it("rejects substituting a constant with a state-level definition", async () => {
     await expect(checkModule("CONSTANT C\nFoo == x", "CONSTANT C <- Foo")).rejects.toThrow(
       TlaConfigError,
