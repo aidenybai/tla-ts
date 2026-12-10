@@ -37,10 +37,9 @@ import {
   TUPLE_LEVELS,
   UNBOUNDED_CHOOSE_LEVELS,
 } from "./levels";
-import { isDeserializer, isWideString } from "./dependencies";
+import { isDeserializer, isWideString, shareNumbers } from "./dependencies";
 import { CORE_SYMBOLS, LOCAL_RESOLUTION, type Symbols } from "./resolve";
 import { deferNames } from "./lazy-body";
-import { shareNumbers } from "./transfer";
 
 export interface PlainContext {
   imported: Symbols;

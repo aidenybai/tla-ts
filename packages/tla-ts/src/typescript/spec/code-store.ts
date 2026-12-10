@@ -1,7 +1,7 @@
 import { TlaUnsupportedError } from "../../errors";
 import { INFIX_OPERATORS } from "../../parser";
 import { formatString } from "../../printer";
-import { shareNumbers } from "../../transfer";
+import { shareNumbers } from "../../dependencies";
 import { isTlcInteger } from "../../values";
 
 export type CodeNode = number;

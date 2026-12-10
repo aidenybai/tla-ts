@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
+import { EXIT_STATUS } from "../src/exit-codes";
 import { runConcurrently, runProcess } from "./corpora";
 
 interface Checked {
@@ -31,11 +32,11 @@ await runConcurrently(paths, Math.max(1, Math.floor(availableParallelism() / 2))
     (line, index) => index > fault && (line.startsWith('"') || line.startsWith("Error:")),
   );
   const verdict =
-    run.exitCode === 0
+    run.exitCode === EXIT_STATUS.success
       ? "pass"
-      : run.exitCode === 10
+      : run.exitCode === EXIT_STATUS.assumptionViolation
         ? "fault"
-        : run.exitCode === 75
+        : run.exitCode === EXIT_STATUS.specEvaluationFailure
           ? "stop"
           : "error";
   checked.push({

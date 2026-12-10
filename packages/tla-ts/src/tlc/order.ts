@@ -18,6 +18,7 @@ import { extractModule, parse, parseModule } from "../parser";
 import { isBefore } from "../resolve";
 import type { ParsedSource } from "../sany/parse";
 import { SANY_STANDARD_MODULES } from "../sany/modules";
+import { STANDARD_TEXTS } from "../sany/standard-tokens";
 import { getSanyParseError } from "../sany/parse-error";
 import {
   SANY_BUILTINS,
@@ -379,6 +380,9 @@ export const getParsedTexts = (tokens: Token[]) => getTokenTexts(listTokens(toke
 
 const getModuleName = (tokens: TokenList) => tokens.getText(2);
 
+const getModuleRange = (tokens: TokenList, ranges: Map<string, ModuleRange>) =>
+  ranges.get(getModuleName(tokens) ?? "") ?? { start: 0, end: 0 };
+
 const getStrings = (tokens: TokenList) => {
   const strings: string[] = [];
   for (let index = 0; index < tokens.length; index++) {
@@ -406,6 +410,22 @@ const getRanges = (tokens: TokenList) => {
     }
   }
   return ranges;
+};
+
+export const getModuleTexts = (tokens: Token[]): ModuleTexts => {
+  const list = listTokens(tokens);
+  const range = getModuleRange(list, getRanges(list));
+  const unit = list.slice(range.start, range.end);
+  return { parsed: [...new Set(getTokenTexts(unit))], strings: [...new Set(getStrings(unit))] };
+};
+
+const STORED_TEXTS = new Map(
+  [...SANY_STANDARD_MODULES].map((entry) => [entry[1], STANDARD_TEXTS[entry[0]]]),
+);
+
+const readStoredTexts = (text: string | undefined): ModuleTexts | undefined => {
+  const stored = text === undefined ? undefined : STORED_TEXTS.get(text);
+  return stored === undefined ? undefined : JSON.parse(stored);
 };
 
 const findModule = (modules: Module[], name: string): Module | undefined =>
@@ -510,10 +530,7 @@ const createModuleSet = (
           getModule: () => preparedModule.module,
         }
       : readSharedText(text);
-    const range = moduleText.ranges.get(getModuleName(moduleText.tokens) ?? "") ?? {
-      start: 0,
-      end: 0,
-    };
+    const range = getModuleRange(moduleText.tokens, moduleText.ranges);
     const file = {
       tokens: moduleText.tokens,
       ...range,
@@ -529,7 +546,7 @@ const createModuleSet = (
       get loaded() {
         return preparedModule === undefined ? loaded : getLoaded();
       },
-      texts: preparedModule?.texts,
+      texts: preparedModule?.texts ?? readStoredTexts(text),
     };
     files.set(name ?? "", file);
     for (const [nestedName, nestedRange] of moduleText.ranges) {

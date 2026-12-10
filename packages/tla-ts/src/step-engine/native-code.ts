@@ -53,11 +53,12 @@ import {
   Raw,
   toRaw,
   toTla,
+  unitsToNames,
   unitsToString,
   type NativeValue,
 } from "./native-values";
 
-export type Rep = "n" | "raw" | "units" | "state" | "result" | "record" | "iterated";
+export type Rep = "n" | "raw" | "units" | "names" | "state" | "result" | "record" | "iterated";
 
 export const ABRUPT: unique symbol = Symbol("abrupt");
 
@@ -168,6 +169,7 @@ interface RepSlots {
   n: NativeValue;
   raw: Value;
   units: string;
+  names: string[];
   state: typeof STATE;
   result: NativeValue | typeof ABRUPT;
   record: NRecord;
@@ -501,6 +503,7 @@ const KIND_OF: Record<Rep, Kind> = {
   n: "value",
   raw: "value",
   units: "value",
+  names: "value",
   state: "state",
   result: "result",
   record: "record",
@@ -514,6 +517,8 @@ const REP_OF: Record<Kind, Rep> = {
   record: "record",
   iterated: "iterated",
 };
+
+const FIRST_REPEAT_MARK = 10;
 
 const RAW_FIELDS = new Set(["lex", "var", "priv", "labels", "lets", "id", "type", "slot"]);
 
@@ -564,6 +569,11 @@ const convert = (unit: Unit, code: Code, rep: Rep): string => {
       return addReference(unit, unitsToString(code.constant));
     }
     if (code.rep === "raw") return `unitsToString(toValue(${code.js}))`;
+  }
+  if (rep === "names") {
+    return code.constant === undefined
+      ? `unitsToNames(toValue(${convert(unit, code, "raw")}))`
+      : addReference(unit, unitsToNames(code.constant));
   }
   if (rep === "result" && code.rep === "iterated") return `getIteratedResult(${code.js})`;
   if (rep === "result" && code.rep === "raw") return `adoptResult(toValue(${code.js}))`;
@@ -1628,6 +1638,7 @@ const HELPERS = {
   toObject,
   fromTla,
   toRaw,
+  unitsToNames,
   unitsToString,
   getString,
   getNumber,
@@ -1856,6 +1867,9 @@ export const runLoop = (
   const loopValue = fromTla(loop);
   let context = initialContext;
   let value = start;
+  let mark = 0;
+  let remaining = 1;
+  let before: Value | undefined;
   for (;;) {
     let result: NativeValue | typeof ABRUPT;
     if (fragment === null) {
@@ -1879,5 +1893,20 @@ export const runLoop = (
     if (completion.type !== "iterate") return ABRUPT;
     context = completion.ctx;
     value = completion.value;
+    if (--remaining !== 0) continue;
+    if (mark >= FIRST_REPEAT_MARK - 1) {
+      const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+      if (before !== undefined && valuesEqual(before, after)) {
+        return crossResult(
+          natives.program,
+          "LoopFrom@ESRuntime",
+          ["state", "n", "raw", "n", "raw"],
+          [STATE, context, loop, value, mark],
+        );
+      }
+      before = after;
+    }
+    mark++;
+    remaining = 2 ** mark;
   }
 };

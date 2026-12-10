@@ -36,10 +36,18 @@ const mkState = (a: number, b: number, c: number) => {
   return sharedState;
 };
 
+const takeHash = (state: Uint32Array) => {
+  const hash = state[2];
+  state[0] = 0;
+  state[1] = 0;
+  state[2] = 0;
+  return hash;
+};
+
 export const mkMix = (a: number, b: number, c: number) => {
   const state = mkState(a, b, c);
   mix(state);
-  return state[2];
+  return takeHash(state);
 };
 
 export const hashU = (value: number) => {
@@ -81,7 +89,7 @@ export const bytesHash = (data: Uint8Array, initValue: number) => {
   for (let index = rest - 1; index >= 0; index--)
     state[index < 4 ? 0 : index < 8 ? 1 : 2] += data[offset + index] << shifts[index];
   mix(state);
-  return state[2];
+  return takeHash(state);
 };
 
 export const stringHash = (text: string, initValue: number) =>
@@ -92,18 +100,18 @@ export const getCompositeHash = (childHashes: number[], kindHash = 17) => {
   const state = mkState(GOLDEN_RATIO, GOLDEN_RATIO, 11);
   switch (count) {
     case 0:
-      return state[2];
+      return takeHash(state);
     case 1:
       state[0] += kindHash;
       state[1] = childHashes[0];
       mix(state);
-      return state[2];
+      return takeHash(state);
     case 2:
       state[0] += kindHash;
       state[1] += childHashes[0];
       state[2] += childHashes[1];
       mix(state);
-      return state[2];
+      return takeHash(state);
     case 3:
       state[0] += childHashes[0];
       state[1] += childHashes[1];
@@ -111,7 +119,7 @@ export const getCompositeHash = (childHashes: number[], kindHash = 17) => {
       mix(state);
       state[0] += kindHash;
       mix(state);
-      return state[2];
+      return takeHash(state);
     default: {
       let rest = count;
       while (rest >= 3) {
@@ -124,7 +132,7 @@ export const getCompositeHash = (childHashes: number[], kindHash = 17) => {
       if (rest === 2) state[1] += childHashes[1];
       if (rest >= 1) state[2] += childHashes[0];
       mix(state);
-      return state[2];
+      return takeHash(state);
     }
   }
 };
@@ -157,7 +165,7 @@ export const astArrayHash = (items: number[], hashes: ArrayLike<number>, initVal
         state[2] += hashes[items[0]];
       } else if (rest === 1) state[2] += hashes[items[0]];
       mix(state);
-      return state[2];
+      return takeHash(state);
     }
   }
 };

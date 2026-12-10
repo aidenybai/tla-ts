@@ -1,5 +1,6 @@
 import type { MessagePort } from "node:worker_threads";
 import { getJsTlaRuntime } from "./compile";
+import { natives } from "./js-tla-native";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
 import {
   CLAIM,
@@ -17,6 +18,7 @@ import {
   WORKER_READY,
   addTableObjects,
   createObjectTable,
+  createSuccessorList,
   extendStringOrder,
   type ObjectTable,
   type WorkerResult,
@@ -24,14 +26,12 @@ import {
   type WorkerStartup,
   type WorkerUpdate,
 } from "./successor-workers";
-import { getStateHash, hasSeenFingerprint, writeStateFingerprint } from "./fingerprints";
-import { forEachSuccessor, type Successor } from "./successors";
+import { forEachSuccessor } from "./successors";
 import { readWorkerProgram } from "./typescript/spec/worker-program";
 import { installWorkerValues } from "./typescript/spec/worker-values";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import {
   freezeStringOrder,
-  getFingerprintError,
   getModelValueCount,
   getRankedCount,
   getRankedStrings,
@@ -104,6 +104,7 @@ const work = async (data: WorkerData) => {
       loadModule: (name) => modules.get(name),
       loadClass: (name) => classes.get(name),
       preparedModules,
+      natives,
       localFacts: start.program.localFacts,
     },
     () => {
@@ -135,7 +136,6 @@ const work = async (data: WorkerData) => {
   raiseValueFlags(startup.flags);
   if (getValueFlags() !== startup.flags) return end();
   const decode = createStateDecoder(environment.variables.length);
-  const encodedAt = new Map<number, number>();
   const queued = new Map<
     number,
     { state: Value[] | undefined; level: number; table: ObjectTable }
@@ -207,8 +207,9 @@ const work = async (data: WorkerData) => {
     isShown = false;
     environment.runtime.getLevel = (state) => (state === parent ? entry.level : entry.level + 1);
     environment.runtime.getCurrentState = () => parent;
-    const successors: Successor[] = [];
+    const actions: (string | undefined)[] = [];
     const marks: number[] = [];
+    const successors = createSuccessorList(seenSlots, startup.isRepeatSkipped);
     const isThrown = (() => {
       try {
         forEachSuccessor(
@@ -216,8 +217,9 @@ const work = async (data: WorkerData) => {
           parent,
           environment,
           (successor) => {
-            successors.push(successor);
+            actions.push(successor.action);
             marks.push(getRankedCount() - rankedCount);
+            successors.add(successor.state);
             return false;
           },
           search.spec.scope,
@@ -237,41 +239,19 @@ const work = async (data: WorkerData) => {
       isOrdered &&
       getValueFlags() === flags &&
       getModelValueCount() === modelValueCount;
-    const hashes = new Int32Array(successors.length).fill(-1);
-    const fingerprints = new Int32Array(2 * successors.length);
-    if (isKept) {
-      for (const [position, successor] of successors.entries()) {
-        if (successor.state.some((value) => getFingerprintError(value) !== undefined)) continue;
-        hashes[position] = getStateHash(successor.state);
-        writeStateFingerprint(successor.state, fingerprints.subarray(2 * position));
-      }
-    }
     const numbers = entry.table.numbers;
     const encoded: (EncodedStates | undefined)[] = [];
-    encodedAt.clear();
     const isEncoded =
       isKept &&
-      successors.every((successor, position) => {
-        const hash = hashes[position];
-        const first = fingerprints[2 * position];
-        const second = fingerprints[2 * position + 1];
-        if (hash !== -1 && hasSeenFingerprint(seenSlots, hash, first, second)) {
-          encoded.push(undefined);
-          return true;
-        }
-        const earlier = startup.isRepeatSkipped && hash !== -1 ? encodedAt.get(hash) : undefined;
-        if (
-          earlier !== undefined &&
-          fingerprints[2 * earlier] === first &&
-          fingerprints[2 * earlier + 1] === second
-        ) {
-          encoded.push(encoded[earlier]);
+      successors.states.every((state, position) => {
+        if (state === undefined) {
+          const earlier = successors.repeats[position];
+          encoded.push(earlier === -1 ? undefined : encoded[earlier]);
           return true;
         }
         const encoder = createStateEncoder();
-        if (!encoder.encode(successor.state, numbers)) return false;
+        if (!encoder.encode(state, numbers)) return false;
         encoded.push(encoder.finish());
-        if (hash !== -1 && earlier === undefined) encodedAt.set(hash, position);
         return true;
       });
     const result: WorkerResult = {
@@ -279,9 +259,9 @@ const work = async (data: WorkerData) => {
       epoch: entry.table.epoch,
       overhead: getThreadTime() - expandedAt,
       successors: isEncoded ? encoded : undefined,
-      hashes: isEncoded ? hashes : undefined,
-      fingerprints: isEncoded ? fingerprints : undefined,
-      actions: successors.map((successor) => successor.action),
+      hashes: isEncoded ? Int32Array.from(successors.hashes) : undefined,
+      fingerprints: isEncoded ? Int32Array.from(successors.fingerprints) : undefined,
+      actions,
       strings,
       marks,
       flags,

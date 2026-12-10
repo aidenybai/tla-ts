@@ -8,6 +8,7 @@ import {
 } from "../../values";
 import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
+import { getUnitsOf } from "./units";
 
 export interface EvalKey {
   source: string;
@@ -392,16 +393,13 @@ export type FunctionEntry =
   | { kind: "unknown"; key: FunctionKey }
   | { kind: "compiled"; key: FunctionKey; code: string; production: string };
 
-const getUnits = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
-
 const getBool = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 
 const getKey = (key: EvalKey) =>
-  `[goal |-> "eval", source |-> ${getUnits(key.source)}, strict |-> ${getBool(key.isStrict)}, newTarget |-> ${getBool(key.isInFunction)}, superProperty |-> ${getBool(key.hasSuperProperty)}, superCall |-> ${getBool(key.hasSuperCall)}, privateNames |-> {${key.privateNames.map(getUnits).join(", ")}}]`;
+  `[goal |-> "eval", source |-> ${getUnitsOf(key.source)}, strict |-> ${getBool(key.isStrict)}, newTarget |-> ${getBool(key.isInFunction)}, superProperty |-> ${getBool(key.hasSuperProperty)}, superCall |-> ${getBool(key.hasSuperCall)}, privateNames |-> {${key.privateNames.map(getUnitsOf).join(", ")}}]`;
 
 const getFunctionKey = (key: FunctionKey) =>
-  `[goal |-> "${key.kind}", params |-> ${getUnits(key.params)}, body |-> ${getUnits(key.body)}]`;
+  `[goal |-> "${key.kind}", params |-> ${getUnitsOf(key.params)}, body |-> ${getUnitsOf(key.body)}]`;
 
 const MOST_LEARNED_SOURCES = 64;
 
@@ -552,7 +550,7 @@ export const getEvalDefinitions = (
      LET env == AllocEnv([proto.s EXCEPT !.evalCount = @ + 1],
                          [kind |-> "declarative", outer |-> proto.s.globalEnv, b |-> <<>>, parse |-> proto.s.evalCount + 1])
          f == CodeFunctionCreate(env.s, Val(proto), FunctionCode(parsed.code), FALSE, env.e, NoPrivateEnvironment)
-         s1 == SetFunctionName(f.s, f.v, Str(${getUnits("anonymous")}), <<>>)
+         s1 == SetFunctionName(f.s, f.v, Str(${getUnitsOf("anonymous")}), <<>>)
      IN Ok(GiveFunctionPrototype(s1, parsed.production, f.v), f.v)`,
     },
   ];

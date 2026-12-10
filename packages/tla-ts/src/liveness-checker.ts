@@ -792,13 +792,21 @@ export const createLiveGraph = <State>(
       }
       case "And": {
         const operands = expression.operands.map(compileCheck);
-        return (state, row, offset, next) =>
-          operands.every((operand) => operand(state, row, offset, next));
+        return (state, row, offset, next) => {
+          for (let position = 0; position < operands.length; position++) {
+            if (!operands[position](state, row, offset, next)) return false;
+          }
+          return true;
+        };
       }
       case "Or": {
         const operands = expression.operands.map(compileCheck);
-        return (state, row, offset, next) =>
-          operands.some((operand) => operand(state, row, offset, next));
+        return (state, row, offset, next) => {
+          for (let position = 0; position < operands.length; position++) {
+            if (operands[position](state, row, offset, next)) return true;
+          }
+          return false;
+        };
       }
       case "Next": {
         const body = compileCheck(expression.body);
@@ -997,7 +1005,10 @@ export const createLiveGraph = <State>(
   ) => {
     const checks = behavior.checks.nodes[node];
     if (!(checks instanceof Int32Array)) {
-      return checks.every((check) => runCheck(check, state, row, offset));
+      for (let position = 0; position < checks.length; position++) {
+        if (!runCheck(checks[position], state, row, offset)) return false;
+      }
+      return true;
     }
     for (let position = 0; position < checks.length; position++) {
       const literal: number = checks[position];

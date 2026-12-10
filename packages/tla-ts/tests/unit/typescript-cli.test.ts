@@ -697,6 +697,38 @@ describe("the CLI with TypeScript files", () => {
   });
 
   it.each([
+    ["fs.length > 1", "[]"],
+    ["fs.length === 1 && fs[0](a) === 1", '["thrown"]'],
+  ])(
+    "agrees with Node where an overloaded export with a rest implementation throws where %s",
+    (thrownWhere, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "apply.ts"),
+        `export function apply(a: 0 | 1): number;\nexport function apply(a: 0 | 1, f: (value: 0 | 1) => 0 | 1): number;\nexport function apply(a: 0 | 1, ...fs: Array<(value: 0 | 1) => 0 | 1>): number {\n  if (${thrownWhere}) throw new Error("thrown");\n  return a;\n}\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { apply } = await import(${JSON.stringify(pathToFileURL(join(directory, "apply.ts")).href)});\nconst thrown = new Set();\nconst tables = [[0, 0], [0, 1], [1, 0], [1, 1]].map((row) => (value) => row[value]);\nfor (const a of [0, 1]) {\n  for (const call of [() => apply(a), ...tables.map((table) => () => apply(a, table))]) {\n    try {\n      call();\n    } catch (error) {\n      thrown.add(error.message);\n    }\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "apply.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls apply by its signature (a: 0 | 1, f: (value: 0 | 1) => 0 | 1): number, of 2, which takes the most parameters",
+      );
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "apply throws: thrown",
+      );
+    },
+  );
+
+  it.each([
     ["s.length > 2", "[]"],
     ['s === "°C"', '["thrown"]'],
   ])(
@@ -1028,6 +1060,51 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain(NOTES[0]);
       expect(result.stdout).toContain('the second argument was:\n"add 11"');
     });
+  });
+
+  it("checks a program whose text holds TLA+ that binds a name the runtime defines", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "quoted.ts"),
+      '// F(a) == LET L == 1 IN a\nif ([1, 2].length !== 2) throw new Error("length");\n',
+    );
+    expect(runNode(directory, "quoted.ts").status).toBe(0);
+    const result = runCli(directory, ["quoted.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+  });
+
+  it("reports a program file that doesn't exist instead of crashing", () => {
+    const directory = copyFixtures("passing");
+    const result = runCli(directory, ["missing.ts"]);
+    expect(result.status).toBe(255);
+    expect(result.stderr).toContain("TlaTypeScriptError: Can't read missing.ts");
+    expect(result.stderr).not.toContain("tla-ts crashed");
+  });
+
+  it("reports a loop whose iterations repeat a state, which Node runs forever", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "endless.ts"),
+      "export const shrink = (values: number[], size: number) => {\n  while (values.length > size) values.pop();\n  return values.length;\n};\n",
+    );
+    const result = runCli(directory, ["endless.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      'the second argument was:\n"A loop never ends: its iterations repeat a state"',
+    );
+  });
+
+  it("checks the SMT solver's mix as a function that leaves the program's state as it was", () => {
+    const directory = copyFixtures("passing");
+    const hash = join(import.meta.dirname, "../../src/prover/smt/solver/hash.ts");
+    writeFileSync(
+      join(directory, "mix.ts"),
+      `import { mkMix } from ${JSON.stringify(hash)};\nexport const mixOnce = (value: number) => mkMix(value, 1, 2);\n`,
+    );
+    const result = runCli(directory, ["mix.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("0 states generated, 0 distinct states found");
   });
 
   describe("stops where the spec binds an export's name again after it defines it", () => {

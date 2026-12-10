@@ -1,4 +1,5 @@
 import { TlaError } from "../../errors";
+import { getUnitsOf } from "./units";
 interface Definition {
   name: string;
   text: string;
@@ -297,12 +298,9 @@ export const createLibrary = (files: JsTlaFiles): Library => {
   };
 };
 
-const getUnits = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
-
 export const foldNames = (text: string) =>
   text.replace(/\b(N|SV)\("((?:[^"\\]|\\.)*)"\)/g, (_value, operator: string, literal: string) => {
-    const units = getUnits(JSON.parse(`"${literal}"`));
+    const units = getUnitsOf(JSON.parse(`"${literal}"`));
     return operator === "N" ? units : `Str(${units})`;
   });
 

@@ -28,7 +28,7 @@ export default defineConfig({
     },
     format: ["esm", "cjs"],
     hash: false,
-    minify: process.env.NODE_ENV === "production",
+    minify: process.env.NODE_ENV === "production" && { codegen: { asciiOnly: true } },
     outDir: "./dist",
     platform: "neutral",
     target: "esnext",

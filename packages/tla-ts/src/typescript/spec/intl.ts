@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { getUnitsOf } from "./runtime";
+import { getUnitsOf } from "./units";
 import { joinInHalves } from "./units";
 
 type Validator = (value: unknown) => boolean;

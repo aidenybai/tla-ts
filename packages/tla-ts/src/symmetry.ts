@@ -9,6 +9,7 @@ import { parenthesizedRanges } from "./parser";
 import { getKeyName } from "./resolve";
 import {
   compareValues,
+  createChangedFunction,
   createFunction,
   createSet,
   createSortedFunction,
@@ -266,7 +267,7 @@ export const permuteValue = (value: Value, images: Images): Value => {
     }
     return range === functionValue.range
       ? functionValue
-      : createSortedFunction(functionValue.domain, range);
+      : createChangedFunction(functionValue, range);
   }
   if (kind === "Interval" || !isSetValue(value) || !isEnumerable(value)) return value;
   const set = toFiniteSet(value);

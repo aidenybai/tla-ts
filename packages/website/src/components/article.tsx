@@ -1,6 +1,9 @@
 import { IconChevronSm } from "@pierre/icons";
+import { Slider } from "@base-ui/react/slider";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
+import { PlayPauseIcon } from "@/components/play-pause-icon";
+import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { ScrollFade } from "@/components/scroll-fade";
 import { getSectionId } from "@/lib/section-id";
@@ -126,6 +129,7 @@ interface BylineProps {
   author: string;
   authorHref: string;
   date: string;
+  readTime: string;
   children: string;
 }
 
@@ -134,8 +138,83 @@ const ArticleByline = (props: BylineProps) => (
     <Link href={props.authorHref}>{props.author}</Link>
     {" · "}
     <time dateTime={props.date}>{props.children}</time>
+    {" · "}
+    {props.readTime}
   </p>
 );
+
+const formatTime = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
+interface ListenProps {
+  src: string;
+  duration: number;
+}
+
+const ArticleListen = (props: ListenProps) => {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [isPaused, setIsPaused] = useState(true);
+  const [hasStarted, setHasStarted] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  return (
+    <div className="mt-4 flex items-center gap-3">
+      <audio
+        ref={audioRef}
+        src={props.src}
+        preload="none"
+        onPlay={() => {
+          setIsPaused(false);
+          setHasStarted(true);
+        }}
+        onPause={() => setIsPaused(true)}
+        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+      />
+      <Button
+        onClick={() => {
+          if (isPaused) void audioRef.current?.play().catch(() => undefined);
+          else audioRef.current?.pause();
+        }}
+      >
+        <span data-icon="inline-start" className="flex">
+          <PlayPauseIcon isPaused={isPaused} />
+        </span>
+        {isPaused ? "Listen" : "Pause"}
+        {!hasStarted && (
+          <span className="text-faint tabular-nums">{formatTime(props.duration)}</span>
+        )}
+      </Button>
+      {hasStarted && (
+        <>
+          <Slider.Root
+            value={currentTime}
+            max={props.duration}
+            step={5}
+            largeStep={30}
+            onValueChange={(value) => {
+              if (audioRef.current) audioRef.current.currentTime = value;
+              setCurrentTime(value);
+            }}
+            className="min-w-0 flex-1 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
+          >
+            <Slider.Control className="flex h-8 cursor-pointer touch-none items-center">
+              <Slider.Track className="h-1 w-full rounded-full bg-border">
+                <Slider.Indicator className="rounded-full bg-foreground" />
+                <Slider.Thumb
+                  getAriaLabel={() => "Seek"}
+                  getAriaValueText={(_formattedValue, value) => formatTime(value)}
+                  className="size-3 rounded-full bg-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-faint"
+                />
+              </Slider.Track>
+            </Slider.Control>
+          </Slider.Root>
+          <span className="text-sm text-faint tabular-nums">
+            {formatTime(currentTime)} / {formatTime(props.duration)}
+          </span>
+        </>
+      )}
+    </div>
+  );
+};
 
 const ArticleBody = (props: PartProps) => (
   <div className="mt-8 flex flex-col gap-4 max-sm:[&_aside]:text-wrap max-sm:[&_aside]:hyphens-auto max-sm:[&>p]:text-wrap max-sm:[&>p]:hyphens-auto max-sm:[&>section>p]:text-wrap max-sm:[&>section>p]:hyphens-auto [&>section]:mt-6">
@@ -156,5 +235,6 @@ export const Article = {
   Title: ArticleTitle,
   Byline: ArticleByline,
   Body: ArticleBody,
+  Listen: ArticleListen,
   Aside: ArticleAside,
 };

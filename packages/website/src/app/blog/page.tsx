@@ -3,7 +3,8 @@ import { Article } from "@/components/article";
 import { Code } from "@/components/code";
 import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
-import { BugCount, CaseStudies } from "@/components/found-bugs";
+import { Tweet } from "react-tweet";
+import { CaseStudies } from "@/components/found-bugs";
 import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
@@ -14,14 +15,15 @@ const REASON_TITLE = "Verification is the bottleneck";
 const TODAY_TITLE = "Formal verification today";
 const WHY_TITLE = "This is why I made TLA-ts.";
 const EXAMPLE_TITLE = "An example";
-const SCALE_TITLE = "Trying it on 100+ packages";
+const SCALE_TITLE = "Trying it in real life";
 const INTERNALS_TITLE = "Under the hood";
 const LIMITS_TITLE = "Limitations";
 const NEXT_TITLE = "What’s next";
 const CLOSING_TITLE = "It’s time to formalize all software!!";
 
 const SHIFT_PARAGRAPHS = [
-  "I think software engineering is broadly going through a large shift to “verification engineering”. Agents are great at generating code and it’s obviously impractical to code review all of it. Instead, you want to design an “environment” where the agent can match whatever your intent is, and since 2023/24 that environment has gone from human review → adversarial code review → agents writing better e2e tests → swarms of adversarial agents → newer ideas like DST (deterministic simulation testing) and formal verification. Coding is evolving into creating the system around a program rather than writing the program itself.",
+  'I think software engineering is broadly shifting toward "verification engineering." Agents can generate more code than humans can review, so implementation is no longer the only bottleneck. You need an environment that tells the agent whether its code matches your intent. Types, tests, simulations, proofs, and production signals each check specific behavior and return failures the agent can act on.',
+  "Since 2023/24, we have layered human review, adversarial review, agent-written end-to-end tests, adversarial agents, deterministic simulation testing, and formal verification. These methods have not replaced one another! Coding is becoming less about writing every line and more about defining what must remain “true”, then building the checks that separate correct behavior from plausible looking code.",
 ];
 
 const REASON_PARAGRAPHS = [
@@ -31,27 +33,32 @@ const REASON_PARAGRAPHS = [
   "Enter formal verification, which exhaustively verifies correctness.",
 ];
 
-const TODAY_PARAGRAPHS = [
-  "Today, formal verification with agents (for software engineering) mostly looks like using languages like Lean 4 or TLA+ to write proofs and formalize certain behaviors of a program. There are different levels to it: (1) types (e.g. in TypeScript) are a form of formal verification, where you assert that a variable is a string, (2) TLA+ allows for model checking, where you pre-iterate through the states of a program, and (3) Lean/TLAPS let you fully prove a program out.",
-  "But this comes with some inherent problems. First, you need to ensure your intent matches the behavior of the program (these are typically logic or “intent mismatch” errors). Then you need to keep a separate file in sync: if you have `Dashboard.tsx`, you also need a `Dashboard.tla` file to model check or prove it. And if the spec doesn’t match the code, it is wrong, which is exactly what happens when the code drifts and the spec is outdated.",
+const TODAY_INTRO =
+  "Today, formal verification with agents (for software engineering) mostly looks like using languages like Lean 4 or TLA+ to write proofs and formalize certain behaviors of a program. There are different degrees of strictness/exhaustiveness to it:";
+const TODAY_LEVELS = [
+  "Types (e.g. in TypeScript) are a form of formal verification, where you assert that a variable is a string",
+  "TLA+ allows for model checking, where you pre-iterate through the states of a program, and",
+  "Lean/TLAPS let you fully prove a program out (this is the most exhaustive option)",
 ];
+const TODAY_PROBLEMS =
+  "But this comes with some inherent problems. First, you need to ensure your intent matches the behavior of the program (these are typically logic or “intent mismatch” errors). For example, an underspecified prompt could fix the wrong thing, where the model misunderstood what you meant. Then you need to keep a separate file in sync: if you have `Dashboard.tsx`, you also need a `Dashboard.tla` file to model, check or prove it. And if the spec doesn’t match the code, it is wrong, which is exactly what happens when the code drifts and the spec is outdated.";
 
-const WHY_INTRO =
-  "I’m a JavaScript nerd at heart, and JavaScript has honestly always been unreliable to write (for a long list of reasons). TypeScript solved some of those problems, but what if you took it to the max?";
-const WHY_COUNTER = "TLA-ts starts from the code you already have. Say you have a counter:";
+const WHY_TRANSPILE =
+  "TLA-ts transpiles TypeScript into TLA+ and model checks it. The variables become state, functions become possible transitions, and boolean checks define what must remain true. This allows you to write the implementation and the model as the same file!";
+const WHY_COUNTER = "Say you have a counter:";
 const WHY_CORRECT =
   "You do still have to say what “correct” means (there’s honestly no way around this), but you write it as a normal exported function that returns true/false, right next to your code instead of in a separate `counter.tla` file:";
 const WHY_RUN =
   "Then you run `npx tla counter.ts`. It turns your file into a TLA+ model, checks every state it can get into, and tells you the steps that break it (you can model check or prove, depending on how strict you want to be). Here’s what comes back (trimmed):";
-const WHY_RESULT =
-  "Nobody wrote a test that calls `increment` three times. TLA-ts just tried every call it could make until `small` came back false.";
 const WHY_PARAGRAPHS = [
   "It’s mostly for people who don’t know formal verification and don’t want to spend a month learning it. You don’t write TLA+ or proofs, you just ask your agent to run it and see if it finds a real bug. The translation is a normal program and not a model call, so it doesn’t cost tokens. And as the project matures you keep the checks around to catch regressions (the model is rebuilt from the code every time, so there’s no spec to drift).",
   "This is very exciting, because potentially for the first time we can write programs that are formally correct. That has real implications for things like security, in a day and age where AI cyber capabilities are getting increasingly potent in an environment of insecure, human-coded software.",
 ];
 
 const INTERNALS_PARAGRAPHS = [
-  "Under the hood, I ended up reimplementing all of TLA+, including the prover and solver backends, in TypeScript. Dubious if this was a good idea, but I think you need control over everything to do it well (I also wanted it to run in the browser lol, and only Z3 had a WASM build). The nice thing about owning the whole stack is that when something breaks, you get the steps back in terms of your own TypeScript and not some TLA+ trace you have to decode.",
+  "I ended up reimplementing the entirety of TLC (the TLA+ checker) and TLAPS (the proof system and the prover backends), in TypeScript. I also modeled the entirety of Ecma262 semantics (at least what runs in test262) in TLA+ (as `JS.tla`).",
+  "Roughly what happens is TypeScript is translated to a TLA-ts intermediate representation of TLA+ and `JS.tla`, that is checked, and violations are surfaced.",
+  "Admittedly this is a bit dubious, but I think you need control over everything to do it well (I also wanted it to run in the browser lol). The very nice thing about this setup is TLA-ts can run on TLA-ts, meaning it literally dogfoods itself.",
 ];
 
 const LIMITS_PARAGRAPHS = [
@@ -60,9 +67,8 @@ const LIMITS_PARAGRAPHS = [
 ];
 
 const NEXT_PARAGRAPHS = [
-  "If we can formalize programs, we can get the kind of advances we’ve had in math: agents write code, check its behavior, find counterexamples, fix them, and repeat. And JavaScript runs everywhere (servers, mobile devices, desktop apps, basically the entire web), so we should probably make more of it correct.",
-  "TLA-ts only works for TypeScript and JavaScript today. But if this works, we should do it for every language.",
-  "This is open source, so please try it and contribute ideas or issues:",
+  "Formalizing software could do for code what formalization did for math. JavaScript runs everywhere (servers, mobile devices, desktop apps, basically the entire web), so we should probably make more of it correct.",
+  "TLA-ts only works for TypeScript and JavaScript today. It’s also open source:",
 ];
 
 const renderProse = (text: string) =>
@@ -111,20 +117,33 @@ const Page = () => (
       </Article.Contents>
     </Article.Navigation>
     <Article.Title>Formally Verified TypeScript</Article.Title>
-    <Article.Byline author="Aiden Bai" authorHref="https://aidenybai.com" date="2026-12-06">
+    <Article.Byline
+      author="Aiden Bai"
+      authorHref="https://aidenybai.com"
+      date="2026-12-06"
+      readTime="9 min read"
+    >
       December 6, 2026
     </Article.Byline>
+    <Article.Listen src="/blog.mp3" duration={709} />
     <Article.Body>
       <p className="text-pretty">
         Math is experiencing a renaissance as agents improve at formal verification. In just the
-        past 3 months, leading frontier model labs have solved multiple holy grail millennium prize
-        problems. Formal verification in math has traditionally made a lot of sense, since there is
-        almost always an objective true or false. Conversely, subjectively-graded fields like law or
+        past 3 months, leading frontier model labs have solved{" "}
+        <Link href="https://openai.com/index/navier-stokes-solution/">multiple</Link>{" "}
+        <Link href="https://www.scientificamerican.com/article/humans-and-ai-race-to-blow-up-maths-toughest-equations/">
+          holy grail
+        </Link>{" "}
+        <Link href="https://en.wikipedia.org/wiki/Alp%C3%B6ge's_proof_of_the_Riemann_hypothesis">
+          millennium prize problems
+        </Link>
+        . Formal verification in math has traditionally made a lot of sense, since there is almost
+        always an objective true or false. Conversely, subjectively-graded fields like law or
         writing have seen much slower progress.
       </p>
       <p className="text-pretty">
-        In software engineering, we’re seeing rapid progress, but not as exponential as math. Active
-        coding (writing syntax and creating files) is solved, but it’s hard to ensure robust
+        Software engineering is advancing rapidly, though its progress has been less dramatic.
+        Active coding (writing syntax and creating files) is solved, but it’s hard to ensure robust
         software and good performance, and it’s super difficult to say a program is exhaustively
         right or wrong. Today we do testing, which is a program that tests the main program.
       </p>
@@ -138,25 +157,26 @@ const Page = () => (
         edge case and you’re susceptible to vulnerabilities and attacks.
       </p>
       <p className="text-pretty">
-        I’m excited to share a preview of TLA-ts, which formally verifies TypeScript. Agents can now
-        write code faster than anyone can check it, and the bottleneck in software engineering is
-        moving to a question of <em>verifying</em> the code.
+        This is why I’m excited to share a preview of TLA-ts - formal verification in TypeScript.
       </p>
       <p className="text-pretty">
-        TLA-ts solves this by taking your existing TypeScript/JavaScript code, turning it into TLA+,
-        and giving your coding agent the sequences of events that break it (the kind of bugs you
-        probably wouldn’t think to write a test for).
+        TLA-ts takes your existing TypeScript/JavaScript code and turns it into TLA+, giving your
+        coding agent the sequences of events that break it (the kind of bugs you probably wouldn’t
+        think to write a test for). Agents can now write code faster than anyone can check it, and
+        the bottleneck in software engineering is moving to a question of <em>verifying</em> the
+        code.
       </p>
       <p className="text-pretty">
-        If you haven’t seen it yet, you can ask your agent to check out the website or just poke
-        around the GitHub repo.
+        If you haven’t seen it yet, you can ask your agent to check out the{" "}
+        <Link href="/">website</Link> or just poke around the{" "}
+        <Link href="https://github.com/aidenybai/tla-ts">GitHub repo</Link>.
       </p>
       <ProjectLinks />
       <Section.Root>
         <Section.Title>{BACKGROUND_TITLE}</Section.Title>
         <p className="text-pretty italic">
-          Before we start, this article is a collection of ramblings by a human, primarily for human
-          consumption.
+          Before we start, I tend to ramble. I’ve tried to clean it up for cohesion with Claude, but
+          please bear with me.
         </p>
         <p className="text-pretty">
           Recently I’ve been really into formal verification. I first learned about Lean in 2023 and
@@ -166,19 +186,24 @@ const Page = () => (
         </p>
         <p className="text-pretty">
           Jump to 2026 and everything has radically changed. In mathematics land, there seems to be
-          a new proof coming out every week (see{" "}
+          a{" "}
           <Link href="https://en.wikipedia.org/wiki/Alp%C3%B6ge's_proof_of_the_Riemann_hypothesis">
-            Riemann
+            new proof coming out every week
           </Link>
-          ). And in software, code generation is more or less solved, which is what got my
-          attention: there’s now a significant amount of hype from very prolific developers (see{" "}
-          <Link href="https://x.com/bcherny/status/2102543349102338309">Boris tweet</Link>,{" "}
-          <Link href="https://x.com/poteto/status/2118416074601545968">poteto tweet</Link>) using
-          formal verification to check their systems for bugs.
+          . And in software, code generation is more or less solved, which is what got my attention.
+          There’s now a{" "}
+          <Link href="https://x.com/bcherny/status/2102543349102338309">
+            significant amount of hype
+          </Link>{" "}
+          from{" "}
+          <Link href="https://x.com/poteto/status/2118416074601545968">
+            very prolific developers
+          </Link>{" "}
+          using formal verification to check their systems for bugs.
         </p>
         <Paragraphs>{SHIFT_PARAGRAPHS}</Paragraphs>
         <Article.Aside>
-          if you kind of think about it, this is how large codebases have always been done, on an
+          If you kind of think about it, this is how large codebases have always been done, on an
           org level there are frontend devs, backend devs, QA engineers, DevOps, just now agents are
           automating the former, and since agents can produce way more code than humans can, it now
           requires a greater emphasis on how to constrain the outputs from noise to signal.
@@ -190,17 +215,27 @@ const Page = () => (
       </Section.Root>
       <Section.Root>
         <Section.Title>{TODAY_TITLE}</Section.Title>
-        <Paragraphs>{TODAY_PARAGRAPHS}</Paragraphs>
+        <Paragraphs>{[TODAY_INTRO]}</Paragraphs>
+        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-pretty marker:text-faint">
+          {TODAY_LEVELS.map((level) => (
+            <li key={level}>{level}</li>
+          ))}
+        </ol>
+        <Paragraphs>{[TODAY_PROBLEMS]}</Paragraphs>
       </Section.Root>
       <Section.Root>
         <Section.Title>{WHY_TITLE}</Section.Title>
-        <Paragraphs>{[WHY_INTRO, WHY_COUNTER]}</Paragraphs>
+        <p className="text-pretty">
+          I’m a JavaScript nerd at heart, and JavaScript has honestly always been unreliable to
+          write (for a <Link href="https://github.com/denysdovhan/wtfjs">long list of reasons</Link>
+          ). TypeScript solved some of those problems, but what if you took it to the max?
+        </p>
+        <Paragraphs>{[WHY_TRANSPILE, WHY_COUNTER]}</Paragraphs>
         <Snippet name="counter.ts.txt" />
         <Paragraphs>{[WHY_CORRECT]}</Paragraphs>
         <Snippet name="small.ts.txt" />
         <Paragraphs>{[WHY_RUN]}</Paragraphs>
         <Snippet name="counter-trace.txt" />
-        <Paragraphs>{[WHY_RESULT]}</Paragraphs>
         <Paragraphs>{WHY_PARAGRAPHS}</Paragraphs>
       </Section.Root>
       <Section.Root>
@@ -219,23 +254,25 @@ const Page = () => (
           <Example.Tour />
         </Example.Root>
         <p className="text-pretty">
-          This is why TLA+ is useful for race conditions and ordering bugs (
-          <Link href="https://x.com/BHolmesDev/status/2127203647180410992">Ben Holmes tweet</Link>).
-          It checks sequences that you probably wouldn’t think to write as tests.
-        </p>
-        <p className="text-pretty">
-          The state machine already exists in your program. It’s often hidden across booleans,
-          promises, callbacks, effects, and conditionals (
-          <Link href="https://x.com/steveruizok/status/2116552016218710389">Steve Ruiz tweet</Link>,{" "}
-          <Link href="https://x.com/poteto/status/2112736749281759566">poteto statechart</Link>).
-          TLA-ts tries to extract that state machine and check it.
+          This is why TLA+ is useful for{" "}
+          <Link href="https://x.com/BHolmesDev/status/2127203647180410992">
+            race conditions and ordering bugs
+          </Link>
+          . This makes sense as on a real codebase, you can almost think of your codebase as a bunch
+          of{" "}
+          <Link href="https://x.com/steveruizok/status/2116552016218710389">
+            implicit (or explicit)
+          </Link>{" "}
+          <Link href="https://x.com/poteto/status/2112736749281759566">state machines</Link>.
+          Because of this property,{" "}
+          <strong>
+            TLA-ts can check sequences that you probably wouldn’t even think to write as tests.
+          </strong>
         </p>
       </Section.Root>
       <Section.Root>
         <Section.Title>{SCALE_TITLE}</Section.Title>
-        <p className="text-pretty">
-          I tried TLA-ts on more than 100 JavaScript packages and found <BugCount /> bugs.
-        </p>
+        <p className="text-pretty">I tried TLA-ts to find bugs in popular JavaScript packages.</p>
         <CaseStudies />
         <p className="text-pretty">
           {renderProse(
@@ -256,25 +293,30 @@ const Page = () => (
         <Snippet name="waiting.ts.txt" />
         <p className="text-pretty">
           {renderProse(
-            "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time, which is exactly the kind of thing I’d never think to test. TLA-ts found this one (",
+            "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time, which is exactly the kind of thing I’d never think to test. ",
           )}
-          <Link href="https://github.com/aidenybai/solid/pull/1">here’s the fix</Link>).
+          <Link href="https://github.com/aidenybai/solid/pull/1">TLA-ts found this one</Link>.
         </p>
         <p className="text-pretty">
           {renderProse(
-            "I did all of this with my agent. For each package it read the code, wrote the checks, ran TLA-ts, and dug into whatever came back. When something broke, TLA-ts gave it the exact steps to reproduce it, which made the fix pretty straightforward.",
+            "I did all of this with my agent. For each package, it read the implementation and wrote a small `.tla.ts` model of the relevant state transitions.",
           )}
         </p>
         <p className="text-pretty">
           {renderProse(
-            "You don’t need to know TLA+ to use it. Just run `npx tla [file].ts`, or paste the install prompt into your agent and let it figure it out.",
+            "Then, TLA-ts explored the possible orderings and found one where two calls waited at once (one of them never settled). It returned the exact sequence, which the agent used to reproduce the bug in the real implementation.",
+          )}
+        </p>
+        <p className="text-pretty">
+          {renderProse(
+            "The intention is you can just write TypeScript and find bugs - you don’t need to know TLA+ to use it! Just run `npx tla [file].ts`, or paste the install prompt into your agent and let it figure it out.",
           )}
         </p>
       </Section.Root>
       <Section.Root>
         <Section.Title>{INTERNALS_TITLE}</Section.Title>
         <Paragraphs>{INTERNALS_PARAGRAPHS}</Paragraphs>
-        <p className="text-pretty">You can see the underlying mechanisms in the playground.</p>
+        <p className="text-pretty">It’ll be easier for you to see for yourself:</p>
         <div className="flex">
           <PlaygroundLink />
         </div>
@@ -287,10 +329,8 @@ const Page = () => (
         <Section.Title>{NEXT_TITLE}</Section.Title>
         <p className="text-pretty">
           I’ve always been obsessed with the dream of formalizing all software. I mean… who isn’t?
-          It’s the holy grail (
-          <Link href="https://x.com/aidenybai/status/2113410369356226944">my tweet</Link>), and the
-          implications are incredibly useful.
         </p>
+        <Tweet id="2113410369356226944" />
         <Paragraphs>{NEXT_PARAGRAPHS}</Paragraphs>
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-pretty marker:text-faint">
           <li>
@@ -303,9 +343,6 @@ const Page = () => (
             <InlineCode>npx tla</InlineCode>
           </li>
         </ul>
-        <p className="text-pretty">
-          You can also reply with your code and I’ll try to find bugs in it with my agent.
-        </p>
       </Section.Root>
       <Section.Root>
         <Section.Title>{CLOSING_TITLE}</Section.Title>

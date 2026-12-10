@@ -671,6 +671,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     evaluatedState = entry.state;
     evaluatedLevel = level;
     const source = stateWriter && search.getGraphState(entry.state, entry.fingerprint, level);
+    let isViolated = false;
     try {
       const isPassed = (covered?.actions ?? nextActions).every((action) => {
         const successors: Value[][] = [];
@@ -695,11 +696,15 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
                 }
                 return isNew;
               },
-              () => false,
+              () => {
+                isViolated = true;
+                return false;
+              },
             ),
         );
       });
-      if (isPassed) return;
+      // TLC's printTrace throws a ClassCastException on the main thread, which its invariant and action-property catches swallow without -continue, so a violation ends the replay with no nested expressions.
+      if (isPassed || (isViolated && !isContinued)) return;
     } catch (error) {
       if (isStackOverflow(error)) {
         output({ kind: "nested-expressions", callStack: [] });
@@ -781,7 +786,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       }
       if (errorEntry && checker.isKeepingCallStack) {
         runtime.getRandom = () => mainRandom;
-        // Deviation from TLC: under -continue, DFIDModelChecker#printTrace throws a ClassCastException on the main thread when the replay fails again, and doNext's catch records it as a general error, so TLC exits 255.
+        // Deviation from TLC: DFIDModelChecker#printTrace throws a ClassCastException on the main thread after setErrState records a failure the replay finds, so TLC exits with the status of a failure it never reports, or 255 under -continue.
         replayExpansion(errorEntry);
       }
       break;

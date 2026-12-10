@@ -3,6 +3,7 @@ import { printCode } from "./code-tree";
 import { getNumber } from "./specialize";
 import { getPresent } from "../../get-present";
 import { TlaInvariantError } from "../../errors";
+import { getUnitsOf } from "./units";
 
 const getIdentifierText = (node: ts.Node) => {
   if (!ts.isIdentifier(node)) throw new TlaInvariantError("A name must be an identifier");
@@ -144,9 +145,6 @@ interface PlainFunction {
   kind: PlainKind;
   isRecursive: boolean;
 }
-
-const getUnits = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
 
 export const isIndexKey = (text: string) =>
   /^(?:0|[1-9][0-9]*)$/.test(text) && Number(text) < 2 ** 32 - 1;
@@ -532,7 +530,7 @@ export const getNativeFunctions = (
         const local = fresh("f");
         lets.push(`LET ${local} == ${value.text} IN`);
         bails.push(`${local}.type = "bail"`);
-        literal = `LPut(${literal}, ${getUnits(key)}, ${local})`;
+        literal = `LPut(${literal}, ${getUnitsOf(key)}, ${local})`;
         locals.set(key, local);
       }
       const fields = read.map((field) => locals.get(field));
@@ -718,7 +716,7 @@ export const getNativeFunctions = (
           ? compileExpression(property.name, scope)
           : undefined;
       if (value === undefined) return undefined;
-      text = `LPut(${text}, ${getUnits(key)}, ${value.isFresh || isBorrowed ? value.text : `LOwn(${value.text})`})`;
+      text = `LPut(${text}, ${getUnitsOf(key)}, ${value.isFresh || isBorrowed ? value.text : `LOwn(${value.text})`})`;
     }
     return { text, isFresh: true };
   };
@@ -740,7 +738,7 @@ export const getNativeFunctions = (
       };
     }
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      return { text: getConstant(`Str(${getUnits(node.text)})`), isFresh: false };
+      return { text: getConstant(`Str(${getUnitsOf(node.text)})`), isFresh: false };
     }
     if (node.kind === ts.SyntaxKind.TrueKeyword) return { text: "True", isFresh: false };
     if (node.kind === ts.SyntaxKind.FalseKeyword) return { text: "False", isFresh: false };
@@ -764,7 +762,7 @@ export const getNativeFunctions = (
         !ts.isIdentifier(node.name) ||
         object === undefined
         ? undefined
-        : { text: `LGet(${object.text}, ${getUnits(node.name.text)})`, isFresh: false };
+        : { text: `LGet(${object.text}, ${getUnitsOf(node.name.text)})`, isFresh: false };
     }
     if (ts.isElementAccessExpression(node)) {
       const object = compileExpression(node.expression, scope);
@@ -899,7 +897,7 @@ export const getNativeFunctions = (
       const base = getPath(node.expression, scope);
       return base === undefined
         ? undefined
-        : { root: base.root, keys: [...base.keys, `Str(${getUnits(node.name.text)})`] };
+        : { root: base.root, keys: [...base.keys, `Str(${getUnitsOf(node.name.text)})`] };
     }
     if (ts.isElementAccessExpression(node) && node.questionDotToken === undefined) {
       const base = getPath(node.expression, scope);

@@ -3059,6 +3059,32 @@ export const kinds = (n: 0 | 1) => {
   });
 });
 
+describe("compares BigInts of many limbs natively", () => {
+  const getSource = (expected: number) =>
+    `const values = [2n ** 3000n, 2n ** 3000n + 1n, -(2n ** 3000n), 3n * 2n ** 2999n, 2n ** 3000n + 2n ** 1500n, 5n];
+export const compare = (n: 0 | 1) => {
+  let less = 0;
+  for (const left of values) {
+    for (const right of values) {
+      if (left < right) less += 1;
+      if (left > right) less += 10;
+      if (left <= right) less += 100;
+      if (left >= right) less += 1000;
+    }
+  }
+  if (n === 1 && less !== ${expected}) throw new Error("wrong: " + less);
+  return less;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(23265), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["RelationalRightThen"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(23265), "off")));
+  });
+});
+
 describe("pops and shortens an array natively", () => {
   const POPPED = "true,two,1,|0|0|undefined|0|2|2|false|3|1|6|1";
   const getSource = (expected: string, last: string) =>
@@ -3639,5 +3665,196 @@ export const tick = () => {
     const native = await checkModel(getSource(2), "default");
     expect(native.message).toContain("too far: 3");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+});
+
+describe("round-trips strings with lone surrogates, NUL and over 8,192 code units natively", () => {
+  const body = `let long = "y";
+for (let index = 0; index < 13; index++) long = long + long;
+const texts = ["", "\\u0000", "a\\u0000b", "\\uD800", "\\uDC00x", "\\u{1F600}", "\\uD83D", long + "z\\uDBFF"];
+const store: Record<string, string> = {};
+let previous = "";
+const describe = (text: string) => {
+  let total = 0;
+  for (let index = 0; index < text.length; index++) total += text.charCodeAt(index) * (index + 1);
+  return text.length + "/" + total;
+};
+const summarize = () => {
+  const read = Object.keys(store).map((key) => describe(key) + "=" + describe(store[key])).join(",");
+  const sorted = [...texts].sort().map(describe).join(",");
+  const order = texts.map((text) => (text < texts[3] ? "<" : text > texts[3] ? ">" : "=")).join("");
+  const methods = [
+    texts[5].codePointAt(0),
+    texts[5].charCodeAt(1),
+    texts[7].slice(-2).charCodeAt(1),
+    texts[2].indexOf("\\u0000"),
+    texts[4].startsWith("\\uDC00"),
+    \`\${texts[6]}\${texts[4]}\` === "\\u{1F600}".slice(0, 1) + "\\uDC00x",
+  ].join(" ");
+  return read + "|" + describe(previous) + "|" + sorted + "|" + order + "|" + methods;
+};
+`;
+  const getSource = (expected: string) =>
+    `${body}export const step = (n: 0 | 1) => {
+  if (Object.keys(store).length > 0 && summarize() !== ${JSON.stringify(expected)}) throw new Error("wrong: " + summarize());
+  for (let index = 0; index < texts.length; index++) store[\`\${texts[index]}\${index}\`] = texts[index] + texts[(index + 1) % texts.length];
+  previous = texts[3] + texts[7] + texts[1] + n;
+  previous = previous.slice(0, -1);
+  return texts[n].length;
+};
+`;
+  const node = spawnSync(
+    process.execPath,
+    ["--input-type=module-typescript", "-e", `${getSource("")}step(0);\nconsole.log(summarize());`],
+    { encoding: "utf8" },
+  ).stdout.trim();
+  const SUMMARY =
+    "1/48=1/0,2/98=4/586,4/591=4/221575,2/55398=3/168296,3/56716=4/449959,3/169180=3/335092,2/55465=8195/4524162350,8195/4523510045=8194/4523059320|8196/4524162289|0/0,1/0,3/391,8194/4523059320,1/55296,1/55357,2/169021,2/56560|<<<=>>><|128512 56832 56319 1 true true";
+
+  it("agrees with Node and JS.tla without falling back", async () => {
+    expect(node).toBe(SUMMARY);
+    const native = await checkModel(getSource(SUMMARY), "differential");
+    expect(native.status).toBe("success");
+    expect(native.fallbacks).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(SUMMARY), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${SUMMARY}!`), "differential");
+    expect(native.message).toContain(`wrong: ${SUMMARY}`);
+    expect(native.fallbacks).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(`${SUMMARY}!`), "off")));
+  });
+});
+
+describe("reads a namespace's local, default, star, missing and uninitialized exports natively", () => {
+  const read = `const names = ["shared", "fromStar", "default", "missing", "early", "late", "then"];
+const summarize = () =>
+  names.map((name) => {
+    const value = (lib as Record<string, unknown>)[name];
+    return name + "=" + (typeof value === "function" ? "f" + value() : String(value));
+  }).join(",");
+`;
+  const getSource = (expected: string) =>
+    `import * as lib from "./lib.ts";
+${read}export const step = (n: 0 | 1) => {
+  if (summarize() !== ${JSON.stringify(expected)}) throw new Error("wrong: " + summarize());
+  return n;
+};
+`;
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+  writeFileSync(
+    join(directory, "other.ts"),
+    "export const shared = 99;\nexport const fromStar = 2;\nexport default 7;\n",
+  );
+  writeFileSync(
+    join(directory, "lib.ts"),
+    `import * as self from "./lib.ts";
+export * from "./other.ts";
+let seen = "none";
+try {
+  seen = String((self as Record<string, unknown>).late) + String((self as Record<string, unknown>).missing);
+} catch (error) {
+  seen = (error as Error).name + String((self as Record<string, unknown>).missing);
+}
+export const shared = 1;
+export default function named() {
+  return 3;
+}
+export const early = seen;
+export const late = 5;
+`,
+  );
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+  const fileName = join(directory, "spec.ts");
+  const node = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module-typescript",
+      "-e",
+      `const lib = await import(${JSON.stringify(pathToFileURL(join(directory, "lib.ts")).href)});
+${read}console.log(summarize());`,
+    ],
+    { encoding: "utf8" },
+  ).stdout.trim();
+  const MODULE_FALLBACKS = [["native: ProgramModuleNode@ProgramCode: a fragment of no state", 1]];
+  const SUMMARY =
+    "shared=1,fromStar=2,default=f3,missing=undefined,early=ReferenceErrorundefined,late=5,then=undefined";
+
+  it("agrees with Node and JS.tla, declining to compile only the module node", async () => {
+    expect(node).toBe(SUMMARY);
+    const native = await checkModel(getSource(SUMMARY), "differential", fileName);
+    expect(native.status).toBe("success");
+    expect(native.fallbacks).toEqual(MODULE_FALLBACKS);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(SUMMARY), "off", fileName)),
+    );
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${SUMMARY}!`), "differential", fileName);
+    expect(native.message).toContain(`wrong: ${SUMMARY}`);
+    expect(native.fallbacks).toEqual(MODULE_FALLBACKS);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(`${SUMMARY}!`), "off", fileName)),
+    );
+  });
+});
+
+describe("binds each kind of declaration's names natively", () => {
+  const getSource = (expected: string) =>
+    `const summarize = (n: number) => {
+  const plain = (first: number, \\u{1D400}: number, é: number) => first + \\u{1D400} * 10 + é * 100;
+  const capture = (first: number, \\u{1D400}: number, é: number) => () => first + \\u{1D400} * 10 + é * 100;
+  function withDefaults(a: number, b = a + 1) {
+    var hoisted = a + b;
+    var \\u{1D401} = hoisted * 2;
+    return [a, b, hoisted, \\u{1D401}].join(".");
+  }
+  let block = "";
+  for (let index = 0; index < 2; index++) {
+    let inner = index + n;
+    const twice = inner * 2;
+    block += inner + ":" + twice + ";";
+  }
+  class Box {
+    get size() {
+      return 1;
+    }
+    set size(_value: number) {}
+    static get "\\u{1F600}"() {
+      return 2;
+    }
+  }
+  const size = Object.getOwnPropertyDescriptor(Box.prototype, "size");
+  const face = Object.getOwnPropertyDescriptor(Box, "\\u{1F600}");
+  return [plain(1, 2, 3), capture(4, 5, 6)(), withDefaults(n + 1), block, size?.get?.name, size?.set?.name, face?.get?.name, face?.get?.name.length].join("|");
+};
+export const step = (n: 0 | 1) => {
+  const summary = summarize(n);
+  if (n === 1 && summary !== ${JSON.stringify(expected)}) throw new Error("wrong: " + encodeURIComponent(summary));
+  return summary;
+};
+`;
+  const node = spawnSync(
+    process.execPath,
+    ["--input-type=module-typescript", "-e", `${getSource("")}console.log(summarize(1));`],
+    { encoding: "utf8" },
+  ).stdout.trim();
+  const SUMMARY = "321|654|2.3.5.10|1:2;2:4;|get size|set size|get \u{1F600}|6";
+
+  it("agrees with Node and JS.tla without falling back", async () => {
+    expect(node).toBe(SUMMARY);
+    const native = await checkModel(getSource(SUMMARY), "differential");
+    expect(native.status).toBe("success");
+    expect(native.fallbacks).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(SUMMARY), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${SUMMARY}!`), "differential");
+    expect(native.message).toContain(`wrong: ${encodeURIComponent(SUMMARY)}`);
+    expect(native.fallbacks).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(`${SUMMARY}!`), "off")));
   });
 });
