@@ -472,7 +472,6 @@ interface Instantiation {
     create: (key: string) => Definition,
     reservedKey?: string,
   ) => string;
-  addStartupCopy: (copy: string, source: string) => void;
   createName: (name: string) => string;
   originalNames: Map<string, string>;
   frame?: Expression;
@@ -911,13 +910,7 @@ const substituteExpression = (
     const definition = instantiation.getDefinition(expression.name);
     const arity = definition ? getArity(definition) : 0;
     // TLC's SpecProcessor#processConstantDefns caches a value on the OpDefNode an instance's body still names.
-    if (
-      (params.length > 0 || instantiation.isLocal) &&
-      arity === 0 &&
-      rewrite.isUnchanged(expression.name)
-    ) {
-      return expression;
-    }
+    if (arity === 0 && rewrite.isUnchanged(expression.name)) return expression;
     if (params.length === 0) {
       return markCall(rewrite, expression, {
         ...expression,
@@ -1097,10 +1090,6 @@ const copyDefinition = (rewrite: Rewrite, key: string): string => {
   const getRewriteCopy = (target: string) => getCopy(rewrite, target);
   return instantiation.addDefinition(key, definition.name, false, getRewriteCopy, (copyKey) => {
     rewrite.copies.set(key, copyKey);
-    // TLC's SpecProcessor#processConstantDefns caches a value on the OpDefNode an instance's body still names.
-    if (instantiation.params.length === 0 && rewrite.isUnchanged(key)) {
-      instantiation.addStartupCopy(copyKey, key);
-    }
     const rename = createRenamer(rewrite);
     const unboundRewrite = getMode(rewrite, rewrite.mode);
     const binding =

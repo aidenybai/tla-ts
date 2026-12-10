@@ -512,7 +512,6 @@ export const createEnvironment = (
   const semanticErrors: SanyError[] = [];
   const warnings: SanyError[] = [];
   const instanceCopies = new WeakMap<Definition, InstanceCopy>();
-  const startupCopyKeys: [string, string][] = [];
   const letInstances = new Map<string, LetInstance>();
   const locallyInstantiated = new Set<string>();
   const recursiveSections = new WeakMap<Definition, SectionMember[]>();
@@ -1190,7 +1189,6 @@ export const createEnvironment = (
         if (isExported) exportedCopies.add(key);
         return key;
       },
-      addStartupCopy: (copy, source) => startupCopyKeys.push([copy, source]),
       createName,
       originalNames,
       frame,
@@ -1591,7 +1589,6 @@ export const createEnvironment = (
         if (instanceCopy) localCopies.set(key, instanceCopy);
         return key;
       },
-      addStartupCopy: () => undefined,
       createName,
       originalNames,
       isLocal: true,
@@ -2563,21 +2560,6 @@ export const createEnvironment = (
     instances: instanceLevels.instances,
     recursiveSections,
   });
-  const startupSources = new Map(startupCopyKeys);
-  const startupCopies = new Map<Definition, Definition[]>();
-  for (const [copyKey, firstSourceKey] of startupCopyKeys) {
-    let sourceKey = firstSourceKey;
-    for (
-      let next = startupSources.get(sourceKey);
-      next !== undefined;
-      next = startupSources.get(next)
-    ) {
-      sourceKey = next;
-    }
-    const source = definitions.get(sourceKey);
-    const copy = definitions.get(copyKey);
-    if (source && copy) startupCopies.set(source, [...(startupCopies.get(source) ?? []), copy]);
-  }
   const environment: Environment = {
     runtime,
     compiler: {
@@ -2608,7 +2590,6 @@ export const createEnvironment = (
     facts,
     narrowDefinitions,
     startupValues: Array.from({ length: facts.ids.size }, (): Value | undefined => undefined),
-    startupCopies,
     deferredStartup: new Set(),
     startupErrors: [],
     tlcEvalValues: new WeakMap(),

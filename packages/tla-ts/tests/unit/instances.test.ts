@@ -744,6 +744,33 @@ describe("INSTANCE matches TLC", () => {
     },
   );
 
+  it("evaluates a root override's definition again for each use of the overridden name in an instance, and reads its cached value where the instance names it, as TLC does", async () => {
+    const printed: string[] = [];
+    const modules = new Map([
+      [
+        "C",
+        '---- MODULE C ----\nEXTENDS Naturals, TLC\nCONSTANT S\nLim == IF PrintT("Lim") THEN 2 ELSE 0\nOther == IF PrintT("Other") THEN 3 ELSE 0\n====',
+      ],
+      [
+        "A",
+        "---- MODULE A ----\nEXTENDS C\nVARIABLE v\nInit == v = 0\nNext == v < 3 /\\ v' = v + 1 /\\ (IF v = 0 THEN Lim ELSE Other) > 0\n====",
+      ],
+    ]);
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS C\nVARIABLE w\nI == INSTANCE A WITH v <- w\nInit == w = 0\nNext == I!Next\n====",
+      config: "CONSTANT S = {1}\nLim <- Other\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      loadModule: (name) => modules.get(name),
+      onPrint: (text) => printed.push(text),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates, printed]).toEqual([
+      "success",
+      4,
+      4,
+      ['"Other"', '"Other"', '"Other"', '"Lim"', '"Other"'],
+    ]);
+  });
+
   it("substitutes operator parameters with LAMBDA expressions without capturing bound names", async () => {
     const result = await checkInstances("Operators.cfg", "Operators");
     expect(result.status).toBe("success");

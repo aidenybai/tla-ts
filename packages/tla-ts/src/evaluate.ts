@@ -324,7 +324,6 @@ export interface Environment {
   facts: DefinitionFacts;
   narrowDefinitions: ReadonlySet<Definition>;
   startupValues: (Value | undefined)[];
-  startupCopies: Map<Definition, Definition[]>;
   deferredStartup: Set<Definition>;
   startupErrors: (TlaAssertionError | undefined)[];
   tlcEvalValues: WeakMap<Expression, Value>;
@@ -1391,10 +1390,6 @@ const evaluateAtStartup = (
   }
   markNormalized(value);
   environment.startupValues[definitionId] = value;
-  for (const copy of environment.startupCopies.get(definition) ?? []) {
-    const copyId = environment.facts.ids.get(copy);
-    if (copyId !== undefined) environment.startupValues[copyId] = value;
-  }
 };
 
 const getPendingSubstitute = (substitute: StartupSubstitute, environment: Environment) => {
