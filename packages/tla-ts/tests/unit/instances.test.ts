@@ -678,6 +678,58 @@ describe("INSTANCE matches TLC", () => {
     expect(printed).toEqual(["<<1, 1, 2>>"]);
   });
 
+  it.each([
+    [
+      "an instance",
+      "Next == v' \\in T",
+      "I == INSTANCE A WITH v <- w\nProp == I!Spec",
+      "PROPERTY Prop",
+      2,
+    ],
+    [
+      "a parameterized instance, whose own I(0)!T TLC evaluates again,",
+      "Next == v' \\in T",
+      "I(x) == INSTANCE A WITH v <- w\nProp == I(0)!Spec\nInv == w \\in I(0)!T \\union T \\union {0}",
+      "PROPERTY Prop\nINVARIANT Inv",
+      3,
+    ],
+    [
+      "an instance inside an instance",
+      "J == INSTANCE B WITH u <- v\nNext == J!Step",
+      "I == INSTANCE A WITH v <- w\nProp == I!Spec",
+      "PROPERTY Prop",
+      3,
+    ],
+  ])(
+    "reads the value SpecProcessor#processConstantDefns cached for an extended definition that %s copies when each constant it reaches is substituted by itself, as TLC does",
+    async (_title, next, instance, checks, printCount) => {
+      const printed: string[] = [];
+      const modules = new Map([
+        [
+          "C",
+          '---- MODULE C ----\nEXTENDS Naturals, TLC\nCONSTANT S\nT == IF PrintT("T") THEN {RandomElement(S \\union 3..1000)} ELSE {}\n====',
+        ],
+        [
+          "A",
+          `---- MODULE A ----\nEXTENDS C\nVARIABLE v\nInit == v = 0\n${next}\nSpec == Init /\\ [][Next]_v\n====`,
+        ],
+        ["B", "---- MODULE B ----\nEXTENDS C\nVARIABLE u\nStep == u' \\in T\n===="],
+      ]);
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS C\nVARIABLE w\nInit == w = 0\nNext == w' \\in T\n${instance}\n====`,
+        config: `CONSTANT S = {1, 2}\nINIT Init\nNEXT Next\n${checks}\nCHECK_DEADLOCK FALSE`,
+        loadModule: (name) => modules.get(name),
+        onPrint: (text) => printed.push(text),
+      });
+      expect([result.status, result.generatedStates, result.distinctStates, printed]).toEqual([
+        "success",
+        3,
+        2,
+        Array.from({ length: printCount }, () => '"T"'),
+      ]);
+    },
+  );
+
   it("substitutes operator parameters with LAMBDA expressions without capturing bound names", async () => {
     const result = await checkInstances("Operators.cfg", "Operators");
     expect(result.status).toBe("success");
