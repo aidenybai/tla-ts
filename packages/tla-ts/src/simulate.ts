@@ -643,11 +643,11 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     );
     return EXIT_STATUS.error;
   }
-  // Deviation from TLC: its simulator checks no implied init, tla-ts checks them after TLC's own checks of the initial states.
+  // Deviation from TLC: its simulator checks no implied init, tla-ts checks them after TLC's own checks of the initial states, without counting their coverage.
   for (const node of generatedNodes) {
     evaluatedNode = node;
     try {
-      const predicate = search.findFailedInitialPredicate(node.state);
+      const predicate = search.findFailedInitialPredicate(node.state, false);
       if (predicate) {
         const alias = toTraceSteps([node])[0].state;
         reportMessage(

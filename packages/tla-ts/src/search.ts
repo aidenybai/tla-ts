@@ -970,7 +970,7 @@ export interface Search {
     isGoingOnAfter: (violation: Pick<InitialStateViolation, "status" | "name">) => boolean,
   ) => boolean;
   satisfiesConstraints: (state: State, parent?: Value[]) => boolean;
-  findFailedInitialPredicate: (state: Value[]) => NamedExpression | undefined;
+  findFailedInitialPredicate: (state: Value[], isCounted?: boolean) => NamedExpression | undefined;
   findViolatedActionProperty: (state: Value[], next: Value[]) => ActionProperty | undefined;
   satisfiesActionConstraints: (state: Value[], next: State) => boolean;
   getExcludingConstraints: (state: Value[], next: Value[]) => string[];
@@ -1617,10 +1617,12 @@ export const createSearch = (
     );
   const getTlcStateFingerprint = (state: Value[], viewEnvironment = environment) =>
     getViewFingerprint(getViewState(state, viewEnvironment));
-  const findFailedInitialPredicate = (state: Value[]) =>
+  const findFailedInitialPredicate = (state: Value[], isCounted = true) =>
     properties.initialPredicates.find((predicate, index) => {
       const value =
-        coverage && evaluateCovered(coverage, coveredInitialPredicates[index], state, undefined);
+        isCounted && coverage
+          ? evaluateCovered(coverage, coveredInitialPredicates[index], state, undefined)
+          : undefined;
       return typeof value === "boolean"
         ? !value
         : !holdsLikeTlc(

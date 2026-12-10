@@ -204,6 +204,43 @@ it("reports an implied initial predicate that an initial state violates, which T
   ]);
 });
 
+it("counts no coverage for an implied initial predicate, which TLC's simulator never checks", () => {
+  const reports: string[][][] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in 1..3\nNext == x' = IF x < 3 THEN x + 1 ELSE 1\nSpec == Init /\\ [][Next]_x\nProp == x \\in 1..3 /\\ [][x' # x]_x\n====",
+    config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+    seed: 4n,
+    traceDepth: 5,
+    traceCount: 4n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    coverage: 1,
+    onSimulation: (output) => {
+      if (output.kind !== "coverage") return;
+      reports.push(
+        output.coverage.relations
+          .filter((relation) => relation.label.startsWith("Action "))
+          .map((relation) => [
+            relation.label,
+            ...relation.expressions.map(
+              (expression) =>
+                `${"|".repeat(expression.depth)}${expression.location}: ${expression.count}`,
+            ),
+          ]),
+      );
+    },
+  });
+  expect(reports.at(-1)).toEqual([
+    ["Action line 7, col 9 to line 7, col 18 of module M"],
+    [
+      "Action line 7, col 25 to line 7, col 34 of module M",
+      "line 7, col 25 to line 7, col 34 of module M: 20",
+    ],
+  ]);
+});
+
 it("checks a behavior against one solution after another up to the first it violates, as TLC's LiveCheck1 does", () => {
   const printed: string[] = [];
   const status = simulate({
