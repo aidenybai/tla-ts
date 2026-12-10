@@ -1051,23 +1051,27 @@ const planModel = (
     expression.kind === "Apply" && expression.operator === "\\cup"
       ? expression.args.flatMap(getUnion)
       : [expression];
-  const getTupleElements = (set: Expression): string | undefined =>
+  const getTupleFactors = (set: Expression): Expression[] | undefined =>
     set.kind === "SetEnumeration" &&
     set.elements.length === 1 &&
     set.elements[0].kind === "Tuple" &&
     set.elements[0].elements.length === 0
-      ? ""
+      ? []
       : set.kind === "SetMap" &&
           set.expression.kind === "Tuple" &&
           set.expression.elements.length === 1 &&
           set.bounds.length === 1
-        ? printExpression(set.bounds[0].set)
-        : set.kind === "Product" &&
-            set.factors.every(
-              (factor) => printExpression(factor) === printExpression(set.factors[0]),
-            )
-          ? printExpression(set.factors[0])
+        ? [set.bounds[0].set]
+        : set.kind === "Product"
+          ? set.factors
           : undefined;
+  const getTupleElements = (set: Expression): string | undefined => {
+    const factors = getTupleFactors(set);
+    if (factors === undefined) return undefined;
+    if (factors.length === 0) return "";
+    const first = printExpression(factors[0]);
+    return factors.every((factor) => printExpression(factor) === first) ? first : undefined;
+  };
   const getPrimitive = (element: Expression): string | undefined =>
     element.kind === "Number" ||
     (element.kind === "Apply" && element.operator === "-." && element.args[0].kind === "Number")
@@ -1179,6 +1183,22 @@ const planModel = (
         ? createConverter(definition.body)
         : unsupported(domain, type);
     }
+    const tupleFactors = getTupleFactors(domain);
+    if (tupleFactors !== undefined) {
+      const factors = tupleFactors.map((factor) => getConverter(factor));
+      return lowerAs(
+        define("Convert", (name) =>
+          factors.length === 0
+            ? `${name}(s, x) == NewArray(s, <<>>)`
+            : `${name}(s, x) ==\n  LET ${factors.map((factor, index) => `e${index + 1} == ${factor.name}(${index === 0 ? "s" : `e${index}.s`}, x[${index + 1}])`).join("\n      ")}\n  IN NewArray(e${factors.length}.s, <<${factors.map((_value, index) => `e${index + 1}.v`).join(", ")}>>)`,
+        ),
+        lowered(
+          factors,
+          (names) =>
+            `[type |-> "larray", elems |-> <<${names.map((name, index) => `${name}(x[${index + 1}])`).join(", ")}>>]`,
+        ),
+      );
+    }
     if (
       domain.kind === "SetEnumeration" &&
       domain.elements.length === 1 &&
@@ -1211,19 +1231,20 @@ const planModel = (
         `${names.has("Null") ? "IF x = TsNull THEN Null ELSE " : ""}${names.has("Undefined") ? "IF x = TsUndefined THEN Undefined ELSE " : ""}${primitive}`,
       );
     }
-    if (domain.kind === "Product") {
-      const factors = domain.factors.map((factor) => getConverter(factor));
+    if (
+      domain.kind === "FunctionSet" &&
+      domain.domain.kind === "SetEnumeration" &&
+      domain.domain.elements.every((key) => getPrimitive(key) === "IntV(x)")
+    ) {
+      const keys = domain.domain.elements.map(printExpression);
+      const value = getConverter(domain.range);
       return lowerAs(
         define(
           "Convert",
           (name) =>
-            `${name}(s, x) ==\n  LET ${factors.map((factor, index) => `e${index + 1} == ${factor.name}(${index === 0 ? "s" : `e${index}.s`}, x[${index + 1}])`).join("\n      ")}\n  IN NewArray(e${factors.length}.s, <<${factors.map((_value, index) => `e${index + 1}.v`).join(", ")}>>)`,
+            `${name}(s, x) ==\n  LET ${keys.map((key, index) => `e${index + 1} == ${value.name}(${index === 0 ? "s" : `e${index}.s`}, x[${key}])`).join("\n      ")}\n  IN NewRecord(e${keys.length}.s, <<${keys.map((key, index) => `<<Str(${getUnitsOf(key)}), e${index + 1}.v>>`).join(", ")}>>)`,
         ),
-        lowered(
-          factors,
-          (names) =>
-            `[type |-> "larray", elems |-> <<${names.map((name, index) => `${name}(x[${index + 1}])`).join(", ")}>>]`,
-        ),
+        undefined,
       );
     }
     if (domain.kind === "RecordSet") {
@@ -1288,13 +1309,7 @@ const planModel = (
       tuples.every((element) => element !== undefined) &&
       elements.size === 1
     ) {
-      const part = union.find((inner) => getTupleElements(inner) !== "");
-      const elementDomain =
-        part?.kind === "SetMap"
-          ? part.bounds[0].set
-          : part?.kind === "Product"
-            ? part.factors[0]
-            : undefined;
+      const elementDomain = union.flatMap((inner) => getTupleFactors(inner) ?? []).at(0);
       if (elementDomain !== undefined) {
         const element = getConverter(elementDomain);
         return lowerAs(
@@ -1661,12 +1676,13 @@ const planModel = (
   const isRestAt = (name: string, index: number) =>
     hasRest(name) && index === (exported.get(name)?.node.parameters.length ?? 0) - 1;
   const getSpreader = (domain: Expression) => {
-    if (domain.kind === "Product") {
-      const factors = domain.factors.map((factor) => getConverter(factor).name);
-      return define(
-        "ConvertSpread",
-        (name) =>
-          `${name}(s, x) ==\n  LET ${factors.map((factor, index) => `e${index + 1} == ${factor}(${index === 0 ? "s" : `e${index}.s`}, x[${index + 1}])`).join("\n      ")}\n  IN [s |-> e${factors.length}.s, args |-> <<${factors.map((_value, index) => `e${index + 1}.v`).join(", ")}>>]`,
+    const tupleFactors = getTupleFactors(domain);
+    if (tupleFactors !== undefined) {
+      const factors = tupleFactors.map((factor) => getConverter(factor).name);
+      return define("ConvertSpread", (name) =>
+        factors.length === 0
+          ? `${name}(s, x) == [s |-> s, args |-> <<>>]`
+          : `${name}(s, x) ==\n  LET ${factors.map((factor, index) => `e${index + 1} == ${factor}(${index === 0 ? "s" : `e${index}.s`}, x[${index + 1}])`).join("\n      ")}\n  IN [s |-> e${factors.length}.s, args |-> <<${factors.map((_value, index) => `e${index + 1}.v`).join(", ")}>>]`,
       );
     }
     const mapped =

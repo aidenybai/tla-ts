@@ -1048,4 +1048,84 @@ export const measure = (box: Box) => {
       expect(getStarts(result.stdout)).toBe(2);
     });
   });
+
+  describe("passes a tuple of fewer than two elements, or a record with numeric keys, to the model", () => {
+    it.each([
+      ["value: [1]", "[1]"],
+      ['value: readonly ["only"]', '["only"]'],
+      ["value: []", "[]"],
+      ["value: { f: [1] }", "{ f: [1] }"],
+      ["...value: [1]", "1"],
+      ["...value: []", ""],
+      ['value: Record<1 | 2, "x">', '{ 1: "x", 2: "x" }'],
+      ['value: Record<"1" | "-2", "x">', '{ "-2": "x", 1: "x" }'],
+    ])("agrees with Node for %s", (parameter, argumentsText) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const check = (${parameter}): number => {\n  throw new Error(JSON.stringify(value));\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)});\ntry { model.check(${argumentsText}); } catch (error) { console.log(error.message); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`${JSON.stringify(`check throws: ${node}`)}\n`);
+    });
+
+    it("tells apart the lengths of a union of tuples", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const check = (value: [] | [1] | [2, 3]): number => {\n  if (value.length === 1) throw new Error(JSON.stringify(value));\n  return value.length;\n};\n`,
+      );
+      expect(getNodeThrows(directory, "[[], [1], [2, 3]]")).toBe('["[1]"]');
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"check throws: [1]"\n');
+    });
+
+    it("passes each numeric key its own value", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const check = (value: Record<1 | 2, "x" | "y">): number => {\n  if (value[1] === "x" && value[2] === "y") throw new Error(JSON.stringify(value));\n  return 0;\n};\n`,
+      );
+      expect(
+        getNodeThrows(
+          directory,
+          `["x", "y"].flatMap((first) => ["x", "y"].map((second) => ({ 1: first, 2: second })))`,
+        ),
+      ).toBe('["{\\"1\\":\\"x\\",\\"2\\":\\"y\\"}"]');
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(String.raw`"check throws: {\"1\":\"x\",\"2\":\"y\"}"`);
+    });
+  });
+
+  it("calls no export whose parameter holds an integer past TLC's, and checks the others", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "model.ts"),
+      `export const mask = (m: 0xffffffff): number => m >>> 0;\nexport const huge = (x: 1e21): number => x;\nexport const padded = (r: { "007": "x" }): string => r["007"];\nexport const check = (x: 2147483647 | -2147483647): number => {\n  if (x < 0) throw new Error(String(x));\n  return x;\n};\n`,
+    );
+    const result = runCli(directory, ["-strictThrows", "model.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      "tla-ts calls no mask: its parameter m takes values it can't list: 4294967295 is outside the 32-bit integers that TLC lists\n",
+    );
+    expect(result.stdout).toContain(
+      "tla-ts calls no huge: its parameter x takes values it can't list: 1e+21 is outside the 32-bit integers that TLC lists\n",
+    );
+    expect(result.stdout).toContain(
+      `tla-ts calls no padded: its parameter r takes values it can't list: { "007": "x"; } isn't finite: TLA+ can't name the field 007\n`,
+    );
+    expect(result.stdout).toContain('"check throws: -2147483647"\n');
+  });
 });

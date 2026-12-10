@@ -3382,8 +3382,9 @@ export const resolveModule = (
         goalSelections: unit.goalSelections,
       }),
   });
+  let definitionBodies: Set<Expression | AssumeProve | undefined> | undefined;
   const isDefinitionBody = (statement: Expression | AssumeProve) =>
-    module.definitions.some((definition) => getBuiltBody(definition) === statement);
+    (definitionBodies ??= new Set(module.definitions.map(getBuiltBody))).has(statement);
   const bindDeclarations = (innerDeclarations: Declaration[], kind: "Constant" | "Variable") =>
     innerDeclarations.map((declaration) =>
       createCheck(declaration.location, undefined, false, (inner) => {
