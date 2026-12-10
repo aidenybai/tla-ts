@@ -29,7 +29,6 @@
 (*   BNPow10(k)          10^k                                              *)
 (*   BNPow(a, k)         a^k                                               *)
 (*   BNSqrt(a)           the integer square root of a                      *)
-(*   BNCbrt(a)           the integer cube root of a                        *)
 (*   BNDigits(a, radix)  the digits of a in radix, most significant first, *)
 (*                       with <<>> for 0, for radix \in 2..2^15            *)
 (***************************************************************************)
@@ -238,14 +237,6 @@ BNSqrtFrom(a, guess) ==
 
 BNSqrt(a) ==
   IF a = <<>> THEN a ELSE BNSqrtFrom(a, BNPow2((BNBitLength(a) + 1) \div 2))
-
-RECURSIVE BNCbrtFrom(_, _)
-BNCbrtFrom(a, guess) ==
-  LET next == BNDivModSmall(BNAdd(BNShiftLeft(guess, 1), BNDivMod(a, BNMul(guess, guess))[1]), 3)[1]
-  IN IF BNCompare(next, guess) >= 0 THEN guess ELSE BNCbrtFrom(a, next)
-
-BNCbrt(a) ==
-  IF a = <<>> THEN a ELSE BNCbrtFrom(a, BNPow2((BNBitLength(a) + 2) \div 3))
 
 RECURSIVE BNDigits(_, _)
 BNDigits(a, radix) ==

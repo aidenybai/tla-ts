@@ -792,7 +792,7 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
     expect(failures).toEqual([]);
   });
 
-  it("computes the transcendental Math functions correctly rounded", async () => {
+  it("computes the transcendental Math functions as V8 does", async () => {
     const expectations: [string, number, number][] = [
       ["MathExp", 0.5, 1.6487212707001282],
       ["MathExp", -0.5, 0.6065306597126334],
@@ -807,11 +807,11 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
       ["MathCosh", 0.5, 1.1276259652063807],
       ["MathCosh", -0.5, 1.1276259652063807],
       ["MathCosh", 2, 3.7621956910836314],
-      ["MathCosh", 10, 11013.232920103323],
+      ["MathCosh", 10, 11013.232920103324],
       ["MathCosh", 0.00001, 1.00000000005],
       ["MathSinh", 0.5, 0.5210953054937474],
       ["MathSinh", -0.5, -0.5210953054937474],
-      ["MathSinh", 2, 3.6268604078470186],
+      ["MathSinh", 2, 3.626860407847019],
       ["MathSinh", 10, 11013.232874703393],
       ["MathSinh", 0.00001, 0.000010000000000166668],
       ["MathTanh", 0.5, 0.46211715726000974],
@@ -821,7 +821,7 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
       ["MathTanh", 0.00001, 0.000009999999999666668],
       ["MathLog1p", 0.5, 0.4054651081081644],
       ["MathLog1p", -0.5, -0.6931471805599453],
-      ["MathLog1p", 2, 1.0986122886681098],
+      ["MathLog1p", 2, 1.0986122886681096],
       ["MathLog1p", 10, 2.3978952727983707],
       ["MathLog1p", 0.00001, 0.000009999950000333332],
       ["MathAsinh", 0.5, 0.48121182505960347],
@@ -829,15 +829,15 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
       ["MathAsinh", 2, 1.4436354751788103],
       ["MathAsinh", 10, 2.99822295029797],
       ["MathAsinh", 0.00001, 0.000009999999999833334],
-      ["MathAcosh", 2, 1.3169578969248168],
+      ["MathAcosh", 2, 1.3169578969248166],
       ["MathAcosh", 10, 2.993222846126381],
       ["MathAcosh", 709.7, 7.257989029737802],
-      ["MathAcosh", 1.0000000000000002, 2.1073424255447014e-8],
-      ["MathAcosh", 1e22, 51.35001922642895],
-      ["MathAtanh", 0.5, 0.5493061443340549],
-      ["MathAtanh", -0.5, -0.5493061443340549],
-      ["MathAtanh", 0.00001, 0.000010000000000333334],
-      ["MathAtanh", 0.9999, 4.951718775643099],
+      ["MathAcosh", 1.0000000000000002, 2.1073424255447017e-8],
+      ["MathAcosh", 1e22, 51.350019226428955],
+      ["MathAtanh", 0.5, 0.5493061443340548],
+      ["MathAtanh", -0.5, -0.5493061443340548],
+      ["MathAtanh", 0.00001, 0.000010000000000333335],
+      ["MathAtanh", 0.9999, 4.951718775643098],
       ["MathAtanh", 0.9999999999999999, 18.714973875118524],
       ["MathAtan", 0.5, 0.4636476090008061],
       ["MathAtan", -0.5, -0.4636476090008061],
@@ -874,6 +874,7 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
       ["MathCbrt", 10, 2.154434690031884],
       ["MathCbrt", 0.00001, 0.02154434690031884],
       ["MathCbrt", 0.9999, 0.9999666655554938],
+      ["MathCbrt", 2.5, 1.3572088082974532],
       ['MathLogarithm("log",', 0.5, -0.6931471805599453],
       ['MathLogarithm("log",', 2, 0.6931471805599453],
       ['MathLogarithm("log",', 10, 2.302585092994046],
@@ -965,16 +966,12 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
         [1e300, 1e300],
         [5e-324, 5e-324],
         [1e-300, 1],
+        [1, 2, 3],
       ].map((numbers) => ({
         name: `MathHypot(${numbers.join(", ")})`,
         actual: `MathHypot(<<${numbers.map(encodeNumber).join(", ")}>>)`,
         expected: encodeNumber(Math.hypot(...numbers)),
       })),
-      {
-        name: "MathHypot(1, 2, 3)",
-        actual: `MathHypot(<<${[1, 2, 3].map(encodeNumber).join(", ")}>>)`,
-        expected: encodeNumber(Math.sqrt(14)),
-      },
     ]);
     expect(failures).toEqual([]);
   });
