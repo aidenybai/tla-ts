@@ -165,14 +165,9 @@ const getWordRanges = (block: Element) => {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.parentElement?.closest(".sr-only, [aria-hidden]")) continue;
     for (const match of (node.textContent ?? "").matchAll(/\S+/g)) {
-      const trimmed = match[0].replace(/^[(“‘]+/, "").replace(/[.,:;!?”’]+$/, "");
-      const word =
-        (trimmed.endsWith(")") && !trimmed.includes("(") ? trimmed.slice(0, -1) : trimmed) ||
-        match[0];
-      const start = match.index + match[0].indexOf(word);
       const range = new Range();
-      range.setStart(node, start);
-      range.setEnd(node, start + word.length);
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
       ranges.push(range);
     }
   }
