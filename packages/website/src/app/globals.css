@@ -592,7 +592,4 @@
   code {
     @apply font-mono;
   }
-  ::highlight(reading-word) {
-    background-color: color-mix(in oklab, var(--foreground) 14%, transparent);
-  }
 }

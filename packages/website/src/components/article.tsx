@@ -19,7 +19,7 @@ interface PartProps {
 }
 
 const ArticleRoot = (props: PartProps) => (
-  <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">
+  <main className="relative mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">
     <ScrollFade />
     {props.children}
   </main>
@@ -146,7 +146,6 @@ const ArticleByline = (props: BylineProps) => (
 const formatTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
-const WORD_HIGHLIGHT = "reading-word";
 const READABLE_SELECTOR =
   "main > h1, [data-article-body] > p, [data-article-body] > section > :is(h2, p, aside), [data-article-body] > section > ol > li, [data-article-body] tbody tr";
 
@@ -163,9 +162,14 @@ const getWordRanges = (block: Element) => {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.parentElement?.closest(".sr-only, [aria-hidden]")) continue;
     for (const match of (node.textContent ?? "").matchAll(/\S+/g)) {
+      const trimmed = match[0].replace(/^[(“‘]+/, "").replace(/[.,:;!?”’]+$/, "");
+      const word =
+        (trimmed.endsWith(")") && !trimmed.includes("(") ? trimmed.slice(0, -1) : trimmed) ||
+        match[0];
+      const start = match.index + match[0].indexOf(word);
       const range = new Range();
-      range.setStart(node, match.index);
-      range.setEnd(node, match.index + match[0].length);
+      range.setStart(node, start);
+      range.setEnd(node, start + word.length);
       ranges.push(range);
     }
   }
@@ -179,6 +183,7 @@ const ArticleListen = (props: ListenProps) => {
   const [currentTime, setCurrentTime] = useState(0);
   const isFollowingRef = useRef(false);
   const didSeekRef = useRef(false);
+  const markerRef = useRef<HTMLSpanElement>(null);
   const readingIndex = hasStarted
     ? props.words.findLastIndex((starts) => starts[0] <= currentTime)
     : -1;
@@ -203,91 +208,112 @@ const ArticleListen = (props: ListenProps) => {
 
   useEffect(() => {
     const audio = audioRef.current;
-    if (isPaused || !audio || !("highlights" in CSS)) return;
-    const blocks = Array.from(
-      audio.closest("main")?.querySelectorAll(READABLE_SELECTOR) ?? [],
-      getWordRanges,
-    );
+    const marker = markerRef.current;
+    const main = audio?.closest("main");
+    if (!hasStarted || !audio || !marker || !main) return;
+    const blocks = Array.from(main.querySelectorAll(READABLE_SELECTOR), getWordRanges);
     let readingRange: Range | undefined;
+    let markerTop = 0;
+    const forgetRange = () => {
+      readingRange = undefined;
+    };
+    window.addEventListener("resize", forgetRange);
     let frame = requestAnimationFrame(function update() {
       const time = audio.currentTime;
       const blockIndex = props.words.findLastIndex((starts) => starts[0] <= time);
       const range =
         blocks[blockIndex]?.[props.words[blockIndex].findLastIndex((start) => start <= time)];
-      if (range !== readingRange) {
+      if (range && range !== readingRange) {
         readingRange = range;
-        if (range) CSS.highlights.set(WORD_HIGHLIGHT, new Highlight(range));
-        else CSS.highlights.delete(WORD_HIGHLIGHT);
+        const bounds = range.getBoundingClientRect();
+        const origin = main.getBoundingClientRect();
+        const top = Math.round(bounds.top - origin.top) - 2;
+        marker.style.transition = top === markerTop ? "" : "none";
+        markerTop = top;
+        marker.style.translate = `${bounds.left - origin.left - 4}px ${top}px`;
+        marker.style.width = `${bounds.width + 8}px`;
+        marker.style.height = `${bounds.height + 4}px`;
+        marker.style.opacity = "1";
       }
       frame = requestAnimationFrame(update);
     });
-    return () => cancelAnimationFrame(frame);
-  }, [isPaused, props.words]);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", forgetRange);
+    };
+  }, [hasStarted, props.words]);
 
   return (
-    <div
-      className={cn(
-        "mt-4 flex items-center gap-3",
-        hasStarted &&
-          "sticky top-3 z-40 -mx-2 rounded-xl bg-background/85 px-2 py-1 backdrop-blur-sm",
-      )}
-    >
-      <audio
-        ref={audioRef}
-        src={props.src}
-        preload="none"
-        onPlay={() => {
-          setIsPaused(false);
-          setHasStarted(true);
-        }}
-        onPause={() => setIsPaused(true)}
-        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+    <>
+      <span
+        ref={markerRef}
+        aria-hidden
+        className="pointer-events-none absolute top-0 left-0 rounded-md bg-foreground/10 opacity-0 transition-[translate,width] duration-100 ease-out motion-reduce:transition-none"
       />
-      <Button
-        onClick={() => {
-          if (isPaused) void audioRef.current?.play().catch(() => undefined);
-          else audioRef.current?.pause();
-        }}
-      >
-        <span data-icon="inline-start" className="flex">
-          <PlayPauseIcon isPaused={isPaused} />
-        </span>
-        {isPaused ? "Listen" : "Pause"}
-        {!hasStarted && (
-          <span className="text-faint tabular-nums">{formatTime(props.duration)}</span>
+      <div
+        className={cn(
+          "mt-4 flex items-center gap-3",
+          hasStarted &&
+            "sticky top-3 z-40 -mx-2 rounded-xl bg-background/85 px-2 py-1 backdrop-blur-sm",
         )}
-      </Button>
-      {hasStarted && (
-        <>
-          <Slider.Root
-            value={currentTime}
-            max={props.duration}
-            step={5}
-            largeStep={30}
-            onValueChange={(value) => {
-              if (audioRef.current) audioRef.current.currentTime = value;
-              didSeekRef.current = true;
-              setCurrentTime(value);
-            }}
-            className="min-w-0 flex-1 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
-          >
-            <Slider.Control className="flex h-8 cursor-pointer touch-none items-center">
-              <Slider.Track className="h-1 w-full rounded-full bg-border">
-                <Slider.Indicator className="rounded-full bg-foreground" />
-                <Slider.Thumb
-                  getAriaLabel={() => "Seek"}
-                  getAriaValueText={(_formattedValue, value) => formatTime(value)}
-                  className="size-3 rounded-full bg-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-faint"
-                />
-              </Slider.Track>
-            </Slider.Control>
-          </Slider.Root>
-          <span className="text-sm text-faint tabular-nums">
-            {formatTime(currentTime)} / {formatTime(props.duration)}
+      >
+        <audio
+          ref={audioRef}
+          src={props.src}
+          preload="none"
+          onPlay={() => {
+            setIsPaused(false);
+            setHasStarted(true);
+          }}
+          onPause={() => setIsPaused(true)}
+          onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+        />
+        <Button
+          onClick={() => {
+            if (isPaused) void audioRef.current?.play().catch(() => undefined);
+            else audioRef.current?.pause();
+          }}
+        >
+          <span data-icon="inline-start" className="flex">
+            <PlayPauseIcon isPaused={isPaused} />
           </span>
-        </>
-      )}
-    </div>
+          {isPaused ? "Listen" : "Pause"}
+          {!hasStarted && (
+            <span className="text-faint tabular-nums">{formatTime(props.duration)}</span>
+          )}
+        </Button>
+        {hasStarted && (
+          <>
+            <Slider.Root
+              value={currentTime}
+              max={props.duration}
+              step={5}
+              largeStep={30}
+              onValueChange={(value) => {
+                if (audioRef.current) audioRef.current.currentTime = value;
+                didSeekRef.current = true;
+                setCurrentTime(value);
+              }}
+              className="min-w-0 flex-1 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
+            >
+              <Slider.Control className="flex h-8 cursor-pointer touch-none items-center">
+                <Slider.Track className="h-1 w-full rounded-full bg-border">
+                  <Slider.Indicator className="rounded-full bg-foreground" />
+                  <Slider.Thumb
+                    getAriaLabel={() => "Seek"}
+                    getAriaValueText={(_formattedValue, value) => formatTime(value)}
+                    className="size-3 rounded-full bg-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-faint"
+                  />
+                </Slider.Track>
+              </Slider.Control>
+            </Slider.Root>
+            <span className="text-sm text-faint tabular-nums">
+              {formatTime(currentTime)} / {formatTime(props.duration)}
+            </span>
+          </>
+        )}
+      </div>
+    </>
   );
 };
 
