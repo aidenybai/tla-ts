@@ -56,6 +56,7 @@ export interface DefinitionFacts {
   rows: Uint32Array;
   words: number;
   getLetEffects: (definition: Definition) => number | undefined;
+  getReplayedDefinitions: () => readonly Definition[];
   isVaryingBody: (body: Expression) => boolean;
   isStreamedBody: (body: Expression) => boolean;
 }
@@ -798,11 +799,17 @@ export const createDefinitionFacts = (
     words,
   });
   const hasEffectfulValue = varying.hasEffectfulValue;
+  let replayed: Definition[] | undefined;
   return {
     ids,
     rows,
     words,
     getLetEffects,
+    getReplayedDefinitions: () =>
+      (replayed ??= definitions.filter(
+        (definition, id) =>
+          ((getLetEffects(definition) ?? rows[id * words]) & EFFECT_FLAGS.replayed) !== 0,
+      )),
     isVaryingBody: (body) =>
       varying.bodies.has(body) ||
       (hasEffectfulValue && varying.getWalked().parameterBodies.has(body)),
