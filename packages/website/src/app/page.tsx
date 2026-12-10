@@ -4,7 +4,7 @@ import { Hero } from "@/components/hero";
 import { Install } from "@/components/install";
 import { ScrollFade } from "@/components/scroll-fade";
 import { Section } from "@/components/section";
-import { ExamplesLink, ProjectLinks } from "@/components/project-links";
+import { BlogLink, ExamplesLink, ProjectLinks } from "@/components/project-links";
 import { Content } from "@/components/content";
 import { Footer } from "@/components/footer";
 import { CaseStudies } from "@/components/found-bugs";
@@ -25,6 +25,7 @@ const Page = () => (
           <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
         </p>
         <ProjectLinks />
+        <BlogLink />
       </Hero.Body>
     </Hero.Root>
     <div className="mt-20 flex flex-col gap-20">

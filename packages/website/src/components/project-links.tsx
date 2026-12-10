@@ -26,12 +26,18 @@ export const ProjectLinks = () => {
   );
 };
 
+const ARROW_LINK_CLASS_NAME =
+  "w-fit rounded-xs text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-faint pointer-coarse:py-1.5";
+
 export const ExamplesLink = () => (
-  <a
-    href="/playground"
-    className="w-fit rounded-xs text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-faint pointer-coarse:py-1.5"
-  >
+  <a href="/playground" className={ARROW_LINK_CLASS_NAME}>
     View more examples in Playground <span aria-hidden>→</span>
+  </a>
+);
+
+export const BlogLink = () => (
+  <a href="/blog" className={ARROW_LINK_CLASS_NAME}>
+    Read blog post <span aria-hidden>→</span>
   </a>
 );
 
