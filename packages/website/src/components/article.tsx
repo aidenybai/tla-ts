@@ -239,7 +239,18 @@ const ArticleListen = (props: ListenProps) => {
           isFollowing = previous.bottom > 0 && previous.top < window.innerHeight;
         }
         readingRange = range;
-        const lines = Array.from(range.getClientRects()).filter((line) => line.width > 0);
+        const lines: DOMRect[] = [];
+        for (const piece of range.getClientRects()) {
+          const line = lines.at(-1);
+          if (line && Math.abs(line.top - piece.top) < line.height / 2) {
+            lines[lines.length - 1] = new DOMRect(
+              Math.min(line.left, piece.left),
+              line.top,
+              Math.max(line.right, piece.right) - Math.min(line.left, piece.left),
+              line.height,
+            );
+          } else lines.push(piece);
+        }
         const bounds = lines[0] ?? range.getBoundingClientRect();
         const origin = main.getBoundingClientRect();
         const top = Math.round(bounds.top - origin.top) - 2;
