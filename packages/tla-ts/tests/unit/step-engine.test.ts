@@ -39,6 +39,7 @@ interface EngineResult {
   pureCrossingSites: [string, number][];
   isHeapKept: boolean;
   rankedCount: number;
+  unorderedString: string | undefined;
 }
 
 type Mode = "default" | "off" | "on" | "differential" | "differential-nested";
@@ -63,6 +64,7 @@ const createWorker = (mode: Mode) => {
     counts: engine.counts,
     registers: engine.registers,
     getRankedCount: values.getRankedCount,
+    getUnorderedString: values.getUnorderedString,
   }));
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
@@ -95,6 +97,7 @@ const createWorker = (mode: Mode) => {
         pureCrossingSites: [...counts.pureCrossingSites],
         isHeapKept: loaded.registers.nativeHeap !== undefined,
         rankedCount: loaded.getRankedCount(),
+        unorderedString: loaded.getUnorderedString(),
       });
     } catch (error) {
       parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false });
@@ -149,6 +152,9 @@ const getCallEntries = (result: EngineResult) =>
   getEntries(result, "ProgramCallCode") +
   getEntries(result, "AssumedOf") +
   getEntries(result, "ActionCall");
+
+const getNativeFallbacks = (result: EngineResult) =>
+  result.fallbacks.filter((entry) => entry[0].startsWith("native: "));
 
 const getCounts = (result: EngineResult) => [
   result.status,
@@ -3856,5 +3862,328 @@ export const step = (n: 0 | 1) => {
     expect(native.message).toContain(`wrong: ${encodeURIComponent(SUMMARY)}`);
     expect(native.fallbacks).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(`${SUMMARY}!`), "off")));
+  });
+});
+
+describe("inlines a function's program code natively", () => {
+  const getSource = (expected: string) =>
+    `const summarize = (n: number) => {
+  const out: string[] = [];
+  outer: for (let i = 0; i < 3; i++) {
+    inner: for (let j = 0; j < 3; j++) {
+      if (j === 1 + n) continue outer;
+      if (i === 2) break outer;
+      {
+        if (j === 0) {
+          out.push("b" + i);
+          continue inner;
+        }
+      }
+      out.push("c" + i + j);
+    }
+  }
+  const pick = (k: number) => {
+    if (k > 1) {
+      if (k > 2) return "big";
+      return "mid";
+    }
+    switch (k) {
+      case 0:
+        return "zero";
+      default:
+        break;
+    }
+    return "one";
+  };
+  out.push(pick(0), pick(1), pick(2), pick(3));
+  const guarded = (k: number) => {
+    try {
+      try {
+        if (k) throw new Error("t" + k);
+        return "ok";
+      } finally {
+        out.push("f" + k);
+      }
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  out.push(guarded(0), guarded(1));
+  const overriding = (k: number) => {
+    try {
+      if (k >= 0) throw new Error("lost");
+    } finally {
+      out.push("g" + k);
+    }
+    return "kept";
+  };
+  try {
+    out.push(overriding(n));
+  } catch (error) {
+    out.push((error as Error).message);
+  }
+  block: {
+    if (n >= 0) break block;
+    out.push("never");
+  }
+  const readEarly = () => {
+    const get = () => value;
+    let name = "none";
+    try {
+      get();
+    } catch (error) {
+      name = (error as Error).name;
+    }
+    const value = n + 1;
+    return name + get();
+  };
+  out.push(readEarly());
+  return out.join(",");
+};
+export const step = (n: 0 | 1) => {
+  const summary = summarize(n);
+  if (n === 1 && summary !== ${JSON.stringify(expected)}) throw new Error("wrong: " + summary);
+  return summary.length;
+};
+`;
+  const node = spawnSync(
+    process.execPath,
+    ["--input-type=module-typescript", "-e", `${getSource("")}console.log(summarize(1));`],
+    { encoding: "utf8" },
+  ).stdout.trim();
+  const SUMMARY = "b0,c01,b1,c11,zero,one,mid,big,f0,f1,ok,t1,g1,lost,ReferenceError2";
+
+  it("agrees with Node and JS.tla across abrupt completions and TDZ", async () => {
+    expect(node).toBe(SUMMARY);
+    const native = await checkModel(getSource(SUMMARY), "differential");
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(SUMMARY), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${SUMMARY}!`), "differential");
+    expect(native.message).toContain(`wrong: ${SUMMARY}`);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(`${SUMMARY}!`), "off")));
+  });
+});
+
+describe("inlines generator and async function code natively", () => {
+  const getSource = (expected: string) =>
+    `const log: string[] = [];
+function* count(limit: number) {
+  for (let i = 0; i < limit; i++) {
+    if (i === 1) continue;
+    yield i * 10;
+  }
+  return "end";
+}
+async function settle(k: number) {
+  const items = [...count(3 + k)];
+  if (k > 0) return "a" + items.join(".");
+  throw new Error("r" + items.join("."));
+}
+export const step = (n: 0 | 1) => {
+  const seen = log.join(",");
+  if (seen !== "" && seen !== "r0.20" && seen !== ${JSON.stringify(expected)}) throw new Error("wrong: " + seen);
+  log.length = 0;
+  settle(n).then(
+    (value) => log.push(value),
+    (error: Error) => log.push(error.message),
+  );
+  return seen.length;
+};
+`;
+  const node = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module-typescript",
+      "-e",
+      `${getSource("")}settle(1).then((value) => console.log(value));`,
+    ],
+    { encoding: "utf8" },
+  ).stdout.trim();
+
+  const FALLBACKS = [
+    ["native: Script64@ProgramCode: a stale state", 1],
+    ["native: Resume3@ProgramCode: a fragment of no state", 1],
+    ["native: Resume2@ProgramCode: a fragment of no state", 1],
+    ["native: Statements5@ProgramCode: a stale result", 1],
+    ["native: Resume4@ProgramCode: a fragment of no state", 1],
+    ["native: a suspension", 6],
+  ];
+
+  it("agrees with Node and JS.tla, declining to compile what main declines", async () => {
+    expect(node).toBe("a0.20.30");
+    const native = await checkModel(getSource(node), "differential");
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual(FALLBACKS);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(node), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(`${node}!`), "differential");
+    expect(native.message).toContain(`wrong: ${node}`);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(`${node}!`), "off")));
+  });
+});
+
+describe("inlines program code past its size limit natively", () => {
+  const getSource = (expected: number) =>
+    `const compute = (n: number) => {
+  let total = n;
+${Array.from({ length: 120 }, (_value, index) => `  total = (total * 3 + ${index}) % 1000;`).join("\n")}
+  return ${"(".repeat(80)}total${Array.from({ length: 80 }, (_value, index) => ` + ${index})`).join("")};
+};
+export const step = (n: 0 | 1) => {
+  const nested = compute(n);
+  if (n === 1 && nested !== ${expected}) throw new Error("wrong: " + nested);
+  return nested % 2;
+};
+`;
+  const node = Number(
+    spawnSync(
+      process.execPath,
+      ["--input-type=module-typescript", "-e", `${getSource(0)}console.log(compute(1));`],
+      { encoding: "utf8" },
+    ).stdout.trim(),
+  );
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(node).toBe(4101);
+    const native = await checkModel(getSource(node), "differential");
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(node), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(node + 1), "differential");
+    expect(native.message).toContain(`wrong: ${node}`);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(node + 1), "off")));
+  });
+});
+
+describe("inlines shared program code natively", () => {
+  const getSource = (most: number) =>
+    `let count = 0;
+export const tick = (n: 0 | 1) => {
+  const item = { value: count + n };
+  if (item.value > ${most}) throw new Error("too far: " + item.value);
+  count = item.value % 3;
+  return count;
+};
+`;
+  const DECLINED: [string, [string, string]] = [
+    "native: Statements15@ProgramCode: a function of a tuple",
+    [
+      "StatementResult(If11(q1.s, ctx), Val(q1))",
+      String.raw`StatementResult(If11(q1.s, ctx), [a, b \in {0} |-> Val(q1)][0, 0])`,
+    ],
+  ];
+
+  const SHARED: [string, [string, string]] = [
+    "native: MemberValue5@ProgramCode: a function of a tuple",
+    [
+      "PropertyValue(r.s, Val(r), Str(Units2), pos)",
+      String.raw`PropertyValue(r.s, [a, b \in {0} |-> Val(r)][0, 0], Str(Units2), pos)`,
+    ],
+  ];
+
+  it("ranks strings as JS.tla does", async () => {
+    const native = await checkModel(getSource(3), "differential");
+    const tla = await checkModel(getSource(3), "off");
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(tla));
+    expect([native.rankedCount, native.unorderedString]).toEqual([
+      tla.rankedCount,
+      tla.unorderedString,
+    ]);
+  });
+
+  it("declines where a parent reads a state an inlined child replaced, as main does", async () => {
+    const stale: [string, string] = [
+      "StatementResult(If11(q1.s, ctx), Val(q1))",
+      "StatementResult(If11(q1.s, ctx), Val(Ok(q1.s, 0)))",
+    ];
+    const native = await checkModel(getSource(3), "differential", "spec.ts", stale);
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([
+      ["native: Statements15@ProgramCode: a stale result", 1],
+    ]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(3), "off", "spec.ts", stale)),
+    );
+  });
+
+  it("agrees with JS.tla where a declined child is shared", async () => {
+    const native = await checkModel(getSource(3), "differential", "spec.ts", SHARED[1]);
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([[SHARED[0], 1]]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(3), "off", "spec.ts", SHARED[1])),
+    );
+  });
+
+  it("agrees with JS.tla where an inlined child declines to compile partway", async () => {
+    const native = await checkModel(getSource(3), "differential", "spec.ts", DECLINED[1]);
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([[DECLINED[0], 1]]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(3), "off", "spec.ts", DECLINED[1])),
+    );
+  });
+
+  it("stops where JS.tla stops where an inlined child declines to compile partway", async () => {
+    const native = await checkModel(getSource(2), "differential", "spec.ts", DECLINED[1]);
+    expect(native.message).toContain("too far: 3");
+    expect(getNativeFallbacks(native)).toEqual([[DECLINED[0], 1]]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(2), "off", "spec.ts", DECLINED[1])),
+    );
+  });
+});
+
+describe("restores the frame an inlined child saves natively", () => {
+  const getSource = (most: number) =>
+    `let count = 0;
+const bump = (value: number) => {
+  const next = value + 1;
+  return next;
+};
+export const tick = (n: 0 | 1) => {
+  const before = count;
+  const item = { value: bump(before) + n - 1 };
+  if (item.value > ${most}) throw new Error("too far: " + item.value);
+  count = item.value % 3;
+  return before + count;
+};
+`;
+  const code =
+    "LET r == Body1([s EXCEPT !.frame = <<Arg(args, 1), Empty>>], f, ctx, args) IN [r EXCEPT !.s.frame = s.frame]";
+  const FRAMED: [string, string] = [
+    `Code1(s, f, ctx, args) ==\n  ${code}`,
+    `Framed1(s, f, ctx, args) == LET r == Body1(s, f, ctx, args) IN [r EXCEPT !.s.frame = s.frame]\nCode1(s, f, ctx, args) ==\n  ${code.replace("Body1", "Framed1")}`,
+  ];
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(getSource(3), "differential", "spec.ts", FRAMED);
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(3), "off", "spec.ts", FRAMED)),
+    );
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(2), "differential", "spec.ts", FRAMED);
+    expect(native.message).toContain("too far: 3");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(2), "off", "spec.ts", FRAMED)),
+    );
   });
 });
