@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" class="overscroll-none">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TLA-ts playground</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta
+      name="description"
+      content="Model check TypeScript in the browser with TLA-ts and read the TLA+ it compiles to."
+    />
+    <link rel="canonical" href="https://tla-ts.com/playground" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TLA-ts" />
+    <meta property="og:title" content="TLA-ts playground" />
+    <meta
+      property="og:description"
+      content="Model check TypeScript in the browser with TLA-ts and read the TLA+ it compiles to."
+    />
+    <meta property="og:url" content="https://tla-ts.com/playground" />
+    <meta property="og:image" content="https://tla-ts.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="TLA-ts: Formally verify TypeScript code with TLA+." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="TLA-ts playground" />
+    <meta
+      name="twitter:description"
+      content="Model check TypeScript in the browser with TLA-ts and read the TLA+ it compiles to."
+    />
+    <meta name="twitter:image" content="https://tla-ts.com/og.png" />
+    <meta name="twitter:image:alt" content="TLA-ts: Formally verify TypeScript code with TLA+." />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "TLA-ts playground",
+        "url": "https://tla-ts.com/playground",
+        "applicationCategory": "DeveloperApplication",
+        "browserRequirements": "Requires JavaScript",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "TLA-ts",
+          "url": "https://tla-ts.com/"
+        }
+      }
+    </script>
+    <meta name="theme-color" content="#fdfdfc" />
+    <script type="speculationrules">
+      { "prefetch": [{ "where": { "href_matches": "/*" }, "eagerness": "moderate" }] }
+    </script>
+    <script>
+      if (
+        document.documentElement.classList.toggle(
+          "dark",
+          (localStorage.getItem("tla-ts-theme") ??
+            (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark",
+        )
+      )
+        document.querySelector('meta[name="theme-color"]').content = "#111110";
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,2749 @@
+import ts from "@typescript/typescript6";
+import {
+  TlaCommonJsLoadError,
+  TlaLinkError,
+  TlaStrippingError,
+  TlaTypeScriptError,
+  type TypelessModule,
+} from "../../errors";
+import {
+  createModulesParser,
+  getModuleSyntaxError,
+  getNodeParses,
+  hasPortedEarlyError,
+  isScriptRejected,
+  rejectEarlyErrors,
+  rejectScriptEarlyErrors,
+} from "../early-errors";
+import { isDeadCode } from "../common-js";
+import {
+  getCompiledText,
+  getRunProgram,
+  getRunSourceFile,
+  getTypedFile,
+  parseFile,
+} from "../program";
+import {
+  createModuleResolver,
+  getModuleFormat,
+  getTypelessManifest,
+  hasModuleSyntax,
+  isTypelessModule,
+  type ResolutionFailure,
+} from "./resolve";
+import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
+import type { PreparedModule } from "../../tlc/order";
+import { isMisread, readJavaScript } from "./javascript-syntax";
+import type { Value } from "../../values";
+import { foldNames, getCallBuiltin, HOOKS } from "./library";
+import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
+import type { HostRealm } from "./realm";
+import {
+  getHostCalendars,
+  getHostDateFormat,
+  getHostLocale,
+  getHostRealmFacts,
+  getHostTimeZone,
+  LOCALE_METHODS,
+} from "./runtime";
+import type { Expression, SourceRange } from "../../ast";
+import { parenthesizedRanges } from "../../parser";
+import {
+  type CodeDefinition,
+  CodeShapes,
+  forEachBodyName,
+  forEachTextName,
+  layOutModule,
+  getStoredCodeLength,
+  materializeCode,
+  materializeDefinition,
+  printCode,
+  walkCode,
+} from "./code-tree";
+import {
+  apply,
+  caseOf,
+  CODE_KINDS,
+  type CodeNode,
+  type CodeStore,
+  codeUnits,
+  defineOperator,
+  getCodeStore,
+  INLINE_PLACEMENT,
+  installCodeStore,
+  isCodeUnitText,
+  numeral,
+  onLine,
+  recordOf,
+  ref,
+  StoredShapes,
+  string,
+  tuple,
+  walkStoredCode,
+  withInnerLines,
+} from "./code-store";
+import { layOutProgramCode } from "./program-code";
+import { getPatchedUnits, getUnitsOf, isTlaString } from "./units";
+import { parseCommonJs } from "./cjs-lexer";
+import { DOM_MODEL, DOM_MODULE } from "./react";
+import { NODE_IMPORT } from "./node-import";
+import {
+  type FileWarning,
+  getNumber,
+  isHostProcess,
+  isUsing,
+  type ProgramFile,
+  type ProgramRegion,
+  specialize,
+} from "./specialize";
+import { stripTypes } from "./strip-types";
+import {
+  type EvalKey,
+  type EvalParse,
+  type FunctionKey,
+  type FunctionParse,
+  getEvalDefinitions,
+  getEvalSources,
+  getLearnedSource,
+  type LearnedSource,
+} from "./eval-code";
+import { getHostIntl } from "./intl";
+import { suspendDefinitions } from "./suspend";
+import { getHeapLimitMb } from "../../worker";
+import { DATE_VALUES, STRING_VALUES } from "./frame";
+
+// The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
+const pathToFileURL = (path: string) =>
+  globalThis.process?.getBuiltinModule?.("node:url").pathToFileURL(path) ??
+  new URL(path, "file:///");
+
+export interface JsTlaSpec {
+  name: string;
+  source: string;
+  config: string;
+  regions: ProgramRegion[];
+  loadModule: (name: string) => string | undefined;
+  preparedModules: PreparedModule[];
+  codeLength: number;
+  typelessModules: readonly TypelessModule[];
+  learnEvalSource: (key: Value | undefined) => JsTlaSpec;
+}
+
+interface JsTlaSteps {
+  steps: string | ((files: readonly ProgramFile[]) => string);
+  entries: readonly string[];
+  reads?: string;
+  isTest262Host?: boolean;
+  // Defines Node's process where a script reads it, as a model that runs as a script needs.
+  hasProcess?: boolean;
+  isStrict?: boolean;
+  isCompiled?: boolean;
+  candidates?: readonly string[];
+  extensions?: readonly string[];
+  assumptions?: readonly string[];
+  domDefinitions?: readonly CodeDefinition[];
+}
+
+const MOST_BROWSER_CODE_CHARACTERS = 55_000_000;
+const CODE_CHARACTERS_PER_HEAP_MB = 13_120;
+
+const getStringUnits = (units: readonly number[]) => {
+  const text = units.map((unit) => String.fromCharCode(unit)).join("");
+  return isTlaString(text) ? apply("StringUnits", [string(text)]) : undefined;
+};
+
+const getUnitRuns = (units: readonly number[]) => {
+  if (units.length < 4096 || units.some((unit) => unit > 0xffff)) return undefined;
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let position = 0;
+  let previous = -2;
+  while (position < units.length) {
+    const unit = units[position];
+    const next = units[position + 1];
+    const isPair = unit >= 0xd800 && unit <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+    const codePoint = isPair ? (unit - 0xd800) * 1024 + (next - 0xdc00) + 0x10000 : unit;
+    position += isPair ? 2 : 1;
+    if (codePoint === previous + 1 && codePoint !== 0x10000) ends[ends.length - 1] = position;
+    else {
+      starts.push(codePoint);
+      ends.push(position);
+    }
+    previous = codePoint;
+  }
+  return starts.length * 16 > units.length
+    ? undefined
+    : apply("CodeUnitsOfRuns", [tuple(starts.map(numeral)), tuple(ends.map(numeral))]);
+};
+
+const getLongUnits = (units: readonly number[], sequence: string | undefined) => {
+  if (units.length < 4096) return undefined;
+  const patched = getPatchedUnits(units.map((unit) => String.fromCharCode(unit)).join(""));
+  return printCode(patched).length < (sequence ?? `<<${units.join(", ")}>>`).length
+    ? patched
+    : undefined;
+};
+
+interface UnitsSequence {
+  key: string;
+  isUnits: boolean;
+}
+
+const getSequenceNumbers = (sequence: UnitsSequence) =>
+  sequence.isUnits
+    ? Array.from({ length: sequence.key.length }, (_value, index) => sequence.key.charCodeAt(index))
+    : (sequence.key.match(/\d+/g) ?? []).map(Number);
+
+const getUnitsSequence = (texts: readonly string[]): UnitsSequence =>
+  texts.every(isCodeUnitText)
+    ? { key: texts.map((text) => String.fromCharCode(Number(text))).join(""), isUnits: true }
+    : { key: `<<${texts.join(", ")}>>`, isUnits: false };
+
+const MAX_INLINE_UNITS = 3;
+
+interface SequenceCounts {
+  units: Map<string, number>;
+  numbers: Map<string, number>;
+}
+
+const createSequenceCounts = (): SequenceCounts => ({ units: new Map(), numbers: new Map() });
+
+const countSequence = (counts: SequenceCounts, sequence: UnitsSequence) => {
+  const byKey = sequence.isUnits ? counts.units : counts.numbers;
+  byKey.set(sequence.key, (byKey.get(sequence.key) ?? 0) + 1);
+};
+
+const isInlined = (sequence: UnitsSequence, counts: SequenceCounts) =>
+  (sequence.isUnits ? sequence.key.length : getSequenceNumbers(sequence).length) <=
+    MAX_INLINE_UNITS && (sequence.isUnits ? counts.units : counts.numbers).get(sequence.key) === 1;
+
+const getStoredUnitsDefinition = (unitsName: string, sequence: UnitsSequence) => {
+  const units = getSequenceNumbers(sequence);
+  return defineOperator(
+    unitsName,
+    [],
+    getStringUnits(units) ??
+      getUnitRuns(units) ??
+      getLongUnits(units, sequence.isUnits ? undefined : sequence.key) ??
+      tuple(units.map(numeral)),
+  );
+};
+
+const createUnitsNames = () => {
+  const byUnits = new Map<string, string>();
+  const byText = new Map<string, string>();
+  const sequences: { name: string; sequence: UnitsSequence }[] = [];
+  const getName = (sequence: UnitsSequence) => {
+    const names = sequence.isUnits ? byUnits : byText;
+    const known = names.get(sequence.key);
+    if (known !== undefined) return known;
+    const name = `Units${sequences.length + 1}`;
+    names.set(sequence.key, name);
+    sequences.push({ name, sequence });
+    return name;
+  };
+  const renameText = (text: string) =>
+    text.replace(/<<[\d, ]+>>/g, (sequence) => {
+      const parts = sequence.slice(2, -2).split(", ");
+      return parts.every((part) => /^\d+$/.test(part))
+        ? getName(getUnitsSequence(parts))
+        : sequence;
+    });
+  return { sequences, getName, renameText };
+};
+
+const foldNode = (expression: Expression): Expression => {
+  if (expression.kind === "Identifier" && HOOKS.has(expression.name)) {
+    expression.name = `Program${expression.name}`;
+  }
+  if (expression.kind !== "Apply") return expression;
+  const literal = expression.args[0];
+  if (
+    (expression.operator === "N" || expression.operator === "SV") &&
+    expression.args.length === 1 &&
+    literal.kind === "String"
+  ) {
+    const units = codeUnits(literal.value);
+    return materializeCode(
+      getCodeStore(),
+      expression.operator === "N" ? units : apply("Str", [units]),
+    );
+  }
+  if (HOOKS.has(expression.operator)) expression.operator = `Program${expression.operator}`;
+  return expression;
+};
+
+const HOOK_NAMES = new RegExp(`\\b(?:${[...HOOKS.keys()].join("|")})\\b`, "g");
+
+const isUnits = (expression: Expression) =>
+  expression.kind === "Tuple" &&
+  expression.elements.length > 0 &&
+  expression.elements.every((element) => element.kind === "Number");
+
+interface NamedDefinition {
+  definition: CodeDefinition;
+  names: string[];
+  reads: string[];
+}
+
+const getTreeWords = (definition: CodeDefinition) => {
+  const named: NamedDefinition = { definition, names: [], reads: [] };
+  const tree = definition.tree;
+  if (tree === undefined) return named;
+  forEachTextName([definition.name, ...tree.params.map((param) => param.name)].join(" "), (name) =>
+    named.names.push(name),
+  );
+  return named;
+};
+
+const visitWord = (named: NamedDefinition) => (name: string, isInString: boolean) => {
+  named.names.push(name);
+  if (!isInString) named.reads.push(name);
+};
+
+const getTextWords = (definition: CodeDefinition) => {
+  const named: NamedDefinition = { definition, names: [], reads: [] };
+  forEachTextName(definition.text ?? "", (name) => named.names.push(name));
+  forEachBodyName(definition, (name, isInString) => {
+    if (!isInString) named.reads.push(name);
+  });
+  return named;
+};
+
+interface NamedSpan {
+  name: string;
+  start: number;
+  end: number;
+}
+
+const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
+  const merged = new Map<string, string>();
+  const firsts = new Map<string, string>();
+  const shapes = new CodeShapes();
+  const firstTrees = new Map<number, NamedSpan[]>();
+  const rename = (text: string) =>
+    text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => merged.get(name) ?? name);
+  const renameNode = (expression: Expression) => {
+    if (expression.kind === "Identifier")
+      expression.name = merged.get(expression.name) ?? expression.name;
+    if (expression.kind === "Apply") {
+      expression.operator = merged.get(expression.operator) ?? expression.operator;
+    }
+    return expression;
+  };
+  const foldAndShape = (expression: Expression) => {
+    const node = renameNode(foldNode(expression));
+    shapes.addNode(node);
+    return node;
+  };
+  const folded = definitions.map((definition): CodeDefinition => {
+    const name = HOOKS.has(definition.name) ? `Program${definition.name}` : definition.name;
+    if (definition.tree === undefined) {
+      const text = foldNames(
+        (definition.text ?? "").replace(HOOK_NAMES, (hook) => `Program${hook}`),
+      );
+      if (!HOOKS.has(name.replace(/^Program/, ""))) {
+        const key = `${definition.arity} ${rename(text).slice(name.length)}`;
+        const first = firsts.get(key);
+        if (first === undefined) firsts.set(key, name);
+        else merged.set(name, first);
+      }
+      return { name, arity: definition.arity, text };
+    }
+    const tree = { ...definition.tree, name };
+    if (HOOKS.has(name.replace(/^Program/, ""))) {
+      tree.body = walkCode(tree.body, foldNode);
+      return { name, arity: definition.arity, tree };
+    }
+    const start = shapes.length;
+    shapes.addHead(tree);
+    tree.body = walkCode(tree.body, foldAndShape);
+    const hash = shapes.getHash(start);
+    const candidates = firstTrees.get(hash);
+    const first = candidates?.find((candidate) =>
+      shapes.isSame(candidate.start, candidate.end, start, shapes.length),
+    );
+    if (first !== undefined) {
+      merged.set(name, first.name);
+      shapes.length = start;
+    } else {
+      const shape = { name, start, end: shapes.length };
+      if (candidates === undefined) firstTrees.set(hash, [shape]);
+      else candidates.push(shape);
+    }
+    return { name, arity: definition.arity, tree };
+  });
+  const unitsNames = createUnitsNames();
+  const getTreeSequence = (expression: Expression & { kind: "Tuple" }) =>
+    getUnitsSequence(
+      expression.elements.map((element) =>
+        element.kind === "Number" ? (element.text ?? String(element.value)) : "",
+      ),
+    );
+  const keptDefinitions = folded.filter((definition) => !merged.has(definition.name));
+  const sequenceCounts = createSequenceCounts();
+  for (const definition of keptDefinitions) {
+    if (definition.tree === undefined) continue;
+    walkCode(definition.tree.body, (expression) => {
+      if (isUnits(expression) && expression.kind === "Tuple") {
+        countSequence(sequenceCounts, getTreeSequence(expression));
+      }
+      return expression;
+    });
+  }
+  const renameUnits = (expression: Expression) =>
+    isUnits(expression) &&
+    expression.kind === "Tuple" &&
+    !isInlined(getTreeSequence(expression), sequenceCounts)
+      ? materializeCode(getCodeStore(), ref(unitsNames.getName(getTreeSequence(expression))))
+      : renameNode(expression);
+  const kept = keptDefinitions.map((definition) => {
+    const tree = definition.tree;
+    if (tree !== undefined) {
+      const named = getTreeWords(definition);
+      tree.body = walkCode(tree.body, renameUnits, visitWord(named));
+      return named;
+    }
+    return getTextWords({
+      ...definition,
+      text: unitsNames.renameText(rename(definition.text ?? "")),
+    });
+  });
+  return [
+    ...unitsNames.sequences.map((entry) => {
+      const tree = materializeDefinition(
+        getCodeStore(),
+        getStoredUnitsDefinition(entry.name, entry.sequence),
+      );
+      const named = getTreeWords({ name: entry.name, arity: 0, tree });
+      walkCode(tree.body, keepNode, visitWord(named));
+      return named;
+    }),
+    ...kept,
+  ];
+};
+
+const foldStoredNode = (store: CodeStore, node: CodeNode): CodeNode => {
+  const kind = store.kinds[node];
+  if (kind === CODE_KINDS.Identifier && HOOKS.has(store.getName(node))) {
+    store.names[node] = store.getTextId(`Program${store.getName(node)}`);
+  }
+  if (kind !== CODE_KINDS.Apply) return node;
+  const operator = store.getName(node);
+  const literal = store.getOperand(node, 0);
+  if (
+    (operator === "N" || operator === "SV") &&
+    store.counts[node] === 1 &&
+    store.kinds[literal] === CODE_KINDS.String
+  ) {
+    const units = codeUnits(store.getName(literal));
+    return operator === "N" ? units : apply("Str", [units]);
+  }
+  if (HOOKS.has(operator)) store.names[node] = store.getTextId(`Program${operator}`);
+  return node;
+};
+
+const getStoredWords = (store: CodeStore, definition: CodeDefinition) => {
+  const named: NamedDefinition = { definition, names: [], reads: [] };
+  const code = definition.code;
+  if (code === undefined) return named;
+  const params = store.counts[code] - 1;
+  forEachTextName(
+    [
+      definition.name,
+      ...Array.from({ length: params }, (_value, param) =>
+        store.getName(store.getOperand(code, param)),
+      ),
+    ].join(" "),
+    (name) => named.names.push(name),
+  );
+  return named;
+};
+
+const walkStoredBody = (
+  store: CodeStore,
+  definition: CodeNode,
+  replace: (node: CodeNode) => CodeNode,
+  visit?: (name: string, isInString: boolean) => void,
+) => {
+  const slot = store.firsts[definition] + store.counts[definition] - 1;
+  const body = walkStoredCode(store, store.operands[slot], replace, visit);
+  store.operands[slot] = body;
+};
+
+const keepStoredNode = (node: CodeNode) => node;
+
+const WORD = 0;
+const STRING_WORD = 1;
+const NAME_WORD = 2;
+const SEQUENCE = 3;
+
+const compactCode = (
+  definitions: readonly CodeDefinition[],
+  isRowsMoved: boolean,
+): NamedDefinition[] => {
+  const store = getCodeStore();
+  if (isRowsMoved) store.moveRows();
+  const merged = new Map<string, string>();
+  const firsts = new Map<string, string>();
+  const shapes = new StoredShapes();
+  const firstShapes = new Map<number, NamedSpan[]>();
+  const rename = (text: string) =>
+    text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => merged.get(name) ?? name);
+  const renameNode = (node: CodeNode) => {
+    const kind = store.kinds[node];
+    if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) {
+      const name = merged.get(store.getName(node));
+      if (name !== undefined) store.names[node] = store.getTextId(name);
+    }
+    return node;
+  };
+  const isStoredNumbers = (node: CodeNode) => {
+    const count = store.counts[node];
+    if (store.kinds[node] !== CODE_KINDS.Tuple || count === 0) return false;
+    for (let position = 0; position < count; position++) {
+      if (store.kinds[store.getOperand(node, position)] !== CODE_KINDS.Number) return false;
+    }
+    return true;
+  };
+  const eventKinds: number[] = [];
+  const eventWords: string[] = [];
+  const eventNodes: CodeNode[] = [];
+  const named: CodeNode[] = [];
+  const eventEnds: number[] = [];
+  const namedEnds: number[] = [];
+  const addEvent = (kind: number, word: string, node: CodeNode) => {
+    eventKinds.push(kind);
+    eventWords.push(word);
+    eventNodes.push(node);
+  };
+  const record = (node: CodeNode) => {
+    const kind = store.kinds[node];
+    if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) named.push(node);
+    else if (kind === CODE_KINDS.Units || isStoredNumbers(node)) addEvent(SEQUENCE, "", node);
+    return node;
+  };
+  const recordWord = (word: string, isInString: boolean, node?: CodeNode) =>
+    node === undefined
+      ? addEvent(isInString ? STRING_WORD : WORD, word, -1)
+      : addEvent(NAME_WORD, "", node);
+  const foldAndShape = (node: CodeNode) => {
+    const folded = renameNode(foldStoredNode(store, node));
+    shapes.addNode(store, folded);
+    return record(folded);
+  };
+  const foldDefinition = (definition: CodeDefinition): CodeDefinition => {
+    const name = HOOKS.has(definition.name) ? `Program${definition.name}` : definition.name;
+    const code = definition.code;
+    if (code === undefined) {
+      const text = foldNames(
+        (definition.text ?? "").replace(HOOK_NAMES, (hook) => `Program${hook}`),
+      );
+      if (!HOOKS.has(name.replace(/^Program/, ""))) {
+        const key = `${definition.arity} ${rename(text).slice(name.length)}`;
+        const first = firsts.get(key);
+        if (first === undefined) firsts.set(key, name);
+        else merged.set(name, first);
+      }
+      return { name, arity: definition.arity, text };
+    }
+    store.names[code] = store.getTextId(name);
+    if (HOOKS.has(name.replace(/^Program/, ""))) {
+      walkStoredBody(store, code, (node) => record(foldStoredNode(store, node)), recordWord);
+      return { name, arity: definition.arity, code };
+    }
+    const start = shapes.length;
+    shapes.addHead(store, code);
+    walkStoredBody(store, code, foldAndShape, recordWord);
+    const hash = shapes.getHash(start);
+    const candidates = firstShapes.get(hash);
+    const first = candidates?.find((candidate) =>
+      shapes.isSame(candidate.start, candidate.end, start, shapes.length),
+    );
+    if (first !== undefined) {
+      merged.set(name, first.name);
+      shapes.length = start;
+    } else {
+      const shape = { name, start, end: shapes.length };
+      if (candidates === undefined) firstShapes.set(hash, [shape]);
+      else candidates.push(shape);
+    }
+    return { name, arity: definition.arity, code };
+  };
+  const folded = definitions.map((definition) => {
+    const result = foldDefinition(definition);
+    eventEnds.push(eventKinds.length);
+    namedEnds.push(named.length);
+    return result;
+  });
+  const unitsNames = createUnitsNames();
+  const getStoredSequence = (node: CodeNode): UnitsSequence =>
+    store.kinds[node] === CODE_KINDS.Units
+      ? { key: store.getName(node), isUnits: true }
+      : getUnitsSequence(
+          Array.from({ length: store.counts[node] }, (_value, position) =>
+            store.getName(store.getOperand(node, position)),
+          ),
+        );
+  const sequenceCounts = createSequenceCounts();
+  const eventSequences: UnitsSequence[] = [];
+  for (let index = 0; index < folded.length; index++) {
+    if (merged.has(folded[index].name)) continue;
+    for (let event = index === 0 ? 0 : eventEnds[index - 1]; event < eventEnds[index]; event++) {
+      if (eventKinds[event] === SEQUENCE) {
+        const sequence = getStoredSequence(eventNodes[event]);
+        eventSequences[event] = sequence;
+        countSequence(sequenceCounts, sequence);
+      }
+    }
+  }
+  const nameSequence = (node: CodeNode, sequence: UnitsSequence) => {
+    if (store.kinds[node] === CODE_KINDS.Identifier) return store.getName(node);
+    const name = unitsNames.getName(sequence);
+    store.kinds[node] = CODE_KINDS.Identifier;
+    store.placements[node] = INLINE_PLACEMENT;
+    store.names[node] = store.getTextId(name);
+    store.counts[node] = 0;
+    return name;
+  };
+  if (isRowsMoved) store.moveRows();
+  const kept = folded.flatMap((definition, index) => {
+    if (merged.has(definition.name)) return [];
+    if (definition.code === undefined) {
+      return [
+        getTextWords({ ...definition, text: unitsNames.renameText(rename(definition.text ?? "")) }),
+      ];
+    }
+    const words = getStoredWords(store, definition);
+    for (
+      let position = index === 0 ? 0 : namedEnds[index - 1];
+      position < namedEnds[index];
+      position++
+    ) {
+      renameNode(named[position]);
+    }
+    const visit = visitWord(words);
+    for (let event = index === 0 ? 0 : eventEnds[index - 1]; event < eventEnds[index]; event++) {
+      const kind = eventKinds[event];
+      if (kind === WORD || kind === STRING_WORD) visit(eventWords[event], kind === STRING_WORD);
+      else if (kind === NAME_WORD) visit(store.getName(eventNodes[event]), false);
+      else if (!isInlined(eventSequences[event], sequenceCounts)) {
+        visit(nameSequence(eventNodes[event], eventSequences[event]), false);
+      }
+    }
+    return [words];
+  });
+  return [
+    ...unitsNames.sequences.map((entry) => {
+      const code = getStoredUnitsDefinition(entry.name, entry.sequence);
+      const words = getStoredWords(store, { name: entry.name, arity: 0, code });
+      walkStoredBody(store, code, keepStoredNode, visitWord(words));
+      return words;
+    }),
+    ...kept,
+  ];
+};
+
+const keepNode = (expression: Expression) => expression;
+
+const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
+  const byName = new Map(definitions.map((named) => [named.definition.name, named]));
+  const isVisited = new Map<string, boolean>();
+  const sorted: CodeDefinition[] = [];
+  const recursive = new Set<string>();
+  const visit = (named: NamedDefinition) => {
+    isVisited.set(named.definition.name, false);
+    for (const name of named.reads) {
+      const read = byName.get(name);
+      if (read === undefined) continue;
+      if (isVisited.get(name) === false) recursive.add(name);
+      else if (!isVisited.has(name)) visit(read);
+    }
+    isVisited.set(named.definition.name, true);
+    sorted.push(named.definition);
+  };
+  for (const named of definitions) {
+    if (!isVisited.has(named.definition.name)) visit(named);
+  }
+  return { sorted, recursive };
+};
+
+const createParseProgram = (
+  fileName: string,
+  isModule: boolean,
+  getSourceFile: (languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions) => ts.SourceFile,
+) =>
+  ts.createProgram({
+    rootNames: [fileName],
+    options: {
+      allowJs: true,
+      noLib: true,
+      noResolve: true,
+      types: [],
+      target: ts.ScriptTarget.ESNext,
+      module: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.Preserve,
+      moduleDetection: isModule ? ts.ModuleDetectionKind.Force : ts.ModuleDetectionKind.Legacy,
+      alwaysStrict: false,
+      ignoreDeprecations: "6.0",
+      allowNonTsExtensions: true,
+    },
+    host: {
+      jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+      getSourceFile: (name, languageVersion) =>
+        name === fileName ? getSourceFile(languageVersion) : undefined,
+      fileExists: (name) => name === fileName,
+      readFile: () => undefined,
+      getDefaultLibFileName: () => "lib.d.ts",
+      writeFile: () => {},
+      getCurrentDirectory: () => "/",
+      getCanonicalFileName: (name) => name,
+      useCaseSensitiveFileNames: () => true,
+      getNewLine: () => "\n",
+    },
+  });
+
+const getErrors = (diagnostics: readonly ts.Diagnostic[]) =>
+  diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error);
+
+const getParsed = (code: string, fileName: string, isModule: boolean) => {
+  const run = isModule ? getRunSourceFile(fileName, code) : undefined;
+  const program =
+    run === undefined
+      ? createParseProgram(fileName, isModule, (languageVersion) =>
+          ts.createSourceFile(fileName, code, languageVersion, true),
+        )
+      : undefined;
+  const sourceFile = run?.file ?? program?.getSourceFile(fileName);
+  if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${fileName}`);
+  return {
+    sourceFile,
+    errors: getErrors(run?.errors ?? program?.getSyntacticDiagnostics(sourceFile) ?? []),
+  };
+};
+
+const readScript = (text: string, fileName: string) => {
+  const parsed = getParsed(text, fileName, false);
+  return parsed.errors.length === 0 && !isMisread(parsed.sourceFile)
+    ? parsed.sourceFile
+    : readJavaScript(parsed, true, (inner) => getParsed(inner, fileName, false));
+};
+
+interface EvalContext {
+  head: string;
+  tail: string;
+}
+
+const getEvalContext = (key: EvalKey): EvalContext | undefined => {
+  const member = key.hasSuperCall
+    ? { head: "constructor() {\n", tail: "\n}" }
+    : key.hasSuperProperty
+      ? { head: "m() {\n", tail: "\n}" }
+      : key.isInFunction
+        ? { head: "m() { (function () {\n", tail: "\n}) }" }
+        : undefined;
+  if (member === undefined) return undefined;
+  if (key.hasSuperCall || key.privateNames.length > 0) {
+    return {
+      head: `(class${key.hasSuperCall ? " extends Object" : ""} { ${key.privateNames.map((name) => `${name}; `).join("")}${member.head}`,
+      tail: `${member.tail} })`,
+    };
+  }
+  const strict = key.isStrict ? '"use strict";\n' : "";
+  return key.hasSuperProperty
+    ? { head: `${strict}({ m() {\n`, tail: "\n} })" }
+    : { head: `${strict}(function () {\n`, tail: "\n})" };
+};
+
+const hasOuterReturn = (node: ts.Node): boolean =>
+  ts.isReturnStatement(node) ||
+  (!ts.isFunctionLike(node) &&
+    !ts.isClassLike(node) &&
+    (ts.forEachChild(node, hasOuterReturn) ?? false));
+
+const findContextBody = (node: ts.Node, start: number, end: number): ts.Node | undefined =>
+  ts.isBlock(node) && node.getStart() === start && node.end === end
+    ? node
+    : ts.forEachChild(node, (child) => findContextBody(child, start, end));
+
+const getEvalBody = (source: string) => (source.startsWith("#!") ? `//${source.slice(2)}` : source);
+
+// V8 parses a direct eval with the new.target, super and private names of its caller's scope.
+const parseEvalSource = (key: EvalKey): EvalParse => {
+  const source = getEvalBody(key.source);
+  const context = getEvalContext(key);
+  if (
+    context === undefined
+      ? isScriptRejected(key.isStrict ? `"use strict";\n${source}` : key.source)
+      : isScriptRejected(`${context.head}${source}${context.tail}`)
+  ) {
+    return { kind: "rejected" };
+  }
+  const sourceFile = readScript(key.source, "eval.js");
+  if (context === undefined) {
+    return sourceFile === undefined ? { kind: "unknown" } : { kind: "parsed", sourceFile };
+  }
+  const contextFile = readScript(
+    `${context.head}${getEvalBody(sourceFile?.text ?? key.source)}${context.tail}`,
+    "eval.js",
+  );
+  if (
+    contextFile !== undefined &&
+    findContextBody(
+      contextFile,
+      context.head.length - 2,
+      context.head.length + key.source.length + 2,
+    ) === undefined
+  ) {
+    return { kind: "rejected" };
+  }
+  if (sourceFile === undefined || contextFile === undefined) return { kind: "unknown" };
+  return hasOuterReturn(sourceFile) ||
+    sourceFile.statements.some(
+      (statement) => ts.isVariableStatement(statement) && isUsing(statement.declarationList),
+    )
+    ? { kind: "rejected" }
+    : { kind: "parsed", sourceFile };
+};
+
+const FUNCTION_PREFIXES = {
+  normal: "function",
+  generator: "function*",
+  async: "async function",
+  asyncGenerator: "async function*",
+};
+
+const parseFunctionSource = (key: FunctionKey): FunctionParse => {
+  const head = `(${FUNCTION_PREFIXES[key.kind]} anonymous(${key.params}\n) `;
+  const text = `${head}{\n${key.body}\n})`;
+  if (isScriptRejected(text)) return { kind: "rejected" };
+  const sourceFile = readScript(text, "function.js");
+  if (sourceFile === undefined) return { kind: "unknown" };
+  const statement = sourceFile.statements[0];
+  const expression =
+    sourceFile.statements.length === 1 &&
+    ts.isExpressionStatement(statement) &&
+    ts.isParenthesizedExpression(statement.expression)
+      ? statement.expression.expression
+      : undefined;
+  // V8 rejects parameters or a body that ends the function early, as each must parse alone.
+  return expression !== undefined &&
+    ts.isFunctionExpression(expression) &&
+    expression.body.getStart() === head.length &&
+    expression.end === text.length - 1
+    ? { kind: "parsed", node: expression }
+    : { kind: "rejected" };
+};
+
+const parseCode = (code: string, fileName: string, isModule: boolean, isImported: boolean) => {
+  const parsed = getParsed(code, fileName, isModule);
+  const error = parsed.errors.at(0);
+  const isJavaScript = !/\.[cm]?tsx?$/.test(fileName);
+  const isRead =
+    isJavaScript && (error !== undefined || (!isModule && isMisread(parsed.sourceFile)));
+  if (!isRead) {
+    if (error === undefined) return { sourceFile: parsed.sourceFile, isRespelled: false };
+    throw new TlaTypeScriptError(
+      ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+      parsed.sourceFile,
+      error.start,
+    );
+  }
+  const read = readJavaScript(parsed, !isModule, (text) => getParsed(text, fileName, isModule));
+  const isRejected =
+    (read !== undefined || isImported || error === undefined) &&
+    hasEarlyError(
+      ts.createSourceFile(
+        fileName,
+        code,
+        {
+          languageVersion: ts.ScriptTarget.ESNext,
+          impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+        },
+        true,
+        ts.ScriptKind.JS,
+      ),
+      undefined,
+    );
+  if (read !== undefined && !isRejected) return { sourceFile: read, isRespelled: true };
+  // Node rejects it, and the file's load reports the SyntaxError.
+  if (isRejected && (isImported || error === undefined)) {
+    return { sourceFile: parsed.sourceFile, isRespelled: false };
+  }
+  throw new TlaTypeScriptError(
+    error === undefined
+      ? `tla-ts can't read ${fileName}`
+      : ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+    parsed.sourceFile,
+    error?.start,
+  );
+};
+
+const transpile = (
+  source: string,
+  fileName: string,
+  isModule: boolean,
+  wrapper = ["", ""],
+  isImported = false,
+) => {
+  const isTypeScript = /\.[cm]?ts$/.test(fileName);
+  const parsed = parseCode(
+    isTypeScript ? source : `${wrapper[0]}${source}${wrapper[1]}`,
+    fileName,
+    isModule,
+    isImported,
+  );
+  return {
+    code: `${wrapper[0]}${isTypeScript ? stripTypes(parsed.sourceFile) : source}${wrapper[1]}`,
+    sourceFile: parsed.sourceFile,
+    isRespelled: parsed.isRespelled,
+  };
+};
+
+interface ParsedNames {
+  paths: Map<string, string>;
+  wrapped: Map<string, number>;
+}
+
+const record = (
+  sourceFile: ts.SourceFile,
+  path: string,
+  names: ParsedNames,
+  wrapper?: readonly string[],
+) => {
+  names.paths.set(sourceFile.fileName, path);
+  if (wrapper !== undefined) names.wrapped.set(sourceFile.fileName, wrapper[0].length);
+  return sourceFile;
+};
+
+const findLineBrokenLets = (node: ts.Node): number[] => {
+  const name = ts.isVariableStatement(node)
+    ? node.declarationList.declarations.at(0)?.name
+    : undefined;
+  const isLineBroken =
+    ts.isVariableStatement(node) &&
+    ts.isWithStatement(node.parent) &&
+    (node.declarationList.flags & ts.NodeFlags.Let) !== 0 &&
+    name !== undefined &&
+    !ts.isArrayBindingPattern(name) &&
+    node
+      .getSourceFile()
+      .text.slice(node.declarationList.getStart() + "let".length, name.getStart())
+      .includes("\n");
+  const found: number[] = [];
+  ts.forEachChild(node, (child) => {
+    found.push(...findLineBrokenLets(child));
+  });
+  return isLineBroken ? [node.declarationList.getStart() + "let".length, ...found] : found;
+};
+
+const parse = (
+  code: string,
+  fileName: string,
+  isModule: boolean,
+  isRespelled = false,
+): ts.SourceFile => {
+  const name = fileName.replace(/\.[cm]?tsx?$/, ".js");
+  const options: ts.CreateSourceFileOptions = {
+    languageVersion: ts.ScriptTarget.ESNext,
+    impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+    // The code runs as Node runs it, which reads no JSDoc.
+    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+  };
+  const create = (text: string) => ts.createSourceFile(name, text, options, true, ts.ScriptKind.JS);
+  const read = (text: string) => {
+    if (!isRespelled) return create(text);
+    const getRead = (respelled: string) => {
+      const created = create(respelled);
+      return {
+        sourceFile: created,
+        errors: getErrors(
+          createParseProgram(name, isModule, () => created).getSyntacticDiagnostics(created),
+        ),
+      };
+    };
+    const sourceFile = readJavaScript(getRead(text), !isModule, getRead);
+    if (sourceFile === undefined) throw new TlaTypeScriptError(`tla-ts can't read ${fileName}`);
+    return sourceFile;
+  };
+  const sourceFile = read(code);
+  const lets = findLineBrokenLets(sourceFile);
+  if (lets.length > 0) {
+    return parse(
+      lets.reduceRight(
+        (text, end) =>
+          `${text.slice(0, end)};${text.slice(/[ \t]/.test(text[end]) ? end + 1 : end)}`,
+        code,
+      ),
+      fileName,
+      isModule,
+      isRespelled,
+    );
+  }
+  return !isModule || ts.isExternalModule(sourceFile) ? sourceFile : read(`${code}\nexport {};\n`);
+};
+
+const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
+  try {
+    return { value: run() };
+  } catch (error) {
+    return { error };
+  }
+};
+
+const hasEarlyError = (
+  sourceFile: ts.SourceFile,
+  nodeParse: ReturnType<typeof getNodeParses>[number],
+) => {
+  try {
+    rejectEarlyErrors(sourceFile, nodeParse);
+    return false;
+  } catch (error) {
+    if (error instanceof TlaTypeScriptError && / SyntaxError: /.test(error.message)) return true;
+    throw error;
+  }
+};
+
+const isImportCall = (node: ts.Node): node is ts.CallExpression =>
+  ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword;
+
+const getBuiltinModuleIds = (sourceFile: ts.SourceFile) => {
+  const ids: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "getBuiltinModule" &&
+      node.arguments.length > 0 &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      ids.push(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  if (sourceFile.text.includes("getBuiltinModule")) visit(sourceFile);
+  return ids;
+};
+
+const getBuiltinModuleFile = (id: string) =>
+  `${id.startsWith("node:") ? id : `node:${id}`}:commonjs`;
+
+const isOnlyImportCalled = (sourceFile: ts.SourceFile, specifier: string) => {
+  const isRequested = (node: ts.Node): boolean =>
+    ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier !== undefined &&
+      ts.isStringLiteralLike(node.moduleSpecifier) &&
+      node.moduleSpecifier.text === specifier) ||
+    (ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "require" &&
+      node.arguments.some(
+        (argument) => ts.isStringLiteralLike(argument) && argument.text === specifier,
+      )) ||
+    (ts.forEachChild(node, isRequested) ?? false);
+  return !isRequested(sourceFile);
+};
+
+interface Linking {
+  failure: ResolutionFailure | "linked" | "unknown";
+  loaded: readonly ProgramFile[];
+}
+
+const getLinking = (files: readonly ProgramFile[], system: ProgramSystem): Linking => {
+  const loaded: ProgramFile[] = [];
+  if (files.every((file) => (file.failures?.size ?? 0) === 0 && file.warning === undefined)) {
+    return { failure: "linked", loaded };
+  }
+  const visited = new Set<number>();
+  const visit = (number: number): ResolutionFailure | "linked" | "unknown" => {
+    const file = files[number - 1];
+    visited.add(number);
+    loaded.push(file);
+    if (/\/node_modules\/.*\.[cm]?ts$|\.[jt]sx$/.test(file.path)) return "unknown";
+    if (file.warning?.kind === "commonjs") return "unknown";
+    if (file.kind !== "module") return "linked";
+    const statements = file.sourceFile.statements.filter(
+      (statement) => ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement),
+    );
+    for (const statement of statements) {
+      const specifier =
+        statement.moduleSpecifier !== undefined && ts.isStringLiteral(statement.moduleSpecifier)
+          ? statement.moduleSpecifier.text
+          : undefined;
+      if (specifier === undefined) continue;
+      const failure = file.failures?.get(specifier);
+      if (failure !== undefined) return failure;
+      if (
+        ts.isImportDeclaration(statement) &&
+        statement.importClause?.phaseModifier !== undefined
+      ) {
+        return "unknown";
+      }
+      const target = file.targets.get(specifier) ?? 0;
+      if (target === 0 && process.getBuiltinModule("node:module").isBuiltin(specifier)) continue;
+      const child: ProgramFile | undefined = files[target - 1];
+      const elements = statement.attributes?.elements ?? [];
+      const isJsonType =
+        elements.length === 1 &&
+        elements[0].name.text === "type" &&
+        ts.isStringLiteral(elements[0].value) &&
+        elements[0].value.text === "json";
+      if (
+        child?.isRejected === true &&
+        child.kind === "module" &&
+        elements.length === 0 &&
+        /\.m?js$/.test(child.path) &&
+        !isTypelessModule(child.path, system)
+      ) {
+        const error = getModuleSyntaxError(child.path, system.readFile(child.path) ?? "");
+        return error?.arrow === undefined
+          ? "unknown"
+          : {
+              name: "SyntaxError",
+              code: "",
+              message: error.message,
+              url: undefined,
+              stderr: `${process.getBuiltinModule("node:url").pathToFileURL(child.path).href}:${error.line}\n${error.arrow}\n\nSyntaxError: ${error.message}`,
+            };
+      }
+      if (
+        child === undefined ||
+        child.isRejected === true ||
+        (child.kind === "json") !== isJsonType ||
+        (elements.length > 0 && !isJsonType) ||
+        (child.kind === "json" && child.json === undefined)
+      ) {
+        return "unknown";
+      }
+      const found = visited.has(target) ? "linked" : visit(target);
+      if (found !== "linked") return found;
+    }
+    return "linked";
+  };
+  return { failure: visit(1), loaded };
+};
+
+// Node warns once for each package.json, where it first loads a module of it.
+const getTypelessModules = (linking: Linking) => {
+  const placed = new Map<string, TypelessModule>();
+  const isPlaced =
+    linking.failure === "linked" ||
+    (typeof linking.failure === "object" && linking.failure.stderr !== undefined);
+  for (const file of isPlaced ? linking.loaded : []) {
+    if (file.warning?.kind === "typeless" && !placed.has(file.warning.manifest)) {
+      placed.set(file.warning.manifest, { path: file.path, manifest: file.warning.manifest });
+    }
+  }
+  return placed;
+};
+
+const getSpecifiers = (
+  sourceFile: ts.SourceFile,
+  kind: ProgramFile["kind"],
+  isSkipped = (_call: ts.CallExpression) => false,
+) => {
+  const specifiers = new Map<string, ts.StringLiteralLike>();
+  const visit = (node: ts.Node): void => {
+    const literal =
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && kind === "module"
+        ? node.moduleSpecifier
+        : isImportCall(node)
+          ? node.arguments[0]
+          : ts.isCallExpression(node) &&
+              kind === "commonjs" &&
+              ts.isIdentifier(node.expression) &&
+              node.expression.text === "require" &&
+              node.arguments.length === 1 &&
+              !isSkipped(node)
+            ? node.arguments[0]
+            : undefined;
+    if (literal !== undefined && ts.isStringLiteralLike(literal)) {
+      specifiers.set(literal.text, literal);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return specifiers;
+};
+
+const isConditional = (node: ts.Node) =>
+  ts.isFunctionLike(node) ||
+  ts.isClassLike(node) ||
+  ts.isIfStatement(node) ||
+  ts.isConditionalExpression(node) ||
+  ts.isSwitchStatement(node) ||
+  ts.isIterationStatement(node, false) ||
+  ts.isTryStatement(node) ||
+  ts.isOptionalChain(node) ||
+  (ts.isBinaryExpression(node) &&
+    [
+      ts.SyntaxKind.AmpersandAmpersandToken,
+      ts.SyntaxKind.BarBarToken,
+      ts.SyntaxKind.QuestionQuestionToken,
+      ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+      ts.SyntaxKind.BarBarEqualsToken,
+      ts.SyntaxKind.QuestionQuestionEqualsToken,
+    ].includes(node.operatorToken.kind));
+
+// The function that Node wraps a CommonJS module's code in, as its loader writes it.
+const WRAPPER = ["(function (exports, require, module, __filename, __dirname) { ", "\n});"];
+
+const STRICT_WRAPPER = ['"use strict"; ', ""];
+
+const atSourceLocations = <Result>(
+  fileName: string,
+  system: ProgramSystem,
+  compile: (names: ParsedNames) => Result,
+): Result => {
+  const names: ParsedNames = { paths: new Map(), wrapped: new Map() };
+  try {
+    return compile(names);
+  } catch (error) {
+    const found =
+      error instanceof TlaTypeScriptError &&
+      !(error instanceof TlaStrippingError) &&
+      !(error instanceof TlaLinkError)
+        ? /^(.+?):(\d+):(\d+) ([^]*)$/.exec(error.message)
+        : null;
+    if (found === null) throw error;
+    const path = names.paths.get(found[1]) ?? found[1];
+    const isEntry = system.fileExists(fileName) && path === system.resolvePath(fileName);
+    // A place in the wrapper, as the start of a line that V8 names alone, is the line's start.
+    const column =
+      Number(found[2]) === 1
+        ? Math.max(1, Number(found[3]) - (names.wrapped.get(found[1]) ?? 0))
+        : Number(found[3]);
+    throw new TlaTypeScriptError(`${isEntry ? fileName : path}:${found[2]}:${column} ${found[4]}`);
+  }
+};
+
+// Whether JSON.parse reads a text, as Node's does where it loads a JSON file.
+const isJson = (text: string) => {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return false;
+  }
+};
+
+const getWrapperNames = (names: ReadonlySet<string>) => [
+  ...names,
+  ...["default", "module.exports"].filter((name) => !names.has(name)),
+];
+
+const LIST_FORMAT = new Intl.ListFormat("en");
+
+const PROCESS_EXPORTS = [
+  "arch",
+  "argv",
+  "cwd",
+  "env",
+  "execPath",
+  "exitCode",
+  "getBuiltinModule",
+  "hrtime",
+  "platform",
+  "stderr",
+  "stdin",
+  "stdout",
+  "version",
+  "versions",
+];
+
+const CHARACTER_CODES = new Map([
+  ["CHAR_UPPERCASE_A", 65],
+  ["CHAR_LOWERCASE_A", 97],
+  ["CHAR_UPPERCASE_Z", 90],
+  ["CHAR_LOWERCASE_Z", 122],
+  ["CHAR_DOT", 46],
+  ["CHAR_FORWARD_SLASH", 47],
+  ["CHAR_BACKWARD_SLASH", 92],
+  ["CHAR_COLON", 58],
+  ["CHAR_QUESTION_MARK", 63],
+]);
+
+const PRIMORDIAL_OWNERS = [
+  "Array",
+  "Boolean",
+  "Error",
+  "Function",
+  "Number",
+  "Object",
+  "Promise",
+  "Reflect",
+  "RegExp",
+  "String",
+  "Symbol",
+];
+
+const getDestructured = (source: string, from: string) =>
+  [...(new RegExp(`const \\{([^}]*)\\} = ${from};`).exec(source)?.[1] ?? "").matchAll(/\w+/g)].map(
+    (match) => match[0],
+  );
+
+// Node's primordials: a global, an uncurried method of its prototype, or a static member, bound for Promise.
+const getPrimordial = (name: string) => {
+  if (name === "AsyncIteratorPrototype") {
+    return `${name}: Reflect.getPrototypeOf(Reflect.getPrototypeOf(async function* () {}).prototype)`;
+  }
+  if (name === "ErrorCaptureStackTrace") return `${name}: leave`;
+  const owner = PRIMORDIAL_OWNERS.find((inner) => name.startsWith(inner));
+  if (owner === undefined) return undefined;
+  if (name === owner) return `${name}: ${owner}`;
+  const isPrototype = name.startsWith(`${owner}Prototype`);
+  const member = name.slice(owner.length + (isPrototype ? "Prototype".length : 0));
+  const key = /^[A-Z_]+$/.test(member) ? member : member.charAt(0).toLowerCase() + member.slice(1);
+  const holder: unknown = Reflect.get(globalThis, owner);
+  const symbolKey = key.startsWith("symbol") ? key.charAt(6).toLowerCase() + key.slice(7) : "";
+  const symbol: unknown = Reflect.get(Symbol, symbolKey);
+  if (
+    isPrototype &&
+    typeof symbol === "symbol" &&
+    typeof Reflect.get(Object(Reflect.get(Object(holder), "prototype")), symbol) === "function"
+  ) {
+    return `${name}: uncurryThis(${owner}.prototype[Symbol.${symbolKey}])`;
+  }
+  const value: unknown = Reflect.get(
+    Object(isPrototype ? Reflect.get(Object(holder), "prototype") : holder),
+    key,
+  );
+  if (isPrototype) {
+    return typeof value === "function"
+      ? `${name}: uncurryThis(${owner}.prototype.${key})`
+      : undefined;
+  }
+  if (typeof value === "function") {
+    return owner === "Promise"
+      ? `${name}: ${owner}.${key}.bind(${owner})`
+      : `${name}: ${owner}.${key}`;
+  }
+  return typeof value === "number" || typeof value === "symbol"
+    ? `${name}: ${owner}.${key}`
+    : undefined;
+};
+
+const getNodeSource = (id: string, system: ProgramSystem) => {
+  const binding: unknown = system.isHost ? Reflect.get(process, "binding") : undefined;
+  const source: unknown =
+    typeof binding === "function"
+      ? Reflect.get(Object(Reflect.apply(binding, process, ["natives"])), id)
+      : undefined;
+  return typeof source === "string" && process.platform !== "win32" ? source : undefined;
+};
+
+const VALIDATORS = `{
+    validateBoolean: (value) => { if (typeof value !== "boolean") stop(); },
+    validateFunction: (value) => { if (typeof value !== "function") stop(); },
+    validateString: (value) => { if (typeof value !== "string") stop(); },
+    validateObject: (value) => { if (value === null || typeof value !== "object" || Array.isArray(value)) stop(); },
+    validateNumber: (value, name, min = undefined, max) => {
+      if (typeof value !== "number") stop();
+      if ((min != null && value < min) || (max != null && value > max) || ((min != null || max != null) && Number.isNaN(value))) stop();
+    },
+    validateInteger: (value, name, min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER) => {
+      if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) stop();
+    },
+    validateAbortSignal: (signal) => {
+      if (signal !== undefined && (signal === null || typeof signal !== "object" || !("aborted" in signal))) stop();
+    },
+  }`;
+
+// Node's own lib/<id>.js, which runs on the primordials and the internal modules it requires.
+const getLibraryFacade = (id: string, source: string, internal: string) => {
+  const primordials = getDestructured(source, "primordials").map(getPrimordial);
+  if (primordials.some((primordial) => primordial === undefined)) return undefined;
+  const names = Object.keys(Object(process.getBuiltinModule(`node:${id}`)));
+  return {
+    kind: "commonjs" as const,
+    names,
+    isComplete: true,
+    text: `"use strict";
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+function leave() { process.getBuiltinModule("tla-ts:leave"); }
+const primordials = { ${primordials.join(", ")} };
+const internal = {
+${internal}
+};
+module.exports = ((require, module) => {
+${source}
+return module.exports;
+})((name) => (Object.hasOwn(internal, name) ? internal[name] : leave()), { exports: {} });
+0 && (${names.map((name) => `exports.${name} = 0`).join(", ")});
+`,
+  };
+};
+
+const getPathFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("path", system);
+  if (source === undefined) return undefined;
+  const constants = getDestructured(source, "require\\('internal/constants'\\)");
+  const requires = [...source.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1]);
+  if (
+    constants.some((name) => !CHARACTER_CODES.has(name)) ||
+    requires.some(
+      (name) =>
+        ![
+          "internal/constants",
+          "internal/validators",
+          "internal/util",
+          "internal/fs/glob",
+        ].includes(name),
+    )
+  ) {
+    return undefined;
+  }
+  return getLibraryFacade(
+    "path",
+    source,
+    `  "internal/constants": { ${constants.map((name) => `${name}: ${CHARACTER_CODES.get(name)}`).join(", ")} },
+  "internal/validators": ${VALIDATORS},
+  "internal/util": { isWindows: false, getLazy: () => stop },`,
+  );
+};
+
+const EVENTS_INTERNALS = `  "internal/util": {
+    kEmptyObject: Object.freeze({ __proto__: null }),
+    spliceOne: (list, index) => {
+      for (; index + 1 < list.length; index++) list[index] = list[index + 1];
+      list.pop();
+    },
+  },
+  "internal/util/inspect": { inspect: stop, identicalSequenceRange: stop },
+  "internal/errors": {
+    AbortError: leave,
+    codes: { ERR_INVALID_ARG_TYPE: stop, ERR_UNHANDLED_ERROR: stop },
+    genericNodeError: stop,
+    kEnhanceStackBeforeInspector: Symbol("kEnhanceStackBeforeInspector"),
+  },
+  "internal/validators": ${VALIDATORS},
+  "internal/events/abort_listener": { addAbortListener: leave },
+  "internal/event_target": {
+    isEventTarget: (obj) => obj?.constructor?.[Symbol.for("nodejs.event_target")],
+    kEvents: Symbol("kEvents"),
+    kResistStopPropagation: Symbol("kResistStopPropagation"),
+  },
+  async_hooks: {
+    AsyncResource: class AsyncResource {
+      constructor() {
+        leave();
+      }
+    },
+  },`;
+
+const EVENTS_REQUIRES = [
+  "internal/util",
+  "internal/util/inspect",
+  "internal/errors",
+  "internal/validators",
+  "internal/events/abort_listener",
+  "internal/event_target",
+  "internal/fixed_queue",
+  "internal/events/symbols",
+  "async_hooks",
+];
+
+const getEventsFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("events", system);
+  return source === undefined ||
+    [...source.matchAll(/require\('([^']+)'\)/g)].some(
+      (match) => !EVENTS_REQUIRES.includes(match[1]),
+    )
+    ? undefined
+    : getLibraryFacade("events", source, EVENTS_INTERNALS);
+};
+
+// The module that stands for a built-in module of Node that a program loads, by the module's name.
+const PROXY_TRAPS = [
+  "apply",
+  "construct",
+  "defineProperty",
+  "deleteProperty",
+  "get",
+  "getOwnPropertyDescriptor",
+  "getPrototypeOf",
+  "has",
+  "isExtensible",
+  "ownKeys",
+  "preventExtensions",
+  "set",
+  "setPrototypeOf",
+];
+
+const THREAD_DEPENDENT_EXPORTS = new Set([
+  "isMainThread",
+  "isInternalThread",
+  "threadId",
+  "threadName",
+  "parentPort",
+  "workerData",
+  "resourceLimits",
+]);
+
+const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
+  if (!system.isHost) return undefined;
+  const host: object = Object(process.getBuiltinModule(`node:${id}`));
+  const values = Object.keys(host).map((key) => {
+    if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
+      return { key, text: undefined };
+    const value: unknown = Reflect.get(host, key);
+    const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
+    return {
+      key,
+      text:
+        value !== undefined && Reflect.get(globalThis, key) === value
+          ? `get ${key}() { return globalThis.${key}; }`
+          : value !== undefined && process.getBuiltinModule(`node:${id}/${key}`) === value
+            ? `get ${key}() { return require(${JSON.stringify(`node:${id}/${key}`)}); }`
+            : typeof value === "function"
+              ? `${key}: ${stub}, function () {})`
+              : typeof value === "object" && value !== null
+                ? `${key}: ${stub}, ${Array.isArray(value) ? "[]" : "{}"})`
+                : value === undefined ||
+                    typeof value === "string" ||
+                    typeof value === "number" ||
+                    typeof value === "boolean"
+                  ? `${key}: ${typeof value === "string" ? JSON.stringify(value) : Object.is(value, -0) ? "-0" : String(value)}`
+                  : undefined,
+    };
+  });
+  const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
+  return {
+    kind: "commonjs" as const,
+    names,
+    isComplete: names.length === values.length,
+    text: `"use strict";
+const stub = (name, target) => {
+  const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+};
+const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
+const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
+module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}"}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? "get: (_target, key) => (Object.hasOwn(values, key) ? values[key] : stop())" : `${trap}: stop`)).join(", ")} });
+`,
+  };
+};
+
+const LIBRARIES = new Map([
+  ["node:path", getPathFacade],
+  ["node:events", getEventsFacade],
+  ...[
+    "fs",
+    "fs/promises",
+    "os",
+    "perf_hooks",
+    "worker_threads",
+    "child_process",
+    "net",
+    "dns",
+    "dns/promises",
+    "http",
+    "https",
+    "module",
+    "tty",
+    "v8",
+  ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
+  ...["url", "zlib"].map((id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const),
+]);
+
+const getLibrary = (name: string) =>
+  LIBRARIES.get(name.endsWith(":commonjs") ? name.slice(0, -":commonjs".length) : name);
+
+// Node's own stripVTControlCharacters from lib/internal/util/inspect.js, on the primordials it reads.
+const getStripFunction = (system: ProgramSystem) => {
+  const source = getNodeSource("internal/util/inspect", system) ?? "";
+  const code = [
+    /\nconst ansi = new RegExp\([\s\S]*?\n\);\n/.exec(source)?.[0],
+    /\nfunction stripVTControlCharacters\(str\) \{\n[\s\S]*?\n\}\n/.exec(source)?.[0],
+  ];
+  const primordials = [
+    ...new Set(code.join("").match(/\b(?:String|RegExp)Prototype\w+/g) ?? []),
+  ].map(getPrimordial);
+  return code.some((part) => part === undefined) ||
+    primordials.some((primordial) => primordial === undefined)
+    ? undefined
+    : `const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+const { ${primordials.map((primordial) => primordial?.split(":")[0]).join(", ")} } = { ${primordials.join(", ")} };
+const validateString = (value) => { if (typeof value !== "string") stop(); };
+${code.join("")}export { stripVTControlCharacters };
+`;
+};
+
+const getUtilFacade = (system: ProgramSystem) => {
+  if (!system.isHost) return undefined;
+  const strip = getStripFunction(system);
+  const host: object = Object(process.getBuiltinModule("node:util"));
+  const stubbed = Object.keys(host).filter(
+    (key) => key !== "TextEncoder" && (key !== "stripVTControlCharacters" || strip === undefined),
+  );
+  return {
+    kind: "module" as const,
+    names: Object.keys(host),
+    isComplete: true,
+    text: `const host = process.getBuiltinModule("node:util");
+export const TextEncoder = host.TextEncoder;
+const stub = (name, target) => {
+  const stop = () => process.getBuiltinModule("tla-ts:unmodeled:util." + name);
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+};
+${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"});\n`).join("")}${strip ?? ""}export default host;
+`,
+  };
+};
+
+const getBuiltinFacade = (name: string, system: ProgramSystem) => {
+  if (name === "node:util") return getUtilFacade(system);
+  const names =
+    name === "node:async_hooks"
+      ? ["AsyncLocalStorage", "AsyncResource"]
+      : name === "node:process"
+        ? PROCESS_EXPORTS
+        : undefined;
+  const library = getLibrary(name)?.(system);
+  return names !== undefined
+    ? {
+        kind: "module" as const,
+        names,
+        isComplete: false,
+        text: `const host = process.getBuiltinModule(${JSON.stringify(name)});\n${names.map((inner) => `export const ${inner} = host.${inner};\n`).join("")}export default host;\n`,
+      }
+    : library === undefined || name.endsWith(":commonjs")
+      ? library
+      : {
+          kind: "module" as const,
+          names: library.names,
+          isComplete: library.isComplete,
+          text: `import library from ${JSON.stringify(`${name}:commonjs`)};\nexport default library;\nexport const { ${library.names.join(", ")} } = library;\n`,
+        };
+};
+
+const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
+  const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
+  const statement = literal.parent;
+  const name = ts.isCallExpression(statement) && LIBRARIES.has(named) ? `${named}:commonjs` : named;
+  const facade = getBuiltinFacade(name, system);
+  if (facade === undefined || (ts.isCallExpression(statement) && facade.kind === "module")) {
+    return undefined;
+  }
+  const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
+  const bindings = clause?.namedBindings;
+  const exported = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
+  const names = [
+    ...(bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements : []),
+    ...(exported !== undefined && ts.isNamedExports(exported) ? exported.elements : []),
+  ]
+    .filter((element) => !element.isTypeOnly)
+    .map((element) => (element.propertyName ?? element.name).text);
+  const isEvery =
+    (bindings !== undefined && ts.isNamespaceImport(bindings)) ||
+    (ts.isExportDeclaration(statement) && exported === undefined) ||
+    (exported !== undefined && ts.isNamespaceExport(exported));
+  const unmodeled = names.find((inner) => inner !== "default" && !facade.names.includes(inner));
+  if ((isEvery && !facade.isComplete) || unmodeled !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't import ${unmodeled ?? "every export"} of ${literal.text}, of which it models ${LIST_FORMAT.format(facade.names)}`,
+      literal,
+    );
+  }
+  return name;
+};
+
+const isInnerModuleKind = (kind: ProgramFile["kind"]) => kind !== "script" && kind !== "commonjs";
+
+const transpileFile = (path: string, text: string, kind: ProgramFile["kind"], isEntry: boolean) =>
+  transpile(
+    // Node reads a hashbang as a comment.
+    text.replace(/^#!.*/, (line) => " ".repeat(line.length)),
+    path,
+    isInnerModuleKind(kind),
+    kind === "commonjs" ? WRAPPER : undefined,
+    !isEntry,
+  );
+
+const prepareFile = (
+  path: string,
+  text: string,
+  kind: ProgramFile["kind"],
+  transpiled: ReturnType<typeof transpile>,
+  names: ParsedNames,
+) => {
+  const isInnerModule = isInnerModuleKind(kind);
+  const written = getSpecifiers(
+    kind === "commonjs" && !/\.[cm]?ts$/.test(path) ? parseFile(path, text) : transpiled.sourceFile,
+    kind,
+  );
+  const sourceFile = record(
+    parse(transpiled.code, path, isInnerModule, transpiled.isRespelled),
+    path,
+    names,
+    kind === "commonjs" ? WRAPPER : undefined,
+  );
+  return { path, text, kind, written, sourceFile };
+};
+
+const getCommonJsLoadFailure = (
+  file: ReturnType<typeof prepareFile>,
+  nodeParse: ReturnType<typeof getNodeParses>[number],
+) =>
+  file.kind === "commonjs" &&
+  hasEarlyError(file.sourceFile, nodeParse) &&
+  hasModuleSyntax(file.path, file.text)
+    ? `tla-ts can't print the warning, with Node's process id, that Node prints where it fails to load the ES module ${file.path} as CommonJS`
+    : undefined;
+
+const rejectEntry = (
+  file: ReturnType<typeof prepareFile>,
+  nodeParse: ReturnType<typeof getNodeParses>[number],
+) => {
+  const failure = getCommonJsLoadFailure(file, nodeParse);
+  if (failure !== undefined) throw new TlaCommonJsLoadError(failure);
+  if (file.kind === "script") rejectScriptEarlyErrors(file.sourceFile);
+  else rejectEarlyErrors(file.sourceFile, nodeParse);
+};
+
+export const rejectModuleEntry = (source: string, fileName: string, system = getHostSystem()) =>
+  atSourceLocations(fileName, system, (names) => {
+    const isFile = system.fileExists(fileName);
+    const path = isFile ? system.realpath(system.resolvePath(fileName)) : fileName;
+    const text = getCompiledText(path, source.toWellFormed(), system);
+    if (system.isHost) getRunProgram(fileName);
+    const kind = isFile ? getModuleFormat(path, text, system) : "module";
+    const transpiled = transpileFile(path, text, kind, true);
+    if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;
+    const file = prepareFile(path, text, kind, transpiled, names);
+    const parser = createModulesParser();
+    try {
+      rejectEntry(file, getNodeParses([file.sourceFile], parser)[0]);
+    } finally {
+      parser?.close();
+    }
+  });
+
+const loadFiles = (
+  source: string,
+  fileName: string,
+  isModule: boolean,
+  host: Pick<
+    JsTlaSteps,
+    "isTest262Host" | "candidates" | "domDefinitions" | "isStrict" | "isCompiled"
+  >,
+  names: ParsedNames,
+  system: ProgramSystem,
+  isPruned: boolean,
+): { files: ProgramFile[]; isPruning: boolean } => {
+  let isPruning = false;
+  const getKind = (path: string, text: string): ProgramFile["kind"] =>
+    host.isTest262Host === true ? "module" : getModuleFormat(path, text, system);
+  const readFile = (path: string) => {
+    const text = system.readFile(path);
+    if (text === undefined) throw new TlaTypeScriptError(`Can't read ${path}`);
+    return text;
+  };
+  const isScript = !isModule;
+  if (isScript && !/\bimport\s*\(/.test(source)) {
+    const wrapper = host.isStrict === true ? STRICT_WRAPPER : undefined;
+    const transpiled = transpile(
+      host.isCompiled === true ? source : getCompiledText(fileName, source, system),
+      fileName,
+      false,
+      wrapper,
+    );
+    const sourceFile = record(
+      parse(transpiled.code, fileName, false, transpiled.isRespelled),
+      fileName,
+      names,
+      wrapper,
+    );
+    // Node runs nothing of a script that it fails to parse.
+    rejectScriptEarlyErrors(sourceFile);
+    return {
+      files: [
+        {
+          sourceFile,
+          path: fileName,
+          kind: "script",
+          targets: new Map(),
+          exportNames: [],
+        },
+      ],
+      isPruning: false,
+    };
+  }
+  const resolveModule = createModuleResolver(fileName, system);
+  const resolve = (literal: ts.StringLiteralLike) => {
+    const resolved = resolveModule(
+      literal,
+      ts.isCallExpression(literal.parent) &&
+        ts.isIdentifier(literal.parent.expression) &&
+        literal.parent.expression.text === "require",
+    );
+    const typed = resolved.file === undefined ? undefined : getTypedFile(literal, fileName, system);
+    if (
+      resolved.file !== undefined &&
+      typed !== undefined &&
+      getRealPath(resolved.file) !== getRealPath(typed)
+    ) {
+      throw new TlaTypeScriptError(
+        "tla-ts can't read the types of a module that Node loads from another file than TypeScript reads",
+        literal,
+      );
+    }
+    return resolved.file;
+  };
+  const getRealPath = (path: string) => system.realpath(system.resolvePath(path));
+  const entry = system.fileExists(fileName) ? getRealPath(fileName) : fileName;
+  const numbers = new Map([[entry, 1]]);
+  const files: ProgramFile[] = [];
+  const preparsed = new Map<string, Set<string>>();
+  const preparse = (path: string, text: string): Set<string> => {
+    const found = preparsed.get(path);
+    if (found !== undefined) return found;
+    const analysis = parseCommonJs(text);
+    const innerNames = new Set(analysis.exports);
+    preparsed.set(path, innerNames);
+    for (const reexport of analysis.reexports) {
+      const call = ts.createSourceFile(
+        path,
+        `require(${JSON.stringify(reexport)})`,
+        ts.ScriptTarget.ESNext,
+        true,
+      );
+      const statement = call.statements[0];
+      const literal =
+        ts.isExpressionStatement(statement) && ts.isCallExpression(statement.expression)
+          ? statement.expression.arguments[0]
+          : undefined;
+      const resolved =
+        literal !== undefined && ts.isStringLiteral(literal) ? resolve(literal) : undefined;
+      if (resolved === undefined) continue;
+      const target = getRealPath(resolved);
+      const targetText = readFile(target);
+      if (getKind(target, targetText) === "commonjs" || target.endsWith(".js")) {
+        for (const name of preparse(target, targetText)) innerNames.add(name);
+      }
+    }
+    return innerNames;
+  };
+  const compiledTexts = new Map<string, string>();
+  const readCompiled = (path: string) => {
+    const found = compiledTexts.get(path);
+    if (found !== undefined) return found;
+    const text = getCompiledText(path, readFile(path), system);
+    compiledTexts.set(path, text);
+    return text;
+  };
+  const facades = new Map<string, string>();
+  const prepare = (path: string) => {
+    const original = facades.get(path);
+    const builtin = path.startsWith("node:") ? getBuiltinFacade(path, system) : undefined;
+    const text =
+      builtin !== undefined
+        ? builtin.text
+        : path === DOM_MODULE
+          ? DOM_MODEL
+          : original !== undefined
+            ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
+            : path === entry
+              ? host.isCompiled === true
+                ? source
+                : getCompiledText(path, source, system)
+              : readCompiled(path);
+    if (path.endsWith(".json")) return { path, text, kind: "json" as const };
+    const kind =
+      builtin !== undefined
+        ? builtin.kind
+        : path === DOM_MODULE
+          ? "module"
+          : path !== entry
+            ? getKind(path, text)
+            : isScript
+              ? "script"
+              : system.fileExists(entry)
+                ? getKind(path, text)
+                : "module";
+    return prepareFile(path, text, kind, transpileFile(path, text, kind, path === entry), names);
+  };
+  const warnings = new Map<string, FileWarning>();
+  const warn = (path: string, warning: FileWarning) => {
+    if (!warnings.has(path)) warnings.set(path, warning);
+  };
+  // Node warns once for each package.json, where it first reads a module of it.
+  const entryManifest = system.fileExists(entry)
+    ? getTypelessManifest(entry, source, system)
+    : undefined;
+  const warnTypelessImport = (path: string, text: string, node?: ts.Node) => {
+    const manifest = path === entry ? undefined : getTypelessManifest(path, text, system);
+    if (manifest === undefined || manifest === entryManifest) return;
+    warn(path, {
+      kind: "typeless",
+      manifest,
+      stop: new TlaTypeScriptError(
+        `tla-ts can't print the warning, with Node's process id, that Node prints where it reads ${path} as an ES module by its syntax, as ${manifest} names no type`,
+        node,
+      ),
+    });
+  };
+  const load = (
+    file: ReturnType<typeof prepare>,
+    nodeParse: ReturnType<typeof getNodeParses>[number],
+  ) => {
+    const path = file.path;
+    if (file.kind === "json") {
+      files.push({
+        sourceFile: ts.createSourceFile(path, "", ts.ScriptTarget.ESNext),
+        path,
+        kind: "json",
+        targets: new Map(),
+        exportNames: [],
+        json: isJson(file.text.replace(/^\uFEFF/, "")) ? file.text : undefined,
+      });
+      return;
+    }
+    const text = file.text;
+    const kind = file.kind;
+    const written = file.written;
+    const sourceFile = file.sourceFile;
+    if (path === entry) rejectEntry(file, nodeParse);
+    const failure = path === entry ? undefined : getCommonJsLoadFailure(file, nodeParse);
+    if (failure !== undefined)
+      warn(path, { kind: "commonjs", stop: new TlaTypeScriptError(failure) });
+    const isRejected = path !== entry && kind !== "script" && hasEarlyError(sourceFile, nodeParse);
+    const directory = path.slice(0, path.lastIndexOf("/"));
+    const candidates = isRejected
+      ? []
+      : (host.candidates ?? []).flatMap((candidate) => {
+          const directoryEnd = candidate.lastIndexOf("/");
+          if (getRealPath(candidate.slice(0, directoryEnd)) !== directory) return [];
+          const call = ts.createSourceFile(
+            path,
+            `import(${JSON.stringify(`./${candidate.slice(directoryEnd + 1)}`)})`,
+            ts.ScriptTarget.ESNext,
+            true,
+          ).statements[0];
+          const literal =
+            ts.isExpressionStatement(call) && isImportCall(call.expression)
+              ? call.expression.arguments[0]
+              : undefined;
+          return literal !== undefined && ts.isStringLiteral(literal)
+            ? [[literal.text, literal] as const]
+            : [];
+        });
+    const requested = new Map([...written, ...candidates]);
+    const isDead = (call: ts.CallExpression) => {
+      const isSkipped = isPruned && isDeadCode(call, false, system);
+      if (isSkipped) isPruning = true;
+      return isSkipped;
+    };
+    const failures = new Map<string, ResolutionFailure>();
+    const missingRequires = new Set<string>();
+    const isFacade = path.startsWith("node:");
+    const targets = new Map(
+      [...(isRejected ? [] : getSpecifiers(sourceFile, kind, isDead)), ...candidates].flatMap(
+        (specifierEntry) => {
+          const literal = requested.get(specifierEntry[0]);
+          const builtin =
+            literal === undefined
+              ? undefined
+              : kind === "module" &&
+                  !ts.isCallExpression(literal.parent) &&
+                  literal.text === DOM_MODULE &&
+                  path === entry &&
+                  host.domDefinitions !== undefined
+                ? DOM_MODULE
+                : (
+                      ts.isCallExpression(literal.parent)
+                        ? kind === "commonjs" && !isImportCall(literal.parent)
+                        : kind === "module"
+                    )
+                  ? getBuiltinSpecifier(literal, system)
+                  : undefined;
+          if (builtin !== undefined) {
+            if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
+            return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];
+          }
+          if (isFacade) return [];
+          const found = literal === undefined ? undefined : resolve(literal);
+          const isRequired =
+            found === undefined &&
+            literal !== undefined &&
+            kind === "commonjs" &&
+            ts.isCallExpression(literal.parent) &&
+            !isImportCall(literal.parent);
+          if (isRequired && resolveModule(literal, true).failure !== undefined) {
+            missingRequires.add(specifierEntry[0]);
+          } else if (
+            isRequired &&
+            /^\.\.?\//.test(literal.text) &&
+            ts.findAncestor(literal, isConditional) === undefined
+          ) {
+            throw new TlaTypeScriptError(
+              `tla-ts can't load the module ${literal.text}`,
+              specifierEntry[1],
+            );
+          }
+          const missing =
+            found === undefined &&
+            literal !== undefined &&
+            (!ts.isCallExpression(literal.parent) || isImportCall(literal.parent))
+              ? resolveModule(literal, false)
+              : undefined;
+          if (missing?.failure !== undefined) failures.set(specifierEntry[0], missing.failure);
+          if (
+            literal !== undefined &&
+            isImportCall(literal.parent) &&
+            isOnlyImportCalled(sourceFile, specifierEntry[0]) &&
+            missing?.isMissing === true
+          ) {
+            return [[specifierEntry[0], 0] as const];
+          }
+          if (found === undefined || !/\.([cm]?[jt]sx?|json)$/.test(found)) return [];
+          const target = getRealPath(found);
+          const isRequire =
+            literal !== undefined &&
+            ts.isCallExpression(literal.parent) &&
+            !isImportCall(literal.parent);
+          const targetText = target.endsWith(".json") ? undefined : readCompiled(target);
+          if (
+            isRequire &&
+            targetText !== undefined &&
+            getKind(target, targetText) === "commonjs" &&
+            hasModuleSyntax(target, targetText)
+          ) {
+            return [];
+          }
+          if (!isRequire && targetText !== undefined && !facades.has(path)) {
+            warnTypelessImport(target, targetText, specifierEntry[1]);
+          }
+          if (!numbers.has(target)) numbers.set(target, numbers.size + 1);
+          const facade = `${target}.facade.mjs`;
+          if (
+            kind === "commonjs" &&
+            !target.endsWith(".json") &&
+            !facades.has(facade) &&
+            getKind(target, readCompiled(target)) === "module"
+          ) {
+            facades.set(facade, target);
+            numbers.set(facade, numbers.size + 1);
+          }
+          return [[specifierEntry[0], numbers.get(target) ?? 0] as const];
+        },
+      ),
+    );
+    for (const id of isFacade ? [] : getBuiltinModuleIds(sourceFile)) {
+      const builtin = getBuiltinModuleFile(id);
+      if (
+        process.getBuiltinModule("node:module").isBuiltin(id) &&
+        getLibrary(builtin) !== undefined &&
+        !numbers.has(builtin)
+      ) {
+        numbers.set(builtin, numbers.size + 1);
+      }
+    }
+    files.push({
+      sourceFile,
+      path,
+      kind,
+      targets,
+      failures,
+      missingRequires,
+      exportNames: kind === "commonjs" ? getWrapperNames(preparse(path, text)) : [],
+      isRejected,
+      names:
+        candidates.length === 0 ? [] : process.getBuiltinModule("node:fs").readdirSync(directory),
+    });
+  };
+  const loadWave = (start: number): void => {
+    const wave = [...numbers.keys()].slice(start);
+    if (wave.length === 0) return;
+    const outcomes: ReturnType<typeof getOutcome<ReturnType<typeof prepare>>>[] = [];
+    for (const path of wave) {
+      const outcome = getOutcome(() => prepare(path));
+      outcomes.push(outcome);
+      if ("error" in outcome) break;
+    }
+    const parsed = outcomes.flatMap((outcome) =>
+      "value" in outcome &&
+      outcome.value.kind !== "json" &&
+      (outcome.value.path === entry || outcome.value.kind !== "script")
+        ? [outcome.value.sourceFile]
+        : [],
+    );
+    const nodeParses = getNodeParses(parsed, parser);
+    for (const outcome of outcomes) {
+      if ("error" in outcome) throw outcome.error;
+      const file = outcome.value;
+      load(file, file.kind === "json" ? undefined : nodeParses[parsed.indexOf(file.sourceFile)]);
+    }
+    loadWave(start + wave.length);
+  };
+  const parser = createModulesParser();
+  try {
+    loadWave(0);
+  } finally {
+    parser?.close();
+  }
+  const withFacades = files.map((file) => ({
+    ...file,
+    facade: numbers.get(`${file.path}.facade.mjs`),
+    warning: warnings.get(file.path),
+  }));
+  // A program that calls import() runs Node's code for it.
+  const isImporting = files.some((file) => {
+    const visit = (node: ts.Node): boolean =>
+      isImportCall(node) || (ts.forEachChild(node, visit) ?? false);
+    return visit(file.sourceFile);
+  });
+  return {
+    files: isImporting
+      ? [
+          ...withFacades,
+          {
+            sourceFile: parse(
+              transpile(NODE_IMPORT, "node-import.js", false).code,
+              "node-import.js",
+              false,
+            ),
+            path: "node:internal/modules/esm/import",
+            kind: "host" as const,
+            targets: new Map(),
+            exportNames: [],
+          },
+        ]
+      : withFacades,
+    isPruning,
+  };
+};
+
+const NAME = String.raw`[A-Za-z_][A-Za-z0-9_]*`;
+const LEADING_NAME = new RegExp(String.raw`^\s*(${NAME})`);
+
+const getBindings = (text: string) => {
+  const list = String.raw`${NAME}(?:\s*,\s*${NAME})*`;
+  const patterns = [
+    new RegExp(String.raw`(?:\bLET\s+|\n[ \t]+)(${NAME})(?:\(([^()\n]*)\))?\s*==`, "g"),
+    new RegExp(String.raw`^${NAME}\(([^()\n]*)\)\s*==`, "gm"),
+    new RegExp(String.raw`(?:\\A|\\E|\bCHOOSE)\s+(${list})\s*(?:\\in\b|:)`, "g"),
+    new RegExp(String.raw`[{[,]\s*(${NAME})\s*\\in\b`, "g"),
+    new RegExp(String.raw`<<(${list})>>\s*\\in\b`, "g"),
+    new RegExp(String.raw`\bLAMBDA\s+(${list})\s*:`, "g"),
+  ];
+  const code = text.replace(
+    /"[^"\\\n]*(?:\\.[^"\\\n]*)*"/g,
+    (literal) => `"${" ".repeat(literal.length - 2)}"`,
+  );
+  return patterns.flatMap((pattern) =>
+    [...code.matchAll(pattern)].flatMap((match) =>
+      match
+        .slice(1)
+        .flatMap((group) => (group ?? "").split(","))
+        .flatMap((part) => LEADING_NAME.exec(part)?.[1] ?? [])
+        .map((name) => ({ name, index: match.index })),
+    ),
+  );
+};
+
+const ENTRY_MODULE_FRAMES = [
+  "ModuleJob.run (node:internal/modules/esm/module_job:569:25)",
+  "async node:internal/modules/esm/loader:650:26",
+  "async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
+];
+
+const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
+  file.kind === "script"
+    ? "Empty"
+    : getUnitsOf(
+        file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
+          ? system.resolvePath(file.path)
+          : pathToFileURL(system.resolvePath(file.path)).href,
+      );
+
+const getHostBuiltinModule = (files: readonly ProgramFile[]) => {
+  const ids = new Set(
+    files.flatMap((file) =>
+      file.path.startsWith("node:") ? [] : getBuiltinModuleIds(file.sourceFile),
+    ),
+  );
+  const numbers = new Map(files.map((file, index) => [file.path, index + 1]));
+  const cases = [...ids].map(
+    (id) =>
+      `id = ${getUnitsOf(id)} -> ${process.getBuiltinModule("node:module").isBuiltin(id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
+  );
+  return cases.length === 0
+    ? "HostBuiltinModule(id) == -2"
+    : `HostBuiltinModule(id) ==\n  CASE ${[...cases, "OTHER -> -2"].join("\n    [] ")}`;
+};
+
+const PROCESS_WORD = /\bprocess\b/;
+
+const REACT_PATH = /\/node_modules\/react(?:-dom)?\//;
+
+const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
+  const host = files.some((file) => PROCESS_WORD.test(file.sourceFile.text))
+    ? system.getProcess()
+    : undefined;
+  if (host === undefined) return `HostProcess(key) == IF key = "known" THEN FALSE ELSE Empty`;
+  const getPairs = (pairs: readonly [string, string][]) =>
+    `<<${pairs.map((pair) => `<<${getUnitsOf(pair[0])}, ${getUnitsOf(pair[1])}>>`).join(", ")}>>`;
+  const getStream = (stream: HostProcess["stdout"]) =>
+    `[isTTY |-> ${stream.isTTY ? "TRUE" : "FALSE"}, columns |-> ${stream.columns ?? -1}, rows |-> ${stream.rows ?? -1}]`;
+  return `HostProcess(key) ==
+  CASE key = "known" -> TRUE
+    [] key = "execPath" -> ${getUnitsOf(host.execPath)}
+    [] key = "entry" -> ${getUnitsOf(entry)}
+    [] key = "platform" -> ${getUnitsOf(host.platform)}
+    [] key = "arch" -> ${getUnitsOf(host.arch)}
+    [] key = "version" -> ${getUnitsOf(host.version)}
+    [] key = "cwd" -> ${getUnitsOf(host.cwd)}
+    [] key = "versions" -> ${getPairs(host.versions)}
+    [] key = "env" -> ${getPairs(host.env)}
+    [] key = "stdin" -> ${getStream(host.stdin)}
+    [] key = "stdout" -> ${getStream(host.stdout)}
+    [] key = "stderr" -> ${getStream(host.stderr)}
+    [] key = "keys" -> {${host.keys.map(getUnitsOf).join(", ")}}`;
+};
+
+const getHostNavigator = (words: ReadonlySet<string>, system: ProgramSystem) => {
+  const host = words.has("navigator") ? system.getNavigator() : undefined;
+  return host === undefined
+    ? `HostNavigator(key) == IF key = "known" THEN FALSE ELSE Empty`
+    : `HostNavigator(key) ==
+  CASE key = "known" -> TRUE
+    [] key = "userAgent" -> ${getUnitsOf(host.userAgent)}
+    [] key = "platform" -> ${getUnitsOf(host.platform)}
+    [] key = "language" -> ${getUnitsOf(host.language)}`;
+};
+
+const getHostParseDate = (
+  text: string,
+  words: ReadonlySet<string>,
+  realm: HostRealm,
+): Pick<CodeDefinition, "code" | "text"> => {
+  const parseDate = realm.parseDate;
+  if (!words.has("Date") || parseDate === undefined) {
+    return { text: "HostParseDate(u) == [found |-> FALSE]" };
+  }
+  const strings = new Set([
+    ...[...text.matchAll(/(["'`])((?:(?!\1)[^\\\n]){1,100})\1/g)].map((match) => match[2]),
+    "[object Object]",
+    ...STRING_VALUES,
+    ...DATE_VALUES,
+  ]);
+  return {
+    code: defineOperator(
+      "HostParseDate",
+      ["u"],
+      onLine(
+        withInnerLines(
+          caseOf(
+            [...strings].map(
+              (innerString) =>
+                [
+                  apply("=", ["u", codeUnits(innerString)]),
+                  recordOf([
+                    ["found", "TRUE"],
+                    ["time", getNumber(parseDate(innerString))],
+                  ]),
+                ] as const,
+            ),
+            recordOf([["found", "FALSE"]]),
+          ),
+          4,
+        ),
+        2,
+      ),
+    ),
+  };
+};
+
+const MODULE_GROUPS = new Set(["79-proxy.tla", "86-promise.tla", "88-modules.tla"]);
+
+const getLaidOutText = (definition: unknown) => {
+  const ranges: WeakMap<object, SourceRange> = parenthesizedRanges;
+  return JSON.stringify(definition, (_key, value: unknown) =>
+    typeof value === "object" && value !== null && ranges.has(value)
+      ? { ...value, parenthesized: ranges.get(value) }
+      : value,
+  );
+};
+
+const checkReferenceLayout = (
+  laidOut: ReturnType<typeof layOutModule>,
+  reference: ReturnType<typeof layOutModule>,
+  named: readonly NamedDefinition[],
+  referenceNamed: readonly NamedDefinition[],
+) => {
+  const getWords = (items: readonly NamedDefinition[]) =>
+    JSON.stringify(items.map((item) => [item.definition.name, item.names, item.reads]));
+  const definitions = laidOut.module.definitions;
+  const referenceDefinitions = reference.module.definitions;
+  const differing =
+    getWords(named) !== getWords(referenceNamed)
+      ? "the words of its definitions"
+      : laidOut.length !== reference.length || laidOut.getText() !== reference.getText()
+        ? "its text"
+        : JSON.stringify(laidOut.texts) !== JSON.stringify(reference.texts)
+          ? "the texts it adds to TLC's order of strings"
+          : definitions.length !== referenceDefinitions.length
+            ? "its definitions"
+            : definitions.find(
+                (definition, position) =>
+                  getLaidOutText(definition) !== getLaidOutText(referenceDefinitions[position]),
+              )?.name;
+  if (differing !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts's stored code lays out differently from its trees: ${differing}`,
+    );
+  }
+};
+
+interface SourceOptions {
+  isModule?: boolean;
+  model?: JsTlaSteps;
+  system?: ProgramSystem;
+  learned?: readonly LearnedSource[];
+}
+
+export const compileToJsTla = (
+  source: string,
+  fileName: string,
+  runtime: JsTlaRuntime,
+  options: SourceOptions = {},
+): JsTlaSpec => {
+  const isModule = options.isModule ?? false;
+  const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
+  const system = options.system ?? getHostSystem();
+  const learned = options.learned ?? [];
+  const compiled = atSourceLocations(fileName, system, (names) => {
+    const load = (isPruned: boolean) =>
+      loadFiles(source.toWellFormed(), fileName, isModule, model, names, system, isPruned);
+    const pruned = getOutcome(() => load(true));
+    const loaded =
+      "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
+        ? pruned.value.files
+        : load(false).files;
+    const linking = getLinking(loaded, system);
+    const typeless = getTypelessModules(linking);
+    const failure = linking.failure;
+    if (typeof failure === "object" && failure.stderr !== undefined) {
+      throw new TlaLinkError(
+        `tla-ts can't run a program whose graph of ES modules Node fails to link: ${failure.name}${failure.code === "" ? "" : ` [${failure.code}]`}: ${failure.message}`,
+        failure.stderr,
+        [...typeless.values()],
+      );
+    }
+    const warning = loaded.find(
+      (file) =>
+        file.warning !== undefined &&
+        (file.warning.kind === "commonjs" || !typeless.has(file.warning.manifest)),
+    )?.warning;
+    if (warning !== undefined) throw warning.stop;
+    const specialized = specialize(
+      loaded,
+      getEvalSources(loaded, parseEvalSource, parseFunctionSource, learned),
+      new Set([...runtime.internalKeys, ...model.entries]),
+      system.getEnvironmentVariable,
+      new Set([
+        ...runtime.globals,
+        ...runtime.realm.scriptGlobals,
+        ...runtime.realm.moduleGlobals.map((global) => global.name),
+      ]),
+    );
+    const findTimerValue = (node: ts.Node): ts.Node | undefined =>
+      ts.isIdentifier(node) &&
+      node.text === "setTimeout" &&
+      !(
+        ts.isCallExpression(node.parent) &&
+        node.parent.expression === node &&
+        ts.isExpressionStatement(node.parent.parent)
+      )
+        ? node
+        : ts.forEachChild(node, findTimerValue);
+    const timerValue =
+      !isModule && specialized.identifiers.has("setTimeout")
+        ? loaded.map((file) => findTimerValue(file.sourceFile)).find((node) => node !== undefined)
+        : undefined;
+    if (timerValue !== undefined) {
+      throw new TlaTypeScriptError("tla-ts can't read the value of setTimeout", timerValue);
+    }
+    return { files: loaded, program: specialized, typelessModules: [...typeless.values()] };
+  });
+  const files = compiled.files;
+  const program = compiled.program;
+  const words = new Set([...program.words, ...model.entries]);
+  const hostOnly = isModule
+    ? undefined
+    : (runtime.realm.scriptGlobals.find((name) => program.identifiers.has(name)) ??
+      runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
+  if (hostOnly !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
+    );
+  }
+  const isQueuing =
+    isModule ||
+    program.isAsync ||
+    words.has("Promise") ||
+    words.has("then") ||
+    program.identifiers.has("setTimeout");
+  const hostProperties = isModule
+    ? [
+        ...runtime.realm.moduleGlobals.filter((global) => words.has(global.name)),
+        ...runtime.realm.builtInProperties.filter(
+          (property) =>
+            words.has(property.key) ||
+            (property.owner === "Error" && property.key === "stackTraceLimit"),
+        ),
+      ].flatMap((property) => property.record ?? [])
+    : model.hasProcess !== true || !program.identifiers.has("process")
+      ? []
+      : runtime.realm.moduleGlobals.flatMap((global) =>
+          global.name === "process" && global.record !== undefined ? [global.record] : [],
+        );
+  const isIncluded = (gate: JsTlaRuntime["gates"][number]) =>
+    ((isModule || files.length > 1 || hostProperties.length > 0) &&
+      MODULE_GROUPS.has(gate.group)) ||
+    (isQueuing && gate.group === "86-promise.tla") ||
+    (gate.group === "77-json.tla" && files.some((file) => file.kind === "json")) ||
+    (gate.group === "87-eval.tla" && program.evals !== undefined) ||
+    (isModule && gate.group === "84" && words.has("TextEncoder")) ||
+    [...gate.triggers].some((word) => words.has(word));
+  const included = runtime.gates.filter(isIncluded);
+  const kept = new Set(included.flatMap((gate) => gate.reached));
+  const leaves = runtime.gates
+    .filter((gate) => !isIncluded(gate))
+    .flatMap((gate) => gate.stubs)
+    .filter((stub) => !kept.has(stub.name));
+  const leftOut = new Set(
+    runtime.gates.filter((gate) => !isIncluded(gate)).map((gate) => gate.group),
+  );
+  const hostFile = files.findIndex((file) => file.kind === "host") + 1;
+  const hostImport =
+    hostFile === 0
+      ? "DefineHost(s, HostProperties)"
+      : `LET g == DefineHost(s, HostProperties) IN IF IsAbrupt(g) THEN g ELSE SetupHostImport(g.s, ${hostFile})`;
+  const runJobs =
+    "LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE";
+  const getEnd = (tasks: string) =>
+    model.entries.length === 0 && words.has("MessageChannel")
+      ? `LET w == ${tasks} IN IF ~IsAbrupt(w) /\\ IsPortListening(w.s) THEN Assert(FALSE, "tla-ts can't end a program whose MessagePort listens, which keeps Node running") ELSE w`
+      : tasks;
+  const run =
+    files[0].kind === "module"
+      ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
+      : isModule
+        ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${getEnd("RunTasks(u.s)")}`
+        : hostFile !== 0
+          ? `RunProgram(s) == LET h == SetupHostImport(s, ${hostFile}) IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
+          : isQueuing
+            ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
+            : "RunProgram(s) == Program(s)";
+  const hosted =
+    isModule || hostProperties.length === 0
+      ? run
+      : run.replace(
+          "RunProgram(s) ==",
+          "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
+        );
+  const runProgram =
+    model.isTest262Host === true
+      ? run.replace(
+          "RunProgram(s) ==",
+          "RunProgram(start) == LET host == DefineContextHost262(start) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
+        )
+      : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
+  const intl = getHostIntl(
+    files.map((file) => file.sourceFile),
+    runtime.realm.getLocale === undefined ? new Set<string>() : words,
+  );
+  const hostDefinitions: CodeDefinition[] = [
+    {
+      name: "HostProperties",
+      arity: 0,
+      text: `HostProperties == <<${hostProperties.join(", ")}>>`,
+    },
+    {
+      name: "HostTimeZone",
+      arity: 1,
+      ...(words.has("Temporal") || files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
+        ? getHostTimeZone(
+            [
+              ...files.map((file) => file.sourceFile.text),
+              ...(typeof model.steps === "string"
+                ? [...model.steps.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((found) =>
+                    JSON.stringify(found[1]),
+                  )
+                : []),
+            ].join("\n"),
+            runtime.realm,
+          )
+        : { text: `HostTimeZone(key) == [found |-> "unknown"]` }),
+    },
+    {
+      name: "HostDateFormat",
+      arity: 1,
+      text: getHostDateFormat(words, runtime.realm),
+    },
+    {
+      name: "HostRealmFact",
+      arity: 1,
+      text: getHostRealmFacts(runtime.realm),
+    },
+    {
+      name: "HostParseDate",
+      arity: 1,
+      ...getHostParseDate(
+        files.map((file) => file.sourceFile.text).join("\n"),
+        words,
+        runtime.realm,
+      ),
+    },
+    ...intl.definitions,
+    ...getHostCalendars(files.map((file) => file.sourceFile.text).join("\n"), words),
+    {
+      name: "HostLocale",
+      arity: 1,
+      ...getHostLocale(
+        files.map((file) => file.sourceFile.text).join("\n"),
+        words,
+        intl.strings,
+        intl.literals,
+        runtime.realm,
+      ),
+    },
+    {
+      name: "HostFileLocation",
+      arity: 1,
+      text: `HostFileLocation(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${getHostFileLocation(file, system)}`).join("\n    [] ")}`,
+    },
+    {
+      name: "HostProcess",
+      arity: 1,
+      text: getHostProcess(files, system.resolvePath(fileName), system),
+    },
+    {
+      name: "HostBuiltinModule",
+      arity: 1,
+      text: getHostBuiltinModule(files),
+    },
+    {
+      name: "HostNavigator",
+      arity: 1,
+      text: getHostNavigator(program.words, system),
+    },
+    {
+      name: "HostFilePath",
+      arity: 1,
+      text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
+    },
+    {
+      name: "HostReactFile",
+      arity: 1,
+      text: `HostReactFile(file) == file \\in {${files.flatMap((file, index) => (REACT_PATH.test(system.resolvePath(file.path)) ? [index + 1] : [])).join(", ")}}`,
+    },
+    {
+      name: "HostDefaultStackTraceLimit",
+      arity: 1,
+      // A script, whose realm lacks the host's Error.stackTraceLimit, has Node's default.
+      text: `HostDefaultStackTraceLimit(file) == ${isModule ? -1 : 10}`,
+    },
+    {
+      name: "HostEntryFrames",
+      arity: 1,
+      text: `HostEntryFrames(file) == ${files[0].kind === "module" ? `<<${ENTRY_MODULE_FRAMES.map(getUnitsOf).join(", ")}>>` : "Empty"}`,
+    },
+    {
+      name: "RunProgram",
+      arity: 1,
+      text: runProgram,
+    },
+    ...(model.domDefinitions ?? [
+      { name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" },
+    ]),
+    {
+      name: "SettleJobs",
+      arity: 1,
+      text: isQueuing
+        ? `SettleJobs(s) == ${runJobs.replaceAll("p.s", "s")} RunTasks(u.s)`
+        : "SettleJobs(s) == Ok(s, Undefined)",
+    },
+    ...(program.evals === undefined
+      ? []
+      : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
+    {
+      name: "CallBuiltin",
+      arity: 6,
+      text: getCallBuiltin(
+        "CallBuiltin",
+        runtime.families.filter((family) => !leftOut.has(family.group)),
+        LOCALE_METHODS,
+      ),
+    },
+  ];
+  const store = getCodeStore();
+  const referenceTrees =
+    globalThis.process?.env.TLA_TS_CODE_TREES === undefined
+      ? undefined
+      : [...program.definitions, ...hostDefinitions].map((definition): CodeDefinition =>
+          definition.code === undefined
+            ? definition
+            : {
+                name: definition.name,
+                arity: definition.arity,
+                tree: materializeDefinition(store, definition.code),
+              },
+        );
+  const named = compactCode(
+    suspendDefinitions([...program.definitions, ...hostDefinitions], runtime.resumableSteps),
+    referenceTrees !== undefined,
+  );
+  const definitions = named.map((item) => item.definition);
+  const sizes = definitions.map(
+    (definition) =>
+      1 +
+      (definition.code === undefined
+        ? (definition.text ?? "").length
+        : getStoredCodeLength(definition.code)),
+  );
+  const length = sizes.reduce((total, size) => total + size, -1);
+  const heapMb = getHeapLimitMb();
+  const mostCharacters =
+    heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
+  if (length > mostCharacters) {
+    const definitionFiles = new Map(
+      program.definitions.map((definition, index) => [
+        definition.name,
+        program.definitionFiles[index],
+      ]),
+    );
+    const hostNames = new Set(hostDefinitions.map((definition) => definition.name));
+    for (const item of named) {
+      const file = definitionFiles.get(item.definition.name) ?? 0;
+      if (file === 0) continue;
+      for (const read of item.reads) {
+        if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
+      }
+    }
+    const fileSizes = files.map(() => 0);
+    for (const [index, definition] of definitions.entries()) {
+      const file = definitionFiles.get(definition.name) ?? 0;
+      if (file > 0) fileSizes[file - 1] += sizes[index];
+    }
+    const largest = files
+      .map((file, index) => ({ path: file.path, size: fileSizes[index] }))
+      .filter((file) => file.size > 0)
+      .sort((left, right) => right.size - left.size)
+      .slice(0, 10);
+    throw new TlaTypeScriptError(
+      `tla-ts can't check a program whose TLA+ spec has more than ${mostCharacters} characters${heapMb === undefined ? "" : ` with Node's heap of ${heapMb} MB`}: this program's has ${length}, which a check would parse and run past the heap.${heapMb === undefined ? "" : " Node's --max-old-space-size flag gives it a larger heap."} Its largest files by characters are ${largest.map((file) => `${file.path} (${file.size})`).join(", ")}`,
+    );
+  }
+  const steps = typeof model.steps === "string" ? model.steps : model.steps(files);
+  const seen = new Set<string>();
+  const twice = [
+    ...definitions.map((definition) => definition.name),
+    ...[...steps.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)(?:\([^)\n]*\))? ==/gm)].map(
+      (match) => match[1],
+    ),
+  ].find((name) => {
+    const isTwice = seen.has(name) || runtime.names.has(name);
+    seen.add(name);
+    return isTwice;
+  });
+  if (twice !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't name ${twice} in TLA+, which the program's spec defines twice or its runtime declares`,
+    );
+  }
+  const defined = new Set([...runtime.names, ...definitions.map((definition) => definition.name)]);
+  const stepDefinitions = new Map(
+    [...steps.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)(?:\([^)\n]*\))? ==/gm)]
+      .toReversed()
+      .map((match) => [match[1], match.index] as const),
+  );
+  const rebound = getBindings(steps).find(
+    (binding) =>
+      defined.has(binding.name) || (stepDefinitions.get(binding.name) ?? Infinity) < binding.index,
+  )?.name;
+  if (rebound !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't name ${rebound} in TLA+, which the program's spec binds again after it defines it`,
+    );
+  }
+  const names = new Set<string>();
+  const addName = (name: string) => names.add(name);
+  for (const item of named) for (const name of item.names) addName(name);
+  forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${CONFIG}`, addName);
+  const view = runtime.getView(
+    [...names],
+    leaves.map((leaf) => leaf.name),
+  );
+  const viewed = new Set(view.module.definitions.map((definition) => definition.name));
+  const stubs = leaves.filter((leaf) => viewed.has(leaf.name));
+  const getParts = <Tree>(
+    ordered: ReturnType<typeof sortDefinitions>,
+    getTree: (definition: CodeDefinition) => Tree | undefined,
+  ) => [
+    "---- MODULE ProgramCode ----",
+    `EXTENDS ${["ESRuntime", ...(model.extensions ?? [])].join(", ")}`,
+    ...ordered.sorted
+      .filter((definition) => ordered.recursive.has(definition.name))
+      .map(
+        (definition) =>
+          `RECURSIVE ${definition.name}(${Array.from({ length: definition.arity }, () => "_").join(", ")})`,
+      ),
+    ...ordered.sorted.map((definition) => getTree(definition) ?? definition.text ?? ""),
+    ...stubs.map(
+      (stub) =>
+        `Stub${stub.name}(${Array.from({ length: stub.arity }, (_value, index) => `p${index + 1}`).join(", ")}) == Assert(FALSE, "tla-ts can't run ${stub.name}, which this program's spec leaves out of JS.tla")`,
+    ),
+    steps,
+    ...(model.assumptions ?? []),
+    "====",
+    "",
+  ];
+  const parts = getParts(sortDefinitions(named), (definition) => definition.code);
+  const code = layOutProgramCode(parts);
+  const laidOut = code.laidOut;
+  if (referenceTrees !== undefined) {
+    const reference = compact(suspendDefinitions(referenceTrees, runtime.resumableSteps));
+    checkReferenceLayout(
+      laidOut,
+      layOutModule(
+        "ProgramCode",
+        getParts(sortDefinitions(reference), (definition) => definition.tree),
+      ),
+      named,
+      reference,
+    );
+  }
+  installCodeStore();
+  return {
+    name: "Program",
+    source: ROOT,
+    config: [
+      CONFIG,
+      ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
+      ...(program.evals === undefined
+        ? []
+        : [
+            "CONSTANT PerformEval <- EvalPerform",
+            "CONSTANT CreateDynamicFunction <- DynamicFunctionCreate",
+          ]),
+      "",
+    ].join("\n"),
+    regions: program.regions,
+    loadModule: code.loadModule,
+    codeLength: laidOut.length,
+    preparedModules: [...runtime.modules, view, code.programCode],
+    typelessModules: compiled.typelessModules,
+    learnEvalSource: (key) =>
+      compileToJsTla(source, fileName, runtime, {
+        isModule,
+        model,
+        system,
+        learned: [...learned, getLearnedSource(key)],
+      }),
+  };
+};

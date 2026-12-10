@@ -1,0 +1,92 @@
+import { useEffect, useMemo, useState } from "react";
+import initial from "virtual:initial-compilation";
+import { compilations } from "virtual:compilations";
+import {
+  type CompiledResponse,
+  type CompileRequest,
+  type CompileResponse,
+  clearCrashNote,
+  jsTlaWorkerContext,
+} from "@/lib/js-tla-worker";
+import { getSourceLanguage } from "@/lib/compilation";
+import type { createHighlighter } from "@/lib/highlighter";
+
+interface CompileState {
+  response: CompileResponse | undefined;
+  compiled: CompiledResponse | undefined;
+}
+
+const SLOW_LOAD_MS = 4000;
+
+export const useCompile = (source: string, fileName: string) => {
+  const worker = jsTlaWorkerContext.useParts();
+  const [state, setState] = useState<CompileState>({ response: undefined, compiled: undefined });
+  const [precompiled, setPrecompiled] = useState(() => new Map([[initial.fileName, initial]]));
+  const [isStarted, setIsStarted] = useState(false);
+  const [highlight, setHighlight] = useState<Awaited<ReturnType<typeof createHighlighter>>>();
+  const built = precompiled.get(fileName);
+  const isEdited =
+    compilations[fileName] === undefined || (built !== undefined && built.source !== source);
+
+  useEffect(() => {
+    if (!isStarted) return;
+    const receive = (response: CompileResponse) =>
+      setState((previous) => ({
+        response,
+        compiled: response.kind === "compiled" ? response : previous.compiled,
+      }));
+    void import("@/lib/highlighter")
+      .then((loaded) => loaded.createHighlighter())
+      .then((nextHighlight) => setHighlight(() => nextHighlight));
+    return worker.listenToCompiles(receive);
+  }, [isStarted, worker]);
+
+  useEffect(() => {
+    if (state.response !== undefined) clearCrashNote("compile");
+  }, [state.response]);
+
+  const isBuilt = built?.source === source;
+  useEffect(() => {
+    if (isStarted && !isBuilt) worker.compile({ source, fileName } satisfies CompileRequest);
+  }, [source, fileName, isStarted, isBuilt, worker]);
+
+  useEffect(() => {
+    if (isEdited || performance.now() < SLOW_LOAD_MS) setIsStarted(true);
+  }, [isEdited]);
+
+  useEffect(() => {
+    void compilations[fileName]?.().then((loaded) =>
+      setPrecompiled((previous) => new Map(previous).set(loaded.fileName, loaded)),
+    );
+  }, [fileName]);
+
+  const compilation =
+    !isBuilt && state.compiled?.fileName === fileName
+      ? state.compiled.compilation
+      : built?.compilation;
+  const tokens = useMemo(
+    () =>
+      (isBuilt ? built?.typescript : undefined) ??
+      highlight?.(source, getSourceLanguage(fileName)).lines ??
+      source.split("\n").map((content) => [{ content, style: {} }]),
+    [isBuilt, built, highlight, source, fileName],
+  );
+  const tla = useMemo(
+    () =>
+      compilation === built?.compilation
+        ? built?.tla
+        : compilation && highlight?.(compilation.tla, "tlaplus"),
+    [compilation, built, highlight],
+  );
+  return {
+    tokens,
+    compilation,
+    tla,
+    error:
+      !isBuilt && state.response?.source === source && state.response.kind === "failed"
+        ? state.response.error
+        : undefined,
+    isCompiling: !isBuilt && state.response?.source !== source,
+    start: () => setIsStarted(true),
+  };
+};

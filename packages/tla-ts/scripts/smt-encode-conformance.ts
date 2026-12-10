@@ -1,0 +1,174 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { TlaUnsupportedError } from "../src";
+import { encodeForBackend } from "../src/prover/prove";
+import { CONFORMANCE_DIRECTORY, CORPORA_DIRECTORY, writeResults } from "./corpora";
+import {
+  describeEncodeResult,
+  getInputDigest,
+  getObligationsById,
+  printResults,
+  PROOF_INPUTS_DIRECTORY,
+  readProofRecords,
+  type EncodeResult,
+} from "./proof-records";
+import { getDeviation } from "./tlapm-deviations";
+
+type Result = EncodeResult<"match" | "names" | "deviation" | "mismatch" | "unsupported">;
+
+type Sexp = string | Sexp[];
+
+const RESULTS_PATH = join(CONFORMANCE_DIRECTORY, ".smt-encode-results.json");
+
+const KEYWORDS = new Set([
+  "forall",
+  "exists",
+  "let",
+  "!",
+  "and",
+  "or",
+  "not",
+  "=>",
+  "=",
+  "distinct",
+  "ite",
+  "true",
+  "false",
+  "Bool",
+  "Int",
+  "Idv",
+  "+",
+  "-",
+  "*",
+  "div",
+  "mod",
+  "<=",
+  "<",
+  ">=",
+  ">",
+  "assert",
+  "declare-fun",
+  "declare-sort",
+  "set-logic",
+  "check-sat",
+  "exit",
+  "UFNIA",
+]);
+
+const isFresh = (atom: string) =>
+  !KEYWORDS.has(atom) &&
+  !atom.startsWith(":") &&
+  !/^\d+$/.test(atom) &&
+  (!atom.startsWith("smt__TLA____") || /flatnd|Anon__/.test(atom));
+
+const parse = (text: string): Sexp[] => {
+  const tokens = text.replace(/;[^\n]*/g, "").match(/\|[^|]*\||[()]|[^\s()|]+/g) ?? [];
+  const stack: Sexp[][] = [[]];
+  for (const token of tokens) {
+    if (token === "(") {
+      stack.push([]);
+      continue;
+    }
+    if (token === ")") {
+      const done = stack.pop() ?? [];
+      stack.at(-1)?.push(done);
+      continue;
+    }
+    stack.at(-1)?.push(token);
+  }
+  return stack[0];
+};
+
+const print = (sexp: Sexp): string =>
+  typeof sexp === "string" ? sexp : `(${sexp.map(print).join(" ")})`;
+
+const canonicalize = (commands: Sexp[]) => {
+  const names = new Map<string, string>();
+  let isNaming = true;
+  const rename = (sexp: Sexp, bound: Map<string, string>): Sexp => {
+    if (typeof sexp === "string") {
+      if (bound.has(sexp)) return bound.get(sexp) ?? sexp;
+      if (!isFresh(sexp)) return sexp;
+      if (!names.has(sexp) && isNaming) names.set(sexp, `$${names.size + 1}`);
+      return names.get(sexp) ?? "$_";
+    }
+    if ((sexp[0] === "forall" || sexp[0] === "exists") && Array.isArray(sexp[1])) {
+      const inner = new Map(bound);
+      const binders = sexp[1].map((binder) => {
+        if (!Array.isArray(binder) || typeof binder[0] !== "string") return binder;
+        const name = `?${inner.size}`;
+        inner.set(binder[0], name);
+        return [name, ...binder.slice(1)];
+      });
+      return [sexp[0], binders, ...sexp.slice(2).map((item) => rename(item, inner))];
+    }
+    return sexp.map((item) => rename(item, bound));
+  };
+  const isCommand = (command: Sexp, name: string) => Array.isArray(command) && command[0] === name;
+  const assertions = commands
+    .filter((command) => isCommand(command, "assert"))
+    .map((command) => print(rename(command, new Map())));
+  isNaming = false;
+  const declarations = commands
+    .filter((command) => isCommand(command, "declare-fun"))
+    .map((command) => print(rename(command, new Map())))
+    .toSorted();
+  return [...declarations, ...assertions];
+};
+
+const getEncoding = (encode: () => string) => {
+  try {
+    return { kind: "smt", text: encode() } as const;
+  } catch (error) {
+    if (!(error instanceof TlaUnsupportedError)) throw error;
+    return { kind: "unsupported", reason: error.message } as const;
+  }
+};
+
+const findDifference = (expected: string, actual: string) => {
+  const left = canonicalize(parse(expected));
+  const right = canonicalize(parse(actual));
+  const index = left.findIndex((command, position) => command !== right[position]);
+  if (index === -1 && left.length === right.length) return undefined;
+  const position = index === -1 ? left.length : index;
+  return { expected: left[position] ?? "", actual: right[position] ?? "" };
+};
+
+const results = readProofRecords()
+  .filter((record) =>
+    record.obligations.some((obligation) => obligation.status !== "trivial" && "smt" in obligation),
+  )
+  .flatMap((record): Result[] => {
+    const obligations = getObligationsById(join(CORPORA_DIRECTORY, record.id));
+    const session = { caseErrors: 0 };
+    return record.obligations.flatMap((expected): Result[] => {
+      if (expected.status === "trivial" || !("smt" in expected) || !expected.smt) return [];
+      const base = { module: record.id, id: expected.id };
+      const obligation = obligations.get(expected.id);
+      if (!obligation || obligation.kind.kind === "Error")
+        return [{ ...base, verdict: "mismatch", reason: "tla-ts has no such obligation" }];
+      const encoded = getEncoding(() => encodeForBackend(obligation, "smt", session));
+      if (encoded.kind === "unsupported")
+        return [{ ...base, verdict: "unsupported", reason: encoded.reason }];
+      if (getInputDigest(encoded.text) === expected.smt.input)
+        return [{ ...base, verdict: "match" }];
+      const deviation = getDeviation(record.id, expected.id);
+      if (deviation) return [{ ...base, verdict: "deviation", reason: deviation }];
+      const inputPath = join(PROOF_INPUTS_DIRECTORY, record.id, `${expected.id}.smt`);
+      if (!existsSync(inputPath)) return [{ ...base, verdict: "mismatch" }];
+      const difference = findDifference(readFileSync(inputPath, "utf8"), encoded.text);
+      return [
+        difference
+          ? { ...base, verdict: "mismatch", ...difference }
+          : { ...base, verdict: "names" },
+      ];
+    });
+  });
+
+writeResults(RESULTS_PATH, results);
+printResults(
+  results,
+  ["match", "names", "deviation", "mismatch", "unsupported"],
+  ["deviation", "mismatch", "unsupported"],
+  describeEncodeResult,
+);

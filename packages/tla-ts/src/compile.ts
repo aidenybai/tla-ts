@@ -1,0 +1,43 @@
+import type { PreparedModule } from "./tlc/order";
+import type { Value } from "./values";
+import { TlaTypeScriptError } from "./errors";
+import type { JsTlaRuntime } from "./typescript/spec/prepare";
+
+export interface CompileOptions {
+  source: string;
+  fileName?: string;
+  libraries?: ReadonlyMap<string, string>;
+  files?: ReadonlyMap<string, string>;
+}
+
+export interface CompiledSpec {
+  name: string;
+  source: string;
+  config: string;
+  loadModule: (name: string) => string | undefined;
+  preparedModules: PreparedModule[];
+  /** Recompiles the spec with an eval or Function string that its check builds. */
+  learnEvalSource?: (key: Value | undefined) => CompiledSpec;
+}
+
+let jsTlaRuntime: JsTlaRuntime | undefined;
+
+export const getJsTlaRuntime = async () => {
+  const path = globalThis.process?.getBuiltinModule?.("node:path");
+  if (path === undefined) {
+    throw new TlaTypeScriptError("tla-ts can't compile TypeScript outside Node yet");
+  }
+  const prepare = await import("./typescript/spec/prepare");
+  const directory = path.join(import.meta.dirname, "../ecmascript");
+  jsTlaRuntime ??=
+    globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined
+      ? prepare.prepareRuntime(directory)
+      : prepare.prepareDifferentialRuntime(directory);
+  return jsTlaRuntime;
+};
+
+export const compile = async (options: CompileOptions): Promise<CompiledSpec> => {
+  const runtime = await getJsTlaRuntime();
+  const api = await import("./typescript/spec/api");
+  return api.compileJsTla(options, runtime);
+};

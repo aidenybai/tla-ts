@@ -1,0 +1,5945 @@
+import ts from "@typescript/typescript6";
+import { TlaTypeScriptError } from "../../errors";
+import { isProcessDeclared } from "../common-js";
+import { getLocals, getOuterParts, isReference, type Locals } from "./locals";
+import type { ResolutionFailure } from "./resolve";
+import {
+  afterBlankLine,
+  apply,
+  boundIn,
+  CODE_KINDS,
+  codeUnits,
+  type CodeNode,
+  defineOperator,
+  dot,
+  except,
+  exceptAt,
+  exists,
+  functionOf,
+  getCodeStore,
+  getDefinitionArity,
+  getDefinitionName,
+  ifThen,
+  installCodeStore,
+  letIn,
+  numeral,
+  onLine,
+  type Operand,
+  parenthesized,
+  pathTo,
+  recordOf,
+  ref,
+  setOf,
+  string,
+  subscript,
+  toCode,
+  tuple,
+  withInnerLines,
+} from "./code-store";
+import { type CodeDefinition, printCode } from "./code-tree";
+import { getPatches, getSourceString } from "./units";
+import {
+  type EvalEntry,
+  type EvalSources,
+  type FunctionEntry,
+  getContainsArguments,
+  hasUseStrict,
+  isDirectEval,
+} from "./eval-code";
+
+interface Code {
+  (state: Operand, context: Operand): CodeNode;
+}
+
+interface ElementsCode {
+  (state: Operand, array: Operand, index: Operand): CodeNode;
+}
+
+interface Scope {
+  isStrict: boolean;
+  isAsyncGenerator: boolean;
+  locals?: Locals;
+}
+
+interface NamedCode {
+  (state: Operand, context: Operand, name: Operand): CodeNode;
+}
+
+interface BindingCode {
+  (state: Operand, context: Operand, value: Operand, env: Operand): CodeNode;
+}
+
+interface PatternCode {
+  (state: Operand, context: Operand, value: Operand): CodeNode;
+}
+
+interface Step {
+  (rest: CodeNode): CodeNode;
+}
+
+interface FunctionLike {
+  node: ts.Node;
+  parameters: readonly ts.ParameterDeclaration[];
+  body: ts.ConciseBody | undefined;
+  kind: "normal" | "arrow" | "method" | "constructor" | "get" | "set" | "staticBlock";
+}
+
+interface LexicalDeclaration {
+  names: string[];
+  nodes: ts.Node[];
+  isConst: boolean;
+  fn: ts.FunctionDeclaration | undefined;
+}
+
+export type FileWarning =
+  | { kind: "typeless"; manifest: string; stop: Error }
+  | { kind: "commonjs"; stop: Error };
+
+export interface ProgramFile {
+  sourceFile: ts.SourceFile;
+  path: string;
+  kind: "script" | "module" | "commonjs" | "json" | "host";
+  json?: string;
+  targets: ReadonlyMap<string, number>;
+  failures?: ReadonlyMap<string, ResolutionFailure>;
+  missingRequires?: ReadonlySet<string>;
+  // The names that Node's ModuleWrap of a CommonJS module exports, which its lexer finds.
+  exportNames: readonly string[];
+  facade?: number;
+  // Whether the file has an early error, for which Node throws a SyntaxError where it loads it.
+  isRejected?: boolean;
+  // A warning that names Node's process id, which Node prints as it loads the file.
+  warning?: FileWarning;
+  names?: readonly string[];
+}
+
+export interface ProgramRegion {
+  names: string[];
+  definitions: string[];
+}
+
+interface SpecializedProgram {
+  definitions: CodeDefinition[];
+  definitionFiles: number[];
+  evals: { entries: EvalEntry[]; functions: FunctionEntry[] } | undefined;
+  regions: ProgramRegion[];
+  words: Set<string>;
+  identifiers: Set<string>;
+  isAsync: boolean;
+}
+
+const getStr = (text: string) => apply("Str", [codeUnits(text)]);
+
+const NO_STATE = "NoState";
+
+const isNaming = (node: CodeNode, names: ReadonlySet<string>): boolean => {
+  const store = getCodeStore();
+  const kind = store.kinds[node];
+  if (
+    (kind === CODE_KINDS.Identifier ||
+      kind === CODE_KINDS.Apply ||
+      kind === CODE_KINDS.FieldAccess ||
+      kind === CODE_KINDS.Field) &&
+    names.has(store.getName(node))
+  ) {
+    return true;
+  }
+  const count = store.counts[node];
+  for (let position = 0; position < count; position++) {
+    if (isNaming(store.getOperand(node, position), names)) return true;
+  }
+  return false;
+};
+
+const CONTEXT_NAMES = new Set([NO_STATE, "ctx"]);
+
+const getConstant = (code: Code) => {
+  const result = code(NO_STATE, "ctx");
+  const store = getCodeStore();
+  if (store.kinds[result] !== CODE_KINDS.Apply || store.getName(result) !== "Ok") return undefined;
+  const state = store.getOperand(result, 0);
+  const value = store.getOperand(result, 1);
+  return store.kinds[state] === CODE_KINDS.Identifier &&
+    store.getName(state) === NO_STATE &&
+    !isNaming(value, CONTEXT_NAMES)
+    ? value
+    : undefined;
+};
+
+const getLimbs = (value: bigint) => {
+  const limbs: number[] = [];
+  for (let rest = value; rest > 0n; rest >>= 15n) limbs.push(Number(rest & 32767n));
+  return tuple(limbs.map(numeral));
+};
+
+const getNumberRecord = (
+  kind: string,
+  isNegative: boolean,
+  integer: number,
+  mantissa: bigint,
+  exponent: number,
+) =>
+  recordOf([
+    ["k", string(kind)],
+    ["neg", getBool(isNegative)],
+    ["i", numeral(integer)],
+    ["m", getLimbs(mantissa)],
+    ["e", numeral(exponent)],
+  ]);
+
+export const getNumber = (value: number) => {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, value);
+  const bits = view.getBigUint64(0);
+  const isNegative = bits >> 63n === 1n;
+  const biasedExponent = Number((bits >> 52n) & 0x7ffn);
+  const fraction = bits & ((1n << 52n) - 1n);
+  if (biasedExponent === 0x7ff) {
+    return fraction === 0n
+      ? getNumberRecord("inf", isNegative, 0, 0n, 0)
+      : getNumberRecord("nan", false, 0, 0n, 0);
+  }
+  if (Object.is(value, -0)) return getNumberRecord("nzero", true, 0, 0n, 0);
+  if (Number.isInteger(value) && Math.abs(value) < 2 ** 30) {
+    return getNumberRecord("int", value < 0, value, 0n, 0);
+  }
+  const significand = biasedExponent === 0 ? fraction : fraction | (1n << 52n);
+  const binary = significand.toString(2);
+  const zeros = binary.length - binary.replace(/0+$/, "").length;
+  return getNumberRecord(
+    "fin",
+    isNegative,
+    0,
+    significand >> BigInt(zeros),
+    Math.max(biasedExponent, 1) - 1075 + zeros,
+  );
+};
+
+const getBool = (isTrue: boolean) => ref(isTrue ? "TRUE" : "FALSE");
+
+const getCompletion = (type: string, value: Operand, target: Operand) =>
+  apply("Completion", [string(type), value, target]);
+
+const checked = (name: string, result: Operand, rest: Operand, abrupt: Operand = name) =>
+  letIn([defineOperator(name, [], result)], ifThen(apply("IsAbrupt", [name]), abrupt, rest));
+
+const letStep =
+  (...named: (readonly [string, Operand])[]): Step =>
+  (rest) =>
+    letIn(
+      named.map((entry) => defineOperator(entry[0], [], entry[1])),
+      rest,
+    );
+
+const chain = (steps: readonly Step[], last: Operand, indent = 2) =>
+  steps.reduceRight((rest, step) => step(onLine(rest, indent)), toCode(last));
+
+const getUnreachable = (message: string) => apply("Assert", ["FALSE", string(message)]);
+
+const BINARY_OPERATORS = new Map([
+  [ts.SyntaxKind.PlusToken, "+"],
+  [ts.SyntaxKind.MinusToken, "-"],
+  [ts.SyntaxKind.AsteriskToken, "*"],
+  [ts.SyntaxKind.SlashToken, "/"],
+  [ts.SyntaxKind.PercentToken, "%"],
+  [ts.SyntaxKind.AsteriskAsteriskToken, "**"],
+  [ts.SyntaxKind.LessThanLessThanToken, "<<"],
+  [ts.SyntaxKind.GreaterThanGreaterThanToken, ">>"],
+  [ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken, ">>>"],
+  [ts.SyntaxKind.AmpersandToken, "&"],
+  [ts.SyntaxKind.CaretToken, "^"],
+  [ts.SyntaxKind.BarToken, "|"],
+]);
+
+const COMPOUND_OPERATORS = new Map([
+  [ts.SyntaxKind.PlusEqualsToken, "+"],
+  [ts.SyntaxKind.MinusEqualsToken, "-"],
+  [ts.SyntaxKind.AsteriskEqualsToken, "*"],
+  [ts.SyntaxKind.SlashEqualsToken, "/"],
+  [ts.SyntaxKind.PercentEqualsToken, "%"],
+  [ts.SyntaxKind.AsteriskAsteriskEqualsToken, "**"],
+  [ts.SyntaxKind.LessThanLessThanEqualsToken, "<<"],
+  [ts.SyntaxKind.GreaterThanGreaterThanEqualsToken, ">>"],
+  [ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken, ">>>"],
+  [ts.SyntaxKind.AmpersandEqualsToken, "&"],
+  [ts.SyntaxKind.CaretEqualsToken, "^"],
+  [ts.SyntaxKind.BarEqualsToken, "|"],
+]);
+
+const RELATIONAL_OPERATORS = new Map([
+  [ts.SyntaxKind.LessThanToken, "<"],
+  [ts.SyntaxKind.GreaterThanToken, ">"],
+  [ts.SyntaxKind.LessThanEqualsToken, "<="],
+  [ts.SyntaxKind.GreaterThanEqualsToken, ">="],
+  [ts.SyntaxKind.InstanceOfKeyword, "instanceof"],
+  [ts.SyntaxKind.InKeyword, "in"],
+]);
+
+const EQUALITY_OPERATORS = new Map([
+  [ts.SyntaxKind.EqualsEqualsEqualsToken, "==="],
+  [ts.SyntaxKind.ExclamationEqualsEqualsToken, "!=="],
+  [ts.SyntaxKind.EqualsEqualsToken, "=="],
+  [ts.SyntaxKind.ExclamationEqualsToken, "!="],
+]);
+
+const isTruthy = (value: CodeNode) => apply("ToBooleanValue", [value]);
+const isFalsy = (value: CodeNode) => apply("~", [apply("ToBooleanValue", [value])]);
+const isPresent = (value: CodeNode) => apply("~", [apply("IsNullish", [value])]);
+
+const LOGICAL_TESTS = new Map([
+  [ts.SyntaxKind.AmpersandAmpersandToken, isFalsy],
+  [ts.SyntaxKind.BarBarToken, isTruthy],
+  [ts.SyntaxKind.QuestionQuestionToken, isPresent],
+  [ts.SyntaxKind.AmpersandAmpersandEqualsToken, isFalsy],
+  [ts.SyntaxKind.BarBarEqualsToken, isTruthy],
+  [ts.SyntaxKind.QuestionQuestionEqualsToken, isPresent],
+]);
+
+const getBoundNames = (name: ts.BindingName): string[] =>
+  ts.isIdentifier(name)
+    ? [name.text]
+    : name.elements.flatMap((element) =>
+        ts.isOmittedExpression(element) ? [] : getBoundNames(element.name),
+      );
+
+const getBoundIdentifiers = (name: ts.BindingName): ts.Identifier[] =>
+  ts.isIdentifier(name)
+    ? [name]
+    : name.elements.flatMap((element) =>
+        ts.isOmittedExpression(element) ? [] : getBoundIdentifiers(element.name),
+      );
+
+const getDeclaredNames = (list: ts.VariableDeclarationList) =>
+  list.declarations.flatMap((declaration) => getBoundNames(declaration.name));
+
+const containsExpression = (node: ts.Node): boolean =>
+  ts.isBindingElement(node) &&
+  (node.initializer !== undefined ||
+    (node.propertyName !== undefined && ts.isComputedPropertyName(node.propertyName)))
+    ? true
+    : (ts.forEachChild(node, (child) => (containsExpression(child) ? true : undefined)) ?? false);
+
+const isLexical = (list: ts.VariableDeclarationList) =>
+  (list.flags & ts.NodeFlags.BlockScoped) !== 0;
+
+export const isUsing = (list: ts.VariableDeclarationList) => {
+  const kind = list.flags & ts.NodeFlags.BlockScoped;
+  return kind === ts.NodeFlags.Using || kind === ts.NodeFlags.AwaitUsing;
+};
+
+const isConst = (list: ts.VariableDeclarationList) =>
+  (list.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const || isUsing(list);
+
+const getResourceKind = (list: ts.VariableDeclarationList) =>
+  (list.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.AwaitUsing
+    ? "async-dispose"
+    : isUsing(list)
+      ? "sync-dispose"
+      : "normal";
+
+const hasUsing = (statements: readonly ts.Statement[]) =>
+  statements.some(
+    (statement) => ts.isVariableStatement(statement) && isUsing(statement.declarationList),
+  );
+
+const getVarScoped = (statements: readonly ts.Statement[]) => {
+  const names: string[] = [];
+  const functions: ts.FunctionDeclaration[] = [];
+  const visitStatement = (statement: ts.Statement, isTopLevel: boolean): void => {
+    if (ts.isFunctionDeclaration(statement)) {
+      if (isTopLevel) {
+        functions.push(statement);
+        names.push(statement.name?.text ?? "*default*");
+      }
+      return;
+    }
+    if (ts.isLabeledStatement(statement)) return visitStatement(statement.statement, isTopLevel);
+    if (ts.isVariableStatement(statement)) {
+      if (!isLexical(statement.declarationList))
+        names.push(...getDeclaredNames(statement.declarationList));
+      return;
+    }
+    if (
+      ts.isForStatement(statement) ||
+      ts.isForInStatement(statement) ||
+      ts.isForOfStatement(statement)
+    ) {
+      const initializer = statement.initializer;
+      if (
+        initializer !== undefined &&
+        ts.isVariableDeclarationList(initializer) &&
+        !isLexical(initializer)
+      ) {
+        names.push(...getDeclaredNames(initializer));
+      }
+      visitStatement(statement.statement, false);
+      return;
+    }
+    if (ts.isClassDeclaration(statement)) return;
+    ts.forEachChild(statement, (child) => {
+      if (
+        ts.isBlock(child) ||
+        ts.isCaseBlock(child) ||
+        ts.isCaseClause(child) ||
+        ts.isDefaultClause(child) ||
+        ts.isCatchClause(child)
+      ) {
+        ts.forEachChild(child, (inner) => {
+          if (ts.isStatement(inner)) visitStatement(inner, false);
+          else if (ts.isCaseClause(inner) || ts.isDefaultClause(inner) || ts.isBlock(inner)) {
+            inner.forEachChild((clauseChild) => {
+              if (ts.isStatement(clauseChild)) visitStatement(clauseChild, false);
+            });
+          }
+        });
+      } else if (ts.isStatement(child)) visitStatement(child, false);
+    });
+  };
+  for (const statement of statements) visitStatement(statement, true);
+  return { names, functions };
+};
+
+const getLabeledItem = (statement: ts.Statement): ts.Statement =>
+  ts.isLabeledStatement(statement) ? getLabeledItem(statement.statement) : statement;
+
+const isPlainFunction = (node: ts.Node | undefined): node is ts.FunctionDeclaration =>
+  node !== undefined &&
+  ts.isFunctionDeclaration(node) &&
+  node.asteriskToken === undefined &&
+  !hasModifier(node, ts.SyntaxKind.AsyncKeyword);
+
+const getLexicalDeclarations = (statements: readonly ts.Statement[], isBlock: boolean) =>
+  statements.flatMap((statement): LexicalDeclaration[] => {
+    const inner = getLabeledItem(statement);
+    if (ts.isVariableStatement(inner) && isLexical(inner.declarationList)) {
+      return [
+        {
+          names: getDeclaredNames(inner.declarationList),
+          nodes: inner.declarationList.declarations.flatMap((declaration) =>
+            getBoundIdentifiers(declaration.name),
+          ),
+          isConst: isConst(inner.declarationList),
+          fn: undefined,
+        },
+      ];
+    }
+    if (ts.isClassDeclaration(inner) && inner.name !== undefined) {
+      return [{ names: [inner.name.text], nodes: [inner.name], isConst: false, fn: undefined }];
+    }
+    if (isBlock && ts.isFunctionDeclaration(inner)) {
+      return [
+        {
+          names: [inner.name?.text ?? "*default*"],
+          nodes: [inner.name ?? inner],
+          isConst: false,
+          fn: inner,
+        },
+      ];
+    }
+    return [];
+  });
+
+const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
+  const inList = (
+    items: readonly ts.Statement[],
+    blocked: ReadonlySet<string>,
+  ): ts.FunctionDeclaration[] => {
+    const around = new Set([
+      ...blocked,
+      ...getLexicalDeclarations(items, true).flatMap((declaration) =>
+        isPlainFunction(declaration.fn) ? [] : declaration.names,
+      ),
+    ]);
+    return items.flatMap((item) => {
+      const inner = getLabeledItem(item);
+      if (!ts.isFunctionDeclaration(inner)) return inStatement(item, around);
+      return isPlainFunction(inner) && !around.has(inner.name?.text ?? "*default*") ? [inner] : [];
+    });
+  };
+  const inClause = (clause: ts.Statement, blocked: ReadonlySet<string>) =>
+    ts.isFunctionDeclaration(clause) ? inList([clause], blocked) : inStatement(clause, blocked);
+  const inStatement = (
+    node: ts.Statement,
+    blocked: ReadonlySet<string>,
+  ): ts.FunctionDeclaration[] => {
+    if (ts.isBlock(node)) return inList(node.statements, blocked);
+    if (ts.isIfStatement(node)) {
+      return [
+        ...inClause(node.thenStatement, blocked),
+        ...(node.elseStatement === undefined ? [] : inClause(node.elseStatement, blocked)),
+      ];
+    }
+    if (ts.isWhileStatement(node) || ts.isDoStatement(node) || ts.isWithStatement(node)) {
+      return inStatement(node.statement, blocked);
+    }
+    if (ts.isLabeledStatement(node)) return inStatement(node.statement, blocked);
+    if (ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) {
+      const initializer = node.initializer;
+      const names =
+        initializer !== undefined &&
+        ts.isVariableDeclarationList(initializer) &&
+        isLexical(initializer)
+          ? getDeclaredNames(initializer)
+          : [];
+      return inStatement(node.statement, new Set([...blocked, ...names]));
+    }
+    if (ts.isSwitchStatement(node)) {
+      return inList(
+        node.caseBlock.clauses.flatMap((clause) => [...clause.statements]),
+        blocked,
+      );
+    }
+    if (ts.isTryStatement(node)) {
+      const parameter = node.catchClause?.variableDeclaration;
+      const caught =
+        parameter === undefined || ts.isIdentifier(parameter.name)
+          ? []
+          : getBoundNames(parameter.name);
+      return [
+        ...inList(node.tryBlock.statements, blocked),
+        ...(node.catchClause === undefined
+          ? []
+          : inList(node.catchClause.block.statements, new Set([...blocked, ...caught]))),
+        ...(node.finallyBlock === undefined ? [] : inList(node.finallyBlock.statements, blocked)),
+      ];
+    }
+    return [];
+  };
+  const blocked = new Set(
+    getLexicalDeclarations(statements, false).flatMap((declaration) => declaration.names),
+  );
+  return statements.flatMap((statement) => inStatement(statement, blocked));
+};
+
+const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
+  ts.canHaveModifiers(node) &&
+  (ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false);
+
+const isExported = (node: ts.Node) => hasModifier(node, ts.SyntaxKind.ExportKeyword);
+
+const getDeclaredName = (node: ts.FunctionDeclaration | ts.ClassDeclaration) =>
+  node.name?.text ?? "*default*";
+
+const hasTopLevelAwait = (node: ts.Node): boolean => {
+  if (
+    ts.isAwaitExpression(node) ||
+    (ts.isForOfStatement(node) && node.awaitModifier !== undefined) ||
+    (ts.isVariableDeclarationList(node) &&
+      (node.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.AwaitUsing)
+  )
+    return true;
+  if (ts.isClassStaticBlockDeclaration(node)) return false;
+  if (ts.isFunctionLike(node) || ts.isPropertyDeclaration(node)) {
+    return (
+      node.name !== undefined && ts.isComputedPropertyName(node.name) && hasTopLevelAwait(node.name)
+    );
+  }
+  return ts.forEachChild(node, (child) => (hasTopLevelAwait(child) ? true : undefined)) ?? false;
+};
+
+const getFunctionsToInitialize = (functions: ts.FunctionDeclaration[]) => {
+  const seen = new Set<string>();
+  const picked: ts.FunctionDeclaration[] = [];
+  for (let index = functions.length - 1; index >= 0; index--) {
+    const name = functions[index].name?.text ?? "*default*";
+    if (seen.has(name)) continue;
+    seen.add(name);
+    picked.unshift(functions[index]);
+  }
+  return picked;
+};
+
+const dedupe = (names: string[]) => [...new Set(names)];
+
+const getArgumentCountReads = (nodes: readonly ts.Node[]) => {
+  const reads = new Set<ts.PropertyAccessExpression>();
+  const isCounted = (node: ts.Node): boolean => {
+    if (ts.isIdentifier(node)) {
+      if (node.text === "eval") return false;
+      if (node.text !== "arguments") return true;
+      const read = node.parent;
+      if (
+        !ts.isPropertyAccessExpression(read) ||
+        read.expression !== node ||
+        read.name.text !== "length" ||
+        read.questionDotToken !== undefined ||
+        !isOperand(read)
+      ) {
+        return false;
+      }
+      reads.add(read);
+      return true;
+    }
+    const outer = getOuterParts(node);
+    if (outer !== undefined) return outer.every(isCounted);
+    return ts.forEachChild(node, (child) => (isCounted(child) ? undefined : true)) === undefined;
+  };
+  return nodes.every(isCounted) ? reads : undefined;
+};
+
+const isOperand = (node: ts.Expression) => {
+  const parent = node.parent;
+  if (ts.isBinaryExpression(parent)) {
+    const operator = parent.operatorToken.kind;
+    return operator < ts.SyntaxKind.FirstAssignment || operator > ts.SyntaxKind.LastAssignment;
+  }
+  return (
+    ((ts.isIfStatement(parent) || ts.isSwitchStatement(parent)) && parent.expression === node) ||
+    (ts.isConditionalExpression(parent) && parent.condition === node)
+  );
+};
+
+const getMayUseArguments = (node: ts.Node): boolean => {
+  if (ts.isIdentifier(node)) return node.text === "arguments" && isReference(node);
+  if (isDirectEval(node)) return true;
+  const outer = getOuterParts(node);
+  if (outer !== undefined) return outer.some(getMayUseArguments);
+  return ts.forEachChild(node, (child) => (getMayUseArguments(child) ? true : undefined)) ?? false;
+};
+
+const getLex = (context: Operand) => {
+  const expression = typeof context === "string" ? ref(context) : context;
+  return dot(
+    typeof context === "string" || /^[\w.]+(?:\(.*\))?$/s.test(printCode(expression))
+      ? context
+      : parenthesized(expression),
+    "lex",
+  );
+};
+
+const hasWithAround = (node: ts.Node): boolean =>
+  node.parent !== undefined && (ts.isWithStatement(node.parent) || hasWithAround(node.parent));
+
+const readsThis = (node: ts.Node): boolean =>
+  node.kind === ts.SyntaxKind.ThisKeyword ||
+  node.kind === ts.SyntaxKind.SuperKeyword ||
+  ts.isMetaProperty(node) ||
+  (ts.forEachChild(node, (child) => (readsThis(child) ? true : undefined)) ?? false);
+
+const hasClosure = (node: ts.Node): boolean =>
+  ts.isFunctionDeclaration(node) ||
+  ts.isFunctionExpression(node) ||
+  ts.isArrowFunction(node) ||
+  ts.isMethodDeclaration(node) ||
+  ts.isAccessor(node) ||
+  ts.isClassLike(node) ||
+  (ts.forEachChild(node, (child) => (hasClosure(child) ? true : undefined)) ?? false);
+
+const isAnonymousFunction = (
+  node: ts.Expression,
+): node is ts.ArrowFunction | ts.ClassExpression | ts.FunctionExpression =>
+  ((ts.isFunctionExpression(node) || ts.isClassExpression(node)) && node.name === undefined) ||
+  ts.isArrowFunction(node);
+
+const isAnonymousFunctionDefinition = (node: ts.Expression): boolean =>
+  ts.isParenthesizedExpression(node)
+    ? isAnonymousFunctionDefinition(node.expression)
+    : isAnonymousFunction(node);
+
+const getLiteralKey = (name: ts.PropertyName) => {
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name))
+    return name.text;
+  if (ts.isNumericLiteral(name)) return String(Number(name.text));
+  if (ts.isBigIntLiteral(name)) return BigInt(name.text.slice(0, -1)).toString();
+  return undefined;
+};
+
+const getDispatch = (
+  id: string,
+  low: number,
+  high: number,
+  getArm: (id: number) => Operand,
+): Operand => {
+  if (low === high) return getArm(low);
+  const middle = Math.floor((low + high) / 2);
+  return ifThen(
+    apply("<=", [id, numeral(middle)]),
+    getDispatch(id, low, middle, getArm),
+    getDispatch(id, middle + 1, high, getArm),
+  );
+};
+
+const isPassed = (object: ts.ObjectLiteralExpression) =>
+  (ts.isCallExpression(object.parent) || ts.isNewExpression(object.parent)) &&
+  (object.parent.arguments ?? []).some((argument) => argument === object);
+
+const isReflected = (object: ts.ObjectLiteralExpression, escaping: ReadonlySet<string>) =>
+  ts.isVariableDeclaration(object.parent) &&
+  ts.isIdentifier(object.parent.name) &&
+  escaping.has(object.parent.name.text);
+
+const isNamedReference = (node: ts.Identifier) =>
+  (ts.isPropertyAccessExpression(node.parent) &&
+    (node.parent.expression === node || node.parent.name === node)) ||
+  (ts.isVariableDeclaration(node.parent) && node.parent.name === node);
+
+const getFunctionKey = (node: ts.Node, escaping: ReadonlySet<string>) => {
+  if (
+    isExported(node) ||
+    (ts.isVariableDeclaration(node.parent) && isExported(node.parent.parent.parent))
+  ) {
+    return undefined;
+  }
+  const named =
+    ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)
+      ? node.name
+      : (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) &&
+          ((ts.isPropertyAssignment(node.parent) &&
+            !isPassed(node.parent.parent) &&
+            !isReflected(node.parent.parent, escaping)) ||
+            ts.isVariableDeclaration(node.parent)) &&
+          node.parent.initializer === node
+        ? node.parent.name
+        : undefined;
+  return named !== undefined &&
+    (ts.isIdentifier(named) || ts.isStringLiteral(named)) &&
+    !/^\d/.test(named.text)
+    ? named.text
+    : undefined;
+};
+
+const RESERVED_WORDS = new Set([
+  "break",
+  "case",
+  "catch",
+  "class",
+  "const",
+  "continue",
+  "debugger",
+  "default",
+  "delete",
+  "do",
+  "else",
+  "enum",
+  "export",
+  "extends",
+  "false",
+  "finally",
+  "for",
+  "function",
+  "if",
+  "import",
+  "in",
+  "instanceof",
+  "new",
+  "null",
+  "return",
+  "switch",
+  "this",
+  "throw",
+  "true",
+  "try",
+  "typeof",
+  "var",
+  "void",
+  "while",
+  "with",
+]);
+
+const CONTEXTUAL_WORDS = new Set([
+  "get",
+  "set",
+  "using",
+  "of",
+  "accessor",
+  "async",
+  "await",
+  "yield",
+  "let",
+  "static",
+  "implements",
+  "interface",
+  "package",
+  "private",
+  "protected",
+  "public",
+]);
+
+const isCallableName = (node: ts.Node | undefined): node is ts.Identifier =>
+  node !== undefined && ts.isIdentifier(node) && !RESERVED_WORDS.has(node.text);
+
+const getCallOffset = (
+  node: ts.CallExpression | ts.NewExpression | ts.TaggedTemplateExpression,
+): number | undefined => {
+  if (ts.isNewExpression(node)) return node.getStart();
+  if (ts.isTaggedTemplateExpression(node)) {
+    const hasCall = (expression: ts.Expression): boolean =>
+      ts.isPropertyAccessExpression(expression) || ts.isElementAccessExpression(expression)
+        ? hasCall(expression.expression)
+        : !ts.isIdentifier(expression) && expression.kind !== ts.SyntaxKind.ThisKeyword;
+    if (hasCall(node.tag)) return undefined;
+    const name = ts.isPropertyAccessExpression(node.tag) ? node.tag.name : node.tag;
+    return isCallableName(name) && !CONTEXTUAL_WORDS.has(name.text)
+      ? name.getStart()
+      : node.template.getStart();
+  }
+  const callee = node.expression;
+  if (callee.kind === ts.SyntaxKind.SuperKeyword) return callee.getStart();
+  const name =
+    node.questionDotToken !== undefined
+      ? undefined
+      : ts.isPropertyAccessExpression(callee)
+        ? callee.name
+        : callee;
+  if (isCallableName(name)) return name.getStart();
+  return node
+    .getChildren()
+    .find((child) => child.kind === ts.SyntaxKind.OpenParenToken && child.pos >= callee.end)
+    ?.getStart();
+};
+
+const isPlainBinary = (node: ts.BinaryExpression) =>
+  node.operatorToken.kind !== ts.SyntaxKind.CommaToken &&
+  (node.operatorToken.kind < ts.SyntaxKind.FirstAssignment ||
+    node.operatorToken.kind > ts.SyntaxKind.LastAssignment);
+
+const isEvaluatedFirst = (parent: ts.Node, child: ts.Node) =>
+  ((ts.isPropertyAccessExpression(parent) ||
+    ts.isElementAccessExpression(parent) ||
+    ts.isCallExpression(parent) ||
+    ts.isNewExpression(parent) ||
+    ts.isParenthesizedExpression(parent) ||
+    ts.isNonNullExpression(parent) ||
+    ts.isAsExpression(parent) ||
+    ts.isSatisfiesExpression(parent) ||
+    ts.isTypeAssertionExpression(parent) ||
+    ts.isVoidExpression(parent)) &&
+    parent.expression === child) ||
+  (ts.isTaggedTemplateExpression(parent) && parent.tag === child) ||
+  (ts.isConditionalExpression(parent) && parent.condition === child) ||
+  (ts.isBinaryExpression(parent) && isPlainBinary(parent) && parent.left === child) ||
+  (ts.isPrefixUnaryExpression(parent) &&
+    [
+      ts.SyntaxKind.MinusToken,
+      ts.SyntaxKind.PlusToken,
+      ts.SyntaxKind.ExclamationToken,
+      ts.SyntaxKind.TildeToken,
+    ].includes(parent.operator));
+
+const isEvaluatedAfterLoad = (parent: ts.Node, child: ts.Node) =>
+  ((ts.isCallExpression(parent) || ts.isNewExpression(parent)) &&
+    parent.arguments?.some((argument) => argument === child) === true) ||
+  (ts.isElementAccessExpression(parent) && parent.argumentExpression === child) ||
+  (ts.isBinaryExpression(parent) && isPlainBinary(parent) && parent.right === child) ||
+  (ts.isConditionalExpression(parent) &&
+    (parent.whenTrue === child || parent.whenFalse === child)) ||
+  (ts.isArrayLiteralExpression(parent) && parent.elements.some((element) => element === child));
+
+// V8 gives a statement's position to its first bytecode, so a load that starts a statement throws there.
+const getIdentifierOffset = (node: ts.Identifier) => {
+  for (let child: ts.Node = node; ; child = child.parent) {
+    const parent = child.parent;
+    if (
+      ts.isExpressionStatement(parent) ||
+      ts.isReturnStatement(parent) ||
+      ts.isThrowStatement(parent) ||
+      ((ts.isIfStatement(parent) || ts.isSwitchStatement(parent)) && parent.expression === child)
+    ) {
+      return parent.getStart();
+    }
+    if (
+      (ts.isVariableDeclaration(parent) &&
+        ts.isIdentifier(parent.name) &&
+        parent.initializer === child) ||
+      ((ts.isWhileStatement(parent) || ts.isDoStatement(parent) || ts.isForOfStatement(parent)) &&
+        parent.expression === child) ||
+      (ts.isForStatement(parent) && parent.condition === child)
+    ) {
+      return child.getStart();
+    }
+    if (ts.isArrowFunction(parent) && parent.body === child) {
+      let body = parent.body;
+      while (ts.isParenthesizedExpression(body)) body = body.expression;
+      return body.getStart();
+    }
+    if (isEvaluatedAfterLoad(parent, child)) return node.getStart();
+    if (!isEvaluatedFirst(parent, child)) return undefined;
+  }
+};
+
+const isDeclarationName = (node: ts.Identifier) => {
+  const parent = node.parent;
+  return (
+    (ts.isVariableDeclaration(parent) ||
+      ts.isBindingElement(parent) ||
+      ts.isParameter(parent) ||
+      ts.isFunctionDeclaration(parent) ||
+      ts.isFunctionExpression(parent) ||
+      ts.isClassDeclaration(parent) ||
+      ts.isClassExpression(parent) ||
+      ts.isImportClause(parent) ||
+      ts.isImportSpecifier(parent) ||
+      ts.isNamespaceImport(parent) ||
+      ts.isImportEqualsDeclaration(parent)) &&
+    parent.name === node
+  );
+};
+
+const hasNamingSyntax = (node: ts.Node): boolean =>
+  ts.isFunctionLike(node) ||
+  ts.isClassLike(node) ||
+  ts.isObjectLiteralExpression(node) ||
+  (ts.isBinaryExpression(node) &&
+    node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+    node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
+  ts.forEachChild(node, hasNamingSyntax) === true;
+
+const getTargetNames = (node: ts.Expression): string[] | undefined => {
+  if (ts.isIdentifier(node)) return [node.text];
+  if (node.kind === ts.SyntaxKind.ThisKeyword) return [];
+  if (ts.isPropertyAccessExpression(node) && node.questionDotToken === undefined) {
+    const names = getTargetNames(node.expression);
+    return names === undefined || node.name.text === "prototype"
+      ? names
+      : [...names, node.name.text];
+  }
+  if (ts.isElementAccessExpression(node) && node.questionDotToken === undefined) {
+    const names = getTargetNames(node.expression);
+    const key = node.argumentExpression;
+    const isName =
+      ts.isStringLiteral(key) &&
+      !(/^(0|[1-9]\d*)$/.test(key.text) && Number(key.text) < 4294967295);
+    return names === undefined ? undefined : [...names, isName ? key.text : "<computed>"];
+  }
+  return undefined;
+};
+
+const getInferredName = (node: ts.Node, wrappers: ReadonlySet<ts.Node>): string | undefined => {
+  const value =
+    ts.findAncestor(node, (ancestor) => !ts.isParenthesizedExpression(ancestor.parent)) ?? node;
+  const outer = value.parent;
+  if (ts.isCallExpression(outer)) {
+    const index = outer.arguments.findIndex((argument) => argument === value);
+    return outer.arguments.slice(index + 1).some(hasNamingSyntax) ? undefined : "";
+  }
+  if (
+    !ts.isBinaryExpression(outer) ||
+    outer.right !== value ||
+    !ts.isExpressionStatement(outer.parent) ||
+    ![
+      ts.SyntaxKind.EqualsToken,
+      ts.SyntaxKind.BarBarEqualsToken,
+      ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+      ts.SyntaxKind.QuestionQuestionEqualsToken,
+    ].includes(outer.operatorToken.kind)
+  ) {
+    return undefined;
+  }
+  const enclosing = ts.findAncestor(
+    outer.parent,
+    (ancestor) =>
+      (ts.isFunctionLike(ancestor) && !wrappers.has(ancestor)) ||
+      ts.isClassStaticBlockDeclaration(ancestor),
+  );
+  if (
+    enclosing !== undefined &&
+    (ts.isClassStaticBlockDeclaration(enclosing) || ts.isParenthesizedExpression(enclosing.parent))
+  ) {
+    return undefined;
+  }
+  return getTargetNames(outer.left)?.join(".");
+};
+
+interface LiteralName {
+  name: string | undefined;
+  isComputed: boolean;
+}
+
+const getKeyName = (name: ts.PropertyName): LiteralName => ({
+  name: ts.isComputedPropertyName(name)
+    ? undefined
+    : ts.isPrivateIdentifier(name)
+      ? name.text
+      : getLiteralKey(name),
+  isComputed: ts.isComputedPropertyName(name),
+});
+
+const getContextName = (node: ts.Node): LiteralName => {
+  const value =
+    ts.findAncestor(node, (ancestor) => !ts.isParenthesizedExpression(ancestor.parent)) ?? node;
+  const outer = value.parent;
+  const named = (name: string | undefined) => ({ name, isComputed: false });
+  if (
+    (ts.isVariableDeclaration(outer) || ts.isBindingElement(outer) || ts.isParameter(outer)) &&
+    outer.initializer === value &&
+    ts.isIdentifier(outer.name)
+  ) {
+    return named(outer.name.text);
+  }
+  if (
+    ts.isBinaryExpression(outer) &&
+    outer.right === value &&
+    ts.isIdentifier(outer.left) &&
+    [
+      ts.SyntaxKind.EqualsToken,
+      ts.SyntaxKind.BarBarEqualsToken,
+      ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+      ts.SyntaxKind.QuestionQuestionEqualsToken,
+    ].includes(outer.operatorToken.kind)
+  ) {
+    return named(outer.left.text);
+  }
+  if (ts.isShorthandPropertyAssignment(outer) && outer.objectAssignmentInitializer === value) {
+    return named(outer.name.text);
+  }
+  if (ts.isPropertyAssignment(outer) && outer.initializer === value) {
+    return !ts.isComputedPropertyName(outer.name) && getLiteralKey(outer.name) === "__proto__"
+      ? named(undefined)
+      : getKeyName(outer.name);
+  }
+  if (ts.isPropertyDeclaration(outer) && outer.initializer === value) return getKeyName(outer.name);
+  return named(ts.isExportAssignment(outer) ? "default" : undefined);
+};
+
+type Flavor = "normal" | "generator" | "async" | "asyncGenerator";
+
+const getFlavor = (
+  node: ts.Node & { asteriskToken?: ts.AsteriskToken; modifiers?: ts.NodeArray<ts.ModifierLike> },
+): Flavor => {
+  const isGenerator = node.asteriskToken !== undefined;
+  const isAsync =
+    node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) === true;
+  return isGenerator ? (isAsync ? "asyncGenerator" : "generator") : isAsync ? "async" : "normal";
+};
+
+const FUNCTION_PROTOTYPES = {
+  normal: "FunctionPrototype",
+  generator: "GeneratorFunctionPrototype",
+  async: "AsyncFunctionPrototype",
+  asyncGenerator: "AsyncGeneratorFunctionPrototype",
+};
+
+const FUNCTION_PRODUCTIONS = {
+  normal: "Function",
+  generator: "Generator",
+  async: "AsyncFunction",
+  asyncGenerator: "AsyncGenerator",
+};
+
+const METHOD_PRODUCTIONS = {
+  normal: "MethodDefinition",
+  generator: "GeneratorMethod",
+  async: "AsyncMethod",
+  asyncGenerator: "AsyncGeneratorMethod",
+};
+
+export const isHostProcess = (files: readonly ProgramFile[]) =>
+  files[0].kind !== "script" && !files.some((file) => isProcessDeclared(file.sourceFile));
+
+const getSourceRange = (node: ts.Node) => {
+  const modifiers = ts.canHaveModifiers(node) ? (ts.getModifiers(node) ?? []) : [];
+  const async = modifiers.find((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
+  const last = modifiers.at(-1);
+  const start =
+    async?.getStart() ??
+    (last === undefined
+      ? node.getStart()
+      : (node
+          .getChildren()
+          .find((child) => child.pos >= last.end)
+          ?.getStart() ?? node.getStart()));
+  return { start, end: node.getEnd() };
+};
+
+export const specialize = (
+  files: readonly ProgramFile[],
+  evals: EvalSources,
+  internalKeys: ReadonlySet<string>,
+  getEnvironmentVariable: (name: string) => string | undefined,
+  globals: ReadonlySet<string>,
+): SpecializedProgram => {
+  installCodeStore();
+  const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
+  const commonJsWrappers = new Set<ts.Node>();
+  const occurrences = new Map<string, number>();
+  const declaredNames = new Set<string>();
+  const escaping = new Set<string>();
+  const countNames = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
+      occurrences.set(node.text, (occurrences.get(node.text) ?? 0) + 1);
+    }
+    if (ts.isIdentifier(node) && isDeclarationName(node)) declaredNames.add(node.text);
+    if (ts.isIdentifier(node) && !isNamedReference(node)) escaping.add(node.text);
+    ts.forEachChild(node, countNames);
+  };
+  const evalFiles = [
+    ...evals.sources.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
+    ...evals.functions.flatMap((source) =>
+      source.kind === "parsed" ? [source.node.getSourceFile()] : [],
+    ),
+  ];
+  const sourceFiles = [...files.map((file) => file.sourceFile), ...evalFiles];
+  for (const sourceFile of sourceFiles) countNames(sourceFile);
+  const isProcessNode = isHostProcess(files);
+  const fileNumbers = new Map(sourceFiles.map((sourceFile, index) => [sourceFile, index + 1]));
+  const fileStarts = new Map(
+    sourceFiles.map((sourceFile, index) => [
+      sourceFile,
+      sourceFiles.slice(0, index).reduce((start, other) => start + other.text.length, 0),
+    ]),
+  );
+  const isEvalCode = (node: ts.Node) => (fileNumbers.get(node.getSourceFile()) ?? 0) > files.length;
+  const sourceSegments = new Map(
+    sourceFiles.map((sourceFile) => {
+      const ranges: { start: number; end: number }[] = [];
+      const collect = (node: ts.Node): void => {
+        if (ts.isFunctionLike(node) || ts.isClassLike(node)) ranges.push(getSourceRange(node));
+        ts.forEachChild(node, collect);
+      };
+      collect(sourceFile);
+      const segments: { start: number; end: number; at: number }[] = [];
+      for (const range of ranges.sort((left, right) => left.start - right.start)) {
+        const last = segments.at(-1);
+        if (last !== undefined && range.start <= last.end) last.end = Math.max(last.end, range.end);
+        else
+          segments.push({ ...range, at: last === undefined ? 0 : last.at + last.end - last.start });
+      }
+      return [sourceFile, segments] as const;
+    }),
+  );
+  const throwIndexes = new Map(
+    sourceFiles.flatMap((sourceFile) => {
+      const throws: ts.Node[] = [];
+      const collect = (node: ts.Node): void => {
+        if (ts.isThrowStatement(node)) throws.push(node);
+        ts.forEachChild(node, collect);
+      };
+      collect(sourceFile);
+      return throws.map((node, index) => [node, index + 1] as const);
+    }),
+  );
+  const definitions: CodeNode[] = [];
+  const definitionFiles: number[] = [];
+  let currentFile = 0;
+  const words = new Set<string>();
+  const argumentCounts = new Set<ts.PropertyAccessExpression>();
+  const identifiers = new Set<string>();
+  const codes: { id: number; file: number; definition?: CodeNode }[] = [];
+  const emptyFunctionCodes: number[] = [];
+  const bodies: Code[] = [];
+  let isAsync = false;
+  const loops: { id: number; file: number; body?: CodeNode }[] = [];
+  let count = 0;
+  let templateSites = 0;
+  const regions: ProgramRegion[] = [];
+  let isInRegion = false;
+  const inRegion = <Compiled>(node: ts.Node, compile: () => Compiled): Compiled => {
+    const names = ts.isVariableStatement(node)
+      ? getDeclaredNames(node.declarationList)
+      : (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name !== undefined
+        ? [node.name.text]
+        : [];
+    if (isInRegion || node.parent !== files[0].sourceFile || names.length === 0) return compile();
+    isInRegion = true;
+    const first = { definition: definitions.length, code: codes.length, loop: loops.length };
+    const compiled = compile();
+    isInRegion = false;
+    const added = [
+      ...definitions.slice(first.definition).map(getDefinitionName),
+      ...codes.slice(first.code).map((code) => `Code${code.id}`),
+      ...loops.slice(first.loop).map((loop) => `Loop${loop.id}`),
+    ];
+    if (added.length > 0) regions.push({ names, definitions: added });
+    return compiled;
+  };
+  let moduleNames: ReadonlySet<string> = new Set();
+
+  const getSite = (node: ts.Node) => (fileStarts.get(node.getSourceFile()) ?? 0) + node.getStart();
+
+  const getCallSite = (
+    node: ts.CallExpression | ts.NewExpression | ts.TaggedTemplateExpression,
+  ) => {
+    const offset = getCallOffset(node);
+    return offset === undefined ? tuple([]) : getPosition(node, offset);
+  };
+
+  const getPosition = (node: ts.Node, offset: number) => {
+    const sourceFile = node.getSourceFile();
+    const file = fileNumbers.get(sourceFile) ?? 1;
+    if (file > files.length) return tuple([]);
+    const position = sourceFile.getLineAndCharacterOfPosition(offset);
+    const wrapper =
+      position.line === 0 && files[file - 1].kind === "commonjs"
+        ? sourceFile.text.indexOf("{ ") + 2
+        : 0;
+    const numbers = [file, position.line + 1, position.character + 1 - wrapper];
+    return numbers.every((number) => number >= 0 && number <= 0xffff)
+      ? codeUnits(String.fromCharCode(...numbers))
+      : tuple(numbers.map(numeral));
+  };
+
+  const getIdentifierPosition = (node: ts.Identifier) => {
+    const offset =
+      declaredNames.has(node.text) || globals.has(node.text)
+        ? undefined
+        : getIdentifierOffset(node);
+    return offset === undefined ? tuple([]) : getPosition(node, offset);
+  };
+
+  const getPrintedText = (node: ts.Expression) =>
+    /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(node.getText()) &&
+    !/^super\b/.test(node.getText())
+      ? node.getText()
+      : undefined;
+  const getNamedCall = (callee: ts.Expression, call: string, args: readonly Operand[]) =>
+    getPrintedText(callee) !== undefined
+      ? apply(call === "CallArgumentsAt" ? "CallNamedAt" : "NewNamedAt", [
+          ...args,
+          codeUnits(callee.getText()),
+        ])
+      : apply(call, args);
+
+  const getSourceText = (node: ts.Node) => {
+    const range = getSourceRange(node);
+    const segment = sourceSegments
+      .get(node.getSourceFile())
+      ?.find((candidate) => candidate.start <= range.start && range.end <= candidate.end);
+    if (segment === undefined) {
+      throw new TlaTypeScriptError("tla-ts can't find the source text of this code", node);
+    }
+    return tuple([
+      numeral(fileNumbers.get(node.getSourceFile()) ?? 0),
+      numeral(segment.at + range.start - segment.start + 1),
+      numeral(segment.at + range.end - segment.start),
+    ]);
+  };
+
+  const defineRecord = (
+    id: number,
+    isStrict: boolean,
+    length: number,
+    sourceText: CodeNode,
+    naming: CodeNode,
+    flavor: Flavor = "normal",
+    isBare = false,
+  ) => {
+    addDefinition(
+      defineOperator(
+        `CodeRecord${id}`,
+        [],
+        recordOf([
+          ["id", numeral(id)],
+          ["strict", getBool(isStrict)],
+          ["kind", string(flavor)],
+          ["length", numeral(length)],
+          ["sourceText", sourceText],
+          ["naming", naming],
+          ["bare", getBool(isBare)],
+        ]),
+      ),
+    );
+    return `CodeRecord${id}`;
+  };
+
+  const getNaming = (node: ts.Node, kind: string, literal: LiteralName) => {
+    if (literal.isComputed) {
+      return recordOf([
+        ["naming", string("runtime")],
+        ["sfi", tuple([])],
+        ["inferred", "Empty"],
+      ]);
+    }
+    if (literal.name !== undefined && literal.name !== "") {
+      return recordOf([
+        ["naming", string(kind)],
+        ["sfi", codeUnits(literal.name)],
+        ["inferred", "Empty"],
+      ]);
+    }
+    const inferred = getInferredName(node, commonJsWrappers);
+    return recordOf([
+      ["naming", string("anonymous")],
+      ["sfi", tuple([])],
+      ["inferred", inferred === undefined ? "Empty" : codeUnits(inferred)],
+    ]);
+  };
+
+  const getFunctionNaming = (functionNode: FunctionLike) => {
+    const node = functionNode.node;
+    if (functionNode.kind === "staticBlock") {
+      return getNaming(node, "staticInit", { name: "<static_initializer>", isComputed: false });
+    }
+    if (
+      (functionNode.kind === "method" ||
+        functionNode.kind === "get" ||
+        functionNode.kind === "set") &&
+      (ts.isMethodDeclaration(node) || ts.isAccessor(node) || ts.isConstructorDeclaration(node))
+    ) {
+      const key = ts.isConstructorDeclaration(node)
+        ? { name: "constructor", isComputed: false }
+        : getKeyName(node.name);
+      return getNaming(node, "static", {
+        name: functionNode.kind === "method" ? key.name : `${functionNode.kind} ${key.name ?? ""}`,
+        isComputed: key.isComputed,
+      });
+    }
+    if (functionNode.kind === "constructor" && ts.isClassLike(node.parent)) {
+      const name = node.parent.name?.text;
+      return getNaming(
+        node.parent,
+        "static",
+        name !== undefined || ts.isClassDeclaration(node.parent)
+          ? { name: name ?? "default", isComputed: false }
+          : getContextName(node.parent),
+      );
+    }
+    return getNaming(
+      node,
+      "static",
+      ts.isFunctionDeclaration(node) || (ts.isFunctionExpression(node) && node.name !== undefined)
+        ? { name: node.name?.text ?? "default", isComputed: false }
+        : getContextName(node),
+    );
+  };
+
+  const addDefinition = (definition: CodeNode, file = currentFile) => {
+    definitions.push(definition);
+    definitionFiles.push(file);
+  };
+  const define = (prefix: string, parameters: string[], body: Operand) => {
+    count += 1;
+    const name = `${prefix}${count}`;
+    addDefinition(defineOperator(name, parameters, onLine(toCode(body), 2)));
+    return name;
+  };
+  const defineCode = (prefix: string, body: Operand): Code => {
+    const name = define(prefix, ["s", "ctx"], body);
+    return (state, context) => apply(name, [state, context]);
+  };
+
+  const createLexicalDeclarations = (
+    declarations: readonly { names: readonly string[]; isConst: boolean }[],
+    state: Operand,
+    environment: Operand,
+  ) =>
+    declarations.length === 0
+      ? state
+      : apply("CreateLexicalDeclarations", [
+          state,
+          environment,
+          tuple(
+            declarations.map((declaration) =>
+              recordOf([
+                ["names", tuple(declaration.names.map(codeUnits))],
+                ["isConst", getBool(declaration.isConst)],
+              ]),
+            ),
+          ),
+          numeral(1),
+        ]);
+
+  const instantiations: Code[] = [];
+  const instantiateDeclarations = (
+    entries: readonly {
+      instantiate: Code;
+      mode: "local" | "mutable" | "initialize";
+      name: string;
+      slot: number;
+    }[],
+    state: Operand,
+    context: Operand,
+    environment: Operand,
+  ) => {
+    if (entries.length === 0) return state;
+    const records = entries.map((entry) => {
+      instantiations.push(entry.instantiate);
+      return recordOf([
+        ["code", numeral(instantiations.length)],
+        ["mode", string(entry.mode)],
+        ["name", codeUnits(entry.name)],
+        ["slot", numeral(entry.slot)],
+      ]);
+    });
+    return apply("InstantiateDeclarations", [
+      state,
+      context,
+      environment,
+      tuple(records),
+      numeral(1),
+    ]);
+  };
+
+  const reference = (node: ts.Expression, scope: Scope): Code => {
+    if (ts.isIdentifier(node)) {
+      words.add(node.text);
+      if (!moduleNames.has(node.text)) identifiers.add(node.text);
+      return nameReference(node, scope);
+    }
+    if (ts.isParenthesizedExpression(node)) return reference(node.expression, scope);
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+      return chainRoot(node, member(node, scope));
+    }
+    if (ts.isCallExpression(node)) return chainRoot(node, call(node, scope));
+    return value(node, scope);
+  };
+
+  const nameReference = (node: ts.Identifier, scope: Scope): Code => {
+    const slot = scope.locals?.slots.get(node);
+    return slot === undefined
+      ? (state, context) =>
+          apply("ResolveBinding", [state, context, codeUnits(node.text), getBool(scope.isStrict)])
+      : (state) =>
+          apply("Ok", [
+            state,
+            apply("LocalReference", [
+              numeral(slot),
+              getBool(scope.locals?.constant[slot - 1] ?? false),
+              codeUnits(node.text),
+              getBool(scope.isStrict),
+            ]),
+          ]);
+  };
+
+  const getBound = (names: readonly string[], nodes: readonly ts.Node[], scope: Scope) =>
+    names.filter((_value, index) => scope.locals?.slots.get(nodes[index]) === undefined);
+
+  const resetSlots = (state: Operand, slots: readonly number[]) =>
+    slots.length === 0
+      ? state
+      : except(
+          state,
+          slots.map((slot) => [[pathTo("frame"), pathTo([numeral(slot)])], "Empty"] as const),
+        );
+
+  const getSlots = (nodes: readonly ts.Node[], scope: Scope) =>
+    nodes.flatMap((node) => {
+      const slot = scope.locals?.slots.get(node);
+      return slot === undefined ? [] : [slot];
+    });
+
+  const chainRoot = (node: ts.Expression, code: Code): Code => {
+    const isChain = (node.flags & ts.NodeFlags.OptionalChain) !== 0;
+    const parent = node.parent;
+    const isInner =
+      isChain &&
+      (ts.isPropertyAccessExpression(parent) ||
+        ts.isElementAccessExpression(parent) ||
+        ts.isCallExpression(parent)) &&
+      (parent.flags & ts.NodeFlags.OptionalChain) !== 0 &&
+      (ts.isCallExpression(parent) ? parent.expression === node : parent.expression === node);
+    if (!isChain || isInner) return code;
+    return defineCode(
+      "Chain",
+      letIn(
+        [defineOperator("r", [], code("s", "ctx"))],
+        ifThen(apply("=", ["r.c.type", string("nullish")]), apply("Ok", ["r.s", "Undefined"]), "r"),
+      ),
+    );
+  };
+
+  const chainBase = (node: ts.Expression, isOptional: boolean, scope: Scope): Code => {
+    const base = value(node, scope);
+    if (!isOptional) return base;
+    return defineCode(
+      "Optional",
+      checked(
+        "r",
+        base("s", "ctx"),
+        ifThen(
+          apply("IsNullish", [apply("Val", ["r"])]),
+          apply("Abrupt", ["r.s", getCompletion("nullish", "Undefined", "Empty")]),
+          "r",
+        ),
+      ),
+    );
+  };
+
+  const member = (
+    node: ts.PropertyAccessExpression | ts.ElementAccessExpression,
+    scope: Scope,
+  ): Code => {
+    const strict = scope.isStrict;
+    if (ts.isPropertyAccessExpression(node) && ts.isPrivateIdentifier(node.name)) {
+      const base = chainBase(node.expression, node.questionDotToken !== undefined, scope);
+      const name = node.name;
+      return defineCode(
+        "Member",
+        checked(
+          "r",
+          base("s", "ctx"),
+          apply("Ok", [
+            "r.s",
+            apply("Reference", [
+              apply("Val", ["r"]),
+              getPrivateName(name, "r.s", "ctx"),
+              "TRUE",
+              "Empty",
+            ]),
+          ]),
+        ),
+      );
+    }
+    const key = ts.isPropertyAccessExpression(node)
+      ? (() => {
+          words.add(node.name.text);
+          return undefined;
+        })()
+      : value(node.argumentExpression, scope);
+    if (node.expression.kind === ts.SyntaxKind.SuperKeyword) {
+      const propertyName = ts.isPropertyAccessExpression(node) ? node.name.text : "";
+      const keyCode: Code =
+        key === undefined ? (state) => apply("Ok", [state, getStr(propertyName)]) : key;
+      return defineCode(
+        "Super",
+        letIn(
+          [
+            defineOperator("env", [], apply("GetThisEnvironment", ["s", "ctx.lex"])),
+            defineOperator("actualThis", [], apply("GetThisBinding", ["s", "env"])),
+          ],
+          ifThen(
+            apply("IsAbrupt", ["actualThis"]),
+            "actualThis",
+            apply("SuperKeyThen", [
+              "env",
+              apply("Val", ["actualThis"]),
+              getBool(strict),
+              keyCode("actualThis.s", "ctx"),
+            ]),
+          ),
+        ),
+      );
+    }
+    const base = chainBase(node.expression, node.questionDotToken !== undefined, scope);
+    if (ts.isPropertyAccessExpression(node)) {
+      return defineCode(
+        "Member",
+        checked(
+          "r",
+          base("s", "ctx"),
+          apply("Ok", [
+            "r.s",
+            apply("Reference", [
+              apply("Val", ["r"]),
+              getStr(node.name.text),
+              getBool(strict),
+              "Empty",
+            ]),
+          ]),
+        ),
+      );
+    }
+    if (key === undefined)
+      throw new TlaTypeScriptError("tla-ts can't compile this member access", node);
+    return defineCode(
+      "Member",
+      checked(
+        "r",
+        base("s", "ctx"),
+        apply("MemberKeyThen", [apply("Val", ["r"]), getBool(strict), key("r.s", "ctx")]),
+      ),
+    );
+  };
+
+  const argumentList = (args: readonly ts.Expression[], scope: Scope): Code => {
+    if (args.length === 0) return (state) => apply("Ok", [state, tuple([])]);
+    const steps: Step[] = [];
+    let state = "s";
+    const parts: (CodeNode[] | string)[] = [];
+    const addValue = (item: CodeNode) => {
+      const last = parts.at(-1);
+      if (last === undefined || typeof last === "string") parts.push([item]);
+      else last.push(item);
+    };
+    for (let index = 0; index < args.length; index++) {
+      const argument = args[index];
+
+      const name = `a${index + 1}`;
+      if (ts.isSpreadElement(argument)) {
+        const spread = value(argument.expression, scope)(state, "ctx");
+        steps.push(
+          (rest) => checked(name, spread, rest),
+          (rest) =>
+            checked(
+              `${name}i`,
+              apply("GetIteratorSpread", [`${name}.s`, apply("Val", [name])]),
+              rest,
+            ),
+          (rest) =>
+            checked(
+              `${name}l`,
+              apply("IteratorToList", [`${name}i.s`, apply("Val", [`${name}i`]), tuple([])]),
+              rest,
+            ),
+        );
+        parts.push(`${name}l`);
+        state = `${name}l.s`;
+        continue;
+      }
+      const code = value(argument, scope);
+      const constant = getConstant(code);
+      if (constant !== undefined) {
+        addValue(constant);
+        continue;
+      }
+      const evaluated = code(state, "ctx");
+      steps.push((rest) => checked(name, evaluated, rest));
+      addValue(apply("Val", [name]));
+      state = `${name}.s`;
+    }
+    const getList = () =>
+      parts
+        .map((part) => (typeof part === "string" ? apply("Val", [part]) : tuple(part)))
+        .reduce((left, right) => apply("\\o", [left, right]));
+    if (steps.length === 0) return (current) => apply("Ok", [current, getList()]);
+    return defineCode("Arguments", chain(steps, apply("Ok", [state, getList()])));
+  };
+
+  const call = (node: ts.CallExpression, scope: Scope): Code => {
+    const args = argumentList(node.arguments, scope);
+    if (node.expression.kind === ts.SyntaxKind.SuperKeyword) {
+      return defineCode(
+        "SuperCall",
+        letIn(
+          [defineOperator("thisEnv", [], apply("GetThisEnvironment", ["s", "ctx.lex"]))],
+          apply("SuperCallAt", [
+            getCallSite(node),
+            "thisEnv",
+            dot(apply("O", ["s", dot(apply("E", ["s", "thisEnv"]), "fn")]), "proto"),
+            dot(apply("E", ["s", "thisEnv"]), "newTarget"),
+            args("s", "ctx"),
+          ]),
+        ),
+      );
+    }
+    if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      if (!files.some((file) => file.kind === "host")) {
+        throw new TlaTypeScriptError("tla-ts can't compile import() outside a module", node);
+      }
+      const specifier = value(node.arguments[0], scope);
+      const options: Code =
+        node.arguments.length > 1
+          ? value(node.arguments[1], scope)
+          : (state) => apply("Ok", [state, "Undefined"]);
+      return defineCode(
+        "ImportCall",
+        checked(
+          "r",
+          specifier("s", "ctx"),
+          checked(
+            "o",
+            options("r.s", "ctx"),
+            apply("HostImportCall", [
+              "o.s",
+              numeral(fileNumbers.get(node.getSourceFile()) ?? 0),
+              apply("Val", ["r"]),
+              apply("Val", ["o"]),
+            ]),
+          ),
+        ),
+      );
+    }
+    if (
+      ts.isMetaProperty(node.expression) &&
+      node.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+      node.expression.name.text === "source"
+    ) {
+      const specifier = value(node.arguments[0], scope);
+      return defineCode(
+        "ImportSourceCall",
+        checked(
+          "r",
+          specifier("s", "ctx"),
+          apply("HostImportSourceCall", ["r.s", apply("Val", ["r"])]),
+        ),
+      );
+    }
+    const callee = ts.isParenthesizedExpression(node.expression)
+      ? node.expression.expression
+      : node.expression;
+    if (isDirectEval(node)) {
+      const evaluated = apply("CalleeThen", [reference(callee, scope)("s", "ctx")]);
+      const site = getCallSite(node);
+      return defineCode(
+        "Call",
+        checked(
+          "c",
+          evaluated,
+          letIn(
+            [defineOperator("a", [], args("c.s", "ctx"))],
+            ifThen(
+              apply("IsDirectEval", ["a", dot(apply("Val", ["c"]), "f")]),
+              apply("DirectEval", ["a", "ctx", getBool(scope.isStrict)]),
+              getNamedCall(node.expression, "CallArgumentsAt", [
+                site,
+                dot(apply("Val", ["c"]), "f"),
+                dot(apply("Val", ["c"]), "this"),
+                "a",
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
+    const getShortCircuit = (calleeValue: CodeNode, rest: CodeNode) =>
+      node.questionDotToken === undefined
+        ? rest
+        : ifThen(
+            apply("IsNullish", [calleeValue]),
+            apply("Abrupt", ["c.s", getCompletion("nullish", "Undefined", "Empty")]),
+            rest,
+          );
+    if (ts.isIdentifier(callee) && !hasWithAround(node) && !isEvalCode(node)) {
+      const functionNode = value(callee, scope);
+      const evaluated = functionNode("s", "ctx");
+      const site = getCallSite(node);
+      const list = args("c.s", "ctx");
+      return defineCode(
+        "Call",
+        checked(
+          "c",
+          evaluated,
+          getShortCircuit(
+            apply("Val", ["c"]),
+            getNamedCall(node.expression, "CallArgumentsAt", [
+              site,
+              apply("Val", ["c"]),
+              "Undefined",
+              list,
+            ]),
+          ),
+        ),
+      );
+    }
+    const base = reference(node.expression, scope);
+    const evaluated = apply("CalleeThen", [base("s", "ctx")]);
+    const site = getCallSite(node);
+    const list = args("c.s", "ctx");
+    return defineCode(
+      "Call",
+      checked(
+        "c",
+        evaluated,
+        getShortCircuit(
+          dot(apply("Val", ["c"]), "f"),
+          getNamedCall(node.expression, "CallArgumentsAt", [
+            site,
+            dot(apply("Val", ["c"]), "f"),
+            dot(apply("Val", ["c"]), "this"),
+            list,
+          ]),
+        ),
+      ),
+    );
+  };
+
+  const named = (node: ts.Expression, scope: Scope, name: Operand): Code => {
+    if (ts.isParenthesizedExpression(node)) return named(node.expression, scope, name);
+    if (!isAnonymousFunction(node)) return value(node, scope);
+    const make = ts.isClassExpression(node)
+      ? classDefinition(node, undefined)
+      : functionExpression(node, scope);
+    return (state, context) => make(state, context, name);
+  };
+
+  const initialized = (
+    initializer: ts.Expression | undefined,
+    target: ts.Node,
+    scope: Scope,
+    result: string,
+  ): Operand => {
+    if (initializer === undefined) return result;
+    const code = ts.isIdentifier(target)
+      ? named(initializer, scope, getStr(target.text))
+      : value(initializer, scope);
+    return ifThen(
+      apply("=", [apply("Val", [result]), "Undefined"]),
+      code(`${result}.s`, "ctx"),
+      result,
+    );
+  };
+
+  const binding = (name: ts.BindingName, scope: Scope): BindingCode => {
+    const strict = scope.isStrict;
+    if (ts.isIdentifier(name)) {
+      words.add(name.text);
+      const slot = scope.locals?.slots.get(name);
+      return slot === undefined
+        ? (state, context, bound, environment) =>
+            apply("InitializeBoundName", [
+              state,
+              context,
+              codeUnits(name.text),
+              bound,
+              environment,
+              getBool(strict),
+            ])
+        : (state, _context, bound) => apply("LocalInitialize", [state, numeral(slot), bound]);
+    }
+    const steps: Step[] = [];
+    let last: Operand;
+    if (ts.isObjectBindingPattern(name)) {
+      steps.push((rest) => checked("c", apply("RequireObjectCoercible", ["s", "value"]), rest));
+      let state = "c.s";
+      const keys: CodeNode[] = [];
+      for (const [index, element] of name.elements.entries()) {
+        const id = index + 1;
+        const push = (result: string, step: Operand) => {
+          steps.push((rest) => checked(result, step, rest));
+          state = `${result}.s`;
+        };
+        if (element.dotDotDotToken !== undefined) {
+          const units = getBoundNames(element.name)[0];
+          push(
+            `l${id}`,
+            apply("ResolveBindingIn", [state, "ctx", codeUnits(units), "env", getBool(strict)]),
+          );
+          const objectState = state;
+          steps.push(
+            letStep([
+              `o${id}`,
+              apply("OrdinaryObjectCreate", [
+                objectState,
+                apply("Intrinsic", [objectState, string("ObjectPrototype")]),
+              ]),
+            ]),
+          );
+          push(
+            `r${id}`,
+            apply("CopyDataProperties", [
+              `o${id}.s`,
+              apply("Val", [`o${id}`]),
+              "value",
+              tuple([...keys]),
+            ]),
+          );
+          push(
+            `b${id}`,
+            apply("BindReference", [
+              state,
+              apply("Val", [`l${id}`]),
+              apply("Val", [`o${id}`]),
+              "env",
+            ]),
+          );
+          continue;
+        }
+        const key: Code =
+          element.propertyName === undefined
+            ? (current) => apply("Ok", [current, getStr(getBoundNames(element.name)[0])])
+            : propertyKey(element.propertyName, scope);
+        push(`k${id}`, key(state, "ctx"));
+        keys.push(apply("Val", [`k${id}`]));
+        if (ts.isIdentifier(element.name)) {
+          words.add(element.name.text);
+          push(
+            `l${id}`,
+            apply("ResolveBindingIn", [
+              state,
+              "ctx",
+              codeUnits(element.name.text),
+              "env",
+              getBool(strict),
+            ]),
+          );
+          push(`v${id}`, apply("GetValueProperty", [state, "value", apply("Val", [`k${id}`])]));
+          push(`w${id}`, initialized(element.initializer, element.name, scope, `v${id}`));
+          push(
+            `b${id}`,
+            apply("BindReference", [
+              state,
+              apply("Val", [`l${id}`]),
+              apply("Val", [`w${id}`]),
+              "env",
+            ]),
+          );
+          continue;
+        }
+        const nested = binding(element.name, scope);
+        push(`v${id}`, apply("GetValueProperty", [state, "value", apply("Val", [`k${id}`])]));
+        push(`w${id}`, initialized(element.initializer, element.name, scope, `v${id}`));
+        push(`b${id}`, nested(state, "ctx", apply("Val", [`w${id}`]), "env"));
+      }
+      last = apply("Ok", [state, "Empty"]);
+    } else {
+      steps.push(
+        (rest) => checked("it", apply("GetIterator", ["s", "value", string("sync")]), rest),
+        letStep([
+          "e0",
+          recordOf([
+            ["s", "it.s"],
+            ["c", apply("NormalCompletion", ["Empty"])],
+            ["it", apply("Val", ["it"])],
+          ]),
+        ]),
+      );
+      let previous = "e0";
+      for (const [index, element] of name.elements.entries()) {
+        const id = index + 1;
+        const withIt = (result: Operand, iteratorRecord: Operand) =>
+          apply("WithIt", [result, iteratorRecord]);
+        const step = ((): CodeNode => {
+          if (ts.isOmittedExpression(element)) {
+            return checked(
+              `n${id}`,
+              apply("IteratorNextForBinding", [`${previous}.s`, `${previous}.it`]),
+              withIt(apply("Ok", [`n${id}.s`, "Empty"]), `n${id}.it`),
+            );
+          }
+          if (element.dotDotDotToken !== undefined) {
+            const collect = (current: string, rest: CodeNode) =>
+              letIn(
+                [
+                  defineOperator(
+                    `a${id}`,
+                    [],
+                    apply("ArrayCreate", [
+                      current,
+                      numeral(0),
+                      apply("Intrinsic", [current, string("ArrayPrototype")]),
+                    ]),
+                  ),
+                  defineOperator(
+                    `rest${id}`,
+                    [],
+                    apply("CollectRest", [
+                      `a${id}.s`,
+                      apply("Val", [`a${id}`]),
+                      `${previous}.it`,
+                      numeral(0),
+                    ]),
+                  ),
+                ],
+                ifThen(apply("IsAbrupt", [`rest${id}`]), `rest${id}`, rest),
+              );
+            if (ts.isIdentifier(element.name)) {
+              return checked(
+                `l${id}`,
+                apply("ResolveBindingIn", [
+                  `${previous}.s`,
+                  "ctx",
+                  codeUnits(element.name.text),
+                  "env",
+                  getBool(strict),
+                ]),
+                collect(
+                  `l${id}.s`,
+                  withIt(
+                    apply("BindReference", [
+                      `rest${id}.s`,
+                      apply("Val", [`l${id}`]),
+                      apply("Val", [`a${id}`]),
+                      "env",
+                    ]),
+                    `rest${id}.it`,
+                  ),
+                ),
+                withIt(`l${id}`, `${previous}.it`),
+              );
+            }
+            return collect(
+              `${previous}.s`,
+              withIt(
+                binding(element.name, scope)(`rest${id}.s`, "ctx", apply("Val", [`a${id}`]), "env"),
+                `rest${id}.it`,
+              ),
+            );
+          }
+          if (ts.isIdentifier(element.name)) {
+            words.add(element.name.text);
+            const resolved = apply("ResolveBindingIn", [
+              `${previous}.s`,
+              "ctx",
+              codeUnits(element.name.text),
+              "env",
+              getBool(strict),
+            ]);
+            const next = apply("IteratorNextForBinding", [`l${id}.s`, `${previous}.it`]);
+            const bound = initialized(element.initializer, element.name, scope, `n${id}`);
+            return checked(
+              `l${id}`,
+              resolved,
+              checked(
+                `n${id}`,
+                next,
+                apply("IteratorBindThen", [apply("Val", [`l${id}`]), "env", `n${id}.it`, bound]),
+              ),
+              withIt(`l${id}`, `${previous}.it`),
+            );
+          }
+          const next = apply("IteratorNextForBinding", [`${previous}.s`, `${previous}.it`]);
+          const bound = initialized(element.initializer, element.name, scope, `n${id}`);
+          const nested = binding(element.name, scope)(
+            `w${id}.s`,
+            "ctx",
+            apply("Val", [`w${id}`]),
+            "env",
+          );
+          return checked(
+            `n${id}`,
+            next,
+            checked(`w${id}`, bound, withIt(nested, `n${id}.it`), withIt(`w${id}`, `n${id}.it`)),
+          );
+        })();
+        steps.push((rest) => checked(`e${id}`, step, rest, apply("IteratorEndThen", [`e${id}`])));
+        previous = `e${id}`;
+      }
+      last = apply("IteratorEndThen", [previous]);
+    }
+    const operator = define("Pattern", ["s", "ctx", "value", "env"], chain(steps, last));
+    return (state, context, bound, environment) =>
+      apply(operator, [state, context, bound, environment]);
+  };
+
+  const getTarget = (node: ts.Expression) => {
+    const assignment =
+      ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+        ? node
+        : undefined;
+    const target = assignment === undefined ? node : assignment.left;
+    const inner = ts.isParenthesizedExpression(target) ? target.expression : target;
+    return {
+      target,
+      initializer: assignment?.right,
+      pattern:
+        ts.isObjectLiteralExpression(inner) || ts.isArrayLiteralExpression(inner)
+          ? inner
+          : undefined,
+      inner,
+    };
+  };
+
+  const destructuring = (
+    node: ts.ObjectLiteralExpression | ts.ArrayLiteralExpression,
+    scope: Scope,
+  ): PatternCode => {
+    const strict = scope.isStrict;
+    const evaluateTarget = (target: ReturnType<typeof getTarget>): Code =>
+      target.pattern !== undefined
+        ? (current) => apply("Ok", [current, "Empty"])
+        : reference(target.target, scope);
+    const assign = (
+      target: ReturnType<typeof getTarget>,
+      state: string,
+      innerRef: Operand,
+      assigned: Operand,
+    ) =>
+      target.pattern !== undefined
+        ? destructuring(target.pattern, scope)(state, "ctx", assigned)
+        : apply("PutValue", [state, innerRef, assigned]);
+    const steps: Step[] = [];
+    let last: Operand;
+    if (ts.isObjectLiteralExpression(node)) {
+      steps.push((rest) => checked("c", apply("RequireObjectCoercible", ["s", "value"]), rest));
+      let state = "c.s";
+      const keys: CodeNode[] = [];
+      for (const [index, property] of node.properties.entries()) {
+        const id = index + 1;
+        const push = (result: string, step: Operand) => {
+          steps.push((rest) => checked(result, step, rest));
+          state = `${result}.s`;
+        };
+        if (ts.isShorthandPropertyAssignment(property)) {
+          const name = property.name.text;
+          words.add(name);
+          push(`l${id}`, apply("ResolveBinding", [state, "ctx", codeUnits(name), getBool(strict)]));
+          push(`v${id}`, apply("GetValueProperty", [state, "value", getStr(name)]));
+          push(
+            `p${id}`,
+            apply("PutValueThen", [
+              apply("Val", [`l${id}`]),
+              initialized(property.objectAssignmentInitializer, property.name, scope, `v${id}`),
+            ]),
+          );
+          keys.push(getStr(name));
+          continue;
+        }
+        if (ts.isSpreadAssignment(property)) {
+          const target = getTarget(property.expression);
+          push(`r${id}`, evaluateTarget(target)(state, "ctx"));
+          const objectState = state;
+          steps.push(
+            letStep([
+              `o${id}`,
+              apply("OrdinaryObjectCreate", [
+                objectState,
+                apply("Intrinsic", [objectState, string("ObjectPrototype")]),
+              ]),
+            ]),
+          );
+          push(
+            `y${id}`,
+            apply("CopyDataProperties", [
+              `o${id}.s`,
+              apply("Val", [`o${id}`]),
+              "value",
+              tuple([...keys]),
+            ]),
+          );
+          push(
+            `p${id}`,
+            apply("PutValue", [state, apply("Val", [`r${id}`]), apply("Val", [`o${id}`])]),
+          );
+          continue;
+        }
+        if (!ts.isPropertyAssignment(property)) {
+          throw new TlaTypeScriptError(
+            "tla-ts can't compile this destructuring target to JS.tla yet",
+            property,
+          );
+        }
+        push(`k${id}`, propertyKey(property.name, scope)(state, "ctx"));
+        keys.push(apply("Val", [`k${id}`]));
+        const target = getTarget(property.initializer);
+        push(`r${id}`, evaluateTarget(target)(state, "ctx"));
+        push(`v${id}`, apply("GetValueProperty", [state, "value", apply("Val", [`k${id}`])]));
+        push(`w${id}`, initialized(target.initializer, target.inner, scope, `v${id}`));
+        push(`p${id}`, assign(target, state, apply("Val", [`r${id}`]), apply("Val", [`w${id}`])));
+      }
+      last = apply("Ok", [state, "Empty"]);
+    } else {
+      steps.push(
+        (rest) => checked("it", apply("GetIterator", ["s", "value", string("sync")]), rest),
+        letStep([
+          "e0",
+          recordOf([
+            ["s", "it.s"],
+            ["c", apply("NormalCompletion", ["Empty"])],
+            ["it", apply("Val", ["it"])],
+          ]),
+        ]),
+      );
+      let previous = "e0";
+      for (const [index, element] of node.elements.entries()) {
+        const id = index + 1;
+        const withIt = (result: Operand, iteratorRecord: Operand) =>
+          apply("WithIt", [result, iteratorRecord]);
+        const step = ((): CodeNode => {
+          if (ts.isOmittedExpression(element)) {
+            return checked(
+              `n${id}`,
+              apply("IteratorNextForBinding", [`${previous}.s`, `${previous}.it`]),
+              withIt(apply("Ok", [`n${id}.s`, "Empty"]), `n${id}.it`),
+            );
+          }
+          if (ts.isSpreadElement(element)) {
+            const target = getTarget(element.expression);
+            const evaluated = evaluateTarget(target)(`${previous}.s`, "ctx");
+            const assigned = assign(
+              target,
+              `rest${id}.s`,
+              apply("Val", [`r${id}`]),
+              apply("Val", [`a${id}`]),
+            );
+            return checked(
+              `r${id}`,
+              evaluated,
+              letIn(
+                [
+                  defineOperator(
+                    `a${id}`,
+                    [],
+                    apply("ArrayCreate", [
+                      `r${id}.s`,
+                      numeral(0),
+                      apply("Intrinsic", [`r${id}.s`, string("ArrayPrototype")]),
+                    ]),
+                  ),
+                  defineOperator(
+                    `rest${id}`,
+                    [],
+                    apply("CollectRest", [
+                      `a${id}.s`,
+                      apply("Val", [`a${id}`]),
+                      `${previous}.it`,
+                      numeral(0),
+                    ]),
+                  ),
+                ],
+                ifThen(
+                  apply("IsAbrupt", [`rest${id}`]),
+                  `rest${id}`,
+                  withIt(assigned, `rest${id}.it`),
+                ),
+              ),
+              withIt(`r${id}`, `${previous}.it`),
+            );
+          }
+          const target = getTarget(element);
+          const evaluated = evaluateTarget(target)(`${previous}.s`, "ctx");
+          const bound = initialized(target.initializer, target.inner, scope, `n${id}`);
+          const assigned = assign(
+            target,
+            `w${id}.s`,
+            apply("Val", [`r${id}`]),
+            apply("Val", [`w${id}`]),
+          );
+          return checked(
+            `r${id}`,
+            evaluated,
+            checked(
+              `n${id}`,
+              apply("IteratorNextForBinding", [`r${id}.s`, `${previous}.it`]),
+              checked(
+                `w${id}`,
+                bound,
+                withIt(assigned, `n${id}.it`),
+                withIt(`w${id}`, `n${id}.it`),
+              ),
+            ),
+            withIt(`r${id}`, `${previous}.it`),
+          );
+        })();
+        steps.push((rest) => checked(`e${id}`, step, rest, apply("IteratorEndThen", [`e${id}`])));
+        previous = `e${id}`;
+      }
+      last = apply("IteratorEndThen", [previous]);
+    }
+    const operator = define("Destructure", ["s", "ctx", "value"], chain(steps, last));
+    return (state, context, assigned) => apply(operator, [state, context, assigned]);
+  };
+
+  const value = (node: ts.Expression, scope: Scope): Code => {
+    switch (node.kind) {
+      case ts.SyntaxKind.NullKeyword:
+        return (state) => apply("Ok", [state, "Null"]);
+      case ts.SyntaxKind.TrueKeyword:
+        return (state) => apply("Ok", [state, "True"]);
+      case ts.SyntaxKind.FalseKeyword:
+        return (state) => apply("Ok", [state, "False"]);
+      case ts.SyntaxKind.ThisKeyword:
+        return (state, context) => apply("ResolveThisBinding", [state, context]);
+      default:
+        break;
+    }
+    if (ts.isNumericLiteral(node)) {
+      return (state) => apply("Ok", [state, apply("Num", [getNumber(Number(node.text))])]);
+    }
+    if (ts.isBigIntLiteral(node)) {
+      const big = BigInt(node.text.slice(0, -1).replaceAll("_", ""));
+      return (state) =>
+        apply("Ok", [
+          state,
+          apply("BigInt", [
+            recordOf([
+              ["neg", "FALSE"],
+              ["mag", getLimbs(big)],
+            ]),
+          ]),
+        ]);
+    }
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      words.add(node.text);
+      return (state) => apply("Ok", [state, getStr(node.text)]);
+    }
+    if (
+      isProcessNode &&
+      ts.isPropertyAccessExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "env" &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "process"
+    ) {
+      const variable = getEnvironmentVariable(node.name.text);
+      return (state) =>
+        apply("Ok", [state, variable === undefined ? "Undefined" : getStr(variable)]);
+    }
+    if (ts.isIdentifier(node)) {
+      reference(node, scope);
+      const slot = scope.locals?.slots.get(node);
+      return slot === undefined
+        ? (state, context) =>
+            apply("IdentifierValue", [
+              state,
+              getLex(context),
+              codeUnits(node.text),
+              getBool(scope.isStrict),
+              getIdentifierPosition(node),
+            ])
+        : (state) => apply("LocalValue", [state, numeral(slot), codeUnits(node.text)]);
+    }
+    if (ts.isPropertyAccessExpression(node) && argumentCounts.has(node)) {
+      return value(node.expression, scope);
+    }
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      !ts.isPrivateIdentifier(node.name) &&
+      node.expression.kind !== ts.SyntaxKind.SuperKeyword
+    ) {
+      words.add(node.name.text);
+      const base = chainBase(node.expression, node.questionDotToken !== undefined, scope);
+      const memberValue = define(
+        "MemberValue",
+        ["s", "ctx", "pos"],
+        checked(
+          "r",
+          base("s", "ctx"),
+          apply("PropertyValue", ["r.s", apply("Val", ["r"]), getStr(node.name.text), "pos"]),
+        ),
+      );
+      return chainRoot(node, (state, context) =>
+        apply(memberValue, [state, context, getPosition(node.name, node.name.getStart())]),
+      );
+    }
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+      const referenced = reference(node, scope);
+      return (state, context) => apply("GetValueThen", [referenced(state, context)]);
+    }
+    if (ts.isCallExpression(node)) {
+      const referenced = reference(node, scope);
+      return (state, context) => apply("GetValueThen", [referenced(state, context)]);
+    }
+    if (ts.isParenthesizedExpression(node)) return value(node.expression, scope);
+    if (ts.isTemplateExpression(node)) return template(node, scope);
+    if (ts.isArrayLiteralExpression(node)) return arrayLiteral(node, scope);
+    if (ts.isObjectLiteralExpression(node)) return objectLiteral(node, scope);
+    if (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) {
+      const make = functionExpression(node, scope);
+      return (state, context) => make(state, context, "EmptyStr");
+    }
+    if (ts.isClassExpression(node)) {
+      const make = classDefinition(node, node.name?.text);
+      return (state, context) => make(state, context, "EmptyStr");
+    }
+    if (ts.isNewExpression(node)) {
+      const callee = value(node.expression, scope);
+      const args = argumentList(node.arguments ?? [], scope);
+      const evaluated = callee("s", "ctx");
+      const site = getCallSite(node);
+      const list = args("r.s", "ctx");
+      return defineCode(
+        "New",
+        checked(
+          "r",
+          evaluated,
+          getNamedCall(node.expression, "NewArgumentsAt", [site, apply("Val", ["r"]), list]),
+        ),
+      );
+    }
+    if (ts.isMetaProperty(node)) {
+      if (node.keywordToken === ts.SyntaxKind.NewKeyword)
+        return (state, context) => apply("Ok", [state, apply("GetNewTarget", [state, context])]);
+      if (files[(fileNumbers.get(node.getSourceFile()) ?? 1) - 1].kind !== "module") {
+        throw new TlaTypeScriptError("tla-ts can't compile import.meta outside a module", node);
+      }
+      return (state, context) => apply("EvaluateImportMeta", [state, context, "Empty"]);
+    }
+    if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
+      const operator = node.operator;
+      if (operator === ts.SyntaxKind.PlusPlusToken || operator === ts.SyntaxKind.MinusMinusToken) {
+        const target = reference(node.operand, scope);
+        return defineCode(
+          "Update",
+          apply("UpdateValueThen", [
+            getBool(operator === ts.SyntaxKind.PlusPlusToken),
+            getBool(ts.isPostfixUnaryExpression(node)),
+            target("s", "ctx"),
+          ]),
+        );
+      }
+      const name = {
+        [ts.SyntaxKind.ExclamationToken]: "!",
+        [ts.SyntaxKind.MinusToken]: "-",
+        [ts.SyntaxKind.PlusToken]: "+",
+        [ts.SyntaxKind.TildeToken]: "~",
+      }[operator];
+      const operand = value(node.operand, scope);
+      return defineCode("Unary", apply("UnaryThen", [string(name), operand("s", "ctx")]));
+    }
+    if (ts.isTypeOfExpression(node)) {
+      const operand = reference(node.expression, scope);
+      return defineCode("Typeof", apply("TypeofThen", [operand("s", "ctx")]));
+    }
+    if (ts.isDeleteExpression(node)) {
+      const operand = reference(node.expression, scope);
+      return defineCode("Delete", apply("DeleteThen", [operand("s", "ctx")]));
+    }
+    if (ts.isVoidExpression(node)) {
+      const operand = value(node.expression, scope);
+      return defineCode("Void", apply("UnaryThen", [string("void"), operand("s", "ctx")]));
+    }
+    if (ts.isConditionalExpression(node)) {
+      const test = value(node.condition, scope);
+      const whenTrue = value(node.whenTrue, scope);
+      const whenFalse = value(node.whenFalse, scope);
+      const tested = test("s", "ctx");
+      const trueValue = whenTrue("r.s", "ctx");
+      const falseValue = whenFalse("r.s", "ctx");
+      return defineCode(
+        "Conditional",
+        checked(
+          "r",
+          tested,
+          ifThen(apply("ToBooleanValue", [apply("Val", ["r"])]), trueValue, falseValue),
+        ),
+      );
+    }
+    if (ts.isBinaryExpression(node)) return binary(node, scope);
+    if (ts.isSpreadElement(node))
+      throw new TlaTypeScriptError("tla-ts can't compile a spread here", node);
+    if (ts.isYieldExpression(node)) {
+      const operand = node.expression === undefined ? undefined : value(node.expression, scope);
+      return defineCode(
+        "Yield",
+        apply(node.asteriskToken === undefined ? "YieldThen" : "YieldStarThen", [
+          "ctx",
+          operand === undefined ? apply("Ok", ["s", "Undefined"]) : operand("s", "ctx"),
+        ]),
+      );
+    }
+    if (ts.isAwaitExpression(node)) {
+      return defineCode("Await", apply("AwaitThen", [value(node.expression, scope)("s", "ctx")]));
+    }
+    if (ts.isTaggedTemplateExpression(node)) return taggedTemplate(node, scope);
+    if (ts.isRegularExpressionLiteral(node)) {
+      const text = node.text;
+      const end = text.lastIndexOf("/");
+      words.add("RegExp");
+      return (state) =>
+        apply("RegExpCreate", [state, getStr(text.slice(1, end)), getStr(text.slice(end + 1))]);
+    }
+    throw new TlaTypeScriptError(
+      `tla-ts can't compile ${ts.SyntaxKind[node.kind]} to JS.tla yet`,
+      node,
+    );
+  };
+
+  const binary = (node: ts.BinaryExpression, scope: Scope): Code => {
+    const operator = node.operatorToken.kind;
+    if (
+      operator === ts.SyntaxKind.EqualsToken ||
+      COMPOUND_OPERATORS.has(operator) ||
+      (LOGICAL_TESTS.has(operator) && operator >= ts.SyntaxKind.FirstAssignment)
+    ) {
+      return assignment(node, scope);
+    }
+    if (ts.isPrivateIdentifier(node.left)) {
+      const right = value(node.right, scope);
+      const name = node.left;
+      return defineCode(
+        "PrivateIn",
+        checked(
+          "r",
+          right("s", "ctx"),
+          ifThen(
+            apply("~", [apply("IsObject", [apply("Val", ["r"])])]),
+            apply("ThrowTypeError", ["r.s"]),
+            apply("Ok", [
+              "r.s",
+              apply("Bool", [
+                apply("#", [
+                  apply("PrivateElementFind", [
+                    "r.s",
+                    apply("Val", ["r"]),
+                    getPrivateName(name, "r.s", "ctx"),
+                  ]),
+                  "Empty",
+                ]),
+              ]),
+            ]),
+          ),
+        ),
+      );
+    }
+    const left = value(node.left, scope);
+    const right = value(node.right, scope);
+    const test = LOGICAL_TESTS.get(operator);
+    if (test !== undefined) {
+      const evaluated = left("s", "ctx");
+      return defineCode(
+        "Logical",
+        checked("r", evaluated, ifThen(test(apply("Val", ["r"])), "r", right("r.s", "ctx"))),
+      );
+    }
+    if (operator === ts.SyntaxKind.CommaToken) {
+      const evaluated = left("s", "ctx");
+      return defineCode("Comma", checked("r", evaluated, right("r.s", "ctx")));
+    }
+    const arithmetic = BINARY_OPERATORS.get(operator);
+    const relational = RELATIONAL_OPERATORS.get(operator);
+    const equality = EQUALITY_OPERATORS.get(operator);
+    const then =
+      arithmetic !== undefined
+        ? ["BinaryRightThen", arithmetic]
+        : relational !== undefined
+          ? ["RelationalRightThen", relational]
+          : equality !== undefined
+            ? ["EqualityRightThen", equality]
+            : undefined;
+    if (then === undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't compile the operator ${node.operatorToken.getText()} to JS.tla yet`,
+        node,
+      );
+    }
+    const evaluated = left("s", "ctx");
+    return defineCode(
+      "Binary",
+      checked(
+        "r",
+        evaluated,
+        apply(then[0], [apply("Val", ["r"]), string(then[1]), right("r.s", "ctx")]),
+      ),
+    );
+  };
+
+  const assignment = (node: ts.BinaryExpression, scope: Scope): Code => {
+    const operator = node.operatorToken.kind;
+    const target = node.left;
+    if (
+      operator === ts.SyntaxKind.EqualsToken &&
+      (ts.isObjectLiteralExpression(target) || ts.isArrayLiteralExpression(target))
+    ) {
+      const pattern = destructuring(target, scope);
+      const evaluated = value(node.right, scope)("s", "ctx");
+      return defineCode(
+        "Assign",
+        checked(
+          "r",
+          evaluated,
+          apply("ResultThen", [apply("Val", ["r"]), pattern("r.s", "ctx", apply("Val", ["r"]))]),
+        ),
+      );
+    }
+    const left = reference(target, scope);
+    const assigned =
+      ts.isIdentifier(target) && isAnonymousFunctionDefinition(node.right)
+        ? named(node.right, scope, getStr(target.text))
+        : value(node.right, scope);
+    const evaluated = left("s", "ctx");
+    const head = (rest: CodeNode) =>
+      checked(
+        "t",
+        evaluated,
+        ifThen(
+          apply("#", [dot(apply("Val", ["t"]), "type"), string("reference")]),
+          apply("ThrowError", ["t.s", string("ReferenceError")]),
+          rest,
+        ),
+      );
+    if (operator === ts.SyntaxKind.EqualsToken) {
+      return defineCode(
+        "Assign",
+        head(apply("PutValueThen", [apply("Val", ["t"]), assigned("t.s", "ctx")])),
+      );
+    }
+    // GetValue and PutValue each convert the key, as V8 does (§13.15.2).
+    const old = (rest: CodeNode) =>
+      checked("old", apply("GetValue", ["t.s", apply("Val", ["t"])]), rest);
+    const test = LOGICAL_TESTS.get(operator);
+    if (test !== undefined) {
+      return defineCode(
+        "Assign",
+        head(
+          old(
+            ifThen(
+              test(apply("Val", ["old"])),
+              "old",
+              apply("PutValueThen", [apply("Val", ["t"]), assigned("old.s", "ctx")]),
+            ),
+          ),
+        ),
+      );
+    }
+    const right = value(node.right, scope);
+    return defineCode(
+      "Assign",
+      head(
+        old(
+          apply("CompoundThen", [
+            apply("Val", ["t"]),
+            apply("Val", ["old"]),
+            string(COMPOUND_OPERATORS.get(operator) ?? ""),
+            right("old.s", "ctx"),
+          ]),
+        ),
+      ),
+    );
+  };
+
+  const taggedTemplate = (node: ts.TaggedTemplateExpression, scope: Scope): Code => {
+    const tag = reference(node.tag, scope);
+    const template = node.template;
+    const parts = ts.isNoSubstitutionTemplateLiteral(template)
+      ? [template]
+      : [template.head, ...template.templateSpans.map((span) => span.literal)];
+    const cooked = parts.map((part) => {
+      const flags: unknown = Reflect.get(part, "templateFlags");
+      return typeof flags === "number" && (flags & 2048) !== 0 ? ref("None") : codeUnits(part.text);
+    });
+    const raw = parts.map((part) => {
+      const text = part.getText();
+      const end = text.endsWith("${") ? text.length - 2 : text.length - 1;
+      return codeUnits(text.slice(1, end).replace(/\r\n?/g, "\n"));
+    });
+    templateSites += 1;
+    const args = argumentList(
+      ts.isNoSubstitutionTemplateLiteral(template)
+        ? []
+        : template.templateSpans.map((span) => span.expression),
+      scope,
+    );
+    const evaluated = tag("s", "ctx");
+    const list = args("object.s", "ctx");
+    return defineCode(
+      "Tagged",
+      chain(
+        [
+          (rest) => checked("r", evaluated, rest),
+          (rest) => checked("f", apply("GetValue", ["r.s", apply("Val", ["r"])]), rest),
+          letStep([
+            "object",
+            apply("GetTemplateObject", [
+              "f.s",
+              tuple([
+                isEvalCode(node) ? apply("TemplateParse", ["f.s", "ctx.lex"]) : numeral(0),
+                numeral(templateSites),
+              ]),
+              recordOf([
+                ["TemplateCookedList", tuple(cooked)],
+                ["TemplateRawList", tuple(raw)],
+              ]),
+            ]),
+          ]),
+          (rest) => checked("a", list, rest),
+        ],
+        apply("CallArgumentsAt", [
+          getCallSite(node),
+          apply("Val", ["f"]),
+          apply("CallThisValue", ["object.s", apply("Val", ["r"])]),
+          apply("Ok", [
+            "a.s",
+            apply("\\o", [tuple([apply("Val", ["object"])]), apply("Val", ["a"])]),
+          ]),
+        ]),
+      ),
+    );
+  };
+
+  const template = (node: ts.TemplateExpression, scope: Scope): Code => {
+    const steps: Step[] = [];
+    let state = "s";
+    let text = codeUnits(node.head.text);
+    for (const [index, span] of node.templateSpans.entries()) {
+      const name = `t${index + 1}`;
+      const evaluated = value(span.expression, scope)(state, "ctx");
+      steps.push(
+        (rest) => checked(`${name}v`, evaluated, rest),
+        (rest) => checked(name, apply("ToStr", [`${name}v.s`, apply("Val", [`${name}v`])]), rest),
+      );
+      text = apply("\\o", [
+        apply("\\o", [text, dot(apply("Val", [name]), "value")]),
+        codeUnits(span.literal.text),
+      ]);
+      state = `${name}.s`;
+    }
+    return defineCode("Template", chain(steps, apply("Ok", [state, apply("Str", [text])])));
+  };
+
+  const arrayLiteral = (node: ts.ArrayLiteralExpression, scope: Scope): Code =>
+    defineCode(
+      "Array",
+      letIn(
+        [
+          defineOperator(
+            "a",
+            [],
+            apply("ArrayCreate", [
+              "s",
+              numeral(0),
+              apply("Intrinsic", ["s", string("ArrayPrototype")]),
+            ]),
+          ),
+        ],
+        onLine(
+          apply("ArrayLiteralThen", [
+            apply("Val", ["a"]),
+            arrayElements(node.elements, scope, 0)("a.s", apply("Val", ["a"]), numeral(0)),
+          ]),
+          2,
+        ),
+      ),
+    );
+
+  const arrayElements = (
+    elements: readonly ts.Expression[],
+    scope: Scope,
+    start: number | undefined,
+  ): ElementsCode => {
+    if (elements.length > 64) {
+      const middle = Math.ceil(elements.length / 2);
+      const first = arrayElements(elements.slice(0, middle), scope, start);
+      const rest = arrayElements(
+        elements.slice(middle),
+        scope,
+        start === undefined || elements.slice(0, middle).some(ts.isSpreadElement)
+          ? undefined
+          : start + middle,
+      );
+      const name = define(
+        "Elements",
+        ["s", "ctx", "array", "i"],
+        checked("q", first("s", "array", "i"), rest("q.s", "array", apply("Val", ["q"]))),
+      );
+      return (state, array, index) => apply(name, [state, "ctx", array, index]);
+    }
+    return (initialState, array, initialIndex) => {
+      const steps: Step[] = [];
+      let state = initialState;
+      let staticIndex = start;
+      let index: Operand = start === undefined ? initialIndex : numeral(start);
+      const getNext = (before: Operand) =>
+        staticIndex === undefined ? apply("+", [before, numeral(1)]) : numeral(staticIndex + 1);
+      for (let position = 0; position < elements.length; position++) {
+        const element = elements[position];
+
+        const name = `e${position + 1}`;
+        if (ts.isOmittedExpression(element)) {
+          index = getNext(index);
+          staticIndex = staticIndex === undefined ? undefined : staticIndex + 1;
+          continue;
+        }
+        if (ts.isSpreadElement(element)) {
+          const evaluated = value(element.expression, scope)(state, "ctx");
+          const printed = getPrintedText(element.expression);
+          const spreadIndex = index;
+          steps.push(
+            (rest) => checked(name, evaluated, rest),
+            (rest) =>
+              checked(
+                `${name}i`,
+                printed === undefined
+                  ? apply("GetIterator", [`${name}.s`, apply("Val", [name]), string("sync")])
+                  : apply("GetIteratorNamed", [
+                      `${name}.s`,
+                      apply("Val", [name]),
+                      codeUnits(printed),
+                    ]),
+                rest,
+              ),
+            (rest) =>
+              checked(
+                `${name}p`,
+                apply("SpreadIntoArray", [
+                  `${name}i.s`,
+                  array,
+                  apply("Val", [`${name}i`]),
+                  spreadIndex,
+                ]),
+                rest,
+              ),
+          );
+          state = `${name}p.s`;
+          index = apply("Val", [`${name}p`]);
+          staticIndex = undefined;
+          continue;
+        }
+        const key =
+          staticIndex === undefined
+            ? apply("Str", [apply("NumToString", [apply("NumFromInt", [index])])])
+            : getStr(String(staticIndex));
+        const evaluated = value(element, scope)(state, "ctx");
+        steps.push((rest) =>
+          checked(name, apply("ArrayElementResult", [array, key, evaluated]), rest),
+        );
+        state = `${name}.s`;
+        index = getNext(index);
+        staticIndex = staticIndex === undefined ? undefined : staticIndex + 1;
+      }
+      return chain(steps, apply("Ok", [state, index]));
+    };
+  };
+
+  const objectLiteral = (node: ts.ObjectLiteralExpression, scope: Scope): Code => {
+    const steps: Step[] = [
+      letStep([
+        "o",
+        apply("OrdinaryObjectCreate", ["s", apply("Intrinsic", ["s", string("ObjectPrototype")])]),
+      ]),
+    ];
+    let state = "o.s";
+    for (const [position, property] of node.properties.entries()) {
+      const name = `p${position + 1}`;
+      const push = (result: CodeNode) => {
+        steps.push((rest) => checked(name, result, rest));
+        state = `${name}.s`;
+      };
+      if (ts.isShorthandPropertyAssignment(property)) {
+        if (property.objectAssignmentInitializer !== undefined) {
+          push(apply("ThrowError", [state, string("SyntaxError")]));
+          continue;
+        }
+        push(
+          apply("CreateDataThen", [
+            apply("Val", ["o"]),
+            getStr(property.name.text),
+            value(property.name, scope)(state, "ctx"),
+          ]),
+        );
+        continue;
+      }
+      if (ts.isSpreadAssignment(property)) {
+        push(
+          apply("CopyDataThen", [
+            apply("Val", ["o"]),
+            value(property.expression, scope)(state, "ctx"),
+          ]),
+        );
+        continue;
+      }
+      if (ts.isPropertyAssignment(property)) {
+        const literal = getLiteralKey(property.name);
+        if (literal !== undefined) {
+          words.add(literal);
+          if (literal === "__proto__" && !ts.isNumericLiteral(property.name)) {
+            push(
+              apply("ProtoSetterThen", [
+                apply("Val", ["o"]),
+                value(property.initializer, scope)(state, "ctx"),
+              ]),
+            );
+            continue;
+          }
+          push(
+            apply("CreateDataThen", [
+              apply("Val", ["o"]),
+              getStr(literal),
+              named(property.initializer, scope, getStr(literal))(state, "ctx"),
+            ]),
+          );
+          continue;
+        }
+        if (!ts.isComputedPropertyName(property.name)) {
+          throw new TlaTypeScriptError(
+            "tla-ts can't compile a private name to JS.tla yet",
+            property,
+          );
+        }
+        const key = apply("ToPropertyKeyThen", [
+          value(property.name.expression, scope)(state, "ctx"),
+        ]);
+        steps.push((rest) => checked(`${name}k`, key, rest));
+        state = `${name}k.s`;
+        push(
+          apply("CreateDataThen", [
+            apply("Val", ["o"]),
+            apply("Val", [`${name}k`]),
+            named(property.initializer, scope, apply("Val", [`${name}k`]))(state, "ctx"),
+          ]),
+        );
+        continue;
+      }
+      if (
+        ts.isMethodDeclaration(property) ||
+        ts.isGetAccessorDeclaration(property) ||
+        ts.isSetAccessorDeclaration(property)
+      ) {
+        push(
+          apply("DefineElementOn", [
+            apply("Val", ["o"]),
+            classElement(property, scope)(state, "ctx", apply("Val", ["o"])),
+            "TRUE",
+          ]),
+        );
+        continue;
+      }
+      throw new TlaTypeScriptError("tla-ts can't compile this property", property);
+    }
+    return defineCode("Object", chain(steps, apply("Ok", [state, apply("Val", ["o"])])));
+  };
+
+  const propertyKey = (name: ts.PropertyName, scope: Scope): Code => {
+    const literal = getLiteralKey(name);
+    if (literal !== undefined) {
+      words.add(literal);
+      return (state) => apply("Ok", [state, getStr(literal)]);
+    }
+    if (ts.isComputedPropertyName(name)) {
+      const key = value(name.expression, scope);
+      return (state, context) => apply("ToPropertyKeyThen", [key(state, context)]);
+    }
+    if (ts.isPrivateIdentifier(name)) {
+      return (state, context) => apply("Ok", [state, getPrivateName(name, state, context)]);
+    }
+    throw new TlaTypeScriptError("tla-ts can't compile this property name to JS.tla yet", name);
+  };
+
+  const getPrivateName = (name: ts.PrivateIdentifier, state: Operand, context: Operand) =>
+    apply("ResolvePrivateIdentifier", [state, context, codeUnits(name.text.slice(1))]);
+
+  const classElement = (
+    node:
+      | ts.MethodDeclaration
+      | ts.GetAccessorDeclaration
+      | ts.SetAccessorDeclaration
+      | ts.ConstructorDeclaration,
+    scope: Scope,
+  ) => {
+    const flavor = getFlavor(node);
+    const key: Code = ts.isConstructorDeclaration(node)
+      ? (state) => apply("Ok", [state, getStr("constructor")])
+      : propertyKey(node.name, scope);
+    const kind = ts.isGetAccessorDeclaration(node)
+      ? "get"
+      : ts.isSetAccessorDeclaration(node)
+        ? "set"
+        : "method";
+    const code = functionCode({ node, parameters: node.parameters, body: node.body, kind }, scope);
+    const record = except(
+      apply("ElementRecord", [
+        string(kind === "method" ? "method" : kind === "get" ? "getter" : "setter"),
+        apply("Val", ["k"]),
+      ]),
+      [[[pathTo(kind === "method" ? "value" : kind)], "f.v"]],
+    );
+    const prefix = kind === "method" ? tuple([]) : apply("N", [string(kind)]);
+    const withName = apply("SetFunctionName", [
+      apply("MakeMethod", ["f.s", "f.v", "home"]),
+      "f.v",
+      apply("Val", ["k"]),
+      prefix,
+    ]);
+    const evaluated = key("s", "ctx");
+    const name = define(
+      "Element",
+      ["s", "ctx", "home"],
+      checked(
+        "k",
+        evaluated,
+        letIn(
+          [
+            defineOperator(
+              "f",
+              [],
+              apply("CodeFunctionCreate", [
+                "k.s",
+                apply("Intrinsic", ["k.s", string(FUNCTION_PROTOTYPES[flavor])]),
+                code,
+                "FALSE",
+                "ctx.lex",
+                "ctx.priv",
+              ]),
+            ),
+          ],
+          apply("Ok", [
+            flavor === "generator" || flavor === "asyncGenerator"
+              ? apply("GiveFunctionPrototype", [
+                  withName,
+                  string(METHOD_PRODUCTIONS[flavor]),
+                  "f.v",
+                ])
+              : withName,
+            record,
+          ]),
+        ),
+      ),
+    );
+    return (state: Operand, context: Operand, home: Operand) => apply(name, [state, context, home]);
+  };
+
+  const classField = (node: ts.PropertyDeclaration, scope: Scope) => {
+    if (node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AccessorKeyword)) {
+      throw new TlaTypeScriptError("tla-ts can't compile an auto-accessor to JS.tla yet", node);
+    }
+    const key = propertyKey(node.name, scope);
+    const initializer = node.initializer;
+    const evaluated = key("s", "ctx");
+    const name = define(
+      "Field",
+      ["s", "ctx", "home"],
+      checked(
+        "k",
+        evaluated,
+        initializer === undefined
+          ? apply("Ok", ["k.s", apply("ElementRecord", [string("field"), apply("Val", ["k"])])])
+          : letIn(
+              [
+                defineOperator(
+                  "f",
+                  [],
+                  apply("CodeFunctionCreate", [
+                    "k.s",
+                    apply("Intrinsic", ["k.s", string("FunctionPrototype")]),
+                    fieldCode(node, initializer),
+                    "FALSE",
+                    "ctx.lex",
+                    "ctx.priv",
+                  ]),
+                ),
+                defineOperator("s1", [], apply("MakeMethod", ["f.s", "f.v", "home"])),
+              ],
+              apply("Ok", [
+                apply("SetO", [
+                  "s1",
+                  "f.v",
+                  except(apply("O", ["s1", "f.v"]), [
+                    [[pathTo("slots"), pathTo("initializerName")], apply("Val", ["k"])],
+                  ]),
+                ]),
+                except(apply("ElementRecord", [string("field"), apply("Val", ["k"])]), [
+                  [[pathTo("init")], "f.v"],
+                ]),
+              ]),
+            ),
+      ),
+    );
+    return (state: Operand, context: Operand, home: Operand) => apply(name, [state, context, home]);
+  };
+
+  const fieldCode = (node: ts.PropertyDeclaration, initializer: ts.Expression) => {
+    const id = codes.length + 1;
+    codes.push({ id, file: currentFile });
+    const evaluation = named(
+      initializer,
+      { isStrict: true, isAsyncGenerator: false },
+      dot(dot(apply("O", ["s", "f"]), "slots"), "initializerName"),
+    );
+    codes[id - 1] = {
+      id,
+      file: codes[id - 1].file,
+      definition: defineOperator(
+        `Code${id}`,
+        ["s", "f", "ctx", "args"],
+        onLine(
+          checked(
+            "v",
+            evaluation("s", "ctx"),
+            apply("Abrupt", ["v.s", getCompletion("return", apply("Val", ["v"]), "Empty")]),
+          ),
+          2,
+        ),
+      ),
+    };
+    const isStatic =
+      ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword) ===
+      true;
+    return defineRecord(
+      id,
+      true,
+      0,
+      getSourceText(node),
+      isStatic
+        ? getNaming(node, "staticInit", { name: "<static_initializer>", isComputed: false })
+        : getNaming(node, "instanceInit", {
+            name: "<instance_members_initializer>",
+            isComputed: false,
+          }),
+    );
+  };
+
+  const functionExpression = (
+    node: ts.FunctionExpression | ts.ArrowFunction,
+    scope: Scope,
+  ): NamedCode => {
+    const flavor = getFlavor(node);
+    const prototype = FUNCTION_PROTOTYPES[flavor];
+    const production = `${FUNCTION_PRODUCTIONS[flavor]}Expression`;
+    const code = functionCode(
+      {
+        node,
+        parameters: node.parameters,
+        body: node.body,
+        kind: ts.isArrowFunction(node) ? "arrow" : "normal",
+      },
+      scope,
+    );
+    const create = (state: string, isArrow: boolean, environment: string) =>
+      apply("CodeFunctionCreate", [
+        state,
+        apply("Intrinsic", [state, string(prototype)]),
+        code,
+        getBool(isArrow),
+        environment,
+        "ctx.priv",
+      ]);
+    const name = ts.isArrowFunction(node)
+      ? define(
+          "Arrow",
+          ["s", "ctx", "name"],
+          letIn(
+            [defineOperator("f", [], create("s", true, "ctx.lex"))],
+            apply("Ok", [apply("SetFunctionName", ["f.s", "f.v", "name", tuple([])]), "f.v"]),
+          ),
+        )
+      : node.name !== undefined
+        ? define(
+            "Closure",
+            ["s", "ctx", "name"],
+            letIn(
+              [
+                defineOperator("env", [], apply("NewDeclarativeEnvironment", ["s", "ctx.lex"])),
+                defineOperator(
+                  "s1",
+                  [],
+                  dot(
+                    apply("CreateImmutableBinding", [
+                      "env.s",
+                      "env.e",
+                      codeUnits(node.name.text),
+                      "FALSE",
+                    ]),
+                    "s",
+                  ),
+                ),
+                defineOperator("f", [], create("s1", false, "env.e")),
+                defineOperator(
+                  "s2",
+                  [],
+                  apply("GiveFunctionPrototype", [
+                    apply("SetFunctionName", ["f.s", "f.v", getStr(node.name.text), tuple([])]),
+                    string(production),
+                    "f.v",
+                  ]),
+                ),
+              ],
+              apply("Ok", [
+                dot(
+                  apply("InitializeBinding", ["s2", "env.e", codeUnits(node.name.text), "f.v"]),
+                  "s",
+                ),
+                "f.v",
+              ]),
+            ),
+          )
+        : define(
+            "Closure",
+            ["s", "ctx", "name"],
+            letIn(
+              [defineOperator("f", [], create("s", false, "ctx.lex"))],
+              apply("Ok", [
+                apply("GiveFunctionPrototype", [
+                  apply("SetFunctionName", ["f.s", "f.v", "name", tuple([])]),
+                  string(production),
+                  "f.v",
+                ]),
+                "f.v",
+              ]),
+            ),
+          );
+    return (state, context, functionName) => apply(name, [state, context, functionName]);
+  };
+
+  const instantiateFunction = (node: ts.FunctionDeclaration, scope: Scope): Code =>
+    inRegion(node, () => {
+      const flavor = getFlavor(node);
+      const code = functionCode(
+        { node, parameters: node.parameters, body: node.body, kind: "normal" },
+        scope,
+      );
+      return defineCode(
+        "Instantiate",
+        letIn(
+          [
+            defineOperator(
+              "f",
+              [],
+              apply("CodeFunctionCreate", [
+                "s",
+                apply("Intrinsic", ["s", string(FUNCTION_PROTOTYPES[flavor])]),
+                code,
+                "FALSE",
+                "ctx.lex",
+                "ctx.priv",
+              ]),
+            ),
+          ],
+          apply("Ok", [
+            apply("GiveFunctionPrototype", [
+              apply("SetFunctionName", [
+                "f.s",
+                "f.v",
+                getStr(node.name?.text ?? "default"),
+                tuple([]),
+              ]),
+              string(`${FUNCTION_PRODUCTIONS[flavor]}Declaration`),
+              "f.v",
+            ]),
+            "f.v",
+          ]),
+        ),
+      );
+    });
+
+  const functionCode = (functionNode: FunctionLike, outer: Scope): string => {
+    const node = functionNode.node;
+    const flavor = getFlavor(node);
+    if (flavor === "async" || flavor === "asyncGenerator") isAsync = true;
+    if (flavor !== "normal") words.add("Promise");
+    const body = functionNode.body;
+    const statements = body !== undefined && ts.isBlock(body) ? body.statements : [];
+    const isStrict = outer.isStrict || hasUseStrict(statements);
+    const parameters = functionNode.parameters;
+    const parameterNames = parameters.flatMap((parameter) => getBoundNames(parameter.name));
+    const hasDuplicates = new Set(parameterNames).size < parameterNames.length;
+    const isSimple = parameters.every(
+      (parameter) =>
+        parameter.initializer === undefined &&
+        parameter.dotDotDotToken === undefined &&
+        ts.isIdentifier(parameter.name),
+    );
+    const hasExpressions = parameters.some(
+      (parameter) => parameter.initializer !== undefined || containsExpression(parameter.name),
+    );
+    const varScoped = getVarScoped(statements);
+    const lexical = getLexicalDeclarations(statements, false);
+    const lexicalNames = lexical.flatMap((declaration) => declaration.names);
+    const functions = getFunctionsToInitialize(varScoped.functions);
+    const functionNames = functions.map((declaration) => declaration.name?.text ?? "*default*");
+    const argumentsNeeded =
+      functionNode.kind !== "arrow" &&
+      functionNode.kind !== "staticBlock" &&
+      ((body !== undefined && getMayUseArguments(body)) || parameters.some(getMayUseArguments)) &&
+      !parameterNames.includes("arguments") &&
+      (hasExpressions ||
+        (!functionNames.includes("arguments") && !lexicalNames.includes("arguments")));
+    const isFrameable =
+      flavor === "normal" &&
+      ["normal", "arrow", "method", "get", "set"].includes(functionNode.kind) &&
+      body !== undefined &&
+      isSimple &&
+      !hasDuplicates &&
+      !evals.ancestors.has(node) &&
+      (isStrict || getHoistableFunctions(statements).length === 0);
+    const getFrameLocals = (isCounting: boolean) =>
+      body === undefined
+        ? undefined
+        : getLocals(
+            node,
+            parameters,
+            body,
+            [
+              { names: dedupe([...parameterNames, ...varScoped.names]), isConst: false },
+              ...(isCounting ? [{ names: ["arguments"], isConst: true }] : []),
+              ...lexical,
+            ],
+            (items) => getLexicalDeclarations(items, true),
+            keptByWrapper.get(node),
+          );
+    const countReads =
+      argumentsNeeded && isFrameable && body !== undefined
+        ? getArgumentCountReads([...parameters, body])
+        : undefined;
+    const countedLocals = countReads === undefined ? undefined : getFrameLocals(true);
+    const isCounted = (countedLocals?.top.get("arguments") ?? 0) !== 0;
+    if (isCounted) for (const read of countReads ?? []) argumentCounts.add(read);
+    const isArgumentsMade = argumentsNeeded && !isCounted;
+    const parameterBindings = isArgumentsMade ? [...parameterNames, "arguments"] : parameterNames;
+    const locals = isCounted
+      ? countedLocals
+      : isFrameable && !argumentsNeeded
+        ? getFrameLocals(false)
+        : undefined;
+    const isLocal = (name: string) => (locals?.top.get(name) ?? 0) !== 0;
+    const scope: Scope = {
+      isStrict,
+      isAsyncGenerator: flavor === "asyncGenerator",
+      locals,
+    };
+    const id = codes.length + 1;
+    codes.push({ id, file: currentFile });
+    const isPlain =
+      isSimple &&
+      !hasDuplicates &&
+      !isArgumentsMade &&
+      varScoped.names.every((name) => parameterNames.includes(name)) &&
+      lexical.length === 0 &&
+      functions.length === 0 &&
+      (isStrict || getHoistableFunctions(statements).length === 0);
+    const getSteps = () => {
+      const steps: Step[] = [];
+      steps.push(
+        !isStrict && hasExpressions
+          ? letStep(
+              ["pe", apply("NewDeclarativeEnvironment", ["s", "ctx.lex"])],
+              ["env", "pe.e"],
+              [
+                "s1",
+                apply("CreateBindings", [
+                  "pe.s",
+                  "env",
+                  tuple(parameterNames.map(codeUnits)),
+                  getBool(isStrict),
+                  getBool(hasDuplicates),
+                ]),
+              ],
+            )
+          : letStep(
+              ["env", "ctx.lex"],
+              [
+                "s1",
+                apply("CreateBindings", [
+                  "s",
+                  "env",
+                  tuple(parameterNames.filter((name) => !isLocal(name)).map(codeUnits)),
+                  getBool(isStrict),
+                  getBool(hasDuplicates),
+                ]),
+              ],
+            ),
+      );
+      if (isArgumentsMade) {
+        steps.push(
+          letStep([
+            "ao",
+            isStrict || !isSimple
+              ? apply("CreateUnmappedArgumentsObject", ["s1", "args"])
+              : apply("CreateMappedArgumentsObjectOf", [
+                  "s1",
+                  "f",
+                  tuple(parameterNames.map(codeUnits)),
+                  "args",
+                  "env",
+                ]),
+          ]),
+          letStep([
+            "ab",
+            apply(isStrict ? "CreateImmutableBinding" : "CreateMutableBinding", [
+              "ao.s",
+              "env",
+              apply("N", [string("arguments")]),
+              "FALSE",
+            ]),
+          ]),
+          letStep([
+            "s2",
+            dot(
+              apply("InitializeBinding", [
+                "ab.s",
+                "env",
+                apply("N", [string("arguments")]),
+                "ao.v",
+              ]),
+              "s",
+            ),
+          ]),
+        );
+      }
+      const paramContext = () => except("ctx", [[[pathTo("lex")], "env"]]);
+      let state = isArgumentsMade ? "s2" : "s1";
+      for (let index = 0; index < parameters.length; index++) {
+        const parameter = parameters[index];
+
+        if (
+          ts.isIdentifier(parameter.name) &&
+          parameter.initializer === undefined &&
+          parameter.dotDotDotToken === undefined
+        ) {
+          const bound = binding(parameter.name, scope)(
+            state,
+            paramContext(),
+            apply("Arg", ["args", numeral(index + 1)]),
+            hasDuplicates ? "NoEnv" : "env",
+          );
+          steps.push((rest) => checked(`b${index + 1}`, bound, rest));
+          state = `b${index + 1}.s`;
+          continue;
+        }
+        const argument =
+          parameter.dotDotDotToken !== undefined
+            ? apply("CreateArrayFromList", [
+                state,
+                ifThen(
+                  apply(">", [numeral(index + 1), apply("Len", ["args"])]),
+                  tuple([]),
+                  apply("SubSeq", ["args", numeral(index + 1), apply("Len", ["args"])]),
+                ),
+              ])
+            : apply("Ok", [
+                state,
+                ifThen(
+                  apply("<=", [numeral(index + 1), apply("Len", ["args"])]),
+                  subscript("args", [numeral(index + 1)]),
+                  "Undefined",
+                ),
+              ]);
+        steps.push(letStep([`v${index + 1}`, argument]));
+        const initializer = parameter.initializer;
+        const bound: Operand =
+          initializer === undefined
+            ? `v${index + 1}`
+            : ifThen(
+                apply("#", [apply("Val", [`v${index + 1}`]), "Undefined"]),
+                `v${index + 1}`,
+                ts.isIdentifier(parameter.name)
+                  ? named(
+                      initializer,
+                      scope,
+                      getStr(parameter.name.text),
+                    )(`v${index + 1}.s`, paramContext())
+                  : value(initializer, scope)(`v${index + 1}.s`, paramContext()),
+              );
+        const bindingCode = binding(parameter.name, scope)(
+          `w${index + 1}.s`,
+          paramContext(),
+          apply("Val", [`w${index + 1}`]),
+          hasDuplicates ? "NoEnv" : "env",
+        );
+        steps.push(
+          (rest) => checked(`w${index + 1}`, bound, rest),
+          (rest) => checked(`b${index + 1}`, bindingCode, rest),
+        );
+        state = `b${index + 1}.s`;
+      }
+      const varNames = dedupe(varScoped.names);
+      if (!hasExpressions) {
+        steps.push(
+          letStep(
+            ["varEnv", "env"],
+            [
+              "s4",
+              apply("CreateVarBindings", [
+                state,
+                "env",
+                tuple(
+                  varNames
+                    .filter((name) => !parameterBindings.includes(name) && !isLocal(name))
+                    .map(codeUnits),
+                ),
+                "env",
+                "FALSE",
+                setOf([]),
+              ]),
+            ],
+          ),
+        );
+      } else {
+        steps.push(
+          letStep(
+            ["ve", apply("NewDeclarativeEnvironment", [state, "env"])],
+            ["varEnv", "ve.e"],
+            [
+              "s4",
+              apply("CreateVarBindings", [
+                "ve.s",
+                "ve.e",
+                tuple(varNames.map(codeUnits)),
+                "env",
+                "TRUE",
+                setOf(
+                  parameterBindings.filter((name) => !functionNames.includes(name)).map(codeUnits),
+                ),
+              ]),
+            ],
+          ),
+        );
+      }
+      const hoistable = isStrict ? [] : getHoistableFunctions(statements);
+      if (
+        isArgumentsMade &&
+        hoistable.some((declaration) => declaration.name?.text === "arguments")
+      ) {
+        throw new TlaTypeScriptError(
+          "tla-ts can't tell whether a block function named arguments replaces the arguments object",
+          node,
+        );
+      }
+      const hoisted = hoistable.filter(
+        (declaration) => !parameterBindings.includes(declaration.name?.text ?? "*default*"),
+      );
+      if (hoisted.length > 0) {
+        const hoistedNames = dedupe(
+          hoisted.map((declaration) => declaration.name?.text ?? "*default*"),
+        ).filter(
+          (name) =>
+            !varNames.includes(name) && !parameterBindings.includes(name) && name !== "arguments",
+        );
+        steps.push(
+          letStep([
+            "s4h",
+            apply("CreateVarBindings", [
+              "s4",
+              "varEnv",
+              tuple(hoistedNames.map(codeUnits)),
+              "varEnv",
+              "FALSE",
+              setOf([]),
+            ]),
+          ]),
+          letStep([
+            "s4a",
+            apply("HoldEnvs", [
+              except("s4h", [
+                [
+                  [pathTo("hoisted")],
+                  apply("\\cup", [
+                    exceptAt(),
+                    setOf(
+                      hoisted.map((declaration) =>
+                        tuple(["varEnv", numeral(getSite(declaration))]),
+                      ),
+                    ),
+                  ]),
+                ],
+              ]),
+            ]),
+          ]),
+        );
+      }
+      const varState = hoisted.length > 0 ? "s4a" : "s4";
+      if (!isStrict) {
+        steps.push(letStep(["le", apply("NewDeclarativeEnvironment", [varState, "varEnv"])]));
+      }
+      const lexEnv = isStrict ? "varEnv" : "le.e";
+      steps.push(
+        letStep([
+          "bodyCtx",
+          except("ctx", [
+            [[pathTo("lex")], lexEnv],
+            [[pathTo("var")], "varEnv"],
+          ]),
+        ]),
+      );
+      if (lexical.length > 0) {
+        steps.push(
+          letStep([
+            "s6",
+            createLexicalDeclarations(
+              lexical.map((declaration) => ({
+                names: getBound(declaration.names, declaration.nodes, scope),
+                isConst: declaration.isConst,
+              })),
+              isStrict ? varState : "le.s",
+              lexEnv,
+            ),
+          ]),
+        );
+      }
+      const functionState = lexical.length > 0 ? "s6" : isStrict ? varState : "le.s";
+      const instantiated = instantiateDeclarations(
+        functions.map((declaration) => {
+          const name = declaration.name?.text ?? "*default*";
+          return {
+            instantiate: instantiateFunction(declaration, scope),
+            mode: isLocal(name) ? ("local" as const) : ("mutable" as const),
+            name,
+            slot: locals?.top.get(name) ?? 0,
+          };
+        }),
+        functionState,
+        "bodyCtx",
+        "varEnv",
+      );
+      if (functions.length > 0) steps.push(letStep(["fs", instantiated]));
+      return chain(steps, getEvaluation(functions.length > 0 ? "fs" : functionState, "bodyCtx"));
+    };
+    const key = getFunctionKey(node, escaping);
+    const isUnnamed =
+      key !== undefined && (occurrences.get(key) ?? 0) <= 1 && !internalKeys.has(key);
+    const isGenerator = flavor === "generator" || flavor === "asyncGenerator";
+    if (isGenerator && !isUnnamed) {
+      bodies.push(statementList(statements, scope));
+    }
+    const bodyNumber = bodies.length;
+    const getEvaluation = (state: string, context: string): CodeNode =>
+      isGenerator
+        ? checked(
+            "g",
+            apply("OrdinaryCreateFromConstructor", [
+              state,
+              "f",
+              string(flavor === "generator" ? "GeneratorPrototype" : "AsyncGeneratorPrototype"),
+              string(flavor),
+              apply("GeneratorSlots", [context, recordOf([["code", numeral(bodyNumber)]])]),
+            ]),
+            apply("Abrupt", ["g.s", getCompletion("return", apply("Val", ["g"]), "Empty")]),
+          )
+        : body === undefined
+          ? apply("Ok", [state, "Empty"])
+          : ts.isBlock(body)
+            ? statementList(body.statements, scope)(state, context)
+            : checked(
+                "e",
+                value(body, scope)(state, context),
+                apply("Abrupt", ["e.s", getCompletion("return", apply("Val", ["e"]), "Empty")]),
+              );
+    const slotCount = locals?.constant.length ?? 0;
+    const isFramed =
+      slotCount > 0 &&
+      [...parameterNames, ...varScoped.names, ...lexicalNames].every((name) => isLocal(name));
+    const getFrame = () =>
+      tuple(
+        Array.from({ length: slotCount }, (_value, index) => {
+          const name = [...(locals?.top ?? [])].find((entry) => entry[1] === index + 1)?.[0];
+          const parameter = name === undefined ? -1 : parameterNames.indexOf(name);
+          if (isFramed && parameter !== -1) return apply("Arg", ["args", numeral(parameter + 1)]);
+          if (isCounted && name === "arguments") return apply("IntV", [apply("Len", ["args"])]);
+          return name !== undefined && varScoped.names.includes(name) && parameter === -1
+            ? "Undefined"
+            : "Empty";
+        }),
+      );
+    const getFramedSteps = () => {
+      const steps: Step[] = [letStep(["bodyCtx", except("ctx", [[[pathTo("var")], "ctx.lex"]])])];
+      if (functions.length > 0) {
+        steps.push(
+          letStep([
+            "fs",
+            instantiateDeclarations(
+              functions.map((declaration) => {
+                const name = declaration.name?.text ?? "*default*";
+                return {
+                  instantiate: instantiateFunction(declaration, scope),
+                  mode: "local" as const,
+                  name,
+                  slot: locals?.top.get(name) ?? 0,
+                };
+              }),
+              "s",
+              "bodyCtx",
+              "ctx.lex",
+            ),
+          ]),
+        );
+      }
+      return chain(steps, getEvaluation(functions.length === 0 ? "s" : "fs", "bodyCtx"));
+    };
+    const run = isUnnamed
+      ? getUnreachable("tla-ts can't call a function that its script names nowhere else")
+      : isFramed
+        ? getFramedSteps()
+        : isPlain && slotCount === 0
+          ? letIn(
+              [
+                defineOperator(
+                  "i",
+                  [],
+                  apply("PlainInstantiation", [
+                    "s",
+                    "ctx",
+                    tuple(parameterNames.map(codeUnits)),
+                    "args",
+                    getBool(isStrict),
+                  ]),
+                ),
+              ],
+              onLine(getEvaluation("i.s", "i.ctx"), 2),
+            )
+          : getSteps();
+    const parameterList = ["s", "f", "ctx", "args"];
+    if (slotCount > 0 && !isUnnamed) {
+      addDefinition(defineOperator(`Body${id}`, parameterList, onLine(run, 2)));
+    }
+    if (flavor === "async" && !isUnnamed) {
+      addDefinition(defineOperator(`AsyncBody${id}`, parameterList, onLine(run, 2)));
+    }
+    codes[id - 1] = {
+      id,
+      file: codes[id - 1].file,
+      definition: defineOperator(
+        `Code${id}`,
+        parameterList,
+        onLine(
+          flavor === "async" && !isUnnamed
+            ? chain(
+                [
+                  letStep([
+                    "cap",
+                    apply("NewPromiseCapability", [
+                      "s",
+                      apply("Intrinsic", ["s", string("Promise")]),
+                    ]),
+                  ]),
+                  letStep([
+                    "started",
+                    apply("AsyncFunctionStep", [
+                      apply("Val", ["cap"]),
+                      apply(`AsyncBody${id}`, ["cap.s", "f", "ctx", "args"]),
+                    ]),
+                  ]),
+                ],
+                apply("Abrupt", [
+                  "started.s",
+                  getCompletion("return", dot(apply("Val", ["cap"]), "promise"), "Empty"),
+                ]),
+              )
+            : slotCount > 0 && !isUnnamed
+              ? letIn(
+                  [
+                    defineOperator(
+                      "r",
+                      [],
+                      apply(`Body${id}`, [
+                        except("s", [[[pathTo("frame")], getFrame()]]),
+                        "f",
+                        "ctx",
+                        "args",
+                      ]),
+                    ),
+                  ],
+                  except("r", [[[pathTo("s"), pathTo("frame")], "s.frame"]]),
+                )
+              : run,
+          2,
+        ),
+      ),
+    };
+    const length = parameters.findIndex(
+      (parameter) => parameter.initializer !== undefined || parameter.dotDotDotToken !== undefined,
+    );
+    const isBare =
+      isFramed &&
+      !isUnnamed &&
+      body !== undefined &&
+      !hasClosure(body) &&
+      (functionNode.kind === "arrow" || !readsThis(body));
+    if (
+      (functionNode.kind === "normal" || functionNode.kind === "arrow") &&
+      flavor === "normal" &&
+      parameters.length === 0 &&
+      body !== undefined &&
+      ts.isBlock(body) &&
+      body.statements.length === 0
+    ) {
+      emptyFunctionCodes.push(id);
+    }
+    return defineRecord(
+      id,
+      isStrict,
+      length === -1 ? parameters.length : length,
+      functionNode.kind === "staticBlock" ? tuple([]) : getSourceText(node),
+      getFunctionNaming(functionNode),
+      flavor,
+      isBare,
+    );
+  };
+
+  const classDefinition = (
+    node: ts.ClassLikeDeclaration,
+    innerBinding: string | undefined,
+  ): NamedCode => {
+    const scope: Scope = { isStrict: true, isAsyncGenerator: false };
+    const heritage = node.heritageClauses?.find(
+      (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
+    )?.types[0]?.expression;
+    const isConstructor = (
+      innerMember: ts.ClassElement,
+    ): innerMember is ts.ConstructorDeclaration =>
+      ts.isConstructorDeclaration(innerMember) &&
+      !hasModifier(innerMember, ts.SyntaxKind.StaticKeyword);
+    const constructor = node.members.find(isConstructor);
+    const elements = node.members.filter(
+      (innerMember) => !isConstructor(innerMember) && !ts.isSemicolonClassElement(innerMember),
+    );
+    for (const element of elements) {
+      if (ts.canHaveDecorators(element) && ts.getDecorators(element)?.length)
+        throw new TlaTypeScriptError("tla-ts can't compile a decorator to JS.tla yet", element);
+    }
+    if (ts.getDecorators(node)?.length)
+      throw new TlaTypeScriptError("tla-ts can't compile a decorator to JS.tla yet", node);
+    const getClassName = () => (innerBinding === undefined ? ref("name") : getStr(innerBinding));
+    const privateNames = dedupe(
+      elements.flatMap((element) =>
+        element.name !== undefined && ts.isPrivateIdentifier(element.name)
+          ? [element.name.text.slice(1)]
+          : [],
+      ),
+    );
+    const heritageValue =
+      heritage === undefined
+        ? apply("Ok", ["s1", "Empty"])
+        : value(heritage, scope)("s1", apply("WithLex", ["ctx", "env.e"]));
+    const made =
+      constructor === undefined
+        ? letIn(
+            [
+              defineOperator(
+                "a",
+                [],
+                apply("Alloc", [
+                  "proto.s",
+                  apply("BuiltinObject", [
+                    dot(apply("Val", ["parents"]), "ctor"),
+                    tuple([string("Class"), string("default")]),
+                    numeral(0),
+                    apply("FunctionNameUnits", ["proto.s", getClassName()]),
+                    "TRUE",
+                    getPosition(node, node.getStart()),
+                    "proto.s.realmId",
+                  ]),
+                ]),
+              ),
+            ],
+            apply("Ok", ["a.s", "a.v"]),
+          )
+        : letIn(
+            [
+              defineOperator(
+                "m",
+                [],
+                apply("CodeFunctionCreate", [
+                  "proto.s",
+                  dot(apply("Val", ["parents"]), "ctor"),
+                  functionCode(
+                    {
+                      node: constructor,
+                      parameters: constructor.parameters,
+                      body: constructor.body,
+                      kind: "constructor",
+                    },
+                    scope,
+                  ),
+                  "FALSE",
+                  "cctx.lex",
+                  "cctx.priv",
+                ]),
+              ),
+            ],
+            apply("Ok", [
+              apply("SetFunctionName", [
+                apply("MakeClassConstructor", [
+                  apply("MakeMethod", ["m.s", "m.v", apply("Val", ["proto"])]),
+                  "m.v",
+                ]),
+                "m.v",
+                getClassName(),
+                tuple([]),
+              ]),
+              "m.v",
+            ]),
+          );
+    const sourceText = getSourceText(node);
+    const steps: Step[] = [
+      (rest) =>
+        letIn(
+          [
+            defineOperator("env", [], apply("NewDeclarativeEnvironment", ["s", "ctx.lex"])),
+            onLine(
+              defineOperator(
+                "s0",
+                [],
+                innerBinding === undefined
+                  ? "env.s"
+                  : dot(
+                      apply("CreateImmutableBinding", [
+                        "env.s",
+                        "env.e",
+                        codeUnits(innerBinding),
+                        "TRUE",
+                      ]),
+                      "s",
+                    ),
+              ),
+              6,
+            ),
+            onLine(
+              defineOperator(
+                "priv",
+                [],
+                apply("NewPrivateEnvironment", [
+                  "s0",
+                  "ctx.priv",
+                  tuple(privateNames.map(codeUnits)),
+                ]),
+              ),
+              6,
+            ),
+            onLine(defineOperator("s1", [], "priv.s"), 6),
+            onLine(
+              defineOperator(
+                "cctx",
+                [],
+                except("ctx", [
+                  [[pathTo("lex")], "env.e"],
+                  [[pathTo("priv")], "priv.env"],
+                ]),
+              ),
+              6,
+            ),
+          ],
+          rest,
+        ),
+      (rest) => checked("h", heritageValue, rest),
+      (rest) =>
+        checked(
+          "parents",
+          heritage === undefined
+            ? apply("Ok", [
+                "h.s",
+                recordOf([
+                  ["proto", apply("Intrinsic", ["h.s", string("ObjectPrototype")])],
+                  ["ctor", apply("Intrinsic", ["h.s", string("FunctionPrototype")])],
+                ]),
+              ])
+            : apply("ClassParents", ["h.s", apply("Val", ["h"])]),
+          rest,
+        ),
+      letStep([
+        "proto",
+        apply("OrdinaryObjectCreate", ["parents.s", dot(apply("Val", ["parents"]), "proto")]),
+      ]),
+      letStep(["made", made]),
+      (rest) =>
+        letIn(
+          [
+            defineOperator("F", [], apply("Val", ["made"])),
+            onLine(
+              defineOperator(
+                "s2",
+                [],
+                apply("MakeConstructor", ["made.s", "F", "FALSE", apply("Val", ["proto"])]),
+              ),
+              6,
+            ),
+            onLine(
+              defineOperator(
+                "s3",
+                [],
+                apply("SetO", [
+                  "s2",
+                  "F",
+                  except(apply("O", ["s2", "F"]), [
+                    [
+                      [pathTo("slots")],
+                      apply("@@", [
+                        recordOf([
+                          ["ctorKind", string(heritage === undefined ? "base" : "derived")],
+                          ["sourceText", sourceText],
+                        ]),
+                        exceptAt(),
+                      ]),
+                    ],
+                  ]),
+                ]),
+              ),
+              6,
+            ),
+            onLine(
+              defineOperator(
+                "s4",
+                [],
+                dot(
+                  apply("CreateMethodProperty", [
+                    "s3",
+                    apply("Val", ["proto"]),
+                    apply("SV", [string("constructor")]),
+                    "F",
+                  ]),
+                  "s",
+                ),
+              ),
+              6,
+            ),
+          ],
+          rest,
+        ),
+    ];
+    const records = elements.map((element, index) => {
+      const isStatic =
+        ts.isClassStaticBlockDeclaration(element) ||
+        (ts.canHaveModifiers(element) &&
+          (ts
+            .getModifiers(element)
+            ?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword) ??
+            false));
+      const home = isStatic ? "F" : apply("Val", ["proto"]);
+      const name = subscript(apply("Val", ["els"]), [numeral(index + 1)]);
+      if (
+        ts.isMethodDeclaration(element) ||
+        ts.isGetAccessorDeclaration(element) ||
+        ts.isSetAccessorDeclaration(element) ||
+        ts.isConstructorDeclaration(element)
+      ) {
+        const code = classElement(element, scope);
+        return {
+          name,
+          isStatic,
+          kind: "method",
+          getCode: (state: string) => code(state, "cctx", home),
+        };
+      }
+      if (ts.isPropertyDeclaration(element)) {
+        const code = classField(element, scope);
+        return {
+          name,
+          isStatic,
+          kind: "field",
+          getCode: (state: string) => code(state, "cctx", home),
+        };
+      }
+      if (ts.isClassStaticBlockDeclaration(element)) {
+        const code = functionCode(
+          { node: element, parameters: [], body: element.body, kind: "staticBlock" },
+          scope,
+        );
+        return {
+          name,
+          isStatic,
+          kind: "staticBlock",
+          getCode: (state: string) =>
+            letIn(
+              [
+                defineOperator(
+                  "f",
+                  [],
+                  apply("CodeFunctionCreate", [
+                    state,
+                    apply("Intrinsic", [state, string("FunctionPrototype")]),
+                    code,
+                    "FALSE",
+                    "cctx.lex",
+                    "cctx.priv",
+                  ]),
+                ),
+              ],
+              apply("Ok", [
+                apply("MakeMethod", ["f.s", "f.v", "F"]),
+                recordOf([
+                  ["kind", string("staticBlock")],
+                  ["body", "f.v"],
+                ]),
+              ]),
+            ),
+        };
+      }
+      throw new TlaTypeScriptError(
+        "tla-ts can't compile this class element to JS.tla yet",
+        element,
+      );
+    });
+    const getRecords = (list: typeof records) => tuple(list.map((record) => record.name));
+    const methods = records.filter((record) => record.kind === "method");
+    const elementList = classElements(records.map((record) => record.getCode))("s4");
+    steps.push(
+      (rest) => checked("els", elementList, rest),
+      (rest) =>
+        checked(
+          "ds",
+          apply("DefineElementsOn", [
+            "els.s",
+            "F",
+            getRecords(methods.filter((record) => record.isStatic)),
+          ]),
+          rest,
+        ),
+      (rest) =>
+        checked(
+          "di",
+          apply("DefineElementsOn", [
+            "ds.s",
+            apply("Val", ["proto"]),
+            getRecords(methods.filter((record) => !record.isStatic)),
+          ]),
+          rest,
+        ),
+    );
+    const state = "di.s";
+    const instanceFields = records.filter((record) => record.kind === "field" && !record.isStatic);
+    const statics = records.filter((record) => record.kind !== "method" && record.isStatic);
+    steps.push(
+      letStep([
+        "sf",
+        apply("SetO", [
+          state,
+          "F",
+          except(apply("O", [state, "F"]), [
+            [
+              [pathTo("slots")],
+              apply("@@", [
+                recordOf([
+                  [
+                    "privateMethods",
+                    apply("PrivateMethodsOf", [
+                      getRecords(methods.filter((record) => !record.isStatic)),
+                      tuple([]),
+                    ]),
+                  ],
+                  ["fields", getRecords(instanceFields)],
+                  ["initializers", "Empty"],
+                ]),
+                exceptAt(),
+              ]),
+            ],
+          ]),
+        ]),
+      ]),
+      (rest) =>
+        checked(
+          "sm",
+          apply("AddPrivateMethods", [
+            "sf",
+            "F",
+            apply("PrivateMethodsOf", [
+              getRecords(methods.filter((record) => record.isStatic)),
+              tuple([]),
+            ]),
+          ]),
+          rest,
+        ),
+      letStep([
+        "sb",
+        innerBinding === undefined
+          ? "sm.s"
+          : dot(apply("InitializeBinding", ["sm.s", "env.e", codeUnits(innerBinding), "F"]), "s"),
+      ]),
+    );
+    const name = define(
+      "Class",
+      ["s", "ctx", "name"],
+      chain(
+        steps,
+        checked(
+          "st",
+          apply("StaticElementsEvaluation", ["sb", "F", getRecords(statics)]),
+          apply("Ok", ["st.s", "F"]),
+        ),
+      ),
+    );
+    return (current, context, className) => apply(name, [current, context, className]);
+  };
+
+  const classElements = (
+    elements: ((state: string) => CodeNode)[],
+  ): ((state: string) => CodeNode) => {
+    if (elements.length > 64) {
+      const middle = Math.ceil(elements.length / 2);
+      const first = classElements(elements.slice(0, middle));
+      const rest = classElements(elements.slice(middle));
+      const name = define(
+        "ClassElements",
+        ["s", "cctx", "F", "proto"],
+        checked(
+          "q",
+          first("s"),
+          checked(
+            "r",
+            rest("q.s"),
+            apply("Ok", ["r.s", apply("\\o", [apply("Val", ["q"]), apply("Val", ["r"])])]),
+          ),
+        ),
+      );
+      return (state) => apply(name, [state, "cctx", "F", "proto"]);
+    }
+    return (initial) => {
+      const steps = elements.map((getCode, index) => {
+        const evaluated = getCode(index === 0 ? initial : `c${index}.s`);
+        return (rest: CodeNode) => checked(`c${index + 1}`, evaluated, rest);
+      });
+      const state = elements.length === 0 ? initial : `c${elements.length}.s`;
+      return chain(
+        steps,
+        apply("Ok", [
+          state,
+          tuple(elements.map((_value, index) => apply("Val", [`c${index + 1}`]))),
+        ]),
+      );
+    };
+  };
+
+  const statement = (node: ts.Statement, scope: Scope, labels: string[]): Code =>
+    inRegion(node, () => declaredStatement(node, scope, labels));
+  const declaredStatement = (node: ts.Statement, scope: Scope, labels: string[]): Code => {
+    if (ts.isExpressionStatement(node)) return value(node.expression, scope);
+    if (ts.isVariableStatement(node)) return declarationList(node.declarationList, scope);
+    if (ts.isFunctionDeclaration(node)) {
+      if (scope.isStrict) return (state) => apply("Ok", [state, "Empty"]);
+      return (state, context) =>
+        ifThen(
+          apply("\\in", [
+            tuple([dot(context, "var"), numeral(getSite(node))]),
+            dot(state, "hoisted"),
+          ]),
+          apply("HoistedFunctionEvaluation", [
+            state,
+            context,
+            codeUnits(node.name?.text ?? "*default*"),
+          ]),
+          apply("Ok", [state, "Empty"]),
+        );
+    }
+    if (ts.isClassDeclaration(node)) {
+      const definition = classDefinition(node, node.name?.text);
+      const evaluated = definition(
+        "s",
+        "ctx",
+        node.name === undefined ? getStr("default") : "EmptyStr",
+      );
+      return defineCode(
+        "ClassDeclaration",
+        checked(
+          "r",
+          evaluated,
+          checked(
+            "b",
+            node.name !== undefined && scope.locals?.slots.has(node.name)
+              ? apply("LocalInitialize", [
+                  "r.s",
+                  numeral(scope.locals.slots.get(node.name) ?? 0),
+                  apply("Val", ["r"]),
+                ])
+              : apply("InitializeBinding", [
+                  "r.s",
+                  "ctx.lex",
+                  codeUnits(getDeclaredName(node)),
+                  apply("Val", ["r"]),
+                ]),
+            apply("Ok", ["b.s", "Empty"]),
+          ),
+        ),
+      );
+    }
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
+      return (state) => apply("Ok", [state, "Empty"]);
+    if (ts.isExportAssignment(node) && node.isExportEquals !== true) {
+      const exported = named(node.expression, scope, getStr("default"));
+      return defineCode(
+        "ExportDefault",
+        apply("ExportDefaultThen", ["ctx", "FALSE", exported("s", "ctx")]),
+      );
+    }
+    if (ts.isEmptyStatement(node) || ts.isDebuggerStatement(node))
+      return (state) => apply("Ok", [state, "Empty"]);
+    if (ts.isBlock(node)) return block(node.statements, scope);
+    if (ts.isIfStatement(node)) {
+      const test = value(node.expression, scope);
+      const getClause = (clause: ts.Statement) =>
+        ts.isFunctionDeclaration(clause) ? block([clause], scope) : statement(clause, scope, []);
+      const whenTrue = getClause(node.thenStatement);
+      const whenFalse =
+        node.elseStatement === undefined ? undefined : getClause(node.elseStatement);
+      const tested = test("s", "ctx");
+      const trueValue = apply("UpdateEmptyThen", ["Undefined", whenTrue("r.s", "ctx")]);
+      const falseValue =
+        whenFalse === undefined
+          ? apply("Ok", ["r.s", "Undefined"])
+          : apply("UpdateEmptyThen", ["Undefined", whenFalse("r.s", "ctx")]);
+      return defineCode(
+        "If",
+        checked(
+          "r",
+          tested,
+          ifThen(apply("ToBooleanValue", [apply("Val", ["r"])]), trueValue, falseValue),
+        ),
+      );
+    }
+    if (ts.isReturnStatement(node)) {
+      if (node.expression === undefined)
+        return (state) => apply("Abrupt", [state, getCompletion("return", "Undefined", "Empty")]);
+      const result = value(node.expression, scope);
+      return (state, context) =>
+        scope.isAsyncGenerator
+          ? apply("ReturnThen", [context, result(state, context)])
+          : apply("ReturnValueThen", [result(state, context)]);
+    }
+    if (ts.isThrowStatement(node)) {
+      const thrown = value(node.expression, scope);
+      const site = [fileNumbers.get(node.getSourceFile()) ?? 0, throwIndexes.get(node) ?? 0];
+      return (state, context) =>
+        apply("ThrowAtThen", [tuple(site.map(numeral)), thrown(state, context)]);
+    }
+    if (ts.isBreakStatement(node) || ts.isContinueStatement(node)) {
+      const type = ts.isBreakStatement(node) ? "break" : "continue";
+      const label = node.label;
+      return (state) =>
+        apply("Abrupt", [
+          state,
+          getCompletion(type, "Empty", label === undefined ? "Empty" : codeUnits(label.text)),
+        ]);
+    }
+    if (ts.isLabeledStatement(node)) {
+      const label = node.label.text;
+      const inner = node.statement;
+      const isBreakable =
+        ts.isIterationStatement(inner, false) ||
+        ts.isSwitchStatement(inner) ||
+        ts.isLabeledStatement(inner);
+      const code = isBreakable
+        ? statement(inner, scope, [...labels, label])
+        : statement(inner, scope, []);
+      return (state, context) => apply("LabelThen", [codeUnits(label), code(state, context)]);
+    }
+    if (ts.isWhileStatement(node) || ts.isDoStatement(node) || ts.isForStatement(node))
+      return loop(node, scope, labels);
+    if (ts.isForOfStatement(node) || ts.isForInStatement(node)) return forInOf(node, scope, labels);
+    if (ts.isSwitchStatement(node)) return switchStatement(node, scope);
+    if (ts.isTryStatement(node)) return tryStatement(node, scope);
+    if (ts.isWithStatement(node)) {
+      const object = value(node.expression, scope);
+      const body = statement(node.statement, scope, []);
+      const evaluated = object("s", "ctx");
+      return defineCode(
+        "With",
+        checked(
+          "r",
+          evaluated,
+          checked(
+            "o",
+            apply("ToObject", ["r.s", apply("Val", ["r"])]),
+            letIn(
+              [
+                defineOperator(
+                  "env",
+                  [],
+                  apply("NewObjectEnvironment", ["o.s", apply("Val", ["o"]), "TRUE", "ctx.lex"]),
+                ),
+              ],
+              apply("UpdateEmptyThen", [
+                "Undefined",
+                body("env.s", apply("WithLex", ["ctx", "env.e"])),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
+    throw new TlaTypeScriptError(
+      `tla-ts can't compile ${ts.SyntaxKind[node.kind]} to JS.tla yet`,
+      node,
+    );
+  };
+
+  const declarationList = (list: ts.VariableDeclarationList, scope: Scope): Code => {
+    const isLet = isLexical(list);
+    const kind = getResourceKind(list);
+    if (kind !== "normal") words.add(kind === "sync-dispose" ? "dispose" : "asyncDispose");
+    const steps: Step[] = [];
+    let state = "s";
+    for (const [index, declaration] of list.declarations.entries()) {
+      const initializer = declaration.initializer;
+      const result = `d${index + 1}`;
+      if (!ts.isIdentifier(declaration.name)) {
+        if (initializer === undefined) continue;
+        const pattern = binding(declaration.name, scope);
+        const evaluated = value(initializer, scope)(state, "ctx");
+        const bound = pattern(
+          `v${index + 1}.s`,
+          "ctx",
+          apply("Val", [`v${index + 1}`]),
+          isLet ? "ctx.lex" : "NoEnv",
+        );
+        steps.push(
+          (rest) => checked(`v${index + 1}`, evaluated, rest),
+          (rest) => checked(result, bound, rest),
+        );
+        state = `${result}.s`;
+        continue;
+      }
+      const name = declaration.name.text;
+      words.add(name);
+      if (initializer === undefined && !isLet) continue;
+      const lhs = `l${index + 1}`;
+      const referenced = nameReference(declaration.name, scope)(state, "ctx");
+      steps.push((rest) => checked(lhs, referenced, rest));
+      const assigned =
+        initializer === undefined
+          ? undefined
+          : named(initializer, scope, getStr(name))(`${lhs}.s`, "ctx");
+      const initialization = isLet
+        ? assigned === undefined
+          ? apply("InitializeReferencedBinding", [`${lhs}.s`, apply("Val", [lhs]), "Undefined"])
+          : kind === "normal"
+            ? apply("InitializeReferencedThen", [apply("Val", [lhs]), assigned])
+            : apply("InitializeThen", [string(kind), apply("Val", [lhs]), assigned])
+        : apply("PutValueThen", [apply("Val", [lhs]), assigned ?? "Undefined"]);
+      steps.push((rest) => checked(result, initialization, rest));
+      state = `${result}.s`;
+    }
+    if (steps.length === 0) return (current) => apply("Ok", [current, "Empty"]);
+    return defineCode("Declare", chain(steps, apply("Ok", [state, "Empty"])));
+  };
+
+  const statementList = (statements: readonly ts.Statement[], scope: Scope): Code => {
+    const list = statementSequence(statements, scope);
+    return hasUsing(statements)
+      ? (state, context) => apply("DisposeThen", [dot(context, "lex"), list(state, context)])
+      : list;
+  };
+
+  const statementSequence = (statements: readonly ts.Statement[], scope: Scope): Code => {
+    if (statements.length === 0) return (state) => apply("Ok", [state, "Empty"]);
+    if (statements.length > 64) {
+      const middle = Math.ceil(statements.length / 2);
+      const first = statementSequence(statements.slice(0, middle), scope);
+      const rest = statementSequence(statements.slice(middle), scope);
+      const evaluated = first("s", "ctx");
+      return defineCode(
+        "Statements",
+        checked(
+          "q",
+          evaluated,
+          apply("StatementResult", [rest("q.s", "ctx"), apply("Val", ["q"])]),
+        ),
+      );
+    }
+    const statementCodes = statements.map((current) => statement(current, scope, []));
+    const results = statementCodes.map((code, index) =>
+      apply("StatementResult", [
+        code(index === 0 ? "s" : `q${index}.s`, "ctx"),
+        index === 0 ? "Empty" : apply("Val", [`q${index}`]),
+      ]),
+    );
+    const name = define(
+      "Statements",
+      ["s", "ctx"],
+      chain(
+        results
+          .slice(0, -1)
+          .map((result, index) => (rest: CodeNode) => checked(`q${index + 1}`, result, rest)),
+        results[results.length - 1],
+      ),
+    );
+    return (state, context) => apply(name, [state, context]);
+  };
+
+  const block = (statements: readonly ts.Statement[], scope: Scope): Code => {
+    const declarations = getLexicalDeclarations(statements, true);
+    const list = statementList(statements, scope);
+    if (declarations.length === 0) return list;
+    const declared = blockDeclarations(declarations, scope);
+    if (!hasBound(declarations, scope)) {
+      return defineCode("Block", list(declared("s", "ctx"), "ctx"));
+    }
+    return defineCode(
+      "Block",
+      letIn(
+        [
+          defineOperator("env", [], apply("NewDeclarativeEnvironment", ["s", "ctx.lex"])),
+          defineOperator("bctx", [], apply("WithLex", ["ctx", "env.e"])),
+        ],
+        list(declared("env.s", "bctx"), "bctx"),
+      ),
+    );
+  };
+
+  const hasBound = (declarations: readonly LexicalDeclaration[], scope: Scope) =>
+    declarations.some(
+      (declaration) => getBound(declaration.names, declaration.nodes, scope).length > 0,
+    );
+
+  const blockDeclarations = (declarations: LexicalDeclaration[], scope: Scope): Code => {
+    const steps: Step[] = [];
+    let state = "s";
+    for (let index = 0; index < declarations.length; index++) {
+      const declaration = declarations[index];
+
+      const bound = getBound(declaration.names, declaration.nodes, scope);
+      steps.push(
+        letStep([
+          `b${index + 1}`,
+          resetSlots(
+            bound.length === 0
+              ? state
+              : apply("BlockBindNames", [
+                  state,
+                  "ctx.lex",
+                  tuple(bound.map(codeUnits)),
+                  getBool(declaration.isConst),
+                ]),
+            getSlots(declaration.nodes, scope),
+          ),
+        ]),
+      );
+      state = `b${index + 1}`;
+      if (declaration.fn !== undefined) {
+        const instantiate = instantiateFunction(declaration.fn, scope);
+        const units = declaration.names[0];
+        const slot = scope.locals?.slots.get(declaration.nodes[0]);
+        const object = `fo${index + 1}`;
+        steps.push(
+          letStep([object, instantiate(state, "ctx")]),
+          letStep([
+            `fb${index + 1}`,
+            slot === undefined
+              ? ifThen(
+                  dot(
+                    subscript(dot(apply("E", [`${object}.s`, "ctx.lex"]), "b"), [codeUnits(units)]),
+                    "init",
+                  ),
+                  dot(
+                    apply("SetMutableBinding", [
+                      `${object}.s`,
+                      "ctx.lex",
+                      codeUnits(units),
+                      apply("Val", [object]),
+                      "FALSE",
+                    ]),
+                    "s",
+                  ),
+                  dot(
+                    apply("InitializeBinding", [
+                      `${object}.s`,
+                      "ctx.lex",
+                      codeUnits(units),
+                      apply("Val", [object]),
+                    ]),
+                    "s",
+                  ),
+                )
+              : dot(
+                  apply("LocalInitialize", [`${object}.s`, numeral(slot), apply("Val", [object])]),
+                  "s",
+                ),
+          ]),
+        );
+        state = `fb${index + 1}`;
+      }
+    }
+    const operator = define(
+      "Declarations",
+      ["s", "ctx"],
+      steps.length === 0 ? afterBlankLine(state, 2) : chain(steps, state),
+    );
+    return (current, context) => apply(operator, [current, context]);
+  };
+
+  const loop = (
+    node: ts.WhileStatement | ts.DoStatement | ts.ForStatement,
+    scope: Scope,
+    labels: string[],
+  ): Code => {
+    const id = loops.length + 1;
+    loops.push({ id, file: currentFile });
+    const getLabels = () => setOf(labels.map(codeUnits));
+    const getLoop = (lets: Operand) =>
+      recordOf([
+        ["id", numeral(id)],
+        ["labels", getLabels()],
+        ["lets", lets],
+      ]);
+    const body = statement(node.statement, scope, []);
+    const getIterationEnd = (rest: CodeNode) =>
+      ifThen(
+        apply("#", [apply("IterationEnd", ["b", "loop.labels", "v"]), "Empty"]),
+        apply("IterationEnd", ["b", "loop.labels", "v"]),
+        rest,
+      );
+    const getLoopFrom = (): Code => (state, context) =>
+      apply("BreakTargetThen", [
+        apply("LoopFrom", [state, context, getLoop(tuple([])), "Undefined", numeral(0)]),
+      ]);
+    if (ts.isWhileStatement(node)) {
+      const test = value(node.expression, scope);
+      const tested = test("s", "ctx");
+      const iterated = body("r.s", "ctx");
+      loops[id - 1].body = checked(
+        "r",
+        tested,
+        ifThen(
+          apply("~", [apply("ToBooleanValue", [apply("Val", ["r"])])]),
+          apply("Ok", ["r.s", "v"]),
+          letIn(
+            [defineOperator("b", [], iterated)],
+            getIterationEnd(
+              apply("Iterate", ["b.s", "ctx", apply("NextIterationValue", ["b.c", "v"])]),
+            ),
+          ),
+        ),
+      );
+      return getLoopFrom();
+    }
+    if (ts.isDoStatement(node)) {
+      const test = value(node.expression, scope);
+      const iterated = body("s", "ctx");
+      const tested = test("b.s", "ctx");
+      loops[id - 1].body = letIn(
+        [defineOperator("b", [], iterated)],
+        getIterationEnd(
+          letIn(
+            [
+              defineOperator("w", [], apply("NextIterationValue", ["b.c", "v"])),
+              defineOperator("r", [], tested),
+            ],
+            ifThen(
+              apply("IsAbrupt", ["r"]),
+              "r",
+              ifThen(
+                apply("~", [apply("ToBooleanValue", [apply("Val", ["r"])])]),
+                apply("Ok", ["r.s", "w"]),
+                apply("Iterate", ["r.s", "ctx", "w"]),
+              ),
+            ),
+          ),
+        ),
+      );
+      return getLoopFrom();
+    }
+    const test: Code =
+      node.condition === undefined
+        ? (state) => apply("Ok", [state, "True"])
+        : value(node.condition, scope);
+    const increment = node.incrementor === undefined ? undefined : value(node.incrementor, scope);
+    const tested = test("s", "ctx");
+    const iterated = body("r.s", "ctx");
+    const incremented =
+      increment === undefined
+        ? apply("Ok", ["p.s", "Empty"])
+        : increment("p.s", apply("Val", ["p"]));
+    loops[id - 1].body = checked(
+      "r",
+      tested,
+      ifThen(
+        apply("~", [apply("ToBooleanValue", [apply("Val", ["r"])])]),
+        apply("Ok", ["r.s", "v"]),
+        letIn(
+          [defineOperator("b", [], iterated)],
+          getIterationEnd(
+            checked(
+              "p",
+              apply("CreatePerIterationEnvironment", ["b.s", "ctx", "loop.lets"]),
+              apply("ForIncrementThen", [
+                apply("Val", ["p"]),
+                "loop",
+                apply("NextIterationValue", ["b.c", "v"]),
+                incremented,
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+    const initializer = node.initializer;
+    if (
+      initializer !== undefined &&
+      ts.isVariableDeclarationList(initializer) &&
+      isLexical(initializer)
+    ) {
+      const nodes = initializer.declarations.flatMap((item) => getBoundIdentifiers(item.name));
+      const names = getBound(getDeclaredNames(initializer), nodes, scope);
+      const slots = getSlots(nodes, scope);
+      const lets =
+        isConst(initializer) || (!hasClosure(node) && !evals.ancestors.has(node))
+          ? tuple([])
+          : tuple(names.map(codeUnits));
+      const declaration = declarationList(initializer, scope);
+      if (names.length === 0) {
+        return defineCode(
+          "For",
+          apply("BreakTargetThen", [
+            apply("ForDeclarationThen", [
+              "ctx",
+              getLoop(tuple([])),
+              declaration(resetSlots("s", slots), "ctx"),
+            ]),
+          ]),
+        );
+      }
+      const declared = apply("ForDeclarationThen", [
+        "loopCtx",
+        getLoop(lets),
+        declaration(
+          resetSlots(
+            apply("BlockBindNames", [
+              "env.s",
+              "env.e",
+              tuple(names.map(codeUnits)),
+              getBool(isConst(initializer)),
+            ]),
+            slots,
+          ),
+          "loopCtx",
+        ),
+      ]);
+      return defineCode(
+        "For",
+        letIn(
+          [
+            defineOperator("env", [], apply("NewDeclarativeEnvironment", ["s", "ctx.lex"])),
+            defineOperator("loopCtx", [], apply("WithLex", ["ctx", "env.e"])),
+          ],
+          apply("BreakTargetThen", [
+            isUsing(initializer)
+              ? apply("DisposeThen", ["env.e", declared])
+              : parenthesized(declared),
+          ]),
+        ),
+      );
+    }
+    const init: Code =
+      initializer === undefined
+        ? (state) => apply("Ok", [state, "Empty"])
+        : ts.isVariableDeclarationList(initializer)
+          ? declarationList(initializer, scope)
+          : value(initializer, scope);
+    return defineCode(
+      "For",
+      apply("BreakTargetThen", [
+        apply("ForDeclarationThen", ["ctx", getLoop(tuple([])), init("s", "ctx")]),
+      ]),
+    );
+  };
+
+  const forInOf = (
+    node: ts.ForInStatement | ts.ForOfStatement,
+    scope: Scope,
+    labels: string[],
+  ): Code => {
+    const isEnumerate = ts.isForInStatement(node);
+    const isAwait = ts.isForOfStatement(node) && node.awaitModifier !== undefined;
+    if (isAwait) isAsync = true;
+    const id = loops.length + 1;
+    loops.push({ id, file: currentFile });
+    const initializer = node.initializer;
+    const body = statement(node.statement, scope, []);
+    let bind: CodeNode;
+    let tdz: string[] = [];
+    let tdzSlots: number[] = [];
+    if (ts.isVariableDeclarationList(initializer) && initializer.declarations.length === 0) {
+      if (!isEnumerate || scope.isStrict) {
+        throw new TlaTypeScriptError("tla-ts can't compile a declaration of no names", node);
+      }
+      words.add("let");
+      if (!moduleNames.has("let")) identifiers.add("let");
+      bind = apply("ResultThen", [
+        "ctx",
+        apply("AssignToThen", [
+          apply("Val", ["value"]),
+          apply("ResolveBinding", ["value.s", "ctx", codeUnits("let"), "FALSE"]),
+        ]),
+      ]);
+    } else if (ts.isVariableDeclarationList(initializer)) {
+      const declaration = initializer.declarations[0];
+      if (
+        declaration.initializer !== undefined &&
+        (!isEnumerate ||
+          scope.isStrict ||
+          isLexical(initializer) ||
+          !ts.isIdentifier(declaration.name))
+      ) {
+        throw new TlaTypeScriptError(
+          "tla-ts can't compile an initializer in a for-in head to JS.tla yet",
+          node,
+        );
+      }
+      const names = getBoundNames(declaration.name);
+      const pattern = binding(declaration.name, scope);
+      const slot = scope.locals?.slots.get(declaration.name);
+      if (isLexical(initializer) && slot !== undefined) {
+        tdzSlots = [slot];
+        bind = apply("ResultThen", [
+          "ctx",
+          apply("LocalInitialize", ["value.s", numeral(slot), apply("Val", ["value"])]),
+        ]);
+      } else if (isLexical(initializer)) {
+        tdz = names;
+        const kind = getResourceKind(initializer);
+        if (kind !== "normal") words.add(kind === "sync-dispose" ? "dispose" : "asyncDispose");
+        bind = letIn(
+          [
+            defineOperator("env", [], apply("NewDeclarativeEnvironment", ["value.s", "ctx.lex"])),
+            defineOperator("iterCtx", [], apply("WithLex", ["ctx", "env.e"])),
+            defineOperator(
+              "s1",
+              [],
+              apply("BlockBindNames", [
+                "env.s",
+                "env.e",
+                tuple(names.map(codeUnits)),
+                getBool(isConst(initializer)),
+              ]),
+            ),
+          ],
+          apply("ResultThen", [
+            "iterCtx",
+            kind === "normal"
+              ? pattern("s1", "iterCtx", apply("Val", ["value"]), "env.e")
+              : checked(
+                  "added",
+                  apply("AddDisposableResource", [
+                    "s1",
+                    "env.e",
+                    apply("Val", ["value"]),
+                    string(kind),
+                  ]),
+                  pattern("added.s", "iterCtx", apply("Val", ["value"]), "env.e"),
+                ),
+          ]),
+        );
+      } else if (ts.isIdentifier(declaration.name)) {
+        bind = apply("ResultThen", [
+          "ctx",
+          apply("AssignToThen", [
+            apply("Val", ["value"]),
+            nameReference(declaration.name, scope)("value.s", "ctx"),
+          ]),
+        ]);
+      } else {
+        bind = apply("ResultThen", [
+          "ctx",
+          pattern("value.s", "ctx", apply("Val", ["value"]), "NoEnv"),
+        ]);
+      }
+    } else if (
+      ts.isObjectLiteralExpression(initializer) ||
+      ts.isArrayLiteralExpression(initializer)
+    ) {
+      bind = apply("ResultThen", [
+        "ctx",
+        destructuring(initializer, scope)("value.s", "ctx", apply("Val", ["value"])),
+      ]);
+    } else {
+      bind = apply("ResultThen", [
+        "ctx",
+        apply("AssignToThen", [
+          apply("Val", ["value"]),
+          reference(initializer, scope)("value.s", "ctx"),
+        ]),
+      ]);
+    }
+    const iterated =
+      ts.isVariableDeclarationList(initializer) && isUsing(initializer)
+        ? apply("DisposeThen", [
+            dot(apply("Val", ["bound"]), "lex"),
+            body("bound.s", apply("Val", ["bound"])),
+          ])
+        : body("bound.s", apply("Val", ["bound"]));
+    const next = apply("Call", ["s", "it.next", "it.iterator", tuple([])]);
+    loops[id - 1].body = letIn(
+      [defineOperator("it", [], "loop.it")],
+      chain(
+        [
+          (rest) =>
+            checked(
+              "r",
+              isAwait ? apply("AwaitThen", [next]) : next,
+              ifThen(
+                apply("~", [apply("IsObject", [apply("Val", ["r"])])]),
+                apply("ThrowTypeError", ["r.s"]),
+                rest,
+              ),
+            ),
+          (rest) =>
+            checked(
+              "done",
+              apply("IteratorComplete", ["r.s", apply("Val", ["r"])]),
+              ifThen(apply("Val", ["done"]), apply("Ok", ["done.s", "v"]), rest),
+            ),
+          (rest) =>
+            checked(
+              "value",
+              apply("Get", ["done.s", apply("Val", ["r"]), apply("SV", [string("value")])]),
+              rest,
+            ),
+          (rest) => checked("bound", bind, rest, apply("ForInOfClose", ["loop", "it", "bound"])),
+        ],
+        apply("ForInOfStatementThen", ["ctx", "loop", "it", "v", iterated]),
+        4,
+      ),
+    );
+    const expression = value(node.expression, scope);
+    const innerInitialized =
+      ts.isVariableDeclarationList(initializer) &&
+      initializer.declarations[0]?.initializer !== undefined
+        ? declarationList(initializer, scope)
+        : undefined;
+    const head =
+      innerInitialized !== undefined
+        ? checked("d", innerInitialized("s", "ctx"), expression("d.s", "ctx"))
+        : tdz.length === 0
+          ? expression(resetSlots("s", tdzSlots), "ctx")
+          : letIn(
+              [defineOperator("env", [], apply("NewDeclarativeEnvironment", ["s", "ctx.lex"]))],
+              expression(
+                apply("BlockBindNames", ["env.s", "env.e", tuple(tdz.map(codeUnits)), "FALSE"]),
+                apply("WithLex", ["ctx", "env.e"]),
+              ),
+            );
+    const printed = getPrintedText(node.expression);
+    return defineCode(
+      "ForInOf",
+      apply("BreakTargetThen", [
+        apply("ForInOfHeadThen", [
+          "ctx",
+          recordOf([
+            ["id", numeral(id)],
+            ["labels", setOf(labels.map(codeUnits))],
+            ["lets", tuple([])],
+            ["it", "Empty"],
+            [
+              "iterationKind",
+              string(isEnumerate ? "enumerate" : isAwait ? "async-iterate" : "iterate"),
+            ],
+            ["iteratorKind", string(isAwait ? "async" : "sync")],
+            [
+              "text",
+              isEnumerate || isAwait || printed === undefined ? "Empty" : codeUnits(printed),
+            ],
+          ]),
+          head,
+        ]),
+      ]),
+    );
+  };
+
+  const switchStatement = (node: ts.SwitchStatement, scope: Scope): Code => {
+    const clauses = node.caseBlock.clauses;
+    const defaultIndex = clauses.findIndex(ts.isDefaultClause);
+    const runs: string[] = [];
+    for (let index = clauses.length - 1; index >= 0; index--) {
+      const list = statementList(clauses[index].statements, scope);
+      const next = runs[0];
+      runs.unshift(
+        define(
+          "CaseRun",
+          ["s", "ctx", "v"],
+          checked(
+            "r",
+            list("s", "ctx"),
+            next === undefined
+              ? apply("Ok", ["r.s", apply("NextIterationValue", ["r.c", "v"])])
+              : apply(next, ["r.s", "ctx", apply("NextIterationValue", ["r.c", "v"])]),
+            apply("Abrupt", ["r.s", apply("UpdateEmpty", ["r.c", "v"])]),
+          ),
+        ),
+      );
+    }
+    const order = clauses.map((_value, index) => index).filter((index) => index !== defaultIndex);
+    let search: CodeNode =
+      defaultIndex === -1
+        ? apply("Ok", ["s", "Undefined"])
+        : apply(runs[defaultIndex], ["s", "ctx", "Undefined"]);
+    for (let position = order.length - 1; position >= 0; position--) {
+      const index = order[position];
+      const clause = clauses[index];
+      if (!ts.isCaseClause(clause)) continue;
+      const selector = value(clause.expression, scope);
+      const rest = define("CaseSearch", ["s", "ctx", "input"], search);
+      search = checked(
+        "r",
+        selector("s", "ctx"),
+        ifThen(
+          apply("IsStrictlyEqual", ["input", apply("Val", ["r"])]),
+          apply(runs[index], ["r.s", "ctx", "Undefined"]),
+          apply(rest, ["r.s", "ctx", "input"]),
+        ),
+      );
+    }
+    const first = define("CaseSearch", ["s", "ctx", "input"], search);
+    const discriminant = value(node.expression, scope);
+    const declarations = getLexicalDeclarations(
+      clauses.flatMap((clause) => [...clause.statements]),
+      true,
+    );
+    const declared = blockDeclarations(declarations, scope);
+    const evaluated = discriminant("s", "ctx");
+    if (!hasBound(declarations, scope)) {
+      return defineCode(
+        "Switch",
+        checked(
+          "r",
+          evaluated,
+          apply("BreakTargetThen", [
+            apply(first, [declared("r.s", "ctx"), "ctx", apply("Val", ["r"])]),
+          ]),
+        ),
+      );
+    }
+    return defineCode(
+      "Switch",
+      checked(
+        "r",
+        evaluated,
+        letIn(
+          [defineOperator("env", [], apply("NewDeclarativeEnvironment", ["r.s", "ctx.lex"]))],
+          apply("BreakTargetThen", [
+            apply(first, [
+              declared("env.s", apply("WithLex", ["ctx", "env.e"])),
+              apply("WithLex", ["ctx", "env.e"]),
+              apply("Val", ["r"]),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  };
+
+  const tryStatement = (node: ts.TryStatement, scope: Scope): Code => {
+    const tryBlock = block(node.tryBlock.statements, scope);
+    const clause = node.catchClause;
+    const steps: Step[] = [letStep(["r", tryBlock("s", "ctx")])];
+    if (clause !== undefined) {
+      const catchBlock = block(clause.block.statements, scope);
+      const parameter = clause.variableDeclaration;
+      const slot = parameter === undefined ? undefined : scope.locals?.slots.get(parameter.name);
+      const handler =
+        parameter === undefined
+          ? catchBlock("r.s", "ctx")
+          : slot !== undefined
+            ? catchBlock(
+                dot(apply("LocalInitialize", ["r.s", numeral(slot), "r.c.value"]), "s"),
+                "ctx",
+              )
+            : letIn(
+                [
+                  defineOperator("env", [], apply("NewCatchEnvironment", ["r.s", "ctx.lex"])),
+                  defineOperator("cctx", [], apply("WithLex", ["ctx", "env.e"])),
+                  defineOperator(
+                    "b",
+                    [],
+                    binding(parameter.name, scope)(
+                      apply("BlockBindNames", [
+                        "env.s",
+                        "env.e",
+                        tuple(getBoundNames(parameter.name).map(codeUnits)),
+                        "FALSE",
+                      ]),
+                      "cctx",
+                      "r.c.value",
+                      "env.e",
+                    ),
+                  ),
+                ],
+                ifThen(apply("IsAbrupt", ["b"]), "b", catchBlock("b.s", "cctx")),
+              );
+      steps.push(
+        letStep([
+          "c",
+          ifThen(
+            apply("=", ["r.c.type", string("throw")]),
+            ifThen(apply("IsExiting", ["r.s"]), "r", handler),
+            "r",
+          ),
+        ]),
+      );
+    } else steps.push(letStep(["c", "r"]));
+    return defineCode(
+      "Try",
+      chain(
+        steps,
+        node.finallyBlock === undefined
+          ? apply("UpdateEmptyThen", ["Undefined", "c"])
+          : ifThen(
+              apply("IsExiting", ["c.s"]),
+              apply("UpdateEmptyThen", ["Undefined", "c"]),
+              apply("TryFinallyThen", [
+                "c.c",
+                block(node.finallyBlock.statements, scope)("c.s", "ctx"),
+              ]),
+            ),
+      ),
+    );
+  };
+
+  const script = (sourceFile: ts.SourceFile) => {
+    const statements = sourceFile.statements;
+    const isStrict = hasUseStrict(statements);
+    const scope: Scope = { isStrict, isAsyncGenerator: false };
+    const lexical = getLexicalDeclarations(statements, false);
+    const lexicalNames = lexical.flatMap((declaration) => declaration.names);
+    const varScoped = getVarScoped(statements);
+    const functions = getFunctionsToInitialize(varScoped.functions);
+    const functionNames = functions.map((declaration) => declaration.name?.text ?? "default");
+    const declaredVarNames = dedupe(varScoped.names).filter(
+      (name) =>
+        !functionNames.includes(name) &&
+        !varScoped.functions.some((declaration) => declaration.name?.text === name),
+    );
+    const steps: Step[] = [
+      letStep(["env", "s.globalEnv"]),
+      (rest) =>
+        ifThen(
+          exists(
+            [boundIn("n", setOf([...lexicalNames, ...dedupe(varScoped.names)].map(codeUnits)))],
+            apply("HasLexicalDeclaration", ["s", "env", "n"]),
+          ),
+          apply("ThrowError", ["s", string("SyntaxError")]),
+          rest,
+        ),
+      (rest) =>
+        checked(
+          "restricted",
+          apply("AnyRestrictedGlobal", ["s", "env", tuple(lexicalNames.map(codeUnits))]),
+          ifThen(
+            apply("Val", ["restricted"]),
+            apply("ThrowError", ["restricted.s", string("SyntaxError")]),
+            rest,
+          ),
+        ),
+      (rest) =>
+        checked(
+          "fnCheck",
+          apply("CheckGlobalNames", [
+            "restricted.s",
+            "env",
+            tuple([...functionNames].reverse().map(codeUnits)),
+            "TRUE",
+          ]),
+          rest,
+        ),
+      (rest) =>
+        checked(
+          "varCheck",
+          apply("CheckGlobalNames", [
+            "fnCheck.s",
+            "env",
+            tuple(declaredVarNames.map(codeUnits)),
+            "FALSE",
+          ]),
+          rest,
+        ),
+    ];
+    const hoisted = isStrict ? [] : getHoistableFunctions(statements);
+    if (hoisted.length > 0) {
+      steps.push((rest) =>
+        checked(
+          "hoist",
+          apply("HoistGlobalFunctions", [
+            "varCheck.s",
+            "env",
+            tuple(
+              hoisted.map((declaration) =>
+                recordOf([
+                  ["name", codeUnits(declaration.name?.text ?? "*default*")],
+                  ["site", numeral(getSite(declaration))],
+                ]),
+              ),
+            ),
+            setOf([...functionNames, ...declaredVarNames].map(codeUnits)),
+          ]),
+          rest,
+        ),
+      );
+    }
+    let state = hoisted.length > 0 ? "hoist.s" : "varCheck.s";
+    for (let index = 0; index < lexical.length; index++) {
+      const declaration = lexical[index];
+
+      const created = apply("CreateGlobalLexicalNames", [
+        state,
+        "env",
+        tuple(declaration.names.map(codeUnits)),
+        getBool(declaration.isConst),
+      ]);
+      steps.push((rest) => checked(`x${index + 1}`, created, rest));
+      state = `x${index + 1}.s`;
+    }
+    for (let index = 0; index < functions.length; index++) {
+      const declaration = functions[index];
+
+      const instantiate = instantiateFunction(declaration, scope);
+      const instantiated = instantiate(state, apply("ScriptContext", ["s"]));
+      steps.push(letStep([`g${index + 1}`, instantiated]), (rest) =>
+        checked(
+          `h${index + 1}`,
+          apply("CreateGlobalFunctionBinding", [
+            `g${index + 1}.s`,
+            "env",
+            codeUnits(declaration.name?.text ?? "default"),
+            apply("Val", [`g${index + 1}`]),
+            "FALSE",
+          ]),
+          rest,
+        ),
+      );
+      state = `h${index + 1}.s`;
+    }
+    const varState = state;
+    steps.push((rest) =>
+      checked(
+        "i",
+        apply("CreateGlobalVars", [varState, "env", tuple(declaredVarNames.map(codeUnits))]),
+        rest,
+      ),
+    );
+    return define(
+      "Script",
+      ["s"],
+      chain(steps, statementList(statements, scope)("i.s", apply("ScriptContext", ["i.s"]))),
+    );
+  };
+
+  const evalCode = (sourceFile: ts.SourceFile, isStrictCaller: boolean) => {
+    const statements = sourceFile.statements;
+    const isStrict = isStrictCaller || hasUseStrict(statements);
+    const scope: Scope = { isStrict, isAsyncGenerator: false };
+    const lexical = getLexicalDeclarations(statements, false);
+    const varScoped = getVarScoped(statements);
+    const varNames = dedupe(varScoped.names);
+    const functions = getFunctionsToInitialize(varScoped.functions);
+    const functionNames = functions.map((declaration) => declaration.name?.text ?? "default");
+    const declaredVarNames = varNames.filter(
+      (name) =>
+        !functionNames.includes(name) &&
+        !varScoped.functions.some((declaration) => declaration.name?.text === name),
+    );
+    const isGlobal = () =>
+      apply("=", [dot(apply("E", ["s", "ctx.var"]), "kind"), string("global")]);
+    const steps: Step[] = [];
+    let state = "s";
+    if (!isStrict) {
+      steps.push(
+        (rest) =>
+          ifThen(
+            apply("/\\", [
+              isGlobal(),
+              exists(
+                [boundIn("n", setOf(varNames.map(codeUnits)))],
+                apply("HasLexicalDeclaration", ["s", "ctx.var", "n"]),
+              ),
+            ]),
+            apply("ThrowError", ["s", string("SyntaxError")]),
+            rest,
+          ),
+        (rest) =>
+          checked(
+            "clash",
+            apply("EvalVarClash", [
+              "s",
+              dot(apply("E", ["s", "ctx.lex"]), "outer"),
+              "ctx.var",
+              tuple(varNames.map(codeUnits)),
+            ]),
+            ifThen(
+              apply("Val", ["clash"]),
+              apply("ThrowError", ["clash.s", string("SyntaxError")]),
+              rest,
+            ),
+          ),
+      );
+      state = "clash.s";
+    }
+    const checkedState = state;
+    steps.push(
+      (rest) =>
+        checked(
+          "fnCheck",
+          ifThen(
+            isGlobal(),
+            apply("CheckGlobalNames", [
+              checkedState,
+              "ctx.var",
+              tuple([...functionNames].reverse().map(codeUnits)),
+              "TRUE",
+            ]),
+            apply("Ok", [checkedState, "Empty"]),
+          ),
+          rest,
+        ),
+      (rest) =>
+        checked(
+          "varCheck",
+          ifThen(
+            isGlobal(),
+            apply("CheckGlobalNames", [
+              "fnCheck.s",
+              "ctx.var",
+              tuple(declaredVarNames.map(codeUnits)),
+              "FALSE",
+            ]),
+            apply("Ok", ["fnCheck.s", "Empty"]),
+          ),
+          rest,
+        ),
+    );
+    state = "varCheck.s";
+    const hoisted = isStrict ? [] : getHoistableFunctions(statements);
+    if (hoisted.length > 0) {
+      steps.push((rest) =>
+        checked(
+          "hoist",
+          apply("HoistFunctions", [
+            "varCheck.s",
+            "ctx.lex",
+            "ctx.var",
+            tuple(
+              hoisted.map((declaration) =>
+                recordOf([
+                  [
+                    "BindingIdentifier",
+                    recordOf([["name", codeUnits(declaration.name?.text ?? "*default*")]]),
+                  ],
+                  ["site", numeral(getSite(declaration))],
+                ]),
+              ),
+            ),
+            setOf([...functionNames, ...declaredVarNames].map(codeUnits)),
+            "TRUE",
+          ]),
+          rest,
+        ),
+      );
+      state = "hoist.s";
+    }
+    for (let index = 0; index < lexical.length; index++) {
+      const declaration = lexical[index];
+      const created = apply("CreateGlobalLexicalNames", [
+        state,
+        "ctx.lex",
+        tuple(declaration.names.map(codeUnits)),
+        getBool(declaration.isConst),
+      ]);
+      steps.push((rest) => checked(`x${index + 1}`, created, rest));
+      state = `x${index + 1}.s`;
+    }
+    for (let index = 0; index < functions.length; index++) {
+      const declaration = functions[index];
+      const instantiated = instantiateFunction(declaration, scope)(state, "ctx");
+      const name = codeUnits(declaration.name?.text ?? "default");
+      steps.push(letStep([`g${index + 1}`, instantiated]), (rest) =>
+        checked(
+          `h${index + 1}`,
+          ifThen(
+            isGlobal(),
+            apply("CreateGlobalFunctionBinding", [
+              `g${index + 1}.s`,
+              "ctx.var",
+              name,
+              apply("Val", [`g${index + 1}`]),
+              "TRUE",
+            ]),
+            apply("BindEvalName", [
+              `g${index + 1}.s`,
+              "ctx.var",
+              name,
+              apply("Val", [`g${index + 1}`]),
+              "TRUE",
+            ]),
+          ),
+          rest,
+        ),
+      );
+      state = `h${index + 1}.s`;
+    }
+    const varState = state;
+    steps.push((rest) =>
+      checked(
+        "i",
+        apply("CreateEvalVars", [
+          varState,
+          "ctx.var",
+          isGlobal(),
+          tuple(declaredVarNames.map(codeUnits)),
+        ]),
+        rest,
+      ),
+    );
+    const name = define(
+      "Eval",
+      ["s", "ctx"],
+      chain(
+        steps,
+        checked(
+          "r",
+          statementList(statements, scope)("i.s", "ctx"),
+          ifThen(
+            apply("=", [apply("Val", ["r"]), "Empty"]),
+            apply("Ok", ["r.s", "Undefined"]),
+            "r",
+          ),
+        ),
+      ),
+    );
+    return {
+      name,
+      isStrict,
+      hasBody: statements.length > 0,
+      containsArguments: getContainsArguments(sourceFile),
+    };
+  };
+
+  const getTargets = (file: ProgramFile) =>
+    file.targets.size === 0
+      ? tuple([])
+      : [...file.targets]
+          .map((target) => parenthesized(apply(":>", [codeUnits(target[0]), numeral(target[1])])))
+          .reduce((left, right) => apply("@@", [left, right]));
+  const getNames = (file: ProgramFile) => setOf((file.names ?? []).map(codeUnits));
+  const getFailures = (file: ProgramFile) => {
+    const failures = [...(file.failures ?? [])].filter(
+      (failure) => file.targets.get(failure[0]) === 0,
+    );
+    return failures.length === 0
+      ? tuple([])
+      : failures
+          .map((failure) =>
+            parenthesized(
+              apply(":>", [
+                codeUnits(failure[0]),
+                recordOf([
+                  ["name", codeUnits(failure[1].name)],
+                  ["code", codeUnits(failure[1].code)],
+                  ["message", codeUnits(failure[1].message)],
+                  ["hasUrl", getBool(failure[1].url !== undefined)],
+                  ["url", codeUnits(failure[1].url ?? "")],
+                ]),
+              ]),
+            ),
+          )
+          .reduce((left, right) => apply("@@", [left, right]));
+  };
+
+  const moduleCode = (file: ProgramFile, number: number) => {
+    const statements = file.sourceFile.statements;
+    const scope: Scope = { isStrict: true, isAsyncGenerator: false };
+    const getRequest = (node: ts.ImportDeclaration | ts.ExportDeclaration) => {
+      const specifier = node.moduleSpecifier;
+      if (specifier === undefined || !ts.isStringLiteral(specifier)) return undefined;
+      if (!file.targets.has(specifier.text)) {
+        throw new TlaTypeScriptError(`tla-ts can't load the module ${specifier.text}`, node);
+      }
+      const attributes = (node.attributes?.elements ?? []).map((element) =>
+        ts.isStringLiteral(element.value)
+          ? parenthesized(
+              apply(":>", [codeUnits(element.name.text), codeUnits(element.value.text)]),
+            )
+          : undefined,
+      );
+      if (attributes.some((attribute) => attribute === undefined)) {
+        throw new TlaTypeScriptError("tla-ts can't read this import attribute", node);
+      }
+      const request = recordOf([
+        ["specifier", codeUnits(specifier.text)],
+        [
+          "attributes",
+          attributes.length === 0
+            ? "NoAttributes"
+            : attributes
+                .flatMap((attribute) => attribute ?? [])
+                .reduce((left, right) => apply("@@", [left, right])),
+        ],
+      ]);
+      return { request, text: printCode(request) };
+    };
+    const imports: CodeNode[] = [];
+    const importedNames: string[] = [];
+    const exports: CodeNode[] = [];
+    const requests: { request: CodeNode; text: string }[] = [];
+    for (const innerStatement of statements) {
+      if (
+        ts.isImportEqualsDeclaration(innerStatement) ||
+        (ts.isExportAssignment(innerStatement) && innerStatement.isExportEquals === true)
+      ) {
+        throw new TlaTypeScriptError(
+          "tla-ts can't compile TypeScript's CommonJS syntax to JS.tla",
+          innerStatement,
+        );
+      }
+      const clause = ts.isImportDeclaration(innerStatement)
+        ? innerStatement.importClause
+        : undefined;
+      if (ts.isImportDeclaration(innerStatement)) {
+        const request = getRequest(innerStatement);
+        if (request === undefined) continue;
+        requests.push(request);
+        if (clause?.phaseModifier !== undefined) {
+          throw new TlaTypeScriptError(
+            "tla-ts can't import a module's source or defer it yet",
+            innerStatement,
+          );
+        }
+        const getEntry = (importName: CodeNode, localName: string) => {
+          importedNames.push(localName);
+          return recordOf([
+            ["request", request.request],
+            ["isNamespace", "FALSE"],
+            ["isSource", "FALSE"],
+            ["importName", importName],
+            ["localName", codeUnits(localName)],
+          ]);
+        };
+        if (clause?.name !== undefined)
+          imports.push(getEntry(codeUnits("default"), clause.name.text));
+        const bindings = clause?.namedBindings;
+        if (bindings !== undefined && ts.isNamespaceImport(bindings)) {
+          importedNames.push(bindings.name.text);
+          imports.push(
+            recordOf([
+              ["request", request.request],
+              ["isNamespace", "TRUE"],
+              ["isSource", "FALSE"],
+              ["isDeferred", "FALSE"],
+              ["importName", tuple([])],
+              ["localName", codeUnits(bindings.name.text)],
+            ]),
+          );
+        }
+        if (bindings !== undefined && ts.isNamedImports(bindings)) {
+          for (const element of bindings.elements)
+            imports.push(
+              getEntry(codeUnits((element.propertyName ?? element.name).text), element.name.text),
+            );
+        }
+        continue;
+      }
+      if (ts.isExportDeclaration(innerStatement)) {
+        const request = getRequest(innerStatement);
+        if (request !== undefined) requests.push(request);
+        const innerClause = innerStatement.exportClause;
+        const getExportEntry = (exportName: CodeNode, kind: string, importName: CodeNode) =>
+          apply("ExportEntry", [
+            exportName,
+            request?.request ?? "Empty",
+            string(kind),
+            importName,
+            tuple([]),
+          ]);
+        if (request === undefined && innerClause !== undefined && ts.isNamedExports(innerClause)) {
+          for (const element of innerClause.elements)
+            exports.push(
+              apply("LocalExport", [
+                codeUnits(element.name.text),
+                codeUnits((element.propertyName ?? element.name).text),
+              ]),
+            );
+        } else if (innerClause === undefined) {
+          exports.push(getExportEntry(tuple([]), "star", tuple([])));
+        } else if (ts.isNamespaceExport(innerClause)) {
+          exports.push(getExportEntry(codeUnits(innerClause.name.text), "namespace", tuple([])));
+        } else {
+          for (const element of innerClause.elements)
+            exports.push(
+              getExportEntry(
+                codeUnits(element.name.text),
+                "name",
+                codeUnits((element.propertyName ?? element.name).text),
+              ),
+            );
+        }
+        continue;
+      }
+      if (ts.isExportAssignment(innerStatement)) {
+        exports.push(apply("LocalExport", [codeUnits("default"), codeUnits("*default*")]));
+        continue;
+      }
+      if (!isExported(innerStatement)) continue;
+      if (ts.isVariableStatement(innerStatement)) {
+        for (const name of getDeclaredNames(innerStatement.declarationList))
+          exports.push(apply("LocalExport", [codeUnits(name), codeUnits(name)]));
+      } else if (
+        ts.isFunctionDeclaration(innerStatement) ||
+        ts.isClassDeclaration(innerStatement)
+      ) {
+        const name = getDeclaredName(innerStatement);
+        exports.push(
+          apply("LocalExport", [
+            codeUnits(hasModifier(innerStatement, ts.SyntaxKind.DefaultKeyword) ? "default" : name),
+            codeUnits(name),
+          ]),
+        );
+      } else {
+        throw new TlaTypeScriptError(
+          `tla-ts can't export ${ts.SyntaxKind[innerStatement.kind]} from a module to JS.tla`,
+          innerStatement,
+        );
+      }
+    }
+    const lexical = statements.flatMap((innerStatement): LexicalDeclaration[] =>
+      ts.isFunctionDeclaration(innerStatement)
+        ? [
+            {
+              names: [getDeclaredName(innerStatement)],
+              nodes: [innerStatement],
+              isConst: false,
+              fn: innerStatement,
+            },
+          ]
+        : ts.isClassDeclaration(innerStatement)
+          ? [
+              {
+                names: [getDeclaredName(innerStatement)],
+                nodes: [innerStatement],
+                isConst: false,
+                fn: undefined,
+              },
+            ]
+          : ts.isExportAssignment(innerStatement)
+            ? [{ names: ["*default*"], nodes: [innerStatement], isConst: false, fn: undefined }]
+            : getLexicalDeclarations([innerStatement], false),
+    );
+    const varNames = dedupe(
+      getVarScoped(statements.filter((innerStatement) => !ts.isFunctionDeclaration(innerStatement)))
+        .names,
+    );
+    moduleNames = new Set([
+      ...varNames,
+      ...lexical.flatMap((declaration) => declaration.names),
+      ...importedNames,
+    ]);
+    const declared = lexical.flatMap((declaration) =>
+      declaration.fn === undefined
+        ? []
+        : [
+            {
+              instantiate: instantiateFunction(declaration.fn, scope),
+              mode: "initialize" as const,
+              name: declaration.names[0],
+              slot: 0,
+            },
+          ],
+    );
+    const declarations = define(
+      "ModuleDeclarations",
+      ["s", "ctx"],
+      chain(
+        [
+          letStep(
+            ["env", "ctx.lex"],
+            [
+              "s1",
+              apply("CreateVarBindings", [
+                "s",
+                "env",
+                tuple(varNames.map(codeUnits)),
+                "env",
+                "FALSE",
+                setOf([]),
+              ]),
+            ],
+          ),
+          letStep(["s2", createLexicalDeclarations(lexical, "s1", "env")]),
+        ],
+        apply("Ok", [instantiateDeclarations(declared, "s2", "ctx", "env"), "Empty"]),
+      ),
+    );
+    bodies.push(statementList(statements, scope));
+    const seen = new Set<string>();
+    const dedupedRequests = requests.filter((request) => {
+      const isNew = !seen.has(request.text);
+      seen.add(request.text);
+      return isNew;
+    });
+    addDefinition(
+      defineOperator(
+        `ModuleNode${number}`,
+        [],
+        recordOf([
+          ["file", numeral(number)],
+          ["kind", string("module")],
+          ["facade", numeral(file.facade ?? 0)],
+          ["body", recordOf([["code", numeral(bodies.length)]])],
+          ["hasTopLevelAwait", getBool(hasTopLevelAwait(file.sourceFile))],
+          ["imports", tuple(imports)],
+          ["exports", tuple(exports)],
+          ["requests", tuple(dedupedRequests.map((request) => request.request))],
+          [
+            "phases",
+            tuple(
+              dedupedRequests.map((request) =>
+                recordOf([
+                  ["request", request.request],
+                  ["phase", string("evaluation")],
+                ]),
+              ),
+            ),
+          ],
+          ["targets", getTargets(file)],
+          ["names", getNames(file)],
+          ["failures", getFailures(file)],
+        ]),
+      ),
+    );
+    return declarations;
+  };
+
+  const commonJsCode = (file: ProgramFile, number: number) => {
+    const directory = file.path.slice(0, Math.max(file.path.lastIndexOf("/"), 1));
+    const addNode = (code: Operand) =>
+      addDefinition(
+        defineOperator(
+          `ModuleNode${number}`,
+          [],
+          recordOf([
+            ["file", numeral(number)],
+            ["kind", string("commonjs")],
+            ["code", code],
+            ["filename", codeUnits(file.path)],
+            ["dirname", codeUnits(directory)],
+            ["targets", getTargets(file)],
+            ["names", getNames(file)],
+            ["failures", getFailures(file)],
+            ["exportNames", tuple(file.exportNames.map(codeUnits))],
+            ["missing", setOf([...(file.missingRequires ?? [])].map(codeUnits))],
+          ]),
+        ),
+      );
+    // A module with an early error has no code, which Node fails to compile where it runs it.
+    if (file.isRejected === true) {
+      addNode("None");
+      return undefined;
+    }
+    const innerStatement = file.sourceFile.statements[0];
+    const wrapper =
+      ts.isExpressionStatement(innerStatement) &&
+      ts.isParenthesizedExpression(innerStatement.expression)
+        ? innerStatement.expression.expression
+        : undefined;
+    if (wrapper === undefined || !ts.isFunctionExpression(wrapper)) {
+      throw new TlaTypeScriptError("tla-ts can't read this CommonJS module", innerStatement);
+    }
+    if (getMayUseArguments(wrapper.body)) {
+      throw new TlaTypeScriptError(
+        "tla-ts can't read the arguments of the function that Node wraps a CommonJS module in",
+        innerStatement,
+      );
+    }
+    if (number === 1) keptByWrapper.set(wrapper, internalKeys);
+    commonJsWrappers.add(wrapper);
+    const code = functionCode(
+      { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
+      { isStrict: false, isAsyncGenerator: false },
+    );
+    addNode(code);
+    return undefined;
+  };
+
+  const entry = files[0];
+  if (entry.kind === "script" && files.length > 1) {
+    addDefinition(
+      defineOperator(
+        "ModuleNode1",
+        [],
+        recordOf([
+          ["file", numeral(1)],
+          ["kind", string("script")],
+          ["targets", getTargets(entry)],
+          ["names", getNames(entry)],
+          ["failures", getFailures(entry)],
+        ]),
+      ),
+    );
+  }
+  // A JSON file's node: its text without a byte order mark, which Node strips, where it's valid.
+  const jsonCode = (file: ProgramFile, number: number) => {
+    addDefinition(
+      defineOperator(
+        `ModuleNode${number}`,
+        [],
+        recordOf([
+          ["file", numeral(number)],
+          ["kind", string("json")],
+          ["isValid", getBool(file.json !== undefined)],
+          ["text", codeUnits((file.json ?? "").replace(/^\uFEFF/, ""))],
+        ]),
+      ),
+    );
+    return undefined;
+  };
+  // An ES module with an early error, which Node fails to parse where it loads it.
+  const rejectedCode = (number: number) => {
+    addDefinition(
+      defineOperator(
+        `ModuleNode${number}`,
+        [],
+        recordOf([
+          ["file", numeral(number)],
+          ["kind", string("rejected")],
+        ]),
+      ),
+    );
+    return undefined;
+  };
+  const hostCode = (file: ProgramFile, number: number) => {
+    const innerStatement = file.sourceFile.statements[0];
+    const wrapper =
+      ts.isExpressionStatement(innerStatement) &&
+      ts.isParenthesizedExpression(innerStatement.expression)
+        ? innerStatement.expression.expression
+        : undefined;
+    if (wrapper === undefined || !ts.isFunctionExpression(wrapper)) {
+      throw new TlaTypeScriptError(
+        "tla-ts can't read the host's code for import()",
+        innerStatement,
+      );
+    }
+    const code = functionCode(
+      { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
+      { isStrict: true, isAsyncGenerator: false },
+    );
+    addDefinition(
+      defineOperator(
+        `ModuleNode${number}`,
+        [],
+        recordOf([
+          ["file", numeral(number)],
+          ["kind", string("host")],
+          ["code", code],
+        ]),
+      ),
+    );
+    return undefined;
+  };
+  const moduleDeclarations = files.map((file, index) => {
+    currentFile = index + 1;
+    return file.kind === "host"
+      ? hostCode(file, index + 1)
+      : file.kind === "module"
+        ? file.isRejected === true
+          ? rejectedCode(index + 1)
+          : moduleCode(file, index + 1)
+        : file.kind === "commonjs"
+          ? commonJsCode(file, index + 1)
+          : file.kind === "json"
+            ? jsonCode(file, index + 1)
+            : undefined;
+  });
+  currentFile = 0;
+  const program =
+    entry.kind === "module"
+      ? apply("RunModuleNode", ["s", apply("ModuleNode", [numeral(1)])])
+      : entry.kind === "commonjs"
+        ? apply("RequireFile", ["s", numeral(1), numeral(0)])
+        : apply(script(entry.sourceFile), ["s"]);
+  const evalEntries = evals.sources.map((source): EvalEntry =>
+    source.kind !== "parsed"
+      ? source
+      : { kind: "compiled", key: source.key, ...evalCode(source.sourceFile, source.key.isStrict) },
+  );
+  const functionEntries = evals.functions.map((source): FunctionEntry =>
+    source.kind !== "parsed"
+      ? source
+      : {
+          kind: "compiled",
+          key: source.key,
+          code: functionCode(
+            {
+              node: source.node,
+              parameters: source.node.parameters,
+              body: source.node.body,
+              kind: "normal",
+            },
+            { isStrict: false, isAsyncGenerator: false },
+          ),
+          production: `${FUNCTION_PRODUCTIONS[getFlavor(source.node)]}Expression`,
+        },
+  );
+  const defineDispatch = (
+    name: string,
+    params: string[],
+    id: string,
+    innerCount: number,
+    getArm: (id: number) => Operand,
+    message: string,
+  ) =>
+    addDefinition(
+      defineOperator(
+        name,
+        params,
+        onLine(
+          toCode(
+            innerCount === 0 ? getUnreachable(message) : getDispatch(id, 1, innerCount, getArm),
+          ),
+          2,
+        ),
+      ),
+    );
+  defineDispatch(
+    "InstantiateCode",
+    ["s", "ctx", "id"],
+    "id",
+    instantiations.length,
+    (code) => instantiations[code - 1]("s", "ctx"),
+    "tla-ts can't instantiate a function the program doesn't declare",
+  );
+  defineDispatch(
+    "CallCode",
+    ["s", "f", "ctx", "args", "id"],
+    "id",
+    codes.length,
+    (code) => apply(`Code${code}`, ["s", "f", "ctx", "args"]),
+    "tla-ts can't call a function the program doesn't define",
+  );
+  defineDispatch(
+    "RunBody",
+    ["s", "ctx", "body"],
+    "body.code",
+    bodies.length,
+    (number) => bodies[number - 1]("s", "ctx"),
+    "tla-ts can't run a generator the program doesn't define",
+  );
+  for (const code of codes) {
+    if (code.definition !== undefined) addDefinition(code.definition, code.file);
+  }
+  defineDispatch(
+    "LoopIteration",
+    ["s", "ctx", "loop", "v"],
+    "loop.id",
+    loops.length,
+    (id) => apply(`Loop${id}`, ["s", "ctx", "loop", "v"]),
+    "tla-ts can't run a loop the program doesn't have",
+  );
+  for (const current of loops) {
+    if (current.body !== undefined) {
+      addDefinition(
+        defineOperator(`Loop${current.id}`, ["s", "ctx", "loop", "v"], onLine(current.body, 2)),
+        current.file,
+      );
+    }
+  }
+  defineDispatch(
+    "ModuleNode",
+    ["id"],
+    "id",
+    files.length === 1 && entry.kind === "script" ? 0 : files.length,
+    (number) => `ModuleNode${number}`,
+    "tla-ts can't load a module the program doesn't have",
+  );
+  defineDispatch(
+    "ModuleDeclarations",
+    ["s", "ctx", "node"],
+    "node.file",
+    moduleDeclarations.length,
+    (number) => {
+      const declarations = moduleDeclarations[number - 1];
+      return declarations === undefined
+        ? getUnreachable("tla-ts can't link a module the program doesn't have")
+        : apply(declarations, ["s", "ctx"]);
+    },
+    "",
+  );
+  addDefinition(defineOperator("Program", ["s"], program));
+  addDefinition(
+    defineOperator(
+      "IsEmptyFunctionCode",
+      ["id"],
+      apply("\\in", ["id", setOf(emptyFunctionCodes.map(numeral))]),
+    ),
+  );
+  const sources = sourceFiles.map((sourceFile) =>
+    getSourceString(
+      (sourceSegments.get(sourceFile) ?? [])
+        .map((segment) => sourceFile.text.slice(segment.start, segment.end))
+        .join(""),
+    ),
+  );
+  const getSourcePosition = (offset: string) =>
+    apply("+", [subscript("t", [numeral(2)]), apply("-", [offset, numeral(1)])]);
+  const sourceDefinitions = [
+    ...sources.map((source, position) =>
+      defineOperator(`SourceText${position + 1}`, [], string(source.value)),
+    ),
+    defineOperator("SourcePatches", [], tuple(sources.map((source) => getPatches(source.patches)))),
+    defineOperator(
+      "SourceUnits",
+      ["t"],
+      onLine(
+        withInnerLines(
+          letIn(
+            [
+              defineOperator(
+                "u",
+                [],
+                apply("StringUnits", [
+                  apply("SubSeq", [
+                    subscript(
+                      tuple(sources.map((_value, position) => `SourceText${position + 1}`)),
+                      [subscript("t", [numeral(1)])],
+                    ),
+                    subscript("t", [numeral(2)]),
+                    subscript("t", [numeral(3)]),
+                  ]),
+                ]),
+              ),
+              onLine(
+                defineOperator("p", [], subscript("SourcePatches", [subscript("t", [numeral(1)])])),
+                6,
+              ),
+            ],
+            functionOf(
+              [boundIn("i", apply("DOMAIN", ["u"]))],
+              ifThen(
+                apply("\\in", [getSourcePosition("i"), apply("DOMAIN", ["p"])]),
+                subscript("p", [getSourcePosition("i")]),
+                subscript("u", ["i"]),
+              ),
+            ),
+          ),
+          2,
+        ),
+        2,
+      ),
+    ),
+  ];
+  return {
+    definitions: [...sourceDefinitions, ...definitions].map((definition): CodeDefinition => ({
+      name: getDefinitionName(definition),
+      arity: getDefinitionArity(definition),
+      code: definition,
+    })),
+    definitionFiles: [
+      ...sourceDefinitions.map((_definition, index) => (index < files.length ? index + 1 : 0)),
+      ...definitionFiles,
+    ],
+    evals: evals.hasCalls ? { entries: evalEntries, functions: functionEntries } : undefined,
+    regions,
+    words,
+    identifiers,
+    isAsync,
+  };
+};

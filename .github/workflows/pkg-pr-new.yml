@@ -1,0 +1,48 @@
+name: Publish Any Commit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/tla-ts/**"
+      - "!packages/tla-ts/tests/**"
+      - "!packages/tla-ts/benchmarks/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/pkg-pr-new.yml"
+  pull_request:
+    paths:
+      - "packages/tla-ts/**"
+      - "!packages/tla-ts/tests/**"
+      - "!packages/tla-ts/benchmarks/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/pkg-pr-new.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pkg-pr-new-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: "pnpm"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Publish
+        run: pnpx pkg-pr-new publish --compact ./packages/tla-ts

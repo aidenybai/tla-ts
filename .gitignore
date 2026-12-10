@@ -1,0 +1,32 @@
+node_modules
+!packages/tla-ts/tests/fixtures/**/node_modules
+.DS_Store
+.env
+dist
+**/*.tgz
+coverage
+# A directory of the conformance suite's tests, not a coverage report.
+!packages/conformance/test/tlc/cli/coverage/
+*.tsbuildinfo
+
+# copied into the package by prepack
+packages/tla-ts/README.md
+packages/tla-ts/LICENSE
+packages/tla-ts/tests/conformance/.corpora
+packages/tla-ts/tests/conformance/.library
+packages/tla-ts/tests/conformance/.results.json
+packages/tla-ts/tests/conformance/.sany-results.json
+packages/tla-ts/tests/conformance/.smt-results.json
+packages/tla-ts/tests/conformance/.tlapm.json
+packages/tla-ts/tests/conformance/.tlapm-results.json
+packages/tla-ts/tests/conformance/.proofs
+packages/tla-ts/tests/conformance/.smt-encode-results.json
+packages/tla-ts/tests/conformance/.isabelle-encode-results.json
+packages/tla-ts/tests/conformance/.prove-results.json
+packages/tla-ts/tests/conformance/.prove-benchmark.json
+packages/tla-ts/.scripts
+packages/tla-ts/.scripts-*
+
+packages/conformance/.oracles
+packages/conformance/.results
+packages/conformance/.scripts

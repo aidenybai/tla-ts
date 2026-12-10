@@ -1,0 +1,32 @@
+declare module "virtual:site-data" {
+  export const examples: import("@/lib/site-data").CompiledExample[];
+  export const benchmarks: import("@/lib/site-data").Benchmark[];
+  export const prompt: string;
+  export const install: import("@/lib/site-data").Source;
+  export const reference: import("@/lib/site-data").ContentSection[];
+  export const snippets: Record<string, import("@/lib/site-data").Source>;
+}
+
+declare module "virtual:initial-compilation" {
+  const compilation: import("@/lib/compilation").Precompiled;
+  export default compilation;
+}
+
+declare module "virtual:compilations" {
+  export const compilations: Record<string, () => Promise<import("@/lib/compilation").Precompiled>>;
+}
+
+declare module "virtual:outlines" {
+  const outlines: Record<string, string>;
+  export default outlines;
+}
+
+declare module "virtual:typescript-libraries" {
+  const libraries: ReadonlyMap<string, string>;
+  export default libraries;
+}
+
+declare module "virtual:package-files" {
+  const files: ReadonlyMap<string, string>;
+  export default files;
+}

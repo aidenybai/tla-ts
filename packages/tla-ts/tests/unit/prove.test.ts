@@ -1,0 +1,97 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vite-plus/test";
+import { prove, type ProofObligation, type ProveOptions } from "../../src";
+import { getObligations } from "../../src/obligations";
+import { encodeForBackend } from "../../src/prover/prove";
+import { TLAPM_LIBRARY } from "../../src/prover/tlapm-library";
+import { getModuleLoader } from "./check-harness";
+
+const DIRECTORY = join(import.meta.dirname, "../fixtures/prove");
+
+const loadModule = getModuleLoader("prove");
+
+const proveFixture = (name: string, options: Partial<ProveOptions> = {}) =>
+  prove({ source: loadModule(name) ?? "", loadModule, ...options });
+
+const getCommands = (script: string) =>
+  script
+    .split("\n")
+    .filter((line) => !line.startsWith(";"))
+    .join(" ")
+    .split(/\s+/)
+    .join(" ")
+    .trim();
+
+const encodeFixture = (name: string, obligationId: number) => {
+  const obligation = getObligations(
+    [{ file: `${name}.tla`, source: loadModule(name) ?? "" }],
+    (moduleName) => {
+      const source = loadModule(moduleName) ?? TLAPM_LIBRARY.get(moduleName);
+      return source === undefined ? undefined : { file: `${moduleName}.tla`, source };
+    },
+  )
+    .flatMap((result) => result.obligations)
+    .find((innerObligation) => innerObligation.id === obligationId);
+  if (!obligation) throw new Error(`no obligation ${obligationId}`);
+  return encodeForBackend(obligation, "smt", { caseErrors: 0 });
+};
+
+describe("prove follows tlapm's default method", () => {
+  it("proves what tlapm proves, with the prover tlapm used", async () => {
+    const result = await proveFixture("HourClock_proof");
+    expect(
+      result.obligations.map((obligation) => [
+        obligation.id,
+        obligation.status === "proved" ? obligation.prover : obligation.status,
+      ]),
+    ).toEqual([
+      [1, "ls4"],
+      [2, "trivial"],
+      [3, "trivial"],
+      [4, "trivial"],
+      [5, "smt"],
+      [6, "smt"],
+    ]);
+  });
+
+  it("reports each obligation as it finishes", async () => {
+    const reported: ProofObligation[] = [];
+    const result = await proveFixture("HourClock_proof", {
+      onObligation: (obligation) => reported.push(obligation),
+    });
+    expect(reported).toEqual(result.obligations);
+    expect(result.obligations).toHaveLength(6);
+  });
+
+  it("stops when its signal aborts", async () => {
+    const controller = new AbortController();
+    const proving = proveFixture("HourClock_proof", {
+      signal: controller.signal,
+      onObligation: () => controller.abort(),
+    });
+    await expect(proving).rejects.toThrow(controller.signal.reason);
+  });
+
+  it("fails only the obligation whose method is malformed", async () => {
+    const result = await proveFixture("smt_rlimit_bad_test");
+    expect(result.obligations.map((obligation) => [obligation.id, obligation.status])).toEqual([
+      [1, "failed"],
+      [2, "trivial"],
+    ]);
+  });
+});
+
+describe("SMT-LIB encoding matches tlapm", () => {
+  it("encodes an action with an IF and a primed variable", () => {
+    expect(getCommands(encodeFixture("HourClock_proof", 6))).toBe(
+      getCommands(readFileSync(join(DIRECTORY, "HourClock_proof-6.smt"), "utf8")),
+    );
+  });
+
+  it("flattens functions and shares the ones with the same body", () => {
+    expect(getCommands(encodeFixture("Simple_proof", 7))).toBe(
+      getCommands(readFileSync(join(DIRECTORY, "Simple_proof-7.smt"), "utf8")),
+    );
+  });
+});

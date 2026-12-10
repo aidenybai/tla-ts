@@ -1,0 +1,914 @@
+import { spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { join } from "node:path";
+import { MessageChannel, Worker } from "node:worker_threads";
+import { describe, expect, it } from "vite-plus/test";
+import { compileTypeScriptFile } from "../../src/cli/typescript";
+import {
+  addSeenFingerprint,
+  createSeenFingerprints,
+  getStateHash,
+  hasSeenFingerprint,
+  writeStateFingerprint,
+} from "../../src/fingerprints";
+import { getJsTlaRuntime } from "../../src/compile";
+import { parseConfig } from "../../src/config";
+import {
+  CanonicalOut,
+  createCanonicalOut,
+  getCanonicalOutNumbers,
+  createPlanLevels,
+  createSlotPlan,
+  getMadeKey,
+  makeRecord,
+} from "../../src/js-tla-canonical";
+import { natives } from "../../src/js-tla-native";
+import { createCheckEnvironment, reportStartup } from "../../src/search";
+import {
+  encodeWorkerModules,
+  readWorkerProgram,
+  type WorkerProgram,
+} from "../../src/typescript/spec/worker-program";
+import { getBuiltBody } from "../../src/lazy-body";
+import { TokenLocation } from "../../src/source-location";
+import { encodeWorkerValues, installWorkerValues } from "../../src/typescript/spec/worker-values";
+import {
+  addLocalCost,
+  addOverheadCost,
+  addTableObjects,
+  createExpansionCosts,
+  createObjectTable,
+  createSuccessorList,
+  extendStringOrder,
+  getClaimLimit,
+  getClaimWord,
+  getStatusWord,
+  STARTED,
+  STOPPED,
+  WORKER_GONE,
+  type WorkerStart,
+} from "../../src/successor-workers";
+import { createStateDecoder, createStateEncoder } from "../../src/transfer";
+import type { PreparedModule } from "../../src/tlc/order";
+import { createEnvironment } from "../../src/environment";
+import type { OperatorLevels } from "../../src/levels";
+import type { PlainRecord } from "../../src/plain-module";
+import { type LetOwners, type LocalFacts, noteLetOwners } from "../../src/dependencies";
+import type { Environment } from "../../src/evaluate";
+import { type Definition, type Expression, getDefinitionExpressions } from "../../src/ast";
+import { forEachChild } from "../../src/instances";
+import { DIST_CLI } from "./cli-harness";
+import {
+  CanonicalPage,
+  createModelValue,
+  createRecord,
+  createSet,
+  createSortedFunction,
+  createTuple,
+  createWrittenRecord,
+  EDGE_STARTS,
+  formatValue,
+  getRankedStrings,
+  setStringOrder,
+  type FunctionValue,
+  getDomainInterval,
+  getFunctionDomain,
+  getValueFingerprint,
+  getValueHash,
+  PAGE_SIZE,
+  type LazyFunctionValue,
+  type Value,
+} from "../../src/values";
+
+const describeValue = (value: Value): unknown => {
+  if (typeof value !== "object") return value;
+  if (value.kind === "ModelValue" || value.kind === "Interval") return value;
+  if (value instanceof CanonicalPage) {
+    return {
+      page: [...value.edges],
+      flags: value.flags,
+      hash: value.hash,
+      fingerprint: value.fingerprint,
+      hashes: [...value.hashes],
+      fingerprints: [...value.fingerprints],
+      locations: value.locations,
+      sources: value.sources.map(describeValue),
+      records: value.records.map((record) =>
+        record === undefined ? "unmade" : describeValue(record),
+      ),
+      isMade: value.made !== undefined,
+    };
+  }
+  if (value.kind === "Set") {
+    return {
+      class: value.constructor.name,
+      flags: value.flags,
+      hash: value.hash,
+      fingerprint: value.fingerprint,
+      elements: value.elements.map(describeValue),
+      written: value.writtenElements?.map(describeValue),
+    };
+  }
+  if (value.kind === "LazyFunction") {
+    return { lazy: value.enumerated && describeValue(value.enumerated), flags: value.flags };
+  }
+  if (value.kind === "Function") {
+    return {
+      class: value.constructor.name,
+      functionClass: value.functionClass,
+      flags: value.flags,
+      hash: value.hash,
+      fingerprint: value.fingerprint,
+      domain: value.domain.map(describeValue),
+      range: value.range.map(describeValue),
+      written: value.writtenKeys?.map(describeValue),
+    };
+  }
+  return formatValue(value);
+};
+
+const toFunction = (value: Value): FunctionValue => {
+  if (typeof value !== "object" || value.kind !== "Function") throw new Error("not a function");
+  return value;
+};
+
+const getRoundTrip = (
+  states: Value[][],
+  base?: ReadonlyMap<object, number>,
+  readBase?: object[],
+) => {
+  const encoder = createStateEncoder();
+  const isEncoded = states.every((state) => encoder.encode(state, base));
+  const objectLists: object[][] = [];
+  const read = createStateDecoder(states[0].length)(encoder.finish(), readBase, objectLists);
+  return { isEncoded, states: read, objects: encoder.getObjects(), objectLists };
+};
+
+const createPage = () => {
+  const records = [createRecord([["a", 1]]), createRecord([["a", 2]])];
+  const page = new CanonicalPage(
+    Int32Array.from([0, 1, 2]),
+    [undefined, undefined],
+    [undefined, undefined],
+    records,
+    [undefined, records[1]],
+    Int32Array.from([7, 8]),
+    Int32Array.from([9, 10]),
+    11,
+    makeRecord,
+    undefined,
+  );
+  page.fingerprint = 13;
+  return page;
+};
+
+const createParent = (): Value[] => {
+  const written = createWrittenRecord(["a", "b"], [1, 0], [2, 1], ["b", "a"]);
+  const set = createSet([3, 1, 2]);
+  set.flags = 1;
+  set.writtenElements = [3, 1, 2];
+  const shared = createTuple([1, 2]);
+  shared.hash = 17;
+  const lazy: LazyFunctionValue = {
+    kind: "LazyFunction",
+    domain: createSet([1]),
+    apply: () => 0,
+    isApplicationObserved: false,
+    enumerated: createTuple([0]),
+    flags: 2,
+  };
+  return [
+    createPage(),
+    createTuple([written, set, createModelValue("m"), { kind: "Interval", low: 1, high: 3 }]),
+    createTuple([shared, shared, lazy, "text"]),
+  ];
+};
+
+const createLocatedPage = () => {
+  const ref = createRecord([
+    ["type", "object"],
+    ["id", 3],
+  ]);
+  const inner = createRecord([
+    ["x", 4],
+    ["y", 7],
+  ]);
+  const source = createRecord([
+    ["a", ref],
+    ["b", inner],
+    ["c", 9],
+  ]);
+  const getStep = (record: Value, field: string) => toFunction(record).domain.indexOf(field) << 1;
+  const plain = createRecord([["d", 1]]);
+  const first = EDGE_STARTS + PAGE_SIZE + 1;
+  const edges = new Int32Array(first + 2);
+  edges[EDGE_STARTS] = first;
+  edges[EDGE_STARTS + 1] = first + 2;
+  edges[first] = 12;
+  edges[first + 1] = -8;
+  const located = [0, 1, getStep(source, "a"), 1, 2, getStep(source, "b"), getStep(inner, "x")];
+  return new CanonicalPage(
+    edges,
+    [located, undefined],
+    [undefined, undefined],
+    [source, plain],
+    [undefined, plain],
+    Int32Array.from([0, 0]),
+    Int32Array.from([
+      getMadeKey(
+        createPlanLevels(),
+        edges,
+        first,
+        createSlotPlan(source, getValueHash(source), located),
+        1,
+      ),
+      getValueFingerprint(plain),
+    ]),
+    0,
+    makeRecord,
+    undefined,
+  );
+};
+
+describe("a page's fingerprint", () => {
+  it("is the fingerprint of the records it would make, which it leaves unmade", () => {
+    const page = createLocatedPage();
+    const made = createTuple([
+      createRecord([
+        [
+          "a",
+          createRecord([
+            ["type", "object"],
+            ["id", 12],
+          ]),
+        ],
+        [
+          "b",
+          createRecord([
+            ["x", 8],
+            ["y", 7],
+          ]),
+        ],
+        ["c", 9],
+      ]),
+      createRecord([["d", 1]]),
+    ]);
+    expect([getValueFingerprint(page), page.records[0]]).toEqual([
+      getValueFingerprint(made),
+      undefined,
+    ]);
+    expect(getValueFingerprint(createTuple(createLocatedPage().range))).toBe(
+      getValueFingerprint(made),
+    );
+  });
+});
+
+describe("a worker's states", () => {
+  it("read back as the values the worker holds, flags, hashes, written order and pages too", () => {
+    const parent = createParent();
+    const read = getRoundTrip([parent]);
+    const tuple = read.states[0][2];
+    expect([
+      read.isEncoded,
+      read.states[0].map(describeValue),
+      read.states[0][0] instanceof CanonicalPage,
+      typeof tuple === "object" && tuple.kind === "Function" && tuple.range[0] === tuple.range[1],
+    ]).toEqual([true, parent.map(describeValue), true, true]);
+  });
+
+  it("share the values that a successor keeps of its state with the reader's copy of the state", () => {
+    const parent = createParent();
+    const trip = getRoundTrip([parent]);
+    const copy = trip.states[0];
+    const numbers = new Map(trip.objectLists[0].map((object, number) => [object, number]));
+    const kept = toFunction(copy[1]).range;
+    const successor = [copy[0], createTuple([kept[0], "changed", ...kept.slice(2)]), copy[2]];
+    const read = getRoundTrip([successor], numbers, trip.objects).states[0];
+    expect([
+      read.map(describeValue),
+      read[0] === parent[0],
+      read[2] === parent[2],
+      toFunction(read[1]).range[0] === toFunction(parent[1]).range[0],
+    ]).toEqual([successor.map(describeValue), true, true, true]);
+  });
+
+  it("read back a function over an interval that starts at 0 over the same interval", () => {
+    const zeroBased = createSortedFunction(
+      getFunctionDomain({ kind: "Interval", low: 0, high: 2 }),
+      [5, 6, 7],
+    );
+    const read = toFunction(getRoundTrip([[zeroBased]]).states[0][0]);
+    expect([describeValue(read), getDomainInterval(read.domain)]).toEqual([
+      describeValue(zeroBased),
+      { kind: "Interval", low: 0, high: 2 },
+    ]);
+  });
+
+  it("written against the table of earlier states read back as the states the search holds", () => {
+    const first = createParent();
+    const kept = toFunction(first[1]).range;
+    const second = [first[0], createTuple([kept[0], "changed", ...kept.slice(2)]), first[2]];
+    const searchTable = createObjectTable(0);
+    const workerTable = createObjectTable(0);
+    const read = [first, second].map((state) => {
+      const encoder = createStateEncoder();
+      expect(encoder.encode(state, searchTable.numbers)).toBe(true);
+      addTableObjects(searchTable, encoder.getObjects());
+      const encoded = encoder.finish();
+      const objectLists: object[][] = [];
+      const copy = createStateDecoder(state.length)(encoded, workerTable.objects, objectLists)[0];
+      addTableObjects(workerTable, objectLists[0] ?? []);
+      return { copy, words: encoded.words.length };
+    });
+    expect([
+      read.map((item) => item.copy.map(describeValue)),
+      read[1].copy[0] === read[0].copy[0],
+      read[1].copy[2] === read[0].copy[2],
+      read[1].words < read[0].words,
+      workerTable.objects.length,
+    ]).toEqual([
+      [first.map(describeValue), second.map(describeValue)],
+      true,
+      true,
+      true,
+      searchTable.objects.length,
+    ]);
+  });
+
+  it("keep the walk log of a canonical state, for the canonical forms of its steps", () => {
+    const out = createCanonicalOut(
+      Int32Array.of(5, 3, 20, 7),
+      Int32Array.of(9),
+      Int32Array.of(9, 12),
+    );
+    const state = createRecord([
+      ["objs", createRecord([["size", 25]])],
+      ["out", out],
+    ]);
+    const read = getRoundTrip([[state]]).states[0][0];
+    const readOut =
+      typeof read === "object" && read.kind === "Function" ? read.range[1] : undefined;
+    expect(
+      readOut instanceof CanonicalOut && [
+        [...getCanonicalOutNumbers(readOut)],
+        [...readOut.log.weakMaps],
+        [...readOut.log.weakNodes],
+        readOut.log.state === read,
+      ],
+    ).toEqual([[5, 3, 20, 7], [9], [9, 12], true]);
+  });
+
+  it("written one by one keep the values that can be written, and what they share", () => {
+    const shared = createTuple([1, 2]);
+    const later = createTuple([5, 6]);
+    const broken = createTuple([shared, createTuple([3]), 2.5]);
+    const values: Value[] = [
+      createTuple([shared]),
+      broken,
+      createSet([shared, later]),
+      createTuple([later, 7]),
+    ];
+    const encoder = createStateEncoder();
+    const kept = encoder.encodeEach(values);
+    const read = createStateDecoder(kept.length)(encoder.finish())[0];
+    const set = read[1];
+    const isShared = (value: Value) =>
+      typeof set === "object" && set.kind === "Set" && set.elements.includes(value);
+    expect([
+      kept,
+      read.map(describeValue),
+      isShared(toFunction(read[0]).range[0]),
+      isShared(toFunction(read[2]).range[0]),
+    ]).toEqual([[0, 2, 3], [values[0], values[2], values[3]].map(describeValue), true, true]);
+  });
+
+  it("leave to the search a value that the worker can't write as it is", () => {
+    const observed: LazyFunctionValue = {
+      kind: "LazyFunction",
+      domain: createSet([1]),
+      apply: () => 0,
+      isApplicationObserved: true,
+      enumerated: createTuple([0]),
+    };
+    expect(getRoundTrip([[1, observed]]).isEncoded).toBe(false);
+  });
+});
+
+const getStateKey = (state: Value[]) => {
+  const fingerprint = new Int32Array(2);
+  writeStateFingerprint(state, fingerprint);
+  return [getStateHash(state), fingerprint[0], fingerprint[1]] as const;
+};
+
+describe("the fingerprints a search shares with its workers", () => {
+  it("hold each state the search added, as it grows, and no other state", () => {
+    const seen = createSeenFingerprints();
+    const keys = [...Array(20_000).keys()].map((index) =>
+      getStateKey([index, createTuple([index % 7, "x"])]),
+    );
+    for (const key of keys) addSeenFingerprint(seen, ...key);
+    const unseen = [...Array(2_000).keys()].map((index) =>
+      getStateKey([index, createTuple([index % 7, "y"])]),
+    );
+    expect([
+      keys.every((key) => hasSeenFingerprint(seen.slots, ...key)),
+      unseen.some((key) => hasSeenFingerprint(seen.slots, ...key)),
+      seen.size,
+    ]).toEqual([true, false, keys.length]);
+  });
+
+  it("hold a fingerprint only with the hash and both words it was added with", () => {
+    const seen = createSeenFingerprints();
+    addSeenFingerprint(seen, 5, 7, 11);
+    expect([
+      hasSeenFingerprint(seen.slots, 5, 7, 11),
+      hasSeenFingerprint(seen.slots, 6, 7, 11),
+      hasSeenFingerprint(seen.slots, 5, 7, 12),
+      hasSeenFingerprint(seen.slots, 5, 8, 11),
+    ]).toEqual([true, false, false, false]);
+  });
+
+  it("keep, in the buffer a worker read before they grew, the states added until then", () => {
+    const seen = createSeenFingerprints();
+    const keys = [...Array(10_000).keys()].map((index) => getStateKey([index]));
+    const firstSlots = seen.slots;
+    const grownAt = keys.findIndex((key) => {
+      addSeenFingerprint(seen, ...key);
+      return seen.slots !== firstSlots;
+    });
+    expect([
+      grownAt > 0,
+      keys.slice(0, grownAt).every((key) => hasSeenFingerprint(firstSlots, ...key)),
+      hasSeenFingerprint(firstSlots, ...keys[grownAt]),
+      hasSeenFingerprint(seen.slots, ...keys[grownAt]),
+    ]).toEqual([true, true, false, true]);
+  });
+});
+
+const getKeptSuccessors = (isRepeatSkipped: boolean) => {
+  const seen = createSeenFingerprints();
+  addSeenFingerprint(seen, ...getStateKey([createTuple([9, "seen"])]));
+  const successors = createSuccessorList(seen.slots, isRepeatSkipped);
+  const states: Value[][] = [
+    [createTuple([1, "a"])],
+    [createTuple([2, "b"])],
+    [createTuple([1, "a"])],
+    [createTuple([9, "seen"])],
+    [createTuple([2, "b"])],
+    [createTuple([3, "c"])],
+    [createTuple([3936, "c"])],
+    [createTuple([5927, "c"])],
+  ];
+  for (const state of states) successors.add(state);
+  return {
+    kept: successors.states.map((state) => (state === undefined ? -1 : states.indexOf(state))),
+    repeats: successors.repeats,
+    keys: Array.from(states.keys(), (position) => [
+      successors.hashes[position],
+      successors.fingerprints[2 * position],
+      successors.fingerprints[2 * position + 1],
+    ]),
+    expected: states.map(getStateKey),
+  };
+};
+
+describe("the successors a worker keeps of a state it expands", () => {
+  it("are the first with each fingerprint, none that the search has seen, and each one's key", () => {
+    const successors = getKeptSuccessors(true);
+    expect(successors.kept).toEqual([0, 1, -1, -1, -1, 5, 6, 7]);
+    expect(successors.repeats).toEqual([-1, -1, 0, -1, 1, -1, -1, -1]);
+    expect(successors.keys).toEqual(successors.expected);
+  });
+
+  it("keep a successor whose hash alone repeats an earlier one's", () => {
+    const successors = getKeptSuccessors(true);
+    const keys = successors.keys;
+    expect([keys[7][0] === keys[6][0], keys[7][1] === keys[6][1], successors.kept[7]]).toEqual([
+      true,
+      false,
+      7,
+    ]);
+  });
+
+  it("are each that the search hasn't seen where the search keeps repeated successors", () => {
+    expect(getKeptSuccessors(false).kept).toEqual([0, 1, 2, -1, 4, 5, 6, 7]);
+  });
+});
+
+const getCosts = (local: number[], overhead: number[]) => {
+  const costs = createExpansionCosts();
+  for (const time of local) addLocalCost(costs, time);
+  for (const time of overhead) addOverheadCost(costs, time);
+  return costs;
+};
+
+describe("the strings a worker ranks once its search has started", () => {
+  it("follow its own in the search's order, where its own are the search's first", () => {
+    setStringOrder(["a", "b"]);
+    expect(extendStringOrder(["a", "b", "c", "d"])).toBe(true);
+    expect(getRankedStrings()).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("are none where it ranked a string the search hasn't, or out of the search's order", () => {
+    setStringOrder(["a", "c"]);
+    expect(extendStringOrder(["a", "b", "c"])).toBe(false);
+    expect(getRankedStrings()).toEqual(["a", "c"]);
+  });
+});
+
+describe("the states a search lets its workers claim", () => {
+  it("are the search's and the one after it until a worker has expanded a state", () => {
+    expect(getClaimLimit(getCosts([900, 1100], []), 10, 64, 10, 4)).toBe(12);
+  });
+
+  it("are a window while a worker's state costs it less than the search's own expansions", () => {
+    expect(getClaimLimit(getCosts([1000], Array(10).fill(200)), 10, 64, 10, 4)).toBe(74);
+  });
+
+  it("are the search's and the one after it while a worker's state costs it more than the search's own expansions", () => {
+    expect(getClaimLimit(getCosts([300, 500, 700], [400, 800]), 10, 64, 10, 4)).toBe(12);
+  });
+
+  it("are none while fewer states wait than there are workers, however cheap a worker's state is", () => {
+    expect(getClaimLimit(getCosts([1000], Array(10).fill(200)), 10, 64, 3, 4)).toBe(10);
+  });
+});
+
+const WORKERS = join(import.meta.dirname, "../fixtures/typescript/workers");
+
+const getLocatedDump = (value: unknown) =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    item instanceof TokenLocation
+      ? { line: item.line, column: item.column, range: item.range }
+      : ArrayBuffer.isView(item)
+        ? undefined
+        : item,
+  );
+
+const checkWorkers = (file: string, args: string[], variables?: NodeJS.ProcessEnv) =>
+  spawnSync(
+    process.execPath,
+    [DIST_CLI, file, "-fp", "1", "-seed", "1", "-noGenerateSpecTE", ...args],
+    { cwd: WORKERS, encoding: "utf8", env: { ...process.env, ...variables } },
+  );
+
+const getShown = (stdout: string) =>
+  stdout
+    .split("\n")
+    .filter((line) => !/^(?:Running |Starting\.\.\.|Progress\(|Finished in )/.test(line))
+    .map((line) => line.replace(/ at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.$/, "."));
+
+const linkCode = (
+  compiled: Awaited<ReturnType<typeof compileTypeScriptFile>>,
+  preparedModules: readonly PreparedModule[],
+  localFacts?: LocalFacts,
+) => {
+  const found: LocalFacts[] = [];
+  const records: PlainRecord[] = [];
+  const code = preparedModules.find((module) => module.name === "ProgramCode")?.module;
+  const environment = createEnvironment(parseConfig(compiled.config), {
+    source: compiled.source,
+    loadModule: compiled.loadModule,
+    preparedModules,
+    natives,
+    onPlainModule: (module, record) => {
+      if (module === code) records.push(record());
+    },
+    localFacts,
+    onLocalFacts: (local) => {
+      found.push(local);
+    },
+    print: () => {},
+    files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+  }).environment;
+  return { environment, found, records };
+};
+
+const getLetEffects = (environment: Environment) => {
+  const effects: (number | undefined)[] = [];
+  const visit = (expression: Expression) => {
+    if (expression.kind === "Let") {
+      for (const definition of expression.definitions) {
+        effects.push(environment.facts.getLetEffects(definition));
+      }
+    }
+    forEachChild(expression, visit);
+  };
+  for (const definition of environment.facts.ids.keys()) {
+    if (definition.kind === "Operator") visit(definition.body);
+  }
+  return effects;
+};
+
+const getLetOwnerNames = (definitions: readonly Definition[], letOwners: LetOwners | undefined) => {
+  const names: string[] = [];
+  const visit = (expression: Expression) => {
+    if (expression.kind === "Let") {
+      for (const definition of expression.definitions) {
+        names.push(`${definition.name} in ${String(letOwners?.get(definition)?.name)}`);
+      }
+    }
+    forEachChild(expression, visit);
+  };
+  for (const definition of definitions) {
+    for (const expression of getDefinitionExpressions(definition)) visit(expression);
+  }
+  return names;
+};
+
+describe("a worker's program", () => {
+  it("lays out the program's code as the compile did", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const written = structuredClone(encodeWorkerModules(compiled.preparedModules)());
+    const prepared = readWorkerProgram(written, await getJsTlaRuntime());
+    const getCode = (modules: readonly PreparedModule[]) =>
+      modules.find((module) => module.name === "ProgramCode");
+    expect(written.modules.map((module) => module.kind)).toContain("layout");
+    expect(getCode(prepared)?.module).toEqual(getCode(compiled.preparedModules)?.module);
+    expect(getCode(prepared)?.checkedLiterals?.size).toBe(
+      getCode(compiled.preparedModules)?.checkedLiterals?.size,
+    );
+  });
+
+  it("lays out the program's code as the compile did after another file compiles", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const getProgram = encodeWorkerModules(compiled.preparedModules);
+    await compileTypeScriptFile(join(WORKERS, "walk.ts"));
+    const prepared = readWorkerProgram(structuredClone(getProgram()), await getJsTlaRuntime());
+    const getCode = (modules: readonly PreparedModule[]) =>
+      modules.find((module) => module.name === "ProgramCode");
+    expect(getCode(prepared)?.module).toEqual(getCode(compiled.preparedModules)?.module);
+  });
+
+  it("builds each body of the program's code on its first read, with the facts the compile derived", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "walk.ts"));
+    const runtime = await getJsTlaRuntime();
+    const getCode = (modules: readonly PreparedModule[]) =>
+      modules.find((module) => module.name === "ProgramCode");
+    const written = encodeWorkerModules(compiled.preparedModules)();
+    const layout = written.modules.find((module) => module.kind === "layout");
+    const checked = linkCode(compiled, compiled.preparedModules);
+    const workerModules = readWorkerProgram(
+      { ...structuredClone(written), plain: checked.records[0] },
+      runtime,
+    );
+    const lazy = getCode(workerModules);
+    const eager = getCode(compiled.preparedModules);
+    expect(
+      lazy?.module.definitions.filter((definition) => getBuiltBody(definition) === undefined)
+        .length,
+    ).toBe(layout?.kind === "layout" ? layout.shipped.trees.length / 3 : -1);
+    const replayed = linkCode(compiled, workerModules, checked.found[0]);
+    const dump = getLocatedDump(lazy?.module);
+    expect(dump).toBe(getLocatedDump(eager?.module));
+    const eagerOwners: LetOwners = new WeakMap();
+    for (const definition of eager?.module.definitions ?? [])
+      noteLetOwners(definition, eagerOwners);
+    const owners = getLetOwnerNames(lazy?.module.definitions ?? [], lazy?.letOwners);
+    expect(owners).toEqual(getLetOwnerNames(eager?.module.definitions ?? [], eagerOwners));
+    expect(owners.some((owner) => owner.endsWith(" in undefined"))).toBe(false);
+    expect([lazy?.hasLetInstances, lazy?.checkedLiterals?.size, lazy?.texts]).toEqual([
+      eager?.hasLetInstances,
+      eager?.checkedLiterals?.size,
+      eager?.texts,
+    ]);
+    expect(Array.from(replayed.environment.facts.rows)).toEqual(
+      Array.from(checked.environment.facts.rows),
+    );
+    expect(getLetEffects(replayed.environment)).toEqual(getLetEffects(checked.environment));
+    const getReadDump = (program: WorkerProgram) =>
+      getLocatedDump(getCode(readWorkerProgram(program, runtime))?.module);
+    const unshifted = getReadDump(structuredClone(written));
+    if (layout?.kind === "layout") layout.shipped.trees[0] += 1;
+    expect(getReadDump(structuredClone(written))).not.toBe(unshifted);
+  });
+
+  it("reads the compile's code rows in place and keeps no copy of them or of the layout", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const written = encodeWorkerModules(compiled.preparedModules)();
+    const layout = written.modules.find((module) => module.kind === "layout");
+    const prepared = readWorkerProgram(structuredClone(written), await getJsTlaRuntime());
+    const code = prepared.find((module) => module.name === "ProgramCode");
+    expect(
+      layout?.kind === "layout" &&
+        [layout.rows.kinds, layout.rows.names, layout.rows.operands].map(
+          (rows) => rows.buffer instanceof SharedArrayBuffer,
+        ),
+    ).toEqual([true, true, true]);
+    expect(code?.layout).toBeUndefined();
+    expect(() => code?.text).toThrow("A check's worker doesn't hold its program's text.");
+  });
+
+  it("starts the spec that the check started, with the values of its startup", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const config = parseConfig(compiled.config);
+    const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
+    const written = encodeWorkerModules(compiled.preparedModules)();
+    const check = createCheckEnvironment(
+      config,
+      { ...settings, preparedModules: compiled.preparedModules },
+      () => {},
+    );
+    reportStartup(check.specification, config, undefined);
+    const strings = getRankedStrings();
+    const values = structuredClone(
+      encodeWorkerValues(compiled.preparedModules, check.specification.environment).values,
+    );
+    const program = structuredClone(written);
+    const prepared = readWorkerProgram(program, await getJsTlaRuntime());
+    const worker = createCheckEnvironment(
+      config,
+      { ...settings, preparedModules: prepared, rankedStrings: strings },
+      () => {},
+    );
+    installWorkerValues(values, prepared, worker.specification.environment);
+    reportStartup(worker.specification, config, undefined);
+    const getValues = (environment: typeof worker.specification.environment) =>
+      [...environment.facts.ids].flatMap((entry) => {
+        const value = environment.startupValues[entry[1]];
+        return value === undefined ? [] : [[entry[0].name, formatValue(value)]];
+      });
+    expect(values.valued.length).toBeGreaterThan(0);
+    expect(getValues(worker.specification.environment)).toEqual(
+      getValues(check.specification.environment),
+    );
+    expect(getRankedStrings()).toEqual(strings);
+  });
+
+  it("reads a state that holds the runtime's initial state as the worker's own", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const config = parseConfig(compiled.config);
+    const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
+    const written = encodeWorkerModules(compiled.preparedModules)();
+    const check = createCheckEnvironment(
+      config,
+      { ...settings, preparedModules: compiled.preparedModules },
+      () => {},
+    );
+    reportStartup(check.specification, config, undefined);
+    const strings = getRankedStrings();
+    const encoded = encodeWorkerValues(compiled.preparedModules, check.specification.environment);
+    const program = structuredClone(written);
+    const prepared = readWorkerProgram(program, await getJsTlaRuntime());
+    const worker = createCheckEnvironment(
+      config,
+      { ...settings, preparedModules: prepared, rankedStrings: strings },
+      () => {},
+    );
+    const environment = worker.specification.environment;
+    const seeds = installWorkerValues(structuredClone(encoded.values), prepared, environment);
+    const getNamedValues = (inner: typeof environment) =>
+      new Map([...inner.facts.ids].map((entry) => [entry[0].name, inner.startupValues[entry[1]]]));
+    const searchValue = getNamedValues(check.specification.environment).get("InitialState");
+    const workerValue = getNamedValues(environment).get("InitialState");
+    const encoder = createStateEncoder();
+    expect(
+      searchValue !== undefined &&
+        encoder.encode([searchValue], createObjectTable(0, encoded.objects).numbers),
+    ).toBe(true);
+    const read = createStateDecoder(1)(encoder.finish(), createObjectTable(0, seeds).objects)[0];
+    expect([workerValue !== undefined, read[0] === workerValue]).toEqual([true, true]);
+  });
+
+  it("replays the check's plain check of its program, with the names and levels it found", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "walk.ts"));
+    const config = parseConfig(compiled.config);
+    const written = encodeWorkerModules(compiled.preparedModules)();
+    const link = (preparedModules: readonly PreparedModule[]) => {
+      const code = preparedModules.find((module) => module.name === "ProgramCode")?.module;
+      const levels: (OperatorLevels | undefined)[][] = [];
+      const records: PlainRecord[] = [];
+      createEnvironment(config, {
+        source: compiled.source,
+        loadModule: compiled.loadModule,
+        preparedModules,
+        onModuleLevels: (module, moduleLevels) => {
+          if (module.name === "ProgramCode") levels.push(moduleLevels);
+        },
+        onPlainModule: (module, record) => {
+          if (module === code) records.push(record());
+        },
+        print: () => {},
+        files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+      });
+      return { code, levels, records };
+    };
+    const checked = link(compiled.preparedModules);
+    const record = checked.records[0];
+    const replayed = link(
+      readWorkerProgram({ ...structuredClone(written), plain: record }, await getJsTlaRuntime()),
+    );
+    expect([checked.records.length, record.count > 0, checked.levels.length]).toEqual([1, true, 1]);
+    expect(record.names.buffer).toBeInstanceOf(SharedArrayBuffer);
+    expect(replayed.records).toEqual([]);
+    expect(replayed.code).toEqual(checked.code);
+    expect(replayed.levels).toEqual(checked.levels);
+  });
+
+  it("gives a worker the local facts the check found, so it reads the facts the check read", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "walk.ts"));
+    const written = encodeWorkerModules(compiled.preparedModules)();
+    const checked = linkCode(compiled, compiled.preparedModules);
+    const found = checked.found;
+    const replayed = linkCode(
+      compiled,
+      readWorkerProgram(
+        { ...structuredClone(written), plain: checked.records[0] },
+        await getJsTlaRuntime(),
+      ),
+      found[0],
+    );
+    const checkedEffects = getLetEffects(checked.environment);
+    expect([found.length, found[0].rows.buffer instanceof SharedArrayBuffer]).toEqual([1, true]);
+    expect(checkedEffects.some((effects) => effects !== undefined)).toBe(true);
+    expect(Array.from(replayed.environment.facts.rows)).toEqual(
+      Array.from(checked.environment.facts.rows),
+    );
+    expect(getLetEffects(replayed.environment)).toEqual(checkedEffects);
+  });
+});
+
+describe("a check on several workers", () => {
+  it("reports the states, the violation and its trace that one worker does", () => {
+    const one = checkWorkers("grid.ts", ["-workers", "1"]);
+    const several = checkWorkers("grid.ts", ["-workers", "2"]);
+    expect([several.status, getShown(several.stdout)]).toEqual([one.status, getShown(one.stdout)]);
+    expect(getShown(one.stdout)).toEqual(
+      expect.arrayContaining([
+        "Error: Invariant notCorner is violated.",
+        "1322 states generated, 361 distinct states found, 5 states left on queue.",
+      ]),
+    );
+  });
+
+  it("reports the states that one worker does where each state has one path to it", () => {
+    const one = checkWorkers("tree.ts", ["-workers", "1"]);
+    const several = checkWorkers("tree.ts", ["-workers", "2"]);
+    expect([several.status, getShown(several.stdout)]).toEqual([one.status, getShown(one.stdout)]);
+    expect(getShown(one.stdout)).toContain(
+      "1093 states generated, 1093 distinct states found, 0 states left on queue.",
+    );
+  });
+
+  it("start once a state waits behind the one the search expands, however many there are", () => {
+    const one = checkWorkers("grid.ts", ["-workers", "1"]);
+    const several = checkWorkers("grid.ts", ["-workers", "8"], { NODE_DEBUG: "worker" });
+    expect([
+      several.status,
+      getShown(several.stdout),
+      several.stderr.match(/created Worker/g)?.length ?? 0,
+    ]).toEqual([one.status, getShown(one.stdout), 2]);
+  });
+
+  it("never start where no state waits behind the one the search expands", () => {
+    const checked = spawnSync(
+      process.execPath,
+      [DIST_CLI, "still.ts", "-fp", "1", "-seed", "1", "-noGenerateSpecTE", "-workers", "4"],
+      { cwd: WORKERS, encoding: "utf8", env: { ...process.env, NODE_DEBUG: "worker" } },
+    );
+    expect([
+      checked.status,
+      getShown(checked.stdout).find((line) => line.includes("distinct states found")),
+      checked.stderr.match(/created Worker/g)?.length ?? 0,
+    ]).toEqual([0, "1 states generated, 1 distinct states found, 0 states left on queue.", 1]);
+  });
+
+  it("all start when the check launches them, before a worker has paid for its states", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const count = 4;
+    const control = new Int32Array(new SharedArrayBuffer(4 * (getClaimWord(count - 1) + 1)));
+    control[STOPPED] = 1;
+    control[STARTED] = 1;
+    const channels = Array.from({ length: count }, () => new MessageChannel());
+    const supervisor = new Worker(join(DIST_CLI, "../successor-worker.js"), {
+      workerData: {
+        start: {
+          source: compiled.source,
+          program: encodeWorkerModules(compiled.preparedModules)(),
+          config: parseConfig(compiled.config),
+          settings: {},
+          modules: [],
+          classes: [],
+          strings: getRankedStrings(),
+          control,
+          window: 16 * count,
+          seen: createSeenFingerprints().slots.buffer,
+        } satisfies WorkerStart,
+        ports: channels.map((channel) => channel.port2),
+        heapLimitMb: 4096,
+      },
+      transferList: channels.map((channel) => channel.port2),
+    });
+    await once(supervisor, "exit");
+    for (const channel of channels) channel.port1.close();
+    expect(
+      Array.from({ length: count }, (_value, worker) =>
+        Atomics.load(control, getStatusWord(worker)),
+      ),
+    ).toEqual(Array(count).fill(WORKER_GONE));
+  });
+
+  it("is the default only for a large program, whose workers start before its search ends", () => {
+    expect(checkWorkers("grid.ts", []).stdout).toContain(" with 1 worker on ");
+  });
+});

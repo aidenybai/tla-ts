@@ -1,0 +1,90 @@
+import { existsSync, readFileSync } from "node:fs";
+import { basename, join, relative } from "node:path";
+import { SmtParseError } from "../src/errors";
+import { decideSmt } from "../src/prover/smt/solver/solver";
+import { CONFORMANCE_DIRECTORY, getOption, listFiles, writeResults } from "./corpora";
+import { getSmtVerdict, PROOF_INPUTS_DIRECTORY, type BackendVerdict } from "./proof-records";
+
+type Outcome = "proved" | "missed" | "extra" | "unsound" | "unproved";
+
+const RESULTS_PATH = join(CONFORMANCE_DIRECTORY, ".smt-results.json");
+
+const TIME_LIMIT_MS = 5000;
+const WALL_LIMIT_MS = 10 * TIME_LIMIT_MS;
+
+const decide = (text: string) => {
+  try {
+    return decideSmt(text, { timeLimitMs: WALL_LIMIT_MS });
+  } catch (error) {
+    if (error instanceof SmtParseError) return "unknown";
+    throw error;
+  }
+};
+
+const getOutcome = (z3: BackendVerdict, ours: BackendVerdict, isInTime: boolean): Outcome => {
+  if ((ours === "unsat" && z3 === "sat") || (ours === "sat" && z3 === "unsat")) return "unsound";
+  if (ours === "unsat" && isInTime) return z3 === "unsat" ? "proved" : "extra";
+  return z3 === "unsat" ? "missed" : "unproved";
+};
+
+const filter = getOption("--filter");
+const inputs = existsSync(PROOF_INPUTS_DIRECTORY)
+  ? listFiles(PROOF_INPUTS_DIRECTORY).filter(
+      (path) =>
+        (path.endsWith(".smt") || path.endsWith(".smt2")) &&
+        existsSync(`${path}.out`) &&
+        (filter === undefined || path.includes(filter)),
+    )
+  : [];
+if (inputs.length === 0)
+  console.log(`no recorded inputs in ${PROOF_INPUTS_DIRECTORY}, run conformance:record-proofs`);
+const results = inputs.map((path) => {
+  const z3 = getSmtVerdict(readFileSync(`${path}.out`, "utf8"));
+  const text = readFileSync(path, "utf8");
+  const start = performance.now();
+  const startCpu = process.cpuUsage();
+  const ours = decide(text);
+  const cpu = process.cpuUsage(startCpu);
+  const timeMs = Math.round(performance.now() - start);
+  const cpuMs = Math.round((cpu.user + cpu.system) / 1000);
+  const outcome = getOutcome(z3, ours, cpuMs <= TIME_LIMIT_MS);
+  const wallOutcome = getOutcome(z3, ours, timeMs <= TIME_LIMIT_MS);
+  const id = relative(PROOF_INPUTS_DIRECTORY, path);
+  if (outcome === "missed" || outcome === "extra" || outcome === "unsound")
+    console.log(
+      `${outcome.padEnd(8)} ${id} (z3 ${z3}, ours ${ours}, ${cpuMs} ms cpu, ${timeMs} ms)`,
+    );
+  return { id, z3, ours, outcome, wallOutcome, cpuMs, timeMs };
+});
+writeResults(RESULTS_PATH, results);
+
+const report = (title: string, outcomes: Outcome[], times: number[]) => {
+  const counts = new Map<Outcome, number>();
+  for (const outcome of outcomes) counts.set(outcome, (counts.get(outcome) ?? 0) + 1);
+  const sorted = times.toSorted((left, right) => left - right);
+  const getPercentile = (fraction: number) =>
+    sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))] ?? 0;
+  console.log("");
+  console.log(title);
+  console.log(`proved by both: ${counts.get("proved") ?? 0}`);
+  console.log(`missed (Z3 unsat, ours not): ${counts.get("missed") ?? 0}`);
+  console.log(`extra (ours unsat, Z3 unknown): ${counts.get("extra") ?? 0}`);
+  console.log(`unsound (ours contradicts Z3): ${counts.get("unsound") ?? 0}`);
+  console.log(`unproved by both: ${counts.get("unproved") ?? 0}`);
+  console.log(
+    `time: median ${getPercentile(0.5)} ms, p90 ${getPercentile(0.9)} ms, p99 ${getPercentile(0.99)} ms, max ${getPercentile(1)} ms`,
+  );
+  return counts.get("unsound") ?? 0;
+};
+const unsoundCount = report(
+  "within 5 s of CPU time, the estimate for an idle core:",
+  results.map((result) => result.outcome),
+  results.map((result) => result.cpuMs),
+);
+report(
+  "within 5 s of wall-clock time:",
+  results.map((result) => result.wallOutcome),
+  results.map((result) => result.timeMs),
+);
+console.log(`inputs: ${results.length} (${basename(RESULTS_PATH)} has the details)`);
+if (unsoundCount > 0) process.exitCode = 1;

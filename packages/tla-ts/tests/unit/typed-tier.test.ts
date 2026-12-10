@@ -1,0 +1,1451 @@
+import { existsSync, readFileSync } from "node:fs";
+import { Session } from "node:inspector/promises";
+import { join } from "node:path";
+import { describe, expect, it } from "vite-plus/test";
+import { check, type CheckProgress, formatValue } from "../../src";
+import { type CheckOptions, checkSequentially, type SearchStatistics } from "../../src/check";
+import { checkWithClock } from "../../src/parallel";
+import { UNEXPECTED_EXCEPTION, WRONG_INVOCATION_EXCEPTION } from "../../src/errors";
+import { getActualProbability } from "../../src/tlc/summary";
+import { formatCallStackLines } from "./check-harness";
+
+const FIXTURES = join(import.meta.dirname, "../fixtures/typed-tier");
+
+// TLC's default set bound, given explicitly, keeps the search on the interpreter.
+const INTERPRETED_SET_SIZE = 1_000_000;
+
+const SET_BOUND_FAILURE = `${WRONG_INVOCATION_EXCEPTION}Attempted to construct a set with too many elements (>1000000).`;
+
+const getModuleLoader = (directory: string) => (module: string) => {
+  const path = join(directory, `${module}.tla`);
+  return existsSync(path) ? readFileSync(path, "utf8") : undefined;
+};
+
+const readFixture = (directory: string, name: string) => ({
+  source: readFileSync(join(directory, `${name}.tla`), "utf8"),
+  config: readFileSync(join(directory, `${name}.cfg`), "utf8"),
+  loadModule: getModuleLoader(directory),
+});
+
+const getPrintedLines = async (directory: string, name: string, isTyped: boolean) => {
+  const lines: string[] = [];
+  await check({
+    ...readFixture(directory, name),
+    maxSetSize: isTyped ? undefined : INTERPRETED_SET_SIZE,
+    onPrint: (line) => lines.push(String(line)),
+  });
+  return lines;
+};
+
+const checkFixture = (
+  name: string,
+  isWarningEnabled: boolean,
+  isTyped = true,
+  maxSetSize = isTyped ? undefined : INTERPRETED_SET_SIZE,
+) => check({ ...readFixture(FIXTURES, name), isWarningEnabled, maxSetSize });
+
+const checkOnTier = async (options: CheckOptions) => {
+  let isTierDeclined = false;
+  const markTierDeclined = () => {
+    isTierDeclined = true;
+    return undefined;
+  };
+  const result = await checkSequentially(
+    options,
+    0,
+    { now: () => 0 },
+    { checkInParallel: markTierDeclined },
+  );
+  return {
+    isTierDeclined,
+    counts: [result.generatedStates, result.distinctStates, result.depth],
+    message: result.failure?.message,
+  };
+};
+
+describe("typed tier matches TLC", () => {
+  it.each([
+    ["ForallBranches", 10],
+    ["LetBranches", 6],
+    ["ArgumentBranches", 6],
+    ["Arithmetic", 269],
+    ["MixedValues", 109],
+    ["SequenceOperators", 15],
+    ["SubsetBounds", 881],
+    ["RefinedBounds", 158],
+    ["RepeatedActions", 547],
+    ["FunctionDefinitions", 5533],
+    ["SortedSequences", 3637],
+    ["SymmetricProcesses", 553],
+    ["SymmetricFunctions", 1361],
+    ["SymmetricCounters", 1102],
+    ["SubsetOrder", 20],
+    ["SubsetUnions", 1033],
+    ["ActionProperties", 34],
+    ["RecordMembership", 18],
+    ["MaskGroups", 97],
+    ["UnionSets", 1417],
+    ["UnionMembership", 161],
+    ["SubsetMembership", 161],
+    ["InitialComparers", 4],
+    ["LateFields", 45],
+    ["PrimedDefinitions", 129],
+    ["IntervalSequences", 110],
+    ["NullableRecords", 121],
+    ["CaseArms", 13],
+    ["LetInit", 88],
+    ["AssertHolds", 46],
+    ["SparseLog", 666],
+    ["SparseSymmetry", 109],
+    ["FlattenChunks", 293],
+    ["FilteredMembership", 280],
+    ["RecordBounds", 215],
+    ["RecordFieldOrder", 11],
+    ["RecordSetValues", 43],
+    ["SparseHistory", 79],
+    ["StringFields", 97],
+    ["PrimedLets", 69],
+    ["EmptyReplies", 63],
+    ["EnabledGuards", 14],
+    ["IntegerUnions", 124],
+    ["ProjectedViews", 23],
+    ["SymmetricViews", 41],
+    ["OptionValues", 35],
+    ["SymmetricOptions", 145],
+    ["RecordBags", 32],
+    ["BoundOrder", 9],
+    ["MessageBags", 41],
+    ["BagDifferences", 41],
+    ["SparseSequences", 1063],
+    ["LateSparseSequences", 1063],
+    ["SparseConstructions", 11],
+    ["RecursiveOperators", 441],
+    ["GameOfLife", 1024],
+    ["LoopArguments", 31],
+    ["AsymmetricViews", 11],
+    ["SubSeqPrefixes", 1149],
+    ["SingletonSets", 29],
+    ["MappedDuplicates", 22],
+    ["ScrambledImages", 21],
+    ["SparseBags", 13],
+    ["PartialSteps", 4],
+    ["FairProcesses", 55],
+    ["PermutedSchedules", 85],
+    ["InfiniteDifference", 8],
+    ["HeterogeneousTuples", 52],
+    ["SymmetricTuples", 289],
+    ["FiniteChecks", 4],
+    ["ProductSets", 1159],
+    ["RecordMerge", 15],
+    ["GuessedFunctions", 29],
+    ["ValueOverride", 9],
+    ["NestedFolds", 233],
+    ["DomainFunctions", 41],
+    ["SubsetDifference", 14],
+    ["EmptyResponses", 19],
+    ["MissingSegments", 145],
+    ["SymmetricOrbits", 9361],
+    ["SymmetricRotations", 2971],
+    ["LetFunctionWays", 235],
+    ["RecursiveMessages", 481],
+    ["SymmetricMessages", 91],
+    ["StreamedSteps", 37],
+    ["ConstantFunctions", 20001],
+    ["MappedInstance", 145],
+    ["PairedFunctions", 1601],
+    ["InfiniteSubsets", 385],
+    ["AssignedPrimes", 13],
+    ["SubstitutedConstants", 13],
+    ["EnabledSubstitution", 14],
+    ["SharedArguments", 41],
+    ["PrimedExpressions", 19],
+    ["Powers", 31],
+    ["PrimedEnabled", 4],
+    ["PrimedEnabledDef", 4],
+    ["EnabledAfterStep", 9],
+    ["UnusedInstance", 12],
+    ["ProductPairs", 7],
+    ["LetRecursion", 23],
+    ["ZeroBasedFunctions", 37],
+    ["BoundedQueues", 55],
+    ["TupleFunctions", 14],
+    ["PendingRequests", 2523],
+    ["SwappedValues", 3],
+    ["QueuedPairs", 353],
+    ["SharedStepAtoms", 14],
+    ["InstancedSpec", 12],
+    ["InitialFunctions", 3456],
+    ["InitialFilters", 288],
+    ["InlineChain", 4],
+    ["AssumedClosure", 5],
+    ["AssumedPaths", 5],
+    ["LoopDependentBounds", 3],
+    ["StepLoopBounds", 541],
+    ["ConstantTables", 151],
+    ["FairDisjuncts", 337],
+    ["ScalarMemberships", 96],
+  ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
+    const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
+    expect(results.map((result) => result.generatedStates)).toEqual([
+      generatedStates,
+      generatedStates,
+    ]);
+  });
+
+  it.each([
+    ["ActionFails", "liveness-violation", "Falls"],
+    ["InitialFails", "liveness-violation", "StartsLow"],
+    ["InstancedProcesses", "liveness-violation", "Visits"],
+    ["UnionOutside", "invariant-violation", "TypeOK"],
+    ["SubsetOutside", "invariant-violation", "TypeOK"],
+    ["PrimedShrinks", "liveness-violation", "Shrinks"],
+    ["NullableOutside", "invariant-violation", "Low"],
+    ["NullableDomain", "error", undefined],
+    ["AssertFails", "error", undefined],
+    ["SparseMissing", "error", undefined],
+    ["SparseSuffix", "error", undefined],
+    ["TupleLengths", "error", undefined],
+    ["TupleWidening", "error", undefined],
+    ["UnassignedSubscript", "error", undefined],
+    ["OperatorDomains", "error", undefined],
+    ["SubSeqRanges", "error", undefined],
+    ["MissingFields", "error", undefined],
+    ["MissingSegmentRead", "error", undefined],
+    ["UnenumerableImages", "error", undefined],
+    ["TupleDomain", "error", undefined],
+    ["EmptyMembership", "error", undefined],
+  ])("reports the property %s violates, as TLC does", async (name, status, property) => {
+    const result = await checkFixture(name, true);
+    expect([result.status, result.violation?.name]).toEqual([status, property]);
+  });
+
+  it.each([
+    "DeadlockedCounters",
+    "SymmetricDeadlock",
+    "ShallowDeadlock",
+    "ConstrainedDeadlock",
+    "ProjectedDeadlock",
+  ])("reports the deadlock in %s as the interpreter does", async (name) => {
+    const [typed, interpreted] = await Promise.all([
+      checkFixture(name, true),
+      checkFixture(name, true, false),
+    ]);
+    expect(typed).toEqual(interpreted);
+  });
+
+  it.each([
+    ["ViolatedCounters", "invariant-violation", "Bounded", [36, 16, 2, 6, 6]],
+    ["ConstrainedViolation", "invariant-violation", "Low", [13, 9, 3, 4, 4]],
+    ["LiveViolation", "invariant-violation", "Short", [21, 12, 1, 6, 6]],
+    ["SymmetricViolation", "invariant-violation", "Few", [20, 9, 1, 6, 6]],
+    ["ViolatedStep", "liveness-violation", "Monotone", [37, 23, 3, 8, 8]],
+    ["SubsetUnionViolation", "invariant-violation", "Small", [13, 13, 10, 3, 3]],
+    ["ConjunctChecks", "invariant-violation", "Invariant", [34, 19, 1, 7, 8]],
+    ["BoundedZeroSequences", "invariant-violation", "Short", [15, 15, 7, 4, 4]],
+    ["MappedUnions", "invariant-violation", "Apart", [64, 27, 1, 14, 14]],
+    ["InitialUnions", "invariant-violation", "Apart", [80, 80, 80, 1, 1]],
+    ["SubsetRanges", "invariant-violation", "Mixed", [341, 341, 255, 2, 2]],
+    ["ActionConstraints", "liveness-violation", "Reaches", [77, 25, 0, 9, 4]],
+    ["SharedStepAtomsStuck", "liveness-violation", "Grows", [13, 9, 0, 5, 5]],
+    ["ParameterSteps", "liveness-violation", "Both", [4, 3, 0, 3, 3]],
+    ["ParameterProperties", "liveness-violation", "StepLow", [3, 3, 0, 3, 3]],
+    ["SparseFunctionSets", "invariant-violation", "Small", [3, 3, 1, 2, 2]],
+    ["ActionArguments", "invariant-violation", "Small", [27, 14, 4, 4, 4]],
+    ["FairDisjunctsViolated", "liveness-violation", "AllDone", [337, 64, 0, 7, 5]],
+    [
+      "RefinedVotes",
+      "liveness-violation",
+      "line 14, col 17 to line 14, col 41 of module VoteRounds",
+      [6, 6, 3, 3, 3],
+    ],
+  ])(
+    "reports where %s breaks a property as TLC does, as the interpreter does",
+    async (name, status, property, counts) => {
+      const [typed, interpreted] = await Promise.all([
+        checkFixture(name, true),
+        checkFixture(name, true, false),
+      ]);
+      expect([
+        typed.status,
+        typed.violation?.name,
+        [
+          typed.generatedStates,
+          typed.distinctStates,
+          typed.queuedStates,
+          typed.depth,
+          typed.violation?.trace.length,
+        ],
+      ]).toEqual([status, property, counts]);
+      expect(typed).toEqual(interpreted);
+    },
+  );
+
+  it("reads the fourth variable in a map over a set of keys, past the values the map builds, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE MapShadow ----\nEXTENDS Integers, Sequences\nVARIABLES d, f, x, w\nInit == d = {1, 2} /\\ f = [i \\in d |-> 0] /\\ x = 0 /\\ w = <<1, 2, 3>>\nNext == f[1] = 0 /\\ f' = [i \\in d |-> Len(w)] /\\ UNCHANGED <<d, x, w>>\nInv == \\A i \\in DOMAIN f : f[i] # 3\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+    });
+    expect([
+      result.status,
+      result.violation?.name,
+      result.violation?.trace.map((step) => formatValue(step.state.f)),
+      [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+    ]).toEqual(["invariant-violation", "Inv", ["<<0, 0>>", "<<3, 3>>"], [2, 2, 0, 2]]);
+  });
+
+  it.each([
+    "FairProcesses",
+    "StarvedProcesses",
+    "PartialStepsReached",
+    "LiveComparers",
+    "EnabledInstance",
+    "InstancedProcesses",
+    "LetFunctionEquality",
+    "LiveDeadlock",
+    "LiveDeadlockMissed",
+    "LiveDeadlockViolated",
+    "PartialEnabled",
+    "PartialEnabledStarved",
+    "SymmetricLiveness",
+    "SymmetricStarvation",
+    "UnchangedInstance",
+    "MappedInstance",
+    "PairedFunctions",
+    "AssignedPrimes",
+    "SubstitutedConstants",
+    "EnabledSubstitution",
+    "EnabledSubstitutionStarved",
+    "EnabledAfterStep",
+    "EnabledAfterStepStarved",
+    "EnabledReadsStep",
+    "UnusedInstance",
+    "ProductPairs",
+    "LetRecursion",
+    "ZeroBasedFunctions",
+    "BoundedQueues",
+    "PrimedExpressions",
+    "PowerOverflow",
+    "PrimedAliases",
+    "UnchangedFunctions",
+    "ActionFails",
+    "InitialFails",
+    "PrimedShrinks",
+    "LateCycle",
+    "PendingRequests",
+    "SharedStepAtoms",
+    "InstancedSpec",
+  ])("checks %s as the interpreter does", async (name) => {
+    const [typed, interpreted] = await Promise.all([
+      checkFixture(name, true),
+      checkFixture(name, true, false),
+    ]);
+    expect(typed).toEqual(interpreted);
+  });
+
+  it.each([
+    ["FunctionDefinitions", "success", [5533, 919, 0, 11, undefined]],
+    ["SymmetricOrbits", "success", [9361, 780, 0, 17, undefined]],
+    ["FairProcesses", "success", [55, 27, 0, 7, undefined]],
+    ["ViolatedCounters", "invariant-violation", [36, 16, 2, 6, 6]],
+    ["ViolatedStep", "liveness-violation", [37, 23, 3, 8, 8]],
+    ["DeadlockedCounters", "deadlock", [17, 11, 0, 5, 5]],
+    ["ActionFails", "liveness-violation", [4, 3, 1, 2, 2]],
+  ])(
+    "reports %s as TLC does when it writes a trace spec, as the interpreter does",
+    async (name, status, counts) => {
+      const [typed, interpreted] = await Promise.all(
+        [undefined, INTERPRETED_SET_SIZE].map(async (maxSetSize) => {
+          const written = new Map<string, string | Uint8Array>();
+          const result = await check({
+            source: readFileSync(join(FIXTURES, `${name}.tla`), "utf8"),
+            config: readFileSync(join(FIXTURES, `${name}.cfg`), "utf8"),
+            isWarningEnabled: true,
+            maxSetSize,
+            writeFile: (path, content) => written.set(path, content),
+            traceSpec: { module: `${name}_TTrace`, traceFile: `${name}_TTrace.bin` },
+          });
+          return {
+            ...result,
+            traceSpec: result.traceSpec?.replace(/\\\* Generated on .*/, ""),
+            written,
+          };
+        }),
+      );
+      expect([
+        typed.status,
+        [
+          typed.generatedStates,
+          typed.distinctStates,
+          typed.queuedStates,
+          typed.depth,
+          typed.violation?.trace.length,
+        ],
+      ]).toEqual([status, counts]);
+      expect(typed).toEqual(interpreted);
+    },
+  );
+
+  it.each(["default", "final", "off"] as const)(
+    "reports a deadlock past a stuttering violation with the %s liveness check, as the interpreter does",
+    async (livenessCheck) => {
+      const [typed, interpreted] = await Promise.all(
+        [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
+          check({
+            source: readFileSync(join(FIXTURES, "LateDeadlock.tla"), "utf8"),
+            config: readFileSync(join(FIXTURES, "LateDeadlock.cfg"), "utf8"),
+            maxSetSize,
+            livenessCheck,
+          }),
+        ),
+      );
+      expect([typed.status, typed.distinctStates]).toEqual(["deadlock", 2001]);
+      expect(typed).toEqual(interpreted);
+    },
+  );
+
+  it.each(["default", "final", "off"] as const)(
+    "reports the progress of the %s liveness check, as the interpreter does",
+    async (livenessCheck) => {
+      const getKinds = async (maxSetSize: number | undefined) => {
+        const kinds: string[] = [];
+        await check({
+          source: readFileSync(join(FIXTURES, "FairProcesses.tla"), "utf8"),
+          config: readFileSync(join(FIXTURES, "FairProcesses.cfg"), "utf8"),
+          maxSetSize,
+          livenessCheck,
+          onProgress: (progress) => kinds.push(progress.kind),
+        });
+        return kinds;
+      };
+      expect(await getKinds(undefined)).toEqual(await getKinds(INTERPRETED_SET_SIZE));
+    },
+  );
+
+  it("reports the first assumption that is false, as TLC does", async () => {
+    const result = await checkFixture("ViolatedAssumption", true);
+    expect([result.status, result.violation?.name]).toEqual([
+      "assumption-violation",
+      "line 7, col 8 to line 7, col 62 of module ViolatedAssumption",
+    ]);
+  });
+
+  it("reports TLC's error where evaluating an assumption fails", async () => {
+    const result = await checkFixture("FailedAssumption", true);
+    expect([result.status, result.violation?.name, result.violation?.message]).toEqual([
+      "assumption-violation",
+      "line 4, col 8 to line 4, col 54 of module FailedAssumption",
+      "Attempted to compute the value of an expression of form\nCHOOSE x \\in S: P, but no element of S satisfied P.\nline 4, col 25 to line 4, col 49 of module FailedAssumption",
+    ]);
+  });
+
+  it("evaluates a constant definition that failed as it started again where an assumption uses it, as TLC does", async () => {
+    const lines: string[] = [];
+    const result = await check({
+      source: readFileSync(join(FIXTURES, "FailedPrint.tla"), "utf8"),
+      config: readFileSync(join(FIXTURES, "FailedPrint.cfg"), "utf8"),
+      onPrint: (line) => lines.push(String(line)),
+    });
+    expect([lines, result.status, result.violation?.message]).toEqual([
+      ["1", "1", "1"],
+      "assumption-violation",
+      "Attempted to compute the value of an expression of form\nCHOOSE x \\in S: P, but no element of S satisfied P.\nline 3, col 26 to line 3, col 47 of module FailedPrint",
+    ]);
+  });
+
+  it("reports TLC's error where an assumption reads a variable through a replaced operator", async () => {
+    const result = await checkFixture("StateAssumption", true);
+    expect([result.status, result.violation?.message]).toEqual([
+      "assumption-violation",
+      "In evaluation, the identifier x is either undefined or not an operator.\nline 7, col 9 to line 7, col 9 of module StateAssumption",
+    ]);
+  });
+
+  it("reports TLC's error comparing a function on an interval with one on model values", async () => {
+    const result = await checkFixture("MixedKeys", true);
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      "Attempted to compare an integer with non-integer:\nm1.",
+    ]);
+  });
+
+  it("reports TLC's error ordering a function on an interval with one on model values", async () => {
+    const result = await checkFixture("MixedKeyOrder", true);
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare integer with non-integer\nm1.",
+    ]);
+  });
+
+  it("compiles functions on integer and model value keys that it compares, as TLC compares them", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyMaps"))).toEqual({
+      isTierDeclined: false,
+      counts: [16, 16, 4],
+    });
+  });
+
+  it.each([
+    [
+      "MismatchedFilter",
+      "line 4, col 8 to line 4, col 74 of module MismatchedFilter",
+      "Attempted to check if the value:\n<<1, 1, 1>>\nis an element of a set of 2-tuples.",
+    ],
+    [
+      "OutsideDomain",
+      "line 4, col 8 to line 4, col 86 of module OutsideDomain",
+      "In applying the function\n[n \\in Nat, v \\in 1..2 |-> <expression line 4, col 40 to line 4, col 71 of module OutsideDomain>],\nthe argument number 2 is:\n3\nwhich is not in the function's domain (Nat \\X 1..2).\n",
+    ],
+  ])("reports TLC's error where %s's assumption fails", async (name, assumption, message) => {
+    const result = await checkFixture(name, true);
+    expect([result.status, result.violation?.name, result.violation?.message]).toEqual([
+      "assumption-violation",
+      assumption,
+      message,
+    ]);
+  });
+
+  it("reports TLC's error where a set outgrows maxSetSize, as the interpreter does", async () => {
+    const [typed, interpreted] = await Promise.all([
+      checkFixture("GrowingSet", false, true, 20),
+      checkFixture("GrowingSet", false, false, 20),
+    ]);
+    expect(typed.failure?.message).toContain("too many elements (>20)");
+    expect(typed).toEqual(interpreted);
+  });
+
+  const getIntervalSizeMessage = (interval: string) =>
+    `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Size of interval value exceeds the maximum representable size (32bits): ${interval}.`;
+
+  it.each([
+    [
+      "(CHOOSE n \\in 0..2147483647 : TRUE) = x",
+      "0..2147483647",
+      [
+        "Line 5, column 9 to line 5, column 70 in M",
+        "Line 5, column 9 to line 5, column 27 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 27 in M",
+        "Line 5, column 32 to line 5, column 70 in M",
+        "Line 5, column 33 to line 5, column 65 in M",
+      ],
+    ],
+    [
+      "\\E n \\in 0..2147483647 : n = x",
+      "0..2147483647",
+      [
+        "Line 5, column 9 to line 5, column 61 in M",
+        "Line 5, column 9 to line 5, column 27 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 27 in M",
+        "Line 5, column 32 to line 5, column 61 in M",
+      ],
+    ],
+    [
+      "\\A n \\in 0..2147483647 : n >= 0",
+      "0..2147483647",
+      [
+        "Line 5, column 9 to line 5, column 62 in M",
+        "Line 5, column 9 to line 5, column 27 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 27 in M",
+        "Line 5, column 32 to line 5, column 62 in M",
+      ],
+    ],
+    [
+      "\\E a \\in 0..1, b \\in 0..2147483647 : a = b",
+      "0..2147483647",
+      [
+        "Line 5, column 9 to line 5, column 73 in M",
+        "Line 5, column 9 to line 5, column 27 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 27 in M",
+        "Line 5, column 32 to line 5, column 73 in M",
+      ],
+    ],
+    [
+      "(CHOOSE n \\in (x - 1)..2147483647 : TRUE) = x",
+      "-1..2147483647",
+      [
+        "Line 5, column 9 to line 5, column 76 in M",
+        "Line 5, column 9 to line 5, column 27 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 27 in M",
+        "Line 5, column 32 to line 5, column 76 in M",
+        "Line 5, column 33 to line 5, column 71 in M",
+      ],
+    ],
+    [
+      "\\E n \\in (x - 1)..2147483647 : n = x",
+      "-1..2147483647",
+      [
+        "Line 5, column 9 to line 5, column 67 in M",
+        "Line 5, column 9 to line 5, column 27 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 27 in M",
+        "Line 5, column 32 to line 5, column 67 in M",
+      ],
+    ],
+    [
+      "\\A n \\in (x - 1)..2147483647 : n >= 0",
+      "-1..2147483647",
+      [
+        "Line 5, column 9 to line 5, column 68 in M",
+        "Line 5, column 9 to line 5, column 27 in M",
+        "Line 5, column 9 to line 5, column 13 in M",
+        "Line 5, column 18 to line 5, column 27 in M",
+        "Line 5, column 32 to line 5, column 68 in M",
+      ],
+    ],
+  ])(
+    "sizes the interval bound of %s before it enumerates it, as TLC's toSetEnum does",
+    async (conjunct, interval, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1 /\\ ${conjunct}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.trace.map((step) => formatValue(step.state.x)),
+        formatCallStackLines(result),
+        [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+        result.failure?.exitCode,
+      ]).toEqual([getIntervalSizeMessage(interval), ["0"], callStack, [1, 1, 0, 1], 75]);
+    },
+  );
+
+  it("reports the behavior up to a disabled action whose CHOOSE sizes an interval past 32 bits, which the tier took for a deadlock", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nA1 == (x < 4) /\\ (x' = x + 1) /\\ ((CHOOSE n \\in 0..2147483647 : TRUE) = (x - 2)) /\\ (y' = ((-7) \\div (-1)))\nA2 == x >= 4 /\\ UNCHANGED <<x, y>>\nNext == A1 \\/ A2\nInit == x = 0 /\\ y = ((-7) \\div 7)\nInv1 == (y # ((-x) * x))\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv1",
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.trace.map((step) => [formatValue(step.state.x), formatValue(step.state.y)]),
+      formatCallStackLines(result),
+      [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+      result.failure?.exitCode,
+    ]).toEqual([
+      getIntervalSizeMessage("0..2147483647"),
+      [["0", "-1"]],
+      [
+        "Line 4, column 7 to line 4, column 107 in M",
+        "Line 4, column 7 to line 4, column 80 in M",
+        "Line 4, column 7 to line 4, column 29 in M",
+        "Line 4, column 8 to line 4, column 12 in M",
+        "Line 4, column 19 to line 4, column 28 in M",
+        "Line 4, column 35 to line 4, column 79 in M",
+        "Line 4, column 36 to line 4, column 68 in M",
+      ],
+      [1, 1, 0, 1],
+      75,
+    ]);
+  });
+
+  it.each([
+    ["", "x < 0 /\\ x' = Len([i \\in 1..2147483647 |-> i])"],
+    ["", "x < 0 /\\ x' = [i \\in 1..2147483647 |-> i][1]"],
+    ["", "x < 0 /\\ <<x>> \\in [1..2147483647 -> Int] /\\ x' = 1"],
+    ["S == 1..2147483647", "x < 0 /\\ x' = Cardinality(S \\cup {x})"],
+    ["S == SUBSET (1..30)", "x < 0 /\\ x' = Cardinality(S \\cup {{x}})"],
+  ])(
+    "compiles no constant set too large to enumerate, which TLC never enumerates in a disabled action: %s Next == %s",
+    async (definition, next) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences, FiniteSets\nVARIABLE x\n${definition}\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        1,
+        1,
+      ]);
+    },
+  );
+
+  it("checks the action constraints of a step that changes nothing, as TLC does", async () => {
+    const [typed, interpreted] = await Promise.all([
+      checkFixture("StutteringConstraint", true),
+      checkFixture("StutteringConstraint", true, false),
+    ]);
+    expect(typed.failure?.message).toBe("The second argument of \\div is 0.");
+    expect(typed).toEqual(interpreted);
+  });
+
+  it("falls back without enumerating a recursive function that an initial state applies outside its domain, as TLC evaluates Init once", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nTab[n \\in 0..3] == IF n = 0 THEN 0 ELSE Tab[n - 1] + 2\nInit == x = 0 /\\ Tab[x + 5] >= 0\nNext == x' = (x + 1) % 3 /\\ Tab[x] >= 0\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(result.failure?.message).toBe(
+      "In applying the function\n(0 :> 0 @@ 1 :> 2 @@ 2 :> 4 @@ 3 :> 6),\nthe first argument is:\n5\nwhich is not in its domain.\n",
+    );
+  });
+
+  it("enumerates an Init that fails before its first state once, as TLC evaluates Init once", async () => {
+    const session = new Session();
+    session.connect();
+    await session.post("Profiler.enable");
+    await session.post("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS TLC\nVARIABLE x\nInit == x = 0 /\\ Assert(FALSE, "stop")\nNext == x\' = x\n====',
+      config: "INIT Init\nNEXT Next",
+    });
+    const coverage = await session.post("Profiler.takePreciseCoverage");
+    session.disconnect();
+    const enumerations = coverage.result
+      .flatMap((script) => script.functions)
+      .filter((block) => block.functionName === "forEachInitialState")
+      .reduce((count, block) => count + block.ranges[0].count, 0);
+    expect(result.failure?.message).toBe(
+      'The first argument of Assert evaluated to FALSE; the second argument was:\n"stop"',
+    );
+    expect(enumerations).toBe(1);
+  });
+
+  it.each([
+    ["Torus", 90153, 45076, 2.8e-13],
+    ["SymmetricTorus", 98404, 32801, 1e-12],
+    ["ProjectedTorus", 90153, 45076, 5.4e-13],
+    ["SymmetricProjection", 98404, 32801, 2.9e-13],
+    ["MaskedCounters", 114245, 28561, 2.9e-13],
+    ["PagedTorus", 105801, 52900, 1.1e-13],
+    ["GridMarks", 147457, 49152, 1e-13],
+    ["LongNames", 115201, 57600, 2.5e-13],
+  ])(
+    "finds the fingerprint distance TLC reports in %s, as the interpreter does",
+    async (name, generatedStates, distinctStates, probability) => {
+      const [typed, interpreted] = await Promise.all([
+        checkFixture(name, false),
+        checkFixture(name, false, false),
+      ]);
+      expect([typed.generatedStates, typed.distinctStates]).toEqual([
+        generatedStates,
+        distinctStates,
+      ]);
+      expect(typed.fingerprintDistance).toBeDefined();
+      expect(typed.fingerprintDistance).toBe(interpreted.fingerprintDistance);
+      expect(getActualProbability(typed.fingerprintDistance ?? 0n)).toBe(probability);
+    },
+  );
+
+  it("finds the fingerprint distance TLC reports when it compares symmetric sets of records as packed numbers", async () => {
+    const result = await checkFixture("PackedImages", false);
+    expect([result.generatedStates, result.distinctStates]).toEqual([133645, 22274]);
+    expect(getActualProbability(result.fingerprintDistance ?? 0n)).toBe(9.4e-12);
+  });
+
+  it("reports the initial states computed so far, as the interpreter does", async () => {
+    const getCounts = async (isTyped: boolean) => {
+      const counts: number[] = [];
+      await check({
+        source: readFileSync(join(FIXTURES, "GameOfLife.tla"), "utf8"),
+        config: readFileSync(join(FIXTURES, "GameOfLife.cfg"), "utf8"),
+        isWarningEnabled: false,
+        maxSetSize: isTyped ? undefined : INTERPRETED_SET_SIZE,
+        onProgress: (progress) => {
+          if (progress.kind === "initial-states-progress") counts.push(progress.count);
+        },
+      });
+      return counts;
+    };
+    const expected = [2, 4, 8, 16, 32, 64, 128, 256];
+    expect(await getCounts(true)).toEqual(expected);
+    expect(await getCounts(false)).toEqual(expected);
+  });
+
+  const checkCounter = async (init: string, next: string, isTyped: boolean) => {
+    let now = 0;
+    const reported: (CheckProgress["kind"] | SearchStatistics)[] = [];
+    const result = await checkWithClock(
+      {
+        source: `---- MODULE Counter ----\nEXTENDS Integers\nVARIABLE x\nInit == ${init}\nNext == x < 1000 /\\ x' = ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        maxSetSize: isTyped ? undefined : INTERPRETED_SET_SIZE,
+        onProgress: (progress) =>
+          reported.push(progress.kind === "progress" ? progress.statistics : progress.kind),
+      },
+      { now: () => (now += 1000) },
+    );
+    return { status: result.status, reported };
+  };
+
+  it.each([true, false])(
+    "reports its progress every minute after the initial states when isTyped is %s, as TLC does",
+    async (isTyped) => {
+      const checked = await checkCounter("x = 0", "x + 1", isTyped);
+      const progress = checked.reported.filter((entry) => typeof entry !== "string");
+      expect(checked.reported.slice(0, 3)).toEqual([
+        "parsed",
+        "initial-states-started",
+        "initial-states-computed",
+      ]);
+      expect(progress.length).toBeGreaterThan(0);
+      for (const statistics of progress)
+        expect([statistics.distinctStates, statistics.depth, statistics.queuedStates]).toEqual([
+          statistics.generatedStates,
+          statistics.generatedStates,
+          0,
+        ]);
+    },
+  );
+
+  it.each([true, false])(
+    "leaves the state it expands off the queue it reports when isTyped is %s, as TLC's worker does",
+    async (isTyped) => {
+      const checked = await checkCounter("x \\in 0..9", "x + 10", isTyped);
+      const progress = checked.reported.filter((entry) => typeof entry !== "string");
+      const searched = progress.filter((statistics) => statistics.generatedStates < 1010);
+      expect(searched.length).toBeGreaterThan(0);
+      for (const statistics of searched) expect(statistics.queuedStates).toBe(9);
+    },
+  );
+
+  it("checks the temporal properties on the graph so far before its first progress report, as TLC's periodic work does after it expands x = 63", async () => {
+    let now = 0;
+    const reported: string[] = [];
+    const result = await checkWithClock(
+      {
+        source:
+          "---- MODULE Slow ----\nEXTENDS Naturals\nVARIABLE x\nNext == x < 200 /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x /\\ WF_x(Next)\nProp == <>(x = 200)\n====",
+        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") {
+            reported.push(`${progress.isComplete ? "complete" : "current"} ${progress.states}`);
+          }
+          if (progress.kind === "liveness-finished" || progress.kind === "progress") {
+            reported.push(progress.kind);
+          }
+        },
+      },
+      { now: () => (now += 4000) },
+    );
+    expect([result.status, reported]).toEqual([
+      "success",
+      ["current 65", "liveness-finished", "progress", "complete 201", "liveness-finished"],
+    ]);
+  });
+
+  it("leaves a violation its periodic check finds to the interpreter", async () => {
+    let now = 0;
+    const result = await checkWithClock(
+      {
+        source:
+          "---- MODULE Cycle ----\nEXTENDS Naturals\nVARIABLE x\nNext == IF x < 30 THEN x' \\in {(x + 1) % 30, x + 100} ELSE x < 400 /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x /\\ WF_x(Next)\nProp == []<>(x >= 100)\n====",
+        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+        onProgress: () => {},
+      },
+      { now: () => (now += 4000) },
+    );
+    expect([result.status, result.violation?.name]).toEqual(["liveness-violation", "Prop"]);
+  });
+
+  it("rebuilds the paths to a long lasso's states, as TLC prints them", async () => {
+    const result = await check({
+      source:
+        "---- MODULE Fa ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLES x, b\nNext == (x < K /\\ x' = x + 1 /\\ UNCHANGED b) \\/ (x = K /\\ b' = ~b /\\ UNCHANGED x)\nSpec == x = 0 /\\ b = FALSE /\\ [][Next]_<<x, b>> /\\ WF_<<x, b>>(Next)\nReturns == []<>(x = 0)\n====",
+      config: "SPECIFICATION Spec\nCONSTANT K = 6000\nPROPERTY Returns",
+    });
+    expect([
+      result.status,
+      result.violation?.properties,
+      result.violation?.trace.length,
+      result.violation?.loopStart,
+    ]).toEqual(["liveness-violation", ["Returns"], 6002, 6000]);
+  });
+
+  it("rebuilds a lasso through every state of a large ring in one pass over the search's bits", async () => {
+    const result = await check({
+      source:
+        "---- MODULE Fa ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLE x\nNext == x' = (x + 1) % K\nSpec == x = 0 /\\ [][Next]_x /\\ WF_x(Next)\nSettles == <>[](x = 0)\n====",
+      config: "SPECIFICATION Spec\nCONSTANT K = 80000\nPROPERTY Settles",
+    });
+    expect([result.status, result.violation?.trace.length, result.violation?.loopStart]).toEqual([
+      "liveness-violation",
+      80000,
+      0,
+    ]);
+  });
+
+  it("reports no progress below the last report when the interpreter checks again what the tier searched, as TLC's counts never go back", async () => {
+    let now = 0;
+    const reported: SearchStatistics[] = [];
+    const result = await checkWithClock(
+      {
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x, r\nInit == x = 0 /\\ r = [i \\in 1..3 |-> i]\nNext == x < 1000 /\\ x' = x + 1 /\\ r' = IF x = 900 THEN [r EXCEPT ![x] = 0] ELSE r\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        onProgress: (progress) => {
+          if (progress.kind === "progress") reported.push(progress.statistics);
+        },
+      },
+      { now: () => (now += 1000) },
+    );
+    expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([
+      1001, 1001, 1001,
+    ]);
+    expect(reported.length).toBeGreaterThan(1);
+    for (let index = 0; index < reported.length; index++) {
+      const statistics = reported[index];
+
+      const previous = reported[index - 1] ?? statistics;
+      expect([
+        statistics.generatedStates >= previous.generatedStates,
+        statistics.distinctStates >= previous.distinctStates,
+      ]).toEqual([true, true]);
+    }
+  });
+
+  it("reports the initial states once when the interpreter checks again what the tier searched", async () => {
+    const checked = await checkCounter("x = 0", "x + 1 + 0 \\div (500 - x)", true);
+    expect([
+      checked.status,
+      checked.reported.filter((entry) => entry === "initial-states-computed").length,
+      checked.reported.some((entry) => typeof entry !== "string"),
+    ]).toEqual(["error", 1, true]);
+  });
+
+  it.each([
+    [
+      "the same EXCEPT",
+      "F(s) == [s EXCEPT !.b = 1]\nInit == x = 0 /\\ r = F([a |-> 0])\nNext == x < 20 /\\ x' = x + 1 /\\ r' = IF x % 5 = 0 THEN F(r) ELSE r",
+      4,
+    ],
+    [
+      "different EXCEPTs",
+      "Init == x = 0 /\\ r = [[a |-> 0] EXCEPT !.b = 1]\nNext == x < 3 /\\ x' = x + 1 /\\ r' = [r EXCEPT !.c = x]",
+      3,
+    ],
+  ])(
+    "raises a warning in Init once when Init and Next warn through %s, as TLC does",
+    async (_name, body, nextWarnings) => {
+      const reported: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x, r\n${body}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        onProgress: (progress) => {
+          if (progress.kind === "warning" || progress.kind === "initial-states-computed") {
+            reported.push(progress.kind);
+          }
+        },
+      });
+      expect(reported).toEqual([
+        "warning",
+        "initial-states-computed",
+        ...Array.from({ length: nextWarnings }, () => "warning"),
+      ]);
+    },
+  );
+
+  it.each([
+    ["c < 3 /\\ c' = c + 1", 4],
+    ["c' \\in {1, 2} /\\ c' > 1", 5],
+  ])(
+    "takes ENABLED %s through an instance that keeps its variable for the instancing module's, as TLC does",
+    async (action, states) => {
+      const results = await Promise.all(
+        [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
+          check({
+            source:
+              "---- MODULE G ----\nEXTENDS Integers\nVARIABLE c\nINSTANCE Hi\nInit == c = 0\nNext == Can /\\ c < 4 /\\ c' = c + 1\n====",
+            config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+            maxSetSize,
+            loadModule: (name) =>
+              name === "Hi"
+                ? `---- MODULE Hi ----\nEXTENDS Integers\nVARIABLES c\nA == ${action}\nCan == ENABLED A\n====`
+                : undefined,
+          }),
+        ),
+      );
+      expect(
+        results.map((result) => [result.status, result.generatedStates, result.distinctStates]),
+      ).toEqual([
+        ["success", states, states],
+        ["success", states, states],
+      ]);
+    },
+  );
+
+  it("checks a spec that has no initial state to give a record its fields, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE E ----\nEXTENDS Integers\nVARIABLES x, z\nInit == x = 0 /\\ z = [a |-> 0] /\\ x /= 0\nNext == x' = x /\\ z' = [z EXCEPT !.a = 1]\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      0,
+      0,
+    ]);
+  });
+
+  it("draws a random constant definition once, as TLC run with -fp 0 -seed 4 does", async () => {
+    const results = await Promise.all(
+      [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
+        check({
+          source: readFileSync(join(FIXTURES, "RandomEdges.tla"), "utf8"),
+          config: readFileSync(join(FIXTURES, "RandomEdges.cfg"), "utf8"),
+          maxSetSize,
+          seed: 4n,
+        }),
+      ),
+    );
+    expect(results.map((result) => result.generatedStates)).toEqual([5724, 5724]);
+  });
+
+  it("prints a constant definition once, as TLC does as it starts", async () => {
+    const getLines = async (isTyped: boolean) => {
+      const lines: string[] = [];
+      await check({
+        source: readFileSync(join(FIXTURES, "PrintedConstants.tla"), "utf8"),
+        config: readFileSync(join(FIXTURES, "PrintedConstants.cfg"), "utf8"),
+        isWarningEnabled: false,
+        maxSetSize: isTyped ? undefined : INTERPRETED_SET_SIZE,
+        onPrint: (line) => lines.push(String(line)),
+      });
+      return lines;
+    };
+    const expected = ['"hello"', '"unused"'];
+    expect(await getLines(true)).toEqual(expected);
+    expect(await getLines(false)).toEqual(expected);
+  });
+
+  it("prints a constant definition once with a replaced TLC module, as TLC does as it starts", async () => {
+    const directory = join(FIXTURES, "bound-print");
+    const getLines = async (isTyped: boolean) => {
+      const lines: string[] = [];
+      await check({
+        source: readFileSync(join(directory, "BoundPrint.tla"), "utf8"),
+        config: readFileSync(join(directory, "BoundPrint.cfg"), "utf8"),
+        maxSetSize: isTyped ? undefined : INTERPRETED_SET_SIZE,
+        loadModule: (name) =>
+          name === "TLC" ? readFileSync(join(directory, "TLC.tla"), "utf8") : undefined,
+        onPrint: (line) => lines.push(String(line)),
+      });
+      return lines;
+    };
+    expect(await getLines(true)).toEqual(['"x"  TRUE']);
+    expect(await getLines(false)).toEqual(['"x"  TRUE']);
+  });
+
+  it("prints the set filters CarTalkPuzzle defines, as TLC does", async () => {
+    const getLines = (isTyped: boolean) =>
+      getPrintedLines(join(FIXTURES, "car-talk"), "MCCarTalk", isTyped);
+    const expected = [
+      "{<<1, 3, 9>>}",
+      [
+        "{ << <<1, {}, {1}>>,",
+        "     <<2, {1}, {3}>>,",
+        "     <<3, {}, {3}>>,",
+        "     <<4, {}, {1, 3}>>,",
+        "     <<5, {1, 3}, {9}>>,",
+        "     <<6, {3}, {9}>>,",
+        "     <<7, {3}, {1, 9}>>,",
+        "     <<8, {1}, {9}>>,",
+        "     <<9, {}, {9}>>,",
+        "     <<10, {}, {1, 9}>>,",
+        "     <<11, {1}, {3, 9}>>,",
+        "     <<12, {}, {3, 9}>>,",
+        "     <<13, {}, {1, 3, 9}>> >> }",
+      ].join("\n"),
+    ];
+    expect(await getLines(true)).toEqual(expected);
+    expect(await getLines(false)).toEqual(expected);
+  });
+
+  it("prints a set filter through a definition that names it, as TLC does", async () => {
+    const expected = ["{<<1, 2, 3>>, <<1, 2, 4>>, <<1, 3, 4>>, <<2, 3, 4>>}"];
+    expect(await getPrintedLines(FIXTURES, "FilterAlias", true)).toEqual(expected);
+    expect(await getPrintedLines(FIXTURES, "FilterAlias", false)).toEqual(expected);
+  });
+
+  it.each([
+    ["CardinalitySteps", [6, 5, 5]],
+    ["SequenceSteps", [9, 8, 8]],
+  ])(
+    "compiles %s with FiniteSets and Sequences as source modules, whose operators TLC overrides by module name",
+    async (name, counts) => {
+      expect(await checkOnTier(readFixture(join(FIXTURES, "source-modules"), name))).toEqual({
+        isTierDeclined: false,
+        counts,
+      });
+    },
+  );
+
+  it.each(["A", "B", "D", "E", "F", "H", "I", "J", "K", "L"])(
+    "compiles the @ of Github1521%s.cfg as the f[d] it stands for, so a prime reads the next state",
+    async (variant) => {
+      const directory = join(import.meta.dirname, "../fixtures/github1521");
+      expect(
+        await checkOnTier({
+          source: readFileSync(join(directory, "Github1521Semantics.tla"), "utf8"),
+          config: readFileSync(join(directory, `Github1521${variant}.cfg`), "utf8"),
+        }),
+      ).toEqual({ isTierDeclined: false, counts: [3, 2, 2], message: undefined });
+    },
+  );
+
+  it("leaves an operator argument unevaluated until the body reaches it, as TLC does", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nf == [n \\in 0..2 |-> n]\nPick(isLow, high) == IF isLow THEN 0 ELSE high\nLarger(a, b) == IF a > b THEN a ELSE b\nInit == x = 0\nNext == x' = Larger(Pick(x < 3, f[x + 5]), (x + 1) % 3)\n====",
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [4, 3, 3], message: undefined });
+  });
+
+  it.each([
+    [
+      "a parameter",
+      "VARIABLES x, y\nBump(v) == v' = (v + 1) % 3\nInit == x = 0 /\\ y = 0\nNext == (Bump(x) /\\ y' = y) \\/ (Bump(y) /\\ x' = x)",
+      [19, 9, 5],
+    ],
+    ["a definition", "VARIABLE x\nPx == x'\nInit == x = 0\nNext == Px = (x + 1) % 3", [4, 3, 3]],
+  ])(
+    "assigns the variable that %s primes, as TLC's getPrimedVar finds it",
+    async (_name, body, counts) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE M ----\nEXTENDS Integers\n${body}\n====`,
+          config: "INIT Init\nNEXT Next",
+        }),
+      ).toEqual({ isTierDeclined: false, counts, message: undefined });
+    },
+  );
+
+  it("compares a next state with a function or sequence EXCEPT one index in a fairness condition, as TLC compares them", async () => {
+    const options = {
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES f, s\nvars == <<f, s>>\nInit == f = [n \\in 1..2 |-> 0] /\\ s = <<0, 0>>\nInc(n) == f' = [f EXCEPT ![n] = (@ + 1) % 3] /\\ s' = [s EXCEPT ![n] = f[n]]\nNext == Inc(1) \\/ Inc(2)\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(Inc(1))\nSettles == <>[](f[2] = 0)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Settles",
+    };
+    expect(await checkOnTier(options)).toEqual({
+      isTierDeclined: false,
+      counts: [33, 16, 7],
+      message: undefined,
+    });
+    const result = await check(options);
+    expect([result.status, result.violation?.trace.length, result.violation?.loopStart]).toEqual([
+      "liveness-violation",
+      7,
+      4,
+    ]);
+  });
+
+  it("compiles membership, \\subseteq, \\cup, \\cap and \\ on sets of tuples, records and integers past a mask", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "SetOperations"))).toEqual({
+      isTierDeclined: false,
+      counts: [107, 38, 7],
+    });
+  });
+
+  it("compiles application, EXCEPT and @@ on functions of tuples and of more than 16 integers past a mask", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "KeyedFunctions"))).toEqual({
+      isTierDeclined: false,
+      counts: [11885, 3110, 20],
+    });
+  });
+
+  it("compares records of several shapes, sequences, tuples, sets and functions of growing domains", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "Equalities"))).toEqual({
+      isTierDeclined: false,
+      counts: [17017, 1872, 9],
+    });
+  });
+
+  it("compiles RECURSIVE operators that read only their parameters once, and the others where they're applied", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "SharedRecursions"))).toEqual({
+      isTierDeclined: false,
+      counts: [25, 12, 4],
+    });
+  });
+
+  it("compiles an operator the model substitutes with Len as Len, as TLC applies it", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "SubstitutedLength"))).toEqual({
+      isTierDeclined: false,
+      counts: [9, 8, 8],
+    });
+  });
+
+  it.each([
+    "(1 \\div a) \\in {}",
+    "(1 \\div a) \\in {} \\cup {}",
+    "(1 \\div a) \\notin {}",
+    "~((1 \\div a) \\in {})",
+  ])(
+    "evaluates the element of %s before it tests membership in the empty set, as TLC's Tool does",
+    async (test) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE EmptyMembership ----\nEXTENDS Integers\nVARIABLES x, a\nInit == x = 0 /\\ a = 0\nNext == x = 0 /\\ ${test} /\\ x' = 1 /\\ UNCHANGED a\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({
+        isTierDeclined: true,
+        counts: [1, 1, 1],
+        message: "The second argument of \\div is 0.",
+      });
+    },
+  );
+
+  it.each([
+    [
+      "(n + 1) :> 0",
+      true,
+      [1, 1, 1],
+      `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to construct a set with too many elements (>1000000).`,
+    ],
+    ["n :> 0", false, [2, 2, 2], undefined],
+  ])(
+    "combines n keys with %s up to the key TLC's CombineFcn rejects past -maxSetSize",
+    async (added, isTierDeclined, counts, message) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE LongCombine ----\nEXTENDS Integers, TLC\nVARIABLES x, n\nInit == x = 0 /\\ n = 1000000\nNext == x = 0 /\\ (([i \\in 1 .. n |-> 0] @@ (${added}))[1] = 0) /\\ x' = 1 /\\ UNCHANGED n\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined, counts, message });
+    },
+  );
+
+  it("declines a state that holds an interval past -maxSetSize, which TLC stores without enumerating", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE LongInterval ----\nEXTENDS Integers\nVARIABLE y\nInit == y = 1 .. 1000001\nNext == UNCHANGED y\n====",
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).toEqual({ isTierDeclined: true, counts: [2, 1, 1], message: undefined });
+  });
+
+  it.each([
+    "x \\in 0 .. (y + 1000000)",
+    "(y - 1) \\notin y .. (y + 1000000)",
+    "(y .. y) \\subseteq (y .. (y + 1000000))",
+    "~((y .. (y + 1)) \\subseteq ((y + 1) .. (y + 1000001)))",
+  ])(
+    "tests %s against an interval past -maxSetSize without listing it, as TLC's IntervalValue does",
+    async (test) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE IntervalTest ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x = 0 /\\ ${test} /\\ x' = 1 /\\ UNCHANGED y\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined: false, counts: [2, 2, 2], message: undefined });
+    },
+  );
+
+  it("deopts on a sequence over 1 .. 2147483647 that a step only applies, which TLC's FcnLambdaValue never builds", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE LongSequence ----\nEXTENDS Integers, Sequences\nVARIABLES x, y\nInit == x = 0 /\\ y = 2147483647\nNext == x = 0 /\\ [i \\in 1 .. y |-> i][3] = 3 /\\ x' = 1 /\\ UNCHANGED y\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: true, counts: [2, 2, 2], message: undefined });
+  });
+
+  it("declines a state that holds a SUBSET past -maxSetSize, which TLC stores in a ValueVec of its size", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE LongSubset ----\nEXTENDS Integers, FiniteSets\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET (1 .. 20)\nNext == x = 0 /\\ Cardinality({s \\in y : TRUE}) > 0 /\\ x' = 1 /\\ UNCHANGED y\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({
+      isTierDeclined: true,
+      counts: [1, 1, 1],
+      message: `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to construct a set with too many elements (>1000000).`,
+    });
+  });
+
+  it("deopts on a sequence past -maxSetSize that becomes a sparse function, whose domain TLC's ValueVec rejects", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE LongSparseSequence ----\nEXTENDS Integers, Sequences, FiniteSets, TLC\nVARIABLES x, s\nInit == x = 0 /\\ s = [i \\in 1 .. 250001 |-> 0]\nNext == /\\ x = 0\n        /\\ IF x = 5 THEN s = (0 :> 0) ELSE TRUE\n        /\\ Cardinality({i \\in (IF x = 0 THEN DOMAIN (s \\o s \\o s \\o s) ELSE {}) : TRUE}) > 0\n        /\\ x' = 1\n        /\\ UNCHANGED s\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: true, counts: [1, 1, 1], message: SET_BOUND_FAILURE });
+  });
+
+  it.each([
+    ["{i \\in 1 .. 1000001 : TRUE}", true, [1, 1, 1], SET_BOUND_FAILURE],
+    ["{i % 2 : i \\in 1 .. 1000001}", true, [1, 1, 1], SET_BOUND_FAILURE],
+    ["{0 : a \\in 1 .. 1001, b \\in 1 .. 1000}", true, [1, 1, 1], SET_BOUND_FAILURE],
+    ["{i \\in 1 .. 1000000 : TRUE}", false, [2, 2, 2], undefined],
+    ["{i % 2 : i \\in 1 .. 1000000}", false, [2, 2, 2], undefined],
+    ["{i \\in 1 .. 2000000 : i = 5}", false, [2, 2, 2], undefined],
+  ])(
+    "builds %s up to the element TLC's ValueVec rejects past -maxSetSize",
+    async (set, isTierDeclined, counts, message) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE BoundedSet ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ ({} \\subseteq ${set}) /\\ x' = 1\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined, counts, message });
+    },
+  );
+
+  it.each([
+    [
+      "x' = IF \\E r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : r.a = 1 THEN 1 ELSE 2",
+      true,
+      [1, 1, 1],
+      SET_BOUND_FAILURE,
+    ],
+    [
+      "x' = IF \\A r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : r.a > 0 THEN 1 ELSE 2",
+      true,
+      [1, 1, 1],
+      SET_BOUND_FAILURE,
+    ],
+    [
+      "x' = (CHOOSE r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : TRUE).a",
+      true,
+      [1, 1, 1],
+      SET_BOUND_FAILURE,
+    ],
+    [
+      "\\E r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : r.a = 1 /\\ x' = 1",
+      true,
+      [1, 1, 1],
+      SET_BOUND_FAILURE,
+    ],
+    [
+      "x' = IF \\E r \\in [a : 1 .. 1000, b : 1 .. 1000 + x] : r.a = 1 THEN 1 ELSE 2",
+      false,
+      [2, 2, 2],
+      undefined,
+    ],
+  ])(
+    "builds the set of records in %s before it tries one, as TLC's toSetEnum does up to -maxSetSize",
+    async (step, isTierDeclined, counts, message) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE RecordBound ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ ${step}\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined, counts, message });
+    },
+  );
+
+  it.each([
+    ["x = 0 /\\ \\E s \\in SUBSET (1 .. 20) : Cardinality(s) = 20 /\\ x' = 1", [2, 2, 2]],
+    ["x = 0 /\\ x' = IF \\E s \\in SUBSET (1 .. 21) : 21 \\in s THEN 1 ELSE 2", [2, 2, 2]],
+    [
+      "x = 0 /\\ (CHOOSE s \\in SUBSET (1 .. 21) : Cardinality(s) = 2) = {1, 2} /\\ x' = 1",
+      [2, 2, 2],
+    ],
+    [
+      "x < 2 /\\ x' = x + Cardinality(CHOOSE s \\in SUBSET (1 .. 20 + x) : 20 + x \\in s)",
+      [3, 3, 3],
+    ],
+  ])(
+    "walks the subsets of a power set past -maxSetSize in TLC's order without building it: %s",
+    async (step, counts) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE SubsetBound ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == ${step}\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined: false, counts, message: undefined });
+    },
+  );
+
+  it("draws initial states from a power set past -maxSetSize without building it", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE InitialSubset ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x \\in SUBSET (1 .. 20) /\\ Cardinality(x) = 19\nNext == UNCHANGED x\n====",
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [40, 20, 1], message: undefined });
+  });
+
+  it("streams the bound of an ASSUME that filters a power set too large to keep as a constant", async () => {
+    const result = await check({
+      source:
+        "---- MODULE AssumedFilter ----\nEXTENDS Naturals, FiniteSets\nK(k, S) == {s \\in SUBSET S : Cardinality(s) = k}\nASSUME \\E t \\in K(2, 1 .. 21) : t = {20, 21}\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      1,
+    ]);
+  });
+
+  it("keeps a filter of a power set past -maxSetSize as a constant without listing the power set", async () => {
+    const result = await check({
+      source:
+        "---- MODULE FilteredSubsets ----\nEXTENDS Naturals, FiniteSets\nF == {s \\in SUBSET (1 .. 21) : Cardinality(s) = 2}\nASSUME Cardinality(F) = 210\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      1,
+    ]);
+  });
+
+  it("tries each disjunct of a step ENABLED needs once every variable is assigned, as TLC's Tool#enabled does", async () => {
+    const results = await Promise.all(
+      [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
+        check({
+          source:
+            '---- MODULE E ----\nEXTENDS Integers, TLC\nVARIABLE x\nA == UNCHANGED x /\\ (x < 2 \\/ Assert(x < 0, "bound"))\nSpec == x = 0 /\\ [][A]_x /\\ WF_x(A)\nProp == []<>(x < 3)\n====',
+          config: "SPECIFICATION Spec\nPROPERTY Prop",
+          maxSetSize,
+        }),
+      ),
+    );
+    expect(results.map((result) => [result.failure?.message, result.failure?.exitCode])).toEqual(
+      Array.from({ length: 2 }, () => [
+        'The first argument of Assert evaluated to FALSE; the second argument was:\n"bound"',
+        14,
+      ]),
+    );
+  });
+
+  it.each([
+    ["before", "y' = 1 /\\ UNCHANGED y /\\ x' = x", "line 5, col 29 to line 5, col 29 of module M"],
+    ["after", "y' = 1 /\\ x' = x /\\ UNCHANGED y", "line 5, col 39 to line 5, col 39 of module M"],
+  ])(
+    "warns about a variable UNCHANGED keeps that the step changes %s it assigns every variable, as the interpreter does",
+    async (_title, next, location) => {
+      const getWarnings = async (maxSetSize: number | undefined) => {
+        const warnings: string[] = [];
+        await check({
+          source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == ${next}\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+          maxSetSize,
+          onProgress: (progress) => {
+            if (progress.kind === "warning") warnings.push(progress.text);
+          },
+        });
+        return warnings;
+      };
+      const expected = [
+        `The variable y was changed while it is specified as UNCHANGED at\n${location}`,
+      ];
+      expect(await getWarnings(undefined)).toEqual(expected);
+      expect(await getWarnings(INTERPRETED_SET_SIZE)).toEqual(expected);
+    },
+  );
+
+  it("branches on the right side of => only with warnings off, like TLC", async () => {
+    const results = await Promise.all([
+      checkFixture("ImpliesBranches", false),
+      checkFixture("ImpliesBranches", true),
+    ]);
+    expect(results.map((result) => [result.generatedStates, result.distinctStates])).toEqual([
+      [6, 4],
+      [4, 4],
+    ]);
+  });
+});

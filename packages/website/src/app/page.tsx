@@ -1,0 +1,81 @@
+import { BenchmarkChart } from "@/components/benchmark-chart";
+import { Example } from "@/components/example";
+import { Hero } from "@/components/hero";
+import { Install } from "@/components/install";
+import { ScrollFade } from "@/components/scroll-fade";
+import { Section } from "@/components/section";
+import { BlogLink, ExamplesLink, ProjectLinks } from "@/components/project-links";
+import { Content } from "@/components/content";
+import { Footer } from "@/components/footer";
+import { CaseStudies } from "@/components/found-bugs";
+import { Test262Chart } from "@/components/test262-chart";
+import { InlineCode } from "@/components/ui/inline-code";
+import { Link } from "@/components/ui/link";
+import { reference } from "virtual:site-data";
+import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
+
+const Page = () => (
+  <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">
+    <ScrollFade />
+    <Hero.Root>
+      <Hero.Title>TLA-ts</Hero.Title>
+      <Hero.Body>
+        <p>
+          Formally verify TypeScript code with{" "}
+          <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
+        </p>
+        <ProjectLinks />
+      </Hero.Body>
+    </Hero.Root>
+    <div className="mt-20 flex flex-col gap-20">
+      <Section.Root>
+        <Section.Title>How it works</Section.Title>
+        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-pretty marker:text-faint">
+          <li>
+            Run <InlineCode>npx tla [file].ts</InlineCode>
+          </li>
+          <li>TLA-ts converts it into TLA+ and formally checks every state</li>
+          <li>Get any violations, with the steps that caused them</li>
+        </ol>
+        <p className="text-pretty">Here&rsquo;s a TypeScript maze game example:</p>
+        <Example.Root>
+          <Example.Source>
+            <Example.Preview />
+          </Example.Source>
+          <Example.Hint />
+          <Example.Tour />
+        </Example.Root>
+        <ExamplesLink />
+      </Section.Root>
+      <Install />
+      <Section.Root>
+        <Section.Title>Case studies</Section.Title>
+        <p className="text-pretty">TLA-ts found these bugs in popular TypeScript projects:</p>
+        <CaseStudies />
+      </Section.Root>
+      <Content sections={reference} />
+      <Section.Root>
+        <Section.Title>About</Section.Title>
+        <p className="text-pretty">
+          TLA-ts is a research project by <Link href="https://aidenybai.com">Aiden Bai</Link>.
+        </p>
+        <p className="text-pretty">
+          Under the hood, TLA-ts is a transpiler that turns TypeScript/JavaScript into TLA+, and
+          uses a 1:1 reimplementation of{" "}
+          <Link href="https://lamport.azurewebsites.net/tla/tools.html">TLC</Link>/
+          <Link href="https://proofs.tlapl.us">TLAPM</Link> in TypeScript that runs 2× faster.
+        </p>
+        <BenchmarkChart />
+        <p className="text-pretty">
+          TLA-ts currently maintains {getTest262Percent(TEST262_RUNS[TEST262_RUNS.length - 1])}{" "}
+          conformance with <Link href="https://github.com/tc39/test262">test262</Link>.
+        </p>
+        <Test262Chart />
+        <BlogLink />
+      </Section.Root>
+    </div>
+    <Footer />
+  </main>
+);
+
+export default Page;

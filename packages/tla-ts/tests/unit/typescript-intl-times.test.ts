@@ -1,0 +1,50 @@
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { compileToJsTla } from "../../src/typescript/spec/compile";
+import { prepareRuntime } from "../../src/typescript/spec/prepare";
+
+const getProgram = (
+  date: string,
+) => `const parts = new Intl.DateTimeFormat("en-US", { timeZone: "UTC" });
+let threw = false;
+try {
+  parts.formatToParts.call(${date});
+} catch {
+  threw = true;
+}
+if (!threw) throw new Error("formatToParts read a Date");
+`;
+
+const runNode = (source: string) =>
+  spawnSync(process.execPath, ["--input-type=commonjs", "-e", source], { encoding: "utf8" }).status;
+
+const waitForClock = () => {
+  const start = Date.now();
+  while (Date.now() === start);
+};
+
+describe("compiles a Date of no arguments without reading the host's clock", () => {
+  let runtime: ReturnType<typeof prepareRuntime>;
+  const compile = (source: string) =>
+    compileToJsTla(source, "spec.ts", runtime).loadModule("ProgramCode") ?? "";
+
+  beforeAll(() => {
+    runtime = prepareRuntime(join(import.meta.dirname, "../../ecmascript"));
+  });
+
+  it("gives the same spec each time it compiles a program that makes one", () => {
+    const source = getProgram("new Date()");
+    expect(runNode(source)).toBe(0);
+    const first = compile(source);
+    waitForClock();
+    expect(compile(source)).toBe(first);
+  });
+
+  it("records the time of a Date of literal arguments", () => {
+    const source = getProgram("new Date(1234567)");
+    expect(runNode(source)).toBe(0);
+    expect(compile(source)).toContain('StringUnits("1234567")');
+    expect(compile(getProgram("new Date()"))).not.toContain('StringUnits("1234567")');
+  });
+});

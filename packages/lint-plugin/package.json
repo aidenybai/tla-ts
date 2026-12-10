@@ -1,0 +1,20 @@
+{
+  "name": "@tla-ts/lint-plugin",
+  "private": true,
+  "description": "Oxlint rules for the code rules in AGENTS.md",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "prepare": "vp pack",
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^7.0.2",
+    "vite-plus": "1.4.0"
+  }
+}

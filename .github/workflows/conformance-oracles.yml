@@ -1,0 +1,128 @@
+name: Conformance recordings
+
+on:
+  pull_request:
+    paths:
+      - "packages/conformance/**"
+      - "scripts/plan-ci.ts"
+      - ".github/workflows/conformance-oracles.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conformance-oracles-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tlc-shards: ${{ steps.plan.outputs.tlc-shards }}
+      tlc-filters: ${{ steps.plan.outputs.tlc-filters }}
+      tlapm-shards: ${{ steps.plan.outputs.tlapm-shards }}
+      tlapm-filters: ${{ steps.plan.outputs.tlapm-filters }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          filter: blob:none
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      # A manual run has no base commit, so it checks every recording.
+      - id: plan
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: node scripts/plan-ci.ts "$BASE"
+
+  tlc:
+    name: recordings match TLC ${{ matrix.shard }}/${{ strategy.job-total }}
+    needs: plan
+    if: needs.plan.outputs.tlc-shards != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.tlc-shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: packages/conformance/.oracles/tla2tools.jar
+          key: tlc-${{ hashFiles('packages/conformance/scripts/fetch-tlc.ts') }}
+      - run: pnpm --filter @tla-ts/conformance fetch-tlc
+      - run: pnpm --filter @tla-ts/conformance conformance --host tlc --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS
+        env:
+          CONFORMANCE_FILTERS: ${{ needs.plan.outputs.tlc-filters }}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tlc-results-${{ matrix.shard }}
+          path: packages/conformance/.results/tlc.json
+
+  tlapm:
+    name: recordings match tlapm ${{ matrix.shard }}/${{ strategy.job-total }}
+    needs: plan
+    if: needs.plan.outputs.tlapm-shards != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.tlapm-shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+      - run: |
+          curl -fsSL --retry 5 --retry-all-errors -o z3.zip https://github.com/Z3Prover/z3/releases/download/z3-5.3.2/z3-5.3.2-x64-glibc-2.39.zip
+          unzip -q z3.zip -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/z3-5.3.2-x64-glibc-2.39/bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - id: tlapm-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: packages/conformance/.oracles/tlapm
+          key: tlapm-${{ hashFiles('packages/conformance/scripts/fetch-tlapm.ts') }}
+      - if: steps.tlapm-cache.outputs.cache-hit != 'true'
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.5.2"
+          opam-disable-sandboxing: true
+      - run: pnpm --filter @tla-ts/conformance fetch-tlapm
+        env:
+          OPAMSWITCH: ${{ github.workspace }}
+      - if: steps.tlapm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: packages/conformance/.oracles/tlapm
+          key: ${{ steps.tlapm-cache.outputs.cache-primary-key }}
+      - run: pnpm --filter @tla-ts/conformance conformance --host tlapm --time-limit 300 --memory-limit 4096 --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS
+        env:
+          CONFORMANCE_FILTERS: ${{ needs.plan.outputs.tlapm-filters }}
+          CONFORMANCE_WORKERS: 3
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tlapm-results-${{ matrix.shard }}
+          path: packages/conformance/.results/tlapm.json
