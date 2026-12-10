@@ -8,7 +8,22 @@ import {
   type SeenFingerprints,
   writeStateFingerprint,
 } from "./fingerprints";
+import type { PlainRecord } from "./plain-module";
 import type { CliSettings } from "./search";
+import {
+  CLAIM,
+  getClaimWord,
+  getControlLength,
+  getStatusWord,
+  LIMIT,
+  notify,
+  PUBLISHED,
+  RESULTS,
+  SIGNAL,
+  STARTED,
+  STOPPED,
+  WORKER_GONE,
+} from "./successor-control";
 import type { Successor } from "./successors";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import {
@@ -24,21 +39,6 @@ import { encodeWorkerValues, type WorkerValues } from "./typescript/spec/worker-
 import { CHECK_STACK_MB, getHeapLimitMb, getWorkerThreads, type WorkerThreads } from "./worker";
 
 // Deviation from TLC: reports what one worker does, where TLC's workers can vary between runs.
-
-export const CLAIM = 0;
-export const PUBLISHED = 1;
-export const LIMIT = 2;
-export const SIGNAL = 3;
-export const RESULTS = 4;
-export const STOPPED = 5;
-export const STARTED = 6;
-const FIRST_WORKER = 7;
-
-export const getStatusWord = (worker: number) => FIRST_WORKER + 2 * worker;
-export const getClaimWord = (worker: number) => FIRST_WORKER + 2 * worker + 1;
-
-export const WORKER_READY = 1;
-export const WORKER_GONE = 2;
 
 const WINDOW_PER_WORKER = 16;
 
@@ -96,7 +96,7 @@ interface WorkerSettings extends Pick<
 
 export interface WorkerStart {
   source: string;
-  program: WorkerProgram;
+  program: Omit<WorkerProgram, "plain">;
   config: ModelConfig;
   settings: WorkerSettings;
   modules: [string, string | undefined][];
@@ -105,6 +105,12 @@ export interface WorkerStart {
   control: Int32Array;
   window: number;
   seen: SharedArrayBuffer;
+}
+
+export interface WorkerData {
+  start: WorkerStart;
+  port: import("node:worker_threads").MessagePort;
+  worker: number;
 }
 
 export interface WorkerStartup {
@@ -206,11 +212,6 @@ export const createSuccessorList = (seen: Int32Array, isRepeatSkipped: boolean) 
   return { states, repeats, hashes, fingerprints, add };
 };
 
-export const notify = (control: Int32Array, word: number) => {
-  Atomics.add(control, word, 1);
-  Atomics.notify(control, word);
-};
-
 type IsSeenSuccessor = (hash: number, first: number, second: number) => boolean;
 
 export interface SuccessorWorkers {
@@ -233,20 +234,29 @@ export interface SuccessorLaunch {
   stop: () => void;
 }
 
+export const postPlainRecord = (
+  ports: readonly import("node:worker_threads").MessagePort[],
+  recordPlain: (() => PlainRecord) | undefined,
+) => {
+  const plain = recordPlain?.();
+  for (const port of ports) port.postMessage(plain);
+};
+
 const launchSuccessorWorkers = (
   start: Omit<WorkerStart, "control" | "window" | "strings" | "seen">,
   count: number,
+  recordPlain: (() => PlainRecord) | undefined,
 ): SuccessorLaunch | undefined => {
   const threads = getWorkerThreads();
   const heapLimitMb = getHeapLimitMb();
   if (threads === undefined || heapLimitMb === undefined) return undefined;
   const window = WINDOW_PER_WORKER * count;
-  const control = new Int32Array(new SharedArrayBuffer((FIRST_WORKER + 2 * count) * 4));
+  const control = new Int32Array(new SharedArrayBuffer(getControlLength(count) * 4));
   for (let worker = 0; worker < count; worker++) control[getClaimWord(worker)] = -1;
   const seen = createSeenFingerprints();
   const channels = Array.from({ length: count }, () => new threads.MessageChannel());
   const ports = channels.map((channel) => channel.port1);
-  const supervisor = new threads.Worker(new URL("./successor-worker.js", import.meta.url), {
+  const supervisor = new threads.Worker(new URL("./successor-supervisor.js", import.meta.url), {
     workerData: {
       start: {
         ...start,
@@ -263,6 +273,7 @@ const launchSuccessorWorkers = (
   });
   supervisor.unref();
   for (const port of ports) port.unref();
+  postPlainRecord(ports, recordPlain);
   const stop = () => {
     Atomics.store(control, STOPPED, 1);
     notify(control, SIGNAL);

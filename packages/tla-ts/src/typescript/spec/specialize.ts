@@ -16,9 +16,12 @@ import {
   exceptAt,
   exists,
   functionOf,
+  getBool,
   getCodeStore,
   getDefinitionArity,
   getDefinitionName,
+  getLimbs,
+  getNumber,
   ifThen,
   installCodeStore,
   letIn,
@@ -165,57 +168,6 @@ const getConstant = (code: Code) => {
     ? value
     : undefined;
 };
-
-const getLimbs = (value: bigint) => {
-  const limbs: number[] = [];
-  for (let rest = value; rest > 0n; rest >>= 15n) limbs.push(Number(rest & 32767n));
-  return tuple(limbs.map(numeral));
-};
-
-const getNumberRecord = (
-  kind: string,
-  isNegative: boolean,
-  integer: number,
-  mantissa: bigint,
-  exponent: number,
-) =>
-  recordOf([
-    ["k", string(kind)],
-    ["neg", getBool(isNegative)],
-    ["i", numeral(integer)],
-    ["m", getLimbs(mantissa)],
-    ["e", numeral(exponent)],
-  ]);
-
-export const getNumber = (value: number) => {
-  const view = new DataView(new ArrayBuffer(8));
-  view.setFloat64(0, value);
-  const bits = view.getBigUint64(0);
-  const isNegative = bits >> 63n === 1n;
-  const biasedExponent = Number((bits >> 52n) & 0x7ffn);
-  const fraction = bits & ((1n << 52n) - 1n);
-  if (biasedExponent === 0x7ff) {
-    return fraction === 0n
-      ? getNumberRecord("inf", isNegative, 0, 0n, 0)
-      : getNumberRecord("nan", false, 0, 0n, 0);
-  }
-  if (Object.is(value, -0)) return getNumberRecord("nzero", true, 0, 0n, 0);
-  if (Number.isInteger(value) && Math.abs(value) < 2 ** 30) {
-    return getNumberRecord("int", value < 0, value, 0n, 0);
-  }
-  const significand = biasedExponent === 0 ? fraction : fraction | (1n << 52n);
-  const binary = significand.toString(2);
-  const zeros = binary.length - binary.replace(/0+$/, "").length;
-  return getNumberRecord(
-    "fin",
-    isNegative,
-    0,
-    significand >> BigInt(zeros),
-    Math.max(biasedExponent, 1) - 1075 + zeros,
-  );
-};
-
-const getBool = (isTrue: boolean) => ref(isTrue ? "TRUE" : "FALSE");
 
 const getCompletion = (type: string, value: Operand, target: Operand) =>
   apply("Completion", [string(type), value, target]);

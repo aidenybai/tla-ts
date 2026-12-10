@@ -23,7 +23,8 @@ import {
   makeRecord,
 } from "../../src/js-tla-canonical";
 import { natives } from "../../src/js-tla-native";
-import { createCheckEnvironment, reportStartup } from "../../src/search";
+import { createCheckEnvironment, createSearch, reportStartup } from "../../src/search";
+import { forEachSuccessor, getInitialStates } from "../../src/successors";
 import {
   encodeWorkerModules,
   readWorkerProgram,
@@ -41,13 +42,25 @@ import {
   createSuccessorList,
   extendStringOrder,
   getClaimLimit,
+  postPlainRecord,
+  type WorkerResult,
+  type WorkerStart,
+  type WorkerStartup,
+  type WorkerUpdate,
+} from "../../src/successor-workers";
+import {
   getClaimWord,
+  getControlLength,
   getStatusWord,
+  LIMIT,
+  notify,
+  PUBLISHED,
+  SIGNAL,
   STARTED,
   STOPPED,
   WORKER_GONE,
-  type WorkerStart,
-} from "../../src/successor-workers";
+  WORKER_READY,
+} from "../../src/successor-control";
 import { createStateDecoder, createStateEncoder } from "../../src/transfer";
 import type { PreparedModule } from "../../src/tlc/order";
 import { createEnvironment } from "../../src/environment";
@@ -69,6 +82,9 @@ import {
   EDGE_STARTS,
   formatValue,
   getRankedStrings,
+  rankString,
+  valuesEqual,
+  getValueFlags,
   setStringOrder,
   type FunctionValue,
   getDomainInterval,
@@ -828,6 +844,120 @@ describe("a worker's program", () => {
   });
 });
 
+const expandGridState = async (isPlainPosted: boolean) => {
+  const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+  const config = parseConfig(compiled.config);
+  const laidOut = compiled.preparedModules.find((prepared) => prepared.layout !== undefined);
+  const records: (() => PlainRecord)[] = [];
+  const facts: LocalFacts[] = [];
+  const check = createCheckEnvironment(
+    config,
+    {
+      source: compiled.source,
+      loadModule: compiled.loadModule,
+      preparedModules: compiled.preparedModules,
+      natives,
+      onPlainModule: (module, record) => {
+        if (module === laidOut?.module) records.push(record);
+      },
+      onLocalFacts: (local) => {
+        facts.push(local);
+      },
+    },
+    () => {},
+  );
+  const specification = check.specification;
+  const environment = specification.environment;
+  reportStartup(specification, config, undefined);
+  const search = createSearch(config, environment, check, undefined, specification.moduleOperators);
+  const init = search.spec.init;
+  const next = search.spec.next;
+  if (init === undefined || next === undefined) throw new Error("grid.ts has an Init and a Next");
+  const state = getInitialStates(init, environment, search.spec.scope)[0];
+  const values = encodeWorkerValues(compiled.preparedModules, environment);
+  const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
+  control[getClaimWord(0)] = -1;
+  const channel = new MessageChannel();
+  const supervisor = new Worker(join(DIST_CLI, "../successor-supervisor.js"), {
+    workerData: {
+      start: {
+        source: compiled.source,
+        program: { ...encodeWorkerModules(compiled.preparedModules)(), localFacts: facts[0] },
+        config,
+        settings: {},
+        modules: [],
+        classes: [],
+        strings: getRankedStrings(),
+        control,
+        window: 16,
+        seen: createSeenFingerprints().slots.buffer,
+      } satisfies WorkerStart,
+      ports: [channel.port2],
+      heapLimitMb: 4096,
+    },
+    transferList: [channel.port2],
+  });
+  postPlainRecord([channel.port1], isPlainPosted ? records[0] : undefined);
+  channel.port1.postMessage({
+    isRepeatSkipped: false,
+    values: values.values,
+    modules: [],
+    classes: [],
+    strings: getRankedStrings(),
+    flags: getValueFlags(),
+  } satisfies WorkerStartup);
+  const table = createObjectTable(0, values.objects);
+  const encoder = createStateEncoder();
+  if (encoder.encode(state, table.numbers)) addTableObjects(table, encoder.getObjects());
+  channel.port1.postMessage({
+    first: 0,
+    epoch: 0,
+    states: [encoder.finish()],
+    levels: [1],
+    strings: [],
+    flags: getValueFlags(),
+    seen: undefined,
+  } satisfies WorkerUpdate);
+  control[PUBLISHED] = 1;
+  control[LIMIT] = 1;
+  notify(control, STARTED);
+  notify(control, SIGNAL);
+  const result = await Promise.race([
+    once(channel.port1, "message").then((event): WorkerResult => event[0]),
+    once(supervisor, "exit").then(() => undefined),
+  ]);
+  const status = Atomics.load(control, getStatusWord(0));
+  Atomics.store(control, STOPPED, 1);
+  notify(control, SIGNAL);
+  await supervisor.terminate();
+  channel.port1.close();
+  for (const text of result?.strings ?? []) rankString(text);
+  const expected: Value[][] = [];
+  forEachSuccessor(
+    next,
+    state,
+    environment,
+    (successor) => {
+      expected.push(successor.state);
+      return false;
+    },
+    search.spec.scope,
+  );
+  const decode = createStateDecoder(environment.variables.length);
+  return {
+    status,
+    index: result?.index,
+    successors: result?.successors?.map(
+      (encoded, position) =>
+        encoded !== undefined &&
+        decode(encoded, table.objects)[0].every((value, variable) =>
+          valuesEqual(value, expected[position][variable]),
+        ),
+    ),
+    expected: expected.length,
+  };
+};
+
 describe("a check on several workers", () => {
   it("reports the states, the violation and its trace that one worker does", () => {
     const one = checkWorkers("grid.ts", ["-workers", "1"]);
@@ -880,7 +1010,8 @@ describe("a check on several workers", () => {
     control[STOPPED] = 1;
     control[STARTED] = 1;
     const channels = Array.from({ length: count }, () => new MessageChannel());
-    const supervisor = new Worker(join(DIST_CLI, "../successor-worker.js"), {
+    for (const channel of channels) channel.port1.postMessage(undefined);
+    const supervisor = new Worker(join(DIST_CLI, "../successor-supervisor.js"), {
       workerData: {
         start: {
           source: compiled.source,
@@ -906,6 +1037,24 @@ describe("a check on several workers", () => {
         Atomics.load(control, getStatusWord(worker)),
       ),
     ).toEqual(Array(count).fill(WORKER_GONE));
+  });
+
+  it("expand a state with the plain record the search posts after their launch", async () => {
+    expect(await expandGridState(true)).toEqual({
+      status: WORKER_READY,
+      index: 0,
+      successors: [true, true, true, true],
+      expected: 4,
+    });
+  });
+
+  it("stop rather than check the program's code again where the search posts no plain record", async () => {
+    expect(await expandGridState(false)).toEqual({
+      status: WORKER_GONE,
+      index: undefined,
+      successors: undefined,
+      expected: 4,
+    });
   });
 
   it("is the default only for a large program, whose workers start before its search ends", () => {
