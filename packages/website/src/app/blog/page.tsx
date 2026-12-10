@@ -43,8 +43,6 @@ const TODAY_LEVELS = [
 const TODAY_PROBLEMS =
   "But this comes with some inherent problems. First, you need to ensure your intent matches the behavior of the program (these are typically logic or “intent mismatch” errors). For example, an underspecified prompt could fix the wrong thing, where the model misunderstood what you meant. Then you need to keep a separate file in sync: if you have `Dashboard.tsx`, you also need a `Dashboard.tla` file to model, check or prove it. And if the spec doesn’t match the code, it is wrong, which is exactly what happens when the code drifts and the spec is outdated.";
 
-const WHY_INTRO =
-  "I’m a JavaScript nerd at heart, and JavaScript has honestly always been unreliable to write (for a long list of reasons). TypeScript solved some of those problems, but what if you took it to the max?";
 const WHY_TRANSPILE =
   "TLA-ts transpiles TypeScript into TLA+ and model checks it. The variables become state, functions become possible transitions, and boolean checks define what must remain true. This allows you to write the implementation and the model as the same file!";
 const WHY_COUNTER = "Say you have a counter:";
@@ -227,7 +225,12 @@ const Page = () => (
       </Section.Root>
       <Section.Root>
         <Section.Title>{WHY_TITLE}</Section.Title>
-        <Paragraphs>{[WHY_INTRO, WHY_TRANSPILE, WHY_COUNTER]}</Paragraphs>
+        <p className="text-pretty">
+          I’m a JavaScript nerd at heart, and JavaScript has honestly always been unreliable to
+          write (for a <Link href="https://github.com/denysdovhan/wtfjs">long list of reasons</Link>
+          ). TypeScript solved some of those problems, but what if you took it to the max?
+        </p>
+        <Paragraphs>{[WHY_TRANSPILE, WHY_COUNTER]}</Paragraphs>
         <Snippet name="counter.ts.txt" />
         <Paragraphs>{[WHY_CORRECT]}</Paragraphs>
         <Snippet name="small.ts.txt" />
