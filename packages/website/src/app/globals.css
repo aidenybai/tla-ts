@@ -595,4 +595,10 @@
   code {
     @apply font-mono;
   }
+  [data-listening] > h1,
+  [data-listening] [data-article-body] > p,
+  [data-listening] [data-article-body] > section > :is(h2, p, aside, ol),
+  [data-listening] [data-article-body] tbody {
+    cursor: pointer;
+  }
 }

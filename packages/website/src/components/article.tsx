@@ -189,14 +189,40 @@ const ArticleListen = (props: ListenProps) => {
     const marker = markerRef.current;
     const main = audio?.closest("main");
     if (!hasStarted || !audio || !marker || !main) return;
-    const blocks = Array.from(main.querySelectorAll(READABLE_SELECTOR), getWordRanges);
+    const elements = Array.from(main.querySelectorAll(READABLE_SELECTOR));
+    const blocks = elements.map(getWordRanges);
     let readingRange: Range | undefined;
     let markerTop = 0;
     let isFollowing = false;
     const forgetRange = () => {
       readingRange = undefined;
     };
+    const jumpToWord = (event: MouseEvent) => {
+      if (!(event.target instanceof Element) || !getSelection()?.isCollapsed) return;
+      if (event.target.closest("a, button")) return;
+      const block = event.target.closest(READABLE_SELECTOR);
+      const blockIndex = block ? elements.indexOf(block) : -1;
+      const starts = props.words[blockIndex];
+      if (!starts) return;
+      let nearestIndex = 0;
+      let nearestDistance = Infinity;
+      for (const [wordIndex, range] of blocks[blockIndex].entries()) {
+        const bounds = range.getBoundingClientRect();
+        const distance = Math.hypot(
+          Math.max(bounds.left - event.clientX, 0, event.clientX - bounds.right),
+          Math.max(bounds.top - event.clientY, 0, event.clientY - bounds.bottom),
+        );
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearestIndex = wordIndex;
+        }
+      }
+      audio.currentTime = starts[Math.min(nearestIndex, starts.length - 1)];
+      void audio.play().catch(() => undefined);
+    };
     window.addEventListener("resize", forgetRange);
+    main.addEventListener("click", jumpToWord);
+    main.toggleAttribute("data-listening", true);
     let frame = requestAnimationFrame(function update() {
       const time = audio.currentTime;
       const blockIndex = props.words.findLastIndex((starts) => starts[0] <= time);
@@ -231,6 +257,8 @@ const ArticleListen = (props: ListenProps) => {
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", forgetRange);
+      main.removeEventListener("click", jumpToWord);
+      main.removeAttribute("data-listening");
     };
   }, [hasStarted, props.words]);
 
@@ -239,8 +267,14 @@ const ArticleListen = (props: ListenProps) => {
       <span
         ref={markerRef}
         aria-hidden
-        className="pointer-events-none absolute top-0 left-0 rounded-md bg-reading opacity-0 mix-blend-multiply dark:mix-blend-normal transition-[translate,width] duration-100 ease-out motion-reduce:transition-none"
+        className="pointer-events-none absolute top-0 left-0 -skew-x-6 rounded-[3px_9px_4px_10px] bg-reading opacity-0 mix-blend-multiply filter-[url(#reading-brush)] transition-[translate,width] duration-100 ease-out motion-reduce:transition-none dark:mix-blend-normal"
       />
+      <svg aria-hidden className="absolute size-0">
+        <filter id="reading-brush" x="-10%" y="-30%" width="120%" height="160%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.03 0.35" numOctaves="2" seed="4" />
+          <feDisplacementMap in="SourceGraphic" scale="5" />
+        </filter>
+      </svg>
       <div
         className={cn(
           "mt-4 flex items-center gap-3",
