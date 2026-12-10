@@ -1692,6 +1692,65 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("reserves a growable buffer's maxByteLength without building its bytes", () => {
+    const getSource = (expected: string) => `
+      const results: string[] = [];
+      const attempt = (run: () => unknown) => {
+        try {
+          results.push(String(run()));
+        } catch (error) {
+          results.push(error instanceof Error ? error.name : String(error));
+        }
+      };
+      attempt(() => new SharedArrayBuffer(0, { maxByteLength: 2 ** 28 }).maxByteLength);
+      attempt(() => new ArrayBuffer(8, { maxByteLength: 2 ** 40 }).maxByteLength);
+      attempt(() => new ArrayBuffer(0, { maxByteLength: 7 * 1125899906842624 }).maxByteLength);
+      attempt(() => new ArrayBuffer(0, { maxByteLength: 2 ** 53 - 1 }).maxByteLength);
+      attempt(() => {
+        const buffer = new ArrayBuffer(0, { maxByteLength: 2 ** 40 });
+        buffer.resize(16);
+        return buffer.byteLength;
+      });
+      attempt(() => new ArrayBuffer(4, { maxByteLength: 2 ** 30 }).transfer().maxByteLength);
+      attempt(() => {
+        const buffer = new SharedArrayBuffer(2, { maxByteLength: 2 ** 33 });
+        buffer.grow(10);
+        return buffer.byteLength + "/" + buffer.maxByteLength;
+      });
+      attempt(() => new ArrayBuffer(7 * 1125899906842624).byteLength);
+      const text = results.join(";");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected =
+      "268435456;1099511627776;RangeError;RangeError;16;1073741824;10/8589934592;RangeError";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("268435456", "RangeError");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+
+    it("stops at a buffer of more bytes than tla-ts builds, which Node allocates", async () => {
+      const source = `
+        const buffer = new ArrayBuffer(0, { maxByteLength: 2 ** 30 });
+        try {
+          buffer.resize(2 ** 27);
+        } catch {
+          throw new Error("unreachable");
+        }
+      `;
+      expect(() => runInNewContext(stripTypeScriptTypes(source))).not.toThrow();
+      expect((await checkScript(source)).message).toContain(
+        "tla-ts can't build an ArrayBuffer of more than 67108864 bytes",
+      );
+    });
+  });
+
   describe("compares values of different types as unequal", () => {
     const getSource = (expected: string) => `
       const values: unknown[] = [null, true, "", 0];

@@ -3,7 +3,7 @@
 \*   data      its Data Block (see BlockOf), empty when detached
 \*   detached  whether its [[ArrayBufferData]] is null
 \*   immutable whether it has [[ArrayBufferIsImmutable]] (proposal-immutable-arraybuffer)
-\*   max       its [[ArrayBufferMaxByteLength]], or Empty when it is fixed-length
+\*   max       its [[ArrayBufferMaxByteLength]] as a Number, or Empty when it is fixed-length
 \*   shared    whether it is a SharedArrayBuffer
 \* Its byte length is the length of its block. No host gives a buffer a detach key, so
 \* [[ArrayBufferDetachKey]] is always empty and isn't kept. With a single agent no other buffer can
@@ -13,10 +13,13 @@
 \* The agent's [[LittleEndian]].
 LittleEndian == TRUE
 
-\* The largest Data Block this implementation creates. CreateByteDataBlock throws a RangeError
-\* for a larger one.
+\* The largest Data Block that tla-ts builds.
 MaxByteLength == 67108864
 FitsDataBlock(n) == ~NumLess(NumFromInt(MaxByteLength), n)
+BlockLimitText == "tla-ts can't build an ArrayBuffer of more than 67108864 bytes"
+
+\* Node reserves memory for a buffer up to a limit that depends on the machine. tla-ts throws a RangeError from 7 PiB, as test262 expects.
+IsReservable(n) == NumLess(n, MkNum("fin", FALSE, 0, <<7>>, 50))
 
 IntegerMin(x, y) == IF x < y THEN x ELSE y
 
@@ -166,11 +169,12 @@ AllocateBuffer(s, ctor, byteLength, maxByteLength, shared) ==
   IF maxByteLength # Empty /\ NumLess(maxByteLength, byteLength) THEN ThrowError(s, "RangeError")
   ELSE LET p == GetPrototypeFromConstructor(s, ctor, IF shared THEN "SharedArrayBufferPrototype" ELSE "ArrayBufferPrototype") IN
   IF IsAbrupt(p) THEN p
-  ELSE IF ~FitsDataBlock(byteLength) \/ (maxByteLength # Empty /\ ~FitsDataBlock(maxByteLength))
+  ELSE IF ~IsReservable(byteLength) \/ (maxByteLength # Empty /\ ~IsReservable(maxByteLength))
   THEN ThrowError(p.s, "RangeError")
+  ELSE IF ~FitsDataBlock(byteLength) THEN Assert(FALSE, BlockLimitText)
   ELSE LET a == Alloc(p.s, MakeObject(Val(p), "arrayBuffer",
                         [data |-> BlockOf(Repeat(0, NumToSmallInt(byteLength))), detached |-> FALSE, immutable |-> FALSE, shared |-> shared,
-                         max |-> IF maxByteLength = Empty THEN Empty ELSE NumToSmallInt(maxByteLength)]))
+                         max |-> maxByteLength]))
        IN Ok(a.s, a.v)
 
 \* AllocateImmutableArrayBuffer, for a Number byteLength and the bytes to copy into its start.
@@ -210,7 +214,7 @@ ArrayBufferCopyAndDetach(s, b, newLength, preserveResizability) ==
   IF IsAbrupt(n) THEN n
   ELSE IF IsDetachedBuffer(n.s, b) \/ IsImmutableBuffer(n.s, b) THEN ThrowTypeError(n.s)
   ELSE LET max == IF preserveResizability = "preserve-resizability" /\ ~IsFixedLengthArrayBuffer(n.s, b)
-                  THEN NumFromInt(O(n.s, b).slots.max) ELSE Empty
+                  THEN O(n.s, b).slots.max ELSE Empty
            new == AllocateBuffer(n.s, Intrinsic(n.s, "ArrayBuffer"), Val(n).value, max, FALSE)
        IN IF IsAbrupt(new) THEN new
           ELSE LET copied == BufferBytes(new.s, b, 0, IntegerMin(ArrayBufferByteLength(new.s, Val(new)),
@@ -281,15 +285,16 @@ ArrayBufferBuiltin(s, f, m, this, args, nt) ==
     [] m = "detached" -> Ok(s, Bool(IsDetachedBuffer(s, this)))
     [] m = "immutable" -> Ok(s, Bool(IsImmutableBuffer(s, this)))
     [] m = "maxByteLength" ->
-         Ok(s, IntV(IF IsDetachedBuffer(s, this) THEN 0
-                    ELSE IF IsFixedLengthArrayBuffer(s, this) THEN ArrayBufferByteLength(s, this)
-                    ELSE O(s, this).slots.max))
+         Ok(s, IF IsDetachedBuffer(s, this) THEN IntV(0)
+               ELSE IF IsFixedLengthArrayBuffer(s, this) THEN IntV(ArrayBufferByteLength(s, this))
+               ELSE Num(O(s, this).slots.max))
     [] m = "resizable" -> Ok(s, Bool(~IsFixedLengthArrayBuffer(s, this)))
     \* ArrayBuffer.prototype.resize (§25.1.6.6).
     [] m = "resize" ->
          LET n == ToIndex(s, a1) IN IF IsAbrupt(n) THEN n
          ELSE IF IsDetachedBuffer(n.s, this) THEN ThrowTypeError(n.s)
-         ELSE IF NumLess(NumFromInt(O(n.s, this).slots.max), Val(n).value) THEN ThrowError(n.s, "RangeError")
+         ELSE IF NumLess(O(n.s, this).slots.max, Val(n).value) THEN ThrowError(n.s, "RangeError")
+         ELSE IF ~FitsDataBlock(Val(n).value) THEN Assert(FALSE, BlockLimitText)
          ELSE LET newLength == NumToSmallInt(Val(n).value)
                   current == ArrayBufferByteLength(n.s, this)
               IN Ok(SetBufferData(n.s, this, IF newLength <= current THEN BufferBytes(n.s, this, 0, newLength)
@@ -338,13 +343,14 @@ SharedArrayBufferBuiltin(s, f, m, this, args, nt) ==
     [] m = "byteLength" -> Ok(s, IntV(ArrayBufferByteLength(s, this)))
     [] m = "growable" -> Ok(s, Bool(~IsFixedLengthArrayBuffer(s, this)))
     [] m = "maxByteLength" ->
-         Ok(s, IntV(IF IsFixedLengthArrayBuffer(s, this) THEN ArrayBufferByteLength(s, this) ELSE O(s, this).slots.max))
+         Ok(s, IF IsFixedLengthArrayBuffer(s, this) THEN IntV(ArrayBufferByteLength(s, this)) ELSE Num(O(s, this).slots.max))
     \* SharedArrayBuffer.prototype.grow (§25.2.5.3).
     [] m = "grow" ->
          LET n == ToIndex(s, Arg(args, 1)) IN IF IsAbrupt(n) THEN n ELSE
          LET current == ArrayBufferByteLength(n.s, this) IN
          IF NumSameValueZero(Val(n).value, NumFromInt(current)) THEN Ok(n.s, Undefined)
-         ELSE IF NumLess(Val(n).value, NumFromInt(current)) \/ NumLess(NumFromInt(O(n.s, this).slots.max), Val(n).value)
+         ELSE IF NumLess(Val(n).value, NumFromInt(current)) \/ NumLess(O(n.s, this).slots.max, Val(n).value)
          THEN ThrowError(n.s, "RangeError")
+         ELSE IF ~FitsDataBlock(Val(n).value) THEN Assert(FALSE, BlockLimitText)
          ELSE Ok(SetBufferData(n.s, this, BufferBytes(n.s, this, 0, current) \o Repeat(0, NumToSmallInt(Val(n).value) - current)), Undefined)
     [] m = "slice" -> BufferSlice(s, this, Arg(args, 1), Arg(args, 2), TRUE)
