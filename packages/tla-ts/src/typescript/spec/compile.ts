@@ -109,6 +109,7 @@ import {
 } from "./eval-code";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
+import { getFoldedLiteral, getLeastLengths, isStoredNumbers } from "./least-length";
 import { getHeapLimitMb } from "../../worker";
 import { DATE_VALUES, STRING_VALUES } from "./frame";
 
@@ -146,6 +147,7 @@ interface JsTlaSteps {
 
 const MOST_BROWSER_CODE_CHARACTERS = 55_000_000;
 const CODE_CHARACTERS_PER_HEAP_MB = 13_120;
+const CHARACTERS_PER_NODE = 32;
 
 const getStringUnits = (units: readonly number[]) => {
   const text = units.map((unit) => String.fromCharCode(unit)).join("");
@@ -430,12 +432,8 @@ const foldStoredNode = (store: CodeStore, node: CodeNode): CodeNode => {
   }
   if (kind !== CODE_KINDS.Apply) return node;
   const operator = store.getName(node);
-  const literal = store.getOperand(node, 0);
-  if (
-    (operator === "N" || operator === "SV") &&
-    store.counts[node] === 1 &&
-    store.kinds[literal] === CODE_KINDS.String
-  ) {
+  const literal = getFoldedLiteral(store, node);
+  if (literal !== undefined) {
     const units = codeUnits(store.getName(literal));
     return operator === "N" ? units : apply("Str", [units]);
   }
@@ -498,14 +496,6 @@ const compactCode = (
     }
     return node;
   };
-  const isStoredNumbers = (node: CodeNode) => {
-    const count = store.counts[node];
-    if (store.kinds[node] !== CODE_KINDS.Tuple || count === 0) return false;
-    for (let position = 0; position < count; position++) {
-      if (store.kinds[store.getOperand(node, position)] !== CODE_KINDS.Number) return false;
-    }
-    return true;
-  };
   const eventKinds: number[] = [];
   const eventWords: string[] = [];
   const eventNodes: CodeNode[] = [];
@@ -520,7 +510,8 @@ const compactCode = (
   const record = (node: CodeNode) => {
     const kind = store.kinds[node];
     if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) named.push(node);
-    else if (kind === CODE_KINDS.Units || isStoredNumbers(node)) addEvent(SEQUENCE, "", node);
+    else if (kind === CODE_KINDS.Units || isStoredNumbers(store, node))
+      addEvent(SEQUENCE, "", node);
     return node;
   };
   const recordWord = (word: string, isInString: boolean, node?: CodeNode) =>
@@ -2594,10 +2585,48 @@ export const compileToJsTla = (
                 tree: materializeDefinition(store, definition.code),
               },
         );
-  const named = compactCode(
-    suspendDefinitions([...program.definitions, ...hostDefinitions], runtime.resumableSteps),
-    referenceTrees !== undefined,
+  const suspended = suspendDefinitions(
+    [...program.definitions, ...hostDefinitions],
+    runtime.resumableSteps,
   );
+  const heapMb = getHeapLimitMb();
+  const mostCharacters =
+    heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
+  const getDefinitionFiles = () =>
+    new Map(
+      program.definitions.map((definition, index) => [
+        definition.name,
+        program.definitionFiles[index],
+      ]),
+    );
+  const getTooLong = (
+    count: string,
+    definitionFiles: ReadonlyMap<string, number>,
+    measured: readonly CodeDefinition[],
+    sizes: readonly number[],
+  ) => {
+    const fileSizes = files.map(() => 0);
+    for (const [index, definition] of measured.entries()) {
+      const file = definitionFiles.get(definition.name) ?? 0;
+      if (file > 0) fileSizes[file - 1] += sizes[index];
+    }
+    const largest = files
+      .map((file, index) => ({ path: file.path, size: fileSizes[index] }))
+      .filter((file) => file.size > 0)
+      .sort((left, right) => right.size - left.size)
+      .slice(0, 10);
+    return new TlaTypeScriptError(
+      `tla-ts can't check a program whose TLA+ spec has more than ${mostCharacters} characters${heapMb === undefined ? "" : ` with Node's heap of ${heapMb} MB`}: this program's has ${count}, which a check would parse and run past the heap.${heapMb === undefined ? "" : " Node's --max-old-space-size flag gives it a larger heap."} Its largest files by characters are ${largest.map((file) => `${file.path} (${file.size})`).join(", ")}`,
+    );
+  };
+  if (store.size * CHARACTERS_PER_NODE > mostCharacters) {
+    const leastLengths = getLeastLengths(suspended);
+    const least = leastLengths.reduce((total, size) => total + size, -1);
+    if (least > mostCharacters) {
+      throw getTooLong(`more than ${least - 1}`, getDefinitionFiles(), suspended, leastLengths);
+    }
+  }
+  const named = compactCode(suspended, referenceTrees !== undefined);
   const definitions = named.map((item) => item.definition);
   const sizes = definitions.map(
     (definition) =>
@@ -2607,16 +2636,8 @@ export const compileToJsTla = (
         : getStoredCodeLength(definition.code)),
   );
   const length = sizes.reduce((total, size) => total + size, -1);
-  const heapMb = getHeapLimitMb();
-  const mostCharacters =
-    heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
   if (length > mostCharacters) {
-    const definitionFiles = new Map(
-      program.definitions.map((definition, index) => [
-        definition.name,
-        program.definitionFiles[index],
-      ]),
-    );
+    const definitionFiles = getDefinitionFiles();
     const hostNames = new Set(hostDefinitions.map((definition) => definition.name));
     for (const item of named) {
       const file = definitionFiles.get(item.definition.name) ?? 0;
@@ -2625,19 +2646,7 @@ export const compileToJsTla = (
         if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
       }
     }
-    const fileSizes = files.map(() => 0);
-    for (const [index, definition] of definitions.entries()) {
-      const file = definitionFiles.get(definition.name) ?? 0;
-      if (file > 0) fileSizes[file - 1] += sizes[index];
-    }
-    const largest = files
-      .map((file, index) => ({ path: file.path, size: fileSizes[index] }))
-      .filter((file) => file.size > 0)
-      .sort((left, right) => right.size - left.size)
-      .slice(0, 10);
-    throw new TlaTypeScriptError(
-      `tla-ts can't check a program whose TLA+ spec has more than ${mostCharacters} characters${heapMb === undefined ? "" : ` with Node's heap of ${heapMb} MB`}: this program's has ${length}, which a check would parse and run past the heap.${heapMb === undefined ? "" : " Node's --max-old-space-size flag gives it a larger heap."} Its largest files by characters are ${largest.map((file) => `${file.path} (${file.size})`).join(", ")}`,
-    );
+    throw getTooLong(String(length), definitionFiles, definitions, sizes);
   }
   const steps = typeof model.steps === "string" ? model.steps : model.steps(files);
   const seen = new Set<string>();
