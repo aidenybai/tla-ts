@@ -2957,11 +2957,10 @@ export const frameModel = (
   const getUnlistedKind = (type: ts.Type, node?: ts.TypeNode): string | undefined => {
     if (type.flags & ts.TypeFlags.Any) return node === undefined ? UNTYPED_KIND : ANY_KIND;
     if (type.flags & ts.TypeFlags.Unknown) return "unknown";
-    if (
-      checker.isArrayType(type) &&
-      getTypeArguments(type).some((element) => element.flags & ts.TypeFlags.Any)
-    ) {
-      return `an array of ${ANY_KIND}`;
+    if (checker.isArrayType(type) || checker.isTupleType(type)) {
+      return getTypeArguments(type).some((element) => element.flags & ts.TypeFlags.Any)
+        ? `an array of ${ANY_KIND}`
+        : undefined;
     }
     if (type.isUnion()) {
       const kinds = type.types.map((member) => getUnlistedKind(member));
