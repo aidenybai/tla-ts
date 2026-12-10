@@ -119,9 +119,15 @@ const Page = () => (
       </Article.Contents>
     </Article.Navigation>
     <Article.Title>Formally Verified TypeScript</Article.Title>
-    <Article.Byline author="Aiden Bai" authorHref="https://aidenybai.com" date="2026-12-06">
+    <Article.Byline
+      author="Aiden Bai"
+      authorHref="https://aidenybai.com"
+      date="2026-12-06"
+      readTime="9 min read"
+    >
       December 6, 2026
     </Article.Byline>
+    <Article.Listen src="/blog.mp3" duration={709} />
     <Article.Body>
       <p className="text-pretty">
         Math is experiencing a renaissance as agents improve at formal verification. In just the
