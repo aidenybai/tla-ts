@@ -109,6 +109,7 @@ import {
 } from "./eval-code";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
+import { getHeapLimitMb } from "../../worker";
 import { DATE_VALUES, STRING_VALUES } from "./frame";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
@@ -143,7 +144,8 @@ interface JsTlaSteps {
   domDefinitions?: readonly CodeDefinition[];
 }
 
-const MOST_CODE_CHARACTERS = 55_000_000;
+const MOST_BROWSER_CODE_CHARACTERS = 55_000_000;
+const CODE_CHARACTERS_PER_HEAP_MB = 13_120;
 
 const getStringUnits = (units: readonly number[]) => {
   const text = units.map((unit) => String.fromCharCode(unit)).join("");
@@ -2605,7 +2607,10 @@ export const compileToJsTla = (
         : getStoredCodeLength(definition.code)),
   );
   const length = sizes.reduce((total, size) => total + size, -1);
-  if (length > MOST_CODE_CHARACTERS) {
+  const heapMb = getHeapLimitMb();
+  const mostCharacters =
+    heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
+  if (length > mostCharacters) {
     const definitionFiles = new Map(
       program.definitions.map((definition, index) => [
         definition.name,
@@ -2631,7 +2636,7 @@ export const compileToJsTla = (
       .sort((left, right) => right.size - left.size)
       .slice(0, 10);
     throw new TlaTypeScriptError(
-      `tla-ts can't check a program whose TLA+ spec has more than ${MOST_CODE_CHARACTERS} characters: this program's has ${length}, which a check would parse and run past Node's default heap. Its largest files by characters are ${largest.map((file) => `${file.path} (${file.size})`).join(", ")}`,
+      `tla-ts can't check a program whose TLA+ spec has more than ${mostCharacters} characters${heapMb === undefined ? "" : ` with Node's heap of ${heapMb} MB`}: this program's has ${length}, which a check would parse and run past the heap.${heapMb === undefined ? "" : " Node's --max-old-space-size flag gives it a larger heap."} Its largest files by characters are ${largest.map((file) => `${file.path} (${file.size})`).join(", ")}`,
     );
   }
   const steps = typeof model.steps === "string" ? model.steps : model.steps(files);
