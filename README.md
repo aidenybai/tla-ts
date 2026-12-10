@@ -13,8 +13,6 @@ Formally verify TypeScript code with [TLA+](https://github.com/tlaplus/tlaplus).
 
 Under the hood, TLA-ts is a transpiler that turns TypeScript/JavaScript into TLA+. It uses a 1:1 reimplementation of [TLC](https://github.com/tlaplus/tlaplus)/[TLAPM](https://proofs.tlapl.us) in TypeScript that runs 2× faster.
 
-[![The walkthrough on tla-ts.com: TLA-ts checks a maze game, finds a bug, and shows the steps that cause it](packages/website/public/demo.gif)](https://tla-ts.com)
-
 [View playground](https://tla-ts.com)
 
 ## How it works
