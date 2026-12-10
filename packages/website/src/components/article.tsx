@@ -239,7 +239,7 @@ const ArticleListen = (props: ListenProps) => {
       <span
         ref={markerRef}
         aria-hidden
-        className="pointer-events-none absolute top-0 left-0 rounded-md bg-reading opacity-0 transition-[translate,width] duration-100 ease-out motion-reduce:transition-none"
+        className="pointer-events-none absolute top-0 left-0 rounded-md bg-reading opacity-0 mix-blend-multiply dark:mix-blend-normal transition-[translate,width] duration-100 ease-out motion-reduce:transition-none"
       />
       <div
         className={cn(
