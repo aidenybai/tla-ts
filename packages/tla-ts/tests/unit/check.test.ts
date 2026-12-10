@@ -85,6 +85,9 @@ const checkThroughInstance = (
 const COUNTER_MODULE =
   "---- MODULE C ----\nEXTENDS Naturals\nVARIABLE v\nStart == v = 0\nStartIn == v \\in {0, 1}\nInc == v' = (v + 1) % 3\nIncIn == v' \\in {(v + 1) % 3}\nStay == UNCHANGED v\nStayAll == UNCHANGED <<v>>\n====";
 
+const OPERATOR_CONSTANT_MODULE =
+  "---- MODULE A ----\nEXTENDS Naturals\nCONSTANTS F(_), K\nVARIABLE v\nApply(Op(_), x) == Op(x)\nLim == Apply(F, K)\nInit == v = 0\nNext == v < Lim /\\ v' = v + 1\n====";
+
 const getLetInstanceCoverage = (variable: string, init: string, next: string) =>
   check({
     source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES ${variable}, y\nPad == 0\nInit == ${init}\nNext == ${next}\nInv == ~(${variable} = 2 /\\ y = 2)\n====`,
@@ -7137,6 +7140,55 @@ ASSUME TLCFP(a) = -887695703
         "line 13, col 33 to line 13, col 52 of module M: 14",
       ],
       ["line 14, col 8 to line 15, col 27 of module M: 15"],
+    ]);
+  });
+
+  it.each([
+    ["a LAMBDA", "LAMBDA x : x + 1", 50],
+    ["a definition", "Succ", 38],
+  ])(
+    "counts %s an instance substitutes for an operator constant into the application of the parameter it is passed as, as TLC's CostModelCreator connects no body to it",
+    async (_title, substitute, end) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nCONSTANTS K\nVARIABLE w\nSucc(x) == x + 1\nI == INSTANCE A WITH v <- w, F <- ${substitute}\nInit == I!Init\nNext == I!Next\n====`,
+        config: "CONSTANTS K = 2\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+        loadModule: (name) => (name === "A" ? OPERATOR_CONSTANT_MODULE : undefined),
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual([
+        `line 6, col 1 to line 6, col ${end} of module M: 4`,
+        "line 6, col 27 to line 6, col 27 of module M: 7",
+        "line 8, col 9 to line 8, col 15 of module A: 3",
+        "|line 8, col 9 to line 8, col 9 of module A: 4",
+        "|line 8, col 13 to line 8, col 15 of module A: 4",
+        "||line 6, col 8 to line 6, col 18 of module A: 4",
+        "|||line 5, col 20 to line 5, col 24 of module A: 12",
+        "||||line 5, col 23 to line 5, col 23 of module A: 4",
+        "|||line 6, col 17 to line 6, col 17 of module A: 4",
+        "line 8, col 20 to line 8, col 29 of module A: 3",
+      ]);
+    },
+  );
+
+  it("counts the LAMBDA a LET instance substitutes for an operator constant into the application of the parameter it is passed as, as TLC's CostModelCreator connects no body to it", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nCONSTANTS K\nVARIABLE w\nInit == w = 0\nNext == \\E c \\in 0..1 : LET J == INSTANCE A WITH v <- w, F <- LAMBDA x : x + c IN J!Next\n====",
+      config: "CONSTANTS K = 2\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      coverage: 1,
+      loadModule: (name) => (name === "A" ? OPERATOR_CONSTANT_MODULE : undefined),
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 6, col 29 to line 6, col 78 of module M: 8",
+      "line 6, col 55 to line 6, col 55 of module M: 13",
+      "line 8, col 9 to line 8, col 15 of module A: 5",
+      "|line 8, col 9 to line 8, col 9 of module A: 8",
+      "|line 8, col 13 to line 8, col 15 of module A: 8",
+      "||line 6, col 8 to line 6, col 18 of module A: 8",
+      "|||line 5, col 20 to line 5, col 24 of module A: 32",
+      "||||line 5, col 23 to line 5, col 23 of module A: 8",
+      "|||line 6, col 17 to line 6, col 17 of module A: 8",
+      "line 8, col 20 to line 8, col 29 of module A: 5",
     ]);
   });
 

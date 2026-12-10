@@ -550,9 +550,12 @@ export const buildCoverage = (
     resolved?.definition.kind === "Operator" && resolved.definition.params.length > 0;
 
   const getOperatorBody = (argument: Expression, locals: Local | undefined) => {
+    // SANY's OpArgNode names the operator constant an instance substitutes, so CostModelCreator connects no body to it.
+    if (substitutedExpressions.has(argument)) return undefined;
     if (argument.kind === "Lambda") return argument.body;
     if (argument.kind !== "Identifier") return undefined;
     const definition = resolve(argument, argument.name, locals)?.definition;
+    if (definition && "isLetSubstitute" in definition) return undefined;
     if (definition?.kind !== "Operator" || definition.params.length === 0) {
       return isLocallyResolved(argument)
         ? findLocal(locals, argument.name)?.operatorBody
