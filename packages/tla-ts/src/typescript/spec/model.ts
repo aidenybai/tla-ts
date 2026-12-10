@@ -804,6 +804,17 @@ const planModel = (
     }
     exported.set(name, found);
   }
+  for (const [name, count] of today.keptCounts) {
+    const found = exported.get(name);
+    if (found === undefined) {
+      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${name}`);
+    }
+    exported.set(name, {
+      ...found,
+      parameters: found.parameters.slice(0, count),
+      types: found.types.slice(0, count),
+    });
+  }
   const steps: string[] = [];
   const isMounting = today.components.size > 0;
   const isDriven = isMounting || today.hooks.size > 0;
