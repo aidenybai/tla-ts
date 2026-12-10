@@ -1074,6 +1074,14 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
   });
 
+  it("reports a program file that doesn't exist instead of crashing", () => {
+    const directory = copyFixtures("passing");
+    const result = runCli(directory, ["missing.ts"]);
+    expect(result.status).toBe(255);
+    expect(result.stderr).toContain("TlaTypeScriptError: Can't read missing.ts");
+    expect(result.stderr).not.toContain("tla-ts crashed");
+  });
+
   it("reports a loop whose iterations repeat a state, which Node runs forever", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
