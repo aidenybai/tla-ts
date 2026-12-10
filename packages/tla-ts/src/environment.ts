@@ -1420,7 +1420,7 @@ export const createEnvironment = (
     lookup: Lookup,
     instancer: string,
     nested: LinkedModule | undefined,
-    isResolved: (name: string) => boolean,
+    getResolvedKey: (name: string) => string | undefined,
   ): Definition[] => {
     const location = instance.location;
     const standardSymbols = nested ? undefined : getStandardSymbols(instance.module);
@@ -1541,7 +1541,15 @@ export const createEnvironment = (
           createLocalSubstitution(declaration),
         ]),
       ),
-      identitySubstitutions: new Set(),
+      identitySubstitutions: new Set(
+        linked.constants.flatMap((constant) => {
+          const replacement = getReplacement(constant);
+          return replacement.kind === "Identifier" &&
+            getResolvedKey(replacement.name) === constant.key
+            ? [constant.key]
+            : [];
+        }),
+      ),
       substitutedVariables: new Set(linked.variables),
       variableRanges: getVariableRanges(linked),
       enabledSubstitutions,
@@ -1596,7 +1604,7 @@ export const createEnvironment = (
         (name) =>
           !explicitSubstitutions.has(name) ||
           instanceParamNames.has(name) ||
-          isResolved(name) ||
+          getResolvedKey(name) !== undefined ||
           lets.some((definition) => definition.name === name),
       );
     }
@@ -1936,7 +1944,8 @@ export const createEnvironment = (
               lookup,
               parsed.name,
               getLetModule(instance),
-              (name) => isBoundBefore(name, instance.location),
+              (name) =>
+                isBoundBefore(name, instance.location) ? symbolsBefore.get(name)?.key : undefined,
             ),
           ),
       (name) => {

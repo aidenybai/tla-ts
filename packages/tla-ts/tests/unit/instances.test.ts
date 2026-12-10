@@ -700,6 +700,20 @@ describe("INSTANCE matches TLC", () => {
       "PROPERTY Prop",
       3,
     ],
+    [
+      "a LET instance",
+      "Next == v' \\in T",
+      "Prop == LET I == INSTANCE A WITH v <- w IN I!Spec",
+      "PROPERTY Prop",
+      1,
+    ],
+    [
+      "a LET instance inside an instance",
+      "Next == LET J == INSTANCE B WITH u <- v IN J!Step",
+      "I == INSTANCE A WITH v <- w\nProp == I!Spec",
+      "PROPERTY Prop",
+      2,
+    ],
   ])(
     "reads the value SpecProcessor#processConstantDefns cached for an extended definition that %s copies when each constant it reaches is substituted by itself, as TLC does",
     async (_title, next, instance, checks, printCount) => {

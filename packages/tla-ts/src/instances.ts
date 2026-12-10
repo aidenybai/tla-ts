@@ -908,6 +908,16 @@ const substituteExpression = (
     }
     const copy = getCopy(rewrite, expression.name);
     if (copy === undefined) return expression;
+    const definition = instantiation.getDefinition(expression.name);
+    const arity = definition ? getArity(definition) : 0;
+    // TLC's SpecProcessor#processConstantDefns caches a value on the OpDefNode an instance's body still names.
+    if (
+      (params.length > 0 || instantiation.isLocal) &&
+      arity === 0 &&
+      rewrite.isUnchanged(expression.name)
+    ) {
+      return expression;
+    }
     if (params.length === 0) {
       return markCall(rewrite, expression, {
         ...expression,
@@ -916,12 +926,11 @@ const substituteExpression = (
         writtenKey: expression.writtenKey ?? expression.name,
       });
     }
-    const definition = instantiation.getDefinition(expression.name);
-    if (definition && getArity(definition) > 0) {
+    if (arity > 0) {
       const operator = getInstanceOperator(
         copy,
         params,
-        getArity(definition),
+        arity,
         expression.location,
         resolution,
         instantiation,
@@ -929,8 +938,6 @@ const substituteExpression = (
       markCall(rewrite, expression, operator.body);
       return operator;
     }
-    // TLC's SpecProcessor#processConstantDefns caches a value on the OpDefNode an instance's body still names.
-    if (rewrite.isUnchanged(expression.name)) return expression;
     return markCall(rewrite, expression, {
       kind: "Apply",
       operator: copy,
