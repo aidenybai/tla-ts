@@ -53,11 +53,12 @@ import {
   Raw,
   toRaw,
   toTla,
+  unitsToNames,
   unitsToString,
   type NativeValue,
 } from "./native-values";
 
-export type Rep = "n" | "raw" | "units" | "state" | "result" | "record" | "iterated";
+export type Rep = "n" | "raw" | "units" | "names" | "state" | "result" | "record" | "iterated";
 
 export const ABRUPT: unique symbol = Symbol("abrupt");
 
@@ -168,6 +169,7 @@ interface RepSlots {
   n: NativeValue;
   raw: Value;
   units: string;
+  names: string[];
   state: typeof STATE;
   result: NativeValue | typeof ABRUPT;
   record: NRecord;
@@ -501,6 +503,7 @@ const KIND_OF: Record<Rep, Kind> = {
   n: "value",
   raw: "value",
   units: "value",
+  names: "value",
   state: "state",
   result: "result",
   record: "record",
@@ -566,6 +569,11 @@ const convert = (unit: Unit, code: Code, rep: Rep): string => {
       return addReference(unit, unitsToString(code.constant));
     }
     if (code.rep === "raw") return `unitsToString(toValue(${code.js}))`;
+  }
+  if (rep === "names") {
+    return code.constant === undefined
+      ? `unitsToNames(toValue(${convert(unit, code, "raw")}))`
+      : addReference(unit, unitsToNames(code.constant));
   }
   if (rep === "result" && code.rep === "iterated") return `getIteratedResult(${code.js})`;
   if (rep === "result" && code.rep === "raw") return `adoptResult(toValue(${code.js}))`;
@@ -1630,6 +1638,7 @@ const HELPERS = {
   toObject,
   fromTla,
   toRaw,
+  unitsToNames,
   unitsToString,
   getString,
   getNumber,
