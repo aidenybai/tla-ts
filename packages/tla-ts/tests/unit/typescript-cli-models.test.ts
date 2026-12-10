@@ -1024,14 +1024,17 @@ export const measure = (box: Box) => {
       expect(getStarts(result.stdout)).toBe(1);
     });
 
-    it.each([[["-simulate", "num=3"]], [["-dfid", "3"]]])("passes with %j", (args) => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "model.ts"), stepped);
-      const result = runCli(directory, [...args, "model.ts"]);
-      expect(getExit(result)).toEqual([0, ""]);
-      expect(result.stdout).not.toContain("lowered state");
-      expect(getStarts(result.stdout)).toBe(1);
-    });
+    it.each([[["-simulate", "num=3"]], [["-dfid", "3"]], [["-workers", "2"]]])(
+      "passes with %j",
+      (args) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "model.ts"), stepped);
+        const result = runCli(directory, [...args, "model.ts"]);
+        expect(getExit(result)).toEqual([0, ""]);
+        expect(result.stdout).not.toContain("lowered state");
+        expect(getStarts(result.stdout)).toBe(1);
+      },
+    );
 
     it("stops where it printed the file's output before the stop, as a run of several files does", () => {
       const directory = copyFixtures("passing");
