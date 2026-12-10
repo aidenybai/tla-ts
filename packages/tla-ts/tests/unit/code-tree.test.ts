@@ -42,7 +42,7 @@ import {
   printCode,
   printCodeDefinition,
 } from "../../src/typescript/spec/code-tree";
-import { getPatchedUnits, getPatches } from "../../src/typescript/spec/units";
+import { getPatchedUnits, getPatches, joinInHalves } from "../../src/typescript/spec/units";
 
 const POSITIONS = new Set([
   "location",
@@ -127,6 +127,13 @@ describe("the syntax trees of a program's code", () => {
       ),
     ).toBe("((1 :> 10) @@ ((2 :> 20) @@ (3 :> 30)))");
     expect(printCode(getPatches([]))).toBe("<<>>");
+  });
+
+  it("joins no items into nothing", () => {
+    expect(joinInHalves([], (left: string, right: string) => `(${left} @@ ${right})`)).toBe(
+      undefined,
+    );
+    expect(joinInHalves(["a"], (left, right) => `(${left} @@ ${right})`)).toBe("a");
   });
 
   it("prints a line of nothing but spaces before a node", () => {
