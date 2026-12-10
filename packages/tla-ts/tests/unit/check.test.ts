@@ -3086,6 +3086,68 @@ ASSUME TLCFP(a) = -887695703
     ).toBe("success");
   });
 
+  it.each([
+    [
+      "a LET",
+      "LET b == a + 1 IN b > 0 /\\ a < 5",
+      "x < 3 /\\ F(x) /\\ x' = x + 1",
+      [
+        "line 7, col 9 to line 7, col 13 of module M: 3",
+        "|line 7, col 9 to line 7, col 9 of module M: 4",
+        "line 7, col 18 to line 7, col 21 of module M: 18",
+        "|line 7, col 20 to line 7, col 20 of module M: 3",
+        "line 7, col 26 to line 7, col 35 of module M: 3",
+      ],
+    ],
+    [
+      "a label",
+      "lbl :: a - a + 1",
+      "x < 3 /\\ x' = x + F(x)",
+      [
+        "line 7, col 9 to line 7, col 13 of module M: 3",
+        "|line 7, col 9 to line 7, col 9 of module M: 4",
+        "line 7, col 18 to line 7, col 30 of module M: 3",
+        "|line 7, col 23 to line 7, col 30 of module M: 3",
+        "||line 7, col 23 to line 7, col 23 of module M: 3",
+        "||line 7, col 27 to line 7, col 30 of module M: 15",
+        "|||line 7, col 29 to line 7, col 29 of module M: 3",
+      ],
+    ],
+  ])(
+    "reports the coverage of a substitute whose body is %s into its application, as TLC's CostModelCreator adds no body that isn't an OpApplNode",
+    async (_title, body, next, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT F(_)\nVARIABLE x\nFImpl(a) == ${body}\nInit == x = 0\nNext == ${next}\n====`,
+        "CONSTANT F <- FImpl\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it("reports the coverage of a substitute an instance names through its constant into the application, as TLC's CostModelCreator follows no OpArgNode to it", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT F(_)\nVARIABLES x, z\nFImpl(a) ==\n  /\\ a + 1 > 0\n  /\\ z' = a + 1\nI == INSTANCE Inner\nInit == z = 0 /\\ I!Start\nNext == I!Step\n====",
+      config: "CONSTANT F <- FImpl\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      coverage: 1,
+      loadModule: (name) =>
+        name === "Inner"
+          ? "---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT F(_)\nVARIABLES x, z\nStart == x = 0\nStep == x < 3 /\\ F(x) /\\ x' = x + 1\n===="
+          : undefined,
+    });
+    expect(formatCoverage(result)).toEqual([
+      ["line 9, col 9 to line 9, col 24 of module M: 1"],
+      [
+        "line 8, col 1 to line 8, col 19 of module M: 10",
+        "line 6, col 9 to line 6, col 13 of module Inner: 3",
+        "|line 6, col 9 to line 6, col 9 of module Inner: 4",
+        "line 6, col 18 to line 6, col 21 of module Inner: 18",
+        "|line 6, col 20 to line 6, col 20 of module Inner: 3",
+        "line 6, col 26 to line 6, col 35 of module Inner: 3",
+      ],
+    ]);
+  });
+
   it("accepts a substitute that a constant-level standard operator defines", async () => {
     const result = await check({
       source:
