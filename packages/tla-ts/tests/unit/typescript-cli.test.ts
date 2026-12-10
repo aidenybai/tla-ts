@@ -459,7 +459,7 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  describe("stops where a check of a model without state stops", () => {
+  describe("checks a model without state", () => {
     const getModel = (binding: string) =>
       `const g = ${binding};\nexport const isSet = (): boolean => g !== null;\n`;
 
@@ -472,14 +472,14 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
-    it("stops, rather than failing its config, where the check stops", () => {
+    it("checks on the heap model, rather than failing its config, where the lowered state stops", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "held.ts"), getModel("globalThis as unknown as object"));
       expect(runNode(directory, "held.ts").status).toBe(0);
       const result = runCli(directory, ["held.ts"]);
-      expect(result.stdout).toContain(
-        "tla-ts can't keep an object other than one of data properties",
-      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.stdout).not.toContain("lowered state");
       expect(result.stdout).not.toContain("did not specify the initial state predicate");
     });
   });

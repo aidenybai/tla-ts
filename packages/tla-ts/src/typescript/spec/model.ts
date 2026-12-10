@@ -35,6 +35,7 @@ interface JsTlaModel extends JsTlaSpec {
   frame: string;
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
+  isLowered: boolean;
 }
 
 const ENDLESS_STEPS = 20;
@@ -2584,6 +2585,7 @@ const planModel = (
       shownNames: new Map(
         [...config.invariants, ...config.properties].map((name) => [name, getShownName(name)]),
       ),
+      isLowered: lowered !== undefined,
     };
   };
   return {

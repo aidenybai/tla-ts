@@ -985,6 +985,73 @@ export const measure = (box: Box) => {
     });
   });
 
+  describe("checks on the heap model where the lowered state stops at a value", () => {
+    const stepped =
+      "let config = { max: 2 };\nexport const freeze = (): void => {\n  config = Object.freeze({ max: 2 });\n};\nexport const isSmall = (): boolean => config.max <= 2;\n";
+    const getStarts = (stdout: string) => stdout.match(/^Starting\.\.\. \(/gm)?.length;
+
+    it.each([
+      [
+        "a frozen object that a step assigns",
+        stepped,
+        "model.freeze(); console.log(JSON.stringify(model.isSmall()));",
+        "true",
+      ],
+      [
+        "a built-in function that a binding keeps",
+        "const fns = { max: Math.max };\nexport const f = (x: 1 | 2): number => fns.max(x, 1);\n",
+        "console.log(JSON.stringify([model.f(1), model.f(2)]));",
+        "[1,2]",
+      ],
+    ])("passes as Node does for %s", (_value, source, calls, expected) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); ${calls}`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      expect(node.stdout.trim()).toBe(expected);
+      const result = runCli(directory, ["model.ts"]);
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).toContain("No error has been found");
+      expect(result.stdout).not.toContain("lowered state");
+      expect(getStarts(result.stdout)).toBe(1);
+    });
+
+    it.each([[["-simulate", "num=3"]], [["-dfid", "3"]], [["-workers", "2"]]])(
+      "passes with %j",
+      (args) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "model.ts"), stepped);
+        const result = runCli(directory, [...args, "model.ts"]);
+        expect(getExit(result)).toEqual([0, ""]);
+        expect(result.stdout).not.toContain("lowered state");
+        expect(getStarts(result.stdout)).toBe(1);
+      },
+    );
+
+    it("stops where it printed the file's output before the stop, as a run of several files does", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), stepped);
+      writeFileSync(
+        join(directory, "other.ts"),
+        "export const isOne = (value: 1) => value === 1;\n",
+      );
+      const result = runCli(directory, ["model.ts", "other.ts"]);
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain(
+        "\"tla-ts can't keep an object other than one of data properties in a model's lowered state yet\"",
+      );
+      expect(getStarts(result.stdout)).toBe(2);
+    });
+  });
+
   describe("passes a tuple of fewer than two elements, or a record with numeric keys, to the model", () => {
     it.each([
       ["value: [1]", "[1]"],

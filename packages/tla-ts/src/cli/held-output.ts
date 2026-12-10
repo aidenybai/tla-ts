@@ -117,6 +117,12 @@ export const holdWrite = (held: HeldOutput, descriptor: number, bytes: Uint8Arra
   return true;
 };
 
+export const clearHeldOutput = (held: HeldOutput) => {
+  if (!isHolding(held)) return false;
+  Atomics.store(held.control, LENGTH, 0);
+  return true;
+};
+
 export const markCheckedExport = (held: HeldOutput, index: number) => {
   Atomics.store(held.control, CHECKED_EXPORT, index);
 };
