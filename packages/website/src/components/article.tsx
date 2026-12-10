@@ -2,6 +2,7 @@ import { IconChevronSm } from "@pierre/icons";
 import { Slider } from "@base-ui/react/slider";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
+import { justifyParagraph } from "@/components/justify-paragraph";
 import { PlayPauseIcon } from "@/components/play-pause-icon";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
@@ -197,7 +198,7 @@ const ArticleListen = (props: ListenProps) => {
     const main = audio?.closest("main");
     if (!hasStarted || !audio || !main) return;
     const elements = Array.from(main.querySelectorAll(READABLE_SELECTOR));
-    const blocks = elements.map(getWordRanges);
+    let blocks = elements.map(getWordRanges);
     const unread = new Highlight();
     const preview = new Highlight();
     preview.priority = 1;
@@ -212,6 +213,10 @@ const ArticleListen = (props: ListenProps) => {
     let isFollowing = false;
     const forgetRange = () => {
       readingRange = undefined;
+    };
+    const readWordsAgain = () => {
+      blocks = elements.map(getWordRanges);
+      forgetRange();
     };
     const getNearestWordIndex = (blockIndex: number, event: MouseEvent) => {
       let nearestIndex = 0;
@@ -250,6 +255,7 @@ const ArticleListen = (props: ListenProps) => {
     window.addEventListener("resize", forgetRange);
     main.addEventListener("click", jumpToWord);
     main.addEventListener("mousemove", previewWord);
+    main.addEventListener("justify", readWordsAgain);
     main.toggleAttribute("data-listening", true);
     let frame = requestAnimationFrame(function update() {
       const time = audio.currentTime;
@@ -310,6 +316,7 @@ const ArticleListen = (props: ListenProps) => {
       window.removeEventListener("resize", forgetRange);
       main.removeEventListener("click", jumpToWord);
       main.removeEventListener("mousemove", previewWord);
+      main.removeEventListener("justify", readWordsAgain);
       main.removeAttribute("data-listening");
       CSS.highlights.delete("narration-unread");
       CSS.highlights.delete("narration-preview");
@@ -386,14 +393,34 @@ const ArticleListen = (props: ListenProps) => {
   );
 };
 
-const ArticleBody = (props: PartProps) => (
-  <div
-    data-article-body
-    className="mt-8 flex flex-col gap-4 max-sm:[&_aside]:text-wrap max-sm:[&_aside]:hyphens-auto max-sm:[&>p]:text-wrap max-sm:[&>p]:hyphens-auto max-sm:[&>section>p]:text-wrap max-sm:[&>section>p]:hyphens-auto [&>section]:mt-6"
-  >
-    {props.children}
-  </div>
-);
+const JUSTIFIED_SELECTOR =
+  "[data-article-body] > p, [data-article-body] > section > :is(p, aside), [data-article-body] > section > ol > li";
+
+const ArticleBody = (props: PartProps) => {
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    let bodyWidth = 0;
+    const observer = new ResizeObserver(() => {
+      if (body.clientWidth === bodyWidth) return;
+      bodyWidth = body.clientWidth;
+      for (const paragraph of body.querySelectorAll<HTMLElement>(JUSTIFIED_SELECTOR)) {
+        justifyParagraph(paragraph);
+      }
+      body.dispatchEvent(new Event("justify", { bubbles: true }));
+    });
+    void document.fonts.ready.then(() => observer.observe(body));
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={bodyRef} data-article-body className="mt-8 flex flex-col gap-4 [&>section]:mt-6">
+      {props.children}
+    </div>
+  );
+};
 
 const ArticleAside = (props: PartProps) => (
   <aside className="border-l-2 pl-4 text-pretty text-muted-foreground">{props.children}</aside>
