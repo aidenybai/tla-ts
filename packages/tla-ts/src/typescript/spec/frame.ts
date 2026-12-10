@@ -579,7 +579,9 @@ const isInertValue = (argument: ts.Expression): boolean =>
 const junction = (bullet: string, items: readonly string[]) =>
   items.length === 1 ? items[0] : items.map((item) => `\n  ${bullet} ${item}`).join("");
 
-const isNumericKey = (key: string) => /^-?\d+$/.test(key);
+const isTlcInteger = (value: number) => Number.isInteger(value) && Math.abs(value) < 2 ** 31;
+
+const isNumericKey = (key: string) => /^(?:0|-?[1-9]\d*)$/.test(key) && isTlcInteger(Number(key));
 
 const isFieldName = (key: string) => /^\w*[A-Za-z]\w*$/.test(key) && !KEYWORDS.has(key);
 
@@ -1182,8 +1184,7 @@ export const frameModel = (
   };
   const getLiteral = (type: ts.Type): string | undefined => {
     if (type.isStringLiteral()) return formatString(type.value);
-    if (type.isNumberLiteral())
-      return Number.isInteger(type.value) ? String(type.value) : undefined;
+    if (type.isNumberLiteral()) return isTlcInteger(type.value) ? String(type.value) : undefined;
     if (type.flags & ts.TypeFlags.BooleanLiteral) {
       return checker.typeToString(type) === "true" ? "TRUE" : "FALSE";
     }
@@ -2495,6 +2496,9 @@ export const frameModel = (
     }
     const literal = getLiteral(type);
     if (literal !== undefined) return getUniform({ text: `{${literal}}`, size: 1 });
+    if (type.isNumberLiteral() && Number.isInteger(type.value)) {
+      return getUniform({ type, reason: "is outside the 32-bit integers that TLC lists" });
+    }
     if (type.flags & ts.TypeFlags.Number) return getUniform(RUNGS[numberRung].numbers);
     if (type.flags & ts.TypeFlags.BigInt) {
       const integer = getBoundName("integer");

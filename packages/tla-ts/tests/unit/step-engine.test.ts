@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { runInNewContext } from "node:vm";
+import { constants, createContext, runInContext, runInNewContext } from "node:vm";
 import { Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it, onTestFinished } from "vite-plus/test";
 import {
@@ -57,9 +57,12 @@ const createWorker = (mode: Mode) => {
     import(workerData.source + "/typescript/spec/prepare.ts"),
     import(workerData.source + "/step-engine/engine.ts"),
     import(workerData.source + "/values.ts"),
-  ]).then(([parallel, model, prepare, engine, values]) => ({
+    import(workerData.source + "/typescript/spec/compile.ts"),
+  ]).then(([parallel, model, prepare, engine, values, compile]) => ({
     check: parallel.check,
     compileModelToJsTla: model.compileModelToJsTla,
+    compileToJsTla: compile.compileToJsTla,
+    steps: prepare.SCRIPT_STEPS,
     runtime: prepare.prepareRuntime(workerData.directory),
     counts: engine.counts,
     registers: engine.registers,
@@ -74,7 +77,9 @@ const createWorker = (mode: Mode) => {
     counts.crossings.clear();
     counts.pureCrossingSites.clear();
     try {
-      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: true });
+      const compiled = spec.isTest262Host
+        ? loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: false, model: { steps: loaded.steps, entries: [], isTest262Host: true } })
+        : loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: true });
       const code = compiled.loadModule("ProgramCode");
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
@@ -123,9 +128,14 @@ const createWorker = (mode: Mode) => {
   worker.on("message", (result: EngineResult & { id: number }) => pending[result.id](result));
   return {
     worker,
-    check: (source: string, fileName: string, change: [string, string] | undefined) =>
+    check: (
+      source: string,
+      fileName: string,
+      change: [string, string] | undefined,
+      isTest262Host: boolean,
+    ) =>
       new Promise<EngineResult>((resolve) => {
-        worker.postMessage({ id: pending.length, source, fileName, change });
+        worker.postMessage({ id: pending.length, source, fileName, change, isTest262Host });
         pending.push(resolve);
       }),
   };
@@ -142,7 +152,13 @@ const checkModel = (
 ) => {
   const found = workers.get(mode) ?? createWorker(mode);
   workers.set(mode, found);
-  return found.check(source, fileName, change);
+  return found.check(source, fileName, change, false);
+};
+
+const checkTest262Script = (source: string, mode: Mode) => {
+  const found = workers.get(mode) ?? createWorker(mode);
+  workers.set(mode, found);
+  return found.check(`"use strict";\n${source}`, "spec.ts", undefined, true);
 };
 
 const getEntries = (result: EngineResult, hook: string) =>
@@ -4210,6 +4226,138 @@ export const tick = (n: 0 | 1) => {
     expect(getNativeFallbacks(native)).toEqual([]);
     expect(getCounts(native)).toEqual(
       getCounts(await checkModel(getSource(2), "off", "spec.ts", FRAMED)),
+    );
+  });
+});
+
+describe("keeps the realm of the running code across a crossing", () => {
+  const getSource = (expected: string) =>
+    `export const step = (n: 0 | 1) => {
+  class Made {}
+  let text = "";
+  try {
+    (Made as unknown as () => void)();
+  } catch (error) {
+    text = (error as Error).constructor.name;
+  }
+  const after = [Object.getPrototypeOf([n]) === Array.prototype, [n].map((item) => ({ item }))[0].item];
+  const result = \`\${text} \${after.join()}\`;
+  if (result !== "${expected}" + n) throw new Error("wrong: " + result);
+  return result;
+};
+`;
+  const runNode = (expected: string) =>
+    spawnSync(
+      process.execPath,
+      ["--input-type=module-typescript", "-e", `${getSource(expected)}step(0);\nstep(1);`],
+      { encoding: "utf8" },
+    );
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(runNode("TypeError true,").status).toBe(0);
+    const native = await checkModel(getSource("TypeError true,"), "default");
+    expect(native.status).toBe("success");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.crossings).not.toEqual([]);
+    expect(native.fallbacks).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource("TypeError true,"), "off")),
+    );
+  });
+
+  it("stops where Node and JS.tla stop on another result", async () => {
+    expect(runNode("TypeError false,").stderr).toContain("wrong: TypeError true,0");
+    const native = await checkModel(getSource("TypeError false,"), "default");
+    expect(native.message).toContain("wrong: TypeError true,0");
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource("TypeError false,"), "off")),
+    );
+  });
+});
+
+describe("calls each function in its own realm", () => {
+  const body = `const other = Reflect.get(globalThis, "$262").createRealm();
+const mapped = other.Array.prototype.map.call([1, 2], (item: number) => [{ item }]);
+const keys = other.Object.keys({ a: 1 });
+const makers = other.Array.prototype.map.call([1], () => () => []);
+const makeRegExp = other.eval("(function () { 'use strict'; return /a/; })");
+makeRegExp().exec("xay");
+const Made = other.eval("0, class {}");
+let error;
+try {
+  Made();
+} catch (caught) {
+  error = caught;
+}
+const made = [{}];
+const result = [
+  Object.getPrototypeOf(mapped) === other.Array.prototype,
+  Object.getPrototypeOf(mapped[0]) === Array.prototype,
+  Object.getPrototypeOf(mapped[0][0]) === Object.prototype,
+  Object.getPrototypeOf(keys) === other.Array.prototype,
+  error instanceof other.TypeError,
+  error instanceof TypeError,
+  Object.getPrototypeOf(made) === Array.prototype,
+  Object.getPrototypeOf(made[0]) === Object.prototype,
+  Object.getPrototypeOf(makers[0]()) === Array.prototype,
+  other.RegExp.lastMatch === "a",
+].join();
+`;
+  const getSource = (expected: string) =>
+    `${body}if (result !== "${expected}") throw new Error("wrong: " + result);\n`;
+  const node: unknown = runInContext(
+    `${stripTypeScriptTypes(body.replace('Reflect.get(globalThis, "$262").createRealm()', "newGlobal()"))}result;`,
+    Object.assign(createContext(constants.DONT_CONTEXTIFY), {
+      newGlobal: () => runInContext("globalThis", createContext(constants.DONT_CONTEXTIFY)),
+    }),
+  );
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(node).toBe("true,true,true,true,true,false,true,true,true,true");
+    const native = await checkTest262Script(getSource(String(node)), "default");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program")).toBeGreaterThan(0);
+    expect(native.fallbacks).toEqual([]);
+    expect((await checkTest262Script(getSource(String(node)), "off")).status).toBe("success");
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const wrong = "true,false,false,false,true,false,false,false,false,false";
+    const native = await checkTest262Script(getSource(wrong), "default");
+    expect(native.status).not.toBe("success");
+    expect(native.message).toEqual((await checkTest262Script(getSource(wrong), "off")).message);
+  });
+});
+
+describe("starts a run in its state's realm after a run falls back in another realm", () => {
+  const body = `const other = Reflect.get(globalThis, "$262").createRealm();
+const sloppy = other.eval("(function () { return typeof this; })");
+const kind = sloppy();
+const make = () => () => [];
+const result = [kind, Object.getPrototypeOf(make()()) === Array.prototype].join();
+`;
+  const getSource = (expected: string) =>
+    `${body}if (result !== "${expected}") throw new Error("wrong: " + result);\n`;
+  const node: unknown = runInContext(
+    `"use strict";\n${stripTypeScriptTypes(body.replace('Reflect.get(globalThis, "$262").createRealm()', "newGlobal()"))}result;`,
+    Object.assign(createContext(constants.DONT_CONTEXTIFY), {
+      newGlobal: () => runInContext("globalThis", createContext(constants.DONT_CONTEXTIFY)),
+    }),
+  );
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(node).toBe("object,true");
+    const native = await checkTest262Script(getSource(String(node)), "default");
+    expect(native.status).toBe("success");
+    expect(native.fallbacks).toEqual([["native: a sloppy function's this", 1]]);
+    expect((await checkTest262Script(getSource(String(node)), "off")).status).toBe("success");
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkTest262Script(getSource("object,false"), "default");
+    expect(native.status).not.toBe("success");
+    expect(native.message).toEqual(
+      (await checkTest262Script(getSource("object,false"), "off")).message,
     );
   });
 });

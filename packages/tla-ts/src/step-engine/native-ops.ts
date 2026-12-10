@@ -1497,7 +1497,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       const thisMode = isLexicalThis === true ? "lexical" : strict === true ? "strict" : "global";
       const empty = registers.constants.empty;
       const slots = registers.constants.makeSlots([
-        heap().getField(FIELDS.realmId),
+        heap().realmId,
         getFieldOf(code, FIELDS.kind),
         emptyTuple(),
         code,
@@ -2297,7 +2297,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       heap().getClass(next.id) === "builtin" &&
       valuesEqual(getFieldOf(heap().getSlots(next.id), FIELDS.id), ARRAY_ITERATOR_NEXT)
     ) {
-      const realmId = heap().getField(FIELDS.realmId);
+      const realmId = heap().realmId;
       enterRealm(getFieldOf(heap().getSlots(next.id), FIELDS.realm));
       const resumed = arrayIteratorResume(iterator);
       enterRealm(realmId);
@@ -2392,19 +2392,19 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
   };
   const enterRealm = (id: Value) => {
-    if (id === heap().getField(FIELDS.realmId)) return;
+    if (id === heap().realmId) return;
     const realms = heap().getField(FIELDS.realms);
     const realm =
       typeof realms === "object" && realms.kind === "Function" && typeof id === "number"
         ? realms.range[id - 1]
         : undefined;
     if (realm === undefined) throw new TlaStepEngineFallback("a realm beyond the state's");
-    heap().setField("realmId", id);
+    heap().realmId = id;
     heap().setField("realm", getFieldOf(realm, FIELDS.intrinsics));
     heap().setField("globalEnv", getFieldOf(realm, FIELDS.globalEnv));
   };
   const inFunctionRealm = (func: NObj, callers: NFrame | Value, call: () => Result) => {
-    const realmId = heap().getField(FIELDS.realmId);
+    const realmId = heap().realmId;
     enterRealm(getFieldOf(heap().getSlots(func.id), FIELDS.realm));
     const result = call();
     enterRealm(realmId);
@@ -3252,7 +3252,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
     }
     const callers = heap().getCallers();
-    const realmId = heap().getField(FIELDS.realmId);
+    const realmId = heap().realmId;
     heap().setCallers(new NFrame(func, args, newTarget, site, callers, true));
     const result = ordinaryConstruct(func, toList(args), newTarget);
     enterRealm(realmId);
@@ -3299,7 +3299,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         ),
       );
     }
-    const callerRealm = heap().getField(FIELDS.realmId);
+    const callerRealm = heap().realmId;
     const callers = heap().getCallers();
     enterRealm(getFieldOf(slots, FIELDS.realm));
     const environment = newFunctionEnvironment(func, slots, newTarget);
@@ -3579,7 +3579,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             [STATE, array, iterator, index],
           );
         }
-        const realmId = heap().getField(FIELDS.realmId);
+        const realmId = heap().realmId;
         enterRealm(getFieldOf(heap().getSlots(toObject(next).id), FIELDS.realm));
         const resumed = arrayIteratorResume(fromTla(getFieldOf(iterator, FIELDS.iterator)));
         enterRealm(realmId);
@@ -3634,7 +3634,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const array = intrinsic("Array");
     if (getChainData(target, "constructor") !== array) return NONE;
     const slots = heap().getSlots(array.id);
-    if (getField(slots, FIELDS.realm) !== heap().getField(FIELDS.realmId)) return NONE;
+    if (getField(slots, FIELDS.realm) !== heap().realmId) return NONE;
     const species = heap().getOwn(array.id, speciesSymbol);
     const getter = species === undefined ? undefined : species.get;
     if (
@@ -3844,7 +3844,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       ["target", toTla(target)],
       ["limit", limit],
       ["task", heap().getField(FIELDS.task)],
-      ["realm", heap().getField(FIELDS.realmId)],
+      ["realm", heap().realmId],
     ]);
     heap().setSlots(
       id,
