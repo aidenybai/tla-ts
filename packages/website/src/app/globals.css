@@ -600,4 +600,7 @@
       background-color 200ms ease-out,
       box-shadow 200ms ease-out;
   }
+  tr[data-reading] {
+    box-shadow: none;
+  }
 }
