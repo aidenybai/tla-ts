@@ -523,6 +523,6 @@ export default defineConfig({
     },
   },
   // @pierre/icons imports its own files without extensions, which Node's ESM loader rejects.
-  ssr: { noExternal: ["@pierre/icons"] },
+  ssr: { noExternal: ["@pierre/icons", "react-tweet"] },
   worker: { format: "es", plugins: () => [typescriptLibraries(), packageFiles()] },
 });
