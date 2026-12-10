@@ -146,9 +146,14 @@ const ArticleByline = (props: BylineProps) => (
 const formatTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
+const READABLE_SELECTOR =
+  "main > h1, [data-article-body] > p, [data-article-body] > section > :is(h2, p, aside), [data-article-body] > section > ol > li, [data-article-body] tbody tr";
+
 interface ListenProps {
   src: string;
   duration: number;
+  /** The second of the narration at which each readable block starts, in page order. */
+  starts: number[];
 }
 
 const ArticleListen = (props: ListenProps) => {
@@ -156,6 +161,32 @@ const ArticleListen = (props: ListenProps) => {
   const [isPaused, setIsPaused] = useState(true);
   const [hasStarted, setHasStarted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const isFollowingRef = useRef(false);
+  const didSeekRef = useRef(false);
+  const readingIndex = hasStarted
+    ? props.starts.findLastIndex((start) => start <= currentTime)
+    : -1;
+
+  useEffect(() => {
+    const block = audioRef.current?.closest("main")?.querySelectorAll(READABLE_SELECTOR)[
+      readingIndex
+    ];
+    if (!block) return;
+    block.setAttribute("data-reading", "");
+    if (isFollowingRef.current || didSeekRef.current) {
+      block.scrollIntoView({
+        block: "center",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      });
+    }
+    didSeekRef.current = false;
+    return () => {
+      const bounds = block.getBoundingClientRect();
+      isFollowingRef.current = bounds.bottom > 0 && bounds.top < window.innerHeight;
+      block.removeAttribute("data-reading");
+    };
+  }, [readingIndex]);
+
   return (
     <div className="mt-4 flex items-center gap-3">
       <audio
@@ -192,6 +223,7 @@ const ArticleListen = (props: ListenProps) => {
             largeStep={30}
             onValueChange={(value) => {
               if (audioRef.current) audioRef.current.currentTime = value;
+              didSeekRef.current = true;
               setCurrentTime(value);
             }}
             className="min-w-0 flex-1 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
@@ -217,7 +249,10 @@ const ArticleListen = (props: ListenProps) => {
 };
 
 const ArticleBody = (props: PartProps) => (
-  <div className="mt-8 flex flex-col gap-4 max-sm:[&_aside]:text-wrap max-sm:[&_aside]:hyphens-auto max-sm:[&>p]:text-wrap max-sm:[&>p]:hyphens-auto max-sm:[&>section>p]:text-wrap max-sm:[&>section>p]:hyphens-auto [&>section]:mt-6">
+  <div
+    data-article-body
+    className="mt-8 flex flex-col gap-4 max-sm:[&_aside]:text-wrap max-sm:[&_aside]:hyphens-auto max-sm:[&>p]:text-wrap max-sm:[&>p]:hyphens-auto max-sm:[&>section>p]:text-wrap max-sm:[&>section>p]:hyphens-auto [&>section]:mt-6"
+  >
     {props.children}
   </div>
 );
