@@ -663,7 +663,7 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("tla-ts can't give the source text of the host's function");
   });
 
-  describe("checks a program within the TLA+ code that Node's default heap holds", () => {
+  describe("checks a program within the TLA+ code that Node's heap holds", () => {
     const getScript = (count: number, expected: number) =>
       `const values = [${Array.from({ length: count }, (_value, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${expected}) throw new RangeError("length " + values.length);\n`;
 
@@ -688,8 +688,23 @@ describe("the CLI with TypeScript files", () => {
       expect(runNode(directory, "values.mjs").status).toBe(0);
       const result = runCli(directory, ["values.mjs"]);
       expect([0, 1]).not.toContain(result.status);
-      expect(result.stderr).toContain(
-        "tla-ts can't check a program whose TLA+ spec has more than 55000000 characters",
+      expect(result.stderr).toMatch(
+        /^TlaTypeScriptError: tla-ts can't check a program whose TLA\+ spec has more than \d+ characters with Node's heap of \d+ MB: /,
+      );
+    });
+
+    it("stops at a smaller program when Node has a smaller heap", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "values.mjs"), getScript(30_000, 30_000));
+      expect(getExit(runCli(directory, ["values.mjs"]))).toEqual([0, ""]);
+      const result = spawnSync(
+        process.execPath,
+        ["--max-old-space-size=200", DIST_CLI, "values.mjs"],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(result.status).toBe(255);
+      expect(result.stderr).toMatch(
+        /^TlaTypeScriptError: tla-ts can't check a program whose TLA\+ spec has more than \d+ characters with Node's heap of \d+ MB: this program's has \d+, which a check would parse and run past the heap\. Node's --max-old-space-size flag gives it a larger heap\. /,
       );
     });
   });

@@ -21,7 +21,7 @@ import {
 } from "./values";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import { encodeWorkerValues, type WorkerValues } from "./typescript/spec/worker-values";
-import { CHECK_STACK_MB, getWorkerThreads, type WorkerThreads } from "./worker";
+import { CHECK_STACK_MB, getHeapLimitMb, getWorkerThreads, type WorkerThreads } from "./worker";
 
 // Deviation from TLC: reports what one worker does, where TLC's workers can vary between runs.
 
@@ -221,12 +221,6 @@ export interface SuccessorWorkers {
   addSeen: (hash: number, first: number, second: number) => void;
   stop: () => void;
 }
-
-const getHeapLimitMb = () => {
-  const v8: typeof import("node:v8") | undefined =
-    globalThis.process?.getBuiltinModule?.("node:v8");
-  return v8 && Math.floor(v8.getHeapStatistics().heap_size_limit / 2 ** 20);
-};
 
 export interface SuccessorLaunch {
   start: (

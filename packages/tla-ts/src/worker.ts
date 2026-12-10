@@ -4,6 +4,12 @@ const V8_MODULE = "node:v8";
 export const CHECK_STACK_MB = 8;
 const BUN_JSC_MODULE = "bun:jsc";
 
+export const getHeapLimitMb = () => {
+  const v8: typeof import("node:v8") | undefined =
+    globalThis.process?.getBuiltinModule?.(V8_MODULE);
+  return v8 && Math.floor(v8.getHeapStatistics().heap_size_limit / 2 ** 20);
+};
+
 interface PortEvent<Message> {
   data: Message;
 }
