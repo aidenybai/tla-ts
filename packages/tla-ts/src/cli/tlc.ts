@@ -902,20 +902,18 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
       for (const [offset, path] of groupPaths.entries()) {
         const index = offset + (group?.first ?? 0);
         if (index > 0) console.log("");
-        const createPrinter = () =>
-          createMessagePrinter({
-            isTool: parsed.isTool,
-            isWarningEnabled: parsed.isWarningEnabled,
-            isDiffTrace: parsed.isDiffTrace,
-            version,
-            suppressedCodes: parsed.suppressedCodes,
-            errorCodes: parsed.errorCodes,
-            onOutput:
-              userFile === undefined
-                ? undefined
-                : (text) => fileSystem.appendFileSync(userFile, `${text}\n`),
-          });
-        const printer = createPrinter();
+        const printer = createMessagePrinter({
+          isTool: parsed.isTool,
+          isWarningEnabled: parsed.isWarningEnabled,
+          isDiffTrace: parsed.isDiffTrace,
+          version,
+          suppressedCodes: parsed.suppressedCodes,
+          errorCodes: parsed.errorCodes,
+          onOutput:
+            userFile === undefined
+              ? undefined
+              : (text) => fileSystem.appendFileSync(userFile, `${text}\n`),
+        });
         const exitCode = await reportErrors(async () => {
           const isTypeScript = isProgramPath(path);
           if (paths.length > 1) {
@@ -925,10 +923,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
             );
           }
-          const checkFile = async (
-            filePrinter: MessagePrinter,
-            isLowerable: boolean,
-          ): Promise<number> => {
+          const checkFile = async (isLowerable: boolean): Promise<number> => {
             const compiled = isTypeScript
               ? await (
                   await import("./typescript")
@@ -965,14 +960,14 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               ),
               dump,
               java,
-              filePrinter,
+              printer,
               held,
               compiled,
             );
-            return status === "heap" ? checkFile(createPrinter(), false) : status;
+            return status === "heap" ? checkFile(false) : status;
           };
           try {
-            return await checkFile(printer, true);
+            return await checkFile(true);
           } catch (error) {
             if (!isStackOverflow(error)) throw error;
             throw isTypeScript
