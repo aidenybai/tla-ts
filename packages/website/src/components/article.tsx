@@ -181,30 +181,8 @@ const ArticleListen = (props: ListenProps) => {
   const [isPaused, setIsPaused] = useState(true);
   const [hasStarted, setHasStarted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const isFollowingRef = useRef(false);
   const didSeekRef = useRef(false);
   const markerRef = useRef<HTMLSpanElement>(null);
-  const readingIndex = hasStarted
-    ? props.words.findLastIndex((starts) => starts[0] <= currentTime)
-    : -1;
-
-  useEffect(() => {
-    const block = audioRef.current?.closest("main")?.querySelectorAll(READABLE_SELECTOR)[
-      readingIndex
-    ];
-    if (!block) return;
-    if (isFollowingRef.current || didSeekRef.current) {
-      block.scrollIntoView({
-        block: "center",
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-      });
-    }
-    didSeekRef.current = false;
-    return () => {
-      const bounds = block.getBoundingClientRect();
-      isFollowingRef.current = bounds.bottom > 0 && bounds.top < window.innerHeight;
-    };
-  }, [readingIndex]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -214,6 +192,7 @@ const ArticleListen = (props: ListenProps) => {
     const blocks = Array.from(main.querySelectorAll(READABLE_SELECTOR), getWordRanges);
     let readingRange: Range | undefined;
     let markerTop = 0;
+    let isFollowing = false;
     const forgetRange = () => {
       readingRange = undefined;
     };
@@ -224,11 +203,23 @@ const ArticleListen = (props: ListenProps) => {
       const range =
         blocks[blockIndex]?.[props.words[blockIndex].findLastIndex((start) => start <= time)];
       if (range && range !== readingRange) {
+        if (readingRange) {
+          const previous = readingRange.getBoundingClientRect();
+          isFollowing = previous.bottom > 0 && previous.top < window.innerHeight;
+        }
         readingRange = range;
         const bounds = range.getBoundingClientRect();
         const origin = main.getBoundingClientRect();
         const top = Math.round(bounds.top - origin.top) - 2;
-        marker.style.transition = top === markerTop ? "" : "none";
+        const isNewLine = top !== markerTop;
+        if (isNewLine && (isFollowing || didSeekRef.current)) {
+          window.scrollBy({
+            top: bounds.top + bounds.height / 2 - window.innerHeight / 2,
+            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+          });
+        }
+        didSeekRef.current = false;
+        marker.style.transition = isNewLine ? "none" : "";
         markerTop = top;
         marker.style.translate = `${bounds.left - origin.left - 4}px ${top}px`;
         marker.style.width = `${bounds.width + 8}px`;
@@ -248,7 +239,7 @@ const ArticleListen = (props: ListenProps) => {
       <span
         ref={markerRef}
         aria-hidden
-        className="pointer-events-none absolute top-0 left-0 rounded-md bg-foreground/10 opacity-0 transition-[translate,width] duration-100 ease-out motion-reduce:transition-none"
+        className="pointer-events-none absolute top-0 left-0 rounded-md bg-yellow-300/50 opacity-0 dark:bg-yellow-300/25 transition-[translate,width] duration-100 ease-out motion-reduce:transition-none"
       />
       <div
         className={cn(
