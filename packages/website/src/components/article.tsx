@@ -1,4 +1,5 @@
 import { IconChevronSm } from "@pierre/icons";
+import { Slider } from "@base-ui/react/slider";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { PlayPauseIcon } from "@/components/play-pause-icon";
@@ -153,14 +154,18 @@ interface ListenProps {
 const ArticleListen = (props: ListenProps) => {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPaused, setIsPaused] = useState(true);
+  const [hasStarted, setHasStarted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   return (
-    <div className="mt-4 flex">
+    <div className="mt-4 flex items-center gap-3">
       <audio
         ref={audioRef}
         src={props.src}
         preload="none"
-        onPlay={() => setIsPaused(false)}
+        onPlay={() => {
+          setIsPaused(false);
+          setHasStarted(true);
+        }}
         onPause={() => setIsPaused(true)}
         onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
       />
@@ -174,12 +179,39 @@ const ArticleListen = (props: ListenProps) => {
           <PlayPauseIcon isPaused={isPaused} />
         </span>
         {isPaused ? "Listen" : "Pause"}
-        <span className="text-faint tabular-nums">
-          {currentTime > 0
-            ? `${formatTime(currentTime)} / ${formatTime(props.duration)}`
-            : formatTime(props.duration)}
-        </span>
+        {!hasStarted && (
+          <span className="text-faint tabular-nums">{formatTime(props.duration)}</span>
+        )}
       </Button>
+      {hasStarted && (
+        <>
+          <Slider.Root
+            value={currentTime}
+            max={props.duration}
+            step={5}
+            largeStep={30}
+            onValueChange={(value) => {
+              if (audioRef.current) audioRef.current.currentTime = value;
+              setCurrentTime(value);
+            }}
+            className="min-w-0 flex-1 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
+          >
+            <Slider.Control className="flex h-8 cursor-pointer touch-none items-center">
+              <Slider.Track className="h-1 w-full rounded-full bg-border">
+                <Slider.Indicator className="rounded-full bg-foreground" />
+                <Slider.Thumb
+                  getAriaLabel={() => "Seek"}
+                  getAriaValueText={(_formattedValue, value) => formatTime(value)}
+                  className="size-3 rounded-full bg-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-faint"
+                />
+              </Slider.Track>
+            </Slider.Control>
+          </Slider.Root>
+          <span className="text-sm text-faint tabular-nums">
+            {formatTime(currentTime)} / {formatTime(props.duration)}
+          </span>
+        </>
+      )}
     </div>
   );
 };
