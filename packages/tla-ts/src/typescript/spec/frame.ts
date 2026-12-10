@@ -3443,10 +3443,16 @@ export const frameModel = (
     ) {
       unsettled.add(definition.name);
     }
+    const declaration = definition.declaration;
+    const isBuilt =
+      ts.isVariableDeclaration(declaration) &&
+      declaration.initializer !== undefined &&
+      ts.isCallExpression(skipCasts(declaration.initializer));
     if (
       definition.node.parameters.length > 0 ||
       returnType === undefined ||
-      (returnType.flags & ts.TypeFlags.BooleanLike) === 0
+      (returnType.flags & ts.TypeFlags.BooleanLike) === 0 ||
+      isBuilt
     ) {
       translateCall(definition);
       continue;
