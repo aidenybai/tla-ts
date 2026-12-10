@@ -663,6 +663,7 @@ export class NativeHeap {
   isWritten = false;
   objectMark = 0;
   environmentMark = 0;
+  realmId: Value = 0;
   fields = new Map<string, Value>();
   completion = new NCompletion("normal", undefined, 0);
   frame: NativeValue[] | undefined = undefined;
@@ -726,6 +727,7 @@ export class NativeHeap {
     const mark = getFieldOf(state, FIELDS.writeMark);
     this.objectMark = getNumber(getField(mark, FIELDS.objects));
     this.environmentMark = getNumber(getField(mark, FIELDS.environments));
+    this.realmId = getFieldOf(state, FIELDS.realmId);
     this.fields.clear();
     this.reserveObjects();
     this.reserveEnvironments();
@@ -853,6 +855,7 @@ export class NativeHeap {
   }
 
   getField(field: Field): Value {
+    if (field.slots === FIELDS.realmId.slots) return this.realmId;
     return this.fields.get(field.name) ?? getFieldOf(this.state, field);
   }
 
@@ -1443,6 +1446,7 @@ export class NativeHeap {
     set(FIELDS.envs, environmentHeap);
     set(FIELDS.envsHeld, this.envsHeld);
     set(FIELDS.written, this.isWritten);
+    set(FIELDS.realmId, this.realmId);
     if (this.frame !== undefined) {
       this.frameTla ??= createTuple(this.frame.map(toTla));
       set(FIELDS.frame, this.frameTla);
@@ -1497,6 +1501,7 @@ export class NativeHeap {
     this.frame = undefined;
     this.frameTla = undefined;
     this.isCallersRead = false;
+    this.realmId = getFieldOf(this.state, FIELDS.realmId);
     this.fields.clear();
   }
 
