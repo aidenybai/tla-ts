@@ -16374,6 +16374,31 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("counts an operator's argument that an instance substitutes a literal for, as TLC evaluates the argument's LazyValue", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nCONSTANTS Max, K\nVARIABLE w\nI == INSTANCE A WITH v <- w, Max <- 2\nInit == I!Init\nNext == I!Next\n====",
+      config: "CONSTANTS Max = 2\nK = 2\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      coverage: 1,
+      loadModule: (name) =>
+        name === "A"
+          ? "---- MODULE A ----\nEXTENDS Naturals\nCONSTANTS Max\nVARIABLE v\nRECURSIVE Total(_)\nTotal(n) == IF n = 0 THEN 0 ELSE n + Total(n - 1)\nLim == Total(Max)\nInit == v = 0\nNext == v < Lim /\\ v' = v + 1\n===="
+          : undefined,
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 5, col 27 to line 5, col 27 of module M: 7",
+      "line 9, col 9 to line 9, col 15 of module A: 3",
+      "|line 9, col 9 to line 9, col 9 of module A: 4",
+      "|line 9, col 13 to line 9, col 15 of module A: 4",
+      "||line 7, col 8 to line 7, col 17 of module A: 4",
+      "|||line 6, col 13 to line 6, col 49 of module A: 12",
+      "||||line 6, col 16 to line 6, col 20 of module A: 12",
+      "||||line 6, col 34 to line 6, col 49 of module A: 8",
+      "|||line 7, col 14 to line 7, col 16 of module A: 4",
+      "line 9, col 20 to line 9, col 29 of module A: 3",
+    ]);
+  });
+
   it("counts the checks a property implies through an instance of an instance under the substitutions of both, as TLC's SpecProcessor wraps each check in them", async () => {
     const result = await check({
       source:
