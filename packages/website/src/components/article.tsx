@@ -1,6 +1,8 @@
 import { IconChevronSm } from "@pierre/icons";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
+import { PlayPauseIcon } from "@/components/play-pause-icon";
+import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { ScrollFade } from "@/components/scroll-fade";
 import { getSectionId } from "@/lib/section-id";
@@ -126,6 +128,7 @@ interface BylineProps {
   author: string;
   authorHref: string;
   date: string;
+  readTime: string;
   children: string;
 }
 
@@ -134,8 +137,52 @@ const ArticleByline = (props: BylineProps) => (
     <Link href={props.authorHref}>{props.author}</Link>
     {" · "}
     <time dateTime={props.date}>{props.children}</time>
+    {" · "}
+    {props.readTime}
   </p>
 );
+
+const formatTime = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
+interface ListenProps {
+  src: string;
+  duration: number;
+}
+
+const ArticleListen = (props: ListenProps) => {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [isPaused, setIsPaused] = useState(true);
+  const [currentTime, setCurrentTime] = useState(0);
+  return (
+    <div className="mt-4 flex">
+      <audio
+        ref={audioRef}
+        src={props.src}
+        preload="none"
+        onPlay={() => setIsPaused(false)}
+        onPause={() => setIsPaused(true)}
+        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+      />
+      <Button
+        onClick={() => {
+          if (isPaused) void audioRef.current?.play().catch(() => undefined);
+          else audioRef.current?.pause();
+        }}
+      >
+        <span data-icon="inline-start" className="flex">
+          <PlayPauseIcon isPaused={isPaused} />
+        </span>
+        {isPaused ? "Listen" : "Pause"}
+        <span className="text-faint tabular-nums">
+          {currentTime > 0
+            ? `${formatTime(currentTime)} / ${formatTime(props.duration)}`
+            : formatTime(props.duration)}
+        </span>
+      </Button>
+    </div>
+  );
+};
 
 const ArticleBody = (props: PartProps) => (
   <div className="mt-8 flex flex-col gap-4 max-sm:[&_aside]:text-wrap max-sm:[&_aside]:hyphens-auto max-sm:[&>p]:text-wrap max-sm:[&>p]:hyphens-auto max-sm:[&>section>p]:text-wrap max-sm:[&>section>p]:hyphens-auto [&>section]:mt-6">
@@ -156,5 +203,6 @@ export const Article = {
   Title: ArticleTitle,
   Byline: ArticleByline,
   Body: ArticleBody,
+  Listen: ArticleListen,
   Aside: ArticleAside,
 };
