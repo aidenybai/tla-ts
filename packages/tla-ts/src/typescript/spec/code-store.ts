@@ -368,19 +368,20 @@ export const walkStoredCode = (
   };
   const slots: number[] = [];
   const nodes: CodeNode[] = [];
+  let depth = 0;
   const walkAt = (slot: number) => {
-    const base = slots.length;
+    const base = depth;
     for (let tail = slot; tail >= 0;) {
       const node = replace(codeStore.operands[tail]);
-      slots.push(tail);
-      nodes.push(node);
+      slots[depth] = tail;
+      nodes[depth] = node;
+      depth++;
       tail = walkOperands(node);
     }
-    for (let index = slots.length - 1; index >= base; index--) {
+    for (let index = depth - 1; index >= base; index--) {
       codeStore.operands[slots[index]] = nodes[index];
     }
-    slots.length = base;
-    nodes.length = base;
+    depth = base;
   };
   const walkRun = (start: number, end: number) => {
     for (let slot = start; slot < end; slot++) walkAt(slot);
