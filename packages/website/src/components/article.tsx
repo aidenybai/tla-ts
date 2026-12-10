@@ -188,7 +188,13 @@ const ArticleListen = (props: ListenProps) => {
   }, [readingIndex]);
 
   return (
-    <div className="mt-4 flex items-center gap-3">
+    <div
+      className={cn(
+        "mt-4 flex items-center gap-3",
+        hasStarted &&
+          "sticky top-3 z-40 -mx-2 rounded-xl bg-background/85 px-2 py-1 backdrop-blur-sm",
+      )}
+    >
       <audio
         ref={audioRef}
         src={props.src}
