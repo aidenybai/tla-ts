@@ -147,7 +147,10 @@ const formatTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
 const MARKER_CLASS_NAME =
-  "pointer-events-none absolute top-0 left-0 -skew-x-6 rounded-[3px_9px_4px_10px] bg-reading opacity-0 mix-blend-multiply filter-[url(#reading-brush)] transition-[translate,width] duration-100 ease-out motion-reduce:transition-none dark:mix-blend-normal";
+  "pointer-events-none absolute top-0 left-0 -skew-x-6 rounded-[3px_9px_4px_10px] bg-reading opacity-0 mix-blend-multiply filter-[url(#reading-brush)] transition-[translate,width,height] duration-100 ease-out motion-reduce:transition-none dark:mix-blend-normal";
+const READING_WORD_CLASS_NAME =
+  "inline-block [text-decoration:inherit] transition-[scale] duration-150 ease-out motion-reduce:transition-none";
+const READING_WORD_SCALE = 1.3;
 const READABLE_SELECTOR =
   "main > h1, [data-article-body] > p, [data-article-body] > section > :is(h2, p, aside), [data-article-body] > section > ol > li, [data-article-body] tbody tr";
 
@@ -178,6 +181,13 @@ const getWordRanges = (block: Element) => {
   return ranges;
 };
 
+const unwrapWord = (word: HTMLSpanElement, range: Range) => {
+  const text = word.firstChild;
+  if (!text) return;
+  word.replaceWith(text);
+  range.selectNodeContents(text);
+};
+
 const ArticleListen = (props: ListenProps) => {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPaused, setIsPaused] = useState(true);
@@ -197,10 +207,17 @@ const ArticleListen = (props: ListenProps) => {
     const elements = Array.from(main.querySelectorAll(READABLE_SELECTOR));
     const blocks = elements.map(getWordRanges);
     let readingRange: Range | undefined;
+    let readingWord: HTMLSpanElement | undefined;
+    let leavingRange: Range | undefined;
+    let leavingWord: HTMLSpanElement | undefined;
     let markerTop = 0;
     let isFollowing = false;
     const forgetRange = () => {
+      if (readingWord && readingRange) unwrapWord(readingWord, readingRange);
+      if (leavingWord && leavingRange) unwrapWord(leavingWord, leavingRange);
       readingRange = undefined;
+      readingWord = undefined;
+      leavingWord = undefined;
     };
     const jumpToWord = (event: MouseEvent) => {
       if (!(event.target instanceof Element) || !getSelection()?.isCollapsed) return;
@@ -238,6 +255,10 @@ const ArticleListen = (props: ListenProps) => {
           const previous = readingRange.getBoundingClientRect();
           isFollowing = previous.bottom > 0 && previous.top < window.innerHeight;
         }
+        if (leavingWord && leavingRange) unwrapWord(leavingWord, leavingRange);
+        leavingRange = readingRange;
+        leavingWord = readingWord;
+        if (leavingWord) leavingWord.style.scale = "";
         readingRange = range;
         const lines: DOMRect[] = [];
         for (const piece of range.getClientRects()) {
@@ -263,20 +284,29 @@ const ArticleListen = (props: ListenProps) => {
         }
         didSeekRef.current = false;
         markerTop = top;
+        readingWord = lines.length === 1 ? document.createElement("span") : undefined;
+        const growth = readingWord ? READING_WORD_SCALE - 1 : 0;
         for (const [lineIndex, marker] of markers.entries()) {
           const line = lineIndex === 0 ? bounds : lines[lineIndex];
           marker.style.opacity = line ? "1" : "0";
           if (!line) continue;
           marker.style.transition = isNewLine || lineIndex > 0 ? "none" : "";
-          marker.style.translate = `${line.left - origin.left - 4}px ${Math.round(line.top - origin.top) - 2}px`;
-          marker.style.width = `${line.width + 8}px`;
-          marker.style.height = `${line.height + 4}px`;
+          marker.style.translate = `${line.left - origin.left - 4 - (line.width * growth) / 2}px ${Math.round(line.top - origin.top) - 2 - (line.height * growth) / 2}px`;
+          marker.style.width = `${line.width * (1 + growth) + 8}px`;
+          marker.style.height = `${line.height * (1 + growth) + 4}px`;
+        }
+        if (readingWord) {
+          readingWord.className = READING_WORD_CLASS_NAME;
+          range.surroundContents(readingWord);
+          readingWord.getBoundingClientRect();
+          readingWord.style.scale = String(READING_WORD_SCALE);
         }
       }
       frame = requestAnimationFrame(update);
     });
     return () => {
       cancelAnimationFrame(frame);
+      forgetRange();
       window.removeEventListener("resize", forgetRange);
       main.removeEventListener("click", jumpToWord);
       main.removeAttribute("data-listening");
