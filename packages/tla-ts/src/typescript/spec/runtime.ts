@@ -2561,12 +2561,13 @@ export const getHostDateFormat = (words: ReadonlySet<string>, realm: HostRealm) 
     format.error === undefined
       ? `[found |-> "format", fields |-> <<${(format.fields ?? []).map((field) => `"${field}"`).join(", ")}>>, styles |-> <<${(format.styles ?? []).map((style, index) => (format.fields?.[index] === "literal" ? getUnitsOf(style) : `"${style}"`)).join(", ")}>>, isZoned |-> ${format.isZoned === true ? "TRUE" : "FALSE"}]`
       : `[found |-> "error", error |-> "${format.error}"]`;
-  return entries.length === 0
+  const table = joinInHalves(
+    entries.map((entry) => `("${entry[0]}" :> ${getEntry(entry[1])})`),
+    (left, right) => `(${left}\n    @@ ${right})`,
+  );
+  return table === undefined
     ? `HostDateFormat(key) == [found |-> "unknown"]`
-    : `HostDateFormat(key) ==\n  LET table == ${joinInHalves(
-        entries.map((entry) => `("${entry[0]}" :> ${getEntry(entry[1])})`),
-        (left, right) => `(${left}\n    @@ ${right})`,
-      )}\n  IN IF key \\in DOMAIN table THEN table[key] ELSE [found |-> "unknown"]`;
+    : `HostDateFormat(key) ==\n  LET table == ${table}\n  IN IF key \\in DOMAIN table THEN table[key] ELSE [found |-> "unknown"]`;
 };
 
 export const getHostCalendars = (text: string, words: ReadonlySet<string>) => {
