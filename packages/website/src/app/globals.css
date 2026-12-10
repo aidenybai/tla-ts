@@ -592,15 +592,7 @@
   code {
     @apply font-mono;
   }
-  [data-reading] {
-    border-radius: 2px;
-    background-color: color-mix(in oklab, var(--foreground) 7%, transparent);
-    box-shadow: 0 0 0 6px color-mix(in oklab, var(--foreground) 7%, transparent);
-    transition:
-      background-color 200ms ease-out,
-      box-shadow 200ms ease-out;
-  }
-  tr[data-reading] {
-    box-shadow: none;
+  ::highlight(reading-word) {
+    background-color: color-mix(in oklab, var(--foreground) 14%, transparent);
   }
 }

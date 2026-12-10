@@ -1,5 +1,6 @@
 import { snippets } from "virtual:site-data";
 import { Article } from "@/components/article";
+import { NARRATION_WORDS } from "./narration";
 import { Code } from "@/components/code";
 import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
@@ -71,15 +72,6 @@ const NEXT_PARAGRAPHS = [
   "TLA-ts only works for TypeScript and JavaScript today. It’s also open source:",
 ];
 
-const NARRATION_STARTS = [
-  0, 3.78, 27.54, 47.84, 60.98, 69.04, 74.04, 94.8, 99.44, 100.44, 106.72, 126.12, 145.06, 167.9,
-  191.24, 210.08, 212.58, 229.68, 242.26, 258.42, 262.32, 264.5, 279.36, 285.96, 292.78, 299.78,
-  331.92, 334.38, 344.86, 360.96, 365.86, 382.02, 408.86, 431.18, 447.04, 448.24, 461.46, 465.2,
-  482.64, 483.6, 487.44, 495.54, 502.66, 509.02, 514.4, 520.12, 527.32, 544.76, 551.1, 562.24,
-  569.58, 582.98, 593.6, 595.02, 613.76, 624.46, 639.58, 642, 643.56, 664.12, 680.8, 682.14, 688.02,
-  700.54, 706.48,
-];
-
 const renderProse = (text: string) =>
   text
     .split("`")
@@ -134,7 +126,7 @@ const Page = () => (
     >
       December 6, 2026
     </Article.Byline>
-    <Article.Listen src="/blog.mp3" duration={709} starts={NARRATION_STARTS} />
+    <Article.Listen src="/blog.mp3" duration={709} words={NARRATION_WORDS} />
     <Article.Body>
       <p className="text-pretty">
         Math is experiencing a renaissance as agents improve at formal verification. In just the

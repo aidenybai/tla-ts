@@ -146,15 +146,31 @@ const ArticleByline = (props: BylineProps) => (
 const formatTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
+const WORD_HIGHLIGHT = "reading-word";
 const READABLE_SELECTOR =
   "main > h1, [data-article-body] > p, [data-article-body] > section > :is(h2, p, aside), [data-article-body] > section > ol > li, [data-article-body] tbody tr";
 
 interface ListenProps {
   src: string;
   duration: number;
-  /** The second of the narration at which each readable block starts, in page order. */
-  starts: number[];
+  /** The second of the narration at which each word of each readable block starts, in page order. */
+  words: number[][];
 }
+
+const getWordRanges = (block: Element) => {
+  const ranges: Range[] = [];
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.closest(".sr-only, [aria-hidden]")) continue;
+    for (const match of (node.textContent ?? "").matchAll(/\S+/g)) {
+      const range = new Range();
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
+      ranges.push(range);
+    }
+  }
+  return ranges;
+};
 
 const ArticleListen = (props: ListenProps) => {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -164,7 +180,7 @@ const ArticleListen = (props: ListenProps) => {
   const isFollowingRef = useRef(false);
   const didSeekRef = useRef(false);
   const readingIndex = hasStarted
-    ? props.starts.findLastIndex((start) => start <= currentTime)
+    ? props.words.findLastIndex((starts) => starts[0] <= currentTime)
     : -1;
 
   useEffect(() => {
@@ -172,7 +188,6 @@ const ArticleListen = (props: ListenProps) => {
       readingIndex
     ];
     if (!block) return;
-    block.setAttribute("data-reading", "");
     if (isFollowingRef.current || didSeekRef.current) {
       block.scrollIntoView({
         block: "center",
@@ -183,9 +198,31 @@ const ArticleListen = (props: ListenProps) => {
     return () => {
       const bounds = block.getBoundingClientRect();
       isFollowingRef.current = bounds.bottom > 0 && bounds.top < window.innerHeight;
-      block.removeAttribute("data-reading");
     };
   }, [readingIndex]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (isPaused || !audio || !("highlights" in CSS)) return;
+    const blocks = Array.from(
+      audio.closest("main")?.querySelectorAll(READABLE_SELECTOR) ?? [],
+      getWordRanges,
+    );
+    let readingRange: Range | undefined;
+    let frame = requestAnimationFrame(function update() {
+      const time = audio.currentTime;
+      const blockIndex = props.words.findLastIndex((starts) => starts[0] <= time);
+      const range =
+        blocks[blockIndex]?.[props.words[blockIndex].findLastIndex((start) => start <= time)];
+      if (range !== readingRange) {
+        readingRange = range;
+        if (range) CSS.highlights.set(WORD_HIGHLIGHT, new Highlight(range));
+        else CSS.highlights.delete(WORD_HIGHLIGHT);
+      }
+      frame = requestAnimationFrame(update);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isPaused, props.words]);
 
   return (
     <div
