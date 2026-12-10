@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
+import { getRuntimeNote } from "../../src/typescript/spec/prepare";
 
 const PACKAGE = join(import.meta.dirname, "../..");
 
@@ -86,5 +87,35 @@ describe("check the build's runtime against the one prepared at run time", () =>
     expect(run.stderr).toContain(
       "the runtime that the build prepared differs in its gates from the one prepared at run time",
     );
+  });
+});
+
+describe("note a runtime that Node prepares at run time", () => {
+  const realmKey = String(
+    JSON.parse(readFileSync(join(PACKAGE, "dist/js-tla-runtime.json"), "utf8")).realmKey,
+  );
+
+  it("notes the runtime that another Node prepares for its own realm", () => {
+    expect(getRuntimeNote("24.22.1", realmKey, "[]")).toBe(
+      "tla-ts prepares JS.tla for Node 24.22.1, which takes several seconds; Node 26 loads the prebuilt one",
+    );
+  });
+
+  it("notes nothing on Node 26", () => {
+    expect(getRuntimeNote("26.13.1", realmKey, "[]")).toBeUndefined();
+  });
+
+  it("notes nothing where the realm is the one the build recorded", () => {
+    expect(getRuntimeNote("24.22.1", realmKey, realmKey)).toBeUndefined();
+  });
+
+  it("checks a program without a note where Node 26 prepares the runtime for another realm", () => {
+    const copy = copyPackage((prepared) => ({ ...prepared, realmKey: "[]" }));
+    writeFileSync(join(copy, "main.js"), "console.log(1);\n");
+    const run = spawnSync(process.execPath, [join(copy, "dist/cli.js"), "main.js"], {
+      cwd: copy,
+      encoding: "utf8",
+    });
+    expect([run.status, run.stderr]).toEqual([0, ""]);
   });
 });
