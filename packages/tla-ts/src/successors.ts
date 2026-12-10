@@ -615,16 +615,16 @@ const compileMembership = (
   const set = expression.args[1];
   return (run, scope, partial, action, _isFixed, onComplete) => {
     const index = getIndex(run, scope, partial);
-    const context = getContext(run, scope, partial);
-    if (partial[index] !== undefined) {
-      if (holds(run, expression, context)) onComplete(partial, action);
-      return;
-    }
-    const evaluated = evaluate(set, context);
+    const evaluated = evaluate(set, getContext(run, scope, partial));
     const value: Value =
       expression.operator === "\\subseteq"
         ? { kind: "Subset", base: evaluated, cost: undefined }
         : evaluated;
+    const assigned = partial[index];
+    if (assigned !== undefined) {
+      if (isElementOf(assigned, value)) onComplete(partial, action);
+      return;
+    }
     if (!isTlcEnumerable(value))
       throw createRunError(run, getNotEnumerableMessage(run, expression));
     const generator = run.generator;
@@ -701,12 +701,12 @@ const compileDynamicAssignment = (
   const membership = compileMembership(expression, getIndex);
   return (run, scope, partial, action, isFixed, onComplete) => {
     const index = getIndex(run, scope, partial);
-    if (index === -1 || partial[index] !== undefined) {
-      guard(run, scope, partial, action, isFixed, onComplete);
+    if (index !== -1 && expression.operator !== "=") {
+      membership(run, scope, partial, action, isFixed, onComplete);
       return;
     }
-    if (expression.operator !== "=") {
-      membership(run, scope, partial, action, isFixed, onComplete);
+    if (index === -1 || partial[index] !== undefined) {
+      guard(run, scope, partial, action, isFixed, onComplete);
       return;
     }
     const value = evaluate(expression.args[1], getContext(run, scope, partial));

@@ -2539,6 +2539,41 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "\\in",
+      "(x' = x + 1 \\/ x' = x - 1) /\\ x' \\in Boxes /\\ y' = y",
+      [
+        "line 6, col 10 to line 6, col 19 of module M: 2",
+        "|line 6, col 15 to line 6, col 19 of module M: 3",
+        "line 6, col 24 to line 6, col 33 of module M: 2",
+        "|line 6, col 29 to line 6, col 33 of module M: 3",
+        "line 6, col 39 to line 6, col 50 of module M: 4",
+        "|line 6, col 46 to line 6, col 50 of module M: 6",
+        "line 6, col 55 to line 6, col 60 of module M: 4",
+      ],
+    ],
+    [
+      "\\subseteq",
+      "x' = {1} /\\ x' \\subseteq {1, 2} /\\ y' = y",
+      [
+        "line 6, col 9 to line 6, col 16 of module M: 2",
+        "|line 6, col 14 to line 6, col 16 of module M: 2:4",
+        "line 6, col 21 to line 6, col 39 of module M: 2",
+        "line 6, col 44 to line 6, col 49 of module M: 2",
+      ],
+    ],
+  ])(
+    "evaluates only the set of x' %s S when x' is bound, as TLC's getNextStates does",
+    async (_operator, next, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nBoxes == 1 .. 3\nInit == x = 1 /\\ y = 0\nNext == ${next}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.[1]).toEqual(expected);
+    },
+  );
+
   it("counts each application of a recursive function a tuple is compared with, as TLC's TupleValue#equals does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET g[i \\in 1..2] == IF i = 1 THEN 1 ELSE g[i - 1] + 1 IN <<1, 2>> = g /\\ <<1, 2>> = g\nInv == TRUE\n====",

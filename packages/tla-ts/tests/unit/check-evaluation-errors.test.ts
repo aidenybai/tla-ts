@@ -306,6 +306,39 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    [
+      "an initial state",
+      "Init == x = 1 /\\ x \\subseteq {1} /\\ y = 0\nNext == UNCHANGED <<x, y>>",
+      "",
+      "line 4, col 30 to line 4, col 32 of module M",
+    ],
+    [
+      "a next state",
+      "Init == x = 0 /\\ y = 0\nNext == x' = 1 /\\ x' \\subseteq {1} /\\ y' = y",
+      "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: ",
+      "line 5, col 32 to line 5, col 34 of module M",
+    ],
+    [
+      "a next state that an operator parameter names",
+      "Init == x = 0 /\\ y = 0\nOp(v) == v' = 1 /\\ v' \\subseteq {1}\nNext == Op(x) /\\ y' = y",
+      "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: ",
+      "line 5, col 33 to line 5, col 35 of module M",
+    ],
+  ])(
+    "fails like TLC's SubsetValue#member when a bound variable of %s isn't a set",
+    async (_state, definitions, prefix, source) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n${definitions}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect([result.failure?.message, formatFingerprintLines(result)]).toEqual([
+        `${prefix}Attempted to check if the non-enumerable value\n1\nis element of\n{{}, {1}}`,
+        [source],
+      ]);
+    },
+  );
+
+  it.each([
     ["UNION {Nat}", ["line 5, col 51 to line 5, col 61 of module M"]],
     ["SUBSET {Nat}", ["line 5, col 51 to line 5, col 62 of module M"]],
     ["[{0} -> {Nat}]", ["line 5, col 51 to line 5, col 64 of module M"]],
