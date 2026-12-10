@@ -1,6 +1,6 @@
 import type { Library, OwnedProperty } from "./library";
 import { printCode } from "./code-tree";
-import { getNumber } from "./specialize";
+import { getNumber } from "./code-store";
 
 interface HostLocale {
   canonical: string;

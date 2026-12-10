@@ -23,6 +23,7 @@ export default defineConfig({
       cli: "./src/cli.ts",
       "parallel-worker": "./src/parallel-worker.ts",
       "prove-worker": "./src/prover/prove-worker.ts",
+      "successor-supervisor": "./src/successor-supervisor.ts",
       "successor-worker": "./src/successor-worker.ts",
       "typed-tier-worker": "./src/typed-tier-worker.ts",
     },

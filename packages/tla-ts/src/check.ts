@@ -569,7 +569,7 @@ const searchStates = (
           launcher.launch(
             {
               source,
-              program: { ...getWorkerProgram(), plain: recordPlain?.(), localFacts },
+              program: { ...getWorkerProgram(), localFacts },
               config,
               settings: {
                 seed: options.seed,
@@ -591,6 +591,7 @@ const searchStates = (
               classes: [...loadedClasses],
             },
             options.workers ?? 1,
+            recordPlain,
           )
       : undefined;
   const specification = created.specification;

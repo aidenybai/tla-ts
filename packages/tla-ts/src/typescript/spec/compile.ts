@@ -69,6 +69,7 @@ import {
   codeUnits,
   defineOperator,
   getCodeStore,
+  getNumber,
   INLINE_PLACEMENT,
   installCodeStore,
   isCodeUnitText,
@@ -89,7 +90,6 @@ import { DOM_MODEL, DOM_MODULE } from "./react";
 import { NODE_IMPORT } from "./node-import";
 import {
   type FileWarning,
-  getNumber,
   isHostProcess,
   isUsing,
   type ProgramFile,

@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import { printCode } from "./code-tree";
-import { getNumber } from "./specialize";
+import { getNumber } from "./code-store";
 import { getPresent } from "../../get-present";
 import { TlaInvariantError } from "../../errors";
 import { getUnitsOf } from "./units";

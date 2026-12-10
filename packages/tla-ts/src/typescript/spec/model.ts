@@ -21,7 +21,7 @@ import { type CodeDefinition, printCode } from "./code-tree";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
 import { frameModel, getDomainKey, type ExportCounts, UNKNOWN_VALUES } from "./frame";
 import { foldNames } from "./library";
-import { getNumber } from "./specialize";
+import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getDomDefinitions, getReactProject } from "./react";
 import { getModuleFormat } from "./resolve";

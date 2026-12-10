@@ -1,12 +1,11 @@
-import type { MessagePort } from "node:worker_threads";
 import { getJsTlaRuntime } from "./compile";
 import { natives } from "./js-tla-native";
+import type { PlainRecord } from "./plain-module";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
 import {
   CLAIM,
   LIMIT,
   getClaimWord,
-  getThreadTime,
   getStatusWord,
   notify,
   PUBLISHED,
@@ -16,13 +15,16 @@ import {
   STOPPED,
   WORKER_GONE,
   WORKER_READY,
+} from "./successor-control";
+import {
+  getThreadTime,
   addTableObjects,
   createObjectTable,
   createSuccessorList,
   extendStringOrder,
   type ObjectTable,
   type WorkerResult,
-  type WorkerStart,
+  type WorkerData,
   type WorkerStartup,
   type WorkerUpdate,
 } from "./successor-workers";
@@ -42,44 +44,9 @@ import {
   truncateStringOrder,
   type Value,
 } from "./values";
-import { CHECK_STACK_MB } from "./worker";
 
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
-
-interface SupervisorData {
-  start: WorkerStart;
-  ports: MessagePort[];
-  heapLimitMb: number;
-}
-
-interface WorkerData {
-  start: WorkerStart;
-  port: MessagePort;
-  worker: number;
-}
-
-const supervise = (data: SupervisorData) => {
-  const control = data.start.control;
-  const spawn = (worker: number, port: MessagePort) => {
-    const thread = new threads.Worker(new URL(import.meta.url), {
-      workerData: { start: data.start, port, worker } satisfies WorkerData,
-      transferList: [port],
-      resourceLimits: { stackSizeMb: CHECK_STACK_MB, maxOldGenerationSizeMb: data.heapLimitMb },
-      stdout: true,
-      stderr: true,
-    });
-    thread.stdout.resume();
-    thread.stderr.resume();
-    const end = () => {
-      Atomics.store(control, getStatusWord(worker), WORKER_GONE);
-      notify(control, RESULTS);
-    };
-    thread.on("error", end);
-    thread.on("exit", end);
-  };
-  for (let worker = 0; worker < data.ports.length; worker++) spawn(worker, data.ports[worker]);
-};
 
 const work = async (data: WorkerData) => {
   const start = data.start;
@@ -91,7 +58,16 @@ const work = async (data: WorkerData) => {
     notify(control, RESULTS);
     process.exit(0);
   };
-  const preparedModules = readWorkerProgram(start.program, await getJsTlaRuntime());
+  const runtime = await getJsTlaRuntime();
+  const plain = await new Promise<PlainRecord | undefined>((resolve) =>
+    port.once("message", resolve),
+  );
+  const preparedModules = readWorkerProgram({ ...start.program, plain }, runtime);
+  const laidOut =
+    preparedModules[
+      start.program.modules.findIndex((workerModule) => workerModule.kind === "layout")
+    ]?.module;
+  let isPlainRebuilt = false;
   const modules = new Map(start.modules);
   const classes = new Map(start.classes);
   let isShown = false;
@@ -106,6 +82,9 @@ const work = async (data: WorkerData) => {
       preparedModules,
       natives,
       localFacts: start.program.localFacts,
+      onPlainModule: (module) => {
+        if (module === laidOut) isPlainRebuilt = true;
+      },
     },
     () => {
       isShown = true;
@@ -132,7 +111,9 @@ const work = async (data: WorkerData) => {
     specification.moduleOperators,
   );
   const next = search.spec.next;
-  if (next === undefined || getRankedCount() > startup.strings.length) return end();
+  if (next === undefined || isPlainRebuilt || getRankedCount() > startup.strings.length) {
+    return end();
+  }
   raiseValueFlags(startup.flags);
   if (getValueFlags() !== startup.flags) return end();
   const decode = createStateDecoder(environment.variables.length);
@@ -274,6 +255,4 @@ const work = async (data: WorkerData) => {
   end();
 };
 
-const data: SupervisorData | WorkerData = threads.workerData;
-if ("ports" in data) supervise(data);
-else void work(data);
+void work(threads.workerData);
