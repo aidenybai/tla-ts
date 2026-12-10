@@ -245,12 +245,16 @@ const Page = () => (
           <Example.Tour />
         </Example.Root>
         <p className="text-pretty">
-          This is why TLA+ is useful for race conditions and ordering bugs (
-          <Link href="https://x.com/BHolmesDev/status/2127203647180410992">Ben Holmes tweet</Link>).
-          This makes sense as on a real codebase, you can almost think of your codebase as a bunch
-          of implicit (or explicit) state machines (
-          <Link href="https://x.com/steveruizok/status/2116552016218710389">Steve Ruiz tweet</Link>,{" "}
-          <Link href="https://x.com/poteto/status/2112736749281759566">poteto statechart</Link>).
+          This is why TLA+ is useful for{" "}
+          <Link href="https://x.com/BHolmesDev/status/2127203647180410992">
+            race conditions and ordering bugs
+          </Link>
+          . This makes sense as on a real codebase, you can almost think of your codebase as a bunch
+          of{" "}
+          <Link href="https://x.com/steveruizok/status/2116552016218710389">
+            implicit (or explicit)
+          </Link>{" "}
+          <Link href="https://x.com/poteto/status/2112736749281759566">state machines</Link>.
           Because of this property,{" "}
           <strong>
             TLA-ts can check sequences that you probably wouldn’t even think to write as tests.
@@ -280,9 +284,9 @@ const Page = () => (
         <Snippet name="waiting.ts.txt" />
         <p className="text-pretty">
           {renderProse(
-            "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time, which is exactly the kind of thing I’d never think to test. TLA-ts found this one (",
+            "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time, which is exactly the kind of thing I’d never think to test. ",
           )}
-          <Link href="https://github.com/aidenybai/solid/pull/1">here’s the fix</Link>).
+          <Link href="https://github.com/aidenybai/solid/pull/1">TLA-ts found this one</Link>.
         </p>
         <p className="text-pretty">
           {renderProse(
