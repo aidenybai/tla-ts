@@ -360,6 +360,7 @@ const makePageRecord = (page: CanonicalPage, slot: number): Value => {
     page.origin === undefined ? page.makeRecord(page, slot) : getPageRecord(page.origin, slot);
   page.records[slot] = record;
   if ((page.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeDeeply(record);
+  if ((page.flags & VALUE_MARK_ON_BUILD) !== 0) markNormalized(record);
   return record;
 };
 
@@ -2078,6 +2079,15 @@ const markNormalizedWithin = (
   if (value.kind === "Function" && (value.flags & VALUE_DEEPLY_NORMALIZED) === 0) {
     value.flags |= VALUE_DEEPLY_NORMALIZED;
     value.writtenKeys = undefined;
+    if ((value.flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
+      value.flags |= VALUE_MARK_ON_BUILD;
+      const records = value.records;
+      for (let index = 0; index < records.length; index++) {
+        const record = records[index];
+        if (record !== undefined) pending = markNormalizedWithin(record, depth + 1, pending);
+      }
+      return pending;
+    }
     const parts =
       (value.flags & VALUE_LAZY_RANGE) !== 0 && value instanceof LazyRangeFunction
         ? value.getSharedParts()
