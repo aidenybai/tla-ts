@@ -96,6 +96,9 @@ importers:
       '@fontsource/caveat':
         specifier: ^5.3.0
         version: 5.3.0
+      '@kitlangton/justice':
+        specifier: 0.4.0
+        version: 0.4.0
       '@pierre/diffs':
         specifier: 1.6.1
         version: 1.6.1(@shikijs/themes@4.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -554,6 +557,9 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@kitlangton/justice@0.4.0':
+    resolution: {integrity: sha512-e0+r+3vhzYaHiGo0avSCz6y3hScdxtAM58SicOi1T056Z6r8/ZDolyInmqZ02WxfoxWGSzO9AG5ucjCofRD0iQ==}
 
   '@manypkg/find-root@1.1.0':
     resolution: {integrity: sha512-mki5uBvhHzO8kYYix/WRy2WX8S3B5wdVSc9D6KcU5lQNglP2yt58/VfLuAK49glRXChosY8ap2oJ1qgma3GUVA==}
@@ -3066,6 +3072,8 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  '@kitlangton/justice@0.4.0': {}
 
   '@manypkg/find-root@1.1.0':
     dependencies:
