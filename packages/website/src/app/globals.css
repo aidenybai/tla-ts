@@ -602,15 +602,16 @@
     cursor: pointer;
     transition: color 200ms ease;
   }
-  [data-narrating] > h1,
-  [data-narrating] [data-article-body] > p,
-  [data-narrating] [data-article-body] > section > :is(h2, p, aside, ol),
-  [data-narrating] [data-article-body] tbody {
-    color: color-mix(in oklab, currentColor 40%, transparent);
-  }
   @media (prefers-reduced-motion: reduce) {
     [data-listening] :is(h1, p, h2, aside, ol, tbody) {
       transition: none;
     }
   }
+}
+
+[data-narrating] > h1,
+[data-narrating] [data-article-body] > p,
+[data-narrating] [data-article-body] > section > :is(h2, p, aside, ol),
+[data-narrating] [data-article-body] tbody {
+  color: color-mix(in oklab, currentColor 40%, transparent);
 }
