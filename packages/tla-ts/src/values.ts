@@ -7310,6 +7310,69 @@ export const formatNormalizedCopies = (values: Value[]) => {
   return copier.copies.map((value) => formatValue(value, true, true));
 };
 
+const writeFunction = (
+  writer: ValueWriter,
+  value: FunctionValue | LazyFunctionValue,
+  isStrict: boolean,
+  isNormalized: boolean,
+): void => {
+  const functionValue =
+    value.kind !== "LazyFunction"
+      ? value
+      : printing.isExpanded || !value.source
+        ? toPrintedFunction(value)
+        : undefined;
+  if (functionValue === undefined) {
+    const source = value.kind === "LazyFunction" ? value.source : undefined;
+    if (!source) return writeText(writer, "<function>");
+    writeText(writer, "[");
+    for (let index = 0; index < source.parameters.length; index++) {
+      const parameter = source.parameters[index];
+      writeText(writer, `${index > 0 ? ", " : ""}${parameter.name} \\in `);
+      writeInner(writer, parameter.domain, false, false);
+    }
+    return writeText(writer, ` |-> <expression ${source.body}>]`);
+  }
+  if (functionValue.domain.length === 0 && isVersion174 && getFunctionClass(value) !== "tuple") {
+    return writeText(writer, "<< >>");
+  }
+  if (functionValue.domain.length === 0 && getFunctionClass(value) === "record") {
+    return writeText(writer, "[]");
+  }
+  const isRangeNormalized = isNormalized && getFunctionClass(value) !== "lambda";
+  if (isSequenceDomain(functionValue.domain)) {
+    if (functionValue.range.every((item) => typeof item === "number")) {
+      return writeText(writer, `<<${functionValue.range.join(", ")}>>`);
+    }
+    writeText(writer, "<<");
+    writeItems(writer, functionValue.range, ", ", isStrict, isRangeNormalized);
+    return writeText(writer, ">>");
+  }
+  const pairs = isNormalized
+    ? functionValue.domain.map((key, index) => [key, functionValue.range[index]])
+    : getPrintedPairs(functionValue);
+  if (
+    getFunctionClass(value) === "record" ||
+    functionValue.domain.every((key) => typeof key === "string" && isFieldName(key))
+  ) {
+    writeText(writer, "[");
+    for (let index = 0; index < pairs.length; index++) {
+      writeText(writer, `${index > 0 ? ", " : ""}${String(pairs[index][0])} |-> `);
+      writeInner(writer, pairs[index][1], isStrict, isRangeNormalized);
+    }
+    return writeText(writer, "]");
+  }
+  writeText(writer, "(");
+  for (let index = 0; index < pairs.length; index++) {
+    if (index > 0) writeText(writer, " @@ ");
+    // TLC's FcnRcdValue#deepNormalize normalizes a function's values but not its keys.
+    writeInner(writer, pairs[index][0], isStrict, false);
+    writeText(writer, " :> ");
+    writeInner(writer, pairs[index][1], isStrict, isRangeNormalized);
+  }
+  return writeText(writer, ")");
+};
+
 const writeValue = (
   writer: ValueWriter,
   value: Value,
@@ -7354,65 +7417,10 @@ const writeValue = (
       return writeText(writer, ")");
     case "Function":
     case "LazyFunction": {
-      const functionValue =
-        value.kind !== "LazyFunction"
-          ? value
-          : printing.isExpanded || !value.source
-            ? toPrintedFunction(value)
-            : undefined;
-      if (functionValue === undefined) {
-        const source = value.kind === "LazyFunction" ? value.source : undefined;
-        if (!source) return writeText(writer, "<function>");
-        writeText(writer, "[");
-        for (let index = 0; index < source.parameters.length; index++) {
-          const parameter = source.parameters[index];
-          writeText(writer, `${index > 0 ? ", " : ""}${parameter.name} \\in `);
-          writeInner(writer, parameter.domain, false, false);
-        }
-        return writeText(writer, ` |-> <expression ${source.body}>]`);
-      }
-      if (
-        functionValue.domain.length === 0 &&
-        isVersion174 &&
-        getFunctionClass(value) !== "tuple"
-      ) {
-        return writeText(writer, "<< >>");
-      }
-      if (functionValue.domain.length === 0 && getFunctionClass(value) === "record") {
-        return writeText(writer, "[]");
-      }
-      const isRangeNormalized = isNormalized && getFunctionClass(value) !== "lambda";
-      if (isSequenceDomain(functionValue.domain)) {
-        if (functionValue.range.every((item) => typeof item === "number")) {
-          return writeText(writer, `<<${functionValue.range.join(", ")}>>`);
-        }
-        writeText(writer, "<<");
-        writeItems(writer, functionValue.range, ", ", isStrict, isRangeNormalized);
-        return writeText(writer, ">>");
-      }
-      const pairs = isNormalized
-        ? functionValue.domain.map((key, index) => [key, functionValue.range[index]])
-        : getPrintedPairs(functionValue);
-      if (
-        getFunctionClass(value) === "record" ||
-        functionValue.domain.every((key) => typeof key === "string" && isFieldName(key))
-      ) {
-        writeText(writer, "[");
-        for (let index = 0; index < pairs.length; index++) {
-          writeText(writer, `${index > 0 ? ", " : ""}${String(pairs[index][0])} |-> `);
-          writeInner(writer, pairs[index][1], isStrict, isRangeNormalized);
-        }
-        return writeText(writer, "]");
-      }
-      writeText(writer, "(");
-      for (let index = 0; index < pairs.length; index++) {
-        if (index > 0) writeText(writer, " @@ ");
-        // TLC's FcnRcdValue#deepNormalize normalizes a function's values but not its keys.
-        writeInner(writer, pairs[index][0], isStrict, false);
-        writeText(writer, " :> ");
-        writeInner(writer, pairs[index][1], isStrict, isRangeNormalized);
-      }
-      return writeText(writer, ")");
+      const sets = setTrace.sets;
+      sets?.push(value);
+      writeFunction(writer, value, isStrict, isNormalized);
+      return writeSetEnd(writer, sets);
     }
     case "Operator":
       return writeText(
