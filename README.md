@@ -7,7 +7,7 @@
 </h1>
 
 [![version](https://img.shields.io/npm/v/tla?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla)
-[![downloads](https://img.shields.io/npm/dt/tla.svg?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla-ts)
+[![downloads](https://img.shields.io/npm/dt/tla-ts.svg?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla)
 
 Formally verify TypeScript code with [TLA+](https://github.com/tlaplus/tlaplus).
 
