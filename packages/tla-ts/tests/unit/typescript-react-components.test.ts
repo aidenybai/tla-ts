@@ -288,9 +288,13 @@ describe("checks the React components a file exports as React renders them in No
 
   it("rejects that component where it reads a prop by name that it may not get", () => {
     const steps = [undefined, -3, -2, -1, 0, 1, 2, 3].flatMap((rows) =>
-      TEXTAREA.map((step): ComponentStep => ({
-        ...step,
-        props: rows === undefined ? step.props : { ...step.props, rows },
+      [undefined, "", "a", "b"].map((className): ComponentStep => ({
+        kind: "render",
+        name: "Textarea",
+        props: {
+          ...(className === undefined ? {} : { className }),
+          ...(rows === undefined ? {} : { rows }),
+        },
       })),
     );
     const outcome = checkComponents("textarea.tsx", steps, [
