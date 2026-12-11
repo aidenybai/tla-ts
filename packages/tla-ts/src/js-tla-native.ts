@@ -347,8 +347,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     name: string,
     arity: number,
     innerEvaluate: (args: Value[]) => Value | undefined,
-  ) =>
-    define(name, arity, (args) => (args.some(isOperator) ? undefined : innerEvaluate(args)));
+  ) => define(name, arity, (args) => (args.some(isOperator) ? undefined : innerEvaluate(args)));
   const defineStop = (name: string, test: (truth: boolean) => boolean, isAll: boolean) =>
     define(name, 2, (args) => {
       const callback = args[1];
@@ -392,7 +391,11 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     }),
     defineValues("LValue", 1, (args) => {
       const type = getType(args[0]);
-      return type === "bail" ? args[0] : type === undefined ? undefined : getField(args[0], FIELDS.v);
+      return type === "bail"
+        ? args[0]
+        : type === undefined
+          ? undefined
+          : getField(args[0], FIELDS.v);
     }),
     defineValues("LGet", 2, (args) => {
       const type = getType(args[0]);
@@ -1181,7 +1184,8 @@ const addEnvironmentClocks = (environment: Value | undefined, scan: ClockScan) =
       }
     }
   }
-  if (kind === "function" || kind === "global") addClockNodes(getField(environment, FIELDS.this), scan);
+  if (kind === "function" || kind === "global")
+    addClockNodes(getField(environment, FIELDS.this), scan);
 };
 
 const getHeapHolders = (
@@ -1310,7 +1314,7 @@ const putNewProp = (record: Value, key: Value, units: number[], descriptor: Valu
 
 const setObject = (state: Value, id: number, record: Value) => {
   const written = getField(state, FIELDS.written);
-  const mark = getField(getField(state, "writeMark"), FIELDS.objects);
+  const mark = getField(getField(state, FIELDS.writeMark), FIELDS.objects);
   if (typeof written !== "boolean" || typeof mark !== "number") return undefined;
   const path = [
     "pages",
@@ -1336,7 +1340,7 @@ const assignKeys = (
   keys: Value[],
   absent: Value,
 ): Assigned | undefined => {
-  const pages = getField(getField(state, "objs"), FIELDS.pages);
+  const pages = getField(getField(state, FIELDS.objs), FIELDS.pages);
   const toId = getField(end, FIELDS.id);
   const fromId = getField(from, FIELDS.id);
   if (typeof toId !== "number" || typeof fromId !== "number" || toId === fromId) return undefined;
@@ -1387,12 +1391,12 @@ const createOk = (shapes: Shapes, state: Value, value: Value, empty: Value) =>
   shapes.ok([state, shapes.completion(["normal", value, empty])]);
 
 const getEnvironment = (state: Value, index: Value) =>
-  getHeapEntry(getField(getField(state, "envs"), FIELDS.pages), index);
+  getHeapEntry(getField(getField(state, FIELDS.envs), FIELDS.pages), index);
 
 const getObjectDescriptor = (shapes: Shapes, state: Value, environment: Value, name: Value) => {
   const object = getHeapEntry(
-    getField(getField(state, "objs"), FIELDS.pages),
-    getField(getField(environment, "obj"), FIELDS.id) ?? 0,
+    getField(getField(state, FIELDS.objs), FIELDS.pages),
+    getField(getField(environment, FIELDS.obj), FIELDS.id) ?? 0,
   );
   return getField(object, FIELDS.class) === "ordinary"
     ? getOwnDescriptor(object, shapes.value(["string", name]), undefined)
@@ -1419,7 +1423,10 @@ const getHasBinding = (
       : undefined;
   }
   if (kind === "global") {
-    const declarative = getField(getEnvironment(state, getField(environment, FIELDS.declRec) ?? 0), "b");
+    const declarative = getField(
+      getEnvironment(state, getField(environment, FIELDS.declRec) ?? 0),
+      FIELDS.b,
+    );
     if (!isFunctionValue(declarative)) return undefined;
     if (hasKey(declarative, name)) {
       return createOk(shapes, state, createBool(shapes, true), constants.empty);
@@ -1464,7 +1471,9 @@ const getImportValue = (
   const name = getUnitsValue(getField(target, FIELDS.name));
   const bindings = getField(environment, FIELDS.b);
   const binding =
-    name !== undefined && getField(environment, FIELDS.kind) === "module" && isFunctionValue(bindings)
+    name !== undefined &&
+    getField(environment, FIELDS.kind) === "module" &&
+    isFunctionValue(bindings)
       ? getEntry(bindings, name)
       : undefined;
   const value = getField(binding, FIELDS.value);
@@ -1502,7 +1511,10 @@ const getBindingValue = (
       : createOk(shapes, state, value, constants.empty);
   }
   if (kind === "global") {
-    const declarativeEnvironment = getEnvironment(state, getField(environment, FIELDS.declRec) ?? 0);
+    const declarativeEnvironment = getEnvironment(
+      state,
+      getField(environment, FIELDS.declRec) ?? 0,
+    );
     const declarative = getField(declarativeEnvironment, FIELDS.b);
     if (!isFunctionValue(declarative) || declarativeEnvironment === undefined) return undefined;
     const target = hasKey(declarative, name)
@@ -1581,7 +1593,7 @@ const createBindingOperator = (
     (args, context) => {
       const keepLazyContext = toKeepLazyContext(context);
       const state = evaluate(args[0], keepLazyContext);
-      const pages = getField(getField(state, "envs"), FIELDS.pages);
+      const pages = getField(getField(state, FIELDS.envs), FIELDS.pages);
       if (pages === undefined) {
         return callReplaced(name, [state, ...getLazyArguments(args, 1, context)], context);
       }
@@ -1606,7 +1618,7 @@ const createBindingOperator = (
       );
     },
     (args, context) => {
-      const environment = getHeapEntry(getField(getField(args[0], "envs"), FIELDS.pages), args[1]);
+      const environment = getHeapEntry(getField(getField(args[0], FIELDS.envs), FIELDS.pages), args[1]);
       const constants = getBindingConstants(context);
       return environment === undefined || constants === undefined
         ? undefined
@@ -1681,7 +1693,7 @@ const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
       const state = evaluate(args[0], keepLazyContext);
       const namespace = evaluate(args[1], keepLazyContext);
       const object = getHeapEntry(
-        getField(getField(state, "objs"), FIELDS.pages),
+        getField(getField(state, FIELDS.objs), FIELDS.pages),
         getField(namespace, FIELDS.id) ?? 0,
       );
       const slots = getField(object, FIELDS.slots);
@@ -1711,7 +1723,7 @@ const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
     },
     (args, context) => {
       const object = getHeapEntry(
-        getField(getField(args[0], "objs"), FIELDS.pages),
+        getField(getField(args[0], FIELDS.objs), FIELDS.pages),
         getField(args[1], FIELDS.id) ?? 0,
       );
       const slots = getField(object, FIELDS.slots);
@@ -1788,7 +1800,7 @@ const createIdentifierValue = (callReplaced: CallReplaced, shapes: Shapes) =>
       }
       const state = evaluate(args[0], keepLazyContext);
       const environment = getEnvironment(state, index);
-      const size = getField(getField(state, "envs"), FIELDS.size);
+      const size = getField(getField(state, FIELDS.envs), FIELDS.size);
       const constants = getBindingConstants(context);
       if (
         environment === undefined ||
@@ -1821,7 +1833,7 @@ const createIdentifierValue = (callReplaced: CallReplaced, shapes: Shapes) =>
       const index = args[1];
       if (typeof index !== "number" || index === 0) return undefined;
       const environment = getEnvironment(state, index);
-      const size = getField(getField(state, "envs"), FIELDS.size);
+      const size = getField(getField(state, FIELDS.envs), FIELDS.size);
       const constants = getBindingConstants(context);
       return environment === undefined ||
         typeof getField(environment, FIELDS.kind) !== "string" ||
@@ -2154,7 +2166,7 @@ const COMPARED_TYPES = new Set([
   "object",
 ]);
 
-const isIntNumber = (value: Value) => getField(getField(value, "value"), FIELDS.k) === "int";
+const isIntNumber = (value: Value) => getField(getField(value, FIELDS.value), FIELDS.k) === "int";
 
 export interface HostLearner {
   answerHost: (key: Value) => string | undefined;
