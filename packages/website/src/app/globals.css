@@ -88,6 +88,10 @@
   --prose: #42413e;
   --faint: #74746e;
   --success: #22863a;
+  --crt-case: #404040;
+  --crt-case-deep: #171717;
+  --crt-label: #a1a1a1;
+  --crt-light: #34d399;
   --agent: #c15f3c;
   --syntax-number: #005cc5;
   --syntax-keyword: #6f42c1;
@@ -118,6 +122,8 @@
   --prose: #cdccc8;
   --faint: #8a8982;
   --success: #85e89d;
+  --crt-case: #525252;
+  --crt-case-deep: #262626;
   --agent: #d97757;
   --syntax-number: #79b8ff;
   --syntax-keyword: #b392f0;
@@ -159,6 +165,10 @@
   --color-prose: var(--prose);
   --color-faint: var(--faint);
   --color-success: var(--success);
+  --color-crt-case: var(--crt-case);
+  --color-crt-case-deep: var(--crt-case-deep);
+  --color-crt-label: var(--crt-label);
+  --color-crt-light: var(--crt-light);
   --color-agent: var(--agent);
   --color-syntax-number: var(--syntax-number);
   --color-syntax-keyword: var(--syntax-keyword);

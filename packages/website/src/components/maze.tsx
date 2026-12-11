@@ -78,7 +78,7 @@ export const Maze = (props: MazeProps) => {
       ref={rootRef}
       className="relative flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3"
     >
-      <div className="m-0.5 rounded-xl bg-linear-to-b from-neutral-700 to-neutral-900 p-1.5 pb-0 shadow-raised ring-1 ring-black/50 dark:from-neutral-600 dark:to-neutral-800 dark:ring-white/10">
+      <div className="m-0.5 rounded-xl bg-linear-to-b from-crt-case to-crt-case-deep p-1.5 pb-0 shadow-raised ring-1 ring-black/50 dark:ring-white/10">
         <div className="relative overflow-hidden rounded-[10px] bg-card ring-1 ring-black/70">
           <MazeBoard
             label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
@@ -150,14 +150,14 @@ export const Maze = (props: MazeProps) => {
           />
         </div>
         <div className="flex h-5 items-center justify-between px-1.5">
-          <span className="font-pixel text-[9px] text-neutral-400">TLA-ts</span>
+          <span className="font-pixel text-[9px] text-crt-label">TLA-ts</span>
           <span
             aria-hidden
             className={cn(
               "size-1.5 rounded-full transition-colors duration-200",
               isBugShown
-                ? "bg-red-500 shadow-[0_0_6px_var(--color-red-500)]"
-                : "bg-emerald-400 shadow-[0_0_6px_var(--color-emerald-400)]",
+                ? "bg-destructive shadow-[0_0_6px_var(--destructive)]"
+                : "bg-crt-light shadow-[0_0_6px_var(--crt-light)]",
             )}
           />
         </div>
