@@ -2,6 +2,7 @@ import { IconChevronSm } from "@pierre/icons";
 import { Slider } from "@base-ui/react/slider";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
+import { justifyParagraph } from "@/components/justify-paragraph";
 import { PlayPauseIcon } from "@/components/play-pause-icon";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
@@ -216,11 +217,33 @@ const ArticleListen = (props: ListenProps) => {
   );
 };
 
-const ArticleBody = (props: PartProps) => (
-  <div className="mt-8 flex flex-col gap-4 max-sm:[&_aside]:text-wrap max-sm:[&_aside]:hyphens-auto max-sm:[&>p]:text-wrap max-sm:[&>p]:hyphens-auto max-sm:[&>section>p]:text-wrap max-sm:[&>section>p]:hyphens-auto [&>section]:mt-6">
-    {props.children}
-  </div>
-);
+const JUSTIFIED_SELECTOR =
+  ":scope > p, :scope > section > :is(p, aside), :scope > section > ol > li";
+
+const ArticleBody = (props: PartProps) => {
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    let bodyWidth = 0;
+    const observer = new ResizeObserver(() => {
+      if (body.clientWidth === bodyWidth) return;
+      bodyWidth = body.clientWidth;
+      for (const paragraph of body.querySelectorAll<HTMLElement>(JUSTIFIED_SELECTOR)) {
+        justifyParagraph(paragraph);
+      }
+    });
+    void document.fonts.ready.then(() => observer.observe(body));
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={bodyRef} className="mt-8 flex flex-col gap-4 [&>section]:mt-6">
+      {props.children}
+    </div>
+  );
+};
 
 const ArticleAside = (props: PartProps) => (
   <aside className="border-l-2 pl-4 text-pretty text-muted-foreground">{props.children}</aside>

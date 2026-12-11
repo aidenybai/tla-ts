@@ -117,6 +117,9 @@ importers:
       cn:
         specifier: ^0.5.2
         version: 0.5.2
+      fast-justify:
+        specifier: 0.0.2
+        version: 0.0.2
       motion:
         specifier: ^14.12.0
         version: 14.12.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1753,6 +1756,9 @@ packages:
   fast-glob@3.3.3:
     resolution: {integrity: sha512-7MptL8U0cqcFdzIzwOTHoilX9x5BrNqye7Z/LuC7kCMRio1EMSyqRK3BEAUD7sXRq4iT4AzTVuZdhgQ2TCvYLg==}
     engines: {node: '>=8.6.0'}
+
+  fast-justify@0.0.2:
+    resolution: {integrity: sha512-mrCI9L7YsTlsBKdRW8+l/ommabKIu2BhaTM2QaPpS8PejCa3JpNwZWk4UZYHNfvSoEnpHjxrWqUBA10wkEdM9w==}
 
   fastq@1.20.3:
     resolution: {integrity: sha512-XKv5nnLs6nLF71NgiKJLIZFLkPyIEuOselLG7ujZnGrRfQK8HpvY+WqKhAJUAdLomwVHErVS4LfxFlPq0/FTAw==}
@@ -3929,6 +3935,8 @@ snapshots:
       glob-parent: 5.1.2
       merge2: 1.4.1
       micromatch: 4.0.8
+
+  fast-justify@0.0.2: {}
 
   fastq@1.20.3:
     dependencies:
