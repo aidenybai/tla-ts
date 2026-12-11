@@ -3104,6 +3104,23 @@ describe("evaluation errors match TLC", () => {
     );
   });
 
+  it("keeps only the frames of the failing evaluation when a filter over a product fails to fingerprint", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Sequences\nVARIABLE x\nInit == x = {<<y, s>> \\in {1} \\X {1} : Len(<<>>) = 0 /\\ Len(0) = 1}\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      "The argument of Len should be a sequence, but instead it is:\n0",
+      [
+        "Line 4, column 9 to line 4, column 67 in M",
+        "Line 4, column 40 to line 4, column 66 in M",
+        "Line 4, column 57 to line 4, column 66 in M",
+        "Line 4, column 57 to line 4, column 62 in M",
+      ],
+    ]);
+  });
+
   it("reports an overflowing cardinality without enumerating the set", async () => {
     const result = await checkModule("ASSUME Cardinality(SUBSET (1..31)) > 0");
     expect(result.violation?.message).toBe(

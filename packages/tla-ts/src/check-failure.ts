@@ -123,10 +123,10 @@ export const fingerprintReplayed = (
   for (const value of fingerprintState) {
     const error = getFingerprintError(value);
     if (!error) continue;
-    const sources = getValueSources(
-      callStack,
-      runUncounted(coverage, () => getFingerprintReceivers(value)),
-    );
+    const depth = callStack.expressions.length;
+    const receivers = runUncounted(coverage, () => getFingerprintReceivers(value));
+    callStack.expressions.length = depth;
+    const sources = getValueSources(callStack, receivers);
     if (sources.length > 0 || error instanceof TlaSetBoundError) {
       callStack.expressions.length = 0;
       callStack.isFrozen = true;
