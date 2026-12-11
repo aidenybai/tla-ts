@@ -174,6 +174,23 @@ describe("applications of the builtin operators, as Z3 5.3.2 makes them", () => 
     ]);
   });
 
+  it("reports an indexed bit-vector operator without arguments as the plugin does", () => {
+    expect(
+      run([
+        "(declare-const v (_ BitVec 4))",
+        "(simplify (_ extract 1 0))",
+        "(simplify (_ zero_extend 1))",
+        "(simplify (_ int2bv 3))",
+        "(simplify (bvadd v (_ repeat 2)))",
+      ]),
+    ).toEqual([
+      '(error "line 2 column 25: operator is applied to arguments of the wrong sort")',
+      '(error "line 3 column 27: operator is applied to arguments of the wrong sort")',
+      '(error "line 4 column 22: expecting one argument to int_to_bv")',
+      '(error "line 5 column 31: operator is applied to arguments of the wrong sort")',
+    ]);
+  });
+
   it("reports the arguments of true and false as too many", () => {
     expect(
       run(["(declare-const b Bool)", "(simplify (true #b101))", "(simplify (false b b))"]),
