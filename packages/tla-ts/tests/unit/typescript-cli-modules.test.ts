@@ -631,6 +631,71 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("reports the syntax that Node's stripping rejects as Node does", () => {
+    const getRun = (files: Record<string, string>) => {
+      const directory = copyFixtures("passing");
+      for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
+      return [getExit(runNode(directory, "a.ts")), getExit(runCli(directory, ["a.ts"]))];
+    };
+
+    it.each([
+      [
+        "a parameter property",
+        "export class Counter {\n  constructor(private readonly start: number) {}\n}\nnew Counter(1);\n",
+      ],
+      ["an exported enum", "export enum Color { Red, Green }\nexport const red = Color.Red;\n"],
+      ["an exported const enum", "export const enum Color { Red }\n"],
+      ["a namespace", "export namespace N { export const a = 1; }\n"],
+      ["a module keyword", "module M { export type T = 1; }\nconsole.log(1);\n"],
+      ["an import equals declaration", 'import fs = require("fs");\nfs.existsSync(".");\n'],
+      ["an export assignment", "const a = 1;\nexport = a;\n"],
+      ["a regrouping assertion", "declare const a: number;\nexport const b = a + 1 as any * 2;\n"],
+      [
+        "a parameter property outside a constructor implementation",
+        "class C { constructor(public a: number); constructor(a: number) {} }\n",
+      ],
+      [
+        "a parameter property outside a constructor before an enum",
+        "enum E { A }\nfunction f(public a: number) {}\n",
+      ],
+      ["an enum over lines", "export {};\nenum E {\n  A,\n}\nconst x = 1;\n"],
+      ["an enum after tabs", "x\t;\n\tenum E { A }\n\t\ty;\n"],
+      ["a with statement after an enum", "enum E { A }\nwith (Math) {}\n"],
+      ["a function as a loop body", "while (Math.random() > 2) function f() {}\n"],
+      [
+        "a parameter property before a with statement",
+        "class K { m(public a: number) {} }\nwith (Math) {}\n",
+      ],
+    ])("reports %s", (_title, source) => {
+      const [node, cli] = getRun({ "a.ts": source });
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+
+    it("reports an enum in an ES module", () => {
+      const [node, cli] = getRun({
+        "package.json": '{ "type": "module" }\n',
+        "a.ts": "export enum Color { Red }\n",
+      });
+      expect(node[1]).toContain("triggerUncaughtException");
+      expect(cli).toEqual(node);
+    });
+
+    it.each([
+      ["a declared enum", "declare enum E { A }\nconsole.log(1);\n"],
+      ["a namespace of types", "namespace N { export type T = 1; }\nconsole.log(1);\n"],
+      [
+        "a type-only import equals declaration",
+        'import type fs = require("fs");\nconsole.log(1);\n',
+      ],
+      ["comments after a call", `Math.random()\n${"/* c */\n".repeat(40)}const x = 1;\n`],
+    ])("runs %s, which Node strips", (_title, source) => {
+      const [node, cli] = getRun({ "a.ts": source });
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+  });
+
   describe("reports a stripping error that Node prints in another format without crashing", () => {
     const write = (entry: string, imported: string) => {
       const directory = copyFixtures("passing");

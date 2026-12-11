@@ -189,6 +189,101 @@ const isUninstantiated = (node: ts.Node): boolean => {
     : isUninstantiated(node.body);
 };
 
+const UNSUPPORTED = "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX";
+const INVALID = "ERR_INVALID_TYPESCRIPT_SYNTAX";
+const INVALID_SYNTAX_STARTS =
+  /\b(?:public|private|protected|readonly|override|with)\b|(?:\)|\belse|\bdo)(?:(?=([\s\u0085\u200B]+|\/\*[\s\S]*?\*\/|\/\/.*))\1)*(?:function|class)\b/g;
+
+const hasStartWithin = (starts: readonly number[], start: number, end: number) => {
+  let low = 0;
+  let high = starts.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (starts[middle] < start) low = middle + 1;
+    else high = middle;
+  }
+  return low < starts.length && starts[low] < end;
+};
+
+const getInvalidParameter = (node: ts.ParameterDeclaration) => {
+  const isConstructor = ts.isConstructorDeclaration(node.parent);
+  if (node.dotDotDotToken !== undefined) {
+    if (!isConstructor) {
+      throw new TlaTypeScriptError(
+        "tla-ts can't report a rest parameter property outside a constructor",
+        node,
+      );
+    }
+    return new TlaStrippingError(
+      INVALID,
+      "Unexpected token `...`. Expected yield, an identifier, [ or {",
+      node,
+      node.dotDotDotToken.getStart(),
+      node.dotDotDotToken.end,
+    );
+  }
+  if (isConstructor && !ts.isIdentifier(node.name) && node.initializer === undefined) {
+    return new TlaStrippingError(
+      INVALID,
+      "Typescript parameter property must be an identifier or assignment pattern",
+      node,
+      node.name.getStart(),
+      node.end,
+    );
+  }
+  if (isConstructor && node.parent.body !== undefined) return undefined;
+  return new TlaStrippingError(
+    INVALID,
+    "A parameter property is only allowed in a constructor implementation",
+    node,
+    node.getStart(),
+    node.end,
+  );
+};
+
+const getInvalidBody = (body: ts.Statement | undefined) =>
+  body !== undefined &&
+  (ts.isFunctionDeclaration(body) || ts.isClassDeclaration(body)) &&
+  body.modifiers === undefined
+    ? new TlaStrippingError(
+        INVALID,
+        "Declaration is not allowed",
+        body,
+        body.getStart(),
+        body.getStart() + (ts.isFunctionDeclaration(body) ? "function" : "class").length,
+      )
+    : undefined;
+
+const getInvalidSyntax = (node: ts.Node) => {
+  if (ts.isParameter(node))
+    return (ts.getModifiers(node)?.length ?? 0) > 0 ? getInvalidParameter(node) : undefined;
+  if (ts.isWithStatement(node)) {
+    return new TlaStrippingError(
+      INVALID,
+      "The 'with' statement is not supported. All symbols in a 'with' block will have type 'any'.",
+      node,
+      node.getStart(),
+      node.getStart() + "with".length,
+    );
+  }
+  if (ts.isIfStatement(node))
+    return getInvalidBody(node.thenStatement) ?? getInvalidBody(node.elseStatement);
+  return ts.isIterationStatement(node, false) ? getInvalidBody(node.statement) : undefined;
+};
+
+// Node's parser rejects this syntax before its stripping rejects any other syntax.
+const findInvalidSyntax = (sourceFile: ts.SourceFile) => {
+  const starts = Array.from(
+    sourceFile.text.matchAll(INVALID_SYNTAX_STARTS),
+    (match) => match.index,
+  );
+  const find = (node: ts.Node): TlaStrippingError | undefined =>
+    hasStartWithin(starts, node.pos, node.end)
+      ? (getInvalidSyntax(node) ?? ts.forEachChild(node, find))
+      : undefined;
+  return find(sourceFile);
+};
+
 export const hasNonErasableSyntax = (node: ts.Node): boolean =>
   !isDeclare(node) &&
   (ts.isEnumDeclaration(node) ||
@@ -419,9 +514,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       }
       for (const parameter of node.parameters) {
         if (ts.getModifiers(parameter)?.length) {
-          throw new TlaTypeScriptError(
+          throw createStrippingError(
+            UNSUPPORTED,
             "TypeScript parameter property is not supported in strip-only mode",
             parameter,
+            parameter.name.getStart(sourceFile),
           );
         }
       }
@@ -658,9 +755,12 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         return;
       }
       throw createStrippingError(
-        "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
+        UNSUPPORTED,
         "TypeScript enum is not supported in strip-only mode",
         node,
+        (
+          getModifier(node, SyntaxKind.ConstKeyword) ?? getChildToken(node, SyntaxKind.EnumKeyword)
+        ).getStart(sourceFile),
       );
     }
     if (ts.isModuleDeclaration(node)) {
@@ -669,9 +769,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         fixAsi(node);
         return;
       }
-      throw new TlaTypeScriptError(
+      throw createStrippingError(
+        UNSUPPORTED,
         "TypeScript namespace declaration is not supported in strip-only mode",
         node,
+        getChildToken(node, SyntaxKind.NamespaceKeyword).getStart(sourceFile),
       );
     }
     if (ts.isImportDeclaration(node)) {
@@ -700,7 +802,8 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     }
     if (ts.isExportAssignment(node)) {
       if (node.isExportEquals === true) {
-        throw new TlaTypeScriptError(
+        throw createStrippingError(
+          UNSUPPORTED,
           "TypeScript export assignment is not supported in strip-only mode",
           node,
         );
@@ -714,14 +817,16 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         fixAsi(node);
         return;
       }
-      throw new TlaTypeScriptError(
+      throw createStrippingError(
+        UNSUPPORTED,
         "TypeScript import equals declaration is not supported in strip-only mode",
         node,
       );
     }
     if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
       if (isRegrouping(node)) {
-        throw new TlaTypeScriptError(
+        throw createStrippingError(
+          UNSUPPORTED,
           "Type assertions that would change binary expression grouping are not supported in strip-only mode.",
           node,
         );
@@ -741,7 +846,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     }
     if (ts.isTypeAssertionExpression(node)) {
       throw createStrippingError(
-        "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
+        UNSUPPORTED,
         "The angle-bracket syntax for type assertions, `<T>expr`, is not supported in type strip mode. Instead, use the 'as' syntax: `expr as T`.",
         node,
       );
@@ -771,32 +876,10 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (ts.isIfStatement(node)) {
-      for (const clause of [node.thenStatement, node.elseStatement]) {
-        if (clause !== undefined && ts.isFunctionDeclaration(clause)) {
-          const keyword = getChildToken(clause, SyntaxKind.FunctionKeyword);
-          throw createStrippingError(
-            "ERR_INVALID_TYPESCRIPT_SYNTAX",
-            "Declaration is not allowed",
-            clause,
-            keyword.getStart(sourceFile),
-            keyword.end,
-          );
-        }
-      }
       visit(node.expression);
       visitBody(node.thenStatement);
       if (node.elseStatement !== undefined) visitBody(node.elseStatement);
       return;
-    }
-    if (ts.isWithStatement(node)) {
-      const keyword = getChildToken(node, SyntaxKind.WithKeyword);
-      throw createStrippingError(
-        "ERR_INVALID_TYPESCRIPT_SYNTAX",
-        "The 'with' statement is not supported. All symbols in a 'with' block will have type 'any'.",
-        node,
-        keyword.getStart(sourceFile),
-        keyword.end,
-      );
     }
     if (
       ts.isForStatement(node) ||
@@ -840,14 +923,19 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
             child.kind === SyntaxKind.ModuleKeyword || child.kind === SyntaxKind.NamespaceKeyword,
         );
       if (keyword?.kind === SyntaxKind.ModuleKeyword) {
-        throw new TlaTypeScriptError(
+        throw createStrippingError(
+          UNSUPPORTED,
           "`module` keyword is not supported. Use `namespace` instead.",
           statement,
+          keyword.getStart(sourceFile),
+          statement.name.end,
         );
       }
     }
   };
 
+  const invalid = findInvalidSyntax(sourceFile);
+  if (invalid !== undefined) throw invalid;
   checkModules(sourceFile.statements);
   for (const item of sourceFile.statements) visit(item);
   if (replacements.length === 0 && overwrites.size === 0) return text;
