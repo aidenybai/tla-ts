@@ -1,39 +1,17 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import subsetFont from "subset-font";
+import { ASCII_TEXT, FONT_TEXT } from "../src/lib/font-text";
 
 const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
 const GENERATED_DIRECTORY = join(PACKAGE_DIRECTORY, "src/generated");
-
-const getText = (ranges: number[][]) =>
-  ranges
-    .map((entry) =>
-      Array.from({ length: entry[1] - entry[0] + 1 }, (_code, index) =>
-        String.fromCodePoint(entry[0] + index),
-      ).join(""),
-    )
-    .join("");
-
-const TEXT = getText([
-  [0x20, 0x7e],
-  [0xa0, 0xa0],
-  [0xd7, 0xd7],
-  [0x2010, 0x2027],
-  [0x2030, 0x203a],
-  [0x20ac, 0x20ac],
-  [0x2122, 0x2122],
-  [0x2190, 0x2193],
-  [0x21b5, 0x21b5],
-  [0x2212, 0x2212],
-  [0x2318, 0x2318],
-]);
 
 const FONTS = [
   {
     family: "Allo",
     fileName: "allo.woff2",
     source: "node_modules/allo-font/fonts/webfonts/AlloVariableFriendly.woff2",
-    text: TEXT,
+    text: FONT_TEXT,
     weight: "400 600",
     variationAxes: { wght: { min: 400, max: 600 } },
     isInline: false,
@@ -42,7 +20,7 @@ const FONTS = [
     family: "OpenMono",
     fileName: "open-mono.woff2",
     source: "fonts/open-mono/OpenMono-Regular.woff2",
-    text: TEXT,
+    text: FONT_TEXT,
     weight: "400",
     variationAxes: undefined,
     isInline: false,
@@ -60,7 +38,7 @@ const FONTS = [
     family: "Caveat",
     fileName: "caveat.woff2",
     source: "node_modules/@fontsource/caveat/files/caveat-latin-600-normal.woff2",
-    text: getText([[0x20, 0x7e]]),
+    text: ASCII_TEXT,
     weight: "600",
     variationAxes: undefined,
     isInline: false,

@@ -443,6 +443,7 @@
   }
 }
 
+/* The classes that src/lib/justify-html.ts writes into the prerendered essay. */
 @utility shimmer {
   position: relative;
   overflow: hidden;

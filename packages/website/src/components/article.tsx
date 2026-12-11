@@ -1,11 +1,12 @@
 import { IconChevronSm } from "@pierre/icons";
 import { Slider } from "@base-ui/react/slider";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { PlayPauseIcon } from "@/components/play-pause-icon";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { ScrollFade } from "@/components/scroll-fade";
+import { justifyContext } from "@/lib/justify-context";
 import { getSectionId } from "@/lib/section-id";
 import { createPartsContext } from "@/lib/utils";
 
@@ -217,13 +218,56 @@ const ArticleListen = (props: ListenProps) => {
 };
 
 const ArticleBody = (props: PartProps) => (
-  <div className="mt-8 flex flex-col gap-4 max-sm:[&_aside]:text-wrap max-sm:[&_aside]:hyphens-auto max-sm:[&>p]:text-wrap max-sm:[&>p]:hyphens-auto max-sm:[&>section>p]:text-wrap max-sm:[&>section>p]:hyphens-auto [&>section]:mt-6">
-    {props.children}
-  </div>
+  <div className="mt-8 flex flex-col gap-4 [&>section]:mt-6">{props.children}</div>
 );
 
+interface JustifiedProps {
+  tag: "p" | "aside" | "li";
+  className?: string;
+  isItalic?: boolean;
+  children: ReactNode;
+}
+
+const Justified = (props: JustifiedProps) => {
+  const justify = use(justifyContext);
+  const className = cn("text-pretty", props.isItalic && "italic", props.className);
+  if (justify) {
+    return (
+      <props.tag
+        className={className}
+        dangerouslySetInnerHTML={{
+          __html: justify(props.children, props.isItalic === true),
+        }}
+      />
+    );
+  }
+  if (import.meta.env.DEV) return <props.tag className={className}>{props.children}</props.tag>;
+  return (
+    <props.tag
+      className={className}
+      dangerouslySetInnerHTML={{ __html: "" }}
+      suppressHydrationWarning
+    />
+  );
+};
+
+interface ParagraphProps {
+  isItalic?: boolean;
+  children: ReactNode;
+}
+
+const ArticleParagraph = (props: ParagraphProps) => (
+  <Justified tag="p" isItalic={props.isItalic}>
+    {props.children}
+  </Justified>
+);
+
+const ArticleItem = (props: PartProps) => <Justified tag="li">{props.children}</Justified>;
+
 const ArticleAside = (props: PartProps) => (
-  <aside className="border-l-2 pl-4 text-pretty text-muted-foreground">{props.children}</aside>
+  <Justified tag="aside" className="border-l-2 pl-4 text-muted-foreground">
+    {props.children}
+  </Justified>
 );
 
 export const Article = {
@@ -235,6 +279,8 @@ export const Article = {
   Title: ArticleTitle,
   Byline: ArticleByline,
   Body: ArticleBody,
+  Paragraph: ArticleParagraph,
+  Item: ArticleItem,
   Listen: ArticleListen,
   Aside: ArticleAside,
 };
