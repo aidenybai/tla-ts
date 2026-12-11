@@ -841,6 +841,20 @@ describe("fpa2bv, as Z3 frees the terms it converts", () => {
     ).toEqual(expected);
   });
 
+  it("frees fp.sqrt's locals in declaration order", () => {
+    expect(
+      run([
+        "(set-logic QF_FP)",
+        "(declare-const e (_ FloatingPoint 3 5))",
+        "(declare-const h (_ FloatingPoint 3 5))",
+        "(assert (fp.lt (fp.add RTZ (fp.rem (_ +zero 3 5) e) (fp.sqrt RTN (_ +zero 3 5))) h))",
+        "(check-sat-using (then fpa2bv smt))",
+        "(get-info :rlimit)",
+        "(get-value (e h))",
+      ]),
+    ).toEqual(["sat", "(:rlimit 4535)", "((e (_ +oo 3 5))\n (h (fp #b0 #b001 #x1)))"]);
+  });
+
   it("frees unpack's denormal exponent before its denormal significand", () => {
     expect(
       run([
