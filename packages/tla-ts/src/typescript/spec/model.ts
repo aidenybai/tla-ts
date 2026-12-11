@@ -963,35 +963,34 @@ const planModel = (
     return filters.every((found) => found !== undefined) ? filters.flat() : undefined;
   };
   const groupFilters = new Map<string, string[]>();
-  const getGroupFilters = (tables: ConstructedTable[]) => {
-    const key = tables.map((table) => table.built).join(" ");
+  const getGroupFilters = (tables: ConstructedTable[], isStopping: boolean) => {
+    const key = `${isStopping} ${tables.map((table) => table.built).join(" ")}`;
     const known = groupFilters.get(key);
     if (known !== undefined) return known;
-    const isAnyBuilt = define(
-      "IsAnyBuilt",
-      (name) =>
-        `${name} == ${tables.map((table) => `(\\E x \\in DOMAIN ${table.built} : ${table.built}[x].c.type # "throw")`).join(" \\/ ")}`,
-    );
+    const isAnyBuilt = isStopping
+      ? define(
+          "IsAnyBuilt",
+          (name) =>
+            `${name} == ${tables.map((table) => `(\\E x \\in DOMAIN ${table.built} : ${table.built}[x].c.type # "throw")`).join(" \\/ ")}`,
+        )
+      : undefined;
     const operators = tables.map((table) =>
       define(
         "Constructs",
         (name) =>
-          `${name}(x) == ${table.built}[x].c.type # "throw" \\/ (~${isAnyBuilt} /\\ Assert(FALSE, ${table.stop} \\o CheckText(${table.built}[x])))`,
+          `${name}(x) == ${table.built}[x].c.type # "throw"${isAnyBuilt === undefined ? "" : ` \\/ (~${isAnyBuilt} /\\ Assert(FALSE, ${table.stop} \\o CheckText(${table.built}[x])))`}`,
       ),
     );
     groupFilters.set(key, operators);
     return operators;
   };
-  const stopUnlessAnyBuilt = (node: unknown) => {
-    if (typeof node !== "object" || node === null) return;
-    const filters =
-      !Array.isArray(node) && isExpression(node) ? getConstructsFilters(node) : undefined;
-    if (filters === undefined) {
-      for (const value of Object.values(node)) stopUnlessAnyBuilt(value);
-      return;
-    }
+  const setGroupFilters = (
+    filters: Extract<Expression, { kind: "SetFilter" }>[],
+    isStopping: boolean,
+  ) => {
     const operators = getGroupFilters(
       filters.map((filter) => getConstructedTable(filter.bound.set)),
+      isStopping,
     );
     for (const [index, filter] of filters.entries()) {
       const location = filter.location;
@@ -1002,6 +1001,23 @@ const planModel = (
         location,
       };
     }
+  };
+  const stopUnlessAnyBuilt = (node: unknown) => {
+    if (typeof node !== "object" || node === null) return;
+    const expression = !Array.isArray(node) && isExpression(node) ? node : undefined;
+    const filters = expression === undefined ? undefined : getConstructsFilters(expression);
+    if (filters !== undefined) {
+      setGroupFilters(filters, true);
+      return;
+    }
+    const arms = expression === undefined ? [] : getUnion(expression);
+    const built = arms.filter(isConstructsFilter);
+    if (built.length > 0) {
+      setGroupFilters(built, false);
+      for (const arm of arms) if (!isConstructsFilter(arm)) stopUnlessAnyBuilt(arm);
+      return;
+    }
+    for (const value of Object.values(node)) stopUnlessAnyBuilt(value);
   };
   const filterConstructed = (expression: Expression): Expression =>
     JSON.parse(JSON.stringify(expression), (_value, value: unknown) => {

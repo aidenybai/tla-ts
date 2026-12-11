@@ -1994,6 +1994,29 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
+  it("calls an export with its union's other values where every value that a factory builds throws", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "box.ts"),
+      'export interface Box {\n  readonly value: number;\n  read(): number;\n}\nexport const parse = (text: string): Box => {\n  if (!/^[0-9]+$/.test(text)) throw new SyntaxError("text holds no digits");\n  const value = Number(text);\n  return { value, read: () => value };\n};\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { type Box } from "./box.ts";\nexport const use = (box: Box | undefined) => box!.value;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { use } from "./use.ts";\ntry {\n  use(undefined);\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'value')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"use throws: ${fault}"\n[function |-> "use", arguments |-> <<Undefined>>]\n`,
+    );
+  });
+
   describe("builds a value with a module's other factories where one of them always throws", () => {
     const writeModules = (most: number) => {
       const directory = copyFixtures("passing");
