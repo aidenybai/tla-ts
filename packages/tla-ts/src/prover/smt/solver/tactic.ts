@@ -162,14 +162,11 @@ export const destroyTactics = (destructors: (() => void)[]) => {
 const mkTseitinCnfCoreTactic = (environment: TacticEnvironment) => {
   const tactic = new TseitinCnfTactic(environment.manager);
   environment.destructors.push(() => tactic.release());
-  // Z3's mk_tseitin_cnf_core_tactic wraps the tactic in clean, which cleans it up after each run that returns.
-  return withCleanup(
-    inPlace((goal) => {
-      tactic.run(goal);
-      tactic.cleanup();
-    }),
-    () => tactic.cleanup(),
-  );
+  // Z3's clean cleans the tactic up after each run that returns, and never passes a later cleanup on to it.
+  return inPlace((goal) => {
+    tactic.run(goal);
+    tactic.cleanup();
+  });
 };
 
 const mkSimplifyTactic = (environment: TacticEnvironment, options: RewriterOptions) => {

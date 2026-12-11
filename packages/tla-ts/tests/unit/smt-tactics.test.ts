@@ -4670,4 +4670,20 @@ describe("tseitin-cnf, as Z3 5.3.2 frees the terms it keeps", () => {
       ]),
     ).toEqual(expected);
   });
+
+  it("keeps the state of a core that failed until the command ends", () => {
+    expect(
+      run([
+        "(declare-const p Bool)",
+        "(declare-const e (_ FloatingPoint 3 5))",
+        "(declare-const h (_ FloatingPoint 3 5))",
+        "(assert (or p (fp.isZero (fp.add RNA (fp #b0 #b011 #b0000) h))))",
+        "(check-sat-using (then fpa2bv tseitin-cnf smt))",
+        "(assert (not (fp.isNaN h)))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(get-value (e h))",
+      ]),
+    ).toEqual(["sat", "sat", "(:rlimit 22292)", "((e (_ NaN 3 5))\n (h (fp #b1 #b011 #x0)))"]);
+  });
 });
