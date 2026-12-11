@@ -1113,6 +1113,25 @@ IsTwo == x \\in {2, 3}
     ]);
   });
 
+  // Deviation from TLC: TLC prints "Argument mismatch in operator application.%1".
+  it("names the tuple pattern that a set's element doesn't match", async () => {
+    const result = await check({
+      source: [
+        "---- MODULE M ----",
+        "VARIABLE x",
+        "Init == x = 0",
+        "Next == UNCHANGED x",
+        'Inv == \\E <<y, s>> \\in {"a"} : TRUE',
+        "====",
+      ].join("\n"),
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      "Argument mismatch in operator application.line 5, col 13 to line 5, col 13 of module M",
+    ]);
+  });
+
   it("reports a name that is not a boolean before a label that doesn't match like TLC", async () => {
     const result = await check({
       source: [
