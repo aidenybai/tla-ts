@@ -704,11 +704,10 @@ const getDefinitionBlocks = (
       const read = reads[position];
       if (blocks[read] !== blocks[node]) continue;
       if (states[read] === 1) block.recursive.add(definitions[read].definition.name);
-      else if (states[read] === 0) {
-        states[read] = 1;
-        stack.push(read);
-        positions.push(readStarts[read]);
-      }
+      if (states[read] !== 0) continue;
+      states[read] = 1;
+      stack.push(read);
+      positions.push(readStarts[read]);
     }
   }
   return result;

@@ -67,17 +67,17 @@ const getStrongGroups = (edges: readonly (readonly number[])[]) => {
       if (edge < edges[node].length) {
         nextEdges[nextEdges.length - 1] = edge + 1;
         const target = edges[node][edge];
-        if (indexes[target] === -1) {
-          indexes[target] = index;
-          lowLinks[target] = index;
-          index += 1;
-          stack.push(target);
-          isOnStack[target] = 1;
-          frames.push(target);
-          nextEdges.push(0);
-        } else if (isOnStack[target] === 1) {
-          lowLinks[node] = Math.min(lowLinks[node], indexes[target]);
+        if (indexes[target] !== -1) {
+          if (isOnStack[target] === 1) lowLinks[node] = Math.min(lowLinks[node], indexes[target]);
+          continue;
         }
+        indexes[target] = index;
+        lowLinks[target] = index;
+        index += 1;
+        stack.push(target);
+        isOnStack[target] = 1;
+        frames.push(target);
+        nextEdges.push(0);
         continue;
       }
       frames.pop();
