@@ -84,7 +84,7 @@ const ControlChip = (props: ControlChipProps) => (
           aria-label={props.label}
           disabled={props.isDisabled}
           onClick={props.onClick}
-          className="relative isolate inline-flex h-6 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-1.5 text-xs font-medium text-white tabular-nums outline-none select-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-white/12 before:backdrop-blur-md before:transition-[background-color,scale] before:duration-200 before:ease-[cubic-bezier(0.23,1,0.32,1)] not-disabled:hover:before:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-default disabled:opacity-40 motion-safe:not-disabled:active:before:scale-[0.96] motion-safe:not-disabled:active:before:duration-75 pointer-coarse:h-9 pointer-coarse:min-w-8 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0 [&>span[aria-hidden]]:size-3.5"
+          className="relative isolate inline-flex h-6 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-1.5 text-xs font-medium text-foreground tabular-nums outline-none select-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-foreground/8 before:backdrop-blur-md before:transition-[background-color,scale] before:duration-200 before:ease-[cubic-bezier(0.23,1,0.32,1)] not-disabled:hover:before:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-foreground/50 disabled:cursor-default disabled:opacity-40 motion-safe:not-disabled:active:before:scale-[0.96] motion-safe:not-disabled:active:before:duration-75 pointer-coarse:h-9 pointer-coarse:min-w-8 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0 [&>span[aria-hidden]]:size-3.5"
         />
       }
     >
@@ -173,11 +173,11 @@ export const TourControls = (props: TourControlsProps) => {
         setIsOpen(true);
       }}
       className={cn(
-        "flex w-fit flex-col gap-2 rounded-xl bg-black/70 p-2 pb-2.5 shadow-md ring-1 ring-white/10 backdrop-blur-xl",
+        "flex flex-col gap-2.5 rounded-b-[18px] bg-linear-to-t from-card from-40% to-transparent px-3.5 pt-8 pb-3.5",
         props.className,
       )}
     >
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1.5">
         <ControlChip
           ref={props.playRef}
           label={props.isPaused ? "Play" : "Pause"}
@@ -185,54 +185,65 @@ export const TourControls = (props: TourControlsProps) => {
         >
           <PlayPauseIcon isPaused={props.isPaused} />
         </ControlChip>
-        <p className="ms-1 font-mono text-xs whitespace-nowrap text-white/80 tabular-nums">
+        <div
+          inert={!isOpen}
+          className={cn(
+            "flex items-center gap-1.5 transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-opacity",
+            !isOpen && "pointer-events-none translate-y-1 opacity-0",
+          )}
+        >
+          <ControlChip
+            label={isMuted ? "Turn the sound on" : "Turn the sound off"}
+            onClick={() => {
+              if (voiceRef.current) voiceRef.current.muted = !isMuted;
+              setIsMuted(!isMuted);
+            }}
+          >
+            <VolumeIcon isMuted={isMuted} />
+          </ControlChip>
+        </div>
+        <p
+          className={cn(
+            "font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums transition-[translate] duration-300 ease-out motion-reduce:transition-none",
+            !isOpen && "-translate-x-8",
+          )}
+        >
           {getClock(time)} / {getClock(duration)}
         </p>
         <div
           inert={!isOpen}
           className={cn(
-            "grid transition-[grid-template-columns,opacity] duration-300 ease-(--ease-out) motion-reduce:transition-none",
-            isOpen ? "grid-cols-[1fr]" : "grid-cols-[0fr] opacity-0",
+            "ms-auto flex items-center gap-1.5 transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-opacity",
+            !isOpen && "pointer-events-none translate-y-1 opacity-0",
           )}
         >
-          <div className="-m-0.5 flex min-w-0 items-center gap-1 overflow-hidden p-0.5 ps-2">
-            <ControlChip
-              label={isMuted ? "Turn the sound on" : "Turn the sound off"}
-              onClick={() => {
-                if (voiceRef.current) voiceRef.current.muted = !isMuted;
-                setIsMuted(!isMuted);
-              }}
-            >
-              <VolumeIcon isMuted={isMuted} />
-            </ControlChip>
-            <ControlChip
-              label="Playback speed"
-              onClick={() => {
-                const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
-                if (voiceRef.current) voiceRef.current.playbackRate = next;
-                setSpeed(next);
-              }}
-            >
-              <SpeedLabel speed={speed} />
-            </ControlChip>
-            <ControlChip
-              label="Previous step"
-              isDisabled={props.step === 0}
-              onClick={props.onPrevious}
-            >
-              <IconChevronSm className="rotate-90" />
-            </ControlChip>
-            <ControlChip
-              label="Next step"
-              isDisabled={props.step === props.startTimes.length - 1}
-              onClick={props.onNext}
-            >
-              <IconChevronSm className="-rotate-90" />
-            </ControlChip>
-            <ControlChip label="Finish the tour" onClick={props.onClose}>
-              <IconX />
-            </ControlChip>
-          </div>
+          <ControlChip
+            label="Playback speed"
+            onClick={() => {
+              const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+              if (voiceRef.current) voiceRef.current.playbackRate = next;
+              setSpeed(next);
+            }}
+          >
+            <SpeedLabel speed={speed} />
+          </ControlChip>
+          <ControlChip
+            label="Previous step"
+            isDisabled={props.step === 0}
+            onClick={props.onPrevious}
+          >
+            <IconChevronSm className="rotate-90" />
+          </ControlChip>
+          <ControlChip
+            label="Next step"
+            isDisabled={props.step === props.startTimes.length - 1}
+            onClick={props.onNext}
+          >
+            <IconChevronSm className="-rotate-90" />
+          </ControlChip>
+          <ControlChip label="Finish the tour" onClick={props.onClose}>
+            <IconX />
+          </ControlChip>
         </div>
       </div>
       <Tooltip.Root trackCursorAxis="x">
@@ -275,12 +286,12 @@ export const TourControls = (props: TourControlsProps) => {
           <div className="relative h-[5px]">
             <div
               className={cn(
-                "absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-white/25 transition-[height,box-shadow] duration-150 ease-out group-hover/seek:h-[5px] group-focus-visible/seek:h-[5px] group-focus-visible/seek:ring-2 group-focus-visible/seek:ring-white/70 motion-reduce:transition-none",
+                "absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-foreground/15 transition-[height,box-shadow] duration-150 ease-out group-hover/seek:h-[5px] group-focus-visible/seek:h-[5px] group-focus-visible/seek:ring-2 group-focus-visible/seek:ring-foreground/50 motion-reduce:transition-none",
                 isScrubbing && "h-[5px]",
               )}
             >
               <div
-                className="h-full origin-left bg-white"
+                className="h-full origin-left bg-foreground"
                 style={{ transform: `scaleX(${progress})` }}
               />
               {duration > 0 &&
@@ -290,7 +301,7 @@ export const TourControls = (props: TourControlsProps) => {
                       <div
                         key={startTime}
                         aria-hidden
-                        className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-black/70"
+                        className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-card"
                         style={{ left: `${(startTime / duration) * 100}%` }}
                       />
                     ),
@@ -299,14 +310,14 @@ export const TourControls = (props: TourControlsProps) => {
             {aim !== undefined && (
               <div
                 aria-hidden
-                className="pointer-events-none absolute top-1/2 h-3.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
+                className="pointer-events-none absolute top-1/2 h-3.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground"
                 style={{ left: `${aim * 100}%` }}
               />
             )}
             <div
               aria-hidden
               className={cn(
-                "pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-white shadow-sm transition-[scale] duration-150 ease-out group-hover/seek:scale-100 group-focus-visible/seek:scale-100 motion-reduce:transition-none",
+                "pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-foreground shadow-sm transition-[scale] duration-150 ease-out group-hover/seek:scale-100 group-focus-visible/seek:scale-100 motion-reduce:transition-none",
                 isScrubbing && "scale-100",
               )}
               style={{ left: `${progress * 100}%` }}
