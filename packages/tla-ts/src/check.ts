@@ -1433,6 +1433,12 @@ const searchStates = (
     isTraceRebuilt,
     hasPostconditions,
     captureOutput,
+    printOutput: (lines) => {
+      for (const line of lines) {
+        if (typeof line === "string") output.print(line);
+        else if (line.kind === "warning") runtime.warn(line.code, line.text);
+      }
+    },
     forEachInitialState: forEachSpecInitialState,
     findRebuiltInitialState,
     findRebuiltSuccessor,
