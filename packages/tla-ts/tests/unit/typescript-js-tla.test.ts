@@ -4187,13 +4187,33 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  it("stops at a function whose source text holds an HTML-like comment", async () => {
-    expect(() => runInNewContext("var f = function () {\n<!-- x\n};")).not.toThrow();
-    expect(
-      (await checkScript("var f = function () {\n<!-- x\n};", false, "", "spec.js")).message,
-    ).toContain(
-      "tla-ts can't keep the source text of a function or class with an HTML-like comment",
-    );
+  describe("keeps the HTML-like comments in a function's source text, as V8 does", () => {
+    const getSource = (expected: string) => `
+      var f = function () {
+      <!-- x
+      };
+      class C { m() {}
+      --> y
+      }
+      var text = [String(f), String(C), String(Function("<!--", "\\n-->")), String(eval("(function g() { <!-- z\\n })"))]
+        .join("|");
+      if (text !== ${JSON.stringify(expected)}) throw new Error(text);
+    `;
+    const expected =
+      "function () {\n      <!-- x\n      }|class C { m() {}\n      --> y\n      }|function anonymous(<!--\n) {\n\n-->\n}|function g() { <!-- z\n }";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("<!-- x", "//// x");
+      expect(() => runInNewContext(getSource(wrong))).toThrow("<!-- x");
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
   });
 
   describe("runs a direct eval in a method, a class field, or a function that shadows arguments", () => {
