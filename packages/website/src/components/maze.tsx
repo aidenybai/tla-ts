@@ -78,66 +78,94 @@ export const Maze = (props: MazeProps) => {
       ref={rootRef}
       className="relative flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3"
     >
-      <MazeBoard
-        label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
-        view={
-          replay?.view ?? {
-            player,
-            cameFrom: undefined,
-            yaw: cameFrom ? Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y) : 0,
-            trail,
-            echoes: [],
-            reached: [],
-            route: undefined,
-            isHeartTaken: hasBug,
-            isStill: isReduced,
-          }
-        }
-        onPick={(square) => {
-          if (replay) return;
-          const direction = DIRECTIONS.find(
-            (found) =>
-              square.x === player.x + found.move[0] && square.y === player.y + found.move[1],
-          );
-          if (direction) call(direction);
-        }}
-        className={cn(isBugShown && "motion-safe:animate-shake")}
-      >
-        <button
-          type="button"
-          aria-label="Start"
-          disabled={hasPlayed}
-          onClick={() => setHasPlayed(true)}
-          className={cn(
-            "absolute inset-0 flex cursor-pointer items-center justify-center bg-card/40 backdrop-blur-[3px] transition-opacity duration-200 ease-out motion-reduce:transition-none pointer-coarse:hidden",
-            (hasPlayed || props.isIntroHidden || replay) && "pointer-events-none opacity-0",
-          )}
-        >
-          <span className="grid grid-cols-3 gap-1">
-            {DIRECTIONS.map((direction) => (
-              <Kbd
-                key={direction.name}
-                className={cn(
-                  direction.name === "up" && "col-start-2",
-                  direction.name === "left" && "col-start-1",
-                )}
-              >
-                {direction.glyph}
-              </Kbd>
-            ))}
-          </span>
-        </button>
-        {isBugShown && (
-          <p className="absolute top-1.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs whitespace-nowrap text-white shadow-raised motion-safe:animate-drop-in">
-            <IconBug className="size-3" />
-            Bug found
-          </p>
-        )}
-      </MazeBoard>
+      <div className="m-0.5 rounded-xl bg-linear-to-b from-neutral-700 to-neutral-900 p-1.5 pb-0 shadow-raised ring-1 ring-black/50 dark:from-neutral-600 dark:to-neutral-800 dark:ring-white/10">
+        <div className="relative overflow-hidden rounded-[10px] bg-card ring-1 ring-black/70">
+          <MazeBoard
+            label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
+            view={
+              replay?.view ?? {
+                player,
+                cameFrom: undefined,
+                yaw: cameFrom ? Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y) : 0,
+                trail,
+                echoes: [],
+                reached: [],
+                route: undefined,
+                isHeartTaken: hasBug,
+                isStill: isReduced,
+              }
+            }
+            onPick={(square) => {
+              if (replay) return;
+              const direction = DIRECTIONS.find(
+                (found) =>
+                  square.x === player.x + found.move[0] && square.y === player.y + found.move[1],
+              );
+              if (direction) call(direction);
+            }}
+            className={cn(isBugShown && "motion-safe:animate-shake")}
+          >
+            <button
+              type="button"
+              aria-label="Start"
+              disabled={hasPlayed}
+              onClick={() => setHasPlayed(true)}
+              className={cn(
+                "absolute inset-0 flex cursor-pointer items-center justify-center rounded-[10px] bg-card/40 backdrop-blur-[3px] transition-opacity duration-200 ease-out motion-reduce:transition-none pointer-coarse:hidden",
+                (hasPlayed || props.isIntroHidden || replay) && "pointer-events-none opacity-0",
+              )}
+            >
+              <span className="grid grid-cols-3 gap-1">
+                {DIRECTIONS.map((direction) => (
+                  <Kbd
+                    key={direction.name}
+                    className={cn(
+                      direction.name === "up" && "col-start-2",
+                      direction.name === "left" && "col-start-1",
+                    )}
+                  >
+                    {direction.glyph}
+                  </Kbd>
+                ))}
+              </span>
+            </button>
+            {isBugShown && (
+              <p className="absolute top-1.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs whitespace-nowrap text-white shadow-raised motion-safe:animate-drop-in">
+                <IconBug className="size-3" />
+                Bug found
+              </p>
+            )}
+          </MazeBoard>
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(to_bottom,transparent_0_2px,rgb(0_0_0/0.07)_2px_3px)] dark:bg-[repeating-linear-gradient(to_bottom,transparent_0_2px,rgb(0_0_0/0.28)_2px_3px)]"
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 h-1/4 bg-linear-to-b from-transparent via-white/25 dark:via-white/8 to-transparent motion-safe:animate-crt-roll motion-reduce:hidden"
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-[inherit] bg-[radial-gradient(ellipse_at_28%_12%,rgb(255_255_255/0.5),transparent_50%)] dark:bg-[radial-gradient(ellipse_at_28%_12%,rgb(255_255_255/0.12),transparent_50%)] shadow-[inset_0_0_18px_rgb(0_0_0/0.28),inset_0_0_3px_rgb(0_0_0/0.6)] dark:shadow-[inset_0_0_22px_rgb(0_0_0/0.6),inset_0_0_4px_rgb(0_0_0/0.8)]"
+          />
+        </div>
+        <div className="flex h-5 items-center justify-between px-1.5">
+          <span className="font-pixel text-[9px] text-neutral-400">TLA-ts</span>
+          <span
+            aria-hidden
+            className={cn(
+              "size-1.5 rounded-full transition-colors duration-200",
+              isBugShown
+                ? "bg-red-500 shadow-[0_0_6px_var(--color-red-500)]"
+                : "bg-emerald-400 shadow-[0_0_6px_var(--color-emerald-400)]",
+            )}
+          />
+        </div>
+      </div>
       {replay?.status && (
         <p
           aria-live="polite"
-          className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:px-0 sm:absolute sm:inset-x-0 sm:bottom-0 sm:rounded-b-lg sm:bg-card/80 sm:pt-0.5"
+          className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:px-0 sm:absolute sm:inset-x-1.5 sm:bottom-5 sm:rounded-b-[10px] sm:bg-card/80 sm:pt-0.5"
         >
           {replay.status}
         </p>
