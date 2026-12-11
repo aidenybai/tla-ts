@@ -70,6 +70,7 @@ interface TraceContext {
   isTraceRebuilt: boolean;
   hasPostconditions: boolean;
   captureOutput: <Result>(rebuild: () => Result) => { result: Result; lines: OutputLine[] };
+  printOutput: (lines: OutputLine[]) => void;
   forEachInitialState: (onState: (state: Value[]) => void) => void;
   findRebuiltInitialState: (isMatch: (state: Value[]) => boolean) => Value[] | undefined;
   findRebuiltSuccessor: (
@@ -577,32 +578,33 @@ export const createTraceBuilder = (context: TraceContext) => {
     source: number,
     level: number,
     target: number,
+    lines: OutputLine[] = [],
   ) =>
     runWhileExpanding(source, () =>
-      rebuildFrom(
-        state,
-        level,
-        {},
-        () =>
-          captureOutput(() =>
-            context.findRebuiltSuccessor(state, (candidate) =>
-              hasFingerprint(candidate.state, target),
-            ),
-          ).result,
-      ),
+      rebuildFrom(state, level, {}, () => {
+        const found = captureOutput(() =>
+          context.findRebuiltSuccessor(state, (candidate) =>
+            hasFingerprint(candidate.state, target),
+          ),
+        );
+        lines.push(...found.lines);
+        return found.result;
+      }),
     );
-  const getPathStates = (path: number[]) => {
+  const getPathStates = (path: number[], lines: OutputLine[] = []) => {
     const registers = new Map(runtime.registers);
     const namedRegisters = new Map(runtime.namedRegisters);
     const properties = new Map(runtime.properties);
     const steps = runtime.runWithNewRandom(() => {
-      const initial = captureOutput(() =>
+      const rebuiltInitial = captureOutput(() =>
         isReducing || isImpure(environment)
           ? runtime.runWithCurrentState(undefined, () =>
               context.findRebuiltInitialState((state) => hasFingerprint(state, path[0])),
             )
           : states[path[0]],
-      ).result;
+      );
+      lines.push(...rebuiltInitial.lines);
+      const initial = rebuiltInitial.result;
       if (!initial) return [];
       const innerSteps: Successor[] = [{ state: initial, action: undefined }];
       for (let position = 1; position < path.length; position++) {
@@ -616,6 +618,7 @@ export const createTraceBuilder = (context: TraceContext) => {
           path[position - 1],
           position,
           path[position],
+          lines,
         );
         if (!successor) break;
         innerSteps.push(successor);
@@ -725,7 +728,9 @@ export const createTraceBuilder = (context: TraceContext) => {
     return traceStep;
   };
   const getPathSteps = (path: number[]) => {
-    const steps = getPathStates(path);
+    const lines: OutputLine[] = [];
+    const steps = getPathStates(path, lines);
+    if (steps.length < path.length) context.printOutput(lines);
     if (steps.length === 0) throw new TlaEvaluationError(INITIAL_RECOVERY_FAILURE);
     if (steps.length < path.length) throw new TlaEvaluationError(NEXT_RECOVERY_FAILURE);
     return steps;
