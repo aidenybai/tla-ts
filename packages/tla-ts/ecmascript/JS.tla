@@ -644,6 +644,7 @@ RECURSIVE HostContextGlobal(_)
 RECURSIVE DefineContextHost262(_, _)
 RECURSIVE DefineAgent262(_, _)
 RECURSIVE DefineAgent262Methods(_, _, _)
+RECURSIVE HostAgentSuspend(_, _)
 RECURSIVE ScriptContext(_)
 RECURSIVE Arg(_, _)
 RECURSIVE Rest(_, _)
@@ -9519,6 +9520,8 @@ DefineAgent262Methods(s, agent, methods) ==
   LET f == CreateBuiltinFunction(s, <<"Global", Head(methods)[1]>>, Head(methods)[3], Head(methods)[2], Empty)
       m == CreateMethodProperty(f.s, agent, Str(Head(methods)[2]), Val(f))
   IN IF IsAbrupt(m) THEN m ELSE DefineAgent262Methods(m.s, agent, Tail(methods))
+\* Suspends the main agent at a call of $262.agent's method m, whose result the host's scheduler gives.
+HostAgentSuspend(s, m) == Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
 \* The realm the host starts with. Its environments are the first three.
 \* The context that script code of the current realm runs in, outside any private environment.
 ScriptContext(s) == Context(s.globalEnv, s.globalEnv, NoPrivateEnvironment, Null)
@@ -9630,7 +9633,8 @@ GlobalBuiltin(s, f, m, this, args, nt) ==
     [] m = "eval" -> PerformEval(s, ScriptContext(s), Arg(args, 1), FALSE, FALSE)
     [] m = "createRealm" -> CreateRealm(s)
     [] m = "createRealmGlobal" -> CreateRealmGlobal(s)
-    [] m \in {"agentStart", "agentBroadcast", "agentGetReport", "agentSleep", "agentMonotonicNow"} ->
+    [] m \in {"agentGetReport", "agentSleep"} -> HostAgentSuspend(s, m)
+    [] m \in {"agentStart", "agentBroadcast", "agentMonotonicNow"} ->
          Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
     [] OTHER -> Unsupported(s, N("Unsupported: $262 host function"))
 IteratorBuiltin(s, f, m, this, args, nt) == Ok(s, this)

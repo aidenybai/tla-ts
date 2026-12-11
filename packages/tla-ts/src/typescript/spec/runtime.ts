@@ -971,6 +971,35 @@ const STACK_DEFINITIONS = [
          ConstructObjectAt(s, o.slots.target, o.slots.args \\o args, IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget, site)
     [] o.class = "function" -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, site), f, args, newTarget))
     [] OTHER -> ConstructObject(s, f, args, newTarget)`,
+  `AgentCallNamedAt(site, f, this, r, text) == AgentCallThen(r.s, f, CallNamedAt(site, f, this, r, text))`,
+  `AgentCallArgumentsAt(site, f, this, r) == AgentCallThen(r.s, f, CallArgumentsAt(site, f, this, r))`,
+  `AgentCallThen(s, f, r) ==
+  LET caller == <<[realmId |-> s.realmId, callers |-> s.callers]>> IN
+  IF ~IsSuspended(r) THEN r
+  ELSE IF O(s, AgentCallTarget(s, f)).class = "builtin" THEN Pass(r, "AgentCaller", caller)
+  ELSE Pass(Pass(r, "AgentBody", <<s.envs.size>>), "AgentCaller", caller)`,
+  `AgentDirectEval(r, ctx, strict) ==
+  LET e == DirectEval(r, ctx, strict) IN
+  IF IsSuspended(e) THEN Assert(FALSE, "tla-ts can't suspend test262's agent in eval code") ELSE e`,
+  `AgentCallTarget(s, f) == IF O(s, f).class = "bound" THEN AgentCallTarget(s, O(s, f).slots.target) ELSE f`,
+  `AgentBody(size, r) ==
+  LET b == IF r.c.type = "return" THEN Ok(r.s, r.c.value) ELSE IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
+      t == TailCallFrom(b, 0)
+  IN IF IsSuspended(t) THEN Assert(FALSE, "tla-ts can't suspend test262's agent in a tail call") ELSE FreeEnvs(size, t)`,
+  `AgentResumeFrames(frames, r) ==
+  IF frames = <<>> \\/ IsSuspended(r) THEN
+    IF IsSuspended(r) THEN [r EXCEPT !.c.frames = @ \\o frames] ELSE r
+  ELSE AgentResumeFrames(Tail(frames), CASE Head(frames).step = "AgentCaller" -> InCallerRealm(Head(frames).args[1], r)
+                                         [] Head(frames).step = "AgentBody" -> AgentBody(Head(frames).args[1], r)
+                                         [] OTHER -> ResumeFrame(Head(frames), r))`,
+  `HostAgentSuspend(s, m) ==
+  IF s.task.kind # "main" \\/ ~IsAgentCallChain(s, s.callers.next)
+  THEN Assert(FALSE, "tla-ts can't suspend test262's agent other than in calls of its own functions")
+  ELSE Suspend(HoldEnvs(s), "agent", [method |-> m, realmId |-> s.realmId, callers |-> s.callers])`,
+  `IsAgentCallChain(s, frame) ==
+  frame = Null \\/
+    ("site" \\in DOMAIN frame /\\ frame.site # <<>> /\\ ~frame.isNew /\\ O(s, frame.f).class = "function"
+     /\\ O(s, frame.f).slots.kind = "normal" /\\ IsAgentCallChain(s, frame.next))`,
   `PushFrame(s, f, this, args, isNew, site) ==
   [s EXCEPT !.callers = [f |-> f, args |-> args, this |-> this, isNew |-> isNew, site |-> site, next |-> s.callers]]`,
   `DataOnChain(s, o, k) ==
