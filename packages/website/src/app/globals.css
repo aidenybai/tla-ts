@@ -182,6 +182,8 @@
   --color-ring: var(--ring);
   --color-prose: var(--prose);
   --color-faint: var(--faint);
+  --color-post-verified: #1d9bf0;
+  --color-post-business: #d9a400;
   --color-success: var(--success);
   --color-crt-case: var(--crt-case);
   --color-crt-case-deep: var(--crt-case-deep);

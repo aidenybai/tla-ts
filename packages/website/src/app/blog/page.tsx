@@ -336,6 +336,9 @@ const Page = () => (
           <Post.Root
             href="https://x.com/aidenybai/status/2113410369356226944"
             author="Aiden Bai"
+            handle="aidenybai"
+            avatar={`${import.meta.env.BASE_URL}post-aidenybai.jpg`}
+            account="person"
             date="2026-10-22"
             dateLabel="October 22, 2026"
           >
@@ -348,8 +351,11 @@ const Page = () => (
             <Post.Quote
               href="https://x.com/AnthropicAI/status/2113390212911083894"
               author="Anthropic"
+              handle="AnthropicAI"
+              avatar={`${import.meta.env.BASE_URL}post-anthropic.jpg`}
+              account="business"
               date="2026-10-22"
-              dateLabel="October 22, 2026"
+              dateLabel="Oct 22, 2026"
             >
               <p>
                 New on our Frontier Red Team blog: using Claude to formally verify software at large
