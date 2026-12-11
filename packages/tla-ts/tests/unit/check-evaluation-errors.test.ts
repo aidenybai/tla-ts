@@ -974,6 +974,72 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["an initial predicate", "Lab = 0 /\\ y = 0", "UNCHANGED <<x, y>>", undefined, [2, 1, 1]],
+    [
+      "a primed definition",
+      "x = 0 /\\ y = 0",
+      "x < 2 /\\ Lab' = x + 1 /\\ UNCHANGED y",
+      undefined,
+      [3, 3, 3],
+    ],
+    [
+      "a definition of a primed variable",
+      "x = 0 /\\ y = 0",
+      "x < 2 /\\ NLab = x + 1 /\\ UNCHANGED y",
+      undefined,
+      [3, 3, 3],
+    ],
+    [
+      "a primed definition in a set",
+      "x = 0 /\\ y = 0",
+      "x < 2 /\\ Lab' \\in {x + 1, x + 2} /\\ UNCHANGED y",
+      undefined,
+      [5, 4, 3],
+    ],
+    [
+      "UNCHANGED",
+      "x = 0 /\\ y = 0",
+      "y < 2 /\\ UNCHANGED Lab /\\ y' = y + 1",
+      undefined,
+      [3, 3, 3],
+    ],
+    [
+      "UNCHANGED under -coverage",
+      "x = 0 /\\ y = 0",
+      "y < 2 /\\ UNCHANGED Lab /\\ y' = y + 1",
+      1,
+      [3, 3, 3],
+    ],
+  ])(
+    "assigns the variable a labeled definition names in %s, as TLC's Tool#getVar and Spec#getPrimedVar look through the label",
+    async (_title, init, next, coverage, counts) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nLab == lab :: x\nNLab == lab :: x'\nInit == ${init}\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage,
+      });
+      expect([result.failure, result.generatedStates, result.distinctStates, result.depth]).toEqual(
+        [undefined, ...counts],
+      );
+    },
+  );
+
+  it("warns about a changed variable that a labeled definition names under UNCHANGED at the name, as TLC's Tool#getVar looks through the label", async () => {
+    const warnings: string[] = [];
+    await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nLab == lab :: x\nNLab == lab :: x'\nInit == x = 0 /\\ y = 0\nNext == x' = 1 /\\ UNCHANGED Lab /\\ y' = y\n====",
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      onProgress: (progress) => {
+        if (progress.kind === "warning") warnings.push(progress.text);
+      },
+    });
+    expect(warnings).toEqual([
+      "The variable x was changed while it is specified as UNCHANGED at\nline 7, col 29 to line 7, col 31 of module M",
+    ]);
+  });
+
   it("warns about a changed variable that a LET definition names under UNCHANGED at the name, as TLC does", async () => {
     const warnings: string[] = [];
     const result = await check({
