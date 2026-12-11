@@ -207,6 +207,7 @@ interface EnvironmentSettings
       | "isLazyValueExpanded"
       | "isViewPrinted"
       | "coverage"
+      | "maxHeapObjects"
     >,
     CliSettings {
   onPlainModule?: (module: Module, record: () => PlainRecord) => void;
@@ -1152,6 +1153,7 @@ export const createCheckEnvironment = (
     readLine: options.readLine,
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
+    maxHeapObjects: options.maxHeapObjects,
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,

@@ -106,6 +106,7 @@ import {
   createConstructedFunction,
   createEnumeratedSet,
   createFunctionSet,
+  createParametersOverflowError,
   createProductSet,
   createRecordSet,
   createUnion,
@@ -119,6 +120,7 @@ import {
   createTuple,
   drainChargedSet,
   formatValue,
+  getParametersSize,
   getCardinality,
   getFieldSlots,
   getRecordShape,
@@ -1917,7 +1919,8 @@ const compileArgumentBinder = (
   environment: Environment,
 ): ((context: Context) => ArgumentBinding) => {
   const isLiteral =
-    argument.kind === "String" || (argument.kind === "Number" && isTlcInteger(argument.value));
+    (argument.kind === "String" || (argument.kind === "Number" && isTlcInteger(argument.value))) &&
+    !(environment.coverage && substitutedExpressions.has(argument));
   if (isLiteral) {
     const binding: ArgumentBinding = {
       kind: "Value",
@@ -2479,13 +2482,14 @@ export const getReevaluatedDefinitions = (
   isFunctionRebuilt: true,
 });
 
-// TLC's SubstInNode binds a LET instance's substitute to a new LazyValue at each entry, which shows only where its evaluation does.
-export const getObservedSubstitutes = (definitions: Definition[], environment: Environment) =>
+// TLC's SubstInNode binds a LET instance's substitute to a new LazyValue at each entry, and TLC evaluates the OpDefNodes the instanced body calls at each call.
+export const getUncachedDefinitions = (definitions: Definition[], environment: Environment) =>
   new Set(
     definitions.filter(
       (definition) =>
-        "isLetSubstitute" in definition &&
-        (environment.coverage !== undefined || isDefinitionVarying(definition, environment)),
+        isCalledCopy(definition) ||
+        ("isLetSubstitute" in definition &&
+          (environment.coverage !== undefined || isDefinitionVarying(definition, environment))),
     ),
   );
 
@@ -3734,6 +3738,17 @@ export const getFunctionBuilder = (
       const keys = getFunctionDomain(domain, false);
       return createConstructedFunction(domain, keys, keys.map(evaluateAt));
     }
+    if (
+      bounds.length > 1 &&
+      typeof domain === "object" &&
+      domain.kind === "ProductSet" &&
+      getParametersSize(domain.factors, context.environment.runtime.version) === undefined
+    ) {
+      throw createParametersOverflowError(
+        domain.factors,
+        getLazyFunctionSource(template, bounds, domain),
+      );
+    }
     const pairs: [Value, Value][] = [];
     const sets = mapBoundSets(bounds, (set, index) =>
       getNormalizedElements(
@@ -4401,9 +4416,11 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       const definitions = getBoundDefinitions(expression, environment);
       if (definitions.length === 0) return body;
       const sites = getLetSites(definitions);
-      const observed = getObservedSubstitutes(definitions, environment);
+      const impure = environment.boundSubstitutions.lets.has(expression)
+        ? new Set<Definition>()
+        : getUncachedDefinitions(definitions, environment);
       const reevaluated =
-        observed.size === 0 ? undefined : { impure: observed, streamed: new Set<Definition>() };
+        impure.size === 0 ? undefined : { impure, streamed: new Set<Definition>() };
       return (context) =>
         body(withScope(context, bindDefinitions(definitions, context, reevaluated, sites)));
     }
