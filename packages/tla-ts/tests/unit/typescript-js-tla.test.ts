@@ -4025,13 +4025,43 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         (await checkScript(getSource("undefined,undefined,undefined2"), false)).message,
       ).toContain(THREW);
     });
+  });
 
-    it("stops at a block function named arguments where the editions disagree", async () => {
-      const source = `(function () {
-        typeof arguments;
-        { function arguments() {} }
-      })();`;
-      expect((await checkScript(source, false)).message).toContain("tla-ts can't");
+  describe("sets the arguments binding to a block function named arguments, as Annex B and V8 do", () => {
+    const BODY =
+      "const before = typeof arguments; { function arguments() {} } return before + typeof arguments;";
+    const getSource = (expected: string) => `
+      const specialized = (function () { ${BODY} })();
+      const evaluated = eval(["(function () {", ${JSON.stringify(BODY)}, "})"].join(""))();
+      const result = [specialized, evaluated].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("objectfunction,objectfunction"))).not.toThrow();
+      expect(
+        (await checkScript(getSource("objectfunction,objectfunction"), false)).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("objectobject,objectobject"))).toThrow(
+        "objectfunction",
+      );
+      expect((await checkScript(getSource("objectobject,objectobject"), false)).message).toContain(
+        THREW,
+      );
+    });
+
+    it("stops where a parameter has an expression, since V8 then sets another binding", async () => {
+      const body = "{ function arguments() {} } return typeof arguments;";
+      const specialized = `(function (read = () => typeof arguments) { ${body} })();`;
+      const evaluated = `eval(["(function (read = () => typeof arguments) {", ${JSON.stringify(body)}, "})"].join(""))();`;
+      for (const source of [specialized, evaluated]) {
+        expect((await checkScript(source, false)).message).toContain(
+          "tla-ts can't tell which arguments binding a block function named arguments sets",
+        );
+      }
     });
   });
 
@@ -4187,13 +4217,33 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  it("stops at a function whose source text holds an HTML-like comment", async () => {
-    expect(() => runInNewContext("var f = function () {\n<!-- x\n};")).not.toThrow();
-    expect(
-      (await checkScript("var f = function () {\n<!-- x\n};", false, "", "spec.js")).message,
-    ).toContain(
-      "tla-ts can't keep the source text of a function or class with an HTML-like comment",
-    );
+  describe("keeps the HTML-like comments in a function's source text, as V8 does", () => {
+    const getSource = (expected: string) => `
+      var f = function () {
+      <!-- x
+      };
+      class C { m() {}
+      --> y
+      }
+      var text = [String(f), String(C), String(Function("<!--", "\\n-->")), String(eval("(function g() { <!-- z\\n })"))]
+        .join("|");
+      if (text !== ${JSON.stringify(expected)}) throw new Error(text);
+    `;
+    const expected =
+      "function () {\n      <!-- x\n      }|class C { m() {}\n      --> y\n      }|function anonymous(<!--\n) {\n\n-->\n}|function g() { <!-- z\n }";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("<!-- x", "//// x");
+      expect(() => runInNewContext(getSource(wrong))).toThrow("<!-- x");
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
   });
 
   describe("runs a direct eval in a method, a class field, or a function that shadows arguments", () => {
