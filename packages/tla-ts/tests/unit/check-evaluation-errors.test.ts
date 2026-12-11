@@ -1046,6 +1046,35 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["holds", "ENABLED (UNCHANGED Flat)", []],
+    [
+      "warns after an element's variable changed",
+      "x > 0 \\/ ~ENABLED (x' = x + 1 /\\ UNCHANGED Flat)",
+      [
+        "The variable x was changed while it is specified as UNCHANGED at\nline 6, col 11 to line 6, col 12 of module M",
+      ],
+    ],
+  ])(
+    "%s under ENABLED for UNCHANGED of a tuple that holds a LET definition, as TLC's Tool#enabledUnchanged enters the definition's body",
+    async (_title, invariant, expectedWarnings) => {
+      const warnings: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nDx == x\nLy == LET k == y IN k\nFlat == <<Dx, Ly>>\nInit == x = 0 /\\ y = 0\nNext == x < 2 /\\ x' = x + 1 /\\ y' = y\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+        onProgress: (progress) => {
+          if (progress.kind === "warning") warnings.push(progress.text);
+        },
+      });
+      expect([result.failure, result.generatedStates, result.distinctStates, warnings]).toEqual([
+        undefined,
+        3,
+        3,
+        expectedWarnings,
+      ]);
+    },
+  );
+
   it("keeps each element of an instance's tuple that holds a LET definition under UNCHANGED, where TLC evaluates the definition and fails on an unassigned variable", async () => {
     const result = await check({
       source:
