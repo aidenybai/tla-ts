@@ -572,15 +572,17 @@ const ExamplePreview = () => {
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
         className={cn(
-          "w-full justify-between gap-3 rounded-none text-xs motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
+          "group/preview w-full justify-between gap-3 rounded-none text-xs sm:hover:before:bg-transparent motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
           isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
         )}
       >
-        <span className="sm:text-crt-label">Preview</span>
+        <span className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white">
+          Preview
+        </span>
         {isHidden ? (
-          <IconArrowsExpand className="sm:text-crt-label" />
+          <IconArrowsExpand className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white" />
         ) : (
-          <IconMinus className="sm:text-crt-label" />
+          <IconMinus className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white" />
         )}
       </Button>
       <div
