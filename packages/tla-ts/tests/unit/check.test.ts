@@ -16421,6 +16421,42 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it.each([
+    [
+      "v <- w, c <- 1 + 0",
+      [
+        "line 5, col 39 to line 5, col 39 of module M: 5",
+        "line 5, col 47 to line 5, col 51 of module M: 2",
+      ],
+    ],
+    [
+      "c <- 1 + 0, v <- w",
+      [
+        "line 5, col 39 to line 5, col 43 of module M: 2",
+        "line 5, col 51 to line 5, col 51 of module M: 5",
+      ],
+    ],
+  ])(
+    "lists the substitutions of a LET instance WITH %s in the order it writes them, as SANY appends explicit substitutions",
+    async (substitutions, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE w\nInit == w = 0\nNext == LET J == INSTANCE A WITH ${substitutions} IN J!Next\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+        loadModule: (name) =>
+          name === "A"
+            ? "---- MODULE A ----\nEXTENDS Naturals\nCONSTANT c\nVARIABLE v\nNext == v < 2 /\\ v' = v + c\n===="
+            : undefined,
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual([
+        ...expected,
+        "line 5, col 9 to line 5, col 13 of module A: 2",
+        "|line 5, col 9 to line 5, col 9 of module A: 3",
+        "line 5, col 18 to line 5, col 27 of module A: 2",
+      ]);
+    },
+  );
+
   it("counts each substitution a name passes through in an instance of an instance, as TLC evaluates the LazyValue of each", async () => {
     const lines = await getCoverageLines(
       "---- MODULE N ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLES a, b\nA == a < 2 /\\ a' = a + K /\\ UNCHANGED b\nP == a + b + K >= 0\n====\n---- MODULE Mid ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLES p, q\nJ == INSTANCE Inner WITH K <- C + 1, a <- p, b <- q\nM == J!A\nPM == J!P\n====\nI == INSTANCE Mid WITH C <- 0, p <- x, q <- y\nInit == x = 0 /\\ y = 0\nNext == I!M \\/ (x = 2 /\\ UNCHANGED <<x, y>>)\nInv == I!PM /\\ I!J!P\n====",
