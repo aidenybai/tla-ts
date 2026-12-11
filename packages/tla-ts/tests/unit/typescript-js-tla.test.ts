@@ -2473,6 +2473,27 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("runs a program whose object has a property named setTimeout", () => {
+    const getSource = (expected: string) => `
+      declare function setTimeout(callback: () => void): void;
+      const log: string[] = [];
+      const host = { setTimeout: (name: string) => log.push(name) };
+      host.setTimeout("own");
+      setTimeout(() => {
+        log.push("timer");
+        if (log.join() !== "${expected}") throw new Error(log.join());
+      });
+    `;
+
+    it("agrees with Node", async () => {
+      expect((await checkScript(getSource("own,timer"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkScript(getSource("timer,own"))).message).toContain(THREW);
+    });
+  });
+
   describe.runIf(Reflect.has(globalThis, "Temporal"))(
     "runs a named time zone from the host's recorded table",
     () => {
@@ -6245,6 +6266,13 @@ describe.concurrent("gives test262's host a $262 whose createRealm makes a new c
         `tla-ts can't run the host's ${name}`,
       );
     }
+  });
+
+  it("stops where a test starts one of test262's agents, which run in parallel", async () => {
+    const source = `Reflect.get(globalThis, "$262").agent.start("");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't model test262's agents, which run in parallel",
+    );
   });
 
   const getRealmSource = (expected: string) => `
