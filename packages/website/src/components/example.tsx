@@ -605,6 +605,7 @@ const ExamplePreview = () => {
               isPaused={state.isTourPaused}
               isBugHeld={state.isBugHeld}
               isIntroHidden={state.isFull}
+              isZoomed={state.tourStep === 0 || state.tourStep === BUG_STEP}
               onCall={state.setCall}
               onBugFound={state.findBug}
             />
@@ -622,6 +623,7 @@ const ExampleTour = () => {
   const code = state.example.typescript.code;
   const tla = state.tla?.code;
   const testCode = state.example.test.code;
+  const isWide = state.tourStep !== undefined && matchMedia("(min-width: 40rem)").matches;
   const steps = useMemo((): TourStep[] => {
     const codeLineCount = code.split("\n").length;
     const testLines = {
@@ -631,11 +633,7 @@ const ExampleTour = () => {
     const stepLine =
       (tla ?? "").split("\n").findIndex((line) => /^move(\(.*\))? ==/.test(line)) + 1;
     const getPreview = (root: HTMLElement) => [
-      ...root.querySelectorAll(
-        matchMedia("(min-width: 40rem)").matches
-          ? "[data-tour-preview]"
-          : "[data-tour-preview] canvas",
-      ),
+      ...root.querySelectorAll(isWide ? "[data-tour-preview]" : "[data-tour-preview] canvas"),
     ];
     return [
       {
@@ -647,7 +645,7 @@ const ExampleTour = () => {
           note: "this is me",
         },
         startsAt: 0,
-        place: "before",
+        place: isWide ? "before" : "below",
         isZoomed: false,
         getTargets: getPreview,
       },
@@ -668,7 +666,7 @@ const ExampleTour = () => {
       {
         note: "a bug! the robot can reach the heart",
         startsAt: 16.98,
-        place: "before",
+        place: isWide ? "before" : "below",
         isZoomed: false,
         getTargets: getPreview,
       },
@@ -723,7 +721,7 @@ const ExampleTour = () => {
         getTargets: (root) => [root],
       },
     ];
-  }, [code, tla, testCode]);
+  }, [code, tla, testCode, isWide]);
   const watch = useMemo(
     () => [state.view, state.result, tla, state.isPreviewHidden],
     [state.view, state.result, tla, state.isPreviewHidden],

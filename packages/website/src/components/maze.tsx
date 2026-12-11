@@ -26,6 +26,8 @@ interface MazeProps {
   /** Stops the replay on the last path that keeps the rule, before it shows the bug. */
   isBugHeld: boolean;
   isIntroHidden: boolean;
+  /** On a phone, the board takes the full width. */
+  isZoomed: boolean;
   /** Runs on each move the reader asks for, with where it left the robot. */
   onCall: (call: MazeCall) => void;
   onBugFound: () => void;
@@ -76,7 +78,10 @@ export const Maze = (props: MazeProps) => {
   return (
     <div
       ref={rootRef}
-      className="relative flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3"
+      className={cn(
+        "relative flex flex-col gap-2 max-sm:grid max-sm:items-center max-sm:gap-x-3 max-sm:transition-[grid-template-columns] max-sm:duration-500 max-sm:ease-(--ease-out) motion-reduce:transition-none",
+        props.isZoomed ? "max-sm:grid-cols-[100%_1fr]" : "max-sm:grid-cols-[min(9rem,50%)_1fr]",
+      )}
     >
       <div className="max-sm:m-0.5 max-sm:rounded-xl max-sm:bg-linear-to-b max-sm:from-crt-case max-sm:to-crt-case-deep max-sm:p-1.5 max-sm:pb-0 max-sm:shadow-raised max-sm:ring-1 max-sm:ring-black/50 max-sm:dark:ring-white/10">
         <div className="dark relative overflow-hidden rounded-[10px] bg-black text-foreground ring-1 ring-black/70">
