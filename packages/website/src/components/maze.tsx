@@ -128,7 +128,7 @@ export const Maze = (props: MazeProps) => {
               disabled={hasPlayed}
               onClick={() => setHasPlayed(true)}
               className={cn(
-                "absolute inset-0 flex cursor-pointer items-center justify-center rounded-[10px] bg-card/40 backdrop-blur-[3px] transition-opacity duration-200 ease-out motion-reduce:transition-none pointer-coarse:hidden",
+                "absolute inset-0 flex cursor-pointer items-center justify-center rounded-[10px] bg-card/40 backdrop-blur-[3px] transition-opacity duration-200 ease-out motion-reduce:transition-none max-sm:hidden pointer-coarse:hidden",
                 (hasPlayed || props.isIntroHidden || replay) && "pointer-events-none opacity-0",
               )}
             >
@@ -189,7 +189,7 @@ export const Maze = (props: MazeProps) => {
       )}
       <div
         hidden={replay !== undefined}
-        className="hidden pointer-coarse:grid grid-cols-3 gap-1 self-center max-sm:col-start-2 max-sm:justify-self-start"
+        className="hidden grid-cols-3 gap-1 self-center max-sm:col-start-2 max-sm:grid max-sm:justify-self-center pointer-coarse:grid"
       >
         {DIRECTIONS.map((direction) => (
           <Button
