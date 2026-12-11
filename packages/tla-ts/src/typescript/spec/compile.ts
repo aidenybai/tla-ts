@@ -2362,6 +2362,15 @@ export const compileToJsTla = (
         ts.isCallExpression(node.parent) &&
         node.parent.expression === node &&
         ts.isExpressionStatement(node.parent.parent)
+      ) &&
+      !(
+        (ts.isPropertyAccessExpression(node.parent) ||
+          ts.isPropertyAssignment(node.parent) ||
+          ts.isPropertyDeclaration(node.parent) ||
+          ts.isPropertySignature(node.parent) ||
+          ts.isMethodDeclaration(node.parent) ||
+          ts.isMethodSignature(node.parent)) &&
+        node.parent.name === node
       )
         ? node
         : ts.forEachChild(node, findTimerValue);
@@ -2457,13 +2466,14 @@ export const compileToJsTla = (
         "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
       )
     : run;
+  const hasAgents = words.has("agent") ? "TRUE" : "FALSE";
   const runProgram =
     model.isTest262Host === true
       ? run.replace(
           "RunProgram(s) ==",
           isHosted
-            ? "RunProgram(start) == LET context == DefineContextHost262(start) IN IF IsAbrupt(context) THEN context ELSE LET host == DefineHost(context.s, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN"
-            : "RunProgram(start) == LET host == DefineContextHost262(start) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
+            ? `RunProgram(start) == LET context == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(context) THEN context ELSE LET host == DefineHost(context.s, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`
+            : `RunProgram(start) == LET host == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`,
         )
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const intl = getHostIntl(

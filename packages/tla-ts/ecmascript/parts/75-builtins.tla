@@ -132,6 +132,8 @@ GlobalBuiltin(s, f, m, this, args, nt) ==
     [] m = "eval" -> PerformEval(s, ScriptContext(s), Arg(args, 1), FALSE, FALSE)
     [] m = "createRealm" -> CreateRealm(s)
     [] m = "createRealmGlobal" -> CreateRealmGlobal(s)
+    [] m \in {"agentStart", "agentBroadcast", "agentGetReport", "agentSleep", "agentMonotonicNow"} ->
+         Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
     [] OTHER -> Unsupported(s, N("Unsupported: $262 host function"))
 
 IteratorBuiltin(s, f, m, this, args, nt) == Ok(s, this)
