@@ -1604,14 +1604,10 @@ export const isUnassigned = (state: State | undefined) => {
   return true;
 };
 
-const forceThunk = (thunk: Thunk, context: Context) => {
+export const getCachedThunkValue = (thunk: Thunk, context: Context): Value | undefined => {
   const cache = thunk.cache;
-  const isUncached = context.isPrimed === true && !thunk.isReleased;
-  const control = context.environment.runtime.evalControl;
-  const isCached =
-    !isUncached &&
-    cache !== undefined &&
-    thunk.control === control &&
+  return cache !== undefined &&
+    thunk.control === context.environment.runtime.evalControl &&
     isStateWithin(context.state, thunk.state) &&
     isStateWithin(context.next, thunk.next) &&
     // TLC builds the function again at each reference, and outside KeepLazy evaluates each element.
@@ -1620,8 +1616,16 @@ const forceThunk = (thunk: Thunk, context: Context) => {
       !context.isKeepLazy &&
       typeof cache === "object" &&
       cache.kind === "LazyFunction"
-    );
-  if (isCached) return cache;
+    )
+    ? cache
+    : undefined;
+};
+
+const forceThunk = (thunk: Thunk, context: Context) => {
+  const isUncached = context.isPrimed === true && !thunk.isReleased;
+  const control = context.environment.runtime.evalControl;
+  const cache = isUncached ? undefined : getCachedThunkValue(thunk, context);
+  if (cache !== undefined) return cache;
   const environment = context.environment;
   const coverage = environment.coverage;
   const node = coverage?.values.get(thunk);
