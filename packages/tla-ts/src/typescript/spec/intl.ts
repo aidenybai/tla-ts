@@ -1422,8 +1422,6 @@ const getOptionsAnswer = (object: LocaleInformation) => {
     : `[found |-> "options", pairs |-> <<${pairs.map((entry) => `<<${getUnitsOf(String(entry[0]))}, ${entry[1]}>>`).join(", ")}>>]`;
 };
 
-const IS_HOST_UTC = new Intl.DateTimeFormat().resolvedOptions().timeZone === "UTC";
-
 const getPartsAnswer = (object: object, method: string, args: unknown[]) =>
   getAnswer(() => {
     const parts: unknown = Reflect.apply(Reflect.get(object, method), object, args);
@@ -1435,6 +1433,7 @@ const getServiceMethod = (
   object: LocaleInformation,
   method: string,
   args: readonly Decoded[],
+  timeZone: string,
 ): { args: string; answer: string | undefined } | undefined => {
   if (method === "resolvedOptions" && args.length === 0) {
     return { args: "<<>>", answer: getOptionsAnswer(object) };
@@ -1449,7 +1448,7 @@ const getServiceMethod = (
       : { args: `<<${value.key}>>`, answer: getPartsAnswer(object, method, [value.value]) };
   }
   if (
-    (name === "NumberFormat" || (name === "DateTimeFormat" && IS_HOST_UTC)) &&
+    (name === "NumberFormat" || (name === "DateTimeFormat" && timeZone === "UTC")) &&
     method === "formatRangeToParts" &&
     args.length === 2
   ) {
@@ -1463,7 +1462,12 @@ const getServiceMethod = (
           answer: getPartsAnswer(object, method, [start.value, end.value]),
         };
   }
-  if (name === "DateTimeFormat" && method === "formatToParts" && args.length === 1 && IS_HOST_UTC) {
+  if (
+    name === "DateTimeFormat" &&
+    method === "formatToParts" &&
+    args.length === 1 &&
+    timeZone === "UTC"
+  ) {
     const time = getDecodedNumber(args[0]);
     return time === undefined
       ? undefined
@@ -1534,6 +1538,7 @@ const getServiceAnswer = (
   method: string,
   args: readonly Decoded[],
   isKey: (text: string) => boolean,
+  timeZone: string,
 ) => {
   const requested = getList(config[0]).map(getText);
   if (requested.some((tag) => tag === undefined)) return undefined;
@@ -1559,7 +1564,7 @@ const getServiceAnswer = (
     }
     const found =
       constructed.kind === "object"
-        ? getServiceMethod(name, constructed.object, method, args)
+        ? getServiceMethod(name, constructed.object, method, args, timeZone)
         : undefined;
     if (found !== undefined && isKey(key(found.args)))
       return { key: key(found.args), answer: found.answer };
@@ -1584,6 +1589,7 @@ const getLocaleKeyAnswer = (config: readonly Decoded[], method: string) => {
 const getDecodedAnswer = (
   key: readonly Decoded[],
   isKey: (text: string) => boolean,
+  timeZone: string,
 ): { key: string; answer: string | undefined } | undefined => {
   const name = key[0];
   if (name === "currencyDigits") {
@@ -1610,7 +1616,7 @@ const getDecodedAnswer = (
       answer: getValue(Reflect.apply(Reflect.get(String.prototype, method), text, [tags])),
     };
   }
-  if (name === "Date" && DATE_METHODS.includes(method) && IS_HOST_UTC) {
+  if (name === "Date" && DATE_METHODS.includes(method) && timeZone === "UTC") {
     const service = SERVICES.find((candidate) => candidate.name === "DateTimeFormat");
     const tags = getList(config[0]).map(getText);
     const time = getDecodedNumber(args[0]);
@@ -1640,16 +1646,16 @@ const getDecodedAnswer = (
           ),
         };
   }
-  return getServiceAnswer(name, config, method, args, isKey);
+  return getServiceAnswer(name, config, method, args, isKey, timeZone);
 };
 
 const getSpacelessText = (text: string) => text.replaceAll(/\s/g, "");
 
-export const getIntlAnswer = (key: Value) => {
+export const getIntlAnswer = (key: Value, timeZone: string) => {
   const decoded = decode(key);
   const text = getSpacelessText(formatValue(key));
   const isKey = (made: string) => getSpacelessText(made) === text;
-  const found = Array.isArray(decoded) ? getDecodedAnswer(decoded, isKey) : undefined;
+  const found = Array.isArray(decoded) ? getDecodedAnswer(decoded, isKey, timeZone) : undefined;
   return found !== undefined && isKey(found.key) ? found.answer : undefined;
 };
 
@@ -1657,6 +1663,7 @@ export const getHostIntl = (
   sourceFiles: readonly ts.SourceFile[],
   words: ReadonlySet<string>,
   learned: readonly Value[],
+  timeZone: string,
 ) => {
   const entries = new Map<string, string>();
   const services = SERVICES.filter((service) =>
@@ -1807,7 +1814,10 @@ export const getHostIntl = (
     for (const [key, answer] of getTemporalEntries(literals)) entries.set(key, answer);
   }
   const learnedEntries = new Map(
-    learned.map((key) => [formatValue(key), getIntlAnswer(key) ?? `[found |-> "unknown"]`]),
+    learned.map((key) => [
+      formatValue(key),
+      getIntlAnswer(key, timeZone) ?? `[found |-> "unknown"]`,
+    ]),
   );
   const counts = new Map<string, number>();
   const count = (part: string) => counts.set(part, (counts.get(part) ?? 0) + 1);
