@@ -495,6 +495,13 @@ if (self[key] === 1) throw new Error("observed");
     });
   });
 
+  it("stops where a script imports itself, which Node loads again as a module", async () => {
+    const files = { "main.js": `import("./main.js");` };
+    expect((await checkModules(files, false)).message).toContain(
+      "tla-ts can't import the script it runs, which Node loads again as a module",
+    );
+  });
+
   describe("rejects an import() of a module that Node finds none for, as Node does", () => {
     const getFiles = (expected: string, use = "typeof error") => ({
       "package.json": '{ "type": "module" }',

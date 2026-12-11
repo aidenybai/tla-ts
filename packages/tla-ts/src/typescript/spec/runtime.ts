@@ -77,6 +77,8 @@ const DEFINITIONS = [
   IF ready = <<>> THEN Ok(s, Undefined)
   ELSE IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind
   THEN IF \\A i \\in DOMAIN ready : ready[i].kind \\in {"timer", "unrefTimer"} THEN RunUnrefTasks(s, ready)
+       ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "waiters"
+       THEN Assert(FALSE, "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages")
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
        THEN Assert(FALSE, "tla-ts can't tell when Node delivers a MessagePort's message among its timers and immediates")
        ELSE Assert(FALSE, "tla-ts can't tell whether Node runs a timer or an immediate first, which its clock decides")
@@ -104,6 +106,7 @@ const DEFINITIONS = [
   // Whether Node would run a task: any but a message to a MessagePort that doesn't listen yet.
   `IsReadyTask(s, task) == task.kind # "message" \\/ PortField(s, task.port, SV("started")) = True`,
   `RunTask(s, task) ==
+  IF task.kind = "waiters" THEN Ok(ResolveWaiters(s, task.waiters, SV("ok")), Undefined) ELSE
   IF task.kind # "message" THEN Call(s, task.callback, task.this, task.args) ELSE
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("MessageEvent")]))
       event == StoppingProxy(target.s, target.v, N("MessageEvent"), <<[trap |-> SV("get"), method |-> "messageEventGet", data |-> task.data]>>)
@@ -277,6 +280,7 @@ const DEFINITIONS = [
   `LoadModuleNode(s, node) ==
   IF <<s.realmId, node.file>> \\in DOMAIN s.moduleIds THEN Ok(s, s.moduleIds[<<s.realmId, node.file>>])
   ELSE IF node.kind = "rejected" THEN ThrowError(s, "SyntaxError")
+  ELSE IF node.kind = "script" THEN Assert(FALSE, "tla-ts can't import the script it runs, which Node loads again as a module")
   ELSE IF node.kind = "json" THEN
     LET exports == JsonExports(s, node) IN
     IF IsAbrupt(exports) THEN exports ELSE
@@ -1388,9 +1392,12 @@ const HOST_PATCHES = [
   },
   {
     name: "NotifyWaiters",
-    from: `  IN [s |-> ResolveWaiters(`,
-    to: `  IN IF woken # <<>> THEN Assert(FALSE, "tla-ts can't tell when the host resolves a wait that a notify wakes, which it does in a task of its own") ELSE
-     [s |-> ResolveWaiters(`,
+    from: `  IN [s |-> ResolveWaiters([s EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w \\notin Range(woken))], woken, SV("ok")),`,
+    to: `      pending == SelectSeq(s.tasks, LAMBDA task : task.kind = "waiters")
+      removed == [s EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w \\notin Range(woken))]
+  IN [s |-> CASE woken = <<>> -> removed
+              [] pending = <<>> -> [removed EXCEPT !.tasks = Append(@, [kind |-> "waiters", waiters |-> woken])]
+              [] OTHER -> [removed EXCEPT !.tasks = [i \\in DOMAIN @ |-> IF @[i].kind = "waiters" THEN [@[i] EXCEPT !.waiters = @ \\o woken] ELSE @[i]]],`,
   },
   {
     name: "TimeOutWaiter",

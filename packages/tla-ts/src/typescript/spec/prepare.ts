@@ -99,13 +99,15 @@ RootOrder(r) == r.c.type = "throw"
 ====
 `;
 
-export const SCRIPT_STEPS = `VARIABLE programDone
+export const getScriptSteps = (ended: string) => `VARIABLE programDone
 ${getClockRuns("ApplyTo(RunProgram, t)")}
 Init ==
   /\\ \\A r \\in ClockRuns(<<>>, InitialState) :
-       IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ PrintT(ApplyTo(DescribeResult, r)) /\\ Assert(FALSE, "the script threw an exception") ELSE TRUE
+       IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ PrintT(ApplyTo(DescribeResult, r)) /\\ Assert(FALSE, "the script threw an exception") ELSE ${ended}
   /\\ programDone = TRUE
 Next == UNCHANGED programDone`;
+
+export const SCRIPT_STEPS = getScriptSteps("TRUE");
 
 export const CONFIG = `INIT Init
 NEXT Next
