@@ -1638,67 +1638,125 @@ export class Fpa2BvConverter {
   }
 
   mkSqrt(sort: number, rm: number, x: number) {
-    const manager = this.manager;
-    const nan = this.mkNan(sort);
-    this.mkNzero(sort);
-    this.mkPzero(sort);
-    this.mkNinf(sort);
-    this.mkPinf(sort);
-    const xIsNan = this.mkIsNan(x);
-    this.mkIsZero(x);
-    this.mkIsPos(x);
-    this.mkIsInf(x);
-    const zeroBit = this.num(0, 1);
-    const oneBit = this.num(1, 1);
-    const c2 = this.mkIsPinf(x);
-    const c3 = this.mkIsZero(x);
-    const c4 = this.mkIsNeg(x);
-    const ebits = manager.getEbits(sort);
-    const sbits = manager.getSbits(sort);
-    const a = this.unpack(x, true);
-    const aExpExt = this.signExtend(1, a.exp);
-    const aLzExt = this.zeroExtend(1, a.lz);
-    const realExp = this.bv(OP_BSUB, aExpExt, aLzExt);
-    const resExp = this.signExtend(2, this.extract(ebits, 1, realExp));
-    const eIsOdd = manager.mkEq(this.extract(0, 0, realExp), oneBit);
-    const aZ = this.concat(a.sig, zeroBit);
-    const zA = this.concat(zeroBit, a.sig);
-    const sigPrime = this.simpIte(eIsOdd, aZ, zA);
-    let q = this.num(1n << BigInt(sbits + 3), sbits + 5);
-    let r = this.bv(OP_BSUB, this.concat(sigPrime, this.num(0, 4)), q);
-    let s = q;
-    for (let index = 0; index < sbits + 3; index++) {
-      s = this.concat(zeroBit, this.extract(sbits + 4, 1, s));
-      const twoQ = this.concat(q, zeroBit);
-      const sExt = this.concat(zeroBit, s);
-      const twoQPlusS = this.bv(OP_BADD, twoQ, sExt);
-      const t = this.bv(OP_BSUB, this.concat(r, zeroBit), twoQPlusS);
-      const tLsds5 = this.extract(sbits + 5, sbits + 5, t);
-      const tLt0 = this.simpEq(tLsds5, oneBit);
-      const qOrS = this.bv(OP_BOR, q, s);
-      q = this.simpIte(tLt0, q, qOrS);
-      const rShifted = this.concat(this.extract(sbits + 3, 0, r), zeroBit);
-      const tLsds4 = this.extract(sbits + 4, 0, t);
-      r = this.simpIte(tLt0, rShifted, tLsds4);
-    }
-    const zeroSbits5 = this.num(0, sbits + 5);
-    const isExact = this.simpEq(r, zeroSbits5);
-    const last = this.extract(0, 0, q);
-    const rest = this.extract(sbits + 3, 1, q);
-    const restExt = this.zeroExtend(1, rest);
-    const lastExt = this.zeroExtend(sbits + 3, last);
-    const oneSbits4 = this.num(1, sbits + 4);
-    const sticky = this.simpIte(isExact, lastExt, oneSbits4);
-    const resSig = this.bv(OP_BOR, restExt, sticky);
-    const v5 = this.round(sort, rm, zeroBit, resSig, resExp);
-    return this.mkIteChain(
-      () => v5,
-      [
-        [c4, nan],
-        [c3, x],
-        [c2, x],
-        [xIsNan, x],
-      ],
+    return this.withDeclaredLocals(
+      () => {
+        const manager = this.manager;
+        const nan = this.mkNan(sort);
+        const nzero = this.mkNzero(sort);
+        const pzero = this.mkPzero(sort);
+        const ninf = this.mkNinf(sort);
+        const pinf = this.mkPinf(sort);
+        const xIsNan = this.mkIsNan(x);
+        const xIsZero = this.mkIsZero(x);
+        const xIsPos = this.mkIsPos(x);
+        const xIsInf = this.mkIsInf(x);
+        const zeroBit = this.num(0, 1);
+        const oneBit = this.num(1, 1);
+        const c2 = this.mkIsPinf(x);
+        const c3 = this.mkIsZero(x);
+        const c4 = this.mkIsNeg(x);
+        const ebits = manager.getEbits(sort);
+        const sbits = manager.getSbits(sort);
+        const a = this.unpack(x, true);
+        const aExpExt = this.signExtend(1, a.exp);
+        const aLzExt = this.zeroExtend(1, a.lz);
+        const realExp = this.bv(OP_BSUB, aExpExt, aLzExt);
+        const resExp = this.signExtend(2, this.extract(ebits, 1, realExp));
+        const eIsOdd = manager.mkEq(this.extract(0, 0, realExp), oneBit);
+        const aZ = this.concat(a.sig, zeroBit);
+        const zA = this.concat(zeroBit, a.sig);
+        const sigPrime = this.simpIte(eIsOdd, aZ, zA);
+        let q = this.num(1n << BigInt(sbits + 3), sbits + 5);
+        let r = this.bv(OP_BSUB, this.concat(sigPrime, this.num(0, 4)), q);
+        let s = q;
+        let t = q;
+        for (let index = 0; index < sbits + 3; index++) {
+          s = this.concat(zeroBit, this.extract(sbits + 4, 1, s));
+          const twoQ = this.concat(q, zeroBit);
+          const sExt = this.concat(zeroBit, s);
+          const twoQPlusS = this.bv(OP_BADD, twoQ, sExt);
+          t = this.bv(OP_BSUB, this.concat(r, zeroBit), twoQPlusS);
+          const tLsds5 = this.extract(sbits + 5, sbits + 5, t);
+          const tLt0 = this.simpEq(tLsds5, oneBit);
+          const qOrS = this.bv(OP_BOR, q, s);
+          q = this.simpIte(tLt0, q, qOrS);
+          const rShifted = this.concat(this.extract(sbits + 3, 0, r), zeroBit);
+          const tLsds4 = this.extract(sbits + 4, 0, t);
+          r = this.simpIte(tLt0, rShifted, tLsds4);
+        }
+        const zeroSbits5 = this.num(0, sbits + 5);
+        const isExact = this.simpEq(r, zeroSbits5);
+        const last = this.extract(0, 0, q);
+        const rest = this.extract(sbits + 3, 1, q);
+        const restExt = this.zeroExtend(1, rest);
+        const lastExt = this.zeroExtend(sbits + 3, last);
+        const oneSbits4 = this.num(1, sbits + 4);
+        const sticky = this.simpIte(isExact, lastExt, oneSbits4);
+        const resSig = this.bv(OP_BOR, restExt, sticky);
+        const rounded = this.round(sort, rm, zeroBit, resSig, resExp);
+        const result = this.mkIteChain(
+          () => rounded,
+          [
+            [c4, nan],
+            [c3, x],
+            [c2, x],
+            [xIsNan, x],
+          ],
+        );
+        return [
+          result,
+          [
+            nan,
+            nzero,
+            pzero,
+            ninf,
+            pinf,
+            xIsNan,
+            xIsZero,
+            xIsPos,
+            xIsInf,
+            zeroBit,
+            oneBit,
+            xIsNan,
+            c2,
+            c3,
+            c4,
+            x,
+            x,
+            x,
+            nan,
+            rounded,
+            a.sgn,
+            a.sig,
+            a.exp,
+            a.lz,
+            zeroBit,
+            resSig,
+            resExp,
+            realExp,
+            aExpExt,
+            aLzExt,
+            eIsOdd,
+            sigPrime,
+            aZ,
+            zA,
+            q,
+            r,
+            s,
+            t,
+            isExact,
+            zeroSbits5,
+            rest,
+            last,
+            restExt,
+            sticky,
+            lastExt,
+            oneSbits4,
+            rounded,
+          ],
+        ];
+      },
+      (result) => [result],
     );
   }
 
