@@ -9,9 +9,14 @@ interface HostLocale {
   differs: string[];
 }
 
+export interface HostGlobal {
+  name: string;
+  record: string | undefined;
+}
+
 export interface HostRealm {
-  scriptGlobals: string[];
-  moduleGlobals: { name: string; record: string | undefined }[];
+  scriptGlobals: HostGlobal[];
+  moduleGlobals: HostGlobal[];
   builtInProperties: { owner: string; key: string; record: string | undefined }[];
   // The realm's properties that the host lacks, such as proposals engine262 has and Node doesn't.
   missingProperties: OwnedProperty[];
@@ -279,7 +284,17 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
   const defaults = new Intl.DateTimeFormat().resolvedOptions();
   let recordedLocales: HostRealm["recordedLocales"] | undefined;
   return {
-    scriptGlobals: getHostOnlyGlobals(Object.getOwnPropertyNames(scriptGlobal)),
+    scriptGlobals: getHostOnlyGlobals(Object.getOwnPropertyNames(scriptGlobal)).map((name) => ({
+      name,
+      get record() {
+        return getHostProperty(
+          "GlobalObject",
+          name,
+          Object.getOwnPropertyDescriptor(scriptGlobal, name),
+          undefined,
+        );
+      },
+    })),
     moduleGlobals: getHostOnlyGlobals(
       Array.isArray(mainGlobals) ? mainGlobals : Object.getOwnPropertyNames(globalThis),
     ).map((name) => ({

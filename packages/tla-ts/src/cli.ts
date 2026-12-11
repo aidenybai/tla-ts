@@ -112,8 +112,11 @@ void import("./cli/shared").then((shared) => {
   const isProgram = process.argv.slice(2).some(shared.isProgramArgument);
   const isMain = !isProgram || process.getBuiltinModule("node:worker_threads").isMainThread;
   if (isMain) process.on("uncaughtException", reportCrash);
-  const group = isProgram && isMain ? getChildGroup() : undefined;
-  if (group !== undefined) {
+  if (isProgram && isMain) {
+    // V8's HeapController grows the old generation after a full GC by a factor from GC speed over mutator speed, which startup timing can drop to 1.4 and force a second full GC.
+    setFlagsFromString("--initial-old-space-size=160");
+    const group = getChildGroup();
+    if (group === undefined) return runOnWorker([]);
     return void startWorker(process.argv.slice(3), {
       heldOutput: createPipedOutput(),
       heldExports: group.heldExports,
@@ -127,7 +130,6 @@ void import("./cli/shared").then((shared) => {
         process.exitCode = code;
       });
   }
-  if (isProgram && isMain) return runOnWorker([]);
   // Node's worker_threads, loaded before ./cli/run, slows a TLA+ check by up to 9%, and only a program runs on a worker.
   const held = isProgram ? getHeldOutput() : undefined;
   process.stdout.write = getWrite(1, held);

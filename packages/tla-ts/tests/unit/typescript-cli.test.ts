@@ -2017,6 +2017,46 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
+  it("agrees with Node where a generic factory builds a subtype of a type parameter's constraint", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "shape.ts"),
+      'export interface Shape<out T, out R = never> {\n  readonly "Type": T;\n  readonly "Services": R;\n}\nexport interface Literal<L extends string> extends Shape<L> {\n  readonly literal: L;\n}\nexport const Literal = <L extends string>(literal: L) => ({ literal }) as Literal<L>;\nexport const shout = <S extends Shape<unknown>>(shape: S) =>\n  ("literal" in shape && shape.literal === "b" ? undefined : shape)!.toString();\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { Literal, shout } from "./shape.ts";\nfor (const literal of ["", "a", "b"]) {\n  try {\n    shout(Literal(literal));\n  } catch (error) {\n    console.log(literal, String(error));\n  }\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'toString')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`b ${fault}\n`);
+    const result = runCli(directory, ["shape.ts"]);
+    expect(result.stdout).toContain("tla-ts calls shout with ");
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"shout throws: ${fault}"`);
+  });
+
+  it("builds a type's values with a later module's factories of that type before a subtype's generic factory", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "task.ts"),
+      "export interface Task {\n  run(): number;\n}\nexport const succeed = (value: 1 | 2): Task => ({ run: () => value });\n",
+    );
+    writeFileSync(
+      join(directory, "reference.ts"),
+      'import type { Task } from "./task.ts";\nexport interface Reference<S> extends Task {\n  readonly key: S;\n}\nexport const Reference = <S extends string>(key: S): Reference<S> => ({ key, run: () => 0 });\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Reference } from "./reference.ts";\nimport { succeed, type Task } from "./task.ts";\nexport const keyed = Reference("a");\nexport const made = succeed(1);\nexport const use = (task: Task) => (task.run() === 2 ? undefined : task)!.run();\n',
+    );
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.stdout).toContain("tla-ts calls use with Task := succeed(value)\n");
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"use throws: TypeError: Cannot read properties of undefined (reading 'run')"`,
+    );
+  });
+
   describe("builds a value with a module's other factories where one of them always throws", () => {
     const writeModules = (most: number) => {
       const directory = copyFixtures("passing");
