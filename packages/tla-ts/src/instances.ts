@@ -453,6 +453,7 @@ export interface BoundSubstitutions {
 interface Instantiation {
   params: OperatorParam[];
   substitutions: Map<string, Expression>;
+  identitySubstitutions: Set<string>;
   substitutedVariables: Set<string>;
   variableRanges: Map<string, SourceRange | undefined>;
   enabledSubstitutions: WeakSet<Expression>;
@@ -488,6 +489,7 @@ interface Rewrite {
   mode: RewriteMode;
   modes: Map<RewriteMode, Rewrite>;
   getReachedSubstitutions: (key: string) => [string, Expression][];
+  isUnchanged: (key: string) => boolean;
   binding?: CopyBinding;
   selections: Map<Expression, Expression>;
 }
@@ -905,6 +907,10 @@ const substituteExpression = (
     }
     const copy = getCopy(rewrite, expression.name);
     if (copy === undefined) return expression;
+    const definition = instantiation.getDefinition(expression.name);
+    const arity = definition ? getArity(definition) : 0;
+    // TLC's SpecProcessor#processConstantDefns caches a value on the OpDefNode an instance's body still names.
+    if (arity === 0 && rewrite.isUnchanged(expression.name)) return expression;
     if (params.length === 0) {
       return markCall(rewrite, expression, {
         ...expression,
@@ -913,12 +919,11 @@ const substituteExpression = (
         writtenKey: expression.writtenKey ?? expression.name,
       });
     }
-    const definition = instantiation.getDefinition(expression.name);
-    if (definition && getArity(definition) > 0) {
+    if (arity > 0) {
       const operator = getInstanceOperator(
         copy,
         params,
-        getArity(definition),
+        arity,
         expression.location,
         resolution,
         instantiation,
@@ -1166,11 +1171,7 @@ export const createInstantiation = (instantiation: Instantiation) => {
   );
   let bound: [string, Expression][] | undefined;
   const freeNames = new Map<string, string[]>();
-  const getReachedSubstitutions = (key: string) => {
-    bound ??= [...instantiation.substitutions].filter((entry) =>
-      isBoundOnce(entry[1], instantiation),
-    );
-    if (bound.length === 0) return bound;
+  const getReachedNames = (key: string) => {
     const reached = new Set<string>();
     const visited = new Set([key]);
     const pending = [key];
@@ -1186,8 +1187,18 @@ export const createInstantiation = (instantiation: Instantiation) => {
         }
       }
     }
+    return reached;
+  };
+  const getReachedSubstitutions = (key: string) => {
+    bound ??= [...instantiation.substitutions].filter((entry) =>
+      isBoundOnce(entry[1], instantiation),
+    );
+    if (bound.length === 0) return bound;
+    const reached = getReachedNames(key);
     return bound.filter((entry) => reached.has(entry[0]));
   };
+  const isUnchanged = (key: string) =>
+    [...getReachedNames(key)].every((name) => instantiation.identitySubstitutions.has(name));
   const createRewrite = (mode: RewriteMode): Rewrite => {
     const created = {
       instantiation,
@@ -1196,6 +1207,7 @@ export const createInstantiation = (instantiation: Instantiation) => {
       mode,
       modes,
       getReachedSubstitutions,
+      isUnchanged,
       selections: new Map<Expression, Expression>(),
     };
     modes.set(mode, created);

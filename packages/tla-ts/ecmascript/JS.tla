@@ -7122,12 +7122,9 @@ FunctionDeclarationInstantiation(s, f, ctx, args) ==
                                             TRUE, Range(parameterBindings) \ Range(functionNames)),
                     e |-> ve.e]
          varEnv == varEnvResult.e
-         \* Step 32.a (§B.3.2.1): sloppy code hoists block functions not named by a parameter. Earlier
-         \* editions added "arguments" to the parameter names when the function needs an arguments
-         \* object, so a block function named arguments is not hoisted. Test262 and engines keep that, and so
-         \* does this, by checking the parameter bindings.
+         \* Step 32.a (§B.3.2.1): sloppy code hoists block functions not named by a parameter.
          hoisted == IF strict THEN <<>>
-                    ELSE SelectSeq(HoistableFunctions(code), LAMBDA d : d.BindingIdentifier.name \notin Range(parameterBindings))
+                    ELSE SelectSeq(HoistableFunctions(code), LAMBDA d : d.BindingIdentifier.name \notin Range(parameterNames))
          hoistedNames == SelectSeq(Dedupe(MapSeq(hoisted, LAMBDA d : d.BindingIdentifier.name)),
                                    LAMBDA name : name \notin Range(varNames) \cup Range(parameterBindings) \cup {N("arguments")})
          hoistedBound == CreateVarBindings(varEnvResult.s, varEnv, hoistedNames, varEnv, FALSE, {})
@@ -7140,7 +7137,10 @@ FunctionDeclarationInstantiation(s, f, ctx, args) ==
          bodyCtx == [ctx EXCEPT !.lex = lexEnv, !.var = varEnv]
          \* Step 36: initialize the functions.
          s6 == InitializeFunctions(s5, bodyCtx, varEnv, functionsToInitialize)
-     IN Ok(s6, bodyCtx)
+     \* V8 sets the arguments object's binding, where §B.3.2.1 makes one in the var environment.
+     IN IF argumentsNeeded /\ hasExpressions /\ \E i \in DOMAIN hoisted : hoisted[i].BindingIdentifier.name = N("arguments")
+        THEN Assert(FALSE, "tla-ts can't tell which arguments binding a block function named arguments sets where a parameter has an expression")
+        ELSE Ok(s6, bodyCtx)
 Dedupe(seq) ==
   IF seq = <<>> THEN <<>>
   ELSE LET rest == Dedupe(Tail(seq)) IN

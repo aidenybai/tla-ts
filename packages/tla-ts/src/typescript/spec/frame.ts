@@ -1247,11 +1247,7 @@ export const frameModel = (
     if (getCallback(type) !== undefined) {
       return { kind: "function", keys: { kind: "string" }, values: new Map() };
     }
-    if (type.isUnion()) {
-      return type.types
-        .map(getInner)
-        .reduce((left, right) => left && right && unifyShapes(left, right));
-    }
+    if (type.isUnion()) return unifyMemberShapes(type.types, getInner);
     if (type.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void | ts.TypeFlags.Null)) {
       return { kind: "model" };
     }
@@ -1278,8 +1274,12 @@ export const frameModel = (
           key: property.name,
           type: checker.getTypeOfSymbol(property),
         }));
-    const shapes = properties.map((property) => getInner(property.type));
-    if (shapes.some((shape) => shape === undefined)) return undefined;
+    const shapes: Shape[] = [];
+    for (const property of properties) {
+      const shape = getInner(property.type);
+      if (shape === undefined) return undefined;
+      shapes.push(shape);
+    }
     return {
       kind: "function",
       keys: {
@@ -1289,10 +1289,7 @@ export const frameModel = (
             : "string",
       },
       values: new Map(
-        properties.flatMap((property, position) => {
-          const shape = shapes[position];
-          return shape === undefined ? [] : [[property.key, shape] as const];
-        }),
+        properties.map((property, position) => [property.key, shapes[position]] as const),
       ),
     };
   };
@@ -1326,6 +1323,17 @@ export const frameModel = (
             ),
           ),
         };
+  };
+  const unifyMemberShapes = (
+    members: readonly ts.Type[],
+    getMemberShape: (member: ts.Type) => Shape | undefined,
+  ) => {
+    let shape = getMemberShape(members[0]);
+    for (let position = 1; shape !== undefined && position < members.length; position++) {
+      const memberShape = getMemberShape(members[position]);
+      shape = memberShape && unifyShapes(shape, memberShape);
+    }
+    return shape;
   };
   const printer: NodePrinter = ts.createPrinter({ removeComments: true });
   const printNode = (node: ts.Node) =>
@@ -2474,9 +2482,9 @@ export const frameModel = (
         const others = listedOthers[index];
         if (!Array.isArray(others)) return others;
         const getUnionShape = (taggedTypes: readonly ts.Type[]) =>
-          type.types
-            .map((member) => (taggedTypes.includes(member) ? TAGGED_SHAPE : getShape(member)))
-            .reduce((left, right) => left && right && unifyShapes(left, right));
+          unifyMemberShapes(type.types, (member) =>
+            taggedTypes.includes(member) ? TAGGED_SHAPE : getShape(member),
+          );
         const constructed = otherTypes.flatMap((inner, position) =>
           others[position].isTagged === true ? [inner.member] : [],
         );

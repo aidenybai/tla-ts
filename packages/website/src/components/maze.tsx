@@ -26,6 +26,8 @@ interface MazeProps {
   /** Stops the replay on the last path that keeps the rule, before it shows the bug. */
   isBugHeld: boolean;
   isIntroHidden: boolean;
+  /** On a phone, the board grows to the full width, over what's below it. */
+  isZoomed: boolean;
   /** Runs on each move the reader asks for, with where it left the robot. */
   onCall: (call: MazeCall) => void;
   onBugFound: () => void;
@@ -76,9 +78,24 @@ export const Maze = (props: MazeProps) => {
   return (
     <div
       ref={rootRef}
-      className="relative flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3"
+      className="relative flex flex-col gap-2 max-sm:@container max-sm:grid max-sm:grid-cols-[min(9rem,50%)_1fr] max-sm:items-center max-sm:gap-x-3"
     >
-      <div className="max-sm:m-0.5 max-sm:rounded-xl max-sm:bg-linear-to-b max-sm:from-crt-case max-sm:to-crt-case-deep max-sm:p-1.5 max-sm:pb-0 max-sm:shadow-raised max-sm:ring-1 max-sm:ring-black/50 max-sm:dark:ring-white/10">
+      <div
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute -inset-x-4 -top-2 z-10 h-[calc(100cqw+9rem)] bg-linear-to-b from-card from-85% to-transparent transition-opacity duration-300 ease-out motion-reduce:transition-none sm:hidden",
+          !props.isZoomed && "opacity-0",
+        )}
+      />
+      <div
+        data-tour-board
+        className={cn(
+          "max-sm:relative max-sm:z-10 max-sm:m-0.5 max-sm:rounded-xl max-sm:bg-linear-to-b max-sm:from-crt-case max-sm:to-crt-case-deep max-sm:p-1.5 max-sm:pb-0 max-sm:shadow-raised max-sm:ring-1 max-sm:ring-black/50 max-sm:transition-[width,margin] max-sm:duration-500 max-sm:ease-(--ease-out) motion-reduce:transition-none max-sm:dark:ring-white/10",
+          props.isZoomed
+            ? "max-sm:mb-[calc((min(9rem,50cqw)-100cqw)*0.95+2px)] max-sm:w-[calc(100cqw-4px)]"
+            : "max-sm:w-[calc(min(9rem,50cqw)-4px)]",
+        )}
+      >
         <div className="dark relative overflow-hidden rounded-[10px] bg-black text-foreground ring-1 ring-black/70">
           <MazeBoard
             label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
@@ -111,7 +128,7 @@ export const Maze = (props: MazeProps) => {
               disabled={hasPlayed}
               onClick={() => setHasPlayed(true)}
               className={cn(
-                "absolute inset-0 flex cursor-pointer items-center justify-center rounded-[10px] bg-card/40 backdrop-blur-[3px] transition-opacity duration-200 ease-out motion-reduce:transition-none pointer-coarse:hidden",
+                "absolute inset-0 flex cursor-pointer items-center justify-center rounded-[10px] bg-card/40 backdrop-blur-[3px] transition-opacity duration-200 ease-out motion-reduce:transition-none max-sm:hidden pointer-coarse:hidden",
                 (hasPlayed || props.isIntroHidden || replay) && "pointer-events-none opacity-0",
               )}
             >
@@ -172,7 +189,7 @@ export const Maze = (props: MazeProps) => {
       )}
       <div
         hidden={replay !== undefined}
-        className="hidden pointer-coarse:grid grid-cols-3 gap-1 self-center max-sm:col-start-2 max-sm:justify-self-start"
+        className="hidden grid-cols-3 gap-1 self-center max-sm:col-start-2 max-sm:grid max-sm:justify-self-center pointer-coarse:grid"
       >
         {DIRECTIONS.map((direction) => (
           <Button

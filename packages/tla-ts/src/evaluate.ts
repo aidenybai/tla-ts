@@ -106,6 +106,7 @@ import {
   createConstructedFunction,
   createEnumeratedSet,
   createFunctionSet,
+  createParametersOverflowError,
   createProductSet,
   createRecordSet,
   createUnion,
@@ -119,6 +120,7 @@ import {
   createTuple,
   drainChargedSet,
   formatValue,
+  getParametersSize,
   getCardinality,
   getFieldSlots,
   getRecordShape,
@@ -1915,7 +1917,8 @@ const compileArgumentBinder = (
   environment: Environment,
 ): ((context: Context) => ArgumentBinding) => {
   const isLiteral =
-    argument.kind === "String" || (argument.kind === "Number" && isTlcInteger(argument.value));
+    (argument.kind === "String" || (argument.kind === "Number" && isTlcInteger(argument.value))) &&
+    !(environment.coverage && substitutedExpressions.has(argument));
   if (isLiteral) {
     const binding: ArgumentBinding = {
       kind: "Value",
@@ -3731,6 +3734,17 @@ export const getFunctionBuilder = (
       }
       const keys = getFunctionDomain(domain, false);
       return createConstructedFunction(domain, keys, keys.map(evaluateAt));
+    }
+    if (
+      bounds.length > 1 &&
+      typeof domain === "object" &&
+      domain.kind === "ProductSet" &&
+      getParametersSize(domain.factors, context.environment.runtime.version) === undefined
+    ) {
+      throw createParametersOverflowError(
+        domain.factors,
+        getLazyFunctionSource(template, bounds, domain),
+      );
     }
     const pairs: [Value, Value][] = [];
     const sets = mapBoundSets(bounds, (set, index) =>

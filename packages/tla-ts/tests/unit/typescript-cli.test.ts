@@ -329,6 +329,54 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("stops comparing a type's values at the first member or field that TLC can't compare", () => {
+    const DEPTH = 40;
+    const getModel = (thrown: string) =>
+      `export const pick = (flag: boolean, mixed?: "a" | 0 | Box, held?: 0 | Holder) => {\n  if (${thrown}) throw new Error("pick");\n  return 0;\n};\nexport interface Box {\n  readonly node: Node${DEPTH};\n}\nexport interface Holder {\n  readonly tag: string | number | Node${DEPTH};\n  readonly node: Node${DEPTH};\n}\nexport class Node0 {\n  read() {\n    return 0;\n  }\n}\n${Array.from(
+        { length: DEPTH },
+        (_value, index) =>
+          `export class Node${index + 1} {\n  declare readonly left: Node${index};\n  declare readonly right: Node${index};\n  read() {\n    return ${index + 1};\n  }\n}\n`,
+      ).join("")}`;
+    const NOTES = [
+      "tla-ts calls pick without mixed: its parameter mixed is a union of string, number and object, whose values TLC can't compare",
+      "tla-ts calls pick without held: its parameter held is a union of number and object, whose values TLC can't compare",
+    ];
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "pick.ts"), getModel('mixed === "a"'));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { pick } from "./pick.ts"; pick(false); pick(true);',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      const result = runCli(directory, ["-strictThrows", "pick.ts"]);
+      expect(result.status).toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "pick.ts"), getModel("flag && held === undefined"));
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", 'import { pick } from "./pick.ts"; pick(true);'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stderr).toContain("Error: pick");
+      const result = runCli(directory, ["-strictThrows", "pick.ts"]);
+      expect(result.status).not.toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain('"pick throws: pick"');
+    });
+  });
+
   describe("constructs no class inside the construction of the same class", () => {
     const getModel = (last: number) =>
       `export class Box<T> {\n  readonly value: T;\n  constructor(value: T) {\n    this.value = value;\n  }\n  get() {\n    return this.value;\n  }\n}\nexport const make = <T>(value: T) => new Box(value);\ninterface Pair {\n  readonly first: Box<0 | 1>;\n}\nexport const open = (pair: Pair) => {\n  if (pair.first.get() === ${last}) throw new Error("open");\n  return pair.first.get();\n};\nexport const wrap = (box: Box<Pair>) => box.get().first.get();\n`;
@@ -1943,6 +1991,29 @@ describe("the CLI with TypeScript files", () => {
     expect(result.status).toBe(75);
     expect(result.stdout).toContain(
       `the second argument was:\n"tla-ts can't build a value with new Limit, as every call of it throws: most is below 3"`,
+    );
+  });
+
+  it("calls an export with its union's other values where every value that a factory builds throws", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "box.ts"),
+      'export interface Box {\n  readonly value: number;\n  read(): number;\n}\nexport const parse = (text: string): Box => {\n  if (!/^[0-9]+$/.test(text)) throw new SyntaxError("text holds no digits");\n  const value = Number(text);\n  return { value, read: () => value };\n};\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { type Box } from "./box.ts";\nexport const use = (box: Box | undefined) => box!.value;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { use } from "./use.ts";\ntry {\n  use(undefined);\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'value')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"use throws: ${fault}"\n[function |-> "use", arguments |-> <<Undefined>>]\n`,
     );
   });
 
