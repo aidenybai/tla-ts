@@ -443,6 +443,22 @@
   }
 }
 
+/* The classes that src/lib/justify-html.ts writes into the prerendered essay. */
+.j-band {
+  display: none;
+}
+.j-line {
+  display: block;
+  margin-left: var(--j-left);
+  font-variant-ligatures: none;
+  letter-spacing: var(--j-t);
+  word-spacing: var(--j-s);
+  white-space: nowrap;
+}
+.j-hyphen::after {
+  content: "-";
+}
+
 @utility shimmer {
   position: relative;
   overflow: hidden;

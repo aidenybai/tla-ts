@@ -1,12 +1,12 @@
 import { IconChevronSm } from "@pierre/icons";
 import { Slider } from "@base-ui/react/slider";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, use, useEffect, useId, useRef, useState } from "react";
 import { cn } from "cn";
-import { justifyParagraph } from "@/components/justify-paragraph";
 import { PlayPauseIcon } from "@/components/play-pause-icon";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { ScrollFade } from "@/components/scroll-fade";
+import { justifyContext } from "@/lib/justify-context";
 import { getSectionId } from "@/lib/section-id";
 import { createPartsContext } from "@/lib/utils";
 
@@ -217,36 +217,58 @@ const ArticleListen = (props: ListenProps) => {
   );
 };
 
-const JUSTIFIED_SELECTOR =
-  ":scope > p, :scope > section > :is(p, aside), :scope > section > ol > li";
+const ArticleBody = (props: PartProps) => (
+  <div className="mt-8 flex flex-col gap-4 [&>section]:mt-6">{props.children}</div>
+);
 
-const ArticleBody = (props: PartProps) => {
-  const bodyRef = useRef<HTMLDivElement>(null);
+interface JustifiedProps {
+  tag: "p" | "aside" | "li";
+  className?: string;
+  isItalic?: boolean;
+  children: ReactNode;
+}
 
-  useEffect(() => {
-    const body = bodyRef.current;
-    if (!body) return;
-    let bodyWidth = 0;
-    const observer = new ResizeObserver(() => {
-      if (body.clientWidth === bodyWidth) return;
-      bodyWidth = body.clientWidth;
-      for (const paragraph of body.querySelectorAll<HTMLElement>(JUSTIFIED_SELECTOR)) {
-        justifyParagraph(paragraph);
-      }
-    });
-    void document.fonts.ready.then(() => observer.observe(body));
-    return () => observer.disconnect();
-  }, []);
-
+const Justified = (props: JustifiedProps) => {
+  const justify = use(justifyContext);
+  const scope = `j${useId().replace(/\W/g, "")}`;
+  const className = cn("@container text-pretty", props.isItalic && "italic", props.className);
+  if (justify) {
+    return (
+      <props.tag
+        className={className}
+        dangerouslySetInnerHTML={{
+          __html: justify(props.children, scope, props.isItalic === true),
+        }}
+      />
+    );
+  }
+  if (import.meta.env.DEV) return <props.tag className={className}>{props.children}</props.tag>;
   return (
-    <div ref={bodyRef} className="mt-8 flex flex-col gap-4 [&>section]:mt-6">
-      {props.children}
-    </div>
+    <props.tag
+      className={className}
+      dangerouslySetInnerHTML={{ __html: "" }}
+      suppressHydrationWarning
+    />
   );
 };
 
+interface ParagraphProps {
+  isItalic?: boolean;
+  children: ReactNode;
+}
+
+const ArticleParagraph = (props: ParagraphProps) => (
+  <Justified tag="p" isItalic={props.isItalic}>
+    {props.children}
+  </Justified>
+);
+
+const ArticleItem = (props: PartProps) => <Justified tag="li">{props.children}</Justified>;
+
 const ArticleAside = (props: PartProps) => (
-  <aside className="border-l-2 pl-4 text-pretty text-muted-foreground">{props.children}</aside>
+  <Justified tag="aside" className="border-l-2 pl-4 text-muted-foreground">
+    {props.children}
+  </Justified>
 );
 
 export const Article = {
@@ -258,6 +280,8 @@ export const Article = {
   Title: ArticleTitle,
   Byline: ArticleByline,
   Body: ArticleBody,
+  Paragraph: ArticleParagraph,
+  Item: ArticleItem,
   Listen: ArticleListen,
   Aside: ArticleAside,
 };

@@ -117,9 +117,6 @@ importers:
       cn:
         specifier: ^0.5.2
         version: 0.5.2
-      fast-justify:
-        specifier: 0.0.2
-        version: 0.0.2
       motion:
         specifier: ^14.12.0
         version: 14.12.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -160,6 +157,12 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^5.1.0
         version: 5.2.0(@voidzero-dev/vite-plus-core@1.4.0(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(tsx@4.23.15)(typescript@7.0.2))
+      fast-justify:
+        specifier: 0.0.2
+        version: 0.0.2
+      harfbuzzjs:
+        specifier: 1.6.4
+        version: 1.6.4
       subset-font:
         specifier: ^2.9.0
         version: 2.9.0
