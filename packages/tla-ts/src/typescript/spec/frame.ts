@@ -2327,10 +2327,22 @@ export const frameModel = (
       addDepths(parent, frame, 0, 0);
     }
     if (!frame.isOuter) {
+      const effects: DomainEffect[] = [];
+      let noteGroups: Map<string, number> | undefined;
+      for (let index = frame.effectStart; index < domainEffects.length; index++) {
+        const effect = domainEffects[index];
+        if (effect.kind === "note") {
+          noteGroups ??= new Map();
+          const group = noteGroups.get(effect.note) ?? 0;
+          if ((effect.group & ~group) === 0) continue;
+          noteGroups.set(effect.note, group | effect.group);
+        }
+        effects.push(effect);
+      }
       const stored: DomainRow = {
         order: domainOrder++,
         found,
-        effects: domainEffects.slice(frame.effectStart),
+        effects,
         reads: new Map([...frame.reads].map((read) => [read[0], read[1]?.type] as const)),
         keys: frame.keys,
         targets: frame.targets,
