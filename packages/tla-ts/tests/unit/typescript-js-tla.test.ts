@@ -4025,13 +4025,43 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         (await checkScript(getSource("undefined,undefined,undefined2"), false)).message,
       ).toContain(THREW);
     });
+  });
 
-    it("stops at a block function named arguments where the editions disagree", async () => {
-      const source = `(function () {
-        typeof arguments;
-        { function arguments() {} }
-      })();`;
-      expect((await checkScript(source, false)).message).toContain("tla-ts can't");
+  describe("sets the arguments binding to a block function named arguments, as Annex B and V8 do", () => {
+    const BODY =
+      "const before = typeof arguments; { function arguments() {} } return before + typeof arguments;";
+    const getSource = (expected: string) => `
+      const specialized = (function () { ${BODY} })();
+      const evaluated = eval(["(function () {", ${JSON.stringify(BODY)}, "})"].join(""))();
+      const result = [specialized, evaluated].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("objectfunction,objectfunction"))).not.toThrow();
+      expect(
+        (await checkScript(getSource("objectfunction,objectfunction"), false)).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("objectobject,objectobject"))).toThrow(
+        "objectfunction",
+      );
+      expect((await checkScript(getSource("objectobject,objectobject"), false)).message).toContain(
+        THREW,
+      );
+    });
+
+    it("stops where a parameter has an expression, since V8 then sets another binding", async () => {
+      const body = "{ function arguments() {} } return typeof arguments;";
+      const specialized = `(function (read = () => typeof arguments) { ${body} })();`;
+      const evaluated = `eval(["(function (read = () => typeof arguments) {", ${JSON.stringify(body)}, "})"].join(""))();`;
+      for (const source of [specialized, evaluated]) {
+        expect((await checkScript(source, false)).message).toContain(
+          "tla-ts can't tell which arguments binding a block function named arguments sets",
+        );
+      }
     });
   });
 
