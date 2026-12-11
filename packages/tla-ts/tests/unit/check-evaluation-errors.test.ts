@@ -755,6 +755,32 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "[k \\in {} |-> k]",
+      "Attempted to compare overridden value Nat with non-overridden value:\n{}",
+    ],
+    [
+      "[k \\in {1} \\ {1} |-> k]",
+      "Attempted to compare overridden value Nat with non-overridden value:\n{}",
+    ],
+    [
+      "[k \\in 1..0 |-> k] @@ <<>>",
+      "Attempted to compare overridden value Nat with non-overridden value:\n{}",
+    ],
+    ["<<>>", "Attempted to check equality of the set {} with the value:\nNat"],
+    ["[k \\in 1..0 |-> k]", "Attempted to check equality of the set {} with the value:\nNat"],
+  ])(
+    "checks if the empty function %s is in [Nat -> Nat] against its domain as TLC's SetOfFcnsValue#member does, which compares Nat first unless the domain is an interval",
+    async (value, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = ${value} /\\ x \\in [Nat -> Nat]\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([message, 75]);
+    },
+  );
+
+  it.each([
+    [
       "<<1, {{1}, Nat}>>",
       "Attempted to compare overridden value Nat with non-overridden value:\n{1}",
       [
