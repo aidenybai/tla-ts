@@ -16444,6 +16444,27 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("orders the definitions of a LET instance among all the keys of SANY's LetInNode, which include the instance's name and canonical operator names", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE w\nInit == w = 0\nNext == w' = (w + 1) % 3\nSpec == Init /\\ [][Next]_w\nCheck == LET J == INSTANCE A WITH v <- w IN J!Inv /\\ J!TypeOK\n====",
+      config: "SPECIFICATION Spec\nINVARIANT Check\nCHECK_DEADLOCK FALSE",
+      coverage: 1,
+      loadModule: (name) =>
+        name === "A"
+          ? "---- MODULE A ----\nEXTENDS Naturals\nVARIABLE v\nInit == v = 0\nNext == v' = v + 1\nTypeOK == v \\in Nat\nInv == v < 5\nSafe == v <= 3\n===="
+          : undefined,
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 6, col 11 to line 6, col 19 of module A: 3",
+      "line 7, col 8 to line 7, col 12 of module A: 3",
+      "line 7, col 45 to line 7, col 61 of module M: 3",
+      "|line 7, col 45 to line 7, col 49 of module M: 3",
+      "|line 7, col 54 to line 7, col 61 of module M: 3",
+      "||line 7, col 40 to line 7, col 40 of module M: 6",
+    ]);
+  });
+
   it.each([
     [
       "an invariant",
