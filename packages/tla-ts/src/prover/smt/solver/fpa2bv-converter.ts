@@ -2839,7 +2839,7 @@ export class Fpa2BvConverter {
 
   private unpack(expr: number, isNormalizing: boolean): Unpacked {
     const manager = this.manager;
-    const unpacked = manager.withTemporaries(
+    return this.withDeclaredLocals(
       () => {
         const sort = manager.sorts[expr];
         const sbits = manager.getSbits(sort);
@@ -2848,44 +2848,55 @@ export class Fpa2BvConverter {
         const isNormal = this.mkIsNormal(expr);
         const normalSig = this.concat(this.num(1, 1), sig);
         const normalExp = this.mkUnbias(exp);
-        let denormalSig = this.zeroExtend(1, sig);
+        const extendedSig = this.zeroExtend(1, sig);
         const denormalExp = this.mkUnbias(this.num(1, ebits));
         const zeroE = this.num(0, ebits);
-        let lz = zeroE;
-        if (isNormalizing) {
-          const zeroS = this.num(0, sbits);
-          const isSigZero = this.simpEq(zeroS, denormalSig);
-          const lzD = this.mkLeadingZeros(denormalSig, ebits);
-          const normOrZero = this.mkOr(isNormal, isSigZero);
-          lz = this.simpIte(normOrZero, zeroE, lzD);
-          const shift = this.simpIte(isSigZero, zeroE, lz);
-          if (ebits <= sbits) {
-            const extended = this.zeroExtend(sbits - ebits, shift);
-            denormalSig = this.bv(OP_BSHL, denormalSig, extended);
-          } else {
-            const zeroEms = this.num(0, ebits - sbits);
-            const sbitsS = this.num(sbits, sbits);
-            const high = this.extract(ebits - 1, sbits, shift);
-            const isShiftZero = this.simpEq(zeroEms, high);
-            const shortShift = this.extract(sbits - 1, 0, shift);
-            const shiftAmount = this.simpIte(isShiftZero, shortShift, sbitsS);
-            denormalSig = this.bv(OP_BSHL, denormalSig, shiftAmount);
-          }
-        }
-        return {
-          sgn,
-          sig: this.simpIte(isNormal, normalSig, denormalSig),
-          exp: this.simpIte(isNormal, normalExp, denormalExp),
-          lz,
-        };
+        const normalized = isNormalizing
+          ? this.withDeclaredLocals(
+              () => {
+                const zeroS = this.num(0, sbits);
+                const isSigZero = this.simpEq(zeroS, extendedSig);
+                const lzD = this.mkLeadingZeros(extendedSig, ebits);
+                const normOrZero = this.mkOr(isNormal, isSigZero);
+                const lz = this.simpIte(normOrZero, zeroE, lzD);
+                const shift = this.simpIte(isSigZero, zeroE, lz);
+                const shifted = this.withDeclaredLocals(
+                  () => {
+                    if (ebits <= sbits) {
+                      const extended = this.zeroExtend(sbits - ebits, shift);
+                      return [this.bv(OP_BSHL, extendedSig, extended), [extended]];
+                    }
+                    const zeroEms = this.num(0, ebits - sbits);
+                    const sbitsS = this.num(sbits, sbits);
+                    const high = this.extract(ebits - 1, sbits, shift);
+                    const isShiftZero = this.simpEq(zeroEms, high);
+                    const shortShift = this.extract(sbits - 1, 0, shift);
+                    const shiftAmount = this.simpIte(isShiftZero, shortShift, sbitsS);
+                    return [
+                      this.bv(OP_BSHL, extendedSig, shiftAmount),
+                      [zeroEms, high, isShiftZero, shiftAmount, sbitsS, shortShift],
+                    ];
+                  },
+                  (result) => [result],
+                );
+                return [{ denormalSig: shifted, lz }, [isSigZero, zeroS, lzD, normOrZero, shift]];
+              },
+              (result) => [result.denormalSig, result.lz],
+            )
+          : { denormalSig: extendedSig, lz: zeroE };
+        const denormalSig = normalized.denormalSig;
+        return [
+          {
+            sgn,
+            sig: this.simpIte(isNormal, normalSig, denormalSig),
+            exp: this.simpIte(isNormal, normalExp, denormalExp),
+            lz: normalized.lz,
+          },
+          [isNormal, normalSig, normalExp, denormalSig, denormalExp, zeroE],
+        ];
       },
       (result) => [result.sgn, result.sig, result.exp, result.lz],
     );
-    manager.releaseLater(unpacked.sgn);
-    manager.releaseLater(unpacked.sig);
-    manager.releaseLater(unpacked.exp);
-    manager.releaseLater(unpacked.lz);
-    return unpacked;
   }
 
   private mkRoundingDecision(rm: number, sgn: number, last: number, round: number, sticky: number) {
