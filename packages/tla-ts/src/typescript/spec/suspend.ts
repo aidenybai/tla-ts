@@ -32,13 +32,13 @@ const apply = (operator: string, args: Expression[]): Expression => ({
   location: LOCATION,
 });
 
-const getReferencedNames = (definition: CodeDefinition) => {
+const getReferencedNames = (definition: CodeDefinition, loopNames: readonly string[]) => {
   const names = new Set<string>();
   if (definition.tree === undefined && definition.code === undefined) {
     forEachBodyName(definition, (name) => names.add(name));
     const text = definition.text ?? "";
     for (const match of text.slice(text.indexOf("==")).matchAll(/\bid \|-> (\d+), labels \|->/g)) {
-      names.add(`Loop${match[1]}`);
+      names.add(loopNames[Number(match[1]) - 1]);
     }
     return names;
   }
@@ -59,7 +59,7 @@ const getReferencedNames = (definition: CodeDefinition) => {
             store.kinds[value] === CODE_KINDS.Number &&
             store.getName(store.getOperand(node, position + 1)) === "labels"
           ) {
-            names.add(`Loop${store.getName(value)}`);
+            names.add(loopNames[Number(store.getName(value)) - 1]);
           }
         }
         return node;
@@ -77,7 +77,7 @@ const getReferencedNames = (definition: CodeDefinition) => {
         for (const [position, field] of expression.fields.entries()) {
           const next = expression.fields[position + 1];
           if (field.name === "id" && field.value.kind === "Number" && next?.name === "labels") {
-            names.add(`Loop${field.value.text ?? field.value.value}`);
+            names.add(loopNames[Number(field.value.text ?? field.value.value) - 1]);
           }
         }
       }
@@ -101,11 +101,12 @@ const getNames = (expression: Expression, names = new Set<string>()): Set<string
 export const suspendDefinitions = (
   definitions: readonly CodeDefinition[],
   resumable: ReadonlySet<string>,
+  loopNames: readonly string[],
 ): CodeDefinition[] => {
   const readers = new Map<string, string[]>();
   for (const definition of definitions) {
-    if (/^Code\d+$/.test(definition.name)) continue;
-    for (const name of getReferencedNames(definition)) {
+    if (/^Code(?:[0-9a-z]{8}_)?\d+$/.test(definition.name)) continue;
+    for (const name of getReferencedNames(definition, loopNames)) {
       const names = readers.get(name);
       if (names === undefined) readers.set(name, [definition.name]);
       else names.push(definition.name);
@@ -127,7 +128,7 @@ export const suspendDefinitions = (
       (field) =>
         field.name === "id" &&
         field.value.kind === "Number" &&
-        suspending.has(`Loop${field.value.value}`),
+        suspending.has(loopNames[Number(field.value.value) - 1]),
     );
   const isSuspending = (expression: Expression): boolean =>
     (expression.kind === "Apply" &&

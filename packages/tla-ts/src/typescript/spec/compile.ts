@@ -112,7 +112,7 @@ import { suspendDefinitions } from "./suspend";
 import { getFoldedLiteral, getLeastLengths, isStoredNumbers } from "./least-length";
 import { getHeapLimitMb } from "../../worker";
 import { DATE_VALUES, STRING_VALUES } from "./frame";
-import { getModuleBlocks } from "./module-order";
+import { getModuleBlocks, getModuleKeys } from "./module-order";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
 const pathToFileURL = (path: string) =>
@@ -2384,8 +2384,10 @@ export const compileToJsTla = (
         (file.warning.kind === "commonjs" || !typeless.has(file.warning.manifest)),
     )?.warning;
     if (warning !== undefined) throw warning.stop;
+    const moduleKeys = getModuleKeys(loaded, system);
     const specialized = specialize(
       loaded,
+      moduleKeys,
       getEvalSources(loaded, parseEvalSource, parseFunctionSource, learned),
       new Set([...runtime.internalKeys, ...model.entries]),
       system.getEnvironmentVariable,
@@ -2412,7 +2414,12 @@ export const compileToJsTla = (
     if (timerValue !== undefined) {
       throw new TlaTypeScriptError("tla-ts can't read the value of setTimeout", timerValue);
     }
-    return { files: loaded, program: specialized, typelessModules: [...typeless.values()] };
+    return {
+      files: loaded,
+      moduleKeys,
+      program: specialized,
+      typelessModules: [...typeless.values()],
+    };
   });
   const files = compiled.files;
   const program = compiled.program;
@@ -2650,6 +2657,7 @@ export const compileToJsTla = (
   const suspended = suspendDefinitions(
     [...program.definitions, ...hostDefinitions],
     runtime.resumableSteps,
+    program.loopNames,
   );
   const heapMb = getHeapLimitMb();
   const mostCharacters =
@@ -2752,7 +2760,7 @@ export const compileToJsTla = (
   );
   const viewed = new Set(view.module.definitions.map((definition) => definition.name));
   const stubs = leaves.filter((leaf) => viewed.has(leaf.name));
-  const moduleBlocks = getModuleBlocks(files, system);
+  const moduleBlocks = getModuleBlocks(files, compiled.moduleKeys);
   const fileRanks = new Map(
     moduleBlocks
       .flatMap((block, blockIndex) => block.map((file) => ({ file, block: blockIndex })))
@@ -2792,7 +2800,9 @@ export const compileToJsTla = (
   const code = layOutProgramCode(parts);
   const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
-    const reference = compact(suspendDefinitions(referenceTrees, runtime.resumableSteps));
+    const reference = compact(
+      suspendDefinitions(referenceTrees, runtime.resumableSteps, program.loopNames),
+    );
     checkReferenceLayout(
       laidOut,
       layOutModule(

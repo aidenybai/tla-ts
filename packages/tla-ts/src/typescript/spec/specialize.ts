@@ -127,6 +127,7 @@ interface SpecializedProgram {
   definitionFiles: number[];
   evals: { entries: EvalEntry[]; functions: FunctionEntry[] } | undefined;
   regions: ProgramRegion[];
+  loopNames: string[];
   words: Set<string>;
   identifiers: Set<string>;
   isAsync: boolean;
@@ -996,6 +997,7 @@ const getSourceRange = (node: ts.Node) => {
 
 export const specialize = (
   files: readonly ProgramFile[],
+  moduleKeys: readonly string[],
   evals: EvalSources,
   internalKeys: ReadonlySet<string>,
   getEnvironmentVariable: (name: string) => string | undefined,
@@ -1067,12 +1069,16 @@ export const specialize = (
   const words = new Set<string>();
   const argumentCounts = new Set<ts.PropertyAccessExpression>();
   const identifiers = new Set<string>();
-  const codes: { id: number; file: number; definition?: CodeNode }[] = [];
+  const codes: { id: number; file: number; suffix: string; definition?: CodeNode }[] = [];
   const emptyFunctionCodes: number[] = [];
   const bodies: Code[] = [];
   let isAsync = false;
-  const loops: { id: number; file: number; body?: CodeNode }[] = [];
-  let count = 0;
+  const loops: { id: number; file: number; suffix: string; body?: CodeNode }[] = [];
+  const counts = new Int32Array(files.length + 1);
+  const codeCounts = new Int32Array(files.length + 1);
+  const loopCounts = new Int32Array(files.length + 1);
+  const getSuffix = (file: number, number: number) =>
+    file === 0 ? `${number}` : `${moduleKeys[file - 1]}_${number}`;
   let templateSites = 0;
   const regions: ProgramRegion[] = [];
   let isInRegion = false;
@@ -1089,8 +1095,8 @@ export const specialize = (
     isInRegion = false;
     const added = [
       ...definitions.slice(first.definition).map(getDefinitionName),
-      ...codes.slice(first.code).map((code) => `Code${code.id}`),
-      ...loops.slice(first.loop).map((loop) => `Loop${loop.id}`),
+      ...codes.slice(first.code).map((code) => `Code${code.suffix}`),
+      ...loops.slice(first.loop).map((loop) => `Loop${loop.suffix}`),
     ];
     if (added.length > 0) regions.push({ names, definitions: added });
     return compiled;
@@ -1168,7 +1174,7 @@ export const specialize = (
   ) => {
     addDefinition(
       defineOperator(
-        `CodeRecord${id}`,
+        `CodeRecord${codes[id - 1].suffix}`,
         [],
         recordOf([
           ["id", numeral(id)],
@@ -1181,7 +1187,7 @@ export const specialize = (
         ]),
       ),
     );
-    return `CodeRecord${id}`;
+    return `CodeRecord${codes[id - 1].suffix}`;
   };
 
   const getNaming = (node: ts.Node, kind: string, literal: LiteralName) => {
@@ -1250,8 +1256,8 @@ export const specialize = (
     definitionFiles.push(file);
   };
   const define = (prefix: string, parameters: string[], body: Operand) => {
-    count += 1;
-    const name = `${prefix}${count}`;
+    counts[currentFile] += 1;
+    const name = `${prefix}${getSuffix(currentFile, counts[currentFile])}`;
     addDefinition(defineOperator(name, parameters, onLine(toCode(body), 2)));
     return name;
   };
@@ -2930,7 +2936,9 @@ export const specialize = (
 
   const fieldCode = (node: ts.PropertyDeclaration, initializer: ts.Expression) => {
     const id = codes.length + 1;
-    codes.push({ id, file: currentFile });
+    codeCounts[currentFile] += 1;
+    const suffix = getSuffix(currentFile, codeCounts[currentFile]);
+    codes.push({ id, file: currentFile, suffix });
     const evaluation = named(
       initializer,
       { isStrict: true, isAsyncGenerator: false },
@@ -2939,8 +2947,9 @@ export const specialize = (
     codes[id - 1] = {
       id,
       file: codes[id - 1].file,
+      suffix,
       definition: defineOperator(
-        `Code${id}`,
+        `Code${suffix}`,
         ["s", "f", "ctx", "args"],
         onLine(
           checked(
@@ -3178,7 +3187,9 @@ export const specialize = (
       locals,
     };
     const id = codes.length + 1;
-    codes.push({ id, file: currentFile });
+    codeCounts[currentFile] += 1;
+    const suffix = getSuffix(currentFile, codeCounts[currentFile]);
+    codes.push({ id, file: currentFile, suffix });
     const isPlain =
       isSimple &&
       !hasDuplicates &&
@@ -3559,16 +3570,17 @@ export const specialize = (
           : getSteps();
     const parameterList = ["s", "f", "ctx", "args"];
     if (slotCount > 0 && !isUnnamed) {
-      addDefinition(defineOperator(`Body${id}`, parameterList, onLine(run, 2)));
+      addDefinition(defineOperator(`Body${suffix}`, parameterList, onLine(run, 2)));
     }
     if (flavor === "async" && !isUnnamed) {
-      addDefinition(defineOperator(`AsyncBody${id}`, parameterList, onLine(run, 2)));
+      addDefinition(defineOperator(`AsyncBody${suffix}`, parameterList, onLine(run, 2)));
     }
     codes[id - 1] = {
       id,
       file: codes[id - 1].file,
+      suffix,
       definition: defineOperator(
-        `Code${id}`,
+        `Code${suffix}`,
         parameterList,
         onLine(
           flavor === "async" && !isUnnamed
@@ -3585,7 +3597,7 @@ export const specialize = (
                     "started",
                     apply("AsyncFunctionStep", [
                       apply("Val", ["cap"]),
-                      apply(`AsyncBody${id}`, ["cap.s", "f", "ctx", "args"]),
+                      apply(`AsyncBody${suffix}`, ["cap.s", "f", "ctx", "args"]),
                     ]),
                   ]),
                 ],
@@ -3600,7 +3612,7 @@ export const specialize = (
                     defineOperator(
                       "r",
                       [],
-                      apply(`Body${id}`, [
+                      apply(`Body${suffix}`, [
                         except("s", [[[pathTo("frame")], getFrame()]]),
                         "f",
                         "ctx",
@@ -4429,7 +4441,8 @@ export const specialize = (
     labels: string[],
   ): Code => {
     const id = loops.length + 1;
-    loops.push({ id, file: currentFile });
+    loopCounts[currentFile] += 1;
+    loops.push({ id, file: currentFile, suffix: getSuffix(currentFile, loopCounts[currentFile]) });
     const getLabels = () => setOf(labels.map(codeUnits));
     const getLoop = (lets: Operand) =>
       recordOf([
@@ -4608,7 +4621,8 @@ export const specialize = (
     const isAwait = ts.isForOfStatement(node) && node.awaitModifier !== undefined;
     if (isAwait) isAsync = true;
     const id = loops.length + 1;
-    loops.push({ id, file: currentFile });
+    loopCounts[currentFile] += 1;
+    loops.push({ id, file: currentFile, suffix: getSuffix(currentFile, loopCounts[currentFile]) });
     const initializer = node.initializer;
     const body = statement(node.statement, scope, []);
     let bind: CodeNode;
@@ -5530,7 +5544,7 @@ export const specialize = (
     });
     addDefinition(
       defineOperator(
-        `ModuleNode${number}`,
+        `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
           ["file", numeral(number)],
@@ -5566,7 +5580,7 @@ export const specialize = (
     const addNode = (code: Operand) =>
       addDefinition(
         defineOperator(
-          `ModuleNode${number}`,
+          `ModuleNode${moduleKeys[number - 1]}`,
           [],
           recordOf([
             ["file", numeral(number)],
@@ -5632,7 +5646,7 @@ export const specialize = (
   const jsonCode = (file: ProgramFile, number: number) => {
     addDefinition(
       defineOperator(
-        `ModuleNode${number}`,
+        `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
           ["file", numeral(number)],
@@ -5648,7 +5662,7 @@ export const specialize = (
   const rejectedCode = (number: number) => {
     addDefinition(
       defineOperator(
-        `ModuleNode${number}`,
+        `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
           ["file", numeral(number)],
@@ -5677,7 +5691,7 @@ export const specialize = (
     );
     addDefinition(
       defineOperator(
-        `ModuleNode${number}`,
+        `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
           ["file", numeral(number)],
@@ -5765,7 +5779,7 @@ export const specialize = (
     ["s", "f", "ctx", "args", "id"],
     "id",
     codes.length,
-    (code) => apply(`Code${code}`, ["s", "f", "ctx", "args"]),
+    (code) => apply(`Code${codes[code - 1].suffix}`, ["s", "f", "ctx", "args"]),
     "tla-ts can't call a function the program doesn't define",
   );
   defineDispatch(
@@ -5784,13 +5798,13 @@ export const specialize = (
     ["s", "ctx", "loop", "v"],
     "loop.id",
     loops.length,
-    (id) => apply(`Loop${id}`, ["s", "ctx", "loop", "v"]),
+    (id) => apply(`Loop${loops[id - 1].suffix}`, ["s", "ctx", "loop", "v"]),
     "tla-ts can't run a loop the program doesn't have",
   );
   for (const current of loops) {
     if (current.body !== undefined) {
       addDefinition(
-        defineOperator(`Loop${current.id}`, ["s", "ctx", "loop", "v"], onLine(current.body, 2)),
+        defineOperator(`Loop${current.suffix}`, ["s", "ctx", "loop", "v"], onLine(current.body, 2)),
         current.file,
       );
     }
@@ -5800,7 +5814,7 @@ export const specialize = (
     ["id"],
     "id",
     files.length === 1 && entry.kind === "script" ? 0 : files.length,
-    (number) => `ModuleNode${number}`,
+    (number) => `ModuleNode${moduleKeys[number - 1]}`,
     "tla-ts can't load a module the program doesn't have",
   );
   defineDispatch(
@@ -5891,6 +5905,7 @@ export const specialize = (
     ],
     evals: evals.hasCalls ? { entries: evalEntries, functions: functionEntries } : undefined,
     regions,
+    loopNames: loops.map((loop) => `Loop${loop.suffix}`),
     words,
     identifiers,
     isAsync,

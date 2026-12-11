@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
-import { checkModuleKeys, getModuleBlocks } from "../../src/typescript/spec/module-order";
+import {
+  checkModuleKeys,
+  getModuleBlocks,
+  getModuleKeys,
+} from "../../src/typescript/spec/module-order";
 import { createMemorySystem } from "../../src/typescript/system";
 
 const system = createMemorySystem(new Map([["package.json", JSON.stringify({ name: "shop" })]]), {
@@ -13,7 +17,9 @@ const getOrder = (imports: Record<string, string[]>) => {
     path: `/${path}.ts`,
     targets: new Map(imports[path].map((target) => [target, paths.indexOf(target) + 1])),
   }));
-  return getModuleBlocks(files, system).map((block) => block.map((file) => paths[file]));
+  return getModuleBlocks(files, getModuleKeys(files, system)).map((block) =>
+    block.map((file) => paths[file]),
+  );
 };
 
 describe("order a program's modules the same way in every program", () => {
@@ -46,7 +52,9 @@ describe("order a program's modules the same way in every program", () => {
       path: `/app/node_modules/.pnpm/${folder}/node_modules/react/index.js`,
       targets: new Map<string, number>(),
     }));
-    expect(getModuleBlocks(copies, system).flat().toSorted()).toEqual([0, 1]);
+    expect(getModuleBlocks(copies, getModuleKeys(copies, system)).flat().toSorted()).toEqual([
+      0, 1,
+    ]);
   });
 
   it("stops where two modules hash to one key", () => {
