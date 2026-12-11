@@ -16345,27 +16345,38 @@ ASSUME TLCFP(a) = -887695703
       "an invariant",
       "Inv == LET J == INSTANCE A WITH v <- w IN J!Inv",
       "INVARIANT Inv",
+      undefined,
       ['<<"X", 0>>', '<<"X", 0>>', '<<"X", 1>>', '<<"X", 1>>'],
     ],
     [
       "ENABLED",
       "Inv == ENABLED (LET J == INSTANCE A WITH v <- w IN J!Act)",
       "INVARIANT Inv",
+      undefined,
+      ['<<"X", 0>>', '<<"X", 0>>', '<<"X", 1>>', '<<"X", 1>>'],
+    ],
+    [
+      "ENABLED with coverage",
+      "Inv == ENABLED (LET J == INSTANCE A WITH v <- w IN J!Act)",
+      "INVARIANT Inv",
+      1,
       ['<<"X", 0>>', '<<"X", 0>>', '<<"X", 1>>', '<<"X", 1>>'],
     ],
     [
       "an action property",
       "Prop == [][LET J == INSTANCE A WITH v <- w IN J!Step \\/ w' = w]_w",
       "PROPERTY Prop",
+      undefined,
       ['<<"X", 0>>', '<<"X", 0>>'],
     ],
   ])(
     "evaluates a definition that a LET instance calls in %s at each call, as TLC finds it as an OpDefNode",
-    async (_title, definition, checked, expected) => {
+    async (_title, definition, checked, coverage, expected) => {
       const prints: string[] = [];
       const result = await check({
         source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE w\nI == INSTANCE A WITH v <- w\nInit == I!Init\nNext == I!Next\n${definition}\n====`,
         config: `INIT Init\nNEXT Next\n${checked}\nCHECK_DEADLOCK FALSE`,
+        coverage,
         loadModule: (name) =>
           name === "A"
             ? "---- MODULE A ----\nEXTENDS Naturals, TLC\nVARIABLE v\nX == PrintT(<<\"X\", v>>)\nInv == X /\\ X\nAct == X = X /\\ v' = v\nStep == X /\\ X /\\ v' = v + 1\nInit == v = 0\nNext == v < 1 /\\ v' = v + 1\n===="
@@ -16376,6 +16387,25 @@ ASSUME TLCFP(a) = -887695703
       expect(prints).toEqual(expected);
     },
   );
+
+  it("evaluates a definition that a LET instance calls under ENABLED at each call as it prints the call stack of an error, as TLC evaluates it again", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE w\nInit == w = 0\nNext == w' = w\nInv == ENABLED (LET J == INSTANCE A WITH v <- w IN J!Act)\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) =>
+        name === "A"
+          ? '---- MODULE A ----\nEXTENDS Naturals, TLC\nVARIABLE v\nX == PrintT(<<"X", v>>)\nAct == X = X /\\ v\' = 1 \\div (v - v)\n===='
+          : undefined,
+      onPrint: (text) => prints.push(text),
+    });
+    expect([prints, result.failure?.trailingOutput, result.failure?.exitCode]).toEqual([
+      ['<<"X", 0>>', '<<"X", 0>>'],
+      ['<<"X", 0>>', '<<"X", 0>>'],
+      75,
+    ]);
+  });
 
   it("counts each substitution a name passes through in an instance of an instance, as TLC evaluates the LazyValue of each", async () => {
     const lines = await getCoverageLines(
