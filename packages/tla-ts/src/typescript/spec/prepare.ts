@@ -563,9 +563,9 @@ const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime
 const REFERENCE_NODE = "26";
 
 export const getRuntimeNote = (version: string, preparedRealmKey: string, realmKey: string) =>
-  realmKey === preparedRealmKey || version.split(".")[0] === REFERENCE_NODE
+  realmKey === preparedRealmKey
     ? undefined
-    : `tla-ts prepares JS.tla for Node ${version}, which takes several seconds; Node ${REFERENCE_NODE} loads the prebuilt one`;
+    : `tla-ts prepares JS.tla for this Node's realm on Node ${version}, which takes several seconds; the prebuilt runtime holds another realm`;
 
 // Bun gives itself Node's version but has its own globals, so only Node records a realm.
 const recordNodeRealm = (query: RealmQuery) => {

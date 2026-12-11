@@ -94,28 +94,28 @@ describe("note a runtime that Node prepares at run time", () => {
   const realmKey = String(
     JSON.parse(readFileSync(join(PACKAGE, "dist/js-tla-runtime.json"), "utf8")).realmKey,
   );
+  const getNote = (version: string) =>
+    `tla-ts prepares JS.tla for this Node's realm on Node ${version}, which takes several seconds; the prebuilt runtime holds another realm`;
 
-  it("notes the runtime that another Node prepares for its own realm", () => {
-    expect(getRuntimeNote("24.22.1", realmKey, "[]")).toBe(
-      "tla-ts prepares JS.tla for Node 24.22.1, which takes several seconds; Node 26 loads the prebuilt one",
-    );
+  it("notes the runtime that Node prepares for a realm the build didn't record", () => {
+    expect(getRuntimeNote("24.22.1", realmKey, "[]")).toBe(getNote("24.22.1"));
   });
 
-  it("notes nothing on Node 26", () => {
-    expect(getRuntimeNote("26.13.1", realmKey, "[]")).toBeUndefined();
+  it("notes the runtime that Node 26 prepares for a realm the build didn't record", () => {
+    expect(getRuntimeNote("26.13.1", realmKey, "[]")).toBe(getNote("26.13.1"));
   });
 
   it("notes nothing where the realm is the one the build recorded", () => {
     expect(getRuntimeNote("24.22.1", realmKey, realmKey)).toBeUndefined();
   });
 
-  it("checks a program without a note where Node 26 prepares the runtime for another realm", () => {
+  it("prints the note once where the CLI prepares the runtime for another realm", () => {
     const copy = copyPackage((prepared) => ({ ...prepared, realmKey: "[]" }));
     writeFileSync(join(copy, "main.js"), "console.log(1);\n");
     const run = spawnSync(process.execPath, [join(copy, "dist/cli.js"), "main.js"], {
       cwd: copy,
       encoding: "utf8",
     });
-    expect([run.status, run.stderr]).toEqual([0, ""]);
+    expect([run.status, run.stderr]).toEqual([0, `${getNote(process.versions.node)}\n`]);
   });
 });
