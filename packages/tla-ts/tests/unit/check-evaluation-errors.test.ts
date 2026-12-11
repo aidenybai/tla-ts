@@ -3097,6 +3097,21 @@ describe("evaluation errors match TLC", () => {
     ]).toEqual([75, message ?? reason]);
   });
 
+  it.each([
+    ["[y, s \\in <<>> |-> 0]", "The domains of the parameters must be enumerable."],
+    ["[y \\in <<>>, s \\in {} |-> 0]", "The domains of the parameters must be enumerable."],
+    ["[y \\in {}, s \\in <<>> |-> 0]", undefined],
+  ])(
+    "checks the bound sets of %s in turn up to an empty one, as FcnParams$Enumerator does",
+    async (fcn, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nVARIABLE v\nInit == v = ${fcn}\nNext == UNCHANGED v\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(message);
+    },
+  );
+
   it("names the union it cannot enumerate, where TLC prints its enumerator's Java identity", async () => {
     const result = await checkModule("ASSUME \\A z \\in UNION <<{1}, Nat>> : TRUE");
     expect(result.violation?.message).toBe(
