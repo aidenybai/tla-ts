@@ -204,7 +204,10 @@ const Page = () => (
           <Post.Root
             href="https://x.com/bcherny/status/2102543349102338309"
             replies={486}
+            reposts={658}
             likes={6376}
+            bookmarks={5137}
+            views={2254497}
             author="Boris Cherny"
             handle="bcherny"
             avatar={`${import.meta.env.BASE_URL}post-bcherny.jpg`}
@@ -218,13 +221,22 @@ const Page = () => (
             </p>
             <p>
               TLA+ also works well. I sometimes combine Lean and TLA+ to look for issues around data
-              flow, concurrency, and state mgmt. …
+              flow, concurrency, and state mgmt.
             </p>
+            <p>
+              I don’t know either language well, but Claude is excellent at both. This approach is
+              super useful for formally modeling your code and finding bugs that a human probably
+              wouldn’t have spotted.
+            </p>
+            <p>Is formal verification the future of coding (or at least, bug finding)?</p>
           </Post.Root>
           <Post.Root
             href="https://x.com/poteto/status/2118416074601545968"
             replies={208}
-            likes={2959}
+            reposts={204}
+            likes={2958}
+            bookmarks={3135}
+            views={259314}
             author="lauren"
             handle="poteto"
             avatar={`${import.meta.env.BASE_URL}post-poteto.jpg`}
@@ -236,7 +248,8 @@ const Page = () => (
               while i’m quite bullish on formal methods, i think it’s worth tempering expectations
               and doing your own research on it (disclaimer: i am not an expert in it). it cannot
               guarantee your code is bug free, only that it matches the spec under certain
-              assumptions, and the specs come …
+              assumptions, and the specs come from what people want, not math. as long as we build
+              software for humans, nothing can prove that your spec is right, only you can judge. …
             </p>
           </Post.Root>
           <Paragraphs>{SHIFT_PARAGRAPHS}</Paragraphs>
@@ -311,7 +324,10 @@ const Page = () => (
           <Post.Root
             href="https://x.com/BHolmesDev/status/2127203647180410992"
             replies={2}
+            reposts={1}
             likes={44}
+            bookmarks={41}
+            views={5112}
             author="Ben Holmes"
             handle="BHolmesDev"
             avatar={`${import.meta.env.BASE_URL}post-bholmesdev.jpg`}
@@ -332,7 +348,10 @@ const Page = () => (
           <Post.Root
             href="https://x.com/steveruizok/status/2116552016218710389"
             replies={169}
+            reposts={730}
             likes={8816}
+            bookmarks={16055}
+            views={2374719}
             author="Steve Ruiz"
             handle="steveruizok"
             avatar={`${import.meta.env.BASE_URL}post-steveruizok.jpg`}
@@ -345,7 +364,10 @@ const Page = () => (
           <Post.Root
             href="https://x.com/poteto/status/2112736749281759566"
             replies={231}
+            reposts={402}
             likes={5286}
+            bookmarks={6175}
+            views={500937}
             author="lauren"
             handle="poteto"
             avatar={`${import.meta.env.BASE_URL}post-poteto.jpg`}
@@ -357,7 +379,8 @@ const Page = () => (
               there’s something really cool about asking your agent to draw a statechart
               (hypothetical example in this image), then using the /create-formal-verification-skill
               you made with pstack to find bugs through something like TLA+. you can both understand
-              your code better and how the …
+              your code better and how the user flow should work, and fix issues users would
+              otherwise see
             </p>
             <Post.Quote
               href="https://x.com/poteto/status/2111926622278521253"
@@ -442,7 +465,10 @@ const Page = () => (
           <Post.Root
             href="https://x.com/aidenybai/status/2113410369356226944"
             replies={58}
-            likes={986}
+            reposts={46}
+            likes={988}
+            bookmarks={334}
+            views={65976}
             author="Aiden Bai"
             handle="aidenybai"
             avatar={`${import.meta.env.BASE_URL}post-aidenybai.jpg`}
