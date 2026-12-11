@@ -469,6 +469,7 @@ export const buildCoverage = (
   const walking: Definition[] = [];
   const letBodies = new Map<Expression, Expression>();
   const applications = new Map<Expression, number[]>();
+  const instancedTops = new Map<number, number[]>();
   let unadopted: Expression | undefined;
 
   const resolve = (expression: Expression, name: string, locals: Local | undefined) => {
@@ -684,10 +685,17 @@ export const buildCoverage = (
           }
         }
         if (!environment.boundSubstitutions.lets.has(expression)) {
-          const instanced: number[] = [];
-          for (const definition of getHashtableOrder(expression.definitions)) {
-            // SANY's LetInNode holds the definitions a LET instance exports, not the copies they call.
-            if (definition.name === SELECTION_NAME || isCalledCopy(definition)) continue;
+          const parent = stack.at(-1) ?? -1;
+          const instanced = instancedTops.get(parent) ?? [];
+          instancedTops.set(parent, instanced);
+          // SANY's LetInNode holds the definitions a LET instance exports, not the copies they call or its substitutions.
+          const held = expression.definitions.filter(
+            (definition) =>
+              definition.name !== SELECTION_NAME &&
+              !isCalledCopy(definition) &&
+              !("isLetSubstitute" in definition),
+          );
+          for (const definition of getHashtableOrder(held)) {
             const start = coverage.expressions.length;
             walkDefinition({ definition, scope: inner });
             if (!isInstantiated(definition)) continue;

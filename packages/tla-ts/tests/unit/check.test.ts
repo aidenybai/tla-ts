@@ -16421,6 +16421,77 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("orders the definitions of a LET instance by the hash table of SANY's LetInNode, which holds no substitutions or called copies", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE w\nInit == w = 0\nNext == w' = (w + 1) % 3\nSpec == Init /\\ [][Next]_w\nInv == LET J == INSTANCE A WITH v <- w IN J!P /\\ (J!X \\/ TRUE)\n====",
+      config: "SPECIFICATION Spec\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      coverage: 1,
+      loadModule: (name) =>
+        name === "A"
+          ? "---- MODULE A ----\nEXTENDS Naturals\nVARIABLE v\nX == v < 2\nP == v < 5\nAct == v < 1 /\\ v' = v + 1\n===="
+          : undefined,
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 5, col 6 to line 5, col 10 of module A: 3",
+      "line 4, col 6 to line 4, col 10 of module A: 3",
+      "line 7, col 43 to line 7, col 62 of module M: 3",
+      "|line 7, col 43 to line 7, col 45 of module M: 3",
+      "|line 7, col 51 to line 7, col 61 of module M: 3",
+      "||line 7, col 51 to line 7, col 53 of module M: 3",
+      "|||line 7, col 38 to line 7, col 38 of module M: 6",
+      "||line 7, col 58 to line 7, col 61 of module M: 1",
+    ]);
+  });
+
+  it.each([
+    [
+      "an invariant",
+      "Inv == (LET J == INSTANCE A WITH v <- w IN J!P) /\\ (LET J == INSTANCE A WITH v <- w IN J!X \\/ TRUE)",
+      "INVARIANT Inv",
+      [
+        "line 7, col 8 to line 7, col 99 of module M: 3",
+        "|line 5, col 6 to line 5, col 10 of module A: 3",
+        "|line 4, col 6 to line 4, col 10 of module A: 3",
+        "|line 7, col 44 to line 7, col 46 of module M: 3",
+        "|line 7, col 88 to line 7, col 98 of module M: 3",
+        "||line 7, col 88 to line 7, col 90 of module M: 3",
+        "||line 7, col 95 to line 7, col 98 of module M: 1",
+      ],
+    ],
+    [
+      "an action property",
+      "AProp == [][(LET J == INSTANCE A WITH v <- w IN J!Act) \\/ LET J == INSTANCE A WITH v <- w IN J!X]_w",
+      "PROPERTY AProp",
+      [
+        "line 7, col 12 to line 7, col 99 of module M: 3",
+        "|line 7, col 13 to line 7, col 96 of module M: 3",
+        "||line 6, col 8 to line 6, col 26 of module A: 3",
+        "|||line 6, col 8 to line 6, col 12 of module A: 3",
+        "|||line 6, col 17 to line 6, col 26 of module A: 1",
+        "||line 4, col 6 to line 4, col 10 of module A: 2",
+        "||line 7, col 49 to line 7, col 53 of module M: 3",
+        "|||line 7, col 44 to line 7, col 44 of module M: 4",
+        "||line 7, col 94 to line 7, col 96 of module M: 2",
+        "|line 7, col 99 to line 7, col 99 of module M: 2",
+      ],
+    ],
+  ])(
+    "counts a definition that two LET instances of one module in %s share at the first one's line, as TLC keys CostModelNode children by SemanticNode",
+    async (_kind, definition, config, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE w\nInit == w = 0\nNext == w' = (w + 1) % 3\nSpec == Init /\\ [][Next]_w\n${definition}\n====`,
+        config: `SPECIFICATION Spec\n${config}\nCHECK_DEADLOCK FALSE`,
+        coverage: 1,
+        loadModule: (name) =>
+          name === "A"
+            ? "---- MODULE A ----\nEXTENDS Naturals\nVARIABLE v\nX == v < 2\nP == v < 5\nAct == v < 1 /\\ v' = v + 1\n===="
+            : undefined,
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("counts each substitution a name passes through in an instance of an instance, as TLC evaluates the LazyValue of each", async () => {
     const lines = await getCoverageLines(
       "---- MODULE N ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLES a, b\nA == a < 2 /\\ a' = a + K /\\ UNCHANGED b\nP == a + b + K >= 0\n====\n---- MODULE Mid ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLES p, q\nJ == INSTANCE Inner WITH K <- C + 1, a <- p, b <- q\nM == J!A\nPM == J!P\n====\nI == INSTANCE Mid WITH C <- 0, p <- x, q <- y\nInit == x = 0 /\\ y = 0\nNext == I!M \\/ (x = 2 /\\ UNCHANGED <<x, y>>)\nInv == I!PM /\\ I!J!P\n====",
