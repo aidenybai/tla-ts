@@ -2539,13 +2539,6 @@ export const compileToJsTla = (
       ),
     },
     {
-      name: "HostLearn",
-      arity: 1,
-      text: isHostLearned
-        ? `HostLearn(key) == Assert(FALSE, "tla-ts can't learn more than ${MOST_LEARNED_HOST_KEYS} answers of the host's Intl as the program runs")`
-        : `HostLearn(key) == [found |-> "unknown"]`,
-    },
-    {
       name: "HostFileLocation",
       arity: 1,
       text: `HostFileLocation(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${getHostFileLocation(file, system)}`).join("\n    [] ")}`,
@@ -2732,6 +2725,9 @@ export const compileToJsTla = (
   );
   const viewed = new Set(view.module.definitions.map((definition) => definition.name));
   const stubs = leaves.filter((leaf) => viewed.has(leaf.name));
+  const hostLearn = isHostLearned
+    ? `ProgramHostLearn(key) == Assert(FALSE, "tla-ts can't learn more than ${MOST_LEARNED_HOST_KEYS} answers of the host's Intl as the program runs")`
+    : `ProgramHostLearn(key) == [found |-> "unknown"]`;
   const getParts = <Tree>(
     ordered: ReturnType<typeof sortDefinitions>,
     getTree: (definition: CodeDefinition) => Tree | undefined,
@@ -2751,6 +2747,7 @@ export const compileToJsTla = (
     ),
     steps,
     ...(model.assumptions ?? []),
+    hostLearn,
     "====",
     "",
   ];
