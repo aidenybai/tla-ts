@@ -3136,6 +3136,23 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it("names no source for a number, where TLC names the last expression that produced the same number", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nVARIABLE x\nInit == x = <<DOMAIN [y \\in 3 |-> 0], \\E T \\in SUBSET 3 : TRUE>>\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.failure?.fingerprint?.reason, formatCallStackLines(result)]).toEqual([
+      "Attempted to compute the number of elements in the integer 3.",
+      [
+        "Line 3, column 9 to line 3, column 64 in M",
+        "Line 3, column 13 to line 3, column 64 in M",
+        "Line 3, column 39 to line 3, column 62 in M",
+        "Line 3, column 48 to line 3, column 55 in M",
+      ],
+    ]);
+  });
+
   it.each([
     ["\\E T \\in SUBSET 0 : TRUE", "Attempted to compute the number of elements in the integer 0."],
     [
