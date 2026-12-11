@@ -34,6 +34,7 @@ import { getHammerPeriod } from "./lp/lp-settings";
 import {
   getDoubleParameter,
   getZ3Parameter,
+  getZ3ParameterNames,
   isPortedParameter,
   PARAM_BOOL,
   PARAM_DOUBLE,
@@ -289,25 +290,12 @@ const BOOL_REWRITER_PARAMS = [
   "blast_distinct_threshold",
 ];
 
-const SMT_DESCRS = getModuleDescrs("smt", [
-  "mbqi",
-  "mbqi.max_iterations",
-  "arith.nl.rounds",
-  "arith.branch_cut_ratio",
-  "array.extensional",
-  "random_seed",
-  "auto_config",
-  "case_split",
-  "ematching",
-  "mbqi.id",
-  "phase_selection",
-  "qi.cost",
-  "qi.eager_threshold",
-  "qi.lazy_threshold",
-  "relevancy",
-  "restart_factor",
-  "restart_strategy",
-]);
+const SMT_KERNEL_DESCRS = getModuleDescrs("smt", getZ3ParameterNames("smt"));
+
+const SMT_DESCRS = joinDescrs(
+  SMT_KERNEL_DESCRS,
+  getDescrs("", [["fail_if_inconclusive", PARAM_BOOL, true]]),
+);
 
 const getSmtDouble = (environment: TacticEnvironment, params: TacticParams, name: string) => {
   const value = params.get(name);
@@ -916,8 +904,7 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
   [
     "ctx-solver-simplify",
     {
-      descrs: SMT_DESCRS,
-      isRejectingUnknown: false,
+      descrs: SMT_KERNEL_DESCRS,
       build: (environment, params) => {
         const getSimplifierParams = (tacticParams: TacticParams) => ({
           isMbqi: getBool(tacticParams, "mbqi", environment.isMbqi),
@@ -1631,7 +1618,6 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
     {
       isCatchingRewriterCancel: true,
       descrs: SMT_DESCRS,
-      isRejectingUnknown: false,
       isTrackingDependencies: true,
       build: runSmt,
     },

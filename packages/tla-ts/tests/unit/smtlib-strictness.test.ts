@@ -542,6 +542,38 @@ describe("messages of the reader, as Z3 5.3.2 prints them", () => {
     ]);
   });
 
+  it("reports a parameter that the smt tactics don't have", () => {
+    expect(
+      run([
+        "(declare-const x Int)",
+        "(assert (> x 2))",
+        "(check-sat-using (using-params smt :elim_and true))",
+        "(check-sat-using (using-params (and-then simplify smt) :foo_bar true))",
+        "(check-sat-using (using-params ctx-solver-simplify :fail_if_inconclusive true))",
+        "(check-sat-using (using-params smt :fail_if_inconclusive true :smt.relevancy 0))",
+      ]),
+    ).toEqual([
+      '(error "line 3 column 45: invalid using-params combinator, unknown parameter elim_and")',
+      '(error "line 4 column 64: invalid using-params combinator, unknown parameter foo_bar")',
+      '(error "line 5 column 73: invalid using-params combinator, unknown parameter fail_if_inconclusive")',
+      "sat",
+    ]);
+  });
+
+  it("sets up the smt tactic for the script's logic over its logic parameter", () => {
+    expect(
+      run([
+        "(set-logic QF_UFLIA)",
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(assert (> x (+ y 2)))",
+        "(assert (< x 10))",
+        "(check-sat-using (using-params smt :logic QF_LIA))",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 128)"]);
+  });
+
   it("checks the parameters of smt as the sat tactic's under sat.euf", () => {
     expect(
       run([
