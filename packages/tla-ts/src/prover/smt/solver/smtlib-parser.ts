@@ -437,6 +437,7 @@ const PB_OP_NAMES = new Map([
 ]);
 type OperatorPlugin =
   | "bv"
+  | "bv-extension"
   | "array"
   | "array-extension"
   | "datatype"
@@ -466,14 +467,10 @@ const THEORY_OPERATORS = new Map<string, OperatorPlugin>([
   ["repeat", "bv"],
   ["rotate_left", "bv"],
   ["rotate_right", "bv"],
-  ["ext_rotate_left", "bv"],
-  ["ext_rotate_right", "bv"],
   ["bit2bool", "bv"],
   ["ubv_to_int", "bv"],
   ["sbv_to_int", "bv"],
   ["int_to_bv", "bv"],
-  ["int2bv", "bv"],
-  ["mkbv", "bv"],
   ["store", "array"],
   ["select", "array"],
   ["const", "array"],
@@ -684,13 +681,15 @@ const BUILTIN_NAMES = new Set([
 
 const getOperatorPlugin = (name: string): OperatorPlugin | undefined =>
   THEORY_OPERATORS.get(name) ??
-  (BV_OP_NAMES.has(name)
-    ? "bv"
-    : SEQ_OP_NAMES.has(name) || CHAR_OP_NAMES.has(name)
-      ? "seq"
-      : FPA_OP_NAMES.has(name)
-        ? "fpa"
-        : THEORY_OPERATOR_PREFIXES.find((prefix) => name.startsWith(prefix[0]))?.[1]);
+  (BV_EXTENSION_NAMES.has(name)
+    ? "bv-extension"
+    : BV_OP_NAMES.has(name)
+      ? "bv"
+      : SEQ_OP_NAMES.has(name) || CHAR_OP_NAMES.has(name)
+        ? "seq"
+        : FPA_OP_NAMES.has(name)
+          ? "fpa"
+          : THEORY_OPERATOR_PREFIXES.find((prefix) => name.startsWith(prefix[0]))?.[1]);
 
 const FOLLOWED_HEADS = new Set(["root-obj", "_", "as"]);
 
@@ -1040,6 +1039,7 @@ export const createSmtlibReader = (
 ) => {
   const hasArith = logic === undefined || logicHasArith(logic);
   const hasBv = logic === undefined || logicHasBv(logic);
+  const hasBvExtensions = hasBv && (logic === undefined || BV_EXTENSION_LOGICS.has(logic));
   let logicChecker = createLogicChecker(manager, undefined);
   let isManagerMade = false;
   const sortDecls = new Map<string, SortDecl>(
@@ -1712,9 +1712,7 @@ export const createSmtlibReader = (
   };
 
   const isBvOpName = (name: string) =>
-    hasBv &&
-    BV_OP_NAMES.has(name) &&
-    (!BV_EXTENSION_NAMES.has(name) || logic === undefined || BV_EXTENSION_LOGICS.has(logic));
+    BV_OP_NAMES.has(name) && (BV_EXTENSION_NAMES.has(name) ? hasBvExtensions : hasBv);
 
   const mkBvApp = (name: string, args: number[], indices: number[], at: SExpr) => {
     const op = BV_OP_NAMES.get(name) ?? -1;
@@ -1916,21 +1914,23 @@ export const createSmtlibReader = (
   const isPluginLoaded = (plugin: OperatorPlugin) =>
     plugin === "bv"
       ? hasBv
-      : plugin === "array"
-        ? hasArrays
-        : plugin === "array-extension"
-          ? hasArrayExtensions
-          : plugin === "datatype"
-            ? logic === undefined || logicHasDatatype(logic)
-            : plugin === "datatype-extension" || plugin === "specrels"
-              ? logic === undefined || logic === "ALL"
-              : plugin === "seq"
-                ? hasSeq
-                : plugin === "fpa"
-                  ? hasFpa
-                  : plugin === "pb"
-                    ? logic === undefined || logicHasPb(logic)
-                    : restricted.hasFf;
+      : plugin === "bv-extension"
+        ? hasBvExtensions
+        : plugin === "array"
+          ? hasArrays
+          : plugin === "array-extension"
+            ? hasArrayExtensions
+            : plugin === "datatype"
+              ? logic === undefined || logicHasDatatype(logic)
+              : plugin === "datatype-extension" || plugin === "specrels"
+                ? logic === undefined || logic === "ALL"
+                : plugin === "seq"
+                  ? hasSeq
+                  : plugin === "fpa"
+                    ? hasFpa
+                    : plugin === "pb"
+                      ? logic === undefined || logicHasPb(logic)
+                      : restricted.hasFf;
 
   const isKnownOperator = (name: string) => {
     const plugin = getOperatorPlugin(name);
