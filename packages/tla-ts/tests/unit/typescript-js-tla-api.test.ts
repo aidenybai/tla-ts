@@ -718,17 +718,23 @@ describe("run a program on the files that a host passes, as Node runs it on them
         heldExports,
       });
 
-    it("agrees with Node", () => {
-      const files = {
-        "held.ts": getSource(true),
-        "diverge.mts": 'import { diverge } from "./held.ts";\ndiverge(true);\n',
-        "head.mts": 'import { head } from "./held.ts";\nhead(true);\n',
-      };
+    const nodeFiles = {
+      "held.ts": getSource(true),
+      "diverge.mts": 'import { diverge } from "./held.ts";\ndiverge(true);\n',
+      "head.mts": 'import { head } from "./held.ts";\nhead(true);\n',
+    };
+
+    it("agrees with Node that the diverging export runs out of heap", () => {
       expect(
-        runNode(files, "diverge.mts", { ...process.env, NODE_OPTIONS: "--max-old-space-size=20" })
-          .stderr,
+        runNode(nodeFiles, "diverge.mts", {
+          ...process.env,
+          NODE_OPTIONS: "--max-old-space-size=20",
+        }).stderr,
       ).toContain("JavaScript heap out of memory");
-      expect(runNode(files, "head.mts").stderr).toContain(
+    });
+
+    it("agrees with Node that the other export throws a TypeError", () => {
+      expect(runNode(nodeFiles, "head.mts").stderr).toContain(
         "TypeError: Cannot read properties of undefined (reading '0')",
       );
     });
