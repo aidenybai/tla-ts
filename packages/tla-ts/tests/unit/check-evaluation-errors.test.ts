@@ -3097,6 +3097,13 @@ describe("evaluation errors match TLC", () => {
     ]).toEqual([75, message ?? reason]);
   });
 
+  it("names the union it cannot enumerate, where TLC prints its enumerator's Java identity", async () => {
+    const result = await checkModule("ASSUME \\A z \\in UNION <<{1}, Nat>> : TRUE");
+    expect(result.violation?.message).toBe(
+      "Attempted to enumerate the nonenumerable set:\nUNION(<<{1}, Nat>>)",
+    );
+  });
+
   it("reports an overflowing cardinality without enumerating the set", async () => {
     const result = await checkModule("ASSUME Cardinality(SUBSET (1..31)) > 0");
     expect(result.violation?.message).toBe(
