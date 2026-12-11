@@ -1730,8 +1730,7 @@ export const frameModel = (
   };
   const getInstantiation = (constructor: Constructor, type: ts.Type) => {
     if (getTarget(constructor.returned) !== getTarget(type)) {
-      return constructor.typeParameters.length === 0 &&
-        checker.isTypeAssignableTo(constructor.returned, type)
+      return checker.isTypeAssignableTo(constructor.returned, type)
         ? new Map<ts.Type, ts.Type>()
         : undefined;
     }
@@ -2014,19 +2013,26 @@ export const frameModel = (
     };
     const getGroupParts = (isRun: boolean, groupMask: number) => {
       let found = RUNGS.map(() => NO_PARTS);
-      for (const group of constructorGroups) {
-        const typeConstructors = group.get(symbol);
-        if (typeConstructors === undefined) continue;
-        const missing = getRungMask(groupMask, (index) => found[index].length === 0);
-        if (missing === 0) break;
-        const parts = getParts(
-          typeConstructors.filter((constructor) => (constructor.runner !== undefined) === isRun),
-          missing,
-        );
-        const before = found;
-        found = mapRungs(groupMask, [before, parts], (index) =>
-          before[index].length > 0 ? before[index] : parts[index],
-        );
+      for (const isExact of [true, false]) {
+        for (const group of constructorGroups) {
+          const typeConstructors = group
+            .get(symbol)
+            ?.filter((constructor) => (constructor.runner !== undefined) === isRun);
+          if (
+            typeConstructors === undefined ||
+            typeConstructors.some((constructor) => getTarget(constructor.returned) === symbol) !==
+              isExact
+          ) {
+            continue;
+          }
+          const missing = getRungMask(groupMask, (index) => found[index].length === 0);
+          if (missing === 0) break;
+          const parts = getParts(typeConstructors, missing);
+          const before = found;
+          found = mapRungs(groupMask, [before, parts], (index) =>
+            before[index].length > 0 ? before[index] : parts[index],
+          );
+        }
       }
       return found;
     };
