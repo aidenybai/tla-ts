@@ -102,7 +102,7 @@ import {
 } from "./smtlib-parser";
 import { solveParallel } from "./parallel-tactic";
 import { solveAssuming, solveGoal } from "./solver";
-import { tseitinCnf } from "./tseitin-cnf";
+import { TseitinCnfTactic } from "./tseitin-cnf";
 import {
   type TacticParam,
   type TacticParams,
@@ -157,6 +157,19 @@ export interface TacticEnvironment {
 export const destroyTactics = (destructors: (() => void)[]) => {
   for (let index = destructors.length - 1; index >= 0; index--) destructors[index]();
   destructors.length = 0;
+};
+
+const mkTseitinCnfCoreTactic = (environment: TacticEnvironment) => {
+  const tactic = new TseitinCnfTactic(environment.manager);
+  environment.destructors.push(() => tactic.release());
+  // Z3's mk_tseitin_cnf_core_tactic wraps the tactic in clean, which cleans it up after each run that returns.
+  return withCleanup(
+    inPlace((goal) => {
+      tactic.run(goal);
+      tactic.cleanup();
+    }),
+    () => tactic.cleanup(),
+  );
 };
 
 const mkSimplifyTactic = (environment: TacticEnvironment, options: RewriterOptions) => {
@@ -1015,7 +1028,7 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
     {
       descrs: TSEITIN_DESCRS,
       isTrackingDependencies: true,
-      build: (environment) => inPlace((goal) => tseitinCnf(environment.manager, goal)),
+      build: (environment) => mkTseitinCnfCoreTactic(environment),
     },
   ],
   [
@@ -1030,19 +1043,13 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
           isEliminatingAnd: true,
           isBlastingDistinct: true,
         });
-        return inPlace((goal) => {
-          const original = new RefVector(manager);
-          for (const form of goal.forms.items) original.push(form);
-          try {
-            tseitinCnf(manager, goal);
-          } catch (error) {
-            if (!(error instanceof SmtTacticError)) throw error;
-            simplify.run(goal);
-            if (!goal.isDecided()) tseitinCnf(manager, goal);
-          } finally {
-            original.reset();
-          }
-        });
+        return runOrElse([
+          mkTseitinCnfCoreTactic(environment),
+          runAndThen(
+            inPlace((goal) => simplify.run(goal)),
+            mkTseitinCnfCoreTactic(environment),
+          ),
+        ]);
       },
     },
   ],

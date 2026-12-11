@@ -4630,3 +4630,44 @@ describe("tactics, as Z3 5.3.2 sizes the caches of their rewriters", () => {
     ).toEqual(expected);
   });
 });
+
+describe("tseitin-cnf, as Z3 5.3.2 frees the terms it keeps", () => {
+  it.each([
+    [
+      "keeps the goal's formulas in or-else's copy and its shared subterms until clean",
+      "(or p (fp.isZero (fp.add RNA (fp #b0 #b011 #b0000) h)))",
+      "(check-sat-using (then fpa2bv tseitin-cnf smt))",
+      ["sat", "(:rlimit 13894)", "((e (_ NaN 3 5))\n (h (_ -zero 3 5)))"],
+    ],
+    [
+      "keeps the goal's formulas in or-else's copy",
+      "(= (fp.neg (fp #b0 #b011 #b0000)) (fp.min (_ +zero 3 5) h))",
+      "(check-sat-using (then fpa2bv simplify tseitin-cnf bit-blast smt))",
+      ["sat", "(:rlimit 1034)", "((e (_ NaN 3 5))\n (h (fp #b1 #b011 #x0)))"],
+    ],
+    [
+      "keeps its shared subterms until clean",
+      "(fp.isNegative (fp.min (fp.roundToIntegral RTZ h) (fp.rem (fp #b0 #b011 #b0000) (_ +zero 3 5))))",
+      "(check-sat-using (then fpa2bv simplify tseitin-cnf bit-blast smt))",
+      ["sat", "(:rlimit 5722)", "((e (_ NaN 3 5))\n (h (fp #b1 #b011 #x1)))"],
+    ],
+    [
+      "frees its shared subterms by id",
+      "(fp.isNormal (fp.sqrt RTP h))",
+      "(check-sat-using (then fpa2bv tseitin-cnf smt))",
+      ["sat", "(:rlimit 65766)", "((e (_ NaN 3 5))\n (h (fp #b0 #b000 #xd)))"],
+    ],
+  ])("%s", (_title, assertion, command, expected) => {
+    expect(
+      run([
+        "(declare-const p Bool)",
+        "(declare-const e (_ FloatingPoint 3 5))",
+        "(declare-const h (_ FloatingPoint 3 5))",
+        `(assert ${assertion})`,
+        command,
+        "(get-info :rlimit)",
+        "(get-value (e h))",
+      ]),
+    ).toEqual(expected);
+  });
+});
