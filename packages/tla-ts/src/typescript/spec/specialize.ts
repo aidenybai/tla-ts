@@ -41,6 +41,7 @@ import {
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
 import { getPatches, getSourceString } from "./units";
+import { getOriginalText } from "./javascript-syntax";
 import {
   type EvalEntry,
   type EvalSources,
@@ -5826,7 +5827,7 @@ export const specialize = (
   const sources = sourceFiles.map((sourceFile) =>
     getSourceString(
       (sourceSegments.get(sourceFile) ?? [])
-        .map((segment) => sourceFile.text.slice(segment.start, segment.end))
+        .map((segment) => getOriginalText(sourceFile).slice(segment.start, segment.end))
         .join(""),
     ),
   );
