@@ -7,14 +7,17 @@ import { version } from "../package.json";
 import { getErrorExitCode, TlaHeapLimitError } from "./errors";
 import {
   createHeldOutput,
+  createPipedOutput,
   flushHeldOutput,
   getHeldOutput,
   type HeldOutput,
   holdWrite,
   releaseOutOfHeap,
+  reportOutOfHeap,
   waitForRelease,
   writeAll,
 } from "./cli/held-output";
+import { getChildGroup } from "./cli/shared-groups";
 import { CHECK_STACK_MB, listProcessKeys } from "./worker";
 
 const JAVA_TMPDIR_PROPERTY = "-Djava.io.tmpdir=";
@@ -41,6 +44,22 @@ const reportCrash = (error: unknown) => {
   process.exit(1);
 };
 
+const startWorker = (argv: string[], workerData: object) => {
+  const threads = process.getBuiltinModule("node:worker_threads");
+  return new threads.Worker(new URL(import.meta.url), {
+    argv,
+    workerData: {
+      mainGlobals: Object.getOwnPropertyNames(globalThis),
+      mainProcessKeys: listProcessKeys(),
+      ...workerData,
+    },
+    resourceLimits: {
+      stackSizeMb: CHECK_STACK_MB,
+      maxOldGenerationSizeMb: Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20),
+    },
+  });
+};
+
 const runOnWorker = (heldExports: readonly number[]) => {
   const heapMb = Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20);
   const held = createHeldOutput();
@@ -55,17 +74,7 @@ const runOnWorker = (heldExports: readonly number[]) => {
     process.removeListener("SIGINT", flushOnSignal);
     process.removeListener("SIGTERM", flushOnSignal);
   });
-  const threads = process.getBuiltinModule("node:worker_threads");
-  new threads.Worker(new URL(import.meta.url), {
-    argv: process.argv.slice(2),
-    workerData: {
-      mainGlobals: Object.getOwnPropertyNames(globalThis),
-      mainProcessKeys: listProcessKeys(),
-      heldOutput: held,
-      heldExports,
-    },
-    resourceLimits: { stackSizeMb: CHECK_STACK_MB, maxOldGenerationSizeMb: heapMb },
-  })
+  startWorker(process.argv.slice(2), { heldOutput: held, heldExports })
     .on("error", (error: Error & { code?: string }) => {
       if (error.code !== "ERR_WORKER_OUT_OF_MEMORY") {
         flushHeldOutput(held);
@@ -103,6 +112,21 @@ void import("./cli/shared").then((shared) => {
   const isProgram = process.argv.slice(2).some(shared.isProgramArgument);
   const isMain = !isProgram || process.getBuiltinModule("node:worker_threads").isMainThread;
   if (isMain) process.on("uncaughtException", reportCrash);
+  const group = isProgram && isMain ? getChildGroup() : undefined;
+  if (group !== undefined) {
+    return void startWorker(process.argv.slice(3), {
+      heldOutput: createPipedOutput(),
+      heldExports: group.heldExports,
+      sharedGroup: { first: group.first, count: group.count },
+    })
+      .on("error", (error: Error & { code?: string }) => {
+        if (error.code !== "ERR_WORKER_OUT_OF_MEMORY") reportCrash(error);
+        reportOutOfHeap();
+      })
+      .on("exit", (code) => {
+        process.exitCode = code;
+      });
+  }
   if (isProgram && isMain) return runOnWorker([]);
   // Node's worker_threads, loaded before ./cli/run, slows a TLA+ check by up to 9%, and only a program runs on a worker.
   const held = isProgram ? getHeldOutput() : undefined;

@@ -2520,6 +2520,63 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("keeps checking a shared run's files after a check aborts Node on the heap", () => {
+    const GROWS_SET =
+      'import { isMainThread } from "node:worker_threads";\nimport fs from "node:fs";\nconst read = fs.readFileSync;\nif (!isMainThread) {\n  fs.readFileSync = (path, ...rest) => {\n    if (String(path).endsWith("grows.mjs")) {\n      const grown = new Set();\n      for (let index = 0; ; index += 1) grown.add({ index });\n    }\n    return read(path, ...rest);\n  };\n}\n';
+    const runShared = (late: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "grows-set.mjs"), GROWS_SET);
+      writeFileSync(join(directory, "small.mjs"), 'console.log("small");\n');
+      writeFileSync(join(directory, "grows.mjs"), 'console.log("grows");\n');
+      writeFileSync(join(directory, "late.mjs"), late);
+      return {
+        node: runNode(directory, "late.mjs"),
+        result: spawnSync(
+          process.execPath,
+          [
+            "--max-old-space-size=200",
+            "--import=./grows-set.mjs",
+            DIST_CLI,
+            "-shared",
+            "small.mjs",
+            "grows.mjs",
+            "late.mjs",
+          ],
+          { cwd: directory, encoding: "utf8" },
+        ),
+      };
+    };
+
+    it("agrees with Node", () => {
+      const run = runShared('console.log("late");\n');
+      expect(run.node.status).toBe(0);
+      expect(run.result.status).toBe(255);
+      expect(
+        run.result.stdout.match(/^(Checking |tla-ts checks |Model checking completed).*$/gm),
+      ).toEqual([
+        "Checking small.mjs",
+        "Model checking completed. No error has been found.",
+        "tla-ts checks grows.mjs alone [heap-split]: its group ran out of Node's heap",
+        "Checking grows.mjs",
+        "Checking late.mjs",
+        "Model checking completed. No error has been found.",
+      ]);
+      expect(run.result.stderr).toMatch(
+        /^TlaHeapLimitError: tla-ts can't check this program within Node's default heap of \d+ MB\n$/,
+      );
+    });
+
+    it("rejects another result", () => {
+      const run = runShared('throw new RangeError("late");\n');
+      expect(run.node.status).toBe(1);
+      expect(run.result.status).toBe(255);
+      expect(run.result.stdout).toContain("Checking late.mjs");
+      expect(run.result.stderr).toMatch(
+        /^TlaHeapLimitError: tla-ts can't check this program within Node's default heap of \d+ MB\n[^]*RangeError: late/,
+      );
+    });
+  });
+
   describe("stops only the export whose check runs out of the heap that Node gives it", () => {
     const getModule = (isExported: boolean) =>
       `${isExported ? "export " : ""}const diverge = (isLooped: boolean): number => {\n  const out: unknown[] = [];\n  while (isLooped) out.push(out.slice());\n  return out.length;\n};\n\nexport const thrower = (isThrown: boolean): number => {\n  if (isThrown) throw new RangeError("thrown");\n  return 1;\n};\n`;
