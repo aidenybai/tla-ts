@@ -14,7 +14,7 @@ export const useMazeCard = (search: Search | undefined): ChartCard => {
     const canvas = document.createElement("canvas");
     canvas.style.cssText = `position:fixed;left:-9999px;width:${BOARD_WIDTH_PX}px;height:${BOARD_HEIGHT_PX}px`;
     document.body.append(canvas);
-    const scene = createMazeScene(canvas);
+    const scene = createMazeScene(canvas, false);
     const statesById = new Map(search.checkedStates.map((state) => [state.id, state]));
     if (scene)
       setImages(
