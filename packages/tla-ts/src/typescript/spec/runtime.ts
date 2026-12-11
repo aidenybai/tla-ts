@@ -24,7 +24,7 @@ import {
   getPatchedDefinitions,
   type Library,
 } from "./library";
-import type { HostRealm, RuntimeRealm } from "./realm";
+import type { HostLocale, HostRealm, RuntimeRealm } from "./realm";
 import { CALENDAR_TABLES } from "../calendars";
 import { DATE_FORMATS } from "../date-formats";
 import { REJECTED_TIME_ZONES, TIME_ZONE_DATA, TIME_ZONES } from "../time-zones";
@@ -2687,14 +2687,27 @@ export const getHostCalendars = (text: string, words: ReadonlySet<string>) => {
   ];
 };
 
+export const getLocaleEntry = (locale: HostLocale | undefined) =>
+  locale === undefined
+    ? recordOf([["found", string("invalid")]])
+    : recordOf([
+        ["found", string("locale")],
+        ["canonical", codeUnits(locale.canonical)],
+        ["lookup", setOf(locale.lookup.map(string))],
+        ["bestFit", setOf(locale.bestFit.map(string))],
+        ["differs", setOf(locale.differs.map(string))],
+      ]);
+
 export const getHostLocale = (
   text: string,
   words: ReadonlySet<string>,
   answers: ReadonlySet<string>,
   literals: ReadonlySet<string>,
   realm: HostRealm,
+  learned: readonly string[],
 ): Pick<CodeDefinition, "code" | "text"> => {
   if (
+    learned.length === 0 &&
     !["Intl", "toLocaleString", "localeCompare", "toLocaleLowerCase", "toLocaleUpperCase"].some(
       (word) => words.has(word),
     )
@@ -2707,25 +2720,16 @@ export const getHostLocale = (
       ...[...literals].filter((literal) => literal.length <= 60),
       realm.locale,
       ...[...answers].filter((answer) => /^[A-Za-z0-9-]{2,60}$/.test(answer)),
+      ...learned,
     ]),
   ].filter((tag) => realm.getLocale !== undefined || recorded.has(tag));
   const entries = new Map<string, CodeNode>();
   for (const tag of tags) {
     const locale = realm.getLocale === undefined ? recorded.get(tag)?.locale : realm.getLocale(tag);
-    if (locale === undefined) {
-      entries.set(tag, recordOf([["found", string("invalid")]]));
-      continue;
-    }
-    const getSet = (services: string[]) => setOf(services.map(string));
-    const entry = recordOf([
-      ["found", string("locale")],
-      ["canonical", codeUnits(locale.canonical)],
-      ["lookup", getSet(locale.lookup)],
-      ["bestFit", getSet(locale.bestFit)],
-      ["differs", getSet(locale.differs)],
-    ]);
+    const entry = getLocaleEntry(locale);
     entries.set(tag, entry);
-    if (!entries.has(locale.canonical)) entries.set(locale.canonical, entry);
+    if (locale !== undefined && !entries.has(locale.canonical))
+      entries.set(locale.canonical, entry);
   }
   return entries.size === 0
     ? { text: `HostLocale(tag) == [found |-> "unknown"]` }

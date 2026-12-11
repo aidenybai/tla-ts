@@ -113,17 +113,18 @@ export const checkWithClock = async (
     ].join(" ");
   const reported = new Map<string, number>();
   let reportedStatistics: SearchStatistics | undefined;
-  const createAttempt = (): Attempt => {
+  const createAttempt = (hostKeys: readonly Value[]): Attempt => {
     let printCount = 0;
     const counts = new Map<string, number>();
     return {
       onPrint: (text) => {
         printCount++;
-        if (printCount <= printedCount) return;
+        if (printCount <= printedCount || hostKeys.length > 0) return;
         printedCount = printCount;
         print(text);
       },
       onProgress: (progress) => {
+        if (hostKeys.length > 0) return;
         if (progress.kind === "progress") {
           const statistics = progress.statistics;
           if (
@@ -146,7 +147,7 @@ export const checkWithClock = async (
     };
   };
   const transfer = (options.workers ?? 1) < 2 ? undefined : await import("./transfer");
-  const checkAttempt = (attemptOptions: CheckOptions & CliSettings) => {
+  const checkAttempt = (attemptOptions: CheckOptions & CliSettings, hostKeys: readonly Value[]) => {
     const config =
       typeof attemptOptions.config === "string"
         ? parseConfig(attemptOptions.config, attemptOptions.version)
@@ -156,7 +157,7 @@ export const checkWithClock = async (
         attemptOptions.onProgress?.({ kind: "sequential-fallback", string: createdString });
       }
       return checkSequentially(
-        { ...attemptOptions, config, ...createAttempt() },
+        { ...attemptOptions, config, ...createAttempt(hostKeys) },
         startedAt,
         clock,
         { isTypedTierSkipped: true },
@@ -176,35 +177,66 @@ export const checkWithClock = async (
       config.possible.length > 0 ||
       (attemptOptions.moduleOperators?.length ?? 0) > 0;
     if (isSequential)
-      return checkSequentially({ ...attemptOptions, config, ...createAttempt() }, startedAt, clock);
-    return checkSequentially({ ...attemptOptions, config, ...createAttempt() }, startedAt, clock, {
-      checkInParallel: (search, description) =>
-        search.spec.init === undefined ||
-        search.spec.next === undefined ||
-        search.properties.liveness.length > 0 ||
-        description.isNextOverlapping ||
-        search.isImpure()
-          ? undefined
-          : checkWithWorkers(
-              config,
-              attemptOptions,
-              createAttempt(),
-              fallBack,
-              transfer.createStateEncoder,
-            ),
-    });
+      return checkSequentially(
+        { ...attemptOptions, config, ...createAttempt(hostKeys) },
+        startedAt,
+        clock,
+      );
+    return checkSequentially(
+      { ...attemptOptions, config, ...createAttempt(hostKeys) },
+      startedAt,
+      clock,
+      {
+        checkInParallel: (search, description) =>
+          search.spec.init === undefined ||
+          search.spec.next === undefined ||
+          search.properties.liveness.length > 0 ||
+          description.isNextOverlapping ||
+          search.isImpure()
+            ? undefined
+            : checkWithWorkers(
+                config,
+                attemptOptions,
+                createAttempt(hostKeys),
+                fallBack,
+                transfer.createStateEncoder,
+              ),
+      },
+    );
   };
   const checkLearning = async (
     attemptOptions: CheckOptions & CliSettings,
   ): Promise<CheckResult> => {
+    const learnKeys = attemptOptions.learnKeys;
+    if (learnKeys === undefined) return checkAttempt(attemptOptions, []);
+    const hostKeys: Value[] = [];
+    const answerHost = attemptOptions.answerHost;
+    const natives = attemptOptions.natives;
     try {
-      return await checkAttempt(attemptOptions);
+      const result = await checkAttempt(
+        answerHost === undefined || natives === undefined
+          ? attemptOptions
+          : {
+              ...attemptOptions,
+              natives: {
+                ...natives,
+                getOverrides: (name, callReplaced, definitionNames) =>
+                  natives.getOverrides(name, callReplaced, definitionNames, {
+                    answerHost,
+                    keys: hostKeys,
+                  }),
+              },
+            },
+        hostKeys,
+      );
+      if (hostKeys.length === 0) return result;
     } catch (error) {
-      if (!(error instanceof TlaEvalSourceError) || attemptOptions.learnEvalSource === undefined) {
-        throw error;
+      if (error instanceof TlaEvalSourceError) {
+        return checkLearning({ ...attemptOptions, ...learnKeys([...hostKeys, error.key]) });
       }
-      return checkLearning({ ...attemptOptions, ...attemptOptions.learnEvalSource(error.key) });
+      if (hostKeys.length === 0) throw error;
     }
+    return checkLearning({ ...attemptOptions, ...learnKeys(hostKeys) });
   };
   const natives =
     options.natives === undefined && options.preparedModules !== undefined
