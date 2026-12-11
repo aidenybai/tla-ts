@@ -911,6 +911,7 @@ RECURSIVE HostLocale(_)
 RECURSIVE HostCalendarYear(_)
 RECURSIVE HostCalendarMonthDay(_)
 RECURSIVE HostIntl(_)
+RECURSIVE HostLearn(_)
 RECURSIVE TestResult(_)
 RECURSIVE HasClass(_, _, _)
 RECURSIVE CanonicalizeKeyedCollectionKey(_)
@@ -1962,6 +1963,8 @@ RECURSIVE IsTypeSequenceFrom(_, _, _)
 RECURSIVE ReadIntlOptions(_, _, _, _, _)
 RECURSIVE IntlConstruct(_, _, _, _, _)
 RECURSIVE IsDateTimeFormatConflict(_)
+RECURSIVE HostIntlAnswer(_)
+RECURSIVE HostLocaleAnswer(_)
 RECURSIVE CanonicalizeLocaleList(_, _)
 RECURSIVE CanonicalizeLocalesFrom(_, _, _, _, _)
 RECURSIVE CanonicalizeLocale(_, _, _)
@@ -12287,6 +12290,10 @@ HostCalendarMonthDay(key) == [found |-> "unknown"]
 \* the digits of a currency. Else found is "unknown", where the host's table leaves the key out,
 \* and "none" where the host has no Intl, as engine262 has none.
 HostIntl(key) == [found |-> "none"]
+\* HostLearn(<<"intl", key>>) or HostLearn(<<"locale", tag>>): what the host gives for a key of
+\* HostIntl or a tag of HostLocale that their tables leave out, as they give it, which a check
+\* learns as it runs. Else found is "unknown".
+HostLearn(key) == [found |-> "unknown"]
 \* A run whose jobs leave a promise rejected that nothing handles fails with the promise's reason, as
 \* Node fails such a script (HostPromiseRejectionTracker, §27.2.1.9).
 TestResult(r) ==
@@ -20824,6 +20831,10 @@ IsDateTimeFormatConflict(read) ==
   LET styled == read[SV("dateStyle")] # Empty \/ read[SV("timeStyle")] # Empty
       components == {DateTimeFormatOptions[i].property : i \in 1..11}
   IN styled /\ \E key \in components : read[key] # Empty
+\* HostIntl's answer to a key, and HostLocale's to a tag, or where their tables leave it out, what
+\* HostLearn gives.
+HostIntlAnswer(key) == LET found == HostIntl(key) IN IF found.found = "unknown" THEN HostLearn(<<"intl", key>>) ELSE found
+HostLocaleAnswer(tag) == LET found == HostLocale(tag) IN IF found.found = "unknown" THEN HostLearn(<<"locale", tag>>) ELSE found
 \* CanonicalizeLocaleList (ECMA-402 §9.2.1), as a list of canonical tags, which reads whether a tag
 \* is valid and its canonical form from HostLocale. A list longer than any a program makes stops,
 \* which would take that many steps to walk.
@@ -20854,7 +20865,7 @@ CanonicalizeLocalesFrom(s, o, k, len, seen) ==
 \* A tag's canonical form appended to seen where it isn't there yet: IsStructurallyValidLanguageTag
 \* and CanonicalizeUnicodeLocaleId, as the host answers them.
 CanonicalizeLocale(s, tag, seen) ==
-  LET host == HostLocale(tag) IN
+  LET host == HostLocaleAnswer(tag) IN
   CASE host.found = "invalid" -> ThrowError(s, "RangeError")
     [] host.found = "locale" -> Ok(s, IF host.canonical \in Range(seen) THEN seen ELSE Append(seen, host.canonical))
     [] OTHER -> Unsupported(s, N("Unsupported: a locale the host's table leaves out"))
@@ -20864,7 +20875,7 @@ FilterLocales(s, service, requested, options) ==
   LET o == IF options = Undefined THEN OrdinaryObjectCreate(s, Null) ELSE ToObject(s, options) IN IF IsAbrupt(o) THEN o ELSE
   LET matcher == GetStringOption(o.s, Val(o), SV("localeMatcher"), {N("lookup"), N("best fit")}, N("best fit")) IN
   IF IsAbrupt(matcher) THEN matcher ELSE
-  LET hosts == [i \in DOMAIN requested |-> HostLocale(requested[i])]
+  LET hosts == [i \in DOMAIN requested |-> HostLocaleAnswer(requested[i])]
       supported(i) == service \in (IF Val(matcher) = N("lookup") THEN hosts[i].lookup ELSE hosts[i].bestFit)
   IN IF \E i \in DOMAIN requested : hosts[i].found # "locale" \/ service \in hosts[i].differs
      THEN Unsupported(matcher.s, N("Unsupported: a locale the host's table leaves out"))
@@ -20990,7 +21001,7 @@ NumberFormatConstruct(s, newTarget, locales, options) ==
   LET notation == GetStringOption(units.s, Val(opts), SV("notation"), {N("standard"), N("scientific"), N("engineering"), N("compact")}, N("standard")) IN
   IF IsAbrupt(notation) THEN notation ELSE
   LET style == Val(units).style
-      digits == IF style = N("currency") /\ Val(notation) = N("standard") THEN HostIntl(<<"currencyDigits", Val(units).currency>>) ELSE Empty
+      digits == IF style = N("currency") /\ Val(notation) = N("standard") THEN HostIntlAnswer(<<"currencyDigits", Val(units).currency>>) ELSE Empty
   IN IF digits # Empty /\ digits.found # "digits" THEN Unsupported(notation.s, N("Unsupported: a currency the host's table leaves out")) ELSE
   LET defaults == CASE digits # Empty -> <<digits.digits, digits.digits>> [] style = N("percent") -> <<0, 0>> [] OTHER -> <<0, 3>>
       rounding == NumberFormatDigitOptions(notation.s, Val(opts), defaults[1], defaults[2], Val(notation))
@@ -21036,7 +21047,7 @@ IntlMathematicalKey(s, value) ==
 \* The answer of HostIntl to a service's method of an object of options config with arguments
 \* args, which stops where the host's table leaves it out.
 IntlAnswer(s, service, config, method, args) ==
-  LET answer == HostIntl(<<service, config, method, args>>) IN
+  LET answer == HostIntlAnswer(<<service, config, method, args>>) IN
   CASE answer.found = "error" -> ThrowError(s, answer.error)
     [] answer.found \in {"options", "parts", "value", "array", "segments", "rank"} -> Ok(s, answer)
     [] OTHER -> Unsupported(s, N("Unsupported: a value the host's Intl table leaves out"))
@@ -21204,7 +21215,7 @@ LocaleConstruct(s, newTarget, tag, options) ==
   LET opts == IF options = Undefined THEN OrdinaryObjectCreate(text.s, Null) ELSE ToObject(text.s, options) IN
   IF IsAbrupt(opts) THEN opts ELSE
   \* A Locale's tag is a valid one.
-  LET host == IF IsObject(tag) /\ O(o.s, tag).class = "intlLocale" THEN [found |-> "locale"] ELSE HostLocale(Val(text).value) IN
+  LET host == IF IsObject(tag) /\ O(o.s, tag).class = "intlLocale" THEN [found |-> "locale"] ELSE HostLocaleAnswer(Val(text).value) IN
   IF host.found = "invalid" THEN ThrowError(opts.s, "RangeError")
   ELSE IF host.found # "locale" THEN Unsupported(opts.s, N("Unsupported: a locale the host's table leaves out")) ELSE
   LET language == GetAnyStringOption(opts.s, Val(opts), SV("language")) IN IF IsAbrupt(language) THEN language

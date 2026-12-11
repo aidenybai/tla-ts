@@ -552,7 +552,7 @@ const checkSpec = async (
       const getLearnedSpec = (input: LearnedInput): LearnedSpec => {
         const learnedConfig = readConfig(input);
         if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
-        const learnInput = input.learnEvalSource;
+        const learnInput = input.learnKeys;
         return {
           source: input.source,
           config: learnedConfig,
@@ -560,13 +560,15 @@ const checkSpec = async (
             getRuntimeInvariantSource(name) ?? input.loadModule(name) ?? loadFile(name),
           preparedModules: input.preparedModules,
           getWorkerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
-          learnEvalSource: learnInput && ((key) => getLearnedSpec(learnInput(key))),
+          learnKeys: learnInput && ((keys) => getLearnedSpec(learnInput(keys))),
+          answerHost: input.answerHost,
         };
       };
-      const learnCompiled = compiled?.learnEvalSource;
+      const learnCompiled = compiled?.learnKeys;
       const natives = compiled && (await import("../js-tla-native")).natives;
       const options: CheckOptions & CliSettings = {
-        learnEvalSource: learnCompiled && ((key) => getLearnedSpec(learnCompiled(key))),
+        learnKeys: learnCompiled && ((keys) => getLearnedSpec(learnCompiled(keys))),
+        answerHost: compiled?.answerHost,
         workers: args.workers,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
         livenessCheck: args.livenessCheck,

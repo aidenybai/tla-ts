@@ -1,5 +1,6 @@
 import type { Expression } from "./ast";
-import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
+import { TlaEvalSourceError, TlaEvaluationError, TlaInvariantError } from "./errors";
+import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
@@ -256,9 +257,50 @@ const throwEvalGroup = (message: string) => () => {
   throw new TlaEvalSourceError(message, undefined);
 };
 
+const getQualifiedAnswer = (
+  expression: Expression,
+  definitions: ReadonlyMap<string, unknown>,
+): Expression => {
+  const getName = (name: string) =>
+    definitions.has(`${name}@ESRuntime`) ? `${name}@ESRuntime` : name;
+  if (expression.kind === "Identifier") return { ...expression, name: getName(expression.name) };
+  if (expression.kind === "Apply") {
+    return {
+      ...expression,
+      operator: getName(expression.operator),
+      args: expression.args.map((argument) => getQualifiedAnswer(argument, definitions)),
+    };
+  }
+  if (expression.kind === "Tuple") {
+    return {
+      ...expression,
+      elements: expression.elements.map((element) => getQualifiedAnswer(element, definitions)),
+    };
+  }
+  if (expression.kind === "Record") {
+    return {
+      ...expression,
+      fields: expression.fields.map((field) => ({
+        ...field,
+        value: getQualifiedAnswer(field.value, definitions),
+      })),
+    };
+  }
+  return expression;
+};
+
+const getAnswer = (text: string, definitions: ReadonlyMap<string, unknown>) => {
+  const definition = parse(`---- MODULE HostAnswer ----\nAnswer == ${text}\n====`, "tlc")
+    .definitions[0];
+  if (definition?.kind !== "Operator")
+    throw new TlaInvariantError("A host's answer must parse as an operator");
+  return getQualifiedAnswer(definition.body, definitions);
+};
+
 const createJsTlaProgramOperators = (
   callReplaced: CallReplaced,
   definitionNames: readonly string[],
+  learner: HostLearner | undefined,
 ): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
@@ -281,6 +323,12 @@ const createJsTlaProgramOperators = (
     }),
     define("LearnEval", 2, (args) => {
       throw new TlaEvalSourceError(String(args[1]), args[0]);
+    }),
+    define("ProgramHostLearn", 1, (args, context) => {
+      const text = learner?.answerHost(args[0]);
+      if (learner === undefined || text === undefined || context === undefined) return undefined;
+      learner.keys.push(args[0]);
+      return evaluate(getAnswer(text, context.environment.definitions), context);
     }),
     ...EVAL_OPERATORS.map((name) =>
       define(
@@ -2120,23 +2168,31 @@ const COMPARED_TYPES = new Set([
 
 const isIntNumber = (value: Value) => getField(getField(value, "value"), "k") === "int";
 
+export interface HostLearner {
+  answerHost: (key: Value) => string | undefined;
+  keys: Value[];
+}
+
 export interface Natives {
   getOverrides: (
     name: string,
     callReplaced: CallReplaced,
     definitionNames: readonly string[],
+    learner?: HostLearner,
   ) => Builtin[] | undefined;
   createNativeCompiler: typeof createNativeCompiler;
 }
 
 export const natives: Natives = {
-  getOverrides: (name, callReplaced, definitionNames) => {
+  getOverrides: (name, callReplaced, definitionNames, learner) => {
     if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
     if (name === "ESNative") return createJsTlaNativeOperators(callReplaced);
     if (name === "ESBigNat") return createEsBigNatOperators(callReplaced);
     if (name === "ESNumber") return createEsNumberOperators(callReplaced);
     if (name === "ESRuntime") return createEsRuntimeOperators(callReplaced);
-    if (name === "ProgramCode") return createJsTlaProgramOperators(callReplaced, definitionNames);
+    if (name === "ProgramCode") {
+      return createJsTlaProgramOperators(callReplaced, definitionNames, learner);
+    }
     return undefined;
   },
   createNativeCompiler,

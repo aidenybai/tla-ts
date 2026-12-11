@@ -2593,7 +2593,8 @@ const planModel = (
             ? NATIVE_MODULE
             : compiled.loadModule(name),
       isScript: false,
-      learnEvalSource: (key) => finish(compiled.learnEvalSource(key)),
+      learnKeys: (keys) => finish(compiled.learnKeys(keys)),
+      answerHost: compiled.answerHost,
       notes,
       exportCounts: today.exportCounts,
       frame: `${today.text}\n${today.config}`,

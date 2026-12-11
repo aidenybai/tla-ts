@@ -16,8 +16,10 @@ export interface CompiledSpec {
   config: string;
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
-  /** Recompiles the spec with an eval or Function string that its check builds. */
-  learnEvalSource?: (key: Value | undefined) => CompiledSpec;
+  /** Recompiles the spec with the eval and Function strings and the host's Intl answers that its check learned. */
+  learnKeys?: (keys: readonly (Value | undefined)[]) => CompiledSpec;
+  /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
+  answerHost?: (key: Value) => string | undefined;
 }
 
 let jsTlaRuntime: JsTlaRuntime | undefined;

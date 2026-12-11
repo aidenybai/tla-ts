@@ -10,7 +10,7 @@ const getTable = (count: number, prefix = "l") => {
   );
   const source = `const tags = [${tags.join(", ")}];\nnew Intl.NumberFormat(tags[0]).format(1);\n`;
   const sourceFile = ts.createSourceFile("spec.ts", source, ts.ScriptTarget.Latest, true);
-  return getHostIntl([sourceFile], new Set(["Intl", "NumberFormat", "format"]))
+  return getHostIntl([sourceFile], new Set(["Intl", "NumberFormat", "format"]), [])
     .definitions.map((definition) => definition.text)
     .join("\n");
 };

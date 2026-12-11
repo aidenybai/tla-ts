@@ -2,7 +2,7 @@ import type { Library, OwnedProperty } from "./library";
 import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
 
-interface HostLocale {
+export interface HostLocale {
   canonical: string;
   lookup: string[];
   bestFit: string[];

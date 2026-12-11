@@ -205,8 +205,10 @@ export interface CheckOptions {
   maxStoredValues?: number;
   version?: TlcVersion;
   onProgress?: (progress: CheckProgress) => void;
-  /** Recompiles a program's spec with an eval or Function string that its check builds. */
-  learnEvalSource?: (key: Value | undefined) => LearnedSpec;
+  /** Recompiles a program's spec with the eval and Function strings and the host's Intl answers that its check learned. */
+  learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec;
+  /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
+  answerHost?: (key: Value) => string | undefined;
 }
 
 export interface LearnedSpec {
@@ -215,7 +217,8 @@ export interface LearnedSpec {
   loadModule?: (name: string) => string | undefined;
   preparedModules?: readonly PreparedModule[];
   getWorkerProgram?: () => WorkerProgram;
-  learnEvalSource?: (key: Value | undefined) => LearnedSpec;
+  learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec;
+  answerHost?: (key: Value) => string | undefined;
 }
 
 export interface TraceSpecOptions {
