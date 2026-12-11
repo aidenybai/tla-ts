@@ -37,7 +37,7 @@ import { isMisread, readJavaScript } from "./javascript-syntax";
 import type { Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
-import type { HostRealm } from "./realm";
+import { type HostRealm, isBuiltinModule } from "./realm";
 import {
   getHostCalendars,
   getHostDateFormat,
@@ -1039,7 +1039,11 @@ interface Linking {
   loaded: readonly ProgramFile[];
 }
 
-const getLinking = (files: readonly ProgramFile[], system: ProgramSystem): Linking => {
+const getLinking = (
+  files: readonly ProgramFile[],
+  system: ProgramSystem,
+  realm: HostRealm,
+): Linking => {
   const loaded: ProgramFile[] = [];
   if (files.every((file) => (file.failures?.size ?? 0) === 0 && file.warning === undefined)) {
     return { failure: "linked", loaded };
@@ -1070,7 +1074,7 @@ const getLinking = (files: readonly ProgramFile[], system: ProgramSystem): Linki
         return "unknown";
       }
       const target = file.targets.get(specifier) ?? 0;
-      if (target === 0 && process.getBuiltinModule("node:module").isBuiltin(specifier)) continue;
+      if (target === 0 && isBuiltinModule(realm, specifier)) continue;
       const child: ProgramFile | undefined = files[target - 1];
       const elements = statement.attributes?.elements ?? [];
       const isJsonType =
@@ -1722,6 +1726,7 @@ const loadFiles = (
   >,
   names: ParsedNames,
   system: ProgramSystem,
+  realm: HostRealm,
   isPruned: boolean,
 ): { files: ProgramFile[]; isPruning: boolean } => {
   let isPruning = false;
@@ -2025,7 +2030,7 @@ const loadFiles = (
     for (const id of isFacade ? [] : getBuiltinModuleIds(sourceFile)) {
       const builtin = getBuiltinModuleFile(id);
       if (
-        process.getBuiltinModule("node:module").isBuiltin(id) &&
+        isBuiltinModule(realm, id) &&
         getLibrary(builtin) !== undefined &&
         !numbers.has(builtin)
       ) {
@@ -2150,7 +2155,7 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
 
-const getHostBuiltinModule = (files: readonly ProgramFile[]) => {
+const getHostBuiltinModule = (files: readonly ProgramFile[], realm: HostRealm) => {
   const ids = new Set(
     files.flatMap((file) =>
       file.path.startsWith("node:") ? [] : getBuiltinModuleIds(file.sourceFile),
@@ -2159,7 +2164,7 @@ const getHostBuiltinModule = (files: readonly ProgramFile[]) => {
   const numbers = new Map(files.map((file, index) => [file.path, index + 1]));
   const cases = [...ids].map(
     (id) =>
-      `id = ${getUnitsOf(id)} -> ${process.getBuiltinModule("node:module").isBuiltin(id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
+      `id = ${getUnitsOf(id)} -> ${isBuiltinModule(realm, id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
   );
   return cases.length === 0
     ? "HostBuiltinModule(id) == -2"
@@ -2308,13 +2313,22 @@ export const compileToJsTla = (
   const learned = options.learned ?? [];
   const compiled = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
-      loadFiles(source.toWellFormed(), fileName, isModule, model, names, system, isPruned);
+      loadFiles(
+        source.toWellFormed(),
+        fileName,
+        isModule,
+        model,
+        names,
+        system,
+        runtime.realm,
+        isPruned,
+      );
     const pruned = getOutcome(() => load(true));
     const loaded =
       "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
         ? pruned.value.files
         : load(false).files;
-    const linking = getLinking(loaded, system);
+    const linking = getLinking(loaded, system, runtime.realm);
     const typeless = getTypelessModules(linking);
     const failure = linking.failure;
     if (typeof failure === "object" && failure.stderr !== undefined) {
@@ -2524,7 +2538,7 @@ export const compileToJsTla = (
     {
       name: "HostBuiltinModule",
       arity: 1,
-      text: getHostBuiltinModule(files),
+      text: getHostBuiltinModule(files, runtime.realm),
     },
     {
       name: "HostNavigator",

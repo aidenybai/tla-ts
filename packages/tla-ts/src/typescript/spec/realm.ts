@@ -28,6 +28,7 @@ export interface HostRealm {
   isRejectedZone?: (name: string) => boolean;
   getLocale?: (tag: string) => HostLocale | undefined;
   recordedLocales: { tag: string; locale?: HostLocale }[];
+  builtinModules: string[];
 }
 
 export interface RuntimeRealm {
@@ -360,5 +361,12 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       recordedLocales ??= RECORDED_LOCALE_TAGS.map((tag) => ({ tag, locale: getLocale(tag) }));
       return recordedLocales;
     },
+    builtinModules: [...process.getBuiltinModule("node:module").builtinModules],
   };
 };
+
+// As Node's isBuiltin: an id that builtinModules lists with "node:", such as node:test, loads only with it.
+export const isBuiltinModule = (realm: HostRealm, id: string) =>
+  id.startsWith("node:")
+    ? realm.builtinModules.some((name) => name.replace(/^node:/, "") === id.slice("node:".length))
+    : realm.builtinModules.includes(id);
