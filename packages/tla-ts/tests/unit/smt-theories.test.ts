@@ -668,6 +668,19 @@ describe("algebraic datatypes", () => {
 });
 
 describe("theory_bv, as Z3 5.3.2 bit-blasts its terms", () => {
+  it("builds the xor3 and carry gates of an adder under the bit-vector setup", () => {
+    expect(
+      run([
+        "(declare-const b (_ BitVec 8))",
+        "(declare-const c (_ BitVec 8))",
+        "(assert (bvule (bvadd c (bvmul #x03 b)) c))",
+        "(check-sat-using smt)",
+        "(get-info :rlimit)",
+        "(get-value (b c))",
+      ]),
+    ).toEqual(["sat", "(:rlimit 377)", "((b #x81)\n (c #x80))"]);
+  });
+
   it("frees the negation mk_not_core makes of an equality's left side", () => {
     expect(
       run([
