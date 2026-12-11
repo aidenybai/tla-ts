@@ -1605,6 +1605,10 @@ export const frameModel = (
       .find((keys) => innerNames.every((name) => keys.some((place) => place.includes(name))));
   };
   const getTarget = (type: ts.Type) => type.aliasSymbol ?? type.getSymbol();
+  const getOwnTargets = (type: ts.Type) => [
+    getTarget(type),
+    ...(isTypeReference(type) ? [type.target.getSymbol()] : []),
+  ];
   const getTypeArguments = (type: ts.Type) =>
     type.aliasTypeArguments ?? (isTypeReference(type) ? checker.getTypeArguments(type) : []);
   const isSameExpansion = (left: ts.Type, right: ts.Type): boolean => {
@@ -1838,14 +1842,29 @@ export const frameModel = (
     ).declarations?.[0];
     return declaration === undefined ? 0 : declaration.getStart();
   };
+  const getListed = (type: ts.Type) => {
+    const seen = new Set<ts.Type>();
+    let current = type;
+    while (current.flags & ts.TypeFlags.TypeParameter && !seen.has(current)) {
+      seen.add(current);
+      const substituted = getSubstitution(current);
+      if (substituted === undefined) return getConstraint(current) ?? current;
+      current = substituted;
+    }
+    return current;
+  };
   const getInstantiation = (constructor: Constructor, type: ts.Type) => {
-    if (getTarget(constructor.returned) !== getTarget(type)) {
-      return checker.isTypeAssignableTo(constructor.returned, type)
-        ? new Map<ts.Type, ts.Type>()
-        : undefined;
+    const returned = constructor.returned;
+    const given =
+      getTarget(returned) === getTarget(type)
+        ? getTypeArguments(returned)
+        : isTypeReference(returned) && returned.target.getSymbol() === getTarget(type)
+          ? checker.getTypeArguments(returned)
+          : undefined;
+    if (given === undefined) {
+      return checker.isTypeAssignableTo(returned, type) ? new Map<ts.Type, ts.Type>() : undefined;
     }
     const wanted = getTypeArguments(type);
-    const given = getTypeArguments(constructor.returned);
     if (given.length !== wanted.length) return undefined;
     const declared = (getTarget(type)?.declarations ?? []).flatMap((declaration) =>
       ts.isInterfaceDeclaration(declaration) ||
@@ -1862,13 +1881,17 @@ export const frameModel = (
       if (instantiation === undefined) return undefined;
       const target = wanted[position];
       if (!constructor.typeParameters.includes(argument)) {
-        return checker.isTypeAssignableTo(argument, target) &&
-          (!isIn(position) || checker.isTypeAssignableTo(target, argument))
+        const targetListed = getListed(target);
+        return checker.isTypeAssignableTo(argument, targetListed) &&
+          (!isIn(position) || checker.isTypeAssignableTo(targetListed, argument))
           ? instantiation
           : undefined;
       }
       const known = instantiation.get(argument);
-      return getConstraint(argument) === undefined && (known === undefined || known === target)
+      const constraint = getConstraint(argument);
+      return (constraint === undefined ||
+        checker.isTypeAssignableTo(getListed(target), constraint)) &&
+        (known === undefined || known === target)
         ? new Map([...instantiation, [argument, target]])
         : undefined;
     }, new Map());
@@ -2134,8 +2157,9 @@ export const frameModel = (
             ?.filter((constructor) => (constructor.runner !== undefined) === isRun);
           if (
             typeConstructors === undefined ||
-            typeConstructors.some((constructor) => getTarget(constructor.returned) === symbol) !==
-              isExact
+            typeConstructors.some((constructor) =>
+              getOwnTargets(constructor.returned).includes(symbol),
+            ) !== isExact
           ) {
             continue;
           }
@@ -3094,9 +3118,10 @@ export const frameModel = (
   const constructorGroups = getConstructorGroups().map((group) => {
     const made = new Map<ts.Symbol | undefined, Constructor[]>();
     for (const constructor of group) {
-      for (const target of new Set(
-        [constructor.returned, ...getBases(constructor.returned)].map(getTarget),
-      )) {
+      for (const target of new Set([
+        ...getOwnTargets(constructor.returned),
+        ...getBases(constructor.returned).map(getTarget),
+      ])) {
         const known = made.get(target);
         if (known === undefined) made.set(target, [constructor]);
         else known.push(constructor);
