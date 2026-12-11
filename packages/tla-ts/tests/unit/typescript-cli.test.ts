@@ -329,6 +329,54 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("stops comparing a type's values at the first member or field that TLC can't compare", () => {
+    const DEPTH = 40;
+    const getModel = (thrown: string) =>
+      `export const pick = (flag: boolean, mixed?: "a" | 0 | Box, held?: 0 | Holder) => {\n  if (${thrown}) throw new Error("pick");\n  return 0;\n};\nexport interface Box {\n  readonly node: Node${DEPTH};\n}\nexport interface Holder {\n  readonly tag: string | number | Node${DEPTH};\n  readonly node: Node${DEPTH};\n}\nexport class Node0 {\n  read() {\n    return 0;\n  }\n}\n${Array.from(
+        { length: DEPTH },
+        (_value, index) =>
+          `export class Node${index + 1} {\n  declare readonly left: Node${index};\n  declare readonly right: Node${index};\n  read() {\n    return ${index + 1};\n  }\n}\n`,
+      ).join("")}`;
+    const NOTES = [
+      "tla-ts calls pick without mixed: its parameter mixed is a union of string, number and object, whose values TLC can't compare",
+      "tla-ts calls pick without held: its parameter held is a union of number and object, whose values TLC can't compare",
+    ];
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "pick.ts"), getModel('mixed === "a"'));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { pick } from "./pick.ts"; pick(false); pick(true);',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      const result = runCli(directory, ["-strictThrows", "pick.ts"]);
+      expect(result.status).toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "pick.ts"), getModel("flag && held === undefined"));
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", 'import { pick } from "./pick.ts"; pick(true);'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stderr).toContain("Error: pick");
+      const result = runCli(directory, ["-strictThrows", "pick.ts"]);
+      expect(result.status).not.toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain('"pick throws: pick"');
+    });
+  });
+
   describe("constructs no class inside the construction of the same class", () => {
     const getModel = (last: number) =>
       `export class Box<T> {\n  readonly value: T;\n  constructor(value: T) {\n    this.value = value;\n  }\n  get() {\n    return this.value;\n  }\n}\nexport const make = <T>(value: T) => new Box(value);\ninterface Pair {\n  readonly first: Box<0 | 1>;\n}\nexport const open = (pair: Pair) => {\n  if (pair.first.get() === ${last}) throw new Error("open");\n  return pair.first.get();\n};\nexport const wrap = (box: Box<Pair>) => box.get().first.get();\n`;
