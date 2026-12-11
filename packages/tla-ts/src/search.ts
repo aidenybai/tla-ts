@@ -956,6 +956,7 @@ export interface Search {
     | undefined;
   findViolatedInvariant: (state: Value[], parent?: Value[]) => StateCheck | undefined;
   forEachViolatedInvariant: (state: Value[], onViolated: (invariant: StateCheck) => void) => void;
+  markViolating: (state: Value[]) => void;
   checkReplayedInitialState: (
     state: Value[],
     tracing: Environment,
@@ -1940,6 +1941,9 @@ export const createSearch = (
           : invariantPredicates.find((predicate) => isPredicateViolated(predicate, state, parent));
       if (violated) violatingStates.add(state);
       return violated;
+    },
+    markViolating: (state) => {
+      violatingStates.add(state);
     },
     forEachViolatedInvariant: (state, onViolated) => {
       for (const predicate of invariantPredicates) {
