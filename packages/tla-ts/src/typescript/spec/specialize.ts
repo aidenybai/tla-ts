@@ -5689,7 +5689,7 @@ export const specialize = (
   if (entry.kind === "script" && files.length > 1) {
     addDefinition(
       defineOperator(
-        "ModuleNode1",
+        `ModuleNode${moduleKeys[0]}`,
         [],
         recordOf([
           ["file", numeral(1)],
