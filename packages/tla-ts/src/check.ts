@@ -203,6 +203,8 @@ export interface CheckOptions {
   coverage?: number;
   /** The most values a check stores before it stops with TlaStoreLimitError. */
   maxStoredValues?: number;
+  /** The most objects and environments a program's heap holds before its check stops with TlaHeapBudgetError. */
+  maxHeapObjects?: number;
   version?: TlcVersion;
   onProgress?: (progress: CheckProgress) => void;
   /** Recompiles a program's spec with an eval or Function string that its check builds. */

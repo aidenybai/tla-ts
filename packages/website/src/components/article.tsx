@@ -1,11 +1,18 @@
 import { IconChevronSm } from "@pierre/icons";
-import { Slider } from "@base-ui/react/slider";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
+import {
+  getClock,
+  MediaChip,
+  MediaMuteChip,
+  MediaSeekBar,
+  MediaSpeedChip,
+} from "@/components/media-controls";
 import { PlayPauseIcon } from "@/components/play-pause-icon";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { ScrollFade } from "@/components/scroll-fade";
+import { justifyContext } from "@/lib/justify-context";
 import { getSectionId } from "@/lib/section-id";
 import { createPartsContext } from "@/lib/utils";
 
@@ -143,9 +150,6 @@ const ArticleByline = (props: BylineProps) => (
   </p>
 );
 
-const formatTime = (seconds: number) =>
-  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-
 interface ListenProps {
   src: string;
   duration: number;
@@ -156,8 +160,12 @@ const ArticleListen = (props: ListenProps) => {
   const [isPaused, setIsPaused] = useState(true);
   const [hasStarted, setHasStarted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const toggle = () => {
+    if (isPaused) void audioRef.current?.play().catch(() => undefined);
+    else audioRef.current?.pause();
+  };
   return (
-    <div className="mt-4 flex items-center gap-3">
+    <div className="mt-4">
       <audio
         ref={audioRef}
         src={props.src}
@@ -169,61 +177,99 @@ const ArticleListen = (props: ListenProps) => {
         onPause={() => setIsPaused(true)}
         onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
       />
-      <Button
-        onClick={() => {
-          if (isPaused) void audioRef.current?.play().catch(() => undefined);
-          else audioRef.current?.pause();
-        }}
-      >
-        <span data-icon="inline-start" className="flex">
-          <PlayPauseIcon isPaused={isPaused} />
-        </span>
-        {isPaused ? "Listen" : "Pause"}
-        {!hasStarted && (
-          <span className="text-faint tabular-nums">{formatTime(props.duration)}</span>
-        )}
-      </Button>
-      {hasStarted && (
-        <>
-          <Slider.Root
-            value={currentTime}
-            max={props.duration}
-            step={5}
-            largeStep={30}
-            onValueChange={(value) => {
-              if (audioRef.current) audioRef.current.currentTime = value;
-              setCurrentTime(value);
+      {hasStarted ? (
+        <div
+          role="group"
+          aria-label="Listen"
+          className="flex flex-col gap-2.5 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
+        >
+          <div className="flex items-center gap-1.5">
+            <MediaChip label={isPaused ? "Play" : "Pause"} onClick={toggle}>
+              <PlayPauseIcon isPaused={isPaused} />
+            </MediaChip>
+            <MediaMuteChip audioRef={audioRef} />
+            <p className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+              {getClock(currentTime)} / {getClock(props.duration)}
+            </p>
+            <div className="ms-auto">
+              <MediaSpeedChip audioRef={audioRef} />
+            </div>
+          </div>
+          <MediaSeekBar
+            time={currentTime}
+            duration={props.duration}
+            marks={[]}
+            isDisabled={false}
+            onSeek={(seconds) => {
+              if (audioRef.current) audioRef.current.currentTime = seconds;
+              setCurrentTime(seconds);
             }}
-            className="min-w-0 flex-1 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
-          >
-            <Slider.Control className="flex h-8 cursor-pointer touch-none items-center">
-              <Slider.Track className="h-1 w-full rounded-full bg-border">
-                <Slider.Indicator className="rounded-full bg-foreground" />
-                <Slider.Thumb
-                  getAriaLabel={() => "Seek"}
-                  getAriaValueText={(_formattedValue, value) => formatTime(value)}
-                  className="size-3 rounded-full bg-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-faint"
-                />
-              </Slider.Track>
-            </Slider.Control>
-          </Slider.Root>
-          <span className="text-sm text-faint tabular-nums">
-            {formatTime(currentTime)} / {formatTime(props.duration)}
+          />
+        </div>
+      ) : (
+        <Button onClick={toggle}>
+          <span data-icon="inline-start" className="flex">
+            <PlayPauseIcon isPaused />
           </span>
-        </>
+          Listen
+          <span className="text-faint tabular-nums">{getClock(props.duration)}</span>
+        </Button>
       )}
     </div>
   );
 };
 
 const ArticleBody = (props: PartProps) => (
-  <div className="mt-8 flex flex-col gap-4 max-sm:[&_aside]:text-wrap max-sm:[&_aside]:hyphens-auto max-sm:[&>p]:text-wrap max-sm:[&>p]:hyphens-auto max-sm:[&>section>p]:text-wrap max-sm:[&>section>p]:hyphens-auto [&>section]:mt-6">
-    {props.children}
-  </div>
+  <div className="mt-8 flex flex-col gap-4 [&>section]:mt-6">{props.children}</div>
 );
 
+interface JustifiedProps {
+  tag: "p" | "aside" | "li";
+  className?: string;
+  isItalic?: boolean;
+  children: ReactNode;
+}
+
+const Justified = (props: JustifiedProps) => {
+  const justify = use(justifyContext);
+  const className = cn("text-pretty", props.isItalic && "italic", props.className);
+  if (justify) {
+    return (
+      <props.tag
+        className={className}
+        dangerouslySetInnerHTML={{
+          __html: justify(props.children, props.isItalic === true),
+        }}
+      />
+    );
+  }
+  if (import.meta.env.DEV) return <props.tag className={className}>{props.children}</props.tag>;
+  return (
+    <props.tag
+      className={className}
+      dangerouslySetInnerHTML={{ __html: "" }}
+      suppressHydrationWarning
+    />
+  );
+};
+
+interface ParagraphProps {
+  isItalic?: boolean;
+  children: ReactNode;
+}
+
+const ArticleParagraph = (props: ParagraphProps) => (
+  <Justified tag="p" isItalic={props.isItalic}>
+    {props.children}
+  </Justified>
+);
+
+const ArticleItem = (props: PartProps) => <Justified tag="li">{props.children}</Justified>;
+
 const ArticleAside = (props: PartProps) => (
-  <aside className="border-l-2 pl-4 text-pretty text-muted-foreground">{props.children}</aside>
+  <Justified tag="aside" className="border-l-2 pl-4 text-muted-foreground">
+    {props.children}
+  </Justified>
 );
 
 export const Article = {
@@ -235,6 +281,8 @@ export const Article = {
   Title: ArticleTitle,
   Byline: ArticleByline,
   Body: ArticleBody,
+  Paragraph: ArticleParagraph,
+  Item: ArticleItem,
   Listen: ArticleListen,
   Aside: ArticleAside,
 };

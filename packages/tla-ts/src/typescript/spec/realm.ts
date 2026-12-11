@@ -9,9 +9,14 @@ interface HostLocale {
   differs: string[];
 }
 
+export interface HostGlobal {
+  name: string;
+  record: string | undefined;
+}
+
 export interface HostRealm {
-  scriptGlobals: string[];
-  moduleGlobals: { name: string; record: string | undefined }[];
+  scriptGlobals: HostGlobal[];
+  moduleGlobals: HostGlobal[];
   builtInProperties: { owner: string; key: string; record: string | undefined }[];
   // The realm's properties that the host lacks, such as proposals engine262 has and Node doesn't.
   missingProperties: OwnedProperty[];
@@ -23,6 +28,7 @@ export interface HostRealm {
   isRejectedZone?: (name: string) => boolean;
   getLocale?: (tag: string) => HostLocale | undefined;
   recordedLocales: { tag: string; locale?: HostLocale }[];
+  builtinModules: string[];
 }
 
 export interface RuntimeRealm {
@@ -279,7 +285,17 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
   const defaults = new Intl.DateTimeFormat().resolvedOptions();
   let recordedLocales: HostRealm["recordedLocales"] | undefined;
   return {
-    scriptGlobals: getHostOnlyGlobals(Object.getOwnPropertyNames(scriptGlobal)),
+    scriptGlobals: getHostOnlyGlobals(Object.getOwnPropertyNames(scriptGlobal)).map((name) => ({
+      name,
+      get record() {
+        return getHostProperty(
+          "GlobalObject",
+          name,
+          Object.getOwnPropertyDescriptor(scriptGlobal, name),
+          undefined,
+        );
+      },
+    })),
     moduleGlobals: getHostOnlyGlobals(
       Array.isArray(mainGlobals) ? mainGlobals : Object.getOwnPropertyNames(globalThis),
     ).map((name) => ({
@@ -345,5 +361,12 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       recordedLocales ??= RECORDED_LOCALE_TAGS.map((tag) => ({ tag, locale: getLocale(tag) }));
       return recordedLocales;
     },
+    builtinModules: [...process.getBuiltinModule("node:module").builtinModules],
   };
 };
+
+// As Node's isBuiltin: an id that builtinModules lists with "node:", such as node:test, loads only with it.
+export const isBuiltinModule = (realm: HostRealm, id: string) =>
+  id.startsWith("node:")
+    ? realm.builtinModules.some((name) => name.replace(/^node:/, "") === id.slice("node:".length))
+    : realm.builtinModules.includes(id);

@@ -1098,6 +1098,7 @@ export const compareValues = (left: Value, right: Value): number => {
       return left.rank - right.rank;
     }
     if (leftKind === "ModelValue" || rightKind === "ModelValue") {
+      if (leftKind === "Function" && left.functionClass === "tuple") toFunctionRecord(left);
       checkModelValueTypes(left, right, false);
       return leftKind === "ModelValue" ? -1 : 1;
     }
@@ -1436,6 +1437,7 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   }
   if (isModelValue(left) || isModelValue(right)) {
     if (left.kind === "LazyFunction") toFiniteFunction(left);
+    if (left.kind === "Function" && left.functionClass === "tuple") toFunctionRecord(left);
     checkModelValueTypes(left, right, true);
     return isModelValue(left) && isModelValue(right) && left.name === right.name;
   }
@@ -2878,6 +2880,7 @@ const setCostModels = (elements: FunctionValue[], cost: SetCost | undefined) => 
 
 export const isTlcEnumerable = (value: Value) => isSetValue(value) && !isOverriddenSet(value);
 
+// Deviation from TLC: UnionValue$Enumerator prints itself, a Java object identity, where tla-ts prints the union it enumerates.
 const formatUnion = (value: UnionValue) => `UNION(${formatValue(value.base)})`;
 
 const describeUnenumerableUnion = (value: UnionValue) =>
@@ -3055,7 +3058,7 @@ export const getLazySubsets = (value: Value): LazySubsets | undefined => {
   }
   const sets = setTrace.sets;
   sets?.push(value);
-  const base = toFiniteSet(value.base).elements;
+  const base = getSubsetBase(value);
   sets?.pop();
   if (base.length <= MAXIMUM_BUILT_SUBSET_BASE) return undefined;
   return { kind: "LazySubsets", base, costNode: value.cost?.node, cursor: -1, indices: [] };
@@ -5108,7 +5111,7 @@ export const getCardinality = (value: Value, version?: TlcVersion): number => {
     case "Function":
       return value.domain.length;
     case "LazyFunction":
-      return getCardinality(value.domain, version);
+      return getLazyDomainSize(value, version);
     case "Interval":
       return getIntervalSize(value.low, value.high);
     case "InfiniteSet":
@@ -5128,6 +5131,48 @@ export const getCardinality = (value: Value, version?: TlcVersion): number => {
       markSortedSet(value);
       return toCachedSet(value).elements.length;
   }
+};
+
+// TLC's FcnParams#size sizes each bound set in turn and never asks whether their product is empty.
+export const getParametersSize = (sets: Value[], version?: TlcVersion) => {
+  let size = 1;
+  for (let index = 0; index < sets.length; index++) {
+    size *= getCardinality(sets[index], version);
+    if (size > MAXIMUM_INTEGER) return undefined;
+  }
+  return size;
+};
+
+// TLC's FcnParams$Enumerator checks each bound set in turn and stops at the first empty one.
+const checkParametersEnumerable = (sets: Value[]) => {
+  for (let index = 0; index < sets.length; index++) {
+    if (!isSetValue(sets[index])) {
+      throw new TlaEvaluationError("The domains of the parameters must be enumerable.");
+    }
+    if (isEmptySet(sets[index])) return;
+  }
+};
+
+const describeParametersOverflow = (sets: Value[], source: LazyFunctionSource | undefined) =>
+  `Overflow when computing the number of elements in:\n${source === undefined ? formatValue(createProductSet(sets, undefined)) : formatLazyParameters(source)}`;
+
+export const createParametersOverflowError = (
+  sets: Value[],
+  source: LazyFunctionSource | undefined,
+) => createAttemptError(describeParametersOverflow, sets, source);
+
+const getLazyDomainSize = (value: LazyFunctionValue, version?: TlcVersion) => {
+  const domain = value.domain;
+  if (
+    value.boundTupleLengths === undefined ||
+    typeof domain !== "object" ||
+    domain.kind !== "ProductSet"
+  ) {
+    return getCardinality(domain, version);
+  }
+  const size = getParametersSize(domain.factors, version);
+  if (size === undefined) throw createParametersOverflowError(domain.factors, value.source);
+  return size;
 };
 
 const getCombinedCardinality = (
@@ -5913,9 +5958,12 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       ? value.costModel.startConversion()
       : undefined;
     // TLC's FcnLambdaValue#toFcnRcd sizes its domain, which enumerates a filter under -maxSetSize, and then streams it.
-    getCardinality(value.domain);
+    getLazyDomainSize(value);
     if (!isSetValue(value.domain)) {
       throw new TlaEvaluationError("The domains of formal parameters must be enumerable.");
+    }
+    if (value.boundTupleLengths !== undefined && value.domain.kind === "ProductSet") {
+      checkParametersEnumerable(value.domain.factors);
     }
     const domain = getFunctionDomain(value.domain, false);
     const range = isLazyFunctionCopy(value)
@@ -7310,6 +7358,20 @@ export const formatNormalizedCopies = (values: Value[]) => {
   return copier.copies.map((value) => formatValue(value, true, true));
 };
 
+const writeLazyParameters = (writer: ValueWriter, source: LazyFunctionSource) => {
+  for (let index = 0; index < source.parameters.length; index++) {
+    const parameter = source.parameters[index];
+    writeText(writer, `${index > 0 ? ", " : ""}${parameter.name} \\in `);
+    writeInner(writer, parameter.domain, false, false);
+  }
+};
+
+const formatLazyParameters = (source: LazyFunctionSource) => {
+  const writer: ValueWriter = { parts: [], depth: 0, pending: undefined, isSortingSets: false };
+  writeLazyParameters(writer, source);
+  return writer.parts.join("");
+};
+
 const writeFunction = (
   writer: ValueWriter,
   value: FunctionValue | LazyFunctionValue,
@@ -7326,11 +7388,7 @@ const writeFunction = (
     const source = value.kind === "LazyFunction" ? value.source : undefined;
     if (!source) return writeText(writer, "<function>");
     writeText(writer, "[");
-    for (let index = 0; index < source.parameters.length; index++) {
-      const parameter = source.parameters[index];
-      writeText(writer, `${index > 0 ? ", " : ""}${parameter.name} \\in `);
-      writeInner(writer, parameter.domain, false, false);
-    }
+    writeLazyParameters(writer, source);
     return writeText(writer, ` |-> <expression ${source.body}>]`);
   }
   if (functionValue.domain.length === 0 && isVersion174 && getFunctionClass(value) !== "tuple") {

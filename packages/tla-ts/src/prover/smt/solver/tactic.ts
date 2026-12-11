@@ -34,6 +34,7 @@ import { getHammerPeriod } from "./lp/lp-settings";
 import {
   getDoubleParameter,
   getZ3Parameter,
+  getZ3ParameterNames,
   isPortedParameter,
   PARAM_BOOL,
   PARAM_DOUBLE,
@@ -84,10 +85,10 @@ import { runHorn } from "./muz/horn-tactic";
 import { runQe } from "./qe";
 import { applyQeLite } from "./qe-lite";
 import { QSAT_QE, QSAT_QE_REC, QSAT_SAT, runQsat } from "./qsat";
-import { simplifyGoal } from "./quant-tactics";
+import { SimplifyTactic } from "./quant-tactics";
 import { SolveEqs } from "./solve-eqs";
 import { RefVector } from "./ref-vector";
-import { getRewriterOptions } from "./rewriter-options";
+import { type RewriterOptions, getRewriterOptions } from "./rewriter-options";
 import { createLia2Card } from "./lia2card";
 import { createSymmetryReduce } from "./symmetry-reduce-tactic";
 import { LOGIC_TACTICS, QFAUFBV, QFUFBV_ACKR_PREAMBLE } from "./logic-tactics";
@@ -101,7 +102,7 @@ import {
 } from "./smtlib-parser";
 import { solveParallel } from "./parallel-tactic";
 import { solveAssuming, solveGoal } from "./solver";
-import { tseitinCnf } from "./tseitin-cnf";
+import { TseitinCnfTactic } from "./tseitin-cnf";
 import {
   type TacticParam,
   type TacticParams,
@@ -156,6 +157,22 @@ export interface TacticEnvironment {
 export const destroyTactics = (destructors: (() => void)[]) => {
   for (let index = destructors.length - 1; index >= 0; index--) destructors[index]();
   destructors.length = 0;
+};
+
+const mkTseitinCnfCoreTactic = (environment: TacticEnvironment) => {
+  const tactic = new TseitinCnfTactic(environment.manager);
+  environment.destructors.push(() => tactic.release());
+  // Z3's clean cleans the tactic up after each run that returns, and never passes a later cleanup on to it.
+  return inPlace((goal) => {
+    tactic.run(goal);
+    tactic.cleanup();
+  });
+};
+
+const mkSimplifyTactic = (environment: TacticEnvironment, options: RewriterOptions) => {
+  const tactic = new SimplifyTactic(environment.manager, options);
+  environment.destructors.push(() => tactic.release());
+  return tactic;
 };
 
 interface TacticBuilder {
@@ -289,25 +306,12 @@ const BOOL_REWRITER_PARAMS = [
   "blast_distinct_threshold",
 ];
 
-const SMT_DESCRS = getModuleDescrs("smt", [
-  "mbqi",
-  "mbqi.max_iterations",
-  "arith.nl.rounds",
-  "arith.branch_cut_ratio",
-  "array.extensional",
-  "random_seed",
-  "auto_config",
-  "case_split",
-  "ematching",
-  "mbqi.id",
-  "phase_selection",
-  "qi.cost",
-  "qi.eager_threshold",
-  "qi.lazy_threshold",
-  "relevancy",
-  "restart_factor",
-  "restart_strategy",
-]);
+const SMT_KERNEL_DESCRS = getModuleDescrs("smt", getZ3ParameterNames("smt"));
+
+const SMT_DESCRS = joinDescrs(
+  SMT_KERNEL_DESCRS,
+  getDescrs("", [["fail_if_inconclusive", PARAM_BOOL, true]]),
+);
 
 const getSmtDouble = (environment: TacticEnvironment, params: TacticParams, name: string) => {
   const value = params.get(name);
@@ -842,10 +846,13 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
       isCatchingRewriterCancel: true,
       descrs: REWRITER_DESCRS,
       isTrackingDependencies: true,
-      build: (environment, params) =>
-        inPlace((goal) =>
-          simplifyGoal(environment.manager, goal, getRewriterOptions(environment.manager, params)),
-        ),
+      build: (environment, params) => {
+        const tactic = mkSimplifyTactic(
+          environment,
+          getRewriterOptions(environment.manager, params),
+        );
+        return inPlace((goal) => tactic.run(goal));
+      },
     },
   ],
   [
@@ -854,13 +861,13 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
       isCatchingRewriterCancel: true,
       descrs: REWRITER_DESCRS,
       isTrackingDependencies: true,
-      build: (environment, params) =>
-        inPlace((goal) =>
-          simplifyGoal(environment.manager, goal, {
-            ...getRewriterOptions(environment.manager, params),
-            isEliminatingAnd: true,
-          }),
-        ),
+      build: (environment, params) => {
+        const tactic = mkSimplifyTactic(environment, {
+          ...getRewriterOptions(environment.manager, params),
+          isEliminatingAnd: true,
+        });
+        return inPlace((goal) => tactic.run(goal));
+      },
     },
   ],
   [
@@ -916,8 +923,7 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
   [
     "ctx-solver-simplify",
     {
-      descrs: SMT_DESCRS,
-      isRejectingUnknown: false,
+      descrs: SMT_KERNEL_DESCRS,
       build: (environment, params) => {
         const getSimplifierParams = (tacticParams: TacticParams) => ({
           isMbqi: getBool(tacticParams, "mbqi", environment.isMbqi),
@@ -986,11 +992,14 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
       build: (environment, params) => {
         const manager = environment.manager;
         const elimRemParams = new Map([...params, ["elim_rem", true]]);
+        const elimRemSimplify = mkSimplifyTactic(
+          environment,
+          getRewriterOptions(manager, elimRemParams),
+        );
+        const simplify = mkSimplifyTactic(environment, getRewriterOptions(manager, params));
         return [
           runNnf(manager, new Map()),
-          inPlace((goal) =>
-            simplifyGoal(manager, goal, getRewriterOptions(manager, elimRemParams)),
-          ),
+          inPlace((goal) => elimRemSimplify.run(goal)),
           inPlace((goal) =>
             purifyArith(manager, goal, {
               isComplete: getBool(params, "complete", true),
@@ -998,7 +1007,7 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
               isElimInverses: getBool(params, "elim_inverses", true),
             }),
           ),
-          inPlace((goal) => simplifyGoal(manager, goal, getRewriterOptions(manager, params))),
+          inPlace((goal) => simplify.run(goal)),
         ].reduceRight((second, first) => runAndThen(first, second));
       },
     },
@@ -1016,7 +1025,7 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
     {
       descrs: TSEITIN_DESCRS,
       isTrackingDependencies: true,
-      build: (environment) => inPlace((goal) => tseitinCnf(environment.manager, goal)),
+      build: (environment) => mkTseitinCnfCoreTactic(environment),
     },
   ],
   [
@@ -1024,25 +1033,21 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
     {
       descrs: TSEITIN_DESCRS,
       isTrackingDependencies: true,
-      build: (environment, params) =>
-        inPlace((goal) => {
-          const manager = environment.manager;
-          const original = new RefVector(manager);
-          for (const form of goal.forms.items) original.push(form);
-          try {
-            tseitinCnf(manager, goal);
-          } catch (error) {
-            if (!(error instanceof SmtTacticError)) throw error;
-            simplifyGoal(manager, goal, {
-              ...getRewriterOptions(manager, params),
-              isEliminatingAnd: true,
-              isBlastingDistinct: true,
-            });
-            if (!goal.isDecided()) tseitinCnf(manager, goal);
-          } finally {
-            original.reset();
-          }
-        }),
+      build: (environment, params) => {
+        const manager = environment.manager;
+        const simplify = mkSimplifyTactic(environment, {
+          ...getRewriterOptions(manager, params),
+          isEliminatingAnd: true,
+          isBlastingDistinct: true,
+        });
+        return runOrElse([
+          mkTseitinCnfCoreTactic(environment),
+          runAndThen(
+            inPlace((goal) => simplify.run(goal)),
+            mkTseitinCnfCoreTactic(environment),
+          ),
+        ]);
+      },
     },
   ],
   [
@@ -1254,17 +1259,17 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
           ["fm_extra", PARAM_UINT, 0, true],
         ]),
       ),
-      build: (environment, params) =>
-        inPlace((goal) => {
-          const manager = environment.manager;
-          simplifyGoal(
+      build: (environment, params) => {
+        const manager = environment.manager;
+        const simplify = mkSimplifyTactic(
+          environment,
+          getRewriterOptions(
             manager,
-            goal,
-            getRewriterOptions(
-              manager,
-              new Map([...params, ["arith_lhs", true], ["elim_and", true], ["som", true]]),
-            ),
-          );
+            new Map([...params, ["arith_lhs", true], ["elim_and", true], ["som", true]]),
+          ),
+        );
+        return inPlace((goal) => {
+          simplify.run(goal);
           if (goal.isDecided()) return;
           fm(manager, goal, {
             isRealOnly: getBool(params, "fm_real_only", true),
@@ -1274,7 +1279,8 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
             extra: getUint(params, "fm_extra", 0),
             isOcc: getBool(params, "fm_occ", false),
           });
-        }),
+        });
+      },
     },
   ],
   [
@@ -1631,7 +1637,6 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
     {
       isCatchingRewriterCancel: true,
       descrs: SMT_DESCRS,
-      isRejectingUnknown: false,
       isTrackingDependencies: true,
       build: runSmt,
     },

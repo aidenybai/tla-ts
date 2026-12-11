@@ -84,9 +84,7 @@ interface ParagraphsProps {
 
 const Paragraphs = (props: ParagraphsProps) =>
   props.children.map((paragraph) => (
-    <p key={paragraph} className="text-pretty">
-      {renderProse(paragraph)}
-    </p>
+    <Article.Paragraph key={paragraph}>{renderProse(paragraph)}</Article.Paragraph>
   ));
 
 interface SnippetProps {
@@ -127,7 +125,7 @@ const Page = () => (
     </Article.Byline>
     <Article.Listen src="/blog.mp3" duration={709} />
     <Article.Body>
-      <p className="text-pretty">
+      <Article.Paragraph>
         Math is experiencing a renaissance as agents improve at formal verification. In just the
         past 3 months, leading frontier model labs have solved{" "}
         <Link href="https://openai.com/index/navier-stokes-solution/">multiple</Link>{" "}
@@ -140,51 +138,51 @@ const Page = () => (
         . Formal verification in math has traditionally made a lot of sense, since there is almost
         always an objective true or false. Conversely, subjectively-graded fields like law or
         writing have seen much slower progress.
-      </p>
-      <p className="text-pretty">
+      </Article.Paragraph>
+      <Article.Paragraph>
         Software engineering is advancing rapidly, though its progress has been less dramatic.
         Active coding (writing syntax and creating files) is solved, but it’s hard to ensure robust
         software and good performance, and it’s super difficult to say a program is exhaustively
         right or wrong. Today we do testing, which is a program that tests the main program.
-      </p>
-      <p className="text-pretty">
+      </Article.Paragraph>
+      <Article.Paragraph>
         But that’s leaky. You can’t test every single possible state of a program, you can only
         verify a few, and even that isn’t always possible (tests can be flaky, underspecified, not
         thorough enough, or just wrong).
-      </p>
-      <p className="text-pretty">
+      </Article.Paragraph>
+      <Article.Paragraph>
         Cybersecurity is the most obvious symptom of this, because you can’t imagine every single
         edge case and you’re susceptible to vulnerabilities and attacks.
-      </p>
-      <p className="text-pretty">
+      </Article.Paragraph>
+      <Article.Paragraph>
         This is why I’m excited to share a preview of TLA-ts - formal verification in TypeScript.
-      </p>
-      <p className="text-pretty">
+      </Article.Paragraph>
+      <Article.Paragraph>
         TLA-ts takes your existing TypeScript/JavaScript code and turns it into TLA+, giving your
         coding agent the sequences of events that break it (the kind of bugs you probably wouldn’t
         think to write a test for). Agents can now write code faster than anyone can check it, and
         the bottleneck in software engineering is moving to a question of <em>verifying</em> the
         code.
-      </p>
-      <p className="text-pretty">
+      </Article.Paragraph>
+      <Article.Paragraph>
         If you haven’t seen it yet, you can ask your agent to check out the{" "}
         <Link href="/">website</Link> or just poke around the{" "}
         <Link href="https://github.com/aidenybai/tla-ts">GitHub repo</Link>.
-      </p>
+      </Article.Paragraph>
       <ProjectLinks />
       <Section.Root>
         <Section.Title>{BACKGROUND_TITLE}</Section.Title>
-        <p className="text-pretty italic">
+        <Article.Paragraph isItalic>
           Before we start, I tend to ramble. I’ve tried to clean it up for cohesion with Claude, but
           please bear with me.
-        </p>
-        <p className="text-pretty">
+        </Article.Paragraph>
+        <Article.Paragraph>
           Recently I’ve been really into formal verification. I first learned about Lean in 2023 and
           wasn’t particularly blown away (I mostly wrote it off as a gimmick that really smart
           math-adjacent people were into). This was back when we still had to hand code in IDEs with
           dumb autocomplete, and handwriting a proof for a web app felt pretty impractical.
-        </p>
-        <p className="text-pretty">
+        </Article.Paragraph>
+        <Article.Paragraph>
           Jump to 2026 and everything has radically changed. In mathematics land, there seems to be
           a{" "}
           <Link href="https://en.wikipedia.org/wiki/Alp%C3%B6ge's_proof_of_the_Riemann_hypothesis">
@@ -200,7 +198,7 @@ const Page = () => (
             very prolific developers
           </Link>{" "}
           using formal verification to check their systems for bugs.
-        </p>
+        </Article.Paragraph>
         <Paragraphs>{SHIFT_PARAGRAPHS}</Paragraphs>
         <Article.Aside>
           If you kind of think about it, this is how large codebases have always been done, on an
@@ -218,18 +216,18 @@ const Page = () => (
         <Paragraphs>{[TODAY_INTRO]}</Paragraphs>
         <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-pretty marker:text-faint">
           {TODAY_LEVELS.map((level) => (
-            <li key={level}>{level}</li>
+            <Article.Item key={level}>{level}</Article.Item>
           ))}
         </ol>
         <Paragraphs>{[TODAY_PROBLEMS]}</Paragraphs>
       </Section.Root>
       <Section.Root>
         <Section.Title>{WHY_TITLE}</Section.Title>
-        <p className="text-pretty">
+        <Article.Paragraph>
           I’m a JavaScript nerd at heart, and JavaScript has honestly always been unreliable to
           write (for a <Link href="https://github.com/denysdovhan/wtfjs">long list of reasons</Link>
           ). TypeScript solved some of those problems, but what if you took it to the max?
-        </p>
+        </Article.Paragraph>
         <Paragraphs>{[WHY_TRANSPILE, WHY_COUNTER]}</Paragraphs>
         <Snippet name="counter.ts.txt" />
         <Paragraphs>{[WHY_CORRECT]}</Paragraphs>
@@ -240,12 +238,12 @@ const Page = () => (
       </Section.Root>
       <Section.Root>
         <Section.Title>{EXAMPLE_TITLE}</Section.Title>
-        <p className="text-pretty">
+        <Article.Paragraph>
           You can think of a program as a graph. Every node is a possible state and every edge is an
           event. To check the full behavior, you need to explore the reachable nodes and edges and
           verify that none of them violate your intent.
-        </p>
-        <p className="text-pretty">Here&rsquo;s a TypeScript maze game example:</p>
+        </Article.Paragraph>
+        <Article.Paragraph>Here&rsquo;s a TypeScript maze game example:</Article.Paragraph>
         <Example.Root>
           <Example.Source>
             <Example.Preview />
@@ -253,7 +251,7 @@ const Page = () => (
           <Example.Hint />
           <Example.Tour />
         </Example.Root>
-        <p className="text-pretty">
+        <Article.Paragraph>
           This is why TLA+ is useful for{" "}
           <Link href="https://x.com/BHolmesDev/status/2127203647180410992">
             race conditions and ordering bugs
@@ -268,55 +266,57 @@ const Page = () => (
           <strong>
             TLA-ts can check sequences that you probably wouldn’t even think to write as tests.
           </strong>
-        </p>
+        </Article.Paragraph>
       </Section.Root>
       <Section.Root>
         <Section.Title>{SCALE_TITLE}</Section.Title>
-        <p className="text-pretty">I tried TLA-ts to find bugs in popular JavaScript packages.</p>
+        <Article.Paragraph>
+          I tried TLA-ts to find bugs in popular JavaScript packages.
+        </Article.Paragraph>
         <CaseStudies />
-        <p className="text-pretty">
+        <Article.Paragraph>
           {renderProse(
             "Most of these are edge cases that nobody thought to write a test for, like a tab being counted as one column or a multiplier overflowing.",
           )}
-        </p>
-        <p className="text-pretty">
+        </Article.Paragraph>
+        <Article.Paragraph>
           {renderProse(
             "Take the SolidJS one. `from()` lets you read a subscription one value at a time by calling `next()`. If you call `next()` and the source sends a value, the promise resolves, all good. But if you call `next()` twice before anything comes in and then the source closes, the first promise never settles (it just hangs forever):",
           )}
-        </p>
+        </Article.Paragraph>
         <Snippet name="pending.ts.txt" />
-        <p className="text-pretty">
+        <Article.Paragraph>
           {renderProse(
             "The reason is that `from()` only remembered one waiting call at a time, so the second `next()` overwrote the first one:",
           )}
-        </p>
+        </Article.Paragraph>
         <Snippet name="waiting.ts.txt" />
-        <p className="text-pretty">
+        <Article.Paragraph>
           {renderProse(
             "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time, which is exactly the kind of thing I’d never think to test. ",
           )}
           <Link href="https://github.com/aidenybai/solid/pull/1">TLA-ts found this one</Link>.
-        </p>
-        <p className="text-pretty">
+        </Article.Paragraph>
+        <Article.Paragraph>
           {renderProse(
             "I did all of this with my agent. For each package, it read the implementation and wrote a small `.tla.ts` model of the relevant state transitions.",
           )}
-        </p>
-        <p className="text-pretty">
+        </Article.Paragraph>
+        <Article.Paragraph>
           {renderProse(
             "Then, TLA-ts explored the possible orderings and found one where two calls waited at once (one of them never settled). It returned the exact sequence, which the agent used to reproduce the bug in the real implementation.",
           )}
-        </p>
-        <p className="text-pretty">
+        </Article.Paragraph>
+        <Article.Paragraph>
           {renderProse(
             "The intention is you can just write TypeScript and find bugs - you don’t need to know TLA+ to use it! Just run `npx tla [file].ts`, or paste the install prompt into your agent and let it figure it out.",
           )}
-        </p>
+        </Article.Paragraph>
       </Section.Root>
       <Section.Root>
         <Section.Title>{INTERNALS_TITLE}</Section.Title>
         <Paragraphs>{INTERNALS_PARAGRAPHS}</Paragraphs>
-        <p className="text-pretty">It’ll be easier for you to see for yourself:</p>
+        <Article.Paragraph>It’ll be easier for you to see for yourself:</Article.Paragraph>
         <div className="flex">
           <PlaygroundLink />
         </div>
@@ -327,9 +327,9 @@ const Page = () => (
       </Section.Root>
       <Section.Root>
         <Section.Title>{NEXT_TITLE}</Section.Title>
-        <p className="text-pretty">
+        <Article.Paragraph>
           I’ve always been obsessed with the dream of formalizing all software. I mean… who isn’t?
-        </p>
+        </Article.Paragraph>
         <Tweet id="2113410369356226944" />
         <Paragraphs>{NEXT_PARAGRAPHS}</Paragraphs>
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-pretty marker:text-faint">

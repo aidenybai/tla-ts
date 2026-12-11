@@ -46,6 +46,15 @@ export const PlaygroundResult = () => {
               <Result.Section title={result.isPassed ? "Verdict" : "Issue"}>
                 <Verdict result={result} />
               </Result.Section>
+              {result.heldLines !== undefined && result.heldLines.length > 0 && (
+                <Result.Section title="Not checked">
+                  {result.heldLines.map((line) => (
+                    <p key={line} className="text-muted-foreground">
+                      {line}
+                    </p>
+                  ))}
+                </Result.Section>
+              )}
               {result.graphOmittedPast !== undefined && (
                 <Result.Section title="States">
                   <p className="text-muted-foreground">

@@ -107,8 +107,14 @@ export interface Names {
 }
 
 export const createNames = (reserved: ReadonlySet<string>): Names => {
-  const used = new Set<string>();
   const nextIndices = new Map<string, number>();
+  const isUsed = (candidate: string) => {
+    const numbered = /^(.+)_([1-9]\d*)$/.exec(candidate);
+    return (
+      nextIndices.has(candidate) ||
+      (numbered !== null && (nextIndices.get(numbered[1]) ?? 0) > Number(numbered[2]))
+    );
+  };
   return {
     getFresh: (base) => {
       const sanitized = base.replace(/[^A-Za-z0-9_]/g, "_");
@@ -116,15 +122,13 @@ export const createNames = (reserved: ReadonlySet<string>): Names => {
         /^[A-Za-z_]/.test(sanitized) && /[A-Za-z]/.test(sanitized) ? sanitized : `v${sanitized}`;
       const getIndex = (index: number): number => {
         const candidate = index === 0 ? name : `${name}_${index}`;
-        return used.has(candidate) || RESERVED.has(candidate) || reserved.has(candidate)
+        return isUsed(candidate) || RESERVED.has(candidate) || reserved.has(candidate)
           ? getIndex(index + 1)
           : index;
       };
       const index = getIndex(nextIndices.get(name) ?? 0);
-      const fresh = index === 0 ? name : `${name}_${index}`;
       nextIndices.set(name, index + 1);
-      used.add(fresh);
-      return fresh;
+      return index === 0 ? name : `${name}_${index}`;
     },
   };
 };

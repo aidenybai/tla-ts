@@ -97,7 +97,9 @@ try {
     return {
       node: (node.stdout + node.stderr).split("\n").filter((line) => line !== ""),
       notes: output.split("\n").filter((line) => line.startsWith("tla-ts ")),
-      thrown: [...output.matchAll(/^"([\w ]+ (?:throws|leaves).*)"$/gm)].map((match) => match[1]),
+      thrown: [
+        ...output.matchAll(/^"([\w ]+(?: \\"(?:[^"\\]|\\.)*\\")? (?:throws|leaves).*)"$/gm),
+      ].map((match) => JSON.parse(`"${match[1]}"`)),
       stop: /^"(tla-ts can't[^"]*)"$/m.exec(output)?.[1],
       difference: /^.*differs from JS\.tla's:\n.*$/m.exec(output)?.[0],
       events: [...output.matchAll(/^\/\\ event = "((?:[^"\\]|\\.)*)"$/gm)].map((match) =>

@@ -35,12 +35,12 @@ import {
   getEntryEvaluator,
   getLetSites,
   getMissingArgumentDescriber,
-  getObservedSubstitutes,
   getQuantifierElements,
   getReevaluatedDefinitions,
   getStartupValue,
   getSubstituteClosure,
   getUnassignedVariables,
+  getUncachedDefinitions,
   getUnchangedVariables,
   getZeroArityBody,
   isActionCompositionEnabled,
@@ -1420,7 +1420,7 @@ const compileAction = (
       const cached = environment.boundSubstitutions.lets.has(expression)
         ? reevaluated
         : {
-            impure: getObservedSubstitutes(expression.definitions, environment),
+            impure: getUncachedDefinitions(expression.definitions, environment),
             streamed: new Set<Definition>(),
           };
       return (run, scope, partial, action, isFixed, onComplete) =>
@@ -1626,7 +1626,7 @@ export const isEnabled = (expression: Expression, context: Context): boolean => 
   const outerControl = runtime.evalControl;
   runtime.evalControl = "Enabled";
   try {
-    if (environment.callStack || (environment.coverage && environment.coverage.current >= 0)) {
+    if (environment.callStack || environment.coverage) {
       return replayEnabled(expression, context.scope, state, environment);
     }
     const run: Run = {

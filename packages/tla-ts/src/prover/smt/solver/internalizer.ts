@@ -709,7 +709,7 @@ export abstract class Internalizer {
       this.pushEq(node, this.falseEnode, { kind: "equation", literal: mkLiteral(boolVar, true) });
   }
 
-  private setEnodeFlag(boolVar: BoolVar, isNewVar: boolean) {
+  setEnodeFlag(boolVar: BoolVar, isNewVar: boolean) {
     if (this.hasBoolVarFlag(boolVar, BV_ENODE)) return;
     if (!isNewVar) {
       this.trailInts.push(boolVar);
@@ -1087,11 +1087,12 @@ export abstract class Internalizer {
     }
   }
 
-  private mkGateClause(first: Literal, second: Literal, third?: Literal) {
+  mkGateClause(first: Literal, second: Literal, third?: Literal, fourth?: Literal) {
     const literals = this.gateLiterals;
     shrink(literals, 0);
     literals.push(first, second);
     if (third !== undefined) literals.push(third);
+    if (fourth !== undefined) literals.push(fourth);
     this.mkClause(literals, null, CLS_AUX);
   }
 

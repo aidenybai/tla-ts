@@ -133,6 +133,7 @@ export interface SmtConfig {
   mbqiId: string;
   arrayLazyIeqDelay: number | undefined;
   isArraySimple: boolean;
+  isUsingExtGates: boolean;
 }
 
 const UNKNOWN_THEORIES = [
@@ -180,6 +181,7 @@ export const DEFAULT_CONFIG: SmtConfig = {
   mbqiId: "",
   arrayLazyIeqDelay: undefined,
   isArraySimple: false,
+  isUsingExtGates: false,
 };
 
 const setupUnknown = (config: SmtConfig, features: StaticFeatures) => {
@@ -358,6 +360,7 @@ const setupQfUfLia = (config: SmtConfig) => {
 const setupQfBv = (config: SmtConfig) => {
   config.relevancyLevel = 0;
   config.isArithReflecting = false;
+  config.isUsingExtGates = true;
   config.isNnfCnf = false;
   config.theories.push(FAMILY_BV);
 };
@@ -374,6 +377,7 @@ const setupQfUfLiaByFeatures = (config: SmtConfig, features: StaticFeatures) => 
 const setupQfAufBv = (config: SmtConfig) => {
   config.isArraySimple = false;
   config.relevancyLevel = 0;
+  config.isUsingExtGates = true;
   config.isNnfCnf = false;
   config.theories.push(FAMILY_BV, FAMILY_ARRAY);
 };

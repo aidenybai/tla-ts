@@ -717,7 +717,15 @@ export const buildCoverage = (
           expression,
           (isSubstituted && getSubstitutedRange(expression)) || range,
           () => {
-            if (resolved && !isSubstituted) walkDefinition(resolved);
+            if (!resolved || isSubstituted) return;
+            // SANY's OpArgNode names the constant a configuration substitutes, so CostModelCreator connects no body to it and TLC's lookups in that body fall back.
+            const isDetached =
+              hasParams(resolved) &&
+              !isLocallyResolved(expression) &&
+              environment.substitutions.has(expression.name);
+            const outer = isDetached ? stack.splice(0) : [];
+            walkDefinition(resolved);
+            stack.push(...outer);
           },
           false,
           resolved?.definition,
@@ -735,12 +743,17 @@ export const buildCoverage = (
           if (resolved && !expression.hasSubstitutedOperator) {
             const isConfigSubstitute =
               !isLocallyResolved(expression) && environment.substitutions.has(expression.operator);
+            const body = resolved.definition.body;
+            // CostModelCreator adds a substitute's body only where SANY makes it an OpApplNode, so TLC's lookups in a LET or label body fall back to the application.
+            const isDetached = isConfigSubstitute && (body.kind === "Let" || body.kind === "Label");
+            const outer = isDetached ? stack.splice(0) : [];
             walkDefinition(
               resolved,
               isConfigSubstitute
                 ? undefined
                 : expression.args.map((argument) => getOperatorBody(argument, locals)),
             );
+            stack.push(...outer);
           }
           for (const [index, argument] of expression.args.entries()) {
             if (!syntheticIdentifiers.has(argument)) {

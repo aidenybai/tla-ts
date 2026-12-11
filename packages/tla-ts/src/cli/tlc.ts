@@ -27,7 +27,7 @@ import { trimJava } from "../java-string";
 import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
 import { CHECK_STACK_MB } from "../worker";
-import { checkSharedGroups, getSharedGroup, holdBackOutput } from "./shared-groups";
+import { checkSharedGroups, getSharedGroup } from "./shared-groups";
 import type { CliSettings } from "../search";
 import { getDotHeader, type StateDump } from "../state-graph";
 import {
@@ -94,6 +94,7 @@ import {
   type HeldOutput,
   markCheckedExport,
   releaseHeldOutput,
+  reportFileChecked,
 } from "./held-output";
 
 const EXIT_CODES: Record<CheckStatus, number> = {
@@ -896,9 +897,8 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const groupPaths =
     group === undefined ? paths : paths.slice(group.first, group.first + group.count);
   const programPaths = groupPaths.filter(isProgramPath);
-  const checkGroup = async () => {
-    const reportChecked = group !== undefined && group.count > 1 ? holdBackOutput() : undefined;
-    return shareFiles(programPaths, async () => {
+  const checkGroup = () =>
+    shareFiles(programPaths, async () => {
       for (const [offset, path] of groupPaths.entries()) {
         const index = offset + (group?.first ?? 0);
         if (index > 0) console.log("");
@@ -941,6 +941,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
             ) {
               releaseHeldOutput(held);
             }
+            const runtimeNote =
+              path === programPaths[0]
+                ? (await (await import("../compile")).getJsTlaRuntime()).note
+                : undefined;
+            if (runtimeNote !== undefined) console.error(runtimeNote);
             for (const note of compiled?.notes ?? []) console.log(note);
             for (const warning of compiled?.warnings ?? []) {
               process.emitWarning(warning.message, { code: warning.code });
@@ -976,11 +981,10 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           }
         }, printer);
         exitCodes.push(exitCode);
-        reportChecked?.(exitCode);
+        if (held?.kind === "piped") reportFileChecked(exitCode);
       }
       return exitCodes;
     });
-  };
   const checked = await checkGroup();
   return checked.find((exitCode) => exitCode !== EXIT_STATUS.success) ?? EXIT_STATUS.success;
 };
