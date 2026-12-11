@@ -1563,6 +1563,20 @@ describe("the builtin operator names, as Z3 5.3.2 registers them for a logic", (
       ["(assert (= (update-field x) x))"],
       ['(error "line 3 column 26: unknown constant update-field (Int) ")'],
     ],
+    [
+      "QF_BV",
+      [
+        "(assert (bvule ((_ int2bv 8) #x01) #x01))",
+        "(assert (= (ext_rotate_left #x01 #x01) #x01))",
+        "(assert (= (mkbv true) #b1))",
+      ],
+      [
+        `(error "line 2 column 17: Invalid constant declaration: unknown sort 'Int'")`,
+        '(error "line 3 column 33: unknown constant int2bv ((_ BitVec 8)) ")',
+        '(error "line 4 column 37: unknown constant ext_rotate_left ((_ BitVec 8) (_ BitVec 8)) ")',
+        '(error "line 5 column 21: unknown constant mkbv (Bool) ")',
+      ],
+    ],
   ])("leaves out the operators of a theory that %s doesn't load", (logic, asserts, errors) => {
     expect(
       run([`(set-logic ${logic})`, "(declare-const x Int)", ...asserts, "(check-sat)"]),
