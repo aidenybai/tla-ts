@@ -1618,7 +1618,10 @@ const createBindingOperator = (
       );
     },
     (args, context) => {
-      const environment = getHeapEntry(getField(getField(args[0], FIELDS.envs), FIELDS.pages), args[1]);
+      const environment = getHeapEntry(
+        getField(getField(args[0], FIELDS.envs), FIELDS.pages),
+        args[1],
+      );
       const constants = getBindingConstants(context);
       return environment === undefined || constants === undefined
         ? undefined
