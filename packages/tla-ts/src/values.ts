@@ -2878,6 +2878,7 @@ const setCostModels = (elements: FunctionValue[], cost: SetCost | undefined) => 
 
 export const isTlcEnumerable = (value: Value) => isSetValue(value) && !isOverriddenSet(value);
 
+// Deviation from TLC: UnionValue$Enumerator prints itself, a Java object identity, where tla-ts prints the union it enumerates.
 const formatUnion = (value: UnionValue) => `UNION(${formatValue(value.base)})`;
 
 const describeUnenumerableUnion = (value: UnionValue) =>
