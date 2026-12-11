@@ -517,6 +517,7 @@ const ExampleSource = (props: SourceProps) => {
               "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)]",
               heightClassName,
               state.isFull && "sm:pr-80",
+              state.tourStep !== undefined && "[&_[data-chrome]]:hidden",
             )}
           >
             <Suspense>

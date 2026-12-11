@@ -3,7 +3,6 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   type PointerEvent,
   type ReactNode,
-  type Ref,
   type RefObject,
   useEffect,
   useRef,
@@ -68,7 +67,6 @@ const SpeedLabel = (props: SpeedLabelProps) => {
 interface ControlChipProps {
   label: string;
   isDisabled?: boolean;
-  ref?: Ref<HTMLButtonElement>;
   onClick: () => void;
   children: ReactNode;
 }
@@ -79,7 +77,6 @@ const ControlChip = (props: ControlChipProps) => (
       closeOnClick={false}
       render={
         <button
-          ref={props.ref}
           type="button"
           aria-label={props.label}
           disabled={props.isDisabled}
@@ -101,7 +98,6 @@ interface TourControlsProps {
   startTimes: number[];
   step: number;
   isPaused: boolean;
-  playRef: Ref<HTMLButtonElement>;
   onToggle: () => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -173,16 +169,12 @@ export const TourControls = (props: TourControlsProps) => {
         setIsOpen(true);
       }}
       className={cn(
-        "flex flex-col gap-2.5 rounded-b-[18px] bg-linear-to-t from-card from-40% to-transparent px-3.5 pt-8 pb-3.5",
+        "flex flex-col gap-2.5 rounded-b-[18px] bg-linear-to-t from-card from-75% to-transparent px-3.5 pt-8 pb-3.5",
         props.className,
       )}
     >
       <div className="flex items-center gap-1.5">
-        <ControlChip
-          ref={props.playRef}
-          label={props.isPaused ? "Play" : "Pause"}
-          onClick={props.onToggle}
-        >
+        <ControlChip label={props.isPaused ? "Play" : "Pause"} onClick={props.onToggle}>
           <PlayPauseIcon isPaused={props.isPaused} />
         </ControlChip>
         <div

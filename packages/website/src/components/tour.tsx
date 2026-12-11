@@ -482,7 +482,6 @@ interface TourProps {
 
 export const Tour = (props: TourProps) => {
   const overlayRef = useRef<HTMLDivElement>(null);
-  const playRef = useRef<HTMLButtonElement>(null);
   const voiceRef = props.voiceRef;
   const measuredRef = useRef(0);
   const [shown, setShown] = useState<Shown>();
@@ -578,7 +577,7 @@ export const Tour = (props: TourProps) => {
     };
   }, []);
   useEffect(() => {
-    playRef.current?.focus({ preventScroll: true });
+    overlayRef.current?.focus({ preventScroll: true });
   }, []);
   const followVoice = useEffectEvent((voice: HTMLAudioElement) => {
     if (voice.paused) return;
@@ -601,8 +600,9 @@ export const Tour = (props: TourProps) => {
   return (
     <div
       ref={overlayRef}
+      tabIndex={-1}
       onKeyDown={(event) => event.key === "Escape" && props.onClose()}
-      className="pointer-events-none absolute inset-0 z-20"
+      className="pointer-events-none absolute inset-0 z-20 outline-none"
     >
       <div
         aria-hidden
@@ -655,7 +655,6 @@ export const Tour = (props: TourProps) => {
         startTimes={props.steps.map((innerStep) => innerStep.startsAt)}
         step={props.step}
         isPaused={isPaused}
-        playRef={playRef}
         onToggle={() => {
           if (isPaused) void voiceRef.current?.play().catch(() => undefined);
           else voiceRef.current?.pause();
