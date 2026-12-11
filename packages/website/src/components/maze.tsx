@@ -79,7 +79,7 @@ export const Maze = (props: MazeProps) => {
       className="relative flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3"
     >
       <div className="max-sm:m-0.5 max-sm:rounded-xl max-sm:bg-linear-to-b max-sm:from-crt-case max-sm:to-crt-case-deep max-sm:p-1.5 max-sm:pb-0 max-sm:shadow-raised max-sm:ring-1 max-sm:ring-black/50 max-sm:dark:ring-white/10">
-        <div className="relative overflow-hidden rounded-[10px] bg-card ring-1 ring-black/70">
+        <div className="dark relative overflow-hidden rounded-[10px] bg-black text-foreground ring-1 ring-black/70">
           <MazeBoard
             label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
             view={
@@ -138,15 +138,15 @@ export const Maze = (props: MazeProps) => {
           </MazeBoard>
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(to_bottom,transparent_0_2px,rgb(0_0_0/0.07)_2px_3px)] dark:bg-[repeating-linear-gradient(to_bottom,transparent_0_2px,rgb(0_0_0/0.28)_2px_3px)]"
+            className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(to_bottom,transparent_0_2px,rgb(0_0_0/0.3)_2px_3px)]"
           />
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 h-1/4 bg-linear-to-b from-transparent via-white/25 dark:via-white/8 to-transparent motion-safe:animate-crt-roll motion-reduce:hidden"
+            className="pointer-events-none absolute inset-x-0 top-0 h-1/4 bg-linear-to-b from-transparent via-white/8 to-transparent motion-safe:animate-crt-roll motion-reduce:hidden"
           />
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-[inherit] bg-[radial-gradient(ellipse_at_28%_12%,rgb(255_255_255/0.5),transparent_50%)] dark:bg-[radial-gradient(ellipse_at_28%_12%,rgb(255_255_255/0.12),transparent_50%)] shadow-[inset_0_0_18px_rgb(0_0_0/0.28),inset_0_0_3px_rgb(0_0_0/0.6)] dark:shadow-[inset_0_0_22px_rgb(0_0_0/0.6),inset_0_0_4px_rgb(0_0_0/0.8)]"
+            className="pointer-events-none absolute inset-0 rounded-[inherit] bg-[radial-gradient(ellipse_at_28%_12%,rgb(255_255_255/0.12),transparent_50%)] shadow-[inset_0_0_22px_rgb(0_0_0/0.7),inset_0_0_4px_rgb(0_0_0/0.9)]"
           />
         </div>
         <div className="flex h-5 items-center justify-between px-1.5">
