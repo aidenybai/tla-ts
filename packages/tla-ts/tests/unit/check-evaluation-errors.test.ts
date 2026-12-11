@@ -3136,6 +3136,21 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each([
+    ["\\E T \\in SUBSET 0 : TRUE", "Attempted to compute the number of elements in the integer 0."],
+    [
+      "\\E T \\in SUBSET <<1, 2>> : TRUE",
+      "Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n<<1, 2>>",
+    ],
+    ["{Cardinality(T) : T \\in SUBSET <<>>} = {0}", undefined],
+  ])(
+    "enumerates SUBSET in %s as SubsetValue#elementsNormalized does",
+    async (assumption, message) => {
+      const result = await checkModule(`ASSUME ${assumption}`);
+      expect(result.violation?.message).toBe(message);
+    },
+  );
+
   it("reports an overflowing cardinality without enumerating the set", async () => {
     const result = await checkModule("ASSUME Cardinality(SUBSET (1..31)) > 0");
     expect(result.violation?.message).toBe(
