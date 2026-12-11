@@ -1,4 +1,5 @@
 import { IconChevronSm, IconX } from "@pierre/icons";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   type PointerEvent,
   type ReactNode,
@@ -14,6 +15,8 @@ import { VolumeIcon } from "./volume-icon";
 
 const SPEEDS = [1, 1.5, 2, 0.5];
 const SEEK_SECONDS = 5;
+const TIP_CLASS_NAME =
+  "rounded-md bg-black/85 px-2 py-1 text-xs text-white ring-1 ring-white/10 dark:bg-black/85 dark:text-white dark:ring-white/10";
 
 const getClock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
@@ -21,6 +24,44 @@ const getClock = (seconds: number) =>
 const getFraction = (event: PointerEvent<HTMLDivElement>) => {
   const box = event.currentTarget.getBoundingClientRect();
   return Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+};
+
+interface SpeedLabelProps {
+  speed: number;
+}
+
+const SpeedLabel = (props: SpeedLabelProps) => {
+  const isReduced = useReducedMotion();
+  const rise = isReduced ? 0 : 6;
+  const blur = isReduced ? "blur(0px)" : "blur(2px)";
+  return (
+    <span className="relative inline-grid">
+      <span aria-hidden className="invisible whitespace-nowrap">
+        {props.speed}×
+      </span>
+      <AnimatePresence initial={false}>
+        <motion.span
+          key={props.speed}
+          className="absolute inset-0 flex items-center justify-center whitespace-nowrap"
+          initial={{ opacity: 0, y: rise, filter: blur }}
+          animate={{
+            opacity: 1,
+            y: 0,
+            filter: "blur(0px)",
+            transition: { duration: 0.26, ease: [0.23, 1, 0.32, 1] },
+          }}
+          exit={{
+            opacity: 0,
+            y: -rise,
+            filter: blur,
+            transition: { duration: 0.18, ease: [0.4, 0, 0.6, 1] },
+          }}
+        >
+          {props.speed}×
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
 };
 
 interface ControlChipProps {
@@ -42,13 +83,15 @@ const ControlChip = (props: ControlChipProps) => (
           aria-label={props.label}
           disabled={props.isDisabled}
           onClick={props.onClick}
-          className="relative inline-flex h-7 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-white/12 px-2 text-[0.8125rem] font-medium text-white tabular-nums outline-none transition-[background-color,scale] duration-200 ease-(--ease-out) select-none not-disabled:hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-default disabled:opacity-40 motion-safe:not-disabled:active:scale-[0.96] pointer-coarse:h-9 pointer-coarse:min-w-9 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
+          className="relative isolate inline-flex h-6 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-1.5 text-xs font-medium text-white tabular-nums outline-none select-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-white/12 before:backdrop-blur-md before:transition-[background-color,scale] before:duration-200 before:ease-[cubic-bezier(0.23,1,0.32,1)] not-disabled:hover:before:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-default disabled:opacity-40 motion-safe:not-disabled:active:before:scale-[0.96] motion-safe:not-disabled:active:before:duration-75 pointer-coarse:h-9 pointer-coarse:min-w-9 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0 [&>span[aria-hidden]]:size-3.5"
         />
       }
     >
       {props.children}
     </Tooltip.Trigger>
-    <Tooltip.Content side="top">{props.label}</Tooltip.Content>
+    <Tooltip.Content side="top" className={TIP_CLASS_NAME}>
+      {props.label}
+    </Tooltip.Content>
   </Tooltip.Root>
 );
 
@@ -100,11 +143,11 @@ export const TourControls = (props: TourControlsProps) => {
       role="group"
       aria-label="Tour"
       className={cn(
-        "flex flex-col gap-2.5 rounded-xl bg-black/80 p-2.5 pb-3 shadow-md ring-1 ring-white/10 backdrop-blur-md",
+        "flex flex-col gap-2 rounded-xl bg-black/70 p-2 pb-2.5 shadow-md ring-1 ring-white/10 backdrop-blur-xl",
         props.className,
       )}
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <ControlChip label={props.isPaused ? "Play" : "Pause"} onClick={props.onToggle}>
           <PlayPauseIcon isPaused={props.isPaused} />
         </ControlChip>
@@ -117,10 +160,10 @@ export const TourControls = (props: TourControlsProps) => {
         >
           <VolumeIcon isMuted={isMuted} />
         </ControlChip>
-        <p className="ms-1.5 font-mono text-[0.8125rem] whitespace-nowrap text-white/80 tabular-nums max-sm:hidden">
+        <p className="ms-1 font-mono text-xs whitespace-nowrap text-white/80 tabular-nums max-sm:hidden">
           {getClock(time)} / {getClock(duration)}
         </p>
-        <div className="ms-auto flex items-center gap-1.5">
+        <div className="ms-auto flex items-center gap-1">
           <ControlChip
             label="Playback speed"
             onClick={() => {
@@ -129,7 +172,7 @@ export const TourControls = (props: TourControlsProps) => {
               setSpeed(next);
             }}
           >
-            {speed}×
+            <SpeedLabel speed={speed} />
           </ControlChip>
           <ControlChip
             label="Previous step"
@@ -226,8 +269,12 @@ export const TourControls = (props: TourControlsProps) => {
             />
           </div>
         </Tooltip.Trigger>
-        <Tooltip.Content side="top" className="pointer-events-none font-mono tabular-nums">
-          {getClock((aim ?? progress) * duration)} / {getClock(duration)}
+        <Tooltip.Content
+          side="bottom"
+          className={cn(TIP_CLASS_NAME, "pointer-events-none font-mono tabular-nums")}
+        >
+          {getClock((aim ?? progress) * duration)}
+          <span className="text-white/55"> / {getClock(duration)}</span>
         </Tooltip.Content>
       </Tooltip.Root>
     </div>

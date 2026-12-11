@@ -672,7 +672,7 @@ export const Tour = (props: TourProps) => {
           props.onStepChange(props.steps.findLastIndex((found) => found.startsAt <= seconds));
         }}
         onClose={props.onClose}
-        className="pointer-events-auto absolute inset-x-3 bottom-3 mx-auto max-w-xl"
+        className="pointer-events-auto absolute inset-x-3 bottom-3 mx-auto max-w-80"
       />
     </div>
   );
