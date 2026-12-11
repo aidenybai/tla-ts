@@ -277,13 +277,28 @@ describe("checks the React components a file exports as React renders them in No
     props: className === undefined ? {} : { className },
   }));
 
-  it("renders a component that passes its ref on, without the ref, up to a textarea's type", () => {
+  it("renders a component that passes its ref on, without the ref", () => {
     const outcome = checkComponents("textarea.tsx", TEXTAREA);
     expect(outcome.node).toEqual([]);
     expect(outcome.notes).toEqual(TEXTAREA_NOTES);
-    expect(outcome.stop).toBe(
-      "tla-ts can't run the browser's HTMLTextAreaElement.type, which its DOM model leaves out",
-    );
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("rejects that component where its change handler throws on what a user types", () => {
+    const typed: ComponentStep[] = [
+      { kind: "mount", name: "Textarea", props: {} },
+      { kind: "fire", event: 'change textarea 1 "b"' },
+    ];
+    const outcome = checkComponents("textarea.tsx", typed, [
+      [
+        "{...props} />",
+        '{...props} onChange={(event) => { if (event.target.value === "b") throw new Error("typed b"); }} />',
+      ],
+    ]);
+    const thrown = 'change textarea 1 "b" throws: Error: typed b';
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.verdict).toBeUndefined();
   });
 
   it("rejects that component where it reads a prop by name that it may not get", () => {
