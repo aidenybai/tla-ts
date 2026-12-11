@@ -356,6 +356,40 @@ describe("theory_array, the array solver setup_AUFLIA picks", () => {
   });
 });
 
+describe("theory_lra's equality axioms", () => {
+  it("asserts the disequality of a term and its sum with a nonzero numeral without bounds", () => {
+    expect(
+      run([
+        "(set-logic QF_UFLIA)",
+        "(declare-fun r (Int) Bool)",
+        "(declare-fun g (Int) Int)",
+        "(declare-const u Int)",
+        "(declare-const x Int)",
+        "(assert (r u))",
+        "(assert (not (distinct (+ x 1) x (+ x (g x)))))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(get-value ((g x)))",
+      ]),
+    ).toEqual(["sat", "(:rlimit 305)", "(((g x) 0))"]);
+  });
+
+  it("asserts the disequality of two numerals", () => {
+    expect(
+      run([
+        "(set-logic UFNIA)",
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(assert (<= (abs x) 3))",
+        "(assert (exists ((i Int)) (and (< i 5) (not (distinct y 1 0)))))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(get-value (x y))",
+      ]),
+    ).toEqual(["sat", "(:rlimit 479)", "((x (- 1))\n (y 1))"]);
+  });
+});
+
 describe("a distinct of more than two arguments", () => {
   const declareConsts = (sort: string, names: string[]) =>
     names.map((name) => `(declare-const ${name} ${sort})`);
