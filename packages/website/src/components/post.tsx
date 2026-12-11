@@ -1,4 +1,3 @@
-import { IconBarChart, IconBookmark, IconComment, IconHeart, IconRepeat } from "@pierre/icons";
 import type { ReactNode } from "react";
 import { cn } from "cn";
 
@@ -15,20 +14,6 @@ interface PostProps {
   dateLabel: string;
   children: ReactNode;
 }
-
-interface PostRootProps extends PostProps {
-  replies: number;
-  reposts: number;
-  likes: number;
-  bookmarks: number;
-  views: number;
-}
-
-const COUNT_FORMAT = new Intl.NumberFormat("en-US", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-  roundingMode: "trunc",
-});
 
 interface PostAuthorProps {
   post: PostProps;
@@ -60,7 +45,7 @@ const PostAuthor = (props: PostAuthorProps) => (
   </span>
 );
 
-const PostRoot = (props: PostRootProps) => (
+const PostRoot = (props: PostProps) => (
   <figure className="relative isolate flex flex-col rounded-[14px] bg-card p-4 text-[0.9375rem]/6 text-prose shadow-raised">
     <a
       href={props.href}
@@ -90,33 +75,6 @@ const PostRoot = (props: PostRootProps) => (
     >
       {props.children}
     </blockquote>
-    <p className="pointer-events-none relative z-10 mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t pt-3 text-sm text-faint tabular-nums">
-      <span className="flex items-center gap-1.5">
-        <IconComment aria-hidden className="size-4" />
-        {COUNT_FORMAT.format(props.replies)}
-        <span className="sr-only"> replies</span>
-      </span>
-      <span className="flex items-center gap-1.5">
-        <IconRepeat aria-hidden className="size-4" />
-        {COUNT_FORMAT.format(props.reposts)}
-        <span className="sr-only"> reposts</span>
-      </span>
-      <span className="flex items-center gap-1.5">
-        <IconHeart aria-hidden className="size-4" />
-        {COUNT_FORMAT.format(props.likes)}
-        <span className="sr-only"> likes</span>
-      </span>
-      <span className="flex items-center gap-1.5">
-        <IconBookmark aria-hidden className="size-4" />
-        {COUNT_FORMAT.format(props.bookmarks)}
-        <span className="sr-only"> bookmarks</span>
-      </span>
-      <span className="flex items-center gap-1.5">
-        <IconBarChart aria-hidden className="size-4" />
-        {COUNT_FORMAT.format(props.views)}
-        <span className="sr-only"> views</span>
-      </span>
-    </p>
   </figure>
 );
 
