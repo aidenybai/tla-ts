@@ -1,17 +1,29 @@
 import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
 import { getErrorExitCode, TlaHeapLimitError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
-import { CHECK_STACK_MB } from "../worker";
-import { createHeldOutput, flushHeldOutput, releaseOutOfHeap } from "./held-output";
+import {
+  clearHeldOutput,
+  createRecordReader,
+  createHeldOutput,
+  flushHeldOutput,
+  holdWrite,
+  markCheckedExport,
+  PIPED_RECORD,
+  releaseHeldOutput,
+  releaseOutOfHeap,
+  writeAll,
+} from "./held-output";
+
+const GROUP_ARGUMENT = "--tla-ts-shared-group=";
 
 interface SharedGroup {
   first: number;
   count: number;
 }
 
-interface FileReport {
-  output: { isError: boolean; text: string }[];
-  exitCode: number;
+interface ChildGroup extends SharedGroup {
+  heldExports: readonly number[];
 }
 
 const isGroup = (value: unknown): value is SharedGroup =>
@@ -19,6 +31,11 @@ const isGroup = (value: unknown): value is SharedGroup =>
   value !== null &&
   typeof Reflect.get(value, "first") === "number" &&
   typeof Reflect.get(value, "count") === "number";
+
+const isChildGroup = (value: unknown): value is ChildGroup => {
+  const heldExports: unknown = isGroup(value) ? Reflect.get(value, "heldExports") : undefined;
+  return Array.isArray(heldExports) && heldExports.every((index) => typeof index === "number");
+};
 
 export const getSharedGroup = (): SharedGroup | undefined => {
   const group: unknown = Reflect.get(
@@ -28,70 +45,63 @@ export const getSharedGroup = (): SharedGroup | undefined => {
   return isGroup(group) ? group : undefined;
 };
 
-export const holdBackOutput = () => {
-  let output: FileReport["output"] = [];
-  const getWrite =
-    (isError: boolean) =>
-    (chunk: string | Uint8Array, ...rest: unknown[]): boolean => {
-      output.push({
-        isError,
-        text: typeof chunk === "string" ? chunk : Buffer.from(chunk).toString(),
-      });
-      const callback = rest.find((argument) => typeof argument === "function");
-      if (typeof callback === "function") callback();
-      return true;
-    };
-  process.stdout.write = getWrite(false);
-  process.stderr.write = getWrite(true);
-  return (exitCode: number) => {
-    process
-      .getBuiltinModule("node:worker_threads")
-      .parentPort?.postMessage({ output, exitCode } satisfies FileReport);
-    output = [];
-  };
+export const getChildGroup = (): ChildGroup | undefined => {
+  const argument = process.argv[2];
+  if (argument === undefined || !argument.startsWith(GROUP_ARGUMENT)) return undefined;
+  const group: unknown = JSON.parse(argument.slice(GROUP_ARGUMENT.length));
+  return isChildGroup(group) ? group : undefined;
 };
 
+// A worker that runs out of heap in one large allocation aborts the whole process instead of failing with ERR_WORKER_OUT_OF_MEMORY: https://github.com/nodejs/node/issues/47224
 const checkGroup = (
   argv: string[],
   group: SharedGroup,
   exitCodes: number[],
   heldExports: readonly number[] = [],
 ): Promise<number> =>
-  new Promise((resolve, reject) => {
+  new Promise((resolve) => {
     let checked = 0;
     let isOutOfHeap = false;
-    const held = group.count === 1 ? createHeldOutput() : undefined;
-    const threads = process.getBuiltinModule("node:worker_threads");
-    new threads.Worker(new URL("./cli.js", import.meta.url), {
-      argv,
-      workerData: { ...threads.workerData, sharedGroup: group, heldOutput: held, heldExports },
-      resourceLimits: {
-        stackSizeMb: CHECK_STACK_MB,
-        maxOldGenerationSizeMb: threads.resourceLimits.maxOldGenerationSizeMb,
-      },
-    })
-      .on("message", (report: FileReport) => {
-        for (const item of report.output)
-          (item.isError ? process.stderr : process.stdout).write(item.text);
-        exitCodes.push(report.exitCode);
+    let held = createHeldOutput();
+    const child = process
+      .getBuiltinModule("node:child_process")
+      .spawn(
+        process.execPath,
+        [
+          ...process.execArgv,
+          fileURLToPath(new URL("./cli.js", import.meta.url)),
+          `${GROUP_ARGUMENT}${JSON.stringify({ ...group, heldExports } satisfies ChildGroup)}`,
+          ...argv,
+        ],
+        { stdio: ["inherit", "inherit", "pipe", "pipe"] },
+      );
+    const errors: Uint8Array[] = [];
+    child.stdio[2]?.on("data", (chunk: Uint8Array) => errors.push(chunk));
+    const readRecord = createRecordReader((kind, value, bytes) => {
+      if (kind === PIPED_RECORD.release && group.count === 1) releaseHeldOutput(held);
+      if (kind === PIPED_RECORD.clear) clearHeldOutput(held);
+      if (kind === PIPED_RECORD.mark) markCheckedExport(held, value);
+      if (kind === PIPED_RECORD.outOfHeap) isOutOfHeap = true;
+      if (kind === PIPED_RECORD.checked) {
+        flushHeldOutput(held);
+        held = createHeldOutput();
+        exitCodes.push(value);
         checked += 1;
-      })
-      .on("error", (error: Error & { code?: string }) => {
-        if (error.code !== "ERR_WORKER_OUT_OF_MEMORY") {
-          if (held !== undefined) flushHeldOutput(held);
-          return reject(error);
-        }
-        isOutOfHeap = true;
-        const retried = held && releaseOutOfHeap(held, heldExports);
-        if (retried) return resolve(checkGroup(argv, group, exitCodes, retried));
-        resolve(checked);
-      })
-      .on("exit", (code) => {
-        if (held !== undefined) flushHeldOutput(held);
-        if (isOutOfHeap) return;
-        if (checked < group.count) exitCodes.push(code);
-        resolve(group.count);
-      });
+      }
+      if (kind <= 2 && !holdWrite(held, kind, bytes)) writeAll(kind, bytes);
+    });
+    child.stdio[3]?.on("data", readRecord);
+    child.on("close", (code, signal) => {
+      const stderr = Buffer.concat(errors);
+      if (isOutOfHeap || (signal === "SIGABRT" && stderr.includes("heap out of memory"))) {
+        const retried = group.count === 1 ? releaseOutOfHeap(held, heldExports) : undefined;
+        return resolve(retried ? checkGroup(argv, group, exitCodes, retried) : checked);
+      }
+      flushHeldOutput(held);
+      writeAll(2, stderr);
+      if (checked < group.count) exitCodes.push(code ?? EXIT_STATUS.abort);
+      resolve(group.count);
+    });
   });
 
 export const checkSharedGroups = async (argv: string[], paths: readonly string[]) => {

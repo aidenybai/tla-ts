@@ -46,7 +46,7 @@ import {
 } from "./step-engine/native-code";
 import { ConversionTable } from "./step-engine/conversion-table";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
-import { NativeHeap } from "./step-engine/native-heap";
+import { BudgetedNativeHeap, NativeHeap } from "./step-engine/native-heap";
 import { createNativePorts } from "./step-engine/native-ops";
 import {
   fromTla,
@@ -65,6 +65,7 @@ interface EngineProgram {
   constants: Constants;
   natives: NativePorts | undefined;
   heap: NativeHeap | undefined;
+  maxHeapObjects: number | undefined;
 }
 
 interface StepEngine {
@@ -96,6 +97,7 @@ const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => 
     constants: createConstants(context.environment, getValue),
     natives: undefined,
     heap: undefined,
+    maxHeapObjects: context.environment.runtime.maxHeapObjects,
   };
   stepEngine.programs.set(context.environment, made);
   return made;
@@ -115,7 +117,11 @@ const runNative = (
   try {
     registers.constants = engine.constants;
     if (stepEngine.nativeDepth === 1) {
-      engine.heap = engine.heap?.restart(state) ?? new NativeHeap(state);
+      engine.heap =
+        engine.heap?.restart(state) ??
+        (engine.maxHeapObjects === undefined
+          ? new NativeHeap(state)
+          : new BudgetedNativeHeap(state, engine.maxHeapObjects));
       registers.nativeHeap = engine.heap;
     } else savedHeap.rebase(state);
     engine.natives ??= createNativePorts(engine.program);

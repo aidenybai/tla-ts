@@ -174,6 +174,23 @@ describe("applications of the builtin operators, as Z3 5.3.2 makes them", () => 
     ]);
   });
 
+  it("reports an indexed bit-vector operator without arguments as the plugin does", () => {
+    expect(
+      run([
+        "(declare-const v (_ BitVec 4))",
+        "(simplify (_ extract 1 0))",
+        "(simplify (_ zero_extend 1))",
+        "(simplify (_ int2bv 3))",
+        "(simplify (bvadd v (_ repeat 2)))",
+      ]),
+    ).toEqual([
+      '(error "line 2 column 25: operator is applied to arguments of the wrong sort")',
+      '(error "line 3 column 27: operator is applied to arguments of the wrong sort")',
+      '(error "line 4 column 22: expecting one argument to int_to_bv")',
+      '(error "line 5 column 31: operator is applied to arguments of the wrong sort")',
+    ]);
+  });
+
   it("reports the arguments of true and false as too many", () => {
     expect(
       run(["(declare-const b Bool)", "(simplify (true #b101))", "(simplify (false b b))"]),
@@ -540,6 +557,38 @@ describe("messages of the reader, as Z3 5.3.2 prints them", () => {
       '(error "line 5 column 46: invalid using-params combinator, unsupported parameter kind")',
       '(error "line 6 column 39: invalid using-params combinator, unknown parameter qi.cost")',
     ]);
+  });
+
+  it("reports a parameter that the smt tactics don't have", () => {
+    expect(
+      run([
+        "(declare-const x Int)",
+        "(assert (> x 2))",
+        "(check-sat-using (using-params smt :elim_and true))",
+        "(check-sat-using (using-params (and-then simplify smt) :foo_bar true))",
+        "(check-sat-using (using-params ctx-solver-simplify :fail_if_inconclusive true))",
+        "(check-sat-using (using-params smt :fail_if_inconclusive true :smt.relevancy 0))",
+      ]),
+    ).toEqual([
+      '(error "line 3 column 45: invalid using-params combinator, unknown parameter elim_and")',
+      '(error "line 4 column 64: invalid using-params combinator, unknown parameter foo_bar")',
+      '(error "line 5 column 73: invalid using-params combinator, unknown parameter fail_if_inconclusive")',
+      "sat",
+    ]);
+  });
+
+  it("sets up the smt tactic for the script's logic over its logic parameter", () => {
+    expect(
+      run([
+        "(set-logic QF_UFLIA)",
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(assert (> x (+ y 2)))",
+        "(assert (< x 10))",
+        "(check-sat-using (using-params smt :logic QF_LIA))",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 128)"]);
   });
 
   it("checks the parameters of smt as the sat tactic's under sat.euf", () => {
@@ -1530,6 +1579,20 @@ describe("the builtin operator names, as Z3 5.3.2 registers them for a logic", (
       "QF_FD",
       ["(assert (= (update-field x) x))"],
       ['(error "line 3 column 26: unknown constant update-field (Int) ")'],
+    ],
+    [
+      "QF_BV",
+      [
+        "(assert (bvule ((_ int2bv 8) #x01) #x01))",
+        "(assert (= (ext_rotate_left #x01 #x01) #x01))",
+        "(assert (= (mkbv true) #b1))",
+      ],
+      [
+        `(error "line 2 column 17: Invalid constant declaration: unknown sort 'Int'")`,
+        '(error "line 3 column 33: unknown constant int2bv ((_ BitVec 8)) ")',
+        '(error "line 4 column 37: unknown constant ext_rotate_left ((_ BitVec 8) (_ BitVec 8)) ")',
+        '(error "line 5 column 21: unknown constant mkbv (Bool) ")',
+      ],
     ],
   ])("leaves out the operators of a theory that %s doesn't load", (logic, asserts, errors) => {
     expect(

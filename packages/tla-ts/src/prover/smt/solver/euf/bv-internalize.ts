@@ -179,7 +179,7 @@ export abstract class BvInternalize extends ThSolver {
 
   constructor(ctx: EufSolver, id: number) {
     super(ctx, "bv", id);
-    this.blaster = new BitBlaster(ctx.manager);
+    this.blaster = new BitBlaster(ctx.manager, "bit-blaster");
     this.find = new UnionFind(ctx.trail);
   }
 

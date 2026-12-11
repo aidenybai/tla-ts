@@ -2178,6 +2178,7 @@ export const parse = (
         isAt("==", 2)
       );
     }
+    // Deviation from SANY: TLAplusParser#belchDEF marks the definition at the first == it meets, so SANY rejects F[x \in LET y == 1 IN {y}] == x.
     if (isAt("(", 1) || isAt("[", 1)) return isAt("==", getClosingOffset(1));
     if (next.kind === "Operator" && DEFINABLE_POSTFIX_OPERATORS.has(next.text))
       return isAt("==", 2);

@@ -3060,6 +3060,97 @@ describe("evaluation errors match TLC", () => {
     );
   });
 
+  it.each([
+    [
+      "[y, s \\in 0 |-> 0]",
+      "Attempted to compute the number of elements in the integer 0.",
+      undefined,
+    ],
+    [
+      "[y \\in {}, s \\in 0 |-> 0]",
+      "Attempted to compute the number of elements in the integer 0.",
+      undefined,
+    ],
+    [
+      '[y \\in {1}, s \\in "ab", t \\in 0 |-> 0]',
+      'Attempted to compute the number of elements in the string "ab".',
+      undefined,
+    ],
+    [
+      "[y, s \\in 1..46341 |-> 0]",
+      undefined,
+      "Overflow when computing the number of elements in:\ny \\in 1..46341",
+    ],
+    [
+      "[y \\in 1..46341, <<a, b>> \\in (1..46341) \\X {1} |-> 0]",
+      "Overflow when computing the number of elements in:\ny \\in 1..46341, <<a, b>> \\in (1..46341 \\X {1})",
+      undefined,
+    ],
+  ])("sizes each bound set of %s as TLC's FcnParams#size does", async (fcn, message, reason) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE v\nInit == v = ${fcn}\nNext == UNCHANGED v\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([
+      result.failure?.exitCode,
+      reason === undefined ? result.failure?.message : result.failure?.fingerprint?.reason,
+    ]).toEqual([75, message ?? reason]);
+  });
+
+  it.each([
+    ["[y, s \\in <<>> |-> 0]", "The domains of the parameters must be enumerable."],
+    ["[y \\in <<>>, s \\in {} |-> 0]", "The domains of the parameters must be enumerable."],
+    ["[y \\in {}, s \\in <<>> |-> 0]", undefined],
+  ])(
+    "checks the bound sets of %s in turn up to an empty one, as FcnParams$Enumerator does",
+    async (fcn, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nVARIABLE v\nInit == v = ${fcn}\nNext == UNCHANGED v\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(message);
+    },
+  );
+
+  it("names the union it cannot enumerate, where TLC prints its enumerator's Java identity", async () => {
+    const result = await checkModule("ASSUME \\A z \\in UNION <<{1}, Nat>> : TRUE");
+    expect(result.violation?.message).toBe(
+      "Attempted to enumerate the nonenumerable set:\nUNION(<<{1}, Nat>>)",
+    );
+  });
+
+  it("keeps only the frames of the failing evaluation when a filter over a product fails to fingerprint", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Sequences\nVARIABLE x\nInit == x = {<<y, s>> \\in {1} \\X {1} : Len(<<>>) = 0 /\\ Len(0) = 1}\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      "The argument of Len should be a sequence, but instead it is:\n0",
+      [
+        "Line 4, column 9 to line 4, column 67 in M",
+        "Line 4, column 40 to line 4, column 66 in M",
+        "Line 4, column 57 to line 4, column 66 in M",
+        "Line 4, column 57 to line 4, column 62 in M",
+      ],
+    ]);
+  });
+
+  it.each([
+    ["\\E T \\in SUBSET 0 : TRUE", "Attempted to compute the number of elements in the integer 0."],
+    [
+      "\\E T \\in SUBSET <<1, 2>> : TRUE",
+      "Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n<<1, 2>>",
+    ],
+    ["{Cardinality(T) : T \\in SUBSET <<>>} = {0}", undefined],
+  ])(
+    "enumerates SUBSET in %s as SubsetValue#elementsNormalized does",
+    async (assumption, message) => {
+      const result = await checkModule(`ASSUME ${assumption}`);
+      expect(result.violation?.message).toBe(message);
+    },
+  );
+
   it("reports an overflowing cardinality without enumerating the set", async () => {
     const result = await checkModule("ASSUME Cardinality(SUBSET (1..31)) > 0");
     expect(result.violation?.message).toBe(

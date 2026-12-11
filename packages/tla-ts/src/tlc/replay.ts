@@ -44,6 +44,7 @@ import {
   getElementCount,
   getQuantifierElements,
   getSubstituteClosure,
+  getUncachedDefinitions,
   getUnchangedVariables,
   mapBoundSets,
   NULL_STATE,
@@ -80,6 +81,7 @@ import {
   getActionPredicate,
   getSubstitutedName,
   getSubstitutedOccurrence,
+  isCalledCopy,
   isSubstitutionDefinition,
   substitutedExpressions,
   substitutionFrames,
@@ -649,7 +651,10 @@ const visitFramed = (
               bindDefinitions(definitions, context, {
                 impure: new Set(
                   replay.isEnabled && !replay.environment.boundSubstitutions.lets.has(expression)
-                    ? definitions.filter(isSubstitutionDefinition)
+                    ? definitions.filter(
+                        (definition) =>
+                          isSubstitutionDefinition(definition) || isCalledCopy(definition),
+                      )
                     : definitions,
                 ),
                 streamed: new Set(),
@@ -659,7 +664,12 @@ const visitFramed = (
               definitions,
               context,
               replay.isEnabled
-                ? undefined
+                ? replay.environment.boundSubstitutions.lets.has(expression)
+                  ? undefined
+                  : {
+                      impure: getUncachedDefinitions(definitions, replay.environment),
+                      streamed: new Set(),
+                    }
                 : {
                     impure: new Set(
                       definitions.filter((definition) => definition.kind === "Operator"),
@@ -1392,10 +1402,7 @@ const createReplay = (
 ): Replay => ({
   environment,
   callStack: environment.callStack,
-  coverage:
-    kind === "enabled" && environment.coverage !== undefined && environment.coverage.current < 0
-      ? undefined
-      : environment.coverage,
+  coverage: environment.coverage,
   isInit: kind === "init",
   isEnabled: kind === "enabled",
   current,

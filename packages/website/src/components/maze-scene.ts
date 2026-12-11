@@ -100,6 +100,16 @@ const DARK = {
   trail: rgb("#4DA1FF"),
   way: rgb("#4DA1FF"),
 };
+const SCREEN = {
+  track: rgb("#070D16"),
+  block: rgb("#0C1522"),
+  floor: rgb("#03060B"),
+  heart: rgb("#FF6A8B"),
+  heartShadow: rgb("#FF2D62"),
+  wireFill: rgb("#03060B"),
+  trail: rgb("#6BBDFF"),
+  way: rgb("#6BBDFF"),
+};
 
 const getCube = (): Shape => {
   const positions: number[] = [];
@@ -195,8 +205,8 @@ const dome = (sphere: Vec3) => {
 
 const getGround = (square: Square) => vec(square.x - 2.5, 0, square.y - 2.5);
 
-export const createMazeScene = (canvas: HTMLCanvasElement) => {
-  const renderer = createRenderer(canvas);
+export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) => {
+  const renderer = createRenderer(canvas, isScreen);
   if (!renderer) return undefined;
   const meshes = {
     cube: renderer.store(getCube()),
@@ -227,7 +237,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement) => {
   };
 
   const draw = (view: MazeView, now: number) => {
-    const colours = isDark() ? DARK : LIGHT;
+    const colours = isScreen ? SCREEN : isDark() ? DARK : LIGHT;
     const seconds = view.isStill ? 0 : now / 1000;
     aspect = renderer.begin(EYE, TARGET, REACH);
     const drawBox = (centre: Vec3, half: Vec3, tone: number[], kind: number) =>
