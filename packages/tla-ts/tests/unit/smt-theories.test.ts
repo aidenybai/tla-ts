@@ -840,4 +840,18 @@ describe("fpa2bv, as Z3 frees the terms it converts", () => {
       ]),
     ).toEqual(expected);
   });
+
+  it("frees unpack's denormal exponent before its denormal significand", () => {
+    expect(
+      run([
+        "(set-logic QF_FP)",
+        "(declare-const e (_ FloatingPoint 3 5))",
+        "(declare-const h (_ FloatingPoint 3 5))",
+        "(assert (= (fp.div RTZ (fp #b1 #b100 #b1010) h) (fp.fma RTZ (fp #b0 #b011 #b0000) e h)))",
+        "(check-sat-using (then fpa2bv simplify tseitin-cnf bit-blast smt))",
+        "(get-info :rlimit)",
+        "(get-value (e h))",
+      ]),
+    ).toEqual(["sat", "(:rlimit 213959)", "((e (fp #b0 #b110 #x0))\n (h (_ NaN 3 5)))"]);
+  });
 });
