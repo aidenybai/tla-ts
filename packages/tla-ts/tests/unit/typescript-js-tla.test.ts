@@ -4965,6 +4965,38 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
         "tla-ts can't model Atomics.wait with no agent to notify it",
       );
     });
+
+    describe.each([
+      ["a script", false],
+      ["a test262 script, which Node runs in a vm context", true],
+    ])("runs %s that names the host's console without using it", (_kind, isTest262Host) => {
+      const getSource = (expected: string) => `
+        const log = () => console.log("never");
+        const descriptor = Object.getOwnPropertyDescriptor(globalThis, "console");
+        const result = [typeof log, typeof console, descriptor?.writable, descriptor?.enumerable, descriptor?.configurable].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+      const checkHostScript = (source: string) =>
+        checkScript(source, true, "", "spec.ts", isTest262Host);
+
+      it("agrees with Node", async () => {
+        expect(
+          (await checkHostScript(getSource("function,object,true,false,true"))).message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(
+          (await checkHostScript(getSource("function,object,true,true,true"))).message,
+        ).toContain(THREW);
+      });
+
+      it("stops where the script uses the console", async () => {
+        expect((await checkHostScript('console.log("x");')).message).toContain(
+          "tla-ts can't run the host's console, which JS.tla leaves out",
+        );
+      });
+    });
   });
 
   describe("stops where a program reads what the host picks at random or reads from its clock", () => {
