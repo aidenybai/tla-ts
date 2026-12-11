@@ -5143,6 +5143,16 @@ export const getParametersSize = (sets: Value[], version?: TlcVersion) => {
   return size;
 };
 
+// TLC's FcnParams$Enumerator checks each bound set in turn and stops at the first empty one.
+const checkParametersEnumerable = (sets: Value[]) => {
+  for (let index = 0; index < sets.length; index++) {
+    if (!isSetValue(sets[index])) {
+      throw new TlaEvaluationError("The domains of the parameters must be enumerable.");
+    }
+    if (isEmptySet(sets[index])) return;
+  }
+};
+
 const describeParametersOverflow = (sets: Value[], source: LazyFunctionSource | undefined) =>
   `Overflow when computing the number of elements in:\n${source === undefined ? formatValue(createProductSet(sets, undefined)) : formatLazyParameters(source)}`;
 
@@ -5951,6 +5961,9 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     getLazyDomainSize(value);
     if (!isSetValue(value.domain)) {
       throw new TlaEvaluationError("The domains of formal parameters must be enumerable.");
+    }
+    if (value.boundTupleLengths !== undefined && value.domain.kind === "ProductSet") {
+      checkParametersEnumerable(value.domain.factors);
     }
     const domain = getFunctionDomain(value.domain, false);
     const range = isLazyFunctionCopy(value)
