@@ -2008,6 +2008,13 @@ export const createSmtlibReader = (
       return manager.mkBvNumeral(BigInt(value[1]), Number(BigInt(digits)));
     }
     const isNumbered = indices.every(isNumberedIndex);
+    if (isNumbered && isBvOpName(name.text))
+      return mkBvApp(
+        name.text,
+        [],
+        indices.map((index) => Number(getIndexDigits(index))),
+        at,
+      );
     if (isNumbered && isSeqOpName(name.text))
       return mkSeqTerm(
         name.text,
