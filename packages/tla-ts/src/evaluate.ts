@@ -1917,7 +1917,8 @@ const compileArgumentBinder = (
   environment: Environment,
 ): ((context: Context) => ArgumentBinding) => {
   const isLiteral =
-    argument.kind === "String" || (argument.kind === "Number" && isTlcInteger(argument.value));
+    (argument.kind === "String" || (argument.kind === "Number" && isTlcInteger(argument.value))) &&
+    !(environment.coverage && substitutedExpressions.has(argument));
   if (isLiteral) {
     const binding: ArgumentBinding = {
       kind: "Value",
