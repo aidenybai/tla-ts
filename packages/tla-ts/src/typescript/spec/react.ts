@@ -253,7 +253,8 @@ class Element extends Node {
     super(1, tagName.toUpperCase(), ownerDocument, null);
     setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: {} });
     if (this.tagName === "INPUT") setOwn(this, { type: "text", value: "", checked: false });
-    if (this.tagName === "TEXTAREA" || this.tagName === "SELECT") setOwn(this, { value: "" });
+    if (this.tagName === "TEXTAREA") setOwn(this, { type: "textarea", rawValue: "", isDirty: false });
+    if (this.tagName === "SELECT") setOwn(this, { value: "" });
   }
   setAttribute(name, value) {
     this.attributes.set(getAttributeName(this, name), String(value));
@@ -275,6 +276,14 @@ class Element extends Node {
   set contentEditable(value) {
     setMissing(this, "contentEditable", value);
   }
+  get value() {
+    if (this.tagName !== "TEXTAREA") return getMissing(this, "value");
+    return (this.isDirty ? this.rawValue : this.textContent).replace(/\\r\\n?/g, "\\n");
+  }
+  set value(value) {
+    if (this.tagName !== "TEXTAREA") setMissing(this, "value", value);
+    else setOwn(this, { rawValue: value === null ? "" : String(value), isDirty: true });
+  }
   get defaultValue() {
     return this.tagName === "INPUT"
       ? (this.getAttribute("value") ?? "")
@@ -283,10 +292,9 @@ class Element extends Node {
         : getMissing(this, "defaultValue");
   }
   set defaultValue(value) {
-    if ((this.tagName !== "INPUT" && this.tagName !== "TEXTAREA") || String(value) !== this.value)
-      setMissing(this, "defaultValue", value);
-    else if (this.tagName === "INPUT") this.setAttribute("value", value);
-    else this.textContent = String(value);
+    if (this.tagName === "TEXTAREA") this.textContent = String(value);
+    else if (this.tagName !== "INPUT" || String(value) !== this.value) setMissing(this, "defaultValue", value);
+    else this.setAttribute("value", value);
   }
   get defaultChecked() {
     return this.tagName === "INPUT" ? this.hasAttribute("checked") : getMissing(this, "defaultChecked");
@@ -560,7 +568,8 @@ const dispatch = (target, type) =>
 export const fire = (kind, label, value) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
   if (kind === "change") {
-    element.value = value;
+    if (element.tagName === "TEXTAREA") Reflect.set(Element.prototype, "value", value, element);
+    else element.value = value;
     dispatch(element, element.tagName === "SELECT" ? "change" : "input");
   } else if (kind === "click" && element.tagName === "INPUT" && (element.type === "checkbox" || element.type === "radio")) {
     const wasChecked = element.checked === true;

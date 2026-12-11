@@ -4025,13 +4025,43 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         (await checkScript(getSource("undefined,undefined,undefined2"), false)).message,
       ).toContain(THREW);
     });
+  });
 
-    it("stops at a block function named arguments where the editions disagree", async () => {
-      const source = `(function () {
-        typeof arguments;
-        { function arguments() {} }
-      })();`;
-      expect((await checkScript(source, false)).message).toContain("tla-ts can't");
+  describe("sets the arguments binding to a block function named arguments, as Annex B and V8 do", () => {
+    const BODY =
+      "const before = typeof arguments; { function arguments() {} } return before + typeof arguments;";
+    const getSource = (expected: string) => `
+      const specialized = (function () { ${BODY} })();
+      const evaluated = eval(["(function () {", ${JSON.stringify(BODY)}, "})"].join(""))();
+      const result = [specialized, evaluated].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource("objectfunction,objectfunction"))).not.toThrow();
+      expect(
+        (await checkScript(getSource("objectfunction,objectfunction"), false)).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(getSource("objectobject,objectobject"))).toThrow(
+        "objectfunction",
+      );
+      expect((await checkScript(getSource("objectobject,objectobject"), false)).message).toContain(
+        THREW,
+      );
+    });
+
+    it("stops where a parameter has an expression, since V8 then sets another binding", async () => {
+      const body = "{ function arguments() {} } return typeof arguments;";
+      const specialized = `(function (read = () => typeof arguments) { ${body} })();`;
+      const evaluated = `eval(["(function (read = () => typeof arguments) {", ${JSON.stringify(body)}, "})"].join(""))();`;
+      for (const source of [specialized, evaluated]) {
+        expect((await checkScript(source, false)).message).toContain(
+          "tla-ts can't tell which arguments binding a block function named arguments sets",
+        );
+      }
     });
   });
 
@@ -4187,13 +4217,33 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  it("stops at a function whose source text holds an HTML-like comment", async () => {
-    expect(() => runInNewContext("var f = function () {\n<!-- x\n};")).not.toThrow();
-    expect(
-      (await checkScript("var f = function () {\n<!-- x\n};", false, "", "spec.js")).message,
-    ).toContain(
-      "tla-ts can't keep the source text of a function or class with an HTML-like comment",
-    );
+  describe("keeps the HTML-like comments in a function's source text, as V8 does", () => {
+    const getSource = (expected: string) => `
+      var f = function () {
+      <!-- x
+      };
+      class C { m() {}
+      --> y
+      }
+      var text = [String(f), String(C), String(Function("<!--", "\\n-->")), String(eval("(function g() { <!-- z\\n })"))]
+        .join("|");
+      if (text !== ${JSON.stringify(expected)}) throw new Error(text);
+    `;
+    const expected =
+      "function () {\n      <!-- x\n      }|class C { m() {}\n      --> y\n      }|function anonymous(<!--\n) {\n\n-->\n}|function g() { <!-- z\n }";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource(expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("<!-- x", "//// x");
+      expect(() => runInNewContext(getSource(wrong))).toThrow("<!-- x");
+      expect((await checkScript(getSource(wrong), false, "", "spec.js")).message).toContain(THREW);
+    });
   });
 
   describe("runs a direct eval in a method, a class field, or a function that shadows arguments", () => {
@@ -4915,6 +4965,38 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
         "tla-ts can't model Atomics.wait with no agent to notify it",
       );
     });
+
+    describe.each([
+      ["a script", false],
+      ["a test262 script, which Node runs in a vm context", true],
+    ])("runs %s that names the host's console without using it", (_kind, isTest262Host) => {
+      const getSource = (expected: string) => `
+        const log = () => console.log("never");
+        const descriptor = Object.getOwnPropertyDescriptor(globalThis, "console");
+        const result = [typeof log, typeof console, descriptor?.writable, descriptor?.enumerable, descriptor?.configurable].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+      const checkHostScript = (source: string) =>
+        checkScript(source, true, "", "spec.ts", isTest262Host);
+
+      it("agrees with Node", async () => {
+        expect(
+          (await checkHostScript(getSource("function,object,true,false,true"))).message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(
+          (await checkHostScript(getSource("function,object,true,true,true"))).message,
+        ).toContain(THREW);
+      });
+
+      it("stops where the script uses the console", async () => {
+        expect((await checkHostScript('console.log("x");')).message).toContain(
+          "tla-ts can't run the host's console, which JS.tla leaves out",
+        );
+      });
+    });
   });
 
   describe("stops where a program reads what the host picks at random or reads from its clock", () => {
@@ -5173,19 +5255,52 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       );
     });
 
-    it("stops where a notify wakes an Atomics.waitAsync, whose promise Node resolves in a task", async () => {
+    describe("resolves the waits that notifies wake in one task, as V8 does", () => {
+      const getSource = (expected: string) => `
+        const shared = new Int32Array(new SharedArrayBuffer(8));
+        const log: string[] = [];
+        const first = Atomics.waitAsync(shared, 0, 0).value;
+        const second = Atomics.waitAsync(shared, 1, 0).value;
+        first.then((value) => {
+          log.push("first " + value);
+          Promise.resolve().then(() => log.push("after first"));
+        });
+        second.then((value) => log.push("second " + value));
+        log.push("woke " + Atomics.notify(shared, 0));
+        Promise.resolve().then(() => log.push("job"));
+        log.push("woke " + Atomics.notify(shared, 1));
+        await Promise.resolve();
+        log.push("tick");
+        await second;
+        await Promise.resolve();
+        const result = log.join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        expect(
+          (await checkModule(getSource("woke 1,woke 1,job,tick,first ok,second ok,after first")))
+            .message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(
+          (await checkModule(getSource("woke 1,woke 1,job,tick,first ok,after first,second ok")))
+            .message,
+        ).toContain(THREW);
+      });
+    });
+
+    it("stops where a timer and a notify's task both wait, which Node runs in an order its clock decides", async () => {
       const result = await checkModule(`
         const shared = new Int32Array(new SharedArrayBuffer(4));
-        let seen = "none";
-        Atomics.waitAsync(shared, 0, 0).value.then((value) => {
-          seen = value;
-        });
+        Atomics.waitAsync(shared, 0, 0).value.then(() => {});
+        setTimeout(() => {}, 0);
         Atomics.notify(shared, 0);
-        await Promise.resolve();
-        if (seen !== "none") throw new Error(seen);
       `);
       expect(result.message).toContain(
-        "tla-ts can't tell when the host resolves a wait that a notify wakes, which it does in a task of its own",
+        "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages",
       );
     });
 
