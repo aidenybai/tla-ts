@@ -153,16 +153,32 @@ ContextPropertyList == RealmProperties
 \* The host's own globals of a new context, which it defines on the current realm's global.
 HostContextGlobal(s) == Ok(s, Empty)
 \* The $262 of a host whose new contexts have no $262, on its global: an object whose createRealm
-\* gives a new realm's global (CreateRealmGlobal). The host also defines print on its global, as
-\* test262's INTERPRETING.md asks of every host.
-DefineContextHost262(s) ==
+\* gives a new realm's global (CreateRealmGlobal), and, where hasAgents, the agent object of
+\* test262's INTERPRETING.md. The host also defines print on its global, as INTERPRETING.md asks of
+\* every host.
+DefineContextHost262(s, hasAgents) ==
   LET host == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       f == CreateBuiltinFunction(host.s, <<"Global", "createRealmGlobal">>, 0, N("createRealm"), Empty)
-      m == CreateMethodProperty(f.s, Val(host), SV("createRealm"), Val(f))
+      c == CreateMethodProperty(f.s, Val(host), SV("createRealm"), Val(f))
+      m == IF hasAgents /\ ~IsAbrupt(c) THEN DefineAgent262(c.s, Val(host)) ELSE c
   IN IF IsAbrupt(m) THEN m ELSE
   LET d == CreateMethodProperty(m.s, Intrinsic(s, "GlobalObject"), SV("$262"), Val(host)) IN IF IsAbrupt(d) THEN d ELSE
   LET p == CreateBuiltinFunction(d.s, <<"Global", "print">>, 1, N("print"), Empty)
   IN CreateMethodProperty(p.s, Intrinsic(s, "GlobalObject"), SV("print"), Val(p))
+
+\* $262.agent, whose methods the main agent calls.
+Agent262Methods ==
+  << <<"agentStart", N("start"), 1>>, <<"agentBroadcast", N("broadcast"), 2>>, <<"agentGetReport", N("getReport"), 0>>,
+     <<"agentSleep", N("sleep"), 1>>, <<"agentMonotonicNow", N("monotonicNow"), 0>> >>
+DefineAgent262(s, host) ==
+  LET agent == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
+      m == DefineAgent262Methods(agent.s, Val(agent), Agent262Methods)
+  IN IF IsAbrupt(m) THEN m ELSE CreateMethodProperty(m.s, host, SV("agent"), Val(agent))
+DefineAgent262Methods(s, agent, methods) ==
+  IF methods = <<>> THEN Ok(s, Undefined) ELSE
+  LET f == CreateBuiltinFunction(s, <<"Global", Head(methods)[1]>>, Head(methods)[3], Head(methods)[2], Empty)
+      m == CreateMethodProperty(f.s, agent, Str(Head(methods)[2]), Val(f))
+  IN IF IsAbrupt(m) THEN m ELSE DefineAgent262Methods(m.s, agent, Tail(methods))
 
 \* The realm the host starts with. Its environments are the first three.
 InitialState ==

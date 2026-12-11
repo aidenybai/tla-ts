@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { getUnitsOf } from "./units";
 import { joinInHalves } from "./units";
+import { formatValue, getSequenceElements, isModelValue, type Value } from "../../values";
 
 type Validator = (value: unknown) => boolean;
 
@@ -658,6 +659,12 @@ const getRead = (service: Service, bag: Record<string, unknown>) => {
   return values.some((value) => value === undefined) ? undefined : `<<${values.join(", ")}>>`;
 };
 
+const getSegments = (segmenter: Intl.Segmenter, text: string) => {
+  const segments = [...segmenter.segment(text)];
+  const isWord = segmenter.resolvedOptions().granularity === "word";
+  return `[found |-> "segments", starts |-> <<${segments.map((segment) => segment.index).join(", ")}>>, words |-> <<${isWord ? segments.map((segment) => (segment.isWordLike === true ? "TRUE" : "FALSE")).join(", ") : ""}>>]`;
+};
+
 const SERVICES: Service[] = [
   {
     name: "NumberFormat",
@@ -1023,12 +1030,7 @@ const SERVICES: Service[] = [
       const texts = [...literals.strings].filter((string) => string.length <= 200);
       if (texts.length > most) return undefined;
       for (const text of texts) {
-        const segments = [...segmenter.segment(text)];
-        const isWord = segmenter.resolvedOptions().granularity === "word";
-        methods.set(
-          `"segment", <<${getUnitsOf(text)}>>`,
-          `[found |-> "segments", starts |-> <<${segments.map((segment) => segment.index).join(", ")}>>, words |-> <<${isWord ? segments.map((segment) => (segment.isWordLike === true ? "TRUE" : "FALSE")).join(", ") : ""}>>]`,
-        );
+        methods.set(`"segment", <<${getUnitsOf(text)}>>`, getSegments(segmenter, text));
       }
       return methods;
     },
@@ -1182,57 +1184,67 @@ const LOCALE_INFO = [
 ];
 const LOCALE_STEPS = 3;
 
+const getLocaleConfig = (tag: string, bag: Record<string, unknown>) =>
+  `<<${getUnitsOf(tag)}, <<${Object.keys(LOCALE_OPTIONS)
+    .map((key) =>
+      bag[key] === undefined
+        ? "Empty"
+        : key === "numeric"
+          ? getTlaValue(Boolean(bag[key]))
+          : getTlaValue(String(bag[key])),
+    )
+    .join(", ")}>>>>`;
+
+type LocaleConstruct = { kind: "locale"; locale: Intl.Locale } | { kind: "error"; error: string };
+
+const getLocaleConstruct = (tag: string, bag: Record<string, unknown>): LocaleConstruct => {
+  try {
+    return { kind: "locale", locale: new Intl.Locale(tag, bag) };
+  } catch (error) {
+    return {
+      kind: "error",
+      error: `[found |-> "error", error |-> "${error instanceof Error ? error.name : "Error"}"]`,
+    };
+  }
+};
+
+const getLocaleAnswer = (locale: Intl.Locale, method: string) => {
+  if (method === "construct")
+    return `[found |-> "value", value |-> Str(${getUnitsOf(locale.toString())})]`;
+  if (LOCALE_GETTERS.includes(method)) return getValue(Reflect.get(locale, method));
+  if (LOCALE_INFO.includes(method)) {
+    return getAnswer(() => {
+      const value: unknown = Reflect.apply(Reflect.get(locale, method), locale, []);
+      if (Array.isArray(value)) return getArray(value);
+      if (typeof value === "object" && value !== null) {
+        const pairs = Object.entries(value).map((entry) => [entry[0], getJsTlaValue(entry[1])]);
+        return pairs.some((pair) => pair[1] === undefined)
+          ? undefined
+          : `[found |-> "options", pairs |-> <<${pairs.map((entry) => `<<${getUnitsOf(String(entry[0]))}, ${entry[1]}>>`).join(", ")}>>]`;
+      }
+      return getValue(value);
+    });
+  }
+  return `[found |-> "value", value |-> Str(${getUnitsOf(String(Reflect.apply(Reflect.get(locale, method), locale, [])))})]`;
+};
+
 const getLocaleEntries = (literals: Literals) => {
   const entries = new Map<string, string>();
   const service = { name: "Locale", options: LOCALE_OPTIONS, callers: [] };
   const bags = getBags(service, literals);
-  const getConfig = (tag: string, bag: Record<string, unknown>) =>
-    `<<${getUnitsOf(tag)}, <<${Object.keys(LOCALE_OPTIONS)
-      .map((key) =>
-        bag[key] === undefined
-          ? "Empty"
-          : key === "numeric"
-            ? getTlaValue(Boolean(bag[key]))
-            : getTlaValue(String(bag[key])),
-      )
-      .join(", ")}>>>>`;
   const record = (tag: string, bag: Record<string, unknown>) => {
-    const config = getConfig(tag, bag);
+    const config = getLocaleConfig(tag, bag);
     if (entries.has(`<<"Locale", ${config}, "construct", <<>>>>`) || entries.size > MOST_ENTRIES) {
       return [];
     }
-    const locale = (() => {
-      try {
-        return new Intl.Locale(tag, bag);
-      } catch (error) {
-        entries.set(
-          `<<"Locale", ${config}, "construct", <<>>>>`,
-          `[found |-> "error", error |-> "${error instanceof Error ? error.name : "Error"}"]`,
-        );
-        return undefined;
-      }
-    })();
-    if (locale === undefined) return [];
-    entries.set(
-      `<<"Locale", ${config}, "construct", <<>>>>`,
-      `[found |-> "value", value |-> Str(${getUnitsOf(locale.toString())})]`,
-    );
-    for (const getter of LOCALE_GETTERS) {
-      const answer = getValue(Reflect.get(locale, getter));
-      if (answer !== undefined) entries.set(`<<"Locale", ${config}, "${getter}", <<>>>>`, answer);
+    const constructed = getLocaleConstruct(tag, bag);
+    if (constructed.kind === "error") {
+      entries.set(`<<"Locale", ${config}, "construct", <<>>>>`, constructed.error);
+      return [];
     }
-    for (const method of LOCALE_INFO) {
-      const answer = getAnswer(() => {
-        const value: unknown = Reflect.apply(Reflect.get(locale, method), locale, []);
-        if (Array.isArray(value)) return getArray(value);
-        if (typeof value === "object" && value !== null) {
-          const pairs = Object.entries(value).map((entry) => [entry[0], getJsTlaValue(entry[1])]);
-          return pairs.some((pair) => pair[1] === undefined)
-            ? undefined
-            : `[found |-> "options", pairs |-> <<${pairs.map((entry) => `<<${getUnitsOf(String(entry[0]))}, ${entry[1]}>>`).join(", ")}>>]`;
-        }
-        return getValue(value);
-      });
+    const locale = constructed.locale;
+    for (const method of ["construct", ...LOCALE_GETTERS, ...LOCALE_INFO]) {
+      const answer = getLocaleAnswer(locale, method);
       if (answer !== undefined) entries.set(`<<"Locale", ${config}, "${method}", <<>>>>`, answer);
     }
     return ["maximize", "minimize"].map((method) => {
@@ -1257,7 +1269,402 @@ const getLocaleEntries = (literals: Literals) => {
 
 const RESOLVING = new Set(["NumberFormat", "PluralRules", "DurationFormat"]);
 
-export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: ReadonlySet<string>) => {
+const EMPTY = Symbol("Empty");
+type Decoded = string | number | boolean | typeof EMPTY | readonly Decoded[];
+
+const decode = (value: Value): Decoded | undefined => {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return value;
+  }
+  if (isModelValue(value)) return value.name === "Empty" ? EMPTY : undefined;
+  const elements = getSequenceElements(value);
+  if (elements === undefined) return undefined;
+  const decoded: Decoded[] = [];
+  for (const element of elements) {
+    const inner = decode(element);
+    if (inner === undefined) return undefined;
+    decoded.push(inner);
+  }
+  return decoded;
+};
+
+const getList = (decoded: Decoded | undefined): readonly Decoded[] =>
+  Array.isArray(decoded) ? decoded : [];
+
+const getText = (decoded: Decoded | undefined) =>
+  Array.isArray(decoded) && decoded.every((unit) => typeof unit === "number")
+    ? decoded.map((unit) => String.fromCharCode(Number(unit))).join("")
+    : undefined;
+
+const getOption = (decoded: Decoded | undefined) =>
+  typeof decoded === "boolean" || typeof decoded === "number" ? decoded : getText(decoded);
+
+const getDecodedNumber = (decoded: Decoded | undefined) => {
+  const parts = getList(decoded);
+  const text = getText(parts[1]);
+  if (parts[0] !== "number" || text === undefined) return undefined;
+  const value = parts[2] === true ? -0 : Number(text);
+  return getNumberArgument(value) ===
+    `<<"number", ${getUnitsOf(text)}, ${parts[2] === true ? "TRUE" : "FALSE"}>>`
+    ? { value, key: getNumberArgument(value) }
+    : undefined;
+};
+
+const getDecodedMathematical = (decoded: Decoded | undefined) => {
+  const parts = getList(decoded);
+  const text = getText(parts[1]);
+  if (text === undefined) return undefined;
+  if (parts[0] === "bigint" && /^-?\d+$/.test(text)) {
+    return { value: BigInt(text), key: `<<"bigint", ${getUnitsOf(text)}>>` };
+  }
+  if (parts[0] === "string") return { value: text, key: `<<"string", ${getUnitsOf(text)}>>` };
+  return getDecodedNumber(decoded);
+};
+
+const getDurationArgument = (decoded: Decoded | undefined) => {
+  const parts = getList(decoded);
+  const fields = getList(parts[1]).map(getText);
+  if (parts[0] !== "duration" || fields.length !== DURATION_FIELDS.length) return undefined;
+  const values = fields.map((field) =>
+    field !== undefined && /^-?\d+$/.test(field) && Number.isSafeInteger(Number(field))
+      ? Number(field)
+      : undefined,
+  );
+  if (values.some((value) => value === undefined)) return undefined;
+  const value = Object.fromEntries(DURATION_FIELDS.map((field, index) => [field, values[index]]));
+  const key = getDurationKey(value);
+  return key === undefined ? undefined : { value, key };
+};
+
+const getBag = (keys: readonly string[], values: readonly Decoded[]) =>
+  Object.fromEntries(
+    keys.flatMap((key, index) => {
+      const value = getOption(values[index]);
+      return value === undefined
+        ? []
+        : [[key, value === "false" && key === "useGrouping" ? false : value]];
+    }),
+  );
+
+const DIGIT_OPTIONS = [
+  "minimumFractionDigits",
+  "maximumFractionDigits",
+  "minimumSignificantDigits",
+  "maximumSignificantDigits",
+];
+
+const getWithout = (bag: Record<string, unknown>, keys: readonly string[]) =>
+  Object.fromEntries(Object.entries(bag).filter((entry) => !keys.includes(entry[0])));
+
+const getResolvingBags = (bag: Record<string, unknown>) => [
+  getWithout(bag, [...DIGIT_OPTIONS, "roundingPriority"]),
+  getWithout(bag, ["minimumSignificantDigits", "maximumSignificantDigits"]),
+  getWithout(bag, ["minimumFractionDigits", "maximumFractionDigits"]),
+  bag,
+];
+
+const getConfigBags = (name: string, config: readonly Decoded[]) => {
+  const matcher = getText(config[1]);
+  if (name === "NumberFormat") {
+    return getResolvingBags({
+      localeMatcher: matcher,
+      ...getBag(["numberingSystem"], [config[2]]),
+      ...getBag(NUMBER_FORMAT_SLOTS, getList(config[3])),
+    });
+  }
+  if (name === "PluralRules") {
+    return getResolvingBags({
+      localeMatcher: matcher,
+      ...getBag(PLURAL_RULES_SLOTS, getList(config[2])),
+    });
+  }
+  if (name === "DurationFormat") {
+    return [
+      {
+        ...getBag(["localeMatcher", "numberingSystem", "style"], config.slice(1, 4)),
+        ...getBag(
+          DURATION_FIELDS.flatMap((field) => [field, `${field}Display`]),
+          getList(config[4]),
+        ),
+        ...getBag(["fractionalDigits"], [config[5]]),
+      },
+    ];
+  }
+  const service = SERVICES.find((candidate) => candidate.name === name);
+  return service === undefined ? [] : [getBag(Object.keys(service.options), getList(config[1]))];
+};
+
+type Constructed = { kind: "object"; object: LocaleInformation } | { kind: "error"; error: string };
+
+const getConstructed = (
+  name: string,
+  requested: string[],
+  bag: Record<string, unknown>,
+): Constructed => {
+  const Constructor: LocaleConstructor = Reflect.get(Intl, name);
+  try {
+    return { kind: "object", object: new Constructor(requested, bag) };
+  } catch (error) {
+    return {
+      kind: "error",
+      error: `[found |-> "error", error |-> "${error instanceof Error ? error.name : "Error"}"]`,
+    };
+  }
+};
+
+const getOptionsAnswer = (object: LocaleInformation) => {
+  const pairs = Object.entries({ ...object.resolvedOptions() }).map((entry) => [
+    entry[0],
+    getJsTlaValue(entry[1]),
+  ]);
+  return pairs.some((pair) => pair[1] === undefined)
+    ? undefined
+    : `[found |-> "options", pairs |-> <<${pairs.map((entry) => `<<${getUnitsOf(String(entry[0]))}, ${entry[1]}>>`).join(", ")}>>]`;
+};
+
+const getPartsAnswer = (object: object, method: string, args: unknown[]) =>
+  getAnswer(() => {
+    const parts: unknown = Reflect.apply(Reflect.get(object, method), object, args);
+    return Array.isArray(parts) ? getParts(parts) : undefined;
+  });
+
+const getServiceMethod = (
+  name: string,
+  object: LocaleInformation,
+  method: string,
+  args: readonly Decoded[],
+  timeZone: string,
+): { args: string; answer: string | undefined } | undefined => {
+  if (method === "resolvedOptions" && args.length === 0) {
+    return { args: "<<>>", answer: getOptionsAnswer(object) };
+  }
+  if (name === "DurationFormat" && method === "construct" && args.length === 0) {
+    return { args: "<<>>", answer: `[found |-> "value", value |-> True]` };
+  }
+  if (name === "NumberFormat" && method === "formatToParts" && args.length === 1) {
+    const value = getDecodedMathematical(args[0]);
+    return value === undefined
+      ? undefined
+      : { args: `<<${value.key}>>`, answer: getPartsAnswer(object, method, [value.value]) };
+  }
+  if (
+    (name === "NumberFormat" || (name === "DateTimeFormat" && timeZone === "UTC")) &&
+    method === "formatRangeToParts" &&
+    args.length === 2
+  ) {
+    const getKey = name === "NumberFormat" ? getDecodedMathematical : getDecodedNumber;
+    const start = getKey(args[0]);
+    const end = getKey(args[1]);
+    return start === undefined || end === undefined
+      ? undefined
+      : {
+          args: `<<${start.key}, ${end.key}>>`,
+          answer: getPartsAnswer(object, method, [start.value, end.value]),
+        };
+  }
+  if (
+    name === "DateTimeFormat" &&
+    method === "formatToParts" &&
+    args.length === 1 &&
+    timeZone === "UTC"
+  ) {
+    const time = getDecodedNumber(args[0]);
+    return time === undefined
+      ? undefined
+      : { args: `<<${time.key}>>`, answer: getPartsAnswer(object, method, [time.value]) };
+  }
+  if (name === "PluralRules" && (method === "select" || method === "selectRange")) {
+    const values = args.map(getDecodedNumber);
+    if (values.length !== (method === "select" ? 1 : 2)) return undefined;
+    const keys = values.flatMap((value) => (value === undefined ? [] : [value]));
+    return keys.length === values.length
+      ? {
+          args: `<<${keys.map((value) => value.key).join(", ")}>>`,
+          answer: getAnswer(() =>
+            getValue(
+              Reflect.apply(
+                Reflect.get(object, method),
+                object,
+                keys.map((value) => value.value),
+              ),
+            ),
+          ),
+        }
+      : undefined;
+  }
+  if (name === "ListFormat" && method === "formatToParts" && args.length === 1) {
+    const list = getList(args[0]).map(getText);
+    const texts = list.flatMap((item) => (item === undefined ? [] : [item]));
+    return texts.length === list.length
+      ? {
+          args: `<<<<${texts.map(getUnitsOf).join(", ")}>>>>`,
+          answer: getPartsAnswer(object, method, [texts]),
+        }
+      : undefined;
+  }
+  if (name === "RelativeTimeFormat" && method === "formatToParts" && args.length === 2) {
+    const value = getDecodedNumber(args[0]);
+    const unit = getText(args[1]);
+    return value !== undefined && unit !== undefined
+      ? {
+          args: `<<${value.key}, ${getUnitsOf(unit)}>>`,
+          answer: getPartsAnswer(object, method, [value.value, unit]),
+        }
+      : undefined;
+  }
+  if (object instanceof Intl.DisplayNames && method === "of" && args.length === 1) {
+    const code = getText(args[0]);
+    return code === undefined
+      ? undefined
+      : { args: `<<${getUnitsOf(code)}>>`, answer: getAnswer(() => getValue(object.of(code))) };
+  }
+  if (name === "DurationFormat" && method === "formatToParts" && args.length === 1) {
+    const duration = getDurationArgument(args[0]);
+    return duration === undefined
+      ? undefined
+      : { args: `<<${duration.key}>>`, answer: getPartsAnswer(object, method, [duration.value]) };
+  }
+  if (object instanceof Intl.Segmenter && method === "segment" && args.length === 1) {
+    const text = getText(args[0]);
+    if (text === undefined) return undefined;
+    return { args: `<<${getUnitsOf(text)}>>`, answer: getSegments(object, text) };
+  }
+  return undefined;
+};
+
+const getServiceAnswer = (
+  name: string,
+  config: readonly Decoded[],
+  method: string,
+  args: readonly Decoded[],
+  isKey: (text: string) => boolean,
+  timeZone: string,
+) => {
+  const requested = getList(config[0]).map(getText);
+  if (requested.some((tag) => tag === undefined)) return undefined;
+  const tags = requested.flatMap((tag) => (tag === undefined ? [] : [tag]));
+  const units = tags.map(getUnitsOf).join(", ");
+  const service = SERVICES.find((candidate) => candidate.name === name);
+  if (service === undefined) return undefined;
+  for (const bag of getConfigBags(name, config)) {
+    const constructed = getConstructed(name, tags, bag);
+    const read =
+      constructed.kind === "object"
+        ? RESOLVING.has(name)
+          ? service.getConfig(bag, { ...constructed.object.resolvedOptions() })
+          : getRead(service, bag)
+        : name === "DurationFormat"
+          ? service.getConfig(bag, {})
+          : undefined;
+    if (read === undefined) continue;
+    const key = (methodArgs: string) =>
+      `<<"${name}", <<<<${units}>>, ${read}>>, "${method}", ${methodArgs}>>`;
+    if (constructed.kind === "error" && isKey(key("<<>>"))) {
+      return { key: key("<<>>"), answer: method === "construct" ? constructed.error : undefined };
+    }
+    const found =
+      constructed.kind === "object"
+        ? getServiceMethod(name, constructed.object, method, args, timeZone)
+        : undefined;
+    if (found !== undefined && isKey(key(found.args)))
+      return { key: key(found.args), answer: found.answer };
+  }
+  return undefined;
+};
+
+const getLocaleKeyAnswer = (config: readonly Decoded[], method: string) => {
+  const tag = getText(config[0]);
+  if (tag === undefined) return undefined;
+  const bag = getBag(Object.keys(LOCALE_OPTIONS), getList(config[1]));
+  const constructed = getLocaleConstruct(tag, bag);
+  const answer =
+    constructed.kind === "locale"
+      ? getLocaleAnswer(constructed.locale, method)
+      : method === "construct"
+        ? constructed.error
+        : undefined;
+  return { key: `<<"Locale", ${getLocaleConfig(tag, bag)}, "${method}", <<>>>>`, answer };
+};
+
+const getDecodedAnswer = (
+  key: readonly Decoded[],
+  isKey: (text: string) => boolean,
+  timeZone: string,
+): { key: string; answer: string | undefined } | undefined => {
+  const name = key[0];
+  if (name === "currencyDigits") {
+    const code = getText(key[1]);
+    return code === undefined || !/^[A-Z]{3}$/.test(code)
+      ? undefined
+      : {
+          key: `<<"currencyDigits", ${getUnitsOf(code)}>>`,
+          answer: `[found |-> "digits", digits |-> ${new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits}]`,
+        };
+  }
+  const config = getList(key[1]);
+  const method = key[2];
+  const args = getList(key[3]);
+  if (key.length !== 4 || typeof name !== "string" || typeof method !== "string") return undefined;
+  if (name === "Locale") return getLocaleKeyAnswer(config, method);
+  if (name === "String" && (method === "toLocaleLowerCase" || method === "toLocaleUpperCase")) {
+    const tags = getList(config[0]).map(getText);
+    const text = getText(args[0]);
+    if (text === undefined || tags.length === 0 || tags.some((tag) => tag === undefined))
+      return undefined;
+    return {
+      key: `<<"String", <<<<${tags.map((tag) => getUnitsOf(tag ?? "")).join(", ")}>>>>, "${method}", <<${getUnitsOf(text)}>>>>`,
+      answer: getValue(Reflect.apply(Reflect.get(String.prototype, method), text, [tags])),
+    };
+  }
+  if (name === "Date" && DATE_METHODS.includes(method) && timeZone === "UTC") {
+    const service = SERVICES.find((candidate) => candidate.name === "DateTimeFormat");
+    const tags = getList(config[0]).map(getText);
+    const time = getDecodedNumber(args[0]);
+    if (service === undefined || time === undefined || tags.some((tag) => tag === undefined))
+      return undefined;
+    const bag = getBag(Object.keys(service.options), getList(config[1]));
+    const read = getRead(service, bag);
+    return read === undefined
+      ? undefined
+      : {
+          key: `<<"Date", <<<<${tags.map((tag) => getUnitsOf(tag ?? "")).join(", ")}>>, ${read}>>, "${method}", <<${time.key}>>>>`,
+          answer: getAnswer(() =>
+            getValue(
+              Reflect.apply(Reflect.get(Date.prototype, method), new Date(time.value), [tags, bag]),
+            ),
+          ),
+        };
+  }
+  if (name === "Intl" && method === "supportedValuesOf") {
+    const asked = getText(args[0]);
+    return asked === undefined
+      ? undefined
+      : {
+          key: `<<"Intl", <<>>, "supportedValuesOf", <<${getUnitsOf(asked)}>>>>`,
+          answer: getAnswer(() =>
+            getArray(Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [asked])),
+          ),
+        };
+  }
+  return getServiceAnswer(name, config, method, args, isKey, timeZone);
+};
+
+const getSpacelessText = (text: string) => text.replaceAll(/\s/g, "");
+
+export const getIntlAnswer = (key: Value, timeZone: string) => {
+  const decoded = decode(key);
+  const text = getSpacelessText(formatValue(key));
+  const isKey = (made: string) => getSpacelessText(made) === text;
+  const found = Array.isArray(decoded) ? getDecodedAnswer(decoded, isKey, timeZone) : undefined;
+  return found !== undefined && isKey(found.key) ? found.answer : undefined;
+};
+
+export const getHostIntl = (
+  sourceFiles: readonly ts.SourceFile[],
+  words: ReadonlySet<string>,
+  learned: readonly Value[],
+  timeZone: string,
+) => {
   const entries = new Map<string, string>();
   const services = SERVICES.filter((service) =>
     [service.name, ...service.callers].some((word) => words.has(word)),
@@ -1406,9 +1813,15 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
   if (words.has("toLocaleString") && literals.temporals.size > 0) {
     for (const [key, answer] of getTemporalEntries(literals)) entries.set(key, answer);
   }
+  const learnedEntries = new Map(
+    learned.map((key) => [
+      formatValue(key),
+      getIntlAnswer(key, timeZone) ?? `[found |-> "unknown"]`,
+    ]),
+  );
   const counts = new Map<string, number>();
   const count = (part: string) => counts.set(part, (counts.get(part) ?? 0) + 1);
-  for (const [key, answer] of entries) {
+  for (const [key, answer] of [...entries, ...learnedEntries]) {
     for (const tuple of key.match(REPEATED_TUPLE) ?? []) count(tuple);
     if (answer.length >= SHARED_LENGTH) count(answer);
   }
@@ -1417,17 +1830,23 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
       .filter((entry) => entry[1] > 1)
       .map((entry, index) => [entry[0], `IntlShared${index + 1}`] as const),
   );
-  const shared = [...entries].map(
-    (entry) =>
-      [
-        entry[0].replace(REPEATED_TUPLE, (tuple) => parts.get(tuple) ?? tuple),
-        parts.get(entry[1]) ?? entry[1],
-      ] as const,
-  );
-  const tables = Array.from({ length: Math.ceil(shared.length / TABLE_SIZE) }, (_value, index) => ({
-    name: `IntlTable${index + 1}`,
-    entries: shared.slice(index * TABLE_SIZE, (index + 1) * TABLE_SIZE),
-  }));
+  const getShared = (made: ReadonlyMap<string, string>) =>
+    [...made].map(
+      (entry) =>
+        [
+          entry[0].replace(REPEATED_TUPLE, (tuple) => parts.get(tuple) ?? tuple),
+          parts.get(entry[1]) ?? entry[1],
+        ] as const,
+    );
+  const getTables = (made: ReadonlyMap<string, string>, name: string) => {
+    const shared = getShared(made);
+    return Array.from({ length: Math.ceil(shared.length / TABLE_SIZE) }, (_value, index) => ({
+      name: `${name}${index + 1}`,
+      entries: shared.slice(index * TABLE_SIZE, (index + 1) * TABLE_SIZE),
+    }));
+  };
+  const tables = getTables(entries, "IntlTable");
+  const learnedTables = getTables(learnedEntries, "IntlLearned");
   const strings = new Set(
     [...entries.values()].flatMap((answer) =>
       [...answer.matchAll(/Str\(<<([\d, ]*)>>\)/g)].map((match) =>
@@ -1442,7 +1861,7 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
       arity: 0,
       text: `${entry[1]} == ${entry[0]}`,
     })),
-    ...tables.map((table) => ({
+    ...[...tables, ...learnedTables].map((table) => ({
       name: table.name,
       arity: 0,
       text: `${table.name} ==\n  ${joinInHalves(
@@ -1463,9 +1882,9 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
       name: "HostIntl",
       arity: 1,
       text:
-        tables.length === 0
+        tables.length + learnedTables.length === 0
           ? `HostIntl(key) == [found |-> "unknown"]`
-          : `HostIntl(key) ==\n  ${defaultLocales.size === 0 ? "" : "LET read == IF Len(key) = 4 /\\ key[1] \\in DOMAIN IntlDefaultLocales /\\ key[2][1] \\in IntlDefaultLocales[key[1]]\n              THEN [key EXCEPT ![2][1] = <<>>]\n              ELSE key\n  IN "}CASE ${[...tables.map((table) => `${tableKey} \\in DOMAIN ${table.name} -> ${table.name}[${tableKey}]`), `OTHER -> [found |-> "unknown"]`].join("\n    [] ")}`,
+          : `HostIntl(key) ==\n  ${defaultLocales.size === 0 ? "" : "LET read == IF Len(key) = 4 /\\ key[1] \\in DOMAIN IntlDefaultLocales /\\ key[2][1] \\in IntlDefaultLocales[key[1]]\n              THEN [key EXCEPT ![2][1] = <<>>]\n              ELSE key\n  IN "}CASE ${[...tables.map((table) => `${tableKey} \\in DOMAIN ${table.name} -> ${table.name}[${tableKey}]`), ...learnedTables.map((table) => `key \\in DOMAIN ${table.name} -> ${table.name}[key]`), `OTHER -> [found |-> "unknown"]`].join("\n    [] ")}`,
     },
   ];
   return { definitions, strings, literals: new Set([...literals.strings, ...literals.tags]) };

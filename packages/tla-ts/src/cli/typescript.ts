@@ -42,7 +42,8 @@ export interface LearnedInput {
   config: string;
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
-  learnEvalSource?: (key: Value | undefined) => LearnedInput;
+  learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedInput;
+  answerHost?: (key: Value) => string | undefined;
 }
 
 export interface CompiledInput extends LearnedInput {
@@ -642,7 +643,8 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
     config: learned.config,
     loadModule: learned.loadModule,
     preparedModules: learned.preparedModules,
-    learnEvalSource: (key) => getLearned(learned.learnEvalSource(key)),
+    learnKeys: (keys) => getLearned(learned.learnKeys(keys)),
+    answerHost: learned.answerHost,
   });
   return {
     path,

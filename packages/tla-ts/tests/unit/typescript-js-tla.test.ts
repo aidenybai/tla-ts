@@ -46,7 +46,8 @@ const WORKER = `const { register } = require("node:module");
         preparedModules: isChanged
           ? compiled.preparedModules.filter((prepared) => prepared.name !== "ProgramCode")
           : compiled.preparedModules,
-        learnEvalSource: isChanged ? undefined : compiled.learnEvalSource,
+        learnKeys: isChanged ? undefined : compiled.learnKeys,
+        answerHost: isChanged ? undefined : spec.answer === undefined ? compiled.answerHost : () => spec.answer,
         loadModule: (name) => (name === "ProgramCode" ? code : undefined),
         workers: 1,
         onPrint: (text) => prints.push(text),
@@ -97,6 +98,7 @@ interface Spec {
   isTest262Host?: boolean;
   edit?: [string, string];
   learned?: LearnedSource[];
+  answer?: string;
 }
 
 const checkSpec = (spec: Spec) =>
@@ -262,6 +264,101 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       const wrong = expected.replace("Asia/Tokyo", "asia/tokyo");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("learns the host's Intl answers for the locales that the program builds as it runs", () => {
+    const getSource = (expected: string) => `
+      const tags = ["de", "fr"].map((language) => language + "-CH");
+      const text = tags.map((tag) => new Intl.NumberFormat(tag, { maximumFractionDigits: 1 }).format(1234.56)).join("|");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "1'234.6|1'234,6";
+    const BOGUS = '[found |-> "error", error |-> "RangeError"]';
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("1'234,6", "1'234.6");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+
+    it("keeps a wrong answer that a run learns from out of the output", async () => {
+      const check = async (source: string, answer?: string) => {
+        const result = await checkSpec({
+          source: `"use strict";\n${source}`,
+          fileName: "spec.ts",
+          isModule: false,
+          appended: "",
+          answer,
+        });
+        return [result.status, result.message, result.prints];
+      };
+      expect(await check(getSource(expected), BOGUS)).toEqual(["success", undefined, []]);
+      const wrong = await check(getSource("1'234.6|1'234.6"), BOGUS);
+      expect(wrong[1]).toContain(THREW);
+      expect(wrong).toEqual(await check(getSource("1'234.6|1'234.6")));
+    });
+
+    const computed = [
+      [
+        'new Date("abcd".length * 1000).toLocaleString("de-DE")',
+        "1.1.1970, 00:00:04",
+        "1.1.1970, 00:00:05",
+      ],
+      [
+        'new Date("abcd".length * 1000).toLocaleString("en-US")',
+        "1/1/1970, 12:00:04 AM",
+        "1/1/1970, 12:00:05 AM",
+      ],
+      [
+        '[new Date("abcd".length * 1000)].toLocaleString("de-DE")',
+        "1.1.1970, 00:00:04",
+        "1.1.1970, 00:00:05",
+      ],
+      [
+        'new Intl.DateTimeFormat("de", { timeZone: "UTC" }).format(Date.UTC([2024].length))',
+        "1.1.1901",
+        "1.1.1900",
+      ],
+      ['new Intl.NumberFormat("en-US").format(Math.PI)', "3.142", "3.14159"],
+      ['new Intl.NumberFormat("en").format("abc".length ** 10)', "59,049", "59049"],
+      ['new Intl.NumberFormat(["d", "e"].join("")).format(1234.5)', "1.234,5", "1,234.5"],
+      [
+        'new Intl.DurationFormat("en", { numberingSystem: ["ar", "ab"].join("") }).format({ hours: 12 })',
+        "\u0661\u0662 hr",
+        "12 hr",
+      ],
+      ['Intl.getCanonicalLocales(["de", "AT"].join("-")).join()', "de-AT", "de-at"],
+      ['"I".toLocaleLowerCase(["t", "r"].join(""))', "\u0131", "i"],
+      ['String.fromCharCode(105).toLocaleUpperCase("tr")', "\u0130", "I"],
+    ];
+    const getComputed = (expression: string, answer: string) =>
+      `const value = ${expression};\nif (value !== ${JSON.stringify(answer)}) throw new Error(value);`;
+
+    it.each(computed)("agrees with Node on %s", async (expression, answer) => {
+      expect(runInNewContext(expression)).toBe(answer);
+      expect((await checkScript(getComputed(expression, answer))).message).toBeUndefined();
+    });
+
+    it.each(computed)("rejects another result of %s", async (expression, _answer, wrong) => {
+      expect(runInNewContext(expression)).not.toBe(wrong);
+      expect((await checkScript(getComputed(expression, wrong))).message).toContain(THREW);
+    });
+
+    it("stops as before at a key whose host call it can't rebuild", async () => {
+      const source = `
+        const words = ["a", "b"].map((word) => word + "c");
+        if (new Intl.Collator("de").compare(words[0], words[1]) !== -1) throw new Error("order");
+      `;
+      expect(new Intl.Collator("de").compare("ac", "bc")).toBe(-1);
+      expect((await checkScript(source)).message).toContain(
+        "tla-ts can't model a value the host's Intl table leaves out",
+      );
     });
   });
 
@@ -1942,14 +2039,8 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       );
     });
 
-    it("stops at a locale-sensitive method and at a computed date string outside ECMA-262's formats", async () => {
-      expect(
-        (await checkScript('new Date("abcd".length * 1000).toLocaleString("de-DE");')).message,
-      ).toContain("tla-ts can't");
+    it("stops at a computed date string outside ECMA-262's formats", async () => {
       expect((await checkScript('Date.parse("Thu Jan 01 " + 1970);')).message).toContain(
-        "tla-ts can't",
-      );
-      expect((await checkScript('"I".toLocaleLowerCase(["t", "r"].join(""));')).message).toContain(
         "tla-ts can't",
       );
     });
@@ -2050,12 +2141,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         (await checkScript('if ([1234.5].toLocaleString() !== "1234.5") throw new Error("other");'))
           .message,
       ).toContain(THREW);
-    });
-
-    it("stops at an element whose toLocaleString formats a value the program computes", async () => {
-      expect(
-        (await checkScript('[new Date("abcd".length * 1000)].toLocaleString("de-DE");')).message,
-      ).toContain("tla-ts can't");
     });
   });
 
@@ -2470,6 +2555,27 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       const source =
         "declare function setTimeout(callback: () => void): unknown; const timer = setTimeout(() => {});";
       expect((await checkScript(source)).message).toContain("tla-ts can't");
+    });
+  });
+
+  describe("runs a program whose object has a property named setTimeout", () => {
+    const getSource = (expected: string) => `
+      declare function setTimeout(callback: () => void): void;
+      const log: string[] = [];
+      const host = { setTimeout: (name: string) => log.push(name) };
+      host.setTimeout("own");
+      setTimeout(() => {
+        log.push("timer");
+        if (log.join() !== "${expected}") throw new Error(log.join());
+      });
+    `;
+
+    it("agrees with Node", async () => {
+      expect((await checkScript(getSource("own,timer"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkScript(getSource("timer,own"))).message).toContain(THREW);
     });
   });
 
@@ -2894,16 +3000,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
     });
 
-    it("stops at a constructor whose options the host's table leaves out", async () => {
-      const source = 'new Intl.DurationFormat("en", { numberingSystem: ["ar", "ab"].join("") });';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
-    });
-
-    it("stops at a locale that the program doesn't write", async () => {
-      const source = 'Intl.getCanonicalLocales(["de", "AT"].join("-"));';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
-    });
-
     describe("rejects a string that isn't a tag as Node does", () => {
       const getInnerSource = (expected: string) => `
         let names = "";
@@ -3232,12 +3328,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       const expected = `${read}|true|true|TypeError;RangeError;TypeError;RangeError;TypeError;`;
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
     });
-
-    it("stops at a format of a date that the host's table leaves out", async () => {
-      const source =
-        'new Intl.DateTimeFormat("de", { timeZone: "UTC" }).format(Date.UTC([2024].length));';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
-    });
   });
 
   describe("answers Intl's methods from the host's Intl for the literals a program writes", () => {
@@ -3289,11 +3379,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       const expected =
         "-1.234,50\\u00a0€|minusSign,integer,group,integer,decimal,fraction,literal,currency|12,345.678|2|a, b, or c|tomorrow|-1|en-GB|en-Latn-GB|Jan 1, 1970|Hi+there|TypeError;RangeError;TypeError;RangeError;";
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
-    });
-
-    it("stops at a value that the program doesn't write", async () => {
-      const source = 'new Intl.NumberFormat("en-US").format(Math.PI);';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
     });
 
     const getCompareSource = (count: number) => `
@@ -3412,11 +3497,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       it("rejects another result", async () => {
         expect((await checkScript(getSource("1.234,5,6|7|0|-1|İ|i"))).message).toContain(THREW);
       });
-
-      it("stops at a case mapping of a string that the program doesn't write", async () => {
-        const source = 'String.fromCharCode(105).toLocaleUpperCase("tr");';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
-      });
     },
   );
 
@@ -3446,11 +3526,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource("1.234,5|50%|NaN|en-US|($5.00)"))).message).toContain(
           THREW,
         );
-      });
-
-      it("stops at a locale that the program joins of parts", async () => {
-        const source = 'new Intl.NumberFormat(["d", "e"].join("")).format(1);';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
       });
     },
   );
@@ -3503,11 +3578,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
             .message,
         ).toContain(THREW);
       });
-
-      it("stops at a time value that the program doesn't write", async () => {
-        const source = 'new Date("abcd".length * 1000).toLocaleString("en-US");';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
-      });
     },
   );
 
@@ -3531,11 +3601,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       it("rejects another result", async () => {
         const expected = "1,024|4,294,967,295 yrs|9,007,199,254,740,990";
         expect((await checkScript(getSource(expected))).message).toContain(THREW);
-      });
-
-      it("stops at a value that arithmetic of a computed value makes", async () => {
-        const source = 'new Intl.NumberFormat("en").format("abc".length ** 10);';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
       });
     },
   );
@@ -3567,14 +3632,17 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource("RangeError;RangeError;"))).message).toContain(THREW);
       });
 
-      it("stops at a range of time values that the program doesn't write", async () => {
-        const source = 'new Intl.DateTimeFormat("de").formatRange(0, "abcd".length * 1000);';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("learns a range of time values that the program doesn't write", async () => {
+        const getRange = (expected: string) =>
+          `const range = new Intl.DateTimeFormat("de").formatRange(0, "abcd".length * 1000);\nif (range !== "${expected}") throw new Error(range);`;
+        expect(() => runInNewContext(getRange("1.1.1970"))).not.toThrow();
+        expect((await checkScript(getRange("1.1.1970"))).message).toBeUndefined();
+        expect((await checkScript(getRange("1.1.1970 – 1.1.1970"))).message).toContain(THREW);
       });
     },
   );
 
-  describe("records the host's Intl answers to its table's bound, and stops past it", () => {
+  describe("records the host's Intl answers to its table's bound, and learns past it", () => {
     const getSource = (count: number, expected: string) => `
       const values = [${Array.from({ length: count }, (_value, index) => index + 1).join(", ")}];
       const range = new Intl.NumberFormat().formatRange(1, values.length > 1 ? 2 : 1);
@@ -3589,10 +3657,10 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(32, "1-2"))).message).toContain(THREW);
     });
 
-    it.each([33, 3000])("stops at a range of %i numbers, past the bound", async (count) => {
-      expect((await checkScript(getSource(count, "1–2"))).message).toContain(
-        "tla-ts can't model a value the host's Intl table leaves out",
-      );
+    it.each([33, 3000])("learns a range of %i numbers, past the bound", async (count) => {
+      expect(() => runInNewContext(getSource(count, "1–2"))).not.toThrow();
+      expect((await checkScript(getSource(count, "1–2"))).message).toBeUndefined();
+      expect((await checkScript(getSource(count, "1-2"))).message).toContain(THREW);
     });
   });
 
@@ -6327,6 +6395,13 @@ describe.concurrent("gives test262's host a $262 whose createRealm makes a new c
         `tla-ts can't run the host's ${name}`,
       );
     }
+  });
+
+  it("stops where a test starts one of test262's agents, which run in parallel", async () => {
+    const source = `Reflect.get(globalThis, "$262").agent.start("");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't model test262's agents, which run in parallel",
+    );
   });
 
   const getRealmSource = (expected: string) => `

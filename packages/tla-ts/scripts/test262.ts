@@ -105,6 +105,10 @@ const PORTED_INCLUDES = new Map([
     readFileSync(join(CONFORMANCE_DIRECTORY, "test262-proxy-traps-helper.ts"), "utf8"),
   ],
   [
+    "atomicsHelper.js",
+    readFileSync(join(CONFORMANCE_DIRECTORY, "test262-atomics-helper.ts"), "utf8"),
+  ],
+  [
     "fnGlobalObject.js",
     readFileSync(join(CONFORMANCE_DIRECTORY, "test262-fn-global-object.ts"), "utf8"),
   ],
@@ -224,6 +228,8 @@ const getMetadata = (source: string): Metadata => {
 };
 
 const BUILT_STRING = /\bbuildString\(/;
+
+const AGENT_USE = /\$262\.agent\b/;
 
 const getSkipReason = (id: string, metadata: Metadata) => {
   if (metadata.isNegative && !metadata.isSyntaxError && metadata.thrownType === undefined) {
@@ -513,14 +519,70 @@ process.on("beforeExit", () => { timers.splice(0).forEach((callback) => callback
 `,
 );
 
+const AGENT_SCRIPT = `const { workerData, parentPort } = require("node:worker_threads");
+let receiver;
+const sleeper = new Int32Array(new SharedArrayBuffer(4));
+globalThis.$262 = {
+  agent: {
+    receiveBroadcast(callback) { receiver = callback; },
+    report(value) { workerData.reports.postMessage(String(value)); },
+    leaving() {},
+    sleep(milliseconds) { Atomics.wait(sleeper, 0, 0, milliseconds); },
+    monotonicNow: () => performance.now(),
+  },
+};
+parentPort.on("message", (message) => {
+  Atomics.add(workerData.received, 0, 1);
+  Atomics.notify(workerData.received, 0);
+  receiver(message.buffer, message.id);
+});
+require("node:vm").runInThisContext(workerData.source);`;
+
+const AGENT_HOST = `{
+  const { MessageChannel, receiveMessageOnPort, Worker } = require("node:worker_threads");
+  const agents = [];
+  const received = new Int32Array(new SharedArrayBuffer(4));
+  const sleeper = new Int32Array(new SharedArrayBuffer(4));
+  globalThis.$262.agent = {
+    start(source) {
+      const channel = new MessageChannel();
+      const worker = new Worker(${JSON.stringify(AGENT_SCRIPT)}, {
+        eval: true,
+        workerData: { source, reports: channel.port2, received },
+        transferList: [channel.port2],
+      });
+      worker.unref();
+      channel.port1.unref();
+      agents.push({ worker, reports: channel.port1 });
+    },
+    broadcast(buffer, id) {
+      Atomics.store(received, 0, 0);
+      for (const agent of agents) agent.worker.postMessage({ buffer, id });
+      for (let count = 0; count < agents.length; count = Atomics.load(received, 0)) Atomics.wait(received, 0, count);
+    },
+    getReport() {
+      for (const agent of agents) {
+        const message = receiveMessageOnPort(agent.reports);
+        if (message !== undefined) return message.message;
+      }
+      return null;
+    },
+    sleep(milliseconds) { Atomics.wait(sleeper, 0, 0, milliseconds); },
+    monotonicNow: () => performance.now(),
+  };
+}`;
+
 const HOST_PATH = join(MODULE_DIRECTORY, "host.cjs");
 writeFileSync(
   HOST_PATH,
   `const vm = require("node:vm");
 (${HOST_262})(() => vm.runInContext("globalThis", vm.createContext(vm.constants.DONT_CONTEXTIFY)));
 globalThis.print = (text) => { console.log(String(text)); };
+${AGENT_HOST}
 `,
 );
+
+const AGENTS_PATH = join(MODULE_DIRECTORY, "agents.js");
 
 const SCRIPT_RUNNER = `const vm = require("node:vm");
 const path = process.argv[1];
@@ -598,7 +660,7 @@ const getCandidates = (path: string, source: string) => {
     : [];
 };
 
-// Runs a script that imports in Node, which reports an uncaught error or rejection as it ends.
+// Runs a script that imports or starts agents in Node, which reports uncaught errors as it ends.
 const getScriptError = (source: string, path: string, isAsync: boolean) => {
   writeFileSync(path, source);
   return getProcessFailure(
@@ -608,8 +670,7 @@ const getScriptError = (source: string, path: string, isAsync: boolean) => {
         "--no-warnings",
         "--require",
         HOST_PATH,
-        "--require",
-        TIMERS_PATH,
+        ...(AGENT_USE.test(source) ? [] : ["--require", TIMERS_PATH]),
         "--eval",
         SCRIPT_RUNNER,
         path,
@@ -841,7 +902,9 @@ const runTest = async (path: string): Promise<TestRun> => {
     ? getModuleError(program, isAsync, isLinked ? programPath : undefined)
     : isImporting
       ? getScriptError(program, programPath, isAsync)
-      : await getNodeScriptsError([program], isAsync);
+      : AGENT_USE.test(source)
+        ? getScriptError(program, AGENTS_PATH, isAsync)
+        : await getNodeScriptsError([program], isAsync);
   // Deviation from Node: a negative test passes where tla-ts throws what it expects, whatever Node does.
   if (nodeError !== undefined && metadata.thrownType === undefined) {
     return { id, outcome: "skipped", reason: `Node fails: ${getFirstLine(nodeError)}` };
