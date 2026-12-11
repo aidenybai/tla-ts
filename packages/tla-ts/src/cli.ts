@@ -104,7 +104,7 @@ void import("./cli/shared").then((shared) => {
   const isMain = !isProgram || process.getBuiltinModule("node:worker_threads").isMainThread;
   if (isMain) process.on("uncaughtException", reportCrash);
   if (isProgram && isMain) {
-    // V8 sizes the old generation after a heap's first full GC from a GC speed that shifts with startup timing, which gave short program checks a second full GC.
+    // V8's HeapController grows the old generation after a full GC by a factor from GC speed over mutator speed, which startup timing can drop to 1.4 and force a second full GC.
     setFlagsFromString("--initial-old-space-size=160");
     return runOnWorker([]);
   }
