@@ -2705,6 +2705,7 @@ export const freezeCallStack = (
   callStack.isFrozen = true;
 };
 
+// Deviation from TLC: CallStackTool#setSource writes the source onto a shared value, such as a cached IntValue or BoolValue.TRUE, so TLC names the source of one 3 for every 3.
 export const getValueSources = (callStack: CallStack, values: (Value | undefined)[]) =>
   [...new Set(values)].flatMap((item) => {
     const source = typeof item === "object" ? callStack.sources.get(item) : undefined;
