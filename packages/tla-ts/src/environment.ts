@@ -467,7 +467,7 @@ export const createEnvironment = (
   runtime.hasUserFile = options.hasUserFile ?? false;
   runtime.version = options.version ?? "master";
   runtime.readLine = options.readLine;
-  runtime.maxHeapObjects = options.maxHeapObjects ?? Infinity;
+  runtime.maxHeapObjects = options.maxHeapObjects;
   const exportChecks = options.exportChecks;
   if (exportChecks !== undefined) {
     const evaluateAtStartup = runtime.evaluateAtStartup;

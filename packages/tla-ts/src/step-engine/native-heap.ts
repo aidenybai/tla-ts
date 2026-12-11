@@ -708,11 +708,9 @@ export class NativeHeap {
   isEnvironmentShared: boolean[] = [];
   objectPageSeen: (Value | undefined)[] = [];
   environmentPageSeen: (Value | undefined)[] = [];
-  maxSize: number;
 
-  constructor(state: FunctionValue, maxSize: number) {
+  constructor(state: FunctionValue) {
     this.state = state;
-    this.maxSize = maxSize;
     this.readState(state);
   }
 
@@ -1169,9 +1167,6 @@ export class NativeHeap {
   }
 
   allocObject(proto: NativeValue, objectClass: string, slots: Value) {
-    if (this.objectSize + this.environmentSize >= this.maxSize) {
-      throw new TlaHeapBudgetError(this.maxSize);
-    }
     const id = ++this.objectSize;
     const emptyTuple = registers.constants.emptyTuple;
     this.objectSource[id] = undefined;
@@ -1347,9 +1342,6 @@ export class NativeHeap {
   }
 
   allocEnvironment(kind: string, outer: number, layout: EnvironmentLayout, values: Value[]) {
-    if (this.objectSize + this.environmentSize >= this.maxSize) {
-      throw new TlaHeapBudgetError(this.maxSize);
-    }
     const id = ++this.environmentSize;
     this.environmentSource[id] = undefined;
     this.environmentBase[id] = undefined;
@@ -1582,5 +1574,33 @@ export class NativeHeap {
     return out.length === pages.length && !isChanged
       ? withSize
       : updateFunction(withSize, ["pages"], 0, () => createTuple(out));
+  }
+}
+
+export class BudgetedNativeHeap extends NativeHeap {
+  maxSize: number;
+
+  constructor(state: FunctionValue, maxSize: number) {
+    super(state);
+    this.maxSize = maxSize;
+  }
+
+  override allocObject(proto: NativeValue, objectClass: string, slots: Value) {
+    if (this.objectSize + this.environmentSize >= this.maxSize) {
+      throw new TlaHeapBudgetError(this.maxSize);
+    }
+    return super.allocObject(proto, objectClass, slots);
+  }
+
+  override allocEnvironment(
+    kind: string,
+    outer: number,
+    layout: EnvironmentLayout,
+    values: Value[],
+  ) {
+    if (this.objectSize + this.environmentSize >= this.maxSize) {
+      throw new TlaHeapBudgetError(this.maxSize);
+    }
+    return super.allocEnvironment(kind, outer, layout, values);
   }
 }
