@@ -390,6 +390,24 @@ describe("theory_lra's equality axioms", () => {
   });
 });
 
+describe("the arithmetic rewriter's div and mod", () => {
+  it("creates the numeral zero only on the rewrites that use it", () => {
+    expect(
+      run([
+        "(set-logic NIA)",
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(declare-const p Bool)",
+        "(assert (distinct (div x 3) x (div x 2)))",
+        "(assert (distinct (abs x) (ite p x (+ x x)) (* y x)))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(get-value (x y p))",
+      ]),
+    ).toEqual(["sat", "(:rlimit 1368)", "((x 2)\n (y (- 1))\n (p false))"]);
+  });
+});
+
 describe("a distinct of more than two arguments", () => {
   const declareConsts = (sort: string, names: string[]) =>
     names.map((name) => `(declare-const ${name} ${sort})`);
