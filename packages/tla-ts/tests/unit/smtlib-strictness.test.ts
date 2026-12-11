@@ -1488,6 +1488,56 @@ const SORT_NAMES = [
   "List",
 ];
 
+describe("the builtin operator names, as Z3 5.3.2 registers them for a logic", () => {
+  it.each([
+    [
+      "QF_LIA",
+      [
+        "(assert (= ((_ extract 3 0) x) x))",
+        "(assert (= ((_ re.loop 1 2) x) x))",
+        "(assert (= (union x) x))",
+        "(assert (at-most x))",
+        "(assert (= (ff.add x) x))",
+        "(assert (linear-order x x))",
+      ],
+      [
+        '(error "line 3 column 29: unknown constant extract (Int) ")',
+        '(error "line 4 column 29: unknown constant re.loop (Int) ")',
+        '(error "line 5 column 19: unknown constant union (Int) ")',
+        '(error "line 6 column 18: unknown constant at-most (Int) ")',
+        '(error "line 7 column 20: unknown constant ff.add (Int) ")',
+        '(error "line 8 column 25: unknown constant linear-order (Int Int) ")',
+      ],
+    ],
+    [
+      "QF_AUFLIA",
+      ["(assert (= (map x) x))", "(assert (= ((_ default 1) x) x))", "(assert (= (as-array x) x))"],
+      [
+        '(error "line 3 column 17: unknown constant map (Int) ")',
+        '(error "line 4 column 27: unknown constant default (Int) ")',
+        '(error "line 5 column 22: unknown constant as-array (Int) ")',
+      ],
+    ],
+    [
+      "ALL",
+      ["(assert (= (card x) x))", "(assert (set-has-size x 1))"],
+      [
+        '(error "line 3 column 18: unknown constant card (Int) ")',
+        '(error "line 4 column 25: unknown constant set-has-size (Int Int) ")',
+      ],
+    ],
+    [
+      "QF_FD",
+      ["(assert (= (update-field x) x))"],
+      ['(error "line 3 column 26: unknown constant update-field (Int) ")'],
+    ],
+  ])("leaves out the operators of a theory that %s doesn't load", (logic, asserts, errors) => {
+    expect(
+      run([`(set-logic ${logic})`, "(declare-const x Int)", ...asserts, "(check-sat)"]),
+    ).toEqual([...errors, "sat"]);
+  });
+});
+
 describe("the builtin sort names, as Z3 5.3.2 registers them", () => {
   it.each([
     ["no logic", ["(declare-const zz Bool)"], SORT_NAMES.filter((name) => name !== "FiniteField")],
