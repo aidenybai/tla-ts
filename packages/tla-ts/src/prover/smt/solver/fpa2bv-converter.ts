@@ -247,24 +247,44 @@ export class Fpa2BvConverter {
     );
   }
 
+  private withDeclaredLocals<T>(
+    body: () => [result: T, locals: number[]],
+    getKept: (result: T) => number[],
+  ) {
+    const manager = this.manager;
+    const outer = manager.beginTemporaries();
+    const [result, locals] = body();
+    const kept = getKept(result);
+    for (const expr of kept) manager.incRef(expr);
+    for (const local of locals) manager.incRef(local);
+    manager.endTemporaries(outer);
+    // Z3 destroys a function's expr_ref locals when it returns, in reverse declaration order.
+    for (let index = locals.length - 1; index >= 0; index--) manager.decRef(locals[index]);
+    for (const expr of kept) manager.releaseLater(expr);
+    return result;
+  }
+
+  private overwriteIte(condition: number, value: number, owned: number) {
+    const manager = this.manager;
+    const next = manager.withTemporary(() => this.mkIte(condition, value, owned));
+    const sgn = manager.getArg(owned, 0);
+    const exp = manager.getArg(owned, 1);
+    const sig = manager.getArg(owned, 2);
+    manager.incRef(sgn);
+    manager.incRef(sig);
+    manager.incRef(exp);
+    // Z3's mk_ite frees the overwritten result before its split parts, then frees them as f_exp, f_sig, f_sgn.
+    manager.decRef(owned);
+    manager.decRef(exp);
+    manager.decRef(sig);
+    manager.decRef(sgn);
+    return next;
+  }
+
   private mkIteChain(getInnermost: () => number, links: [condition: number, value: number][]) {
     const manager = this.manager;
     let result = manager.withTemporary(getInnermost);
-    for (const [condition, value] of links) {
-      const next = manager.withTemporary(() => this.mkIte(condition, value, result));
-      const sgn = manager.getArg(result, 0);
-      const exp = manager.getArg(result, 1);
-      const sig = manager.getArg(result, 2);
-      manager.incRef(sgn);
-      manager.incRef(sig);
-      manager.incRef(exp);
-      // Z3's mk_ite frees the overwritten result before its split parts, then frees them as f_exp, f_sig, f_sgn.
-      manager.decRef(result);
-      manager.decRef(exp);
-      manager.decRef(sig);
-      manager.decRef(sgn);
-      result = next;
-    }
+    for (const [condition, value] of links) result = this.overwriteIte(condition, value, result);
     manager.releaseLater(result);
     return result;
   }
@@ -458,400 +478,768 @@ export class Fpa2BvConverter {
   }
 
   mkAdd(sort: number, rm: number, x: number, y: number) {
-    const nan = this.mkNan(sort);
-    const nzero = this.mkNzero(sort);
-    const pzero = this.mkPzero(sort);
-    const xIsNan = this.mkIsNan(x);
-    const xIsZero = this.mkIsZero(x);
-    this.mkIsPos(x);
-    const xIsNeg = this.mkIsNeg(x);
-    const xIsInf = this.mkIsInf(x);
-    const yIsNan = this.mkIsNan(y);
-    const yIsZero = this.mkIsZero(y);
-    this.mkIsPos(y);
-    const yIsNeg = this.mkIsNeg(y);
-    const yIsInf = this.mkIsInf(y);
-    const c1 = this.simpOr(xIsNan, yIsNan);
-    const c2 = this.mkIsInf(x);
-    const nx = this.mkIsNeg(x);
-    const ny = this.mkIsNeg(y);
-    const nxXorNy = this.simpXor(nx, ny);
-    const infXor = this.simpAnd(yIsInf, nxXorNy);
-    const v2 = this.mkIte(infXor, nan, x);
-    const c3 = this.mkIsInf(y);
-    const xyIsNeg = this.simpXor(xIsNeg, yIsNeg);
-    const v3And = this.simpAnd(xIsInf, xyIsNeg);
-    const v3 = this.mkIte(v3And, nan, y);
-    const c4 = this.simpAnd(xIsZero, yIsZero);
-    const signsAnd = this.simpAnd(xIsNeg, yIsNeg);
-    const signsXor = this.simpXor(xIsNeg, yIsNeg);
-    const rmIsToNeg = this.mkIsRm(rm, BV_RM_TO_NEGATIVE);
-    const rmAndXor = this.simpAnd(rmIsToNeg, signsXor);
-    const negCond = this.simpOr(signsAnd, rmAndXor);
-    const v4 = this.withLocals(() => {
-      const v4Zero = this.mkIte(negCond, nzero, pzero);
-      return this.mkIte(this.simpAnd(xIsNeg, yIsNeg), x, v4Zero);
-    });
-    const manager = this.manager;
-    const ebits = manager.getEbits(sort);
-    const sbits = manager.getSbits(sort);
-    const a = this.unpack(x, false);
-    const b = this.unpack(y, false);
-    const swapCond = this.bv(OP_SLEQ, a.exp, b.exp);
-    const cSgn = this.simpIte(swapCond, b.sgn, a.sgn);
-    const cSig = this.simpIte(swapCond, b.sig, a.sig);
-    const cExp = this.simpIte(swapCond, b.exp, a.exp);
-    const dSgn = this.simpIte(swapCond, a.sgn, b.sgn);
-    const dSig = this.simpIte(swapCond, a.sig, b.sig);
-    const dExp = this.simpIte(swapCond, a.exp, b.exp);
-    const res = this.addCore(sbits, ebits, cSig, cSgn, cExp, dSgn, dSig, dExp);
-    const nilSbit4 = this.num(0, sbits + 4);
-    const isZeroSig = this.simpEq(res.sig, nilSbit4);
-    const zeroCase = this.mkIte(rmIsToNeg, nzero, pzero);
-    const rounded = this.round(sort, rm, res.sgn, res.sig, res.exp);
-    const v7 = this.mkIte(isZeroSig, zeroCase, rounded);
-    return this.mkIteChain(
-      () => v7,
-      [
-        [yIsZero, x],
-        [xIsZero, y],
-        [c4, v4],
-        [c3, v3],
-        [c2, v2],
-        [c1, nan],
-      ],
+    return this.withDeclaredLocals(
+      () => {
+        const nan = this.mkNan(sort);
+        const nzero = this.mkNzero(sort);
+        const pzero = this.mkPzero(sort);
+        const xIsNan = this.mkIsNan(x);
+        const xIsZero = this.mkIsZero(x);
+        const xIsPos = this.mkIsPos(x);
+        const xIsNeg = this.mkIsNeg(x);
+        const xIsInf = this.mkIsInf(x);
+        const yIsNan = this.mkIsNan(y);
+        const yIsZero = this.mkIsZero(y);
+        const yIsPos = this.mkIsPos(y);
+        const yIsNeg = this.mkIsNeg(y);
+        const yIsInf = this.mkIsInf(y);
+        const c1 = this.simpOr(xIsNan, yIsNan);
+        const c2 = this.mkIsInf(x);
+        const nx = this.mkIsNeg(x);
+        const ny = this.mkIsNeg(y);
+        const nxXorNy = this.simpXor(nx, ny);
+        const infXor = this.simpAnd(yIsInf, nxXorNy);
+        const v2 = this.mkIte(infXor, nan, x);
+        const c3 = this.mkIsInf(y);
+        const xyIsNeg = this.simpXor(xIsNeg, yIsNeg);
+        const v3And = this.simpAnd(xIsInf, xyIsNeg);
+        const v3 = this.mkIte(v3And, nan, y);
+        const c4 = this.simpAnd(xIsZero, yIsZero);
+        const signsAnd = this.simpAnd(xIsNeg, yIsNeg);
+        const signsXor = this.simpXor(xIsNeg, yIsNeg);
+        const rmIsToNeg = this.mkIsRm(rm, BV_RM_TO_NEGATIVE);
+        const rmAndXor = this.simpAnd(rmIsToNeg, signsXor);
+        const negCond = this.simpOr(signsAnd, rmAndXor);
+        const v4 = this.withLocals(() => {
+          const v4Zero = this.mkIte(negCond, nzero, pzero);
+          return this.mkIte(this.simpAnd(xIsNeg, yIsNeg), x, v4Zero);
+        });
+        const manager = this.manager;
+        const ebits = manager.getEbits(sort);
+        const sbits = manager.getSbits(sort);
+        const a = this.unpack(x, false);
+        const b = this.unpack(y, false);
+        const swapCond = this.bv(OP_SLEQ, a.exp, b.exp);
+        const cSgn = this.simpIte(swapCond, b.sgn, a.sgn);
+        const cSig = this.simpIte(swapCond, b.sig, a.sig);
+        const cExp = this.simpIte(swapCond, b.exp, a.exp);
+        const dSgn = this.simpIte(swapCond, a.sgn, b.sgn);
+        const dSig = this.simpIte(swapCond, a.sig, b.sig);
+        const dExp = this.simpIte(swapCond, a.exp, b.exp);
+        const res = this.addCore(sbits, ebits, cSig, cSgn, cExp, dSgn, dSig, dExp);
+        const nilSbit4 = this.num(0, sbits + 4);
+        const isZeroSig = this.simpEq(res.sig, nilSbit4);
+        const zeroCase = this.mkIte(rmIsToNeg, nzero, pzero);
+        const rounded = this.round(sort, rm, res.sgn, res.sig, res.exp);
+        const v7 = this.mkIte(isZeroSig, zeroCase, rounded);
+        const result = this.mkIteChain(
+          () => v7,
+          [
+            [yIsZero, x],
+            [xIsZero, y],
+            [c4, v4],
+            [c3, v3],
+            [c2, v2],
+            [c1, nan],
+          ],
+        );
+        return [
+          result,
+          [
+            nan,
+            nzero,
+            pzero,
+            xIsNan,
+            xIsZero,
+            xIsPos,
+            xIsNeg,
+            xIsInf,
+            yIsNan,
+            yIsZero,
+            yIsPos,
+            yIsNeg,
+            yIsInf,
+            c1,
+            c2,
+            c3,
+            c4,
+            xIsZero,
+            yIsZero,
+            nan,
+            v2,
+            v3,
+            v4,
+            y,
+            x,
+            v7,
+            nx,
+            ny,
+            nxXorNy,
+            infXor,
+            xyIsNeg,
+            v3And,
+            rmIsToNeg,
+            signsAnd,
+            signsXor,
+            signsAnd,
+            rmAndXor,
+            negCond,
+            a.sgn,
+            a.sig,
+            a.exp,
+            a.lz,
+            b.sgn,
+            b.sig,
+            b.exp,
+            b.lz,
+            swapCond,
+            cSgn,
+            cSig,
+            cExp,
+            dSgn,
+            dSig,
+            dExp,
+            res.sgn,
+            res.sig,
+            res.exp,
+            isZeroSig,
+            nilSbit4,
+            zeroCase,
+            rounded,
+          ],
+        ];
+      },
+      (result) => [result],
     );
   }
 
   mkSub(sort: number, rm: number, x: number, y: number) {
-    return this.mkAdd(sort, rm, x, this.mkNeg(y));
+    return this.withLocals(() => this.mkAdd(sort, rm, x, this.mkNeg(y)));
   }
 
   mkNeg(x: number) {
-    const [sgn, exp, sig] = this.splitFp(x);
-    const xIsNan = this.mkIsNan(x);
-    const nsgn = this.bv(OP_BNOT, sgn);
-    const nx = this.mkFp(nsgn, exp, sig);
-    return this.mkIte(xIsNan, x, nx);
+    return this.withLocals(() => {
+      const [sgn, exp, sig] = this.splitFp(x);
+      const xIsNan = this.mkIsNan(x);
+      const nsgn = this.bv(OP_BNOT, sgn);
+      const nx = this.mkFp(nsgn, exp, sig);
+      return this.mkIte(xIsNan, x, nx);
+    });
   }
 
   mkMul(sort: number, rm: number, x: number, y: number) {
-    const nan = this.mkNan(sort);
-    const nzero = this.mkNzero(sort);
-    const pzero = this.mkPzero(sort);
-    const ninf = this.mkNinf(sort);
-    const pinf = this.mkPinf(sort);
-    const xIsNan = this.mkIsNan(x);
-    const xIsZero = this.mkIsZero(x);
-    const xIsPos = this.mkIsPos(x);
-    this.mkIsInf(x);
-    const yIsNan = this.mkIsNan(y);
-    const yIsZero = this.mkIsZero(y);
-    const yIsPos = this.mkIsPos(y);
-    this.mkIsInf(y);
-    const c1 = this.simpOr(xIsNan, yIsNan);
-    const c2 = this.mkIsPinf(x);
-    const ySgnInf = this.mkIte(yIsPos, pinf, ninf);
-    const v2 = this.mkIte(yIsZero, nan, ySgnInf);
-    const c3 = this.mkIsPinf(y);
-    const xSgnInf = this.mkIte(xIsPos, pinf, ninf);
-    const v3 = this.mkIte(xIsZero, nan, xSgnInf);
-    const c4 = this.mkIsNinf(x);
-    const negYSgnInf = this.mkIte(yIsPos, ninf, pinf);
-    const v4 = this.mkIte(yIsZero, nan, negYSgnInf);
-    const c5 = this.mkIsNinf(y);
-    const negXSgnInf = this.mkIte(xIsPos, ninf, pinf);
-    const v5 = this.mkIte(xIsZero, nan, negXSgnInf);
-    const c6 = this.simpOr(xIsZero, yIsZero);
-    const signXor = this.simpXor(xIsPos, yIsPos);
-    const v6 = this.mkIte(signXor, nzero, pzero);
-    const sbits = this.manager.getSbits(sort);
-    const a = this.unpack(x, true);
-    const b = this.unpack(y, true);
-    const aLzExt = this.zeroExtend(2, a.lz);
-    const bLzExt = this.zeroExtend(2, b.lz);
-    const aSigExt = this.zeroExtend(sbits, a.sig);
-    const bSigExt = this.zeroExtend(sbits, b.sig);
-    const aExpSext = this.signExtend(2, a.exp);
-    const bExpSext = this.signExtend(2, b.exp);
-    const resSgn = this.bv(OP_BXOR, a.sgn, b.sgn);
-    const aExpExt = this.bv(OP_BSUB, aExpSext, aLzExt);
-    const bExpExt = this.bv(OP_BSUB, bExpSext, bLzExt);
-    const resExp = this.bv(OP_BADD, aExpExt, bExpExt);
-    const product = this.bv(OP_BMUL, aSigExt, bSigExt);
-    const hP = this.extract(2 * sbits - 1, sbits, product);
-    const lP = this.extract(sbits - 1, 0, product);
-    const rbits =
-      sbits >= 4
-        ? this.concat(
-            this.extract(sbits - 1, sbits - 3, product),
-            this.bv(OP_BREDOR, this.extract(sbits - 4, 0, product)),
-          )
-        : this.concat(lP, this.num(0, 4 - sbits));
-    const resSig = this.concat(hP, rbits);
-    const v7 = this.round(sort, rm, resSgn, resSig, resExp);
-    return this.mkIteChain(
-      () => v7,
-      [
-        [c6, v6],
-        [c5, v5],
-        [c4, v4],
-        [c3, v3],
-        [c2, v2],
-        [c1, nan],
-      ],
+    return this.withDeclaredLocals(
+      () => {
+        const nan = this.mkNan(sort);
+        const nzero = this.mkNzero(sort);
+        const pzero = this.mkPzero(sort);
+        const ninf = this.mkNinf(sort);
+        const pinf = this.mkPinf(sort);
+        const xIsNan = this.mkIsNan(x);
+        const xIsZero = this.mkIsZero(x);
+        const xIsPos = this.mkIsPos(x);
+        const xIsInf = this.mkIsInf(x);
+        const yIsNan = this.mkIsNan(y);
+        const yIsZero = this.mkIsZero(y);
+        const yIsPos = this.mkIsPos(y);
+        const yIsInf = this.mkIsInf(y);
+        const c1 = this.simpOr(xIsNan, yIsNan);
+        const c2 = this.mkIsPinf(x);
+        const ySgnInf = this.mkIte(yIsPos, pinf, ninf);
+        const v2 = this.mkIte(yIsZero, nan, ySgnInf);
+        const c3 = this.mkIsPinf(y);
+        const xSgnInf = this.mkIte(xIsPos, pinf, ninf);
+        const v3 = this.mkIte(xIsZero, nan, xSgnInf);
+        const c4 = this.mkIsNinf(x);
+        const negYSgnInf = this.mkIte(yIsPos, ninf, pinf);
+        const v4 = this.mkIte(yIsZero, nan, negYSgnInf);
+        const c5 = this.mkIsNinf(y);
+        const negXSgnInf = this.mkIte(xIsPos, ninf, pinf);
+        const v5 = this.mkIte(xIsZero, nan, negXSgnInf);
+        const c6 = this.simpOr(xIsZero, yIsZero);
+        const signXor = this.simpXor(xIsPos, yIsPos);
+        const v6 = this.mkIte(signXor, nzero, pzero);
+        const sbits = this.manager.getSbits(sort);
+        const a = this.unpack(x, true);
+        const b = this.unpack(y, true);
+        const aLzExt = this.zeroExtend(2, a.lz);
+        const bLzExt = this.zeroExtend(2, b.lz);
+        const aSigExt = this.zeroExtend(sbits, a.sig);
+        const bSigExt = this.zeroExtend(sbits, b.sig);
+        const aExpSext = this.signExtend(2, a.exp);
+        const bExpSext = this.signExtend(2, b.exp);
+        const resSgn = this.bv(OP_BXOR, a.sgn, b.sgn);
+        const aExpExt = this.bv(OP_BSUB, aExpSext, aLzExt);
+        const bExpExt = this.bv(OP_BSUB, bExpSext, bLzExt);
+        const resExp = this.bv(OP_BADD, aExpExt, bExpExt);
+        const product = this.bv(OP_BMUL, aSigExt, bSigExt);
+        const hP = this.extract(2 * sbits - 1, sbits, product);
+        const lP = this.extract(sbits - 1, 0, product);
+        const rbits =
+          sbits >= 4
+            ? this.concat(
+                this.extract(sbits - 1, sbits - 3, product),
+                this.bv(OP_BREDOR, this.extract(sbits - 4, 0, product)),
+              )
+            : this.concat(lP, this.num(0, 4 - sbits));
+        const resSig = this.concat(hP, rbits);
+        const v7 = this.round(sort, rm, resSgn, resSig, resExp);
+        const result = this.mkIteChain(
+          () => v7,
+          [
+            [c6, v6],
+            [c5, v5],
+            [c4, v4],
+            [c3, v3],
+            [c2, v2],
+            [c1, nan],
+          ],
+        );
+        return [
+          result,
+          [
+            nan,
+            nzero,
+            pzero,
+            ninf,
+            pinf,
+            xIsNan,
+            xIsZero,
+            xIsPos,
+            xIsInf,
+            yIsNan,
+            yIsZero,
+            yIsPos,
+            yIsInf,
+            c1,
+            c2,
+            c3,
+            c4,
+            c5,
+            c6,
+            nan,
+            v2,
+            v3,
+            v4,
+            v5,
+            v6,
+            v7,
+            ySgnInf,
+            xSgnInf,
+            negYSgnInf,
+            negXSgnInf,
+            signXor,
+            a.sgn,
+            a.sig,
+            a.exp,
+            a.lz,
+            b.sgn,
+            b.sig,
+            b.exp,
+            b.lz,
+            aLzExt,
+            bLzExt,
+            aSigExt,
+            bSigExt,
+            aExpExt,
+            bExpExt,
+            resSgn,
+            resSig,
+            resExp,
+            product,
+            hP,
+            lP,
+            rbits,
+          ],
+        ];
+      },
+      (result) => [result],
     );
   }
 
   mkDiv(sort: number, rm: number, x: number, y: number) {
-    const manager = this.manager;
-    const nan = this.mkNan(sort);
-    const nzero = this.mkNzero(sort);
-    const pzero = this.mkPzero(sort);
-    const ninf = this.mkNinf(sort);
-    const pinf = this.mkPinf(sort);
-    const xIsNan = this.mkIsNan(x);
-    const xIsZero = this.mkIsZero(x);
-    const xIsPos = this.mkIsPos(x);
-    const xIsInf = this.mkIsInf(x);
-    const yIsNan = this.mkIsNan(y);
-    const yIsZero = this.mkIsZero(y);
-    const yIsPos = this.mkIsPos(y);
-    const yIsInf = this.mkIsInf(y);
-    const c1 = this.simpOr(xIsNan, yIsNan);
-    const c2 = this.mkIsPinf(x);
-    const ySgnInf = this.mkIte(yIsPos, pinf, ninf);
-    const v2 = this.mkIte(yIsInf, nan, ySgnInf);
-    const c3 = this.mkIsPinf(y);
-    const signsXor = this.simpXor(xIsPos, yIsPos);
-    const xyZero = this.mkIte(signsXor, nzero, pzero);
-    const v3 = this.mkIte(xIsInf, nan, xyZero);
-    const c4 = this.mkIsNinf(x);
-    const negYSgnInf = this.mkIte(yIsPos, ninf, pinf);
-    const v4 = this.mkIte(yIsInf, nan, negYSgnInf);
-    const c5 = this.mkIsNinf(y);
-    const v5 = this.mkIte(xIsInf, nan, xyZero);
-    const sgnInf = this.mkIte(signsXor, ninf, pinf);
-    const v6 = this.mkIte(xIsZero, nan, sgnInf);
-    const v7 = this.mkIte(signsXor, nzero, pzero);
-    const ebits = manager.getEbits(sort);
-    const sbits = manager.getSbits(sort);
-    const lzModulus = 1n << BigInt(ebits);
-    const shouldWidenLz = lzModulus < BigInt(sbits);
-    const expBits = shouldWidenLz ? getBigLog2(lzModulus + BigInt(sbits) - 4n) + 2 : ebits + 2;
-    const lzBits = shouldWidenLz ? getLog2(sbits - 1) + 1 : ebits;
-    const a = this.unpack(x, !shouldWidenLz);
-    const b = this.unpack(y, !shouldWidenLz);
-    if (shouldWidenLz) {
-      const zeroSig = this.num(0, sbits);
-      const aSigIsZero = this.simpEq(zeroSig, a.sig);
-      const bSigIsZero = this.simpEq(zeroSig, b.sig);
-      const zeroLz = this.num(0, lzBits);
-      const aLzRaw = this.mkLeadingZeros(a.sig, lzBits);
-      const bLzRaw = this.mkLeadingZeros(b.sig, lzBits);
-      a.lz = this.simpIte(aSigIsZero, zeroLz, aLzRaw);
-      b.lz = this.simpIte(bSigIsZero, zeroLz, bLzRaw);
-      const aShift = this.zeroExtend(sbits - lzBits, a.lz);
-      const bShift = this.zeroExtend(sbits - lzBits, b.lz);
-      a.sig = this.bv(OP_BSHL, a.sig, aShift);
-      b.sig = this.bv(OP_BSHL, b.sig, bShift);
-    }
-    const extraBits = sbits + 2;
-    const aSigExt = this.concat(a.sig, this.num(0, sbits + extraBits));
-    const bSigExt = this.zeroExtend(sbits + extraBits, b.sig);
-    const aExpSext = this.signExtend(expBits - ebits, a.exp);
-    const bExpSext = this.signExtend(expBits - ebits, b.exp);
-    const resSgn = this.bv(OP_BXOR, a.sgn, b.sgn);
-    const aLzExt = this.zeroExtend(expBits - lzBits, a.lz);
-    const bLzExt = this.zeroExtend(expBits - lzBits, b.lz);
-    const aExpExt = this.bv(OP_BSUB, aExpSext, aLzExt);
-    const bExpExt = this.bv(OP_BSUB, bExpSext, bLzExt);
-    const quotientExp = this.bv(OP_BSUB, aExpExt, bExpExt);
-    const quotient = this.bv(OP_BUDIV_I, aSigExt, bSigExt);
-    const sticky = this.bv(OP_BREDOR, this.extract(extraBits - 2, 0, quotient));
-    const quotientSig = this.concat(
-      this.extract(extraBits + sbits + 1, extraBits - 1, quotient),
-      sticky,
-    );
-    const tooLarge =
-      sbits === 2
-        ? manager.falseExpr
-        : manager.mkEq(
-            this.bv(
-              OP_BREDOR,
-              this.extract(sbits + sbits + extraBits - 1, extraBits + sbits + 2, quotient),
-            ),
-            this.num(1, 1),
+    return this.withDeclaredLocals(
+      () => {
+        const manager = this.manager;
+        const nan = this.mkNan(sort);
+        const nzero = this.mkNzero(sort);
+        const pzero = this.mkPzero(sort);
+        const ninf = this.mkNinf(sort);
+        const pinf = this.mkPinf(sort);
+        const xIsNan = this.mkIsNan(x);
+        const xIsZero = this.mkIsZero(x);
+        const xIsPos = this.mkIsPos(x);
+        const xIsInf = this.mkIsInf(x);
+        const yIsNan = this.mkIsNan(y);
+        const yIsZero = this.mkIsZero(y);
+        const yIsPos = this.mkIsPos(y);
+        const yIsInf = this.mkIsInf(y);
+        const c1 = this.simpOr(xIsNan, yIsNan);
+        const c2 = this.mkIsPinf(x);
+        const ySgnInf = this.mkIte(yIsPos, pinf, ninf);
+        const v2 = this.mkIte(yIsInf, nan, ySgnInf);
+        const c3 = this.mkIsPinf(y);
+        const signsXor = this.simpXor(xIsPos, yIsPos);
+        const xyZero = this.mkIte(signsXor, nzero, pzero);
+        const v3 = this.mkIte(xIsInf, nan, xyZero);
+        const c4 = this.mkIsNinf(x);
+        const negYSgnInf = this.mkIte(yIsPos, ninf, pinf);
+        const v4 = this.mkIte(yIsInf, nan, negYSgnInf);
+        const c5 = this.mkIsNinf(y);
+        const v5 = this.mkIte(xIsInf, nan, xyZero);
+        const sgnInf = this.mkIte(signsXor, ninf, pinf);
+        const v6 = this.mkIte(xIsZero, nan, sgnInf);
+        const v7 = this.mkIte(signsXor, nzero, pzero);
+        const ebits = manager.getEbits(sort);
+        const sbits = manager.getSbits(sort);
+        const lzModulus = 1n << BigInt(ebits);
+        const shouldWidenLz = lzModulus < BigInt(sbits);
+        const expBits = shouldWidenLz ? getBigLog2(lzModulus + BigInt(sbits) - 4n) + 2 : ebits + 2;
+        const lzBits = shouldWidenLz ? getLog2(sbits - 1) + 1 : ebits;
+        const a = this.unpack(x, !shouldWidenLz);
+        const b = this.unpack(y, !shouldWidenLz);
+        if (shouldWidenLz) {
+          const widened = this.withDeclaredLocals(
+            () => {
+              const zeroSig = this.num(0, sbits);
+              const aSigIsZero = this.simpEq(zeroSig, a.sig);
+              const bSigIsZero = this.simpEq(zeroSig, b.sig);
+              const zeroLz = this.num(0, lzBits);
+              const aLzRaw = this.mkLeadingZeros(a.sig, lzBits);
+              const bLzRaw = this.mkLeadingZeros(b.sig, lzBits);
+              const aLz = this.simpIte(aSigIsZero, zeroLz, aLzRaw);
+              const bLz = this.simpIte(bSigIsZero, zeroLz, bLzRaw);
+              const aShift = this.zeroExtend(sbits - lzBits, aLz);
+              const bShift = this.zeroExtend(sbits - lzBits, bLz);
+              const aSig = this.bv(OP_BSHL, a.sig, aShift);
+              const bSig = this.bv(OP_BSHL, b.sig, bShift);
+              return [
+                [aLz, bLz, aSig, bSig],
+                [zeroSig, aSigIsZero, bSigIsZero, zeroLz, aLzRaw, bLzRaw, aShift, bShift],
+              ];
+            },
+            (result) => result,
           );
-    const v8 = this.mkIte(signsXor, ninf, pinf);
-    const resSigLz = this.mkLeadingZeros(quotientSig, sbits + 4);
-    const resSigShiftAmount = this.bv(OP_BSUB, resSigLz, this.num(1, sbits + 4));
-    const shiftCond = this.bv(OP_ULEQ, resSigLz, this.num(1, sbits + 4));
-    const resSigShifted = this.bv(OP_BSHL, quotientSig, resSigShiftAmount);
-    const expShiftAmount =
-      expBits <= sbits + 4
-        ? this.extract(expBits - 1, 0, resSigShiftAmount)
-        : this.zeroExtend(expBits - (sbits + 4), resSigShiftAmount);
-    const resExpShifted = this.bv(OP_BSUB, quotientExp, expShiftAmount);
-    const resSig = this.simpIte(shiftCond, quotientSig, resSigShifted);
-    const resExp = this.simpIte(shiftCond, quotientExp, resExpShifted);
-    let v9: number;
-    if (expBits > ebits + 2) {
-      const roundExpBits = ebits + 2;
-      const sigSize = sbits + 4;
-      const roundMinExp = this.num(-(1n << BigInt(ebits + 1)), roundExpBits);
-      const roundMaxExp = this.num(getPowerOfTwoMinusOne(ebits + 1), roundExpBits);
-      const roundMinExpExt = this.signExtend(expBits - roundExpBits, roundMinExp);
-      const roundMaxExpExt = this.signExtend(expBits - roundExpBits, roundMaxExp);
-      const expBelowRoundRange = this.bv(OP_SLT, resExp, roundMinExpExt);
-      const expAboveRoundRange = this.bv(OP_SLT, roundMaxExpExt, resExp);
-      const narrowedExp = this.extract(roundExpBits - 1, 0, resExp);
-      const cappedExp = this.simpIte(expAboveRoundRange, roundMaxExp, narrowedExp);
-      const roundExp = this.simpIte(expBelowRoundRange, roundMinExp, cappedExp);
-      const minExp = this.mkMinExp(ebits);
-      const minExpExt = this.signExtend(expBits - ebits, minExp);
-      const shift = this.bv(OP_BSUB, minExpExt, resExp);
-      const underflowShift = this.bv(OP_BSUB, shift, this.num(1, expBits));
-      const underflowShiftSized = this.zeroExtend(2 * sigSize - expBits, underflowShift);
-      const sigExt = this.concat(resSig, this.num(0, sigSize));
-      const shiftedSig = this.bv(OP_BLSHR, sigExt, underflowShiftSized);
-      const sigExtractLowBit = 2 * sigSize - (sbits + 2);
-      const discarded = this.bv(OP_BREDOR, this.extract(sigExtractLowBit - 1, 0, shiftedSig));
-      const underflowSigRaw = this.extract(2 * sigSize - 1, sigExtractLowBit, shiftedSig);
-      const stickyExt = this.zeroExtend(sbits + 1, discarded);
-      const underflowSig = this.bv(OP_BOR, underflowSigRaw, stickyExt);
-      const underflowSticky = this.extract(0, 0, underflowSig);
-      const underflowRound = this.extract(1, 1, underflowSig);
-      const underflowLast = this.extract(2, 2, underflowSig);
-      const underflowRetained = this.extract(sbits + 1, 2, underflowSig);
-      const underflowInc = this.mkRoundingDecision(
-        rm,
-        resSgn,
-        underflowLast,
-        underflowRound,
-        underflowSticky,
-      );
-      const underflowRoundedSig = this.bv(
-        OP_BADD,
-        underflowRetained,
-        this.zeroExtend(sbits - 1, underflowInc),
-      );
-      const underflowExp = this.num(0, ebits);
-      const underflowFrac = this.extract(sbits - 2, 0, underflowRoundedSig);
-      const underflowResult = this.mkFp(resSgn, underflowExp, underflowFrac);
-      v9 = this.mkIteChain(
-        () => this.round(sort, rm, resSgn, resSig, roundExp),
-        [[expBelowRoundRange, underflowResult]],
-      );
-    } else v9 = this.round(sort, rm, resSgn, resSig, resExp);
-    return this.mkIteChain(
-      () => v9,
-      [
-        [tooLarge, v8],
-        [xIsZero, v7],
-        [yIsZero, v6],
-        [c5, v5],
-        [c4, v4],
-        [c3, v3],
-        [c2, v2],
-        [c1, nan],
-      ],
+          a.lz = widened[0];
+          b.lz = widened[1];
+          a.sig = widened[2];
+          b.sig = widened[3];
+        }
+        const extraBits = sbits + 2;
+        const aSigExt = this.concat(a.sig, this.num(0, sbits + extraBits));
+        const bSigExt = this.zeroExtend(sbits + extraBits, b.sig);
+        const aExpSext = this.signExtend(expBits - ebits, a.exp);
+        const bExpSext = this.signExtend(expBits - ebits, b.exp);
+        const resSgn = this.bv(OP_BXOR, a.sgn, b.sgn);
+        const aLzExt = this.zeroExtend(expBits - lzBits, a.lz);
+        const bLzExt = this.zeroExtend(expBits - lzBits, b.lz);
+        const aExpExt = this.bv(OP_BSUB, aExpSext, aLzExt);
+        const bExpExt = this.bv(OP_BSUB, bExpSext, bLzExt);
+        const quotientExp = this.bv(OP_BSUB, aExpExt, bExpExt);
+        const quotient = this.bv(OP_BUDIV_I, aSigExt, bSigExt);
+        const sticky = this.bv(OP_BREDOR, this.extract(extraBits - 2, 0, quotient));
+        const quotientSig = this.concat(
+          this.extract(extraBits + sbits + 1, extraBits - 1, quotient),
+          sticky,
+        );
+        const tooLarge =
+          sbits === 2
+            ? manager.falseExpr
+            : manager.mkEq(
+                this.bv(
+                  OP_BREDOR,
+                  this.extract(sbits + sbits + extraBits - 1, extraBits + sbits + 2, quotient),
+                ),
+                this.num(1, 1),
+              );
+        const v8 = this.mkIte(signsXor, ninf, pinf);
+        const resSigLz = this.mkLeadingZeros(quotientSig, sbits + 4);
+        const resSigShiftAmount = this.bv(OP_BSUB, resSigLz, this.num(1, sbits + 4));
+        const shiftCond = this.bv(OP_ULEQ, resSigLz, this.num(1, sbits + 4));
+        const resSigShifted = this.bv(OP_BSHL, quotientSig, resSigShiftAmount);
+        const expShiftAmount =
+          expBits <= sbits + 4
+            ? this.extract(expBits - 1, 0, resSigShiftAmount)
+            : this.zeroExtend(expBits - (sbits + 4), resSigShiftAmount);
+        const resExpShifted = this.bv(OP_BSUB, quotientExp, expShiftAmount);
+        const resSig = this.simpIte(shiftCond, quotientSig, resSigShifted);
+        const resExp = this.simpIte(shiftCond, quotientExp, resExpShifted);
+        const v9 =
+          expBits > ebits + 2
+            ? this.withDeclaredLocals(
+                () => {
+                  const roundExpBits = ebits + 2;
+                  const sigSize = sbits + 4;
+                  const roundMinExp = this.num(-(1n << BigInt(ebits + 1)), roundExpBits);
+                  const roundMaxExp = this.num(getPowerOfTwoMinusOne(ebits + 1), roundExpBits);
+                  const roundMinExpExt = this.signExtend(expBits - roundExpBits, roundMinExp);
+                  const roundMaxExpExt = this.signExtend(expBits - roundExpBits, roundMaxExp);
+                  const expBelowRoundRange = this.bv(OP_SLT, resExp, roundMinExpExt);
+                  const expAboveRoundRange = this.bv(OP_SLT, roundMaxExpExt, resExp);
+                  const narrowedExp = this.extract(roundExpBits - 1, 0, resExp);
+                  const cappedExp = this.simpIte(expAboveRoundRange, roundMaxExp, narrowedExp);
+                  const roundExp = this.simpIte(expBelowRoundRange, roundMinExp, cappedExp);
+                  const minExp = this.mkMinExp(ebits);
+                  const minExpExt = this.signExtend(expBits - ebits, minExp);
+                  const shift = this.bv(OP_BSUB, minExpExt, resExp);
+                  const underflowShift = this.bv(OP_BSUB, shift, this.num(1, expBits));
+                  const underflowShiftSized = this.zeroExtend(
+                    2 * sigSize - expBits,
+                    underflowShift,
+                  );
+                  const sigExt = this.concat(resSig, this.num(0, sigSize));
+                  const shiftedSig = this.bv(OP_BLSHR, sigExt, underflowShiftSized);
+                  const sigExtractLowBit = 2 * sigSize - (sbits + 2);
+                  const discarded = this.bv(
+                    OP_BREDOR,
+                    this.extract(sigExtractLowBit - 1, 0, shiftedSig),
+                  );
+                  const underflowSigRaw = this.extract(
+                    2 * sigSize - 1,
+                    sigExtractLowBit,
+                    shiftedSig,
+                  );
+                  const stickyExt = this.zeroExtend(sbits + 1, discarded);
+                  const underflowSig = this.bv(OP_BOR, underflowSigRaw, stickyExt);
+                  const underflowSticky = this.extract(0, 0, underflowSig);
+                  const underflowRound = this.extract(1, 1, underflowSig);
+                  const underflowLast = this.extract(2, 2, underflowSig);
+                  const underflowRetained = this.extract(sbits + 1, 2, underflowSig);
+                  const underflowInc = this.mkRoundingDecision(
+                    rm,
+                    resSgn,
+                    underflowLast,
+                    underflowRound,
+                    underflowSticky,
+                  );
+                  const underflowRoundedSig = this.bv(
+                    OP_BADD,
+                    underflowRetained,
+                    this.zeroExtend(sbits - 1, underflowInc),
+                  );
+                  const underflowExp = this.num(0, ebits);
+                  const underflowFrac = this.extract(sbits - 2, 0, underflowRoundedSig);
+                  const underflowResult = this.mkFp(resSgn, underflowExp, underflowFrac);
+                  const rounded = this.mkIteChain(
+                    () => this.round(sort, rm, resSgn, resSig, roundExp),
+                    [[expBelowRoundRange, underflowResult]],
+                  );
+                  return [
+                    rounded,
+                    [
+                      roundExp,
+                      expBelowRoundRange,
+                      underflowResult,
+                      roundMinExp,
+                      roundMaxExp,
+                      roundMinExpExt,
+                      roundMaxExpExt,
+                      expAboveRoundRange,
+                      narrowedExp,
+                      minExp,
+                      minExpExt,
+                      underflowShift,
+                      underflowShiftSized,
+                      sigExt,
+                      shiftedSig,
+                      discarded,
+                      stickyExt,
+                      underflowSig,
+                      underflowSticky,
+                      underflowRound,
+                      underflowLast,
+                      underflowRetained,
+                      underflowInc,
+                      underflowRoundedSig,
+                      underflowExp,
+                      underflowFrac,
+                    ],
+                  ];
+                },
+                (result) => [result],
+              )
+            : this.round(sort, rm, resSgn, resSig, resExp);
+        const result = this.mkIteChain(
+          () => v9,
+          [
+            [tooLarge, v8],
+            [xIsZero, v7],
+            [yIsZero, v6],
+            [c5, v5],
+            [c4, v4],
+            [c3, v3],
+            [c2, v2],
+            [c1, nan],
+          ],
+        );
+        return [
+          result,
+          [
+            nan,
+            nzero,
+            pzero,
+            ninf,
+            pinf,
+            xIsNan,
+            xIsZero,
+            xIsPos,
+            xIsInf,
+            yIsNan,
+            yIsZero,
+            yIsPos,
+            yIsInf,
+            c1,
+            c2,
+            c3,
+            c4,
+            c5,
+            yIsZero,
+            xIsZero,
+            tooLarge,
+            nan,
+            v2,
+            v3,
+            v4,
+            v5,
+            v6,
+            v7,
+            v8,
+            v9,
+            ySgnInf,
+            xyZero,
+            signsXor,
+            negYSgnInf,
+            sgnInf,
+            a.sgn,
+            a.sig,
+            a.exp,
+            a.lz,
+            b.sgn,
+            b.sig,
+            b.exp,
+            b.lz,
+            aSigExt,
+            bSigExt,
+            aExpExt,
+            bExpExt,
+            resSgn,
+            resSig,
+            resExp,
+            aLzExt,
+            bLzExt,
+            quotient,
+            sticky,
+            tooLarge,
+            resSigLz,
+            resSigShiftAmount,
+            shiftCond,
+            resSigShifted,
+            resExpShifted,
+            expShiftAmount,
+          ],
+        ];
+      },
+      (result) => [result],
     );
   }
 
   mkRem(sort: number, x: number, y: number) {
-    const manager = this.manager;
-    const nan = this.mkNan(sort);
-    const nzero = this.mkNzero(sort);
-    const pzero = this.mkPzero(sort);
-    this.mkNinf(sort);
-    this.mkPinf(sort);
-    const xIsNan = this.mkIsNan(x);
-    const xIsZero = this.mkIsZero(x);
-    const xIsPos = this.mkIsPos(x);
-    this.mkIsNeg(x);
-    const xIsInf = this.mkIsInf(x);
-    const yIsNan = this.mkIsNan(y);
-    const yIsZero = this.mkIsZero(y);
-    this.mkIsPos(y);
-    this.mkIsNeg(y);
-    const yIsInf = this.mkIsInf(y);
-    const c1 = this.simpOr(xIsNan, yIsNan);
-    const ebits = manager.getEbits(sort);
-    const sbits = manager.getSbits(sort);
-    const [, xExp] = this.splitFp(x);
-    const [, yExp] = this.splitFp(y);
-    const oneEbits = this.num(1, ebits);
-    const yExpM1 = this.bv(OP_BSUB, yExp, oneEbits);
-    const xeLtYem1 = this.bvUlt(xExp, yExpM1);
-    const yeNeqZero = manager.mkNot(manager.mkEq(yExp, this.num(0, ebits)));
-    const c6 = this.mkAnd(yeNeqZero, xeLtYem1);
-    const a = this.unpack(x, true);
-    const b = this.unpack(y, true);
-    const maxExpDiff = (1n << BigInt(ebits)) - 3n;
-    const sigExtAmount = maxExpDiff + BigInt(sbits) - 1n;
-    if (sigExtAmount > 2147483647n) throw new SmtUnsupportedError("huge exponents in fp.rem");
-    const aExpExt = this.signExtend(2, a.exp);
-    const bExpExt = this.signExtend(2, b.exp);
-    const aLzExt = this.zeroExtend(2, a.lz);
-    const bLzExt = this.zeroExtend(2, b.lz);
-    const aExpAdj = this.bv(OP_BSUB, aExpExt, aLzExt);
-    const bExpAdj = this.bv(OP_BSUB, bExpExt, bLzExt);
-    const expDiff = this.bv(OP_BSUB, aExpAdj, bExpAdj);
-    const negExpDiff = this.bv(OP_BNEG, expDiff);
-    const expDiffIsNeg = this.bv(OP_SLEQ, expDiff, this.num(0, ebits + 2));
-    manager.mkEq(expDiff, this.num(0, ebits + 2));
-    this.bv(OP_SLEQ, this.num(0, this.getBvSize(expDiff)), expDiff);
-    const extension = Number(sigExtAmount);
-    const aSigExtL = extension === 0 ? a.sig : this.zeroExtend(extension, a.sig);
-    const bSigExtL = extension === 0 ? b.sig : this.zeroExtend(extension, b.sig);
-    const aSigExt = this.concat(aSigExtL, this.num(0, 3));
-    const bSigExt = this.concat(bSigExtL, this.num(0, 3));
-    const maxExpDiffAdj = extension + sbits - ebits + 1;
-    const lshift = maxExpDiffAdj === 0 ? expDiff : this.zeroExtend(maxExpDiffAdj, expDiff);
-    const rshift = maxExpDiffAdj === 0 ? negExpDiff : this.zeroExtend(maxExpDiffAdj, negExpDiff);
-    const shiftedRight = this.bv(OP_BASHR, aSigExt, rshift);
-    const shiftedLeft = this.bv(OP_BSHL, aSigExt, lshift);
-    const shifted = this.mkRawIte(expDiffIsNeg, shiftedRight, shiftedLeft);
-    const hugeRem = this.bv(OP_BUREM, shifted, bSigExt);
-    const hugeDiv = this.bv(OP_BUDIV_I, shifted, bSigExt);
-    const hugeDivIsEven = manager.mkEq(this.extract(0, 0, hugeDiv), this.num(0, 1));
-    const rnddSgn = a.sgn;
-    const rnddExp = this.bv(OP_BSUB, bExpExt, bLzExt);
-    const rnddSig = this.extract(sbits + 3, 0, hugeRem);
-    const rneBv = this.num(BV_RM_TIES_TO_EVEN, 3);
-    const rnddSigLz = this.mkLeadingZeros(rnddSig, ebits + 2);
-    const rnddExpEqYExp = manager.mkEq(rnddSigLz, this.num(1, ebits + 2));
-    const rnddExpEqYExpM1 = manager.mkEq(rnddSigLz, this.num(2, ebits + 2));
-    const ySigExt = this.concat(this.zeroExtend(2, b.sig), this.num(0, 2));
-    const ySigLeRnddSig = this.bv(OP_SLEQ, ySigExt, rnddSig);
-    const ySigEqRnddSig = manager.mkEq(ySigExt, rnddSig);
-    const adjCnd1 = this.mkAnd(rnddExpEqYExp, ySigLeRnddSig);
-    const adjCnd2 = this.mkAnd(rnddExpEqYExpM1, ySigLeRnddSig, manager.mkNot(ySigEqRnddSig));
-    const adjCnd3 = this.mkAnd(rnddExpEqYExpM1, ySigEqRnddSig, manager.mkNot(hugeDivIsEven));
-    const adjCnd = this.mkOr(adjCnd1, adjCnd2, adjCnd3);
-    const rndd = this.round(sort, rneBv, rnddSgn, rnddSig, rnddExp);
-    const roundedSubY = this.mkSub(sort, rneBv, rndd, y);
-    const roundedAddY = this.mkAdd(sort, rneBv, rndd, y);
-    const addCnd = manager.mkNot(manager.mkEq(rnddSgn, b.sgn));
-    const adjusted = this.mkIte(addCnd, roundedAddY, roundedSubY);
-    const v7 = this.mkIte(adjCnd, adjusted, rndd);
-    return this.withLocals(() => {
-      const r1 = this.mkIteChain(
-        () => v7,
-        [
-          [c6, x],
-          [xIsZero, pzero],
-          [yIsZero, nan],
-          [yIsInf, x],
-          [xIsInf, nan],
-          [c1, nan],
-        ],
-      );
-      const resultIsZero = this.mkIsZero(r1);
-      const zeros = this.mkIte(xIsPos, pzero, nzero);
-      return this.mkIte(resultIsZero, zeros, r1);
-    });
+    return this.withDeclaredLocals(
+      () => {
+        const manager = this.manager;
+        const nan = this.mkNan(sort);
+        const nzero = this.mkNzero(sort);
+        const pzero = this.mkPzero(sort);
+        const ninf = this.mkNinf(sort);
+        const pinf = this.mkPinf(sort);
+        const xIsNan = this.mkIsNan(x);
+        const xIsZero = this.mkIsZero(x);
+        const xIsPos = this.mkIsPos(x);
+        const xIsNeg = this.mkIsNeg(x);
+        const xIsInf = this.mkIsInf(x);
+        const yIsNan = this.mkIsNan(y);
+        const yIsZero = this.mkIsZero(y);
+        const yIsPos = this.mkIsPos(y);
+        const yIsNeg = this.mkIsNeg(y);
+        const yIsInf = this.mkIsInf(y);
+        const c1 = this.simpOr(xIsNan, yIsNan);
+        const ebits = manager.getEbits(sort);
+        const sbits = manager.getSbits(sort);
+        const [xSgn, xExp, xSig] = this.splitFp(x);
+        const [ySgn, yExp, ySig] = this.splitFp(y);
+        const oneEbits = this.num(1, ebits);
+        const yExpM1 = this.bv(OP_BSUB, yExp, oneEbits);
+        const xeLtYem1 = this.bvUlt(xExp, yExpM1);
+        const yeNeqZero = manager.mkNot(manager.mkEq(yExp, this.num(0, ebits)));
+        const c6 = this.mkAnd(yeNeqZero, xeLtYem1);
+        const a = this.unpack(x, true);
+        const b = this.unpack(y, true);
+        const maxExpDiff = (1n << BigInt(ebits)) - 3n;
+        const sigExtAmount = maxExpDiff + BigInt(sbits) - 1n;
+        if (sigExtAmount > 2147483647n) throw new SmtUnsupportedError("huge exponents in fp.rem");
+        const aExpExt = this.signExtend(2, a.exp);
+        const bExpExt = this.signExtend(2, b.exp);
+        const aLzExt = this.zeroExtend(2, a.lz);
+        const bLzExt = this.zeroExtend(2, b.lz);
+        const aExpAdj = this.bv(OP_BSUB, aExpExt, aLzExt);
+        const bExpAdj = this.bv(OP_BSUB, bExpExt, bLzExt);
+        const expDiff = this.bv(OP_BSUB, aExpAdj, bExpAdj);
+        const negExpDiff = this.bv(OP_BNEG, expDiff);
+        const expDiffIsNeg = this.bv(OP_SLEQ, expDiff, this.num(0, ebits + 2));
+        const expDiffIsZero = manager.mkEq(expDiff, this.num(0, ebits + 2));
+        const expDiffGeZero = this.bv(OP_SLEQ, this.num(0, this.getBvSize(expDiff)), expDiff);
+        const extension = Number(sigExtAmount);
+        const aSigExtL = extension === 0 ? a.sig : this.zeroExtend(extension, a.sig);
+        const bSigExtL = extension === 0 ? b.sig : this.zeroExtend(extension, b.sig);
+        const aSigExt = this.concat(aSigExtL, this.num(0, 3));
+        const bSigExt = this.concat(bSigExtL, this.num(0, 3));
+        const maxExpDiffAdj = extension + sbits - ebits + 1;
+        const lshift = maxExpDiffAdj === 0 ? expDiff : this.zeroExtend(maxExpDiffAdj, expDiff);
+        const rshift =
+          maxExpDiffAdj === 0 ? negExpDiff : this.zeroExtend(maxExpDiffAdj, negExpDiff);
+        const shiftedRight = this.bv(OP_BASHR, aSigExt, rshift);
+        const shiftedLeft = this.bv(OP_BSHL, aSigExt, lshift);
+        const shifted = this.mkRawIte(expDiffIsNeg, shiftedRight, shiftedLeft);
+        const hugeRem = this.bv(OP_BUREM, shifted, bSigExt);
+        const hugeDiv = this.bv(OP_BUDIV_I, shifted, bSigExt);
+        const hugeDivIsEven = manager.mkEq(this.extract(0, 0, hugeDiv), this.num(0, 1));
+        const rnddSgn = a.sgn;
+        const rnddExp = this.bv(OP_BSUB, bExpExt, bLzExt);
+        const rnddSig = this.extract(sbits + 3, 0, hugeRem);
+        const rneBv = this.num(BV_RM_TIES_TO_EVEN, 3);
+        const rnddSigLz = this.mkLeadingZeros(rnddSig, ebits + 2);
+        const rnddExpEqYExp = manager.mkEq(rnddSigLz, this.num(1, ebits + 2));
+        const rnddExpEqYExpM1 = manager.mkEq(rnddSigLz, this.num(2, ebits + 2));
+        const ySigExt = this.concat(this.zeroExtend(2, b.sig), this.num(0, 2));
+        const ySigLeRnddSig = this.bv(OP_SLEQ, ySigExt, rnddSig);
+        const ySigEqRnddSig = manager.mkEq(ySigExt, rnddSig);
+        const adjCnd1 = this.mkAnd(rnddExpEqYExp, ySigLeRnddSig);
+        const adjCnd2 = this.mkAnd(rnddExpEqYExpM1, ySigLeRnddSig, manager.mkNot(ySigEqRnddSig));
+        const adjCnd3 = this.mkAnd(rnddExpEqYExpM1, ySigEqRnddSig, manager.mkNot(hugeDivIsEven));
+        const adjCnd = this.mkOr(adjCnd1, adjCnd2, adjCnd3);
+        const rndd = this.round(sort, rneBv, rnddSgn, rnddSig, rnddExp);
+        const roundedSubY = this.mkSub(sort, rneBv, rndd, y);
+        const roundedAddY = this.mkAdd(sort, rneBv, rndd, y);
+        const addCnd = manager.mkNot(manager.mkEq(rnddSgn, b.sgn));
+        const adjusted = this.mkIte(addCnd, roundedAddY, roundedSubY);
+        const v7 = this.mkIte(adjCnd, adjusted, rndd);
+        const chained = manager.withTemporary(() =>
+          this.mkIteChain(
+            () => v7,
+            [
+              [c6, x],
+              [xIsZero, pzero],
+              [yIsZero, nan],
+              [yIsInf, x],
+              [xIsInf, nan],
+              [c1, nan],
+            ],
+          ),
+        );
+        const resultIsZero = this.mkIsZero(chained);
+        const zeros = this.mkIte(xIsPos, pzero, nzero);
+        const result = this.overwriteIte(resultIsZero, zeros, chained);
+        manager.releaseLater(result);
+        return [
+          result,
+          [
+            nan,
+            nzero,
+            pzero,
+            ninf,
+            pinf,
+            xIsNan,
+            xIsZero,
+            xIsPos,
+            xIsNeg,
+            xIsInf,
+            yIsNan,
+            yIsZero,
+            yIsPos,
+            yIsNeg,
+            yIsInf,
+            c1,
+            xIsInf,
+            yIsInf,
+            yIsZero,
+            xIsZero,
+            c6,
+            nan,
+            nan,
+            x,
+            nan,
+            pzero,
+            x,
+            v7,
+            xSgn,
+            xSig,
+            xExp,
+            ySgn,
+            ySig,
+            yExp,
+            oneEbits,
+            yExpM1,
+            xeLtYem1,
+            yeNeqZero,
+            a.sgn,
+            a.sig,
+            a.exp,
+            a.lz,
+            b.sgn,
+            b.sig,
+            b.exp,
+            b.lz,
+            aExpExt,
+            bExpExt,
+            aLzExt,
+            bLzExt,
+            aExpAdj,
+            bExpAdj,
+            expDiff,
+            negExpDiff,
+            expDiffIsNeg,
+            expDiffGeZero,
+            expDiffIsZero,
+            lshift,
+            rshift,
+            shifted,
+            hugeRem,
+            hugeDiv,
+            hugeDivIsEven,
+            aSigExtL,
+            bSigExtL,
+            aSigExt,
+            bSigExt,
+            lshift,
+            rshift,
+            shiftedRight,
+            shiftedLeft,
+            rnddSgn,
+            rnddExp,
+            rnddSig,
+            rneBv,
+            rnddSigLz,
+            rnddExpEqYExp,
+            rnddExpEqYExpM1,
+            ySigLeRnddSig,
+            ySigExt,
+            ySigEqRnddSig,
+            adjCnd,
+            adjCnd1,
+            adjCnd2,
+            adjCnd3,
+            rndd,
+            roundedSubY,
+            roundedAddY,
+            addCnd,
+            adjusted,
+            resultIsZero,
+            zeros,
+          ],
+        ];
+      },
+      (result) => [result],
+    );
   }
 
   mkAbs(x: number) {
@@ -931,166 +1319,321 @@ export class Fpa2BvConverter {
   }
 
   mkFma(sort: number, rm: number, x: number, y: number, z: number) {
-    const manager = this.manager;
-    const nan = this.mkNan(sort);
-    const nzero = this.mkNzero(sort);
-    const pzero = this.mkPzero(sort);
-    const ninf = this.mkNinf(sort);
-    const pinf = this.mkPinf(sort);
-    const xIsNan = this.mkIsNan(x);
-    const xIsZero = this.mkIsZero(x);
-    const xIsPos = this.mkIsPos(x);
-    const xIsNeg = this.mkIsNeg(x);
-    this.mkIsInf(x);
-    const yIsNan = this.mkIsNan(y);
-    const yIsZero = this.mkIsZero(y);
-    const yIsPos = this.mkIsPos(y);
-    const yIsNeg = this.mkIsNeg(y);
-    this.mkIsInf(y);
-    const zIsNan = this.mkIsNan(z);
-    const zIsZero = this.mkIsZero(z);
-    this.mkIsPos(z);
-    const zIsNeg = this.mkIsNeg(z);
-    const zIsInf = this.mkIsInf(z);
-    const rmIsToNeg = this.mkIsRm(rm, BV_RM_TO_NEGATIVE);
-    const infXor = this.simpXor(this.simpXor(xIsNeg, yIsNeg), zIsNeg);
-    const infCond = this.simpAnd(zIsInf, infXor);
-    const c1 = this.simpOr(xIsNan, yIsNan, zIsNan);
-    const c2 = this.mkIsPinf(x);
-    const ySgnInf = this.mkIte(yIsPos, pinf, ninf);
-    const v2 = this.mkIte(this.simpOr(yIsZero, infCond), nan, ySgnInf);
-    const c3 = this.mkIsPinf(y);
-    const xSgnInf = this.mkIte(xIsPos, pinf, ninf);
-    const v3 = this.mkIte(this.simpOr(xIsZero, infCond), nan, xSgnInf);
-    const c4 = this.mkIsNinf(x);
-    const negYSgnInf = this.mkIte(yIsPos, ninf, pinf);
-    const v4 = this.mkIte(this.simpOr(yIsZero, infCond), nan, negYSgnInf);
-    const c5 = this.mkIsNinf(y);
-    const negXSgnInf = this.mkIte(xIsPos, ninf, pinf);
-    const v5 = this.mkIte(this.simpOr(xIsZero, infCond), nan, negXSgnInf);
-    const c6 = this.mkIsInf(z);
-    const c7 = this.simpOr(xIsZero, yIsZero);
-    const xySgn = this.simpXor(xIsNeg, yIsNeg);
-    const xyzSgn = this.simpXor(xySgn, zIsNeg);
-    const c71 = this.simpAnd(zIsZero, xyzSgn);
-    manager.mkNot(rmIsToNeg);
-    const zeroCond = this.simpIte(rmIsToNeg, nzero, pzero);
-    const v7 = this.mkIte(c71, zeroCond, z);
-    const oneBit = this.num(1, 1);
-    const zeroBit = this.num(0, 1);
-    const ebits = manager.getEbits(sort);
-    const sbits = manager.getSbits(sort);
-    const a = this.unpack(x, true);
-    const b = this.unpack(y, true);
-    const c = this.unpack(z, true);
-    const aLzExt = this.zeroExtend(2, a.lz);
-    const bLzExt = this.zeroExtend(2, b.lz);
-    const cLzExt = this.zeroExtend(2, c.lz);
-    const aSigExt = this.zeroExtend(sbits, a.sig);
-    const bSigExt = this.zeroExtend(sbits, b.sig);
-    const aExpSext = this.signExtend(2, a.exp);
-    const bExpSext = this.signExtend(2, b.exp);
-    const cExpSext = this.signExtend(2, c.exp);
-    const mulSgn = this.bv(OP_BXOR, a.sgn, b.sgn);
-    const aExpExt = this.bv(OP_BSUB, aExpSext, aLzExt);
-    const bExpExt = this.bv(OP_BSUB, bExpSext, bLzExt);
-    const mulExp = this.bv(OP_BADD, aExpExt, bExpExt);
-    const product = this.bv(OP_BMUL, aSigExt, bSigExt);
-    const cSigExt = this.zeroExtend(1, this.concat(c.sig, this.num(0, sbits + 2)));
-    const cExpExt = this.bv(OP_BSUB, cExpSext, cLzExt);
-    const mulSig = this.concat(product, this.num(0, 3));
-    const swapCond = this.bv(OP_SLEQ, mulExp, cExpExt);
-    const eSgn = this.simpIte(swapCond, c.sgn, mulSgn);
-    const eSigRaw = this.simpIte(swapCond, cSigExt, mulSig);
-    const eExp = this.simpIte(swapCond, cExpExt, mulExp);
-    const fSgn = this.simpIte(swapCond, mulSgn, c.sgn);
-    const fSig = this.simpIte(swapCond, mulSig, cSigExt);
-    const fExp = this.simpIte(swapCond, mulExp, cExpExt);
-    const delta = this.bv(OP_BSUB, eExp, fExp);
-    const cap = this.num(2 * sbits + 3, ebits + 2);
-    const capLeDelta = this.bv(OP_ULEQ, cap, delta);
-    const expDelta = this.simpIte(capLeDelta, cap, delta);
-    const fSigExt = this.concat(fSig, this.num(0, sbits));
-    const expDeltaExt = this.zeroExtend(3 * sbits + 3 - (ebits + 2), expDelta);
-    const shiftedBig = this.bv(OP_BLSHR, fSigExt, expDeltaExt);
-    const shiftedFSigRaw = this.extract(3 * sbits + 2, sbits, shiftedBig);
-    const alignmentStickyRaw = this.extract(sbits - 1, 0, shiftedBig);
-    const alignmentSticky = this.bv(OP_BREDOR, alignmentStickyRaw);
-    const eSig = this.zeroExtend(2, eSigRaw);
-    const shiftedFSig = this.zeroExtend(2, shiftedFSigRaw);
-    const eqSgn = this.simpEq(eSgn, fSgn);
-    const stickyWide = this.zeroExtend(2 * sbits + 4, alignmentSticky);
-    const ePlusFRaw = this.bv(OP_BADD, eSig, shiftedFSig);
-    const plusStickyCond = manager.mkEq(this.extract(0, 0, ePlusFRaw), zeroBit);
-    const plusWithSticky = this.bv(OP_BADD, ePlusFRaw, stickyWide);
-    const ePlusF = this.mkRawIte(plusStickyCond, plusWithSticky, ePlusFRaw);
-    const eMinusFRaw = this.bv(OP_BSUB, eSig, shiftedFSig);
-    const minusStickyCond = manager.mkEq(this.extract(0, 0, eMinusFRaw), zeroBit);
-    const minusWithSticky = this.bv(OP_BSUB, eMinusFRaw, stickyWide);
-    const eMinusF = this.mkRawIte(minusStickyCond, minusWithSticky, eMinusFRaw);
-    const sum = this.simpIte(eqSgn, ePlusF, eMinusF);
-    const signBv = this.extract(2 * sbits + 4, 2 * sbits + 4, sum);
-    const nSum = this.bv(OP_BNEG, sum);
-    const resSigEq = this.simpEq(signBv, oneBit);
-    const sigAbsRaw = this.simpIte(resSigEq, nSum, sum);
-    const notESgn = this.bv(OP_BNOT, eSgn);
-    const notFSgn = this.bv(OP_BNOT, fSgn);
-    const notSignBv = this.bv(OP_BNOT, signBv);
-    const resSgnC1 = this.bv(OP_BAND, notESgn, fSgn, signBv);
-    const resSgnC2 = this.bv(OP_BAND, eSgn, notFSgn, notSignBv);
-    const resSgnC3 = this.bv(OP_BAND, eSgn, fSgn);
-    const resSgn = this.bv(OP_BOR, resSgnC1, resSgnC2, resSgnC3);
-    const isSigNeg = manager.mkEq(oneBit, this.extract(2 * sbits + 4, 2 * sbits + 4, sigAbsRaw));
-    const sigAbsSigned = this.mkRawIte(isSigNeg, this.bv(OP_BNEG, sigAbsRaw), sigAbsRaw);
-    const extra = this.extract(2 * sbits + 4, 2 * sbits + 3, sigAbsSigned);
-    const extraIsZero = manager.mkEq(extra, this.num(0, 2));
-    const expUnnormalized = this.mkRawIte(
-      extraIsZero,
-      eExp,
-      this.bv(OP_BADD, eExp, this.num(1, ebits + 2)),
-    );
-    const zeroE2 = this.num(0, ebits + 2);
-    const minExp = this.signExtend(2, this.mkMinExp(ebits));
-    const sigLzRaw = this.mkLeadingZeros(sigAbsSigned, ebits + 2);
-    const sigLz = this.bv(OP_BSUB, sigLzRaw, this.num(2, ebits + 2));
-    const maxExpDelta = this.bv(OP_BSUB, expUnnormalized, minExp);
-    const sigLzCapped = this.mkRawIte(this.bv(OP_SLEQ, sigLz, maxExpDelta), sigLz, maxExpDelta);
-    const renormDelta = this.mkRawIte(this.bv(OP_SLEQ, zeroE2, sigLzCapped), sigLzCapped, zeroE2);
-    const resExp = this.bv(OP_BSUB, expUnnormalized, renormDelta);
-    const sigAbsShifted = this.bv(
-      OP_BSHL,
-      sigAbsSigned,
-      this.zeroExtend(2 * sbits + 3 - ebits, renormDelta),
-    );
-    const tooShort = sbits < 5 ? 6 - sbits + 1 : 0;
-    const sigAbs = sbits < 5 ? this.concat(sigAbsShifted, this.num(0, tooShort)) : sigAbsShifted;
-    const stickyH1 = this.extract(sbits + tooShort - 2, 0, sigAbs);
-    const sigAbsH1 = this.extract(2 * sbits + tooShort + 4, sbits - 1 + tooShort, sigAbs);
-    const stickyH1Red = this.zeroExtend(sbits + 5, this.bv(OP_BREDOR, stickyH1));
-    const sigAbsH1F = this.bv(OP_BOR, sigAbsH1, stickyH1Red);
-    const resSig1 = this.extract(sbits + 3, 0, sigAbsH1F);
-    const stickyH2 = this.extract(sbits + tooShort - 1, 0, sigAbs);
-    const sigAbsH2 = this.extract(2 * sbits + tooShort + 4, sbits + tooShort, sigAbs);
-    const stickyH2Red = this.zeroExtend(sbits + 4, this.bv(OP_BREDOR, stickyH2));
-    const sigAbsH2F = this.zeroExtend(1, this.bv(OP_BOR, sigAbsH2, stickyH2Red));
-    const resSig2 = this.extract(sbits + 3, 0, sigAbsH2F);
-    const resSig = this.mkRawIte(extraIsZero, resSig1, resSig2);
-    const nilSbits4 = this.num(0, sbits + 4);
-    const isZeroSig = this.simpEq(resSig, nilSbits4);
-    const zeroCase = this.mkIte(rmIsToNeg, nzero, pzero);
-    const rounded = this.round(sort, rm, resSgn, resSig, resExp);
-    const v8 = this.mkIte(isZeroSig, zeroCase, rounded);
-    return this.mkIteChain(
-      () => v8,
-      [
-        [c7, v7],
-        [c6, z],
-        [c5, v5],
-        [c4, v4],
-        [c3, v3],
-        [c2, v2],
-        [c1, nan],
-      ],
+    return this.withDeclaredLocals(
+      () => {
+        const manager = this.manager;
+        const nan = this.mkNan(sort);
+        const nzero = this.mkNzero(sort);
+        const pzero = this.mkPzero(sort);
+        const ninf = this.mkNinf(sort);
+        const pinf = this.mkPinf(sort);
+        const xIsNan = this.mkIsNan(x);
+        const xIsZero = this.mkIsZero(x);
+        const xIsPos = this.mkIsPos(x);
+        const xIsNeg = this.mkIsNeg(x);
+        const xIsInf = this.mkIsInf(x);
+        const yIsNan = this.mkIsNan(y);
+        const yIsZero = this.mkIsZero(y);
+        const yIsPos = this.mkIsPos(y);
+        const yIsNeg = this.mkIsNeg(y);
+        const yIsInf = this.mkIsInf(y);
+        const zIsNan = this.mkIsNan(z);
+        const zIsZero = this.mkIsZero(z);
+        const zIsPos = this.mkIsPos(z);
+        const zIsNeg = this.mkIsNeg(z);
+        const zIsInf = this.mkIsInf(z);
+        const rmIsToNeg = this.mkIsRm(rm, BV_RM_TO_NEGATIVE);
+        const infXor = this.withLocals(() => this.simpXor(this.simpXor(xIsNeg, yIsNeg), zIsNeg));
+        const infCond = this.simpAnd(zIsInf, infXor);
+        const c1 = this.simpOr(xIsNan, yIsNan, zIsNan);
+        const c2 = this.mkIsPinf(x);
+        const ySgnInf = this.mkIte(yIsPos, pinf, ninf);
+        const yInfOr = this.simpOr(yIsZero, infCond);
+        const v2 = this.mkIte(yInfOr, nan, ySgnInf);
+        const c3 = this.mkIsPinf(y);
+        const xSgnInf = this.mkIte(xIsPos, pinf, ninf);
+        const xInfOr = this.simpOr(xIsZero, infCond);
+        const v3 = this.mkIte(xInfOr, nan, xSgnInf);
+        const c4 = this.mkIsNinf(x);
+        const negYSgnInf = this.mkIte(yIsPos, ninf, pinf);
+        const negYInfOr = this.simpOr(yIsZero, infCond);
+        const v4 = this.mkIte(negYInfOr, nan, negYSgnInf);
+        const c5 = this.mkIsNinf(y);
+        const negXSgnInf = this.mkIte(xIsPos, ninf, pinf);
+        const infOr = this.simpOr(xIsZero, infCond);
+        const v5 = this.mkIte(infOr, nan, negXSgnInf);
+        const c6 = this.mkIsInf(z);
+        const c7 = this.simpOr(xIsZero, yIsZero);
+        const xySgn = this.simpXor(xIsNeg, yIsNeg);
+        const xyzSgn = this.simpXor(xySgn, zIsNeg);
+        const c71 = this.simpAnd(zIsZero, xyzSgn);
+        const rmIsNotToNeg = manager.mkNot(rmIsToNeg);
+        const zeroCond = this.simpIte(rmIsToNeg, nzero, pzero);
+        const v7 = this.mkIte(c71, zeroCond, z);
+        const oneBit = this.num(1, 1);
+        const zeroBit = this.num(0, 1);
+        const ebits = manager.getEbits(sort);
+        const sbits = manager.getSbits(sort);
+        const a = this.unpack(x, true);
+        const b = this.unpack(y, true);
+        const c = this.unpack(z, true);
+        const aLzExt = this.zeroExtend(2, a.lz);
+        const bLzExt = this.zeroExtend(2, b.lz);
+        const cLzExt = this.zeroExtend(2, c.lz);
+        const aSigExt = this.zeroExtend(sbits, a.sig);
+        const bSigExt = this.zeroExtend(sbits, b.sig);
+        const aExpSext = this.signExtend(2, a.exp);
+        const bExpSext = this.signExtend(2, b.exp);
+        const cExpSext = this.signExtend(2, c.exp);
+        const mulSgn = this.bv(OP_BXOR, a.sgn, b.sgn);
+        const aExpExt = this.bv(OP_BSUB, aExpSext, aLzExt);
+        const bExpExt = this.bv(OP_BSUB, bExpSext, bLzExt);
+        const mulExp = this.bv(OP_BADD, aExpExt, bExpExt);
+        const product = this.bv(OP_BMUL, aSigExt, bSigExt);
+        const cSigExt = this.zeroExtend(1, this.concat(c.sig, this.num(0, sbits + 2)));
+        const cExpExt = this.bv(OP_BSUB, cExpSext, cLzExt);
+        const mulSig = this.concat(product, this.num(0, 3));
+        const swapCond = this.bv(OP_SLEQ, mulExp, cExpExt);
+        const eSgn = this.simpIte(swapCond, c.sgn, mulSgn);
+        const eSigRaw = this.simpIte(swapCond, cSigExt, mulSig);
+        const eExp = this.simpIte(swapCond, cExpExt, mulExp);
+        const fSgn = this.simpIte(swapCond, mulSgn, c.sgn);
+        const fSig = this.simpIte(swapCond, mulSig, cSigExt);
+        const fExp = this.simpIte(swapCond, mulExp, cExpExt);
+        const delta = this.bv(OP_BSUB, eExp, fExp);
+        const cap = this.num(2 * sbits + 3, ebits + 2);
+        const capLeDelta = this.bv(OP_ULEQ, cap, delta);
+        const expDelta = this.simpIte(capLeDelta, cap, delta);
+        const fSigExt = this.concat(fSig, this.num(0, sbits));
+        const expDeltaExt = this.zeroExtend(3 * sbits + 3 - (ebits + 2), expDelta);
+        const shiftedBig = this.bv(OP_BLSHR, fSigExt, expDeltaExt);
+        const shiftedFSigRaw = this.extract(3 * sbits + 2, sbits, shiftedBig);
+        const alignmentStickyRaw = this.extract(sbits - 1, 0, shiftedBig);
+        const alignmentSticky = this.bv(OP_BREDOR, alignmentStickyRaw);
+        const eSig = this.zeroExtend(2, eSigRaw);
+        const shiftedFSig = this.zeroExtend(2, shiftedFSigRaw);
+        const eqSgn = this.simpEq(eSgn, fSgn);
+        const stickyWide = this.zeroExtend(2 * sbits + 4, alignmentSticky);
+        const ePlusFRaw = this.bv(OP_BADD, eSig, shiftedFSig);
+        const plusStickyCond = manager.mkEq(this.extract(0, 0, ePlusFRaw), zeroBit);
+        const plusWithSticky = this.bv(OP_BADD, ePlusFRaw, stickyWide);
+        const ePlusF = this.mkRawIte(plusStickyCond, plusWithSticky, ePlusFRaw);
+        const eMinusFRaw = this.bv(OP_BSUB, eSig, shiftedFSig);
+        const minusStickyCond = manager.mkEq(this.extract(0, 0, eMinusFRaw), zeroBit);
+        const minusWithSticky = this.bv(OP_BSUB, eMinusFRaw, stickyWide);
+        const eMinusF = this.mkRawIte(minusStickyCond, minusWithSticky, eMinusFRaw);
+        const sum = this.simpIte(eqSgn, ePlusF, eMinusF);
+        const signBv = this.extract(2 * sbits + 4, 2 * sbits + 4, sum);
+        const nSum = this.bv(OP_BNEG, sum);
+        const resSigEq = this.simpEq(signBv, oneBit);
+        const sigAbsRaw = this.simpIte(resSigEq, nSum, sum);
+        const notESgn = this.bv(OP_BNOT, eSgn);
+        const notFSgn = this.bv(OP_BNOT, fSgn);
+        const notSignBv = this.bv(OP_BNOT, signBv);
+        const resSgnC1 = this.bv(OP_BAND, notESgn, fSgn, signBv);
+        const resSgnC2 = this.bv(OP_BAND, eSgn, notFSgn, notSignBv);
+        const resSgnC3 = this.bv(OP_BAND, eSgn, fSgn);
+        const resSgn = this.bv(OP_BOR, resSgnC1, resSgnC2, resSgnC3);
+        const isSigNeg = manager.mkEq(
+          oneBit,
+          this.extract(2 * sbits + 4, 2 * sbits + 4, sigAbsRaw),
+        );
+        const sigAbsSigned = this.mkRawIte(isSigNeg, this.bv(OP_BNEG, sigAbsRaw), sigAbsRaw);
+        const extra = this.extract(2 * sbits + 4, 2 * sbits + 3, sigAbsSigned);
+        const extraIsZero = manager.mkEq(extra, this.num(0, 2));
+        const expUnnormalized = this.mkRawIte(
+          extraIsZero,
+          eExp,
+          this.bv(OP_BADD, eExp, this.num(1, ebits + 2)),
+        );
+        const zeroE2 = this.num(0, ebits + 2);
+        const minExp = this.signExtend(2, this.mkMinExp(ebits));
+        const sigLzRaw = this.mkLeadingZeros(sigAbsSigned, ebits + 2);
+        const sigLz = this.bv(OP_BSUB, sigLzRaw, this.num(2, ebits + 2));
+        const maxExpDelta = this.bv(OP_BSUB, expUnnormalized, minExp);
+        const sigLzCapped = this.mkRawIte(this.bv(OP_SLEQ, sigLz, maxExpDelta), sigLz, maxExpDelta);
+        const renormDelta = this.mkRawIte(
+          this.bv(OP_SLEQ, zeroE2, sigLzCapped),
+          sigLzCapped,
+          zeroE2,
+        );
+        const resExp = this.bv(OP_BSUB, expUnnormalized, renormDelta);
+        const sigAbsShifted = this.bv(
+          OP_BSHL,
+          sigAbsSigned,
+          this.zeroExtend(2 * sbits + 3 - ebits, renormDelta),
+        );
+        const tooShort = sbits < 5 ? 6 - sbits + 1 : 0;
+        const sigAbs =
+          sbits < 5 ? this.concat(sigAbsShifted, this.num(0, tooShort)) : sigAbsShifted;
+        const stickyH1 = this.extract(sbits + tooShort - 2, 0, sigAbs);
+        const sigAbsH1 = this.extract(2 * sbits + tooShort + 4, sbits - 1 + tooShort, sigAbs);
+        const stickyH1Red = this.zeroExtend(sbits + 5, this.bv(OP_BREDOR, stickyH1));
+        const sigAbsH1F = this.bv(OP_BOR, sigAbsH1, stickyH1Red);
+        const resSig1 = this.extract(sbits + 3, 0, sigAbsH1F);
+        const stickyH2 = this.extract(sbits + tooShort - 1, 0, sigAbs);
+        const sigAbsH2 = this.extract(2 * sbits + tooShort + 4, sbits + tooShort, sigAbs);
+        const stickyH2Red = this.zeroExtend(sbits + 4, this.bv(OP_BREDOR, stickyH2));
+        const sigAbsH2F = this.zeroExtend(1, this.bv(OP_BOR, sigAbsH2, stickyH2Red));
+        const resSig2 = this.extract(sbits + 3, 0, sigAbsH2F);
+        const resSig = this.mkRawIte(extraIsZero, resSig1, resSig2);
+        const nilSbits4 = this.num(0, sbits + 4);
+        const isZeroSig = this.simpEq(resSig, nilSbits4);
+        const zeroCase = this.mkIte(rmIsToNeg, nzero, pzero);
+        const rounded = this.round(sort, rm, resSgn, resSig, resExp);
+        const v8 = this.mkIte(isZeroSig, zeroCase, rounded);
+        const result = this.mkIteChain(
+          () => v8,
+          [
+            [c7, v7],
+            [c6, z],
+            [c5, v5],
+            [c4, v4],
+            [c3, v3],
+            [c2, v2],
+            [c1, nan],
+          ],
+        );
+        return [
+          result,
+          [
+            nan,
+            nzero,
+            pzero,
+            ninf,
+            pinf,
+            xIsNan,
+            xIsZero,
+            xIsPos,
+            xIsNeg,
+            xIsInf,
+            yIsNan,
+            yIsZero,
+            yIsPos,
+            yIsNeg,
+            yIsInf,
+            zIsNan,
+            zIsZero,
+            zIsPos,
+            zIsNeg,
+            zIsInf,
+            rmIsToNeg,
+            c1,
+            c2,
+            c3,
+            c4,
+            c5,
+            c6,
+            c7,
+            nan,
+            v2,
+            v3,
+            v4,
+            v5,
+            z,
+            v7,
+            v8,
+            infXor,
+            infCond,
+            ySgnInf,
+            infOr,
+            xSgnInf,
+            negYSgnInf,
+            negXSgnInf,
+            c71,
+            xySgn,
+            xyzSgn,
+            zeroCond,
+            rmIsNotToNeg,
+            oneBit,
+            zeroBit,
+            a.sgn,
+            a.sig,
+            a.exp,
+            a.lz,
+            b.sgn,
+            b.sig,
+            b.exp,
+            b.lz,
+            c.sgn,
+            c.sig,
+            c.exp,
+            c.lz,
+            aLzExt,
+            bLzExt,
+            cLzExt,
+            aSigExt,
+            bSigExt,
+            aExpExt,
+            bExpExt,
+            cExpExt,
+            mulSgn,
+            mulSig,
+            mulExp,
+            cSigExt,
+            swapCond,
+            eSgn,
+            eSig,
+            eExp,
+            fSgn,
+            fSig,
+            fExp,
+            resSgn,
+            resSig,
+            resExp,
+            expDelta,
+            cap,
+            capLeDelta,
+            shiftedBig,
+            shiftedFSig,
+            fSigExt,
+            expDeltaExt,
+            alignmentStickyRaw,
+            alignmentSticky,
+            eqSgn,
+            sum,
+            ePlusF,
+            eMinusF,
+            stickyWide,
+            minusStickyCond,
+            minusWithSticky,
+            signBv,
+            nSum,
+            resSigEq,
+            sigAbs,
+            resSgnC1,
+            resSgnC2,
+            resSgnC3,
+            notESgn,
+            notFSgn,
+            notSignBv,
+            isSigNeg,
+            extra,
+            extraIsZero,
+            zeroE2,
+            minExp,
+            sigLz,
+            maxExpDelta,
+            sigLzCapped,
+            renormDelta,
+            sigAbsH1,
+            stickyH1,
+            stickyH1Red,
+            sigAbsH1F,
+            resSig1,
+            sigAbsH2,
+            stickyH2,
+            stickyH2Red,
+            sigAbsH2F,
+            resSig2,
+            isZeroSig,
+            nilSbits4,
+            zeroCase,
+            rounded,
+          ],
+        ];
+      },
+      (result) => [result],
     );
   }
 
@@ -1160,130 +1703,234 @@ export class Fpa2BvConverter {
   }
 
   mkRoundToIntegral(sort: number, rm: number, x: number) {
-    const manager = this.manager;
-    const rmIsRta = this.mkIsRm(rm, BV_RM_TIES_TO_AWAY);
-    const rmIsRte = this.mkIsRm(rm, BV_RM_TIES_TO_EVEN);
-    const rmIsRtp = this.mkIsRm(rm, BV_RM_TO_POSITIVE);
-    const rmIsRtn = this.mkIsRm(rm, BV_RM_TO_NEGATIVE);
-    const rmIsRtz = this.mkIsRm(rm, BV_RM_TO_ZERO);
-    const nan = this.mkNan(sort);
-    const nzero = this.mkNzero(sort);
-    const pzero = this.mkPzero(sort);
-    this.mkIsZero(x);
-    this.mkIsPos(x);
-    const xIsNeg = this.mkIsNeg(x);
-    const c1 = this.mkIsNan(x);
-    const c2 = this.mkIsInf(x);
-    const c3 = this.mkIsZero(x);
-    const oneBit = this.num(1, 1);
-    const zeroBit = this.num(0, 1);
-    const ebits = manager.getEbits(sort);
-    const sbits = manager.getSbits(sort);
-    const a = this.unpack(x, true);
-    const sgnEq1 = manager.mkEq(a.sgn, oneBit);
-    const xzero = this.mkIte(sgnEq1, nzero, pzero);
-    const xIsDenormal = this.mkIsDenormal(x);
-    const expH = this.extract(ebits - 1, ebits - 1, a.exp);
-    const expLtZero = this.simpEq(expH, oneBit);
-    const c4 = this.mkOr(expLtZero, xIsDenormal);
-    const pone = this.mkOne(sort, zeroBit);
-    const none = this.mkOne(sort, oneBit);
-    const xone = this.mkIte(sgnEq1, none, pone);
-    const realExpExt = this.signExtend(1, a.exp);
-    const aLzExt = this.zeroExtend(1, a.lz);
-    const realExp = this.bv(OP_BSUB, realExpExt, aLzExt);
-    const pow2Sbitsm1 = this.num(1n << BigInt(sbits - 1), sbits);
-    const m1Ext = this.bv(OP_BNEG, this.num(1, ebits + 1));
-    const t1 = this.simpEq(a.sig, pow2Sbitsm1);
-    const t2 = this.simpEq(realExp, m1Ext);
-    const tie = this.simpAnd(t1, t2);
-    const c421 = this.simpAnd(tie, rmIsRte);
-    const c422 = this.simpAnd(tie, rmIsRta);
-    const c423 = this.bv(OP_SLEQ, realExp, this.bv(OP_BNEG, this.num(2, ebits + 1)));
-    const v42 = this.mkIteChain(
-      () => xone,
-      [
-        [c423, xzero],
-        [c422, xone],
-        [c421, xzero],
-      ],
-    );
-    const v4Rtp = this.mkIte(xIsNeg, nzero, pone);
-    const v4Rtn = this.mkIte(xIsNeg, none, pzero);
-    const v4 = this.mkIteChain(
-      () => v42,
-      [
-        [rmIsRtp, v4Rtp],
-        [rmIsRtn, v4Rtn],
-        [rmIsRtz, xzero],
-      ],
-    );
-    const c5 =
-      getLog2(sbits - 1) + 1 <= ebits - 1
-        ? this.bv(OP_SLEQ, this.num(sbits - 1, ebits), a.exp)
-        : manager.falseExpr;
-    const resSgn = a.sgn;
-    const zeroS = this.num(0, sbits);
-    const shiftBase = this.num(sbits - 1, sbits);
-    const aExpExt = this.signExtend(sbits - ebits, a.exp);
-    const shift = this.bv(OP_BSUB, shiftBase, aExpExt);
-    const aSigExt = this.concat(a.sig, zeroS);
-    const shiftExt = this.concat(zeroS, shift);
-    const shiftedSig = this.bv(OP_BLSHR, aSigExt, shiftExt);
-    const div = this.extract(2 * sbits - 1, sbits, shiftedSig);
-    const rem = this.extract(sbits - 1, 0, shiftedSig);
-    const divP1 = this.bv(OP_BADD, div, this.num(1, sbits));
-    const tiePattern = this.concat(oneBit, this.num(0, sbits - 1));
-    const tie2 = this.simpEq(rem, tiePattern);
-    const divLast = this.extract(0, 0, div);
-    const divLastEq1 = manager.mkEq(divLast, oneBit);
-    const rteAndDlEq1 = this.mkAnd(rmIsRte, divLastEq1);
-    const rteAndDlEq1OrRta = this.mkOr(rteAndDlEq1, rmIsRta);
-    const tiePatternUleRem = this.bv(OP_ULEQ, tiePattern, rem);
-    const tie2C = this.mkRawIte(tie2, rteAndDlEq1OrRta, tiePatternUleRem);
-    const v51 = this.simpIte(tie2C, divP1, div);
-    const remEq0 = manager.mkEq(rem, this.num(0, sbits));
-    const sgnEqZero = manager.mkEq(resSgn, zeroBit);
-    const c521 = this.simpAnd(this.simpNot(remEq0), sgnEqZero);
-    const v52 = this.simpIte(c521, divP1, div);
-    const sgnEqOne = manager.mkEq(resSgn, oneBit);
-    const c531 = this.simpAnd(this.simpNot(remEq0), sgnEqOne);
-    const v53 = this.simpIte(c531, divP1, div);
-    const c51 = this.mkOr(rmIsRte, rmIsRta);
-    const sig53 = this.simpIte(rmIsRtn, v53, div);
-    const sig52 = this.simpIte(rmIsRtp, v52, sig53);
-    const sig51 = this.simpIte(c51, v51, sig52);
-    const eShift =
-      ebits + 2 <= sbits
-        ? this.extract(ebits + 1, 0, shift)
-        : this.signExtend(ebits + 2 - sbits, shift);
-    const expSum = this.bv(OP_BADD, this.zeroExtend(2, a.exp), eShift);
-    const zeroE2 = this.num(0, ebits + 2);
-    const minExp = this.signExtend(2, this.mkMinExp(ebits));
-    const sigLz = this.mkLeadingZeros(sig51, ebits + 2);
-    const maxExpDelta = this.bv(OP_BSUB, expSum, minExp);
-    const sigLzCapped = this.mkRawIte(this.bv(OP_ULEQ, sigLz, maxExpDelta), sigLz, maxExpDelta);
-    const renormDelta = this.mkRawIte(this.bv(OP_ULEQ, zeroE2, sigLzCapped), sigLzCapped, zeroE2);
-    const resExp = this.bv(OP_BSUB, expSum, renormDelta);
-    const resSig =
-      sbits >= ebits + 2
-        ? this.bv(OP_BSHL, sig51, this.zeroExtend(sbits - ebits - 2, renormDelta))
-        : this.extract(
-            sbits - 1,
-            0,
-            this.bv(OP_BSHL, this.zeroExtend(ebits + 2 - sbits, sig51), renormDelta),
-          );
-    const biasedExp = this.mkBias(this.extract(ebits - 1, 0, resExp));
-    const v6 = this.mkFp(resSgn, biasedExp, this.extract(sbits - 2, 0, resSig));
-    return this.mkIteChain(
-      () => v6,
-      [
-        [c5, x],
-        [c4, v4],
-        [c3, x],
-        [c2, x],
-        [c1, nan],
-      ],
+    return this.withDeclaredLocals(
+      () => {
+        const manager = this.manager;
+        const rmIsRta = this.mkIsRm(rm, BV_RM_TIES_TO_AWAY);
+        const rmIsRte = this.mkIsRm(rm, BV_RM_TIES_TO_EVEN);
+        const rmIsRtp = this.mkIsRm(rm, BV_RM_TO_POSITIVE);
+        const rmIsRtn = this.mkIsRm(rm, BV_RM_TO_NEGATIVE);
+        const rmIsRtz = this.mkIsRm(rm, BV_RM_TO_ZERO);
+        const nan = this.mkNan(sort);
+        const nzero = this.mkNzero(sort);
+        const pzero = this.mkPzero(sort);
+        const xIsZero = this.mkIsZero(x);
+        const xIsPos = this.mkIsPos(x);
+        const xIsNeg = this.mkIsNeg(x);
+        const c1 = this.mkIsNan(x);
+        const c2 = this.mkIsInf(x);
+        const c3 = this.mkIsZero(x);
+        const oneBit = this.num(1, 1);
+        const zeroBit = this.num(0, 1);
+        const ebits = manager.getEbits(sort);
+        const sbits = manager.getSbits(sort);
+        const a = this.unpack(x, true);
+        const sgnEq1 = manager.mkEq(a.sgn, oneBit);
+        const xzero = this.mkIte(sgnEq1, nzero, pzero);
+        const xIsDenormal = this.mkIsDenormal(x);
+        const expH = this.extract(ebits - 1, ebits - 1, a.exp);
+        const expLtZero = this.simpEq(expH, oneBit);
+        const c4 = this.mkOr(expLtZero, xIsDenormal);
+        const pone = this.mkOne(sort, zeroBit);
+        const none = this.mkOne(sort, oneBit);
+        const xone = this.mkIte(sgnEq1, none, pone);
+        const realExpExt = this.signExtend(1, a.exp);
+        const aLzExt = this.zeroExtend(1, a.lz);
+        const realExp = this.bv(OP_BSUB, realExpExt, aLzExt);
+        const pow2Sbitsm1 = this.num(1n << BigInt(sbits - 1), sbits);
+        const m1Ext = this.bv(OP_BNEG, this.num(1, ebits + 1));
+        const t1 = this.simpEq(a.sig, pow2Sbitsm1);
+        const t2 = this.simpEq(realExp, m1Ext);
+        const tie = this.simpAnd(t1, t2);
+        const c421 = this.simpAnd(tie, rmIsRte);
+        const c422 = this.simpAnd(tie, rmIsRta);
+        const c423 = this.bv(OP_SLEQ, realExp, this.bv(OP_BNEG, this.num(2, ebits + 1)));
+        const v42 = this.mkIteChain(
+          () => xone,
+          [
+            [c423, xzero],
+            [c422, xone],
+            [c421, xzero],
+          ],
+        );
+        const v4Rtp = this.mkIte(xIsNeg, nzero, pone);
+        const v4Rtn = this.mkIte(xIsNeg, none, pzero);
+        const v4 = this.mkIteChain(
+          () => v42,
+          [
+            [rmIsRtp, v4Rtp],
+            [rmIsRtn, v4Rtn],
+            [rmIsRtz, xzero],
+          ],
+        );
+        const c5 =
+          getLog2(sbits - 1) + 1 <= ebits - 1
+            ? this.bv(OP_SLEQ, this.num(sbits - 1, ebits), a.exp)
+            : manager.falseExpr;
+        const resSgn = a.sgn;
+        const zeroS = this.num(0, sbits);
+        const shiftBase = this.num(sbits - 1, sbits);
+        const aExpExt = this.signExtend(sbits - ebits, a.exp);
+        const shift = this.bv(OP_BSUB, shiftBase, aExpExt);
+        const aSigExt = this.concat(a.sig, zeroS);
+        const shiftExt = this.concat(zeroS, shift);
+        const shiftedSig = this.bv(OP_BLSHR, aSigExt, shiftExt);
+        const div = this.extract(2 * sbits - 1, sbits, shiftedSig);
+        const rem = this.extract(sbits - 1, 0, shiftedSig);
+        const divP1 = this.bv(OP_BADD, div, this.num(1, sbits));
+        const tiePattern = this.concat(oneBit, this.num(0, sbits - 1));
+        const tie2 = this.simpEq(rem, tiePattern);
+        const divLast = this.extract(0, 0, div);
+        const divLastEq1 = manager.mkEq(divLast, oneBit);
+        const rteAndDlEq1 = this.mkAnd(rmIsRte, divLastEq1);
+        const rteAndDlEq1OrRta = this.mkOr(rteAndDlEq1, rmIsRta);
+        const tiePatternUleRem = this.bv(OP_ULEQ, tiePattern, rem);
+        const tie2C = this.mkRawIte(tie2, rteAndDlEq1OrRta, tiePatternUleRem);
+        const v51 = this.simpIte(tie2C, divP1, div);
+        const remEq0 = manager.mkEq(rem, this.num(0, sbits));
+        const sgnEqZero = manager.mkEq(resSgn, zeroBit);
+        const c521 = this.simpAnd(this.simpNot(remEq0), sgnEqZero);
+        const v52 = this.simpIte(c521, divP1, div);
+        const sgnEqOne = manager.mkEq(resSgn, oneBit);
+        const c531 = this.simpAnd(this.simpNot(remEq0), sgnEqOne);
+        const v53 = this.simpIte(c531, divP1, div);
+        const c51 = this.mkOr(rmIsRte, rmIsRta);
+        const sig53 = this.simpIte(rmIsRtn, v53, div);
+        const sig52 = this.simpIte(rmIsRtp, v52, sig53);
+        const sig51 = this.simpIte(c51, v51, sig52);
+        const eShift =
+          ebits + 2 <= sbits
+            ? this.extract(ebits + 1, 0, shift)
+            : this.signExtend(ebits + 2 - sbits, shift);
+        const expSum = this.bv(OP_BADD, this.zeroExtend(2, a.exp), eShift);
+        const zeroE2 = this.num(0, ebits + 2);
+        const minExp = this.signExtend(2, this.mkMinExp(ebits));
+        const sigLz = this.mkLeadingZeros(sig51, ebits + 2);
+        const maxExpDelta = this.bv(OP_BSUB, expSum, minExp);
+        const sigLzCapped = this.mkRawIte(this.bv(OP_ULEQ, sigLz, maxExpDelta), sigLz, maxExpDelta);
+        const renormDelta = this.mkRawIte(
+          this.bv(OP_ULEQ, zeroE2, sigLzCapped),
+          sigLzCapped,
+          zeroE2,
+        );
+        const resExp = this.bv(OP_BSUB, expSum, renormDelta);
+        const resSig =
+          sbits >= ebits + 2
+            ? this.bv(OP_BSHL, sig51, this.zeroExtend(sbits - ebits - 2, renormDelta))
+            : this.extract(
+                sbits - 1,
+                0,
+                this.bv(OP_BSHL, this.zeroExtend(ebits + 2 - sbits, sig51), renormDelta),
+              );
+        const biasedExp = this.mkBias(this.extract(ebits - 1, 0, resExp));
+        const resFrac = this.extract(sbits - 2, 0, resSig);
+        const v6 = this.mkFp(resSgn, biasedExp, resFrac);
+        const result = this.mkIteChain(
+          () => v6,
+          [
+            [c5, x],
+            [c4, v4],
+            [c3, x],
+            [c2, x],
+            [c1, nan],
+          ],
+        );
+        return [
+          result,
+          [
+            rmIsRta,
+            rmIsRte,
+            rmIsRtp,
+            rmIsRtn,
+            rmIsRtz,
+            nan,
+            nzero,
+            pzero,
+            xIsZero,
+            xIsPos,
+            xIsNeg,
+            c1,
+            c2,
+            c3,
+            c4,
+            c5,
+            nan,
+            x,
+            x,
+            v4,
+            x,
+            v6,
+            oneBit,
+            zeroBit,
+            a.sgn,
+            a.sig,
+            a.exp,
+            a.lz,
+            xzero,
+            sgnEq1,
+            expLtZero,
+            expH,
+            xIsDenormal,
+            pone,
+            none,
+            xone,
+            c421,
+            c422,
+            c423,
+            t1,
+            t2,
+            tie,
+            v42,
+            realExp,
+            realExpExt,
+            aLzExt,
+            pow2Sbitsm1,
+            m1Ext,
+            v4Rtn,
+            v4Rtp,
+            c5,
+            resSgn,
+            resFrac,
+            biasedExp,
+            zeroS,
+            shift,
+            shiftedSig,
+            div,
+            rem,
+            aExpExt,
+            aSigExt,
+            shiftExt,
+            divP1,
+            tiePattern,
+            tie2,
+            tie2C,
+            divLast,
+            v51,
+            divLastEq1,
+            rteAndDlEq1,
+            rteAndDlEq1OrRta,
+            tiePatternUleRem,
+            c521,
+            v52,
+            remEq0,
+            sgnEqZero,
+            c531,
+            v53,
+            sgnEqOne,
+            c51,
+            rmIsRtp,
+            rmIsRtn,
+            eShift,
+            zeroE2,
+            minExp,
+            sigLz,
+            maxExpDelta,
+            sigLzCapped,
+            renormDelta,
+          ],
+        ];
+      },
+      (result) => [result],
     );
   }
 
@@ -1310,37 +1957,76 @@ export class Fpa2BvConverter {
   }
 
   mkFloatLt(x: number, y: number) {
-    return this.withLocals(() => {
-      const manager = this.manager;
-      const xIsNan = this.mkIsNan(x);
-      const yIsNan = this.mkIsNan(y);
-      const c1 = this.simpOr(xIsNan, yIsNan);
-      const xIsZero = this.mkIsZero(x);
-      const yIsZero = this.mkIsZero(y);
-      const c2 = this.simpAnd(xIsZero, yIsZero);
-      const [xSgn, xExp, xSig] = this.splitFp(x);
-      const [ySgn, yExp, ySig] = this.splitFp(y);
-      const oneBit = this.num(1, 1);
-      const nilBit = this.num(0, 1);
-      const c3 = this.simpEq(xSgn, oneBit);
-      const ySgnEq0 = this.simpEq(ySgn, nilBit);
-      const yLtXExp = this.bvUlt(yExp, xExp);
-      const yLtXSig = this.bvUlt(ySig, xSig);
-      const yEqXExp = this.simpEq(yExp, xExp);
-      const yLeXSigExp = this.simpAnd(yEqXExp, yLtXSig);
-      const t3Or = this.simpOr(yLtXExp, yLeXSigExp);
-      const t3 = this.simpIte(ySgnEq0, manager.trueExpr, t3Or);
-      const ySgnEq1 = this.simpEq(ySgn, oneBit);
-      const xLtYExp = this.bvUlt(xExp, yExp);
-      const xEqYExp = this.simpEq(xExp, yExp);
-      const xLtYSig = this.bvUlt(xSig, ySig);
-      const xLeYSigExp = this.simpAnd(xEqYExp, xLtYSig);
-      const t4Or = this.simpOr(xLtYExp, xLeYSigExp);
-      const t4 = this.simpIte(ySgnEq1, manager.falseExpr, t4Or);
-      const c3t3t4 = this.simpIte(c3, t3, t4);
-      const c2Else = this.simpIte(c2, manager.falseExpr, c3t3t4);
-      return this.simpIte(c1, manager.falseExpr, c2Else);
-    });
+    return this.withDeclaredLocals(
+      () => {
+        const manager = this.manager;
+        const xIsNan = this.mkIsNan(x);
+        const yIsNan = this.mkIsNan(y);
+        const c1 = this.simpOr(xIsNan, yIsNan);
+        const xIsZero = this.mkIsZero(x);
+        const yIsZero = this.mkIsZero(y);
+        const c2 = this.simpAnd(xIsZero, yIsZero);
+        const [xSgn, xExp, xSig] = this.splitFp(x);
+        const [ySgn, yExp, ySig] = this.splitFp(y);
+        const oneBit = this.num(1, 1);
+        const nilBit = this.num(0, 1);
+        const c3 = this.simpEq(xSgn, oneBit);
+        const ySgnEq0 = this.simpEq(ySgn, nilBit);
+        const yLtXExp = this.bvUlt(yExp, xExp);
+        const yLtXSig = this.bvUlt(ySig, xSig);
+        const yEqXExp = this.simpEq(yExp, xExp);
+        const yLeXSigExp = this.simpAnd(yEqXExp, yLtXSig);
+        const t3Or = this.simpOr(yLtXExp, yLeXSigExp);
+        const t3 = this.simpIte(ySgnEq0, manager.trueExpr, t3Or);
+        const ySgnEq1 = this.simpEq(ySgn, oneBit);
+        const xLtYExp = this.bvUlt(xExp, yExp);
+        const xEqYExp = this.simpEq(xExp, yExp);
+        const xLtYSig = this.bvUlt(xSig, ySig);
+        const xLeYSigExp = this.simpAnd(xEqYExp, xLtYSig);
+        const t4Or = this.simpOr(xLtYExp, xLeYSigExp);
+        const t4 = this.simpIte(ySgnEq1, manager.falseExpr, t4Or);
+        const c3t3t4 = this.simpIte(c3, t3, t4);
+        const c2Else = this.simpIte(c2, manager.falseExpr, c3t3t4);
+        const result = this.simpIte(c1, manager.falseExpr, c2Else);
+        return [
+          result,
+          [
+            c1,
+            c2,
+            xIsNan,
+            yIsNan,
+            xIsZero,
+            yIsZero,
+            xSgn,
+            xSig,
+            xExp,
+            ySgn,
+            ySig,
+            yExp,
+            c3,
+            t3,
+            t4,
+            oneBit,
+            nilBit,
+            ySgnEq0,
+            yLtXExp,
+            yLtXSig,
+            yEqXExp,
+            yLeXSigExp,
+            t3Or,
+            ySgnEq1,
+            xLtYExp,
+            xEqYExp,
+            xLtYSig,
+            xLeYSigExp,
+            t4Or,
+            c3t3t4,
+            c2Else,
+          ],
+        ];
+      },
+      (result) => [result],
+    );
   }
 
   mkFloatGt(x: number, y: number) {
@@ -1421,67 +2107,102 @@ export class Fpa2BvConverter {
     const toSbits = manager.getSbits(sort);
     const toEbits = manager.getEbits(sort);
     if (fromSbits === toSbits && fromEbits === toEbits) return x;
-    const oneBit = this.num(1, 1);
-    const pinf = this.mkPinf(sort);
-    const ninf = this.mkNinf(sort);
-    const c1 = this.mkIsNan(x);
-    const v1 = this.mkNan(sort);
-    const c2 = this.mkIsPzero(x);
-    const v2 = this.mkPzero(sort);
-    const c3 = this.mkIsNzero(x);
-    const v3 = this.mkNzero(sort);
-    const c4 = this.mkIsPinf(x);
-    const c5 = this.mkIsNinf(x);
-    const unpacked = this.unpack(x, true);
-    const sig = unpacked.sig;
-    const truncatedSig =
-      fromSbits < toSbits + 3
-        ? this.concat(sig, this.num(0, toSbits + 3 - fromSbits))
-        : fromSbits > toSbits + 3
-          ? this.concat(
-              this.extract(fromSbits - 1, fromSbits - toSbits - 2, sig),
-              this.bv(OP_BREDOR, this.extract(fromSbits - toSbits - 3, 0, sig)),
-            )
-          : sig;
-    const resSig = this.zeroExtend(1, truncatedSig);
-    const exponentOverflow = manager.falseExpr;
-    let resExp: number;
-    if (fromEbits < toEbits + 2) {
-      const extended = this.signExtend(toEbits - fromEbits + 2, unpacked.exp);
-      const lzExt = this.zeroExtend(toEbits - fromEbits + 2, unpacked.lz);
-      resExp = this.bv(OP_BSUB, extended, lzExt);
-    } else {
-      const ebitsDiff = fromEbits - (toEbits + 2);
-      const expExt = this.signExtend(2, unpacked.exp);
-      const lzExt = this.signExtend(2, unpacked.lz);
-      const expSubLz = this.bv(OP_BSUB, expExt, lzExt);
-      const maxExp = this.concat(
-        this.num(getPowerOfTwoMinusOne(toEbits), toEbits + 1),
-        this.num(0, 1),
-      );
-      const minExp = this.num(-(1n << BigInt(toEbits + 1)) + 2n, toEbits + 2);
-      const firstOvfExp = this.num(getPowerOfTwoMinusOne(toEbits + 1), fromEbits + 2);
-      const udfHigh = this.bv(OP_BNEG, this.num(1, ebitsDiff + 3));
-      const udfLow = this.num(1, toEbits + 1);
-      const firstUdfExp = this.concat(udfHigh, udfLow);
-      const expInRange = this.extract(toEbits + 1, 0, expSubLz);
-      const ovfCond = this.bv(OP_SLEQ, firstOvfExp, expSubLz);
-      const udfCond = this.bv(OP_SLEQ, expSubLz, firstUdfExp);
-      resExp = this.mkRawIte(udfCond, minExp, this.mkRawIte(ovfCond, maxExp, expInRange));
-    }
-    const rounded = this.round(sort, rm, unpacked.sgn, resSig, resExp);
-    const isNeg = this.simpEq(unpacked.sgn, oneBit);
-    const sigInf = this.mkIte(isNeg, ninf, pinf);
-    const v6 = this.mkIte(exponentOverflow, sigInf, rounded);
-    return this.mkIteChain(
-      () => v6,
-      [
-        [c5, ninf],
-        [c4, pinf],
-        [c3, v3],
-        [c2, v2],
-        [c1, v1],
-      ],
+    return this.withDeclaredLocals(
+      () => {
+        const oneBit = this.num(1, 1);
+        const pinf = this.mkPinf(sort);
+        const ninf = this.mkNinf(sort);
+        const c1 = this.mkIsNan(x);
+        const v1 = this.mkNan(sort);
+        const c2 = this.mkIsPzero(x);
+        const v2 = this.mkPzero(sort);
+        const c3 = this.mkIsNzero(x);
+        const v3 = this.mkNzero(sort);
+        const c4 = this.mkIsPinf(x);
+        const c5 = this.mkIsNinf(x);
+        const unpacked = this.unpack(x, true);
+        const sig = unpacked.sig;
+        const truncatedSig =
+          fromSbits < toSbits + 3
+            ? this.concat(sig, this.num(0, toSbits + 3 - fromSbits))
+            : fromSbits > toSbits + 3
+              ? this.concat(
+                  this.extract(fromSbits - 1, fromSbits - toSbits - 2, sig),
+                  this.bv(OP_BREDOR, this.extract(fromSbits - toSbits - 3, 0, sig)),
+                )
+              : sig;
+        const resSig = this.zeroExtend(1, truncatedSig);
+        const exponentOverflow = manager.falseExpr;
+        let resExp: number;
+        if (fromEbits < toEbits + 2) {
+          const extended = this.signExtend(toEbits - fromEbits + 2, unpacked.exp);
+          const lzExt = this.zeroExtend(toEbits - fromEbits + 2, unpacked.lz);
+          resExp = this.bv(OP_BSUB, extended, lzExt);
+        } else {
+          const ebitsDiff = fromEbits - (toEbits + 2);
+          const expExt = this.signExtend(2, unpacked.exp);
+          const lzExt = this.signExtend(2, unpacked.lz);
+          const expSubLz = this.bv(OP_BSUB, expExt, lzExt);
+          const maxExp = this.concat(
+            this.num(getPowerOfTwoMinusOne(toEbits), toEbits + 1),
+            this.num(0, 1),
+          );
+          const minExp = this.num(-(1n << BigInt(toEbits + 1)) + 2n, toEbits + 2);
+          const firstOvfExp = this.num(getPowerOfTwoMinusOne(toEbits + 1), fromEbits + 2);
+          const udfHigh = this.bv(OP_BNEG, this.num(1, ebitsDiff + 3));
+          const udfLow = this.num(1, toEbits + 1);
+          const firstUdfExp = this.concat(udfHigh, udfLow);
+          const expInRange = this.extract(toEbits + 1, 0, expSubLz);
+          const ovfCond = this.bv(OP_SLEQ, firstOvfExp, expSubLz);
+          const udfCond = this.bv(OP_SLEQ, expSubLz, firstUdfExp);
+          resExp = this.mkRawIte(udfCond, minExp, this.mkRawIte(ovfCond, maxExp, expInRange));
+        }
+        const rounded = this.round(sort, rm, unpacked.sgn, resSig, resExp);
+        const isNeg = this.simpEq(unpacked.sgn, oneBit);
+        const sigInf = this.mkIte(isNeg, ninf, pinf);
+        const v6 = this.mkIte(exponentOverflow, sigInf, rounded);
+        const result = this.mkIteChain(
+          () => v6,
+          [
+            [c5, ninf],
+            [c4, pinf],
+            [c3, v3],
+            [c2, v2],
+            [c1, v1],
+          ],
+        );
+        return [
+          result,
+          [
+            c1,
+            c2,
+            c3,
+            c4,
+            c5,
+            v1,
+            v2,
+            v3,
+            pinf,
+            ninf,
+            v6,
+            oneBit,
+            ninf,
+            pinf,
+            unpacked.sgn,
+            unpacked.sig,
+            unpacked.exp,
+            unpacked.lz,
+            unpacked.sgn,
+            resSig,
+            resExp,
+            exponentOverflow,
+            rounded,
+            isNeg,
+            sigInf,
+          ],
+        ];
+      },
+      (result) => [result],
     );
   }
 

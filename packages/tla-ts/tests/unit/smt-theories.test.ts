@@ -772,6 +772,61 @@ describe("fpa2bv, as Z3 frees the terms it converts", () => {
       "(fp.eq (fp.div RTN (fp.max h e) (fp.sub RNA (fp #b1 #b100 #b1010) (fp #b0 #b011 #b0000))) (fp #b0 #b011 #b0000))",
       ["sat", "(:rlimit 32168)", "((e (fp #b1 #b101 #x2))\n (h (_ NaN 3 5)))"],
     ],
+    [
+      "fp.mul's locals in declaration order",
+      "(fp.isNegative (fp.neg (fp.mul RNE e (fp #b1 #b100 #b1010))))",
+      ["sat", "(:rlimit 11590)", "((e (fp #b1 #b000 #x5))\n (h (_ NaN 3 5)))"],
+    ],
+    [
+      "fp.div's locals and its rounding block's",
+      "(fp.eq (fp.div RNE e h) h)",
+      ["sat", "(:rlimit 121719)", "((e (fp #b0 #b000 #xf))\n (h (fp #b0 #b001 #xf)))"],
+    ],
+    [
+      "the negation fp.sub adds",
+      "(fp.isNormal (fp.rem (_ +zero 3 5) e))",
+      ["unsat", "(:rlimit 7545)", '(error "line 7 column 16: model is not available")'],
+    ],
+    [
+      "fp.rem's locals and its overwritten result",
+      "(fp.isNegative (fp.rem e (fp #b1 #b100 #b1010)))",
+      ["sat", "(:rlimit 33754)", "((e (fp #b0 #b110 #x8))\n (h (_ NaN 3 5)))"],
+    ],
+    [
+      "fp.roundToIntegral's locals",
+      "(fp.leq (fp.add RTZ (fp.rem (_ +zero 3 5) (fp #b0 #b011 #b0000)) (fp.roundToIntegral RTZ h)) (fp.roundToIntegral RTN h))",
+      ["sat", "(:rlimit 5695)", "((e (_ NaN 3 5))\n (h (fp #b1 #b011 #x0)))"],
+    ],
+    [
+      "fp.neg's negated value",
+      "(and (fp.leq (fp.rem h (fp #b1 #b100 #b1010)) (fp.div RTN h h)) (fp.isZero (fp.roundToIntegral RNA (fp.abs h))))",
+      ["sat", "(:rlimit 50548)", "((e (_ NaN 3 5))\n (h (fp #b1 #b000 #x9)))"],
+    ],
+    [
+      "fp.lt's locals",
+      "(fp.geq (fp.mul RNE (_ +zero 3 5) e) (fp.abs e))",
+      ["sat", "(:rlimit 1312)", "((e (_ +zero 3 5))\n (h (_ NaN 3 5)))"],
+    ],
+    [
+      "fp.add's locals",
+      "(= (fp.mul RTP e (fp #b1 #b100 #b1010)) (fp.add RTZ (fp #b0 #b011 #b0000) h))",
+      ["sat", "(:rlimit 23625)", "((e (_ NaN 3 5))\n (h (_ NaN 3 5)))"],
+    ],
+    [
+      "fp.fma's locals",
+      "(fp.eq (fp.fma RTZ e h e) h)",
+      ["sat", "(:rlimit 40502)", "((e (_ +zero 3 5))\n (h (_ +zero 3 5)))"],
+    ],
+    [
+      "fp.fma's overwritten sign xor",
+      "(fp.lt (fp #b1 #b100 #b1010) (fp.fma RNA h e (fp #b1 #b100 #b1010)))",
+      ["sat", "(:rlimit 79361)", "((e (fp #b1 #b101 #x4))\n (h (fp #b1 #b011 #x1)))"],
+    ],
+    [
+      "the locals of to_fp between float sorts",
+      "(not (fp.eq ((_ to_fp 3 5) RTZ ((_ to_fp 4 6) RTN h)) (_ +zero 3 5)))",
+      ["sat", "(:rlimit 15778)", "((e (_ NaN 3 5))\n (h (fp #b1 #b010 #xc)))"],
+    ],
   ])("frees %s", (_title, assertion, expected) => {
     expect(
       run([
