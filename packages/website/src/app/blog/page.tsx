@@ -201,6 +201,40 @@ const Page = () => (
             </Link>{" "}
             using formal verification to check their systems for bugs.
           </Article.Paragraph>
+          <Post.Root
+            href="https://x.com/bcherny/status/2102543349102338309"
+            author="Boris Cherny"
+            handle="bcherny"
+            avatar={`${import.meta.env.BASE_URL}post-bcherny.jpg`}
+            account="person"
+            date="2026-09-22"
+            dateLabel="September 22, 2026"
+          >
+            <p>
+              I used Opus 5.5 to formally verify the Claude Agent SDK using Lean. A couple short
+              prompts = 16 PRs fixing various bugs and race conditions. Video attached.
+            </p>
+            <p>
+              TLA+ also works well. I sometimes combine Lean and TLA+ to look for issues around data
+              flow, concurrency, and state mgmt. …
+            </p>
+          </Post.Root>
+          <Post.Root
+            href="https://x.com/poteto/status/2118416074601545968"
+            author="lauren"
+            handle="poteto"
+            avatar={`${import.meta.env.BASE_URL}post-poteto.jpg`}
+            account="person"
+            date="2026-11-05"
+            dateLabel="November 5, 2026"
+          >
+            <p>
+              while i’m quite bullish on formal methods, i think it’s worth tempering expectations
+              and doing your own research on it (disclaimer: i am not an expert in it). it cannot
+              guarantee your code is bug free, only that it matches the spec under certain
+              assumptions, and the specs come …
+            </p>
+          </Post.Root>
           <Paragraphs>{SHIFT_PARAGRAPHS}</Paragraphs>
           <Article.Aside>
             If you kind of think about it, this is how large codebases have always been done, on an
@@ -270,6 +304,68 @@ const Page = () => (
               TLA-ts can check sequences that you probably wouldn’t even think to write as tests.
             </strong>
           </Article.Paragraph>
+          <Post.Root
+            href="https://x.com/BHolmesDev/status/2127203647180410992"
+            author="Ben Holmes"
+            handle="BHolmesDev"
+            avatar={`${import.meta.env.BASE_URL}post-bholmesdev.jpg`}
+            account="person"
+            date="2026-11-30"
+            dateLabel="November 30, 2026"
+          >
+            <p>Been learning it this weekend. Some findings:</p>
+            <p>
+              - Property checking with fast-check is great for test case fuzzing. Think parsers and
+              serializers
+            </p>
+            <p>
+              - State-based checkers like TLA+ are good for asserting order and race conditions.
+              Think save operations and sync engines
+            </p>
+          </Post.Root>
+          <Post.Root
+            href="https://x.com/steveruizok/status/2116552016218710389"
+            author="Steve Ruiz"
+            handle="steveruizok"
+            avatar={`${import.meta.env.BASE_URL}post-steveruizok.jpg`}
+            account="person"
+            date="2026-10-31"
+            dateLabel="October 31, 2026"
+          >
+            <p>good prompt “find all of the implicit state machines in my app”</p>
+          </Post.Root>
+          <Post.Root
+            href="https://x.com/poteto/status/2112736749281759566"
+            author="lauren"
+            handle="poteto"
+            avatar={`${import.meta.env.BASE_URL}post-poteto.jpg`}
+            account="person"
+            date="2026-10-21"
+            dateLabel="October 21, 2026"
+          >
+            <p>
+              there’s something really cool about asking your agent to draw a statechart
+              (hypothetical example in this image), then using the /create-formal-verification-skill
+              you made with pstack to find bugs through something like TLA+. you can both understand
+              your code better and how the …
+            </p>
+            <Post.Quote
+              href="https://x.com/poteto/status/2111926622278521253"
+              author="lauren"
+              handle="poteto"
+              avatar={`${import.meta.env.BASE_URL}post-poteto.jpg`}
+              account="person"
+              date="2026-10-18"
+              dateLabel="Oct 18, 2026"
+            >
+              <p>pstack v0.15.27 ships with a new skill /create-formal-verification-skill!</p>
+              <p>
+                it’s still in beta, and similar to /create-verification-skill, this is a meta-skill
+                that creates a new skill and formal verification suite based on the characteristics
+                you want to verify. for example, you …
+              </p>
+            </Post.Quote>
+          </Post.Root>
         </Section.Root>
         <Section.Root>
           <Section.Title>{SCALE_TITLE}</Section.Title>
