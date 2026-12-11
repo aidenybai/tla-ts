@@ -1,6 +1,6 @@
 import { IconChevronSm } from "@pierre/icons";
 import { Slider } from "@base-ui/react/slider";
-import { type ReactNode, use, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { PlayPauseIcon } from "@/components/play-pause-icon";
 import { Button } from "@/components/ui/button";
@@ -230,14 +230,13 @@ interface JustifiedProps {
 
 const Justified = (props: JustifiedProps) => {
   const justify = use(justifyContext);
-  const scope = `j${useId().replace(/\W/g, "")}`;
-  const className = cn("@container text-pretty", props.isItalic && "italic", props.className);
+  const className = cn("text-pretty", props.isItalic && "italic", props.className);
   if (justify) {
     return (
       <props.tag
         className={className}
         dangerouslySetInnerHTML={{
-          __html: justify(props.children, scope, props.isItalic === true),
+          __html: justify(props.children, props.isItalic === true),
         }}
       />
     );

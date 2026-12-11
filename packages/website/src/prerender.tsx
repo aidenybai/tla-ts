@@ -15,9 +15,7 @@ export const getHtml = (route: string) => {
   const Page = pages[getPageFile(route)];
   return renderToString(
     <justifyContext.Provider
-      value={(children, scope, isItalic) =>
-        justifyHtml(renderToStaticMarkup(children), scope, isItalic)
-      }
+      value={(children, isItalic) => justifyHtml(renderToStaticMarkup(children), isItalic)}
     >
       <jsTlaWorkerContext.PartsContext value={createJsTlaWorker()}>
         <Layout>
