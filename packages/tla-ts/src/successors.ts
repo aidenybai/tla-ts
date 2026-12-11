@@ -795,6 +795,11 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
   if (getUnchangedVariables(expression, environment))
     return compileConjunction([unchanged], environment, false);
   if (expression.kind === "Tuple") return getRunner(unchanged, environment, false);
+  const definition =
+    expression.kind === "Identifier" && !isLocallyResolved(expression)
+      ? getZeroArityBody(expression.name, environment)
+      : undefined;
+  let definitionRunner: Runner | undefined;
   const runner: Runner = (run, scope, partial, action, isFixed, onComplete) => {
     const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
     if (index !== undefined) {
@@ -836,6 +841,16 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
         isFixed,
         onComplete,
       );
+      return;
+    }
+    // Deviation from TLC: Tool#processUnchanged takes the SubstInNode of an instance's definition for an expression and fails on an unassigned variable.
+    if (!binding && definition && getStartupValue(definition, environment) === undefined) {
+      definitionRunner ??= getRunner(
+        getUnchangedWrapper(definition.body, environment),
+        environment,
+        false,
+      );
+      definitionRunner(run, undefined, partial, action, isFixed, onComplete);
       return;
     }
     const context = getContext(run, scope, partial);
