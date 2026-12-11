@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import outlines from "virtual:outlines";
 import { createPartsContext } from "@/lib/utils";
 import { BUILT_OUTPUT_LINES } from "@/lib/compilation";
@@ -12,16 +12,45 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { usePlaygroundFile } from "@/hooks/use-playground-file";
 import { usePlaygroundView } from "@/lib/playground-view";
 import { useRun } from "@/hooks/use-run";
-import { clearCrashNotes, takeCrashNote } from "@/lib/js-tla-worker";
+import { clearCrashNotes, jsTlaWorkerContext, takeCrashNote } from "@/lib/js-tla-worker";
 import { getErrorResult } from "@/lib/run-error";
+import type { RunProgress, RunResult } from "@/lib/run-worker";
 
 const NO_MARKS: Mark[] = [];
+const STOPPED_RESULT: RunResult = {
+  status: "unchecked",
+  title: "Stopped",
+  detail: "The check was stopped before it finished, so nothing was found either way.",
+  activeLine: undefined,
+  notes: [],
+};
+const INTENT_EVENTS = ["pointermove", "pointerdown", "keydown", "focusin"];
 
 export const usePlaygroundState = () => {
-  const file = usePlaygroundFile();
-  const compiler = useCompile(file.source, file.fileName);
+  const worker = jsTlaWorkerContext.useParts();
   const runner = useRun();
+  const [progress, setProgress] = useState<RunProgress>();
+  const discardRun = () => {
+    runner.stop();
+    runner.reset();
+  };
+  const file = usePlaygroundFile(discardRun);
+  const compiler = useCompile(file.source, file.fileName);
 
+  useEffect(() => worker.listenToProgress(setProgress), [worker]);
+  const startCompiler = useEffectEvent(compiler.start);
+  useEffect(() => {
+    const controller = new AbortController();
+    const start = () => {
+      controller.abort();
+      worker.start();
+      startCompiler();
+    };
+    for (const type of INTENT_EVENTS) {
+      addEventListener(type, start, { passive: true, signal: controller.signal });
+    }
+    return () => controller.abort();
+  }, [worker]);
   useEffect(() => {
     addEventListener("pagehide", clearCrashNotes);
     const crash = takeCrashNote();
@@ -102,11 +131,12 @@ export const usePlaygroundState = () => {
   const run = () => {
     if (!isRunnable) return;
     usePlaygroundView.getState().setIsResultShown(true);
+    setProgress(undefined);
     runner.run({ typescript: { source: file.source, fileName: file.fileName } });
   };
-  const discardRun = () => {
+  const stop = () => {
     runner.stop();
-    runner.reset();
+    runner.show(STOPPED_RESULT);
   };
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -137,16 +167,18 @@ export const usePlaygroundState = () => {
       discardRun();
       file.select(fileName);
     },
-    startCompiler: compiler.start,
     isSkeleton,
     outputRows: outputRows.slice(0, isHydrated ? undefined : BUILT_OUTPUT_LINES),
     toggleFold: (name: string) => setOpenFolds((open) => open.symmetricDifference(new Set([name]))),
     outputLineMarks,
     isOutputStale: compiler.tla !== undefined && (compiler.isCompiling || Boolean(compiler.error)),
     error: compiler.error,
+    retryCompile: compiler.retry,
     colors,
     isWide,
     isRunning: runner.isRunning,
+    progress,
+    stop,
     result,
     canRun: isRunnable,
     run,
@@ -159,3 +191,9 @@ export const playgroundContext =
   createPartsContext<ReturnType<typeof usePlaygroundState>>("Playground.Root");
 
 export const usePlayground = playgroundContext.useParts;
+
+export const useIsResultOpen = () => {
+  const playground = usePlayground();
+  const isResultShown = usePlaygroundView((view) => view.isResultShown);
+  return isResultShown && (playground.isRunning || playground.result !== undefined);
+};

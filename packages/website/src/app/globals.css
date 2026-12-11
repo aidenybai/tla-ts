@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "allo-font/friendly";
 
 /* System fonts sized to the width of OpenMono's letters, so that code wraps at the same words
    before OpenMono loads as after. */
@@ -10,31 +9,46 @@
     local("Menlo Regular"), local("Menlo-Regular"), local("DejaVu Sans Mono Book"),
     local("DejaVu Sans Mono");
   size-adjust: 99.659%;
+  ascent-override: 96.83%;
+  descent-override: 22.08%;
 }
 /* Arial with the width of Allo's letters and the height of its lines, so that text keeps its rows
-   and its baseline when Allo loads. Arial's bold stands in from the medium weight up, with
-   its own width. Liberation Sans and Arimo share Arial's metrics, and Roboto's letters are within
-   0.3% of its width. */
+   and its baseline when Allo loads. The bold weights and the italic each have their own width.
+   Liberation Sans and Arimo share Arial's metrics, and Roboto's letters are within 0.3% of its
+   width. */
 @font-face {
   font-family: "Allo Fallback";
   src:
     local("Arial"), local("Liberation Sans"), local("LiberationSans"), local("Arimo Regular"),
     local("Arimo-Regular"), local("Roboto"), local("Roboto-Regular");
-  font-weight: 100 499;
-  size-adjust: 104%;
-  ascent-override: 93.27%;
-  descent-override: 23.08%;
+  font-weight: 100 599;
+  size-adjust: 105%;
+  ascent-override: 92.29%;
+  descent-override: 22.95%;
   line-gap-override: 0%;
 }
 @font-face {
   font-family: "Allo Fallback";
   src:
-    local("Arial"), local("Liberation Sans"), local("LiberationSans"), local("Arimo Regular"),
-    local("Arimo-Regular"), local("Roboto"), local("Roboto-Regular");
-  font-weight: 500 900;
-  size-adjust: 102.3%;
-  ascent-override: 94.82%;
-  descent-override: 23.46%;
+    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"),
+    local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold"), local("Roboto Bold"),
+    local("Roboto-Bold");
+  font-weight: 600 900;
+  size-adjust: 99%;
+  ascent-override: 97.88%;
+  descent-override: 24.34%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Allo Fallback";
+  src:
+    local("Arial Italic"), local("Arial-ItalicMT"), local("Liberation Sans Italic"),
+    local("LiberationSans-Italic"), local("Arimo Italic"), local("Arimo-Italic"),
+    local("Roboto Italic"), local("Roboto-Italic");
+  font-style: italic;
+  size-adjust: 105%;
+  ascent-override: 92.29%;
+  descent-override: 22.95%;
   line-gap-override: 0%;
 }
 @font-face {
@@ -59,11 +73,15 @@
   font-family: "OpenMono Fallback Consolas";
   src: local("Consolas");
   size-adjust: 109.16%;
+  ascent-override: 88.4%;
+  descent-override: 20.15%;
 }
 @import "@fontsource/caveat/600.css";
 @import "../generated/fonts.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
+@custom-variant short (@media (max-height: 41.99rem));
+@custom-variant tall (@media (min-height: 42rem));
 
 :root {
   --background: #fdfdfc;
@@ -83,14 +101,14 @@
   --destructive: oklch(57.7% 0.245 27.325);
   --border: rgb(33 32 28 / 0.094);
   --input: #dad9d6;
-  --ring: #bcbbb5;
+  --ring: #74746e;
   --radius: 0.5rem;
   --prose: #42413e;
   --faint: #74746e;
   --success: #22863a;
   --crt-case: #404040;
   --crt-case-deep: #171717;
-  --crt-label: #a1a1a1;
+  --crt-label: #d4d4d4;
   --crt-light: #34d399;
   --agent: #c15f3c;
   --syntax-number: #005cc5;
@@ -118,7 +136,7 @@
   --destructive: oklch(70.4% 0.191 22.216);
   --border: rgb(238 238 236 / 0.113);
   --input: #3b3a37;
-  --ring: #62605b;
+  --ring: #8a8982;
   --prose: #cdccc8;
   --faint: #8a8982;
   --success: #85e89d;
@@ -563,13 +581,18 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
     scrollbar-width: thin;
     scrollbar-color: var(--scrollbar) transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
   html {
     @apply bg-background font-sans text-[16px]/[1.6] text-foreground antialiased;
     color-scheme: light;
+    scroll-padding-block: 4rem;
     -webkit-tap-highlight-color: transparent;
   }
   html.dark {
@@ -599,6 +622,11 @@
     transition:
       opacity 300ms ease-out,
       translate 500ms cubic-bezier(0.3, 1, 0.4, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-tour-zoom] code > * {
+      transition: none;
+    }
   }
   [data-tour-dim] code > :not([data-tour-target]) {
     opacity: 0.25;

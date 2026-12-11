@@ -6,9 +6,12 @@ import { createMazeScene, getStateSquare } from "./maze-scene";
 const INSET_PX = 4;
 const BOARD_WIDTH_PX = 120;
 const BOARD_HEIGHT_PX = 114;
+const DRAW_BUDGET_MS = 8;
 
 export const useMazeCard = (search: Search | undefined): ChartCard => {
-  const [images, setImages] = useState<ReadonlyMap<string, string>>(new Map());
+  const [drawn, setDrawn] = useState({ search, images: new Map<string, string>() });
+  if (drawn.search !== search) setDrawn({ search, images: new Map() });
+  const images = drawn.images;
   useEffect(() => {
     if (!search) return;
     const canvas = document.createElement("canvas");
@@ -16,33 +19,53 @@ export const useMazeCard = (search: Search | undefined): ChartCard => {
     document.body.append(canvas);
     const scene = createMazeScene(canvas, false);
     const statesById = new Map(search.checkedStates.map((state) => [state.id, state]));
-    if (scene)
-      setImages(
-        new Map(
-          search.checkedStates.map((state) => {
-            const trail = getPath(statesById, state.id).map(getStateSquare).toReversed();
-            const player = getStateSquare(state);
-            const cameFrom = trail.at(-2) ?? player;
-            scene.draw(
-              {
-                player,
-                cameFrom: undefined,
-                yaw: Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y),
-                trail: state.isFailing ? [] : trail,
-                echoes: [],
-                reached: [],
-                route: state.isFailing ? trail : undefined,
-                isHeartTaken: state.isFailing,
-                isStill: true,
-              },
-              1000,
-            );
-            return [state.id, canvas.toDataURL()];
-          }),
-        ),
+    const release = () => {
+      canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+      canvas.remove();
+    };
+    let drawnCount = 0;
+    let frame = requestAnimationFrame(function drawNext() {
+      const startedAt = performance.now();
+      const batch: [string, string][] = [];
+      while (
+        scene &&
+        drawnCount < search.checkedStates.length &&
+        performance.now() - startedAt < DRAW_BUDGET_MS
+      ) {
+        const state = search.checkedStates[drawnCount];
+        drawnCount += 1;
+        const trail = getPath(statesById, state.id).map(getStateSquare).toReversed();
+        const player = getStateSquare(state);
+        const cameFrom = trail.at(-2) ?? player;
+        scene.draw(
+          {
+            player,
+            cameFrom: undefined,
+            yaw: Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y),
+            trail: state.isFailing ? [] : trail,
+            echoes: [],
+            reached: [],
+            route: state.isFailing ? trail : undefined,
+            isHeartTaken: state.isFailing,
+            isStill: true,
+          },
+          1000,
+        );
+        batch.push([state.id, canvas.toDataURL()]);
+      }
+      setDrawn((current) =>
+        current.search === search
+          ? { search, images: new Map([...current.images, ...batch]) }
+          : current,
       );
-    canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
-    canvas.remove();
+      if (scene && drawnCount < search.checkedStates.length)
+        frame = requestAnimationFrame(drawNext);
+      else release();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      release();
+    };
   }, [search]);
   return useMemo(
     () => ({

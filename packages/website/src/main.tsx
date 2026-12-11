@@ -8,11 +8,7 @@ import "./app/globals.css";
 const pages = import.meta.glob<ComponentType>("./app/**/page.tsx", { import: "default" });
 const route = location.pathname.replace(/(?:\/index\.html|\.html|\/)$/, "") || "/";
 const worker = createJsTlaWorker();
-if (route === "/playground") worker.start();
-const [Page] = await Promise.all([
-  (pages[getPageFile(route)] ?? pages[getPageFile(NOT_FOUND_ROUTE)])(),
-  document.fonts.load('400 16px "OpenMono"'),
-]);
+const Page = await (pages[getPageFile(route)] ?? pages[getPageFile(NOT_FOUND_ROUTE)])();
 
 const root = document.getElementById("root");
 const page = (

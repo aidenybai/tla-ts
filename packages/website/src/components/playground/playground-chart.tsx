@@ -54,12 +54,12 @@ export const PlaygroundChart = () => {
   const search = result?.search;
   if (playground.error) return <ChartNote>{playground.error}</ChartNote>;
   if (result === undefined) return <Statechart.Loading />;
+  if (result.graphNote !== undefined) return <ChartNote>{result.graphNote}</ChartNote>;
   if (search === undefined || search.listedStates.length === 0) {
     return (
       <ChartNote>
-        {result.graphOmittedPast === undefined
-          ? result.title
-          : `The statechart is omitted past ${result.graphOmittedPast.toLocaleString()} states.`}
+        {result.title}
+        {result.detail !== undefined && `. ${result.detail}`}
       </ChartNote>
     );
   }

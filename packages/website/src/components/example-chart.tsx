@@ -27,7 +27,7 @@ export const ExampleChart = (props: ExampleChartProps) => {
     [search],
   );
   const mazeCard = useMazeCard(search);
-  if (explored === undefined) return <Statechart.Loading />;
+  if (explored === undefined) return null;
   return (
     <Statechart.Root
       search={explored}
@@ -35,6 +35,7 @@ export const ExampleChart = (props: ExampleChartProps) => {
       onHover={props.onHover}
       card={mazeCard}
       isBugFramed={props.isBugFramed}
+      isInPage
     >
       <Statechart.Canvas shownCount={props.shownCount} />
       <Statechart.Controls />

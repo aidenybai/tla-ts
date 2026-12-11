@@ -1,6 +1,7 @@
 import { IconChevronSm, IconX } from "@pierre/icons";
 import { memo, useMemo, type ReactNode } from "react";
 import { cn } from "cn";
+import { MOST_START } from "@/hooks/use-start-scrub";
 import type { Mark, Token } from "@/lib/site-data";
 import type { LineNote } from "@/lib/run-worker";
 
@@ -27,10 +28,17 @@ const getWords = (tokens: Token[]) =>
 
 interface LineNumberProps {
   number: number;
+  isOnTint?: boolean;
 }
 
 export const LineNumber = memo((props: LineNumberProps) => (
-  <span aria-hidden className="block min-w-[3ch] shrink-0 text-right text-faint select-none">
+  <span
+    aria-hidden
+    className={cn(
+      "block min-w-[3ch] shrink-0 text-right select-none",
+      props.isOnTint ? "text-foreground" : "text-faint",
+    )}
+  >
     {props.number}
   </span>
 ));
@@ -75,6 +83,8 @@ const CodeWords = memo((props: CodeWordsProps) => {
         tabIndex={isScrub ? 0 : undefined}
         aria-label={isScrub ? word.region : undefined}
         aria-valuenow={isScrub ? Number(word.text) : undefined}
+        aria-valuemin={isScrub ? 0 : undefined}
+        aria-valuemax={isScrub ? MOST_START : undefined}
         data-region={word.region}
         data-tint={word.tint && ""}
         style={{
@@ -85,7 +95,7 @@ const CodeWords = memo((props: CodeWordsProps) => {
         className={cn(
           "inline-block rounded-xs leading-[1.35] text-(--token-light) dark:text-(--token-dark)",
           isScrub &&
-            "cursor-ew-resize touch-none underline decoration-faint decoration-dotted underline-offset-[3px] outline-none select-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+            "cursor-ew-resize touch-none underline decoration-faint decoration-dotted underline-offset-[3px] outline-none select-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-faint focus-visible:outline-solid",
         )}
       >
         {word.text}
@@ -129,51 +139,88 @@ interface CodeLineProps {
   className?: string;
 }
 
-export const CodeLine = memo((props: CodeLineProps) => (
-  <span
-    data-line={props.number}
-    className={cn(
-      "flex min-h-[1.7em] gap-x-4 max-sm:flex-wrap",
-      props.isActive && "bg-muted shadow-[inset_2px_0_0_var(--foreground)]",
-      props.note?.tone === "danger" &&
-        "bg-destructive/10 shadow-[inset_2px_0_0_var(--destructive)]",
-      props.className,
-    )}
-  >
-    {props.number !== undefined && !props.isNumberHidden && <LineNumber number={props.number} />}
+const isSameLine = (previous: CodeLineProps, next: CodeLineProps) =>
+  previous.number === next.number &&
+  previous.isNumberHidden === next.isNumberHidden &&
+  previous.note === next.note &&
+  previous.aside === next.aside &&
+  previous.isActive === next.isActive &&
+  previous.isDimmed === next.isDimmed &&
+  previous.isWrapped === next.isWrapped &&
+  previous.hoveredName === next.hoveredName &&
+  previous.isHighlighted === next.isHighlighted &&
+  previous.isScrubbable === next.isScrubbable &&
+  previous.colors === next.colors &&
+  previous.className === next.className &&
+  previous.tokens.length === next.tokens.length &&
+  previous.tokens.every((token, index) => {
+    const other = next.tokens[index];
+    const names = Object.keys(token.style);
+    return (
+      token.content === other.content &&
+      names.length === Object.keys(other.style).length &&
+      names.every((name) => token.style[name] === other.style[name])
+    );
+  }) &&
+  previous.marks?.length === next.marks?.length &&
+  (previous.marks ?? []).every((mark, index) => {
+    const other = next.marks?.[index];
+    return mark.name === other?.name && mark.start === other.start && mark.end === other.end;
+  });
+
+export const CodeLine = memo(
+  (props: CodeLineProps) => (
     <span
+      data-line={props.number}
       className={cn(
-        "min-w-0 flex-1",
-        props.isDimmed && "opacity-40",
-        props.isWrapped === false
-          ? "whitespace-pre"
-          : "pl-[2ch] -indent-[2ch] break-words whitespace-pre-wrap *:indent-0",
+        "flex min-h-[1.7em] gap-x-4 max-sm:flex-wrap",
+        props.isActive && "bg-muted shadow-[inset_2px_0_0_var(--foreground)]",
+        props.note?.tone === "danger" &&
+          "bg-destructive/10 shadow-[inset_2px_0_0_var(--destructive)] forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-solid",
+        props.className,
       )}
     >
-      <CodeWords
-        tokens={props.tokens}
-        marks={props.marks}
-        hoveredName={props.hoveredName}
-        isHighlighted={props.isHighlighted}
-        isJoined={props.isWrapped !== false}
-        isScrubbable={props.isScrubbable}
-        colors={props.colors}
-      />
-    </span>
-    {props.aside}
-    {props.note && (
+      {props.number !== undefined && !props.isNumberHidden && (
+        <LineNumber
+          number={props.number}
+          isOnTint={props.isActive || props.note?.tone === "danger"}
+        />
+      )}
       <span
         className={cn(
-          "flex max-w-1/2 shrink-0 items-center gap-1 self-start transition-opacity duration-200 ease-out starting:opacity-0",
-          props.note.tone === "danger" ? "text-destructive" : "text-faint",
+          "min-w-0 flex-1",
+          props.isDimmed && "opacity-40",
+          props.isWrapped === false
+            ? "whitespace-pre"
+            : "pl-[2ch] -indent-[2ch] break-words whitespace-pre-wrap *:indent-0",
         )}
       >
-        {props.note.tone === "danger" && <IconX className="shrink-0" />}
-        <span className="truncate">{props.note.text}</span>
+        <CodeWords
+          tokens={props.tokens}
+          marks={props.marks}
+          hoveredName={props.hoveredName}
+          isHighlighted={props.isHighlighted}
+          isJoined={props.isWrapped !== false}
+          isScrubbable={props.isScrubbable}
+          colors={props.colors}
+        />
       </span>
-    )}
-  </span>
-));
+      {props.aside}
+      {props.note && (
+        <span
+          className={cn(
+            "flex max-w-1/2 shrink-0 items-center gap-1 self-start transition-opacity duration-200 ease-out starting:opacity-0",
+            props.note.tone === "danger" ? "text-foreground" : "text-faint",
+          )}
+        >
+          {props.note.tone === "danger" && <IconX className="shrink-0 text-destructive" />}
+          <span className="truncate">{props.note.text}</span>
+        </span>
+      )}
+    </span>
+  ),
+  isSameLine,
+);
 
 interface CodeCommentProps {
   text: string;
@@ -228,7 +275,7 @@ export const CodeFold = (props: CodeFoldProps) => (
     </span>
     <span data-token>
       {props.isOpen ? "Hide" : "Show"} {props.lineCount.toLocaleString("en-US")}{" "}
-      {props.lineCount === 1 ? "line" : "lines"} of JS.tla
+      {props.lineCount === 1 ? "line" : "lines"} of runtime code
     </span>
   </button>
 );

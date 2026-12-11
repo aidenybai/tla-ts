@@ -12,6 +12,12 @@ export const TEST262_RUNS = runs.map((run) => ({
     day: "numeric",
     timeZone: "UTC",
   }),
+  dateLabel: new Date(run.date).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }),
 }));
 
 export const getTest262Share = (run: Test262Run): number => run.passed / run.total;
