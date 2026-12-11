@@ -3058,7 +3058,7 @@ export const getLazySubsets = (value: Value): LazySubsets | undefined => {
   }
   const sets = setTrace.sets;
   sets?.push(value);
-  const base = toFiniteSet(value.base).elements;
+  const base = getSubsetBase(value);
   sets?.pop();
   if (base.length <= MAXIMUM_BUILT_SUBSET_BASE) return undefined;
   return { kind: "LazySubsets", base, costNode: value.cost?.node, cursor: -1, indices: [] };
