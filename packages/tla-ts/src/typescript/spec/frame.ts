@@ -104,7 +104,26 @@ interface Parameter {
   name: string;
   symbol: ts.Symbol | undefined;
   type: ts.Type;
+  props: ReadonlySet<string> | undefined;
 }
+
+interface ListedProps {
+  kind: "listed";
+}
+
+interface StoppedProps {
+  kind: "stopped";
+  reason: string;
+}
+
+interface NarrowedProps {
+  kind: "narrowed";
+  sampled: ts.Symbol[];
+  leftOut: ts.Symbol[];
+  unread: number;
+}
+
+type PropsPlan = ListedProps | StoppedProps | NarrowedProps;
 
 interface Domain {
   text: string;
@@ -190,6 +209,7 @@ interface DomainSearch {
   node?: ts.TypeNode;
   isHeldOptional?: boolean;
   isMethod?: boolean;
+  props?: ReadonlySet<string>;
 }
 
 interface FieldSearch {
@@ -202,6 +222,7 @@ interface DomainRow extends DomainDepths {
   node: ts.TypeNode | undefined;
   isHeldOptional: boolean;
   isMethod: boolean;
+  props: ReadonlySet<string> | undefined;
   isSampling: boolean;
   eagerRung: number;
   numberRung: number;
@@ -384,6 +405,8 @@ const NOT_LISTED: (Domain | Infinite)[] = [];
 const NOT_CONSTRUCTED: (Domain | undefined)[] = RUNGS.map(() => undefined);
 
 const NO_PARTS: ConstructedPart[] = [];
+
+const LISTED_PROPS: ListedProps = { kind: "listed" };
 
 const NO_NOTES: string[] = [];
 
@@ -1730,8 +1753,7 @@ export const frameModel = (
   };
   const getInstantiation = (constructor: Constructor, type: ts.Type) => {
     if (getTarget(constructor.returned) !== getTarget(type)) {
-      return constructor.typeParameters.length === 0 &&
-        checker.isTypeAssignableTo(constructor.returned, type)
+      return checker.isTypeAssignableTo(constructor.returned, type)
         ? new Map<ts.Type, ts.Type>()
         : undefined;
     }
@@ -2014,19 +2036,26 @@ export const frameModel = (
     };
     const getGroupParts = (isRun: boolean, groupMask: number) => {
       let found = RUNGS.map(() => NO_PARTS);
-      for (const group of constructorGroups) {
-        const typeConstructors = group.get(symbol);
-        if (typeConstructors === undefined) continue;
-        const missing = getRungMask(groupMask, (index) => found[index].length === 0);
-        if (missing === 0) break;
-        const parts = getParts(
-          typeConstructors.filter((constructor) => (constructor.runner !== undefined) === isRun),
-          missing,
-        );
-        const before = found;
-        found = mapRungs(groupMask, [before, parts], (index) =>
-          before[index].length > 0 ? before[index] : parts[index],
-        );
+      for (const isExact of [true, false]) {
+        for (const group of constructorGroups) {
+          const typeConstructors = group
+            .get(symbol)
+            ?.filter((constructor) => (constructor.runner !== undefined) === isRun);
+          if (
+            typeConstructors === undefined ||
+            typeConstructors.some((constructor) => getTarget(constructor.returned) === symbol) !==
+              isExact
+          ) {
+            continue;
+          }
+          const missing = getRungMask(groupMask, (index) => found[index].length === 0);
+          if (missing === 0) break;
+          const parts = getParts(typeConstructors, missing);
+          const before = found;
+          found = mapRungs(groupMask, [before, parts], (index) =>
+            before[index].length > 0 ? before[index] : parts[index],
+          );
+        }
       }
       return found;
     };
@@ -2223,6 +2252,7 @@ export const frameModel = (
         candidate.node === search.node &&
         candidate.isHeldOptional === isHeldOptional &&
         candidate.isMethod === isMethod &&
+        candidate.props === search.props &&
         candidate.isSampling === isSampling &&
         candidate.eagerRung === eagerRung &&
         candidate.numberRung === numberRung &&
@@ -2261,6 +2291,7 @@ export const frameModel = (
         node: search.node,
         isHeldOptional,
         isMethod,
+        props: search.props,
         isSampling,
         eagerRung,
         numberRung,
@@ -2368,6 +2399,7 @@ export const frameModel = (
       return findSizedDomain(substituted, mask, {
         isHeldOptional: search.isHeldOptional,
         isMethod: search.isMethod,
+        props: search.props,
       });
     }
     if (!isSampling && isSampled(type)) {
@@ -2643,7 +2675,9 @@ export const frameModel = (
         };
       });
     }
-    const declared = type.getProperties();
+    const declared = type
+      .getProperties()
+      .filter((property) => search.props?.has(property.name) ?? true);
     const writtenKeys = declared.some((property) => property.declarations === undefined)
       ? (findWrittenKeys(type, search.node) ?? [])
       : undefined;
@@ -2659,6 +2693,9 @@ export const frameModel = (
               getKeyPlace(left.name) - getKeyPlace(right.name) ||
               compareNames(left.name, right.name),
           );
+    if (search.props !== undefined && properties.length === 0) {
+      return getUniform({ text: `{[${getBoundName("field")} \\in {} |-> TRUE]}`, size: 1 });
+    }
     const objectTypes = type.isIntersection() ? type.types : [type];
     const isRecord =
       objectTypes.every((member) => (member.flags & ts.TypeFlags.Object) !== 0) &&
@@ -2816,18 +2853,18 @@ export const frameModel = (
       ? getInfinite(type, `it has more than ${setBound} values, which TLC lists at most`)
       : domain.text;
   };
-  const findRungDomain = (type: ts.Type, node?: ts.TypeNode) => {
+  const findRungDomain = (type: ts.Type, search: DomainSearch = {}) => {
     eagerRung = RUNGS.indexOf(rung);
-    return findSizedDomain(type, 1 << eagerRung, { node })[eagerRung];
+    return findSizedDomain(type, 1 << eagerRung, search)[eagerRung];
   };
-  const findDomain = (type: ts.Type, node: ts.TypeNode | undefined) =>
-    getListedText(type, findRungDomain(type, node));
+  const findDomain = (type: ts.Type, search: DomainSearch) =>
+    getListedText(type, findRungDomain(type, search));
   const getType = (node: ts.ParameterDeclaration | ts.VariableDeclaration) =>
     checker.getTypeAtLocation(node.name);
   // The values that a parameter of an exported function ranges over, which TLC lists.
   const getDomain = (parameter: Parameter) => {
     const node = parameter.node;
-    const domain = findDomain(parameter.type, node.type);
+    const domain = findDomain(parameter.type, { node: node.type, props: parameter.props });
     if (!isInfinite(domain)) return writeBoundNames(domain);
     const name = ts.isIdentifier(node.name) ? node.name.text : undefined;
     if (name === undefined) throw new TlaTypeScriptError(getMessage(domain), node);
@@ -2837,6 +2874,7 @@ export const frameModel = (
     );
   };
   const keptCounts = new Map<Exported, number>();
+  const keptProps = new Map<Exported, ReadonlySet<string>>();
   const getParameters = (definition: Exported): Parameter[] =>
     definition.node.parameters.slice(0, keptCounts.get(definition)).map((node, index) => {
       const symbol = definition.signature?.value.getParameters()[index];
@@ -2848,6 +2886,7 @@ export const frameModel = (
           symbol === undefined
             ? getType(node)
             : checker.getTypeOfSymbolAtLocation(symbol, definition.declaration),
+        props: index === 0 ? keptProps.get(definition) : undefined,
       };
     });
   const getReturnType = (definition: Exported) =>
@@ -2954,7 +2993,7 @@ export const frameModel = (
     new Map(
       [...readGuards(definition, parameters)].filter((entry) => {
         const type = entry[0].type;
-        return isInfinite(findDomain(type, entry[0].node.type)) || !isExact(type);
+        return isInfinite(findDomain(type, { node: entry[0].node.type })) || !isExact(type);
       }),
     );
   const isStepExport = (definition: Exported) => {
@@ -3063,18 +3102,94 @@ export const frameModel = (
       ? "every call of it throws"
       : undefined;
   };
-  const getUnlistedPropReason = (definition: Exported) => {
-    const props = getParameters(definition).at(0)?.type;
-    if (props === undefined) return undefined;
-    isSampling = false;
-    const unlisted = props
-      .getProperties()
-      .find((property) => isUnlisted(findRungDomain(checker.getTypeOfSymbol(property))));
-    isSampling = true;
-    return unlisted === undefined
-      ? undefined
-      : `its prop ${unlisted.name} is ${printType(checker.getTypeOfSymbol(unlisted))}, whose values tla-ts can't list`;
+  const getReadProps = (definition: Exported, parameter: ts.ParameterDeclaration) => {
+    const read = new Set<string>();
+    const addPattern = (pattern: ts.ObjectBindingPattern) =>
+      pattern.elements.every((element) => {
+        const key = element.propertyName ?? element.name;
+        if (element.dotDotDotToken !== undefined) return true;
+        if (!ts.isIdentifier(key) && !ts.isStringLiteral(key) && !ts.isNumericLiteral(key)) {
+          return false;
+        }
+        read.add(key.text);
+        return true;
+      });
+    if (ts.isObjectBindingPattern(parameter.name)) {
+      return addPattern(parameter.name) ? read : undefined;
+    }
+    if (!ts.isIdentifier(parameter.name)) return undefined;
+    const symbol = getSymbol(parameter.name);
+    let isNamed = true;
+    const visit = (node: ts.Node) => {
+      if (ts.isIdentifier(node) && getSymbol(node) === symbol) {
+        const parent = node.parent;
+        if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
+          read.add(parent.name.text);
+        } else if (ts.isElementAccessExpression(parent) && parent.expression === node) {
+          if (ts.isStringLiteralLike(parent.argumentExpression)) {
+            read.add(parent.argumentExpression.text);
+          } else isNamed = false;
+        } else if (
+          ts.isVariableDeclaration(parent) &&
+          parent.initializer === node &&
+          ts.isObjectBindingPattern(parent.name)
+        ) {
+          isNamed &&= addPattern(parent.name);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(definition.body);
+    return isNamed ? read : undefined;
   };
+  const isOptionalProp = (property: ts.Symbol) => (property.flags & ts.SymbolFlags.Optional) !== 0;
+  const isUnlistedProp = (property: ts.Symbol) =>
+    isUnlisted(findRungDomain(checker.getTypeOfSymbol(property)));
+  const getUnlistedPropReason = (property: ts.Symbol) =>
+    `its prop ${property.name} is ${printType(checker.getTypeOfSymbol(property))}, whose values tla-ts can't list`;
+  const planProps = (definition: Exported): PropsPlan => {
+    const props = getParameters(definition).at(0);
+    if (props === undefined) return LISTED_PROPS;
+    const properties = props.type.getProperties();
+    isSampling = false;
+    const unlisted = properties.filter(isUnlistedProp);
+    isSampling = true;
+    if (unlisted.length === 0) return LISTED_PROPS;
+    const read = getReadProps(definition, props.node);
+    const named = properties.filter(
+      (property) => !isOptionalProp(property) || (read?.has(property.name) ?? true),
+    );
+    const stopped = named.find((property) => !isOptionalProp(property) && isUnlistedProp(property));
+    if (stopped !== undefined) return { kind: "stopped", reason: getUnlistedPropReason(stopped) };
+    const leftOut = named.filter(isUnlistedProp);
+    const kept = named.filter((property) => !leftOut.includes(property));
+    keptProps.set(definition, new Set(kept.map((property) => property.name)));
+    return {
+      kind: "narrowed",
+      sampled: kept.filter((property) => unlisted.includes(property)),
+      leftOut,
+      unread: properties.length - named.length,
+    };
+  };
+  const getPropsNotes = (shownName: string, plan: NarrowedProps) => [
+    ...plan.sampled.map((property) => {
+      const type = checker.getTypeOfSymbol(property);
+      const domain = findRungDomain(type, {
+        isHeldOptional: isOptionalProp(property),
+        isMethod: true,
+      });
+      return `tla-ts renders ${shownName} with its prop ${property.name} only from ${isUnlisted(domain) ? "" : writeBoundNames(domain.text)}, a sample of the values of ${printType(type)}`;
+    }),
+    ...plan.leftOut.map(
+      (property) =>
+        `tla-ts renders ${shownName} without its prop ${property.name}: ${getUnlistedPropReason(property)}`,
+    ),
+    ...(plan.unread === 0
+      ? []
+      : [
+          `tla-ts renders ${shownName} without the ${plan.unread} optional props it doesn't read by name`,
+        ]),
+  ];
   const notes: string[] = [];
   const getFacts = (definition: Exported, isStep: boolean, mask: number) => {
     const parameters = getParameters(definition);
@@ -3087,7 +3202,10 @@ export const frameModel = (
     }
     const domains = parameters.map((parameter) =>
       parameter.node.dotDotDotToken === undefined
-        ? findSizedDomain(parameter.type, mask, { node: parameter.node.type })
+        ? findSizedDomain(parameter.type, mask, {
+            node: parameter.node.type,
+            props: parameter.props,
+          })
         : findListedDomain(parameter.type, mask, { node: parameter.node.type }),
     );
     const guarded: ReadonlyMap<Parameter, boolean> = isStep
@@ -3162,6 +3280,7 @@ export const frameModel = (
     const isComponent = components.has(definition);
     const isHook = hooks.has(definition);
     rung = RUNGS[0];
+    const propsPlan = isComponent ? planProps(definition) : LISTED_PROPS;
     const getRungFacts = getFacts(definition, isStep, ALL_RUNGS);
     const unsure = unsureRungs;
     let facts = getRungFacts(0);
@@ -3207,7 +3326,7 @@ export const frameModel = (
     const count = getListCount(facts);
     const reason =
       heldExports.get(exportIndex) ??
-      (isComponent ? getUnlistedPropReason(definition) : undefined) ??
+      (propsPlan.kind === "stopped" ? propsPlan.reason : undefined) ??
       getUncalledReason(definition, facts) ??
       (fitting === undefined
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
@@ -3255,6 +3374,9 @@ export const frameModel = (
     if (reason === undefined && leftOut.length > 0) {
       keptCounts.set(definition, kept);
       notes.push(...leftOut);
+    }
+    if (reason === undefined && propsPlan.kind === "narrowed") {
+      notes.push(...getPropsNotes(shownName, propsPlan));
     }
     if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
@@ -3312,7 +3434,7 @@ export const frameModel = (
     if (ts.isVariableDeclaration(declaration) && declaration.initializer === undefined) {
       const variableNotes = assumed[RUNGS.indexOf(rung)];
       variableNotes.clear();
-      const domain = findDomain(getType(declaration), declaration.type);
+      const domain = findDomain(getType(declaration), { node: declaration.type });
       const taken = [...variableNotes].map(writeBoundNames);
       if (isInfinite(domain)) {
         notes.push(
@@ -3371,7 +3493,9 @@ export const frameModel = (
     next.push(step);
     if (kind === undefined) return;
     const typeDomains = parameters.map((parameter, index) =>
-      chosen.has(parameter) ? findDomain(parameter.type, parameter.node.type) : domains[index],
+      chosen.has(parameter)
+        ? findDomain(parameter.type, { node: parameter.node.type })
+        : domains[index],
     );
     const finite = typeDomains.flatMap((domain) =>
       isInfinite(domain) ? [] : [writeBoundNames(domain)],

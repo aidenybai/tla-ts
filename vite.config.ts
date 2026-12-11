@@ -145,6 +145,19 @@ export default defineConfig({
             "warn",
             { ...ID_LENGTH_OPTIONS, exceptions: [...ID_LENGTH_OPTIONS.exceptions, "x", "y", "z"] },
           ],
+          "no-restricted-imports": [
+            "error",
+            {
+              paths: [
+                {
+                  name: "motion/react",
+                  importNames: ["motion"],
+                  message:
+                    "Render m inside the root LazyMotion. motion bundles every feature into the chunks the home page loads.",
+                },
+              ],
+            },
+          ],
         },
       },
       {

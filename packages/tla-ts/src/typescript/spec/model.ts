@@ -594,7 +594,7 @@ const planModel = (
   };
   collect(file);
   const hostGlobals = [
-    ...runtime.realm.scriptGlobals,
+    ...runtime.realm.scriptGlobals.map((global) => global.name),
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
   const commonJsExports = getCommonJsExports(file);

@@ -37,7 +37,7 @@ import { isMisread, readJavaScript } from "./javascript-syntax";
 import type { Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
-import type { HostRealm } from "./realm";
+import { type HostRealm, isBuiltinModule } from "./realm";
 import {
   getHostCalendars,
   getHostDateFormat,
@@ -1039,7 +1039,11 @@ interface Linking {
   loaded: readonly ProgramFile[];
 }
 
-const getLinking = (files: readonly ProgramFile[], system: ProgramSystem): Linking => {
+const getLinking = (
+  files: readonly ProgramFile[],
+  system: ProgramSystem,
+  realm: HostRealm,
+): Linking => {
   const loaded: ProgramFile[] = [];
   if (files.every((file) => (file.failures?.size ?? 0) === 0 && file.warning === undefined)) {
     return { failure: "linked", loaded };
@@ -1070,7 +1074,7 @@ const getLinking = (files: readonly ProgramFile[], system: ProgramSystem): Linki
         return "unknown";
       }
       const target = file.targets.get(specifier) ?? 0;
-      if (target === 0 && process.getBuiltinModule("node:module").isBuiltin(specifier)) continue;
+      if (target === 0 && isBuiltinModule(realm, specifier)) continue;
       const child: ProgramFile | undefined = files[target - 1];
       const elements = statement.attributes?.elements ?? [];
       const isJsonType =
@@ -1722,6 +1726,7 @@ const loadFiles = (
   >,
   names: ParsedNames,
   system: ProgramSystem,
+  realm: HostRealm,
   isPruned: boolean,
 ): { files: ProgramFile[]; isPruning: boolean } => {
   let isPruning = false;
@@ -2025,7 +2030,7 @@ const loadFiles = (
     for (const id of isFacade ? [] : getBuiltinModuleIds(sourceFile)) {
       const builtin = getBuiltinModuleFile(id);
       if (
-        process.getBuiltinModule("node:module").isBuiltin(id) &&
+        isBuiltinModule(realm, id) &&
         getLibrary(builtin) !== undefined &&
         !numbers.has(builtin)
       ) {
@@ -2150,7 +2155,7 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
 
-const getHostBuiltinModule = (files: readonly ProgramFile[]) => {
+const getHostBuiltinModule = (files: readonly ProgramFile[], realm: HostRealm) => {
   const ids = new Set(
     files.flatMap((file) =>
       file.path.startsWith("node:") ? [] : getBuiltinModuleIds(file.sourceFile),
@@ -2159,7 +2164,7 @@ const getHostBuiltinModule = (files: readonly ProgramFile[]) => {
   const numbers = new Map(files.map((file, index) => [file.path, index + 1]));
   const cases = [...ids].map(
     (id) =>
-      `id = ${getUnitsOf(id)} -> ${process.getBuiltinModule("node:module").isBuiltin(id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
+      `id = ${getUnitsOf(id)} -> ${isBuiltinModule(realm, id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
   );
   return cases.length === 0
     ? "HostBuiltinModule(id) == -2"
@@ -2308,13 +2313,22 @@ export const compileToJsTla = (
   const learned = options.learned ?? [];
   const compiled = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
-      loadFiles(source.toWellFormed(), fileName, isModule, model, names, system, isPruned);
+      loadFiles(
+        source.toWellFormed(),
+        fileName,
+        isModule,
+        model,
+        names,
+        system,
+        runtime.realm,
+        isPruned,
+      );
     const pruned = getOutcome(() => load(true));
     const loaded =
       "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
         ? pruned.value.files
         : load(false).files;
-    const linking = getLinking(loaded, system);
+    const linking = getLinking(loaded, system, runtime.realm);
     const typeless = getTypelessModules(linking);
     const failure = linking.failure;
     if (typeof failure === "object" && failure.stderr !== undefined) {
@@ -2337,7 +2351,7 @@ export const compileToJsTla = (
       system.getEnvironmentVariable,
       new Set([
         ...runtime.globals,
-        ...runtime.realm.scriptGlobals,
+        ...runtime.realm.scriptGlobals.map((global) => global.name),
         ...runtime.realm.moduleGlobals.map((global) => global.name),
       ]),
     );
@@ -2374,8 +2388,9 @@ export const compileToJsTla = (
   const words = new Set([...program.words, ...model.entries]);
   const hostOnly = isModule
     ? undefined
-    : (runtime.realm.scriptGlobals.find((name) => program.identifiers.has(name)) ??
-      runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
+    : (runtime.realm.scriptGlobals.find(
+        (global) => program.identifiers.has(global.name) && global.record === undefined,
+      )?.name ?? runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
   if (hostOnly !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
@@ -2396,11 +2411,16 @@ export const compileToJsTla = (
             (property.owner === "Error" && property.key === "stackTraceLimit"),
         ),
       ].flatMap((property) => property.record ?? [])
-    : model.hasProcess !== true || !program.identifiers.has("process")
-      ? []
-      : runtime.realm.moduleGlobals.flatMap((global) =>
-          global.name === "process" && global.record !== undefined ? [global.record] : [],
-        );
+    : [
+        ...runtime.realm.scriptGlobals.flatMap((global) =>
+          words.has(global.name) && global.record !== undefined ? [global.record] : [],
+        ),
+        ...(model.hasProcess !== true || !program.identifiers.has("process")
+          ? []
+          : runtime.realm.moduleGlobals.flatMap((global) =>
+              global.name === "process" && global.record !== undefined ? [global.record] : [],
+            )),
+      ];
   const isIncluded = (gate: JsTlaRuntime["gates"][number]) =>
     ((isModule || files.length > 1 || hostProperties.length > 0) &&
       MODULE_GROUPS.has(gate.group)) ||
@@ -2439,18 +2459,21 @@ export const compileToJsTla = (
           : isQueuing
             ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
             : "RunProgram(s) == Program(s)";
-  const hosted =
-    isModule || hostProperties.length === 0
-      ? run
-      : run.replace(
-          "RunProgram(s) ==",
-          "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
-        );
+  const isHosted = !isModule && hostProperties.length > 0;
+  const hosted = isHosted
+    ? run.replace(
+        "RunProgram(s) ==",
+        "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
+      )
+    : run;
+  const hasAgents = words.has("agent") ? "TRUE" : "FALSE";
   const runProgram =
     model.isTest262Host === true
       ? run.replace(
           "RunProgram(s) ==",
-          `RunProgram(start) == LET host == DefineContextHost262(start, ${words.has("agent") ? "TRUE" : "FALSE"}) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`,
+          isHosted
+            ? `RunProgram(start) == LET context == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(context) THEN context ELSE LET host == DefineHost(context.s, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`
+            : `RunProgram(start) == LET host == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`,
         )
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const intl = getHostIntl(
@@ -2525,7 +2548,7 @@ export const compileToJsTla = (
     {
       name: "HostBuiltinModule",
       arity: 1,
-      text: getHostBuiltinModule(files),
+      text: getHostBuiltinModule(files, runtime.realm),
     },
     {
       name: "HostNavigator",
