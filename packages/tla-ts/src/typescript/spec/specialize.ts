@@ -3365,19 +3365,19 @@ export const specialize = (
           ),
         );
       }
-      const hoistable = isStrict ? [] : getHoistableFunctions(statements);
+      const hoisted = (isStrict ? [] : getHoistableFunctions(statements)).filter(
+        (declaration) => !parameterNames.includes(declaration.name?.text ?? "*default*"),
+      );
       if (
         isArgumentsMade &&
-        hoistable.some((declaration) => declaration.name?.text === "arguments")
+        hasExpressions &&
+        hoisted.some((declaration) => declaration.name?.text === "arguments")
       ) {
         throw new TlaTypeScriptError(
-          "tla-ts can't tell whether a block function named arguments replaces the arguments object",
+          "tla-ts can't tell which arguments binding a block function named arguments sets where a parameter has an expression",
           node,
         );
       }
-      const hoisted = hoistable.filter(
-        (declaration) => !parameterBindings.includes(declaration.name?.text ?? "*default*"),
-      );
       if (hoisted.length > 0) {
         const hoistedNames = dedupe(
           hoisted.map((declaration) => declaration.name?.text ?? "*default*"),
