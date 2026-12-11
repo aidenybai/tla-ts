@@ -203,6 +203,8 @@ const Page = () => (
           </Article.Paragraph>
           <Post.Root
             href="https://x.com/bcherny/status/2102543349102338309"
+            replies={486}
+            likes={6376}
             author="Boris Cherny"
             handle="bcherny"
             avatar={`${import.meta.env.BASE_URL}post-bcherny.jpg`}
@@ -221,6 +223,8 @@ const Page = () => (
           </Post.Root>
           <Post.Root
             href="https://x.com/poteto/status/2118416074601545968"
+            replies={208}
+            likes={2959}
             author="lauren"
             handle="poteto"
             avatar={`${import.meta.env.BASE_URL}post-poteto.jpg`}
@@ -306,6 +310,8 @@ const Page = () => (
           </Article.Paragraph>
           <Post.Root
             href="https://x.com/BHolmesDev/status/2127203647180410992"
+            replies={2}
+            likes={44}
             author="Ben Holmes"
             handle="BHolmesDev"
             avatar={`${import.meta.env.BASE_URL}post-bholmesdev.jpg`}
@@ -325,6 +331,8 @@ const Page = () => (
           </Post.Root>
           <Post.Root
             href="https://x.com/steveruizok/status/2116552016218710389"
+            replies={169}
+            likes={8816}
             author="Steve Ruiz"
             handle="steveruizok"
             avatar={`${import.meta.env.BASE_URL}post-steveruizok.jpg`}
@@ -336,6 +344,8 @@ const Page = () => (
           </Post.Root>
           <Post.Root
             href="https://x.com/poteto/status/2112736749281759566"
+            replies={231}
+            likes={5286}
             author="lauren"
             handle="poteto"
             avatar={`${import.meta.env.BASE_URL}post-poteto.jpg`}
@@ -431,6 +441,8 @@ const Page = () => (
           </Article.Paragraph>
           <Post.Root
             href="https://x.com/aidenybai/status/2113410369356226944"
+            replies={58}
+            likes={986}
             author="Aiden Bai"
             handle="aidenybai"
             avatar={`${import.meta.env.BASE_URL}post-aidenybai.jpg`}

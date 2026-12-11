@@ -1,3 +1,4 @@
+import { IconComment, IconHeart } from "@pierre/icons";
 import type { ReactNode } from "react";
 import { cn } from "cn";
 
@@ -14,6 +15,16 @@ interface PostProps {
   dateLabel: string;
   children: ReactNode;
 }
+
+interface PostRootProps extends PostProps {
+  replies: number;
+  likes: number;
+}
+
+const COUNT_FORMAT = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
 
 interface PostAuthorProps {
   post: PostProps;
@@ -45,23 +56,23 @@ const PostAuthor = (props: PostAuthorProps) => (
   </span>
 );
 
-const PostRoot = (props: PostProps) => (
-  <figure className="relative isolate flex flex-col py-1 text-prose">
+const PostRoot = (props: PostRootProps) => (
+  <figure className="relative isolate flex flex-col rounded-[14px] bg-card p-4 text-[0.9375rem]/6 text-prose shadow-raised">
     <a
       href={props.href}
       aria-label={`Read ${props.author}’s post on X`}
-      className="absolute -inset-x-3 inset-y-0 rounded-[14px]"
+      className="absolute inset-0 rounded-[14px]"
     />
     <figcaption className="pointer-events-none relative z-10 flex items-center gap-2.5">
       <img
         src={props.avatar}
         alt=""
-        width={40}
-        height={40}
-        className="size-10 shrink-0 rounded-full"
+        width={36}
+        height={36}
+        className="size-9 shrink-0 rounded-full"
       />
       <span className="flex min-w-0 flex-col">
-        <PostAuthor post={props} className="text-base/5" />
+        <PostAuthor post={props} className="text-[0.9375rem]/5" />
         <span className="text-sm/5 text-faint">
           @{props.handle}
           {" · "}
@@ -71,22 +82,34 @@ const PostRoot = (props: PostProps) => (
     </figcaption>
     <blockquote
       cite={props.href}
-      className="pointer-events-none relative z-10 mt-3 flex flex-col gap-3 text-pretty *:data-post-quote:pointer-events-auto"
+      className="pointer-events-none relative z-10 mt-2.5 flex flex-col gap-2 text-pretty *:data-post-quote:pointer-events-auto"
     >
       {props.children}
     </blockquote>
+    <p className="pointer-events-none relative z-10 mt-3 flex gap-5 text-sm text-faint tabular-nums">
+      <span className="flex items-center gap-1.5">
+        <IconComment aria-hidden className="size-4" />
+        {COUNT_FORMAT.format(props.replies)}
+        <span className="sr-only"> replies</span>
+      </span>
+      <span className="flex items-center gap-1.5">
+        <IconHeart aria-hidden className="size-4" />
+        {COUNT_FORMAT.format(props.likes)}
+        <span className="sr-only"> likes</span>
+      </span>
+    </p>
   </figure>
 );
 
 const PostQuote = (props: PostProps) => (
   <figure
     data-post-quote
-    className="relative isolate mt-0.5 flex flex-col gap-1 rounded-[14px] border bg-card p-3.5"
+    className="relative isolate mt-1 flex flex-col gap-1 rounded-[10px] border bg-background p-3"
   >
     <a
       href={props.href}
       aria-label={`Read ${props.author}’s quoted post on X`}
-      className="absolute inset-0 rounded-[14px]"
+      className="absolute inset-0 rounded-[10px]"
     />
     <figcaption className="pointer-events-none relative z-10 flex items-center gap-1.5">
       <img
