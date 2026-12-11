@@ -482,7 +482,7 @@ interface TourProps {
 
 export const Tour = (props: TourProps) => {
   const overlayRef = useRef<HTMLDivElement>(null);
-  const nextRef = useRef<HTMLButtonElement>(null);
+  const playRef = useRef<HTMLButtonElement>(null);
   const voiceRef = props.voiceRef;
   const measuredRef = useRef(0);
   const [shown, setShown] = useState<Shown>();
@@ -578,7 +578,7 @@ export const Tour = (props: TourProps) => {
     };
   }, []);
   useEffect(() => {
-    nextRef.current?.focus({ preventScroll: true });
+    playRef.current?.focus({ preventScroll: true });
   }, []);
   const followVoice = useEffectEvent((voice: HTMLAudioElement) => {
     if (voice.paused) return;
@@ -655,7 +655,7 @@ export const Tour = (props: TourProps) => {
         startTimes={props.steps.map((innerStep) => innerStep.startsAt)}
         step={props.step}
         isPaused={isPaused}
-        nextRef={nextRef}
+        playRef={playRef}
         onToggle={() => {
           if (isPaused) void voiceRef.current?.play().catch(() => undefined);
           else voiceRef.current?.pause();
@@ -672,7 +672,7 @@ export const Tour = (props: TourProps) => {
           props.onStepChange(props.steps.findLastIndex((found) => found.startsAt <= seconds));
         }}
         onClose={props.onClose}
-        className="pointer-events-auto absolute inset-x-3 bottom-3 mx-auto max-w-80"
+        className="pointer-events-auto absolute inset-x-3 bottom-3 mx-auto"
       />
     </div>
   );

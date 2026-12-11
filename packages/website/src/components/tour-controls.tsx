@@ -6,6 +6,7 @@ import {
   type Ref,
   type RefObject,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { cn } from "cn";
@@ -83,7 +84,7 @@ const ControlChip = (props: ControlChipProps) => (
           aria-label={props.label}
           disabled={props.isDisabled}
           onClick={props.onClick}
-          className="relative isolate inline-flex h-6 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-1.5 text-xs font-medium text-white tabular-nums outline-none select-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-white/12 before:backdrop-blur-md before:transition-[background-color,scale] before:duration-200 before:ease-[cubic-bezier(0.23,1,0.32,1)] not-disabled:hover:before:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-default disabled:opacity-40 motion-safe:not-disabled:active:before:scale-[0.96] motion-safe:not-disabled:active:before:duration-75 pointer-coarse:h-9 pointer-coarse:min-w-9 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0 [&>span[aria-hidden]]:size-3.5"
+          className="relative isolate inline-flex h-6 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-1.5 text-xs font-medium text-white tabular-nums outline-none select-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-white/12 before:backdrop-blur-md before:transition-[background-color,scale] before:duration-200 before:ease-[cubic-bezier(0.23,1,0.32,1)] not-disabled:hover:before:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-default disabled:opacity-40 motion-safe:not-disabled:active:before:scale-[0.96] motion-safe:not-disabled:active:before:duration-75 pointer-coarse:h-9 pointer-coarse:min-w-8 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0 [&>span[aria-hidden]]:size-3.5"
         />
       }
     >
@@ -100,7 +101,7 @@ interface TourControlsProps {
   startTimes: number[];
   step: number;
   isPaused: boolean;
-  nextRef: Ref<HTMLButtonElement>;
+  playRef: Ref<HTMLButtonElement>;
   onToggle: () => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -117,6 +118,21 @@ export const TourControls = (props: TourControlsProps) => {
   const [speed, setSpeed] = useState(1);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [aim, setAim] = useState<number>();
+  const [isOpen, setIsOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const closeOnTouch = (event: globalThis.PointerEvent) => {
+      if (
+        event.pointerType === "touch" &&
+        event.target instanceof Node &&
+        !rootRef.current?.contains(event.target)
+      )
+        setIsOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnTouch);
+    return () => document.removeEventListener("pointerdown", closeOnTouch);
+  }, [isOpen]);
   useEffect(() => {
     const voice = voiceRef.current;
     if (!voice) return;
@@ -140,58 +156,83 @@ export const TourControls = (props: TourControlsProps) => {
 
   return (
     <div
+      ref={rootRef}
       role="group"
       aria-label="Tour"
+      onPointerEnter={(event) => event.pointerType === "mouse" && setIsOpen(true)}
+      onPointerLeave={(event) => event.pointerType === "mouse" && setIsOpen(false)}
+      onFocusCapture={(event) => event.target.matches(":focus-visible") && setIsOpen(true)}
+      onBlurCapture={(event) =>
+        !event.currentTarget.contains(event.relatedTarget) &&
+        !event.currentTarget.matches(":hover") &&
+        setIsOpen(false)
+      }
+      onClickCapture={(event) => {
+        if (isOpen) return;
+        event.stopPropagation();
+        setIsOpen(true);
+      }}
       className={cn(
-        "flex flex-col gap-2 rounded-xl bg-black/70 p-2 pb-2.5 shadow-md ring-1 ring-white/10 backdrop-blur-xl",
+        "flex w-fit flex-col gap-2 rounded-xl bg-black/70 p-2 pb-2.5 shadow-md ring-1 ring-white/10 backdrop-blur-xl",
         props.className,
       )}
     >
       <div className="flex items-center gap-1">
-        <ControlChip label={props.isPaused ? "Play" : "Pause"} onClick={props.onToggle}>
+        <ControlChip
+          ref={props.playRef}
+          label={props.isPaused ? "Play" : "Pause"}
+          onClick={props.onToggle}
+        >
           <PlayPauseIcon isPaused={props.isPaused} />
         </ControlChip>
-        <ControlChip
-          label={isMuted ? "Turn the sound on" : "Turn the sound off"}
-          onClick={() => {
-            if (voiceRef.current) voiceRef.current.muted = !isMuted;
-            setIsMuted(!isMuted);
-          }}
-        >
-          <VolumeIcon isMuted={isMuted} />
-        </ControlChip>
-        <p className="ms-1 font-mono text-xs whitespace-nowrap text-white/80 tabular-nums max-sm:hidden">
+        <p className="ms-1 font-mono text-xs whitespace-nowrap text-white/80 tabular-nums">
           {getClock(time)} / {getClock(duration)}
         </p>
-        <div className="ms-auto flex items-center gap-1">
-          <ControlChip
-            label="Playback speed"
-            onClick={() => {
-              const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
-              if (voiceRef.current) voiceRef.current.playbackRate = next;
-              setSpeed(next);
-            }}
-          >
-            <SpeedLabel speed={speed} />
-          </ControlChip>
-          <ControlChip
-            label="Previous step"
-            isDisabled={props.step === 0}
-            onClick={props.onPrevious}
-          >
-            <IconChevronSm className="rotate-90" />
-          </ControlChip>
-          <ControlChip
-            ref={props.nextRef}
-            label="Next step"
-            isDisabled={props.step === props.startTimes.length - 1}
-            onClick={props.onNext}
-          >
-            <IconChevronSm className="-rotate-90" />
-          </ControlChip>
-          <ControlChip label="Finish the tour" onClick={props.onClose}>
-            <IconX />
-          </ControlChip>
+        <div
+          inert={!isOpen}
+          className={cn(
+            "grid transition-[grid-template-columns,opacity] duration-300 ease-(--ease-out) motion-reduce:transition-none",
+            isOpen ? "grid-cols-[1fr]" : "grid-cols-[0fr] opacity-0",
+          )}
+        >
+          <div className="-m-0.5 flex min-w-0 items-center gap-1 overflow-hidden p-0.5 ps-2">
+            <ControlChip
+              label={isMuted ? "Turn the sound on" : "Turn the sound off"}
+              onClick={() => {
+                if (voiceRef.current) voiceRef.current.muted = !isMuted;
+                setIsMuted(!isMuted);
+              }}
+            >
+              <VolumeIcon isMuted={isMuted} />
+            </ControlChip>
+            <ControlChip
+              label="Playback speed"
+              onClick={() => {
+                const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+                if (voiceRef.current) voiceRef.current.playbackRate = next;
+                setSpeed(next);
+              }}
+            >
+              <SpeedLabel speed={speed} />
+            </ControlChip>
+            <ControlChip
+              label="Previous step"
+              isDisabled={props.step === 0}
+              onClick={props.onPrevious}
+            >
+              <IconChevronSm className="rotate-90" />
+            </ControlChip>
+            <ControlChip
+              label="Next step"
+              isDisabled={props.step === props.startTimes.length - 1}
+              onClick={props.onNext}
+            >
+              <IconChevronSm className="-rotate-90" />
+            </ControlChip>
+            <ControlChip label="Finish the tour" onClick={props.onClose}>
+              <IconX />
+            </ControlChip>
+          </div>
         </div>
       </div>
       <Tooltip.Root trackCursorAxis="x">
@@ -224,7 +265,10 @@ export const TourControls = (props: TourControlsProps) => {
                 event.preventDefault();
                 seekTo(time + (event.key === "ArrowLeft" ? -SEEK_SECONDS : SEEK_SECONDS));
               }}
-              className="group/seek -my-2 cursor-crosshair touch-none py-2 outline-none"
+              className={cn(
+                "group/seek -my-2 cursor-crosshair touch-none py-2 outline-none",
+                !isOpen && "pointer-events-none",
+              )}
             />
           }
         >
