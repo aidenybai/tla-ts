@@ -3136,6 +3136,20 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each(["<<1>>[0, Cardinality(0)]", "[a |-> 1][Cardinality(0), 0]"])(
+    "reports an error in the arguments of %s while it evaluates them, as TLC does",
+    async (application) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS FiniteSets\nVARIABLE x\nInit == x = ${application}\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.failure?.message, result.failure?.fingerprint]).toEqual([
+        "Attempted to compute cardinality of the value\n0",
+        undefined,
+      ]);
+    },
+  );
+
   it("names no source for a number, where TLC names the last expression that produced the same number", async () => {
     const result = await check({
       source:
