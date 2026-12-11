@@ -96,7 +96,8 @@ export const compileJsTla = (
         : `${compiled.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`,
     loadModule: compiled.loadModule,
     preparedModules: compiled.preparedModules,
-    learnEvalSource: (key) => getCompiled(compiled.learnEvalSource(key)),
+    learnKeys: (keys) => getCompiled(compiled.learnKeys(keys)),
+    answerHost: compiled.answerHost,
   });
   return {
     ...getCompiled(spec),

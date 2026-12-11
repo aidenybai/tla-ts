@@ -34,7 +34,7 @@ import {
 import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
-import type { Value } from "../../values";
+import { formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
 import { type HostRealm, isBuiltinModule } from "./realm";
@@ -43,6 +43,7 @@ import {
   getHostDateFormat,
   getHostLocale,
   getHostRealmFacts,
+  getLocaleEntry,
   getHostTimeZone,
   LOCALE_METHODS,
 } from "./runtime";
@@ -107,7 +108,7 @@ import {
   getLearnedSource,
   type LearnedSource,
 } from "./eval-code";
-import { getHostIntl } from "./intl";
+import { getHostIntl, getIntlAnswer } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { getFoldedLiteral, getLeastLengths, isStoredNumbers } from "./least-length";
 import { getHeapLimitMb } from "../../worker";
@@ -127,7 +128,8 @@ export interface JsTlaSpec {
   preparedModules: PreparedModule[];
   codeLength: number;
   typelessModules: readonly TypelessModule[];
-  learnEvalSource: (key: Value | undefined) => JsTlaSpec;
+  learnKeys: (keys: readonly (Value | undefined)[]) => JsTlaSpec;
+  answerHost: ((key: Value) => string | undefined) | undefined;
 }
 
 interface JsTlaSteps {
@@ -2299,7 +2301,35 @@ interface SourceOptions {
   model?: JsTlaSteps;
   system?: ProgramSystem;
   learned?: readonly LearnedSource[];
+  learnedHost?: readonly Value[];
 }
+
+const MOST_LEARNED_HOST_KEYS = 20_000;
+
+const getUnitsText = (value: Value) =>
+  Array.from(getSequenceElements(value) ?? [], (unit) => String.fromCharCode(Number(unit))).join(
+    "",
+  );
+
+const isHostKey = (key: Value) => {
+  const kind = getSequenceElements(key)?.[0];
+  return kind === "intl" || kind === "locale";
+};
+
+const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale") =>
+  keys.flatMap((key) => {
+    const elements = getSequenceElements(key);
+    return elements?.[0] === kind ? [elements[1]] : [];
+  });
+
+const getHostAnswer = (key: Value, realm: HostRealm) => {
+  const elements = getSequenceElements(key);
+  return elements?.[0] === "intl"
+    ? getIntlAnswer(elements[1], realm.timeZone)
+    : elements?.[0] === "locale"
+      ? printCode(getLocaleEntry(realm.getLocale?.(getUnitsText(elements[1]))))
+      : undefined;
+};
 
 export const compileToJsTla = (
   source: string,
@@ -2311,6 +2341,9 @@ export const compileToJsTla = (
   const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
   const system = options.system ?? getHostSystem();
   const learned = options.learned ?? [];
+  const learnedHost = (options.learnedHost ?? []).slice(0, MOST_LEARNED_HOST_KEYS);
+  const isHostLearned = (options.learnedHost ?? []).length >= MOST_LEARNED_HOST_KEYS;
+  const learnedHostTexts = new Set(options.learnedHost?.map((key) => formatValue(key)));
   const compiled = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
       loadFiles(
@@ -2479,6 +2512,8 @@ export const compileToJsTla = (
   const intl = getHostIntl(
     files.map((file) => file.sourceFile),
     runtime.realm.getLocale === undefined ? new Set<string>() : words,
+    getLearnedHostKeys(learnedHost, "intl"),
+    runtime.realm.timeZone,
   );
   const hostDefinitions: CodeDefinition[] = [
     {
@@ -2533,6 +2568,7 @@ export const compileToJsTla = (
         intl.strings,
         intl.literals,
         runtime.realm,
+        getLearnedHostKeys(learnedHost, "locale").map(getUnitsText),
       ),
     },
     {
@@ -2722,6 +2758,9 @@ export const compileToJsTla = (
   );
   const viewed = new Set(view.module.definitions.map((definition) => definition.name));
   const stubs = leaves.filter((leaf) => viewed.has(leaf.name));
+  const hostLearn = isHostLearned
+    ? `ProgramHostLearn(key) == Assert(FALSE, "tla-ts can't learn more than ${MOST_LEARNED_HOST_KEYS} answers of the host's Intl as the program runs")`
+    : `ProgramHostLearn(key) == [found |-> "unknown"]`;
   const getParts = <Tree>(
     ordered: ReturnType<typeof sortDefinitions>,
     getTree: (definition: CodeDefinition) => Tree | undefined,
@@ -2741,6 +2780,7 @@ export const compileToJsTla = (
     ),
     steps,
     ...(model.assumptions ?? []),
+    hostLearn,
     "====",
     "",
   ];
@@ -2779,12 +2819,28 @@ export const compileToJsTla = (
     codeLength: laidOut.length,
     preparedModules: [...runtime.modules, view, code.programCode],
     typelessModules: compiled.typelessModules,
-    learnEvalSource: (key) =>
+    learnKeys: (keys) =>
       compileToJsTla(source, fileName, runtime, {
         isModule,
         model,
         system,
-        learned: [...learned, getLearnedSource(key)],
+        learned: [
+          ...learned,
+          ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
+        ],
+        learnedHost: [
+          ...(options.learnedHost ?? []),
+          ...new Map(
+            keys.flatMap((key): [string, Value][] =>
+              key !== undefined && isHostKey(key) ? [[formatValue(key), key]] : [],
+            ),
+          ).values(),
+        ],
       }),
+    answerHost:
+      runtime.realm.getLocale === undefined || isHostLearned
+        ? undefined
+        : (key) =>
+            learnedHostTexts.has(formatValue(key)) ? undefined : getHostAnswer(key, runtime.realm),
   };
 };
