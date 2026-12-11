@@ -15,13 +15,9 @@ import { getDependencyValues, Goal, mkDependencyLeaf } from "../../src/prover/sm
 import { lia2pb } from "../../src/prover/smt/solver/lia2pb";
 import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter-options";
 import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 5000 }, (line) => output.push(line));
-  return output.join("\n").split("\n");
-};
+const run = (lines: string[]) => runSmtlib(lines, 5000).join("\n").split("\n");
 
 describe("a sum of one term is what Z3 5.3.2 makes of it", () => {
   it("frees the ids of to_int's one-term sums in Z3's order", () => {

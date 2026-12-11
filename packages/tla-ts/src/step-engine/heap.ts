@@ -1,12 +1,17 @@
 import {
   applyFunction,
+  CanonicalPage,
+  combineFunctions,
   compareValues,
+  createFunction,
   createSortedRecord,
   findKeyPosition,
   getFieldSlots,
   getRecordShape,
   getShape,
   getSequenceElements,
+  hashInsertedEntry,
+  insertSortedEntry,
   isElementOf,
   type FunctionValue,
   type Value,
@@ -51,6 +56,8 @@ export const createEnvironmentLayout = (names: string[]): EnvironmentLayout => (
   builtShape: createShape(getBuiltNames(names, true)),
 });
 
+export const DECLARATIVE_KINDS = new Set(["declarative", "catch", "function", "module"]);
+
 export const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
 
@@ -62,15 +69,22 @@ export interface Field {
 export const createField = (name: string): Field => ({ name, slots: getFieldSlots(name) });
 
 export const FIELDS = {
+  args: createField("args"),
   b: createField("b"),
   bare: createField("bare"),
   base: createField("base"),
   body: createField("body"),
+  boundCompare: createField("boundCompare"),
+  boundFormat: createField("boundFormat"),
+  buffer: createField("buffer"),
   c: createField("c"),
   callable: createField("callable"),
   callers: createField("callers"),
+  capability: createField("capability"),
+  cells: createField("cells"),
   class: createField("class"),
   classCtor: createField("classCtor"),
+  cleanupCallback: createField("cleanupCallback"),
   code: createField("code"),
   configurable: createField("configurable"),
   constant: createField("constant"),
@@ -79,9 +93,13 @@ export const FIELDS = {
   ctx: createField("ctx"),
   data: createField("data"),
   deadline: createField("deadline"),
+  decorators: createField("decorators"),
   deferred: createField("deferred"),
+  deferredNamespace: createField("deferredNamespace"),
   deletable: createField("deletable"),
   description: createField("description"),
+  destroy: createField("destroy"),
+  disposables: createField("disposables"),
   done: createField("done"),
   e: createField("e"),
   enumerable: createField("enumerable"),
@@ -89,6 +107,7 @@ export const FIELDS = {
   environments: createField("environments"),
   envs: createField("envs"),
   envsHeld: createField("envsHeld"),
+  error: createField("error"),
   exitCode: createField("exitCode"),
   exportName: createField("exportName"),
   exports: createField("exports"),
@@ -98,14 +117,21 @@ export const FIELDS = {
   fields: createField("fields"),
   file: createField("file"),
   fn: createField("fn"),
+  forced: createField("forced"),
+  form: createField("form"),
   frame: createField("frame"),
   gen: createField("gen"),
   get: createField("get"),
   globalEnv: createField("globalEnv"),
+  handler: createField("handler"),
   has: createField("has"),
+  home: createField("home"),
   host: createField("host"),
+  hostHandler: createField("hostHandler"),
+  hostImport: createField("hostImport"),
   i: createField("i"),
   id: createField("id"),
+  imports: createField("imports"),
   init: createField("init"),
   initializers: createField("initializers"),
   intrinsics: createField("intrinsics"),
@@ -124,19 +150,29 @@ export const FIELDS = {
   length: createField("length"),
   lets: createField("lets"),
   lex: createField("lex"),
+  loaded: createField("loaded"),
   localExports: createField("localExports"),
   localName: createField("localName"),
   m: createField("m"),
+  mapData: createField("mapData"),
+  mag: createField("mag"),
+  meta: createField("meta"),
   mode: createField("mode"),
   module: createField("module"),
+  moduleSource: createField("moduleSource"),
   modules: createField("modules"),
   mutable: createField("mutable"),
   name: createField("name"),
   names: createField("names"),
+  namespace: createField("namespace"),
   neg: createField("neg"),
+  newTarget: createField("newTarget"),
   next: createField("next"),
+  node: createField("node"),
+  obj: createField("obj"),
   objects: createField("objects"),
   objs: createField("objs"),
+  out: createField("out"),
   outer: createField("outer"),
   pages: createField("pages"),
   parts: createField("parts"),
@@ -144,13 +180,20 @@ export const FIELDS = {
   privateCount: createField("privateCount"),
   privateMethods: createField("privateMethods"),
   privs: createField("privs"),
+  promise: createField("promise"),
   props: createField("props"),
   proto: createField("proto"),
   randomKeys: createField("randomKeys"),
   realm: createField("realm"),
   realmId: createField("realmId"),
   realms: createField("realms"),
+  reject: createField("reject"),
+  required: createField("required"),
+  resolve: createField("resolve"),
+  result: createField("result"),
+  run: createField("run"),
   s: createField("s"),
+  segmenter: createField("segmenter"),
   set: createField("set"),
   setData: createField("setData"),
   size: createField("size"),
@@ -165,18 +208,23 @@ export const FIELDS = {
   symbol: createField("symbol"),
   symbolRegistry: createField("symbolRegistry"),
   syms: createField("syms"),
+  taken: createField("taken"),
   target: createField("target"),
   task: createField("task"),
   tasks: createField("tasks"),
+  templates: createField("templates"),
   text: createField("text"),
   this: createField("this"),
   thisMode: createField("thisMode"),
+  time: createField("time"),
   type: createField("type"),
   units: createField("units"),
+  v: createField("v"),
   value: createField("value"),
   var: createField("var"),
   waiters: createField("waiters"),
   weakMapData: createField("weakMapData"),
+  weakRefTarget: createField("weakRefTarget"),
   weakSetData: createField("weakSetData"),
   writable: createField("writable"),
   writeMark: createField("writeMark"),
@@ -232,6 +280,106 @@ export const lookup = (value: Value, key: Value): Value | undefined => {
   if (value.domain.length === 0) return undefined;
   const position = findKeyPosition(value, key);
   return position === -1 ? undefined : value.range[position];
+};
+
+const isFlatRecord = (record: FunctionValue) => {
+  if (record.writtenKeys !== undefined) return false;
+  for (let index = 0; index < record.domain.length; index++) {
+    const field = record.range[index];
+    if (
+      typeof record.domain[index] !== "string" ||
+      (typeof field !== "number" && typeof field !== "string")
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const compareFlatRecords = (left: Value, right: Value) => {
+  if (left === right) {
+    return isFunctionValue(left) && isFlatRecord(left) ? compareValues(left, right) : undefined;
+  }
+  if (
+    !isFunctionValue(left) ||
+    !isFunctionValue(right) ||
+    left.writtenKeys !== undefined ||
+    right.writtenKeys !== undefined ||
+    left.costModel !== undefined ||
+    right.costModel !== undefined ||
+    left.domain.length !== right.domain.length ||
+    (left.domain !== right.domain && !(getShape(left) > 0 && getShape(left) === getShape(right)))
+  ) {
+    return undefined;
+  }
+  const leftRange = left.range;
+  const rightRange = right.range;
+  for (let index = 0; index < leftRange.length; index++) {
+    const leftField = leftRange[index];
+    const rightField = rightRange[index];
+    if (typeof leftField === "number" && typeof rightField === "number") {
+      const difference = leftField - rightField;
+      if (difference !== 0) return difference;
+    } else if (leftField !== rightField || typeof leftField !== "string") {
+      return undefined;
+    }
+  }
+  return 0;
+};
+
+const hasFieldNames = (value: Value) =>
+  isFunctionValue(value) &&
+  value.domain.length > 0 &&
+  typeof value.domain[value.domain.length - 1] === "string";
+
+export const findRecordKey = (map: Value, key: Value) => {
+  if (!isFunctionValue(map) || map instanceof CanonicalPage || !hasFieldNames(key)) {
+    return undefined;
+  }
+  const domain = map.domain;
+  if (domain.length === 0) return -1;
+  if (typeof domain[0] !== "object" || (domain.length <= 8 && domain.includes(key))) {
+    return undefined;
+  }
+  let low = 0;
+  let high = domain.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const comparison = compareFlatRecords(domain[middle], key);
+    if (comparison === undefined) return undefined;
+    if (comparison === 0) return middle;
+    if (comparison < 0) low = middle + 1;
+    else high = middle - 1;
+  }
+  return -1;
+};
+
+const findRecordInsertion = (map: FunctionValue, key: Value) => {
+  const domain = map.domain;
+  if (domain.length === 0) return 0;
+  if (domain.length === 1) {
+    const comparison = compareFlatRecords(key, domain[0]);
+    return comparison === undefined || comparison === 0 ? undefined : comparison < 0 ? 0 : 1;
+  }
+  let low = 0;
+  let high = domain.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const comparison = compareFlatRecords(domain[middle], key);
+    if (comparison === undefined || comparison === 0) return undefined;
+    if (comparison < 0) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+};
+
+export const insertRecordKey = (holder: Value, map: FunctionValue, key: Value, value: Value) => {
+  const position = findRecordInsertion(map, key);
+  const inserted =
+    position === undefined ? undefined : insertSortedEntry(map, position, key, value);
+  if (inserted === undefined) return combineFunctions(createFunction([[key, value]]), map);
+  hashInsertedEntry(holder, map, inserted, key, value);
+  return inserted;
 };
 
 const compareUnits = (units: Value, text: string) => {

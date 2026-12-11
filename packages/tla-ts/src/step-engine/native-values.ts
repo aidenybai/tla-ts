@@ -188,6 +188,11 @@ export const dataDesc = (
 const INT_LIMIT = 1073741824;
 const view = new DataView(new ArrayBuffer(8));
 
+export const hasNoLimbs = (number: number) =>
+  !Number.isFinite(number) ||
+  Object.is(number, -0) ||
+  (Number.isInteger(number) && Math.abs(number) < INT_LIMIT);
+
 export const numberToTla = (number: number): Value => {
   const constants = registers.constants;
   const emptyTuple = constants.emptyTuple;
@@ -241,17 +246,34 @@ export const numberFromTla = (record: Value): number => {
   return isNegative ? -magnitude : magnitude;
 };
 
-export const stringToUnits = (text: string): FunctionValue =>
-  createTuple(Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)));
+export const stringToUnits = (text: string): FunctionValue => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const units = new Array<Value>(text.length);
+  for (let index = 0; index < text.length; index++) units[index] = text.charCodeAt(index);
+  return createTuple(units);
+};
+
+const assertCodeUnits: (elements: Value[]) => asserts elements is number[] = (elements) => {
+  for (let index = 0; index < elements.length; index++) getNumber(elements[index]);
+};
+
+const UNITS_CHUNK = 8192;
 
 export const unitsToString = (units: Value): string => {
   const elements = getList(units);
+  assertCodeUnits(elements);
+  if (elements.length <= UNITS_CHUNK) return String.fromCharCode(...elements);
   let text = "";
-  for (let index = 0; index < elements.length; index++) {
-    text += String.fromCharCode(getNumber(elements[index]));
+  for (let start = 0; start < elements.length; start += UNITS_CHUNK) {
+    text += String.fromCharCode(...elements.slice(start, start + UNITS_CHUNK));
   }
   return text;
 };
+
+export const unitsToNames = (list: Value): string[] => getList(list).map(unitsToString);
+
+export const namesToUnits = (names: string[]): FunctionValue =>
+  createTuple(names.map(stringToUnits));
 
 export const keyToTla = (key: NKey): Value => {
   if (key instanceof NSym) return key.tla;
@@ -463,7 +485,7 @@ export const getBucket = (key: string) => {
 
 export type NKey = string | NSym;
 
-export const getPropertyKey = (value: NativeValue): NKey => {
+const getPropertyKey = (value: NativeValue): NKey => {
   if (typeof value !== "string" && !(value instanceof NSym)) {
     throw new TlaStepEngineFallback("a property key that isn't one");
   }

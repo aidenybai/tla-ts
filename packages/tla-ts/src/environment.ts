@@ -1,3 +1,4 @@
+import { getBuiltBody } from "./lazy-body";
 import {
   getArgumentName,
   getChildren,
@@ -19,7 +20,7 @@ import type { ModuleOperator } from "./check";
 import type { ModelConfig } from "./config";
 import { getEntryCode, generateOperator } from "./codegen";
 import { applyConfig, createScopedOverrides, type CopySource } from "./environment-config";
-import { createNativeCompiler } from "./js-tla-evaluator";
+import type { Natives } from "./js-tla-native";
 import type { FileSystem } from "./json";
 import {
   createSanyError,
@@ -28,7 +29,6 @@ import {
   formatSanyWarnings,
   TlaEvaluationError,
   TlaHeapBudgetError,
-  TlaSharedBaseError,
   TlaSyntaxError,
   TlaTypeScriptError,
   type SanyError,
@@ -44,7 +44,6 @@ import {
   type Context,
   type Environment,
   type Scope,
-  type StartupDefinition,
   type StartupModule,
   type StartupSubstitute,
 } from "./evaluate";
@@ -146,8 +145,6 @@ import { formatPrompt } from "./tlc/messages";
 import {
   createDefinitionFacts,
   isReevaluationShown,
-  isWideDefinition,
-  type BaseFacts,
   type LetOwners,
   type LocalFacts,
   type PreparedFacts,
@@ -161,6 +158,8 @@ interface EnvironmentOptions {
   source: string | Module;
   loadModule: ((name: string) => string | undefined) | undefined;
   preparedModules?: readonly PreparedModule[];
+  /** The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads. */
+  natives?: Natives;
   // Receives the levels SANY's checks found for the definitions of each module they checked.
   onModuleLevels?: (module: Module, levels: (OperatorLevels | undefined)[]) => void;
   /** Receives each module whose definitions the plain check accepted, with what records the check. */
@@ -194,48 +193,18 @@ interface EnvironmentOptions {
   environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
   isCovered?: boolean;
-  base?: EnvironmentBase;
-  ownModule?: string;
-}
-
-interface LinkedBase {
-  definitions: ReadonlyMap<string, Definition>;
-  preparedLevels: ReadonlyMap<string, OperatorLevels>;
-  preparedTexts: readonly string[];
-  narrowDefinitions: ReadonlySet<Definition>;
-  theorems: ReadonlyMap<string, SourceRange>;
-  parameterized: ReadonlyMap<string, boolean>;
-  unresolvedBodyKeys: ReadonlySet<string>;
-  builtins: ReadonlyMap<string, Builtin>;
-  standardExports: ReadonlyMap<string, Symbols>;
-  standardSources: ReadonlyMap<string, LinkedModule>;
-  replacedDefinitions: ReadonlyMap<string, Definition>;
-  linkedModules: ReadonlyMap<string, LinkedModule>;
-  checkedModules: ReadonlyMap<string, LinkedModule>;
-  linkOrder: readonly LinkedModule[];
-  dependencies: ReadonlyMap<string, Set<string>>;
-  usedModules: ReadonlySet<string>;
-  copyCount: number;
-  acceptedModules: ReadonlySet<Module>;
-}
-
-export interface EnvironmentBase {
-  link: LinkedBase;
-  facts: BaseFacts;
-  startupValues: readonly (Value | undefined)[];
-  startup: BaseStartup;
-}
-
-interface BaseStartup {
-  modules: readonly StartupModule[];
-  origins: ReadonlyMap<string, LinkedModule>;
-  starts: ReadonlyMap<string, readonly StartupDefinition[]>;
 }
 
 export interface RuntimeInvariant {
   name: string;
   module: string | undefined;
 }
+
+// V8 keeps the variables that any closure in a function captures alive with each closure, so the deferred record closes over only its arguments.
+const deferPlainRecord =
+  (...args: Parameters<typeof recordPlainModule>) =>
+  () =>
+    recordPlainModule(...args);
 
 const RUNTIME_VARIABLES = ["TLCGet", "Trace", "CounterExample"];
 export interface ResolvedModuleOperator extends ModuleOperator {
@@ -251,13 +220,7 @@ export interface Specification {
   moduleOperators: ResolvedModuleOperator[];
   runtimeInvariants: RuntimeInvariant[];
   rootName: string;
-  linkedBase: LinkedBase | undefined;
-  baseStartup: Omit<BaseStartup, "starts"> | undefined;
   linkTraceOperator: (() => ResolvedModuleOperator) | undefined;
-  getStartupDefinitions: (
-    module: string | undefined,
-    names: readonly string[],
-  ) => StartupDefinition[] | undefined;
 }
 
 export interface InstanceAction {
@@ -441,23 +404,22 @@ export const createEnvironment = (
     typeof options.source === "string"
       ? order.getModule(undefined, options.source)
       : options.source;
-  const base = options.base?.link;
-  const definitions = new Map<string, Definition>(base?.definitions);
+  const definitions = new Map<string, Definition>();
   // The levels of the definitions of the prepared modules that SANY's checks accepted, by key.
-  const preparedLevels = new Map<string, OperatorLevels>(base?.preparedLevels);
-  const preparedTexts = [...(base?.preparedTexts ?? [])];
+  const preparedLevels = new Map<string, OperatorLevels>();
+  const preparedTexts: string[] = [];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
   const preparedFacts = new Map<Definition, PreparedFacts>();
   const letOwners = new Set<LetOwners>();
-  const narrowDefinitions = new Set<Definition>(base?.narrowDefinitions);
-  const theorems = new Map<string, SourceRange>(base?.theorems);
+  const narrowDefinitions = new Set<Definition>();
+  const theorems = new Map<string, SourceRange>();
   const unlinkedDefinitions = new Map<string, () => void>();
   const getLinkedDefinition = (key: string) => {
     unlinkedDefinitions.get(key)?.();
     return definitions.get(key);
   };
-  const parameterized = new Map<string, boolean>(base?.parameterized);
-  const unresolvedBodyKeys = new Set<string>(base?.unresolvedBodyKeys);
+  const parameterized = new Map<string, boolean>();
+  const unresolvedBodyKeys = new Set<string>();
   const copySources = new Map<string, CopySource>();
   const exportedCopies = new Set<string>();
   const substitutedDefinitions = new Set<Definition>();
@@ -483,11 +445,11 @@ export const createEnvironment = (
     ),
   );
   const builtins = new Map<string, Builtin>(
-    base?.builtins ?? CORE_OPERATORS.map((operator) => [operator.name, operator]),
+    CORE_OPERATORS.map((operator) => [operator.name, operator]),
   );
-  const standardExports = new Map<string, Symbols>(base?.standardExports);
-  const standardSources = new Map<string, LinkedModule>(base?.standardSources);
-  const replacedDefinitions = new Map<string, Definition>(base?.replacedDefinitions);
+  const standardExports = new Map<string, Symbols>();
+  const standardSources = new Map<string, LinkedModule>();
+  const replacedDefinitions = new Map<string, Definition>();
   const getReplacedLevelDefinition = (key: string, name: string) =>
     getSignatureLevels(name) === undefined ? replacedDefinitions.get(key) : undefined;
   // SANY levels the source definition of an operator that a Java override replaces.
@@ -527,17 +489,21 @@ export const createEnvironment = (
       }
     };
   }
+  const print = (text: string) => {
+    runtime.printed++;
+    options.print(text);
+  };
   runtime.printPrompt =
     options.printPrompt ??
     ((text, code) => options.print(formatPrompt(runtime.isTool, text, code)));
   runtime.properties = new Map(options.systemProperties);
-  const linkedModules = new Map<string, LinkedModule>(base?.linkedModules);
-  const checkedModules = new Map<string, LinkedModule>(base?.checkedModules);
-  const linkOrder = [...(base?.linkOrder ?? [])];
-  const dependencies = new Map<string, Set<string>>(base?.dependencies);
+  const linkedModules = new Map<string, LinkedModule>();
+  const checkedModules = new Map<string, LinkedModule>();
+  const linkOrder: LinkedModule[] = [];
+  const dependencies = new Map<string, Set<string>>();
   const loading: Set<string>[] = [];
   const linking: string[] = [];
-  const usedModules = new Set<string>(base?.usedModules);
+  const usedModules = new Set<string>();
 
   const useModule = (name: string, used: Iterable<string>) => {
     for (const closure of [usedModules, ...loading]) {
@@ -545,7 +511,7 @@ export const createEnvironment = (
       for (const dependency of Array.from(used)) closure.add(dependency);
     }
   };
-  let copyCount = base?.copyCount ?? 0;
+  let copyCount = 0;
   const createName = (name: string) => `${name}#${copyCount++}`;
   const originalNames = new Map<string, string>();
   const instanceChecks: InstanceLevelCheck[] = [];
@@ -683,7 +649,7 @@ export const createEnvironment = (
   const addStandardModule = (name: string): Symbols | undefined => {
     const cached = standardExports.get(name);
     if (cached) return cached;
-    const operators = getStandardOperators(name, options.print, runtime, options.files);
+    const operators = getStandardOperators(name, print, runtime, options.files);
     if (!operators) return undefined;
     for (const dependency of STANDARD_DEPENDENCIES.get(name) ?? []) addStandardModule(dependency);
     const exported: Symbols = new Map();
@@ -801,7 +767,7 @@ export const createEnvironment = (
   };
   const uncheckedModules: Module[] = [];
 
-  const acceptedModules = new Set<Module>(base?.acceptedModules);
+  const acceptedModules = new Set<Module>();
   const loadModule = (name: string, importer: string) => {
     const prepared = order.getPreparedModule(name);
     if (prepared?.levels && runtime.version === "master") {
@@ -953,7 +919,7 @@ export const createEnvironment = (
       ANNOTATED_OVERRIDE_MODULES.has(name) || options.overriddenModules?.has(name) === true;
     for (const operator of getJavaOverrides(
       name,
-      options.print,
+      print,
       runtime,
       options.files,
       evaluateReplaced,
@@ -961,6 +927,7 @@ export const createEnvironment = (
       options.overriddenModules,
       options.environmentVariables ?? new Map(),
       linked.module.definitions.map((definition) => definition.name),
+      options.natives,
     ) ?? []) {
       const symbol = linked.visible.get(operator.name);
       if (symbol?.kind !== "Definition") continue;
@@ -2155,7 +2122,7 @@ export const createEnvironment = (
       if (recorded?.isPrefix === isPrefix) return replayPlainModule(checked, recorded);
       const result = checkPlainModule(checked, plainContext, isPrefix);
       if (result) {
-        options.onPlainModule?.(parsed, () => recordPlainModule(checked, result, isPrefix));
+        options.onPlainModule?.(parsed, deferPlainRecord(checked, result, isPrefix));
       }
       return result;
     };
@@ -2248,6 +2215,7 @@ export const createEnvironment = (
       if (
         definition.kind === "Operator" &&
         accepted === undefined &&
+        getBuiltBody(definition) !== undefined &&
         isUnresolved(definition.body)
       ) {
         unresolvedBodyKeys.add(key);
@@ -2376,70 +2344,6 @@ export const createEnvironment = (
     return linked;
   };
 
-  const linkBase = (ownModule: string): LinkedBase => {
-    for (const name of root.extends.filter((innerName) => innerName !== ownModule))
-      if (!getStandardSymbols(name)) getLinkedModule(name, root.name);
-    const isAccepted =
-      [...linkedModules.values()].every(
-        (linked) => acceptedModules.has(linked.module) && linked.module.instances.length === 0,
-      ) &&
-      instanceChecks.length + semanticErrors.length + warnings.length === 0 &&
-      [
-        unlinkedDefinitions,
-        copySources,
-        substitutedDefinitions,
-        instanceParams,
-        originalNames,
-        letInstances,
-        locallyInstantiated,
-        statementLevels,
-        instanceActions,
-        instanceNames,
-        qualifiedNames,
-        builtinAliases,
-      ].every((collection) => collection.size === 0);
-    if (!isAccepted) {
-      throw new TlaSharedBaseError(
-        "base-unaccepted",
-        "a module they share links other than as SANY's checks accepted it",
-      );
-    }
-    return {
-      definitions: new Map(definitions),
-      preparedLevels: new Map(preparedLevels),
-      preparedTexts: [...preparedTexts],
-      narrowDefinitions: new Set([
-        ...narrowDefinitions,
-        ...[...definitions.values()].filter(
-          (definition) =>
-            !narrowDefinitions.has(definition) && !isWideDefinition(definition, new Set()),
-        ),
-      ]),
-      theorems: new Map(theorems),
-      parameterized: new Map(parameterized),
-      unresolvedBodyKeys: new Set(unresolvedBodyKeys),
-      builtins: new Map(builtins),
-      standardExports: new Map(standardExports),
-      standardSources: new Map(standardSources),
-      replacedDefinitions: new Map(replacedDefinitions),
-      linkedModules: new Map(linkedModules),
-      checkedModules: new Map(checkedModules),
-      linkOrder: [...linkOrder],
-      dependencies: new Map(dependencies),
-      usedModules: new Set(usedModules),
-      copyCount,
-      acceptedModules: new Set(acceptedModules),
-    };
-  };
-  if (base !== undefined) {
-    for (const name of standardExports.keys())
-      for (const operator of getStandardOperators(name, options.print, runtime, options.files) ??
-        [])
-        builtins.set(operator.name, operator);
-    for (const entry of [...linkedModules, ...standardSources])
-      overrideWithJava(entry[0], entry[1]);
-  }
-  const linkedBase = options.ownModule === undefined ? undefined : linkBase(options.ownModule);
   const linkedRoot = linkTopLevel(root).linked;
   const traceFile = options.traceFile;
   const traceOperator: ModuleOperator | undefined =
@@ -2475,8 +2379,6 @@ export const createEnvironment = (
   const isTraceLinkedLate =
     traceOperator !== undefined &&
     options.isSanyReported === true &&
-    base === undefined &&
-    options.ownModule === undefined &&
     (options.moduleOperators ?? []).length === 0 &&
     (options.runtimeInvariants ?? []).length === 0 &&
     [...config.constants, ...config.substitutions].every((item) => item.module === undefined) &&
@@ -2624,8 +2526,6 @@ export const createEnvironment = (
     },
     assumptions.map((assumption) => assumption.expression),
     preparedFacts,
-    options.base?.facts,
-    linkedBase && [...new Set(linkedBase.definitions.values())],
     [...letOwners],
     options.localFacts,
     options.onLocalFacts,
@@ -2655,7 +2555,10 @@ export const createEnvironment = (
       generateOperator,
       compileEnabled,
       holdsComposition,
-      ...createNativeCompiler(),
+      ...(options.natives?.createNativeCompiler() ?? {
+        getNativeOperatorCode: () => undefined,
+        getNativeOperatorCount: () => 0,
+      }),
     },
     definitions,
     theorems,
@@ -2674,10 +2577,7 @@ export const createEnvironment = (
     variableLocations: linkedRoot.variableLocations,
     facts,
     narrowDefinitions,
-    startupValues: Array.from(
-      { length: facts.ids.size },
-      (_value, id): Value | undefined => options.base?.startupValues[id],
-    ),
+    startupValues: Array.from({ length: facts.ids.size }, (): Value | undefined => undefined),
     deferredStartup: new Set(),
     startupErrors: [],
     tlcEvalValues: new WeakMap(),
@@ -2760,8 +2660,6 @@ export const createEnvironment = (
   const nestedModules = new Set(linkOrder.flatMap((linked) => [...linked.modules.values()]));
   const getDefinitionKey = (linked: LinkedModule, name: string) =>
     linked.visible.get(name)?.key ?? name;
-  const baseStartup = options.base?.startup;
-  const ownModules = linkOrder.slice(base?.linkOrder.length ?? 0);
   const getOwnDefinitionOrder = order.createDefinitionOrder();
   const getStartupDefinitions = (linked: LinkedModule, names: readonly string[]) =>
     names.flatMap((name) => {
@@ -2772,17 +2670,6 @@ export const createEnvironment = (
         ? [{ definition, isOverride }]
         : [];
     });
-  const isStartShared =
-    ownModules.every((linked) => linked.module.instances.length === 0) &&
-    locallyInstantiated.size === 0;
-  const getModuleDefinitions = (linked: LinkedModule) => {
-    const name = getModuleName(linked);
-    const started = baseStartup?.starts.get(name ?? "");
-    const after = order.getDefinitionsAfterStart(name);
-    return isStartShared && started !== undefined && after !== undefined
-      ? [...started, ...getStartupDefinitions(linked, after)]
-      : getStartupDefinitions(linked, order.getDefinitionOrder(name));
-  };
   const getOrigins = (modules: readonly LinkedModule[]) =>
     modules.flatMap((linked) =>
       getOwnDefinitionOrder(getModuleName(linked)).map((name): [string, LinkedModule] => [
@@ -2790,7 +2677,7 @@ export const createEnvironment = (
         linked,
       ]),
     );
-  const origins = new Map([...(baseStartup?.origins ?? []), ...getOrigins(ownModules)]);
+  const origins = new Map(getOrigins(linkOrder));
   // TLC's SpecProcessor#processConstantDefns walks a module's whole context, inherited constants and definitions too, and skips each definition by the module it comes from.
   const getStartupModuleList = (modules: readonly LinkedModule[]) =>
     modules
@@ -2810,19 +2697,21 @@ export const createEnvironment = (
               : order
                   .getDeclarationOrder("constant", getModuleName(linked))
                   .flatMap((name) => moduleSubstitutes.get(name) ?? []),
-          definitions: getModuleDefinitions(linked),
+          definitions: getStartupDefinitions(
+            linked,
+            order.getDefinitionOrder(getModuleName(linked)),
+          ),
         };
       });
   return {
     environment,
     assumptions,
     instanceActions,
-    startupModules: [...(baseStartup?.modules ?? []), ...getStartupModuleList(ownModules)],
+    startupModules: getStartupModuleList(linkOrder),
     javaOverrides,
     moduleOperators,
     runtimeInvariants,
     rootName: root.name,
-    linkedBase,
     linkTraceOperator:
       traceOperator === undefined || !isTraceLinkedLate
         ? undefined
@@ -2835,13 +2724,5 @@ export const createEnvironment = (
             replaceTraceSpecArithmetic();
             return operator;
           },
-    baseStartup: linkedBase && {
-      modules: getStartupModuleList(linkedBase.linkOrder),
-      origins: new Map(getOrigins(linkedBase.linkOrder)),
-    },
-    getStartupDefinitions: (module, names) => {
-      const linked = module === undefined ? linkedRoot : linkedModules.get(module);
-      return linked && getStartupDefinitions(linked, names);
-    },
   };
 };

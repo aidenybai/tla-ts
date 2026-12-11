@@ -4,3 +4,10 @@ export class MissingRootError extends Error {
     this.name = "MissingRootError";
   }
 }
+
+export class UnsupportedProseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UnsupportedProseError";
+  }
+}

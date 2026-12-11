@@ -1,16 +1,24 @@
-import { type LetOwners, type LocalFacts, noteLetOwners } from "../../dependencies";
+import { type LetOwners, type LocalFacts, noteLetOwners, shareNumbers } from "../../dependencies";
 import { TlaError, TlaGraphError } from "../../errors";
 import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
-import type { PlainRecord } from "../../plain-module";
+import { getBuiltBody } from "../../lazy-body";
+import { type PlainRecord, replayDefinitionNames } from "../../plain-module";
 import type { PreparedModule } from "../../tlc/order";
 import { type CodeRows, installCodeStore, shareCodeRows } from "./code-store";
+import { layOutLazyModule, type ShippedLayout } from "./code-tree";
 import type { JsTlaRuntime } from "./prepare";
-import { layOutCode } from "./program-code";
+import { getCodeFacts } from "./program-code";
 
 type WorkerModule =
   | { kind: "runtime"; name: string }
   | { kind: "view"; names: readonly string[]; leaves: readonly string[] }
-  | { kind: "layout"; rows: CodeRows; parts: readonly (string | number)[] }
+  | {
+      kind: "layout";
+      rows: CodeRows;
+      parts: readonly (string | number)[];
+      shipped: ShippedLayout;
+      texts: PreparedModule["texts"];
+    }
   | { kind: "program" };
 
 interface ProgramModule {
@@ -33,12 +41,35 @@ const getWorkerModule = (prepared: PreparedModule): WorkerModule =>
   prepared.view !== undefined
     ? { kind: "view", names: prepared.view.names, leaves: prepared.view.leaves }
     : prepared.layout !== undefined
-      ? { kind: "layout", rows: shareCodeRows(prepared.layout.rows), parts: prepared.layout.parts }
+      ? {
+          kind: "layout",
+          rows: prepared.layout.rows,
+          parts: prepared.layout.parts,
+          shipped: prepared.layout.shipped,
+          texts: prepared.texts,
+        }
       : prepared.facts !== undefined
         ? { kind: "runtime", name: prepared.name }
         : { kind: "program" };
 
-export const encodeWorkerModules = (preparedModules: readonly PreparedModule[]): WorkerProgram => {
+const shareWorkerModule = (workerModule: WorkerModule): WorkerModule =>
+  workerModule.kind === "layout"
+    ? {
+        ...workerModule,
+        rows: shareCodeRows(workerModule.rows),
+        shipped: {
+          lines: shareNumbers(Int32Array, workerModule.shipped.lines),
+          columns: shareNumbers(Int32Array, workerModule.shipped.columns),
+          endColumns: shareNumbers(Int32Array, workerModule.shipped.endColumns),
+          trees: shareNumbers(Int32Array, workerModule.shipped.trees),
+          recordFields: workerModule.shipped.recordFields,
+        },
+      }
+    : workerModule;
+
+export const encodeWorkerModules = (
+  preparedModules: readonly PreparedModule[],
+): (() => WorkerProgram) => {
   const modules = preparedModules.map(getWorkerModule);
   const programs = preparedModules.filter((_prepared, index) => modules[index].kind === "program");
   const definitions = new Set<object>(programs.flatMap((prepared) => prepared.module.definitions));
@@ -53,7 +84,7 @@ export const encodeWorkerModules = (preparedModules: readonly PreparedModule[]):
     })),
     (holder, key) => key === "body" && definitions.has(holder),
   );
-  return { modules, graph };
+  return () => ({ modules: modules.map(shareWorkerModule), graph });
 };
 
 const withoutText = (prepared: Omit<PreparedModule, "text" | "tokens">): PreparedModule => ({
@@ -76,17 +107,27 @@ export const readWorkerProgram = (
       return runtime.getView(workerModule.names, workerModule.leaves);
     if (workerModule.kind === "layout") {
       installCodeStore(workerModule.rows);
-      const code = layOutCode(workerModule.parts);
       const letOwners: LetOwners = new WeakMap();
-      for (const definition of code.laidOut.module.definitions) {
-        noteLetOwners(definition, letOwners);
+      const laidOut = layOutLazyModule(
+        "ProgramCode",
+        workerModule.parts,
+        workerModule.shipped,
+        (definition, names) => {
+          if (names >= 0 && program.plain !== undefined) {
+            replayDefinitionNames(definition, program.plain, names);
+          }
+          noteLetOwners(definition, letOwners);
+        },
+      );
+      for (const definition of laidOut.module.definitions) {
+        if (getBuiltBody(definition) !== undefined) noteLetOwners(definition, letOwners);
       }
       return withoutText({
         name: "ProgramCode",
-        module: code.laidOut.module,
+        module: laidOut.module,
         levels: undefined,
-        texts: code.laidOut.texts,
-        ...code.facts,
+        texts: workerModule.texts,
+        ...getCodeFacts(workerModule.parts, laidOut.trees),
         plain: program.plain,
         letOwners,
       });

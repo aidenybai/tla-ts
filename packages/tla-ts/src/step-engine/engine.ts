@@ -12,6 +12,7 @@ export type Kind = "value" | "state" | "result" | "record" | "iterated";
 export interface Constants {
   undefinedValue: Value;
   nullValue: Value;
+  noPrivateEnvironment: Value;
   trueValue: Value;
   falseValue: Value;
   empty: ModelValue;
@@ -20,6 +21,7 @@ export interface Constants {
   makeCompletion: Shape;
   makeResult: Shape;
   makeTyped: Shape;
+  makeBigInt: Shape;
   makeObjectRef: Shape;
   makeDescriptor: Shape;
   makeBinding: Shape;
@@ -59,6 +61,7 @@ export const createConstants = (environment: Environment, getValue: (name: strin
   return {
     undefinedValue: getValue("Undefined@ESRuntime"),
     nullValue: getValue("Null@ESRuntime"),
+    noPrivateEnvironment: getValue("NoPrivateEnvironment@ESRuntime"),
     trueValue: getValue("True@ESRuntime"),
     falseValue: getValue("False@ESRuntime"),
     empty,
@@ -67,6 +70,7 @@ export const createConstants = (environment: Environment, getValue: (name: strin
     makeCompletion: createShape(["type", "value", "target"]),
     makeResult: createShape(["s", "c"]),
     makeTyped: createShape(["type", "value"]),
+    makeBigInt: createShape(["neg", "mag"]),
     makeObjectRef: createShape(["type", "id"]),
     makeDescriptor: createShape(["value", "writable", "get", "set", "enumerable", "configurable"]),
     makeBinding: createShape(["value", "mutable", "init", "strict", "deletable"]),
@@ -131,12 +135,14 @@ export interface Counts {
   entries: Map<string, number>;
   fallbacks: Map<string, number>;
   crossings: Map<string, number>;
+  pureCrossingSites: Map<string, number>;
 }
 
 export const counts: Counts = {
   entries: new Map(),
   fallbacks: new Map(),
   crossings: new Map(),
+  pureCrossingSites: new Map(),
 };
 
 export const addCount = (map: Map<string, number>, key: string) => {

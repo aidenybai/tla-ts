@@ -260,6 +260,16 @@ const VALUE_PAGE = 64;
 const VALUE_ENUMERATED_WITHIN = 128;
 export const VALUE_LAZY_RANGE = 256;
 const VALUE_NORMALIZE_ON_BUILD = 512;
+const VALUE_MARK_ON_BUILD = 1024;
+
+export interface SharedParts {
+  keys: Value[];
+  items: Value[];
+}
+
+export abstract class LazyRangeFunction {
+  abstract getSharedParts(): SharedParts | undefined;
+}
 
 export const markCanonical = (value: FunctionValue) => {
   value.flags |= VALUE_CANONICAL;
@@ -277,6 +287,13 @@ export const WEAK_CLASS_BITS = PROMISE_BITS + PAGE_SIZE / 32;
 export const ENTRY_CLASS_BITS = WEAK_CLASS_BITS + PAGE_SIZE / 32;
 export const REJECTION_BITS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
 export const EDGE_STARTS = REJECTION_BITS + PAGE_SIZE / 32;
+
+const hasRejectionBits = (edges: Int32Array) => {
+  for (let word = REJECTION_BITS; word < EDGE_STARTS; word++) {
+    if (edges[word] !== 0) return true;
+  }
+  return false;
+};
 
 export class CanonicalPage implements FunctionValue {
   readonly kind = "Function";
@@ -298,6 +315,7 @@ export class CanonicalPage implements FunctionValue {
   writtenSlots: Int32Array | undefined;
   made: Value[] | undefined = undefined;
   origin: CanonicalPage | undefined = undefined;
+  hasRejection: boolean;
 
   constructor(
     edges: Int32Array,
@@ -322,6 +340,7 @@ export class CanonicalPage implements FunctionValue {
     this.fingerprints = fingerprints;
     this.makeRecord = makeRecord;
     this.writtenSlots = writtenSlots;
+    this.hasRejection = hasRejectionBits(edges);
   }
 
   get range(): Value[] {
@@ -341,6 +360,7 @@ const makePageRecord = (page: CanonicalPage, slot: number): Value => {
     page.origin === undefined ? page.makeRecord(page, slot) : getPageRecord(page.origin, slot);
   page.records[slot] = record;
   if ((page.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeDeeply(record);
+  if ((page.flags & VALUE_MARK_ON_BUILD) !== 0) markNormalized(record);
   return record;
 };
 
@@ -375,7 +395,6 @@ const isPageHashReady = (page: CanonicalPage) =>
 const writePageRecord = (page: CanonicalPage, slot: number, record: Value) =>
   writePageRecords(page, [slot], [record]);
 
-/** A page with records written at slots, as EXCEPTs that write one at a time leave it. */
 export const writePageRecords = (page: CanonicalPage, slots: number[], values: Value[]) => {
   const writtenSlots = page.writtenSlots?.slice() ?? new Int32Array(PAGE_SIZE / 32);
   const records = page.records.slice();
@@ -804,9 +823,12 @@ export const setValueOptions = (options: ValueOptions) => {
   printing.isViewPrinted = options.isViewPrinted ?? false;
 };
 
-const viewTexts = new WeakMap<Record<string, Value>, () => string>();
+const viewTexts = new WeakMap<Record<string, Value>, (level: number | undefined) => string>();
 
-export const setViewText = (state: Record<string, Value>, getText: () => string) => {
+export const setViewText = (
+  state: Record<string, Value>,
+  getText: (level: number | undefined) => string,
+) => {
   if (printing.isViewPrinted) viewTexts.set(state, getText);
   return state;
 };
@@ -2002,7 +2024,7 @@ export const sortLikeFcnRcdValue = (domain: Value[], range: Value[]) => {
   return createSortedFunction(domain, range);
 };
 
-const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
+export const isMixedSet = (value: Value) => typeof value === "object" && value.kind === "MixedSet";
 
 export const hasLazyKeys = (domain: Value) =>
   isMixedSet(domain) ||
@@ -2057,6 +2079,30 @@ const markNormalizedWithin = (
   if (value.kind === "Function" && (value.flags & VALUE_DEEPLY_NORMALIZED) === 0) {
     value.flags |= VALUE_DEEPLY_NORMALIZED;
     value.writtenKeys = undefined;
+    if ((value.flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
+      value.flags |= VALUE_MARK_ON_BUILD;
+      const records = value.records;
+      for (let index = 0; index < records.length; index++) {
+        const record = records[index];
+        if (record !== undefined) pending = markNormalizedWithin(record, depth + 1, pending);
+      }
+      return pending;
+    }
+    const parts =
+      (value.flags & VALUE_LAZY_RANGE) !== 0 && value instanceof LazyRangeFunction
+        ? value.getSharedParts()
+        : undefined;
+    if (parts !== undefined) {
+      value.flags |= VALUE_MARK_ON_BUILD;
+      if ((value.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeParts(parts);
+      for (let index = 0; index < parts.keys.length; index++) {
+        pending = markNormalizedWithin(parts.keys[index], depth + 1, pending);
+      }
+      for (let index = 0; index < parts.items.length; index++) {
+        pending = markNormalizedWithin(parts.items[index], depth + 1, pending);
+      }
+      return pending;
+    }
     for (let index = 0; index < value.domain.length; index++) {
       pending = markNormalizedWithin(value.domain[index], depth + 1, pending);
       pending = markNormalizedWithin(value.range[index], depth + 1, pending);
@@ -2172,9 +2218,10 @@ const normalizeDeeplyWithin = (
   }
 };
 
-export const normalizeDeeply = (value: Value): void => {
-  const walked: (SetValue | FunctionValue)[] = [];
-  const deeper = normalizeDeeplyWithin(value, 0, undefined, walked);
+const finishNormalizing = (
+  deeper: Value[] | undefined,
+  walked: (SetValue | FunctionValue)[],
+): void => {
   for (let inner = deeper?.pop(); inner !== undefined; inner = deeper?.pop()) {
     normalizeDeeplyWithin(inner, 0, deeper, walked);
   }
@@ -2183,9 +2230,28 @@ export const normalizeDeeply = (value: Value): void => {
   }
 };
 
+export const normalizeDeeply = (value: Value): void => {
+  const walked: (SetValue | FunctionValue)[] = [];
+  finishNormalizing(normalizeDeeplyWithin(value, 0, undefined, walked), walked);
+};
+
+const normalizeParts = (parts: SharedParts) => {
+  for (let index = 0; index < parts.keys.length; index++) {
+    if (!isScalarValue(parts.keys[index])) markNormalized(parts.keys[index]);
+  }
+  const walked: (SetValue | FunctionValue)[] = [];
+  let deeper: Value[] | undefined;
+  for (let index = 0; index < parts.items.length; index++) {
+    const item = parts.items[index];
+    if (!isScalarValue(item)) deeper = normalizeDeeplyWithin(item, 1, deeper, walked);
+  }
+  finishNormalizing(deeper, walked);
+};
+
 export const finishLazyRange = (value: FunctionValue, made: FunctionValue) => {
   value.flags &= ~VALUE_LAZY_RANGE;
   if ((value.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeDeeply(made);
+  if ((value.flags & VALUE_MARK_ON_BUILD) !== 0) markNormalized(made);
 };
 
 export const normalizeShallowly = (value: Value): void => {
@@ -2566,6 +2632,43 @@ const combineSortedFunctions = (left: FunctionValue, right: FunctionValue): Func
     if (keys[index] !== combined.domain[index]) return setWrittenOrder(combined, keys);
   }
   return combined;
+};
+
+export const insertSortedEntry = (
+  functionValue: FunctionValue,
+  position: number,
+  key: Value,
+  value: Value,
+) => {
+  const domain = functionValue.domain;
+  const range = functionValue.range;
+  const length = domain.length;
+  if (length + 1 > getMaximumSetSize() || !isOrderless(key) || !hasOrderlessKeys(functionValue)) {
+    return undefined;
+  }
+  const keys = getWrittenKeys(functionValue);
+  // eslint-disable-next-line unicorn/no-new-array
+  const insertedDomain = new Array<Value>(length + 1);
+  // eslint-disable-next-line unicorn/no-new-array
+  const insertedRange = new Array<Value>(length + 1);
+  for (let index = 0; index < position; index++) {
+    insertedDomain[index] = domain[index];
+    insertedRange[index] = range[index];
+  }
+  insertedDomain[position] = key;
+  insertedRange[position] = value;
+  for (let index = position; index < length; index++) {
+    insertedDomain[index + 1] = domain[index];
+    insertedRange[index + 1] = range[index];
+  }
+  const inserted = createSortedFunction(insertedDomain, insertedRange);
+  inserted.flags |= VALUE_KEYS_ORDERLESS;
+  for (let index = 0; index <= length; index++) {
+    if ((index === 0 ? key : keys[index - 1]) !== insertedDomain[index]) {
+      return setWrittenOrder(inserted, [key].concat(keys));
+    }
+  }
+  return inserted;
 };
 
 const findDroppedKeys = (left: FunctionValue, right: FunctionValue) => {
@@ -5962,7 +6065,6 @@ export const findDomainPosition = (functionValue: FunctionValue, key: Value) => 
     : undefined;
 };
 
-/** The position of a key in a function's domain, or -1 where the domain lacks it. */
 export const findKeyPosition = (functionValue: FunctionValue, argument: Value) =>
   findKeyIndexLikeTlc(functionValue, argument, describeMissingArgument);
 
@@ -6440,7 +6542,45 @@ export const createChangedFunction = (source: FunctionValue, range: Value[]) => 
   return changed;
 };
 
-const setFunctionValue = (finite: FunctionValue, position: number, next: Value) => {
+const isHashedFunction = (value: Value): value is FunctionValue =>
+  typeof value === "object" &&
+  value.kind === "Function" &&
+  value.hash !== 0 &&
+  value.hash !== UNFINGERPRINTABLE_HASH;
+
+export const hashInsertedEntry = (
+  holder: Value,
+  functionValue: FunctionValue,
+  inserted: FunctionValue,
+  key: Value,
+  value: Value,
+) => {
+  if (typeof holder !== "object" || holder.kind !== "Function" || holder instanceof CanonicalPage) {
+    return;
+  }
+  const isHolderHashed = holder.hash !== 0 && holder.hash !== UNFINGERPRINTABLE_HASH;
+  if ((!isHolderHashed && holder.fingerprint === 0) || !isHashedFunction(functionValue)) return;
+  const domain = functionValue.domain;
+  const range = functionValue.range;
+  let isFingerprinted = holder.fingerprint !== 0 && functionValue.fingerprint !== 0;
+  for (let index = 0; index < domain.length; index++) {
+    const entryKey = domain[index];
+    const entryValue = range[index];
+    if (!isHashedFunction(entryKey) || !isHashedFunction(entryValue)) return;
+    isFingerprinted &&= entryKey.fingerprint !== 0 && entryValue.fingerprint !== 0;
+  }
+  const keyHash = getReadyHash(key);
+  if (keyHash === UNREADY_HASH || keyHash === UNFINGERPRINTABLE_HASH) return;
+  const valueHash = getReadyHash(value);
+  if (valueHash === UNREADY_HASH || valueHash === UNFINGERPRINTABLE_HASH) return;
+  const hash = (functionValue.hash + getEntryContribution(keyHash, valueHash)) | 0;
+  inserted.hash = hash;
+  if (isFingerprinted && hash !== UNREADY_HASH && hash !== UNFINGERPRINTABLE_HASH) {
+    inserted.fingerprint = (functionValue.fingerprint + getEntryFingerprint(key, value)) | 0;
+  }
+};
+
+export const setFunctionValue = (finite: FunctionValue, position: number, next: Value) => {
   const range = [...finite.range];
   const previous = finite.range[position];
   range[position] = next;
@@ -7170,6 +7310,69 @@ export const formatNormalizedCopies = (values: Value[]) => {
   return copier.copies.map((value) => formatValue(value, true, true));
 };
 
+const writeFunction = (
+  writer: ValueWriter,
+  value: FunctionValue | LazyFunctionValue,
+  isStrict: boolean,
+  isNormalized: boolean,
+): void => {
+  const functionValue =
+    value.kind !== "LazyFunction"
+      ? value
+      : printing.isExpanded || !value.source
+        ? toPrintedFunction(value)
+        : undefined;
+  if (functionValue === undefined) {
+    const source = value.kind === "LazyFunction" ? value.source : undefined;
+    if (!source) return writeText(writer, "<function>");
+    writeText(writer, "[");
+    for (let index = 0; index < source.parameters.length; index++) {
+      const parameter = source.parameters[index];
+      writeText(writer, `${index > 0 ? ", " : ""}${parameter.name} \\in `);
+      writeInner(writer, parameter.domain, false, false);
+    }
+    return writeText(writer, ` |-> <expression ${source.body}>]`);
+  }
+  if (functionValue.domain.length === 0 && isVersion174 && getFunctionClass(value) !== "tuple") {
+    return writeText(writer, "<< >>");
+  }
+  if (functionValue.domain.length === 0 && getFunctionClass(value) === "record") {
+    return writeText(writer, "[]");
+  }
+  const isRangeNormalized = isNormalized && getFunctionClass(value) !== "lambda";
+  if (isSequenceDomain(functionValue.domain)) {
+    if (functionValue.range.every((item) => typeof item === "number")) {
+      return writeText(writer, `<<${functionValue.range.join(", ")}>>`);
+    }
+    writeText(writer, "<<");
+    writeItems(writer, functionValue.range, ", ", isStrict, isRangeNormalized);
+    return writeText(writer, ">>");
+  }
+  const pairs = isNormalized
+    ? functionValue.domain.map((key, index) => [key, functionValue.range[index]])
+    : getPrintedPairs(functionValue);
+  if (
+    getFunctionClass(value) === "record" ||
+    functionValue.domain.every((key) => typeof key === "string" && isFieldName(key))
+  ) {
+    writeText(writer, "[");
+    for (let index = 0; index < pairs.length; index++) {
+      writeText(writer, `${index > 0 ? ", " : ""}${String(pairs[index][0])} |-> `);
+      writeInner(writer, pairs[index][1], isStrict, isRangeNormalized);
+    }
+    return writeText(writer, "]");
+  }
+  writeText(writer, "(");
+  for (let index = 0; index < pairs.length; index++) {
+    if (index > 0) writeText(writer, " @@ ");
+    // TLC's FcnRcdValue#deepNormalize normalizes a function's values but not its keys.
+    writeInner(writer, pairs[index][0], isStrict, false);
+    writeText(writer, " :> ");
+    writeInner(writer, pairs[index][1], isStrict, isRangeNormalized);
+  }
+  return writeText(writer, ")");
+};
+
 const writeValue = (
   writer: ValueWriter,
   value: Value,
@@ -7214,65 +7417,10 @@ const writeValue = (
       return writeText(writer, ")");
     case "Function":
     case "LazyFunction": {
-      const functionValue =
-        value.kind !== "LazyFunction"
-          ? value
-          : printing.isExpanded || !value.source
-            ? toPrintedFunction(value)
-            : undefined;
-      if (functionValue === undefined) {
-        const source = value.kind === "LazyFunction" ? value.source : undefined;
-        if (!source) return writeText(writer, "<function>");
-        writeText(writer, "[");
-        for (let index = 0; index < source.parameters.length; index++) {
-          const parameter = source.parameters[index];
-          writeText(writer, `${index > 0 ? ", " : ""}${parameter.name} \\in `);
-          writeInner(writer, parameter.domain, false, false);
-        }
-        return writeText(writer, ` |-> <expression ${source.body}>]`);
-      }
-      if (
-        functionValue.domain.length === 0 &&
-        isVersion174 &&
-        getFunctionClass(value) !== "tuple"
-      ) {
-        return writeText(writer, "<< >>");
-      }
-      if (functionValue.domain.length === 0 && getFunctionClass(value) === "record") {
-        return writeText(writer, "[]");
-      }
-      const isRangeNormalized = isNormalized && getFunctionClass(value) !== "lambda";
-      if (isSequenceDomain(functionValue.domain)) {
-        if (functionValue.range.every((item) => typeof item === "number")) {
-          return writeText(writer, `<<${functionValue.range.join(", ")}>>`);
-        }
-        writeText(writer, "<<");
-        writeItems(writer, functionValue.range, ", ", isStrict, isRangeNormalized);
-        return writeText(writer, ">>");
-      }
-      const pairs = isNormalized
-        ? functionValue.domain.map((key, index) => [key, functionValue.range[index]])
-        : getPrintedPairs(functionValue);
-      if (
-        getFunctionClass(value) === "record" ||
-        functionValue.domain.every((key) => typeof key === "string" && isFieldName(key))
-      ) {
-        writeText(writer, "[");
-        for (let index = 0; index < pairs.length; index++) {
-          writeText(writer, `${index > 0 ? ", " : ""}${String(pairs[index][0])} |-> `);
-          writeInner(writer, pairs[index][1], isStrict, isRangeNormalized);
-        }
-        return writeText(writer, "]");
-      }
-      writeText(writer, "(");
-      for (let index = 0; index < pairs.length; index++) {
-        if (index > 0) writeText(writer, " @@ ");
-        // TLC's FcnRcdValue#deepNormalize normalizes a function's values but not its keys.
-        writeInner(writer, pairs[index][0], isStrict, false);
-        writeText(writer, " :> ");
-        writeInner(writer, pairs[index][1], isStrict, isRangeNormalized);
-      }
-      return writeText(writer, ")");
+      const sets = setTrace.sets;
+      sets?.push(value);
+      writeFunction(writer, value, isStrict, isNormalized);
+      return writeSetEnd(writer, sets);
     }
     case "Operator":
       return writeText(
@@ -7358,9 +7506,13 @@ const formatJava = (format: string, args: string[]) => {
   return isFitting ? text : undefined;
 };
 
-export const formatState = (state: Record<string, Value>, previous?: Record<string, Value>) => {
+export const formatState = (
+  state: Record<string, Value>,
+  previous?: Record<string, Value>,
+  level?: number,
+) => {
   const getViewText = previous ? undefined : viewTexts.get(state);
-  if (getViewText) return getViewText();
+  if (getViewText) return getViewText(level);
   const entries = Object.entries(state);
   const alias = aliasNames.get(state);
   const isFormatted = alias !== undefined && "_format" in state;
@@ -7394,12 +7546,16 @@ export const formatFingerprintedState = (
   state: Record<string, Value>,
   previous: Record<string, Value> | undefined,
   fingerprinted: Value[],
+  level: number,
 ) => {
-  const text = formatState(state, previous);
+  const text = formatState(state, previous, level);
   for (const item of fingerprinted) markNormalized(item);
   return text;
 };
 
+export const formatInitialState = (state: Record<string, Value>) =>
+  formatState(state, undefined, 1);
+
 // TLCStateMut#toString evaluates the VIEW under -view, and what that throws while TLC reports an error escapes to TLC#process.
 export const formatErrorState = (state: Record<string, Value>) =>
-  withProcessException(() => formatState(state));
+  withProcessException(() => formatInitialState(state));

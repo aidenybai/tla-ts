@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness";
+import { DIST_CLI } from "./cli-harness";
 
 describe("the CLI with TypeScript files", () => {
   describe.each([
@@ -379,9 +380,7 @@ describe("the CLI with TypeScript files", () => {
       writeFileSync(join(directory, "kinds.ts"), getModel("count < 2"));
       const result = runCli(directory, ["kinds.ts"]);
       expect(result.status).not.toBe(0);
-      expect(result.stdout).toMatch(
-        /Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramCode is false/,
-      );
+      expect(result.stdout).toContain("Error: Invariant isSmall is violated by the initial state:");
       expect(result.stdout).not.toContain("The invariant of isSmall is equal to FALSE");
     });
   });
@@ -649,6 +648,61 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  describe("marks the objects of a startup table without building their records", () => {
+    const getSource = (most: number) => `export class Box {
+  readonly v: 0 | 1;
+  readonly label: string;
+  constructor(v: 0 | 1) {
+    this.v = v;
+    this.label = "b" + v;
+    Object.defineProperty(this, "hidden", { value: [v], enumerable: false });
+  }
+}
+export const measure = (box: Box) => {
+  const size = box.v * 2 + box.label.length;
+  if (size > ${most}) throw new RangeError("size " + size);
+  return size;
+};
+`;
+    const runMode = (directory: string, mode: string) =>
+      spawnSync(process.execPath, [DIST_CLI, "-strictThrows", "model.ts"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, TLA_TS_STEP_ENGINE: mode },
+      });
+    const getReport = (result: ReturnType<typeof runMode>) =>
+      result.stdout
+        .split("\n")
+        .filter((line) => !/seed|pid|Starting|Finished|at \(20/.test(line))
+        .join("\n");
+
+    it.each([
+      [3, "size 4"],
+      [4, "fits"],
+    ])("agrees with Node and JS.tla where a size must stay at most %s", (most, expected) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), getSource(most));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); try { model.measure(new model.Box(0)); model.measure(new model.Box(1)); console.log("fits"); } catch (error) { console.log(error.message); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(expected);
+      const native = runMode(directory, "differential");
+      const off = runMode(directory, "off");
+      expect(native.stderr).toBe("");
+      expect(native.status).toBe(expected === "fits" ? 0 : 10);
+      expect(native.stdout).toContain(
+        expected === "fits" ? "No error has been found" : "measure throws: size 4",
+      );
+      expect(getReport(native)).toBe(getReport(off));
+    });
+  });
+
   describe("checks no export of a module whose exported functions it calls none of", () => {
     const getModule = (expected: number) =>
       `export const apply = (f: (value: unknown) => value is number) => f(0);\nconst total = [1].length;\nif (total !== ${expected}) throw new RangeError("total " + total);\n`;
@@ -908,5 +962,173 @@ describe("the CLI with TypeScript files", () => {
         "tla-ts calls no shoutAll: its parameter texts is an array of any, whose values tla-ts can't list\n",
       );
     });
+
+    it("gives the reason it can't list an array instead of calling it an object with methods", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "lib.ts"),
+        [
+          "export const countRows = (rows: number[][]) => rows.length;",
+          "export const countWaits = (waits: Promise<number>[]) => waits.length;",
+          "",
+        ].join("\n"),
+      );
+      const result = runCli(directory, ["lib.ts"]);
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain(
+        [
+          "tla-ts calls no countRows: its parameter rows takes values it can't list: number[][] isn't finite: it has more than 1000000 values, which TLC lists at most",
+          "tla-ts calls no countWaits: its parameter waits takes values it can't list: its type nests more than 24 types",
+          "",
+        ].join("\n"),
+      );
+    });
+  });
+
+  describe("checks on the heap model where the lowered state stops at a value", () => {
+    const stepped =
+      "let config = { max: 2 };\nexport const freeze = (): void => {\n  config = Object.freeze({ max: 2 });\n};\nexport const isSmall = (): boolean => config.max <= 2;\n";
+    const getStarts = (stdout: string) => stdout.match(/^Starting\.\.\. \(/gm)?.length;
+
+    it.each([
+      [
+        "a frozen object that a step assigns",
+        stepped,
+        "model.freeze(); console.log(JSON.stringify(model.isSmall()));",
+        "true",
+      ],
+      [
+        "a built-in function that a binding keeps",
+        "const fns = { max: Math.max };\nexport const f = (x: 1 | 2): number => fns.max(x, 1);\n",
+        "console.log(JSON.stringify([model.f(1), model.f(2)]));",
+        "[1,2]",
+      ],
+    ])("passes as Node does for %s", (_value, source, calls, expected) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); ${calls}`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      expect(node.stdout.trim()).toBe(expected);
+      const result = runCli(directory, ["model.ts"]);
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).toContain("No error has been found");
+      expect(result.stdout).not.toContain("lowered state");
+      expect(getStarts(result.stdout)).toBe(1);
+    });
+
+    it.each([[["-simulate", "num=3"]], [["-dfid", "3"]], [["-workers", "2"]]])(
+      "passes with %j",
+      (args) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "model.ts"), stepped);
+        const result = runCli(directory, [...args, "model.ts"]);
+        expect(getExit(result)).toEqual([0, ""]);
+        expect(result.stdout).not.toContain("lowered state");
+        expect(getStarts(result.stdout)).toBe(1);
+      },
+    );
+
+    it("stops where it printed the file's output before the stop, as a run of several files does", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), stepped);
+      writeFileSync(
+        join(directory, "other.ts"),
+        "export const isOne = (value: 1) => value === 1;\n",
+      );
+      const result = runCli(directory, ["model.ts", "other.ts"]);
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain(
+        "\"tla-ts can't keep an object other than one of data properties in a model's lowered state yet\"",
+      );
+      expect(getStarts(result.stdout)).toBe(2);
+    });
+  });
+
+  describe("passes a tuple of fewer than two elements, or a record with numeric keys, to the model", () => {
+    it.each([
+      ["value: [1]", "[1]"],
+      ['value: readonly ["only"]', '["only"]'],
+      ["value: []", "[]"],
+      ["value: { f: [1] }", "{ f: [1] }"],
+      ["...value: [1]", "1"],
+      ["...value: []", ""],
+      ['value: Record<1 | 2, "x">', '{ 1: "x", 2: "x" }'],
+      ['value: Record<"1" | "-2", "x">', '{ "-2": "x", 1: "x" }'],
+    ])("agrees with Node for %s", (parameter, argumentsText) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const check = (${parameter}): number => {\n  throw new Error(JSON.stringify(value));\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)});\ntry { model.check(${argumentsText}); } catch (error) { console.log(error.message); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`${JSON.stringify(`check throws: ${node}`)}\n`);
+    });
+
+    it("tells apart the lengths of a union of tuples", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const check = (value: [] | [1] | [2, 3]): number => {\n  if (value.length === 1) throw new Error(JSON.stringify(value));\n  return value.length;\n};\n`,
+      );
+      expect(getNodeThrows(directory, "[[], [1], [2, 3]]")).toBe('["[1]"]');
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"check throws: [1]"\n');
+    });
+
+    it("passes each numeric key its own value", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const check = (value: Record<1 | 2, "x" | "y">): number => {\n  if (value[1] === "x" && value[2] === "y") throw new Error(JSON.stringify(value));\n  return 0;\n};\n`,
+      );
+      expect(
+        getNodeThrows(
+          directory,
+          `["x", "y"].flatMap((first) => ["x", "y"].map((second) => ({ 1: first, 2: second })))`,
+        ),
+      ).toBe('["{\\"1\\":\\"x\\",\\"2\\":\\"y\\"}"]');
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(String.raw`"check throws: {\"1\":\"x\",\"2\":\"y\"}"`);
+    });
+  });
+
+  it("calls no export whose parameter holds an integer past TLC's, and checks the others", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "model.ts"),
+      `export const mask = (m: 0xffffffff): number => m >>> 0;\nexport const huge = (x: 1e21): number => x;\nexport const padded = (r: { "007": "x" }): string => r["007"];\nexport const check = (x: 2147483647 | -2147483647): number => {\n  if (x < 0) throw new Error(String(x));\n  return x;\n};\n`,
+    );
+    const result = runCli(directory, ["-strictThrows", "model.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      "tla-ts calls no mask: its parameter m takes values it can't list: 4294967295 is outside the 32-bit integers that TLC lists\n",
+    );
+    expect(result.stdout).toContain(
+      "tla-ts calls no huge: its parameter x takes values it can't list: 1e+21 is outside the 32-bit integers that TLC lists\n",
+    );
+    expect(result.stdout).toContain(
+      `tla-ts calls no padded: its parameter r takes values it can't list: { "007": "x"; } isn't finite: TLA+ can't name the field 007\n`,
+    );
+    expect(result.stdout).toContain('"check throws: -2147483647"\n');
   });
 });

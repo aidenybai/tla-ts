@@ -8,7 +8,7 @@ import { codeToTokens } from "@pierre/highlights";
 import type { Source, Token } from "./site-data";
 import { TLA_GRAMMAR } from "./tla-grammar";
 
-type Language = "shellscript" | "typescript" | "tsx" | "tlaplus";
+type Language = "shellscript" | "typescript" | "tsx" | "tlaplus" | "text";
 
 interface Palette {
   foreground: string;
@@ -87,7 +87,7 @@ const getToken = (content: string, style: Record<string, string>, prefix: string
   },
 });
 
-const getHighlightedLines = (code: string, language: Exclude<Language, "tlaplus">) =>
+const getHighlightedLines = (code: string, language: Exclude<Language, "tlaplus" | "text">) =>
   codeToTokens(code, { lang: language, themes: HIGHLIGHTS_THEMES, defaultColor: false }).tokens.map(
     (line) => line.map((token) => getToken(token.content, token.htmlStyle ?? {}, "--hls-")),
   );
@@ -116,6 +116,8 @@ export const createHighlighter = async () => {
             .tokens.map((line) =>
               line.map((token) => getToken(token.content, token.htmlStyle ?? {}, "--shiki-")),
             )
-        : getHighlightedLines(code, language),
+        : language === "text"
+          ? code.split("\n").map((line) => [getToken(line, {}, "")])
+          : getHighlightedLines(code, language),
   });
 };

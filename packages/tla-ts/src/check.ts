@@ -143,12 +143,7 @@ import {
 } from "./tlc/tlcext-operators";
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
-import {
-  launchSuccessorWorkers,
-  type SuccessorLaunch,
-  type SuccessorWorkers,
-} from "./successor-workers";
-import { encodeWorkerValues } from "./typescript/spec/worker-values";
+import type { SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import {
@@ -221,7 +216,7 @@ export interface LearnedSpec {
   config: string | ModelConfig;
   loadModule?: (name: string) => string | undefined;
   preparedModules?: readonly PreparedModule[];
-  workerProgram?: WorkerProgram;
+  getWorkerProgram?: () => WorkerProgram;
   learnEvalSource?: (key: Value | undefined) => LearnedSpec;
 }
 
@@ -509,6 +504,11 @@ interface LaunchedWorkers {
   workers?: SuccessorLaunch;
 }
 
+interface TypedStep {
+  successor: Successor;
+  action: SpecAction | undefined;
+}
+
 const searchStates = (
   options: CheckOptions & CliSettings,
   launched: LaunchedWorkers,
@@ -526,15 +526,15 @@ const searchStates = (
   const captureOutput = output.captureOutput;
   const loadedModules = new Map<string, string | undefined>();
   const loadedClasses = new Map<string, Uint8Array | undefined>();
-  const workerModules = options.workerProgram;
+  const getWorkerProgram = options.getWorkerProgram;
   const laidOut = options.preparedModules?.find(
     (prepared) => prepared.layout !== undefined,
   )?.module;
-  let plain: PlainRecord | undefined;
+  let recordPlain: (() => PlainRecord) | undefined;
   let localFacts: LocalFacts | undefined;
   const created = createCheckEnvironment(
     config,
-    workerModules === undefined
+    getWorkerProgram === undefined
       ? options
       : {
           ...options,
@@ -549,7 +549,7 @@ const searchStates = (
             return bytes;
           },
           onPlainModule: (module, record) => {
-            if (module === laidOut) plain = record();
+            if (module === laidOut) recordPlain = record;
           },
           onLocalFacts: (local) => {
             localFacts = local;
@@ -558,18 +558,20 @@ const searchStates = (
     output.print,
   );
   const source = options.source;
+  const launcher = options.successorWorkers;
   const launchWorkers =
-    workerModules !== undefined &&
+    getWorkerProgram !== undefined &&
+    launcher !== undefined &&
     typeof source === "string" &&
     options.maxStoredValues === undefined &&
     options.coverage === undefined &&
     options.dump === undefined &&
     !options.isContinued
       ? () =>
-          launchSuccessorWorkers(
+          launcher.launch(
             {
               source,
-              program: { ...workerModules, plain, localFacts },
+              program: { ...getWorkerProgram(), localFacts },
               config,
               settings: {
                 seed: options.seed,
@@ -591,6 +593,7 @@ const searchStates = (
               classes: [...loadedClasses],
             },
             options.workers ?? 1,
+            recordPlain,
           )
       : undefined;
   const specification = created.specification;
@@ -702,11 +705,9 @@ const searchStates = (
   const search = createSearch(
     config,
     environment,
-    () => created.order.getDeclarationOrder("variable"),
+    created,
     options.onProgress,
     specification.moduleOperators,
-    specification.runtimeInvariants,
-    specification.instanceActions,
     specification.linkTraceOperator,
   );
   const findViolatedAssumption = () =>
@@ -959,10 +960,11 @@ const searchStates = (
     });
   };
   // Deviation from TLC: ModelChecker's main-thread replay throws a NullPointerException in TLCExt#getTrace, so TLC blames a constraint that reads Trace.
+  // Deviation from TLC: that replay collects each action's successors in a StateVec that -maxSetSize bounds, so TLC prints the frames where the list overflows under the message of the error it replays.
   const replayNext = (index: number) =>
     getReplayFailure(environment, (tracing) => {
       const state = states[index];
-      const source = stateWriter && getGraphState(state, depths[index]);
+      const sourceState = stateWriter && getGraphState(state, depths[index]);
       const addReplayed = createReplayedStates(tracing);
       const addLiveSuccessor =
         search.properties.liveness.length > 0
@@ -976,9 +978,9 @@ const searchStates = (
           const addFingerprint = () => {
             const replayed = addReplayed(next);
             if (coverage && replayed.isUnseen) coverage.secondary[node]++;
-            if (source) {
+            if (sourceState) {
               stateWriter?.writeSuccessor(
-                source,
+                sourceState,
                 getGraphState(next, depths[index] + 1),
                 !replayed.isUnseen,
                 isNamingEdges ? getGraphAction(action) : undefined,
@@ -1033,7 +1035,9 @@ const searchStates = (
             (tlcFingerprints[successor.index] ??= Number(
               BigInt.asIntN(32, runtime.getFingerprint(successor.state)),
             )),
-          forEachActionSuccessors: (source, state, onSuccessors, replay) => {
+          getLevel: (index) => depths[index],
+          forEachActionSuccessors: (sourceState, onSuccessors, replay) => {
+            const state = sourceState.state;
             const generated: State[] = [];
             const generatedActions: (string | undefined)[] = [];
             const addGenerated = (successor: State, action: string | undefined) => {
@@ -1056,7 +1060,7 @@ const searchStates = (
               generatedActions.length = 0;
               const successors: LiveSuccessor[] = [];
               const livenessSource = current.livenessSource;
-              current.livenessSource = source;
+              current.livenessSource = sourceState;
               try {
                 if (coverage) {
                   // TLC's coverage counts the successors of each action the graph generates again.
@@ -1408,7 +1412,7 @@ const searchStates = (
     isExpanding: false,
     candidate: undefined,
     candidateLevel: 0,
-    livenessSource: -1,
+    livenessSource: undefined,
     rebuilt: undefined,
   };
   const isTraceRebuilt = coverage !== undefined || search.isTraceRebuildShown;
@@ -1422,9 +1426,9 @@ const searchStates = (
     fingerprintStates,
     parents,
     actions,
-    depths,
     tracedSteps,
     isTraceRebuilt,
+    hasPostconditions,
     captureOutput,
     forEachInitialState: forEachSpecInitialState,
     findRebuiltInitialState,
@@ -1466,8 +1470,8 @@ const searchStates = (
     return isWritten ? current.index : parents[current.index];
   };
   const findWrittenIndex = (state: Value[]) => {
-    const source = current.livenessSource;
-    if (source !== -1 && state === states[source]) return source;
+    const sourceState = current.livenessSource;
+    if (sourceState && state === states[sourceState.index]) return sourceState.index;
     if (current.index !== -1 && state === states[current.index]) return current.index;
     for (let position = states.length - newStateCount; position < states.length; position++) {
       if (states[position] === state) return position;
@@ -1488,19 +1492,19 @@ const searchStates = (
   };
   runtime.getCurrentState = () =>
     current.rebuilt?.state ?? (current.index === -1 ? undefined : states[current.index]);
-  runtime.setLivenessSource = (index) => {
-    current.livenessSource = index ?? -1;
+  runtime.setLivenessSource = (livenessSource) => {
+    current.livenessSource = livenessSource;
   };
   runtime.getLevel = (state) => {
-    const source = current.livenessSource;
+    const sourceState = current.livenessSource;
     if (is174) {
-      const explored = source !== -1 ? source : current.isExpanding ? current.index : -1;
+      const explored = sourceState ? sourceState.index : current.isExpanding ? current.index : -1;
       return explored === -1 ? 0 : depths[explored];
     }
     if (rebuiltInitLevel !== -1) return rebuiltInitLevel;
     const rebuilt = current.rebuilt;
     if (rebuilt) return state === rebuilt.state ? rebuilt.level : rebuilt.level + 1;
-    if (source !== -1) return state === states[source] ? depths[source] : depths[source] + 1;
+    if (sourceState) return state === sourceState.state ? sourceState.level : sourceState.level + 1;
     if (state === current.candidate) return current.candidateLevel;
     if (current.index === -1) return 0;
     if (state === states[current.index]) return depths[current.index];
@@ -1512,7 +1516,7 @@ const searchStates = (
     signature: getActionSignature(action),
   });
   const getGraphState = (state: Value[], level: number) =>
-    search.getGraphState(state, runtime.getFingerprint(state), level, options.isTool ?? false);
+    search.getGraphState(state, runtime.getFingerprint(state), level);
 
   const visitInitialState = (state: Value[]) => {
     runtime.generatedStates++;
@@ -1595,7 +1599,7 @@ const searchStates = (
     index: number,
     successor: Successor,
     liveSuccessors: LiveSuccessor[],
-    source: GraphState | undefined,
+    sourceState: GraphState | undefined,
     action: SpecAction | undefined,
   ) => {
     const state = states[index];
@@ -1605,19 +1609,19 @@ const searchStates = (
     if (isCanonicalizedFirst) canonicalizeState(successor.state);
     if (action && liveness?.isTakingSteps) liveness.takeStep(state, successor.state, action);
     const found = lookUpSuccessor(state, successor);
-    if (source && found.isInModel) {
+    if (sourceState && found.isInModel) {
       stateWriter?.writeSuccessor(
-        source,
+        sourceState,
         getGraphState(successor.state, depths[index] + 1),
         found.isSeen,
         action && getGraphAction(action),
       );
     }
-    if (source && !found.isInModel && options.dump?.constrained) {
+    if (sourceState && !found.isInModel && options.dump?.constrained) {
       const excluded = getGraphState(successor.state, depths[index] + 1);
       for (const constraint of search.getExcludingConstraints(state, successor.state))
         stateWriter?.writeConstrained(
-          source,
+          sourceState,
           excluded,
           action && getGraphAction(action),
           constraint,
@@ -2045,13 +2049,21 @@ const searchStates = (
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
     launched.workers = launchWorkers?.();
-    const values = encodeWorkerValues(options.preparedModules ?? [], environment);
-    return launched.workers?.start(
-      { values: values.values, modules: [...loadedModules], classes: [...loadedClasses] },
-      values.objects,
-      states,
-      depths,
-      index,
+    const values = launcher?.encodeValues(options.preparedModules ?? [], environment);
+    return (
+      values &&
+      launched.workers?.start(
+        {
+          isRepeatSkipped: isLookupByFingerprint && !search.isConstrained,
+          values: values.values,
+          modules: [...loadedModules],
+          classes: [...loadedClasses],
+        },
+        values.objects,
+        states,
+        depths,
+        index,
+      )
     );
   };
   const addGenerated = (count: number) => {
@@ -2126,6 +2138,9 @@ const searchStates = (
     return replay?.callStack.length && !replay.fingerprint ? replay.callStack : undefined;
   };
   const addFailedLiveState = (index: number, liveSuccessors: LiveSuccessor[]): FailedLiveState => {
+    if (liveness && stateWriter) {
+      stateWriter.writeStuttering(getGraphState(states[index], depths[index]));
+    }
     try {
       liveness?.addState(index, states[index], liveSuccessors);
       return { kind: "checked", callStack: undefined };
@@ -2238,10 +2253,10 @@ const searchStates = (
   const addLiveState = (
     index: number,
     liveSuccessors: LiveSuccessor[],
-    source: GraphState | undefined,
+    sourceState: GraphState | undefined,
     isExpanded: boolean,
   ) => {
-    if (liveness && source) stateWriter?.writeStuttering(source);
+    if (liveness && sourceState) stateWriter?.writeStuttering(sourceState);
     const accepted = liveness?.addState(
       index,
       states[index],
@@ -2290,14 +2305,14 @@ const searchStates = (
   const addReportedLiveState = (
     index: number,
     liveSuccessors: LiveSuccessor[],
-    source: GraphState | undefined,
+    sourceState: GraphState | undefined,
     isExpanded: boolean,
   ) =>
     captureOutput((): LiveStateReport => {
       try {
         return {
           kind: "added",
-          additional: addLiveState(index, liveSuccessors, source, isExpanded)?.violation,
+          additional: addLiveState(index, liveSuccessors, sourceState, isExpanded)?.violation,
         };
       } catch (error) {
         // Deviation from TLC: under -continue, ModelChecker#modelCheckImpl replays the state for the call stack of the failure, which reports its deadlock again, where tla-ts reports it once.
@@ -2317,12 +2332,12 @@ const searchStates = (
   const expandState = (index: number, liveSuccessors: LiveSuccessor[]) => {
     // Deviation from TLC: DiskStateQueue reads the states it spills to disk back without their values' cost models, so TLC charges nothing to those values.
     const state = states[index];
-    const source = stateWriter && getGraphState(state, depths[index]);
+    const sourceState = stateWriter && getGraphState(state, depths[index]);
     const writeUnsatisfied =
-      source && options.dump?.constrained
+      sourceState && options.dump?.constrained
         ? (successor: Value[], conjunct: Expression, action?: SpecAction) =>
             stateWriter?.writeConstrained(
-              source,
+              sourceState,
               getGraphState(successor, depths[index] + 1),
               action && getGraphAction(action),
               describeRange(conjunct),
@@ -2334,7 +2349,7 @@ const searchStates = (
     );
     const onSuccessor = (successor: Successor, action: SpecAction | undefined) => {
       try {
-        outcome = visitSuccessor(index, successor, liveSuccessors, source, action);
+        outcome = visitSuccessor(index, successor, liveSuccessors, sourceState, action);
       } catch (error) {
         if (isVirtualMachineError(error)) {
           outcome = reportVirtualMachineError(error, index);
@@ -2374,7 +2389,7 @@ const searchStates = (
     current.isExpanding = false;
     const result = outcome;
     if (result?.violation && !is174) {
-      const live = addReportedLiveState(index, liveSuccessors, source, false);
+      const live = addReportedLiveState(index, liveSuccessors, sourceState, false);
       const report = live.result;
       return {
         ...result,
@@ -2392,7 +2407,7 @@ const searchStates = (
         name: "deadlock",
         ...traces.getStateTrace(index),
       });
-      const live = addReportedLiveState(index, liveSuccessors, source, true);
+      const live = addReportedLiveState(index, liveSuccessors, sourceState, true);
       const violation = deadlock.violation && withTrailingOutput(deadlock.violation, live.lines);
       const report = live.result;
       if (report.kind === "continued") {
@@ -2411,7 +2426,7 @@ const searchStates = (
         : counted;
     }
     try {
-      return addLiveState(index, liveSuccessors, source, true);
+      return addLiveState(index, liveSuccessors, sourceState, true);
     } catch (error) {
       return reportLiveFailure(error, index, liveSuccessors);
     }
@@ -2467,14 +2482,14 @@ const searchStates = (
     const loop = isStuttering
       ? { result: undefined, lines: [] }
       : captureOutput(() =>
-          traces.findStepAction(cycleEnd, lastState, fingerprintStates[cycleStart], {
+          traces.findStepAction(cycleEnd, lastState, steps.length, fingerprintStates[cycleStart], {
             isHeld: false,
           }),
         );
     const back =
       isStuttering || loop.result
         ? undefined
-        : traces.findSuccessorWithFingerprint(lastState, cycleEnd, cycleStart);
+        : traces.findSuccessorWithFingerprint(lastState, cycleEnd, steps.length, cycleStart);
     if (!isStuttering && !loop.result && !back) {
       options.onProgress?.({
         kind: "violation",
@@ -2534,7 +2549,7 @@ const searchStates = (
   const path = typed?.deadlock ?? typed?.violation;
   const initialIndex = path ? states.findIndex((state) => path.isPathState(0, state)) : -1;
   if (typed && path && initialIndex !== -1) {
-    const steps: { successor: Successor; action: SpecAction | undefined }[] = [];
+    const steps: TypedStep[] = [];
     const getLastState = () => steps.at(-1)?.successor.state ?? states[initialIndex];
     for (let position = 1; position === steps.length + 1 && position < path.length; position++) {
       canonicalizeState(getLastState());
@@ -2559,33 +2574,33 @@ const searchStates = (
       isRebuilt &&
       forEachActionSuccessor(getLastState(), undefined, () => true) === 0;
     if (isDeadlocked || violated) {
-      const parent = { index: initialIndex };
+      let parentIndex = initialIndex;
       for (const step of steps) {
-        visitSuccessor(parent.index, step.successor, [], undefined, step.action);
-        parent.index = states.length - 1;
+        visitSuccessor(parentIndex, step.successor, [], undefined, step.action);
+        parentIndex = states.length - 1;
       }
       adoptTypedSearch(typed);
-      Object.assign(current, { index: parent.index, candidate: undefined, isExpanding: true });
+      Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
       if (violating && violated) {
-        const found = lookUpSuccessor(states[parent.index], violating.successor);
+        const found = lookUpSuccessor(states[parentIndex], violating.successor);
         current.candidate = violating.successor.state;
-        current.candidateLevel = depths[parent.index] + 1;
+        current.candidateLevel = depths[parentIndex] + 1;
         return withOutDegrees(
           reportViolation(violatedInvariant ? "invariant-violation" : "liveness-violation", {
             name: violated.name,
             ...getViolationTrace(
-              parent.index,
+              parentIndex,
               violating.successor,
               found.isInModel && !found.isSeen,
             ),
           }),
         );
       }
-      const result = expandState(parent.index, []);
+      const result = expandState(parentIndex, []);
       if (result) return result;
     }
   }
-  const lassoSteps = new Map<number, { successor: Successor; action: SpecAction | undefined }>();
+  const lassoSteps = new Map<number, TypedStep>();
   for (const entry of typed?.lasso?.states ?? []) {
     const initial = entry.parent === -1 ? states.find(entry.isState) : undefined;
     if (initial) {

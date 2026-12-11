@@ -26,7 +26,7 @@ import { TlaError, TlaSyntaxError } from "./errors";
 import { getNumeralValue, readAtAsIdentifier, tokenize, type Token } from "./lexer";
 import { getDefEntryErrors, type DefEntryError } from "./sany/generator-def-entries";
 import { getSanyParseError } from "./sany/parse-error";
-import { TokenLocation } from "./source-location";
+import { TokenLocation, TokenRange, withRangeEnd } from "./source-location";
 import { createSourceFile } from "./sany/source";
 
 interface Precedence {
@@ -595,24 +595,12 @@ export const parse = (
       table,
     );
 
-  const tokenStarts = Array.from<SourceLocation | undefined>({ length: tokens.length });
-  const tokenEnds = Array.from<SourceLocation | undefined>({ length: tokens.length });
-  const tokenRanges = Array.from<SourceRange | undefined>({ length: tokens.length });
+  const tokenRanges = Array.from<TokenRange | undefined>({ length: tokens.length });
 
   const getRange = (startIndex: number, endIndex = cursor - 1) => {
     const cached = startIndex === endIndex ? tokenRanges[startIndex] : undefined;
     if (cached) return cached;
-    const range = {
-      module: table.module,
-      start: (tokenStarts[startIndex] ??= {
-        line: table.lines[startIndex],
-        column: table.columns[startIndex],
-      }),
-      end: (tokenEnds[endIndex] ??= {
-        line: table.lines[endIndex],
-        column: table.endColumns[endIndex],
-      }),
-    };
+    const range = new TokenRange(table.module, table, startIndex, endIndex);
     if (startIndex === endIndex) tokenRanges[startIndex] = range;
     return range;
   };
@@ -2598,7 +2586,7 @@ export const parse = (
   const getStepSpan = (head: SourceRange, body: StepBody) => {
     if (body.kind !== "Use" && body.kind !== "Hide") return getSpan(head);
     const lastDef = body.defs[body.defs.length - 1]?.location.range;
-    return mergeSpans(getSpan({ ...head, end: head.start }), getSpan(lastDef ?? body.keyword));
+    return mergeSpans(getSpan(withRangeEnd(head, head.start)), getSpan(lastDef ?? body.keyword));
   };
 
   const parsePreproof = (): Preproof => {

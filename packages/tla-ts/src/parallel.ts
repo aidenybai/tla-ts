@@ -33,7 +33,7 @@ import {
 import { getSpecDescription } from "./spec-description";
 import { forEachInitialState } from "./successors";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
-import { createStateEncoder, type EncodedStates } from "./transfer";
+import type { EncodedStates, StateEncoder } from "./transfer";
 import { createCanonicalizer, getUnorderedString, type Value } from "./values";
 import { spawnWorker } from "./worker";
 
@@ -61,6 +61,7 @@ export interface StartMessage extends Pick<
   requests: Int32Array;
   remaining: Int32Array;
   counts: BigInt64Array;
+  hasNatives: boolean;
 }
 
 interface LevelMessage {
@@ -93,7 +94,8 @@ interface Attempt {
 
 /** Model checks a spec as TLC does. It runs one check at a time, so a callback must not start another check. */
 export const check = (options: CheckOptions & CliSettings): Promise<CheckResult> =>
-  checkWithClock(options, performance);
+  // TLC times its periodic work in whole milliseconds of wall time, from System.currentTimeMillis().
+  checkWithClock(options, Date);
 
 export const checkWithClock = async (
   options: CheckOptions & CliSettings,
@@ -143,6 +145,7 @@ export const checkWithClock = async (
       },
     };
   };
+  const transfer = (options.workers ?? 1) < 2 ? undefined : await import("./transfer");
   const checkAttempt = (attemptOptions: CheckOptions & CliSettings) => {
     const config =
       typeof attemptOptions.config === "string"
@@ -159,15 +162,14 @@ export const checkWithClock = async (
         { isTypedTierSkipped: true },
       );
     };
-    const workerCount = attemptOptions.workers ?? 1;
     const isSequential =
-      workerCount < 2 ||
+      transfer === undefined ||
       typeof SharedArrayBuffer !== "function" ||
       attemptOptions.dump !== undefined ||
       attemptOptions.coverage !== undefined ||
       attemptOptions.maxStoredValues !== undefined ||
       attemptOptions.isContinued === true ||
-      attemptOptions.workerProgram !== undefined ||
+      attemptOptions.getWorkerProgram !== undefined ||
       config.view !== undefined ||
       config.periodic !== undefined ||
       config.postconditions.length > 0 ||
@@ -183,7 +185,13 @@ export const checkWithClock = async (
         description.isNextOverlapping ||
         search.isImpure()
           ? undefined
-          : checkWithWorkers(config, attemptOptions, createAttempt(), fallBack),
+          : checkWithWorkers(
+              config,
+              attemptOptions,
+              createAttempt(),
+              fallBack,
+              transfer.createStateEncoder,
+            ),
     });
   };
   const checkLearning = async (
@@ -198,14 +206,23 @@ export const checkWithClock = async (
       return checkLearning({ ...attemptOptions, ...attemptOptions.learnEvalSource(error.key) });
     }
   };
-  return checkLearning(options);
+  const natives =
+    options.natives === undefined && options.preparedModules !== undefined
+      ? (await import("./js-tla-native")).natives
+      : options.natives;
+  const successorWorkers =
+    options.successorWorkers === undefined && options.getWorkerProgram !== undefined
+      ? (await import("./successor-workers")).successorWorkerLauncher
+      : options.successorWorkers;
+  return checkLearning({ ...options, natives, successorWorkers });
 };
 
 const checkWithWorkers = async (
   config: ModelConfig,
-  options: CheckOptions,
+  options: CheckOptions & Pick<CliSettings, "natives">,
   attempt: Attempt,
   fallBack: (createdString?: string) => CheckResult | Promise<CheckResult>,
+  createStateEncoder: () => StateEncoder,
 ): Promise<CheckResult> => {
   const workerCount = options.workers ?? 1;
   const report = attempt.onProgress;
@@ -229,15 +246,7 @@ const checkWithWorkers = async (
   const specification = created.specification;
   reportStartup(specification, config, report);
   const environment = specification.environment;
-  const search = createSearch(
-    config,
-    environment,
-    () => created.order.getDeclarationOrder("variable"),
-    report,
-    [],
-    specification.runtimeInvariants,
-    specification.instanceActions,
-  );
+  const search = createSearch(config, environment, created, report, []);
   // Tool's constructor describes the specification before TLC creates the checker.
   getSpecDescription(config, environment, specification.instanceActions);
   if (findAssumptionViolation(specification.assumptions, environment)) return fallBack();
@@ -427,6 +436,7 @@ const checkWithWorkers = async (
       requests,
       remaining,
       counts,
+      hasNatives: options.natives !== undefined,
     };
     worker.postMessage(message, [
       ...ports.filter((port) => port !== undefined),

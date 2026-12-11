@@ -16,17 +16,23 @@ export const getCalleeName = (call: ESTree.CallExpression): string | null => {
     : null;
 };
 
+export const getMethodName = (call: ESTree.CallExpression): string | null =>
+  call.callee.type === "MemberExpression" &&
+  !call.callee.computed &&
+  call.callee.property.type === "Identifier"
+    ? call.callee.property.name
+    : null;
+
 export const isReassigned = (variable: Variable): boolean =>
   variable.references.some((reference) => reference.isWrite() && !reference.init);
 
-export const isInsideFunction = (node: ESTree.Node): boolean => {
+export const getEnclosingFunction = (node: ESTree.Node): FunctionNode | null => {
   let ancestor: ESTree.Node | null = node.parent;
-  while (ancestor) {
-    if (isFunctionNode(ancestor)) return true;
-    ancestor = ancestor.parent;
-  }
-  return false;
+  while (ancestor && !isFunctionNode(ancestor)) ancestor = ancestor.parent;
+  return ancestor;
 };
+
+export const isInsideFunction = (node: ESTree.Node): boolean => getEnclosingFunction(node) !== null;
 
 const LOOPS = new Set([
   "ForStatement",
@@ -54,14 +60,11 @@ export const getEnclosingLoop = (node: ESTree.Node): ESTree.Node | null => {
     if (LOOPS.has(ancestor.type) && "body" in ancestor && ancestor.body === child) return ancestor;
     if (isFunctionNode(ancestor)) {
       const call = ancestor.parent;
-      const isIterating =
-        call?.type === "CallExpression" &&
-        call.arguments[0] === ancestor &&
-        call.callee.type === "MemberExpression" &&
-        !call.callee.computed &&
-        call.callee.property.type === "Identifier" &&
-        ITERATING_METHODS.has(call.callee.property.name);
-      return isIterating ? ancestor : null;
+      const method =
+        call?.type === "CallExpression" && call.arguments[0] === ancestor
+          ? getMethodName(call)
+          : null;
+      return method !== null && ITERATING_METHODS.has(method) ? ancestor : null;
     }
     child = ancestor;
     ancestor = ancestor.parent;

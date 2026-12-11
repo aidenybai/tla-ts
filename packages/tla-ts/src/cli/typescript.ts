@@ -2,7 +2,7 @@ import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import type { PreparedModule } from "../tlc/order";
 import { fileSystem } from "../file-system";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
@@ -16,23 +16,17 @@ import {
   UNSETTLED_AWAIT_WARNING,
 } from "../exit-codes";
 import { getJsTlaRuntime } from "../compile";
-import { parseConfig } from "../config";
 import {
-  isStackOverflow,
   TlaCommonJsLoadError,
-  TlaError,
   TlaLinkError,
-  TlaSharedBaseError,
   TlaStrippingError,
+  TlaTypeScriptError,
   type TypelessModule,
 } from "../errors";
-import { KEY_SEPARATOR } from "../resolve";
-import type { CheckBase } from "../search";
-import type { TlcVersion } from "../tlc/version";
 import { getClockRuns } from "../typescript/spec/clock";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
-import { getPatchedUnits } from "../typescript/spec/units";
+import { getPatchedUnits, getUnitsOf } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { JsTlaSpec } from "../typescript/spec/compile";
 import type { Value } from "../values";
@@ -59,9 +53,9 @@ export interface CompiledInput extends LearnedInput {
   warnings?: readonly NodeWarning[];
   exportCounts?: ExportCounts;
   frame?: string;
-  base?: CheckBase;
-  strings?: readonly string[];
   exportTables?: ReadonlyMap<string, number>;
+  shownNames?: ReadonlyMap<string, string>;
+  isLowered?: boolean;
 }
 
 const TLC_ESCAPES = new Map([
@@ -163,6 +157,15 @@ const getAssertText = (message: string) =>
 
 export const isLimitStop = (message: string) =>
   getAssertText(message)?.startsWith("tla-ts can't ") === true;
+
+export const isLoweredStop = (message: string) => {
+  const text = getAssertText(message);
+  return (
+    text !== undefined &&
+    text.startsWith("tla-ts can't keep ") &&
+    text.endsWith(" in a model's lowered state yet")
+  );
+};
 
 export const getNodeExit = (message: string) => {
   const text = getAssertText(message);
@@ -348,10 +351,8 @@ const getJsTlaScriptSteps = (
   unsettledText: string | undefined,
   hasMissingRequires: boolean,
 ) => {
-  const getUnits = (text: string) =>
-    `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
   const getLineUnits = (line: string) => {
-    const units = getUnits(line);
+    const units = getUnitsOf(line);
     const patched = printCode(getPatchedUnits(line));
     return patched.length < units.length ? patched : units;
   };
@@ -395,7 +396,7 @@ const getJsTlaScriptSteps = (
   return `VARIABLE programDone
 ThrowSiteLocation(site) ==
   CASE ${files.flatMap((file) => [...file.sites].map((entry) => `site = <<${file.number}, ${entry[0]}>> -> ${getTlaString(entry[1])}\n    [] `)).join("")}OTHER -> Empty
-FileUrls == ${getByFile((file) => getUnits(file.url))}
+FileUrls == ${getByFile((file) => getUnitsOf(file.url))}
 FileLines == ${getByFile((file) => getByLine(file, getLineUnits))}
 FilePads == ${getByFile((file) => getByLine(file, getPad))}
 UnitCharacters == ${getFunction(characters.filter((character) => character.length === 1).map((character) => `${character.charCodeAt(0)} :> ${getTlaString(character)}`))}
@@ -512,12 +513,7 @@ interface EntryOptions {
   setBound?: number;
   isStrict?: boolean;
   heldExports?: ReadonlyMap<number, string>;
-}
-
-interface SharedOptions {
-  setBound?: number;
-  budget: number;
-  isStrict?: boolean;
+  isLowerable?: boolean;
 }
 
 const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<CompiledInput> => {
@@ -658,6 +654,8 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
     exportCounts: getExportCounts(sourceFile, model),
     frame: model?.isScript === false ? model.frame : undefined,
     exportTables: model?.isScript === false ? model.exportTables : undefined,
+    shownNames: model?.isScript === false ? model.shownNames : undefined,
+    isLowered: model?.isScript === false && model.isLowered,
   };
 };
 
@@ -713,8 +711,7 @@ const PROGRAM_WORKERS = 4;
 export const getProgramWorkers = (compiled: CompiledInput) => {
   const code = compiled.preparedModules.find((prepared) => prepared.name === "ProgramCode");
   const heaps = Math.floor(totalmem() / getHeapStatistics().heap_size_limit) - 1;
-  return compiled.base === undefined &&
-    (code?.module.definitions.length ?? 0) >= LARGE_PROGRAM_DEFINITIONS
+  return (code?.module.definitions.length ?? 0) >= LARGE_PROGRAM_DEFINITIONS
     ? Math.max(1, Math.min(PROGRAM_WORKERS, availableParallelism(), heaps))
     : 1;
 };
@@ -759,6 +756,7 @@ export const compileTypeScriptFile = (
   options: EntryOptions = {},
 ): Promise<CompiledInput> =>
   import("../typescript/program").then((program) => {
+    if (!fileSystem.existsSync(path)) throw new TlaTypeScriptError(`Can't read ${path}`);
     const realPath = fileSystem.realpathSync(path);
     const resolvedPath = realPath === resolve(path) ? path : realPath;
     return program
@@ -773,320 +771,3 @@ export const compileTypeScriptFile = (
               : Promise.reject(error),
       );
   });
-
-const SHARED_STEPS = `SharedRun == ApplyTo(RunProgram, InitialState)
-SharedThrew == SharedRun.c.type = "throw"`;
-
-const OWN_MODULE_HEADER = `---- MODULE ProgramModel ----
-EXTENDS ProgramCode, ESCanonical
-CONSTANTS TsNull, TsUndefined
-`;
-
-const SHARED_SCRIPT = `${OWN_MODULE_HEADER}VARIABLE programDone
-Init == ~SharedThrew /\\ programDone = TRUE
-Next == UNCHANGED programDone
-====
-`;
-
-interface SharedSettings {
-  maxSetSize: number | undefined;
-  seed: bigint | undefined;
-  fingerprintPolynomial: number | undefined;
-  version: TlcVersion;
-}
-
-interface SharedFile {
-  path: string;
-  specPath: string;
-  source: string;
-  config: string;
-  ownModule: string | undefined;
-  isScript: boolean;
-  notes: string[];
-  exportCounts: ExportCounts | undefined;
-  frame?: string;
-}
-
-export type SharedProgram =
-  | { kind: "alone"; shown: string[] }
-  | { kind: "oversize"; characters: number }
-  | {
-      kind: "compiled";
-      characters: number;
-      config: string;
-      code: string;
-      view: { names: readonly string[]; leaves: readonly string[] };
-      files: (SharedFile | undefined)[];
-      shown: string[];
-    };
-
-const getSharedLoader =
-  (ownModule: string | undefined, programText: string, canonical: string) => (name: string) =>
-    name === "ProgramModel"
-      ? ownModule
-      : name === "ProgramCode"
-        ? programText
-        : name === "ESCanonical"
-          ? canonical
-          : undefined;
-
-export const compileSharedProgram = async (
-  paths: readonly string[],
-  options: SharedOptions,
-): Promise<SharedProgram> => {
-  const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
-  const { getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
-    await import("../typescript/spec/model");
-  const { isScript } = await import("../typescript/context");
-  const { getCompiledText, parseFile } = await import("../typescript/program");
-  const { getModuleFormat } = await import("../typescript/spec/resolve");
-  const system = (await import("../typescript/system")).getHostSystem();
-  const runtime = await getJsTlaRuntime();
-  const plans = paths.map((path) => {
-    const source = fileSystem.readFileSync(path, "utf8");
-    const text = getCompiledText(path, source, system);
-    if (isScript(parseFile(path, text))) return undefined;
-    try {
-      rejectModuleEntry(source, path);
-      const plan = planModel(source, path, runtime, {
-        setBound: options.setBound,
-        system,
-        isStrict: options.isStrict,
-      });
-      if (plan.isScript) return getModuleFormat(path, text) === "module" ? plan : undefined;
-      return plan.isShareable ? plan : undefined;
-    } catch (error) {
-      if (!(error instanceof TlaError) && !isStackOverflow(error)) throw error;
-      return undefined;
-    }
-  });
-  const members = paths.filter((_path, index) => plans[index] !== undefined);
-  if (members.length < 2) return { kind: "alone", shown: [] };
-  const models = plans.flatMap((plan) => (plan === undefined || plan.isScript ? [] : [plan]));
-  const numbered: string[] = [];
-  const views: { names: readonly string[]; leaves: readonly string[] }[] = [];
-  try {
-    const spec = compileToJsTla(
-      members.map((path) => `import ${JSON.stringify(fileSystem.realpathSync(path))};`).join("\n"),
-      join(dirname(fileSystem.realpathSync(members[0])), "tla-ts-shared.mjs"),
-      {
-        ...runtime,
-        getView: (names, leaves) => {
-          views.push({ names, leaves });
-          return runtime.getView(names, leaves);
-        },
-      },
-      {
-        isModule: true,
-        model: {
-          steps: (files) => {
-            numbered.push(...files.map((file) => file.path));
-            return `${SHARED_STEPS}\n${SHARED_MODEL_DEFINITIONS}`;
-          },
-          entries: [...new Set(models.flatMap((plan) => [...plan.entries]))],
-          reads: models.flatMap((plan) => [plan.reads, plan.getSteps(1)]).join("\n"),
-        },
-        system,
-      },
-    );
-    const typeless = spec.typelessModules[0];
-    if (typeless !== undefined) {
-      return {
-        kind: "alone",
-        shown: [
-          `tla-ts checks each file alone [program-stops]: tla-ts can't print the warning, with Node's process id, that Node prints where it reads ${typeless.path} as an ES module by its syntax, as ${typeless.manifest} names no type`,
-        ],
-      };
-    }
-    const code = spec.loadModule("ProgramCode") ?? "";
-    if (code.length > options.budget) return { kind: "oversize", characters: code.length };
-    const shown: string[] = [];
-    const files = paths.map((path, index): SharedFile | undefined => {
-      const plan = plans[index];
-      if (plan === undefined) return undefined;
-      if (plan.isScript) {
-        return {
-          path,
-          specPath: join(dirname(path), `${spec.name}.tla`),
-          source: spec.source.replace(
-            ", ProgramCode\n",
-            ", ProgramCode, ESCanonical, ProgramModel\n",
-          ),
-          config: [...getModelConstants(spec.config), "INIT Init", "NEXT Next", ""].join("\n"),
-          ownModule: SHARED_SCRIPT,
-          isScript: true,
-          notes: plan.notes,
-          exportCounts: plan.exportCounts,
-        };
-      }
-      const target = fileSystem.realpathSync(path);
-      const file = numbered.findIndex(
-        (other) => fileSystem.existsSync(other) && fileSystem.realpathSync(other) === target,
-      );
-      if (!plan.getSteps(file + 1).includes(SHARED_MODEL_DEFINITIONS)) {
-        shown.push(
-          `tla-ts checks ${basename(path)} alone [model-definitions]: its model defines CallBuiltin's substitute other than its group's program does`,
-        );
-        return undefined;
-      }
-      const model = plan.finish(spec, file + 1);
-      return {
-        path,
-        specPath: join(dirname(path), `${model.name}.tla`),
-        source: model.source,
-        config: model.config,
-        ownModule: model.loadModule("ProgramModel"),
-        isScript: false,
-        notes: model.notes,
-        exportCounts: model.exportCounts,
-        frame: model.frame,
-      };
-    });
-    return {
-      kind: "compiled",
-      characters: code.length,
-      config: spec.config,
-      code,
-      view: views[0],
-      files,
-      shown,
-    };
-  } catch (error) {
-    if (!(error instanceof TlaError)) throw error;
-    return {
-      kind: "alone",
-      shown: [`tla-ts checks each file alone [program-stops]: ${error.message}`],
-    };
-  }
-};
-
-export const compileSharedFiles = async (
-  program: Exclude<SharedProgram, { kind: "oversize" }>,
-  settings: SharedSettings,
-): Promise<(CompiledInput | undefined)[]> => {
-  const { prepareProgram } = await import("../typescript/spec/prepare");
-  const { CANONICAL_MODULE } = await import("../typescript/spec/canonical");
-  const { createCheckBase } = await import("../search");
-  const { createTlcOrder } = await import("../tlc/order");
-  if (program.kind === "alone") {
-    for (const line of program.shown) console.log(line);
-    return [];
-  }
-  const runtime = await getJsTlaRuntime();
-  const getConstants = (config: string) =>
-    config.split("\n").filter((line) => line.startsWith("CONSTANT"));
-  const getBase = (sample: CompiledInput) => {
-    const config = parseConfig([...getConstants(sample.config), ""].join("\n"));
-    const base = (() => {
-      try {
-        return createCheckBase(
-          config,
-          {
-            source: sample.source,
-            loadModule: (name) =>
-              name === "ProgramModel" ? `${OWN_MODULE_HEADER}====\n` : sample.loadModule(name),
-            preparedModules: sample.preparedModules,
-            ...settings,
-          },
-          "ProgramModel",
-        );
-      } catch (error) {
-        if (!(error instanceof TlaSharedBaseError)) throw error;
-        console.log(`tla-ts checks each file alone [${error.code}]: ${error.message}`);
-        return undefined;
-      }
-    })();
-    if (base === undefined) return undefined;
-    const threw = base.environment.link.definitions.get(`SharedThrew${KEY_SEPARATOR}ProgramCode`);
-    const id = threw === undefined ? undefined : base.environment.facts.ids.get(threw);
-    if (id === undefined || base.environment.startupValues[id] !== false) {
-      throw new TlaSharedBaseError("program-throws", "their shared program throws as it loads");
-    }
-    return base;
-  };
-  const getRanked = (input: CompiledInput, base: CheckBase) => {
-    const ranked = new Map<string, number>();
-    for (const text of [
-      ...createTlcOrder(input.source, input.loadModule, input.preparedModules).getStringOrder(
-        parseConfig(input.config),
-        [],
-        [],
-      ),
-      ...base.strings,
-    ]) {
-      if (!ranked.has(text)) ranked.set(text, ranked.size);
-    }
-    return ranked;
-  };
-  const getAloneReason = (
-    input: CompiledInput,
-    base: CheckBase,
-    constants: string[],
-    ranked: ReadonlyMap<string, number>,
-  ) => {
-    if (getConstants(input.config).join("\n") !== constants.join("\n")) {
-      return ["config", "its config's CONSTANT lines differ from the group's"];
-    }
-    const strings = new Set(base.strings);
-    const order = [...ranked.keys()].filter((text) => base.valueStrings.has(text));
-    const baseOrder = base.strings.filter((text) => base.valueStrings.has(text));
-    if (order.some((text, index) => text !== baseOrder[index])) {
-      return ["strings", "its strings rank those of its group's values in another order"];
-    }
-    const valueNames = parseConfig(input.config).constants.flatMap((constant) =>
-      constant.value.kind === "ModelValue" ? [constant.value.name] : [],
-    );
-    if (
-      valueNames.some(
-        (name) => strings.has(name) && ranked.get(name) !== base.strings.indexOf(name),
-      )
-    ) {
-      return ["model-values", "its model values rank other than the group's"];
-    }
-    return undefined;
-  };
-  try {
-    const shared = [...runtime.modules, runtime.getView(program.view.names, program.view.leaves)];
-    const loadProgram = (name: string) => (name === "ProgramCode" ? program.code : undefined);
-    const preparedModules = [
-      ...shared,
-      prepareProgram({ config: program.config, loadModule: loadProgram, preparedModules: shared }),
-      ...["ESCanonical"].flatMap((name) => runtime.getExtension(name) ?? []),
-    ];
-    for (const line of program.shown) console.log(line);
-    const inputs = program.files.map((file): CompiledInput | undefined =>
-      file === undefined
-        ? undefined
-        : {
-            path: file.path,
-            specPath: file.specPath,
-            source: file.source,
-            config: file.config,
-            loadModule: getSharedLoader(file.ownModule, program.code, CANONICAL_MODULE),
-            preparedModules,
-            isScript: file.isScript,
-            notes: file.notes,
-            exportCounts: file.exportCounts,
-            frame: file.frame,
-          },
-    );
-    const sample = inputs.find((input) => input !== undefined);
-    if (sample === undefined) return inputs;
-    const base = getBase(sample);
-    if (base === undefined) return inputs;
-    const constants = getConstants(sample.config);
-    return inputs.map((input) => {
-      if (input === undefined) return undefined;
-      const ranked = getRanked(input, base);
-      const reason = getAloneReason(input, base, constants, ranked);
-      if (reason === undefined) return { ...input, base, strings: [...ranked.keys()] };
-      console.log(`tla-ts checks ${basename(input.path)} alone [${reason[0]}]: ${reason[1]}`);
-      return input;
-    });
-  } catch (error) {
-    if (!(error instanceof TlaError)) throw error;
-    const code = error instanceof TlaSharedBaseError ? error.code : "program-stops";
-    console.log(`tla-ts checks each file alone [${code}]: ${error.message}`);
-    return [];
-  }
-};

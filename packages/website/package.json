@@ -25,6 +25,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-resizable-panels": "^4.21.0",
+    "react-tweet": "^3.3.1",
     "tla": "workspace:*",
     "zustand": "^5.1.0"
   },
@@ -34,6 +35,8 @@
     "@types/react-dom": "^19.2.0",
     "@typescript/typescript6": "6.0.2",
     "@vitejs/plugin-react": "^5.1.0",
+    "fast-justify": "0.0.5",
+    "harfbuzzjs": "1.6.4",
     "subset-font": "^2.9.0",
     "tailwindcss": "4.3.3",
     "typescript": "^7.0.2",

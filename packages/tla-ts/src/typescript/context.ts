@@ -117,57 +117,47 @@ const getCommonJsAssignments = (sourceFile: ts.SourceFile) =>
           : [];
       });
 
-const getCommonJsProperties = (sourceFile: ts.SourceFile) =>
-  getCommonJsAssignments(sourceFile).reduce(
-    (exported, assignment) => {
-      const right = assignment.right;
-      const isBinding = ts.isIdentifier(assignment.target);
-      if (assignment.name !== undefined) {
-        return isBinding && exported.isDetached
-          ? exported
-          : {
-              ...exported,
-              properties: new Map([
-                ...exported.properties,
-                [
-                  assignment.name.text,
-                  { left: assignment.left, identifier: assignment.name, value: right },
-                ],
-              ]),
-            };
+interface CommonJsProperty {
+  left: ts.Expression;
+  identifier: ts.Identifier;
+  value: ts.Expression | ts.ObjectLiteralElementLike;
+}
+
+const getCommonJsProperties = (sourceFile: ts.SourceFile) => {
+  let isDetached = false;
+  let properties = new Map<string, CommonJsProperty>();
+  for (const assignment of getCommonJsAssignments(sourceFile)) {
+    const right = assignment.right;
+    const isBinding = ts.isIdentifier(assignment.target);
+    if (assignment.name !== undefined) {
+      if (!isBinding || !isDetached) {
+        properties.set(assignment.name.text, {
+          left: assignment.left,
+          identifier: assignment.name,
+          value: right,
+        });
       }
-      return {
-        isDetached: true,
-        properties: isBinding
-          ? exported.properties
-          : new Map(
-              ts.isObjectLiteralExpression(right)
-                ? right.properties.flatMap((property) =>
-                    property.name !== undefined && ts.isIdentifier(property.name)
-                      ? [
-                          [
-                            property.name.text,
-                            { left: assignment.left, identifier: property.name, value: property },
-                          ] as const,
-                        ]
-                      : [],
-                  )
-                : [],
-            ),
-      };
-    },
-    {
-      isDetached: false,
-      properties: new Map<
-        string,
-        {
-          left: ts.Expression;
-          identifier: ts.Identifier;
-          value: ts.Expression | ts.ObjectLiteralElementLike;
-        }
-      >(),
-    },
-  ).properties;
+      continue;
+    }
+    isDetached = true;
+    if (isBinding) continue;
+    properties = new Map(
+      ts.isObjectLiteralExpression(right)
+        ? right.properties.flatMap((property) =>
+            property.name !== undefined && ts.isIdentifier(property.name)
+              ? [
+                  [
+                    property.name.text,
+                    { left: assignment.left, identifier: property.name, value: property },
+                  ] as const,
+                ]
+              : [],
+          )
+        : [],
+    );
+  }
+  return properties;
+};
 
 export const getCommonJsExports = (sourceFile: ts.SourceFile) =>
   new Map(
@@ -224,6 +214,7 @@ export const findUnnamedCommonJsExport = (sourceFile: ts.SourceFile) => {
       ?.left ??
     (whole !== undefined &&
     (ts.isFunctionLike(whole.right) ||
+      (ts.isIdentifier(whole.right) && isFunctionName(sourceFile, whole.right.text)) ||
       (ts.isObjectLiteralExpression(whole.right) &&
         whole.right.properties.some(
           (property) =>
@@ -273,20 +264,23 @@ export const hasExports = (sourceFile: ts.SourceFile) =>
         )),
   );
 
+const isFunctionName = (sourceFile: ts.SourceFile, name: string) =>
+  sourceFile.statements.some((other) =>
+    ts.isFunctionDeclaration(other)
+      ? other.name?.text === name && other.body !== undefined
+      : ts.isVariableStatement(other) &&
+        other.declarationList.declarations.some(
+          (declaration) =>
+            ts.isIdentifier(declaration.name) &&
+            declaration.name.text === name &&
+            getAnyFunction(declaration)?.body !== undefined,
+        ),
+  );
+
 const isFunctionExportedByDefault = (sourceFile: ts.SourceFile, statement: ts.ExportAssignment) => {
   const expression = statement.expression;
   return ts.isIdentifier(expression) && statement.isExportEquals !== true
-    ? sourceFile.statements.some((other) =>
-        ts.isFunctionDeclaration(other)
-          ? other.name?.text === expression.text && other.body !== undefined
-          : ts.isVariableStatement(other) &&
-            other.declarationList.declarations.some(
-              (declaration) =>
-                ts.isIdentifier(declaration.name) &&
-                declaration.name.text === expression.text &&
-                getAnyFunction(declaration)?.body !== undefined,
-            ),
-      )
+    ? isFunctionName(sourceFile, expression.text)
     : getFunction(statement)?.body !== undefined;
 };
 

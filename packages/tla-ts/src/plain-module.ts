@@ -37,9 +37,9 @@ import {
   TUPLE_LEVELS,
   UNBOUNDED_CHOOSE_LEVELS,
 } from "./levels";
-import { isDeserializer, isWideString } from "./dependencies";
+import { isDeserializer, isWideString, shareNumbers } from "./dependencies";
 import { CORE_SYMBOLS, LOCAL_RESOLUTION, type Symbols } from "./resolve";
-import { shareNumbers } from "./transfer";
+import { deferNames } from "./lazy-body";
 
 export interface PlainContext {
   imported: Symbols;
@@ -95,6 +95,7 @@ export interface PlainRecord {
   count: number;
   strings: string[];
   names: Int32Array;
+  starts: Int32Array;
   levels: Int32Array;
   isWide: boolean;
   hasQualifiedKey: boolean;
@@ -585,21 +586,17 @@ export const checkPlainModule = (
   return { levels, isWide, hasQualifiedKey };
 };
 
-const forEachName = (
-  definitions: readonly Definition[],
-  count: number,
+const forEachDefinitionName = (
+  definition: Definition,
   visit: (expression: Expression & { kind: "Identifier" | "Apply" }) => void,
 ) => {
-  const stack: Expression[] = [];
+  const stack: Expression[] = [definition.body];
   const push = (child: Expression) => {
     stack.push(child);
   };
-  for (const definition of definitions.slice(0, count + 1)) {
-    stack.push(definition.body);
-    for (let expression = stack.pop(); expression !== undefined; expression = stack.pop()) {
-      if (expression.kind === "Identifier" || expression.kind === "Apply") visit(expression);
-      forEachChild(expression, push);
-    }
+  for (let expression = stack.pop(); expression !== undefined; expression = stack.pop()) {
+    if (expression.kind === "Identifier" || expression.kind === "Apply") visit(expression);
+    forEachChild(expression, push);
   }
 };
 
@@ -618,10 +615,14 @@ export const recordPlainModule = (
     return strings.length - 1;
   };
   const names: number[] = [];
-  forEachName(checked.definitions, plain.levels.length, (expression) => {
-    const name = expression.kind === "Identifier" ? expression.name : expression.operator;
-    names.push(getId(name) * 2 + (expression.resolution === LOCAL_RESOLUTION ? 1 : 0));
-  });
+  const starts: number[] = [];
+  for (const definition of checked.definitions.slice(0, plain.levels.length + 1)) {
+    starts.push(names.length);
+    forEachDefinitionName(definition, (expression) => {
+      const name = expression.kind === "Identifier" ? expression.name : expression.operator;
+      names.push(getId(name) * 2 + (expression.resolution === LOCAL_RESOLUTION ? 1 : 0));
+    });
+  }
   const levels: number[] = [];
   const pushNames = (items: ReadonlySet<string>) => {
     levels.push(items.size);
@@ -654,24 +655,38 @@ export const recordPlainModule = (
     count: plain.levels.length,
     strings,
     names: shareNumbers(Int32Array, names),
+    starts: shareNumbers(Int32Array, starts),
     levels: shareNumbers(Int32Array, levels),
     isWide: plain.isWide,
     hasQualifiedKey: plain.hasQualifiedKey,
   };
 };
 
-export const replayPlainModule = (checked: Module, record: PlainRecord): PlainModule => {
+export const replayDefinitionNames = (
+  definition: Definition,
+  record: PlainRecord,
+  start: number,
+) => {
   const strings = record.strings;
   const names = record.names;
-  let position = 0;
-  const definitions = checked.definitions.slice(0, record.count);
-  forEachName(checked.definitions, record.count, (expression) => {
+  let position = start;
+  forEachDefinitionName(definition, (expression) => {
     const entry = names[position++];
     const name = strings[entry >> 1];
     if (expression.kind === "Identifier") expression.name = name;
     else expression.operator = name;
     if ((entry & 1) === 1) expression.resolution = LOCAL_RESOLUTION;
   });
+};
+
+export const replayPlainModule = (checked: Module, record: PlainRecord): PlainModule => {
+  const strings = record.strings;
+  const definitions = checked.definitions.slice(0, record.count);
+  for (const [index, definition] of checked.definitions.slice(0, record.count + 1).entries()) {
+    if (!deferNames(definition, record.starts[index])) {
+      replayDefinitionNames(definition, record, record.starts[index]);
+    }
+  }
   const pool = record.levels;
   let offset = 0;
   const readNames = () => {

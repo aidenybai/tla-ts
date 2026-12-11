@@ -7,7 +7,7 @@
 </h1>
 
 [![version](https://img.shields.io/npm/v/tla?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla)
-[![downloads](https://img.shields.io/npm/dt/tla.svg?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla-ts)
+[![downloads](https://img.shields.io/npm/dt/tla-ts.svg?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla)
 
 Formally verify TypeScript code with [TLA+](https://github.com/tlaplus/tlaplus).
 
@@ -287,6 +287,13 @@ pnpm --filter @tla-ts/conformance conformance:npm
 ```
 
 Both commands accept `--package <name>`. Install each upstream project's dependencies before checking it. Results in `packages/conformance/.results/npm` include failure notes and incomplete export coverage. Known gaps are in `packages/conformance/npm-notes.json`. Checks use finite input domains and report thrown exceptions.
+
+Check tla-ts's own source with tla-ts. Name files to check only those:
+
+```shell
+pnpm --filter tla self-check
+pnpm --filter tla self-check src/tlc/summary.ts
+```
 
 Rerun the benchmarks with `TLA2TOOLS_JAR` set to the path of `tla2tools.jar`:
 

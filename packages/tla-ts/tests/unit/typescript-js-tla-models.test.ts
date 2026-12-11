@@ -226,7 +226,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("rejects another result", async () => {
       const result = await checkModel(getSource(4));
-      expect(result.status).toBe("assumption-violation");
+      expect(result.status).toBe("invariant-violation");
       expect(result.message ?? "").not.toContain("The invariant of isTotal is equal to FALSE");
     });
   });
@@ -609,6 +609,28 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         3,
         3,
       ]);
+    });
+  });
+
+  describe("keeps the unwritten objects around ones a step writes or reaches out of order", () => {
+    const getSource = (operator: string) =>
+      `type Pair = [{ first: { count: number } }, { count: number }];\nconst rows: { index: number }[] = [];\nconst items: object[] = [];\nconst cache = new WeakMap<object, number | Pair>();\nfor (let index = 0; index < 300; index++) {\n  const row = { index };\n  rows.push(row);\n  items.push(index % 40 === 7 ? new Map([[index, row]]) : index % 40 === 9 ? Promise.resolve(row) : row);\n  if (index % 40 === 3) cache.set(row, index);\n  if (index % 40 === 5) items.push(new WeakRef(row), new WeakSet([row]));\n}\nconst seen = (() => {\n  const initial = { count: -1 };\n  cache.set(rows[3], [{ first: initial }, initial]);\n  return new WeakSet([initial]);\n})();\nlet count = 0;\nexport const tick = () => {\n  if (count < 3) {\n    rows[100 + 40 * count].index = -count;\n    const first = { count };\n    const second = { first };\n    cache.set(rows[3], [second, first]);\n    count += 1;\n  }\n};\nexport const isKept = () => {\n  const entry = cache.get(rows[3]);\n  return (\n    count ${operator} 3 &&\n    rows.every((row, index) =>\n      row.index === (index >= 100 && index < 100 + 40 * count && index % 40 === 20 ? (100 - index) / 40 : index),\n    ) &&\n    typeof entry === "object" &&\n    entry[0].first === entry[1] &&\n    entry[1].count === count - 1 &&\n    seen.has(entry[1]) === (count === 0)\n  );\n};\n`;
+
+    it("agrees with Node", async () => {
+      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 4, 4]);
+    });
+
+    it("rejects another result", async () => {
+      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 4, 4]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      const result = await checkModel(getSource("<="), "spec.ts", "compared");
+      expect(getCounts(result)).toEqual(["deadlock", 4, 4]);
+      expect(result.fallbacks.map((fallback) => fallback[0])).toEqual([
+        "the start has no walk log",
+      ]);
+      expect(result.reused).toBeGreaterThan(0);
     });
   });
 
@@ -1708,6 +1730,24 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  it.each([
+    ["model", "const doubled = [1, 2].map((value) => value * 2);", "doubled[1]"],
+    [
+      "heap",
+      "const doublers = [(value: number) => value * 2, (value: number) => value * 4];",
+      "doublers[1](1)",
+    ],
+  ])(
+    "keeps the state in its %s variable where a binding is %s",
+    async (variable, binding, value) => {
+      const result = await checkModel(
+        `${binding}\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += 1;\n};\nexport const isFour = () => ${value} === 4 && count <= 2;\n`,
+      );
+      expect(getCounts(result)).toEqual(["deadlock", 3, 3]);
+      expect(result.code).toMatch(new RegExp(`^VARIABLE ${variable}$`, "m"));
+    },
+  );
+
   describe("lowers the values an initial state chooses without making them on the heap", () => {
     const symmetric = `
       type Key = "a" | "b";
@@ -2711,7 +2751,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "IN IF i = 0 THEN True ELSE IF rs[i].type",
         "IN IF i = 0 THEN False ELSE IF rs[i].type",
       ]);
-      expect(result.status).toBe("assumption-violation");
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("the native call differs from JS.tla's");
     });
   });
 

@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { createContext, Script } from "node:vm";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { createRandom } from "./random";
 
 interface Outcome {
   prints: string[];
@@ -88,14 +89,9 @@ const getBranches = (outcome: Outcome) =>
     ),
   );
 
-const createRandom = (seed: number) => {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-  };
+const createUnitRandom = (seed: number) => {
+  const random = createRandom(seed);
+  return () => random() / 4294967296;
 };
 
 type Clock = "perf" | "date";
@@ -199,7 +195,7 @@ const createRunner = (source: string) => {
 const TIMELINES = 4000;
 
 const checkProgram = async (seed: number, program: Program) => {
-  const random = createRandom(seed);
+  const random = createUnitRandom(seed);
   const outcome = await checkBranches(program.source);
   if (outcome.message !== undefined) return { source: program.source, stop: outcome.message };
   const branches = getBranches(outcome);
@@ -219,7 +215,7 @@ describe("forks a check at each comparison of the host's clock's times that Node
     it.each(Array.from({ length: 8 }, (_value, index) => index + 1))(
       "explores each outcome Node's doubles reach in program %i",
       async (seed) => {
-        const random = createRandom(seed * 7919 + (clock === "perf" ? 0 : 1));
+        const random = createUnitRandom(seed * 7919 + (clock === "perf" ? 0 : 1));
         const result = await checkProgram(seed, createProgram(random, clock));
         expect(result).toEqual({ ...result, unexplored: [], unwitnessed: [] });
       },
@@ -322,5 +318,25 @@ describe("forks a check where a sum of elapsed times of the host's clock meets z
       getSumProgram(4, 'o += ((t1 - t0) + (t3 - t2) < 5) ? "1" : "0";').source,
     );
     expect(outcome.message).toContain("can't relate a sum of times the host's clock gives");
+  });
+});
+
+describe("takes each way where the host's clock's times meet a number off its grid", () => {
+  it("explores each outcome Node reaches where the times settle the comparison or it changes nothing", async () => {
+    const result = await checkProgram(1, {
+      clock: "perf",
+      reads: 2,
+      constants: [0.05, 1],
+      source:
+        'let o = "";\nconst t0 = performance.now();\nconst t1 = performance.now();\nlet shown = (0.05 < t1 - t0) ? "logged" : "";\nshown = "";\no += (t1 - t0 > 1) ? ((0.05 < t1 - t0) ? "1" : "0") : "2";\nthrow o;',
+    });
+    expect(result).toEqual({ ...result, unexplored: [], unwitnessed: [] });
+  });
+
+  it("stops where the comparison changes what the step does", async () => {
+    const outcome = await checkBranches(
+      getSumProgram(2, 'o += (t1 - t0 <= 0.05) ? "1" : "0";').source,
+    );
+    expect(outcome.message).toContain("to a number that isn't a multiple of 2^-9 ms");
   });
 });

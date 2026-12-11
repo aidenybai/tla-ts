@@ -20,11 +20,7 @@ import {
   type Substitution,
 } from "../../obligations/substitution";
 import type { Polarity } from "./extensionality";
-
-const getBuiltin = (expression: Expr) =>
-  expression.kind === "Apply" && expression.operator.kind === "Internal"
-    ? expression.operator.builtin
-    : undefined;
+import { getBuiltin } from "./types";
 
 const builtin = (name: Builtin, args: Expr[]): Expr => applyBuiltin(name, args, {});
 

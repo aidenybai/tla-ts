@@ -43,8 +43,6 @@ import {
 } from "./dependencies";
 import {
   createEnvironment,
-  type EnvironmentBase,
-  type InstanceAction,
   type ResolvedModuleOperator,
   type RuntimeInvariant,
 } from "./environment";
@@ -52,7 +50,6 @@ import {
   TlaConfigError,
   TlaEvaluationError,
   TlaModuleError,
-  TlaSharedBaseError,
   TlaWarningAsError,
   UNEXPECTED_EXCEPTION,
   formatRange,
@@ -61,7 +58,6 @@ import {
   evaluate,
   evaluateStartupDefinitions,
   type StartupEnumerator,
-  getPendingStartup,
   getStartupValue,
   hasReplayedConstant,
   hasReplayedDefinition,
@@ -131,9 +127,11 @@ import {
   MISSING_INIT_174,
   withHeadline,
 } from "./tlc/messages";
-import { createTlcOrder, type SharedContexts } from "./tlc/order";
+import { createTlcOrder } from "./tlc/order";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
-import type { ParsedSource } from "./sany/generator";
+import type { Natives } from "./js-tla-native";
+import type { SuccessorWorkerLauncher } from "./successor-workers";
+import type { ParsedSource } from "./sany/parse";
 import { getPrimedRanges, walkSuccessors } from "./tlc/replay";
 import { getTlcFingerprint, getTlcFingerprints, setFingerprintPolynomial } from "./tlc/fingerprint";
 import { writeTraceSpec } from "./tlc/trace-spec";
@@ -145,7 +143,6 @@ import {
   formatValue,
   freezeStringOrder,
   getModelValues,
-  getRankedStrings,
   getWrittenPairs,
   isEqualLikeTlc,
   isFunctionValue,
@@ -175,35 +172,16 @@ export interface CliSettings {
   parsedSources?: ReadonlyMap<string, ParsedSource>;
   // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
   overriddenModules?: ReadonlySet<string>;
-  base?: CheckBase;
   rankedStrings?: readonly string[];
-  workerProgram?: WorkerProgram;
+  getWorkerProgram?: () => WorkerProgram;
+  /** Starts the successor workers of a spec that sets getWorkerProgram. */
+  successorWorkers?: SuccessorWorkerLauncher;
+  /** The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads. */
+  natives?: Natives;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
 }
-
-export interface CheckBase {
-  environment: EnvironmentBase;
-  strings: readonly string[];
-  // The contexts of the base's modules, which TLC's orders read.
-  contexts: SharedContexts;
-  valueStrings: ReadonlySet<string>;
-}
-
-const getValueStrings = (values: readonly unknown[]) => {
-  const strings = new Set<string>();
-  const visited = new Set<object>();
-  const pending = [...values];
-  while (pending.length > 0) {
-    const value = pending.pop();
-    if (typeof value === "string") strings.add(value);
-    if (typeof value !== "object" || value === null || visited.has(value)) continue;
-    visited.add(value);
-    for (const item of Array.isArray(value) ? value : Object.values(value)) pending.push(item);
-  }
-  return strings;
-};
 
 interface EnvironmentSettings
   extends
@@ -236,7 +214,6 @@ interface EnvironmentSettings
   localFacts?: LocalFacts;
   onLocalFacts?: (local: LocalFacts) => void;
   isStringOrderFrozen?: boolean;
-  ownModule?: string;
 }
 
 interface NamedExpression {
@@ -399,7 +376,7 @@ export const reportStartup = (
   onProgress?.({ kind: "parsed" });
   for (const override of specification.javaOverrides)
     onProgress?.({ kind: "java-override", ...override });
-  evaluateStartupDefinitions(specification.startupModules, environment, enumerateCompiled);
+  evaluateStartupDefinitions(specification.startupModules, environment, { enumerateCompiled });
   for (const name of config.invariants) {
     const definition = getConfigPredicate("invariant", name, environment);
     if (!definition) {
@@ -943,18 +920,8 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
 export interface Search {
   properties: Properties;
   toRecord: (state: Value[]) => Record<string, Value>;
-  evaluateAlias: (
-    alias: string,
-    state: State,
-    next: State | undefined,
-    isTool: boolean,
-  ) => Record<string, Value>;
-  getGraphState: (
-    state: Value[],
-    fingerprint: bigint,
-    level: number,
-    isTool: boolean,
-  ) => GraphState;
+  evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
+  getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
   spec: Specification;
   getFingerprintState: (state: Value[], viewEnvironment?: Environment) => Value[];
   getViewState: (state: Value[]) => Value[];
@@ -1004,7 +971,7 @@ export interface Search {
     isGoingOnAfter: (violation: Pick<InitialStateViolation, "status" | "name">) => boolean,
   ) => boolean;
   satisfiesConstraints: (state: State, parent?: Value[]) => boolean;
-  findFailedInitialPredicate: (state: Value[]) => NamedExpression | undefined;
+  findFailedInitialPredicate: (state: Value[], isCounted?: boolean) => NamedExpression | undefined;
   findViolatedActionProperty: (state: Value[], next: Value[]) => ActionProperty | undefined;
   satisfiesActionConstraints: (state: Value[], next: State) => boolean;
   getExcludingConstraints: (state: Value[], next: Value[]) => string[];
@@ -1131,7 +1098,6 @@ export const createCheckEnvironment = (
     options.source,
     options.loadModule,
     options.preparedModules,
-    options.base?.contexts,
     options.parsedSources,
   );
   const getOperatorModules = (kind: ModuleOperator["kind"]) =>
@@ -1151,10 +1117,7 @@ export const createCheckEnvironment = (
   setStringOrder(
     options.rankedStrings !== undefined && runtimeModules.length + rootExtendees.length === 0
       ? options.rankedStrings
-      : [
-          ...order.getStringOrder(config, runtimeModules, rootExtendees),
-          ...(options.base?.strings ?? []),
-        ],
+      : order.getStringOrder(config, runtimeModules, rootExtendees),
   );
   setValueOptions(options);
   setFingerprintPolynomial(options.fingerprintPolynomial ?? 0);
@@ -1163,6 +1126,7 @@ export const createCheckEnvironment = (
     source: options.source,
     loadModule: options.loadModule,
     preparedModules: options.preparedModules,
+    natives: options.natives,
     order,
     loadClass: options.loadClass,
     overriddenModules: options.overriddenModules,
@@ -1194,64 +1158,8 @@ export const createCheckEnvironment = (
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
     isCovered: options.coverage !== undefined,
-    base: options.base?.environment,
-    ownModule: options.ownModule,
   });
   return { order, specification };
-};
-
-export const createCheckBase = (
-  config: ModelConfig,
-  options: EnvironmentSettings,
-  ownModule: string,
-): CheckBase => {
-  const shown: string[] = [];
-  const created = createCheckEnvironment(config, { ...options, ownModule }, (text) =>
-    shown.push(text),
-  );
-  const specification = created.specification;
-  const environment = specification.environment;
-  environment.runtime.warn = (_code, text) => shown.push(text);
-  evaluateStartupDefinitions(specification.startupModules, environment, undefined, false);
-  const link = specification.linkedBase;
-  const facts = environment.facts.base;
-  const startup = specification.baseStartup;
-  if (shown.length > 0 || link === undefined || facts === undefined || startup === undefined) {
-    throw new TlaSharedBaseError("base-output", `their shared modules show output as they start`);
-  }
-  const startupValues = environment.startupValues.slice(0, facts.definitions.length);
-  const contexts = created.order.getSharedContexts(ownModule);
-  const starts = new Map(
-    [...contexts.starts].flatMap((entry) => {
-      const definitions = specification.getStartupDefinitions(
-        entry[0] === "" ? undefined : entry[0],
-        entry[1].table.inserted
-          .filter((item) => item.kind === "definition")
-          .map((item) => item.name),
-      );
-      return definitions === undefined
-        ? []
-        : [
-            [
-              entry[0],
-              getPendingStartup([{ substitutes: [], definitions }], environment).flatMap(
-                (module) => module.definitions,
-              ),
-            ],
-          ];
-    }),
-  );
-  return {
-    environment: {
-      link,
-      facts,
-      startupValues,
-      startup: { ...startup, modules: getPendingStartup(startup.modules, environment), starts },
-    },
-    strings: getRankedStrings(),
-    valueStrings: getValueStrings(startupValues),
-    contexts,
-  };
 };
 
 export const createOutputCapture = (onPrint: (text: string) => void) => {
@@ -1338,11 +1246,9 @@ export const prepareSearch = (options: CheckOptions) => {
   const search = createSearch(
     config,
     environment,
-    () => created.order.getDeclarationOrder("variable"),
+    created,
     options.onProgress,
     specification.moduleOperators,
-    specification.runtimeInvariants,
-    specification.instanceActions,
     specification.linkTraceOperator,
   );
   const getCoverage = () =>
@@ -1468,13 +1374,14 @@ export const createMissingOperatorError = (operator: ModuleOperator) =>
 export const createSearch = (
   config: ModelConfig,
   environment: Environment,
-  getVariableOrder: () => string[],
+  created: ReturnType<typeof createCheckEnvironment>,
   onProgress: CheckOptions["onProgress"],
   moduleOperators: ResolvedModuleOperator[],
-  runtimeInvariants: RuntimeInvariant[],
-  instanceActions: ReadonlyMap<string, InstanceAction>,
   linkTraceOperator?: () => ResolvedModuleOperator,
 ): Search => {
+  const getVariableOrder = () => created.order.getDeclarationOrder("variable");
+  const runtimeInvariants = created.specification.runtimeInvariants;
+  const instanceActions = created.specification.instanceActions;
   const getOperatorKey = (operator: ResolvedModuleOperator) => {
     if (operator.key === undefined) throw createMissingOperatorError(operator);
     return { name: operator.operator, key: operator.key };
@@ -1712,10 +1619,12 @@ export const createSearch = (
     );
   const getTlcStateFingerprint = (state: Value[], viewEnvironment = environment) =>
     getViewFingerprint(getViewState(state, viewEnvironment));
-  const findFailedInitialPredicate = (state: Value[]) =>
+  const findFailedInitialPredicate = (state: Value[], isCounted = true) =>
     properties.initialPredicates.find((predicate, index) => {
       const value =
-        coverage && evaluateCovered(coverage, coveredInitialPredicates[index], state, undefined);
+        isCounted && coverage
+          ? evaluateCovered(coverage, coveredInitialPredicates[index], state, undefined)
+          : undefined;
       return typeof value === "boolean"
         ? !value
         : !holdsLikeTlc(
@@ -1797,7 +1706,21 @@ export const createSearch = (
     viewDefinition?.body.kind === "Tuple" &&
     viewNames.length === viewElements.length &&
     new Set(viewNames).size === viewNames.length;
-  const getViewText = (expression: Expression, state: Value[]) =>
+  const getPrintedViewValue = (
+    expression: Expression,
+    state: Value[],
+    level: number | undefined,
+  ) => {
+    if (level === undefined) return getViewValue(expression, state);
+    const searchLevel = runtime.getLevel;
+    runtime.getLevel = () => level;
+    try {
+      return getViewValue(expression, state);
+    } finally {
+      runtime.getLevel = searchLevel;
+    }
+  };
+  const getViewText = (expression: Expression, state: Value[], level: number | undefined) =>
     isStateView
       ? getTlcOrder()
           .filter((index) => viewNames.includes(environment.variables[index]))
@@ -1806,7 +1729,7 @@ export const createSearch = (
               `/\\ ${environment.variables[index]} = ${prettyPrint(formatValue(state[index]))}\n`,
           )
           .join("")
-      : prettyPrint(formatValue(getViewValue(expression, state)));
+      : prettyPrint(formatValue(getPrintedViewValue(expression, state, level)));
   const holdsActionConstraint = (constraint: NamedExpression, state: Value[], next: State) =>
     holdsLikeTlc(constraint.expression, getContext(environment, state, next));
   const toRecord = (state: Value[]): Record<string, Value> => {
@@ -1815,7 +1738,7 @@ export const createSearch = (
     );
     return view === undefined
       ? record
-      : setViewText(record, () => getViewText(view.expression, state));
+      : setViewText(record, (level) => getViewText(view.expression, state, level));
   };
   runtime.toRecord = toRecord;
   const getStateRecord = (state: State) =>
@@ -1824,7 +1747,6 @@ export const createSearch = (
     alias: string,
     state: State,
     next: State | undefined,
-    isTool: boolean,
   ): Record<string, Value> | undefined => {
     try {
       getConfigDefinition("alias", alias, environment);
@@ -1838,12 +1760,12 @@ export const createSearch = (
       if (!(error instanceof TlaConfigError || error instanceof TlaEvaluationError)) throw error;
       return {
         ...getStateRecord(state),
-        [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, isTool),
+        [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, runtime.isTool),
       };
     }
   };
-  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next, isTool) => {
-    const record = getAliasRecord(alias, state, next, isTool);
+  const evaluateAlias: Search["evaluateAlias"] = (alias, state, next) => {
+    const record = getAliasRecord(alias, state, next);
     return record ? setAliasedState(record, () => getStateRecord(state)) : getStateRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
@@ -1853,14 +1775,12 @@ export const createSearch = (
     spec,
     toRecord,
     evaluateAlias,
-    getGraphState: (state, fingerprint, level, isTool) => ({
+    getGraphState: (state, fingerprint, level) => ({
       fingerprint: BigInt.asIntN(64, fingerprint),
       level,
       getRecord: () => toRecord(state),
       getAlias: () =>
-        config.alias === undefined
-          ? undefined
-          : getAliasRecord(config.alias, state, undefined, isTool),
+        config.alias === undefined ? undefined : getAliasRecord(config.alias, state, undefined),
     }),
     isSymmetric: symmetryGroup !== undefined,
     isViewed: view !== undefined,

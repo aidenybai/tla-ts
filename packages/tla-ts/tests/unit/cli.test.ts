@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { DIST_CLI, getToolSequence, createCliHarness } from "./cli-harness";
 
 const cli = createCliHarness();
@@ -22,6 +22,7 @@ const runCli = (directory: string, name: string, args: string[] = []) =>
 
 const runCliWithUserFile = (directory: string, args: string[], input?: string) => {
   const userDirectory = mkdtempSync(join(tmpdir(), "user-file-"));
+  onTestFinished(() => rmSync(userDirectory, { recursive: true }));
   const path = join(userDirectory, "user.txt");
   const result = cli.runCliWith(
     directory,
@@ -29,7 +30,6 @@ const runCliWithUserFile = (directory: string, args: string[], input?: string) =
     input,
   );
   const written = readFileSync(path, "utf8");
-  rmSync(userDirectory, { recursive: true });
   return { result, written };
 };
 
@@ -612,6 +612,35 @@ const TLC_REPORTS = [
       "",
       "Reason:",
       "Shouldn't call isEmpty() on value <<3, 1, 2>>",
+      "1 states generated, 1 distinct states found, 1 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "UnfingerprintedTupleBound",
+    75,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      'Error: Attempted to compare string "a" with non-string:',
+      "0",
+      "While working on the initial state:",
+      "x = 0",
+      "",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0. Line 3, column 9 to line 3, column 13 in UnfingerprintedTupleBound",
+      "1. Line 5, column 8 to line 5, column 43 in UnfingerprintedTupleBound",
+      "2. Line 5, column 17 to line 5, column 36 in UnfingerprintedTupleBound",
+      "3. Line 5, column 19 to line 5, column 34 in UnfingerprintedTupleBound",
+      "4. Line 5, column 26 to line 5, column 33 in UnfingerprintedTupleBound",
+      "",
+      "",
+      "Reason:",
+      'Attempted to compare string "a" with non-string:',
+      "0",
       "1 states generated, 1 distinct states found, 1 states left on queue.",
       "The depth of the complete state graph search is 1.",
       "Finished in _ at (_)",
@@ -1615,36 +1644,55 @@ describe("the CLI reports results like TLC", () => {
 });
 
 describe("the CLI prints the start of a search that never ends as TLC does", () => {
-  const getRun = (next: string, variables = "x", init = "x = 0") => {
+  const getRun = (
+    next: string,
+    stopPattern: RegExp | undefined,
+    variables = "x",
+    init = "x = 0",
+  ) => {
     const directory = mkdtempSync(join(tmpdir(), "endless-"));
     writeFileSync(
       join(directory, "Endless.tla"),
       `---- MODULE Endless ----\nEXTENDS Naturals\nVARIABLES ${variables}\nInit == ${init}\nNext == ${next}\n====\n`,
     );
     writeFileSync(join(directory, "Endless.cfg"), "INIT Init\nNEXT Next\n");
-    const result = spawnSync(process.execPath, [DIST_CLI, "-noGenerateSpecTE", "Endless.tla"], {
+    const child = spawn(process.execPath, [DIST_CLI, "-noGenerateSpecTE", "Endless.tla"], {
       cwd: directory,
-      encoding: "utf8",
-      timeout: 8000,
     });
-    rmSync(directory, { recursive: true });
-    return result;
+    let stdout = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk;
+      if (stopPattern?.test(stdout)) child.kill();
+    });
+    return new Promise<{ status: number | null; signal: string | null; stdout: string }>(
+      (resolve) => {
+        child.on("close", (status, signal) => {
+          rmSync(directory, { recursive: true });
+          resolve({ status, signal, stdout });
+        });
+      },
+    );
   };
 
-  it("prints the start before the run stops", () => {
-    const result = getRun("x' = x + 1");
+  it("prints the start before the run stops", async () => {
+    const started = /\nStarting\.\.\. \(.*\)\nComputing initial states\.\.\.\n/;
+    const result = await getRun("x' = x + 1", started);
     expect(result.signal).toBe("SIGTERM");
     expect(result.stdout).toContain("Semantic processing of module Endless\n");
-    expect(result.stdout).toMatch(/\nStarting\.\.\. \(.*\)\nComputing initial states\.\.\.\n/);
+    expect(result.stdout).toMatch(started);
   });
 
-  it("prints the initial states and the progress of a long search on the typed tier", () => {
-    const result = getRun(
+  it("prints the initial states and the progress of a long search on the typed tier", async () => {
+    const progress =
+      /\nProgress\(\d+\) at \S+ \S+: [\d,]+ states generated \([\d,]+ s\/min\), [\d,]+ distinct states found \([\d,]+ ds\/min\), [\d,]+ states left on queue\.\n/;
+    const result = await getRun(
       [
         "\\/ x' = (x + 1) % 3000 /\\ UNCHANGED <<y, z>>",
         "\\/ y' = (y + 1) % 3000 /\\ UNCHANGED <<x, z>>",
         "\\/ z' = (z + 1) % 3000 /\\ UNCHANGED <<x, y>>",
       ].join("\n        "),
+      progress,
       "x, y, z",
       "x = 0 /\\ y = 0 /\\ z = 0",
     );
@@ -1652,13 +1700,11 @@ describe("the CLI prints the start of a search that never ends as TLC does", () 
     expect(result.stdout).toMatch(
       /\nFinished computing initial states: 1 distinct state generated at \S+ \S+\.\n/,
     );
-    expect(result.stdout).toMatch(
-      /\nProgress\(\d+\) at \S+ \S+: [\d,]+ states generated \([\d,]+ s\/min\), [\d,]+ distinct states found \([\d,]+ ds\/min\), [\d,]+ states left on queue\.\n/,
-    );
+    expect(result.stdout).toMatch(progress);
   });
 
-  it("prints the end of a search that ends", () => {
-    const result = getRun("x < 3 /\\ x' = x + 1");
+  it("prints the end of a search that ends", async () => {
+    const result = await getRun("x < 3 /\\ x' = x + 1", undefined);
     expect(result.status).toBe(11);
     expect(result.stdout).toContain("Error: Deadlock reached.");
   });
@@ -2130,6 +2176,7 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedLiveReplay.tla with UnfingerprintedLiveReplay.cfg",
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
       "Checking UnfingerprintedState.tla with UnfingerprintedState.cfg",
+      "Checking UnfingerprintedTupleBound.tla with UnfingerprintedTupleBound.cfg",
       "Checking UnrecoveredViolation.tla with UnrecoveredViolation.cfg",
       "Checking UnspecifiedFairness.tla with UnspecifiedFairness.cfg",
       "Checking UserFile.tla with UserFile.cfg",
@@ -3725,5 +3772,52 @@ describe("the CLI leaves a missing -Djava.io.tmpdir uncreated, as TLC does", () 
     const isCreated = existsSync(temporary);
     rmSync(base, { recursive: true });
     expect([result.status, isCreated]).toEqual([0, false]);
+  });
+});
+
+describe("the CLI asks for a bug report when tla-ts itself crashes", () => {
+  const PLANTED = [
+    'import fs from "node:fs";',
+    "const read = fs.readFileSync;",
+    "fs.readFileSync = function (path, ...rest) {",
+    '  if (/(M\\.tla|p\\.ts)$/.test(String(path))) throw new Error("planted failure");',
+    "  return read.call(this, path, ...rest);",
+    "};",
+  ].join("\n");
+
+  const runIn = (file: string, preload: string[]) => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-crash-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====\n",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\n");
+    writeFileSync(join(directory, "p.ts"), "export const f = (a: boolean): boolean => a;\n");
+    writeFileSync(join(directory, "planted.mjs"), PLANTED);
+    return spawnSync(process.execPath, [...preload, DIST_CLI, "-noGenerateSpecTE", file], {
+      cwd: directory,
+      encoding: "utf8",
+    });
+  };
+
+  it.each(["M.tla", "p.ts"])(
+    "prints the error and a prefilled issue link when %s's run throws",
+    (file) => {
+      const result = runIn(file, ["--import", "./planted.mjs"]);
+      const link = result.stderr.split("\n").find((line) => line.startsWith("https://"));
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("Error: planted failure");
+      expect(result.stderr).toContain("tla-ts crashed. This is a bug in tla-ts.");
+      const query = new URL(link ?? "").searchParams;
+      expect(query.get("title")).toBe("Crash: Error: planted failure");
+      expect(query.get("body")).toContain(`Command: \`tla-ts -noGenerateSpecTE ${file}\``);
+    },
+  );
+
+  it("asks for no report when the run ends normally", () => {
+    const result = runIn("M.tla", []);
+    expect(result.status).toBe(0);
+    expect(result.stderr).not.toContain("tla-ts crashed");
   });
 });

@@ -29,7 +29,7 @@ interface ConnectorProps {
   names: string[];
   hoveredName: string | undefined;
   colors: Record<string, string>;
-  outputLines?: Record<string, number>;
+  outputLines: ReadonlyMap<string, number>;
 }
 
 const getBoxes = (container: Element, paneName: string) => {
@@ -119,7 +119,7 @@ export const Connector = (props: ConnectorProps) => {
       const isStacked = outputView.top >= sourceView.bottom;
       const ends = names.flatMap((name) => {
         const source = sources.get(name);
-        const line = outputLines?.[name];
+        const line = outputLines.get(name);
         const output =
           outputs.get(name) ?? (line === undefined ? undefined : getOutOfViewBox(container, line));
         return source && output && (isStacked || !source.isClipped) ? { name, source, output } : [];

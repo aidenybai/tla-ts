@@ -2,7 +2,18 @@ import type { Definition, Expression } from "../ast";
 import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
-import { applyFunction, createRecord, updateFunction, valuesEqual, type Value } from "../values";
+import {
+  applyFunction,
+  createRecord,
+  createTuple,
+  getFunctionClass,
+  getSequenceElements,
+  isElementOf,
+  updateFunction,
+  valuesEqual,
+  type FunctionValue,
+  type Value,
+} from "../values";
 import {
   callTla,
   getGlobalValue,
@@ -18,11 +29,14 @@ import {
   FIELDS,
   getField,
   getFieldOf,
+  getList,
   getNumber,
   getString,
+  lookup,
   type Field,
 } from "./heap";
 import {
+  dataDesc,
   EMPTY,
   isEmptyModel,
   fromTla,
@@ -39,11 +53,12 @@ import {
   Raw,
   toRaw,
   toTla,
+  unitsToNames,
   unitsToString,
   type NativeValue,
 } from "./native-values";
 
-export type Rep = "n" | "raw" | "units" | "state" | "result" | "record" | "iterated";
+export type Rep = "n" | "raw" | "units" | "names" | "state" | "result" | "record" | "iterated";
 
 export const ABRUPT: unique symbol = Symbol("abrupt");
 
@@ -52,10 +67,10 @@ export class NIterated {
   readonly completion: NCompletion | undefined;
   readonly it: Value;
 
-  constructor(value: NativeValue, completion: NCompletion | undefined, it: Value) {
+  constructor(value: NativeValue, completion: NCompletion | undefined, iteratorRecord: Value) {
     this.value = value;
     this.completion = completion;
-    this.it = it;
+    this.it = iteratorRecord;
   }
 }
 
@@ -120,7 +135,7 @@ const getResultCompletion = (locals: Slot[], slot: number) =>
 interface Code {
   rep: Rep;
   js: string;
-  constant?: { value: Value };
+  constant?: Value;
 }
 
 interface Local {
@@ -140,6 +155,7 @@ interface Unit {
   references: unknown[];
   functions: string[];
   isCrossing: boolean;
+  inlined: number;
 }
 
 export interface Fragment {
@@ -154,6 +170,7 @@ interface RepSlots {
   n: NativeValue;
   raw: Value;
   units: string;
+  names: string[];
   state: typeof STATE;
   result: NativeValue | typeof ABRUPT;
   record: NRecord;
@@ -238,6 +255,72 @@ const updateEmpty = (completion: NCompletion, value: NativeValue) =>
     ? new NCompletion(completion.type, value, completion.target)
     : completion;
 
+const REGEXP_FIELDS = {
+  ok: createField("ok"),
+  pattern: createField("pattern"),
+  groups: createField("groups"),
+  singles: createField("singles"),
+};
+
+const getConstantUnits = (unit: Unit, scope: Map<string, Local>, expression: Expression) =>
+  expression.kind === "Apply" &&
+  getShortName(expression.operator) === "Str" &&
+  expression.args.length === 1
+    ? compileExpression(unit, scope, expression.args[0]).constant
+    : undefined;
+
+const compileRegExpSlots = (program: Program, source: Value, flags: Value) => {
+  const flagUnits = getList(flags).map(getNumber);
+  const flagText = String.fromCharCode(...flagUnits);
+  if (!/^[dgimsuvy]*$/.test(flagText) || new Set(flagUnits).size !== flagUnits.length) {
+    return undefined;
+  }
+  const isU = flagText.includes("u");
+  const isV = flagText.includes("v");
+  const parsed = callTla(program, "ParsePattern@ESRuntime", [source, isU, isV]);
+  if (getFieldOf(parsed, REGEXP_FIELDS.ok) !== true) return undefined;
+  const pattern = getFieldOf(parsed, REGEXP_FIELDS.pattern);
+  const groups = getFieldOf(pattern, REGEXP_FIELDS.groups);
+  const rer = createRecord([
+    ["ic", flagText.includes("i")],
+    ["multiline", flagText.includes("m")],
+    ["dotAll", flagText.includes("s")],
+    ["u", isU],
+    ["v", isV],
+    ["groups", groups],
+  ]);
+  return [
+    source,
+    flags,
+    callTla(program, "RxCompilePattern@ESRuntime", [pattern, rer]),
+    groups,
+    callTla(program, "RxFoldedSingles@ESRuntime", [
+      getFieldOf(pattern, REGEXP_FIELDS.singles),
+      rer,
+    ]),
+  ];
+};
+
+const createRegExp = (slots: Value[]) => {
+  const heap = registers.nativeHeap;
+  const prototype = heap.getRef(getNumber(lookup(heap.getField(FIELDS.realm), "RegExpPrototype")));
+  const id = heap.allocObject(
+    prototype,
+    "regexp",
+    createRecord([
+      ["source", slots[0]],
+      ["flags", slots[1]],
+      ["matcher", slots[2]],
+      ["groups", slots[3]],
+      ["foldedSingles", slots[4]],
+      ["realm", heap.getField(FIELDS.realmId)],
+      ["legacy", true],
+    ]),
+  );
+  heap.putOwn(id, "lastIndex", dataDesc(0, true, false, false));
+  return heap.getRef(id);
+};
+
 const tryFinallyThen = (completion: NCompletion, result: Slot) => {
   if (result === ABRUPT) {
     const thrown = registers.nativeHeap.completion;
@@ -247,20 +330,20 @@ const tryFinallyThen = (completion: NCompletion, result: Slot) => {
   return updated.type === "normal" ? updated.value : abrupt(updated);
 };
 
-export const toIterated = (result: NativeValue | typeof ABRUPT, it: Value) =>
+export const toIterated = (result: NativeValue | typeof ABRUPT, iteratorRecord: Value) =>
   result === ABRUPT
-    ? new NIterated(undefined, registers.nativeHeap.completion, it)
-    : new NIterated(result, undefined, it);
+    ? new NIterated(undefined, registers.nativeHeap.completion, iteratorRecord)
+    : new NIterated(result, undefined, iteratorRecord);
 
 export const getIteratedResult = (iterated: NIterated) =>
   iterated.completion === undefined ? iterated.value : abrupt(iterated.completion);
 
-const fromIteratedCompletion = (completion: NCompletion, it: Value) => {
-  if (completion.type !== "normal") return new NIterated(undefined, completion, it);
+const fromIteratedCompletion = (completion: NCompletion, iteratorRecord: Value) => {
+  if (completion.type !== "normal") return new NIterated(undefined, completion, iteratorRecord);
   if (!isEmptyModel(completion.target)) {
     throw new TlaStepEngineFallback("a normal completion with a target");
   }
-  return new NIterated(completion.value, undefined, it);
+  return new NIterated(completion.value, undefined, iteratorRecord);
 };
 
 const getCompletion = (result: Slot) =>
@@ -421,6 +504,7 @@ const KIND_OF: Record<Rep, Kind> = {
   n: "value",
   raw: "value",
   units: "value",
+  names: "value",
   state: "state",
   result: "result",
   record: "record",
@@ -434,6 +518,8 @@ const REP_OF: Record<Kind, Rep> = {
   record: "record",
   iterated: "iterated",
 };
+
+const FIRST_REPEAT_MARK = 10;
 
 const RAW_FIELDS = new Set(["lex", "var", "priv", "labels", "lets", "id", "type", "slot"]);
 
@@ -459,7 +545,7 @@ const addFunction = (unit: Unit, getText: (name: string) => string) => {
 const raw = (unit: Unit, value: Value): Code => ({
   rep: "raw",
   js: addReference(unit, value),
-  constant: { value },
+  constant: value,
 });
 
 const toNativeConstant = (value: Value): NativeValue => {
@@ -474,16 +560,21 @@ const convert = (unit: Unit, code: Code, rep: Rep): string => {
   if (rep === code.rep) return code.js;
   if (rep === "n" && code.rep === "raw") {
     if (code.constant !== undefined) {
-      return addReference(unit, toNativeConstant(code.constant.value));
+      return addReference(unit, toNativeConstant(code.constant));
     }
     return `fromTla(toValue(${code.js}))`;
   }
   if (rep === "raw" && code.rep === "n") return `toRaw(toNative(${code.js}))`;
   if (rep === "units") {
     if (code.constant !== undefined) {
-      return addReference(unit, unitsToString(code.constant.value));
+      return addReference(unit, unitsToString(code.constant));
     }
     if (code.rep === "raw") return `unitsToString(toValue(${code.js}))`;
+  }
+  if (rep === "names") {
+    return code.constant === undefined
+      ? `unitsToNames(toValue(${convert(unit, code, "raw")}))`
+      : addReference(unit, unitsToNames(code.constant));
   }
   if (rep === "result" && code.rep === "iterated") return `getIteratedResult(${code.js})`;
   if (rep === "result" && code.rep === "raw") return `adoptResult(toValue(${code.js}))`;
@@ -496,7 +587,9 @@ const convert = (unit: Unit, code: Code, rep: Rep): string => {
   throw new TlaStepEngineFallback(`a ${code.rep} where a ${rep} is`);
 };
 
-const isHeapEqual = (value: Value) => valuesEqual(registers.nativeHeap.materialize(), value);
+const isHeapEqual = (value: Value) =>
+  getField(getField(value, FIELDS.objs), FIELDS.size) === registers.nativeHeap.objectSize &&
+  valuesEqual(registers.nativeHeap.materialize(), value);
 
 const adoptResult = (record: Value) => {
   const heap = registers.nativeHeap;
@@ -590,6 +683,51 @@ const callPure = (program: Program, key: string, reps: Rep[], values: Slot[]) =>
     values.map((value, index) => (reps[index] === "n" ? toTla(toNative(value)) : toValue(value))),
   );
 
+const isTlaFunction = (value: NativeValue): value is FunctionValue =>
+  typeof value === "object" && value !== null && "kind" in value && value.kind === "Function";
+
+const getTupleElements = (value: NativeValue) =>
+  isTlaFunction(value) ? getSequenceElements(value) : undefined;
+
+const getSequenceLength = (program: Program, list: NativeValue): Value =>
+  Array.isArray(list) ? list.length : callPure(program, "Len", ["n"], [list]);
+
+const getSequenceHead = (program: Program, list: NativeValue): Value => {
+  const elements = getTupleElements(list);
+  return elements === undefined || elements.length === 0
+    ? callPure(program, "Head", ["n"], [list])
+    : elements[0];
+};
+
+const getSequenceTail = (program: Program, list: NativeValue): Value => {
+  const elements = getTupleElements(list);
+  return elements === undefined || elements.length === 0
+    ? callPure(program, "Tail", ["n"], [list])
+    : createTuple(elements.slice(1));
+};
+
+const concatSequences = (program: Program, left: NativeValue, right: NativeValue): Value => {
+  const rightElements = getTupleElements(right);
+  if (!Array.isArray(left) || rightElements === undefined) {
+    return callPure(program, "\\o", ["n", "n"], [left, right]);
+  }
+  if (left.length === 0 && isTlaFunction(right) && getFunctionClass(right) === "tuple")
+    return right;
+  const elements: Value[] = Array.from({ length: left.length + rightElements.length });
+  for (let index = 0; index < left.length; index++) elements[index] = toTla(left[index]);
+  for (let index = 0; index < rightElements.length; index++) {
+    elements[left.length + index] = rightElements[index];
+  }
+  return createTuple(elements);
+};
+
+const SEQUENCE_OPERATORS = new Map([
+  ["Len", "getSequenceLength"],
+  ["Head", "getSequenceHead"],
+  ["Tail", "getSequenceTail"],
+  ["\\o", "concatSequences"],
+]);
+
 interface LocalRead {
   isValueOnly?: boolean;
 }
@@ -677,7 +815,7 @@ const compileTruth = (unit: Unit, scope: Map<string, Local>, expression: Express
     expression.bounds[0].pattern.kind === "Name"
   ) {
     const set = compileExpression(unit, scope, expression.bounds[0].set);
-    const elements = set.constant?.value;
+    const elements = set.constant;
     if (typeof elements !== "object" || elements.kind !== "Set") {
       throw new TlaStepEngineFallback("a quantifier over another set");
     }
@@ -712,6 +850,11 @@ const compileTruth = (unit: Unit, scope: Map<string, Local>, expression: Express
       compileExpression(unit, scope, args[0]);
       return "false";
     }
+    if (name === "\\in" && args.length === 2) {
+      const element = convert(unit, compileExpression(unit, scope, args[0]), "raw");
+      const set = convert(unit, compileExpression(unit, scope, args[1]), "raw");
+      return `isElementOf(toValue(${element}), toValue(${set}))`;
+    }
     const stateIndex = args.findIndex(
       (argument) => isLocal(argument) && scope.get(getLocalName(argument))?.rep === "state",
     );
@@ -745,7 +888,7 @@ const compileEquand = (unit: Unit, scope: Map<string, Local>, expression: Expres
   const code = compileExpression(unit, scope, expression);
   if (code.rep === "raw") {
     if (code.constant !== undefined) {
-      const value = code.constant.value;
+      const value = code.constant;
       return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
         ? code.js
         : addReference(unit, toNativeConstant(value));
@@ -818,11 +961,15 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
           "state",
         );
         const completion = compileCompletion(unit, scope, expression.fields[1].value);
-        const it = convert(unit, compileExpression(unit, scope, expression.fields[2].value), "raw");
+        const iteratorRecord = convert(
+          unit,
+          compileExpression(unit, scope, expression.fields[2].value),
+          "raw",
+        );
         nextVersion(unit);
         return {
           rep: "iterated",
-          js: `(${state}, fromIteratedCompletion(${completion}, toValue(${it})))`,
+          js: `(${state}, fromIteratedCompletion(${completion}, toValue(${iteratorRecord})))`,
         };
       }
       const fields = expression.fields.map(
@@ -1127,7 +1274,7 @@ const compileFieldAccess = (
     };
   }
   if (record.constant !== undefined) {
-    return raw(unit, getFieldOf(record.constant.value, createField(field)));
+    return raw(unit, getFieldOf(record.constant, createField(field)));
   }
   const isRaw = RAW_FIELDS.has(field);
   return {
@@ -1319,13 +1466,13 @@ const compileApply = (
     case "Str": {
       const units = compileArg(0);
       if (units.constant !== undefined) {
-        return { rep: "n", js: addReference(unit, unitsToString(units.constant.value)) };
+        return { rep: "n", js: addReference(unit, unitsToString(units.constant)) };
       }
       return { rep: "n", js: convert(unit, units, "units") };
     }
     case "LocalReference":
       if (args.every((argument) => argument.kind !== "Identifier" || !isLocal(argument))) {
-        const values = args.map((_arg, index) => compileArg(index).constant?.value);
+        const values = args.map((_arg, index) => compileArg(index).constant);
         if (values.every((value) => value !== undefined)) {
           const reference = new NRef(
             new NLocalBase(getNumber(values[0]), values[1] === true),
@@ -1340,7 +1487,7 @@ const compileApply = (
     case "LocalValue": {
       if (args[1].kind !== "Number") break;
       const state = convert(unit, compileArg(0), "state");
-      const index = getNumber(compileArg(1).constant?.value) - 1;
+      const index = getNumber(compileArg(1).constant) - 1;
       const nameValue = convert(unit, compileArg(2), "raw");
       const program = addReference(unit, unit.natives.program);
       const reps = addReference(unit, ["state", "raw", "raw"]);
@@ -1352,6 +1499,16 @@ const compileApply = (
           `function ${functionName}(L) { ${state}; const found = registers.nativeHeap.getFrame()[${index}]; return found === EMPTY ? cross(${program}, ${JSON.stringify(key)}, ${reps}, "result", [STATE, ${index + 1}, ${nameValue}]) : found; }`,
       );
       return { rep: "result", js: `${read}(L)` };
+    }
+    case "RegExpCreate": {
+      const source = getConstantUnits(unit, scope, args[1]);
+      const flags = getConstantUnits(unit, scope, args[2]);
+      if (source === undefined || flags === undefined) break;
+      const slots = compileRegExpSlots(unit.natives.program, source, flags);
+      if (slots === undefined) break;
+      const state = convert(unit, compileArg(0), "state");
+      nextVersion(unit);
+      return { rep: "result", js: `(${state}, createRegExp(${addReference(unit, slots)}))` };
     }
     case "Arg": {
       const list = convert(unit, compileArg(0), "n");
@@ -1370,6 +1527,14 @@ const compileApply = (
     }
     default:
   }
+  const sequenceOperator = SEQUENCE_OPERATORS.get(key);
+  if (sequenceOperator !== undefined && getTlaDefinition(unit.natives.program, key) === undefined) {
+    const values = args.map((_arg, index) => convert(unit, compileArg(index), "n"));
+    return {
+      rep: "raw",
+      js: `${sequenceOperator}(${addReference(unit, unit.natives.program)}, ${values.join(", ")})`,
+    };
+  }
   const port = unit.natives.ports.get(name);
   if (port !== undefined && (key.endsWith("@ESRuntime") || MODEL_PORTS.has(key))) {
     if (port.params.length !== args.length) throw new TlaStepEngineFallback(`${name}'s arity`);
@@ -1386,10 +1551,98 @@ const compileApply = (
   }
   const definition = getTlaDefinition(unit.natives.program, key);
   if (key.endsWith("@ProgramCode") && definition?.kind === "Operator") {
-    const fragment = getFragment(unit.natives, key);
-    if (fragment !== null) return compileFragmentCall(unit, scope, args, fragment);
+    if (
+      !definition.isRecursive &&
+      unit.inlined < INLINED_MOST &&
+      unit.natives.fragments.get(key) !== null
+    ) {
+      const inlined = inlineFragment(unit, scope, args, key, definition);
+      if (inlined !== undefined) return inlined;
+    } else {
+      const fragment = getFragment(unit.natives, key);
+      if (fragment !== null) return compileFragmentCall(unit, scope, args, fragment);
+    }
   }
   return compileCrossing(unit, scope, expression);
+};
+
+const INLINED_MOST = 64;
+
+const getFrameSaving = (slot: number) =>
+  `(registers.nativeHeap.getFrame(), L[${slot}] = new NSavedFrame(registers.nativeHeap.frame, registers.nativeHeap.frameTla))`;
+
+const getParamScope = (unit: Unit, definition: Definition & { kind: "Operator" }) => {
+  const scope = new Map<string, Local>();
+  for (let index = 0; index < definition.params.length; index++) {
+    const param = definition.params[index];
+    if (param.arity > 0) throw new TlaStepEngineFallback("an operator parameter");
+    scope.set(param.name, {
+      slot: index === 0 ? 0 : unit.slotCount++,
+      rep: index === 0 ? "state" : "n",
+      version: unit.version,
+      isEntryState: index === 0,
+    });
+  }
+  if (definition.params[0]?.name !== "s") throw new TlaStepEngineFallback("a fragment of no state");
+  return scope;
+};
+
+const compileInlinedBody = (
+  unit: Unit,
+  key: string,
+  definition: Definition & { kind: "Operator" },
+) => {
+  const slotCount = unit.slotCount;
+  const version = unit.version;
+  const inlined = unit.inlined++;
+  try {
+    const body = compileExpression(unit, getParamScope(unit, definition), definition.body);
+    unit.version = version;
+    return { slotBase: slotCount - 1, body };
+  } catch (error) {
+    if (!(error instanceof TlaStepEngineFallback)) throw error;
+    addCount(counts.fallbacks, `native: ${key}: ${error.message}`);
+    unit.natives.fragments.set(key, null);
+    unit.slotCount = slotCount;
+    unit.version = version;
+    unit.inlined = inlined;
+    return undefined;
+  }
+};
+
+const inlineFragment = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  args: Expression[],
+  key: string,
+  definition: Definition & { kind: "Operator" },
+): Code | undefined => {
+  const entryFrameSlot = unit.entryFrameSlot;
+  unit.entryFrameSlot = undefined;
+  const inlined = compileInlinedBody(unit, key, definition);
+  const frameSlot = unit.entryFrameSlot;
+  unit.entryFrameSlot = entryFrameSlot;
+  if (inlined === undefined) return undefined;
+  const steps = args.map((argument, index) => {
+    const value = convert(
+      unit,
+      compileExpression(unit, scope, argument),
+      index === 0 ? "state" : "n",
+    );
+    return index === 0 ? value : `L[${inlined.slotBase + index}] = ${value}`;
+  });
+  const body = inlined.body;
+  if (
+    body.rep === "state" ||
+    body.rep === "result" ||
+    body.rep === "record" ||
+    body.rep === "iterated"
+  ) {
+    nextVersion(unit);
+  }
+  if (frameSlot !== undefined) steps.push(getFrameSaving(frameSlot));
+  steps.push(body.js);
+  return { rep: body.rep, js: `(${steps.join(", ")})` };
 };
 
 const MODEL_PORTS = new Set([
@@ -1447,6 +1700,7 @@ const compileCrossing = (
   if (result !== "n") nextVersion(unit);
   const isPure = !reps.includes("state") && !reps.includes("result") && result === "n";
   unit.isCrossing ||= !isPure;
+  if (isPure) addCount(counts.pureCrossingSites, key);
   return isPure
     ? { rep: "raw", js: `callPure(${program}, ${JSON.stringify(key)}, ${repsJs}, ${values})` }
     : {
@@ -1473,6 +1727,7 @@ const HELPERS = {
   toObject,
   fromTla,
   toRaw,
+  unitsToNames,
   unitsToString,
   getString,
   getNumber,
@@ -1485,6 +1740,8 @@ const HELPERS = {
   createRecord,
   updateFunction,
   abrupt,
+  isElementOf,
+  createRegExp,
   tryFinallyThen,
   getResultCompletion,
   loopContinues,
@@ -1503,6 +1760,10 @@ const HELPERS = {
   getArgument,
   setFrame,
   callPure,
+  getSequenceLength,
+  getSequenceHead,
+  getSequenceTail,
+  concatSequences,
 };
 
 export const getFragment = (natives: NativePorts, key: string): Fragment | null => {
@@ -1564,32 +1825,19 @@ const compileFragment = (
   }
   const unit: Unit = {
     natives,
-    slotCount: definition.params.length,
+    slotCount: 1,
     version: 0,
     versions: 0,
     entryFrameSlot: undefined,
     references: [],
     isCrossing: false,
     functions: [],
+    inlined: 0,
   };
-  const scope = new Map<string, Local>();
-  for (let index = 0; index < definition.params.length; index++) {
-    const param = definition.params[index];
-    if (param.arity > 0) throw new TlaStepEngineFallback("an operator parameter");
-    scope.set(param.name, {
-      slot: index,
-      rep: index === 0 ? "state" : "n",
-      version: 0,
-      isEntryState: index === 0,
-    });
-  }
-  if (definition.params[0]?.name !== "s") throw new TlaStepEngineFallback("a fragment of no state");
+  const scope = getParamScope(unit, definition);
   const body = compileExpression(unit, scope, definition.body);
   const frameSlot = unit.entryFrameSlot;
-  const saving =
-    frameSlot === undefined
-      ? ""
-      : `const heap = registers.nativeHeap; heap.getFrame(); L[${frameSlot}] = new NSavedFrame(heap.frame, heap.frameTla); `;
+  const saving = frameSlot === undefined ? "" : `${getFrameSaving(frameSlot)}; `;
   const result = body.rep === "raw" ? `fromTla(toValue(${body.js}))` : body.js;
   const source = `"use strict"; ${unit.references.map((_reference, index) => `const r${index} = references[${index}];`).join(" ")}
 ${unit.functions.join("\n")}
@@ -1695,6 +1943,9 @@ export const runLoop = (
   const loopValue = fromTla(loop);
   let context = initialContext;
   let value = start;
+  let mark = 0;
+  let remaining = 1;
+  let before: Value | undefined;
   for (;;) {
     let result: NativeValue | typeof ABRUPT;
     if (fragment === null) {
@@ -1718,5 +1969,20 @@ export const runLoop = (
     if (completion.type !== "iterate") return ABRUPT;
     context = completion.ctx;
     value = completion.value;
+    if (--remaining !== 0) continue;
+    if (mark >= FIRST_REPEAT_MARK - 1) {
+      const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+      if (before !== undefined && valuesEqual(before, after)) {
+        return crossResult(
+          natives.program,
+          "LoopFrom@ESRuntime",
+          ["state", "n", "raw", "n", "raw"],
+          [STATE, context, loop, value, mark],
+        );
+      }
+      before = after;
+    }
+    mark++;
+    remaining = 2 ** mark;
   }
 };

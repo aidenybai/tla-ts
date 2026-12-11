@@ -9,6 +9,7 @@ import { parenthesizedRanges } from "./parser";
 import { getKeyName } from "./resolve";
 import {
   compareValues,
+  createChangedFunction,
   createFunction,
   createSet,
   createSortedFunction,
@@ -136,6 +137,7 @@ export const getSymmetryGroup = (
     throw createSymmetryError("The symmetry values must be function records.");
   }
   const body = definition.body;
+  // Deviation from TLC: Tool#getSymmetryPerms casts the definition's body to an OpApplNode, so a LET body throws a ClassCastException.
   const permutedSets =
     body.kind === "Apply" ? body.args : body.kind === "SetEnumeration" ? body.elements : [];
   const configNames = new Map(
@@ -266,7 +268,7 @@ export const permuteValue = (value: Value, images: Images): Value => {
     }
     return range === functionValue.range
       ? functionValue
-      : createSortedFunction(functionValue.domain, range);
+      : createChangedFunction(functionValue, range);
   }
   if (kind === "Interval" || !isSetValue(value) || !isEnumerable(value)) return value;
   const set = toFiniteSet(value);

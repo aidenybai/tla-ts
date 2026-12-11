@@ -38,8 +38,12 @@ const getDouble = (value: bigint) => {
 };
 
 export const getLcm = (first: bigint, second: bigint) => {
-  const product = first * second;
-  return getQuotient(product < 0n ? -product : product, getGcd(first, second));
+  if (second === 1n) return first;
+  if (first === 1n || first === second) return second;
+  const gcd = getGcd(first, second);
+  if (gcd === first) return second;
+  if (gcd === second) return first;
+  return getQuotient(first, gcd) * second;
 };
 
 export const getEuclideanDiv = (dividend: bigint, divisor: bigint) => {

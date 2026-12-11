@@ -48,6 +48,7 @@ import {
   type UseDef,
   type Usable,
 } from "./proof";
+import { withRangeEnd } from "../source-location";
 
 const BUILTINS = new Map<string, Builtin>(
   Object.entries({
@@ -246,8 +247,11 @@ export const createModuleConverter = (
       };
     });
 
+  const hasTuple = (bounds: QuantifierExpression["bounds"]) =>
+    bounds.some((bound) => bound.pattern.kind === "Tuple");
+
   const convertStepBounds = (body: { names: string[]; bounds: QuantifierExpression["bounds"] }) => {
-    if (body.bounds.some((bound) => bound.pattern.kind === "Tuple"))
+    if (hasTuple(body.bounds))
       throw new TlaProofError("Unexpected tuple declaration", { failure: STEP_TUPLY_FAILURE });
     return body.names.length > 0 ? getUnbounded(body.names) : convertBounds(body.bounds, false);
   };
@@ -257,9 +261,6 @@ export const createModuleConverter = (
       throw new TlaProofError("Unexpected tuple declaration", { failure: TUPLY_FAILURE });
     return placeAt(expanded, { location });
   };
-
-  const hasTuple = (bounds: QuantifierExpression["bounds"]) =>
-    bounds.some((bound) => bound.pattern.kind === "Tuple");
 
   const convertExpression = (expression: Expression, isExcept: boolean): Expr => {
     const location = getLocus(expression.location);
@@ -909,7 +910,7 @@ export const createModuleConverter = (
       case "Use":
       case "Hide": {
         const location = mergeLoci(
-          getRangeLocus({ ...step.head, end: step.head.start }),
+          getRangeLocus(withRangeEnd(step.head, step.head.start)),
           getUseLocus(body),
         );
         const usable = convertUsable(body);

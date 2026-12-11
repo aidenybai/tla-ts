@@ -1,11 +1,11 @@
-import type { MessagePort } from "node:worker_threads";
 import { getJsTlaRuntime } from "./compile";
+import { natives } from "./js-tla-native";
+import type { PlainRecord } from "./plain-module";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
 import {
   CLAIM,
   LIMIT,
   getClaimWord,
-  getThreadTime,
   getStatusWord,
   notify,
   PUBLISHED,
@@ -15,23 +15,25 @@ import {
   STOPPED,
   WORKER_GONE,
   WORKER_READY,
+} from "./successor-control";
+import {
+  getThreadTime,
   addTableObjects,
   createObjectTable,
+  createSuccessorList,
   extendStringOrder,
   type ObjectTable,
   type WorkerResult,
-  type WorkerStart,
+  type WorkerData,
   type WorkerStartup,
   type WorkerUpdate,
 } from "./successor-workers";
-import { getStateHash, hasSeenFingerprint, writeStateFingerprint } from "./fingerprints";
-import { forEachSuccessor, type Successor } from "./successors";
+import { forEachSuccessor } from "./successors";
 import { readWorkerProgram } from "./typescript/spec/worker-program";
 import { installWorkerValues } from "./typescript/spec/worker-values";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import {
   freezeStringOrder,
-  getFingerprintError,
   getModelValueCount,
   getRankedCount,
   getRankedStrings,
@@ -42,44 +44,9 @@ import {
   truncateStringOrder,
   type Value,
 } from "./values";
-import { CHECK_STACK_MB } from "./worker";
 
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
-
-interface SupervisorData {
-  start: WorkerStart;
-  ports: MessagePort[];
-  heapLimitMb: number;
-}
-
-interface WorkerData {
-  start: WorkerStart;
-  port: MessagePort;
-  worker: number;
-}
-
-const supervise = (data: SupervisorData) => {
-  const control = data.start.control;
-  const spawn = (worker: number, port: MessagePort) => {
-    const thread = new threads.Worker(new URL(import.meta.url), {
-      workerData: { start: data.start, port, worker } satisfies WorkerData,
-      transferList: [port],
-      resourceLimits: { stackSizeMb: CHECK_STACK_MB, maxOldGenerationSizeMb: data.heapLimitMb },
-      stdout: true,
-      stderr: true,
-    });
-    thread.stdout.resume();
-    thread.stderr.resume();
-    const end = () => {
-      Atomics.store(control, getStatusWord(worker), WORKER_GONE);
-      notify(control, RESULTS);
-    };
-    thread.on("error", end);
-    thread.on("exit", end);
-  };
-  for (let worker = 0; worker < data.ports.length; worker++) spawn(worker, data.ports[worker]);
-};
 
 const work = async (data: WorkerData) => {
   const start = data.start;
@@ -91,7 +58,16 @@ const work = async (data: WorkerData) => {
     notify(control, RESULTS);
     process.exit(0);
   };
-  const preparedModules = readWorkerProgram(start.program, await getJsTlaRuntime());
+  const runtime = await getJsTlaRuntime();
+  const plain = await new Promise<PlainRecord | undefined>((resolve) =>
+    port.once("message", resolve),
+  );
+  const preparedModules = readWorkerProgram({ ...start.program, plain }, runtime);
+  const laidOut =
+    preparedModules[
+      start.program.modules.findIndex((workerModule) => workerModule.kind === "layout")
+    ]?.module;
+  let isPlainRebuilt = false;
   const modules = new Map(start.modules);
   const classes = new Map(start.classes);
   let isShown = false;
@@ -104,7 +80,11 @@ const work = async (data: WorkerData) => {
       loadModule: (name) => modules.get(name),
       loadClass: (name) => classes.get(name),
       preparedModules,
+      natives,
       localFacts: start.program.localFacts,
+      onPlainModule: (module) => {
+        if (module === laidOut) isPlainRebuilt = true;
+      },
     },
     () => {
       isShown = true;
@@ -126,14 +106,14 @@ const work = async (data: WorkerData) => {
   const search = createSearch(
     start.config,
     environment,
-    () => created.order.getDeclarationOrder("variable"),
+    created,
     undefined,
     specification.moduleOperators,
-    specification.runtimeInvariants,
-    specification.instanceActions,
   );
   const next = search.spec.next;
-  if (next === undefined || getRankedCount() > startup.strings.length) return end();
+  if (next === undefined || isPlainRebuilt || getRankedCount() > startup.strings.length) {
+    return end();
+  }
   raiseValueFlags(startup.flags);
   if (getValueFlags() !== startup.flags) return end();
   const decode = createStateDecoder(environment.variables.length);
@@ -144,9 +124,9 @@ const work = async (data: WorkerData) => {
   let table = createObjectTable(-1);
   let seenSlots = new Int32Array(start.seen);
   const receive = () => {
-    let received = threads.receiveMessageOnPort(port);
-    while (received) {
-      const update: WorkerUpdate = received.message;
+    let incoming = threads.receiveMessageOnPort(port);
+    while (incoming) {
+      const update: WorkerUpdate = incoming.message;
       for (const item of update.strings) rankString(item);
       raiseValueFlags(update.flags);
       if (update.seen !== undefined) seenSlots = new Int32Array(update.seen);
@@ -157,7 +137,7 @@ const work = async (data: WorkerData) => {
         if (state !== undefined) addTableObjects(table, objectLists[0] ?? []);
         queued.set(update.first + offset, { state, level: update.levels[offset], table });
       }
-      received = threads.receiveMessageOnPort(port);
+      incoming = threads.receiveMessageOnPort(port);
     }
   };
   const send = (result: WorkerResult) => {
@@ -208,8 +188,9 @@ const work = async (data: WorkerData) => {
     isShown = false;
     environment.runtime.getLevel = (state) => (state === parent ? entry.level : entry.level + 1);
     environment.runtime.getCurrentState = () => parent;
-    const successors: Successor[] = [];
+    const actions: (string | undefined)[] = [];
     const marks: number[] = [];
+    const successors = createSuccessorList(seenSlots, startup.isRepeatSkipped);
     const isThrown = (() => {
       try {
         forEachSuccessor(
@@ -217,8 +198,9 @@ const work = async (data: WorkerData) => {
           parent,
           environment,
           (successor) => {
-            successors.push(successor);
+            actions.push(successor.action);
             marks.push(getRankedCount() - rankedCount);
+            successors.add(successor.state);
             return false;
           },
           search.spec.scope,
@@ -238,34 +220,18 @@ const work = async (data: WorkerData) => {
       isOrdered &&
       getValueFlags() === flags &&
       getModelValueCount() === modelValueCount;
-    const hashes = new Int32Array(successors.length).fill(-1);
-    const fingerprints = new Int32Array(2 * successors.length);
-    if (isKept) {
-      for (const [position, successor] of successors.entries()) {
-        if (successor.state.some((value) => getFingerprintError(value) !== undefined)) continue;
-        hashes[position] = getStateHash(successor.state);
-        writeStateFingerprint(successor.state, fingerprints.subarray(2 * position));
-      }
-    }
     const numbers = entry.table.numbers;
     const encoded: (EncodedStates | undefined)[] = [];
     const isEncoded =
       isKept &&
-      successors.every((successor, position) => {
-        if (
-          hashes[position] !== -1 &&
-          hasSeenFingerprint(
-            seenSlots,
-            hashes[position],
-            fingerprints[2 * position],
-            fingerprints[2 * position + 1],
-          )
-        ) {
-          encoded.push(undefined);
+      successors.states.every((state, position) => {
+        if (state === undefined) {
+          const earlier = successors.repeats[position];
+          encoded.push(earlier === -1 ? undefined : encoded[earlier]);
           return true;
         }
         const encoder = createStateEncoder();
-        if (!encoder.encode(successor.state, numbers)) return false;
+        if (!encoder.encode(state, numbers)) return false;
         encoded.push(encoder.finish());
         return true;
       });
@@ -274,9 +240,9 @@ const work = async (data: WorkerData) => {
       epoch: entry.table.epoch,
       overhead: getThreadTime() - expandedAt,
       successors: isEncoded ? encoded : undefined,
-      hashes: isEncoded ? hashes : undefined,
-      fingerprints: isEncoded ? fingerprints : undefined,
-      actions: successors.map((successor) => successor.action),
+      hashes: isEncoded ? Int32Array.from(successors.hashes) : undefined,
+      fingerprints: isEncoded ? Int32Array.from(successors.fingerprints) : undefined,
+      actions,
       strings,
       marks,
       flags,
@@ -289,6 +255,4 @@ const work = async (data: WorkerData) => {
   end();
 };
 
-const data: SupervisorData | WorkerData = threads.workerData;
-if ("ports" in data) supervise(data);
-else void work(data);
+void work(threads.workerData);

@@ -1,6 +1,7 @@
 import type { Definition, Module } from "../../ast";
 import { parseConfig } from "../../config";
 import { createEnvironment } from "../../environment";
+import { natives } from "../../js-tla-native";
 import { TlaGraphError, TlaError } from "../../errors";
 import { evaluateStartupDefinitions, getStartupValue } from "../../evaluate";
 import type { OperatorLevels } from "../../levels";
@@ -38,7 +39,6 @@ import {
   recordHostRealm,
   type RuntimeRealm,
 } from "./realm";
-import type { JsTlaSpec } from "./compile";
 import {
   getHostDefinitions,
   getLocalDefinitions,
@@ -71,6 +71,7 @@ export interface JsTlaRuntime {
   globals: ReadonlySet<string>;
   realm: HostRealm;
   getExtension: (name: string) => PreparedModule | undefined;
+  note?: string;
 }
 
 interface PreparedHost {
@@ -209,6 +210,7 @@ const prepareModules = (
     source: ROOT,
     loadModule: (name) => (name === "ProgramCode" ? program : undefined),
     preparedModules: [...extended, ...modules],
+    natives,
     onModuleLevels: (module, moduleLevels) => levels.set(module, moduleLevels),
     print: (text) => {
       warning ??= text;
@@ -227,6 +229,7 @@ const prepareModules = (
       source: ROOT,
       loadModule: (name) => (name === "ProgramCode" ? program : undefined),
       preparedModules: [...extended, ...accepted],
+      natives,
     },
     () => {},
   ).specification;
@@ -267,26 +270,6 @@ const prepareModules = (
       viewTables: isRuntime ? getViewTables(valued) : undefined,
     };
   });
-};
-
-export const prepareProgram = (
-  spec: Pick<JsTlaSpec, "config" | "loadModule" | "preparedModules">,
-): PreparedModule => {
-  const prepared = prepare("ProgramCode", spec.loadModule("ProgramCode") ?? "");
-  const levels = new Map<Module, (OperatorLevels | undefined)[]>();
-  let warning: string | undefined;
-  createEnvironment(parseConfig(spec.config), {
-    source: ROOT,
-    loadModule: () => undefined,
-    preparedModules: [...spec.preparedModules, prepared],
-    onModuleLevels: (module, moduleLevels) => levels.set(module, moduleLevels),
-    print: (text) => {
-      warning ??= text;
-    },
-    files,
-  });
-  if (warning !== undefined) throw new TlaError(`SANY's checks warn of a program: ${warning}`);
-  return { ...prepared, tokens: [], levels: levels.get(prepared.module) };
 };
 
 interface LevelsHolder {
@@ -579,6 +562,11 @@ const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime
 // The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
 const REFERENCE_NODE = "26";
 
+export const getRuntimeNote = (version: string, preparedRealmKey: string, realmKey: string) =>
+  realmKey === preparedRealmKey
+    ? undefined
+    : `tla-ts prepares JS.tla for this Node's realm on Node ${version}, which takes several seconds; the prebuilt runtime holds another realm`;
+
 // Bun gives itself Node's version but has its own globals, so only Node records a realm.
 const recordNodeRealm = (query: RealmQuery) => {
   const bun = globalThis.process?.versions.bun;
@@ -691,9 +679,13 @@ export const prepareRuntime = (directory: string) => {
   const prepared = readPreparedHost();
   if (prepared?.textsHash === getJsTlaTextsHash(readJsTlaTexts(directory))) {
     const realm = recordNodeRealm(prepared.realmQuery);
-    if (getRuntimeRealmKey(realm) === prepared.realmKey) {
-      return createJsTlaRuntime(readPrepared(prepared), realm);
-    }
+    const realmKey = getRuntimeRealmKey(realm);
+    if (realmKey === prepared.realmKey) return createJsTlaRuntime(readPrepared(prepared), realm);
+    const live = prepareDirectory(directory);
+    return {
+      ...createJsTlaRuntime(live.parts, live.realm),
+      note: getRuntimeNote(globalThis.process.versions.node, prepared.realmKey, realmKey),
+    };
   }
   const live = prepareDirectory(directory);
   return createJsTlaRuntime(live.parts, live.realm);

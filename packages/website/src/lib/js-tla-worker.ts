@@ -8,12 +8,17 @@ export interface CompileRequest {
   fileName: string;
 }
 
-export interface CompileResponse {
-  source: string;
-  fileName: string;
-  compilation?: Compilation;
-  error?: string;
+export interface CompiledResponse extends CompileRequest {
+  kind: "compiled";
+  compilation: Compilation;
 }
+
+interface FailedCompile extends CompileRequest {
+  kind: "failed";
+  error: string;
+}
+
+export type CompileResponse = CompiledResponse | FailedCompile;
 
 export type JsTlaRequest = RunRequest | { compile: CompileRequest };
 
@@ -61,6 +66,7 @@ export const createJsTlaWorker = () => {
       listener({
         source: lastCompile?.source ?? "",
         fileName: lastCompile?.fileName ?? "",
+        kind: "failed",
         error: message,
       });
     const listener = runListener;

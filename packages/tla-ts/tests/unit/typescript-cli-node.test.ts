@@ -530,6 +530,40 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
+    it("imports node:v8, node:url and node:zlib, as Node does", () => {
+      const getModules = (check: string) =>
+        `import v8, { getHeapStatistics } from "node:v8";\nimport { URL, fileURLToPath } from "node:url";\nimport * as zlib from "node:zlib";\nconst facts = [typeof v8, typeof getHeapStatistics, URL === globalThis.URL, typeof fileURLToPath, typeof zlib.gzipSync, typeof zlib.constants].join();\n${check}\n`;
+      const directory = writeFacts("modules.mjs", getModules, false);
+      expect(runNode(directory, "modules.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["modules.mjs"]))).toEqual([0, ""]);
+      const wrong = writeFacts("modules.mjs", getModules, true);
+      const result = runCli(wrong, ["modules.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(wrong, "modules.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it.each([
+      [
+        'import { getHeapStatistics } from "node:v8";\ngetHeapStatistics();\n',
+        "tla-ts can't run Node's v8.getHeapStatistics, which reads or changes the host",
+      ],
+      [
+        'import { fileURLToPath } from "node:url";\nfileURLToPath("file:///a");\n',
+        "tla-ts can't run Node's url.fileURLToPath, which it doesn't model yet",
+      ],
+      [
+        'import { gzipSync } from "node:zlib";\ngzipSync("a");\n',
+        "tla-ts can't run Node's zlib.gzipSync, which it doesn't model yet",
+      ],
+    ])("stops where a program runs %s", (source, stop) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "run.mjs"), source);
+      expect(runNode(directory, "run.mjs").status).toBe(0);
+      const result = runCli(directory, ["run.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(stop);
+    });
+
     it("stops where a program reads the host", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -629,7 +663,7 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("tla-ts can't give the source text of the host's function");
   });
 
-  describe("checks a program within the TLA+ code that Node's default heap holds", () => {
+  describe("checks a program within the TLA+ code that Node's heap holds", () => {
     const getScript = (count: number, expected: number) =>
       `const values = [${Array.from({ length: count }, (_value, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${expected}) throw new RangeError("length " + values.length);\n`;
 
@@ -654,8 +688,61 @@ describe("the CLI with TypeScript files", () => {
       expect(runNode(directory, "values.mjs").status).toBe(0);
       const result = runCli(directory, ["values.mjs"]);
       expect([0, 1]).not.toContain(result.status);
-      expect(result.stderr).toContain(
-        "tla-ts can't check a program whose TLA+ spec has more than 55000000 characters",
+      expect(result.stderr).toMatch(
+        /^TlaTypeScriptError: tla-ts can't check a program whose TLA\+ spec has more than \d+ characters with Node's heap of \d+ MB: /,
+      );
+    });
+
+    it("stops at a smaller program when Node has a smaller heap", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "values.mjs"), getScript(30_000, 30_000));
+      expect(getExit(runCli(directory, ["values.mjs"]))).toEqual([0, ""]);
+      const result = spawnSync(
+        process.execPath,
+        ["--max-old-space-size=200", DIST_CLI, "values.mjs"],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(result.status).toBe(255);
+      expect(result.stderr).toMatch(
+        /^TlaTypeScriptError: tla-ts can't check a program whose TLA\+ spec has more than \d+ characters with Node's heap of \d+ MB: this program's has more than \d+, which a check would parse and run past the heap\. Node's --max-old-space-size flag gives it a larger heap\. /,
+      );
+    });
+
+    const getRepeats = () => {
+      const values = Array.from({ length: 40 }, (_value, index) => `${index}.5`).join(", ");
+      const text = Array.from({ length: 7000 }, (_value, index) =>
+        String.fromCharCode(97 + ((index * 7) % 26)),
+      ).join("");
+      return `${Array.from({ length: 1000 }, (_value, index) => `const f${index} = () => /* ${"x".repeat(1200)} */ [[0.5, 1.5], ${values}];`).join("\n")}\n${Array.from({ length: 200 }, (_value, index) => `const s${index} = "${text}";`).join("\n")}\nif (f0().length !== 41 || s0 !== s199) throw new RangeError("length");\n`;
+    };
+
+    it("checks a program just under the bound whose repeated functions and strings compact", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "repeats.cjs"), getRepeats());
+      expect(runNode(directory, "repeats.cjs").status).toBe(0);
+      const result = spawnSync(
+        process.execPath,
+        ["--max-old-space-size=200", DIST_CLI, "repeats.cjs"],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(getExit(result)).toEqual([0, ""]);
+    });
+
+    it("counts a program whose least TLA+ stays under the bound after it compacts the program", () => {
+      const directory = copyFixtures("passing");
+      const values = Array.from({ length: 39 }, (_value, index) => `${index + 1}.5`).join(", ");
+      writeFileSync(
+        join(directory, "functions.cjs"),
+        `${Array.from({ length: 2000 }, (_value, index) => `const h${index} = () => 0.5;\nconst f${index} = () => [h${index}(), ${values}];`).join("\n")}\nif (f0().length !== 40) throw new RangeError("length");\n`,
+      );
+      const result = spawnSync(
+        process.execPath,
+        ["--max-old-space-size=150", DIST_CLI, "functions.cjs"],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(result.status).toBe(255);
+      expect(result.stderr).toMatch(
+        /^TlaTypeScriptError: tla-ts can't check a program whose TLA\+ spec has more than \d+ characters with Node's heap of \d+ MB: this program's has \d+, which a check would parse and run past the heap\. /,
       );
     });
   });
@@ -711,6 +798,53 @@ describe("the CLI with TypeScript files", () => {
       expect(getExit(result)).toEqual(getExit(runNode(directory, "clock.cjs")));
       expect(result.status).toBe(1);
     });
+
+    it("rejects a program that throws in each way a comparison of times with a number off the clock's grid goes", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "clock.cjs"),
+        'const start = performance.now();\nconst end = performance.now();\nif (0.05 < end - start) console.timeStamp("slow");\nthrow new Error("after");\n',
+      );
+      const result = runCli(directory, ["clock.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "clock.cjs")));
+      expect(result.stdout).toContain(
+        "tla-ts takes the run where the host's clock gives -(performance.now() read 2 - performance.now() read 1) < -0.05",
+      );
+    });
+  });
+
+  describe("takes each way of a loop that waits on the host's clock", () => {
+    const getScript = (most: number) =>
+      `const start = performance.now();\nlet spins = 0;\nwhile (spins < ${most} && performance.now() - start < 1000) spins += 1;\nif (spins > 3) throw new Error("spins");\n`;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "wait.cjs"), getScript(3));
+      expect(runNode(directory, "wait.cjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["wait.cjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "wait.cjs"), getScript(4));
+      const result = runCli(directory, ["wait.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "wait.cjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("stops where the loop may compare the clock's times without end", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "wait.cjs"),
+        "const start = performance.now();\nwhile (performance.now() - start < 1);\n",
+      );
+      expect(runNode(directory, "wait.cjs").status).toBe(0);
+      const result = runCli(directory, ["wait.cjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't take each way of a step whose comparisons of times the host's clock gives fork more than 16 times",
+      );
+    });
   });
 
   describe("stops a program as it loads without rerunning it for TLC's positions", () => {
@@ -758,7 +892,7 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
-  describe("checks each file's model from the state that importing the files in order leaves", () => {
+  describe("checks each file of a shared run as Node runs the file alone", () => {
     const writeModules = (directory: string) => {
       writeFileSync(join(directory, "package.json"), '{"type":"module"}');
       writeFileSync(
@@ -772,10 +906,6 @@ describe("the CLI with TypeScript files", () => {
       writeFileSync(
         join(directory, "second.ts"),
         'import { bump } from "./counter.ts";\nconst seen = bump();\nexport const isSecond = () => seen === 2;\n',
-      );
-      writeFileSync(
-        join(directory, "replay.mjs"),
-        'await import("./first.ts");\nconst second = await import("./second.ts");\nif (!second.isSecond()) throw new Error("isSecond");\n',
       );
       writeFileSync(
         join(directory, "alone.mjs"),
@@ -795,20 +925,33 @@ describe("the CLI with TypeScript files", () => {
               : (/^Error: .*$/m.exec(check)?.[0] ?? check),
         );
 
-    it("agrees with Node", () => {
+    const getMasked = (stdout: string) =>
+      stdout
+        .replace(/\[pid: \d+\]/g, "")
+        .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, "")
+        .replace(/Finished in \S+/g, "");
+
+    it("prints each file's check as a run of the file alone prints it", () => {
       const directory = writeModules(copyFixtures("passing"));
-      expect(runNode(directory, "replay.mjs").status).toBe(0);
-      const result = runCli(directory, ["-shared", "first.ts", "second.ts"]);
-      expect(getChecks(result.stdout)).toEqual(["pass", "pass"]);
-      expect(result.status).toBe(0);
+      expect(runNode(directory, "alone.mjs").status).toBe(0);
+      const flags = ["-fp", "7", "-seed", "1"];
+      const shared = runCli(directory, ["-shared", ...flags, "first.ts", "second.ts"]);
+      const alone = ["first.ts", "second.ts"].map(
+        (file) => `Checking ${file}\n${runCli(directory, [...flags, file]).stdout}`,
+      );
+      expect(getMasked(shared.stdout)).toBe(getMasked(alone.join("\n")));
+      expect(getChecks(shared.stdout)).toEqual([
+        "pass",
+        "Error: Invariant isSecond is violated by the initial state:",
+      ]);
     });
 
     it.each([
-      ["runs", "", ["pass", "pass", "uncalled"]],
-      ["throws", 'if (seen === 3) throw new Error("shared");\n', ["pass", "fail", "uncalled"]],
+      ["runs", ""],
+      ["throws where it runs after the others", 'if (seen === 3) throw new Error("shared");\n'],
     ])(
-      "checks a module without calls where the shared program %s",
-      (_kind, line, expected) => {
+      "checks a module without calls that %s",
+      (_kind, line) => {
         const directory = writeModules(copyFixtures("passing"));
         writeFileSync(
           join(directory, "third.ts"),
@@ -819,7 +962,7 @@ describe("the CLI with TypeScript files", () => {
           getChecks(result.stdout).map((check) =>
             check === "pass" || check === "uncalled" ? check : "fail",
           ),
-        ).toEqual(expected);
+        ).toEqual(["pass", "fail", "uncalled"]);
       },
       120_000,
     );
@@ -843,7 +986,7 @@ describe("the CLI with TypeScript files", () => {
         'import { bump } from "./counter.ts";\nconst seen = bump();\nexport const check = (n: 0 | 1) => {\n  if (n === 1) throw new Error(`seen ${seen}`);\n  return true;\n};\n',
       );
       const result = runCli(directory, ["-shared", "-strictThrows", "first.ts", "thrower.ts"]);
-      expect(result.stdout).toContain('"check throws: seen 2"');
+      expect(result.stdout).toContain('"check throws: seen 1"');
     });
 
     it("checks each file alone without it, as Node runs it alone", () => {
@@ -852,9 +995,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["first.ts", "second.ts"]);
       expect(getChecks(result.stdout)).toEqual([
         "pass",
-        expect.stringMatching(
-          /^Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramCode is false\.$/,
-        ),
+        "Error: Invariant isSecond is violated by the initial state:",
       ]);
     });
   });

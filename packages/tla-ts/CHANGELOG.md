@@ -1,5 +1,59 @@
 # tla-ts
 
+## 0.0.21
+
+### Patch Changes
+
+- 1a9922e: Check TypeScript faster in the native step engine. A function's program code fragments compile inline into their parent, a check step's last argument converts in its call's native run, the state's realm id lives in a native field, and startup scans only replayed definitions, so Config.ts at 4 workers takes about 7% less CPU. Fixes: a parameter typed as a 0- or 1-element tuple or as a record with numeric keys now checks instead of stopping the file, an integer literal past TLC's range skips only its export with a note, a TypeScript file that doesn't exist is reported instead of crashing, an export with a trailing optional parameter tla-ts can't list is called without it, and joining no items no longer recurses forever.
+
+## 0.0.20
+
+### Patch Changes
+
+- eaefc53: Check TypeScript faster with several workers. Each worker now drops a successor it has already seen as soon as it makes it, instead of holding it to the end of the expansion. Effect's Config.ts uses about a quarter less CPU at 4 workers, with the same output.
+
+## 0.0.19
+
+### Patch Changes
+
+- 3924221: Check TypeScript faster. The step engine now runs more of JavaScript natively instead of through JS.tla: BigInt arithmetic and comparisons, WeakMap keys, splicing arrays, closing iterators, a module's context, entering a block, loop or `catch` scope, and TLA+'s `Len`, `Head`, `Tail` and `\o`. Each expansion reuses a conversion it already made, two states compare their heap sizes before either is built, and canonical states skip pages with no rejected promises. Plain TLA+ checks start faster: the standard modules' tokens are read from recorded data, and SANY's semantic generator loads only when SANY analyzes a spec. The typed tier keeps a spec whose action primes a variable through a parameter or a definition. Under liveness checking, `-dump` writes a state's stuttering step when its next states fail to evaluate, as TLC does.
+
+## 0.0.18
+
+### Patch Changes
+
+- 1ab8858: Check Effect's HashMap.ts and Option.ts again. Since 0.0.17, a type with one constructor whose every call throws, such as `Option.gen`, stopped the whole check, even when the type's other constructors built values. tla-ts now stops only when no constructor of a type builds a value. Native array loops fall back to JS.tla when an array's prototype turns exotic during the loop, so a proxy's `has` trap runs as it does in Node. A fault now shows the arguments of the call it comes from, a printed VIEW is evaluated at the level of the state it prints, each loaded file compiles once, and plain TLA+ checks start faster.
+
+## 0.0.17
+
+### Patch Changes
+
+- 9a33368: Check more of real TypeScript programs. `process.getBuiltinModule` returns the module that `require` would, `node:v8`, `node:url` and `node:zlib` import and stop only where a program calls into them, a bundler project loads a relative import without an extension, and values build from classes that a type-only import names. A check now stops with a message, instead of guessing, at a `module.exports` that holds a function by its name and at a constructor whose every value throws. Workers launch faster: the program's layout is copied into shared memory once, and a namespace finds an export by binary search.
+
+## 0.0.16
+
+### Patch Changes
+
+- c729991: Check TypeScript faster. An action's call and the jobs it queues run as one native hook, and `Function.prototype.apply`, `Map` and `Set` run natively, so three expansions of Effect.ts take about 15% less CPU. A canonical state reads fields by shape slot and copies unchanged slots in runs, and a page takes its new records in one write, which cuts Config.ts's page writes from 40 to 25 s of CPU. A check that launches no workers no longer builds the workers' plain record, which saves about 0.5 s on Brand.ts, and compiling a module skips empty constructor groups.
+
+## 0.0.15
+
+### Patch Changes
+
+- 886742f: Check TypeScript faster on several workers and in the native step engine. A worker builds a function's compiled body the first time it reads it, and sends a successor it repeats within one expansion once, so Config.ts at 4 workers takes 7% less CPU and 32% less memory. The step engine destructures objects and builds RegExp literals natively, which cuts 1.6M heap crossings from three expansions of Effect.ts. Parsed source ranges are two token ids, not objects. Two fixes: a rebuilt trace reseeds its generator for the state TLC has current, and a postcondition sees a rebuilt successor as TLC's does.
+
+## 0.0.14
+
+### Patch Changes
+
+- 5f57b41: Checking real TypeScript gets faster and more exact. A `-shared` run now checks each file against its own program, so every file prints what it prints alone, and 138 Effect files take 20% less CPU than one run per file. Check workers keep the native heap's arrays in V8's fast mode, which cuts worker CPU on Effect's Config.ts by 16%. Sets of up to 32 elements sort faster in compiled code, and the step engine checks set membership natively. Functions with `Set` or `Map` parameters no longer report a false violation when the program never names those types. When tla-ts itself crashes, the CLI prints the error and a link that opens a prefilled GitHub issue. `-continue` traces and TLC's random values now print as TLC prints them. `tla-ts prove` no longer runs tlapm from `PATH`; it reports that tla-ts has no tlapm backend.
+
+## 0.0.13
+
+### Patch Changes
+
+- 7123a02: Check TypeScript faster and report more of it by name. Effect's `Channel.ts` checks within Node's default heap again. The step engine runs `try`, `Array.prototype.find`, `new Error(message, { cause })` and the check for whether a program exits in native code, and it reads an object's rejection flag only where one can be set. Mounting a React component in development mode takes 34 s instead of 20 minutes. A false invariant of a module without state is reported by its name, and a script model's errors point to their place in its source. `AbortSignal.any` follows its source signals as in Node, `AbortSignal.timeout` aborts its signal the way Node's unref'd timer does, and a program can compare the host clock's times with a number off its grid. `TLCGet("level")` reads TLC's levels during liveness checking, and the old-style `cvc3`, `cvc33` and `yices3` methods map to tlapm's.
+
 ## 0.0.12
 
 ### Patch Changes

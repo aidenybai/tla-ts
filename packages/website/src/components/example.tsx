@@ -29,7 +29,7 @@ import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
 import { Maze, type MazeCall } from "./maze";
-import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
+import { DIRECTIONS, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
 import { Code } from "./code";
 import type { TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
@@ -55,24 +55,16 @@ const TOUR_VIEWS: View[] = [
 const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
-const ARROW_KEYS = [
-  { key: "ArrowUp", move: [0, -1] },
-  { key: "ArrowLeft", move: [-1, 0] },
-  { key: "ArrowDown", move: [0, 1] },
-  { key: "ArrowRight", move: [1, 0] },
-];
-
 const getHeartKeys = (start: Square) => {
   const keysTo = new Map<string, string[]>([[`${start.x} ${start.y}`, []]]);
   const waiting = [start];
   for (const from of waiting) {
     const keys = keysTo.get(`${from.x} ${from.y}`) ?? [];
     if (from.x === MAZE_HEART.x && from.y === MAZE_HEART.y) return keys;
-    for (const arrow of ARROW_KEYS) {
-      const next = { x: from.x + arrow.move[0], y: from.y + arrow.move[1] };
-      const square = MAZE_MAP[next.y]?.[next.x];
-      if (square === undefined || square === "#" || keysTo.has(`${next.x} ${next.y}`)) continue;
-      keysTo.set(`${next.x} ${next.y}`, [...keys, arrow.key]);
+    for (const direction of DIRECTIONS) {
+      const next = getNextSquare(from, direction);
+      if (keysTo.has(`${next.x} ${next.y}`)) continue;
+      keysTo.set(`${next.x} ${next.y}`, [...keys, direction.key]);
       waiting.push(next);
     }
   }
@@ -525,6 +517,7 @@ const ExampleSource = (props: SourceProps) => {
               "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)]",
               heightClassName,
               state.isFull && "sm:pr-80",
+              state.tourStep !== undefined && "[&_[data-chrome]]:hidden",
             )}
           >
             <Suspense>
@@ -570,7 +563,7 @@ const ExamplePreview = () => {
     <div
       data-tour-preview
       className={cn(
-        "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
+        "z-10 overflow-hidden rounded-xl bg-linear-to-b from-crt-case to-crt-case-deep shadow-raised ring-1 ring-black/50 transition-[width] dark:ring-white/10 duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-none max-sm:pb-4 max-sm:shadow-none max-sm:ring-0 motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
         state.isFull && "sm:[zoom:1.5]",
       )}
@@ -580,12 +573,18 @@ const ExamplePreview = () => {
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
         className={cn(
-          "w-full justify-between gap-3 rounded-none text-xs motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
+          "group/preview w-full justify-between gap-3 rounded-none text-xs sm:hover:before:bg-transparent motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
           isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
         )}
       >
-        Preview
-        {isHidden ? <IconArrowsExpand /> : <IconMinus />}
+        <span className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white">
+          Preview
+        </span>
+        {isHidden ? (
+          <IconArrowsExpand className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white" />
+        ) : (
+          <IconMinus className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white" />
+        )}
       </Button>
       <div
         className={cn(
@@ -596,7 +595,7 @@ const ExamplePreview = () => {
         <div className="row-span-2 min-h-0 overflow-hidden">
           <div
             className={cn(
-              "origin-top-left transition-transform duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] motion-reduce:transition-none sm:w-52 sm:p-2 sm:pt-0",
+              "origin-top-left transition-transform duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] motion-reduce:transition-none sm:w-52 sm:p-2 sm:pt-0 sm:pb-0.5",
               isHidden && "sm:scale-50",
             )}
           >

@@ -55,7 +55,7 @@ interface Search {
   isTarget: (expression: Expr, depth: number) => boolean;
 }
 
-const getBuiltin = (expression: Expr) =>
+export const getBuiltin = (expression: Expr) =>
   expression.kind === "Apply" && expression.operator.kind === "Internal"
     ? expression.operator.builtin
     : undefined;

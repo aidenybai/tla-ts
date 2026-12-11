@@ -40,21 +40,27 @@ export const getSourceString = (text: string) => {
   return { value, patches };
 };
 
-export const joinInHalves = <Item>(items: Item[], join: (left: Item, right: Item) => Item): Item =>
-  items.length === 1
-    ? items[0]
-    : join(
-        joinInHalves(items.slice(0, items.length >> 1), join),
-        joinInHalves(items.slice(items.length >> 1), join),
-      );
+const joinRange = <Item>(
+  items: readonly Item[],
+  start: number,
+  end: number,
+  join: (left: Item, right: Item) => Item,
+): Item => {
+  if (end - start === 1) return items[start];
+  const middle = start + ((end - start) >> 1);
+  return join(joinRange(items, start, middle, join), joinRange(items, middle, end, join));
+};
+
+export const joinInHalves = <Item>(
+  items: readonly Item[],
+  join: (left: Item, right: Item) => Item,
+) => (items.length === 0 ? undefined : joinRange(items, 0, items.length, join));
 
 export const getPatches = (patches: number[][]): CodeNode =>
-  patches.length === 0
-    ? tuple([])
-    : joinInHalves(
-        patches.map((patch) => parenthesized(apply(":>", [numeral(patch[0]), numeral(patch[1])]))),
-        (left, right) => parenthesized(apply("@@", [left, right])),
-      );
+  joinInHalves(
+    patches.map((patch) => parenthesized(apply(":>", [numeral(patch[0]), numeral(patch[1])]))),
+    (left, right) => parenthesized(apply("@@", [left, right])),
+  ) ?? tuple([]);
 
 export const getPatchedUnits = (text: string) => {
   const source = getSourceString(text);
@@ -73,3 +79,6 @@ export const getPatchedUnits = (text: string) => {
         ),
       );
 };
+
+export const getUnitsOf = (text: string) =>
+  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;

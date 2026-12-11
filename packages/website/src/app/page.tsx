@@ -4,7 +4,7 @@ import { Hero } from "@/components/hero";
 import { Install } from "@/components/install";
 import { ScrollFade } from "@/components/scroll-fade";
 import { Section } from "@/components/section";
-import { ExamplesLink, ProjectLinks } from "@/components/project-links";
+import { BlogLink, ExamplesLink, ProjectLinks } from "@/components/project-links";
 import { Content } from "@/components/content";
 import { Footer } from "@/components/footer";
 import { CaseStudies } from "@/components/found-bugs";
@@ -71,6 +71,7 @@ const Page = () => (
           conformance with <Link href="https://github.com/tc39/test262">test262</Link>.
         </p>
         <Test262Chart />
+        <BlogLink />
       </Section.Root>
     </div>
     <Footer />

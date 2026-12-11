@@ -29,7 +29,7 @@ const getOutcome = (z3: BackendVerdict, ours: BackendVerdict, isInTime: boolean)
 
 const filter = getOption("--filter");
 const inputs = existsSync(PROOF_INPUTS_DIRECTORY)
-  ? listFiles(PROOF_INPUTS_DIRECTORY, true).filter(
+  ? listFiles(PROOF_INPUTS_DIRECTORY).filter(
       (path) =>
         (path.endsWith(".smt") || path.endsWith(".smt2")) &&
         existsSync(`${path}.out`) &&

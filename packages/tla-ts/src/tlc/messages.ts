@@ -217,6 +217,7 @@ const CODED_MESSAGES: [code: number, template: string, isEvalException: boolean]
   [2156, "tla-ts can't recover a model check from the checkpoint in %1%.", false],
   [2165, "Choose can only deal with numbers up to %1%", false],
   [2169, "The %1% argument of %2% should be a %3%, but instead it is:\n%4%", true],
+  // Deviation from TLC: MP's template for 2170 ends in %1 rather than %1%, so TLC prints "%1" where it means the location of the pattern.
   [2170, "Argument mismatch in operator application.%1%", false],
   [2171, "Parsing or semantic analysis failed.%1%", false],
   [2172, TOO_MANY_STATES_MESSAGE, false],
@@ -475,14 +476,14 @@ const UNEXPECTED_EXCEPTION_PREFIXES = [
   UNEXPECTED_EVAL_EXCEPTION,
 ];
 
-const formatErrorMessage = (error: TlaEvaluationError, isTool: boolean): string => {
+const formatErrorMessage = (error: TlaEvaluationError): string => {
   if (error instanceof TlaHeadedError) {
-    return `${error.headline}\n${formatErrorMessage(error.inner, isTool)}`;
+    return `${error.headline}\n${formatErrorMessage(error.inner)}`;
   }
   const message = error.message;
   if (error instanceof TlaUncodedError) return message;
   const prefix = UNEXPECTED_EXCEPTION_PREFIXES.find((start) => message.startsWith(start)) ?? "";
-  return `${prefix}${formatNestedMessage(message.slice(prefix.length), isTool)}`;
+  return `${prefix}${formatNestedMessage(message.slice(prefix.length), true)}`;
 };
 
 export interface FailureMessage {
@@ -500,7 +501,7 @@ export const getFailureMessage = (
     return {
       code: error.messageCode,
       message,
-      toolMessage: formatErrorMessage(error, true),
+      toolMessage: formatErrorMessage(error),
     };
   }
   if (error instanceof TlaStackOverflowError) {
@@ -530,6 +531,6 @@ export const getFailureMessage = (
   return {
     code: MESSAGE_CODE.general,
     message: `${prefix}${message}`,
-    toolMessage: `${prefix}${formatErrorMessage(error, true)}`,
+    toolMessage: `${prefix}${formatErrorMessage(error)}`,
   };
 };

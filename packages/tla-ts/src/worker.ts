@@ -4,6 +4,12 @@ const V8_MODULE = "node:v8";
 export const CHECK_STACK_MB = 8;
 const BUN_JSC_MODULE = "bun:jsc";
 
+export const getHeapLimitMb = () => {
+  const v8: typeof import("node:v8") | undefined =
+    globalThis.process?.getBuiltinModule?.(V8_MODULE);
+  return v8 && Math.floor(v8.getHeapStatistics().heap_size_limit / 2 ** 20);
+};
+
 interface PortEvent<Message> {
   data: Message;
 }
@@ -30,6 +36,15 @@ interface WebWorker<Message> {
 }
 
 declare const Worker: new <Message>(url: URL, options: { type: "module" }) => WebWorker<Message>;
+
+export interface WorkerThreads {
+  Worker: typeof import("node:worker_threads").Worker;
+  MessageChannel: typeof import("node:worker_threads").MessageChannel;
+  receiveMessageOnPort: typeof import("node:worker_threads").receiveMessageOnPort;
+}
+
+export const getWorkerThreads = (): WorkerThreads | undefined =>
+  globalThis.process?.getBuiltinModule?.("node:worker_threads");
 
 interface ParentThreads<Message> {
   parentPort: Port<Message>;

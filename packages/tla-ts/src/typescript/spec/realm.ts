@@ -1,6 +1,6 @@
-import type { Library } from "./library";
+import type { Library, OwnedProperty } from "./library";
 import { printCode } from "./code-tree";
-import { getNumber } from "./specialize";
+import { getNumber } from "./code-store";
 
 interface HostLocale {
   canonical: string;
@@ -14,7 +14,7 @@ export interface HostRealm {
   moduleGlobals: { name: string; record: string | undefined }[];
   builtInProperties: { owner: string; key: string; record: string | undefined }[];
   // The realm's properties that the host lacks, such as proposals engine262 has and Node doesn't.
-  missingProperties: { owner: string; key: string }[];
+  missingProperties: OwnedProperty[];
   keyOrders: { owner: string; keys: (string | number)[] }[];
   locale: string;
   timeZone: string;
@@ -155,7 +155,7 @@ const getHostProperty = (
 };
 
 export interface RealmQuery {
-  properties: { owner: string; key: string }[];
+  properties: OwnedProperty[];
   keys: string[];
   symbols: string[];
   owners: string[];

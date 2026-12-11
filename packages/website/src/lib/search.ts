@@ -1,7 +1,6 @@
 interface StateVariable {
   name: string;
   value: string;
-  isChanged: boolean;
 }
 
 export interface SearchState {
@@ -35,7 +34,6 @@ const NODE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 
 const getText = (label: string) => label.replaceAll("\\n", "\n").replaceAll(/\\(.)/g, "$1");
 
-// Reads the state graph TLC dumps as DOT, where each state follows the step that found it.
 export const getSearch = (
   graph: string,
   failingState: string | undefined,
@@ -81,7 +79,6 @@ export const getSearch = (
       variables: variables.map((variable) => ({
         name: variable.slice(0, variable.indexOf(" = ")),
         value: variable.slice(variable.indexOf(" = ") + 3),
-        isChanged: changed.includes(variable),
       })),
       isFailing: text === failingState,
     });
@@ -100,10 +97,12 @@ export const getSearch = (
   };
 };
 
+export const getCallName = (call: string) => call.replace(/\(.*/s, "");
+
 export const getStateNames = (state: SearchState) =>
   state.call === undefined
     ? state.variables.map((variable) => variable.name)
-    : [state.call.replace(/\(.*/, "")];
+    : [getCallName(state.call)];
 
 export const getPath = (
   states: Map<string, SearchState>,

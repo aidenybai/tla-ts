@@ -459,7 +459,7 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  describe("stops where a check of a model without state stops", () => {
+  describe("checks a model without state", () => {
     const getModel = (binding: string) =>
       `const g = ${binding};\nexport const isSet = (): boolean => g !== null;\n`;
 
@@ -472,14 +472,14 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
-    it("stops, rather than failing its config, where the check stops", () => {
+    it("checks on the heap model, rather than failing its config, where the lowered state stops", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "held.ts"), getModel("globalThis as unknown as object"));
       expect(runNode(directory, "held.ts").status).toBe(0);
       const result = runCli(directory, ["held.ts"]);
-      expect(result.stdout).toContain(
-        "tla-ts can't keep an object other than one of data properties",
-      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.stdout).not.toContain("lowered state");
       expect(result.stdout).not.toContain("did not specify the initial state predicate");
     });
   });
@@ -697,6 +697,112 @@ describe("the CLI with TypeScript files", () => {
   });
 
   it.each([
+    ["pattern !== undefined", "[]"],
+    ["bound === 1", '["thrown"]'],
+  ])(
+    "agrees with Node where an export throws on %s, leaving out an optional parameter whose values tla-ts can't list",
+    (thrownWhere, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "bound.ts"),
+        `export const isAbove = (bound: 0 | 1, pattern?: RegExp) => {\n  if (${thrownWhere}) throw new Error("thrown");\n  return bound;\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { isAbove } = await import(${JSON.stringify(pathToFileURL(join(directory, "bound.ts")).href)});\nconst thrown = new Set();\nfor (const bound of [0, 1]) {\n  try {\n    isAbove(bound);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "bound.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls isAbove without pattern: its parameter pattern is a union with an object with methods, whose values tla-ts can't list\n",
+      );
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "isAbove throws: thrown",
+      );
+    },
+  );
+
+  it.each([
+    ["fs.length > 1", "[]"],
+    ["fs.length === 1 && fs[0](a) === 1", '["thrown"]'],
+  ])(
+    "agrees with Node where an overloaded export with a rest implementation throws where %s",
+    (thrownWhere, thrown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "apply.ts"),
+        `export function apply(a: 0 | 1): number;\nexport function apply(a: 0 | 1, f: (value: 0 | 1) => 0 | 1): number;\nexport function apply(a: 0 | 1, ...fs: Array<(value: 0 | 1) => 0 | 1>): number {\n  if (${thrownWhere}) throw new Error("thrown");\n  return a;\n}\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { apply } = await import(${JSON.stringify(pathToFileURL(join(directory, "apply.ts")).href)});\nconst thrown = new Set();\nconst tables = [[0, 0], [0, 1], [1, 0], [1, 1]].map((row) => (value) => row[value]);\nfor (const a of [0, 1]) {\n  for (const call of [() => apply(a), ...tables.map((table) => () => apply(a, table))]) {\n    try {\n      call();\n    } catch (error) {\n      thrown.add(error.message);\n    }\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(thrown);
+      const result = runCli(directory, ["-strictThrows", "apply.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls apply by its signature (a: 0 | 1, f: (value: 0 | 1) => 0 | 1): number, of 2, which takes the most parameters",
+      );
+      expect(result.status).toBe(thrown === "[]" ? 0 : 10);
+      expect(result.stdout).toContain(
+        thrown === "[]" ? "No error has been found" : "apply throws: thrown",
+      );
+    },
+  );
+
+  it("agrees with Node where a constructor's rest parameter needs an element", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "pair.ts"),
+      `export interface Pair {\n  readonly items: ReadonlyArray<0 | 1>;\n  readonly size: () => number;\n}\nconst create = (items: ReadonlyArray<0 | 1>): Pair => ({ items, size: () => items.length });\nexport const of = (a: 0 | 1): Pair => create([a]);\nexport const make = <As extends readonly [0 | 1, ...Array<0 | 1>]>(...as: As): Pair => create(as);\nexport const head = (self: Pair): 0 | 1 => {\n  if (self.items.length === 0) throw new Error("empty");\n  return self.items[0];\n};\n`,
+    );
+    const node = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const { of, make, head } = await import(${JSON.stringify(pathToFileURL(join(directory, "pair.ts")).href)});\nconst thrown = new Set();\nconst pairs = [of(0), of(1), make(0), make(1), make(0, 1), make(1, 1, 0)];\nfor (const pair of pairs) {\n  try {\n    head(pair);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+      ],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(node.stdout.trim()).toBe("[]");
+    const result = runCli(directory, ["-strictThrows", "pair.ts"]);
+    expect(result.stdout).not.toContain("make()");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("No error has been found");
+  });
+
+  it.each([
+    ["export const isEmpty = () => false;\n", 12],
+    ["", 0],
+  ])(
+    "checks a boolean function that a call builds for throws, not as an invariant, beside %j",
+    (written, status) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "constants.ts"),
+        `const constant =\n  <A>(value: A): (() => A) =>\n  () =>\n    value;\nexport const constFalse: () => boolean = constant(false);\nexport const constTrue = constant(true);\n${written}`,
+      );
+      const result = runCli(directory, ["constants.ts"]);
+      expect(result.stdout).not.toContain("Invariant constFalse");
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        status === 0 ? "No error has been found" : "Invariant isEmpty is violated",
+      );
+    },
+  );
+
+  it.each([
     ["s.length > 2", "[]"],
     ['s === "°C"', '["thrown"]'],
   ])(
@@ -782,6 +888,60 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it.each(["!==", "==="])(
+    "names an invariant of a module without state that Node finds false, where it compares %s",
+    (operator) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "deno.ts"),
+        `export const isDeno = () => typeof Deno ${operator} "undefined";\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "-e", 'console.log((await import("./deno.ts")).isDeno());'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const result = runCli(directory, ["deno.ts"]);
+      expect(result.status).toBe(node.stdout.trim() === "true" ? 0 : 12);
+      expect(result.stdout).toContain(
+        node.stdout.trim() === "true"
+          ? "No error has been found"
+          : "Error: Invariant isDeno is violated by the initial state:",
+      );
+    },
+  );
+
+  it.each([
+    [
+      "a comment",
+      "// comment\nlet t: ReturnType<typeof setTimeout> | null = null;\nexport const start = (): void => {\n  if (t === null) t = setTimeout(() => {}, 10);\n};\n",
+    ],
+    [
+      "export on the same line",
+      "export const start = (): void => { if (t === undefined) t = setTimeout(() => {}, 10); };\nlet t: ReturnType<typeof setTimeout> | undefined;\n",
+    ],
+    [
+      "a list of exports",
+      "export {\n  start,\n};\nlet t: ReturnType<typeof setTimeout> | undefined;\nconst start = (): void => {\n  if (t === undefined) t = setTimeout(() => {}, 10);\n};\n",
+    ],
+  ])("stops at the place where Node reads setTimeout, after %s", (_label, source) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "timer.ts"), source);
+    const node = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `globalThis.setTimeout = undefined;\nconst { start } = await import("./timer.ts");\ntry {\n  start();\n} catch (error) {\n  console.log(/timer\\.ts:\\d+:\\d+/.exec(error.stack)[0]);\n}`,
+      ],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(getExit(runCli(directory, ["timer.ts"]))).toEqual([
+      255,
+      `TlaTypeScriptError: ${node.stdout.trim()} tla-ts can't read the value of setTimeout\n`,
+    ]);
+  });
+
   describe("reports each export that throws, with its own message, where -strictThrows fails on any throw", () => {
     const getModel = (secondThrows: string) =>
       `export const first = (n: 0 | 1 | 2) => {\n  if (n === 1) throw new Error("first " + n);\n  return n;\n};\nexport const second = (flag: boolean) => {\n  if (${secondThrows}) throw new RangeError("second " + flag);\n  return flag;\n};\nexport const third = (n: 0 | 1) => n + 1;\n`;
@@ -800,7 +960,9 @@ describe("the CLI with TypeScript files", () => {
       expect(runInNode(directory, "m.third(0); m.third(1)").status).toBe(0);
       const result = runCli(directory, ["-strictThrows", "three.ts"]);
       expect(result.status).toBe(10);
-      expect(result.stdout).toContain('"first throws: first 1"\n"second throws: second false"\n');
+      expect(result.stdout).toContain(
+        '"first throws: first 1"\n[function |-> "first", arguments |-> <<1>>]\n"second throws: second false"\n[function |-> "second", arguments |-> <<FALSE>>]\n',
+      );
       expect(result.stdout).not.toContain("third throws");
       expect(result.stdout).toContain('the second argument was:\n"first 1"');
     });
@@ -972,6 +1134,51 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain(NOTES[0]);
       expect(result.stdout).toContain('the second argument was:\n"add 11"');
     });
+  });
+
+  it("checks a program whose text holds TLA+ that binds a name the runtime defines", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "quoted.ts"),
+      '// F(a) == LET L == 1 IN a\nif ([1, 2].length !== 2) throw new Error("length");\n',
+    );
+    expect(runNode(directory, "quoted.ts").status).toBe(0);
+    const result = runCli(directory, ["quoted.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+  });
+
+  it("reports a program file that doesn't exist instead of crashing", () => {
+    const directory = copyFixtures("passing");
+    const result = runCli(directory, ["missing.ts"]);
+    expect(result.status).toBe(255);
+    expect(result.stderr).toContain("TlaTypeScriptError: Can't read missing.ts");
+    expect(result.stderr).not.toContain("tla-ts crashed");
+  });
+
+  it("reports a loop whose iterations repeat a state, which Node runs forever", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "endless.ts"),
+      "export const shrink = (values: number[], size: number) => {\n  while (values.length > size) values.pop();\n  return values.length;\n};\n",
+    );
+    const result = runCli(directory, ["endless.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      'the second argument was:\n"A loop never ends: its iterations repeat a state"',
+    );
+  });
+
+  it("checks the SMT solver's mix as a function that leaves the program's state as it was", () => {
+    const directory = copyFixtures("passing");
+    const hash = join(import.meta.dirname, "../../src/prover/smt/solver/hash.ts");
+    writeFileSync(
+      join(directory, "mix.ts"),
+      `import { mkMix } from ${JSON.stringify(hash)};\nexport const mixOnce = (value: number) => mkMix(value, 1, 2);\n`,
+    );
+    const result = runCli(directory, ["mix.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("0 states generated, 0 distinct states found");
   });
 
   describe("stops where the spec binds an export's name again after it defines it", () => {
@@ -1643,6 +1850,225 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("constructs a value with the class of a module that the checked file imports only for a type", () => {
+    const writeModules = (grow: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "limit.ts"),
+        "export class Limit {\n  count = 0;\n  most: 1 | 2;\n  constructor(most: 1 | 2) {\n    this.most = most;\n  }\n  inc() {\n    this.count++;\n    return this.count <= this.most;\n  }\n}\n",
+      );
+      writeFileSync(
+        join(directory, "manager.ts"),
+        'import { Limit } from "./limit.ts";\nexport class Manager {\n  limit: Limit;\n  constructor(limit: Limit) {\n    this.limit = limit;\n  }\n  grow() {\n    return this.limit.inc();\n  }\n}\n',
+      );
+      writeFileSync(
+        join(directory, "grow.ts"),
+        `import { Manager } from "./manager.ts";\nexport const grow = (manager: Manager) => ${grow};\n`,
+      );
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{ "compilerOptions": { "module": "nodenext", "allowImportingTsExtensions": true, "noEmit": true } }\n',
+      );
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      return directory;
+    };
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { Limit } from "./limit.ts";
+          import { Manager } from "./manager.ts";
+          import { grow } from "./grow.ts";
+          for (const most of [1, 2]) { try { console.log(grow(new Manager(new Limit(most)))); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = writeModules("manager.grow()");
+      expect(runInNode(directory)).toBe("true\ntrue\n");
+      const result = runCli(directory, ["grow.ts"]);
+      expect(result.stdout).toContain(
+        'tla-ts calls grow with Limit := new import("./limit.ts").Limit(most); Manager := new import("./manager.ts").Manager(limit)',
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = writeModules(
+        "(manager.grow() && manager.grow() ? manager : undefined)!.limit.count",
+      );
+      const fault = "TypeError: Cannot read properties of undefined (reading 'limit')";
+      expect(runInNode(directory)).toBe(`${fault}\n2\n`);
+      const result = runCli(directory, ["grow.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
+  it("shows the arguments of the call that throws", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "pick.ts"),
+      'const limits: Record<string, number | undefined> = { a: 3 };\nexport const pick = (name: "a" | "b", count: 1 | 2) =>\n  count === 2 ? (limits[name] as number).toFixed(count) : name;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { pick } from "./pick.ts";\nfor (const name of ["a", "b"] as const) for (const count of [1, 2] as const) {\n  try {\n    pick(name, count);\n  } catch (error) {\n    console.log(name, count, String(error));\n  }\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`b 2 ${fault}\n`);
+    const result = runCli(directory, ["pick.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"pick throws: ${fault}"\n[function |-> "pick", arguments |-> <<"b", 2>>]\n`,
+    );
+  });
+
+  it("stops where every value that a constructor builds throws, as no call of the export can run", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "limit.ts"),
+      'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Limit } from "./limit.ts";\nexport const use = (limit: Limit) => limit.most.toFixed(-1);\n',
+    );
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.stdout).toContain("tla-ts calls use with Limit := new Limit(most)");
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      `the second argument was:\n"tla-ts can't build a value with new Limit, as every call of it throws: most is below 3"`,
+    );
+  });
+
+  describe("builds a value with a module's other factories where one of them always throws", () => {
+    const writeModules = (most: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "box.ts"),
+        'export interface Box {\n  readonly value: number;\n  read(): number;\n}\nexport const make = (value: 1 | 2): Box => ({ value, read: () => value });\nexport const broken = (): Box => {\n  throw new TypeError("broken never builds a box");\n};\n',
+      );
+      writeFileSync(
+        join(directory, "use.ts"),
+        `import { type Box } from "./box.ts";\nexport const use = (box: Box) => (box.read() > ${most} ? undefined : box)!.value;\n`,
+      );
+      writeFileSync(
+        join(directory, "calls.ts"),
+        'import { broken, make } from "./box.ts";\nimport { use } from "./use.ts";\nuse(make(1));\nuse(make(2));\ntry {\n  broken();\n} catch (error) {\n  if (!(error instanceof TypeError)) throw error;\n}\n',
+      );
+      return directory;
+    };
+
+    it("checks the calls that make builds", () => {
+      const directory = writeModules(2);
+      expect(runNode(directory, "calls.ts").status).toBe(0);
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.stdout).toContain(
+        'tla-ts calls use with Box := import("./box.ts").make(value), import("./box.ts").broken()',
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("stops where Node stops on a box that make builds", () => {
+      const directory = writeModules(1);
+      const fault = "TypeError: Cannot read properties of undefined (reading 'value')";
+      expect(runNode(directory, "calls.ts").stderr).toContain(fault);
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`"use throws: ${fault}"`);
+    });
+  });
+
+  describe("constructs a value with the class of a module that a type-only import names", () => {
+    const writeModules = (grow: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "limit.ts"),
+        "export class Limit {\n  count = 0;\n  most: 1 | 2;\n  constructor(most: 1 | 2) {\n    this.most = most;\n  }\n  inc() {\n    this.count++;\n    return this.count <= this.most;\n  }\n}\n",
+      );
+      writeFileSync(
+        join(directory, "manager.ts"),
+        'import type { Limit } from "./limit.ts";\nexport class Manager {\n  limit: Limit;\n  constructor(limit: Limit) {\n    this.limit = limit;\n  }\n  grow() {\n    return this.limit.inc();\n  }\n}\n',
+      );
+      writeFileSync(
+        join(directory, "grow.ts"),
+        `import type { Manager } from "./manager.ts";\nexport const grow = (manager: Manager) => ${grow};\n`,
+      );
+      return directory;
+    };
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { Limit } from "./limit.ts";
+          import { Manager } from "./manager.ts";
+          import { grow } from "./grow.ts";
+          for (const most of [1, 2]) { try { console.log(grow(new Manager(new Limit(most)))); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = writeModules("manager.grow()");
+      expect(runInNode(directory)).toBe("true\ntrue\n");
+      const result = runCli(directory, ["grow.ts"]);
+      expect(result.stdout).toContain(
+        'tla-ts calls grow with Limit := new import("./limit.ts").Limit(most); Manager := new import("./manager.ts").Manager(limit)',
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = writeModules(
+        "(manager.grow() && manager.grow() ? manager : undefined)!.limit.count",
+      );
+      const fault = "TypeError: Cannot read properties of undefined (reading 'limit')";
+      expect(runInNode(directory)).toBe(`${fault}\n2\n`);
+      const result = runCli(directory, ["grow.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
+  it("builds no value with a module that a type-only import names and that loads the checked file", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+    writeFileSync(
+      join(directory, "manager.ts"),
+      'import { STEP } from "./grow.ts";\nconst step = STEP;\nexport class Manager {\n  count = 0;\n  grow() {\n    this.count += step;\n    return this.count;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "grow.ts"),
+      'import type { Manager } from "./manager.ts";\nexport const STEP = 1;\nexport const grow = (manager: Manager) => manager.grow();\n',
+    );
+    expect(
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { Manager } from "./manager.ts";\nimport { grow } from "./grow.ts";\nconsole.log(grow(new Manager()));',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout,
+    ).toBe("1\n");
+    const result = runCli(directory, ["grow.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts calls no grow: its parameter manager is an instance of a class, whose values tla-ts can't list",
+    );
+    expect(result.stdout).not.toContain("before initialization");
+  });
+
   describe("constructs a value with a call that leaves out an optional parameter whose values tla-ts can't list", () => {
     const writeModules = (read: string) => {
       const directory = copyFixtures("passing");
@@ -2031,7 +2457,7 @@ describe("the CLI with TypeScript files", () => {
       return spawnSync(
         process.execPath,
         [
-          "--max-old-space-size=100",
+          "--max-old-space-size=150",
           DIST_CLI,
           "-strictThrows",
           "-seed",
@@ -2099,7 +2525,7 @@ describe("the CLI with TypeScript files", () => {
       const shared = spawnSync(
         process.execPath,
         [
-          "--max-old-space-size=100",
+          "--max-old-space-size=150",
           DIST_CLI,
           "-strictThrows",
           "-seed",
@@ -2353,6 +2779,20 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it.each([
+    ["a function declaration", "function generate(value) {\n  return value.a.b;\n}"],
+    ["an arrow function", "const generate = (value) => value.a.b;"],
+  ])("stops at a module.exports that holds %s by its name", (_value, declaration) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "generate.cjs"), `${declaration}\nmodule.exports = generate;\n`);
+    const result = runCli(directory, ["generate.cjs"]);
+    expect(result.stdout).not.toContain("No error has been found");
+    expect(result.status).toBe(255);
+    expect(result.stderr).toContain(
+      "tla-ts can't check a function that module.exports sets without a binding that names it, as exports.name = name names one",
+    );
+  });
+
   describe("checks a model whose exports change the state of a module it imports", () => {
     const STORE = [
       "let count: number = 0;",
@@ -2417,4 +2857,132 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("No error has been found");
     });
   });
+
+  it.each([
+    ["f", 2, []],
+    ["$small", 2, []],
+    ["f", 3, []],
+    ["f", 2, ["-simulate", "num=10"]],
+    ["f", 0, ["-simulate", "num=10"]],
+    ["$small", 2, ["-dfid", "5"]],
+    ["f", 0, ["-dfid", "5"]],
+  ])(
+    "names the invariant %s that holds below %i as the module exports it, with flags %j",
+    (name, bound, flags) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "count.ts"),
+        `let n = 0;\nexport const inc = () => {\n  if (n < 2) n++;\n};\nexport const ${name} = () => n < ${bound};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import("./count.ts");\nconst held = [m[${JSON.stringify(name)}]()];\nfor (let step = 0; step < 2; step++) {\n  m.inc();\n  held.push(m[${JSON.stringify(name)}]());\n}\nconsole.log(held.every(Boolean));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const isHeld = node.stdout.trim() === "true";
+      const result = runCli(directory, [...flags, "count.ts"]);
+      expect(result.status).toBe(isHeld ? 0 : 12);
+      expect(result.stdout).toContain(
+        isHeld ? "No error has been found" : `Error: Invariant ${name} is violated`,
+      );
+    },
+  );
+
+  it.each(
+    [
+      [
+        "an inline function",
+        "const handlers = { double: (value: number) => value * 2 };",
+        "handlers.double(1)",
+      ],
+      ["an accessor", "const box = {\n  get value() {\n    return 2;\n  },\n};", "box.value"],
+      ["what Object.freeze returns", "const config = Object.freeze({ max: 2 });", "config.max"],
+      [
+        "a __proto__ key",
+        "const child = { __proto__: { inherited: 1 }, own: 1 };",
+        "child.own + Object.getPrototypeOf(child).inherited",
+      ],
+      ["a Symbol key", 'const tagged = { [Symbol("tag")]: 1, count: 2 };', "tagged.count"],
+      ["a Date", "const epoch = new Date(2);", "epoch.getTime()"],
+      ["an array with holes", "const sparse = [1, , 2];", "sparse.length - 1"],
+    ].flatMap((shape) => [
+      [shape[0], shape[2], 2, shape[1]],
+      [shape[0], shape[2], 1, shape[1]],
+    ]),
+  )(
+    "checks a binding that keeps %s, where Node finds %s at most %i",
+    (_label, value, bound, binding) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "kept.ts"),
+        `${binding}\nexport const isKept = () => ${value} <= ${bound};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "-e", 'console.log((await import("./kept.ts")).isKept());'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const isKept = node.stdout.trim() === "true";
+      const result = runCli(directory, ["kept.ts"]);
+      expect(result.status).toBe(isKept ? 0 : 12);
+      expect(result.stdout).toContain(
+        isKept
+          ? "No error has been found"
+          : "Error: Invariant isKept is violated by the initial state:",
+      );
+    },
+  );
+
+  it.each(
+    [
+      ["Set<1 | 2>", "value.size", 2, "[new Set(), new Set([1]), new Set([2]), new Set([1, 2])]"],
+      [
+        "ReadonlySet<1 | 2>",
+        "(value.has(1) ? 1 : 0) + value.size",
+        3,
+        "[new Set(), new Set([1]), new Set([2]), new Set([1, 2])]",
+      ],
+      [
+        'Map<"k", 1 | 2>',
+        'value.get("k") ?? 0',
+        2,
+        '[new Map(), new Map([["k", 1]]), new Map([["k", 2]])]',
+      ],
+      [
+        'ReadonlyMap<"k", 1 | 2>',
+        "value.size",
+        1,
+        '[new Map(), new Map([["k", 1]]), new Map([["k", 2]])]',
+      ],
+    ].flatMap((shape) => [
+      [shape[0], shape[1], shape[2], shape[3]],
+      [shape[0], shape[1], Number(shape[2]) - 1, shape[3]],
+    ]),
+  )(
+    "checks a parameter of type %s, where %s is at most %i as Node finds",
+    (type, value, bound, values) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "count.ts"),
+        `export const count = (value: ${type}): number => {\n  const result = ${value};\n  if (result > ${bound}) throw new RangeError("over");\n  return result;\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { count } = await import("./count.ts");\nconsole.log(${values}.every((value) => {\n  try {\n    count(value);\n    return true;\n  } catch {\n    return false;\n  }\n}));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const isCounted = node.stdout.trim() === "true";
+      const result = runCli(directory, ["-strictThrows", "count.ts"]);
+      expect(result.status).toBe(isCounted ? 0 : 10);
+      expect(result.stdout).toContain(isCounted ? "No error has been found" : "count throws: over");
+    },
+  );
 });

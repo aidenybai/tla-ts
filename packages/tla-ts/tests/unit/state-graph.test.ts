@@ -255,6 +255,44 @@ describe("check dumps the state graph like TLC's -dump", () => {
     ]);
   });
 
+  it.each([
+    {
+      failure: "the next-state relation fails on it",
+      next: "x < 2 /\\ x' = x + 1 /\\ (x = 1 => Head(<<>>) = 0)",
+      invariant: "x < 3",
+      plain: "State 1:\nx = 0\n\nState 2:\nx = 1\n\nState 3:\nx = 0\n\nState 4:\nx = 1\n\n",
+      dot: 'strict digraph DiskGraph {\nnode [shape=box,style=rounded]\nnodesep=0.35;\nsubgraph cluster_graph {\ncolor="white";\n-3406341414084290173 [label="x = 0",style = filled]\n-3406341414084290173 -> -686636423115914061 [label="",color="black",fontcolor="black"];\n-686636423115914061 [label="x = 1",tooltip="x = 1"];\n-3406341414084290173 -> -3406341414084290173 [style="dashed",color="lightgray"];\n-686636423115914061 -> -686636423115914061 [style="dashed",color="lightgray"];\n{rank = same; -3406341414084290173;}\n{rank = same; -686636423115914061;}\n}\n}',
+    },
+    {
+      failure: "an invariant fails to evaluate on its successor",
+      next: "x < 3 /\\ x' = x + 1",
+      invariant: "IF x = 2 THEN x + {} = 0 ELSE TRUE",
+      plain:
+        "State 1:\nx = 0\n\nState 2:\nx = 1\n\nState 3:\nx = 0\n\nState 4:\nx = 2\n\nState 5:\nx = 1\n\n",
+      dot: 'strict digraph DiskGraph {\nnode [shape=box,style=rounded]\nnodesep=0.35;\nsubgraph cluster_graph {\ncolor="white";\n-3406341414084290173 [label="x = 0",style = filled]\n-3406341414084290173 -> -686636423115914061 [label="",color="black",fontcolor="black"];\n-686636423115914061 [label="x = 1",tooltip="x = 1"];\n-3406341414084290173 -> -3406341414084290173 [style="dashed",color="lightgray"];\n-686636423115914061 -> -7115858903467826205 [label="",color="black",fontcolor="black"];\n-7115858903467826205 [label="x = 2",tooltip="x = 2"];\n-686636423115914061 -> -686636423115914061 [style="dashed",color="lightgray"];\n-686636423115914061 -> -7115858903467826205 [label="",color="black",fontcolor="black"];\n{rank = same; -3406341414084290173;}\n{rank = same; -686636423115914061;}\n}\n}',
+    },
+  ])(
+    "writes a state's stuttering step when $failure, as TLC's Worker goes on to liveness",
+    async (fixture) => {
+      const source = `---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLE x\nInit == x = 0\nNext == ${fixture.next}\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nLive == <>(x = 5)\nInv == ${fixture.invariant}\n====`;
+      const getDump = async (dump: NonNullable<CheckOptions["dump"]>) => {
+        const written = new Map<string, string>();
+        await check({
+          source,
+          config: "SPECIFICATION Spec\nINVARIANT Inv\nPROPERTY Live",
+          dump,
+          onPrint: () => {},
+          writeFile: (path, content) => written.set(path, String(content)),
+        });
+        return written.get(dump.path);
+      };
+      expect([
+        await getDump({ path: "M.dump" }),
+        await getDump({ path: "M.dot", dot: true, stuttering: true }),
+      ]).toEqual([fixture.plain, fixture.dot]);
+    },
+  );
+
   it("leaves a snapshot that matches the finished graph", async () => {
     const dump = await dumpFixture("water-jugs", "WaterJugs", {
       path: "WaterJugs.dot",

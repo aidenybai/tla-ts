@@ -341,7 +341,7 @@ const MAXIMUM_COMPARISONS = 8;
 const ATOM_BASE = 2 ** 32;
 const MAXIMUM_SUBSET_BASE = 20;
 const MAXIMUM_SELECTION_BITS = 30;
-const MAXIMUM_INSERTION_SORT = 16;
+const MAXIMUM_INSERTION_SORT = 32;
 const MAXIMUM_MOVES_PER_ELEMENT = 8;
 const MAXIMUM_SCANNED_KEYS = 16;
 const MAXIMUM_SEQUENCES = 1 << 20;
@@ -1287,6 +1287,11 @@ const runFingerprinter = (
     code.zeroRuns,
   );
 
+interface KeyPosition {
+  key: Plain;
+  position: number;
+}
+
 interface Program {
   environment: Environment;
   plains: Plains;
@@ -1301,7 +1306,7 @@ interface Program {
   };
   permuters: Map<Type, string>;
   indexes: Int32Array[];
-  lookups: Map<number, { key: Plain; position: number }[]>[];
+  lookups: Map<number, KeyPosition[]>[];
   variableTypes: Type[];
   enabledTypes: Type[];
   names: { count: number };
@@ -1595,14 +1600,14 @@ const getComparerCode = (program: Program, type: Type): string => {
 
 type CompareCode = (left: string, right: string) => string;
 
-const getPositionCode = (compare: CompareCode) =>
-  `let low = 0; for (let high = set.length; low < high;) { const middle = (low + high) >>> 1; if (${compare("set[middle]", "element")} < 0) low = middle + 1; else high = middle; }`;
+const getSearchCode = (compare: CompareCode) =>
+  `for (let high = set.length; low < high;) { const middle = (low + high) >>> 1; if (${compare("set[middle]", "element")} < 0) low = middle + 1; else high = middle; }`;
 
 const getAddCode = (compare: CompareCode) =>
-  `${getPositionCode(compare)} if (low < set.length && ${compare("set[low]", "element")} === 0) return set; const result = set.slice(0, low); result.push(element); for (let index = low; index < set.length; index++) result.push(set[index]); return result;`;
+  `let low = 0; ${getSearchCode(compare)} if (low < set.length && ${compare("set[low]", "element")} === 0) return set; const result = set.slice(0, low); result.push(element); for (let index = low; index < set.length; index++) result.push(set[index]); return result;`;
 
 const getRemoveCode = (compare: CompareCode) =>
-  `${getPositionCode(compare)} if (low === set.length || ${compare("set[low]", "element")} !== 0) return set; const result = new Array(set.length - 1); for (let index = 0; index < low; index++) result[index] = set[index]; for (let index = low + 1; index < set.length; index++) result[index - 1] = set[index]; return result;`;
+  `let low = 0; if (set.length === 0 || set[0] !== element) { ${getSearchCode(compare)} if (low === set.length || ${compare("set[low]", "element")} !== 0) return set; } const result = new Array(set.length - 1); for (let index = 0; index < low; index++) result[index] = set[index]; for (let index = low + 1; index < set.length; index++) result[index - 1] = set[index]; return result;`;
 
 interface Kept {
   isCommonKept: boolean;
@@ -1732,7 +1737,7 @@ const getIndexCode = (program: Program, type: FnType, code: string) => {
     columns.slice(column + 1).reduce((product, next) => product * next.size, 1),
   );
   if (!isBoxed || strides[0] * columns[0].size > MAXIMUM_BITMAP) {
-    const lookup = new Map<number, { key: Plain; position: number }[]>();
+    const lookup = new Map<number, KeyPosition[]>();
     for (let position = 0; position < keys.length; position++) {
       const key = keys[position];
 
@@ -1939,6 +1944,7 @@ interface Loop {
   outer: ReadonlySet<Binding>;
   names: LazyDefinition[];
   parent: Loop | undefined;
+  isAction: boolean;
 }
 
 interface SetLoop {
@@ -2344,10 +2350,7 @@ const bindArguments = (
     }
     const value = compileValue(program, innerArgument, frame);
     const current = frame.isNext ? undefined : source;
-    const isName =
-      innerArgument.kind === "Identifier" ||
-      innerArgument.kind === "Number" ||
-      innerArgument.kind === "String";
+    const isName = isNameOrLiteral(innerArgument);
     const isLeading = eager?.params[nextLeading] === param.name;
     if (isLeading) {
       nextLeading = isByName || (isName && !isInfallible(value)) ? Infinity : nextLeading + 1;
@@ -2441,6 +2444,8 @@ const getExpansion = (
     eager && !definition.isRecursive
       ? { names: eager, params: getLeadingParams(program, definition, scope) }
       : undefined;
+  const getNames = (definition: OperatorDefinition) =>
+    eager && definition.isRecursive ? undefined : names;
   if (binding) {
     const definition = binding.definition;
     const scope = new Map([
@@ -2450,7 +2455,7 @@ const getExpansion = (
         definition,
         expression.args,
         frame,
-        names,
+        getNames(definition),
         getEager(definition, binding.scope),
       ),
     ]);
@@ -2465,7 +2470,7 @@ const getExpansion = (
         definition,
         expression.args,
         frame,
-        names,
+        getNames(definition),
         getEager(definition, new Map()),
       ),
     };
@@ -2854,25 +2859,25 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
     const fields = [...setExpression.fields].sort((left, right) =>
       left.name < right.name ? -1 : 1,
     );
-    const names = fields.map((field) => field.name);
+    const fieldNames = fields.map((field) => field.name);
     const loops = fields.map((field) => ({
       name: getName(program, "q"),
       ...compileBound(program, field.value, frame),
     }));
     const element = createRecord(
-      names,
+      fieldNames,
       loops.map((loop) => loop.element),
     );
-    const nested = names
+    const nested = fieldNames
       .toSorted((left, right) => compareValues(left, right))
-      .map((name) => loops[names.indexOf(name)]);
+      .map((name) => loops[fieldNames.indexOf(name)]);
     return {
       element,
       header: (name) => {
         const resolved = resolveType(element);
         if (resolved.kind !== "Rec") throw UNSUPPORTED;
-        const shape = getShapeIndex(resolved, names);
-        const values = resolved.shapes[shape].map((field) => loops[names.indexOf(field)].name);
+        const shape = getShapeIndex(resolved, fieldNames);
+        const values = resolved.shapes[shape].map((field) => loops[fieldNames.indexOf(field)].name);
         const record = resolved.shapes.length === 1 ? values : [shape, ...values];
         const innerOnce = getName(program, "o");
         const counted = getName(program, "o");
@@ -3005,6 +3010,9 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
   return getSetBound(program, { type: value.type, emit: () => getLazyCode(name) }, true);
 };
 
+const isNameOrLiteral = (expression: Expression) =>
+  expression.kind === "Identifier" || expression.kind === "Number" || expression.kind === "String";
+
 const getInvariantLoop = (program: Program, expression: Expression, frame: Frame) => {
   if (
     expression.kind === "FunctionApplication" ||
@@ -3019,21 +3027,65 @@ const getInvariantLoop = (program: Program, expression: Expression, frame: Frame
     return undefined;
   }
   let target: Loop | undefined;
-  for (
-    let loop = frame.loop;
-    loop && isLoopInvariant(program, expression, frame.scope, loop.outer, new Set());
-    loop = loop.parent
-  ) {
+  for (let loop = frame.loop; loop; loop = loop.parent) {
+    if (
+      (loop.isAction && !isEnumerating(program, expression, frame.scope)) ||
+      !isLoopInvariant(program, expression, frame.scope, loop, new Set())
+    ) {
+      break;
+    }
     target = loop;
   }
   return target;
+};
+
+const ENUMERATING_KINDS = new Set<Expression["kind"]>([
+  "Forall",
+  "Exists",
+  "Choose",
+  "SetFilter",
+  "SetMap",
+  "FunctionConstruction",
+  "FunctionSet",
+  "RecordSet",
+  "Product",
+]);
+
+const isEnumerating = (
+  program: Program,
+  expression: Expression,
+  scope: TierScope,
+  visited = new Set<Definition>(),
+): boolean => {
+  const visit = (inner: Expression): boolean => {
+    if (ENUMERATING_KINDS.has(inner.kind)) return true;
+    const name = getReferencedName(inner);
+    const binding = name === undefined ? undefined : scope.get(name);
+    if (binding?.kind === "Operator" && !visited.has(binding.definition)) {
+      visited.add(binding.definition);
+      if (isEnumerating(program, binding.definition.body, binding.scope, visited)) return true;
+    }
+    const definition =
+      name === undefined ||
+      binding ||
+      isLocallyResolved(inner) ||
+      getBuiltin(name, program.environment) !== undefined
+        ? undefined
+        : getDefinition(name, program.environment);
+    if (definition && !visited.has(definition)) {
+      visited.add(definition);
+      if (isEnumerating(program, definition.body, new Map(), visited)) return true;
+    }
+    return getChildren(inner).some(visit);
+  };
+  return visit(expression);
 };
 
 const isLoopInvariant = (
   program: Program,
   expression: Expression,
   scope: TierScope,
-  outer: ReadonlySet<Binding>,
+  loop: Loop,
   visited: Set<Binding>,
 ): boolean => {
   const visit = (inner: Expression): boolean => {
@@ -3045,13 +3097,14 @@ const isLoopInvariant = (
     if (
       binding &&
       !visited.has(binding) &&
-      (binding.kind === "Operator" || (!outer.has(binding) && binding.constant === undefined))
+      (binding.kind === "Operator" || (!loop.outer.has(binding) && binding.constant === undefined))
     ) {
       visited.add(binding);
       const source = binding.kind === "Operator" ? binding : binding.source;
       if (
         !source ||
-        !isLoopInvariant(program, source.definition.body, source.scope, outer, visited)
+        (binding.kind === "Code" && loop.isAction && !isNameOrLiteral(source.definition.body)) ||
+        !isLoopInvariant(program, source.definition.body, source.scope, loop, visited)
       ) {
         return false;
       }
@@ -3261,7 +3314,12 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
     });
     return bindPattern(program, current, pattern.names, element, loop.element, name);
   }, frame.scope);
-  const loop: Loop = { outer: new Set(frame.scope.values()), names: [], parent: frame.loop };
+  const loop: Loop = {
+    outer: new Set(frame.scope.values()),
+    names: [],
+    parent: frame.loop,
+    isAction: isFirstFastest,
+  };
   const getHeaders = () =>
     `${getDeclarationHeader(program, loop.names)}${(isFirstFastest ? loops.toReversed() : loops).map((inner) => inner.header(inner.name)).join(" ")}`;
   return { scope, loops, getHeaders, frame: { ...frame, scope, loop } };
@@ -3978,7 +4036,12 @@ const compileMembership = (
           return `${isInRange.join(" && ")} && ${code}[${offset.join(" + ")}] === 1`;
         };
       }
-      const isScalar = type.kind === "Int" || type.kind === "Str" || type.kind === "Mix";
+      const isScalar =
+        type.kind === "Int" ||
+        type.kind === "Str" ||
+        type.kind === "Mix" ||
+        type.kind === "Bool" ||
+        (type.kind === "Set" && isMask(type, program.plains));
       if (isScalar && plains.length <= MAXIMUM_COMPARISONS) {
         return (name) => plains.map((plain) => `${name} === ${plain}`).join(" || ");
       }
@@ -6171,6 +6234,7 @@ interface Pending {
   inlining: Definition[];
   variables?: string[];
   stateFunctions?: StateFunctionBindings[];
+  loop?: Loop;
 }
 
 type StepMode = "Next" | "Enabled" | "Init";
@@ -6195,6 +6259,7 @@ const getStepFrame = (
         variables: item.variables ?? getVariableCodes(program),
         isNext: false,
         stateFunctions: item.stateFunctions,
+        loop: item.loop,
       };
 
 // TLC finds an action enabled where its conjuncts hold, whatever variables it leaves unassigned.
@@ -6254,7 +6319,12 @@ const compileStep = (
   const [first, ...rest] = pending;
   const expression = first.expression;
   const frame = getStepFrame(program, first, primed, mode);
-  const continueWith = (scope: TierScope, expressions: Expression[], inlining = first.inlining) =>
+  const continueWith = (
+    scope: TierScope,
+    expressions: Expression[],
+    inlining = first.inlining,
+    loop = first.loop,
+  ) =>
     compileStep(
       program,
       [
@@ -6264,6 +6334,7 @@ const compileStep = (
           inlining,
           variables: first.variables,
           stateFunctions: first.stateFunctions,
+          loop,
         })),
         ...rest,
       ],
@@ -6282,11 +6353,15 @@ const compileStep = (
     case "Or": {
       const depth = program.inlining.length;
       const compileBranch = (operand: Expression) => {
+        const hoisted: [Loop, number][] = [];
+        for (let loop = first.loop; loop; loop = loop.parent)
+          hoisted.push([loop, loop.names.length]);
         try {
           return continueWith(first.scope, [operand]);
         } catch (error) {
           if (error !== UNKNOWN) throw error;
           program.inlining.length = depth;
+          for (const [loop, length] of hoisted) loop.names.length = length;
           return undefined;
         }
       };
@@ -6316,7 +6391,7 @@ const compileStep = (
         for (const bound of expression.bounds) rejectStreamedBound(program, bound.set, frame.scope);
       }
       const bounds = compileBounds(program, expression.bounds, frame, true);
-      const body = continueWith(bounds.scope, [expression.body]);
+      const body = continueWith(bounds.scope, [expression.body], first.inlining, bounds.frame.loop);
       return () => `${bounds.getHeaders()} { ${body()} }`;
     }
     case "If": {
@@ -6453,7 +6528,7 @@ const compileStep = (
       if (args.length === 2 && (expression.operator === "=" || expression.operator === "\\in")) {
         const index =
           mode === "Init"
-            ? getInitVariable(program, args[0], first.scope)
+            ? getVariable(program, args[0], first.scope)
             : getPrimedVariable(program, args[0], first.scope);
         if (index !== undefined && primed[index] === undefined) {
           return compileAssignment(program, expression, index, frame, primed, rest, mode);
@@ -6560,27 +6635,31 @@ const hasPrime = (expression: Expression): boolean =>
   expression.kind === "Enabled" ||
   getChildren(expression).some(hasPrime);
 
-// TLC assigns a variable in Init that a parameter stands for, as it does a primed one in Next.
-const getInitVariable = (
+// TLC follows a name without parameters to the argument or definition it stands for.
+const getNamedOperator = (program: Program, name: string, scope: TierScope) => {
+  const binding = scope.get(name);
+  const source = binding?.kind === "Code" ? binding.source : binding;
+  if (source?.kind === "Operator")
+    return source.definition.params.length === 0 ? source : undefined;
+  if (binding) return undefined;
+  const global = findGlobalName(name, program.environment);
+  return global?.kind === "Definition" &&
+    global.definition.kind === "Operator" &&
+    global.definition.params.length === 0
+    ? { definition: global.definition, scope: new Map() }
+    : undefined;
+};
+
+const getVariable = (
   program: Program,
   expression: Expression,
   scope: TierScope,
 ): number | undefined => {
   if (expression.kind !== "Identifier") return undefined;
-  const binding = scope.get(expression.name);
-  const source = binding?.kind === "Code" ? binding.source : binding;
-  if (source?.kind === "Operator" && source.definition.params.length === 0) {
-    return getInitVariable(program, source.definition.body, source.scope);
-  }
-  if (binding) return undefined;
+  const operator = getNamedOperator(program, expression.name, scope);
+  if (operator) return getVariable(program, operator.definition.body, operator.scope);
+  if (scope.has(expression.name)) return undefined;
   const global = findGlobalName(expression.name, program.environment);
-  if (
-    global?.kind === "Definition" &&
-    global.definition.kind === "Operator" &&
-    global.definition.params.length === 0
-  ) {
-    return getInitVariable(program, global.definition.body, new Map());
-  }
   return global?.kind === "Variable" ? global.index : undefined;
 };
 
@@ -6589,16 +6668,12 @@ const getPrimedVariable = (
   expression: Expression,
   scope: TierScope,
 ): number | undefined => {
-  // TLC finds the variable that a parameter primes in the argument it stands for.
-  const binding = expression.kind === "Identifier" ? scope.get(expression.name) : undefined;
-  if (binding?.kind === "Operator" && binding.definition.params.length === 0) {
-    return getPrimedVariable(program, binding.definition.body, binding.scope);
-  }
-  if (expression.kind !== "Prime" || expression.expression.kind !== "Identifier") return undefined;
-  const name = expression.expression.name;
-  if (scope.has(name)) return undefined;
-  const global = findGlobalName(name, program.environment);
-  return global?.kind === "Variable" ? global.index : undefined;
+  if (expression.kind === "Prime") return getVariable(program, expression.expression, scope);
+  const operator =
+    expression.kind === "Identifier"
+      ? getNamedOperator(program, expression.name, scope)
+      : undefined;
+  return operator && getPrimedVariable(program, operator.definition.body, operator.scope);
 };
 
 const compileAssignment = (
@@ -7396,7 +7471,7 @@ const HELPERS = {
     return [keys, values];
   },
   maximumSetSize: getMaximumSetSize,
-  position: (lookup: Map<number, { key: Plain; position: number }[]>, key: Plain) =>
+  position: (lookup: Map<number, KeyPosition[]>, key: Plain) =>
     lookup.get(hashPlain(key))?.find((entry) => isSame(entry.key, key))?.position ?? -1,
   isIn: (buckets: Map<number, Plain[]>, plain: Plain) =>
     buckets.get(hashPlain(plain))?.some((item) => isSame(item, plain)) === true,
@@ -8984,7 +9059,7 @@ interface CodeInputs {
   bitmaps: Uint8Array[];
   ranks: Int32Array;
   indexes: Int32Array[];
-  lookups: Map<number, { key: Plain; position: number }[]>[];
+  lookups: Map<number, KeyPosition[]>[];
   atoms: Int32Array[];
   preimages: Int32Array[];
   valueCount: number;
@@ -9134,13 +9209,17 @@ interface StateTable {
 
 const growTable = (table: StateTable) => {
   const old = table.slots;
-  table.slots = new Int32Array(old.length * 2);
-  table.mask = table.mask * 2 + 1;
+  const slots = new Int32Array(old.length * 2);
+  const mask = table.mask * 2 + 1;
+  table.slots = slots;
+  table.mask = mask;
   for (let position = 0; position < old.length; position += 3) {
     if (old[position + 2] === 0) continue;
-    let slot = old[position] & table.mask;
-    while (table.slots[slot * 3 + 2] !== 0) slot = (slot + 1) & table.mask;
-    table.slots.set(old.subarray(position, position + 3), slot * 3);
+    let slot = old[position] & mask;
+    while (slots[slot * 3 + 2] !== 0) slot = (slot + 1) & mask;
+    slots[slot * 3] = old[position];
+    slots[slot * 3 + 1] = old[position + 1];
+    slots[slot * 3 + 2] = old[position + 2];
   }
 };
 
@@ -9696,14 +9775,17 @@ const search = (
         },
         holdsStep: stepPositions.length > 0 ? compiled.liveStep : undefined,
         isShared: true,
+        isLevelRead: false,
         isSame: isImaged ? isSame : () => true,
         setSource: () => {},
       },
       {
         getFingerprint: (successor) => liveFingerprints.data[successor.index],
-        forEachActionSuccessors: (index, state, onSuccessors) => {
+        getLevel: (index) => getDepth(index),
+        forEachActionSuccessors: (source, onSuccessors) => {
+          const state = source.state;
           const successors: LiveSuccessor<Plain[]>[] = [];
-          program.level.value = getDepth(index) + 1;
+          program.level.value = source.level + 1;
           compiled.next(state, (successor) => {
             if (!isInModel(compiled, successor, state)) return;
             hashState(compiled, isEncoded, successor, keys, keyHash);
@@ -9756,9 +9838,14 @@ const search = (
   const level = { depth: 1, end: statistics.distinct };
   const depthEnds: number[] = [];
   const getDepth = (index: number) => {
-    let depth = 1;
-    while (depth <= depthEnds.length && index >= depthEnds[depth - 1]) depth++;
-    return depth;
+    let low = 0;
+    let high = depthEnds.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (index >= depthEnds[middle]) low = middle + 1;
+      else high = middle;
+    }
+    return low + 1;
   };
   const expansion = { successors: 0, newStates: 0 };
   const liveSuccessors: LiveSuccessor<Plain[]>[] = [];

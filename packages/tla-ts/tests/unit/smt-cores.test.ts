@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
+import { runSmtlib } from "./smtlib-run";
 
-const run = (lines: string[]) => {
-  const output: string[] = [];
-  runSmtlibScript(lines.join("\n"), { timeLimitMs: 5000 }, (line) => output.push(line));
-  return output.join("\n").split("\n");
-};
+const run = (lines: string[]) => runSmtlib(lines, 5000).join("\n").split("\n");
 
 describe("runSmtlibScript orders cores and terms as Z3 does", () => {
   it("keeps both polarities of an assumed variable in the unsat core", () => {

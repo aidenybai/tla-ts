@@ -89,6 +89,7 @@ import { CORE_OPERATORS } from "../standard-modules";
 import type { SuccessorGenerator } from "../successors";
 import { MESSAGE_CODE } from "./messages";
 import { createRandomInterval, getRandomSubset, nextPrime } from "./random";
+import { withRangeEnd } from "../source-location";
 
 interface ReplayAction {
   expression: Expression;
@@ -193,7 +194,7 @@ const getPrefix = (expression: Expression & { kind: "And" | "Or" }, count: numbe
   const range = expression.location.range;
   const end = expression.prefixEnds?.[count - 2];
   const location: SourceLocation =
-    range && end ? { ...first, range: { ...range, end } } : expression.location;
+    range && end ? { ...first, range: withRangeEnd(range, end) } : expression.location;
   return { ...expression, operands: expression.operands.slice(0, count), location };
 };
 
@@ -314,7 +315,7 @@ const getComputation = (run: RunKind) =>
   run.isInit ? "initial states" : run.isEnabled ? "ENABLED" : "next states";
 
 const setRunExitCode = (run: RunKind, error: TlaEvaluationError) =>
-  run.isInit ? error : setExitCode(error, EXIT_STATUS.error);
+  run.isInit || run.isEnabled ? error : setExitCode(error, EXIT_STATUS.error);
 
 export const createRunError = (run: RunKind, message: string) =>
   setRunExitCode(run, new TlaEvaluationError(message));
@@ -852,10 +853,12 @@ const visitAssignment = (
         : { kind: "Subset", base: value, cost: undefined };
   if (typeof set === "object" && set !== value) replay.callStack?.sources.set(set, source);
   if (assigned !== undefined) {
-    return (
-      evaluateAt(replay, node, expression, context) === true &&
-      proceed(replay, items, partial, node)
-    );
+    const isMember = replay.coverage ? replay.coverage.isMember : isElementOf;
+    const sets = setTrace.sets;
+    sets?.push(set);
+    const isContained = runAt(replay, node, () => isMember(assigned, set));
+    sets?.pop();
+    return isContained && proceed(replay, items, partial, node);
   }
   if (!isTlcEnumerable(set))
     throw createRunError(replay, getNotEnumerableMessage(replay, expression));

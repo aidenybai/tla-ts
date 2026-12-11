@@ -72,6 +72,7 @@ import {
   createRecord,
   formatErrorState,
   formatFingerprintedState,
+  formatInitialState,
   formatState,
   getDiffBase,
   getFingerprintError,
@@ -93,6 +94,7 @@ interface SimulationOptions extends CheckOptions {
   actionStatistics?: ActionStatistics;
   /** TLC's -simulate file=, which writes each behavior that ends without an error to <file>_0_<n> through writeFile. */
   behaviorFile?: string;
+  shownNames?: ReadonlyMap<string, string>;
   onSimulation: (output: SimulationOutput) => void;
   clock?: Clock;
 }
@@ -115,7 +117,7 @@ export type SimulationOutput =
       printedStates: string[];
       printFailure: string | undefined;
     }
-  | { kind: "error-state"; state: Record<string, Value> }
+  | { kind: "error-state"; state: Record<string, Value>; level: number }
   | CoverageOutput
   | TraceSpecOutput
   | { kind: "progress"; statistics: SimulationStatistics }
@@ -130,18 +132,25 @@ interface TraceNode {
   incomplete?: State;
 }
 
-interface WorkerError {
+interface TraceError {
+  kind: "trace";
   code: number;
   message: string;
   toolMessage: string;
   node: TraceNode;
   isException: boolean;
   isSummarized: boolean;
-  violation?: Violation;
-  failures?: FailureMessage[];
-  counterExample?: Value;
-  traceSpec?: string;
 }
+
+interface LivenessError extends Omit<TraceError, "kind"> {
+  kind: "liveness";
+  violation: Violation;
+  failures: FailureMessage[];
+  counterExample: Value;
+  traceSpec: string | undefined;
+}
+
+type WorkerError = TraceError | LivenessError;
 
 interface SimulationWorker {
   id: number;
@@ -260,7 +269,8 @@ const createScheduler = (
 
 export const simulate = (options: SimulationOptions & CliSettings): number => {
   const output = options.onSimulation;
-  const clock = options.clock ?? performance;
+  const clock = options.clock ?? Date;
+  const getShownName = (name: string) => options.shownNames?.get(name) ?? name;
   const capture = createOutputCapture(options.onPrint ?? console.log);
   const prepared = prepareSearch({ ...options, onPrint: capture.print });
   const config = prepared.config;
@@ -511,7 +521,6 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
                 config.alias,
                 node.incomplete ?? node.state,
                 successor.incomplete ?? successor.state,
-                options.isTool ?? false,
               ),
       };
     });
@@ -594,7 +603,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     if (!isComplete(state)) {
       reportMessage(
         MESSAGE_CODE.initialStateIncomplete,
-        `State is not completely specified by the initial predicate:\n${formatState(toRecord(state))}`,
+        `State is not completely specified by the initial predicate:\n${formatInitialState(toRecord(state))}`,
       );
       return EXIT_STATUS.error;
     }
@@ -605,7 +614,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         const alias = toTraceSteps([node])[0].state;
         reportMessage(
           MESSAGE_CODE.invariantViolatedInitial,
-          `Invariant ${violated.name} is violated by the initial state:\n${formatState(alias)}`,
+          `Invariant ${getShownName(violated.name)} is violated by the initial state:\n${formatInitialState(alias)}`,
         );
         runtime.counterExample = getInitialCounterExample(node);
         reportPostcondition();
@@ -634,16 +643,16 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     );
     return EXIT_STATUS.error;
   }
-  // Deviation from TLC: its simulator checks no implied init, tla-ts checks them after TLC's own checks of the initial states.
+  // Deviation from TLC: its simulator checks no implied init, tla-ts checks them after TLC's own checks of the initial states, without counting their coverage.
   for (const node of generatedNodes) {
     evaluatedNode = node;
     try {
-      const predicate = search.findFailedInitialPredicate(node.state);
+      const predicate = search.findFailedInitialPredicate(node.state, false);
       if (predicate) {
         const alias = toTraceSteps([node])[0].state;
         reportMessage(
           MESSAGE_CODE.propertyViolatedInitial,
-          `Property ${predicate.name} is violated by the initial state:\n${formatState(alias)}`,
+          `Property ${getShownName(predicate.name)} is violated by the initial state:\n${formatInitialState(alias)}`,
         );
         runtime.counterExample = getInitialCounterExample(node);
         reportPostcondition();
@@ -731,7 +740,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     return periodicStatus === EXIT_STATUS.assumptionViolation;
   };
 
-  const toWorkerError = (code: number, text: string, node: TraceNode): WorkerError => ({
+  const toWorkerError = (code: number, text: string, node: TraceNode): TraceError => ({
+    kind: "trace",
     code,
     message: text,
     toolMessage: text,
@@ -759,7 +769,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         if (violated) {
           failure = toWorkerError(
             MESSAGE_CODE.invariantViolatedBehavior,
-            `Invariant ${violated.name} is violated.`,
+            `Invariant ${getShownName(violated.name)} is violated.`,
             node,
           );
           return true;
@@ -768,7 +778,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         if (property) {
           failure = toWorkerError(
             MESSAGE_CODE.actionPropertyViolatedBehavior,
-            `Action property ${property.name} is violated.`,
+            `Action property ${getShownName(property.name)} is violated.`,
             node,
           );
           return true;
@@ -857,6 +867,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     const loopAction = back ? toActionValue(back.action) : createActionRecord(undefined);
     return {
       ...toWorkerError(MESSAGE_CODE.temporalPropertyViolated, "", last),
+      kind: "liveness",
       isException: true,
       violation: {
         name: found.properties[0],
@@ -919,13 +930,13 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     statistics.levelMean += Math.trunc(delta / Math.max(statistics.traces, 1));
     // Deviation from TLC: it packs m2 into the high 32 bits of one AtomicLong, so its variance wraps once m2 reaches 2^32.
     statistics.levelM2 += delta * (length - statistics.levelMean);
-    // Deviation from TLC: it learns after file= drops the stuttering steps, and RLSimulationWorker#postTrace then walks past the initial state into a NullPointerException.
+    // Deviation from TLC: it learns after a liveness check or file= drops the stuttering steps, and RLSimulationWorker#postTrace then walks past the initial state into a NullPointerException.
     if (options.scheduler === "rl") scheduler.learnTrace(currentNode);
     if (options.behaviorFile !== undefined) {
       const fileName = `${options.behaviorFile}_${worker.id}_${worker.traceCount}`;
       const states = getTrace(currentNode, search.getTlcOrder()).map(
         (node, index) =>
-          `\\* <${getActionLabel(node.action, { version: options.version })}>\nSTATE_${index + 1} == \n${formatState(toRecord(node.state))}\n\n`,
+          `\\* <${getActionLabel(node.action, { version: options.version })}>\nSTATE_${index + 1} == \n${formatState(toRecord(node.state), undefined, node.level)}\n\n`,
       );
       writeOutputFile(
         fileName,
@@ -939,6 +950,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     const coded = isEvalException(failure) ? undefined : getCodedMessage(failure.message);
     if (coded) {
       return {
+        kind: "trace",
         code: coded.code,
         message: failure.message,
         toolMessage: formatInnerMessage(coded.code, failure.message, true),
@@ -949,6 +961,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     }
     const prefix = getUnexpectedPrefix(failure);
     return {
+      kind: "trace",
       code: MESSAGE_CODE.general,
       message: `${prefix}${failure.message}`,
       toolMessage: `${prefix}${formatNestedMessage(failure.message, true)}`,
@@ -990,7 +1003,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const printBehavior = (trace: TraceNode[], positions: number[]) => {
     if (traceDepth === INFINITE_DEPTH) {
       // TLC prints the error state of an unbounded behavior alone, as TLCState#toString does, without the alias.
-      output({ kind: "error-state", state: toRecord(trace[trace.length - 1].state) });
+      const last = trace[trace.length - 1];
+      output({ kind: "error-state", state: toRecord(last.state), level: last.level });
       return;
     }
     const steps: TraceStep[] = [];
@@ -1017,6 +1031,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
               environment.variables.every((name) => Object.hasOwn(step.state, name))
               ? environment.variables.map((name) => step.state[name])
               : [],
+            node.level,
           ),
         );
       } catch (error) {
@@ -1043,8 +1058,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   };
 
   const printError = (error: WorkerError) => {
-    if (error.violation) {
-      for (const failure of error.failures ?? [])
+    if (error.kind === "liveness") {
+      for (const failure of error.failures)
         reportMessage(failure.code, failure.message, failure.toolMessage);
       options.onProgress?.({
         kind: "violation",
@@ -1149,7 +1164,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     (error) => error.isException || !isContinued || FATAL_CODES.has(error.code),
   );
   const reported = printed === -1 ? errors : errors.slice(0, printed + 1);
-  const trailing = errors.slice(printed + 1).find((error) => error.violation);
+  const trailing = errors.slice(printed + 1).find((error) => error.kind === "liveness");
   // TLC's LiveCheck1 prints the violation a worker finds after the error the Simulator reported, without the Simulator's summary.
   const printedErrors = trailing ? [...reported, { ...trailing, isSummarized: false }] : reported;
   for (const error of printedErrors.slice(flushedErrorCount)) {
@@ -1161,8 +1176,9 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const errorStatus = decisive ? getMessageExitStatus(decisive.code) : EXIT_STATUS.success;
   if (last) {
     runtime.counterExample =
-      last.counterExample ??
-      getCounterExample(walkTrace(getTrace(last.node, search.getTlcOrder())));
+      last.kind === "liveness"
+        ? last.counterExample
+        : getCounterExample(walkTrace(getTrace(last.node, search.getTlcOrder())));
   }
   const postcondition = reportPostcondition();
   const postconditionStatus = postcondition

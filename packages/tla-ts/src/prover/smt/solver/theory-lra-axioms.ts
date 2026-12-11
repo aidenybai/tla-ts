@@ -22,7 +22,7 @@ import {
 import { getExtendedNumeral } from "./ast-util";
 import type { Enode } from "./enode";
 import type { Literal } from "./literal";
-import { FALSE_LITERAL, getVar, isNegated, negate, TRUE_LITERAL } from "./literal";
+import { FALSE_LITERAL, getVar, isNegated, mkLiteral, negate, TRUE_LITERAL } from "./literal";
 import { Rational } from "./rational";
 import { TheoryLraState } from "./theory-lra-state";
 
@@ -52,6 +52,12 @@ export abstract class TheoryLraAxioms extends TheoryLraState {
     const second = isSwapped ? inputFirst : inputSecond;
     let t1 = first.owner;
     let t2 = second.owner;
+    if (manager.areDistinct(t1, t2)) {
+      const distinctEq = manager.mkEq(t1, t2);
+      context.internalize(distinctEq, true);
+      context.assign(negate(mkLiteral(context.getBoolVar(distinctEq))), "axiom");
+      return;
+    }
     if (manager.isNumeral(t1) && manager.isNumeral(t2)) return;
     const key = `${t1}:${t2}`;
     if (this.processedEqs.has(key)) return;

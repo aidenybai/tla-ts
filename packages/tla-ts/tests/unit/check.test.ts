@@ -14,7 +14,9 @@ import {
   TlaSyntaxError,
 } from "../../src";
 import type { CheckResult, OutputLine } from "../../src/check";
+import { printCheckProgress, printResult, type Timing } from "../../src/cli/tlc-output";
 import { createSanyError, UNEXPECTED_EVAL_EXCEPTION, UNEXPECTED_EXCEPTION } from "../../src/errors";
+import { formatMessage, type MessagePrinter } from "../../src/tlc/messages";
 import type { TlcVersion } from "../../src/tlc/version";
 import { formatState } from "../../src/values";
 import {
@@ -1111,6 +1113,25 @@ IsTwo == x \\in {2, 3}
     ]);
   });
 
+  // Deviation from TLC: TLC prints "Argument mismatch in operator application.%1".
+  it("names the tuple pattern that a set's element doesn't match", async () => {
+    const result = await check({
+      source: [
+        "---- MODULE M ----",
+        "VARIABLE x",
+        "Init == x = 0",
+        "Next == UNCHANGED x",
+        'Inv == \\E <<y, s>> \\in {"a"} : TRUE',
+        "====",
+      ].join("\n"),
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      "Argument mismatch in operator application.line 5, col 13 to line 5, col 13 of module M",
+    ]);
+  });
+
   it("reports a name that is not a boolean before a label that doesn't match like TLC", async () => {
     const result = await check({
       source: [
@@ -1619,6 +1640,62 @@ IsTwo == x \\in {2, 3}
         isViewPrinted: true,
       });
       expect(formatState(result.violation?.trace[0].state ?? {})).toBe(text);
+    },
+  );
+
+  it.each([
+    ["an invariant violation", "x' = x + 1", "INVARIANT Inv", "<<0, 1>> <<1, 2>> <<2, 0>>"],
+    ["a deadlock", "x < 2 /\\ x' = x + 1", "", "<<0, 1>> <<1, 2>> <<2, 0>>"],
+    [
+      "a failed next-state relation",
+      "IF x = 2 THEN x' = x + {} ELSE x' = x + 1",
+      "",
+      "<<0, 1>> <<1, 2>> <<2, 0>>",
+    ],
+    [
+      "a liveness violation",
+      "x' = (x + 1) % 2",
+      "PROPERTY Live",
+      "<<0, 1>> <<1, 2>> <<0, 0>> <<1, 1>> <<0, 2>> <<1, 0>>",
+    ],
+    [
+      "an invariant that fails to evaluate on the initial state",
+      "x' = x + 1",
+      "INVARIANT InvError",
+      "<<0, 1>>",
+    ],
+  ])(
+    'prints the VIEW of each state in the trace of %s at that state\'s level, as TLC evaluates TLCGet("level") on the printed state',
+    async (_kind, next, property, views) => {
+      const lines: string[] = [];
+      const printer: MessagePrinter = {
+        isTool: false,
+        isDiffTrace: false,
+        version: "master",
+        print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+        printOutput: (text) => lines.push(text),
+      };
+      const timing: Timing = {
+        startTime: Date.now(),
+        isParsed: true,
+        livenessStartTime: undefined,
+        lastProgress: undefined,
+      };
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nInv == x < 2\nInvError == x + {} = 1\nLive == <>(x = 5)\nView == <<x, TLCGet("level") % 3>>\n====`,
+        config: `SPECIFICATION Spec\nVIEW View\n${property}`,
+        isViewPrinted: true,
+        onProgress: (progress) => {
+          if (progress.kind === "violation") printCheckProgress(printer, progress, timing, ".");
+        },
+      });
+      printResult(result, printer, timing);
+      expect(
+        lines
+          .join("\n")
+          .match(/<<\d, \d>>/g)
+          ?.join(" "),
+      ).toBe(views);
     },
   );
 
@@ -2481,6 +2558,41 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "\\in",
+      "(x' = x + 1 \\/ x' = x - 1) /\\ x' \\in Boxes /\\ y' = y",
+      [
+        "line 6, col 10 to line 6, col 19 of module M: 2",
+        "|line 6, col 15 to line 6, col 19 of module M: 3",
+        "line 6, col 24 to line 6, col 33 of module M: 2",
+        "|line 6, col 29 to line 6, col 33 of module M: 3",
+        "line 6, col 39 to line 6, col 50 of module M: 4",
+        "|line 6, col 46 to line 6, col 50 of module M: 6",
+        "line 6, col 55 to line 6, col 60 of module M: 4",
+      ],
+    ],
+    [
+      "\\subseteq",
+      "x' = {1} /\\ x' \\subseteq {1, 2} /\\ y' = y",
+      [
+        "line 6, col 9 to line 6, col 16 of module M: 2",
+        "|line 6, col 14 to line 6, col 16 of module M: 2:4",
+        "line 6, col 21 to line 6, col 39 of module M: 2",
+        "line 6, col 44 to line 6, col 49 of module M: 2",
+      ],
+    ],
+  ])(
+    "evaluates only the set of x' %s S when x' is bound, as TLC's getNextStates does",
+    async (_operator, next, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nBoxes == 1 .. 3\nInit == x = 1 /\\ y = 0\nNext == ${next}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.[1]).toEqual(expected);
+    },
+  );
+
   it("counts each application of a recursive function a tuple is compared with, as TLC's TupleValue#equals does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET g[i \\in 1..2] == IF i = 1 THEN 1 ELSE g[i - 1] + 1 IN <<1, 2>> = g /\\ <<1, 2>> = g\nInv == TRUE\n====",
@@ -2878,6 +2990,25 @@ ASSUME TLCFP(a) = -887695703
   });
 
   it.each([
+    ["a tuple", "<<n>>", 54],
+    ["a record", '[c |-> "b", p |-> n]', 69],
+  ])(
+    "charges no cost for comparing %s with its permutation under symmetry, as TLC's permute keeps its class",
+    async (_name, value, end) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS N\nVARIABLES y, w\nInit == y = 0 /\\ w = "z"\nNext == y < 2 /\\ \\E n \\in N : y' = y + 1 /\\ w' = ${value}\nSym == Permutations(N)\n====`,
+        "CONSTANTS N = {n1, n2}\nSYMMETRY Sym\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.[1]).toEqual([
+        "line 6, col 9 to line 6, col 13 of module M: 2",
+        "|line 6, col 9 to line 6, col 9 of module M: 3",
+        `line 6, col 31 to line 6, col ${end} of module M: 4`,
+        "line 6, col 27 to line 6, col 27 of module M: 2",
+      ]);
+    },
+  );
+
+  it.each([
     ["<>(\\E k \\in {} : x = 0) /\\ <>(\\E k \\in {} : x = 0)", 1],
     ["<>(IF TRUE THEN TRUE ELSE x = 0) /\\ <>(IF TRUE THEN TRUE ELSE x = 0)", 1],
     [
@@ -2993,6 +3124,19 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("checks a symmetry whose definition is a LET, where TLC throws a ClassCastException", async () => {
+    const warnings: CheckProgress[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS TLC\nCONSTANTS a, b\nVARIABLE x\nInit == x \\in {a, b}\nNext == UNCHANGED x\nSym == LET Q == {a, b} IN Permutations(Q)\n====",
+      config: "CONSTANTS a = a\nb = b\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      onProgress: (progress) => {
+        if (progress.kind === "warning") warnings.push(progress);
+      },
+    });
+    expect([result.status, result.distinctStates, warnings]).toEqual(["success", 1, []]);
+  });
+
   it("rejects substituting a constant with a state-level definition", async () => {
     await expect(checkModule("CONSTANT C\nFoo == x", "CONSTANT C <- Foo")).rejects.toThrow(
       TlaConfigError,
@@ -3007,6 +3151,68 @@ ASSUME TLCFP(a) = -887695703
     expect(
       (await checkModule("CONSTANT C\nFoo == RandomElement({1})", "CONSTANT C <- Foo")).status,
     ).toBe("success");
+  });
+
+  it.each([
+    [
+      "a LET",
+      "LET b == a + 1 IN b > 0 /\\ a < 5",
+      "x < 3 /\\ F(x) /\\ x' = x + 1",
+      [
+        "line 7, col 9 to line 7, col 13 of module M: 3",
+        "|line 7, col 9 to line 7, col 9 of module M: 4",
+        "line 7, col 18 to line 7, col 21 of module M: 18",
+        "|line 7, col 20 to line 7, col 20 of module M: 3",
+        "line 7, col 26 to line 7, col 35 of module M: 3",
+      ],
+    ],
+    [
+      "a label",
+      "lbl :: a - a + 1",
+      "x < 3 /\\ x' = x + F(x)",
+      [
+        "line 7, col 9 to line 7, col 13 of module M: 3",
+        "|line 7, col 9 to line 7, col 9 of module M: 4",
+        "line 7, col 18 to line 7, col 30 of module M: 3",
+        "|line 7, col 23 to line 7, col 30 of module M: 3",
+        "||line 7, col 23 to line 7, col 23 of module M: 3",
+        "||line 7, col 27 to line 7, col 30 of module M: 15",
+        "|||line 7, col 29 to line 7, col 29 of module M: 3",
+      ],
+    ],
+  ])(
+    "reports the coverage of a substitute whose body is %s into its application, as TLC's CostModelCreator adds no body that isn't an OpApplNode",
+    async (_title, body, next, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT F(_)\nVARIABLE x\nFImpl(a) == ${body}\nInit == x = 0\nNext == ${next}\n====`,
+        "CONSTANT F <- FImpl\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it("reports the coverage of a substitute an instance names through its constant into the application, as TLC's CostModelCreator follows no OpArgNode to it", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nCONSTANT F(_)\nVARIABLES x, z\nFImpl(a) ==\n  /\\ a + 1 > 0\n  /\\ z' = a + 1\nI == INSTANCE Inner\nInit == z = 0 /\\ I!Start\nNext == I!Step\n====",
+      config: "CONSTANT F <- FImpl\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      coverage: 1,
+      loadModule: (name) =>
+        name === "Inner"
+          ? "---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT F(_)\nVARIABLES x, z\nStart == x = 0\nStep == x < 3 /\\ F(x) /\\ x' = x + 1\n===="
+          : undefined,
+    });
+    expect(formatCoverage(result)).toEqual([
+      ["line 9, col 9 to line 9, col 24 of module M: 1"],
+      [
+        "line 8, col 1 to line 8, col 19 of module M: 10",
+        "line 6, col 9 to line 6, col 13 of module Inner: 3",
+        "|line 6, col 9 to line 6, col 9 of module Inner: 4",
+        "line 6, col 18 to line 6, col 21 of module Inner: 18",
+        "|line 6, col 20 to line 6, col 20 of module Inner: 3",
+        "line 6, col 26 to line 6, col 35 of module Inner: 3",
+      ],
+    ]);
   });
 
   it("accepts a substitute that a constant-level standard operator defines", async () => {

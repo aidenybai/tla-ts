@@ -180,8 +180,10 @@ describe("typed tier matches TLC", () => {
     ["AssumedClosure", 5],
     ["AssumedPaths", 5],
     ["LoopDependentBounds", 3],
+    ["StepLoopBounds", 541],
     ["ConstantTables", 151],
     ["FairDisjuncts", 337],
+    ["ScalarMemberships", 96],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -1094,6 +1096,25 @@ describe("typed tier matches TLC", () => {
       }),
     ).toEqual({ isTierDeclined: false, counts: [4, 3, 3], message: undefined });
   });
+
+  it.each([
+    [
+      "a parameter",
+      "VARIABLES x, y\nBump(v) == v' = (v + 1) % 3\nInit == x = 0 /\\ y = 0\nNext == (Bump(x) /\\ y' = y) \\/ (Bump(y) /\\ x' = x)",
+      [19, 9, 5],
+    ],
+    ["a definition", "VARIABLE x\nPx == x'\nInit == x = 0\nNext == Px = (x + 1) % 3", [4, 3, 3]],
+  ])(
+    "assigns the variable that %s primes, as TLC's getPrimedVar finds it",
+    async (_name, body, counts) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE M ----\nEXTENDS Integers\n${body}\n====`,
+          config: "INIT Init\nNEXT Next",
+        }),
+      ).toEqual({ isTierDeclined: false, counts, message: undefined });
+    },
+  );
 
   it("compares a next state with a function or sequence EXCEPT one index in a fairness condition, as TLC compares them", async () => {
     const options = {

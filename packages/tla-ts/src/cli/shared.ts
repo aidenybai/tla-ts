@@ -120,7 +120,6 @@ export interface JavaProperties {
   systemProperties: Map<string, string>;
   libraries: string[];
   classPath?: string;
-  temporaryDirectory?: string;
   tlcVersion?: TlcVersion;
   // The modules TLC overrides in Java, which the classes beside the class path's TLCOverrides name.
   overriddenModules?: ReadonlySet<string>;
@@ -129,13 +128,15 @@ export interface JavaProperties {
 export const getToolsJar = (java: JavaProperties) =>
   java.classPath?.split(delimiter).find((entry) => entry.endsWith(".jar"));
 
-const TLC_OVERRIDES = "tlc2/overrides/TLCOverrides.class";
+const TLC_OVERRIDES_DIRECTORY = "tlc2/overrides/";
+
+const TLC_OVERRIDES = `${TLC_OVERRIDES_DIRECTORY}TLCOverrides.class`;
 
 export const getOverriddenModules = (java: JavaProperties) => {
   const names = java.classPath
     ?.split(delimiter)
     .filter((entry) => entry.endsWith(".jar") && fileSystem.existsSync(entry))
-    .map(getJarEntryNames)
+    .map((jar) => getJarEntryNames(jar, TLC_OVERRIDES_DIRECTORY))
     .find((entries) => entries.includes(TLC_OVERRIDES));
   return (
     names &&

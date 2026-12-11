@@ -1,4 +1,3 @@
-import { IconChevronSm, IconX } from "@pierre/icons";
 import { getStroke } from "perfect-freehand";
 import {
   useEffect,
@@ -13,9 +12,7 @@ import {
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
-import { PlayPauseIcon } from "./play-pause-icon";
-import { VolumeIcon } from "./volume-icon";
+import { TourControls } from "./tour-controls";
 
 const ZOOM = 1.5;
 const BRACE_PX = 18;
@@ -485,14 +482,11 @@ interface TourProps {
 
 export const Tour = (props: TourProps) => {
   const overlayRef = useRef<HTMLDivElement>(null);
-  const nextRef = useRef<HTMLButtonElement>(null);
   const voiceRef = props.voiceRef;
   const measuredRef = useRef(0);
   const [shown, setShown] = useState<Shown>();
-  const [isMuted, setIsMuted] = useState(false);
   const isPaused = props.isPaused;
   const step = props.steps[props.step];
-  const isLast = props.step === props.steps.length - 1;
 
   const clearMarks = (root: HTMLElement) => {
     for (const lit of root.querySelectorAll("[data-tour-target]"))
@@ -583,7 +577,7 @@ export const Tour = (props: TourProps) => {
     };
   }, []);
   useEffect(() => {
-    nextRef.current?.focus({ preventScroll: true });
+    overlayRef.current?.focus({ preventScroll: true });
   }, []);
   const followVoice = useEffectEvent((voice: HTMLAudioElement) => {
     if (voice.paused) return;
@@ -606,8 +600,9 @@ export const Tour = (props: TourProps) => {
   return (
     <div
       ref={overlayRef}
+      tabIndex={-1}
       onKeyDown={(event) => event.key === "Escape" && props.onClose()}
-      className="pointer-events-none absolute inset-0 z-20"
+      className="pointer-events-none absolute inset-0 z-20 outline-none"
     >
       <div
         aria-hidden
@@ -655,53 +650,29 @@ export const Tour = (props: TourProps) => {
           />
         </div>
       )}
-      <ToolbarRoot
-        label="Tour"
-        orientation="horizontal"
-        className="pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2"
-      >
-        <ToolbarButton
-          label="Previous step"
-          isDisabled={props.step === 0}
-          onClick={() => {
-            voiceRef.current?.pause();
-            props.onPausedChange(true);
-            showStep(props.step - 1);
-          }}
-        >
-          <IconChevronSm className="rotate-90" />
-        </ToolbarButton>
-        <ToolbarButton
-          label={isPaused ? "Play" : "Pause"}
-          onClick={() => {
-            if (isPaused) void voiceRef.current?.play().catch(() => undefined);
-            else voiceRef.current?.pause();
-            props.onPausedChange(!isPaused);
-          }}
-        >
-          <PlayPauseIcon isPaused={isPaused} />
-        </ToolbarButton>
-        <ToolbarButton
-          label={isMuted ? "Turn the sound on" : "Turn the sound off"}
-          onClick={() => {
-            if (voiceRef.current) voiceRef.current.muted = !isMuted;
-            setIsMuted(!isMuted);
-          }}
-        >
-          <VolumeIcon isMuted={isMuted} />
-        </ToolbarButton>
-        <span className="px-1.5 text-xs whitespace-nowrap tabular-nums">
-          {props.step + 1} / {props.steps.length}
-        </span>
-        <ToolbarButton
-          ref={nextRef}
-          label={isLast ? "Finish the tour" : "Next step"}
-          onClick={() => (isLast ? props.onClose() : showStep(props.step + 1))}
-          className={cn(isLast && "text-foreground")}
-        >
-          {isLast ? <IconX /> : <IconChevronSm className="-rotate-90" />}
-        </ToolbarButton>
-      </ToolbarRoot>
+      <TourControls
+        voiceRef={voiceRef}
+        startTimes={props.steps.map((innerStep) => innerStep.startsAt)}
+        step={props.step}
+        isPaused={isPaused}
+        onToggle={() => {
+          if (isPaused) void voiceRef.current?.play().catch(() => undefined);
+          else voiceRef.current?.pause();
+          props.onPausedChange(!isPaused);
+        }}
+        onPrevious={() => {
+          voiceRef.current?.pause();
+          props.onPausedChange(true);
+          showStep(props.step - 1);
+        }}
+        onNext={() => showStep(props.step + 1)}
+        onSeek={(seconds) => {
+          if (voiceRef.current) voiceRef.current.currentTime = seconds;
+          props.onStepChange(props.steps.findLastIndex((found) => found.startsAt <= seconds));
+        }}
+        onClose={props.onClose}
+        className="pointer-events-auto absolute inset-x-0 bottom-0"
+      />
     </div>
   );
 };

@@ -1,7 +1,7 @@
 import { TlaUnsupportedError } from "../../errors";
 import { INFIX_OPERATORS } from "../../parser";
 import { formatString } from "../../printer";
-import { shareNumbers } from "../../transfer";
+import { shareNumbers } from "../../dependencies";
 import { isTlcInteger } from "../../values";
 
 export type CodeNode = number;
@@ -261,6 +261,57 @@ export const recordOf = (fields: readonly (readonly [string, Operand])[]) =>
     fields.map((field) => add(CODE_KINDS.Field, field[0], [toCode(field[1])])),
   );
 
+export const getBool = (isTrue: boolean) => ref(isTrue ? "TRUE" : "FALSE");
+
+export const getLimbs = (value: bigint) => {
+  const limbs: number[] = [];
+  for (let rest = value; rest > 0n; rest >>= 15n) limbs.push(Number(rest & 32767n));
+  return tuple(limbs.map(numeral));
+};
+
+const getNumberRecord = (
+  kind: string,
+  isNegative: boolean,
+  integer: number,
+  mantissa: bigint,
+  exponent: number,
+) =>
+  recordOf([
+    ["k", string(kind)],
+    ["neg", getBool(isNegative)],
+    ["i", numeral(integer)],
+    ["m", getLimbs(mantissa)],
+    ["e", numeral(exponent)],
+  ]);
+
+export const getNumber = (value: number) => {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, value);
+  const bits = view.getBigUint64(0);
+  const isNegative = bits >> 63n === 1n;
+  const biasedExponent = Number((bits >> 52n) & 0x7ffn);
+  const fraction = bits & ((1n << 52n) - 1n);
+  if (biasedExponent === 0x7ff) {
+    return fraction === 0n
+      ? getNumberRecord("inf", isNegative, 0, 0n, 0)
+      : getNumberRecord("nan", false, 0, 0n, 0);
+  }
+  if (Object.is(value, -0)) return getNumberRecord("nzero", true, 0, 0n, 0);
+  if (Number.isInteger(value) && Math.abs(value) < 2 ** 30) {
+    return getNumberRecord("int", value < 0, value, 0n, 0);
+  }
+  const significand = biasedExponent === 0 ? fraction : fraction | (1n << 52n);
+  const binary = significand.toString(2);
+  const zeros = binary.length - binary.replace(/0+$/, "").length;
+  return getNumberRecord(
+    "fin",
+    isNegative,
+    0,
+    significand >> BigInt(zeros),
+    Math.max(biasedExponent, 1) - 1075 + zeros,
+  );
+};
+
 export const pathTo = (step: string | readonly Operand[]) =>
   typeof step === "string"
     ? add(CODE_KINDS.FieldStep, step, [])
@@ -296,9 +347,6 @@ export const getDefinitionName = (definition: CodeNode) => store.getName(definit
 
 export const getDefinitionArity = (definition: CodeNode) => store.counts[definition] - 1;
 
-export const getDefinitionBody = (definition: CodeNode) =>
-  store.getOperand(definition, store.counts[definition] - 1);
-
 const MOST_INDENT = 6;
 const INDENTS = MOST_INDENT + 2;
 
@@ -311,10 +359,12 @@ export const getPlacementId = (
   (((indent + 1) * INDENTS + innerIndent + 1) * INDENTS + blankIndent + 1) * 2 +
   Number(isParenthesized);
 
-const getIndent = (id: number) => Math.floor(id / (2 * INDENTS * INDENTS)) - 1;
-const getInnerIndent = (id: number) => (Math.floor(id / (2 * INDENTS)) % INDENTS) - 1;
-const getBlankIndent = (id: number) => (Math.floor(id / 2) % INDENTS) - 1;
-const isParenthesizedId = (id: number) => id % 2 === 1;
+export const PLACEMENT_COUNT = INDENTS ** 3 * 2;
+
+export const getIndent = (id: number) => Math.floor(id / (2 * INDENTS * INDENTS)) - 1;
+export const getInnerIndent = (id: number) => (Math.floor(id / (2 * INDENTS)) % INDENTS) - 1;
+export const getBlankIndent = (id: number) => (Math.floor(id / 2) % INDENTS) - 1;
+export const isParenthesizedId = (id: number) => id % 2 === 1;
 
 const place = (
   node: CodeNode,
@@ -369,19 +419,20 @@ export const walkStoredCode = (
   };
   const slots: number[] = [];
   const nodes: CodeNode[] = [];
+  let depth = 0;
   const walkAt = (slot: number) => {
-    const base = slots.length;
+    const base = depth;
     for (let tail = slot; tail >= 0;) {
       const node = replace(codeStore.operands[tail]);
-      slots.push(tail);
-      nodes.push(node);
+      slots[depth] = tail;
+      nodes[depth] = node;
+      depth++;
       tail = walkOperands(node);
     }
-    for (let index = slots.length - 1; index >= base; index--) {
+    for (let index = depth - 1; index >= base; index--) {
       codeStore.operands[slots[index]] = nodes[index];
     }
-    slots.length = base;
-    nodes.length = base;
+    depth = base;
   };
   const walkRun = (start: number, end: number) => {
     for (let slot = start; slot < end; slot++) walkAt(slot);
@@ -495,7 +546,7 @@ export const walkStoredCode = (
   return node;
 };
 
-export class StoredShapes {
+export class Shapes {
   items = new Int32Array(1 << 16);
   length = 0;
 
@@ -506,6 +557,24 @@ export class StoredShapes {
     this.length += 1;
   }
 
+  getHash(start: number) {
+    let hash = 0x811c9dc5;
+    for (let index = start; index < this.length; index++) {
+      hash = Math.imul(hash ^ this.items[index], 0x01000193);
+    }
+    return hash;
+  }
+
+  isSame(start: number, end: number, otherStart: number, otherEnd: number) {
+    if (end - start !== otherEnd - otherStart) return false;
+    for (let index = 0; index < end - start; index++) {
+      if (this.items[start + index] !== this.items[otherStart + index]) return false;
+    }
+    return true;
+  }
+}
+
+export class StoredShapes extends Shapes {
   addHead(codeStore: CodeStore, definition: CodeNode) {
     const params = codeStore.counts[definition] - 1;
     const first = codeStore.firsts[definition];
@@ -587,21 +656,5 @@ export class StoredShapes {
       default:
         return;
     }
-  }
-
-  getHash(start: number) {
-    let hash = 0x811c9dc5;
-    for (let index = start; index < this.length; index++) {
-      hash = Math.imul(hash ^ this.items[index], 0x01000193);
-    }
-    return hash;
-  }
-
-  isSame(start: number, end: number, otherStart: number, otherEnd: number) {
-    if (end - start !== otherEnd - otherStart) return false;
-    for (let index = 0; index < end - start; index++) {
-      if (this.items[start + index] !== this.items[otherStart + index]) return false;
-    }
-    return true;
   }
 }

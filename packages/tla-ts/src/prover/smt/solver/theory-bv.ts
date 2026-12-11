@@ -31,6 +31,7 @@ import {
   OP_BUDIV0,
   OP_BUDIV_I,
   OP_BUMUL_NO_OVFL,
+  OP_CARRY,
   OP_BUREM,
   OP_BUREM0,
   OP_BUREM_I,
@@ -51,6 +52,7 @@ import {
   OP_ROTATE_RIGHT,
   OP_SIGN_EXT,
   OP_SLEQ,
+  OP_XOR3,
   OP_UBV2INT,
   OP_ULEQ,
   OP_ZERO_EXT,
@@ -252,7 +254,10 @@ export class TheoryBv extends Theory {
 
   constructor(context: Context) {
     super(context, FAMILY_BV);
-    this.blaster = new BitBlaster(context.manager);
+    this.blaster = new BitBlaster(
+      context.manager,
+      context.config.isUsingExtGates ? "bit-blaster-ext-gates" : "bit-blaster",
+    );
     this.unionFind.handler = {
       mergeEh: (root, joining, second, first) => this.mergeEh(root, joining, second, first),
       unmergeEh: (root) => this.unmergeEh(root),
@@ -770,10 +775,66 @@ export class TheoryBv extends Theory {
     }
   }
 
-  internalizeAtom(atom: number) {
+  private internalizeCarry(atom: number, isGateContext: boolean) {
+    const context = this.context;
+    const manager = this.manager;
+    context.internalizeAll(manager.getArgs(atom), true);
+    let isNewVar = false;
+    let boolVar: BoolVar;
+    if (!context.isBInternalized(atom)) {
+      isNewVar = true;
+      boolVar = context.mkBoolVar(atom);
+      const result = mkLiteral(boolVar);
+      const first = context.getLiteral(manager.getArg(atom, 0));
+      const second = context.getLiteral(manager.getArg(atom, 1));
+      const third = context.getLiteral(manager.getArg(atom, 2));
+      context.mkGateClause(negate(result), first, second);
+      context.mkGateClause(negate(result), first, third);
+      context.mkGateClause(negate(result), second, third);
+      context.mkGateClause(result, negate(first), negate(second));
+      context.mkGateClause(result, negate(first), negate(third));
+      context.mkGateClause(result, negate(second), negate(third));
+    } else boolVar = context.getBoolVar(atom);
+    if (!context.isEInternalized(atom) && !isGateContext) {
+      context.mkEnode(atom, true, true, true);
+      context.setEnodeFlag(boolVar, isNewVar);
+    }
+  }
+
+  private internalizeXor3(atom: number, isGateContext: boolean) {
+    const context = this.context;
+    const manager = this.manager;
+    context.internalizeAll(manager.getArgs(atom), true);
+    let isNewVar = false;
+    let boolVar: BoolVar;
+    if (!context.isBInternalized(atom)) {
+      isNewVar = true;
+      boolVar = context.mkBoolVar(atom);
+      const result = mkLiteral(boolVar);
+      const first = context.getLiteral(manager.getArg(atom, 0));
+      const second = context.getLiteral(manager.getArg(atom, 1));
+      const third = context.getLiteral(manager.getArg(atom, 2));
+      context.mkGateClause(negate(result), first, second, third);
+      context.mkGateClause(negate(result), negate(first), negate(second), third);
+      context.mkGateClause(negate(result), negate(first), second, negate(third));
+      context.mkGateClause(negate(result), first, negate(second), negate(third));
+      context.mkGateClause(result, negate(first), second, third);
+      context.mkGateClause(result, first, negate(second), third);
+      context.mkGateClause(result, first, second, negate(third));
+      context.mkGateClause(result, negate(first), negate(second), negate(third));
+    } else boolVar = context.getBoolVar(atom);
+    if (!context.isEInternalized(atom) && !isGateContext) {
+      context.mkEnode(atom, true, true, true);
+      context.setEnodeFlag(boolVar, isNewVar);
+    }
+  }
+
+  internalizeAtom(atom: number, isGateContext: boolean) {
     const op = this.manager.getOp(atom);
     if (op === OP_BIT2BOOL) this.mkBit2Bool(atom);
     else if (op === OP_ULEQ || op === OP_SLEQ) this.internalizeLe(atom, op === OP_SLEQ);
+    else if (op === OP_XOR3) this.internalizeXor3(atom, isGateContext);
+    else if (op === OP_CARRY) this.internalizeCarry(atom, isGateContext);
     else if (op === OP_BUMUL_NO_OVFL || op === OP_BSMUL_NO_OVFL || op === OP_BSMUL_NO_UDFL)
       this.internalizeNoOverflow(atom, op);
     else
