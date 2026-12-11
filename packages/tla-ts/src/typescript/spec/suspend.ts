@@ -32,13 +32,25 @@ const apply = (operator: string, args: Expression[]): Expression => ({
   location: LOCATION,
 });
 
+const getLoopId = (value: Expression) =>
+  value.kind === "Number"
+    ? String(value.text ?? value.value)
+    : value.kind === "Identifier" && value.name.startsWith("LoopId")
+      ? value.name
+      : undefined;
+
+const getLoopName = (id: string, loopNames: readonly string[]) =>
+  id.startsWith("LoopId") ? `Loop${id.slice(6)}` : loopNames[Number(id) - 1];
+
 const getReferencedNames = (definition: CodeDefinition, loopNames: readonly string[]) => {
   const names = new Set<string>();
   if (definition.tree === undefined && definition.code === undefined) {
     forEachBodyName(definition, (name) => names.add(name));
     const text = definition.text ?? "";
-    for (const match of text.slice(text.indexOf("==")).matchAll(/\bid \|-> (\d+), labels \|->/g)) {
-      names.add(loopNames[Number(match[1]) - 1]);
+    for (const match of text
+      .slice(text.indexOf("=="))
+      .matchAll(/\bid \|-> (\d+|LoopId\w+), labels \|->/g)) {
+      names.add(getLoopName(match[1], loopNames));
     }
     return names;
   }
@@ -56,10 +68,11 @@ const getReferencedNames = (definition: CodeDefinition, loopNames: readonly stri
           const value = store.getOperand(field, 0);
           if (
             store.getName(field) === "id" &&
-            store.kinds[value] === CODE_KINDS.Number &&
+            (store.kinds[value] === CODE_KINDS.Number ||
+              store.kinds[value] === CODE_KINDS.Identifier) &&
             store.getName(store.getOperand(node, position + 1)) === "labels"
           ) {
-            names.add(loopNames[Number(store.getName(value)) - 1]);
+            names.add(getLoopName(store.getName(value), loopNames));
           }
         }
         return node;
@@ -76,8 +89,9 @@ const getReferencedNames = (definition: CodeDefinition, loopNames: readonly stri
       if (expression.kind === "Record") {
         for (const [position, field] of expression.fields.entries()) {
           const next = expression.fields[position + 1];
-          if (field.name === "id" && field.value.kind === "Number" && next?.name === "labels") {
-            names.add(loopNames[Number(field.value.text ?? field.value.value) - 1]);
+          if (field.name === "id" && next?.name === "labels") {
+            const id = getLoopId(field.value);
+            if (id !== undefined) names.add(getLoopName(id, loopNames));
           }
         }
       }
@@ -124,12 +138,10 @@ export const suspendDefinitions = (
   const isSuspendingLoop = (expression: Expression) =>
     expression.kind === "Record" &&
     expression.fields.some((field) => field.name === "labels") &&
-    expression.fields.some(
-      (field) =>
-        field.name === "id" &&
-        field.value.kind === "Number" &&
-        suspending.has(loopNames[Number(field.value.value) - 1]),
-    );
+    expression.fields.some((field) => {
+      const id = field.name === "id" ? getLoopId(field.value) : undefined;
+      return id !== undefined && suspending.has(getLoopName(id, loopNames));
+    });
   const isSuspending = (expression: Expression): boolean =>
     (expression.kind === "Apply" &&
       (suspending.has(expression.operator) || expression.args.some(isSuspendingLoop))) ||

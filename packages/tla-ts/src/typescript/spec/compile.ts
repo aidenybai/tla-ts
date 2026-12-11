@@ -2775,6 +2775,7 @@ export const compileToJsTla = (
   ) => [
     "---- MODULE ProgramCode ----",
     `EXTENDS ${["ESRuntime", ...(model.extensions ?? [])].join(", ")}`,
+    ...program.bases,
     ...blocks.flatMap((block) => [
       ...block.sorted
         .filter((definition) => block.recursive.has(definition.name))
