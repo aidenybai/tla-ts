@@ -71,6 +71,7 @@ export interface JsTlaRuntime {
   globals: ReadonlySet<string>;
   realm: HostRealm;
   getExtension: (name: string) => PreparedModule | undefined;
+  note?: string;
 }
 
 interface PreparedHost {
@@ -561,6 +562,11 @@ const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime
 // The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
 const REFERENCE_NODE = "26";
 
+export const getRuntimeNote = (version: string, preparedRealmKey: string, realmKey: string) =>
+  realmKey === preparedRealmKey
+    ? undefined
+    : `tla-ts prepares JS.tla for this Node's realm on Node ${version}, which takes several seconds; the prebuilt runtime holds another realm`;
+
 // Bun gives itself Node's version but has its own globals, so only Node records a realm.
 const recordNodeRealm = (query: RealmQuery) => {
   const bun = globalThis.process?.versions.bun;
@@ -673,9 +679,13 @@ export const prepareRuntime = (directory: string) => {
   const prepared = readPreparedHost();
   if (prepared?.textsHash === getJsTlaTextsHash(readJsTlaTexts(directory))) {
     const realm = recordNodeRealm(prepared.realmQuery);
-    if (getRuntimeRealmKey(realm) === prepared.realmKey) {
-      return createJsTlaRuntime(readPrepared(prepared), realm);
-    }
+    const realmKey = getRuntimeRealmKey(realm);
+    if (realmKey === prepared.realmKey) return createJsTlaRuntime(readPrepared(prepared), realm);
+    const live = prepareDirectory(directory);
+    return {
+      ...createJsTlaRuntime(live.parts, live.realm),
+      note: getRuntimeNote(globalThis.process.versions.node, prepared.realmKey, realmKey),
+    };
   }
   const live = prepareDirectory(directory);
   return createJsTlaRuntime(live.parts, live.realm);
