@@ -225,23 +225,6 @@ const Page = () => (
             </p>
             <p>Is formal verification the future of coding (or at least, bug finding)?</p>
           </Post.Root>
-          <Post.Root
-            href="https://x.com/poteto/status/2118416074601545968"
-            author="lauren"
-            handle="poteto"
-            avatar={`${import.meta.env.BASE_URL}post-poteto.jpg`}
-            account="person"
-            date="2026-11-05"
-            dateLabel="November 5, 2026"
-          >
-            <p>
-              while i’m quite bullish on formal methods, i think it’s worth tempering expectations
-              and doing your own research on it (disclaimer: i am not an expert in it). it cannot
-              guarantee your code is bug free, only that it matches the spec under certain
-              assumptions, and the specs come from what people want, not math. as long as we build
-              software for humans, nothing can prove that your spec is right, only you can judge. …
-            </p>
-          </Post.Root>
           <Paragraphs>{SHIFT_PARAGRAPHS}</Paragraphs>
           <Article.Aside>
             If you kind of think about it, this is how large codebases have always been done, on an
@@ -312,25 +295,6 @@ const Page = () => (
             </strong>
           </Article.Paragraph>
           <Post.Root
-            href="https://x.com/BHolmesDev/status/2127203647180410992"
-            author="Ben Holmes"
-            handle="BHolmesDev"
-            avatar={`${import.meta.env.BASE_URL}post-bholmesdev.jpg`}
-            account="person"
-            date="2026-11-30"
-            dateLabel="November 30, 2026"
-          >
-            <p>Been learning it this weekend. Some findings:</p>
-            <p>
-              - Property checking with fast-check is great for test case fuzzing. Think parsers and
-              serializers
-            </p>
-            <p>
-              - State-based checkers like TLA+ are good for asserting order and race conditions.
-              Think save operations and sync engines
-            </p>
-          </Post.Root>
-          <Post.Root
             href="https://x.com/steveruizok/status/2116552016218710389"
             author="Steve Ruiz"
             handle="steveruizok"
@@ -340,39 +304,6 @@ const Page = () => (
             dateLabel="October 31, 2026"
           >
             <p>good prompt “find all of the implicit state machines in my app”</p>
-          </Post.Root>
-          <Post.Root
-            href="https://x.com/poteto/status/2112736749281759566"
-            author="lauren"
-            handle="poteto"
-            avatar={`${import.meta.env.BASE_URL}post-poteto.jpg`}
-            account="person"
-            date="2026-10-21"
-            dateLabel="October 21, 2026"
-          >
-            <p>
-              there’s something really cool about asking your agent to draw a statechart
-              (hypothetical example in this image), then using the /create-formal-verification-skill
-              you made with pstack to find bugs through something like TLA+. you can both understand
-              your code better and how the user flow should work, and fix issues users would
-              otherwise see
-            </p>
-            <Post.Quote
-              href="https://x.com/poteto/status/2111926622278521253"
-              author="lauren"
-              handle="poteto"
-              avatar={`${import.meta.env.BASE_URL}post-poteto.jpg`}
-              account="person"
-              date="2026-10-18"
-              dateLabel="Oct 18, 2026"
-            >
-              <p>pstack v0.15.27 ships with a new skill /create-formal-verification-skill!</p>
-              <p>
-                it’s still in beta, and similar to /create-verification-skill, this is a meta-skill
-                that creates a new skill and formal verification suite based on the characteristics
-                you want to verify. for example, you …
-              </p>
-            </Post.Quote>
           </Post.Root>
         </Section.Root>
         <Section.Root>
