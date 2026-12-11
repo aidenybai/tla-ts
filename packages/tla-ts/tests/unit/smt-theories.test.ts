@@ -744,3 +744,45 @@ describe("theory_bv, as Z3 5.3.2 bit-blasts its terms", () => {
     ).toEqual(["sat", "((x #x3)\n (y #x0))"]);
   });
 });
+
+describe("fpa2bv, as Z3 frees the terms it converts", () => {
+  it.each([
+    [
+      "the parts of fp.leq",
+      "(fp.leq e (_ +zero 3 5))",
+      ["sat", "(:rlimit 284)", "((e (fp #b1 #b001 #x0))\n (h (_ NaN 3 5)))"],
+    ],
+    [
+      "the negation in fp.sub's sign xor",
+      "(fp.eq (fp.sub RTZ e h) h)",
+      ["sat", "(:rlimit 13747)", "((e (fp #b0 #b001 #xe))\n (h (fp #b0 #b000 #xf)))"],
+    ],
+    [
+      "fp.add's zero result, unpacked flags and ite chain",
+      "(fp.eq (fp.add RNE e h) e)",
+      ["sat", "(:rlimit 15534)", "((e (fp #b1 #b110 #xa))\n (h (fp #b1 #b000 #xe)))"],
+    ],
+    [
+      "the parts of fp.min's unspecified zero",
+      "(fp.eq (fp.min e h) e)",
+      ["sat", "(:rlimit 1668)", "((e (_ +zero 3 5))\n (h (_ -zero 3 5)))"],
+    ],
+    [
+      "an overwritten ite before its exponent, significand and sign",
+      "(fp.eq (fp.div RTN (fp.max h e) (fp.sub RNA (fp #b1 #b100 #b1010) (fp #b0 #b011 #b0000))) (fp #b0 #b011 #b0000))",
+      ["sat", "(:rlimit 32168)", "((e (fp #b1 #b101 #x2))\n (h (_ NaN 3 5)))"],
+    ],
+  ])("frees %s", (_title, assertion, expected) => {
+    expect(
+      run([
+        "(set-logic QF_FP)",
+        "(declare-const e (_ FloatingPoint 3 5))",
+        "(declare-const h (_ FloatingPoint 3 5))",
+        `(assert ${assertion})`,
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(get-value (e h))",
+      ]),
+    ).toEqual(expected);
+  });
+});
