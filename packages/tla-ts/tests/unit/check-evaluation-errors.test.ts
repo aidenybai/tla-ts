@@ -3060,6 +3060,43 @@ describe("evaluation errors match TLC", () => {
     );
   });
 
+  it.each([
+    [
+      "[y, s \\in 0 |-> 0]",
+      "Attempted to compute the number of elements in the integer 0.",
+      undefined,
+    ],
+    [
+      "[y \\in {}, s \\in 0 |-> 0]",
+      "Attempted to compute the number of elements in the integer 0.",
+      undefined,
+    ],
+    [
+      '[y \\in {1}, s \\in "ab", t \\in 0 |-> 0]',
+      'Attempted to compute the number of elements in the string "ab".',
+      undefined,
+    ],
+    [
+      "[y, s \\in 1..46341 |-> 0]",
+      undefined,
+      "Overflow when computing the number of elements in:\ny \\in 1..46341",
+    ],
+    [
+      "[y \\in 1..46341, <<a, b>> \\in (1..46341) \\X {1} |-> 0]",
+      "Overflow when computing the number of elements in:\ny \\in 1..46341, <<a, b>> \\in (1..46341 \\X {1})",
+      undefined,
+    ],
+  ])("sizes each bound set of %s as TLC's FcnParams#size does", async (fcn, message, reason) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE v\nInit == v = ${fcn}\nNext == UNCHANGED v\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([
+      result.failure?.exitCode,
+      reason === undefined ? result.failure?.message : result.failure?.fingerprint?.reason,
+    ]).toEqual([75, message ?? reason]);
+  });
+
   it("reports an overflowing cardinality without enumerating the set", async () => {
     const result = await checkModule("ASSUME Cardinality(SUBSET (1..31)) > 0");
     expect(result.violation?.message).toBe(
