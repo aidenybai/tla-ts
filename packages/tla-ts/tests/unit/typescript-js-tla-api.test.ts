@@ -27,7 +27,13 @@ interface Outcome {
   message?: string;
   regions?: { name: string; start: number; end: number; definitions: string[] }[];
   exportCounts?: ExportCounts;
-  error?: { name: string; isTlaError: boolean; message: string };
+  notes?: string[];
+  error?: { name: string; isTlaError: boolean; message: string; exportIndex?: number };
+}
+
+interface Budget {
+  maxHeapObjects: number;
+  heldExports: [number, string][];
 }
 
 const getLibraries = () => {
@@ -87,12 +93,23 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
       }
       if (workerData.isBrowser) setNodeGlobals(Object.fromEntries(Object.keys(nodeGlobals).map((name) => [name, undefined])));
       const spec = request.isRecorded
-        ? api.compileJsTla(options, runtime, { library: request.isLibraryPassed ? browserLibrary : undefined })
+        ? api.compileJsTla(
+            options,
+            runtime,
+            { library: request.isLibraryPassed ? browserLibrary : undefined },
+            request.budget && new Map(request.budget.heldExports),
+          )
         : await compile.compile(options);
       setNodeGlobals(nodeGlobals);
       process.getBuiltinModule = getBuiltinModule;
       // The website checks a spec again, as it is, where its search passes the states it graphs.
-      const checkSpec = () => parallel.check({ ...spec, onPrint: () => {} });
+      const checkSpec = () =>
+        parallel.check({
+          ...spec,
+          onPrint: () => {},
+          maxHeapObjects: request.budget?.maxHeapObjects,
+          exportChecks: request.budget && { tables: spec.exportTables, mark: () => {} },
+        });
       const result = request.isCheckedTwice ? await checkSpec().then(checkSpec) : await checkSpec();
       parentPort.postMessage({
         id: request.id,
@@ -107,6 +124,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
           distinctStates: result.distinctStates,
           regions: spec.regions,
           exportCounts: spec.exportCounts,
+          notes: spec.notes,
         },
       });
     } catch (error) {
@@ -114,7 +132,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
       process.getBuiltinModule = getBuiltinModule;
       parentPort.postMessage({
         id: request.id,
-        outcome: { error: { name: error.constructor.name, isTlaError: error instanceof errors.TlaError, message: error.message } },
+        outcome: { error: { name: error.constructor.name, isTlaError: error instanceof errors.TlaError, message: error.message, exportIndex: error.exportIndex } },
       });
     }
   });`,
@@ -142,6 +160,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
     isLibraryPassed = true,
     files?: Record<string, string>,
     isCheckedTwice = false,
+    budget?: Budget,
   ) =>
     new Promise<Outcome>((resolve) => {
       worker.postMessage({
@@ -152,6 +171,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
         isLibraryPassed,
         files: files && Object.entries(files),
         isCheckedTwice,
+        budget,
       });
       pending.push(resolve);
     });
@@ -684,6 +704,58 @@ describe("run a program on the files that a host passes, as Node runs it on them
       expect(
         getFailure(await getBrowserOutcome(source, "env.mjs", true, true, getHostFiles(PACKAGE))),
       ).toContain("production,,production");
+    });
+  });
+
+  describe("hold an export whose check passes a heap budget on a browser's worker, and check the others", () => {
+    const getSource = (isBroken: boolean) =>
+      `export const diverge = (isLooped: boolean): number => {\n  const out: unknown[] = [];\n  while (isLooped) out.push([out.length]);\n  return out.length;\n};\n\nexport const head = (isEmpty: boolean): number => {\n  const items = isEmpty ? ${isBroken ? "undefined" : "[]"} : [1];\n  return (items as number[])[0];\n};\n`;
+    const reason =
+      "its check ran out of the website's budget of 20000 heap objects and environments";
+    const getHeld = (source: string, heldExports: [number, string][]) =>
+      getBrowserOutcome(source, "held.ts", true, true, undefined, false, {
+        maxHeapObjects: 20_000,
+        heldExports,
+      });
+
+    const nodeFiles = {
+      "held.ts": getSource(true),
+      "diverge.mts": 'import { diverge } from "./held.ts";\ndiverge(true);\n',
+      "head.mts": 'import { head } from "./held.ts";\nhead(true);\n',
+    };
+
+    it("agrees with Node that the diverging export runs out of heap", () => {
+      expect(
+        runNode(nodeFiles, "diverge.mts", {
+          ...process.env,
+          NODE_OPTIONS: "--max-old-space-size=20",
+        }).stderr,
+      ).toContain("JavaScript heap out of memory");
+    });
+
+    it("agrees with Node that the other export throws a TypeError", () => {
+      expect(runNode(nodeFiles, "head.mts").stderr).toContain(
+        "TypeError: Cannot read properties of undefined (reading '0')",
+      );
+    });
+
+    it("stops at the export whose check passes the budget", async () => {
+      expect((await getHeld(getSource(true), [])).error).toMatchObject({
+        name: "TlaHeapBudgetError",
+        exportIndex: 0,
+      });
+    });
+
+    it("names the held export and rejects the other's TypeError", async () => {
+      const outcome = await getHeld(getSource(true), [[0, reason]]);
+      expect(outcome.notes).toContain(`tla-ts calls no diverge: ${reason}`);
+      expect(outcome).toMatchObject({ status: "assumption-violation" });
+    });
+
+    it("names the held export and passes the other where it reads an empty list", async () => {
+      const outcome = await getHeld(getSource(false), [[0, reason]]);
+      expect(outcome.notes).toContain(`tla-ts calls no diverge: ${reason}`);
+      expect(outcome).toMatchObject({ status: "success" });
     });
   });
 

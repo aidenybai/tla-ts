@@ -941,6 +941,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
             ) {
               releaseHeldOutput(held);
             }
+            const runtimeNote =
+              path === programPaths[0]
+                ? (await (await import("../compile")).getJsTlaRuntime()).note
+                : undefined;
+            if (runtimeNote !== undefined) console.error(runtimeNote);
             for (const note of compiled?.notes ?? []) console.log(note);
             for (const warning of compiled?.warnings ?? []) {
               process.emitWarning(warning.message, { code: warning.code });

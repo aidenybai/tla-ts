@@ -34,7 +34,10 @@ export class TheoryChar extends Theory {
 
   constructor(context: Context) {
     super(context, FAMILY_CHAR);
-    this.bitBlaster = new BitBlaster(context.manager);
+    this.bitBlaster = new BitBlaster(
+      context.manager,
+      context.config.isUsingExtGates ? "bit-blaster-ext-gates" : "bit-blaster",
+    );
   }
 
   private hasBits(thVar: number) {

@@ -1,4 +1,5 @@
 import { SmtInvariantError, SmtParseError } from "../../../errors";
+import { getPresent } from "../../../get-present";
 import { Rational } from "./rational";
 import type { SExpr } from "./smtlib-parser";
 import { Z3_PARAMETERS } from "./z3-parameters-text";
@@ -49,8 +50,9 @@ const PORTED_PARAMETERS = new Map([
     "algebraic_number_evaluator arith_ineq_lhs arith_lhs blast_distinct blast_distinct_threshold bv_ineq_consistency_test_max elim_and expand_power expand_tan flat flat_and_or gcd_rounding hi_div0 hoist_ite hoist_mul local_ctx local_ctx_limit max_degree max_memory mul2concat pull_cheap_ite push_ite_bv som sort_store sort_sums split_concat_eq",
   ],
   [
+    // Z3's check-sat-using sets the script's logic after the smt tactic reads :logic.
     "smt",
-    "arith.branch_cut_ratio arith.nl.rounds array.extensional auto_config case_split ematching mbqi mbqi.max_iterations phase_selection qi.cost qi.eager_threshold qi.lazy_threshold random_seed relevancy restart_factor restart_strategy",
+    "arith.branch_cut_ratio arith.greatest_error_pivot arith.nl.rounds array.extensional auto_config case_split ematching logic mbqi mbqi.max_iterations phase_selection qi.cost qi.eager_threshold qi.lazy_threshold random_seed relevancy restart_factor restart_strategy",
   ],
   ["model", "compact"],
   ["nnf", "ignore_labels max_memory mode"],
@@ -79,6 +81,12 @@ export const getZ3Parameter = (moduleName: string, parameterName: string): Z3Par
     throw new SmtInvariantError(`Z3 has no parameter ${parameterName} at module ${moduleName}`);
   return parameter;
 };
+
+export const getZ3ParameterNames = (moduleName: string) =>
+  Array.from(
+    getPresent(getModuleRows(moduleName)).matchAll(/\n {2}(\S+) \(/g),
+    (match) => match[1],
+  );
 
 export const isPortedParameter = (moduleName: string, parameterName: string) =>
   PORTED_PARAMETERS.get(moduleName)?.split(" ").includes(parameterName) === true;

@@ -329,6 +329,54 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("stops comparing a type's values at the first member or field that TLC can't compare", () => {
+    const DEPTH = 40;
+    const getModel = (thrown: string) =>
+      `export const pick = (flag: boolean, mixed?: "a" | 0 | Box, held?: 0 | Holder) => {\n  if (${thrown}) throw new Error("pick");\n  return 0;\n};\nexport interface Box {\n  readonly node: Node${DEPTH};\n}\nexport interface Holder {\n  readonly tag: string | number | Node${DEPTH};\n  readonly node: Node${DEPTH};\n}\nexport class Node0 {\n  read() {\n    return 0;\n  }\n}\n${Array.from(
+        { length: DEPTH },
+        (_value, index) =>
+          `export class Node${index + 1} {\n  declare readonly left: Node${index};\n  declare readonly right: Node${index};\n  read() {\n    return ${index + 1};\n  }\n}\n`,
+      ).join("")}`;
+    const NOTES = [
+      "tla-ts calls pick without mixed: its parameter mixed is a union of string, number and object, whose values TLC can't compare",
+      "tla-ts calls pick without held: its parameter held is a union of number and object, whose values TLC can't compare",
+    ];
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "pick.ts"), getModel('mixed === "a"'));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { pick } from "./pick.ts"; pick(false); pick(true);',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      const result = runCli(directory, ["-strictThrows", "pick.ts"]);
+      expect(result.status).toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "pick.ts"), getModel("flag && held === undefined"));
+      const node = spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", 'import { pick } from "./pick.ts"; pick(true);'],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stderr).toContain("Error: pick");
+      const result = runCli(directory, ["-strictThrows", "pick.ts"]);
+      expect(result.status).not.toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain('"pick throws: pick"');
+    });
+  });
+
   describe("constructs no class inside the construction of the same class", () => {
     const getModel = (last: number) =>
       `export class Box<T> {\n  readonly value: T;\n  constructor(value: T) {\n    this.value = value;\n  }\n  get() {\n    return this.value;\n  }\n}\nexport const make = <T>(value: T) => new Box(value);\ninterface Pair {\n  readonly first: Box<0 | 1>;\n}\nexport const open = (pair: Pair) => {\n  if (pair.first.get() === ${last}) throw new Error("open");\n  return pair.first.get();\n};\nexport const wrap = (box: Box<Pair>) => box.get().first.get();\n`;
@@ -1943,6 +1991,69 @@ describe("the CLI with TypeScript files", () => {
     expect(result.status).toBe(75);
     expect(result.stdout).toContain(
       `the second argument was:\n"tla-ts can't build a value with new Limit, as every call of it throws: most is below 3"`,
+    );
+  });
+
+  it("calls an export with its union's other values where every value that a factory builds throws", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "box.ts"),
+      'export interface Box {\n  readonly value: number;\n  read(): number;\n}\nexport const parse = (text: string): Box => {\n  if (!/^[0-9]+$/.test(text)) throw new SyntaxError("text holds no digits");\n  const value = Number(text);\n  return { value, read: () => value };\n};\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { type Box } from "./box.ts";\nexport const use = (box: Box | undefined) => box!.value;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { use } from "./use.ts";\ntry {\n  use(undefined);\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'value')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"use throws: ${fault}"\n[function |-> "use", arguments |-> <<Undefined>>]\n`,
+    );
+  });
+
+  it("agrees with Node where a generic factory builds a subtype of a type parameter's constraint", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "shape.ts"),
+      'export interface Shape<out T, out R = never> {\n  readonly "Type": T;\n  readonly "Services": R;\n}\nexport interface Literal<L extends string> extends Shape<L> {\n  readonly literal: L;\n}\nexport const Literal = <L extends string>(literal: L) => ({ literal }) as Literal<L>;\nexport const shout = <S extends Shape<unknown>>(shape: S) =>\n  ("literal" in shape && shape.literal === "b" ? undefined : shape)!.toString();\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { Literal, shout } from "./shape.ts";\nfor (const literal of ["", "a", "b"]) {\n  try {\n    shout(Literal(literal));\n  } catch (error) {\n    console.log(literal, String(error));\n  }\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'toString')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`b ${fault}\n`);
+    const result = runCli(directory, ["shape.ts"]);
+    expect(result.stdout).toContain("tla-ts calls shout with ");
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"shout throws: ${fault}"`);
+  });
+
+  it("builds a type's values with a later module's factories of that type before a subtype's generic factory", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "task.ts"),
+      "export interface Task {\n  run(): number;\n}\nexport const succeed = (value: 1 | 2): Task => ({ run: () => value });\n",
+    );
+    writeFileSync(
+      join(directory, "reference.ts"),
+      'import type { Task } from "./task.ts";\nexport interface Reference<S> extends Task {\n  readonly key: S;\n}\nexport const Reference = <S extends string>(key: S): Reference<S> => ({ key, run: () => 0 });\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Reference } from "./reference.ts";\nimport { succeed, type Task } from "./task.ts";\nexport const keyed = Reference("a");\nexport const made = succeed(1);\nexport const use = (task: Task) => (task.run() === 2 ? undefined : task)!.run();\n',
+    );
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.stdout).toContain("tla-ts calls use with Task := succeed(value)\n");
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"use throws: TypeError: Cannot read properties of undefined (reading 'run')"`,
     );
   });
 

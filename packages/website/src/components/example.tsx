@@ -517,6 +517,7 @@ const ExampleSource = (props: SourceProps) => {
               "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)]",
               heightClassName,
               state.isFull && "sm:pr-80",
+              state.tourStep !== undefined && "[&_[data-chrome]]:hidden",
             )}
           >
             <Suspense>
@@ -562,7 +563,7 @@ const ExamplePreview = () => {
     <div
       data-tour-preview
       className={cn(
-        "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
+        "z-10 overflow-hidden rounded-xl bg-linear-to-b from-crt-case to-crt-case-deep shadow-raised ring-1 ring-black/50 transition-[width] dark:ring-white/10 duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:overflow-visible max-sm:rounded-none max-sm:border-b max-sm:bg-none max-sm:pb-4 max-sm:shadow-none max-sm:ring-0 motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
         state.isFull && "sm:[zoom:1.5]",
       )}
@@ -572,12 +573,18 @@ const ExamplePreview = () => {
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
         className={cn(
-          "w-full justify-between gap-3 rounded-none text-xs motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
+          "group/preview w-full justify-between gap-3 rounded-none text-xs sm:hover:before:bg-transparent motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
           isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
         )}
       >
-        Preview
-        {isHidden ? <IconArrowsExpand /> : <IconMinus />}
+        <span className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white">
+          Preview
+        </span>
+        {isHidden ? (
+          <IconArrowsExpand className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white" />
+        ) : (
+          <IconMinus className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white" />
+        )}
       </Button>
       <div
         className={cn(
@@ -585,10 +592,10 @@ const ExamplePreview = () => {
           isHidden ? "sm:invisible sm:grid-rows-[5.95rem_0fr]" : "grid-rows-[5.95rem_1fr]",
         )}
       >
-        <div className="row-span-2 min-h-0 overflow-hidden">
+        <div className="row-span-2 min-h-0 overflow-hidden max-sm:overflow-visible">
           <div
             className={cn(
-              "origin-top-left transition-transform duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] motion-reduce:transition-none sm:w-52 sm:p-2 sm:pt-0",
+              "origin-top-left transition-transform duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] motion-reduce:transition-none sm:w-52 sm:p-2 sm:pt-0 sm:pb-0.5",
               isHidden && "sm:scale-50",
             )}
           >
@@ -598,6 +605,7 @@ const ExamplePreview = () => {
               isPaused={state.isTourPaused}
               isBugHeld={state.isBugHeld}
               isIntroHidden={state.isFull}
+              isZoomed={state.tourStep === 0 || state.tourStep === BUG_STEP}
               onCall={state.setCall}
               onBugFound={state.findBug}
             />
@@ -615,6 +623,7 @@ const ExampleTour = () => {
   const code = state.example.typescript.code;
   const tla = state.tla?.code;
   const testCode = state.example.test.code;
+  const isWide = state.tourStep !== undefined && matchMedia("(min-width: 40rem)").matches;
   const steps = useMemo((): TourStep[] => {
     const codeLineCount = code.split("\n").length;
     const testLines = {
@@ -625,9 +634,7 @@ const ExampleTour = () => {
       (tla ?? "").split("\n").findIndex((line) => /^move(\(.*\))? ==/.test(line)) + 1;
     const getPreview = (root: HTMLElement) => [
       ...root.querySelectorAll(
-        matchMedia("(min-width: 40rem)").matches
-          ? "[data-tour-preview]"
-          : "[data-tour-preview] canvas",
+        isWide ? "[data-tour-preview]" : "[data-tour-preview] [data-tour-board]",
       ),
     ];
     return [
@@ -640,7 +647,7 @@ const ExampleTour = () => {
           note: "this is me",
         },
         startsAt: 0,
-        place: "before",
+        place: isWide ? "before" : "below",
         isZoomed: false,
         getTargets: getPreview,
       },
@@ -661,7 +668,7 @@ const ExampleTour = () => {
       {
         note: "a bug! the robot can reach the heart",
         startsAt: 16.98,
-        place: "before",
+        place: isWide ? "before" : "below",
         isZoomed: false,
         getTargets: getPreview,
       },
@@ -716,7 +723,7 @@ const ExampleTour = () => {
         getTargets: (root) => [root],
       },
     ];
-  }, [code, tla, testCode]);
+  }, [code, tla, testCode, isWide]);
   const watch = useMemo(
     () => [state.view, state.result, tla, state.isPreviewHidden],
     [state.view, state.result, tla, state.isPreviewHidden],

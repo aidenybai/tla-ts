@@ -2392,7 +2392,7 @@ export const compileToJsTla = (
       system.getEnvironmentVariable,
       new Set([
         ...runtime.globals,
-        ...runtime.realm.scriptGlobals,
+        ...runtime.realm.scriptGlobals.map((global) => global.name),
         ...runtime.realm.moduleGlobals.map((global) => global.name),
       ]),
     );
@@ -2420,8 +2420,9 @@ export const compileToJsTla = (
   const words = new Set([...program.words, ...model.entries]);
   const hostOnly = isModule
     ? undefined
-    : (runtime.realm.scriptGlobals.find((name) => program.identifiers.has(name)) ??
-      runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
+    : (runtime.realm.scriptGlobals.find(
+        (global) => program.identifiers.has(global.name) && global.record === undefined,
+      )?.name ?? runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
   if (hostOnly !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
@@ -2442,11 +2443,16 @@ export const compileToJsTla = (
             (property.owner === "Error" && property.key === "stackTraceLimit"),
         ),
       ].flatMap((property) => property.record ?? [])
-    : model.hasProcess !== true || !program.identifiers.has("process")
-      ? []
-      : runtime.realm.moduleGlobals.flatMap((global) =>
-          global.name === "process" && global.record !== undefined ? [global.record] : [],
-        );
+    : [
+        ...runtime.realm.scriptGlobals.flatMap((global) =>
+          words.has(global.name) && global.record !== undefined ? [global.record] : [],
+        ),
+        ...(model.hasProcess !== true || !program.identifiers.has("process")
+          ? []
+          : runtime.realm.moduleGlobals.flatMap((global) =>
+              global.name === "process" && global.record !== undefined ? [global.record] : [],
+            )),
+      ];
   const isIncluded = (gate: JsTlaRuntime["gates"][number]) =>
     ((isModule || files.length > 1 || hostProperties.length > 0) &&
       MODULE_GROUPS.has(gate.group)) ||
@@ -2485,18 +2491,20 @@ export const compileToJsTla = (
           : isQueuing
             ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
             : "RunProgram(s) == Program(s)";
-  const hosted =
-    isModule || hostProperties.length === 0
-      ? run
-      : run.replace(
-          "RunProgram(s) ==",
-          "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
-        );
+  const isHosted = !isModule && hostProperties.length > 0;
+  const hosted = isHosted
+    ? run.replace(
+        "RunProgram(s) ==",
+        "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
+      )
+    : run;
   const runProgram =
     model.isTest262Host === true
       ? run.replace(
           "RunProgram(s) ==",
-          "RunProgram(start) == LET host == DefineContextHost262(start) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
+          isHosted
+            ? "RunProgram(start) == LET context == DefineContextHost262(start) IN IF IsAbrupt(context) THEN context ELSE LET host == DefineHost(context.s, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN"
+            : "RunProgram(start) == LET host == DefineContextHost262(start) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
         )
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const intl = getHostIntl(
