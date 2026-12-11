@@ -78,7 +78,7 @@ export const Maze = (props: MazeProps) => {
       ref={rootRef}
       className="relative flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3"
     >
-      <div className="m-0.5 rounded-xl bg-linear-to-b from-crt-case to-crt-case-deep p-1.5 pb-0 shadow-raised ring-1 ring-black/50 dark:ring-white/10">
+      <div className="max-sm:m-0.5 max-sm:rounded-xl max-sm:bg-linear-to-b max-sm:from-crt-case max-sm:to-crt-case-deep max-sm:p-1.5 max-sm:pb-0 max-sm:shadow-raised max-sm:ring-1 max-sm:ring-black/50 max-sm:dark:ring-white/10">
         <div className="relative overflow-hidden rounded-[10px] bg-card ring-1 ring-black/70">
           <MazeBoard
             label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
@@ -165,7 +165,7 @@ export const Maze = (props: MazeProps) => {
       {replay?.status && (
         <p
           aria-live="polite"
-          className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:px-0 sm:absolute sm:inset-x-1.5 sm:bottom-5 sm:rounded-b-[10px] sm:bg-card/80 sm:pt-0.5"
+          className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:px-0 sm:absolute sm:inset-x-0 sm:bottom-5 sm:rounded-b-[10px] sm:bg-card/80 sm:pt-0.5"
         >
           {replay.status}
         </p>

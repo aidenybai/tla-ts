@@ -562,7 +562,7 @@ const ExamplePreview = () => {
     <div
       data-tour-preview
       className={cn(
-        "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
+        "z-10 overflow-hidden rounded-xl bg-linear-to-b from-crt-case to-crt-case-deep shadow-raised ring-1 ring-black/50 transition-[width] dark:ring-white/10 duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-none max-sm:pb-4 max-sm:shadow-none max-sm:ring-0 motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
         state.isFull && "sm:[zoom:1.5]",
       )}
@@ -576,8 +576,12 @@ const ExamplePreview = () => {
           isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
         )}
       >
-        Preview
-        {isHidden ? <IconArrowsExpand /> : <IconMinus />}
+        <span className="sm:text-crt-label">Preview</span>
+        {isHidden ? (
+          <IconArrowsExpand className="sm:text-crt-label" />
+        ) : (
+          <IconMinus className="sm:text-crt-label" />
+        )}
       </Button>
       <div
         className={cn(
@@ -588,7 +592,7 @@ const ExamplePreview = () => {
         <div className="row-span-2 min-h-0 overflow-hidden">
           <div
             className={cn(
-              "origin-top-left transition-transform duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] motion-reduce:transition-none sm:w-52 sm:p-2 sm:pt-0",
+              "origin-top-left transition-transform duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] motion-reduce:transition-none sm:w-52 sm:p-2 sm:pt-0 sm:pb-0.5",
               isHidden && "sm:scale-50",
             )}
           >
