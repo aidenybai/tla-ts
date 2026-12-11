@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { type PointerEvent, type ReactNode, type RefObject, useState } from "react";
 import { cn } from "cn";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -31,7 +31,7 @@ const SpeedLabel = (props: SpeedLabelProps) => {
         {props.speed}×
       </span>
       <AnimatePresence initial={false}>
-        <motion.span
+        <m.span
           key={props.speed}
           className="absolute inset-0 flex items-center justify-center whitespace-nowrap"
           initial={{ opacity: 0, y: rise, filter: blur }}
@@ -49,7 +49,7 @@ const SpeedLabel = (props: SpeedLabelProps) => {
           }}
         >
           {props.speed}×
-        </motion.span>
+        </m.span>
       </AnimatePresence>
     </span>
   );
