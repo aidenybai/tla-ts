@@ -4565,3 +4565,68 @@ describe("symmetry-reduce, as Z3 5.3.2 breaks symmetries", () => {
     ]);
   });
 });
+
+describe("tactics, as Z3 5.3.2 sizes the caches of their rewriters", () => {
+  it.each([
+    [
+      "simplify, from the AST count when Z3 builds it",
+      "(= (fp.rem h h) (fp.rem (_ +zero 3 5) e))",
+      "(check-sat)",
+      ["sat", "(:rlimit 29776)", "((e (_ NaN 3 5))\n (h (_ -oo 3 5)))"],
+    ],
+    [
+      "simplify, again from the AST count when Z3 builds it",
+      "(= (fp.fma RTN e (fp #b0 #b011 #b0000) (_ +zero 3 5)) (fp.sqrt RNE h))",
+      "(check-sat)",
+      ["sat", "(:rlimit 29984)", "((e (_ NaN 3 5))\n (h (_ NaN 3 5)))"],
+    ],
+    [
+      "propagate-values, from the AST count when Z3 builds it",
+      "(fp.isNaN (fp.rem (fp.fma RTZ e (_ +zero 3 5) (fp #b0 #b011 #b0000)) (fp.sqrt RTZ e)))",
+      "(check-sat)",
+      ["sat", "(:rlimit 93520)", "((e (_ NaN 3 5))\n (h (_ NaN 3 5)))"],
+    ],
+    [
+      "propagate-values, again from the AST count when Z3 builds it",
+      "(fp.isNormal (fp.fma RTN (fp.add RTP (_ +zero 3 5) (fp #b0 #b011 #b0000)) (fp.sub RTZ e e) (fp.sqrt RNA h)))",
+      "(check-sat)",
+      ["sat", "(:rlimit 82397)", "((e (fp #b1 #b101 #x3))\n (h (fp #b0 #b000 #x8)))"],
+    ],
+    [
+      "elim-and's simplify",
+      "(= (fp.rem h h) (fp.rem (_ +zero 3 5) e))",
+      "(check-sat-using (then fpa2bv elim-and smt))",
+      ["sat", "(:rlimit 112643)", "((e (_ NaN 3 5))\n (h (_ +zero 3 5)))"],
+    ],
+    [
+      "purify-arith's simplify steps",
+      "(= (fp.rem h h) (fp.rem (_ +zero 3 5) e))",
+      "(check-sat-using (then fpa2bv purify-arith smt))",
+      ["sat", "(:rlimit 155926)", "((e (_ +zero 3 5))\n (h (_ -oo 3 5)))"],
+    ],
+    [
+      "fm's simplify",
+      "(= (fp.rem h h) (fp.rem (_ +zero 3 5) e))",
+      "(check-sat-using (then fpa2bv fm smt))",
+      ["sat", "(:rlimit 112643)", "((e (_ NaN 3 5))\n (h (_ +zero 3 5)))"],
+    ],
+    [
+      "tseitin-cnf's simplify",
+      "(fp.isNaN (fp.rem (fp.fma RTZ e (_ +zero 3 5) (fp #b0 #b011 #b0000)) (fp.sqrt RTZ e)))",
+      "(check-sat-using (then fpa2bv tseitin-cnf smt))",
+      ["unknown", "(:rlimit 10091)", '(error "line 7 column 16: model is not available")'],
+    ],
+  ])("sizes %s", (_title, assertion, command, expected) => {
+    expect(
+      run([
+        "(set-logic QF_FP)",
+        "(declare-const e (_ FloatingPoint 3 5))",
+        "(declare-const h (_ FloatingPoint 3 5))",
+        `(assert ${assertion})`,
+        command,
+        "(get-info :rlimit)",
+        "(get-value (e h))",
+      ]),
+    ).toEqual(expected);
+  });
+});
