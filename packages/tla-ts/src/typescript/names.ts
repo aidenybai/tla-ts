@@ -104,7 +104,19 @@ const RESERVED = new Set([
 
 export interface Names {
   getFresh: (base: string) => string;
+  getFreshIndex: (base: string) => number;
 }
+
+const getNameBase = (base: string) => {
+  const sanitized = base.replace(/[^A-Za-z0-9_]/g, "_");
+  return /^[A-Za-z_]/.test(sanitized) && /[A-Za-z]/.test(sanitized) ? sanitized : `v${sanitized}`;
+};
+
+const getNumberedName = (name: string, index: number) =>
+  index === 0 ? name : `${name}_${index}`;
+
+export const getFreshName = (base: string, index: number) =>
+  getNumberedName(getNameBase(base), index);
 
 export const createNames = (reserved: ReadonlySet<string>): Names => {
   const nextIndices = new Map<string, number>();
@@ -115,20 +127,22 @@ export const createNames = (reserved: ReadonlySet<string>): Names => {
       (numbered !== null && (nextIndices.get(numbered[1]) ?? 0) > Number(numbered[2]))
     );
   };
+  const getIndex = (name: string, index: number): number => {
+    const candidate = getNumberedName(name, index);
+    return isUsed(candidate) || RESERVED.has(candidate) || reserved.has(candidate)
+      ? getIndex(name, index + 1)
+      : index;
+  };
+  const takeIndex = (name: string) => {
+    const index = getIndex(name, nextIndices.get(name) ?? 0);
+    nextIndices.set(name, index + 1);
+    return index;
+  };
   return {
     getFresh: (base) => {
-      const sanitized = base.replace(/[^A-Za-z0-9_]/g, "_");
-      const name =
-        /^[A-Za-z_]/.test(sanitized) && /[A-Za-z]/.test(sanitized) ? sanitized : `v${sanitized}`;
-      const getIndex = (index: number): number => {
-        const candidate = index === 0 ? name : `${name}_${index}`;
-        return isUsed(candidate) || RESERVED.has(candidate) || reserved.has(candidate)
-          ? getIndex(index + 1)
-          : index;
-      };
-      const index = getIndex(nextIndices.get(name) ?? 0);
-      nextIndices.set(name, index + 1);
-      return index === 0 ? name : `${name}_${index}`;
+      const name = getNameBase(base);
+      return getNumberedName(name, takeIndex(name));
     },
+    getFreshIndex: (base) => takeIndex(getNameBase(base)),
   };
 };
