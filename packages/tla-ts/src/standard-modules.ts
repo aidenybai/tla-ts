@@ -1,5 +1,10 @@
 import type { Natives } from "./js-tla-native";
-import { TlaEvaluationError, TlaModuleError, TlaSetBoundError } from "./errors";
+import {
+  TlaEvaluationError,
+  TlaModuleError,
+  TlaSequenceLimitError,
+  TlaSetBoundError,
+} from "./errors";
 import {
   checkJavaArity,
   createModuleArgumentError,
@@ -46,6 +51,7 @@ import {
   createSortedSet,
   compareValues,
   createTuple,
+  MAXIMUM_ARRAY_LENGTH,
   getSortedDifference,
   formatValue,
   getCardinality,
@@ -468,6 +474,8 @@ const createSequencesOperators = (version: TlcVersion) =>
               ? getValue(args, 0, "\\o")
               : undefined;
         if (kept !== undefined && getFunctionClass(kept) === "tuple") return kept;
+        if (left.length + right.length > MAXIMUM_ARRAY_LENGTH)
+          throw new TlaSequenceLimitError(left.length + right.length, MAXIMUM_ARRAY_LENGTH);
         return setCostModel(createTuple(left.concat(right)), getTupleCostModel(kept));
       }
       const right = getValue(args, 1, "\\o");
@@ -484,9 +492,11 @@ const createSequencesOperators = (version: TlcVersion) =>
         "sequence",
       );
       const sequence = getValue(args, 0, message);
-      return isCanonicalPage(sequence)
-        ? appendPageRecord(sequence, getValue(args, 1, "Append"))
-        : createTuple(getSequenceArgument(args, 0, message).concat([getValue(args, 1, "Append")]));
+      if (isCanonicalPage(sequence)) return appendPageRecord(sequence, getValue(args, 1, "Append"));
+      const elements = getSequenceArgument(args, 0, message);
+      if (elements.length === MAXIMUM_ARRAY_LENGTH)
+        throw new TlaSequenceLimitError(elements.length + 1, MAXIMUM_ARRAY_LENGTH);
+      return createTuple(elements.concat([getValue(args, 1, "Append")]));
     }),
     defineOperator("Head", 1, (args) => {
       const elements = getSequenceArgument(args, 0, getSequenceMessage("", "Head"));

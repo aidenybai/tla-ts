@@ -221,12 +221,10 @@ export class TlaHeapBudgetError extends TlaError {
   }
 }
 
-export class TlaStringLimitError extends TlaError {
+export class TlaSequenceLimitError extends TlaError {
   constructor(length: number, most: number) {
-    super(
-      `tla-ts can't hold a string of ${length} code units in a TLA+ value, which holds at most ${most}`,
-    );
-    this.name = "TlaStringLimitError";
+    super(`tla-ts can't hold a sequence of ${length} elements, which holds at most ${most}`);
+    this.name = "TlaSequenceLimitError";
   }
 }
 
