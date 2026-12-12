@@ -8,6 +8,7 @@ import {
   isVirtualMachineError,
   TlaEvaluationError,
   TlaHeadedError,
+  TlaOutOfMemoryError,
   TlaStackOverflowError,
   TlaTooManyStatesError,
   UNEXPECTED_STACK_OVERFLOW,
@@ -36,6 +37,7 @@ import {
   getFailureMessage,
   isEvalException,
   MESSAGE_CODE,
+  TOO_MANY_INIT_MESSAGE,
   withUnexpectedException,
 } from "./tlc/messages";
 import { getTlcFingerprint } from "./tlc/fingerprint";
@@ -53,6 +55,7 @@ import {
   isSameValue,
   type Value,
 } from "./values";
+import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
 interface DepthFirstOptions extends CheckOptions {
   maxDepth: number;
@@ -142,7 +145,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const isTool = options.isTool ?? false;
   const isContinued = options.isContinued ?? false;
   const getShownName = (name: string) => options.shownNames?.get(name) ?? name;
-  const prepared = prepareSearch(options);
+  const prepared = prepareSearch(options, getCheckerConfigStrings(options.seed ?? 0n));
   const config = prepared.config;
   const environment = prepared.environment;
   const runtime = environment.runtime;
@@ -223,6 +226,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         ) !== undefined,
     );
   const statuses = new Map<bigint, number>();
+  const violatingFingerprints = new Set<bigint>();
   const fingerprintSet = { level: 1, leveled: 0, buckets: INITIAL_BUCKETS };
   const setStatus = (fingerprint: bigint, status: number) => {
     const old = statuses.get(fingerprint);
@@ -498,6 +502,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const expandState = (depth: number, isLeaf: boolean, successors: StateEntry[]) => {
     const entry = stack[depth];
     const state = entry.state;
+    if (violatingFingerprints.has(entry.fingerprint)) search.markViolating(state);
     evaluatedState = state;
     evaluatedLevel = entry.level;
     const source = stateWriter && search.getGraphState(state, entry.fingerprint, depth + 1);
@@ -545,6 +550,9 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
           }
           const failure = findCheckFailure(state, successor, status === 0);
           if (failure?.isViolated && isContinued) {
+            if (isInModel && failure.code === MESSAGE_CODE.invariantViolatedBehavior) {
+              violatingFingerprints.add(fingerprint);
+            }
             printTrace(failure.code, failure.text, failure.text, depth, successor);
             checker.continuedCode = failure.code;
             continue;
@@ -726,6 +734,10 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     try {
       return { code: computeInitialStates(), error: undefined };
     } catch (error) {
+      if (error instanceof TlaOutOfMemoryError) {
+        message(MESSAGE_CODE.outOfMemoryTooManyInit, TOO_MANY_INIT_MESSAGE);
+        return { code: MESSAGE_CODE.outOfMemoryTooManyInit, error: undefined };
+      }
       const failure = isStackOverflow(error) ? new TlaStackOverflowError() : error;
       if (!(failure instanceof TlaEvaluationError)) throw error;
       return { code: NO_ERROR, error: failure };

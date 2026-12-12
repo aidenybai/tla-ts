@@ -1,10 +1,11 @@
 import { IconChevronSm } from "@pierre/icons";
-import { type ReactNode, use, useEffect, useRef, useState } from "react";
+import { type ReactNode, use, useEffect, useId, useRef, useState } from "react";
 import { cn } from "cn";
 import {
   getClock,
-  MediaChip,
+  MediaClock,
   MediaMuteChip,
+  MediaPlayChip,
   MediaSeekBar,
   MediaSpeedChip,
 } from "@/components/media-controls";
@@ -19,7 +20,7 @@ import { createPartsContext } from "@/lib/utils";
 const ACTIVE_OFFSET_PX = 96;
 
 const NAVIGATION_LINK_CLASS_NAME =
-  "rounded-xs text-sm text-faint transition-colors duration-150 ease-out hover:text-prose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "rounded-xs text-sm text-faint transition-colors duration-150 ease-out hover:text-prose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint";
 
 interface PartProps {
   children: ReactNode;
@@ -35,7 +36,7 @@ const ArticleRoot = (props: PartProps) => (
 const ArticleNavigation = (props: PartProps) => (
   <aside
     aria-label="Page navigation"
-    className="flex flex-col gap-20 max-lg:mb-8 lg:fixed lg:top-28 lg:left-[calc(50%-498px)] lg:w-40"
+    className="flex flex-col gap-20 max-lg:mb-8 max-lg:flex-row max-lg:flex-wrap max-lg:items-center max-lg:justify-between max-lg:gap-x-4 max-lg:gap-y-2 lg:fixed lg:top-28 lg:left-[calc(50%-498px)] lg:w-40"
   >
     {props.children}
   </aside>
@@ -63,6 +64,8 @@ const contentsContext = createPartsContext<ContentsState>("Article.Contents");
 
 const ArticleContents = (props: PartProps) => {
   const [activeId, setActiveId] = useState<string>();
+  const [isOpen, setIsOpen] = useState(false);
+  const navigationId = useId();
   const listRef = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
@@ -90,10 +93,35 @@ const ArticleContents = (props: PartProps) => {
   }, []);
 
   return (
-    <contentsContext.PartsContext value={{ activeId, setActiveId }}>
+    <contentsContext.PartsContext
+      value={{
+        activeId,
+        setActiveId: (sectionId) => {
+          setActiveId(sectionId);
+          setIsOpen(false);
+        },
+      }}
+    >
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        aria-controls={navigationId}
+        onClick={() => setIsOpen(!isOpen)}
+        className={cn(
+          NAVIGATION_LINK_CLASS_NAME,
+          "-my-3 flex cursor-pointer items-center gap-1 py-3 lg:hidden",
+        )}
+      >
+        Contents
+        <IconChevronSm className={cn("size-3.5 shrink-0", isOpen && "rotate-180")} />
+      </button>
       <nav
+        id={navigationId}
         aria-label="Table of contents"
-        className="max-h-[calc(100dvh-18rem)] overflow-y-auto overscroll-contain max-lg:hidden"
+        className={cn(
+          "max-lg:basis-full lg:max-h-[calc(100dvh-18rem)] lg:overflow-y-auto lg:overscroll-contain",
+          !isOpen && "max-lg:hidden",
+        )}
       >
         <ol ref={listRef} className="flex flex-col">
           {props.children}
@@ -119,7 +147,7 @@ const ArticleContentsLink = (props: ContentsLinkProps) => {
         onClick={() => contents.setActiveId(sectionId)}
         className={cn(
           NAVIGATION_LINK_CLASS_NAME,
-          "flex min-h-7 items-center py-1 font-medium text-balance aria-[current]:text-foreground",
+          "flex min-h-7 items-center py-1 font-medium text-balance aria-[current]:text-foreground forced-colors:aria-[current]:underline pointer-coarse:min-h-11",
         )}
       >
         {props.children}
@@ -157,40 +185,59 @@ interface ListenProps {
 
 const ArticleListen = (props: ListenProps) => {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const playerRef = useRef<HTMLDivElement>(null);
   const [isPaused, setIsPaused] = useState(true);
   const [hasStarted, setHasStarted] = useState(false);
+  const [isWaiting, setIsWaiting] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const toggle = () => {
-    if (isPaused) void audioRef.current?.play().catch(() => undefined);
-    else audioRef.current?.pause();
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (!isPaused) return audio.pause();
+    if (audio.error) audio.load();
+    void audio.play().catch(() => setIsPaused(true));
   };
+  useEffect(() => {
+    if (hasStarted) playerRef.current?.querySelector("button")?.focus();
+  }, [hasStarted]);
   return (
-    <div className="mt-4">
+    <div className="mt-4 flex min-h-[41px] flex-col items-start pointer-coarse:min-h-[51px]">
       <audio
         ref={audioRef}
         src={props.src}
         preload="none"
-        onPlay={() => {
+        onPlay={(event) => {
           setIsPaused(false);
           setHasStarted(true);
+          setIsWaiting(event.currentTarget.readyState < HTMLMediaElement.HAVE_FUTURE_DATA);
         }}
         onPause={() => setIsPaused(true)}
+        onWaiting={() => setIsWaiting(true)}
+        onPlaying={() => setIsWaiting(false)}
+        onLoadStart={() => setHasFailed(false)}
+        onError={() => {
+          setHasFailed(true);
+          setIsPaused(true);
+        }}
         onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+        onEnded={() => setCurrentTime(props.duration)}
       />
       {hasStarted ? (
         <div
+          ref={playerRef}
           role="group"
           aria-label="Listen"
-          className="flex flex-col gap-2.5 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
+          className="flex w-full flex-col gap-2.5 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
         >
-          <div className="flex items-center gap-1.5">
-            <MediaChip label={isPaused ? "Play" : "Pause"} onClick={toggle}>
-              <PlayPauseIcon isPaused={isPaused} />
-            </MediaChip>
+          <div className="flex items-center gap-1.5 pointer-coarse:gap-3">
+            <MediaPlayChip isPaused={isPaused} isWaiting={isWaiting} onToggle={toggle} />
             <MediaMuteChip audioRef={audioRef} />
-            <p className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-              {getClock(currentTime)} / {getClock(props.duration)}
-            </p>
+            <MediaClock
+              time={currentTime}
+              duration={props.duration}
+              failure={hasFailed ? "The recording didn’t load" : undefined}
+            />
             <div className="ms-auto">
               <MediaSpeedChip audioRef={audioRef} />
             </div>

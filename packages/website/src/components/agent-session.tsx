@@ -14,7 +14,7 @@ interface RootProps {
 }
 
 const AgentSessionRoot = (props: RootProps) => (
-  <div className="w-full overflow-hidden rounded-xl bg-background p-4 text-left font-mono text-xs/5 shadow-raised sm:text-sm/6">
+  <div className="w-full overflow-hidden rounded-xl bg-card p-4 text-left font-mono text-xs/5 shadow-raised sm:text-[13px]/6">
     <div className="flex items-center gap-3">
       <svg aria-hidden viewBox="0 0 9 5" shapeRendering="crispEdges" className="h-8 fill-agent">
         {MASCOT_PIXELS.map((pixel) => (

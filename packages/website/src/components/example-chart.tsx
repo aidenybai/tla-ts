@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { Search } from "@/lib/search";
+import { getExploredSearch, type Search } from "@/lib/search";
 import { useMazeCard } from "./maze-card";
 import { Statechart } from "./statechart";
 
@@ -13,21 +13,9 @@ interface ExampleChartProps {
 
 export const ExampleChart = (props: ExampleChartProps) => {
   const search = props.search;
-  const explored = useMemo(
-    () =>
-      search && {
-        ...search,
-        listedStates: search.checkedStates,
-        edges: search.edges.filter((edge) =>
-          search.checkedStates.some(
-            (found) => found.id === edge.toId && found.parentId === edge.fromId,
-          ),
-        ),
-      },
-    [search],
-  );
+  const explored = useMemo(() => search && getExploredSearch(search), [search]);
   const mazeCard = useMazeCard(search);
-  if (explored === undefined) return <Statechart.Loading />;
+  if (explored === undefined) return null;
   return (
     <Statechart.Root
       search={explored}
@@ -35,6 +23,7 @@ export const ExampleChart = (props: ExampleChartProps) => {
       onHover={props.onHover}
       card={mazeCard}
       isBugFramed={props.isBugFramed}
+      isInPage
     >
       <Statechart.Canvas shownCount={props.shownCount} />
       <Statechart.Controls />

@@ -869,7 +869,7 @@ const substituteExpression = (
           kind: "AngleAction",
           action: expression.action,
           subscript: expression.subscript,
-          location: expression.location,
+          location: expression.action.location,
         },
         getMode(rewrite, "Enabled"),
         bound,

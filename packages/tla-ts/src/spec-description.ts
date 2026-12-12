@@ -55,14 +55,16 @@ import {
   createRecord,
   createSet,
   createTuple,
+  createWrittenFunction,
   formatValue,
   isSameValue,
   rankString,
+  setFunctionClass,
   type Value,
 } from "./values";
 import { LITERAL_KINDS } from "./tlc/replay";
 import { createTlcRecord } from "./tlc/tlcext-operators";
-import { resolveSynonym, TLC_RUNTIME_STRINGS } from "./tlc/jar-data";
+import { resolveSynonym, TLC_RECORD_STRINGS, TLC_RUNTIME_STRINGS } from "./tlc/jar-data";
 import { getSanyStandardModules } from "./sany/modules";
 import { parseModule } from "./parser";
 import { getStandardModule } from "./standard-definitions";
@@ -172,7 +174,7 @@ const getOperatorName = (expression: Expression) =>
       : undefined;
 
 // Tool#getActionsAppl names an action by the operator it applies, even one TLC implements, and declares it where the standard module defines the operator.
-const getStandardHead = (name: string, environment: Environment) => {
+const getStandardDefinition = (name: string, environment: Environment) => {
   const module = getStandardModule(name);
   const source =
     module === undefined
@@ -182,7 +184,7 @@ const getStandardHead = (name: string, environment: Environment) => {
     source === undefined
       ? undefined
       : parseModule(source).definitions.find((item) => item.name === name);
-  return definition?.kind === "Operator" ? definition.head : undefined;
+  return definition?.kind === "Operator" ? definition : undefined;
 };
 
 const getArguments = (expression: Expression) =>
@@ -290,6 +292,7 @@ const getParameters = (closure: Closure | undefined, scope: Scope | undefined) =
       : [];
   });
 
+// Deviation from TLC: getActionsAppl binds an OpLambdaValue that holds TLCState.Empty, so a LAMBDA that SANY levels constant through Naturals' a * b == TRUE fails to read a variable.
 const bindSplitArguments = (
   called: Closure,
   args: Expression[],
@@ -509,6 +512,14 @@ const getActions = (
   ) {
     throw createRelationError(expression);
   }
+  // Deviation from TLC: Tool#getActionsAppl casts a variable to an OpDefNode, and the ClassCastException crashes TLC unless an enclosing \E or operator catches it.
+  if (
+    expression.kind === "Identifier" &&
+    !isLocallyResolved(expression) &&
+    environment.variableIndex.has(expression.name)
+  ) {
+    throw createRelationError(expression);
+  }
   const instanceAction = isLocallyResolved(expression)
     ? undefined
     : instanceActions.get(getOperatorName(expression) ?? "");
@@ -566,11 +577,28 @@ const getActions = (
     const builtin = isLocallyResolved(expression)
       ? undefined
       : environment.builtins.get(getOperatorName(expression) ?? "");
-    const head = builtin && getStandardHead(builtin.name, environment);
+    const standard = builtin && getStandardDefinition(builtin.name, environment);
+    const overridden =
+      builtin || isLocallyResolved(expression)
+        ? undefined
+        : environment.definitions.get(getOperatorName(expression) ?? "");
     actions.push(
-      builtin && head
-        ? { ...createSplitAction(), name: resolveSynonym(builtin.name), head }
-        : createSplitAction(),
+      overridden?.kind === "Operator"
+        ? {
+            ...createSplitAction(),
+            name: overridden.name,
+            ...getDefinitionRanges(overridden),
+            parameters: [],
+          }
+        : builtin && (standard || builtin.arity === 0)
+          ? {
+              ...createSplitAction(),
+              name: resolveSynonym(builtin.name),
+              head: standard?.head,
+              body: standard?.body.location.range,
+              parameters: [],
+            }
+          : createSplitAction(),
     );
     return;
   }
@@ -941,6 +969,7 @@ export const getSpecDescription = (
   config: ModelConfig,
   environment: Environment,
   instanceActions: Map<string, InstanceAction>,
+  configStrings: string[],
 ) => {
   const description: SpecDescription = {
     inits: [],
@@ -1020,6 +1049,8 @@ export const getSpecDescription = (
   }
   // TLC creates the checker, which interns these, once Tool's constructor has split the next-state relation.
   for (const text of TLC_RUNTIME_STRINGS) rankString(text);
+  for (const text of configStrings) rankString(text);
+  for (const text of TLC_RECORD_STRINGS) rankString(text);
   return description;
 };
 
@@ -1129,13 +1160,13 @@ export const getSpecificationValue = (
           : [];
       }),
     );
-  return createRecord([
+  // TLC's TLCGetSet builds this record unnormalized, with impliedactions last.
+  const fields: [string, Value][] = [
     ["inits", toSet(description.inits, "init")],
     ["actions", toSet(description.actions, "next")],
     ["temporals", toSet(description.temporals)],
     ["invariants", toSet(properties.invariants, "invariant")],
     ["impliedinits", toSet(properties.impliedInits, "implied")],
-    ["impliedactions", toSet(properties.impliedActions, "implied")],
     ["impliedtemporals", toSet(properties.impliedTemporals)],
     [
       "variables",
@@ -1158,5 +1189,7 @@ export const getSpecificationValue = (
     ],
     ["actionconstraints", toDefinitionSet(config.actionConstraints)],
     ["constraints", toDefinitionSet(config.constraints)],
-  ]);
+    ["impliedactions", toSet(properties.impliedActions, "implied")],
+  ];
+  return setFunctionClass(createWrittenFunction(fields), "record");
 };

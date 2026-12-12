@@ -1,15 +1,24 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-const COPIED_MS = 1500;
+const STATUS_MS = 1500;
+
+export type CopyStatus = "idle" | "copied" | "failed";
+
+export const COPY_STATUS_TEXT = { idle: "", copied: "Copied", failed: "Couldn’t copy" };
 
 export const useCopy = (text: string) => {
-  const [isCopied, setIsCopied] = useState(false);
+  const [status, setStatus] = useState<CopyStatus>("idle");
+  const resetRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   return {
-    isCopied,
+    status,
     copy: async () => {
-      await navigator.clipboard.writeText(text);
-      setIsCopied(true);
-      setTimeout(() => setIsCopied(false), COPIED_MS);
+      const nextStatus = await navigator.clipboard.writeText(text).then(
+        (): CopyStatus => "copied",
+        (): CopyStatus => "failed",
+      );
+      clearTimeout(resetRef.current);
+      setStatus(nextStatus);
+      resetRef.current = setTimeout(() => setStatus("idle"), STATUS_MS);
     },
   };
 };

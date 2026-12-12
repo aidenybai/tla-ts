@@ -136,6 +136,21 @@ EXTENDS Naturals, Sequences, FiniteSets , TLC
     );
   });
 
+  it("lexes ---> in a module as -- and ->, since SANY begins a pragma with it only before the header", () => {
+    expect(getSanyParseError("---- MODULE P ----\nA == 1\n--->\nB == 2\n====\n")).toBe(
+      formatParseError([
+        'Encountered "->" at line 3, column 3 and token "--" ',
+        "",
+        "Residual stack trace follows:",
+        "ExtendableExpr starting at line 3, column 3.",
+        "ExtendableExpr starting at line 2, column 6.",
+        "Expression starting at line 2, column 6.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+      ]),
+    );
+  });
+
   it("reports a file without a module header at its last character", () => {
     expect(getSanyParseError("CAUSES the translator to throw an exception\n")).toBe(
       formatParseError([
