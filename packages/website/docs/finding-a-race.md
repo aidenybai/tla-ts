@@ -166,4 +166,4 @@ Run the file again. The run fails with `Invariant neverTwo is violated` and a 5-
 
 ## Next step
 
-The invariant here only says what holds once both clients are done. To state that both clients do finish, you need a liveness property. [Temporal properties](/book/temporal-properties) shows how to write one with `@eventually` and `@fair`.
+The invariant here only says what holds once both clients are done. To state that both clients do finish, you need a liveness property. [Temporal properties](/docs/temporal-properties) shows how to write one with `@eventually` and `@fair`.

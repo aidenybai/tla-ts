@@ -7,7 +7,7 @@ declare module "virtual:site-data" {
   export const snippets: Record<string, import("@/lib/site-data").Source>;
 }
 
-declare module "virtual:book" {
+declare module "virtual:docs" {
   export const chapters: Record<string, import("@/lib/site-data").Chapter>;
 }
 

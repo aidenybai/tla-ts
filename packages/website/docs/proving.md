@@ -90,7 +90,7 @@ The exit code is 3. The failed obligation is step `<1>2` on line 18. From `count
 
 ## Obligation statuses
 
-The `prove` function of the [API](/book/api) returns one status for each obligation.
+The `prove` function of the [API](/docs/api) returns one status for each obligation.
 
 | Status        | Meaning                                                                          |
 | ------------- | -------------------------------------------------------------------------------- |
@@ -126,4 +126,4 @@ TLA-ts runs another SMT solver only when you name its command yourself, with `--
 
 ## Next step
 
-The [CLI reference](/book/cli) lists every `tla tlapm` option and exit code, including `--strict`, which also fails a module with missing proofs.
+The [CLI reference](/docs/cli) lists every `tla tlapm` option and exit code, including `--strict`, which also fails a module with missing proofs.

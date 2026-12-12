@@ -225,4 +225,4 @@ export const notNegative = () => count >= 0;
 
 The run passes with 3 distinct states, where `count` is 0, 1 or 2. A bug that needs `count = 3` is outside the search.
 
-Next, read [Reading a failure](/book/reading-a-failure) for the parts of these outputs line by line.
+Next, read [Reading a failure](/docs/reading-a-failure) for the parts of these outputs line by line.

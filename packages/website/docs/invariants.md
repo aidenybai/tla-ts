@@ -6,7 +6,7 @@ TLA-ts evaluates two kinds of exported function in every state. An invariant mus
 
 An invariant is an exported function that takes no parameters and returns a boolean. TLA-ts calls it in every state it reaches. The run fails in the first state where the function returns `false`.
 
-This is the bank transfer from [State and actions](/book/state-and-actions), with its guard removed:
+This is the bank transfer from [State and actions](/docs/state-and-actions), with its guard removed:
 
 ```ts
 let balances = { alice: 2, bob: 2 };
@@ -142,4 +142,4 @@ accounts = <<[owner |-> "bob", balance |-> 2]>>
 
 A passing run only says that the invariants and checks you exported held. It says nothing about a rule you didn't write down. State the rule your code must keep as a function before you trust a pass.
 
-An invariant looks at one state at a time. To state a rule about a step or about the future, read [Temporal properties](/book/temporal-properties).
+An invariant looks at one state at a time. To state a rule about a step or about the future, read [Temporal properties](/docs/temporal-properties).

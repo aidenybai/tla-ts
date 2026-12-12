@@ -126,4 +126,4 @@ The `tla` command maps an error to an exit code by its class, unless the error a
 | `TlaEvaluationError` |        75 |
 | Any other `TlaError` |       255 |
 
-The [CLI reference](/book/cli) lists every exit code, including the ones for violations.
+The [CLI reference](/docs/cli) lists every exit code, including the ones for violations.

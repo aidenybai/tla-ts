@@ -137,11 +137,11 @@ A `ProveResult` has three fields: `obligations`, `missingProofCount` and `omitte
 | `"failed"`      | `reason`                             |
 | `"unsupported"` | `reason`                             |
 
-[Proving a TLA+ module](/book/proving) shows each status on a real module.
+[Proving a TLA+ module](/docs/proving) shows each status on a real module.
 
 ## `parseModule` and `parseConfig`
 
-`parseModule(source)` parses a TLA+ module and returns a `Module`. `parseConfig(source)` parses a TLC configuration and returns a `ModelConfig`. With the `Counter` module and configuration from [Checking a TLA+ spec](/book/checking-tla):
+`parseModule(source)` parses a TLA+ module and returns a `Module`. `parseConfig(source)` parses a TLC configuration and returns a `ModelConfig`. With the `Counter` module and configuration from [Checking a TLA+ spec](/docs/checking-tla):
 
 ```ts
 console.log(parseModule(source).name);
@@ -167,4 +167,4 @@ await check({ source, config });
 
 ## Errors
 
-The functions throw the classes in [Errors](/book/errors). `check` throws when the module or the configuration is invalid. When evaluation fails during the search, it returns a result with the status `"error"`.
+The functions throw the classes in [Errors](/docs/errors). `check` throws when the module or the configuration is invalid. When evaluation fails during the search, it returns a result with the status `"error"`.

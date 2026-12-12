@@ -124,7 +124,7 @@ A temporal property fails on a run that goes on forever, so its trace has one of
 - `State 3: Stuttering` means the run stays in the previous state forever.
 - `Back to state 1: <flap ...>` means that call returns to state 1, and the run loops.
 
-[Temporal properties](/book/temporal-properties) has a model for each.
+[Temporal properties](/docs/temporal-properties) has a model for each.
 
 ## The footer
 
@@ -142,4 +142,4 @@ if (reserved >= stock) return;
 
 The run passes with 6 distinct states and exits with status 0.
 
-The [playground](https://tla-ts.com/playground) has a Statechart view that draws a model's states as a diagram. To find out why a passing run can still miss a bug, read [Limits](/book/limits).
+The [playground](https://tla-ts.com/playground) has a Statechart view that draws a model's states as a diagram. To find out why a passing run can still miss a bug, read [Limits](/docs/limits).

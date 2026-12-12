@@ -46,7 +46,7 @@ TLA-ts calls every action from every state it reaches. Each call that changes th
 
 TLA-ts calls an action with every value of its parameters' types. `transfer` has three parameters with 2 values each. That is 8 argument lists per state.
 
-You choose what the callers can do by choosing the types. `amount: 1 | 2` says a caller transfers 1 or 2. [Types and bounds](/book/types-and-bounds) lists the values each type gets.
+You choose what the callers can do by choosing the types. `amount: 1 | 2` says a caller transfers 1 or 2. [Types and bounds](/docs/types-and-bounds) lists the values each type gets.
 
 ## A guard says when an action can run
 
@@ -111,4 +111,4 @@ Without the guard, bob sends 1 and then 2 from a balance of 2. Each state names 
 
 A deadlock is a state where every action returns early. TLA-ts doesn't report a deadlock for a TypeScript file by default. Pass `-checkDeadlock` to make one fail the run.
 
-Next, read [Invariants](/book/invariants) to see how `noOverdraft` is checked in each of those 5 states.
+Next, read [Invariants](/docs/invariants) to see how `noOverdraft` is checked in each of those 5 states.

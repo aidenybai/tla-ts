@@ -84,7 +84,7 @@ A useful report has the three facts the output carries:
 - The steps. Each `State` header names the action that ran, and the lines under it give the state after the call.
 - The exit status. The command exits with 0 when the run passes and 12 when an invariant fails.
 
-The exit status lets the agent tell a pass from a failure without parsing text. [Run TLA-ts in continuous integration](/book/continuous-integration) lists the statuses.
+The exit status lets the agent tell a pass from a failure without parsing text. [Run TLA-ts in continuous integration](/docs/continuous-integration) lists the statuses.
 
 The line and column in a `State` header point into `ProgramCode`, the TLA+ module that TLA-ts generates. They are not positions in your file. The agent should match steps to your code by action name and by the state values.
 
@@ -104,8 +104,8 @@ npx tla counter.ts -noGenerateSpecTE
 
 ## Where the agent puts models
 
-An agent can add invariants to an existing file as exported functions. It can also write a model that's separate from your code. Name that file `[name].tla.ts`, such as `counter.tla.ts`. [Separate models](/book/separate-models) covers when to use each.
+An agent can add invariants to an existing file as exported functions. It can also write a model that's separate from your code. Name that file `[name].tla.ts`, such as `counter.tla.ts`. [Separate models](/docs/separate-models) covers when to use each.
 
 ## Next step
 
-Give the agent a worked target. [Find a race condition](/book/finding-a-race) models two clients that read a balance and write it back. The model is 20 lines, short enough to paste into a prompt.
+Give the agent a worked target. [Find a race condition](/docs/finding-a-race) models two clients that read a balance and write it back. The model is 20 lines, short enough to paste into a prompt.

@@ -135,4 +135,4 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 |   11 | With `--strict`, a proof is missing or omitted         |
 |   12 | With `--strict`, the selected lines hold no obligation |
 
-To see these options in a run, start with [Checking a TLA+ spec](/book/checking-tla) or [Proving a TLA+ module](/book/proving).
+To see these options in a run, start with [Checking a TLA+ spec](/docs/checking-tla) or [Proving a TLA+ module](/docs/proving).

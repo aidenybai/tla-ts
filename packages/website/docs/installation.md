@@ -31,7 +31,7 @@ Install the package when you want a fixed version in `package.json`, or when you
 npm install tla
 ```
 
-The package exports these functions: `compile`, `check`, `prove`, `parseModule`, `parseConfig` and `formatValue`. [API](/book/api) documents each one.
+The package exports these functions: `compile`, `check`, `prove`, `parseModule`, `parseConfig` and `formatValue`. [API](/docs/api) documents each one.
 
 ```ts
 import { check, compile } from "tla";
@@ -43,7 +43,7 @@ import { check, compile } from "tla";
 
 The package doesn't declare a minimum Node version. Its `package.json` has no `engines` field.
 
-The output in this book comes from Node 26.5.1. The repository's own toolchain pins Node 26 in `.node-version`. Use Node 26 if you want the same behavior as these pages.
+The output in these docs comes from Node 26.5.1. The repository's own toolchain pins Node 26 in `.node-version`. Use Node 26 if you want the same behavior as these pages.
 
 ## Confirm the version
 
@@ -71,7 +71,7 @@ npx tla -help
 
 The text is TLC's own help page, because the command takes TLC's options. Options start with one dash. `--help` and `--version` are not options, and the command rejects them with `unrecognized option`.
 
-[Command line](/book/cli) lists the options that TLA-ts supports for each kind of input.
+[Command line](/docs/cli) lists the options that TLA-ts supports for each kind of input.
 
 ## Files a failing run writes
 
@@ -84,4 +84,4 @@ They hold the failing trace as a TLA+ specification. Add `Program_TTrace_*` to `
 
 ## Next step
 
-Write a seven-line file and watch a run fail in [Check your first file](/book/quickstart).
+Write a seven-line file and watch a run fail in [Check your first file](/docs/quickstart).

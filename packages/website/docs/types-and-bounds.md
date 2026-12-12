@@ -84,7 +84,7 @@ Each line of `Next` is one action. `-3..3` is the range for `number`. The `0..3`
 
 ## A wide type finds cases you didn't plan for
 
-Take the bank transfer from [State and actions](/book/state-and-actions) and widen `amount` from `1 | 2` to `number`:
+Take the bank transfer from [State and actions](/docs/state-and-actions) and widen `amount` from `1 | 2` to `number`:
 
 ```ts
 let balances = { alice: 2, bob: 2 };
@@ -165,4 +165,4 @@ TLA-ts also skips a function whose parameters make more than 1,000,000 argument 
 
 The CLI has no flag that changes the range of `number`, the three strings or the array length. To reach other values, write them as a union of literals.
 
-Next, read [Limits](/book/limits) to see what the bounds mean for a passing run.
+Next, read [Limits](/docs/limits) to see what the bounds mean for a passing run.

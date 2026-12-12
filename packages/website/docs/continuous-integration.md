@@ -4,7 +4,7 @@ The `tla` command exits with a nonzero status when a run fails, which fails a co
 
 ## Exit statuses
 
-A run that finds no violation exits with status 0. Every failure has its own status. These are the ones measured for this book:
+A run that finds no violation exits with status 0. Every failure has its own status. These are the ones measured for these docs:
 
 | Status | Meaning                                                                |
 | ------ | ---------------------------------------------------------------------- |
@@ -16,7 +16,7 @@ A run that finds no violation exits with status 0. Every failure has its own sta
 | 14     | An exported check threw, with `-strictThrows`                          |
 | 255    | Another error, such as a file that TLA-ts can't read                   |
 
-You can see a status in a shell with `$?`. Take the two counters from [Check your first file](/book/quickstart). `counter.ts` has the guard and `broken.ts` doesn't:
+You can see a status in a shell with `$?`. Take the two counters from [Check your first file](/docs/quickstart). `counter.ts` has the guard and `broken.ts` doesn't:
 
 ```shell
 npx tla models/counter.ts
@@ -36,7 +36,7 @@ echo $?
 12
 ```
 
-[Command line](/book/cli) has the full list of statuses.
+[Command line](/docs/cli) has the full list of statuses.
 
 ## Check several files in one command
 
@@ -123,8 +123,8 @@ Add `-checkDeadlock` to the last step if a state where no action can run is a bu
 
 ## Keep runs short
 
-TLA-ts visits every reachable state, so a run takes longer as the state space grows. The two counters above have 3 and 4 distinct states. If a model's run doesn't finish, shrink its types before you add it to the job. [Types and bounds](/book/types-and-bounds) lists the values each type takes.
+TLA-ts visits every reachable state, so a run takes longer as the state space grows. The two counters above have 3 and 4 distinct states. If a model's run doesn't finish, shrink its types before you add it to the job. [Types and bounds](/docs/types-and-bounds) lists the values each type takes.
 
 ## Next step
 
-Decide which files the job checks. [Separate models](/book/separate-models) explains the `[name].tla.ts` naming for a model that's separate from your code.
+Decide which files the job checks. [Separate models](/docs/separate-models) explains the `[name].tla.ts` naming for a model that's separate from your code.

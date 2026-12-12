@@ -203,4 +203,4 @@ State 4: <finishSave line 816, col 15 to line 816, col 56 of module ProgramCode>
 
 `finishSave` clears `isDirty` after an edit it didn't save.
 
-For a longer walk through a bug of this kind, read [Finding a race](/book/finding-a-race).
+For a longer walk through a bug of this kind, read [Finding a race](/docs/finding-a-race).
