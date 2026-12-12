@@ -493,6 +493,41 @@ const checkDepthFirstLines = (definitions: string, config: string, isContinued: 
   return [exitCode, lines];
 };
 
+it("checks a successor of a state that breaks an invariant under -continue, as TLC's DFIDModelChecker#doNext does", () => {
+  const messages: string[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Integers\nVARIABLES n, m\nInit == n = 0 /\\ m = 0\nNext == \\/ n = 0 /\\ n' = 1 /\\ m' = m\n        \\/ n = 1 /\\ m < 2 /\\ m' = m + 1 /\\ n' = n\nInv == n = 0\n====",
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+    maxDepth: 5,
+    isContinued: true,
+    onOutput: (output) => {
+      if (output.kind === "message") messages.push(output.message);
+      if (output.kind === "behavior") messages.push(output.states.join(""));
+    },
+  });
+  expect([exitCode, messages]).toEqual([
+    12,
+    [
+      "Finished computing initial states: 1 states generated, with 1 of them distinct.",
+      "Starting level 2: 1 states generated, 1 distinct states found.",
+      "Invariant Inv is violated.",
+      "The behavior up to this point is:",
+      "/\\ m = 0\n/\\ n = 0\n/\\ m = 0\n/\\ n = 1\n",
+      "Starting level 3: 2 states generated, 2 distinct states found.",
+      "Invariant Inv is violated.",
+      "The behavior up to this point is:",
+      "/\\ m = 0\n/\\ n = 0\n/\\ m = 0\n/\\ n = 1\n/\\ m = 1\n/\\ n = 1\n",
+      "Starting level 4: 4 states generated, 3 distinct states found.",
+      "Invariant Inv is violated.",
+      "The behavior up to this point is:",
+      "/\\ m = 0\n/\\ n = 0\n/\\ m = 0\n/\\ n = 1\n/\\ m = 1\n/\\ n = 1\n/\\ m = 2\n/\\ n = 1\n",
+      "Starting level 5: 7 states generated, 4 distinct states found.",
+      "10 states generated, 4 distinct states found.",
+    ],
+  ]);
+});
+
 const UNEXPECTED_OVERFLOW =
   "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.StackOverflowError\njava.lang.StackOverflowError";
 
@@ -798,6 +833,23 @@ it.each([
   },
 );
 
+it("reports running out of memory in the initial states as too many of them, as TLC's DFIDModelChecker does", () => {
+  const messages: string[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in [1 .. 2147483647 -> {1}]\nNext == x' = x\n====",
+    config: "INIT Init\nNEXT Next",
+    maxDepth: 3,
+    onOutput: (output) => {
+      if (output.kind === "message") messages.push(output.message);
+    },
+  });
+  expect([exitCode, messages]).toEqual([
+    255,
+    ["Out Of Memory. There are probably too many initial states."],
+  ]);
+});
+
 it("evaluates a postcondition under -dfid with the -1 that TLCGet reports for DFID's statistics", () => {
   expect(checkPostcondition("POSTCONDITION Stats", 9)).toEqual([
     0,
@@ -817,5 +869,23 @@ it("stops at a _POSSIBLE predicate that fails under -dfid as TLC's DFIDWorker st
       "The behavior up to this point is:",
       "3 states generated, 1 distinct states found.",
     ],
+  ]);
+});
+
+it("ranks the seed and fingerprint polynomial of the config record TLC creates with the checker", () => {
+  const printed: string[] = [];
+  checkDepthFirst({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLE x\nASSUME PrintT({ToString(1 + 6), ToString(1 + 4), ToString(1 + 2)})\nASSUME PrintT({"-79925955" \\o "1", "-79925955" \\o "65342442794"})\nASSUME PrintT({"bf" \\o "x", "bf" \\o "s", "simulat" \\o "f", "simulat" \\o "e", "rando" \\o "n", "rando" \\o "m"})\nInit == x = 0\nNext == UNCHANGED x\n====',
+    config: "INIT Init\nNEXT Next",
+    maxDepth: 2,
+    seed: 5n,
+    onPrint: (text) => printed.push(text),
+    onOutput: () => {},
+  });
+  expect(printed).toEqual([
+    '{"5", "7", "3"}',
+    '{"-7992595565342442794", "-799259551"}',
+    '{"bfs", "bfx", "simulatf", "simulate", "randon", "random"}',
   ]);
 });

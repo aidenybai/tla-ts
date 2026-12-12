@@ -39,7 +39,7 @@ import {
   normalizeDeeply,
   setCostModel,
   toFiniteFunction,
-  toFiniteSet,
+  toChargedFiniteSet,
   toFunctionRecord,
   type Value,
   rankString,
@@ -82,6 +82,12 @@ const CHECKER_KEYS = new Set([
 ]);
 const TLC_174_KEYS = new Set(["diameter", "distinct", "queue", "duration", "level"]);
 const CHECKER_KEYS_174 = new Set(["diameter", "distinct", "queue", "level"]);
+
+export const getCheckerConfigStrings = (seed: bigint) => [
+  "bfs",
+  String(seed),
+  String(BigInt.asIntN(64, getFingerprintPolynomial())),
+];
 
 const getRuntimeValue = (
   runtime: CheckerRuntime,
@@ -201,7 +207,7 @@ const convertLikeTlcEval = (value: Value): Value => {
     case "LazyFunction":
       return toFiniteFunction(value);
     default:
-      return toFiniteSet(value);
+      return toChargedFiniteSet(value);
   }
 };
 

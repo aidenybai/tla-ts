@@ -477,6 +477,34 @@ describe("typed tier matches TLC", () => {
     ]);
   });
 
+  it.each([
+    ["P", "TRUE", [9, 4, 3]],
+    ["P \\X P", "<<TRUE, TRUE>>", [65, 16, 5]],
+  ])(
+    "leaves a function on %s unchanged where EXCEPT names %s, as TLC does",
+    async (domain, key, counts) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE M ----\nCONSTANT P\nVARIABLE pc\nInit == pc = [p \\in ${domain} |-> 0]\nStart(p) == pc[p] = 0 /\\ pc' = [pc EXCEPT ![p] = 1]\nFinish(p) == pc[p] = 1 /\\ pc' = [pc EXCEPT ![${key}] = 2]\nNext == \\E p \\in ${domain} : Start(p) \\/ Finish(p)\n====`,
+          config: "CONSTANT P = {p1, p2}\nINIT Init\nNEXT Next",
+        }),
+      ).toMatchObject({ counts });
+    },
+  );
+
+  it("reports TLC's error applying a function on model values to TRUE", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nCONSTANT P\nVARIABLE pc\nInit == pc = [p \\in P |-> 0]\nNext == \\E p \\in P : pc' = [pc EXCEPT ![p] = 1]\nInv == pc[TRUE] = 0\n====",
+      config: "CONSTANT P = {p1, p2}\nINIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect([result.status, result.failure?.message, result.initialStates]).toEqual([
+      "error",
+      "Attempted to apply function:\n(p1 :> 0 @@ p2 :> 0)\nto argument TRUE, which is not in the domain of the function.",
+      undefined,
+    ]);
+  });
+
   it("compiles functions on integer and model value keys that it compares, as TLC compares them", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyMaps"))).toEqual({
       isTierDeclined: false,

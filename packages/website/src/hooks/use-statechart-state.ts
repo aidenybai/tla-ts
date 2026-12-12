@@ -207,9 +207,10 @@ export const useStatechartState = (options: StatechartOptions) => {
     const root = rootRef.current;
     const view = viewRef.current;
     if (surface === null || zoom === null || root === null) return;
-    const transition = motion.isSmooth
-      ? `transform ${motion.duration ?? SMOOTH_MS}ms cubic-bezier(0.25, 1, 0.5, 1)`
-      : "";
+    const transition =
+      motion.isSmooth && !matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? `transform ${motion.duration ?? SMOOTH_MS}ms cubic-bezier(0.25, 1, 0.5, 1)`
+        : "";
     surface.style.transition = transition;
     zoom.style.transition = transition;
     surface.style.transform = `translate(${view.left}px, ${view.top}px)`;
@@ -428,6 +429,8 @@ export const useStatechartState = (options: StatechartOptions) => {
     if (pointers.size === 2) {
       const other = [...pointers].find((pointer) => pointer[0] !== event.pointerId)?.[1];
       if (other === undefined) return;
+      viewRef.current.left += (event.clientX - last.x) / 2;
+      viewRef.current.top += (event.clientY - last.y) / 2;
       zoomAt(
         (event.clientX + other.x) / 2,
         (event.clientY + other.y) / 2,

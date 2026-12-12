@@ -179,6 +179,8 @@ DefineAgent262Methods(s, agent, methods) ==
   LET f == CreateBuiltinFunction(s, <<"Global", Head(methods)[1]>>, Head(methods)[3], Head(methods)[2], Empty)
       m == CreateMethodProperty(f.s, agent, Str(Head(methods)[2]), Val(f))
   IN IF IsAbrupt(m) THEN m ELSE DefineAgent262Methods(m.s, agent, Tail(methods))
+\* Suspends the main agent at a call of $262.agent's method m, whose result the host's scheduler gives.
+HostAgentSuspend(s, m) == Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
 
 \* The realm the host starts with. Its environments are the first three.
 InitialState ==

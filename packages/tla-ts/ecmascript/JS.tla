@@ -289,6 +289,7 @@ RECURSIVE OrdinaryCallEvaluateBody(_, _, _, _)
 RECURSIVE ConciseExpression(_)
 RECURSIVE BodyCode(_)
 RECURSIVE FunctionDeclarationInstantiation(_, _, _, _)
+RECURSIVE DedupeAfter(_, _)
 RECURSIVE Dedupe(_)
 RECURSIVE FunctionsToInitialize(_)
 RECURSIVE PickLastFunctions(_, _, _, _)
@@ -644,6 +645,7 @@ RECURSIVE HostContextGlobal(_)
 RECURSIVE DefineContextHost262(_, _)
 RECURSIVE DefineAgent262(_, _)
 RECURSIVE DefineAgent262Methods(_, _, _)
+RECURSIVE HostAgentSuspend(_, _)
 RECURSIVE ScriptContext(_)
 RECURSIVE Arg(_, _)
 RECURSIVE Rest(_, _)
@@ -1539,7 +1541,7 @@ RECURSIVE InitializeModuleFunctions(_, _, _, _)
 RECURSIVE ModuleEvaluate(_, _)
 RECURSIVE SyntheticEvaluate(_, _)
 RECURSIVE InnerModuleEvaluation(_, _, _, _)
-RECURSIVE EvaluationList(_, _, _, _)
+RECURSIVE EvaluationList(_, _, _, _, _)
 RECURSIVE EvaluateRequests(_, _, _, _, _)
 RECURSIVE ExecuteModule(_, _)
 RECURSIVE ExecuteAsyncModule(_, _)
@@ -7149,10 +7151,11 @@ FunctionDeclarationInstantiation(s, f, ctx, args) ==
      IN IF argumentsNeeded /\ hasExpressions /\ \E i \in DOMAIN hoisted : hoisted[i].BindingIdentifier.name = N("arguments")
         THEN Assert(FALSE, "tla-ts can't tell which arguments binding a block function named arguments sets where a parameter has an expression")
         ELSE Ok(s6, bodyCtx)
-Dedupe(seq) ==
+DedupeAfter(seq, seen) ==
   IF seq = <<>> THEN <<>>
-  ELSE LET rest == Dedupe(Tail(seq)) IN
-       IF Head(seq) \in Range(rest) THEN <<Head(seq)>> \o Remove(rest, Head(seq)) ELSE <<Head(seq)>> \o rest
+  ELSE IF Head(seq) \in seen THEN DedupeAfter(Tail(seq), seen)
+  ELSE <<Head(seq)>> \o DedupeAfter(Tail(seq), seen \cup {Head(seq)})
+Dedupe(seq) == DedupeAfter(seq, {})
 \* The function declarations among a body's var scoped declarations, the last of each name, in
 \* the order of the last ones reversed, as step 15 of §10.2.11 lists them.
 FunctionsToInitialize(decls) ==
@@ -9522,6 +9525,8 @@ DefineAgent262Methods(s, agent, methods) ==
   LET f == CreateBuiltinFunction(s, <<"Global", Head(methods)[1]>>, Head(methods)[3], Head(methods)[2], Empty)
       m == CreateMethodProperty(f.s, agent, Str(Head(methods)[2]), Val(f))
   IN IF IsAbrupt(m) THEN m ELSE DefineAgent262Methods(m.s, agent, Tail(methods))
+\* Suspends the main agent at a call of $262.agent's method m, whose result the host's scheduler gives.
+HostAgentSuspend(s, m) == Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
 \* The realm the host starts with. Its environments are the first three.
 \* The context that script code of the current realm runs in, outside any private environment.
 ScriptContext(s) == Context(s.globalEnv, s.globalEnv, NoPrivateEnvironment, Null)
@@ -9633,7 +9638,8 @@ GlobalBuiltin(s, f, m, this, args, nt) ==
     [] m = "eval" -> PerformEval(s, ScriptContext(s), Arg(args, 1), FALSE, FALSE)
     [] m = "createRealm" -> CreateRealm(s)
     [] m = "createRealmGlobal" -> CreateRealmGlobal(s)
-    [] m \in {"agentStart", "agentBroadcast", "agentGetReport", "agentSleep", "agentMonotonicNow"} ->
+    [] m \in {"agentGetReport", "agentSleep"} -> HostAgentSuspend(s, m)
+    [] m \in {"agentStart", "agentBroadcast", "agentMonotonicNow"} ->
          Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
     [] OTHER -> Unsupported(s, N("Unsupported: $262 host function"))
 IteratorBuiltin(s, f, m, this, args, nt) == Ok(s, this)
@@ -17395,7 +17401,7 @@ GatherAsyncRequests(s, m, phases, seen, acc) ==
   IF phases = <<>> THEN [result |-> acc, seen |-> seen]
   ELSE IF Head(phases).phase = "source" THEN GatherAsyncRequests(s, m, Tail(phases), seen, acc) ELSE
   LET gathered == GatherAsyncDependencies(s, ModuleAt(s, m).loaded[Head(phases).request], seen)
-  IN GatherAsyncRequests(s, m, Tail(phases), gathered.seen, Dedupe(acc \o gathered.result))
+  IN GatherAsyncRequests(s, m, Tail(phases), gathered.seen, acc \o DedupeAfter(gathered.result, Range(acc)))
 \* Link (§16.2.1.6.1.2, §16.2.1.8.4.4). A failed link leaves the modules it was linking unlinked.
 ModuleLink(s, m) ==
   IF ModuleAt(s, m).kind = "synthetic" THEN Ok(SyntheticLink(s, m), Empty) ELSE
@@ -17509,7 +17515,7 @@ InnerModuleEvaluation(s, m, stack, index) ==
     [] rec.status = "evaluating" -> Ok(s, [stack |-> stack, index |-> index])
     [] OTHER ->
          LET s1 == SetModule(s, m, [status |-> "evaluating", dfsAncestorIndex |-> index, pendingAsync |-> 0])
-             r == EvaluateRequests(s1, m, EvaluationList(s1, m, rec.phases, <<>>), Append(stack, m), index + 1)
+             r == EvaluateRequests(s1, m, EvaluationList(s1, m, rec.phases, <<>>, {}), Append(stack, m), index + 1)
          IN IF IsAbrupt(r) THEN r ELSE
          LET isAsync == rec.hasTLA \/ ModuleAt(r.s, m).pendingAsync > 0
              ordered == IF isAsync THEN [SetModule(r.s, m, [asyncOrder |-> r.s.asyncCount]) EXCEPT !.asyncCount = @ + 1]
@@ -17523,13 +17529,14 @@ InnerModuleEvaluation(s, m, stack, index) ==
                  Ok(popped.s, [stack |-> popped.stack, index |-> Val(r).index])
 \* BuildEvaluationList of the import-defer proposal: the modules a module evaluates first. A
 \* deferred request evaluates only the module's asynchronous dependencies, and a source one none.
-EvaluationList(s, m, phases, acc) ==
+EvaluationList(s, m, phases, acc, seen) ==
   IF phases = <<>> THEN acc ELSE
   LET required == ModuleAt(s, m).loaded[Head(phases).request]
       more == CASE Head(phases).phase = "source" -> <<>>
                 [] Head(phases).phase = "defer" -> GatherAsyncDependencies(s, required, {}).result
                 [] OTHER -> <<required>>
-  IN EvaluationList(s, m, Tail(phases), Dedupe(acc \o more))
+      added == DedupeAfter(more, seen)
+  IN EvaluationList(s, m, Tail(phases), acc \o added, seen \cup Range(added))
 EvaluateRequests(s, m, modules, stack, index) ==
   IF modules = <<>> THEN Ok(s, [stack |-> stack, index |-> index]) ELSE
   LET required == Head(modules)

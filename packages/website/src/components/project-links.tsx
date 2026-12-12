@@ -1,23 +1,23 @@
-import { IconBrandGithub, IconTriangleFill } from "@pierre/icons";
+import { IconArrowRightShort, IconBrandGithub, IconTriangleFill } from "@pierre/icons";
 import { prompt } from "virtual:site-data";
 import { CopyIcon } from "@/components/copy-icon";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
-import { useCopy } from "@/hooks/use-copy";
+import { COPY_STATUS_TEXT, useCopy } from "@/hooks/use-copy";
 
 export const ProjectLinks = () => {
   const copy = useCopy(prompt);
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <Button variant="default" onClick={copy.copy}>
         <span data-icon="inline-start">
-          <CopyIcon isCopied={copy.isCopied} />
+          <CopyIcon status={copy.status} />
         </span>
         Copy agent prompt
-        <span role="status" className="sr-only">
-          {copy.isCopied ? "Copied" : ""}
-        </span>
       </Button>
+      <span role="status" className="sr-only">
+        {COPY_STATUS_TEXT[copy.status]}
+      </span>
       <a href="https://github.com/aidenybai/tla-ts" className={buttonVariants()}>
         <IconBrandGithub aria-hidden data-icon="inline-start" className="size-4" />
         GitHub
@@ -27,17 +27,19 @@ export const ProjectLinks = () => {
 };
 
 const ARROW_LINK_CLASS_NAME =
-  "w-fit rounded-xs text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-faint pointer-coarse:py-1.5";
+  "relative flex w-fit items-center gap-1 rounded-xs text-sm text-muted-foreground transition-colors hover:text-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
 
 export const ExamplesLink = () => (
   <a href="/playground" className={ARROW_LINK_CLASS_NAME}>
-    View more examples in Playground <span aria-hidden>→</span>
+    View more examples in the playground
+    <IconArrowRightShort aria-hidden className="size-3.5" />
   </a>
 );
 
 export const BlogLink = () => (
   <a href="/blog" className={ARROW_LINK_CLASS_NAME}>
-    Read blog post <span aria-hidden>→</span>
+    Read blog post
+    <IconArrowRightShort aria-hidden className="size-3.5" />
   </a>
 );
 

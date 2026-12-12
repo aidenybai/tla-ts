@@ -138,12 +138,14 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
         stream.push(value ? TRUE : FALSE);
         return;
       case "number":
+        if (!Number.isFinite(value) || Object.is(value, -0)) {
+          throw new TlaGraphError(
+            `A graph can't hold the number ${Object.is(value, -0) ? "-0" : value}`,
+          );
+        }
         if (Number.isInteger(value) && value >= 0 && value < SMALL_END - SMALL_START) {
           stream.push(value + SMALL_START);
           return;
-        }
-        if (!Number.isFinite(value) || Object.is(value, -0)) {
-          throw new TlaGraphError(`A graph can't hold the number ${value}`);
         }
         stream.push(NUMBER, numbers.push(value) - 1);
         return;

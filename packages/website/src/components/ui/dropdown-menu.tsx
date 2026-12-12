@@ -33,7 +33,7 @@ const DropdownMenuContent = (props: ContentProps) => {
         <Menu.Popup
           data-slot="dropdown-menu-content"
           {...popupProps}
-          className="max-h-[min(var(--available-height),20rem)] min-w-[max(var(--anchor-width),12rem)] origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:ease-(--ease-exit) data-instant:transition-none data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none"
+          className="max-h-[min(var(--available-height),20rem)] min-w-[max(var(--anchor-width),12rem)] origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none transition-[opacity,scale] duration-150 ease-(--ease-out) data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:ease-(--ease-exit) data-instant:transition-none data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none"
         />
       </Menu.Positioner>
     </Menu.Portal>
