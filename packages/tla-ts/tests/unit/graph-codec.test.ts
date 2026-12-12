@@ -124,6 +124,10 @@ describe("graphs", () => {
     expect(() => encodeGraph({ value: Number.NaN })).toThrow(TlaGraphError);
     expect(() => encodeGraph({ value: new Date(0) })).toThrow(TlaGraphError);
   });
+
+  it("reject a negative zero instead of storing zero", () => {
+    expect(() => encodeGraph({ value: -0 })).toThrow("A graph can't hold the number -0");
+  });
 });
 
 const readArray = (decoded: unknown) => {

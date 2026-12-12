@@ -91,6 +91,7 @@
     "@typescript/typescript6": "6.0.2"
   },
   "devDependencies": {
+    "@anomaly/tear": "0.3.1",
     "@types/node": "^22",
     "@types/react": "19.3.3",
     "publint": "^0.3.0",

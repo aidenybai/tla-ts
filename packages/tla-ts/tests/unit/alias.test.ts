@@ -274,6 +274,20 @@ describe("ALIAS matches TLC", () => {
     },
   );
 
+  it("evaluates the VIEW at level 1 on the state an alias binds, as TLC's RecordValue#toState builds it at the initial level", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x\' = x + 1\nInv == x < 2\nView == <<PrintT(<<"view", x, TLCGet("level")>>), x>>\nAlias == [x |-> x + 10]\n====',
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View\nALIAS Alias",
+      onPrint: () => {},
+    });
+    expect(result.violation?.trace.map((step) => step.aliasOutput ?? [])).toEqual([
+      [],
+      ['<<"view", 11, 1>>'],
+      ['<<"view", 12, 1>>'],
+    ]);
+  });
+
   it("fingerprints the current state as it swaps the random for each Trace that the postcondition's alias rebuilds, as TLC's ConcurrentTLCTrace#getTrace does", async () => {
     const result = await check({
       source:

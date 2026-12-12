@@ -48,6 +48,7 @@ import {
   enterFrames,
   exitFrames,
   getChargedBound,
+  getChargedElements,
   getCoverageFrames,
   getCoverageNode,
   getLazyValueNode,
@@ -921,7 +922,7 @@ export const getChargedBounds = (
   mapBoundSets(bounds, (set) => {
     const value = evaluate(set, context);
     return getChargedBound(coverage, value, version !== "1.7.4", () =>
-      getQuantifierElements(value, set, version),
+      getChargedElements(coverage, value, () => getQuantifierElements(value, set, version)),
     );
   });
 
