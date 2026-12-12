@@ -10,7 +10,6 @@ import {
   getFunctionDomain,
   getIntervalSize,
   type IntervalValue,
-  isEmptySet,
   isOverriddenSet,
   isTlcEnumerable,
   MAXIMUM_INTEGER,
@@ -328,7 +327,6 @@ export const getRandomSubset = (
   random: JavaRandom,
   version: TlcVersion,
 ): Value[] => {
-  if (isEmptySet(set)) return [];
   if (typeof set === "object" && set.kind === "Interval") {
     return getSubsetIndices(
       createSubsetEnumerator(count, Math.max(0, set.high - set.low + 1), random, version),
