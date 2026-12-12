@@ -10182,6 +10182,30 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("normalizes the sets of the successors it compares with an incomplete successor under -coverage, as TLC's Tool#getState does", async () => {
+    const relations = await getCoverageLines(
+      "---- MODULE M ----\nCONSTANT NIL\nVARIABLES p, a, q\nInit == p = 0 /\\ a = {NIL} /\\ q = 0\nNext == \\/ p' = 1 /\\ a' = {NIL, <<1>>} /\\ q' = 0\n        \\/ p' = 2 /\\ a' = {NIL, <<2>>}\n====",
+      "CONSTANT NIL = nil\nINIT Init\nNEXT Next",
+    );
+    expect(relations?.slice(1)).toEqual([
+      [
+        "line 5, col 12 to line 5, col 17 of module M: 2",
+        "line 5, col 22 to line 5, col 38 of module M: 2",
+        "|line 5, col 27 to line 5, col 38 of module M: 2",
+        "||line 5, col 28 to line 5, col 30 of module M: 2",
+        "||line 5, col 33 to line 5, col 37 of module M: 2:2",
+        "line 5, col 43 to line 5, col 48 of module M: 2",
+      ],
+      [
+        "line 6, col 12 to line 6, col 17 of module M: 1",
+        "line 6, col 22 to line 6, col 38 of module M: 1",
+        "|line 6, col 27 to line 6, col 38 of module M: 2",
+        "||line 6, col 28 to line 6, col 30 of module M: 2",
+        "||line 6, col 33 to line 6, col 37 of module M: 2:2",
+      ],
+    ]);
+  });
+
   it.each([
     [
       "x' \\in ({1} \\X {2}) \\ {0}",
