@@ -2,6 +2,7 @@ import { IconChevronSm } from "@pierre/icons";
 import { cn } from "cn";
 import { useState } from "react";
 import { chapters } from "virtual:docs";
+import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { DOCS_GROUPS, getDocsRoute } from "@/lib/docs";
 import { Reader } from "./reader";
 
@@ -32,6 +33,7 @@ const DIGITS = [
 ];
 
 const DocsCounter = () => {
+  const isHydrated = useIsHydrated();
   const [isGuarded, setIsGuarded] = useState(false);
   const digits = isGuarded ? DIGITS.slice(0, 3) : DIGITS;
   return (
@@ -86,6 +88,7 @@ const DocsCounter = () => {
         <label className="flex min-h-10 cursor-pointer items-center gap-2">
           <input
             type="checkbox"
+            disabled={!isHydrated}
             className="size-4 cursor-pointer accent-primary"
             checked={isGuarded}
             onChange={(event) => setIsGuarded(event.currentTarget.checked)}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { cn } from "cn";
+import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { Link } from "./ui/link";
 
 const QUESTIONS = [
@@ -75,12 +76,13 @@ const QUESTIONS = [
 ];
 
 export const Questions = () => {
+  const isHydrated = useIsHydrated();
   const [index, setIndex] = useState(0);
   const select = (next: number) => setIndex((next + QUESTIONS.length) % QUESTIONS.length);
   return (
     <section className="mx-auto grid w-full max-w-5xl grid-cols-[1fr_auto] items-center gap-5 md:grid-cols-[5fr_7fr] md:gap-10">
       <h2 className="font-pixel uppercase md:col-start-2">Common questions</h2>
-      <div className="contents md:flex md:items-center md:gap-4">
+      <div inert={!isHydrated} className="contents md:flex md:items-center md:gap-4">
         <div
           role="radiogroup"
           aria-label="Choose a question"

@@ -1,6 +1,7 @@
 import { IconChevronSm } from "@pierre/icons";
 import { cn } from "cn";
 import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { Footer } from "./footer";
 import { HomeLink } from "./logo";
 import { PlaygroundLink } from "./project-links";
@@ -26,6 +27,7 @@ const subscribeToScroll = (update: () => void) => {
 };
 
 const ReaderRuler = () => {
+  const isHydrated = useIsHydrated();
   const progress = useSyncExternalStore(
     subscribeToScroll,
     () => {
@@ -34,6 +36,7 @@ const ReaderRuler = () => {
     },
     () => 0,
   );
+  if (!isHydrated) return null;
   return (
     <div className="fixed top-20 right-4 bottom-12 w-14 text-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-4 max-lg:hidden">
       <div

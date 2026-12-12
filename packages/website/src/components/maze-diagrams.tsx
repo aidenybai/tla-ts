@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { cn } from "cn";
 import { maze } from "virtual:site-data";
+import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { MAZE_HEART, MAZE_SQUARES, MAZE_START, MAZE_WALLS } from "@/lib/maze";
 
 const HEART = "M-9-5h2v-2h5v2h4v-2h5v2h2v6H7v2H5v2H3v2H1v2h-2V7h-2V5h-2V3h-2V1h-2Z";
@@ -155,6 +156,7 @@ export const MoveGraph = () => (
 );
 
 export const Trace = () => {
+  const isHydrated = useIsHydrated();
   const [step, setStep] = useState(maze.trace.length - 1);
   const player = maze.trace[step];
   return (
@@ -210,6 +212,7 @@ export const Trace = () => {
         </span>
         <input
           type="range"
+          disabled={!isHydrated}
           aria-label="Maze trace"
           aria-valuetext={`Move ${step}, position ${player.x}, ${player.y}`}
           value={step}
