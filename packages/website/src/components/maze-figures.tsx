@@ -43,7 +43,7 @@ const MazeModel = () => {
         role="img"
         aria-label={`The maze, its state graph and the path ${isTest ? "the unit test takes" : "to the heart"}. ${visited.length} squares visited, ${trace.length - 1} moves.`}
         viewBox="0 0 880 832"
-        className="w-full font-pixel text-[24px] max-sm:stroke-[1.5] sm:text-base"
+        className="mx-auto w-full max-w-md font-pixel text-[24px] max-sm:stroke-[1.5] sm:text-[22px]"
         fill="var(--card)"
         stroke="currentColor"
         strokeLinejoin="round"
@@ -148,7 +148,7 @@ const MazeModel = () => {
           </text>
         </g>
       </svg>
-      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-2 text-xs">
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
         <span role="status" className="font-mono text-muted-foreground">
           {visited.length} states / {trace.length - 1} moves
         </span>
@@ -166,7 +166,7 @@ const MoveGraph = () => (
     role="img"
     aria-label="Up then right, and right then up, both take the player to (1, 5)."
     viewBox="0 0 400 162"
-    className="mx-auto w-full max-w-md font-pixel text-xs"
+    className="mx-auto w-full max-w-sm font-pixel text-xs"
     stroke="currentColor"
     fill="var(--card)"
   >
@@ -221,7 +221,7 @@ const MazeTrace = () => {
       <svg
         aria-hidden
         viewBox="0 0 224 224"
-        className="w-3/5 max-w-64"
+        className="w-1/2 max-w-48"
         fill="currentColor"
         stroke="currentColor"
       >
@@ -299,9 +299,9 @@ interface MazeFigureProps {
 export const MazeFigure = (props: MazeFigureProps) => {
   const Figure = FIGURES.get(props.name);
   return (
-    <figure className="flex flex-col gap-3 rounded-xl border bg-card p-4 text-foreground">
+    <figure className="flex flex-col gap-2 text-foreground [--card:var(--background)]">
       {Figure && <Figure />}
-      <figcaption className="text-center text-sm text-pretty text-muted-foreground">
+      <figcaption className="text-center text-xs text-pretty text-muted-foreground">
         {props.caption}
       </figcaption>
     </figure>
