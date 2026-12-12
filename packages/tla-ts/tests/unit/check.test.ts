@@ -13578,6 +13578,73 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "RandomSetOfSubsets of a set of records its sizes and conversion",
+      "x' = RandomSetOfSubsets(2, 1, [a : {1, 2}, b : {0, 1}])",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 82 of module M: 3",
+        "|line 5, col 33 to line 5, col 82 of module M: 3",
+        "||line 5, col 58 to line 5, col 81 of module M: 3:36",
+        "|||line 5, col 59 to line 5, col 68 of module M: 3:9",
+        "|||line 5, col 71 to line 5, col 80 of module M: 3:21",
+      ],
+    ],
+    [
+      "RandomSetOfSubsets of SUBSET S its conversion",
+      "x' = RandomSetOfSubsets(2, 1, SUBSET {1, 2})",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 71 of module M: 3",
+        "|line 5, col 33 to line 5, col 71 of module M: 3",
+        "||line 5, col 58 to line 5, col 70 of module M: 3:12",
+        "|||line 5, col 65 to line 5, col 70 of module M: 3",
+      ],
+    ],
+    [
+      "RandomSetOfSubsets of a union the sets its isFinite check enumerates",
+      "x' = RandomSetOfSubsets(2, 1, UNION {SUBSET {1}, {{2}}})",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 83 of module M: 3",
+        "|line 5, col 33 to line 5, col 83 of module M: 3",
+        "||line 5, col 58 to line 5, col 82 of module M: 3",
+        "|||line 5, col 64 to line 5, col 82 of module M: 3:39",
+        "||||line 5, col 65 to line 5, col 74 of module M: 3:6",
+        "|||||line 5, col 72 to line 5, col 74 of module M: 3",
+        "||||line 5, col 77 to line 5, col 81 of module M: 3:6",
+        "|||||line 5, col 78 to line 5, col 80 of module M: 3",
+      ],
+    ],
+    [
+      "a set filter the elements that RandomSubset converts it to",
+      "x' = RandomSubset(2, {e \\in SUBSET {1, 2} : e # {1}})",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 80 of module M: 3",
+        "|line 5, col 33 to line 5, col 80 of module M: 3",
+        "||line 5, col 49 to line 5, col 79 of module M: 3:21",
+        "|||line 5, col 72 to line 5, col 78 of module M: 12",
+        "|||line 5, col 56 to line 5, col 68 of module M: 3",
+      ],
+    ],
+  ])("charges %s, as TLC does", async (_name, conjunct, rows) => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers, FiniteSets, Randomization\nVARIABLES x, n\nInit == x = {} /\\ n = 0\nNext == n = 0 /\\ n' = 1 /\\ ${conjunct}\nInv == TRUE\n====`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual(rows);
+  });
+
+  it.each([
+    [
       "a union of empty record sets",
       "\\E s \\in SUBSET ((UNION {[a : {p}, b : {}] : p \\in {1, 2}}) \\X {1}) : TRUE",
       [

@@ -55,9 +55,11 @@ import {
   isCostedSet,
   isElementOfSetLikeTlc,
   isReducibleSet,
+  isTlcEnumerable,
   markStreamedSet,
   someStreamedElement,
   toFiniteSet,
+  toSetEnumLikeTlc,
   type CostedSetValue,
   type IntervalValue,
   type LazySubsets,
@@ -1801,6 +1803,35 @@ export const chargeSize = (coverage: Coverage, set: Value): void => {
     case "Subset":
       chargeSize(coverage, set.base);
   }
+};
+
+// TLC's Randomization#RandomSetOfSubsets asks isFinite of S and sizes it as it checks its arguments and again for the probability, then its CoinTossingSubsetEnumerator converts S.
+export const chargeRandomSetOfSubsets = (
+  coverage: Coverage,
+  picks: Value,
+  size: Value,
+  set: Value,
+) => {
+  if (
+    typeof picks !== "number" ||
+    picks < 0 ||
+    typeof size !== "number" ||
+    size < 0 ||
+    !isTlcEnumerable(set) ||
+    !chargeIsFinite(coverage, set)
+  ) {
+    return;
+  }
+  chargeSize(coverage, set);
+  const cardinality = getCardinality(set);
+  if (32 - Math.clz32(picks) > cardinality) {
+    chargeSize(coverage, set);
+    if (picks > 2 ** cardinality) return;
+  }
+  chargeSize(coverage, set);
+  if (cardinality < size) return;
+  chargeSize(coverage, set);
+  toSetEnumLikeTlc(set);
 };
 
 const chargeSubsetElements = (coverage: Coverage, set: SubsetValue) => {

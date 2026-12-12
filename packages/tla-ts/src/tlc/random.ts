@@ -328,7 +328,14 @@ export const getRandomSubset = (
   random: JavaRandom,
   version: TlcVersion,
 ): Value[] => {
-  if (isEmptySet(set)) return [];
+  // TLC's SetOfFcnsOrRcdsValue#elements asks isEmpty first, so an empty set of functions, records or tuples skips a constituent it can't enumerate, while other sets convert without the probe.
+  if (
+    typeof set === "object" &&
+    (set.kind === "FunctionSet" || set.kind === "RecordSet" || set.kind === "ProductSet") &&
+    isEmptySet(set)
+  ) {
+    return [];
+  }
   if (typeof set === "object" && set.kind === "Interval") {
     return getSubsetIndices(
       createSubsetEnumerator(count, Math.max(0, set.high - set.low + 1), random, version),
