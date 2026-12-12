@@ -2985,6 +2985,30 @@ Inv ==
     expect(result.status).toBe("success");
   });
 
+  it("keeps a full scalar slice after later steps change its source", async () => {
+    const result = await check({
+      source: String.raw`---- MODULE SliceUpdate ----
+EXTENDS Naturals, Sequences
+VARIABLES source, saved
+Init == source = <<2, 4>> /\ saved = <<>>
+Next ==
+  \/ /\ saved = <<>>
+     /\ saved' = SubSeq(source, 1, Len(source))
+     /\ UNCHANGED source
+  \/ /\ saved # <<>>
+     /\ source[1] < 5
+     /\ source' = [source EXCEPT ![1] = @ + 1]
+     /\ UNCHANGED saved
+  \/ /\ source[1] = 5
+     /\ UNCHANGED <<source, saved>>
+Inv == saved = <<>> \/ (saved = <<2, 4>> /\ Append(saved, source[1]) = <<2, 4, source[1]>>)
+====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(5);
+  });
+
   it("returns a tuple for a full subsequence of a function", async () => {
     const prints: string[] = [];
     const result = await check({
