@@ -67,6 +67,24 @@ The state space is the set of states reachable from the start by any sequence of
 
 The three distinct states are `count = 0`, `count = 1` and `count = 2`. TLA-ts generated 4 states because two paths reach `count = 2`. It tested `small` in each distinct state.
 
+## A state space you can see
+
+The maze on the [home page](https://tla-ts.com) has two state variables, `x` and `y`. A state is the square the player stands on. An action is one move.
+
+![The board, its state space and the path TLA-ts reports. Switch to the unit test to compare.](figure:maze-model)
+
+The top layer is the board. The middle layer is the state space, with one dot for each square and one line for each move. The bottom layer is the trace. A unit test that presses up three times visits 4 states. TLA-ts visits 39 and reaches the heart in 10 moves.
+
+Two orders of the same moves can end in the same state:
+
+![Up then right and right then up end on the same square.](figure:move-graph)
+
+TLA-ts explores that state once. That's why the maze run generates 106 states and finds 39 distinct ones.
+
+The trace is the list of states on the way to the failure:
+
+![The ten moves from the start to the heart. Drag the slider to step through them.](figure:maze-trace)
+
 ## Checks
 
 A check is an exported function that returns something other than a boolean. TLA-ts calls it in every state. Pass `-strictThrows` and a state where the check throws fails the run with status 14. In the run for this page, the same throw didn't fail the run without that option.

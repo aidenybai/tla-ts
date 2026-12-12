@@ -8,7 +8,8 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import type { Search } from "@/lib/search";
 import { MazeBoard } from "./maze-board";
 import { useMazeReplay } from "./maze-replay";
-import { DIRECTIONS, type Direction, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
+import { MAZE_HEART, type Square } from "@/lib/maze";
+import { DIRECTIONS, type Direction, getNextSquare } from "./maze-scene";
 
 const isSame = (first: Square, second: Square) => first.x === second.x && first.y === second.y;
 

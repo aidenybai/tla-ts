@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ContentBlock, ContentSection } from "@/lib/site-data";
 import { Code } from "./code";
 import { Section } from "./section";
@@ -35,8 +36,11 @@ const Text = (props: TextProps) =>
       ),
     );
 
+type RenderFigure = (name: string, caption: string) => ReactNode;
+
 interface BlockProps {
   block: ContentBlock;
+  renderFigure?: RenderFigure;
 }
 
 const Block = (props: BlockProps) => {
@@ -74,6 +78,7 @@ const Block = (props: BlockProps) => {
       </List>
     );
   }
+  if (block.kind === "figure") return props.renderFigure?.(block.name, block.caption);
   if (block.kind === "code") {
     return (
       <Code.Root source={block.source}>
@@ -112,21 +117,23 @@ const Block = (props: BlockProps) => {
 
 interface BlocksProps {
   blocks: ContentBlock[];
+  renderFigure?: RenderFigure;
 }
 
 export const ContentBlocks = (props: BlocksProps) =>
   props.blocks
     .map((block, index) => ({ block, order: index }))
-    .map((item) => <Block key={item.order} block={item.block} />);
+    .map((item) => <Block key={item.order} block={item.block} renderFigure={props.renderFigure} />);
 
 interface ContentProps {
   sections: ContentSection[];
+  renderFigure?: RenderFigure;
 }
 
 export const Content = (props: ContentProps) =>
   props.sections.map((section) => (
     <Section.Root key={section.title}>
       <Section.Title>{section.title}</Section.Title>
-      <ContentBlocks blocks={section.blocks} />
+      <ContentBlocks blocks={section.blocks} renderFigure={props.renderFigure} />
     </Section.Root>
   ));

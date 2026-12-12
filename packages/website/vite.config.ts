@@ -136,7 +136,7 @@ const PROMPT = /```text\n(?<prompt>[\s\S]*?)\n```/;
 
 const REFERENCE_TITLES = ["CLI", "Docs"];
 const CONTENT_BLOCK =
-  /^```(?<language>\w+)\n(?<code>[\s\S]*?)\n```$|^### (?<heading>.+)$|(?<table>(?:^\|.*\n?)+)|(?<list>(?:^(?:- |\d+\. ).*\n?)+)|^(?<paragraph>[^#\n].*)$/gm;
+  /^```(?<language>\w+)\n(?<code>[\s\S]*?)\n```$|^### (?<heading>.+)$|(?<table>(?:^\|.*\n?)+)|(?<list>(?:^(?:- |\d+\. ).*\n?)+)|^!\[(?<caption>.*)\]\(figure:(?<figure>[a-z-]+)\)$|^(?<paragraph>[^#\n].*)$/gm;
 const CODE_LANGUAGES = new Map<string, "typescript" | "tsx" | "tlaplus" | "text">([
   ["ts", "typescript"],
   ["tsx", "tsx"],
@@ -161,6 +161,8 @@ const getBlocks = (body: string, highlight: Awaited<ReturnType<typeof createHigh
       };
     }
     if (groups.heading !== undefined) return { kind: "heading", text: groups.heading };
+    if (groups.figure !== undefined)
+      return { kind: "figure", name: groups.figure, caption: groups.caption };
     if (groups.list !== undefined) {
       const items = groups.list.trim().split("\n");
       return {
@@ -230,6 +232,8 @@ const getChapter = (
 };
 
 const DOCS_LINK = /\]\((?<route>\/docs(?:\/[a-z-]+)?)(?<hash>#[^)]*)?\)/g;
+
+const FIGURE = /^!\[(?<caption>.*)\]\(figure:[a-z-]+\)$/gm;
 
 const getChapterFile = (slug: string) => `${getDocsRoute(slug).slice(1)}.md`;
 
@@ -552,10 +556,9 @@ const pages = (): Plugin => ({
       this.emitFile({
         type: "asset",
         fileName: getChapterFile(slug),
-        source: readFileSync(new URL(`${slug}.md`, DOCS_URL), "utf8").replace(
-          DOCS_LINK,
-          `](${ORIGIN}$<route>.md$<hash>)`,
-        ),
+        source: readFileSync(new URL(`${slug}.md`, DOCS_URL), "utf8")
+          .replace(DOCS_LINK, `](${ORIGIN}$<route>.md$<hash>)`)
+          .replace(FIGURE, "Figure: $<caption>"),
       });
     }
     this.emitFile({

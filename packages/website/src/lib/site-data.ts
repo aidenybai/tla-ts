@@ -56,7 +56,19 @@ interface ListBlock {
   items: string[];
 }
 
-export type ContentBlock = HeadingBlock | ParagraphBlock | CodeBlock | TableBlock | ListBlock;
+interface FigureBlock {
+  kind: "figure";
+  name: string;
+  caption: string;
+}
+
+export type ContentBlock =
+  | HeadingBlock
+  | ParagraphBlock
+  | CodeBlock
+  | TableBlock
+  | ListBlock
+  | FigureBlock;
 
 export interface ContentSection {
   title: string;

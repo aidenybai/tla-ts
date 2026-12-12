@@ -16,23 +16,8 @@ import {
   type Vec3,
 } from "@/lib/sandbox-figure";
 import { createRenderer, getCameraAxes, isDark, KIND } from "@/lib/sandbox-render";
+import { MAZE_HEART, MAZE_MAP, type Square } from "@/lib/maze";
 import type { SearchState } from "@/lib/search";
-
-export const MAZE_MAP = [
-  ".......",
-  ".......",
-  "..#.#..",
-  "..#o#..",
-  "..###..",
-  ".......",
-  ".......",
-];
-export const MAZE_HEART = { x: 3, y: 3 };
-
-export interface Square {
-  x: number;
-  y: number;
-}
 
 export const DIRECTIONS = [
   { name: "up", move: [0, -1], key: "ArrowUp", glyph: "↑" },

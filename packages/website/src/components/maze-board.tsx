@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { useInView } from "@/hooks/use-in-view";
-import { createMazeScene, MAZE_MAP, type MazeView, type Square } from "./maze-scene";
+import { MAZE_MAP, type Square } from "@/lib/maze";
+import { createMazeScene, type MazeView } from "./maze-scene";
 
 const SKELETON_WALLS = MAZE_MAP.flatMap((row, y) =>
   [...row].flatMap((kind, x) => (kind === "#" ? [{ x, y }] : [])),
