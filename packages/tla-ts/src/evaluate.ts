@@ -3478,7 +3478,10 @@ const compileApply = (
         (leftValue.kind !== "Set" &&
           leftValue.kind !== "RecordSet" &&
           leftValue.kind !== "ProductSet" &&
-          leftValue.kind !== "FunctionSet") ||
+          leftValue.kind !== "FunctionSet" &&
+          leftValue.kind !== "SetOperation" &&
+          leftValue.kind !== "Union" &&
+          leftValue.kind !== "FilteredSet") ||
         getValueNode(coverage, leftValue) === undefined
       ) {
         return subset(leftValue, rightValue);
