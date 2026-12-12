@@ -15984,6 +15984,86 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "x \\in RandomSubset(3, [S -> T])",
+      [
+        "line 6, col 9 to line 6, col 39 of module M: 3",
+        "|line 6, col 15 to line 6, col 39 of module M: 1",
+        "||line 6, col 31 to line 6, col 38 of module M: 1:7",
+        "|||line 6, col 32 to line 6, col 32 of module M: 1",
+        "|||line 6, col 37 to line 6, col 37 of module M: 1",
+      ],
+    ],
+    [
+      "x \\in RandomSubset(20, [S -> T])",
+      [
+        "line 6, col 9 to line 6, col 40 of module M: 8",
+        "|line 6, col 15 to line 6, col 40 of module M: 1",
+        "||line 6, col 32 to line 6, col 39 of module M: 1:29",
+        "|||line 6, col 33 to line 6, col 33 of module M: 1",
+        "|||line 6, col 38 to line 6, col 38 of module M: 1",
+      ],
+    ],
+    [
+      "x \\in RandomSubset(3, SUBSET S)",
+      [
+        "line 6, col 9 to line 6, col 39 of module M: 3",
+        "|line 6, col 15 to line 6, col 39 of module M: 1",
+        "||line 6, col 31 to line 6, col 38 of module M: 1:12",
+        "|||line 6, col 38 to line 6, col 38 of module M: 1",
+      ],
+    ],
+    [
+      "x \\in RandomSubset(3, {S})",
+      [
+        "line 6, col 9 to line 6, col 34 of module M: 1",
+        "|line 6, col 15 to line 6, col 34 of module M: 1",
+        "||line 6, col 31 to line 6, col 33 of module M: 1:2",
+        "|||line 6, col 32 to line 6, col 32 of module M: 1",
+      ],
+    ],
+    [
+      "x \\in RandomSubset(3, [S -> {}])",
+      [
+        "line 6, col 15 to line 6, col 40 of module M: 1",
+        "|line 6, col 31 to line 6, col 39 of module M: 1:1",
+        "||line 6, col 32 to line 6, col 32 of module M: 1",
+        "||line 6, col 37 to line 6, col 38 of module M: 1",
+      ],
+    ],
+    [
+      "x \\in RandomSubset(2, [1..2 -> SUBSET T])",
+      [
+        "line 6, col 9 to line 6, col 49 of module M: 2",
+        "|line 6, col 15 to line 6, col 49 of module M: 1",
+        "||line 6, col 31 to line 6, col 48 of module M: 1:5",
+        "|||line 6, col 32 to line 6, col 35 of module M: 1",
+        "|||line 6, col 40 to line 6, col 47 of module M: 1:4",
+        "||||line 6, col 47 to line 6, col 47 of module M: 1",
+      ],
+    ],
+    [
+      "x = RandomSubset(3, S \\X T)",
+      [
+        "line 6, col 9 to line 6, col 35 of module M: 1",
+        "|line 6, col 13 to line 6, col 35 of module M: 1",
+        "||line 6, col 29 to line 6, col 34 of module M: 1:3",
+        "|||line 6, col 29 to line 6, col 29 of module M: 1",
+        "|||line 6, col 34 to line 6, col 34 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges the set RandomSubset draws from in %s as TLC's getRandomSubset and the SetEnumValue it returns do",
+    async (init, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, Randomization\nVARIABLE x\nS == {1, 2, 3}\nT == 1..2\nInit == ${init}\nNext == UNCHANGED x\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.[0]).toEqual(expected);
+    },
+  );
+
   it("charges the domain of the copy EXCEPT makes of a recursive function when TLC fingerprints a state holding it, as FcnParams#elements charges each bound set", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\ng[n \\in {0, 1, 2}] == IF n = 0 THEN x ELSE g[n - 1] + 1\nInit == x = 0 /\\ y = <<>>\nNext == x < 2 /\\ x' = x + 1 /\\ y' = <<[g EXCEPT ![1] = 7]>>\n====",
