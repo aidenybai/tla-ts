@@ -15,7 +15,7 @@ import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
 import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript/system";
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
-import { BOOK_ROUTE, BOOK_SLUGS, getBookRoute, getBookSlug } from "./src/lib/book";
+import { BOOK_GROUPS, BOOK_ROUTE, BOOK_SLUGS, getBookRoute, getBookSlug } from "./src/lib/book";
 import { getPageFile, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
@@ -201,6 +201,7 @@ const getSnippets = (highlight: Awaited<ReturnType<typeof createHighlighter>>) =
     ]),
   );
 
+const ORIGIN = "https://tla-ts.com";
 const BOOK = "virtual:book";
 const BOOK_URL = new URL("./book/", import.meta.url);
 const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
@@ -227,6 +228,24 @@ const getChapter = (
     })),
   };
 };
+
+const BOOK_LINK = /\]\((?<route>\/book(?:\/[a-z-]+)?)(?<hash>#[^)]*)?\)/g;
+
+const getChapterFile = (slug: string) => `${getBookRoute(slug).slice(1)}.md`;
+
+const getLlms = () =>
+  readFileSync(new URL("./llms.txt", import.meta.url), "utf8").replace(
+    "%BOOK%",
+    BOOK_GROUPS.map(
+      (group) =>
+        `### ${group.title}\n\n${group.slugs
+          .map((slug) => {
+            const chapter = readChapter(slug);
+            return `- [${chapter.title}](${ORIGIN}/${getChapterFile(slug)}): ${chapter.summary}`;
+          })
+          .join("\n")}`,
+    ).join("\n\n"),
+  );
 
 const book = (): Plugin => ({
   name: "book",
@@ -512,7 +531,6 @@ const loadPrerender = async () => {
   await server.close();
   return prerender;
 };
-const ORIGIN = "https://tla-ts.com";
 const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
 const PRELOADED_FONTS = ["allo.woff2", "open-mono.woff2"];
@@ -529,6 +547,17 @@ const pages = (): Plugin => ({
   name: "pages",
   generateBundle() {
     this.emitFile({ type: "asset", fileName: VERSION_FILE, source: getVersion() });
+    this.emitFile({ type: "asset", fileName: "llms.txt", source: getLlms() });
+    for (const slug of BOOK_SLUGS) {
+      this.emitFile({
+        type: "asset",
+        fileName: getChapterFile(slug),
+        source: readFileSync(new URL(`${slug}.md`, BOOK_URL), "utf8").replace(
+          BOOK_LINK,
+          `](${ORIGIN}$<route>.md$<hash>)`,
+        ),
+      });
+    }
     this.emitFile({
       type: "asset",
       fileName: "sitemap.xml",
