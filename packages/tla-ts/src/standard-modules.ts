@@ -1,5 +1,10 @@
 import type { Natives } from "./js-tla-native";
-import { TlaEvaluationError, TlaModuleError, TlaSetBoundError } from "./errors";
+import {
+  TlaEvaluationError,
+  TlaModuleError,
+  TlaSequenceLimitError,
+  TlaSetBoundError,
+} from "./errors";
 import {
   checkJavaArity,
   createModuleArgumentError,
@@ -46,6 +51,7 @@ import {
   createSortedSet,
   compareValues,
   createTuple,
+  MAXIMUM_ARRAY_LENGTH,
   getSortedDifference,
   formatValue,
   getCardinality,
@@ -468,6 +474,8 @@ const createSequencesOperators = (version: TlcVersion) =>
               ? getValue(args, 0, "\\o")
               : undefined;
         if (kept !== undefined && getFunctionClass(kept) === "tuple") return kept;
+        if (left.length + right.length > MAXIMUM_ARRAY_LENGTH)
+          throw new TlaSequenceLimitError(left.length + right.length, MAXIMUM_ARRAY_LENGTH);
         return setCostModel(createTuple(left.concat(right)), getTupleCostModel(kept));
       }
       const right = getValue(args, 1, "\\o");
