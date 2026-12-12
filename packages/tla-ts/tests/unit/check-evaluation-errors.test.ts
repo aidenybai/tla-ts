@@ -878,6 +878,33 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "Init == x = {} /\\ x = 0 /\\ p = 1\nNext == UNCHANGED <<p, x>>",
+      ["9-32", "9-23", "9-14", "19-23", "13-14"],
+    ],
+    [
+      "Init == p = 0 /\\ x = 0\nNext == x' = {} /\\ x' = 0 /\\ p' = 1",
+      ["9-35", "9-25", "9-15", "20-25", "14-15"],
+    ],
+  ])(
+    "fingerprints the value a variable holds when %s compares it again, as TLC's lval.equals does",
+    async (definitions, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES p, x\n${definitions}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      const ranges = result.failure?.callStack?.map((expression) => {
+        const range = expression.location.range;
+        return range && `${range.start.column}-${range.end.column}`;
+      });
+      expect([result.failure?.fingerprint?.reason, [...new Set(ranges)]]).toEqual([
+        "Attempted to check equality of the set {} with the value:\n0",
+        frames,
+      ]);
+    },
+  );
+
   it("records each prefix of a chain of infix conjunctions as TLC nests them", async () => {
     const result = await check({
       source:
