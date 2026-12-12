@@ -2660,10 +2660,12 @@ const traceEvaluator =
       if (error instanceof Error) callStack.failures.set(error, expression);
       const receiver =
         error instanceof TlaWarningAsError ? undefined : getReceiver(expression, callStack);
-      const received =
-        receiver && !getChildren(expression).some((child) => child === failed)
-          ? getChildValue(callStack, receiver)
-          : undefined;
+      const isChildFailure =
+        getChildren(expression).some((child) => child === failed) ||
+        (expression.kind === "FunctionApplication" &&
+          failed?.kind === "Tuple" &&
+          failed.elements === expression.args);
+      const received = receiver && !isChildFailure ? getChildValue(callStack, receiver) : undefined;
       callStack.childExpressions.length = childStart;
       callStack.childValues.length = childStart;
       freezeCallStack(

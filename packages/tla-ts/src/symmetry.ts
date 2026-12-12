@@ -4,7 +4,6 @@ import { TlaConfigError, TlaEvaluationError, UNEXPECTED_EXCEPTION } from "./erro
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import { MESSAGE_CODE, withProcessException } from "./tlc/messages";
 import { evaluate, getBuiltin, getConfigNameDefinition, type Environment } from "./evaluate";
-import { getRootKey } from "./root-key";
 import { parenthesizedRanges } from "./parser";
 import { getKeyName } from "./resolve";
 import {
@@ -110,13 +109,14 @@ export const getSymmetryGroup = (
   environment: Environment,
   substitutions: Substitution[],
 ): Images[] | undefined => {
-  const key = getRootKey(name, environment);
+  const key = environment.rootKeys.get(name);
   // Deviation from TLC: TLC throws a ClassCastException for a [Mod] <- of a symmetry whose body is a literal.
-  const definition = getConfigNameDefinition(key, environment);
+  const definition = key === undefined ? undefined : getConfigNameDefinition(key, environment);
   if (
-    definition === undefined &&
-    !environment.constants.has(key) &&
-    getBuiltin(key, environment) === undefined
+    key === undefined ||
+    (definition === undefined &&
+      !environment.constants.has(key) &&
+      getBuiltin(key, environment) === undefined)
   ) {
     throw new TlaConfigError(
       `The symmetry function ${name} specified in the configuration file\nis not defined in the specification.`,

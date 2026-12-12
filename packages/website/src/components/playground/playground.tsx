@@ -1,7 +1,13 @@
 import type { ReactNode } from "react";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { usePlaygroundView } from "@/lib/playground-view";
-import { playgroundContext, usePlayground, usePlaygroundState } from "./playground-context";
+import { cn } from "cn";
+import {
+  playgroundContext,
+  useIsResultOpen,
+  usePlayground,
+  usePlaygroundState,
+} from "./playground-context";
 import {
   PlaygroundFiles,
   PlaygroundHeader,
@@ -38,11 +44,13 @@ const PlaygroundRoot = (props: PartProps) => {
 const PlaygroundWorkspace = (props: PartProps) => {
   const playground = usePlayground();
   const isHoveringName = usePlaygroundView((view) => view.hoveredName !== undefined);
+  const isResultOpen = useIsResultOpen();
   return (
     <main
+      id="content"
       ref={playground.workspaceRef}
       data-hovering-name={isHoveringName ? "" : undefined}
-      className="relative min-h-0 flex-1 overflow-hidden"
+      className={cn("relative min-h-0 flex-1 overflow-hidden", isResultOpen && "lg:pr-88")}
     >
       {props.children}
     </main>

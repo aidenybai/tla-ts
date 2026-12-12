@@ -6,7 +6,7 @@ import {
   IconPlus,
   IconTriangleFill,
 } from "@pierre/icons";
-import { memo, type PointerEvent, type ReactNode } from "react";
+import { memo, useState, type PointerEvent, type ReactNode } from "react";
 import { cn } from "cn";
 import { getStepText, type Box, type PlacedCell, type PlacedLink } from "@/lib/statechart-layout";
 import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
@@ -28,11 +28,14 @@ import { Spinner } from "@/components/ui/spinner";
 const MINIMAP_WIDTH_PX = 160;
 const MINIMAP_HEIGHT_PX = 100;
 const ICON_PX = 14;
+const POURING_CELLS = 4;
 
 const statechartContext =
   createPartsContext<ReturnType<typeof useStatechartState>>("Statechart.Root");
 
 interface RootProps extends StatechartOptions {
+  /** The chart sits in a page that scrolls, so a swipe scrolls the page until the chart has focus. */
+  isInPage?: boolean;
   children: ReactNode;
 }
 
@@ -67,7 +70,10 @@ const StatechartRoot = (props: RootProps) => {
           state.zoomAt(event.clientX, event.clientY, DOUBLE_CLICK_ZOOM, { isSmooth: true });
         }}
         onKeyDown={state.handleKeyDown}
-        className="relative size-full cursor-grab touch-none overflow-hidden outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset active:cursor-grabbing"
+        className={cn(
+          "relative size-full cursor-grab overflow-hidden outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint active:cursor-grabbing",
+          props.isInPage ? "touch-pan-y focus-within:touch-none" : "touch-none",
+        )}
       >
         {props.children}
         {state.marquee && (
@@ -209,6 +215,7 @@ interface BaseProps {
   linkBoxes: Box[];
   shownArea: Box | undefined;
   shownCount: number;
+  pouredFrom: number;
   states: SearchState[];
   roles: ChartRole[];
   picked: ReadonlySet<number>;
@@ -251,7 +258,7 @@ const ChartBase = memo((props: BaseProps) => (
           renderCard={props.renderCard}
           role={props.roles[index]}
           isPicked={props.picked.has(index)}
-          isPoured={Number.isFinite(props.shownCount)}
+          isPoured={index >= props.pouredFrom && index >= props.shownCount - POURING_CELLS}
         />
       ) : null;
     })}
@@ -265,6 +272,7 @@ interface CanvasProps {
 
 const StatechartCanvas = (props: CanvasProps) => {
   const state = statechartContext.useParts();
+  const [pouredFrom] = useState(props.shownCount ?? Infinity);
   const layout = state.layout;
   const width = layout.right - layout.left;
   const height = layout.bottom - layout.top;
@@ -292,6 +300,7 @@ const StatechartCanvas = (props: CanvasProps) => {
             linkBoxes={state.linkBoxes}
             shownArea={state.shownArea}
             shownCount={props.shownCount ?? Infinity}
+            pouredFrom={pouredFrom}
             states={state.states}
             roles={state.roles}
             picked={state.picked}

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
@@ -326,6 +326,19 @@ describe("the CLI takes TLC's -dump flag", () => {
     runCli(["-dump", join(directory, "Counter")]);
     expect(readFileSync(join(directory, "Counter.dot"), "utf8")).toBe(readTlcDump("Counter.dot"));
     expect(readFileSync(join(directory, "Counter.dump"), "utf8")).toBe(readTlcDump("Counter.dump"));
+  });
+
+  it("keeps the dot options of an earlier -dump when a later one gives only a file, as TLC does", () => {
+    const directory = createDirectory();
+    runCli([
+      "-dump",
+      "dot,actionlabels",
+      join(directory, "First"),
+      "-dump",
+      join(directory, "Counter"),
+    ]);
+    expect(readdirSync(directory)).toEqual(["Counter.dump"]);
+    expect(readFileSync(join(directory, "Counter.dump"), "utf8")).toBe(readTlcDump("Counter.dot"));
   });
 
   it("asks for a file name", () => {

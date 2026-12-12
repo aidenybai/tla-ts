@@ -1,13 +1,26 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { type PointerEvent, type ReactNode, type RefObject, useState } from "react";
 import { cn } from "cn";
+import { Spinner } from "@/components/ui/spinner";
 import { Tooltip } from "@/components/ui/tooltip";
+import { PlayPauseIcon } from "./play-pause-icon";
 import { VolumeIcon } from "./volume-icon";
 
 const SPEEDS = [1, 1.5, 2, 0.5];
 const SEEK_SECONDS = 5;
-const TIP_CLASS_NAME =
-  "rounded-md bg-black/85 px-2 py-1 text-xs text-white ring-1 ring-white/10 dark:bg-black/85 dark:text-white dark:ring-white/10";
+const PAGE_FRACTION = 0.1;
+const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+const EASE_EXIT = [0.4, 0, 0.6, 1] as const;
+const SEEK_KEYS = new Map<string, (time: number, duration: number) => number>([
+  ["ArrowLeft", (time) => time - SEEK_SECONDS],
+  ["ArrowDown", (time) => time - SEEK_SECONDS],
+  ["ArrowRight", (time) => time + SEEK_SECONDS],
+  ["ArrowUp", (time) => time + SEEK_SECONDS],
+  ["PageDown", (time, duration) => time - duration * PAGE_FRACTION],
+  ["PageUp", (time, duration) => time + duration * PAGE_FRACTION],
+  ["Home", () => 0],
+  ["End", (_time, duration) => duration],
+]);
 
 export const getClock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
@@ -39,13 +52,13 @@ const SpeedLabel = (props: SpeedLabelProps) => {
             opacity: 1,
             y: 0,
             filter: "blur(0px)",
-            transition: { duration: 0.26, ease: [0.23, 1, 0.32, 1] },
+            transition: { duration: 0.26, ease: EASE_OUT },
           }}
           exit={{
             opacity: 0,
             y: -rise,
             filter: blur,
-            transition: { duration: 0.18, ease: [0.4, 0, 0.6, 1] },
+            transition: { duration: 0.18, ease: EASE_EXIT },
           }}
         >
           {props.speed}×
@@ -72,16 +85,52 @@ export const MediaChip = (props: MediaChipProps) => (
           aria-label={props.label}
           disabled={props.isDisabled}
           onClick={props.onClick}
-          className="relative isolate inline-flex h-6 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-1.5 text-xs font-medium text-foreground tabular-nums outline-none select-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-foreground/8 before:backdrop-blur-md before:transition-[background-color,scale] before:duration-200 before:ease-[cubic-bezier(0.23,1,0.32,1)] not-disabled:hover:before:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-foreground/50 disabled:cursor-default disabled:opacity-40 motion-safe:not-disabled:active:before:scale-[0.96] motion-safe:not-disabled:active:before:duration-75 pointer-coarse:h-9 pointer-coarse:min-w-8 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0 [&>span[aria-hidden]]:size-3.5"
+          className="relative isolate inline-flex h-6 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-md px-1.5 text-xs font-medium text-foreground tabular-nums outline-none select-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-foreground/8 before:backdrop-blur-md before:transition-[background-color,scale] before:duration-200 before:ease-(--ease-out) not-disabled:hover:before:bg-foreground/14 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint focus-visible:outline-solid disabled:cursor-default disabled:opacity-40 motion-safe:not-disabled:active:before:scale-[0.96] motion-safe:not-disabled:active:before:duration-75 pointer-coarse:h-9 pointer-coarse:min-w-8 pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1.5 pointer-coarse:after:-inset-y-1 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0 [&>span[aria-hidden]]:size-3.5"
         />
       }
     >
       {props.children}
     </Tooltip.Trigger>
-    <Tooltip.Content side="top" className={TIP_CLASS_NAME}>
-      {props.label}
-    </Tooltip.Content>
+    <Tooltip.Content side="top">{props.label}</Tooltip.Content>
   </Tooltip.Root>
+);
+
+interface MediaPlayChipProps {
+  isPaused: boolean;
+  /** Playback is waiting for more of the recording. */
+  isWaiting: boolean;
+  onToggle: () => void;
+}
+
+export const MediaPlayChip = (props: MediaPlayChipProps) => (
+  <MediaChip label={props.isPaused ? "Play" : "Pause"} onClick={props.onToggle}>
+    {props.isWaiting && !props.isPaused ? <Spinner /> : <PlayPauseIcon isPaused={props.isPaused} />}
+  </MediaChip>
+);
+
+interface MediaClockProps {
+  time: number;
+  duration: number;
+  /** Shown in place of the time when the recording can't play. */
+  failure: string | undefined;
+  className?: string;
+}
+
+export const MediaClock = (props: MediaClockProps) => (
+  <p
+    role={props.failure === undefined ? undefined : "status"}
+    className={cn(
+      "font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums",
+      props.className,
+    )}
+  >
+    {props.failure ?? (
+      <>
+        {getClock(props.time)}
+        <span> / {getClock(props.duration)}</span>
+      </>
+    )}
+  </p>
 );
 
 interface MediaToggleProps {
@@ -161,12 +210,14 @@ export const MediaSeekBar = (props: MediaSeekBarProps) => {
             onPointerUp={() => setIsScrubbing(false)}
             onPointerCancel={() => setIsScrubbing(false)}
             onKeyDown={(event) => {
-              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              if (event.metaKey || event.ctrlKey || event.altKey) return;
+              const getTarget = SEEK_KEYS.get(event.key);
+              if (getTarget === undefined && event.key !== " ") return;
               event.preventDefault();
-              seekTo(props.time + (event.key === "ArrowLeft" ? -SEEK_SECONDS : SEEK_SECONDS));
+              if (getTarget) seekTo(getTarget(props.time, props.duration));
             }}
             className={cn(
-              "group/seek -my-2 cursor-crosshair touch-none py-2 outline-none",
+              "group/seek -my-2 cursor-crosshair touch-none py-2 outline-none pointer-coarse:-mt-1.5 pointer-coarse:-mb-[33px] pointer-coarse:pt-1.5 pointer-coarse:pb-[33px]",
               props.isDisabled && "pointer-events-none",
             )}
           />
@@ -175,12 +226,12 @@ export const MediaSeekBar = (props: MediaSeekBarProps) => {
         <div className="relative h-[5px]">
           <div
             className={cn(
-              "absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-foreground/15 transition-[height,box-shadow] duration-150 ease-out group-hover/seek:h-[5px] group-focus-visible/seek:h-[5px] group-focus-visible/seek:ring-2 group-focus-visible/seek:ring-foreground/50 motion-reduce:transition-none",
-              isScrubbing && "h-[5px]",
+              "absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 scale-y-60 overflow-hidden rounded-full bg-foreground/15 transition-[scale] duration-150 ease-out forced-color-adjust-none group-hover/seek:scale-y-100 group-focus-visible/seek:scale-y-100 group-focus-visible/seek:outline-2 group-focus-visible/seek:outline-offset-2 group-focus-visible/seek:outline-faint motion-reduce:transition-none forced-colors:bg-[GrayText] forced-colors:group-focus-visible/seek:outline-[Highlight]",
+              isScrubbing && "scale-y-100",
             )}
           >
             <div
-              className="h-full origin-left bg-foreground"
+              className="h-full origin-left bg-foreground forced-colors:bg-[Highlight]"
               style={{ transform: `scaleX(${progress})` }}
             />
             {props.duration > 0 &&
@@ -190,7 +241,7 @@ export const MediaSeekBar = (props: MediaSeekBarProps) => {
                     <div
                       key={startTime}
                       aria-hidden
-                      className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-card"
+                      className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-card forced-colors:bg-[Canvas]"
                       style={{ left: `${(startTime / props.duration) * 100}%` }}
                     />
                   ),
@@ -199,26 +250,23 @@ export const MediaSeekBar = (props: MediaSeekBarProps) => {
           {aim !== undefined && (
             <div
               aria-hidden
-              className="pointer-events-none absolute top-1/2 h-3.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground"
+              className="pointer-events-none absolute top-1/2 h-3.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground forced-color-adjust-none forced-colors:bg-[CanvasText]"
               style={{ left: `${aim * 100}%` }}
             />
           )}
           <div
             aria-hidden
             className={cn(
-              "pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-foreground shadow-sm transition-[scale] duration-150 ease-out group-hover/seek:scale-100 group-focus-visible/seek:scale-100 motion-reduce:transition-none",
+              "pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-foreground shadow-sm transition-[scale] duration-150 ease-out forced-color-adjust-none group-hover/seek:scale-100 group-focus-visible/seek:scale-100 motion-reduce:transition-none forced-colors:bg-[CanvasText]",
               isScrubbing && "scale-100",
             )}
             style={{ left: `${progress * 100}%` }}
           />
         </div>
       </Tooltip.Trigger>
-      <Tooltip.Content
-        side="bottom"
-        className={cn(TIP_CLASS_NAME, "pointer-events-none font-mono tabular-nums")}
-      >
+      <Tooltip.Content side="bottom" className="pointer-events-none font-mono tabular-nums">
         {getClock((aim ?? progress) * props.duration)}
-        <span className="text-white/55"> / {getClock(props.duration)}</span>
+        <span className="opacity-55"> / {getClock(props.duration)}</span>
       </Tooltip.Content>
     </Tooltip.Root>
   );
