@@ -1,0 +1,13 @@
+test("a request settles", () => {
+  request();
+  settle();
+  expect(neverOverdrawn()).toBe(true);
+});
+
+test("two requests settle", () => {
+  request();
+  request();
+  settle();
+  settle();
+  expect(neverOverdrawn()).toBe(true);
+});
