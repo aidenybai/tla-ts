@@ -223,6 +223,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         ) !== undefined,
     );
   const statuses = new Map<bigint, number>();
+  const violatingFingerprints = new Set<bigint>();
   const fingerprintSet = { level: 1, leveled: 0, buckets: INITIAL_BUCKETS };
   const setStatus = (fingerprint: bigint, status: number) => {
     const old = statuses.get(fingerprint);
@@ -498,6 +499,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const expandState = (depth: number, isLeaf: boolean, successors: StateEntry[]) => {
     const entry = stack[depth];
     const state = entry.state;
+    if (violatingFingerprints.has(entry.fingerprint)) search.markViolating(state);
     evaluatedState = state;
     evaluatedLevel = entry.level;
     const source = stateWriter && search.getGraphState(state, entry.fingerprint, depth + 1);
@@ -545,6 +547,9 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
           }
           const failure = findCheckFailure(state, successor, status === 0);
           if (failure?.isViolated && isContinued) {
+            if (isInModel && failure.code === MESSAGE_CODE.invariantViolatedBehavior) {
+              violatingFingerprints.add(fingerprint);
+            }
             printTrace(failure.code, failure.text, failure.text, depth, successor);
             checker.continuedCode = failure.code;
             continue;

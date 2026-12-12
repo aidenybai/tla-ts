@@ -28,12 +28,13 @@ const WORKER = `const { register } = require("node:module");
     compileToJsTla: compile.compileToJsTla,
     runtime: prepare.prepareRuntime(workerData.directory),
     steps: prepare.SCRIPT_STEPS,
+    agentSteps: prepare.getAgentSteps("TRUE"),
   }));
   loading.then(() => parentPort.postMessage({ id: -1 }));
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
     try {
-      const model = spec.isTest262Host ? { steps: loaded.steps, entries: [], isTest262Host: true } : undefined;
+      const model = spec.isTest262Host ? { steps: loaded.steps, agentSteps: loaded.agentSteps, entries: [], isTest262Host: true } : undefined;
       const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: spec.isModule, model, learned: spec.learned });
       const appended = compiled.loadModule("ProgramCode").replace("\\n====", "\\n" + spec.appended + "\\n====");
       const code = spec.edit === undefined ? appended : appended.replace(new RegExp(spec.edit[0]), spec.edit[1]);
@@ -46,7 +47,8 @@ const WORKER = `const { register } = require("node:module");
         preparedModules: isChanged
           ? compiled.preparedModules.filter((prepared) => prepared.name !== "ProgramCode")
           : compiled.preparedModules,
-        learnEvalSource: isChanged ? undefined : compiled.learnEvalSource,
+        learnKeys: isChanged ? undefined : compiled.learnKeys,
+        answerHost: isChanged ? undefined : spec.answer === undefined ? compiled.answerHost : () => spec.answer,
         loadModule: (name) => (name === "ProgramCode" ? code : undefined),
         workers: 1,
         onPrint: (text) => prints.push(text),
@@ -97,6 +99,7 @@ interface Spec {
   isTest262Host?: boolean;
   edit?: [string, string];
   learned?: LearnedSource[];
+  answer?: string;
 }
 
 const checkSpec = (spec: Spec) =>
@@ -262,6 +265,101 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       const wrong = expected.replace("Asia/Tokyo", "asia/tokyo");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("learns the host's Intl answers for the locales that the program builds as it runs", () => {
+    const getSource = (expected: string) => `
+      const tags = ["de", "fr"].map((language) => language + "-CH");
+      const text = tags.map((tag) => new Intl.NumberFormat(tag, { maximumFractionDigits: 1 }).format(1234.56)).join("|");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "1'234.6|1'234,6";
+    const BOGUS = '[found |-> "error", error |-> "RangeError"]';
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("1'234,6", "1'234.6");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+
+    it("keeps a wrong answer that a run learns from out of the output", async () => {
+      const check = async (source: string, answer?: string) => {
+        const result = await checkSpec({
+          source: `"use strict";\n${source}`,
+          fileName: "spec.ts",
+          isModule: false,
+          appended: "",
+          answer,
+        });
+        return [result.status, result.message, result.prints];
+      };
+      expect(await check(getSource(expected), BOGUS)).toEqual(["success", undefined, []]);
+      const wrong = await check(getSource("1'234.6|1'234.6"), BOGUS);
+      expect(wrong[1]).toContain(THREW);
+      expect(wrong).toEqual(await check(getSource("1'234.6|1'234.6")));
+    });
+
+    const computed = [
+      [
+        'new Date("abcd".length * 1000).toLocaleString("de-DE")',
+        "1.1.1970, 00:00:04",
+        "1.1.1970, 00:00:05",
+      ],
+      [
+        'new Date("abcd".length * 1000).toLocaleString("en-US")',
+        "1/1/1970, 12:00:04 AM",
+        "1/1/1970, 12:00:05 AM",
+      ],
+      [
+        '[new Date("abcd".length * 1000)].toLocaleString("de-DE")',
+        "1.1.1970, 00:00:04",
+        "1.1.1970, 00:00:05",
+      ],
+      [
+        'new Intl.DateTimeFormat("de", { timeZone: "UTC" }).format(Date.UTC([2024].length))',
+        "1.1.1901",
+        "1.1.1900",
+      ],
+      ['new Intl.NumberFormat("en-US").format(Math.PI)', "3.142", "3.14159"],
+      ['new Intl.NumberFormat("en").format("abc".length ** 10)', "59,049", "59049"],
+      ['new Intl.NumberFormat(["d", "e"].join("")).format(1234.5)', "1.234,5", "1,234.5"],
+      [
+        'new Intl.DurationFormat("en", { numberingSystem: ["ar", "ab"].join("") }).format({ hours: 12 })',
+        "\u0661\u0662 hr",
+        "12 hr",
+      ],
+      ['Intl.getCanonicalLocales(["de", "AT"].join("-")).join()', "de-AT", "de-at"],
+      ['"I".toLocaleLowerCase(["t", "r"].join(""))', "\u0131", "i"],
+      ['String.fromCharCode(105).toLocaleUpperCase("tr")', "\u0130", "I"],
+    ];
+    const getComputed = (expression: string, answer: string) =>
+      `const value = ${expression};\nif (value !== ${JSON.stringify(answer)}) throw new Error(value);`;
+
+    it.each(computed)("agrees with Node on %s", async (expression, answer) => {
+      expect(runInNewContext(expression)).toBe(answer);
+      expect((await checkScript(getComputed(expression, answer))).message).toBeUndefined();
+    });
+
+    it.each(computed)("rejects another result of %s", async (expression, _answer, wrong) => {
+      expect(runInNewContext(expression)).not.toBe(wrong);
+      expect((await checkScript(getComputed(expression, wrong))).message).toContain(THREW);
+    });
+
+    it("stops as before at a key whose host call it can't rebuild", async () => {
+      const source = `
+        const words = ["a", "b"].map((word) => word + "c");
+        if (new Intl.Collator("de").compare(words[0], words[1]) !== -1) throw new Error("order");
+      `;
+      expect(new Intl.Collator("de").compare("ac", "bc")).toBe(-1);
+      expect((await checkScript(source)).message).toContain(
+        "tla-ts can't model a value the host's Intl table leaves out",
+      );
     });
   });
 
@@ -1942,14 +2040,8 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       );
     });
 
-    it("stops at a locale-sensitive method and at a computed date string outside ECMA-262's formats", async () => {
-      expect(
-        (await checkScript('new Date("abcd".length * 1000).toLocaleString("de-DE");')).message,
-      ).toContain("tla-ts can't");
+    it("stops at a computed date string outside ECMA-262's formats", async () => {
       expect((await checkScript('Date.parse("Thu Jan 01 " + 1970);')).message).toContain(
-        "tla-ts can't",
-      );
-      expect((await checkScript('"I".toLocaleLowerCase(["t", "r"].join(""));')).message).toContain(
         "tla-ts can't",
       );
     });
@@ -2050,12 +2142,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         (await checkScript('if ([1234.5].toLocaleString() !== "1234.5") throw new Error("other");'))
           .message,
       ).toContain(THREW);
-    });
-
-    it("stops at an element whose toLocaleString formats a value the program computes", async () => {
-      expect(
-        (await checkScript('[new Date("abcd".length * 1000)].toLocaleString("de-DE");')).message,
-      ).toContain("tla-ts can't");
     });
   });
 
@@ -2470,6 +2556,27 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       const source =
         "declare function setTimeout(callback: () => void): unknown; const timer = setTimeout(() => {});";
       expect((await checkScript(source)).message).toContain("tla-ts can't");
+    });
+  });
+
+  describe("runs a program whose object has a property named setTimeout", () => {
+    const getSource = (expected: string) => `
+      declare function setTimeout(callback: () => void): void;
+      const log: string[] = [];
+      const host = { setTimeout: (name: string) => log.push(name) };
+      host.setTimeout("own");
+      setTimeout(() => {
+        log.push("timer");
+        if (log.join() !== "${expected}") throw new Error(log.join());
+      });
+    `;
+
+    it("agrees with Node", async () => {
+      expect((await checkScript(getSource("own,timer"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkScript(getSource("timer,own"))).message).toContain(THREW);
     });
   });
 
@@ -2894,16 +3001,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
     });
 
-    it("stops at a constructor whose options the host's table leaves out", async () => {
-      const source = 'new Intl.DurationFormat("en", { numberingSystem: ["ar", "ab"].join("") });';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
-    });
-
-    it("stops at a locale that the program doesn't write", async () => {
-      const source = 'Intl.getCanonicalLocales(["de", "AT"].join("-"));';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
-    });
-
     describe("rejects a string that isn't a tag as Node does", () => {
       const getInnerSource = (expected: string) => `
         let names = "";
@@ -3232,12 +3329,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       const expected = `${read}|true|true|TypeError;RangeError;TypeError;RangeError;TypeError;`;
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
     });
-
-    it("stops at a format of a date that the host's table leaves out", async () => {
-      const source =
-        'new Intl.DateTimeFormat("de", { timeZone: "UTC" }).format(Date.UTC([2024].length));';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
-    });
   });
 
   describe("answers Intl's methods from the host's Intl for the literals a program writes", () => {
@@ -3289,11 +3380,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       const expected =
         "-1.234,50\\u00a0€|minusSign,integer,group,integer,decimal,fraction,literal,currency|12,345.678|2|a, b, or c|tomorrow|-1|en-GB|en-Latn-GB|Jan 1, 1970|Hi+there|TypeError;RangeError;TypeError;RangeError;";
       expect((await checkScript(getSource(expected))).message).toContain(THREW);
-    });
-
-    it("stops at a value that the program doesn't write", async () => {
-      const source = 'new Intl.NumberFormat("en-US").format(Math.PI);';
-      expect((await checkScript(source)).message).toContain("tla-ts can't");
     });
 
     const getCompareSource = (count: number) => `
@@ -3412,11 +3498,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       it("rejects another result", async () => {
         expect((await checkScript(getSource("1.234,5,6|7|0|-1|İ|i"))).message).toContain(THREW);
       });
-
-      it("stops at a case mapping of a string that the program doesn't write", async () => {
-        const source = 'String.fromCharCode(105).toLocaleUpperCase("tr");';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
-      });
     },
   );
 
@@ -3446,11 +3527,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource("1.234,5|50%|NaN|en-US|($5.00)"))).message).toContain(
           THREW,
         );
-      });
-
-      it("stops at a locale that the program joins of parts", async () => {
-        const source = 'new Intl.NumberFormat(["d", "e"].join("")).format(1);';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
       });
     },
   );
@@ -3503,11 +3579,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
             .message,
         ).toContain(THREW);
       });
-
-      it("stops at a time value that the program doesn't write", async () => {
-        const source = 'new Date("abcd".length * 1000).toLocaleString("en-US");';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
-      });
     },
   );
 
@@ -3531,11 +3602,6 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       it("rejects another result", async () => {
         const expected = "1,024|4,294,967,295 yrs|9,007,199,254,740,990";
         expect((await checkScript(getSource(expected))).message).toContain(THREW);
-      });
-
-      it("stops at a value that arithmetic of a computed value makes", async () => {
-        const source = 'new Intl.NumberFormat("en").format("abc".length ** 10);';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
       });
     },
   );
@@ -3567,14 +3633,17 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource("RangeError;RangeError;"))).message).toContain(THREW);
       });
 
-      it("stops at a range of time values that the program doesn't write", async () => {
-        const source = 'new Intl.DateTimeFormat("de").formatRange(0, "abcd".length * 1000);';
-        expect((await checkScript(source)).message).toContain("tla-ts can't");
+      it("learns a range of time values that the program doesn't write", async () => {
+        const getRange = (expected: string) =>
+          `const range = new Intl.DateTimeFormat("de").formatRange(0, "abcd".length * 1000);\nif (range !== "${expected}") throw new Error(range);`;
+        expect(() => runInNewContext(getRange("1.1.1970"))).not.toThrow();
+        expect((await checkScript(getRange("1.1.1970"))).message).toBeUndefined();
+        expect((await checkScript(getRange("1.1.1970 – 1.1.1970"))).message).toContain(THREW);
       });
     },
   );
 
-  describe("records the host's Intl answers to its table's bound, and stops past it", () => {
+  describe("records the host's Intl answers to its table's bound, and learns past it", () => {
     const getSource = (count: number, expected: string) => `
       const values = [${Array.from({ length: count }, (_value, index) => index + 1).join(", ")}];
       const range = new Intl.NumberFormat().formatRange(1, values.length > 1 ? 2 : 1);
@@ -3589,10 +3658,10 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(32, "1-2"))).message).toContain(THREW);
     });
 
-    it.each([33, 3000])("stops at a range of %i numbers, past the bound", async (count) => {
-      expect((await checkScript(getSource(count, "1–2"))).message).toContain(
-        "tla-ts can't model a value the host's Intl table leaves out",
-      );
+    it.each([33, 3000])("learns a range of %i numbers, past the bound", async (count) => {
+      expect(() => runInNewContext(getSource(count, "1–2"))).not.toThrow();
+      expect((await checkScript(getSource(count, "1–2"))).message).toBeUndefined();
+      expect((await checkScript(getSource(count, "1-2"))).message).toContain(THREW);
     });
   });
 
@@ -5255,19 +5324,52 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       );
     });
 
-    it("stops where a notify wakes an Atomics.waitAsync, whose promise Node resolves in a task", async () => {
+    describe("resolves the waits that notifies wake in one task, as V8 does", () => {
+      const getSource = (expected: string) => `
+        const shared = new Int32Array(new SharedArrayBuffer(8));
+        const log: string[] = [];
+        const first = Atomics.waitAsync(shared, 0, 0).value;
+        const second = Atomics.waitAsync(shared, 1, 0).value;
+        first.then((value) => {
+          log.push("first " + value);
+          Promise.resolve().then(() => log.push("after first"));
+        });
+        second.then((value) => log.push("second " + value));
+        log.push("woke " + Atomics.notify(shared, 0));
+        Promise.resolve().then(() => log.push("job"));
+        log.push("woke " + Atomics.notify(shared, 1));
+        await Promise.resolve();
+        log.push("tick");
+        await second;
+        await Promise.resolve();
+        const result = log.join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        expect(
+          (await checkModule(getSource("woke 1,woke 1,job,tick,first ok,second ok,after first")))
+            .message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(
+          (await checkModule(getSource("woke 1,woke 1,job,tick,first ok,after first,second ok")))
+            .message,
+        ).toContain(THREW);
+      });
+    });
+
+    it("stops where a timer and a notify's task both wait, which Node runs in an order its clock decides", async () => {
       const result = await checkModule(`
         const shared = new Int32Array(new SharedArrayBuffer(4));
-        let seen = "none";
-        Atomics.waitAsync(shared, 0, 0).value.then((value) => {
-          seen = value;
-        });
+        Atomics.waitAsync(shared, 0, 0).value.then(() => {});
+        setTimeout(() => {}, 0);
         Atomics.notify(shared, 0);
-        await Promise.resolve();
-        if (seen !== "none") throw new Error(seen);
       `);
       expect(result.message).toContain(
-        "tla-ts can't tell when the host resolves a wait that a notify wakes, which it does in a task of its own",
+        "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages",
       );
     });
 
@@ -6296,6 +6398,13 @@ describe.concurrent("gives test262's host a $262 whose createRealm makes a new c
     }
   });
 
+  it("stops where a test starts one of test262's agents, which run in parallel", async () => {
+    const source = `$262.agent.start("");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't model test262's agents, which run in parallel",
+    );
+  });
+
   const getRealmSource = (expected: string) => `
     const other = Reflect.get(globalThis, "$262").createRealm();
     const result = [other === globalThis, other.Array === Array, Object.getPrototypeOf(other.Array.prototype) === other.Object.prototype, other.Array.isArray(new Array()), new other.Array() instanceof Array].join();
@@ -6320,6 +6429,89 @@ describe.concurrent("gives test262's host a $262 whose createRealm makes a new c
       (await checkScript(getRealmSource("false,false,true,true,true"), true, "", "spec.ts", true))
         .message,
     ).toContain(THREW);
+  });
+});
+
+describe.concurrent("suspends test262's agent where it calls $262.agent's methods", () => {
+  const PROGRAM = `
+    const agent = $262.agent;
+    const log = [];
+    function poll(n) { let last = 1; for (let i = 0; i < n; i++) last = agent.getReport(); return last; }
+    log.push(poll(2));
+    function withDefault(x = agent.getReport()) { return x; }
+    log.push(withDefault());
+    const object = { method() { return agent.getReport(); } };
+    log.push(object.method());
+    function thrower() { agent.sleep(1); throw new Error("thrown"); }
+    try { thrower(); } catch (error) { log.push(error.message); } finally { log.push("finally"); }
+    function outer() { let x = 1; function inner() { agent.sleep(1); return x; } x = 2; return inner(); }
+    log.push(outer());
+    function add(a, b) { return a + b; }
+    log.push(add(agent.getReport() === null ? 1 : 2, add(3, (agent.sleep(1), 4))));
+    function depth(n) { if (n === 0) { agent.sleep(1); return 0; } return 1 + depth(n - 1); }
+    log.push(depth(3));
+    const bound = add.bind(null, 10);
+    function viaBound() { agent.sleep(1); return bound(5); }
+    log.push(viaBound());
+    class Counter { count = 7; read() { agent.sleep(1); return this.count; } }
+    log.push(new Counter().read());
+    for (let i = 0; i < 2; i++) { const j = i; log.push((() => { agent.sleep(1); return j; })()); }
+    function locals(a) { let b = a + 1; agent.sleep(1); b += a; return a * 10 + b; }
+    log.push(locals(1));
+    const fromOther = new ($262.createRealm().Function)("agent", "agent.sleep(1); return [] instanceof Array;");
+    log.push(fromOther(agent), [] instanceof Array);
+  `;
+  const getSource = (expected: string) =>
+    `${PROGRAM}\nif (log.join() !== ${JSON.stringify(expected)}) throw new Error(log.join());`;
+  const getNewGlobal = () => runInContext("globalThis", createContext(constants.DONT_CONTEXTIFY));
+  const node: string = runInContext(
+    `${PROGRAM}\nlog.join()`,
+    Object.assign(createContext(constants.DONT_CONTEXTIFY), {
+      $262: { agent: { getReport: () => null, sleep: () => {} }, createRealm: getNewGlobal },
+    }),
+  );
+
+  it("agrees with Node", async () => {
+    expect(node).toBe(",,,thrown,finally,2,8,3,15,7,0,1,13,true,true");
+    expect((await checkScript(getSource(node), true, "", "spec.ts", true)).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    const wrong = node.replace("13,true,true", "13,true,false");
+    expect((await checkScript(getSource(wrong), true, "", "spec.ts", true)).message).toContain(
+      THREW,
+    );
+  });
+
+  it("stops where it suspends in a call that the host or a generator makes", async () => {
+    const calls = [
+      "({ get value() { return agent.getReport(); } }).value;",
+      "[1].forEach(() => agent.sleep(1));",
+      "(function* () { agent.sleep(1); })().next();",
+      "(async () => { agent.sleep(1); })();",
+      "new (function () { agent.sleep(1); })();",
+    ];
+    for (const call of calls) {
+      const source = `const agent = $262.agent;\n${call}`;
+      expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+        "tla-ts can't suspend test262's agent other than in calls of its own functions",
+      );
+    }
+  });
+
+  it("stops where it suspends in eval code", async () => {
+    const source = `const agent = $262.agent;\neval("agent.sleep(1)");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't suspend test262's agent in eval code",
+    );
+  });
+
+  it("reports a main agent that waits forever for a report", async () => {
+    const source = `const agent = $262.agent;
+      while (agent.getReport() === null) agent.sleep(1);`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).status).toBe(
+      "liveness-violation",
+    );
   });
 });
 

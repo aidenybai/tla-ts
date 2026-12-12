@@ -1,8 +1,14 @@
 import { IconChevronSm, IconX } from "@pierre/icons";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
-import { getClock, MediaChip, MediaMuteChip, MediaSeekBar, MediaSpeedChip } from "./media-controls";
-import { PlayPauseIcon } from "./play-pause-icon";
+import {
+  MediaChip,
+  MediaClock,
+  MediaMuteChip,
+  MediaPlayChip,
+  MediaSeekBar,
+  MediaSpeedChip,
+} from "./media-controls";
 
 interface TourControlsProps {
   voiceRef: RefObject<HTMLAudioElement | null>;
@@ -21,6 +27,7 @@ export const TourControls = (props: TourControlsProps) => {
   const voiceRef = props.voiceRef;
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [hasFailed, setHasFailed] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -42,14 +49,20 @@ export const TourControls = (props: TourControlsProps) => {
     const read = () => {
       setTime(voice.currentTime);
       setDuration(Number.isFinite(voice.duration) ? voice.duration : 0);
+      setHasFailed(voice.error !== null);
     };
     read();
     voice.addEventListener("timeupdate", read);
     voice.addEventListener("durationchange", read);
+    voice.addEventListener("error", read);
+    voice.addEventListener("loadstart", read);
     return () => {
       voice.removeEventListener("timeupdate", read);
       voice.removeEventListener("durationchange", read);
+      voice.removeEventListener("error", read);
+      voice.removeEventListener("loadstart", read);
       voice.playbackRate = 1;
+      voice.muted = false;
     };
   }, [voiceRef]);
 
@@ -57,7 +70,7 @@ export const TourControls = (props: TourControlsProps) => {
     <div
       ref={rootRef}
       role="group"
-      aria-label="Tour"
+      aria-label="Playback"
       onPointerEnter={(event) => event.pointerType === "mouse" && setIsOpen(true)}
       onPointerLeave={(event) => event.pointerType === "mouse" && setIsOpen(false)}
       onFocusCapture={(event) => event.target.matches(":focus-visible") && setIsOpen(true)}
@@ -76,31 +89,30 @@ export const TourControls = (props: TourControlsProps) => {
         props.className,
       )}
     >
-      <div className="flex items-center gap-1.5">
-        <MediaChip label={props.isPaused ? "Play" : "Pause"} onClick={props.onToggle}>
-          <PlayPauseIcon isPaused={props.isPaused} />
-        </MediaChip>
+      <div className="flex items-center gap-1.5 pointer-coarse:gap-3">
+        <MediaPlayChip isPaused={props.isPaused} isWaiting={false} onToggle={props.onToggle} />
         <div
           inert={!isOpen}
           className={cn(
-            "flex items-center gap-1.5 transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-opacity",
+            "flex items-center transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-opacity",
             !isOpen && "pointer-events-none translate-y-1 opacity-0",
           )}
         >
           <MediaMuteChip audioRef={voiceRef} />
         </div>
-        <p
+        <MediaClock
+          time={time}
+          duration={duration}
+          failure={hasFailed ? "The narration didn’t load" : undefined}
           className={cn(
-            "font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums transition-[translate] duration-300 ease-out motion-reduce:transition-none",
-            !isOpen && "-translate-x-8",
+            "transition-[translate] duration-300 ease-out motion-reduce:transition-none max-[23rem]:sr-only [&>span]:max-[26rem]:sr-only",
+            !isOpen && "-translate-x-8 pointer-coarse:-translate-x-11",
           )}
-        >
-          {getClock(time)} / {getClock(duration)}
-        </p>
+        />
         <div
           inert={!isOpen}
           className={cn(
-            "ms-auto flex items-center gap-1.5 transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-opacity",
+            "ms-auto flex items-center gap-1.5 pointer-coarse:gap-3 transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-opacity",
             !isOpen && "pointer-events-none translate-y-1 opacity-0",
           )}
         >

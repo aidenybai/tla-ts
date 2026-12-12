@@ -15,8 +15,11 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { TourControls } from "./tour-controls";
 
 const ZOOM = 1.5;
+const LEAST_ZOOM = 0.8;
 const BRACE_PX = 18;
 const NOTE_PX = 300;
+const SIDE_NOTE_PX = 220;
+const CONTROLS_PX = 76;
 const NOTE_LETTER_PX = 11;
 const NOTE_LINE_PX = 32;
 const BOARD_ROOM_PX = 150;
@@ -64,7 +67,11 @@ interface Bounds {
   right: number;
   bottom: number;
   rootWidth: number;
+  rootHeight: number;
 }
+
+const getNoteHeight = (note: string, width: number) =>
+  Math.ceil((note.length * NOTE_LETTER_PX) / width) * NOTE_LINE_PX;
 
 const getBounds = (targets: Element[]) => {
   const range = document.createRange();
@@ -185,13 +192,17 @@ interface BraceProps {
   path: string;
   left: number;
   top: number;
+  isFlipped?: boolean;
 }
 
 const TourBrace = (props: BraceProps) => (
   <svg
     aria-hidden
     style={{ left: props.left, top: props.top }}
-    className="absolute size-px overflow-visible fill-none stroke-muted-foreground stroke-2"
+    className={cn(
+      "absolute size-px overflow-visible fill-none stroke-muted-foreground stroke-2",
+      props.isFlipped && "-scale-x-100",
+    )}
   >
     <path
       d={props.path}
@@ -204,39 +215,54 @@ const TourBrace = (props: BraceProps) => (
   </svg>
 );
 
+const getBelowWidth = (bounds: Bounds) => Math.min(NOTE_PX, bounds.rootWidth - 2 * EDGE_PX);
+
+const getBelowNoteTop = (note: string, bounds: Bounds) =>
+  Math.min(
+    bounds.bottom + BRACE_PX + 12,
+    bounds.rootHeight - CONTROLS_PX - getNoteHeight(note, getBelowWidth(bounds)),
+  );
+
 interface StickerProps {
   sticker: Sticker;
   isShown: boolean;
+  top?: number;
 }
 
-const TourSticker = (props: StickerProps) => (
-  <div
-    className={cn(
-      "absolute bottom-12 left-0 flex items-center gap-1 transition-[translate,rotate] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] motion-reduce:transition-none starting:-translate-x-full starting:-rotate-12",
-      !props.isShown &&
-        "-translate-x-full -rotate-12 duration-300 ease-[cubic-bezier(0.645,0.045,0.355,1)]",
-    )}
-  >
-    <img
-      src={props.sticker.src}
-      width={props.sticker.width}
-      height={props.sticker.height}
-      alt=""
-      className="-ml-3 h-auto w-28 rotate-6 sm:w-40"
-    />
-    <svg viewBox="0 0 48 24" className="w-12 shrink-0 fill-none stroke-muted-foreground stroke-2">
-      <path
-        d="M46,16C34,5 16,5 3,14M13,13L3,14L7,4"
-        pathLength={1}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeDasharray={1}
-        className="motion-safe:animate-draw-in"
+const TourSticker = (props: StickerProps) => {
+  const [top, setTop] = useState(props.top);
+  if (props.top !== undefined && props.top !== top) setTop(props.top);
+  return (
+    <div
+      style={top === undefined ? undefined : { top, bottom: CONTROLS_PX }}
+      className={cn(
+        "absolute left-0 flex gap-1 transition-[translate,rotate] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] motion-reduce:transition-none starting:-translate-x-full starting:-rotate-12",
+        top === undefined ? "bottom-12 items-center" : "items-start overflow-hidden",
+        !props.isShown &&
+          "-translate-x-full -rotate-12 duration-300 ease-[cubic-bezier(0.645,0.045,0.355,1)]",
+      )}
+    >
+      <img
+        src={props.sticker.src}
+        width={props.sticker.width}
+        height={props.sticker.height}
+        alt=""
+        className="-ml-3 h-auto w-28 rotate-6 max-[23rem]:w-20 sm:short:w-24 sm:tall:w-40"
       />
-    </svg>
-    <TourNote text={props.sticker.note} className="rotate-2" />
-  </div>
-);
+      <svg viewBox="0 0 48 24" className="w-12 shrink-0 fill-none stroke-muted-foreground stroke-2">
+        <path
+          d="M46,16C34,5 16,5 3,14M13,13L3,14L7,4"
+          pathLength={1}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={1}
+          className="motion-safe:animate-draw-in"
+        />
+      </svg>
+      <TourNote text={props.sticker.note} className="rotate-2" />
+    </div>
+  );
+};
 
 interface CalloutProps {
   step: TourStep;
@@ -247,12 +273,21 @@ interface CalloutProps {
 const TourCallout = (props: CalloutProps) => {
   const bounds = props.bounds;
   const step = props.step;
-  const place =
-    step.place === "before" && bounds.rootWidth - bounds.right >= BOARD_ROOM_PX
-      ? "beside"
-      : step.place;
   const width = bounds.right - bounds.left;
   const height = bounds.bottom - bounds.top;
+  const floor = bounds.rootHeight - CONTROLS_PX;
+  const belowWidth = getBelowWidth(bounds);
+  const beforeWidth = width - 64;
+  const sideWidth = Math.min(SIDE_NOTE_PX, bounds.left - BRACE_PX - 30);
+  const place =
+    step.place !== "before"
+      ? step.place
+      : bounds.rootWidth - bounds.right >= BOARD_ROOM_PX
+        ? "beside"
+        : bounds.bottom + 18 + getNoteHeight(step.note, beforeWidth) > floor &&
+            sideWidth >= BOARD_ROOM_PX
+          ? "aside"
+          : "before";
   return (
     <div aria-live="polite">
       {place === "beside" && (
@@ -274,6 +309,26 @@ const TourCallout = (props: CalloutProps) => {
           </div>
         </>
       )}
+      {place === "aside" && (
+        <>
+          <TourBrace
+            path={getUprightBrace(height + 8)}
+            left={bounds.left - 8}
+            top={bounds.top - 4}
+            isFlipped
+          />
+          <div
+            style={{
+              left: bounds.left - BRACE_PX - 18 - sideWidth,
+              top: bounds.top + 8,
+              width: sideWidth,
+            }}
+            className="absolute rotate-2 text-right"
+          >
+            <TourNote text={step.note} />
+          </div>
+        </>
+      )}
       {place === "below" && (
         <>
           <TourBrace path={getFlatBrace(width)} left={bounds.left} top={bounds.bottom + 6} />
@@ -282,12 +337,12 @@ const TourCallout = (props: CalloutProps) => {
               left: Math.max(
                 EDGE_PX,
                 Math.min(
-                  bounds.left + width / 2 - NOTE_PX / 2,
-                  bounds.rootWidth - NOTE_PX - EDGE_PX,
+                  bounds.left + width / 2 - belowWidth / 2,
+                  bounds.rootWidth - belowWidth - EDGE_PX,
                 ),
               ),
-              top: bounds.bottom + BRACE_PX + 12,
-              width: NOTE_PX,
+              top: getBelowNoteTop(step.note, bounds),
+              width: belowWidth,
             }}
             className="absolute -rotate-1 text-center"
           >
@@ -299,7 +354,11 @@ const TourCallout = (props: CalloutProps) => {
         <>
           <TourInk path={ARROW} left={bounds.left + 8} top={bounds.bottom + 8} />
           <div
-            style={{ left: bounds.left + 60, top: bounds.bottom + 18, width: width - 64 }}
+            style={{
+              left: bounds.left + 60,
+              top: Math.min(bounds.bottom + 18, floor - getNoteHeight(step.note, beforeWidth)),
+              width: beforeWidth,
+            }}
             className="absolute -rotate-2"
           >
             <TourNote text={step.note} />
@@ -307,8 +366,11 @@ const TourCallout = (props: CalloutProps) => {
         </>
       )}
       {place === "center" && !step.panel && (
-        <div className="pointer-events-auto absolute inset-0 grid place-items-center px-6">
-          <div className="flex max-w-md flex-col items-center gap-6 text-center">
+        <div
+          style={{ paddingBottom: CONTROLS_PX }}
+          className="pointer-events-auto absolute inset-0 grid place-items-center px-6"
+        >
+          <div className="flex max-w-md flex-col items-center gap-6 text-center short:gap-3">
             <div className="flex flex-col items-center gap-3">
               <p className="font-pixel text-4xl text-foreground">{step.title}</p>
               <p className="text-lg text-pretty text-muted-foreground">
@@ -393,11 +455,27 @@ interface PanelProps {
 const TourPanel = (props: PanelProps) => {
   const stageRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const [hasOpened, setHasOpened] = useState(false);
   const [isSettled, setIsSettled] = useState(false);
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const isOpen = props.isOpen;
   if (isOpen && !hasOpened) setHasOpened(true);
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const sheet = sheetRef.current;
+    if (!stage || !sheet) return;
+    const fit = () => {
+      sheet.style.zoom = "";
+      sheet.style.zoom = String(
+        Math.min(1, (stage.clientHeight - EDGE_PX - CONTROLS_PX) / sheet.offsetHeight),
+      );
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [hasOpened]);
   useLayoutEffect(() => {
     const stage = stageRef.current;
     const panel = panelRef.current;
@@ -421,6 +499,7 @@ const TourPanel = (props: PanelProps) => {
     <div
       ref={stageRef}
       inert={!isOpen}
+      style={{ paddingTop: EDGE_PX, paddingBottom: CONTROLS_PX }}
       className={cn(
         "absolute inset-0 grid place-items-center px-6",
         isOpen && "pointer-events-auto",
@@ -431,7 +510,7 @@ const TourPanel = (props: PanelProps) => {
         data-settled={isSettled || (isReduced && isOpen) ? "" : undefined}
         className={cn("group/panel w-full max-w-xl", isReduced && !isOpen && "invisible")}
       >
-        {props.children}
+        <div ref={sheetRef}>{props.children}</div>
       </div>
     </div>
   );
@@ -442,7 +521,7 @@ interface Shown {
   bounds: Bounds;
 }
 
-const BOUNDS_KEYS = ["left", "top", "right", "bottom", "rootWidth"] as const;
+const BOUNDS_KEYS = ["left", "top", "right", "bottom", "rootWidth", "rootHeight"] as const;
 
 const MOVING_PROPERTIES = new Set(["transform", "translate", "scale", "width", "height"]);
 
@@ -516,19 +595,30 @@ export const Tour = (props: TourProps) => {
       const view = scroller.getBoundingClientRect();
       const pointX = plain.left - base.left;
       const pointY = (plain.top + plain.bottom) / 2 - base.top;
-      const zoomBy = Math.max(
-        1,
-        Math.min(ZOOM, (view.width - 2 * (plain.left - view.left)) / (plain.right - plain.left)),
+      const noteRoom =
+        BRACE_PX + 22 + getNoteHeight(step.note, Math.min(NOTE_PX, view.width - 2 * EDGE_PX));
+      const zoomBy = Math.min(
+        Math.max(
+          1,
+          Math.min(ZOOM, (view.width - 2 * (plain.left - view.left)) / (plain.right - plain.left)),
+        ),
+        Math.max(
+          LEAST_ZOOM,
+          (view.height - CONTROLS_PX - noteRoom - EDGE_PX) / (plain.bottom - plain.top),
+        ),
+      );
+      const halfHeight = (zoomBy * (plain.bottom - plain.top)) / 2;
+      const middle = Math.max(
+        halfHeight + EDGE_PX,
+        Math.min(view.height * 0.4, view.height - CONTROLS_PX - noteRoom - halfHeight),
       );
       zoom.style.transform = applied;
       zoom.getBoundingClientRect();
       zoom.style.transition = "";
       zoom.style.transform = isZoomed
-        ? `translate(${pointX * (1 - zoomBy)}px, ${view.top + view.height * 0.4 - base.top - zoomBy * pointY}px) scale(${zoomBy})`
+        ? `translate(${pointX * (1 - zoomBy)}px, ${view.top + middle - base.top - zoomBy * pointY}px) scale(${zoomBy})`
         : "";
-      const room =
-        (BRACE_PX + 22 + Math.ceil((step.note.length * NOTE_LETTER_PX) / NOTE_PX) * NOTE_LINE_PX) /
-        (zoomBy * (targets.at(0)?.currentCSSZoom ?? 1));
+      const room = noteRoom / (zoomBy * (targets.at(0)?.currentCSSZoom ?? 1));
       if (isZoomed && step.place === "below")
         for (
           let pushed = targets.at(-1)?.nextElementSibling;
@@ -551,6 +641,7 @@ export const Tour = (props: TourProps) => {
       right: Math.round(Math.min(found.right - frame.left, frame.width - EDGE_PX)),
       bottom: Math.round(found.bottom - frame.top),
       rootWidth: Math.round(frame.width),
+      rootHeight: Math.round(frame.height),
     };
     setShown((current) =>
       current?.step === props.step &&
@@ -579,17 +670,31 @@ export const Tour = (props: TourProps) => {
   useEffect(() => {
     overlayRef.current?.focus({ preventScroll: true });
   }, []);
+  const handleKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === "Escape") props.onClose();
+  });
+  useEffect(() => {
+    addEventListener("keydown", handleKey, true);
+    return () => removeEventListener("keydown", handleKey, true);
+  }, []);
   const followVoice = useEffectEvent((voice: HTMLAudioElement) => {
     if (voice.paused) return;
     const spoken = props.steps.findLastIndex((found) => found.startsAt <= voice.currentTime);
     if (spoken !== props.step) props.onStepChange(spoken);
   });
+  const handleStop = useEffectEvent(() => props.onPausedChange(true));
   useEffect(() => {
     const voice = voiceRef.current;
     if (!voice) return;
     const follow = () => followVoice(voice);
     voice.addEventListener("timeupdate", follow);
-    return () => voice.removeEventListener("timeupdate", follow);
+    voice.addEventListener("ended", handleStop);
+    voice.addEventListener("error", handleStop);
+    return () => {
+      voice.removeEventListener("timeupdate", follow);
+      voice.removeEventListener("ended", handleStop);
+      voice.removeEventListener("error", handleStop);
+    };
   }, [voiceRef]);
   const showStep = (next: number) => {
     const voice = voiceRef.current;
@@ -600,8 +705,10 @@ export const Tour = (props: TourProps) => {
   return (
     <div
       ref={overlayRef}
+      role="dialog"
+      aria-modal
+      aria-label="Tour"
       tabIndex={-1}
-      onKeyDown={(event) => event.key === "Escape" && props.onClose()}
       className="pointer-events-none absolute inset-0 z-20 outline-none"
     >
       <div
@@ -627,6 +734,13 @@ export const Tour = (props: TourProps) => {
                 key={innerStep.startsAt}
                 sticker={innerStep.sticker}
                 isShown={props.step === index}
+                top={
+                  innerStep.place === "below" && shown?.step === index
+                    ? getBelowNoteTop(innerStep.note, shown.bounds) +
+                      getNoteHeight(innerStep.note, getBelowWidth(shown.bounds)) +
+                      8
+                    : undefined
+                }
               />
             ),
         )}
@@ -656,8 +770,10 @@ export const Tour = (props: TourProps) => {
         step={props.step}
         isPaused={isPaused}
         onToggle={() => {
-          if (isPaused) void voiceRef.current?.play().catch(() => undefined);
-          else voiceRef.current?.pause();
+          const voice = voiceRef.current;
+          if (isPaused && voice?.error) voice.load();
+          if (isPaused) void voice?.play().catch(() => props.onPausedChange(true));
+          else voice?.pause();
           props.onPausedChange(!isPaused);
         }}
         onPrevious={() => {
