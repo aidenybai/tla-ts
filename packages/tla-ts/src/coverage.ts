@@ -50,6 +50,8 @@ import {
   isElementOf,
   isElementOfWith,
   isEmptySet,
+  MAXIMUM_INTEGER,
+  isFiniteSet,
   isCostedSet,
   isElementOfSetLikeTlc,
   isReducibleSet,
@@ -1631,7 +1633,58 @@ const chargeIsEmpty = (coverage: Coverage, set: Value): boolean | undefined => {
   }
 };
 
-// TLC's getRandomSubset keeps the cost model of the set it draws from, after SetOfFcnsOrRcdsValue charges its draws and the conversion of each constituent, or toSetEnum charges the conversion.
+// TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records or tuples asks isEmpty of each component it finds finite.
+export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
+  if (typeof set !== "object") return isFiniteSet(set);
+  switch (set.kind) {
+    case "Union": {
+      const elements = toFiniteSet(set.base).elements;
+      const enumerator = createEnumerator(coverage, set.base, elements.length, false);
+      for (let index = 0; index < elements.length; index++) {
+        enumerator.next();
+        if (!chargeIsFinite(coverage, elements[index])) return false;
+      }
+      enumerator.next();
+      return true;
+    }
+    case "SetOperation":
+      if (set.operator === "\\cup") {
+        return chargeIsFinite(coverage, set.left) && chargeIsFinite(coverage, set.right);
+      }
+      if (chargeIsFinite(coverage, set.left)) return true;
+      return chargeIsFinite(coverage, set.right) && set.operator === "\\cap";
+    case "Subset":
+    case "FilteredSet":
+      return chargeIsFinite(coverage, set.base);
+    case "FunctionSet": {
+      const isDomainFinite = chargeIsFinite(coverage, set.domain);
+      if (isDomainFinite && isChargedEmpty(coverage, set.domain)) return true;
+      const isRangeFinite = chargeIsFinite(coverage, set.range);
+      if (isRangeFinite && isChargedEmpty(coverage, set.range)) return true;
+      if (isDomainFinite && isRangeFinite) return true;
+      if (!isRangeFinite) return false;
+      chargeSize(coverage, set.range);
+      return getCardinality(set.range) === 1;
+    }
+    case "RecordSet":
+    case "ProductSet": {
+      const components = set.kind === "RecordSet" ? set.sets : set.factors;
+      let isFinite = true;
+      for (let index = 0; index < components.length; index++) {
+        if (!chargeIsFinite(coverage, components[index])) isFinite = false;
+        else if (isChargedEmpty(coverage, components[index])) return true;
+      }
+      return isFinite;
+    }
+    default:
+      return isFiniteSet(set);
+  }
+};
+
+const isChargedEmpty = (coverage: Coverage, set: Value) =>
+  chargeIsEmpty(coverage, set) ?? isEmptySet(set);
+
+// TLC's Randomization#RandomSubset asks isFinite first, and getRandomSubset keeps the cost model of the set it draws from, after SetOfFcnsOrRcdsValue charges its draws and the conversion of each constituent, or toSetEnum charges the conversion.
 export const chargeRandomSubset = (
   coverage: Coverage,
   set: Value,
@@ -1639,6 +1692,7 @@ export const chargeRandomSubset = (
   subset: SetValue,
   version: TlcVersion,
 ) => {
+  chargeIsFinite(coverage, set);
   const node = getValueNode(coverage, set);
   if (
     typeof set === "object" &&
@@ -1652,6 +1706,26 @@ export const chargeRandomSubset = (
           : set.kind === "RecordSet"
             ? set.sets
             : set.factors;
+      // TLC's needBigInteger sizes the constituents, and size() the set unless it exceeds an int.
+      if (set.kind !== "FunctionSet") {
+        if (!isChargedEmpty(coverage, set)) {
+          for (const constituent of constituents) chargeSize(coverage, constituent);
+        }
+      } else if (!isChargedEmpty(coverage, set.domain) && !isChargedEmpty(coverage, set.range)) {
+        chargeSize(coverage, set.range);
+        if (getCardinality(set.range) !== 1) {
+          chargeSize(coverage, set.range);
+          chargeSize(coverage, set.domain);
+        }
+      }
+      const size =
+        set.kind === "FunctionSet"
+          ? getCardinality(set.range) ** getCardinality(set.domain)
+          : constituents.reduce<number>(
+              (total, constituent) => total * getCardinality(constituent),
+              1,
+            );
+      if (size <= MAXIMUM_INTEGER) chargeSize(coverage, set);
       for (const constituent of constituents) {
         const charged = getChargedSet(constituent);
         if (charged) convertCharged(coverage, charged, toFiniteSet, false);
