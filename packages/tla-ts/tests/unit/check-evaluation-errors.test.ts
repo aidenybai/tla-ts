@@ -3295,12 +3295,13 @@ describe("evaluation errors match TLC", () => {
         ['ASSUME PrintT(LET D == {1, "a"} IN D \\in {D})', ""],
         ['D == {1, "a"}\nASSUME PrintT(D = D)', ""],
         ["Def == 3\nASSUME PrintT(Def = Def)", 'CONSTANT Def = {{1, "a"}}'],
+        ['ASSUME PrintT(LET D == {1, "a"} IN UNION {{D}, {D}})', ""],
         ['ASSUME PrintT(LET D == {1, "a"} IN Cardinality({D, D}))', ""],
       ].map(async (item) => (await checkModule(item[0], item[1])).violation?.message),
     );
     const message = 'Attempted to compare string "a" with non-string:\n1';
     expect(messages).toEqual([
-      ...Array(9).fill(message),
+      ...Array(10).fill(message),
       getJavaError(
         "value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value)",
         message,
