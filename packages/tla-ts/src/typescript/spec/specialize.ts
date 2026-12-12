@@ -1095,7 +1095,7 @@ export const specialize = (
     file === 0 ? `${number}` : `${moduleKeys[file - 1]}_${number}`;
   const templates: { id: number; file: number; number: number }[] = [];
   const templateCounts = new Int32Array(files.length + 1);
-  const siteFiles = new Set<number>();
+  const siteFiles = new Uint8Array(files.length + 1);
   const regions: ProgramRegion[] = [];
   let isInRegion = false;
   const inRegion = <Compiled>(node: ts.Node, compile: () => Compiled): Compiled => {
@@ -1154,7 +1154,7 @@ export const specialize = (
     if (file === 0 || file > files.length) {
       return numeral((fileStarts.get(sourceFile) ?? 0) + node.getStart());
     }
-    siteFiles.add(file);
+    siteFiles[file] = 1;
     return apply("+", [`SiteBase${moduleKeys[file - 1]}`, numeral(node.getStart())]);
   };
 
@@ -2574,7 +2574,11 @@ export const specialize = (
       return codeUnits(text.slice(1, end).replace(/\r\n?/g, "\n"));
     });
     templateCounts[currentFile] += 1;
-    templates.push({ id: templates.length + 1, file: currentFile, number: templateCounts[currentFile] });
+    templates.push({
+      id: templates.length + 1,
+      file: currentFile,
+      number: templateCounts[currentFile],
+    });
     const site = templates[templates.length - 1];
     const args = argumentList(
       ts.isNoSubstitutionTemplateLiteral(template)
@@ -3473,11 +3477,7 @@ export const specialize = (
                   [pathTo("hoisted")],
                   apply("\\cup", [
                     exceptAt(),
-                    setOf(
-                      hoisted.map((declaration) =>
-                        tuple(["varEnv", getSite(declaration)]),
-                      ),
-                    ),
+                    setOf(hoisted.map((declaration) => tuple(["varEnv", getSite(declaration)]))),
                   ]),
                 ],
               ]),
@@ -4148,10 +4148,7 @@ export const specialize = (
       if (scope.isStrict) return (state) => apply("Ok", [state, "Empty"]);
       return (state, context) =>
         ifThen(
-          apply("\\in", [
-            tuple([dot(context, "var"), getSite(node)]),
-            dot(state, "hoisted"),
-          ]),
+          apply("\\in", [tuple([dot(context, "var"), getSite(node)]), dot(state, "hoisted")]),
           apply("HoistedFunctionEvaluation", [
             state,
             context,
@@ -5990,9 +5987,10 @@ export const specialize = (
       ...getBaseLines("Loop", loops),
       ...getBaseLines("Body", bodyOrigins),
       ...getBaseLines("Template", templates),
-      ...[...siteFiles].map(
-        (file) =>
-          `SiteBase${moduleKeys[file - 1]} == ${fileStarts.get(files[file - 1].sourceFile) ?? 0}`,
+      ...files.flatMap((file, index) =>
+        siteFiles[index + 1] === 1
+          ? [`SiteBase${moduleKeys[index]} == ${fileStarts.get(file.sourceFile) ?? 0}`]
+          : [],
       ),
     ],
     words,
