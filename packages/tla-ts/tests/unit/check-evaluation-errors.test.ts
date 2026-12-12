@@ -878,6 +878,29 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each(["WF", "SF"])(
+    "starts the call stack of the ENABLED an instanced %s checks at its action, as TLC's Liveness does",
+    async (fairness) => {
+      const result = await check({
+        source: `---- MODULE P ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE I ----\nVARIABLES a, b\nStep == a = 0 /\\ a' = 1 /\\ b' = (b = 1)\nFair == ${fairness}_<<a, b>>(Step)\n====\nS == INSTANCE I WITH a <- x, b <- y\nInit == x = 0 /\\ y = TRUE\nSpec == Init /\\ [][S!Step]_<<x, y>> /\\ S!Fair\nProp == <>[](x = 1)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+      });
+      const ranges = result.failure?.callStack?.map((expression) => {
+        const range = expression.location.range;
+        return range && `${range.start.line}:${range.start.column}-${range.end.column}`;
+      });
+      expect([...new Set(ranges)]).toEqual([
+        "7:21-24",
+        "6:9-39",
+        "6:9-23",
+        "6:9-13",
+        "6:18-23",
+        "6:28-39",
+        "6:34-38",
+      ]);
+    },
+  );
+
   it("records each prefix of a chain of infix conjunctions as TLC nests them", async () => {
     const result = await check({
       source:
