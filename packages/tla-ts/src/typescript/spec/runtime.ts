@@ -1263,6 +1263,18 @@ export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   IF lo = hi THEN lo
   ELSE LET mid == (lo + hi) \\div 2 IN
        IF ends[mid] >= k THEN RunOfUnit(ends, k, lo, mid) ELSE RunOfUnit(ends, k, mid + 1, hi)`,
+  `RxRequiresAnchor(m, anchor) ==
+  CASE m.t = anchor -> ~m.multiline
+    [] m.t = "seq" -> Len(m.ms) > 0 /\\ RxRequiresAnchor(m.ms[1], anchor)
+    [] m.t = "alt" -> \\A i \\in DOMAIN m.ms : RxRequiresAnchor(m.ms[i], anchor)
+    [] m.t = "group" -> RxRequiresAnchor(m.m, anchor)
+    [] m.t = "rep" -> m.min > 0 /\\ RxRequiresAnchor(m.m, anchor)
+    [] m.t = "look" -> m.positive /\\ RxRequiresAnchor(m.m, anchor)
+    [] OTHER -> FALSE`,
+  `RxNeedsBoundary(k, dir) ==
+  CASE k.t = "group" -> RxNeedsBoundary(k.next, dir)
+    [] k.t = "seq" -> RxRequiresAnchor(k.ms[k.i], IF dir THEN "eol" ELSE "bol")
+    [] OTHER -> FALSE`,
   `CharacterUnits ==
   LET characters == <<${[...CHARACTERS.values()].map((character) => `"${character}"`).join(", ")}>>
       units == <<${[...CHARACTERS.keys()].join(", ")}>>
@@ -1457,6 +1469,21 @@ const HOST_PATCHES = [
          IF ~SameValue(this, Intrinsic(s, "RegExp")) THEN ThrowTypeError(s) ELSE`,
     to: `[] m = "legacySetInput" ->
          IF ~SameValue(this, Intrinsic(s, "RegExp")) THEN Assert(FALSE, "tla-ts can't set RegExp.input on another receiver, as V8 does") ELSE`,
+  },
+  {
+    name: "RxExecFrom",
+    from: "[] sticky -> None",
+    to: '[] sticky \\/ RxRequiresAnchor(o.matcher, "bol") -> None',
+  },
+  {
+    name: "RxRepeatSet",
+    from: `IN IF run < min THEN MatchFailure
+     ELSE IF greedy THEN RxContinueDown(env, k, x, m.dir, min, run) ELSE RxContinueUp(env, k, x, m.dir, min, run)`,
+    to: `IN CASE run < min -> MatchFailure
+       [] run > min /\\ RxNeedsBoundary(k, m.dir) ->
+            IF run = available THEN RxContinue(env, k, RxAdvanced(x, m.dir, run)) ELSE MatchFailure
+       [] greedy -> RxContinueDown(env, k, x, m.dir, min, run)
+       [] OTHER -> RxContinueUp(env, k, x, m.dir, min, run)`,
   },
   {
     name: "StringProperties",
