@@ -164,14 +164,13 @@ const hasSortedUnits = (names: Value[], text: string) => {
   return false;
 };
 
+const MODULE_NODE = /^ModuleNode[0-9a-z]{8}@ProgramCode$/;
+
 const getLocalExportNames = (program: Program) => {
   const byFile = new Map<number, Map<string, string>>();
-  for (
-    let file = 1;
-    getTlaDefinition(program, `ModuleNode${file}@ProgramCode`) !== undefined;
-    file++
-  ) {
-    const node = callTla(program, `ModuleNode${file}@ProgramCode`, []);
+  for (const key of program.context.environment.definitions.keys()) {
+    if (!MODULE_NODE.test(key)) continue;
+    const node = callTla(program, key, []);
     if (getField(node, FIELDS.kind) !== "module") continue;
     const importedNames = new Set(
       getList(getFieldOf(node, FIELDS.imports)).map((entry) =>
@@ -185,7 +184,7 @@ const getLocalExportNames = (program: Program) => {
       const exportName = unitsToString(getFieldOf(entry, FIELDS.exportName));
       if (!names.has(exportName)) names.set(exportName, localName);
     }
-    byFile.set(file, names);
+    byFile.set(getNumber(getFieldOf(node, FIELDS.file)), names);
   }
   return byFile;
 };
