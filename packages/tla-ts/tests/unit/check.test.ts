@@ -16196,6 +16196,44 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "x \\cup {TRUE}",
+      [
+        "line 5, col 9 to line 5, col 26 of module M: 0",
+        "|line 5, col 14 to line 5, col 26 of module M: 2",
+        "||line 5, col 14 to line 5, col 14 of module M: 2",
+        "||line 5, col 21 to line 5, col 26 of module M: 2:2",
+        "|||line 5, col 22 to line 5, col 25 of module M: 2",
+      ],
+    ],
+    [
+      "x \\cup {<<1>>}",
+      [
+        "line 5, col 9 to line 5, col 27 of module M: 0",
+        "|line 5, col 14 to line 5, col 27 of module M: 2",
+        "||line 5, col 14 to line 5, col 14 of module M: 2",
+        "||line 5, col 21 to line 5, col 27 of module M: 2:2",
+      ],
+    ],
+    [
+      "x \\cup {0, 1, TRUE}",
+      [
+        "line 5, col 9 to line 5, col 32 of module M: 0",
+        "|line 5, col 14 to line 5, col 32 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the elements that %s draws up to the one whose membership test fails, as TLC's SetEnumValue#cup does",
+    async (union, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {1}\nNext == x' = ${union}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "SUBSET x \\subseteq SUBSET {1, 2}",
       [
         [

@@ -92,6 +92,7 @@ import {
   type Substitution,
 } from "./instances";
 import { prettyPrint } from "./pretty-print";
+import { combineSets } from "./set-operations";
 import { getKeyName, untracedExpressions } from "./resolve";
 import type { Runner } from "./successors";
 import type { isElementOf } from "./values";
@@ -165,6 +166,7 @@ import {
   type LazyFunctionValue,
   type ObjectValue,
   type OperatorValue,
+  type SetOperationValue,
   type SetValue,
   type Value,
   markNormalized,
@@ -3413,7 +3415,8 @@ const isTlcContextEmpty = (scope: Scope | undefined) => {
   return true;
 };
 
-const SET_OPERATORS = new Set(["\\cup", "\\cap", "\\"]);
+const isSetOperator = (operator: string): operator is SetOperationValue["operator"] =>
+  operator === "\\cup" || operator === "\\cap" || operator === "\\";
 
 const compileApply = (
   expression: Expression & { kind: "Apply" },
@@ -3514,7 +3517,6 @@ const compileApply = (
     return (context) => getCoveredSubset(coverage, subset, left(context), right(context));
   }
   const coverage = environment.coverage;
-  const combine = global?.kind === "Builtin" ? global.evaluateBinary : undefined;
   if (
     coverage &&
     global?.kind === "Builtin" &&
@@ -3625,18 +3627,29 @@ const compileApply = (
       return markStreamedSet(createUnion(union.base, { node, charges: coverage }));
     };
   }
-  if (coverage && combine && SET_OPERATORS.has(expression.operator) && args.length === 2) {
+  if (
+    coverage &&
+    global?.kind === "Builtin" &&
+    isSetOperator(expression.operator) &&
+    args.length === 2
+  ) {
     const left = getEvaluator(args[0], environment);
     const right = getEvaluator(args[1], environment);
+    const operator = expression.operator;
+    const combineCharged = (
+      leftValue: Value,
+      rightValue: Value,
+      onDraw: (() => void) | undefined,
+    ) => combineSets(operator, leftValue, rightValue, onDraw);
     return (context) => {
       const leftValue = left(context);
       const rightValue = right(context);
       return chargeSetOperation(
         coverage,
-        expression.operator,
+        operator,
         leftValue,
         rightValue,
-        combine(leftValue, rightValue),
+        combineCharged,
         coverage.expressions[coverage.current] === expression ? coverage.current : undefined,
       );
     };
