@@ -14,15 +14,15 @@ const LiveCheckChart = lazy(() =>
 );
 
 const NO_NOTES: LineNote[] = [];
-const EXPORT = /^export const (\w+)/;
+const VIOLATED = /^Invariant (\w+) is violated$/;
 const TEST_CALL = /^\s+(\w+)\(\);$/;
 
 type View = "typescript" | "tests" | "statechart";
 
 const getReachedCount = (search: Search, calls: string[]) => {
-  const reachedIds = new Set<string>();
   let stateId = search.checkedStates.find((state) => state.parentId === undefined)?.id;
-  for (const call of [undefined, ...calls]) {
+  const reachedIds = new Set(stateId === undefined ? [] : [stateId]);
+  for (const call of calls) {
     stateId =
       search.edges.find(
         (edge) =>
@@ -51,10 +51,9 @@ export const LiveCheck = (props: LiveCheckProps) => {
     runner.run({ typescript: { source: props.source.code, fileName: props.fileName } });
   const sourceNotes = useMemo((): LineNote[] => {
     if (result?.status !== "failed" || failing === undefined) return NO_NOTES;
-    const lines = props.source.code.split("\n");
-    const violatedLine = lines.findIndex((line) =>
-      result.title.includes(` ${EXPORT.exec(line)?.[1]} `),
-    );
+    const violatedLine = props.source.code
+      .split("\n")
+      .findIndex((line) => line.startsWith(`export const ${VIOLATED.exec(result.title)?.[1]} `));
     return [
       { line: 1, text: failing.text, tone: "neutral" },
       ...(violatedLine === -1
@@ -92,7 +91,6 @@ export const LiveCheck = (props: LiveCheckProps) => {
       <Code.Root
         source={view === "tests" && props.tests !== undefined ? props.tests : props.source}
         notes={view === "tests" ? testNotes : sourceNotes}
-        morphKey={props.fileName}
       >
         <Code.Header>
           <output className="flex min-w-0 flex-1 items-center gap-x-1.5 gap-y-1 max-sm:flex-wrap max-sm:text-xs">
