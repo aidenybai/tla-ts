@@ -1478,7 +1478,7 @@ export const createEnvironment = (
     const isParameterDependent = (declaration: OperatorParam) =>
       mentionsName(getReplacement(declaration), instanceParamNames);
     const frame = declarations.length > 0 ? getSubstitutionFrame(instance) : undefined;
-    const replacements = new Map<string, Expression>();
+    const replacements = new Map(explicitSubstitutions);
     const substitutionDefinitions = declarations.map((declaration): Definition => {
       const replacement = getReplacement(declaration);
       const substitution = getSubstitutionBody(replacement, declaration, location);
