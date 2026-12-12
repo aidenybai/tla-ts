@@ -915,9 +915,11 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         }
         break;
       }
-      currentNode = successors[Math.floor(workerRandom.nextDouble() * successors.length)];
-      evaluatedNode = currentNode;
-      currentNode.deferred?.(currentNode.state);
+      const successor = successors[Math.floor(workerRandom.nextDouble() * successors.length)];
+      evaluatedNode = successor;
+      // TLC's SimulationWorker runs TLCDefer's callable before the successor becomes the current state, so a failing callable leaves it out of the trace.
+      successor.deferred?.(successor.state);
+      currentNode = successor;
       if (actionFlow) {
         const nextActionId = initActions.length + actionIndex;
         actionFlow.actionStats[currentActionId * actionFlow.actions.length + nextActionId]++;
