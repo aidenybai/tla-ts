@@ -3128,6 +3128,52 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "converts",
+      "Cardinality(TLCEval([1..2 -> {1, 2}])) = 4",
+      [
+        "line 7, col 8 to line 7, col 58 of module G: 2",
+        "|line 7, col 8 to line 7, col 12 of module G: 2",
+        "|line 7, col 17 to line 7, col 58 of module G: 2",
+        "||line 7, col 17 to line 7, col 54 of module G: 2",
+        "|||line 7, col 29 to line 7, col 53 of module G: 2",
+        "||||line 7, col 37 to line 7, col 52 of module G: 1:12",
+        "|||||line 7, col 38 to line 7, col 41 of module G: 1",
+        "|||||line 7, col 46 to line 7, col 51 of module G: 1:10",
+      ],
+    ],
+    [
+      "enumerates again",
+      "Cardinality(C(TLCEval(SUBSET {1}), 1)) = 3",
+      [
+        "line 7, col 8 to line 7, col 58 of module G: 2",
+        "|line 7, col 8 to line 7, col 12 of module G: 2",
+        "|line 7, col 17 to line 7, col 58 of module G: 2",
+        "||line 7, col 17 to line 7, col 54 of module G: 2",
+        "|||line 7, col 29 to line 7, col 53 of module G: 2",
+        "||||line 3, col 12 to line 3, col 43 of module G: 2",
+        "|||||line 3, col 18 to line 3, col 43 of module G: 2:20",
+        "||||||line 3, col 19 to line 3, col 29 of module G: 4:20",
+        "|||||||line 3, col 20 to line 3, col 23 of module G: 4",
+        "|||||||line 3, col 28 to line 3, col 28 of module G: 4",
+        "||||||line 3, col 39 to line 3, col 42 of module G: 2",
+        "||||line 7, col 31 to line 7, col 49 of module G: 2",
+        "|||||line 7, col 39 to line 7, col 48 of module G: 1:8",
+        "||||||line 7, col 46 to line 7, col 48 of module G: 1",
+      ],
+    ],
+  ])(
+    "charges the lazy set that TLCEval %s as TLC's toSetEnum does",
+    async (_name, conjunct, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE G ----\nEXTENDS TLC, Naturals, FiniteSets\nC(S, n) == UNION {[1..m -> S] : m \\in 0..n}\nVARIABLE v\nInit == v \\in 1..2\nNext == v' = 3 - v\nInv == v > 0 /\\ ${conjunct}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("charges a product set once when symmetry permutes it, as TLC's SetOfTuplesValue#permute converts and caches it", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS N\nVARIABLES y\nInit == y = N \\X (1..2)\nNext == UNCHANGED y\nSym == Permutations(N)\n====",
