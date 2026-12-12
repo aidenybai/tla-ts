@@ -292,6 +292,7 @@ const getParameters = (closure: Closure | undefined, scope: Scope | undefined) =
       : [];
   });
 
+// Deviation from TLC: getActionsAppl binds an OpLambdaValue that holds TLCState.Empty, so a LAMBDA that SANY levels constant through Naturals' a * b == TRUE fails to read a variable.
 const bindSplitArguments = (
   called: Closure,
   args: Expression[],
