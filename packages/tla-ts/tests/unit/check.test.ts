@@ -16122,6 +16122,78 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "x \\cup ({2} \\X {1})",
+      [
+        [
+          "line 4, col 9 to line 4, col 22 of module M: 1",
+          "|line 4, col 13 to line 4, col 22 of module M: 1:17",
+          "||line 4, col 14 to line 4, col 21 of module M: 1",
+        ],
+        [
+          "line 5, col 9 to line 5, col 32 of module M: 2",
+          "|line 5, col 14 to line 5, col 32 of module M: 2:7",
+          "||line 5, col 14 to line 5, col 14 of module M: 2",
+          "||line 5, col 22 to line 5, col 31 of module M: 2:4",
+          "|||line 5, col 22 to line 5, col 24 of module M: 2:4",
+          "|||line 5, col 29 to line 5, col 31 of module M: 2:6",
+        ],
+        ["line 6, col 8 to line 6, col 32 of module M: 2"],
+      ],
+    ],
+    [
+      "UNION {x, {2} \\X {1}}",
+      [
+        [
+          "line 4, col 9 to line 4, col 22 of module M: 1",
+          "|line 4, col 13 to line 4, col 22 of module M: 1:4",
+          "||line 4, col 14 to line 4, col 21 of module M: 1",
+        ],
+        [
+          "line 5, col 9 to line 5, col 34 of module M: 2",
+          "|line 5, col 14 to line 5, col 34 of module M: 2",
+          "||line 5, col 20 to line 5, col 34 of module M: 2:24",
+          "|||line 5, col 21 to line 5, col 21 of module M: 2",
+          "|||line 5, col 24 to line 5, col 33 of module M: 2:10",
+          "||||line 5, col 24 to line 5, col 26 of module M: 2:4",
+          "||||line 5, col 31 to line 5, col 33 of module M: 2:6",
+        ],
+        ["line 6, col 8 to line 6, col 32 of module M: 2"],
+      ],
+    ],
+    [
+      "{e \\in x \\cup ({2} \\X {1}) : TRUE}",
+      [
+        [
+          "line 4, col 9 to line 4, col 22 of module M: 1",
+          "|line 4, col 13 to line 4, col 22 of module M: 1:8",
+          "||line 4, col 14 to line 4, col 21 of module M: 1",
+        ],
+        [
+          "line 5, col 9 to line 5, col 47 of module M: 2",
+          "|line 5, col 14 to line 5, col 47 of module M: 2:17",
+          "||line 5, col 43 to line 5, col 46 of module M: 5",
+          "||line 5, col 21 to line 5, col 39 of module M: 2:4",
+          "|||line 5, col 21 to line 5, col 21 of module M: 2",
+          "|||line 5, col 29 to line 5, col 38 of module M: 2:4",
+          "||||line 5, col 29 to line 5, col 31 of module M: 2:4",
+          "||||line 5, col 36 to line 5, col 38 of module M: 2:6",
+        ],
+        ["line 6, col 8 to line 6, col 32 of module M: 2"],
+      ],
+    ],
+  ])(
+    "charges the lazy set %s that a state holds as TLC's isSubsetEq enumerates it",
+    async (next, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {<<1, 1>>}\nNext == x' = ${next}\nInv == x \\subseteq (1..3) \\X {1}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines).toEqual(expected);
+    },
+  );
+
   it("charges the domain of the copy EXCEPT makes of a recursive function when TLC fingerprints a state holding it, as FcnParams#elements charges each bound set", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\ng[n \\in {0, 1, 2}] == IF n = 0 THEN x ELSE g[n - 1] + 1\nInit == x = 0 /\\ y = <<>>\nNext == x < 2 /\\ x' = x + 1 /\\ y' = <<[g EXCEPT ![1] = 7]>>\n====",
