@@ -13080,6 +13080,36 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "SUBSET {1, 2}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 48 of module M: 1",
+        "|line 5, col 19 to line 5, col 24 of module M: 1",
+        "|line 5, col 28 to line 5, col 48 of module M: 1:2",
+        "||line 5, col 29 to line 5, col 30 of module M: 1",
+        "||line 5, col 35 to line 5, col 47 of module M: 1",
+      ],
+    ],
+    [
+      "{e \\in SUBSET {1, 2} : TRUE}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 63 of module M: 1",
+        "|line 5, col 19 to line 5, col 24 of module M: 1",
+        "|line 5, col 28 to line 5, col 63 of module M: 1:2",
+        "||line 5, col 29 to line 5, col 30 of module M: 1",
+        "||line 5, col 35 to line 5, col 62 of module M: 1",
+      ],
+    ],
+  ])(
+    "charges once the function set a tuple is compared with when its range is %s, as TLC does",
+    async (range, rows) => {
+      expect(await getNextCoverageLines(`x' = x /\\ {<<>>} = [{} -> ${range}]`)).toEqual(rows);
+    },
+  );
+
+  it.each([
+    [
       "<<G>> = 1",
       [
         "line 6, col 9 to line 6, col 14 of module M: 0",
