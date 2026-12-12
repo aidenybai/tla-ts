@@ -51,7 +51,6 @@ import {
   type Slot,
 } from "./native-code";
 import { NBinding, NFrame } from "./native-heap";
-import { createTypedArrays } from "./typed-arrays";
 import {
   ABSENT,
   dataDesc,
@@ -84,6 +83,7 @@ import {
   type NativeValue,
   type NKey,
 } from "./native-values";
+import { createTypedArrays } from "./typed-arrays";
 
 type Result = NativeValue | typeof ABRUPT;
 
