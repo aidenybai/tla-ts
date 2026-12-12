@@ -943,6 +943,91 @@ const runScript = (source: string, modes: string[], fileName = "spec.js") => {
   return results;
 };
 
+describe("updates a script's global bindings", () => {
+  const checkScript = async (source: string) => {
+    expect(() =>
+      runInNewContext(`"use strict";\n${source}`, constants.DONT_CONTEXTIFY),
+    ).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+    return native;
+  };
+
+  const getSource = (expected: number) => `
+    var index = 0;
+    let total = 0;
+    globalThis.total = 41;
+    for (; index < 8; index++) total += index;
+    if (total !== ${expected} || globalThis.index !== 8 || globalThis.total !== 41) {
+      throw new Error("wrong total " + total);
+    }
+  `;
+
+  it("writes var through the global object and let through the declaration record", async () => {
+    const native = await checkScript(getSource(28));
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCrossed(native, ["GetIdentifierReference@", "GetValue@", "PutValue@"])).toEqual([]);
+  });
+
+  it("rejects the value left on the global object", async () => {
+    const source = getSource(41);
+    expect(() => runInNewContext(source, constants.DONT_CONTEXTIFY)).toThrow("wrong total 28");
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("calls the setter installed by the right side after reading the old value", async () => {
+    await checkScript(`
+      let received = 0;
+      globalThis.count = 7;
+      const replace = () => {
+        Object.defineProperty(globalThis, "count", { set(value) { received += value; } });
+        return 3;
+      };
+      count += replace();
+      if (received !== 10 || count !== undefined) throw new Error("missed setter");
+    `);
+  });
+
+  it("throws when the right side deletes the property in strict mode", async () => {
+    await checkScript(`
+      globalThis.count = 7;
+      let caught = false;
+      try {
+        count += (delete globalThis.count, 3);
+      } catch (error) {
+        caught = error instanceof ReferenceError;
+      }
+      if (!caught || "count" in globalThis) throw new Error("stale write");
+    `);
+  });
+
+  it("preserves a writable property's attributes", async () => {
+    await checkScript(`
+      Object.defineProperty(globalThis, "count", { value: 5, writable: true });
+      const before = count++;
+      const after = Object.getOwnPropertyDescriptor(globalThis, "count");
+      if (before !== 5 || after.value !== 6 || !after.writable || after.enumerable || after.configurable) {
+        throw new Error("changed descriptor");
+      }
+    `);
+  });
+
+  it("checks initialization and mutability even when a property has the same name", async () => {
+    await checkScript(`
+      globalThis.count = 1;
+      let caught = 0;
+      try { count = 2; } catch (error) { if (error instanceof ReferenceError) caught++; }
+      const count = 3;
+      try { count++; } catch (error) { if (error instanceof TypeError) caught++; }
+      if (caught !== 2 || count !== 3 || globalThis.count !== 1) throw new Error("shadowed property");
+    `);
+  });
+});
+
 describe("runs a script's builtins natively", () => {
   const getSource = (expected: number) =>
     `const seen = new Set();
