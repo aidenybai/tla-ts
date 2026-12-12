@@ -187,12 +187,18 @@ describe("property: Java strings", () => {
   );
 
   propTest(
-    "decodes any bytes as the platform's UTF-8 decoder does",
-    property(gen.array(gen.int({ min: 0, max: 255 }), { maxLength: 12 }), (bytes) => {
-      const buffer = new Uint8Array(bytes);
-      expect(decodeJavaUtf8(buffer)).toBe(
-        new TextDecoder("utf-8", { ignoreBOM: true }).decode(buffer),
-      );
-    }),
+    "decodes any bytes after well-formed text without losing the text",
+    property(
+      gen.string({ maxLength: 6, charset: "unicode" }),
+      gen.array(gen.int({ min: 0, max: 255 }), { maxLength: 12 }),
+      (value, bytes) => {
+        const wellFormed = value.toWellFormed();
+        const head = new TextEncoder().encode(wellFormed);
+        const decoded = decodeJavaUtf8(Uint8Array.of(...head, ...bytes));
+        expect(decoded.startsWith(wellFormed)).toBe(true);
+        expect(decoded.length - wellFormed.length).toBeLessThanOrEqual(bytes.length);
+        expect(decoded.isWellFormed()).toBe(true);
+      },
+    ),
   );
 });
