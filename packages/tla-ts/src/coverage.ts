@@ -1781,6 +1781,7 @@ export const chargeFunctionConstruction = (
   node: number,
   sets: Value[],
   isDrained?: boolean[],
+  drawn?: number,
 ) => {
   const sizes = sets.map((set) => getCardinality(set));
   const advance = chargeBindings(
@@ -1796,8 +1797,10 @@ export const chargeFunctionConstruction = (
     ),
   );
   const size = sizes.reduce((product, setSize) => product * setSize, 1);
-  for (let index = 0; index < size; index++) advance();
-  if (node >= 0) coverage.secondary[node] += size;
+  // TLC's FcnParams enumerator draws the next element of several parameters before it returns the current one.
+  const advances = drawn === undefined ? size : sets.length > 1 ? drawn : drawn - 1;
+  for (let index = 0; index < advances; index++) advance();
+  if (node >= 0 && drawn === undefined) coverage.secondary[node] += size;
 };
 
 const COMPOSITE_SET_KINDS = new Set<string>([

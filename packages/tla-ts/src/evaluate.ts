@@ -3728,7 +3728,14 @@ export const getFunctionBuilder = (
 ) => {
   const isLazy = isKeptLazy(expression, environment) || isRecursiveConstruction(expression);
   const isVaryingBody = isBodyVarying([expression.body], expression.body, environment);
-  const body = getEvaluator(expression.body, environment);
+  const evaluateBody = getEvaluator(expression.body, environment);
+  let drawn = 0;
+  const body = environment.coverage
+    ? (context: Context) => {
+        drawn++;
+        return evaluateBody(context);
+      }
+    : evaluateBody;
   const bounds = expression.bounds;
   const bound = bounds[0];
   const isSingleName = bounds.length === 1 && bound.pattern.kind === "Name";
@@ -3832,22 +3839,45 @@ export const getFunctionBuilder = (
       throw error;
     }
   };
-  return { build, createLazy };
+  // TLC's toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
+  const buildCharged = (
+    domain: Value,
+    context: Context,
+    chargeFailure: (drawn: number) => void,
+  ) => {
+    const outer = drawn;
+    drawn = 0;
+    try {
+      return build(domain, context);
+    } catch (error) {
+      if (drawn > 0) chargeFailure(drawn);
+      throw error;
+    } finally {
+      drawn = outer;
+    }
+  };
+  return { build, createLazy, buildCharged };
 };
 
 const compileFunctionConstruction = (
   expression: Expression & { kind: "FunctionConstruction" },
   environment: Environment,
 ): Evaluator => {
-  const build = getFunctionBuilder(expression, environment).build;
+  const builder = getFunctionBuilder(expression, environment);
+  const build = builder.build;
   const bounds = expression.bounds;
   const coverage = environment.coverage;
   if (coverage) {
     return (context) => {
       const domain = getBoundsDomain(bounds, context);
-      const value = build(domain, context);
       const sets = getBoundSets(bounds, domain);
       const isCounted = coverage.current >= 0 && coverage.covered.has(expression);
+      const node = coverage.current;
+      const value = builder.buildCharged(domain, context, (drawn) => {
+        if (isCounted && sets.every(isReducibleSet)) {
+          chargeFunctionConstruction(coverage, node, sets, undefined, drawn);
+        }
+      });
       if (isCounted && typeof value === "object" && value.kind === "Function") {
         value.costModel = coverage.costModels[coverage.current];
         if (sets.every(isReducibleSet))
