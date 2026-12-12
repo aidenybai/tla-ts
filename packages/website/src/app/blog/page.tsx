@@ -10,6 +10,7 @@ import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
+import { MazeFigure } from "@/components/maze-figures";
 
 const BACKGROUND_TITLE = "Background";
 const REASON_TITLE = "Verification is the bottleneck";
@@ -270,6 +271,10 @@ const Page = () => (
             <Example.Hint />
             <Example.Tour />
           </Example.Root>
+          <MazeFigure
+            name="maze-model"
+            caption="The maze as a graph. A unit test walks one path. TLA-ts tries every move until it reaches the heart."
+          />
           <Article.Paragraph>
             This is why TLA+ is useful for{" "}
             <Link href="https://x.com/BHolmesDev/status/2127203647180410992">
