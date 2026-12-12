@@ -10,13 +10,14 @@ import { usePlayground } from "./playground-context";
 import { RunIcon } from "@/components/run-icon";
 import { useTheme } from "@/components/theme-switcher";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
 
-const SHORTCUT_SCRIPT = `if (!${APPLE_PLATFORM}.test(navigator.platform)) document.currentScript.previousElementSibling.querySelector("kbd").textContent = "Ctrl ↵";`;
+const SHORTCUT_SCRIPT = `if (!${APPLE_PLATFORM}.test(navigator.platform)) { const button = document.currentScript.previousElementSibling; button.querySelector("kbd").textContent = "Ctrl ↵"; button.setAttribute("aria-keyshortcuts", "Control+Enter"); }`;
 
 const PlaygroundMode = () => {
   const mode = usePlaygroundView((view) => view.mode);
@@ -39,10 +40,10 @@ interface HeaderProps {
 }
 
 export const PlaygroundHeader = (props: HeaderProps) => (
-  <header className="flex shrink-0 items-center gap-2 border-b px-4 py-2.5">
+  <header className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
     <a
       href="/"
-      className="group/logo relative -m-2 flex shrink-0 items-center gap-2 p-2 font-medium text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+      className="group/logo relative -m-2 flex shrink-0 items-center gap-2 rounded-lg p-2 font-medium text-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint focus-visible:outline-solid pointer-coarse:min-h-11 pointer-coarse:min-w-11"
     >
       <Logo />
       <span className="inline-block w-[3.82em] font-pixel text-lg/8 font-normal whitespace-nowrap max-sm:sr-only">
@@ -51,12 +52,13 @@ export const PlaygroundHeader = (props: HeaderProps) => (
     </a>
     <h1 className="sr-only">Playground</h1>
     <PlaygroundMode />
-    <div className="ml-auto flex min-w-0 items-center gap-2">{props.children}</div>
+    <div className="ml-auto flex min-w-0 items-center gap-2 max-sm:w-full">{props.children}</div>
   </header>
 );
 
 export const PlaygroundSettings = () => {
-  const view = usePlaygroundView();
+  const isArrowsShown = usePlaygroundView((view) => view.isArrowsShown);
+  const setIsArrowsShown = usePlaygroundView((view) => view.setIsArrowsShown);
   const theme = useTheme();
   return (
     <DropdownMenu.Root>
@@ -74,8 +76,8 @@ export const PlaygroundSettings = () => {
         <Tooltip.Content>Settings</Tooltip.Content>
       </Tooltip.Root>
       <DropdownMenu.Content align="end">
-        <DropdownMenu.Item onClick={() => view.setIsArrowsShown(!view.isArrowsShown)}>
-          {view.isArrowsShown ? "Hide arrows" : "Show arrows"}
+        <DropdownMenu.Item onClick={() => setIsArrowsShown(!isArrowsShown)}>
+          {isArrowsShown ? "Hide arrows" : "Show arrows"}
         </DropdownMenu.Item>
         <DropdownMenu.Separator />
         <DropdownMenu.Group>
@@ -91,7 +93,7 @@ export const PlaygroundSettings = () => {
   );
 };
 
-const SHARED_NAME_SCRIPT = `{const shared = new URLSearchParams(location.hash.slice(1)); const name = shared.get("file") ?? (shared.has("code") ? "example.ts" : null); if (name !== null) document.currentScript.previousElementSibling.textContent = name;}`;
+const SHARED_NAME_SCRIPT = `{const shared = new URLSearchParams(location.hash.slice(1)); const name = shared.get("file") ?? (shared.has("code") ? "example.ts" : null); if (name !== null && (shared.has("code") || ${JSON.stringify(PLAYGROUND_EXAMPLES.map((example) => example.fileName))}.includes(name))) document.currentScript.previousElementSibling.textContent = name;}`;
 
 export const PlaygroundFiles = () => {
   const playground = usePlayground();
@@ -101,7 +103,10 @@ export const PlaygroundFiles = () => {
       value={playground.fileName}
       onValueChange={(fileName) => fileName !== null && playground.selectExample(fileName)}
     >
-      <Select.Trigger aria-label="Example" className="min-w-0 shrink pointer-coarse:min-w-9">
+      <Select.Trigger
+        aria-label="Example"
+        className="min-w-0 shrink max-sm:flex-1 pointer-coarse:min-w-9"
+      >
         <span suppressHydrationWarning className="truncate">
           {playground.fileName}
         </span>
@@ -121,25 +126,33 @@ export const PlaygroundFiles = () => {
 export const PlaygroundRun = () => {
   const playground = usePlayground();
   const isHydrated = useIsHydrated();
+  const isControl = isHydrated && !APPLE_PLATFORM.test(navigator.platform);
   return (
     <>
       <Button
         ref={playground.runButtonRef}
+        aria-label={playground.isRunning ? "Stop" : "Run"}
+        aria-keyshortcuts={isControl ? "Control+Enter" : "Meta+Enter"}
+        suppressHydrationWarning
         disabled={!playground.canRun && !playground.isRunning}
-        aria-disabled={playground.isRunning}
-        aria-busy={playground.isRunning}
         variant={playground.isRunning ? "outline" : "success"}
-        onClick={playground.run}
-        className="max-[359px]:w-9"
+        onClick={(event) => {
+          if (!playground.isRunning) playground.run();
+          else if (event.detail < 2) playground.stop();
+        }}
       >
         <RunIcon isRunning={playground.isRunning} isDone={false} />
-        <span className="max-[359px]:sr-only">Run</span>
-        <kbd
+        <span className="grid">
+          <span className={cn("[grid-area:1/1]", playground.isRunning && "invisible")}>Run</span>
+          <span className={cn("[grid-area:1/1]", !playground.isRunning && "invisible")}>Stop</span>
+        </span>
+        <Kbd
+          isInline
           suppressHydrationWarning
-          className="font-sans opacity-90 max-sm:hidden pointer-coarse:hidden"
+          className={cn("max-sm:hidden pointer-coarse:hidden", playground.isRunning && "invisible")}
         >
-          {isHydrated && !APPLE_PLATFORM.test(navigator.platform) ? "Ctrl ↵" : "⌘↵"}
-        </kbd>
+          {isControl ? "Ctrl ↵" : "⌘↵"}
+        </Kbd>
       </Button>
       {!isHydrated && <script dangerouslySetInnerHTML={{ __html: SHORTCUT_SCRIPT }} />}
     </>

@@ -39,7 +39,7 @@ import {
   normalizeDeeply,
   setCostModel,
   toFiniteFunction,
-  toFiniteSet,
+  toChargedFiniteSet,
   toFunctionRecord,
   type Value,
   rankString,
@@ -201,7 +201,7 @@ const convertLikeTlcEval = (value: Value): Value => {
     case "LazyFunction":
       return toFiniteFunction(value);
     default:
-      return toFiniteSet(value);
+      return toChargedFiniteSet(value);
   }
 };
 

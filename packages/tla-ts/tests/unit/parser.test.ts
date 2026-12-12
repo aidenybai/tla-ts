@@ -95,6 +95,39 @@ describe("parseModule reads operators like SANY", () => {
     },
   );
 
+  it.each([
+    "p[i \\in 1]",
+    "p[i, j \\in 1]",
+    "p[TRUE \\in 1]",
+    "p[<<1, 2>> \\in 1]",
+    "[<<i + 1>> \\in {} -> 3]",
+    "p[i \\in 1 |-> 2]",
+    "p[i, j \\in 1 |-> 2]",
+    "p'[<<i, j>> \\in 1 |-> 2]",
+  ])(
+    "rejects %s, whose bound SANY's SBracketCases takes for a function constructor's",
+    (expression) => {
+      expect(() =>
+        parseModule(`---- MODULE M ----\nCONSTANTS p, i, j\nA == ${expression}\n====`),
+      ).toThrow(TlaSyntaxError);
+    },
+  );
+
+  it.each([
+    "p[(i \\in 1)]",
+    "p[1, i \\in 1]",
+    "p[i + 1 \\in 1]",
+    "p[<<i, @>> \\in 1]",
+    "[<<>> \\in {} |-> 3]",
+  ])(
+    "reads %s, which SANY's SBracketCases doesn't take for a function constructor",
+    (expression) => {
+      expect(() =>
+        parseModule(`---- MODULE M ----\nCONSTANTS p, i, j\nA == ${expression}\n====`),
+      ).not.toThrow();
+    },
+  );
+
   it.each(["7 + -2", "7 - -2", "7 % -2", "1 .. -2", "-7 \\div 2"])(
     "reads a negation after an operator that binds looser in %s",
     (expression) => {

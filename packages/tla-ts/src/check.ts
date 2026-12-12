@@ -72,6 +72,7 @@ import type { JavaOverride } from "./java-overrides";
 import {
   createLivenessChecker,
   createReplayedSuccessorSet,
+  isSkippedComparison,
   type Lasso,
   type LivenessChecker,
   type LiveSuccessor,
@@ -156,6 +157,7 @@ import {
   createCanonicalizer,
   createModelValue,
   getValueHash,
+  isEqualLikeTlc,
   isSameValue,
   type Value,
 } from "./values";
@@ -203,10 +205,14 @@ export interface CheckOptions {
   coverage?: number;
   /** The most values a check stores before it stops with TlaStoreLimitError. */
   maxStoredValues?: number;
+  /** The most objects and environments a program's heap holds before its check stops with TlaHeapBudgetError. */
+  maxHeapObjects?: number;
   version?: TlcVersion;
   onProgress?: (progress: CheckProgress) => void;
-  /** Recompiles a program's spec with an eval or Function string that its check builds. */
-  learnEvalSource?: (key: Value | undefined) => LearnedSpec;
+  /** Recompiles a program's spec with the eval and Function strings and the host's Intl answers that its check learned. */
+  learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec;
+  /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
+  answerHost?: (key: Value) => string | undefined;
 }
 
 export interface LearnedSpec {
@@ -215,7 +221,8 @@ export interface LearnedSpec {
   loadModule?: (name: string) => string | undefined;
   preparedModules?: readonly PreparedModule[];
   getWorkerProgram?: () => WorkerProgram;
-  learnEvalSource?: (key: Value | undefined) => LearnedSpec;
+  learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec;
+  answerHost?: (key: Value) => string | undefined;
 }
 
 export interface TraceSpecOptions {
@@ -433,6 +440,26 @@ const toUnexpectedError = (error: TlaEvaluationError) =>
   new TlaEvaluationError(
     `${isEvalException(error) ? UNEXPECTED_EVAL_EXCEPTION : UNEXPECTED_EXCEPTION}${error.message}`,
   );
+
+const isEqualState = (left: State, right: State, order: number[]) => {
+  try {
+    for (const index of order) {
+      const value = left[index];
+      const other = right[index];
+      if (
+        value === undefined
+          ? other !== undefined
+          : other === undefined || !isEqualLikeTlc(value, other)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  } catch (error) {
+    if (!isSkippedComparison(error)) throw error;
+    return false;
+  }
+};
 
 const findIncompleteStep = <Action>(
   actions: Action[],
@@ -789,24 +816,26 @@ const searchStates = (
   const covered = coverage && addActionCoverage(coverage, environment, getDescription());
   const coverageInits = covered?.inits ?? [];
   const coverageActions = covered?.actions ?? [];
-  const findCoveredIncompleteSuccessor = (action: CoveredAction, state: Value[]) => {
-    let complete = 0;
-    let incomplete = 0;
-    let successor: State | undefined;
+  const findCoveredIncompleteSuccessor = (
+    action: CoveredAction,
+    state: Value[],
+    incomplete: State,
+  ) => {
+    const generated: State[] = [];
     walkSuccessors(
       action,
       action.node,
       state,
       environment,
-      () => complete++,
+      (next) => generated.push(next),
       (partial) => {
-        incomplete++;
-        successor ??= [...partial];
+        generated.push([...partial]);
         return true;
       },
     );
-    if (coverage) coverage.primary[action.node] += complete + incomplete;
-    return successor;
+    if (coverage) coverage.primary[action.node] += generated.length;
+    // TLC's Tool#getState finds the search's incomplete successor with TLCStateMut#equals, which normalizes the sets it compares.
+    return generated.find((next) => isEqualState(incomplete, next, search.getTlcOrder()));
   };
   const findCoveredSuccessor = (
     activeCoverage: Coverage,
@@ -1290,7 +1319,7 @@ const searchStates = (
         return {
           step: coverage
             ? findIncompleteStep(coverageActions, (item) =>
-                findCoveredIncompleteSuccessor(item, states[index]),
+                findCoveredIncompleteSuccessor(item, states[index], error.state),
               )
             : findIncompleteStep(nextActions, (item) =>
                 findIncompleteSuccessor(item.expression, states[index], environment, item.scope),

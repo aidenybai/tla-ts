@@ -207,6 +207,7 @@ interface EnvironmentSettings
       | "isLazyValueExpanded"
       | "isViewPrinted"
       | "coverage"
+      | "maxHeapObjects"
     >,
     CliSettings {
   onPlainModule?: (module: Module, record: () => PlainRecord) => void;
@@ -280,13 +281,15 @@ const createNamedIdentifier = (name: string, environment: Environment): NamedExp
 
 const UNNAMED_ARGUMENT_KINDS = new Set(["name", "property"]);
 
+const createUndefinedNameError = (kind: string, name: string) =>
+  new TlaConfigError(
+    `The ${kind} ${name} specified in the configuration file\nis not defined in the specification.`,
+  );
+
 const getConfigOperator = (kind: string, name: string, environment: Environment) => {
-  const definition = getConfigNameDefinition(getRootKey(name, environment), environment);
-  if (!definition) {
-    throw new TlaConfigError(
-      `The ${kind} ${name} specified in the configuration file\nis not defined in the specification.`,
-    );
-  }
+  const key = environment.rootKeys.get(name);
+  const definition = key === undefined ? undefined : getConfigNameDefinition(key, environment);
+  if (!definition) throw createUndefinedNameError(kind, name);
   if (definition.kind === "Operator" && definition.params.length > 0) {
     throw new TlaConfigError(
       UNNAMED_ARGUMENT_KINDS.has(kind)
@@ -319,7 +322,8 @@ const formatBuiltin = (builtin: Builtin) =>
     : `<Java Method: ${builtin.signature}>`;
 
 const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
-  const key = getRootKey(name, environment);
+  const key = environment.rootKeys.get(name);
+  if (key === undefined) throw createUndefinedNameError(kind, name);
   if (environment.constants.has(key) || getBuiltin(key, environment)) {
     throw new TlaConfigError(`The ${kind} ${name} cannot be a constant.`);
   }
@@ -331,7 +335,8 @@ const getConfigDefinition = (kind: string, name: string, environment: Environmen
 };
 
 const getConfigPredicate = (kind: string, name: string, environment: Environment) => {
-  const key = getRootKey(name, environment);
+  const key = environment.rootKeys.get(name);
+  if (key === undefined) throw createUndefinedNameError(kind, name);
   const builtin = getValueBuiltin(key, environment);
   if (builtin) {
     if (builtin.signature === undefined && builtin.evaluate([]) === true) return undefined;
@@ -496,7 +501,8 @@ const getSpecification = (
   const initConjuncts: (ScopedExpression & { predicate: Expression })[] = [];
   const nextActions: ScopedExpression[] = [];
   const temporals: ScopedExpression[] = [];
-  const specificationKey = getRootKey(config.specification, environment);
+  const specificationKey = environment.rootKeys.get(config.specification);
+  if (specificationKey === undefined) throw createUndefinedNameError("name", config.specification);
   const builtin = getValueBuiltin(specificationKey, environment);
   if (builtin) {
     throw new TlaConfigError(
@@ -955,6 +961,7 @@ export interface Search {
     | undefined;
   findViolatedInvariant: (state: Value[], parent?: Value[]) => StateCheck | undefined;
   forEachViolatedInvariant: (state: Value[], onViolated: (invariant: StateCheck) => void) => void;
+  markViolating: (state: Value[]) => void;
   checkReplayedInitialState: (
     state: Value[],
     tracing: Environment,
@@ -970,7 +977,7 @@ export interface Search {
     isGoingOnAfter: (violation: Pick<InitialStateViolation, "status" | "name">) => boolean,
   ) => boolean;
   satisfiesConstraints: (state: State, parent?: Value[]) => boolean;
-  findFailedInitialPredicate: (state: Value[]) => NamedExpression | undefined;
+  findFailedInitialPredicate: (state: Value[], isCounted?: boolean) => NamedExpression | undefined;
   findViolatedActionProperty: (state: Value[], next: Value[]) => ActionProperty | undefined;
   satisfiesActionConstraints: (state: Value[], next: State) => boolean;
   getExcludingConstraints: (state: Value[], next: Value[]) => string[];
@@ -1152,6 +1159,7 @@ export const createCheckEnvironment = (
     readLine: options.readLine,
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
+    maxHeapObjects: options.maxHeapObjects,
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
@@ -1215,10 +1223,7 @@ export const createTraceSpecWriter = (
       states,
       loopStart,
       modelValues: getModelValues(),
-      // TLC's Defns holds only the root's names and the Java overrides of every loaded module.
-      isDefined: (name) =>
-        environment.rootKeys.has(name) ||
-        [...environment.builtins.keys()].some((key) => getKeyName(key) === name),
+      isDefined: (name) => environment.rootKeys.has(name),
     }));
 
 export const prepareSearch = (options: CheckOptions) => {
@@ -1617,10 +1622,12 @@ export const createSearch = (
     );
   const getTlcStateFingerprint = (state: Value[], viewEnvironment = environment) =>
     getViewFingerprint(getViewState(state, viewEnvironment));
-  const findFailedInitialPredicate = (state: Value[]) =>
+  const findFailedInitialPredicate = (state: Value[], isCounted = true) =>
     properties.initialPredicates.find((predicate, index) => {
       const value =
-        coverage && evaluateCovered(coverage, coveredInitialPredicates[index], state, undefined);
+        isCounted && coverage
+          ? evaluateCovered(coverage, coveredInitialPredicates[index], state, undefined)
+          : undefined;
       return typeof value === "boolean"
         ? !value
         : !holdsLikeTlc(
@@ -1937,6 +1944,9 @@ export const createSearch = (
       if (violated) violatingStates.add(state);
       return violated;
     },
+    markViolating: (state) => {
+      violatingStates.add(state);
+    },
     forEachViolatedInvariant: (state, onViolated) => {
       for (const predicate of invariantPredicates) {
         if (!isPredicateViolated(predicate, state, undefined)) continue;
@@ -2077,9 +2087,13 @@ export const createSearch = (
       const modulePostconditions = getModuleOperators("postcondition");
       const rejection = config.postconditions
         .map((name) => {
-          const key = getRootKey(name, environment);
-          const definition = getConfigNameDefinition(key, environment);
-          if (environment.constants.has(key) || getBuiltin(key, environment)) {
+          const key = environment.rootKeys.get(name);
+          const definition =
+            key === undefined ? undefined : getConfigNameDefinition(key, environment);
+          if (
+            key !== undefined &&
+            (environment.constants.has(key) || getBuiltin(key, environment))
+          ) {
             return `The post condition ${name} cannot be a constant.`;
           }
           if (!definition) {

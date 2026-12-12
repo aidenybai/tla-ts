@@ -170,17 +170,15 @@ export class ArithRewriter extends PolyRewriter {
       dividendArgs.length === 0 ? manager.mkNumeral(1n) : this.mkFlatMulApp(dividendArgs);
     const newDivisor =
       divisorArgs.length === 0 ? manager.mkNumeral(1n) : this.mkFlatMulApp(divisorArgs);
+    const quotient = this.mkIdivApp(newDividend, newDivisor);
+    const negatedQuotient = this.mkIdivApp(
+      manager.mkApp(OP_UMINUS, [newDividend], SORT_INT),
+      manager.mkApp(OP_UMINUS, [newDivisor], SORT_INT),
+    );
     return this.mkIntIte(
       manager.mkEq(zero, factor),
       this.mkIdivApp(zero, zero),
-      this.mkIntIte(
-        manager.mkApp(OP_GE, [factor, zero], SORT_BOOL),
-        this.mkIdivApp(newDividend, newDivisor),
-        this.mkIdivApp(
-          manager.mkApp(OP_UMINUS, [newDividend], SORT_INT),
-          manager.mkApp(OP_UMINUS, [newDivisor], SORT_INT),
-        ),
-      ),
+      this.mkIntIte(manager.mkApp(OP_GE, [factor, zero], SORT_BOOL), quotient, negatedQuotient),
     );
   }
 
@@ -231,12 +229,13 @@ export class ArithRewriter extends PolyRewriter {
     if (divisor === 1n) return left;
     if (divisor === -1n) return this.reduce(this.mkFlatMulApp([manager.mkNumeral(-1n), left]), 1);
     if (divisor === 0n) return undefined;
-    const zero = manager.mkNumeral(0n);
-    if (left === right)
+    if (left === right) {
+      const zero = manager.mkNumeral(0n);
       return this.reduce(
         this.mkIntIte(manager.mkEq(left, zero), this.mkIdivApp(zero, zero), manager.mkNumeral(1n)),
         3,
       );
+    }
     if (divisor !== undefined && divisor > 0n && this.isAdd(left)) {
       let isChanged = false;
       let added = 0n;
@@ -259,6 +258,7 @@ export class ArithRewriter extends PolyRewriter {
     }
     const divided = this.getDivides(left, right);
     if (divided === undefined) return undefined;
+    const zero = manager.mkNumeral(0n);
     return this.reduce(
       this.mkIntIte(manager.mkEq(zero, right), this.mkIdivApp(left, zero), divided),
       Infinity,
@@ -298,12 +298,14 @@ export class ArithRewriter extends PolyRewriter {
     if (dividend !== undefined && divisor !== undefined && divisor !== 0n)
       return manager.mkNumeral(getEuclideanMod(dividend, divisor));
     if (divisor === 1n || divisor === -1n) return manager.mkNumeral(0n);
-    const zero = manager.mkNumeral(0n);
-    if (left === right && divisor === undefined)
+    if (left === right && divisor === undefined) {
+      const zero = manager.mkNumeral(0n);
       return this.mkIntIte(manager.mkEq(right, zero), this.mkModApp(zero, zero), zero);
+    }
     if (manager.getOp(left) === OP_MOD && manager.getArg(left, 1) === right) {
       if (divisor !== undefined && divisor !== 0n) return left;
-      if (divisor === undefined)
+      if (divisor === undefined) {
+        const zero = manager.mkNumeral(0n);
         return this.reduce(
           this.mkIntIte(
             manager.mkEq(right, zero),
@@ -312,6 +314,7 @@ export class ArithRewriter extends PolyRewriter {
           ),
           2,
         );
+      }
     }
     if (divisor !== undefined && divisor > 0n && (this.isAdd(left) || this.isMul(left))) {
       let isChanged = false;
@@ -361,7 +364,10 @@ export class ArithRewriter extends PolyRewriter {
           args.push(arg);
       }
       if (args.length < manager.getNumArgs(left))
-        return this.reduce(this.mkModApp(args.length === 0 ? zero : this.mkAddApp(args), right), 3);
+        return this.reduce(
+          this.mkModApp(args.length === 0 ? manager.mkNumeral(0n) : this.mkAddApp(args), right),
+          3,
+        );
     }
     const factor =
       this.isMul(left) && manager.getNumArgs(left) === 2

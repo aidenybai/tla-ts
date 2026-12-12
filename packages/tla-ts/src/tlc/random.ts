@@ -226,7 +226,8 @@ const createSubsetEnumeratorMaster = (
   let index = BigInt(random.nextInt(size));
   const increment = BigInt(nextPrime(random));
   return {
-    count,
+    // TLC's generator has full period, so its first size draws are each index once, and any more repeat them.
+    count: Math.min(count, size),
     nextIndex: () => {
       do {
         index = (generator.multiplier * index + increment) % generator.modulus;

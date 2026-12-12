@@ -1,6 +1,7 @@
 import { SmtCanceledError } from "../../../errors";
-import { OP_EQ, SORT_BOOL, type AstManager } from "./ast";
+import { OP_CARRY, OP_EQ, OP_XOR3, SORT_BOOL, type AstManager } from "./ast";
 import { TACTIC_ARITH_OPTIONS } from "./arith-rewriter";
+import { mkBvApp } from "./bv-decl-plugin";
 import { assign, assignOwned, release } from "./expr-ref";
 import { Rewriter } from "./rewriter";
 
@@ -14,16 +15,20 @@ const BOOL_REWRITER_OPTIONS = {
 
 type Bits = readonly number[];
 
+export type BlasterCfg = "blaster" | "bit-blaster" | "bit-blaster-ext-gates";
+
 export class BitBlaster {
   private rewriter: Rewriter;
 
   constructor(
     private manager: AstManager,
-    private isBlasterCfg = false,
+    private cfg: BlasterCfg,
   ) {
     this.rewriter = new Rewriter(
       manager,
-      isBlasterCfg ? { ...BOOL_REWRITER_OPTIONS, isEliminatingAnd: true } : BOOL_REWRITER_OPTIONS,
+      cfg === "blaster"
+        ? { ...BOOL_REWRITER_OPTIONS, isEliminatingAnd: true }
+        : BOOL_REWRITER_OPTIONS,
     );
   }
 
@@ -145,21 +150,73 @@ export class BitBlaster {
   }
 
   private mkXor3(first: number, second: number, third: number, previous = -1) {
-    if (this.isBlasterCfg) {
+    if (this.cfg === "blaster") {
       const partial = this.mkXor(second, third);
       const result = this.mkXor(first, partial, previous);
       this.drop(partial);
       return result;
     }
     const sorted = this.sortArgs(first, second, third);
+    if (this.cfg === "bit-blaster-ext-gates") {
+      const result = this.mkExtXor3(sorted[0], sorted[1], sorted[2]);
+      release(this.manager, previous);
+      return result;
+    }
     const partial = this.mkXor(sorted[0], sorted[1]);
     const result = this.mkXor(partial, sorted[2], previous);
     this.drop(partial);
     return result;
   }
 
+  private mkExtXor3(first: number, second: number, third: number) {
+    const manager = this.manager;
+    if (first === second) return this.own(third);
+    if (first === third) return this.own(second);
+    if (second === third) return this.own(first);
+    if (manager.isComplement(first, second)) return this.mkNot(third);
+    if (manager.isComplement(first, third)) return this.mkNot(second);
+    if (manager.isComplement(second, third)) return this.mkNot(first);
+    if (manager.isTrue(first)) return this.mkIff(second, third);
+    if (manager.isFalse(first)) return this.mkXor(second, third);
+    if (manager.isTrue(second)) return this.mkIff(first, third);
+    if (manager.isFalse(second)) return this.mkXor(first, third);
+    if (manager.isTrue(third)) return this.mkIff(first, second);
+    if (manager.isFalse(third)) return this.mkXor(first, second);
+    return this.own(mkBvApp(manager, OP_XOR3, [first, second, third]));
+  }
+
+  private mkExtCarry(first: number, second: number, third: number) {
+    const manager = this.manager;
+    const falses =
+      Number(manager.isFalse(first)) +
+      Number(manager.isFalse(second)) +
+      Number(manager.isFalse(third));
+    const trues =
+      Number(manager.isTrue(first)) +
+      Number(manager.isTrue(second)) +
+      Number(manager.isTrue(third));
+    if (falses >= 2) return this.own(manager.falseExpr);
+    if (trues >= 2) return this.own(manager.trueExpr);
+    if (first === second && first === third) return this.own(first);
+    if (manager.isFalse(first)) return this.mkAnd([second, third]);
+    if (manager.isFalse(second)) return this.mkAnd([first, third]);
+    if (manager.isFalse(third)) return this.mkAnd([first, second]);
+    if (manager.isTrue(first)) return this.mkOr([second, third]);
+    if (manager.isTrue(second)) return this.mkOr([first, third]);
+    if (manager.isTrue(third)) return this.mkOr([first, second]);
+    if (manager.isComplement(first, second)) return this.own(third);
+    if (manager.isComplement(first, third)) return this.own(second);
+    if (manager.isComplement(second, third)) return this.own(first);
+    return this.own(mkBvApp(manager, OP_CARRY, [first, second, third]));
+  }
+
   private mkCarry(first: number, second: number, third: number) {
-    const sorted = this.isBlasterCfg ? [first, second, third] : this.sortArgs(first, second, third);
+    if (this.cfg === "bit-blaster-ext-gates") {
+      const sorted = this.sortArgs(first, second, third);
+      return this.mkExtCarry(sorted[0], sorted[1], sorted[2]);
+    }
+    const sorted =
+      this.cfg === "blaster" ? [first, second, third] : this.sortArgs(first, second, third);
     const pair1 = this.mkAnd([sorted[0], sorted[1]]);
     const pair2 = this.mkAnd([sorted[0], sorted[2]]);
     const pair3 = this.mkAnd([sorted[1], sorted[2]]);

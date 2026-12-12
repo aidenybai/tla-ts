@@ -182,7 +182,7 @@ interface HeaderProps {
 }
 
 const CodeHeader = (props: HeaderProps) => (
-  <div className="relative z-10 -mt-4 -mr-4 -ml-4 flex w-[calc(100%+2rem)] shrink-0 items-center gap-1.5 border-b bg-card py-2 pr-2.5 pl-4 text-sm">
+  <div className="relative z-10 -mt-4 -mr-4 -ml-4 flex w-[calc(100%+2rem)] shrink-0 items-center gap-1.5 border-b max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] bg-card py-2 pr-2.5 pl-4 text-sm">
     {props.children}
   </div>
 );
@@ -223,6 +223,7 @@ const CodeRun = (props: RunProps) => {
           <Button
             variant={props.isDone || props.isRunning ? "outline" : "success"}
             size="icon"
+            data-run
             aria-label={label}
             disabled={!isHydrated}
             aria-disabled={props.isRunning}
@@ -241,9 +242,7 @@ const CodeRun = (props: RunProps) => {
       <Tooltip.Content>
         {label}
         {isHydrated && !props.isRunning && (
-          <Kbd className="h-5 min-w-5 rounded-md border-0 bg-current/15 px-1 text-xs text-inherit">
-            {APPLE_PLATFORM.test(navigator.platform) ? "⌘↵" : "Ctrl ↵"}
-          </Kbd>
+          <Kbd isInline>{APPLE_PLATFORM.test(navigator.platform) ? "⌘↵" : "Ctrl ↵"}</Kbd>
         )}
       </Tooltip.Content>
     </Tooltip.Root>

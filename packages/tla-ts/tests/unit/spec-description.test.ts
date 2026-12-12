@@ -90,6 +90,17 @@ describe("the record of an action keeps the field order of TLC's RecordValue, wh
     ]);
   });
 
+  it("puts the fields of the spec in TLCGetSet's order, with impliedactions last", async () => {
+    expect(
+      await getPrinted(
+        '---- MODULE E ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0 /\\ PrintT(ToString(TLCGet("spec")))\nNext == x < 1 /\\ x\' = x + 1\n====',
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      ),
+    ).toEqual([
+      '"[inits |-> {[name |-> \\"Init\\", location |-> [beginLine |-> 4, beginColumn |-> 9, endLine |-> 4, endColumn |-> 49, module |-> \\"E\\"]]}, actions |-> {[name |-> \\"Next\\", location |-> [beginLine |-> 5, beginColumn |-> 9, endLine |-> 5, endColumn |-> 27, module |-> \\"E\\"]]}, temporals |-> {}, invariants |-> {}, impliedinits |-> {}, impliedtemporals |-> {}, variables |-> {[name |-> \\"x\\", location |-> [beginLine |-> 3, beginColumn |-> 10, endLine |-> 3, endColumn |-> 10, module |-> \\"E\\"]]}, actionconstraints |-> {}, constraints |-> {}, impliedactions |-> {}]"',
+    ]);
+  });
+
   it("puts the coverage of an action after its location and its context in the order of its parameters", async () => {
     expect(
       await getPrinted(

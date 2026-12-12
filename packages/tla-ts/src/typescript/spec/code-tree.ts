@@ -1287,7 +1287,28 @@ const getStoredHeadLength = (store: CodeStore, node: CodeNode, gap: number) => {
   );
 };
 
-const getStoredLength = (store: CodeStore, root: CodeNode, rootGap: number) => {
+export interface LengthFloor {
+  renamed: Uint8Array;
+  shortestName: number;
+  getReplacedLength: (node: CodeNode) => number | undefined;
+}
+
+const getNameLength = (
+  store: CodeStore,
+  node: CodeNode,
+  name: string,
+  floor: LengthFloor | undefined,
+) =>
+  floor !== undefined && floor.renamed[store.names[node]] === 1
+    ? Math.min(name.length, floor.shortestName)
+    : name.length;
+
+const getStoredLength = (
+  store: CodeStore,
+  root: CodeNode,
+  rootGap: number,
+  floor: LengthFloor | undefined,
+) => {
   const nodes = [root];
   const gaps = [rootGap];
   let size = 1;
@@ -1317,6 +1338,11 @@ const getStoredLength = (store: CodeStore, root: CodeNode, rootGap: number) => {
   while (size > 0) {
     size--;
     const node = nodes[size];
+    const replaced = floor?.getReplacedLength(node);
+    if (replaced !== undefined) {
+      length += replaced;
+      continue;
+    }
     const placement = PLACEMENTS[store.placements[node]];
     const indent = placement.indent === SPACE ? gaps[size] : placement.indent;
     const gap = placement.isParenthesized ? NO_GAP : indent;
@@ -1328,7 +1354,7 @@ const getStoredLength = (store: CodeStore, root: CodeNode, rootGap: number) => {
     switch (store.kinds[node]) {
       case CODE_KINDS.Number:
       case CODE_KINDS.Identifier:
-        length += getGapLength(gap) + name.length;
+        length += getGapLength(gap) + getNameLength(store, node, name, floor);
         break;
       case CODE_KINDS.String:
         length += getGapLength(gap) + formatString(name).length;
@@ -1348,7 +1374,7 @@ const getStoredLength = (store: CodeStore, root: CodeNode, rootGap: number) => {
           length += getGapLength(gap) + name.length;
           push(store.getOperand(node, 0), SPACE);
         } else {
-          length += getGapLength(gap) + name.length + 2;
+          length += getGapLength(gap) + getNameLength(store, node, name, floor) + 2;
           pushList(first, first + count);
         }
         break;
@@ -1449,13 +1475,15 @@ const getStoredLength = (store: CodeStore, root: CodeNode, rootGap: number) => {
   return length;
 };
 
-export const getStoredCodeLength = (node: CodeNode) => {
+export const getLeastCodeLength = (node: CodeNode, floor: LengthFloor | undefined) => {
   const store = getCodeStore();
   return (
     getStoredHeadLength(store, node, NO_GAP) +
-    getStoredLength(store, store.getOperand(node, store.counts[node] - 1), SPACE)
+    getStoredLength(store, store.getOperand(node, store.counts[node] - 1), SPACE, floor)
   );
 };
+
+export const getStoredCodeLength = (node: CodeNode) => getLeastCodeLength(node, undefined);
 
 const printCodeExpression = (expression: Expression) => {
   const layout = new Layout("", false);

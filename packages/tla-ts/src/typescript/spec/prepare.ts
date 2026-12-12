@@ -71,6 +71,7 @@ export interface JsTlaRuntime {
   globals: ReadonlySet<string>;
   realm: HostRealm;
   getExtension: (name: string) => PreparedModule | undefined;
+  note?: string;
 }
 
 interface PreparedHost {
@@ -98,19 +99,44 @@ RootOrder(r) == r.c.type = "throw"
 ====
 `;
 
-export const SCRIPT_STEPS = `VARIABLE programDone
+export const getScriptSteps = (ended: string) => `VARIABLE programDone
 ${getClockRuns("ApplyTo(RunProgram, t)")}
 Init ==
   /\\ \\A r \\in ClockRuns(<<>>, InitialState) :
-       IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ PrintT(ApplyTo(DescribeResult, r)) /\\ Assert(FALSE, "the script threw an exception") ELSE TRUE
+       IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ PrintT(ApplyTo(DescribeResult, r)) /\\ Assert(FALSE, "the script threw an exception") ELSE ${ended}
   /\\ programDone = TRUE
 Next == UNCHANGED programDone`;
+
+export const SCRIPT_STEPS = getScriptSteps("TRUE");
+
+export const getAgentSteps = (ended: string) => `VARIABLE run
+${getClockRuns("ApplyTo(RunProgram, t)")}
+AgentFrames(frames) ==
+  LET kept == SelectSeq(frames, LAMBDA frame : frame.step # "LoopRunThen")
+  IN [i \\in DOMAIN kept |-> IF kept[i].step = "LoopFromThen" THEN [kept[i] EXCEPT !.args[2] = 0] ELSE kept[i]]
+AgentEnd(r) ==
+  IF IsSuspended(r) THEN [r EXCEPT !.s = [EnterRealm(@, 1) EXCEPT !.callers = Null], !.c.frames = AgentFrames(@)]
+  ELSE IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ PrintT(ApplyTo(DescribeResult, r)) /\\ Assert(FALSE, "the script threw an exception")
+  ELSE IF r.c.type # "normal" THEN Assert(FALSE, "the script ended in an abrupt completion that isn't a throw")
+  ELSE IF ${ended} THEN [c |-> [type |-> "ended"]] ELSE Assert(FALSE, "the script didn't end")
+AgentResume(r) ==
+  AgentResumeFrames(r.c.frames, Ok([EnterRealm(r.s, r.c.value.realmId) EXCEPT !.callers = r.c.value.callers],
+                                   IF r.c.value.method = "agentGetReport" THEN Null ELSE Undefined))
+Init == run \\in {AgentEnd(r) : r \\in ClockRuns(<<>>, InitialState)}
+Next == IF IsSuspended(run) THEN run' = AgentEnd(AgentResume(run)) ELSE UNCHANGED run
+AgentSpec == Init /\\ [][Next]_run /\\ WF_run(Next)
+AgentEnds == <>(run.c.type = "ended")`;
 
 export const CONFIG = `INIT Init
 NEXT Next
 CONSTANTS None = None Empty = Empty Absent = Absent
 ${[...HOOKS.keys()].map((hook) => `CONSTANT ${hook} <- Program${hook}`).join("\n")}
 `;
+
+export const AGENT_CONFIG = CONFIG.replace(
+  "INIT Init\nNEXT Next",
+  "SPECIFICATION AgentSpec\nPROPERTY AgentEnds",
+);
 
 const EMPTY_PROGRAM = [
   "---- MODULE ProgramCode ----",
@@ -561,6 +587,11 @@ const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime
 // The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
 const REFERENCE_NODE = "26";
 
+export const getRuntimeNote = (version: string, preparedRealmKey: string, realmKey: string) =>
+  realmKey === preparedRealmKey
+    ? undefined
+    : `tla-ts prepares JS.tla for this Node's realm on Node ${version}, which takes several seconds; the prebuilt runtime holds another realm`;
+
 // Bun gives itself Node's version but has its own globals, so only Node records a realm.
 const recordNodeRealm = (query: RealmQuery) => {
   const bun = globalThis.process?.versions.bun;
@@ -673,9 +704,13 @@ export const prepareRuntime = (directory: string) => {
   const prepared = readPreparedHost();
   if (prepared?.textsHash === getJsTlaTextsHash(readJsTlaTexts(directory))) {
     const realm = recordNodeRealm(prepared.realmQuery);
-    if (getRuntimeRealmKey(realm) === prepared.realmKey) {
-      return createJsTlaRuntime(readPrepared(prepared), realm);
-    }
+    const realmKey = getRuntimeRealmKey(realm);
+    if (realmKey === prepared.realmKey) return createJsTlaRuntime(readPrepared(prepared), realm);
+    const live = prepareDirectory(directory);
+    return {
+      ...createJsTlaRuntime(live.parts, live.realm),
+      note: getRuntimeNote(globalThis.process.versions.node, prepared.realmKey, realmKey),
+    };
   }
   const live = prepareDirectory(directory);
   return createJsTlaRuntime(live.parts, live.realm);

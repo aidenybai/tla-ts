@@ -34,15 +34,16 @@ import {
 import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
-import type { Value } from "../../values";
+import { formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
-import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
-import type { HostRealm } from "./realm";
+import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
+import { type HostRealm, isBuiltinModule } from "./realm";
 import {
   getHostCalendars,
   getHostDateFormat,
   getHostLocale,
   getHostRealmFacts,
+  getLocaleEntry,
   getHostTimeZone,
   LOCALE_METHODS,
 } from "./runtime";
@@ -107,10 +108,12 @@ import {
   getLearnedSource,
   type LearnedSource,
 } from "./eval-code";
-import { getHostIntl } from "./intl";
+import { getHostIntl, getIntlAnswer } from "./intl";
 import { suspendDefinitions } from "./suspend";
+import { getFoldedLiteral, getLeastLengths, isStoredNumbers } from "./least-length";
 import { getHeapLimitMb } from "../../worker";
 import { DATE_VALUES, STRING_VALUES } from "./frame";
+import { getModuleBlocks } from "./module-order";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
 const pathToFileURL = (path: string) =>
@@ -126,7 +129,8 @@ export interface JsTlaSpec {
   preparedModules: PreparedModule[];
   codeLength: number;
   typelessModules: readonly TypelessModule[];
-  learnEvalSource: (key: Value | undefined) => JsTlaSpec;
+  learnKeys: (keys: readonly (Value | undefined)[]) => JsTlaSpec;
+  answerHost: ((key: Value) => string | undefined) | undefined;
 }
 
 interface JsTlaSteps {
@@ -134,6 +138,7 @@ interface JsTlaSteps {
   entries: readonly string[];
   reads?: string;
   isTest262Host?: boolean;
+  agentSteps?: string;
   // Defines Node's process where a script reads it, as a model that runs as a script needs.
   hasProcess?: boolean;
   isStrict?: boolean;
@@ -144,8 +149,15 @@ interface JsTlaSteps {
   domDefinitions?: readonly CodeDefinition[];
 }
 
+const AGENT_CALLS = new Map([
+  ["CallNamedAt", "AgentCallNamedAt"],
+  ["CallArgumentsAt", "AgentCallArgumentsAt"],
+  ["DirectEval", "AgentDirectEval"],
+]);
+
 const MOST_BROWSER_CODE_CHARACTERS = 55_000_000;
 const CODE_CHARACTERS_PER_HEAP_MB = 13_120;
+const CHARACTERS_PER_NODE = 5;
 
 const getStringUnits = (units: readonly number[]) => {
   const text = units.map((unit) => String.fromCharCode(unit)).join("");
@@ -430,12 +442,8 @@ const foldStoredNode = (store: CodeStore, node: CodeNode): CodeNode => {
   }
   if (kind !== CODE_KINDS.Apply) return node;
   const operator = store.getName(node);
-  const literal = store.getOperand(node, 0);
-  if (
-    (operator === "N" || operator === "SV") &&
-    store.counts[node] === 1 &&
-    store.kinds[literal] === CODE_KINDS.String
-  ) {
+  const literal = getFoldedLiteral(store, node);
+  if (literal !== undefined) {
     const units = codeUnits(store.getName(literal));
     return operator === "N" ? units : apply("Str", [units]);
   }
@@ -478,7 +486,7 @@ const STRING_WORD = 1;
 const NAME_WORD = 2;
 const SEQUENCE = 3;
 
-const compactCode = (
+export const compactCode = (
   definitions: readonly CodeDefinition[],
   isRowsMoved: boolean,
 ): NamedDefinition[] => {
@@ -498,14 +506,6 @@ const compactCode = (
     }
     return node;
   };
-  const isStoredNumbers = (node: CodeNode) => {
-    const count = store.counts[node];
-    if (store.kinds[node] !== CODE_KINDS.Tuple || count === 0) return false;
-    for (let position = 0; position < count; position++) {
-      if (store.kinds[store.getOperand(node, position)] !== CODE_KINDS.Number) return false;
-    }
-    return true;
-  };
   const eventKinds: number[] = [];
   const eventWords: string[] = [];
   const eventNodes: CodeNode[] = [];
@@ -520,7 +520,8 @@ const compactCode = (
   const record = (node: CodeNode) => {
     const kind = store.kinds[node];
     if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) named.push(node);
-    else if (kind === CODE_KINDS.Units || isStoredNumbers(node)) addEvent(SEQUENCE, "", node);
+    else if (kind === CODE_KINDS.Units || isStoredNumbers(store, node))
+      addEvent(SEQUENCE, "", node);
     return node;
   };
   const recordWord = (word: string, isInString: boolean, node?: CodeNode) =>
@@ -646,26 +647,79 @@ const compactCode = (
 
 const keepNode = (expression: Expression) => expression;
 
-const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
-  const byName = new Map(definitions.map((named) => [named.definition.name, named]));
-  const isVisited = new Map<string, boolean>();
-  const sorted: CodeDefinition[] = [];
-  const recursive = new Set<string>();
-  const visit = (named: NamedDefinition) => {
-    isVisited.set(named.definition.name, false);
-    for (const name of named.reads) {
-      const read = byName.get(name);
-      if (read === undefined) continue;
-      if (isVisited.get(name) === false) recursive.add(name);
-      else if (!isVisited.has(name)) visit(read);
+interface DefinitionBlock {
+  sorted: CodeDefinition[];
+  recursive: Set<string>;
+}
+
+const getDefinitionBlocks = (
+  definitions: readonly NamedDefinition[],
+  blockCount: number,
+  getRank: (name: string) => { block: number; position: number },
+) => {
+  const count = definitions.length;
+  const indexes = new Map(definitions.map((named, index) => [named.definition.name, index]));
+  const readStarts = new Int32Array(count + 1);
+  const reads: number[] = [];
+  for (let index = 0; index < count; index++) {
+    for (const name of definitions[index].reads) {
+      const read = indexes.get(name);
+      if (read !== undefined) reads.push(read);
     }
-    isVisited.set(named.definition.name, true);
-    sorted.push(named.definition);
-  };
-  for (const named of definitions) {
-    if (!isVisited.has(named.definition.name)) visit(named);
+    readStarts[index + 1] = reads.length;
   }
-  return { sorted, recursive };
+  const ranks = definitions.map((named) => getRank(named.definition.name));
+  const blocks = Int32Array.from(ranks, (rank) => rank.block);
+  const pending = Array.from({ length: count }, (_value, index) => index);
+  while (pending.length > 0) {
+    const reader = pending[pending.length - 1];
+    pending.length -= 1;
+    for (let position = readStarts[reader]; position < readStarts[reader + 1]; position++) {
+      const read = reads[position];
+      if (blocks[read] > blocks[reader]) {
+        blocks[read] = blocks[reader];
+        pending.push(read);
+      }
+    }
+  }
+  const roots = Array.from({ length: count }, (_value, index) => index).sort(
+    (left, right) =>
+      blocks[left] - blocks[right] || ranks[left].position - ranks[right].position || left - right,
+  );
+  const result = Array.from({ length: blockCount + 1 }, (): DefinitionBlock => ({
+    sorted: [],
+    recursive: new Set(),
+  }));
+  const states = new Uint8Array(count);
+  const stack: number[] = [];
+  const positions: number[] = [];
+  for (const root of roots) {
+    if (states[root] !== 0) continue;
+    const block = result[blocks[root]];
+    states[root] = 1;
+    stack.push(root);
+    positions.push(readStarts[root]);
+    while (stack.length > 0) {
+      const node = stack[stack.length - 1];
+      const position = positions[positions.length - 1];
+      if (position === readStarts[node + 1]) {
+        stack.length -= 1;
+        positions.length -= 1;
+        states[node] = 2;
+        block.sorted.push(definitions[node].definition);
+        continue;
+      }
+      positions[positions.length - 1] = position + 1;
+      const read = reads[position];
+      if (blocks[read] !== blocks[node]) continue;
+      if (states[read] === 1) block.recursive.add(definitions[read].definition.name);
+      if (states[read] !== 0) continue;
+      states[read] = 1;
+      stack.push(read);
+      positions.push(readStarts[read]);
+    }
+  }
+  return result;
 };
 
 const createParseProgram = (
@@ -1048,7 +1102,11 @@ interface Linking {
   loaded: readonly ProgramFile[];
 }
 
-const getLinking = (files: readonly ProgramFile[], system: ProgramSystem): Linking => {
+const getLinking = (
+  files: readonly ProgramFile[],
+  system: ProgramSystem,
+  realm: HostRealm,
+): Linking => {
   const loaded: ProgramFile[] = [];
   if (files.every((file) => (file.failures?.size ?? 0) === 0 && file.warning === undefined)) {
     return { failure: "linked", loaded };
@@ -1079,7 +1137,7 @@ const getLinking = (files: readonly ProgramFile[], system: ProgramSystem): Linki
         return "unknown";
       }
       const target = file.targets.get(specifier) ?? 0;
-      if (target === 0 && process.getBuiltinModule("node:module").isBuiltin(specifier)) continue;
+      if (target === 0 && isBuiltinModule(realm, specifier)) continue;
       const child: ProgramFile | undefined = files[target - 1];
       const elements = statement.attributes?.elements ?? [];
       const isJsonType =
@@ -1731,6 +1789,7 @@ const loadFiles = (
   >,
   names: ParsedNames,
   system: ProgramSystem,
+  realm: HostRealm,
   isPruned: boolean,
 ): { files: ProgramFile[]; isPruning: boolean } => {
   let isPruning = false;
@@ -2034,7 +2093,7 @@ const loadFiles = (
     for (const id of isFacade ? [] : getBuiltinModuleIds(sourceFile)) {
       const builtin = getBuiltinModuleFile(id);
       if (
-        process.getBuiltinModule("node:module").isBuiltin(id) &&
+        isBuiltinModule(realm, id) &&
         getLibrary(builtin) !== undefined &&
         !numbers.has(builtin)
       ) {
@@ -2159,7 +2218,7 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
 
-const getHostBuiltinModule = (files: readonly ProgramFile[]) => {
+const getHostBuiltinModule = (files: readonly ProgramFile[], realm: HostRealm) => {
   const ids = new Set(
     files.flatMap((file) =>
       file.path.startsWith("node:") ? [] : getBuiltinModuleIds(file.sourceFile),
@@ -2168,7 +2227,7 @@ const getHostBuiltinModule = (files: readonly ProgramFile[]) => {
   const numbers = new Map(files.map((file, index) => [file.path, index + 1]));
   const cases = [...ids].map(
     (id) =>
-      `id = ${getUnitsOf(id)} -> ${process.getBuiltinModule("node:module").isBuiltin(id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
+      `id = ${getUnitsOf(id)} -> ${isBuiltinModule(realm, id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
   );
   return cases.length === 0
     ? "HostBuiltinModule(id) == -2"
@@ -2303,7 +2362,35 @@ interface SourceOptions {
   model?: JsTlaSteps;
   system?: ProgramSystem;
   learned?: readonly LearnedSource[];
+  learnedHost?: readonly Value[];
 }
+
+const MOST_LEARNED_HOST_KEYS = 20_000;
+
+const getUnitsText = (value: Value) =>
+  Array.from(getSequenceElements(value) ?? [], (unit) => String.fromCharCode(Number(unit))).join(
+    "",
+  );
+
+const isHostKey = (key: Value) => {
+  const kind = getSequenceElements(key)?.[0];
+  return kind === "intl" || kind === "locale";
+};
+
+const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale") =>
+  keys.flatMap((key) => {
+    const elements = getSequenceElements(key);
+    return elements?.[0] === kind ? [elements[1]] : [];
+  });
+
+const getHostAnswer = (key: Value, realm: HostRealm) => {
+  const elements = getSequenceElements(key);
+  return elements?.[0] === "intl"
+    ? getIntlAnswer(elements[1], realm.timeZone)
+    : elements?.[0] === "locale"
+      ? printCode(getLocaleEntry(realm.getLocale?.(getUnitsText(elements[1]))))
+      : undefined;
+};
 
 export const compileToJsTla = (
   source: string,
@@ -2315,15 +2402,30 @@ export const compileToJsTla = (
   const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
   const system = options.system ?? getHostSystem();
   const learned = options.learned ?? [];
+  const isRunningAgents = model.isTest262Host === true && /\$262\.agent\b/.test(source);
+  const suspendingCalls = isRunningAgents ? AGENT_CALLS : new Map<string, string>();
+  const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
+  const learnedHost = (options.learnedHost ?? []).slice(0, MOST_LEARNED_HOST_KEYS);
+  const isHostLearned = (options.learnedHost ?? []).length >= MOST_LEARNED_HOST_KEYS;
+  const learnedHostTexts = new Set(options.learnedHost?.map((key) => formatValue(key)));
   const compiled = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
-      loadFiles(source.toWellFormed(), fileName, isModule, model, names, system, isPruned);
+      loadFiles(
+        source.toWellFormed(),
+        fileName,
+        isModule,
+        model,
+        names,
+        system,
+        runtime.realm,
+        isPruned,
+      );
     const pruned = getOutcome(() => load(true));
     const loaded =
       "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
         ? pruned.value.files
         : load(false).files;
-    const linking = getLinking(loaded, system);
+    const linking = getLinking(loaded, system, runtime.realm);
     const typeless = getTypelessModules(linking);
     const failure = linking.failure;
     if (typeof failure === "object" && failure.stderr !== undefined) {
@@ -2346,9 +2448,10 @@ export const compileToJsTla = (
       system.getEnvironmentVariable,
       new Set([
         ...runtime.globals,
-        ...runtime.realm.scriptGlobals,
+        ...runtime.realm.scriptGlobals.map((global) => global.name),
         ...runtime.realm.moduleGlobals.map((global) => global.name),
       ]),
+      { hasFrameLocals: !isRunningAgents },
     );
     const findTimerValue = (node: ts.Node): ts.Node | undefined =>
       ts.isIdentifier(node) &&
@@ -2357,6 +2460,15 @@ export const compileToJsTla = (
         ts.isCallExpression(node.parent) &&
         node.parent.expression === node &&
         ts.isExpressionStatement(node.parent.parent)
+      ) &&
+      !(
+        (ts.isPropertyAccessExpression(node.parent) ||
+          ts.isPropertyAssignment(node.parent) ||
+          ts.isPropertyDeclaration(node.parent) ||
+          ts.isPropertySignature(node.parent) ||
+          ts.isMethodDeclaration(node.parent) ||
+          ts.isMethodSignature(node.parent)) &&
+        node.parent.name === node
       )
         ? node
         : ts.forEachChild(node, findTimerValue);
@@ -2374,8 +2486,9 @@ export const compileToJsTla = (
   const words = new Set([...program.words, ...model.entries]);
   const hostOnly = isModule
     ? undefined
-    : (runtime.realm.scriptGlobals.find((name) => program.identifiers.has(name)) ??
-      runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
+    : (runtime.realm.scriptGlobals.find(
+        (global) => program.identifiers.has(global.name) && global.record === undefined,
+      )?.name ?? runtime.realm.builtInProperties.find((property) => words.has(property.key))?.key);
   if (hostOnly !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
@@ -2396,11 +2509,16 @@ export const compileToJsTla = (
             (property.owner === "Error" && property.key === "stackTraceLimit"),
         ),
       ].flatMap((property) => property.record ?? [])
-    : model.hasProcess !== true || !program.identifiers.has("process")
-      ? []
-      : runtime.realm.moduleGlobals.flatMap((global) =>
-          global.name === "process" && global.record !== undefined ? [global.record] : [],
-        );
+    : [
+        ...runtime.realm.scriptGlobals.flatMap((global) =>
+          words.has(global.name) && global.record !== undefined ? [global.record] : [],
+        ),
+        ...(model.hasProcess !== true || !program.identifiers.has("process")
+          ? []
+          : runtime.realm.moduleGlobals.flatMap((global) =>
+              global.name === "process" && global.record !== undefined ? [global.record] : [],
+            )),
+      ];
   const isIncluded = (gate: JsTlaRuntime["gates"][number]) =>
     ((isModule || files.length > 1 || hostProperties.length > 0) &&
       MODULE_GROUPS.has(gate.group)) ||
@@ -2439,23 +2557,28 @@ export const compileToJsTla = (
           : isQueuing
             ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
             : "RunProgram(s) == Program(s)";
-  const hosted =
-    isModule || hostProperties.length === 0
-      ? run
-      : run.replace(
-          "RunProgram(s) ==",
-          "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
-        );
+  const isHosted = !isModule && hostProperties.length > 0;
+  const hosted = isHosted
+    ? run.replace(
+        "RunProgram(s) ==",
+        "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
+      )
+    : run;
+  const hasAgents = isRunningAgents ? "TRUE" : "FALSE";
   const runProgram =
     model.isTest262Host === true
       ? run.replace(
           "RunProgram(s) ==",
-          "RunProgram(start) == LET host == DefineContextHost262(start) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
+          isHosted
+            ? `RunProgram(start) == LET context == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(context) THEN context ELSE LET host == DefineHost(context.s, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`
+            : `RunProgram(start) == LET host == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`,
         )
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const intl = getHostIntl(
     files.map((file) => file.sourceFile),
     runtime.realm.getLocale === undefined ? new Set<string>() : words,
+    getLearnedHostKeys(learnedHost, "intl"),
+    runtime.realm.timeZone,
   );
   const hostDefinitions: CodeDefinition[] = [
     {
@@ -2510,6 +2633,7 @@ export const compileToJsTla = (
         intl.strings,
         intl.literals,
         runtime.realm,
+        getLearnedHostKeys(learnedHost, "locale").map(getUnitsText),
       ),
     },
     {
@@ -2525,7 +2649,7 @@ export const compileToJsTla = (
     {
       name: "HostBuiltinModule",
       arity: 1,
-      text: getHostBuiltinModule(files),
+      text: getHostBuiltinModule(files, runtime.realm),
     },
     {
       name: "HostNavigator",
@@ -2594,10 +2718,49 @@ export const compileToJsTla = (
                 tree: materializeDefinition(store, definition.code),
               },
         );
-  const named = compactCode(
-    suspendDefinitions([...program.definitions, ...hostDefinitions], runtime.resumableSteps),
-    referenceTrees !== undefined,
+  const suspended = suspendDefinitions(
+    [...program.definitions, ...hostDefinitions],
+    runtime.resumableSteps,
+    suspendingCalls,
   );
+  const heapMb = getHeapLimitMb();
+  const mostCharacters =
+    heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
+  const getDefinitionFiles = () =>
+    new Map(
+      program.definitions.map((definition, index) => [
+        definition.name,
+        program.definitionFiles[index],
+      ]),
+    );
+  const getTooLong = (
+    count: string,
+    definitionFiles: ReadonlyMap<string, number>,
+    measured: readonly CodeDefinition[],
+    sizes: readonly number[],
+  ) => {
+    const fileSizes = files.map(() => 0);
+    for (const [index, definition] of measured.entries()) {
+      const file = definitionFiles.get(definition.name) ?? 0;
+      if (file > 0) fileSizes[file - 1] += sizes[index];
+    }
+    const largest = files
+      .map((file, index) => ({ path: file.path, size: fileSizes[index] }))
+      .filter((file) => file.size > 0)
+      .sort((left, right) => right.size - left.size)
+      .slice(0, 10);
+    return new TlaTypeScriptError(
+      `tla-ts can't check a program whose TLA+ spec has more than ${mostCharacters} characters${heapMb === undefined ? "" : ` with Node's heap of ${heapMb} MB`}: this program's has ${count}, which a check would parse and run past the heap.${heapMb === undefined ? "" : " Node's --max-old-space-size flag gives it a larger heap."} Its largest files by characters are ${largest.map((file) => `${file.path} (${file.size})`).join(", ")}`,
+    );
+  };
+  if (store.size * CHARACTERS_PER_NODE > mostCharacters) {
+    const leastLengths = getLeastLengths(suspended);
+    const least = leastLengths.reduce((total, size) => total + size, -1);
+    if (least > mostCharacters) {
+      throw getTooLong(`more than ${least - 1}`, getDefinitionFiles(), suspended, leastLengths);
+    }
+  }
+  const named = compactCode(suspended, referenceTrees !== undefined);
   const definitions = named.map((item) => item.definition);
   const sizes = definitions.map(
     (definition) =>
@@ -2607,16 +2770,8 @@ export const compileToJsTla = (
         : getStoredCodeLength(definition.code)),
   );
   const length = sizes.reduce((total, size) => total + size, -1);
-  const heapMb = getHeapLimitMb();
-  const mostCharacters =
-    heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
   if (length > mostCharacters) {
-    const definitionFiles = new Map(
-      program.definitions.map((definition, index) => [
-        definition.name,
-        program.definitionFiles[index],
-      ]),
-    );
+    const definitionFiles = getDefinitionFiles();
     const hostNames = new Set(hostDefinitions.map((definition) => definition.name));
     for (const item of named) {
       const file = definitionFiles.get(item.definition.name) ?? 0;
@@ -2625,21 +2780,16 @@ export const compileToJsTla = (
         if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
       }
     }
-    const fileSizes = files.map(() => 0);
-    for (const [index, definition] of definitions.entries()) {
-      const file = definitionFiles.get(definition.name) ?? 0;
-      if (file > 0) fileSizes[file - 1] += sizes[index];
-    }
-    const largest = files
-      .map((file, index) => ({ path: file.path, size: fileSizes[index] }))
-      .filter((file) => file.size > 0)
-      .sort((left, right) => right.size - left.size)
-      .slice(0, 10);
-    throw new TlaTypeScriptError(
-      `tla-ts can't check a program whose TLA+ spec has more than ${mostCharacters} characters${heapMb === undefined ? "" : ` with Node's heap of ${heapMb} MB`}: this program's has ${length}, which a check would parse and run past the heap.${heapMb === undefined ? "" : " Node's --max-old-space-size flag gives it a larger heap."} Its largest files by characters are ${largest.map((file) => `${file.path} (${file.size})`).join(", ")}`,
-    );
+    throw getTooLong(String(length), definitionFiles, definitions, sizes);
   }
-  const steps = typeof model.steps === "string" ? model.steps : model.steps(files);
+  const steps = isRunningAgents
+    ? model.agentSteps
+    : typeof model.steps === "string"
+      ? model.steps
+      : model.steps(files);
+  if (steps === undefined) {
+    throw new TlaTypeScriptError("tla-ts can't run test262's agents without their steps");
+  }
   const seen = new Set<string>();
   const twice = [
     ...definitions.map((definition) => definition.name),
@@ -2674,45 +2824,68 @@ export const compileToJsTla = (
   const names = new Set<string>();
   const addName = (name: string) => names.add(name);
   for (const item of named) for (const name of item.names) addName(name);
-  forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${CONFIG}`, addName);
+  forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${config}`, addName);
   const view = runtime.getView(
     [...names],
     leaves.map((leaf) => leaf.name),
   );
   const viewed = new Set(view.module.definitions.map((definition) => definition.name));
   const stubs = leaves.filter((leaf) => viewed.has(leaf.name));
+  const moduleBlocks = getModuleBlocks(files, system);
+  const fileRanks = new Map(
+    moduleBlocks
+      .flatMap((block, blockIndex) => block.map((file) => ({ file, block: blockIndex })))
+      .map((entry, position) => [entry.file + 1, { block: entry.block, position }] as const),
+  );
+  const fileNumbers = getDefinitionFiles();
+  const glueRank = { block: moduleBlocks.length, position: fileRanks.size };
+  const getRank = (name: string) => fileRanks.get(fileNumbers.get(name) ?? 0) ?? glueRank;
+  const hostLearn = isHostLearned
+    ? `ProgramHostLearn(key) == Assert(FALSE, "tla-ts can't learn more than ${MOST_LEARNED_HOST_KEYS} answers of the host's Intl as the program runs")`
+    : `ProgramHostLearn(key) == [found |-> "unknown"]`;
   const getParts = <Tree>(
-    ordered: ReturnType<typeof sortDefinitions>,
+    blocks: readonly DefinitionBlock[],
     getTree: (definition: CodeDefinition) => Tree | undefined,
   ) => [
     "---- MODULE ProgramCode ----",
     `EXTENDS ${["ESRuntime", ...(model.extensions ?? [])].join(", ")}`,
-    ...ordered.sorted
-      .filter((definition) => ordered.recursive.has(definition.name))
-      .map(
-        (definition) =>
-          `RECURSIVE ${definition.name}(${Array.from({ length: definition.arity }, () => "_").join(", ")})`,
-      ),
-    ...ordered.sorted.map((definition) => getTree(definition) ?? definition.text ?? ""),
+    ...blocks.flatMap((block) => [
+      ...block.sorted
+        .filter((definition) => block.recursive.has(definition.name))
+        .map(
+          (definition) =>
+            `RECURSIVE ${definition.name}(${Array.from({ length: definition.arity }, () => "_").join(", ")})`,
+        ),
+      ...block.sorted.map((definition) => getTree(definition) ?? definition.text ?? ""),
+    ]),
     ...stubs.map(
       (stub) =>
         `Stub${stub.name}(${Array.from({ length: stub.arity }, (_value, index) => `p${index + 1}`).join(", ")}) == Assert(FALSE, "tla-ts can't run ${stub.name}, which this program's spec leaves out of JS.tla")`,
     ),
     steps,
     ...(model.assumptions ?? []),
+    hostLearn,
     "====",
     "",
   ];
-  const parts = getParts(sortDefinitions(named), (definition) => definition.code);
+  const parts = getParts(
+    getDefinitionBlocks(named, moduleBlocks.length, getRank),
+    (definition) => definition.code,
+  );
   const code = layOutProgramCode(parts);
   const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
-    const reference = compact(suspendDefinitions(referenceTrees, runtime.resumableSteps));
+    const reference = compact(
+      suspendDefinitions(referenceTrees, runtime.resumableSteps, suspendingCalls),
+    );
     checkReferenceLayout(
       laidOut,
       layOutModule(
         "ProgramCode",
-        getParts(sortDefinitions(reference), (definition) => definition.tree),
+        getParts(
+          getDefinitionBlocks(reference, moduleBlocks.length, getRank),
+          (definition) => definition.tree,
+        ),
       ),
       named,
       reference,
@@ -2723,7 +2896,7 @@ export const compileToJsTla = (
     name: "Program",
     source: ROOT,
     config: [
-      CONFIG,
+      config,
       ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
       ...(program.evals === undefined
         ? []
@@ -2738,12 +2911,28 @@ export const compileToJsTla = (
     codeLength: laidOut.length,
     preparedModules: [...runtime.modules, view, code.programCode],
     typelessModules: compiled.typelessModules,
-    learnEvalSource: (key) =>
+    learnKeys: (keys) =>
       compileToJsTla(source, fileName, runtime, {
         isModule,
         model,
         system,
-        learned: [...learned, getLearnedSource(key)],
+        learned: [
+          ...learned,
+          ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
+        ],
+        learnedHost: [
+          ...(options.learnedHost ?? []),
+          ...new Map(
+            keys.flatMap((key): [string, Value][] =>
+              key !== undefined && isHostKey(key) ? [[formatValue(key), key]] : [],
+            ),
+          ).values(),
+        ],
       }),
+    answerHost:
+      runtime.realm.getLocale === undefined || isHostLearned
+        ? undefined
+        : (key) =>
+            learnedHostTexts.has(formatValue(key)) ? undefined : getHostAnswer(key, runtime.realm),
   };
 };

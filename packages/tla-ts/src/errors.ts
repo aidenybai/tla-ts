@@ -164,9 +164,11 @@ export class TlaStoppedAttemptError extends TlaError {
 }
 
 export class TlaOutOfMemoryError extends TlaError {
-  constructor() {
-    // OutOfMemoryError#getMessage, which TLC prints for a failed initial predicate and as a FingerprintException's reason.
-    super("Java heap space");
+  // OutOfMemoryError#getMessage, which TLC prints for a failed initial predicate and as a FingerprintException's reason.
+  constructor(
+    message: "Java heap space" | "Requested array size exceeds VM limit" = "Java heap space",
+  ) {
+    super(message);
     this.name = "TlaOutOfMemoryError";
   }
 }
@@ -209,6 +211,15 @@ export class TlaHeapLimitError extends TlaError {
   constructor(heapMb: number) {
     super(`tla-ts can't check this program within Node's default heap of ${heapMb} MB`);
     this.name = "TlaHeapLimitError";
+  }
+}
+
+export class TlaHeapBudgetError extends TlaError {
+  exportIndex: number | undefined = undefined;
+
+  constructor(budget: number) {
+    super(`tla-ts can't check this program within ${budget} heap objects and environments`);
+    this.name = "TlaHeapBudgetError";
   }
 }
 

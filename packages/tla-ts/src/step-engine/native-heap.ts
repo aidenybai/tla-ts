@@ -1,4 +1,4 @@
-import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "../errors";
+import { TlaHeapBudgetError, TlaStepEngineDifferenceError, TlaStepEngineFallback } from "../errors";
 import {
   combineFunctions,
   createFunction,
@@ -1574,5 +1574,33 @@ export class NativeHeap {
     return out.length === pages.length && !isChanged
       ? withSize
       : updateFunction(withSize, ["pages"], 0, () => createTuple(out));
+  }
+}
+
+export class BudgetedNativeHeap extends NativeHeap {
+  maxSize: number;
+
+  constructor(state: FunctionValue, maxSize: number) {
+    super(state);
+    this.maxSize = maxSize;
+  }
+
+  override allocObject(proto: NativeValue, objectClass: string, slots: Value) {
+    if (this.objectSize + this.environmentSize >= this.maxSize) {
+      throw new TlaHeapBudgetError(this.maxSize);
+    }
+    return super.allocObject(proto, objectClass, slots);
+  }
+
+  override allocEnvironment(
+    kind: string,
+    outer: number,
+    layout: EnvironmentLayout,
+    values: Value[],
+  ) {
+    if (this.objectSize + this.environmentSize >= this.maxSize) {
+      throw new TlaHeapBudgetError(this.maxSize);
+    }
+    return super.allocEnvironment(kind, outer, layout, values);
   }
 }

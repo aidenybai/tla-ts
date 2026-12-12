@@ -45,6 +45,8 @@ interface JsTlaCompiled extends CompiledSpec {
   regions: SourceRegion[];
   codeLength: number;
   exportCounts: ExportCounts | undefined;
+  exportTables: ReadonlyMap<string, number> | undefined;
+  notes: readonly string[];
 }
 
 interface ProgramSources {
@@ -56,6 +58,7 @@ export const compileJsTla = (
   options: CompileOptions,
   runtime: JsTlaRuntime,
   sources: ProgramSources = {},
+  heldExports?: ReadonlyMap<number, string>,
 ): JsTlaCompiled => {
   const library =
     sources.library ??
@@ -72,7 +75,7 @@ export const compileJsTla = (
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
   const model = isScript(sourceFile)
     ? undefined
-    : compileModelToJsTla(options.source, fileName, runtime, { library, system });
+    : compileModelToJsTla(options.source, fileName, runtime, { library, system, heldExports });
   const isScriptFile = model === undefined || model.isScript;
   const spec =
     model !== undefined && !model.isScript
@@ -93,12 +96,15 @@ export const compileJsTla = (
         : `${compiled.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`,
     loadModule: compiled.loadModule,
     preparedModules: compiled.preparedModules,
-    learnEvalSource: (key) => getCompiled(compiled.learnEvalSource(key)),
+    learnKeys: (keys) => getCompiled(compiled.learnKeys(keys)),
+    answerHost: compiled.answerHost,
   });
   return {
     ...getCompiled(spec),
     codeLength: spec.codeLength,
     exportCounts: getExportCounts(sourceFile, model),
+    exportTables: model?.isScript === false ? model.exportTables : undefined,
+    notes: model?.notes ?? [],
     regions: spec.regions.flatMap((region) => {
       const declaration = sourceFile.statements.find((statement) =>
         ts.isVariableStatement(statement)

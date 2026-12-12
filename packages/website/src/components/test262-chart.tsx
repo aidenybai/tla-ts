@@ -45,6 +45,9 @@ const FIRST_OF_DATES = TEST262_RUNS.flatMap((run, index) =>
 const NARROW_LABELS = new Set(
   getSpacedLabels(FIRST_OF_DATES, NARROW_GAP_PERCENT).map((tick) => tick.label),
 );
+const DAY_END_RUNS = TEST262_RUNS.filter(
+  (run, index) => run.date !== TEST262_RUNS[index + 1]?.date,
+);
 const DATE_TICKS = getSpacedLabels(FIRST_OF_DATES, WIDE_GAP_PERCENT).map((tick) => ({
   ...tick,
   isTight: !NARROW_LABELS.has(tick.label),
@@ -60,15 +63,15 @@ export const Test262Chart = () => {
     setHoveredIndex(Math.round(ratio * LAST_INDEX));
   };
   return (
-    <figure className="flex flex-col gap-5">
+    <figure className="flex flex-col gap-4">
       <figcaption className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-sm">
         <span className="text-lg font-medium text-foreground tabular-nums">
           {getTest262Percent(active)}
         </span>
         <span className="text-muted-foreground tabular-nums">
-          {`(${active.passed.toLocaleString()} / ${active.total.toLocaleString()} passing)`}
+          {`(${active.passed.toLocaleString("en-US")} / ${active.total.toLocaleString("en-US")} passing)`}
         </span>
-        <span className="ml-auto text-faint">{active.label}</span>
+        <span className="ml-auto text-faint">{active.dateLabel}</span>
       </figcaption>
       <div className="grid grid-cols-[auto_1fr] gap-x-3 text-xs text-faint tabular-nums">
         <div className="relative h-28 w-7">
@@ -158,19 +161,19 @@ export const Test262Chart = () => {
       </div>
       <div className="sr-only">
         <table>
-          <caption>test262 tests passing after each full run</caption>
+          <caption>test262 tests passing at the end of each day</caption>
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Passing</th>
-              <th>Share</th>
+              <th className="font-normal">Date</th>
+              <th className="font-normal">Passing</th>
+              <th className="font-normal">Share</th>
             </tr>
           </thead>
           <tbody>
-            {TEST262_RUNS.map((run, runIndex) => (
-              <tr key={runIndex}>
-                <td>{run.label}</td>
-                <td>{run.passed.toLocaleString()}</td>
+            {DAY_END_RUNS.map((run) => (
+              <tr key={run.date}>
+                <td>{run.dateLabel}</td>
+                <td>{run.passed.toLocaleString("en-US")}</td>
                 <td>{getTest262Percent(run)}</td>
               </tr>
             ))}

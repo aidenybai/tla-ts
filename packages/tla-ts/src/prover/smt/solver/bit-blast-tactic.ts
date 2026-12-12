@@ -98,7 +98,7 @@ export class BitBlasterRewriter extends RewriterTpl {
     private params: BitBlastParams,
   ) {
     super(manager);
-    this.blaster = new BitBlaster(manager, true);
+    this.blaster = new BitBlaster(manager, "blaster");
     this.in1 = new RefVector(manager);
     this.in2 = new RefVector(manager);
     this.out = new RefVector(manager);

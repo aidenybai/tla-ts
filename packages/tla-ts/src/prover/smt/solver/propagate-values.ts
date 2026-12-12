@@ -45,7 +45,7 @@ class SharedOccs {
 }
 
 export class PropagateValuesTactic {
-  private rewriter: Rewriter | undefined;
+  private rewriter: Rewriter;
   private readonly substitution: ObjMap<number>;
   private readonly dependencies = new Map<number, Dependency | undefined>();
   private readonly occs: SharedOccs;
@@ -57,6 +57,7 @@ export class PropagateValuesTactic {
   ) {
     this.substitution = new ObjMap((expr) => manager.hashes[expr]);
     this.occs = new SharedOccs(manager);
+    this.rewriter = new Rewriter(manager, options);
   }
 
   run(goal: Goal) {
@@ -67,7 +68,7 @@ export class PropagateValuesTactic {
       return;
     }
     this.releaseSubstitution();
-    const rewriter = (this.rewriter ??= new Rewriter(manager, this.options));
+    const rewriter = this.rewriter;
     const substitution = this.substitution;
     const dependencies = this.dependencies;
     rewriter.setSubstitution(substitution, dependencies);
@@ -145,8 +146,8 @@ export class PropagateValuesTactic {
   }
 
   cleanup() {
-    this.rewriter?.release();
-    this.rewriter = undefined;
+    this.rewriter.release();
+    this.rewriter = new Rewriter(this.manager, this.options);
     this.releaseSubstitution();
     this.occs.reset();
   }
@@ -154,7 +155,7 @@ export class PropagateValuesTactic {
   release() {
     this.occs.reset();
     this.releaseSubstitution();
-    this.rewriter?.release();
+    this.rewriter.release();
   }
 }
 

@@ -17,6 +17,7 @@ export const isDark = () => document.documentElement.classList.contains("dark");
 const THEMES = {
   light: { void: [1, 1, 1], line: [0.0103, 0.513, 0.9595] },
   dark: { void: [0.098, 0.098, 0.094], line: [0.3, 0.631, 1.0] },
+  screen: { void: [0.012, 0.024, 0.043], line: [0.42, 0.74, 1.0] },
 };
 
 export interface Genie {
@@ -354,7 +355,7 @@ const multiply = (first: Float32Array, second: Float32Array) => {
   return product;
 };
 
-export const createRenderer = (canvas: HTMLCanvasElement) => {
+export const createRenderer = (canvas: HTMLCanvasElement, isScreen: boolean) => {
   const webgl = canvas.getContext("webgl2", {
     antialias: true,
     alpha: true,
@@ -458,7 +459,7 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     webgl.uniform2f(uniforms.fog, fog[0], fog[1]);
     webgl.uniform2f(uniforms.genie, 0, 0);
     webgl.uniform2f(uniforms.genieWay, 1, 0);
-    const theme = isDark() ? THEMES.dark : THEMES.light;
+    const theme = isScreen ? THEMES.screen : isDark() ? THEMES.dark : THEMES.light;
     webgl.uniform3fv(uniforms.void, theme.void);
     webgl.uniform3fv(uniforms.line, theme.line);
     webgl.disable(webgl.BLEND);

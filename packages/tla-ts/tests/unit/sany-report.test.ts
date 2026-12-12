@@ -1673,6 +1673,13 @@ Spec == Init /\\ [][Next]_x
     expect(report).toEqual({ text: "", isFailed: false });
   });
 
+  it("accepts a function definition whose bound holds a LET, which SANY rejects", async () => {
+    const report = await getReport({
+      M: "---- MODULE M ----\nF[x \\in LET y == 1 IN {y}] == x\nG == LET H[x \\in (LET y == 1 IN {y})] == x IN H\n====\n",
+    });
+    expect(report).toEqual({ text: "", isFailed: false });
+  });
+
   it("accepts an operator substituted before a LEMMA, which SANY rejects", async () => {
     const report = await getReport({
       M: "---- MODULE M ----\nEXTENDS Integers\n---- MODULE Inner ----\nCONSTANT G(_, _)\n====\nI == INSTANCE Inner WITH G <- -\nLEMMA TRUE\n====\n",

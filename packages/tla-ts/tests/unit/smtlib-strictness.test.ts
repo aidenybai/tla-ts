@@ -174,6 +174,23 @@ describe("applications of the builtin operators, as Z3 5.3.2 makes them", () => 
     ]);
   });
 
+  it("reports an indexed bit-vector operator without arguments as the plugin does", () => {
+    expect(
+      run([
+        "(declare-const v (_ BitVec 4))",
+        "(simplify (_ extract 1 0))",
+        "(simplify (_ zero_extend 1))",
+        "(simplify (_ int2bv 3))",
+        "(simplify (bvadd v (_ repeat 2)))",
+      ]),
+    ).toEqual([
+      '(error "line 2 column 25: operator is applied to arguments of the wrong sort")',
+      '(error "line 3 column 27: operator is applied to arguments of the wrong sort")',
+      '(error "line 4 column 22: expecting one argument to int_to_bv")',
+      '(error "line 5 column 31: operator is applied to arguments of the wrong sort")',
+    ]);
+  });
+
   it("reports the arguments of true and false as too many", () => {
     expect(
       run(["(declare-const b Bool)", "(simplify (true #b101))", "(simplify (false b b))"]),
@@ -540,6 +557,38 @@ describe("messages of the reader, as Z3 5.3.2 prints them", () => {
       '(error "line 5 column 46: invalid using-params combinator, unsupported parameter kind")',
       '(error "line 6 column 39: invalid using-params combinator, unknown parameter qi.cost")',
     ]);
+  });
+
+  it("reports a parameter that the smt tactics don't have", () => {
+    expect(
+      run([
+        "(declare-const x Int)",
+        "(assert (> x 2))",
+        "(check-sat-using (using-params smt :elim_and true))",
+        "(check-sat-using (using-params (and-then simplify smt) :foo_bar true))",
+        "(check-sat-using (using-params ctx-solver-simplify :fail_if_inconclusive true))",
+        "(check-sat-using (using-params smt :fail_if_inconclusive true :smt.relevancy 0))",
+      ]),
+    ).toEqual([
+      '(error "line 3 column 45: invalid using-params combinator, unknown parameter elim_and")',
+      '(error "line 4 column 64: invalid using-params combinator, unknown parameter foo_bar")',
+      '(error "line 5 column 73: invalid using-params combinator, unknown parameter fail_if_inconclusive")',
+      "sat",
+    ]);
+  });
+
+  it("sets up the smt tactic for the script's logic over its logic parameter", () => {
+    expect(
+      run([
+        "(set-logic QF_UFLIA)",
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(assert (> x (+ y 2)))",
+        "(assert (< x 10))",
+        "(check-sat-using (using-params smt :logic QF_LIA))",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 128)"]);
   });
 
   it("checks the parameters of smt as the sat tactic's under sat.euf", () => {
@@ -1487,6 +1536,70 @@ const SORT_NAMES = [
   "FiniteField",
   "List",
 ];
+
+describe("the builtin operator names, as Z3 5.3.2 registers them for a logic", () => {
+  it.each([
+    [
+      "QF_LIA",
+      [
+        "(assert (= ((_ extract 3 0) x) x))",
+        "(assert (= ((_ re.loop 1 2) x) x))",
+        "(assert (= (union x) x))",
+        "(assert (at-most x))",
+        "(assert (= (ff.add x) x))",
+        "(assert (linear-order x x))",
+      ],
+      [
+        '(error "line 3 column 29: unknown constant extract (Int) ")',
+        '(error "line 4 column 29: unknown constant re.loop (Int) ")',
+        '(error "line 5 column 19: unknown constant union (Int) ")',
+        '(error "line 6 column 18: unknown constant at-most (Int) ")',
+        '(error "line 7 column 20: unknown constant ff.add (Int) ")',
+        '(error "line 8 column 25: unknown constant linear-order (Int Int) ")',
+      ],
+    ],
+    [
+      "QF_AUFLIA",
+      ["(assert (= (map x) x))", "(assert (= ((_ default 1) x) x))", "(assert (= (as-array x) x))"],
+      [
+        '(error "line 3 column 17: unknown constant map (Int) ")',
+        '(error "line 4 column 27: unknown constant default (Int) ")',
+        '(error "line 5 column 22: unknown constant as-array (Int) ")',
+      ],
+    ],
+    [
+      "ALL",
+      ["(assert (= (card x) x))", "(assert (set-has-size x 1))"],
+      [
+        '(error "line 3 column 18: unknown constant card (Int) ")',
+        '(error "line 4 column 25: unknown constant set-has-size (Int Int) ")',
+      ],
+    ],
+    [
+      "QF_FD",
+      ["(assert (= (update-field x) x))"],
+      ['(error "line 3 column 26: unknown constant update-field (Int) ")'],
+    ],
+    [
+      "QF_BV",
+      [
+        "(assert (bvule ((_ int2bv 8) #x01) #x01))",
+        "(assert (= (ext_rotate_left #x01 #x01) #x01))",
+        "(assert (= (mkbv true) #b1))",
+      ],
+      [
+        `(error "line 2 column 17: Invalid constant declaration: unknown sort 'Int'")`,
+        '(error "line 3 column 33: unknown constant int2bv ((_ BitVec 8)) ")',
+        '(error "line 4 column 37: unknown constant ext_rotate_left ((_ BitVec 8) (_ BitVec 8)) ")',
+        '(error "line 5 column 21: unknown constant mkbv (Bool) ")',
+      ],
+    ],
+  ])("leaves out the operators of a theory that %s doesn't load", (logic, asserts, errors) => {
+    expect(
+      run([`(set-logic ${logic})`, "(declare-const x Int)", ...asserts, "(check-sat)"]),
+    ).toEqual([...errors, "sat"]);
+  });
+});
 
 describe("the builtin sort names, as Z3 5.3.2 registers them", () => {
   it.each([

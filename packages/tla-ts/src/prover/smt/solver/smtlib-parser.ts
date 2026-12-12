@@ -124,8 +124,10 @@ import {
   logicHasArith,
   logicHasArray,
   logicHasBv,
+  logicHasDatatype,
   logicHasFiniteSets,
   logicHasFpa,
+  logicHasPb,
   logicHasRealsOnly,
   logicHasSeq,
   isSupportedLogic,
@@ -433,73 +435,88 @@ const PB_OP_NAMES = new Map([
   ["pbge", OP_PB_GE],
   ["pbeq", OP_PB_EQ],
 ]);
-const THEORY_OPERATOR = /^(bv|fp\.|str\.|seq\.|re\.|char\.|ff\.)/;
-const THEORY_OPERATORS = new Set([
-  "bit0",
-  "bit1",
-  "concat",
-  "sign_extend",
-  "zero_extend",
-  "extract",
-  "repeat",
-  "rotate_left",
-  "rotate_right",
-  "ext_rotate_left",
-  "ext_rotate_right",
-  "bit2bool",
-  "ubv_to_int",
-  "sbv_to_int",
-  "int_to_bv",
-  "int2bv",
-  "mkbv",
-  "store",
-  "select",
-  "const",
-  "map",
-  "default",
-  "union",
-  "intersection",
-  "setminus",
-  "complement",
-  "subset",
-  "as-array",
-  "choice",
-  "array-ext",
-  "set-has-size",
-  "card",
-  "is",
-  "update-field",
-  "int.to.str",
-  "char",
-  "fp",
-  "to_fp",
-  "to_fp_unsigned",
-  "to_ieee_bv",
-  "+oo",
-  "-oo",
-  "+zero",
-  "-zero",
-  "NaN",
-  "roundNearestTiesToEven",
-  "roundNearestTiesToAway",
-  "roundTowardPositive",
-  "roundTowardNegative",
-  "roundTowardZero",
-  "RNE",
-  "RNA",
-  "RTP",
-  "RTN",
-  "RTZ",
-  "at-most",
-  "at-least",
-  "pble",
-  "pbge",
-  "pbeq",
-  "linear-order",
-  "partial-order",
-  "piecewise-linear-order",
-  "tree-order",
-  "transitive-closure",
+type OperatorPlugin =
+  | "bv"
+  | "bv-extension"
+  | "array"
+  | "array-extension"
+  | "datatype"
+  | "datatype-extension"
+  | "seq"
+  | "fpa"
+  | "pb"
+  | "specrels"
+  | "ff";
+
+const THEORY_OPERATOR_PREFIXES: [string, OperatorPlugin][] = [
+  ["bv", "bv"],
+  ["fp.", "fpa"],
+  ["str.", "seq"],
+  ["seq.", "seq"],
+  ["re.", "seq"],
+  ["char.", "seq"],
+  ["ff.", "ff"],
+];
+const THEORY_OPERATORS = new Map<string, OperatorPlugin>([
+  ["bit0", "bv"],
+  ["bit1", "bv"],
+  ["concat", "bv"],
+  ["sign_extend", "bv"],
+  ["zero_extend", "bv"],
+  ["extract", "bv"],
+  ["repeat", "bv"],
+  ["rotate_left", "bv"],
+  ["rotate_right", "bv"],
+  ["bit2bool", "bv"],
+  ["ubv_to_int", "bv"],
+  ["sbv_to_int", "bv"],
+  ["int_to_bv", "bv"],
+  ["store", "array"],
+  ["select", "array"],
+  ["const", "array"],
+  ["map", "array-extension"],
+  ["default", "array-extension"],
+  ["union", "array-extension"],
+  ["intersection", "array-extension"],
+  ["setminus", "array-extension"],
+  ["complement", "array-extension"],
+  ["subset", "array-extension"],
+  ["as-array", "array-extension"],
+  ["choice", "array-extension"],
+  ["array-ext", "array-extension"],
+  ["is", "datatype"],
+  ["update-field", "datatype-extension"],
+  ["int.to.str", "seq"],
+  ["char", "seq"],
+  ["fp", "fpa"],
+  ["to_fp", "fpa"],
+  ["to_fp_unsigned", "fpa"],
+  ["to_ieee_bv", "fpa"],
+  ["+oo", "fpa"],
+  ["-oo", "fpa"],
+  ["+zero", "fpa"],
+  ["-zero", "fpa"],
+  ["NaN", "fpa"],
+  ["roundNearestTiesToEven", "fpa"],
+  ["roundNearestTiesToAway", "fpa"],
+  ["roundTowardPositive", "fpa"],
+  ["roundTowardNegative", "fpa"],
+  ["roundTowardZero", "fpa"],
+  ["RNE", "fpa"],
+  ["RNA", "fpa"],
+  ["RTP", "fpa"],
+  ["RTN", "fpa"],
+  ["RTZ", "fpa"],
+  ["at-most", "pb"],
+  ["at-least", "pb"],
+  ["pble", "pb"],
+  ["pbge", "pb"],
+  ["pbeq", "pb"],
+  ["linear-order", "specrels"],
+  ["partial-order", "specrels"],
+  ["piecewise-linear-order", "specrels"],
+  ["tree-order", "specrels"],
+  ["transitive-closure", "specrels"],
 ]);
 
 const ASSOCIATIVE_OPS = new Set([OP_AND, OP_OR, OP_XOR, OP_ADD, OP_MUL]);
@@ -657,10 +674,22 @@ const BUILTIN_NAMES = new Set([
   ...BUILTIN_OPS.keys(),
   ...LOGIC_FREE_ALIASES.keys(),
   ...TRANSCENDENTALS,
-  ...THEORY_OPERATORS,
+  ...THEORY_OPERATORS.keys(),
   ...SEQ_OP_NAMES.keys(),
   ...CHAR_OP_NAMES.keys(),
 ]);
+
+const getOperatorPlugin = (name: string): OperatorPlugin | undefined =>
+  THEORY_OPERATORS.get(name) ??
+  (BV_EXTENSION_NAMES.has(name)
+    ? "bv-extension"
+    : BV_OP_NAMES.has(name)
+      ? "bv"
+      : SEQ_OP_NAMES.has(name) || CHAR_OP_NAMES.has(name)
+        ? "seq"
+        : FPA_OP_NAMES.has(name)
+          ? "fpa"
+          : THEORY_OPERATOR_PREFIXES.find((prefix) => name.startsWith(prefix[0]))?.[1]);
 
 const FOLLOWED_HEADS = new Set(["root-obj", "_", "as"]);
 
@@ -1010,6 +1039,7 @@ export const createSmtlibReader = (
 ) => {
   const hasArith = logic === undefined || logicHasArith(logic);
   const hasBv = logic === undefined || logicHasBv(logic);
+  const hasBvExtensions = hasBv && (logic === undefined || BV_EXTENSION_LOGICS.has(logic));
   let logicChecker = createLogicChecker(manager, undefined);
   let isManagerMade = false;
   const sortDecls = new Map<string, SortDecl>(
@@ -1682,9 +1712,7 @@ export const createSmtlibReader = (
   };
 
   const isBvOpName = (name: string) =>
-    hasBv &&
-    BV_OP_NAMES.has(name) &&
-    (!BV_EXTENSION_NAMES.has(name) || logic === undefined || BV_EXTENSION_LOGICS.has(logic));
+    BV_OP_NAMES.has(name) && (BV_EXTENSION_NAMES.has(name) ? hasBvExtensions : hasBv);
 
   const mkBvApp = (name: string, args: number[], indices: number[], at: SExpr) => {
     const op = BV_OP_NAMES.get(name) ?? -1;
@@ -1883,7 +1911,31 @@ export const createSmtlibReader = (
     return manager.mkAlgebraicNumeral(root);
   };
 
-  const isKnownOperator = (name: string) => BUILTIN_NAMES.has(name) || THEORY_OPERATOR.test(name);
+  const isPluginLoaded = (plugin: OperatorPlugin) =>
+    plugin === "bv"
+      ? hasBv
+      : plugin === "bv-extension"
+        ? hasBvExtensions
+        : plugin === "array"
+          ? hasArrays
+          : plugin === "array-extension"
+            ? hasArrayExtensions
+            : plugin === "datatype"
+              ? logic === undefined || logicHasDatatype(logic)
+              : plugin === "datatype-extension" || plugin === "specrels"
+                ? logic === undefined || logic === "ALL"
+                : plugin === "seq"
+                  ? hasSeq
+                  : plugin === "fpa"
+                    ? hasFpa
+                    : plugin === "pb"
+                      ? logic === undefined || logicHasPb(logic)
+                      : restricted.hasFf;
+
+  const isKnownOperator = (name: string) => {
+    const plugin = getOperatorPlugin(name);
+    return plugin === undefined ? BUILTIN_NAMES.has(name) : isPluginLoaded(plugin);
+  };
 
   const getIndexedName = (list: SmtList) => {
     const name = list.items[1];
@@ -1956,6 +2008,13 @@ export const createSmtlibReader = (
       return manager.mkBvNumeral(BigInt(value[1]), Number(BigInt(digits)));
     }
     const isNumbered = indices.every(isNumberedIndex);
+    if (isNumbered && isBvOpName(name.text))
+      return mkBvApp(
+        name.text,
+        [],
+        indices.map((index) => Number(getIndexDigits(index))),
+        at,
+      );
     if (isNumbered && isSeqOpName(name.text))
       return mkSeqTerm(
         name.text,
@@ -2317,13 +2376,8 @@ export const createSmtlibReader = (
     if (
       op === undefined &&
       !isPortedTheoryOperator(name) &&
-      ((THEORY_OPERATOR.test(name) &&
-        (name.startsWith("bv")
-          ? hasBv
-          : name.startsWith("fp.")
-            ? hasFpa
-            : name.startsWith("ff.") || hasSeq)) ||
-        THEORY_OPERATORS.has(name))
+      getOperatorPlugin(name) !== undefined &&
+      isKnownOperator(name)
     )
       throw new SmtUnsupportedError(`the operator ${name}`);
     const instance = mkDatatypeInstanceApp(name, args, at);
@@ -2673,6 +2727,7 @@ export const createSmtlibReader = (
         });
         return;
       }
+      if (head.text === "choice") throw new SmtUnsupportedError("choice binders");
       const quantifierKind = QUANTIFIER_KINDS.get(head.text);
       if (quantifierKind === undefined) {
         useManager(head);

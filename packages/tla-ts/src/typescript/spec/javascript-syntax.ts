@@ -1,5 +1,4 @@
 import ts from "@typescript/typescript6";
-import { TlaTypeScriptError } from "../../errors";
 
 interface Parsed {
   sourceFile: ts.SourceFile;
@@ -102,23 +101,6 @@ const getRespelling = (text: string, error: ts.Diagnostic): Respelling | undefin
   return close === undefined ? undefined : { kind: "closeComment", start: close, end: close + 3 };
 };
 
-const rejectCommentedSource = (sourceFile: ts.SourceFile, comments: readonly Respelling[]) => {
-  const visit = (node: ts.Node): void => {
-    const comment = comments.find(
-      (candidate) => node.getStart(sourceFile) <= candidate.start && candidate.end <= node.end,
-    );
-    if (comment === undefined) return;
-    if (ts.isFunctionLike(node) || ts.isClassLike(node)) {
-      throw new TlaTypeScriptError(
-        "tla-ts can't keep the source text of a function or class with an HTML-like comment",
-        node,
-      );
-    }
-    ts.forEachChild(node, visit);
-  };
-  ts.forEachChild(sourceFile, visit);
-};
-
 const getSpelling = (respelling: Respelling) =>
   respelling.kind === "name"
     ? `${respelling.name.startsWith("#") ? "#" : "$"}${"$".repeat(respelling.end - respelling.start - 1)}`
@@ -181,6 +163,11 @@ const getMisreads = (sourceFile: ts.SourceFile) => {
   return found;
 };
 
+export const getOriginalText = (sourceFile: ts.SourceFile) =>
+  "sourceText" in sourceFile && typeof sourceFile.sourceText === "string"
+    ? sourceFile.sourceText
+    : sourceFile.text;
+
 export const isMisread = (sourceFile: ts.SourceFile) =>
   /<!--|\blet\b|\bawait\b/.test(sourceFile.text) && getMisreads(sourceFile).length > 0;
 
@@ -220,13 +207,13 @@ export const readJavaScript = (
       ) {
         return undefined;
       }
-      rejectCommentedSource(sourceFile, comments);
       return Object.assign(sourceFile, {
         text: comments.reduce(
           (respelled, comment) =>
             `${respelled.slice(0, comment.start)}${getSpelling(comment)}${respelled.slice(comment.end)}`,
           code,
         ),
+        sourceText: code,
       });
     }
     if (found.size === 0) return undefined;

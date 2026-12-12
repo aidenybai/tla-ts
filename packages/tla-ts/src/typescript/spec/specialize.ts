@@ -41,6 +41,7 @@ import {
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
 import { getPatches, getSourceString } from "./units";
+import { getOriginalText } from "./javascript-syntax";
 import {
   type EvalEntry,
   type EvalSources,
@@ -993,12 +994,17 @@ const getSourceRange = (node: ts.Node) => {
   return { start, end: node.getEnd() };
 };
 
+interface SpecializeOptions {
+  hasFrameLocals: boolean;
+}
+
 export const specialize = (
   files: readonly ProgramFile[],
   evals: EvalSources,
   internalKeys: ReadonlySet<string>,
   getEnvironmentVariable: (name: string) => string | undefined,
   globals: ReadonlySet<string>,
+  options: SpecializeOptions,
 ): SpecializedProgram => {
   installCodeStore();
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
@@ -3134,6 +3140,7 @@ export const specialize = (
       (hasExpressions ||
         (!functionNames.includes("arguments") && !lexicalNames.includes("arguments")));
     const isFrameable =
+      options.hasFrameLocals &&
       flavor === "normal" &&
       ["normal", "arrow", "method", "get", "set"].includes(functionNode.kind) &&
       body !== undefined &&
@@ -3364,19 +3371,19 @@ export const specialize = (
           ),
         );
       }
-      const hoistable = isStrict ? [] : getHoistableFunctions(statements);
+      const hoisted = (isStrict ? [] : getHoistableFunctions(statements)).filter(
+        (declaration) => !parameterNames.includes(declaration.name?.text ?? "*default*"),
+      );
       if (
         isArgumentsMade &&
-        hoistable.some((declaration) => declaration.name?.text === "arguments")
+        hasExpressions &&
+        hoisted.some((declaration) => declaration.name?.text === "arguments")
       ) {
         throw new TlaTypeScriptError(
-          "tla-ts can't tell whether a block function named arguments replaces the arguments object",
+          "tla-ts can't tell which arguments binding a block function named arguments sets where a parameter has an expression",
           node,
         );
       }
-      const hoisted = hoistable.filter(
-        (declaration) => !parameterBindings.includes(declaration.name?.text ?? "*default*"),
-      );
       if (hoisted.length > 0) {
         const hoistedNames = dedupe(
           hoisted.map((declaration) => declaration.name?.text ?? "*default*"),
@@ -5826,7 +5833,7 @@ export const specialize = (
   const sources = sourceFiles.map((sourceFile) =>
     getSourceString(
       (sourceSegments.get(sourceFile) ?? [])
-        .map((segment) => sourceFile.text.slice(segment.start, segment.end))
+        .map((segment) => getOriginalText(sourceFile).slice(segment.start, segment.end))
         .join(""),
     ),
   );

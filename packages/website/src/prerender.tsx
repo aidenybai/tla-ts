@@ -1,10 +1,12 @@
 import type { ComponentType } from "react";
-import { renderToString } from "react-dom/server";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import Layout from "@/app/layout";
+import { justifyContext } from "@/lib/justify-context";
+import { justifyHtml } from "@/lib/justify-html";
 import { createJsTlaWorker, jsTlaWorkerContext } from "@/lib/js-tla-worker";
-import { getPageFile } from "./router";
+import { getPageFile, type PageProps } from "./router";
 
-const pages = import.meta.glob<ComponentType>("./app/**/page.tsx", {
+const pages = import.meta.glob<ComponentType<PageProps>>("./app/**/page.tsx", {
   import: "default",
   eager: true,
 });
@@ -12,10 +14,14 @@ const pages = import.meta.glob<ComponentType>("./app/**/page.tsx", {
 export const getHtml = (route: string) => {
   const Page = pages[getPageFile(route)];
   return renderToString(
-    <jsTlaWorkerContext.PartsContext value={createJsTlaWorker()}>
-      <Layout>
-        <Page />
-      </Layout>
-    </jsTlaWorkerContext.PartsContext>,
+    <justifyContext.Provider
+      value={(children, isItalic) => justifyHtml(renderToStaticMarkup(children), isItalic)}
+    >
+      <jsTlaWorkerContext.PartsContext value={createJsTlaWorker()}>
+        <Layout>
+          <Page route={route} />
+        </Layout>
+      </jsTlaWorkerContext.PartsContext>
+    </justifyContext.Provider>,
   );
 };

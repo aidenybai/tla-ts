@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { simulate } from "../../src/simulate";
+import { formatValue } from "../../src";
 import { checkFixture } from "./check-harness";
 
 describe("TLCDefer matches TLC", () => {
@@ -29,5 +30,25 @@ describe("TLCDefer matches TLC", () => {
       onSimulation: () => {},
     });
     expect(printed).toEqual(['<<"n", 0>>', '<<"n", 1>>']);
+  });
+
+  it("leaves the successor whose deferred argument fails out of the simulated trace, as TLC's SimulationWorker does", () => {
+    const traces: string[][] = [];
+    simulate({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC, TLCExt\nVARIABLE x\nInit == x = 0\nNext == x < 4 /\\ TLCDefer(x # 2 \\/ 1 \\div 0 = 0) /\\ x' = x + 1\n====",
+      config: "INIT Init\nNEXT Next",
+      seed: 4n,
+      traceDepth: 6,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      onSimulation: (event) => {
+        if (event.kind === "behavior")
+          traces.push(event.trace.map((step) => formatValue(step.state.x)));
+      },
+    });
+    expect(traces).toEqual([["0", "1", "2"]]);
   });
 });

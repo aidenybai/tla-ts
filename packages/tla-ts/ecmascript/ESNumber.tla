@@ -395,35 +395,6 @@ MathF16round(x) ==
   IF x.k \in {"nan", "inf", "nzero"} \/ NumIsZero(x) THEN x
   ELSE RoundBits(x.neg, NumMag(x), NumExponent(x), FALSE, 11, -14, 15)
 
-MathCbrt(x) ==
-  IF x.k \in {"nan", "inf"} \/ NumIsZero(x) THEN x
-  ELSE LET remainder == NumExponent(x) % 3
-           m == BNShiftLeft(NumMag(x), remainder)
-           shift == NumIntMax(0, (170 - BNBitLength(m)) \div 3)
-           scaled == BNShiftLeft(m, 3 * shift)
-           root == BNCbrt(scaled)
-       IN RoundDouble(x.neg, root, (NumExponent(x) - remainder) \div 3 - shift,
-                      BNMul(BNMul(root, root), root) # scaled)
-
-\* The sum of the squares of numbers[i], numbers[i + 1], ... in units of
-\* 2^(2 * low), where low is at most the exponent of each nonzero one.
-RECURSIVE SquareSum(_, _, _)
-SquareSum(numbers, low, i) ==
-  IF i > Len(numbers) THEN <<>>
-  ELSE LET m == IF NumIsZero(numbers[i]) THEN <<>>
-                ELSE BNShiftLeft(NumMag(numbers[i]), NumExponent(numbers[i]) - low)
-       IN BNAdd(BNMul(m, m), SquareSum(numbers, low, i + 1))
-
-\* Math.hypot of a sequence of Numbers.
-MathHypot(numbers) ==
-  LET nonzero == {i \in DOMAIN numbers : ~NumIsZero(numbers[i])}
-      exponents == {NumExponent(numbers[i]) : i \in nonzero}
-      low == CHOOSE e \in exponents : \A d \in exponents : e <= d
-  IN CASE \E i \in DOMAIN numbers : numbers[i].k = "inf" -> PosInf
-       [] \E i \in DOMAIN numbers : numbers[i].k = "nan" -> NaN
-       [] nonzero = {} -> PosZero
-       [] OTHER -> SqrtBits(SquareSum(numbers, low, 1), 2 * low)
-
 \* The number of leading zero bits of NumToUint32(x).
 MathClz32(x) ==
   LET halves == Uint32Halves(x)
@@ -433,6 +404,1077 @@ MathImul(x, y) ==
   LET toBigNat(halves) == BNAdd(BNShiftLeft(BNFromInt(halves[1]), 16), BNFromInt(halves[2]))
       product == BNLowBits(BNMul(toBigNat(Uint32Halves(x)), toBigNat(Uint32Halves(y))), 32)
   IN NumFromInt(Int32FromHalves(<<BNToInt(BNShiftRight(product, 16)), BNToInt(BNLowBits(product, 16))>>))
+
+(***************************************************************************)
+(* The binary64 encoding of a Number as two signed 32-bit words, high word *)
+(* first, and IEEE 754 arithmetic as infix operators, for the port of      *)
+(* V8's fdlibm below.                                                      *)
+(***************************************************************************)
+
+NumWords(x) ==
+  CASE x.k = "nan" -> <<\h7FF80000, 0>>
+    [] x.k = "inf" -> <<IF x.neg THEN \h7FF00000 - 2147483647 - 1 ELSE \h7FF00000, 0>>
+    [] NumIsZero(x) -> <<IF x.neg THEN -2147483647 - 1 ELSE 0, 0>>
+    [] OTHER ->
+         LET m == NumMag(x)
+             biased == NumIntMax(NumExponent(x) + BNBitLength(m) + 1022, 0)
+             fraction == IF biased = 0 THEN BNShiftLeft(m, NumExponent(x) + 1074)
+                         ELSE BNSub(BNShiftLeft(m, 53 - BNBitLength(m)), BNPow2(52))
+             high == biased * \h100000 + BNToInt(BNShiftRight(fraction, 32))
+             middle == BNToInt(BNShiftRight(BNLowBits(fraction, 32), 16))
+         IN <<IF x.neg THEN high - 2147483647 - 1 ELSE high,
+              (IF middle >= \h8000 THEN middle - \h10000 ELSE middle) * \h10000
+                + BNToInt(BNLowBits(fraction, 16))>>
+
+NumHighWord(x) == NumWords(x)[1]
+
+NumWordMagnitude(word) == IF word < 0 THEN word + 2147483647 + 1 ELSE word
+
+NumLowWord(x) == NumWords(x)[2]
+
+NumFromWords(high, low) ==
+  LET isNegative == high < 0
+      bits == IF isNegative THEN high + 2147483647 + 1 ELSE high
+      biased == bits \div \h100000
+      fraction == BNAdd(BNShiftLeft(BNFromInt(bits % \h100000), 32),
+                        BNAdd(BNShiftLeft(BNFromInt((low \div \h10000) % \h10000), 16),
+                              BNFromInt(low % \h10000)))
+  IN CASE biased = 2047 -> IF fraction = <<>> THEN MkNum("inf", isNegative, 0, <<>>, 0) ELSE NaN
+       [] biased = 0 -> NumMakeNum(isNegative, fraction, -1074)
+       [] OTHER -> NumMakeNum(isNegative, BNAdd(fraction, BNPow2(52)), biased - 1075)
+
+\* The Number whose encoding is the four 16-bit pieces, most significant first.
+NumFromPieces(pieces) ==
+  LET signed(piece) == IF piece >= \h8000 THEN piece - \h10000 ELSE piece
+  IN NumFromWords(signed(pieces[1]) * \h10000 + pieces[2], signed(pieces[3]) * \h10000 + pieces[4])
+
+NumWithHighWord(x, high) == NumFromWords(high, NumLowWord(x))
+
+NumWithLowWord(x, low) == NumFromWords(NumHighWord(x), low)
+
+\* C's conversion of a double to int, for a value whose integer part fits.
+NumTruncate(x) == IF NumIsZero(x) THEN 0 ELSE NumToInt(MathTrunc(x))
+
+x \oplus y == NumAdd(x, y)
+
+x \ominus y == NumSubtract(x, y)
+
+x \otimes y == NumMultiply(x, y)
+
+x \oslash y == NumDivide(x, y)
+
+\* Math.hypot as V8's Torque builtin computes it: the Kahan sum of the
+\* squares of each |number| / max, from i on.
+RECURSIVE HypotSum(_, _, _, _, _)
+HypotSum(numbers, max, i, sum, compensation) ==
+  IF i > Len(numbers) THEN sum
+  ELSE LET n == NumAbs(numbers[i]) \oslash max
+           summand == (n \otimes n) \ominus compensation
+           preliminary == sum \oplus summand
+       IN HypotSum(numbers, max, i + 1, preliminary, (preliminary \ominus sum) \ominus summand)
+
+MathHypot(numbers) ==
+  LET max == MathMax(<<PosZero>> \o [i \in DOMAIN numbers |-> NumAbs(numbers[i])])
+  IN CASE \E i \in DOMAIN numbers : numbers[i].k = "inf" -> PosInf
+       [] \E i \in DOMAIN numbers : numbers[i].k = "nan" -> NaN
+       [] NumIsZero(max) -> PosZero
+       [] OTHER -> MathSqrt(HypotSum(numbers, max, 1, PosZero, PosZero)) \otimes max
+
+(***************************************************************************)
+(* The Math functions the spec leaves implementation-approximated, as V8   *)
+(* computes them: a port of the fdlibm code in V8's src/base/ieee754.cc,   *)
+(* C function for C function and operation for operation. These match V8  *)
+(* on x64. V8 on arm64 fuses some a * b + c into one rounding, so there    *)
+(* its results can differ in the last bit.                                 *)
+(***************************************************************************)
+
+FdlibmHalf == NumFromPieces(<<\h3FE0, \h0000, \h0000, \h0000>>)
+
+FdlibmMinusHalf == NumFromPieces(<<\hBFE0, \h0000, \h0000, \h0000>>)
+
+FdlibmTwo24 == NumFromPieces(<<\h4170, \h0000, \h0000, \h0000>>)
+
+FdlibmTwo54 == NumFromPieces(<<\h4350, \h0000, \h0000, \h0000>>)
+
+FdlibmTwo1023 == NumFromPieces(<<\h7FE0, \h0000, \h0000, \h0000>>)
+
+FdlibmHuge == NumFromPieces(<<\h7E37, \hE43C, \h8800, \h759C>>)
+
+FdlibmTiny == NumFromPieces(<<\h01A5, \h6E1F, \hC2F8, \hF359>>)
+
+FdlibmPi == NumFromPieces(<<\h4009, \h21FB, \h5444, \h2D18>>)
+
+FdlibmPio2Hi == NumFromPieces(<<\h3FF9, \h21FB, \h5444, \h2D18>>)
+
+FdlibmPio2Lo == NumFromPieces(<<\h3C91, \hA626, \h3314, \h5C07>>)
+
+FdlibmPio4Hi == NumFromPieces(<<\h3FE9, \h21FB, \h5444, \h2D18>>)
+
+FdlibmLn2 == NumFromPieces(<<\h3FE6, \h2E42, \hFEFA, \h39EF>>)
+
+FdlibmLn2Hi == NumFromPieces(<<\h3FE6, \h2E42, \hFEE0, \h0000>>)
+
+FdlibmLn2Lo == NumFromPieces(<<\h3DEA, \h39EF, \h3579, \h3C76>>)
+
+FdlibmInvln2 == NumFromPieces(<<\h3FF7, \h1547, \h652B, \h82FE>>)
+
+FdlibmOThreshold == NumFromPieces(<<\h4086, \h2E42, \hFEFA, \h39EF>>)
+
+FdlibmKcoshOverflow == NumFromPieces(<<\h4086, \h33CE, \h8FB9, \hF87D>>)
+
+FdlibmArray(values) == [index \in 0..Len(values) - 1 |-> values[index + 1]]
+
+FdlibmScalbn(x, n) == x \otimes NumFromWords((n + 1023) * \h100000, 0)
+
+RemPio2TwoOverPi == FdlibmArray(<<
+  \hA2F983, \h6E4E44, \h1529FC, \h2757D1, \hF534DD, \hC0DB62, \h95993C,
+  \h439041, \hFE5163, \hABDEBB, \hC561B7, \h246E3A, \h424DD2, \hE00649,
+  \h2EEA09, \hD1921C, \hFE1DEB, \h1CB129, \hA73EE8, \h8235F5, \h2EBB44,
+  \h84E99C, \h7026B4, \h5F7E41, \h3991D6, \h398353, \h39F49C, \h845F8B,
+  \hBDF928, \h3B1FF8, \h97FFDE, \h05980F, \hEF2F11, \h8B5A0A, \h6D1F6D,
+  \h367ECF, \h27CB09, \hB74F46, \h3F669E, \h5FEA2D, \h7527BA, \hC7EBE5,
+  \hF17B3D, \h0739F7, \h8A5292, \hEA6BFB, \h5FB11F, \h8D5D08, \h560330,
+  \h46FC7B, \h6BABF0, \hCFBC20, \h9AF436, \h1DA9E3, \h91615E, \hE61B08,
+  \h659985, \h5F14A0, \h68408D, \hFFD880, \h4D7327, \h310606, \h1556CA,
+  \h73A8C9, \h60E27B, \hC08C6B>>)
+
+RemPio2Npio2Hw == FdlibmArray(<<
+  \h3FF921FB, \h400921FB, \h4012D97C, \h401921FB, \h401F6A7A, \h4022D97C,
+  \h4025FDBB, \h402921FB, \h402C463A, \h402F6A7A, \h4031475C, \h4032D97C,
+  \h40346B9C, \h4035FDBB, \h40378FDB, \h403921FB, \h403AB41B, \h403C463A,
+  \h403DD85A, \h403F6A7A, \h40407E4C, \h4041475C, \h4042106C, \h4042D97C,
+  \h4043A28C, \h40446B9C, \h404534AC, \h4045FDBB, \h4046C6CB, \h40478FDB,
+  \h404858EB, \h404921FB>>)
+
+RemPio2Invpio2 == NumFromPieces(<<\h3FE4, \h5F30, \h6DC9, \hC883>>)
+RemPio2Pio21 == NumFromPieces(<<\h3FF9, \h21FB, \h5440, \h0000>>)
+RemPio2Pio21t == NumFromPieces(<<\h3DD0, \hB461, \h1A62, \h6331>>)
+RemPio2Pio22 == NumFromPieces(<<\h3DD0, \hB461, \h1A60, \h0000>>)
+RemPio2Pio22t == NumFromPieces(<<\h3BA3, \h198A, \h2E03, \h7073>>)
+RemPio2Pio23 == NumFromPieces(<<\h3BA3, \h198A, \h2E00, \h0000>>)
+RemPio2Pio23t == NumFromPieces(<<\h397B, \h839A, \h2520, \h49C1>>)
+
+KernelRemPio2InitJk == FdlibmArray(<<2, 3, 4, 6>>)
+
+KernelRemPio2PIo2 == FdlibmArray(<<
+  NumFromPieces(<<\h3FF9, \h21FB, \h4000, \h0000>>),
+  NumFromPieces(<<\h3E74, \h442D, \h0000, \h0000>>),
+  NumFromPieces(<<\h3CF8, \h4698, \h8000, \h0000>>),
+  NumFromPieces(<<\h3B78, \hCC51, \h6000, \h0000>>),
+  NumFromPieces(<<\h39F0, \h1B83, \h8000, \h0000>>),
+  NumFromPieces(<<\h387A, \h2520, \h4000, \h0000>>),
+  NumFromPieces(<<\h36E3, \h8222, \h8000, \h0000>>),
+  NumFromPieces(<<\h3569, \hF31D, \h0000, \h0000>>)>>)
+
+KernelRemPio2Twon24 == NumFromPieces(<<\h3E70, \h0000, \h0000, \h0000>>)
+KernelRemPio2Eight == NumFromPieces(<<\h4020, \h0000, \h0000, \h0000>>)
+KernelRemPio2Eighth == NumFromPieces(<<\h3FC0, \h0000, \h0000, \h0000>>)
+KernelCosC1 == NumFromPieces(<<\h3FA5, \h5555, \h5555, \h554C>>)
+KernelCosC2 == NumFromPieces(<<\hBF56, \hC16C, \h16C1, \h5177>>)
+KernelCosC3 == NumFromPieces(<<\h3EFA, \h01A0, \h19CB, \h1590>>)
+KernelCosC4 == NumFromPieces(<<\hBE92, \h7E4F, \h809C, \h52AD>>)
+KernelCosC5 == NumFromPieces(<<\h3E21, \hEE9E, \hBDB4, \hB1C4>>)
+KernelCosC6 == NumFromPieces(<<\hBDA8, \hFAE9, \hBE88, \h38D4>>)
+KernelCosQxHigh == NumFromPieces(<<\h3FD2, \h0000, \h0000, \h0000>>)
+
+KernelSinS1 == NumFromPieces(<<\hBFC5, \h5555, \h5555, \h5549>>)
+KernelSinS2 == NumFromPieces(<<\h3F81, \h1111, \h1110, \hF8A6>>)
+KernelSinS3 == NumFromPieces(<<\hBF2A, \h01A0, \h19C1, \h61D5>>)
+KernelSinS4 == NumFromPieces(<<\h3EC7, \h1DE3, \h57B1, \hFE7D>>)
+KernelSinS5 == NumFromPieces(<<\hBE5A, \hE5E6, \h8A2B, \h9CEB>>)
+KernelSinS6 == NumFromPieces(<<\h3DE5, \hD93A, \h5ACF, \hD57C>>)
+
+KernelTanT == FdlibmArray(<<
+  NumFromPieces(<<\h3FD5, \h5555, \h5555, \h5563>>),
+  NumFromPieces(<<\h3FC1, \h1111, \h1110, \hFE7A>>),
+  NumFromPieces(<<\h3FAB, \hA1BA, \h1BB3, \h41FE>>),
+  NumFromPieces(<<\h3F96, \h64F4, \h8406, \hD637>>),
+  NumFromPieces(<<\h3F82, \h26E3, \hE96E, \h8493>>),
+  NumFromPieces(<<\h3F6D, \h6D22, \hC956, \h0328>>),
+  NumFromPieces(<<\h3F57, \hDBC8, \hFEE0, \h8315>>),
+  NumFromPieces(<<\h3F43, \h44D8, \hF2F2, \h6501>>),
+  NumFromPieces(<<\h3F30, \h26F7, \h1A8D, \h1068>>),
+  NumFromPieces(<<\h3F14, \h7E88, \hA037, \h92A6>>),
+  NumFromPieces(<<\h3F12, \hB80F, \h32F0, \hA7E9>>),
+  NumFromPieces(<<\hBEF3, \h75CB, \hDB60, \h5373>>),
+  NumFromPieces(<<\h3EFB, \h2A70, \h74BF, \h7AD4>>),
+  NumFromPieces(<<\h3FF0, \h0000, \h0000, \h0000>>),
+  NumFromPieces(<<\h3FE9, \h21FB, \h5444, \h2D18>>),
+  NumFromPieces(<<\h3C81, \hA626, \h3314, \h5C07>>)>>)
+KernelTanOne == KernelTanT[13]
+KernelTanPio4 == KernelTanT[14]
+KernelTanPio4lo == KernelTanT[15]
+
+RECURSIVE KernelRemPio2Product(_, _, _, _, _, _)
+KernelRemPio2Product(x, f, jx, i, j, fw) ==
+  IF j > jx THEN fw
+  ELSE KernelRemPio2Product(x, f, jx, i, j + 1, fw \oplus (x[j] \otimes f[(jx + i) - j]))
+
+RECURSIVE KernelRemPio2Distill(_, _, _, _, _)
+KernelRemPio2Distill(q, iq, i, j, z) ==
+  IF j <= 0 THEN <<iq, z>>
+  ELSE LET fw == NumFromInt(NumTruncate(KernelRemPio2Twon24 \otimes z))
+       IN KernelRemPio2Distill(q, [iq EXCEPT ![i] = NumTruncate(z \ominus (FdlibmTwo24 \otimes fw))],
+                               i + 1, j - 1, q[j - 1] \oplus fw)
+
+RECURSIVE KernelRemPio2Complement(_, _, _, _)
+KernelRemPio2Complement(iq, i, jz, carry) ==
+  IF i >= jz THEN <<iq, carry>>
+  ELSE LET j == iq[i]
+       IN IF carry = 0
+          THEN IF j # 0 THEN KernelRemPio2Complement([iq EXCEPT ![i] = \h1000000 - j], i + 1, jz, 1)
+               ELSE KernelRemPio2Complement(iq, i + 1, jz, carry)
+          ELSE KernelRemPio2Complement([iq EXCEPT ![i] = \hFFFFFF - j], i + 1, jz, carry)
+
+RECURSIVE KernelRemPio2TermsNeeded(_, _, _)
+KernelRemPio2TermsNeeded(iq, jk, k) ==
+  IF jk >= k /\ iq[jk - k] = 0 THEN KernelRemPio2TermsNeeded(iq, jk, k + 1) ELSE k
+
+RECURSIVE KernelRemPio2ChopZeros(_, _, _)
+KernelRemPio2ChopZeros(iq, jz, q0) ==
+  IF iq[jz] = 0 THEN KernelRemPio2ChopZeros(iq, jz - 1, q0 - 24) ELSE <<jz, q0>>
+
+RECURSIVE KernelRemPio2Scale(_, _, _, _)
+KernelRemPio2Scale(q, iq, i, fw) ==
+  IF i < 0 THEN q
+  ELSE KernelRemPio2Scale([q EXCEPT ![i] = fw \otimes NumFromInt(iq[i])], iq, i - 1,
+                          fw \otimes KernelRemPio2Twon24)
+
+RECURSIVE KernelRemPio2PIo2Product(_, _, _, _, _, _)
+KernelRemPio2PIo2Product(q, i, jp, jz, k, fw) ==
+  IF k <= jp /\ k <= jz - i
+  THEN KernelRemPio2PIo2Product(q, i, jp, jz, k + 1, fw \oplus (KernelRemPio2PIo2[k] \otimes q[i + k]))
+  ELSE fw
+
+RECURSIVE KernelRemPio2SumDown(_, _, _)
+KernelRemPio2SumDown(fq, i, fw) ==
+  IF i < 0 THEN fw ELSE KernelRemPio2SumDown(fq, i - 1, fw \oplus fq[i])
+
+RECURSIVE KernelRemPio2SumUp(_, _, _, _)
+KernelRemPio2SumUp(fq, i, jz, fw) ==
+  IF i > jz THEN fw ELSE KernelRemPio2SumUp(fq, i + 1, jz, fw \oplus fq[i])
+
+RECURSIVE KernelRemPio2Recompute(_, _, _, _, _, _, _, _, _, _, _, _)
+KernelRemPio2Recompute(x, prec, ipio2, jk, jp, jx, jv, q0, f, q, iq, jz) ==
+  LET distilled == KernelRemPio2Distill(q, iq, 0, jz, q[jz])
+      z1 == FdlibmScalbn(distilled[2], q0)
+      z2 == z1 \ominus (KernelRemPio2Eight \otimes MathFloor(z1 \otimes KernelRemPio2Eighth))
+      n1 == NumTruncate(z2)
+      z3 == z2 \ominus NumFromInt(n1)
+      head == distilled[1][jz - 1]
+      split ==
+        CASE q0 > 0 ->
+               LET i == head \div 2 ^ (24 - q0)
+                   rest == head - i * 2 ^ (24 - q0)
+               IN <<n1 + i, [distilled[1] EXCEPT ![jz - 1] = rest], rest \div 2 ^ (23 - q0)>>
+          [] q0 = 0 -> <<n1, distilled[1], head \div 2 ^ 23>>
+          [] NumCompare(z3, FdlibmHalf) >= 0 -> <<n1, distilled[1], 2>>
+          [] OTHER -> <<n1, distilled[1], 0>>
+      ih == split[3]
+      rounded ==
+        IF ih > 0
+        THEN LET complemented == KernelRemPio2Complement(split[2], 0, jz, 0)
+                 carry == complemented[2]
+                 masked == CASE q0 = 1 -> [complemented[1] EXCEPT ![jz - 1] = @ % \h800000]
+                             [] q0 = 2 -> [complemented[1] EXCEPT ![jz - 1] = @ % \h400000]
+                             [] OTHER -> complemented[1]
+                 z4 == IF ih = 2 THEN NumIntNum(1) \ominus z3 ELSE z3
+                 z5 == IF ih = 2 /\ carry # 0 THEN z4 \ominus FdlibmScalbn(NumIntNum(1), q0) ELSE z4
+             IN <<split[1] + 1, masked, z5>>
+        ELSE <<split[1], split[2], z3>>
+      n == rounded[1]
+      iq1 == rounded[2]
+      z == rounded[3]
+  IN IF NumIsZero(z) /\ \A i \in jk .. jz - 1 : iq1[i] = 0
+     THEN LET k == KernelRemPio2TermsNeeded(iq1, jk, 1)
+              f1 == [i \in DOMAIN f |-> IF jx + jz + 1 <= i /\ i <= jx + jz + k
+                                        THEN NumFromInt(ipio2[jv + (i - jx)]) ELSE f[i]]
+              q1 == [i \in DOMAIN q |-> IF jz + 1 <= i /\ i <= jz + k
+                                        THEN KernelRemPio2Product(x, f1, jx, i, 0, PosZero) ELSE q[i]]
+          IN KernelRemPio2Recompute(x, prec, ipio2, jk, jp, jx, jv, q0, f1, q1, iq1, jz + k)
+     ELSE LET chopped ==
+                IF NumIsZero(z)
+                THEN LET zeros == KernelRemPio2ChopZeros(iq1, jz - 1, q0 - 24)
+                     IN <<iq1, zeros[1], zeros[2]>>
+                ELSE LET zs == FdlibmScalbn(z, -q0)
+                     IN IF NumCompare(zs, FdlibmTwo24) >= 0
+                        THEN LET fw == NumFromInt(NumTruncate(KernelRemPio2Twon24 \otimes zs))
+                             IN <<[iq1 EXCEPT ![jz] = NumTruncate(zs \ominus (FdlibmTwo24 \otimes fw)),
+                                              ![jz + 1] = NumTruncate(fw)],
+                                  jz + 1, q0 + 24>>
+                        ELSE <<[iq1 EXCEPT ![jz] = NumTruncate(zs)], jz, q0>>
+              jzFinal == chopped[2]
+              qFinal == KernelRemPio2Scale(q, chopped[1], jzFinal,
+                                           FdlibmScalbn(NumIntNum(1), chopped[3]))
+              fq == [i \in DOMAIN q |-> IF i <= jzFinal
+                                        THEN KernelRemPio2PIo2Product(qFinal, jzFinal - i, jp, jzFinal, 0, PosZero)
+                                        ELSE PosZero]
+              y0 == KernelRemPio2SumDown(fq, jzFinal, PosZero)
+              y1 == KernelRemPio2SumUp(fq, 1, jzFinal, fq[0] \ominus y0)
+          IN CASE prec \in {1, 2} ->
+                    <<n % 8, IF ih = 0 THEN y0 ELSE NumUnaryMinus(y0), IF ih = 0 THEN y1 ELSE NumUnaryMinus(y1)>>
+
+KernelRemPio2(x, e0, nx, prec, ipio2) ==
+  LET jk == KernelRemPio2InitJk[prec]
+      jx == nx - 1
+      jv == NumIntMax((e0 - 3) \div 24, 0)
+      q0 == e0 - 24 * (jv + 1)
+      m == jx + jk
+      f == [i \in 0 .. 19 |-> CASE i > m -> PosZero
+                                [] (jv - jx) + i < 0 -> PosZero
+                                [] OTHER -> NumFromInt(ipio2[(jv - jx) + i])]
+      q == [i \in 0 .. 19 |-> IF i <= jk THEN KernelRemPio2Product(x, f, jx, i, 0, PosZero) ELSE PosZero]
+  IN KernelRemPio2Recompute(x, prec, ipio2, jk, jk, jx, jv, q0, f, q, [i \in 0 .. 19 |-> 0], jk)
+
+RemPio2(x) ==
+  LET hx == NumHighWord(x)
+      ix == NumWordMagnitude(hx)
+  IN CASE ix <= \h3FE921FB -> <<0, x, PosZero>>
+       [] ix < \h4002D97C ->
+            IF hx > 0
+            THEN LET z == x \ominus RemPio2Pio21
+                 IN IF ix # \h3FF921FB
+                    THEN LET y0 == z \ominus RemPio2Pio21t
+                         IN <<1, y0, (z \ominus y0) \ominus RemPio2Pio21t>>
+                    ELSE LET z1 == z \ominus RemPio2Pio22
+                             y0 == z1 \ominus RemPio2Pio22t
+                         IN <<1, y0, (z1 \ominus y0) \ominus RemPio2Pio22t>>
+            ELSE LET z == x \oplus RemPio2Pio21
+                 IN IF ix # \h3FF921FB
+                    THEN LET y0 == z \oplus RemPio2Pio21t
+                         IN <<-1, y0, (z \ominus y0) \oplus RemPio2Pio21t>>
+                    ELSE LET z1 == z \oplus RemPio2Pio22
+                             y0 == z1 \oplus RemPio2Pio22t
+                         IN <<-1, y0, (z1 \ominus y0) \oplus RemPio2Pio22t>>
+       [] ix <= \h413921FB ->
+            LET t == NumAbs(x)
+                n == NumTruncate((t \otimes RemPio2Invpio2) \oplus FdlibmHalf)
+                fn == NumFromInt(n)
+                r == t \ominus (fn \otimes RemPio2Pio21)
+                w == fn \otimes RemPio2Pio21t
+                j == ix \div \h100000
+                exponentGap(y0) == j - ((NumHighWord(y0) \div \h100000) % \h800)
+                reduced ==
+                  IF n < 32 /\ ix # RemPio2Npio2Hw[n - 1] THEN <<r \ominus w, r, w>>
+                  ELSE LET y0 == r \ominus w
+                       IN IF exponentGap(y0) > 16
+                          THEN LET w1 == fn \otimes RemPio2Pio22
+                                   r1 == r \ominus w1
+                                   w2 == (fn \otimes RemPio2Pio22t) \ominus ((r \ominus r1) \ominus w1)
+                                   y1 == r1 \ominus w2
+                               IN IF exponentGap(y1) > 49
+                                  THEN LET w3 == fn \otimes RemPio2Pio23
+                                           r2 == r1 \ominus w3
+                                           w4 == (fn \otimes RemPio2Pio23t) \ominus ((r1 \ominus r2) \ominus w3)
+                                       IN <<r2 \ominus w4, r2, w4>>
+                                  ELSE <<y1, r1, w2>>
+                          ELSE <<y0, r, w>>
+                tail == (reduced[2] \ominus reduced[1]) \ominus reduced[3]
+            IN IF hx < 0 THEN <<-n, NumUnaryMinus(reduced[1]), NumUnaryMinus(tail)>>
+               ELSE <<n, reduced[1], tail>>
+       [] ix >= \h7FF00000 -> <<0, x \ominus x, x \ominus x>>
+       [] OTHER ->
+            LET low == NumLowWord(x)
+                e0 == (ix \div \h100000) - 1046
+                z0 == NumWithHighWord(NumWithLowWord(PosZero, low), ix - e0 * \h100000)
+                tx0 == NumFromInt(NumTruncate(z0))
+                z1 == (z0 \ominus tx0) \otimes FdlibmTwo24
+                tx1 == NumFromInt(NumTruncate(z1))
+                z2 == (z1 \ominus tx1) \otimes FdlibmTwo24
+                nx == CASE ~NumIsZero(z2) -> 3
+                        [] ~NumIsZero(tx1) -> 2
+                        [] OTHER -> 1
+                result == KernelRemPio2(FdlibmArray(<<tx0, tx1, z2>>), e0, nx, 2, RemPio2TwoOverPi)
+            IN IF hx < 0 THEN <<-result[1], NumUnaryMinus(result[2]), NumUnaryMinus(result[3])>>
+               ELSE result
+
+KernelCos(x, y) ==
+  LET hx == NumHighWord(x)
+      ix == NumWordMagnitude(hx)
+  IN IF ix < \h3E400000 /\ NumTruncate(x) = 0 THEN NumIntNum(1)
+     ELSE LET z == x \otimes x
+              r == z \otimes (KernelCosC1 \oplus (z \otimes (KernelCosC2 \oplus (z \otimes (KernelCosC3
+                     \oplus (z \otimes (KernelCosC4 \oplus (z \otimes (KernelCosC5 \oplus (z \otimes KernelCosC6))))))))))
+          IN IF ix < \h3FD33333
+             THEN NumIntNum(1) \ominus ((FdlibmHalf \otimes z) \ominus ((z \otimes r) \ominus (x \otimes y)))
+             ELSE LET qx == IF ix > \h3FE90000 THEN KernelCosQxHigh ELSE NumFromWords(ix - \h00200000, 0)
+                      iz == (FdlibmHalf \otimes z) \ominus qx
+                      a == NumIntNum(1) \ominus qx
+                  IN a \ominus (iz \ominus ((z \otimes r) \ominus (x \otimes y)))
+
+KernelSin(x, y, iy) ==
+  LET hx == NumHighWord(x)
+      ix == NumWordMagnitude(hx)
+  IN IF ix < \h3E400000 /\ NumTruncate(x) = 0 THEN x
+     ELSE LET z == x \otimes x
+              v == z \otimes x
+              r == KernelSinS2 \oplus (z \otimes (KernelSinS3 \oplus (z \otimes (KernelSinS4
+                     \oplus (z \otimes (KernelSinS5 \oplus (z \otimes KernelSinS6)))))))
+          IN IF iy = 0 THEN x \oplus (v \otimes (KernelSinS1 \oplus (z \otimes r)))
+             ELSE x \ominus (((z \otimes ((FdlibmHalf \otimes y) \ominus (v \otimes r))) \ominus y)
+                             \ominus (v \otimes KernelSinS1))
+
+KernelTan(x, y, iy) ==
+  LET hx == NumHighWord(x)
+      ix == NumWordMagnitude(hx)
+  IN IF ix < \h3E300000 /\ NumTruncate(x) = 0
+     THEN CASE ix = 0 /\ NumLowWord(x) = 0 /\ iy + 1 = 0 -> KernelTanOne \oslash NumAbs(x)
+            [] iy = 1 -> x
+            [] OTHER ->
+                 LET w == x \oplus y
+                     z == NumWithLowWord(w, 0)
+                     v == y \ominus (z \ominus x)
+                     a == NumUnaryMinus(KernelTanOne) \oslash w
+                     t == NumWithLowWord(a, 0)
+                     s == KernelTanOne \oplus (t \otimes z)
+                 IN t \oplus (a \otimes (s \oplus (t \otimes v)))
+     ELSE LET isLarge == ix >= \h3FE59428
+              x1 == IF isLarge
+                    THEN LET x0 == IF hx < 0 THEN NumUnaryMinus(x) ELSE x
+                             y0 == IF hx < 0 THEN NumUnaryMinus(y) ELSE y
+                         IN (KernelTanPio4 \ominus x0) \oplus (KernelTanPio4lo \ominus y0)
+                    ELSE x
+              y1 == IF isLarge THEN PosZero ELSE y
+              z == x1 \otimes x1
+              w == z \otimes z
+              r == KernelTanT[1] \oplus (w \otimes (KernelTanT[3] \oplus (w \otimes (KernelTanT[5]
+                     \oplus (w \otimes (KernelTanT[7] \oplus (w \otimes (KernelTanT[9]
+                     \oplus (w \otimes KernelTanT[11])))))))))
+              v == z \otimes (KernelTanT[2] \oplus (w \otimes (KernelTanT[4] \oplus (w \otimes (KernelTanT[6]
+                     \oplus (w \otimes (KernelTanT[8] \oplus (w \otimes (KernelTanT[10]
+                     \oplus (w \otimes KernelTanT[12]))))))))))
+              s == z \otimes x1
+              r1 == y1 \oplus (z \otimes ((s \otimes (r \oplus v)) \oplus y1))
+              r2 == r1 \oplus (KernelTanT[0] \otimes s)
+              w1 == x1 \oplus r2
+          IN CASE isLarge ->
+                    LET v1 == NumFromInt(iy)
+                    IN NumFromInt(1 - ((((hx \div \h40000000) \div 2) % 2) * 2))
+                         \otimes (v1 \ominus (NumIntNum(2) \otimes (x1 \ominus (((w1 \otimes w1) \oslash (w1 \oplus v1)) \ominus r2))))
+               [] iy = 1 -> w1
+               [] OTHER ->
+                    LET z1 == NumWithLowWord(w1, 0)
+                        v1 == r2 \ominus (z1 \ominus x1)
+                        a == NumIntNum(-1) \oslash w1
+                        t == NumWithLowWord(a, 0)
+                        s1 == NumIntNum(1) \oplus (t \otimes z1)
+                    IN t \oplus (a \otimes (s1 \oplus (t \otimes v1)))
+
+MathCos(x) ==
+  LET hx == NumHighWord(x)
+      ix == NumWordMagnitude(hx)
+  IN CASE ix <= \h3FE921FB -> KernelCos(x, PosZero)
+       [] ix >= \h7FF00000 -> x \ominus x
+       [] OTHER ->
+            LET reduced == RemPio2(x)
+            IN CASE reduced[1] % 4 = 0 -> KernelCos(reduced[2], reduced[3])
+                 [] reduced[1] % 4 = 1 -> NumUnaryMinus(KernelSin(reduced[2], reduced[3], 1))
+                 [] reduced[1] % 4 = 2 -> NumUnaryMinus(KernelCos(reduced[2], reduced[3]))
+                 [] OTHER -> KernelSin(reduced[2], reduced[3], 1)
+
+MathSin(x) ==
+  LET hx == NumHighWord(x)
+      ix == NumWordMagnitude(hx)
+  IN CASE ix <= \h3FE921FB -> KernelSin(x, PosZero, 0)
+       [] ix >= \h7FF00000 -> x \ominus x
+       [] OTHER ->
+            LET reduced == RemPio2(x)
+            IN CASE reduced[1] % 4 = 0 -> KernelSin(reduced[2], reduced[3], 1)
+                 [] reduced[1] % 4 = 1 -> KernelCos(reduced[2], reduced[3])
+                 [] reduced[1] % 4 = 2 -> NumUnaryMinus(KernelSin(reduced[2], reduced[3], 1))
+                 [] OTHER -> NumUnaryMinus(KernelCos(reduced[2], reduced[3]))
+
+MathTan(x) ==
+  LET hx == NumHighWord(x)
+      ix == NumWordMagnitude(hx)
+  IN CASE ix <= \h3FE921FB -> KernelTan(x, PosZero, 1)
+       [] ix >= \h7FF00000 -> x \ominus x
+       [] OTHER ->
+            LET reduced == RemPio2(x)
+            IN KernelTan(reduced[2], reduced[3], 1 - (reduced[1] % 2) * 2)
+
+AtanOneAndHalf == NumFromPieces(<<\h3FF8, \h0000, \h0000, \h0000>>)
+
+AsinPS0 == NumFromPieces(<<\h3FC5, \h5555, \h5555, \h5555>>)
+AsinPS1 == NumFromPieces(<<\hBFD4, \hD612, \h03EB, \h6F7D>>)
+AsinPS2 == NumFromPieces(<<\h3FC9, \hC155, \h0E88, \h4455>>)
+AsinPS3 == NumFromPieces(<<\hBFA4, \h8228, \hB568, \h8F3B>>)
+AsinPS4 == NumFromPieces(<<\h3F49, \hEFE0, \h7501, \hB288>>)
+AsinPS5 == NumFromPieces(<<\h3F02, \h3DE1, \h0DFD, \hF709>>)
+AsinQS1 == NumFromPieces(<<\hC003, \h3A27, \h1C8A, \h2D4B>>)
+AsinQS2 == NumFromPieces(<<\h4000, \h2AE5, \h9C59, \h8AC8>>)
+AsinQS3 == NumFromPieces(<<\hBFE6, \h066C, \h1B8D, \h0159>>)
+AsinQS4 == NumFromPieces(<<\h3FB3, \hB8C5, \hB12E, \h9282>>)
+
+AsinRatio(t) ==
+  (t \otimes (AsinPS0 \oplus t \otimes (AsinPS1 \oplus t \otimes (AsinPS2 \oplus t \otimes (AsinPS3 \oplus t \otimes (AsinPS4 \oplus t \otimes AsinPS5))))))
+    \oslash (NumIntNum(1) \oplus t \otimes (AsinQS1 \oplus t \otimes (AsinQS2 \oplus t \otimes (AsinQS3 \oplus t \otimes AsinQS4))))
+
+MathAcos(x) ==
+  LET hx == NumHighWord(x)
+      ix == NumWordMagnitude(hx)
+  IN CASE ix >= \h3FF00000 ->
+            IF ix - \h3FF00000 = 0 /\ NumLowWord(x) = 0
+            THEN IF hx > 0 THEN PosZero ELSE FdlibmPi \oplus NumIntNum(2) \otimes FdlibmPio2Lo
+            ELSE NaN
+       [] ix < \h3FE00000 ->
+            IF ix <= \h3C600000 THEN FdlibmPio2Hi \oplus FdlibmPio2Lo
+            ELSE LET z == x \otimes x
+                     r == AsinRatio(z)
+                 IN FdlibmPio2Hi \ominus (x \ominus (FdlibmPio2Lo \ominus x \otimes r))
+       [] hx < 0 ->
+            LET z == (NumIntNum(1) \oplus x) \otimes FdlibmHalf
+                s == MathSqrt(z)
+                r == AsinRatio(z)
+                w == r \otimes s \ominus FdlibmPio2Lo
+            IN FdlibmPi \ominus NumIntNum(2) \otimes (s \oplus w)
+       [] OTHER ->
+            LET z == (NumIntNum(1) \ominus x) \otimes FdlibmHalf
+                s == MathSqrt(z)
+                df == NumWithLowWord(s, 0)
+                c == (z \ominus df \otimes df) \oslash (s \oplus df)
+                r == AsinRatio(z)
+                w == r \otimes s \oplus c
+            IN NumIntNum(2) \otimes (df \oplus w)
+
+MathAsin(x) ==
+  LET hx == NumHighWord(x)
+      ix == NumWordMagnitude(hx)
+  IN CASE ix >= \h3FF00000 ->
+            IF ix - \h3FF00000 = 0 /\ NumLowWord(x) = 0
+            THEN x \otimes FdlibmPio2Hi \oplus x \otimes FdlibmPio2Lo
+            ELSE NaN
+       [] ix < \h3FE00000 ->
+            IF ix < \h3E400000 /\ NumCompare(FdlibmHuge \oplus x, NumIntNum(1)) = 1 THEN x
+            ELSE LET t == IF ix < \h3E400000 THEN PosZero ELSE x \otimes x
+                     w == AsinRatio(t)
+                 IN x \oplus x \otimes w
+       [] OTHER ->
+            LET w == NumIntNum(1) \ominus NumAbs(x)
+                t == w \otimes FdlibmHalf
+                s == MathSqrt(t)
+                result ==
+                  IF ix >= \h3FEF3333
+                  THEN FdlibmPio2Hi \ominus (NumIntNum(2) \otimes (s \oplus s \otimes (AsinRatio(t))) \ominus FdlibmPio2Lo)
+                  ELSE LET f == NumWithLowWord(s, 0)
+                           c == (t \ominus f \otimes f) \oslash (s \oplus f)
+                           r == AsinRatio(t)
+                           p2 == NumIntNum(2) \otimes s \otimes r \ominus (FdlibmPio2Lo \ominus NumIntNum(2) \otimes c)
+                           q2 == FdlibmPio4Hi \ominus NumIntNum(2) \otimes f
+                       IN FdlibmPio4Hi \ominus (p2 \ominus q2)
+            IN IF hx > 0 THEN result ELSE NumUnaryMinus(result)
+
+AtanAtanhi == <<NumFromPieces(<<\h3FDD, \hAC67, \h0561, \hBB4F>>),
+                NumFromPieces(<<\h3FE9, \h21FB, \h5444, \h2D18>>),
+                NumFromPieces(<<\h3FEF, \h730B, \hD281, \hF69B>>),
+                NumFromPieces(<<\h3FF9, \h21FB, \h5444, \h2D18>>)>>
+
+AtanAtanlo == <<NumFromPieces(<<\h3C7A, \h2B7F, \h222F, \h65E2>>),
+                NumFromPieces(<<\h3C81, \hA626, \h3314, \h5C07>>),
+                NumFromPieces(<<\h3C70, \h0788, \h7AF0, \hCBBD>>),
+                NumFromPieces(<<\h3C91, \hA626, \h3314, \h5C07>>)>>
+
+AtanAT == <<NumFromPieces(<<\h3FD5, \h5555, \h5555, \h550D>>),
+            NumFromPieces(<<\hBFC9, \h9999, \h9998, \hEBC4>>),
+            NumFromPieces(<<\h3FC2, \h4924, \h9200, \h83FF>>),
+            NumFromPieces(<<\hBFBC, \h71C6, \hFE23, \h1671>>),
+            NumFromPieces(<<\h3FB7, \h45CD, \hC54C, \h206E>>),
+            NumFromPieces(<<\hBFB3, \hB0F2, \hAF74, \h9A6D>>),
+            NumFromPieces(<<\h3FB1, \h0D66, \hA0D0, \h3D51>>),
+            NumFromPieces(<<\hBFAD, \hDE2D, \h52DE, \hFD9A>>),
+            NumFromPieces(<<\h3FA9, \h7B4B, \h2476, \h0DEB>>),
+            NumFromPieces(<<\hBFA2, \hB444, \h2C6A, \h6C2F>>),
+            NumFromPieces(<<\h3F90, \hAD3A, \hE322, \hDA11>>)>>
+
+MathAtan(x) ==
+  LET hx == NumHighWord(x)
+      ix == NumWordMagnitude(hx)
+  IN CASE ix >= \h44100000 ->
+            (CASE ix > \h7FF00000 \/ (ix = \h7FF00000 /\ NumLowWord(x) # 0) -> x \oplus x
+               [] hx > 0 -> AtanAtanhi[4] \oplus AtanAtanlo[4]
+               [] OTHER -> NumUnaryMinus(AtanAtanhi[4]) \ominus AtanAtanlo[4])
+       [] ix < \h3FDC0000 /\ ix < \h3E400000 /\ NumCompare(FdlibmHuge \oplus x, NumIntNum(1)) = 1 -> x
+       [] OTHER ->
+            LET a == NumAbs(x)
+                id == CASE ix < \h3FDC0000 -> -1
+                        [] ix < \h3FF30000 -> IF ix < \h3FE60000 THEN 0 ELSE 1
+                        [] OTHER -> IF ix < \h40038000 THEN 2 ELSE 3
+                reduced == CASE id = -1 -> x
+                             [] id = 0 -> (NumIntNum(2) \otimes a \ominus NumIntNum(1)) \oslash (NumIntNum(2) \oplus a)
+                             [] id = 1 -> (a \ominus NumIntNum(1)) \oslash (a \oplus NumIntNum(1))
+                             [] id = 2 -> (a \ominus AtanOneAndHalf) \oslash (NumIntNum(1) \oplus AtanOneAndHalf \otimes a)
+                             [] OTHER -> NumIntNum(-1) \oslash a
+                z == reduced \otimes reduced
+                w == z \otimes z
+                s1 == z \otimes (AtanAT[1] \oplus w \otimes (AtanAT[3] \oplus w \otimes (AtanAT[5] \oplus w \otimes (AtanAT[7] \oplus w \otimes (AtanAT[9] \oplus w \otimes AtanAT[11])))))
+                s2 == w \otimes (AtanAT[2] \oplus w \otimes (AtanAT[4] \oplus w \otimes (AtanAT[6] \oplus w \otimes (AtanAT[8] \oplus w \otimes AtanAT[10]))))
+            IN IF id < 0 THEN reduced \ominus reduced \otimes (s1 \oplus s2)
+               ELSE LET result == AtanAtanhi[id + 1] \ominus ((reduced \otimes (s1 \oplus s2) \ominus AtanAtanlo[id + 1]) \ominus reduced)
+                    IN IF hx < 0 THEN NumUnaryMinus(result) ELSE result
+
+Atan2PiLo == NumFromPieces(<<\h3CA1, \hA626, \h3314, \h5C07>>)
+
+MathAtan2(y, x) ==
+  LET hx == NumHighWord(x)
+      lx == NumLowWord(x)
+      ix == NumWordMagnitude(hx)
+      hy == NumHighWord(y)
+      ly == NumLowWord(y)
+      iy == NumWordMagnitude(hy)
+      m == (IF hy < 0 THEN 1 ELSE 0) + (IF hx < 0 THEN 2 ELSE 0)
+      k == (iy - ix) \div \h100000
+      z == CASE k > 60 -> FdlibmPio2Hi \oplus FdlibmHalf \otimes Atan2PiLo
+             [] hx < 0 /\ k < -60 -> PosZero
+             [] OTHER -> MathAtan(NumAbs(y \oslash x))
+      quadrant == IF k > 60 THEN m % 2 ELSE m
+  IN CASE ix > \h7FF00000 \/ (ix = \h7FF00000 /\ lx # 0) \/ iy > \h7FF00000 \/ (iy = \h7FF00000 /\ ly # 0) ->
+            x \oplus y
+       [] hx = \h3FF00000 /\ lx = 0 -> MathAtan(y)
+       [] iy = 0 /\ ly = 0 ->
+            (CASE m \in {0, 1} -> y
+               [] m = 2 -> FdlibmPi \oplus FdlibmTiny
+               [] OTHER -> NumUnaryMinus(FdlibmPi) \ominus FdlibmTiny)
+       [] ix = 0 /\ lx = 0 ->
+            IF hy < 0 THEN NumUnaryMinus(FdlibmPio2Hi) \ominus FdlibmTiny ELSE FdlibmPio2Hi \oplus FdlibmTiny
+       [] ix = \h7FF00000 ->
+            IF iy = \h7FF00000
+            THEN (CASE m = 0 -> FdlibmPio4Hi \oplus FdlibmTiny
+                    [] m = 1 -> NumUnaryMinus(FdlibmPio4Hi) \ominus FdlibmTiny
+                    [] m = 2 -> NumIntNum(3) \otimes FdlibmPio4Hi \oplus FdlibmTiny
+                    [] OTHER -> NumIntNum(-3) \otimes FdlibmPio4Hi \ominus FdlibmTiny)
+            ELSE (CASE m = 0 -> PosZero
+                    [] m = 1 -> NegZero
+                    [] m = 2 -> FdlibmPi \oplus FdlibmTiny
+                    [] OTHER -> NumUnaryMinus(FdlibmPi) \ominus FdlibmTiny)
+       [] iy = \h7FF00000 ->
+            IF hy < 0 THEN NumUnaryMinus(FdlibmPio2Hi) \ominus FdlibmTiny ELSE FdlibmPio2Hi \oplus FdlibmTiny
+       [] OTHER ->
+            CASE quadrant = 0 -> z
+              [] quadrant = 1 -> NumUnaryMinus(z)
+              [] quadrant = 2 -> FdlibmPi \ominus (z \ominus Atan2PiLo)
+              [] OTHER -> (z \ominus Atan2PiLo) \ominus FdlibmPi
+
+CbrtB1 == 715094163
+CbrtB2 == 696219795
+CbrtP0 == NumFromPieces(<<\h3FFE, \h03E6, \h0F61, \hE692>>)
+CbrtP1 == NumFromPieces(<<\hBFFE, \h28E0, \h92F0, \h2420>>)
+CbrtP2 == NumFromPieces(<<\h3FF9, \hF160, \h4A49, \hD6C2>>)
+CbrtP3 == NumFromPieces(<<\hBFE8, \h44CB, \hBEE7, \h51D9>>)
+CbrtP4 == NumFromPieces(<<\h3FC2, \hB000, \hD4E4, \hEDD7>>)
+
+MathCbrt(x) ==
+  LET isNegative == NumHighWord(x) < 0
+      hx == NumWordMagnitude(NumHighWord(x))
+      low == NumLowWord(x)
+      withSign(word) == IF isNegative THEN word - 2147483647 - 1 ELSE word
+      rough ==
+        IF hx < \h00100000
+        THEN LET scaled == NumFromWords(\h43500000, 0) \otimes x
+             IN NumFromWords(withSign(NumWordMagnitude(NumHighWord(scaled)) \div 3 + CbrtB2), 0)
+        ELSE NumFromWords(withSign(hx \div 3 + CbrtB1), 0)
+      r0 == (rough \otimes rough) \otimes (rough \oslash x)
+      t1 == rough \otimes ((CbrtP0 \oplus r0 \otimes (CbrtP1 \oplus r0 \otimes CbrtP2))
+                           \oplus ((r0 \otimes r0) \otimes r0) \otimes (CbrtP3 \oplus r0 \otimes CbrtP4))
+      lowBits == NumLowWord(t1)
+      t2 == IF lowBits < 0
+            THEN NumFromWords(NumHighWord(t1) + 1, ((lowBits + 2147483647 + 1) \div \h40000000) * \h40000000)
+            ELSE NumFromWords(NumHighWord(t1), ((lowBits \div \h40000000) % 2) * \h40000000 - 2147483647 - 1)
+      s == t2 \otimes t2
+      r1 == x \oslash s
+      w == t2 \oplus t2
+      r2 == (r1 \ominus t2) \oslash (w \oplus r1)
+  IN CASE hx >= \h7FF00000 -> x \oplus x
+       [] hx = 0 /\ low = 0 -> x
+       [] OTHER -> t2 \oplus t2 \otimes r2
+
+ExpHalF == <<NumFromPieces(<<\h3FE0, \h0000, \h0000, \h0000>>), NumFromPieces(<<\hBFE0, \h0000, \h0000, \h0000>>)>>
+ExpUThreshold == NumFromPieces(<<\hC087, \h4910, \hD52D, \h3051>>)
+ExpLn2HI == <<NumFromPieces(<<\h3FE6, \h2E42, \hFEE0, \h0000>>), NumFromPieces(<<\hBFE6, \h2E42, \hFEE0, \h0000>>)>>
+ExpLn2LO == <<NumFromPieces(<<\h3DEA, \h39EF, \h3579, \h3C76>>), NumFromPieces(<<\hBDEA, \h39EF, \h3579, \h3C76>>)>>
+ExpP1 == NumFromPieces(<<\h3FC5, \h5555, \h5555, \h553E>>)
+ExpP2 == NumFromPieces(<<\hBF66, \hC16C, \h16BE, \hBD93>>)
+ExpP3 == NumFromPieces(<<\h3F11, \h566A, \hAF25, \hDE2C>>)
+ExpP4 == NumFromPieces(<<\hBEBB, \hBD41, \hC5D2, \h6BF1>>)
+ExpP5 == NumFromPieces(<<\h3E66, \h3769, \h72BE, \hA4D0>>)
+ExpE == NumFromPieces(<<\h4005, \hBF0A, \h8B14, \h5769>>)
+ExpTwom1000 == NumFromPieces(<<\h0170, \h0000, \h0000, \h0000>>)
+MathExp(x) ==
+  LET highWord == NumHighWord(x)
+      xsb == IF highWord < 0 THEN 1 ELSE 0
+      hx == NumWordMagnitude(highWord)
+      primary(r, hi, lo, k) ==
+        LET t == r \otimes r
+            twopk == IF k >= -1021 THEN NumFromWords(\h3FF00000 + k * \h100000, 0)
+                     ELSE NumFromWords(\h3FF00000 + (k + 1000) * \h100000, 0)
+            c == r \ominus (t \otimes (ExpP1 \oplus (t \otimes (ExpP2 \oplus (t \otimes (ExpP3 \oplus (t \otimes (ExpP4 \oplus (t \otimes ExpP5)))))))))
+            y == NumIntNum(1) \ominus ((lo \ominus ((r \otimes c) \oslash (NumIntNum(2) \ominus c))) \ominus hi)
+        IN CASE k = 0 -> NumIntNum(1) \ominus (((r \otimes c) \oslash (c \ominus NumIntNum(2))) \ominus r)
+             [] k >= -1021 -> IF k = 1024 THEN (y \otimes NumIntNum(2)) \otimes FdlibmTwo1023 ELSE y \otimes twopk
+             [] OTHER -> (y \otimes twopk) \otimes ExpTwom1000
+      reduced ==
+        CASE hx > \h3FD62E42 ->
+               IF hx < \h3FF0A2B2
+               THEN IF NumEqual(x, NumIntNum(1)) THEN ExpE
+                    ELSE LET hi == x \ominus ExpLn2HI[xsb + 1]
+                             lo == ExpLn2LO[xsb + 1]
+                         IN primary(hi \ominus lo, hi, lo, 1 - xsb - xsb)
+               ELSE LET k == NumTruncate((FdlibmInvln2 \otimes x) \oplus ExpHalF[xsb + 1])
+                        t == NumFromInt(k)
+                        hi == x \ominus (t \otimes ExpLn2HI[1])
+                        lo == t \otimes ExpLn2LO[1]
+                    IN primary(hi \ominus lo, hi, lo, k)
+          [] hx < \h3E300000 ->
+               IF NumCompare(FdlibmHuge \oplus x, NumIntNum(1)) > 0 THEN NumIntNum(1) \oplus x
+               ELSE primary(x, PosZero, PosZero, 0)
+          [] OTHER -> primary(x, PosZero, PosZero, 0)
+  IN IF hx >= \h40862E42
+     THEN CASE hx >= \h7FF00000 ->
+                 IF hx % \h100000 # 0 \/ NumLowWord(x) # 0 THEN NaN
+                 ELSE IF xsb = 0 THEN x ELSE PosZero
+            [] NumCompare(x, FdlibmOThreshold) > 0 -> FdlibmHuge \otimes FdlibmHuge
+            [] NumCompare(x, ExpUThreshold) < 0 -> ExpTwom1000 \otimes ExpTwom1000
+            [] OTHER -> reduced
+     ELSE reduced
+
+Expm1Q1 == NumFromPieces(<<\hBFA1, \h1111, \h1111, \h10F4>>)
+Expm1Q2 == NumFromPieces(<<\h3F5A, \h01A0, \h19FE, \h5585>>)
+Expm1Q3 == NumFromPieces(<<\hBF14, \hCE19, \h9EAA, \hDBB7>>)
+Expm1Q4 == NumFromPieces(<<\h3ED0, \hCFCA, \h86E6, \h5239>>)
+Expm1Q5 == NumFromPieces(<<\hBE8A, \hFDB7, \h6E09, \hC32D>>)
+Expm1MinusQuarter == NumFromPieces(<<\hBFD0, \h0000, \h0000, \h0000>>)
+MathExpm1(x) ==
+  LET highWord == NumHighWord(x)
+      xsb == IF highWord < 0 THEN 1 ELSE 0
+      hx == NumWordMagnitude(highWord)
+      primary(r, c, k) ==
+        LET hfx == FdlibmHalf \otimes r
+            hxs == r \otimes hfx
+            r1 == NumIntNum(1) \oplus (hxs \otimes (Expm1Q1 \oplus (hxs \otimes (Expm1Q2 \oplus (hxs \otimes (Expm1Q3 \oplus (hxs \otimes (Expm1Q4 \oplus (hxs \otimes Expm1Q5)))))))))
+            t == NumIntNum(3) \ominus (r1 \otimes hfx)
+            e == hxs \otimes ((r1 \ominus t) \oslash (NumIntNum(6) \ominus (r \otimes t)))
+            twopk == NumFromWords(\h3FF00000 + k * \h100000, 0)
+            e2 == ((r \otimes (e \ominus c)) \ominus c) \ominus hxs
+        IN CASE k = 0 -> r \ominus ((r \otimes e) \ominus hxs)
+             [] k = -1 -> (FdlibmHalf \otimes (r \ominus e2)) \ominus FdlibmHalf
+             [] k = 1 ->
+                  IF NumCompare(r, Expm1MinusQuarter) < 0
+                  THEN NumIntNum(-2) \otimes (e2 \ominus (r \oplus FdlibmHalf))
+                  ELSE NumIntNum(1) \oplus (NumIntNum(2) \otimes (r \ominus e2))
+             [] k <= -2 \/ k > 56 ->
+                  LET y == NumIntNum(1) \ominus (e2 \ominus r)
+                      scaled == IF k = 1024 THEN (y \otimes NumIntNum(2)) \otimes FdlibmTwo1023 ELSE y \otimes twopk
+                  IN scaled \ominus NumIntNum(1)
+             [] k < 20 ->
+                  LET t2 == NumWithHighWord(NumIntNum(1), \h3FF00000 - (\h200000 \div 2 ^ k))
+                  IN (t2 \ominus (e2 \ominus r)) \otimes twopk
+             [] OTHER ->
+                  LET t2 == NumWithHighWord(NumIntNum(1), (\h3FF - k) * \h100000)
+                  IN ((r \ominus (e2 \oplus t2)) \oplus NumIntNum(1)) \otimes twopk
+      reduced ==
+        CASE hx > \h3FD62E42 ->
+               LET split ==
+                     IF hx < \h3FF0A2B2
+                     THEN IF xsb = 0 THEN [hi |-> x \ominus FdlibmLn2Hi, lo |-> FdlibmLn2Lo, k |-> 1]
+                          ELSE [hi |-> x \oplus FdlibmLn2Hi, lo |-> NumUnaryMinus(FdlibmLn2Lo), k |-> -1]
+                     ELSE LET k == NumTruncate((FdlibmInvln2 \otimes x) \oplus (IF xsb = 0 THEN FdlibmHalf ELSE FdlibmMinusHalf))
+                              t == NumFromInt(k)
+                          IN [hi |-> x \ominus (t \otimes FdlibmLn2Hi), lo |-> t \otimes FdlibmLn2Lo, k |-> k]
+                   r == split.hi \ominus split.lo
+               IN primary(r, (split.hi \ominus r) \ominus split.lo, split.k)
+          [] hx < \h3C900000 -> x \ominus ((FdlibmHuge \oplus x) \ominus (FdlibmHuge \oplus x))
+          [] OTHER -> primary(x, PosZero, 0)
+  IN IF hx >= \h4043687A
+     THEN CASE hx >= \h40862E42 /\ hx >= \h7FF00000 ->
+                 IF hx % \h100000 # 0 \/ NumLowWord(x) # 0 THEN NaN
+                 ELSE IF xsb = 0 THEN x ELSE NumIntNum(-1)
+            [] hx >= \h40862E42 /\ NumCompare(x, FdlibmOThreshold) > 0 -> FdlibmHuge \otimes FdlibmHuge
+            [] xsb # 0 /\ NumCompare(x \oplus FdlibmTiny, PosZero) < 0 -> FdlibmTiny \ominus NumIntNum(1)
+            [] OTHER -> reduced
+     ELSE reduced
+
+MathCosh(x) ==
+  LET highWord == NumHighWord(x)
+      ix == NumWordMagnitude(highWord)
+  IN CASE ix < \h3FD62E43 ->
+            LET t == MathExpm1(NumAbs(x))
+                w == NumIntNum(1) \oplus t
+            IN IF ix < \h3C800000 THEN w ELSE NumIntNum(1) \oplus ((t \otimes t) \oslash (w \oplus w))
+       [] ix < \h40360000 ->
+            LET t == MathExp(NumAbs(x))
+            IN (FdlibmHalf \otimes t) \oplus (FdlibmHalf \oslash t)
+       [] ix < \h40862E42 -> FdlibmHalf \otimes MathExp(NumAbs(x))
+       [] ~NumIsNaN(x) /\ NumCompare(NumAbs(x), FdlibmKcoshOverflow) <= 0 ->
+            LET w == MathExp(FdlibmHalf \otimes NumAbs(x))
+                t == FdlibmHalf \otimes w
+            IN t \otimes w
+       [] ix >= \h7FF00000 -> x \otimes x
+       [] OTHER -> FdlibmHuge \otimes FdlibmHuge
+
+SinhTwoM28 == NumFromPieces(<<\h3E30, \h0000, \h0000, \h0000>>)
+SinhLogMaxd == NumFromPieces(<<\h4086, \h2E42, \h0000, \h0000>>)
+SinhShuge == NumFromPieces(<<\h7FAC, \h7B1F, \h3CAC, \h7433>>)
+MathSinh(x) ==
+  LET h == IF ~NumIsNaN(x) /\ NumCompare(x, PosZero) < 0 THEN FdlibmMinusHalf ELSE FdlibmHalf
+      ax == NumAbs(x)
+  IN CASE ~NumIsNaN(ax) /\ NumCompare(ax, NumIntNum(22)) < 0 ->
+            IF NumCompare(ax, SinhTwoM28) < 0 THEN x
+            ELSE LET t == MathExpm1(ax)
+                 IN IF NumCompare(ax, NumIntNum(1)) < 0
+                    THEN h \otimes ((NumIntNum(2) \otimes t) \ominus ((t \otimes t) \oslash (t \oplus NumIntNum(1))))
+                    ELSE h \otimes (t \oplus (t \oslash (t \oplus NumIntNum(1))))
+       [] ~NumIsNaN(ax) /\ NumCompare(ax, SinhLogMaxd) < 0 -> h \otimes MathExp(ax)
+       [] ~NumIsNaN(ax) /\ NumCompare(ax, FdlibmKcoshOverflow) <= 0 ->
+            LET w == MathExp(FdlibmHalf \otimes ax)
+                t == h \otimes w
+            IN t \otimes w
+       [] OTHER -> x \otimes SinhShuge
+
+MathTanh(x) ==
+  LET jx == NumHighWord(x)
+      ix == NumWordMagnitude(jx)
+      z == IF ix < \h40360000
+           THEN IF ix >= \h3FF00000
+                THEN LET t == MathExpm1(NumIntNum(2) \otimes NumAbs(x))
+                     IN NumIntNum(1) \ominus (NumIntNum(2) \oslash (t \oplus NumIntNum(2)))
+                ELSE LET t == MathExpm1(NumUnaryMinus(NumIntNum(2)) \otimes NumAbs(x))
+                     IN NumUnaryMinus(t) \oslash (t \oplus NumIntNum(2))
+           ELSE NumIntNum(1) \ominus FdlibmTiny
+  IN CASE ix >= \h7FF00000 ->
+            IF jx >= 0 THEN (NumIntNum(1) \oslash x) \oplus NumIntNum(1) ELSE (NumIntNum(1) \oslash x) \ominus NumIntNum(1)
+       [] ix < \h3E300000 /\ NumCompare(FdlibmHuge \oplus x, NumIntNum(1)) > 0 -> x
+       [] OTHER -> IF jx >= 0 THEN z ELSE NumUnaryMinus(z)
+
+LogLg1 == NumFromPieces(<<\h3FE5, \h5555, \h5555, \h5593>>)
+
+LogLg2 == NumFromPieces(<<\h3FD9, \h9999, \h9997, \hFA04>>)
+
+LogLg3 == NumFromPieces(<<\h3FD2, \h4924, \h9422, \h9359>>)
+
+LogLg4 == NumFromPieces(<<\h3FCC, \h71C5, \h1D8E, \h78AF>>)
+
+LogLg5 == NumFromPieces(<<\h3FC7, \h4664, \h96CB, \h03DE>>)
+
+LogLg6 == NumFromPieces(<<\h3FC3, \h9A09, \hD078, \hC69F>>)
+
+LogLg7 == NumFromPieces(<<\h3FC2, \hF112, \hDF3E, \h5244>>)
+
+LogThird == NumFromPieces(<<\h3FD5, \h5555, \h5555, \h5555>>)
+
+Log1pTwoThirds == NumFromPieces(<<\h3FE5, \h5555, \h5555, \h5555>>)
+
+Log2Ivln2hi == NumFromPieces(<<\h3FF7, \h1547, \h6520, \h0000>>)
+
+Log2Ivln2lo == NumFromPieces(<<\h3DE7, \h05FC, \h2EEF, \hA200>>)
+
+Log10Ivln10 == NumFromPieces(<<\h3FDB, \hCB7B, \h1526, \hE50E>>)
+
+Log10Log102hi == NumFromPieces(<<\h3FD3, \h4413, \h509F, \h6000>>)
+
+Log10Log102lo == NumFromPieces(<<\h3D59, \hFEF3, \h11F1, \h2B36>>)
+
+Log(x0) ==
+  LET hx0 == NumHighWord(x0)
+      lx == NumLowWord(x0)
+  IN CASE hx0 < \h00100000 /\ NumWordMagnitude(hx0) = 0 /\ lx = 0 -> NegInf
+       [] hx0 < \h00100000 /\ hx0 < 0 -> NaN
+       [] OTHER ->
+            LET isSubnormal == hx0 < \h00100000
+                x1 == IF isSubnormal THEN x0 \otimes FdlibmTwo54 ELSE x0
+                hx1 == IF isSubnormal THEN NumHighWord(x1) ELSE hx0
+                k1 == IF isSubnormal THEN -54 ELSE 0
+            IN IF hx1 >= \h7FF00000 THEN x1 \oplus x1
+               ELSE
+                 LET k2 == k1 + ((hx1 \div \h100000) - 1023)
+                     hx == hx1 % \h100000
+                     i1 == IF hx + \h95F64 >= \h100000 THEN \h100000 ELSE 0
+                     x == NumWithHighWord(x1, hx + (IF i1 = 0 THEN \h3FF00000 ELSE \h3FE00000))
+                     k == k2 + (i1 \div \h100000)
+                     f == x \ominus NumIntNum(1)
+                 IN IF (2 + hx) % \h100000 < 3
+                    THEN IF NumIsZero(f)
+                         THEN IF k = 0 THEN PosZero
+                              ELSE LET dk == NumFromInt(k)
+                                   IN (dk \otimes FdlibmLn2Hi) \oplus (dk \otimes FdlibmLn2Lo)
+                         ELSE LET R == (f \otimes f) \otimes (FdlibmHalf \ominus (LogThird \otimes f))
+                              IN IF k = 0 THEN f \ominus R
+                                 ELSE LET dk == NumFromInt(k)
+                                      IN (dk \otimes FdlibmLn2Hi) \ominus ((R \ominus (dk \otimes FdlibmLn2Lo)) \ominus f)
+                    ELSE
+                      LET s == f \oslash (NumIntNum(2) \oplus f)
+                          dk == NumFromInt(k)
+                          z == s \otimes s
+                          i == hx - \h6147A
+                          w == z \otimes z
+                          j == \h6B851 - hx
+                          t1 == w \otimes (LogLg2 \oplus (w \otimes (LogLg4 \oplus (w \otimes LogLg6))))
+                          t2 == z \otimes (LogLg1 \oplus (w \otimes (LogLg3 \oplus (w \otimes (LogLg5 \oplus (w \otimes LogLg7))))))
+                          R == t2 \oplus t1
+                      IN IF i >= 0 /\ j >= 0 /\ i + j > 0
+                         THEN LET hfsq == (FdlibmHalf \otimes f) \otimes f
+                              IN IF k = 0 THEN f \ominus (hfsq \ominus (s \otimes (hfsq \oplus R)))
+                                 ELSE (dk \otimes FdlibmLn2Hi)
+                                        \ominus ((hfsq \ominus ((s \otimes (hfsq \oplus R)) \oplus (dk \otimes FdlibmLn2Lo))) \ominus f)
+                         ELSE IF k = 0 THEN f \ominus (s \otimes (f \ominus R))
+                              ELSE (dk \otimes FdlibmLn2Hi)
+                                     \ominus (((s \otimes (f \ominus R)) \ominus (dk \otimes FdlibmLn2Lo)) \ominus f)
+
+MathLog1p(x) ==
+  LET hx == NumHighWord(x)
+      ax == NumWordMagnitude(hx)
+      isReduced == hx < \h3FDA827A /\ (hx > 0 \/ hx <= -\h402D413C)
+  IN CASE hx < \h3FDA827A /\ ax >= \h3FF00000 ->
+            IF NumEqual(x, NumIntNum(-1)) THEN NegInf ELSE NaN
+       [] hx < \h3FDA827A /\ ax < \h3E200000 ->
+            IF NumCompare(FdlibmTwo54 \oplus x, PosZero) = 1 /\ ax < \h3C900000 THEN x
+            ELSE x \ominus ((x \otimes x) \otimes FdlibmHalf)
+       [] hx >= \h7FF00000 -> x \oplus x
+       [] OTHER ->
+            LET u1 == IF hx < \h43400000 THEN NumIntNum(1) \oplus x ELSE x
+                hu1 == NumHighWord(u1)
+                k1 == (hu1 \div \h100000) - 1023
+                correction == IF hx < \h43400000
+                      THEN (IF k1 > 0 THEN NumIntNum(1) \ominus (u1 \ominus x)
+                            ELSE x \ominus (u1 \ominus NumIntNum(1))) \oslash u1
+                      ELSE PosZero
+                hu2 == hu1 % \h100000
+                isLow == hu2 < \h6A09E
+                u == NumWithHighWord(u1, hu2 + (IF isLow THEN \h3FF00000 ELSE \h3FE00000))
+                k == IF isReduced THEN 0 ELSE IF isLow THEN k1 ELSE k1 + 1
+                c == IF isReduced THEN PosZero ELSE correction
+                hu == IF isReduced THEN 1 ELSE IF isLow THEN hu2 ELSE (\h00100000 - hu2) \div 4
+                f == IF isReduced THEN x ELSE u \ominus NumIntNum(1)
+                hfsq == (FdlibmHalf \otimes f) \otimes f
+            IN IF hu = 0
+               THEN IF NumIsZero(f)
+                    THEN IF k = 0 THEN PosZero
+                         ELSE (NumFromInt(k) \otimes FdlibmLn2Hi) \oplus (c \oplus (NumFromInt(k) \otimes FdlibmLn2Lo))
+                    ELSE LET R == hfsq \otimes (NumIntNum(1) \ominus (Log1pTwoThirds \otimes f))
+                         IN IF k = 0 THEN f \ominus R
+                            ELSE (NumFromInt(k) \otimes FdlibmLn2Hi)
+                                   \ominus ((R \ominus ((NumFromInt(k) \otimes FdlibmLn2Lo) \oplus c)) \ominus f)
+               ELSE
+                 LET s == f \oslash (NumIntNum(2) \oplus f)
+                     z == s \otimes s
+                     R == z \otimes (LogLg1 \oplus (z \otimes (LogLg2 \oplus (z \otimes (LogLg3
+                            \oplus (z \otimes (LogLg4 \oplus (z \otimes (LogLg5 \oplus (z \otimes (LogLg6
+                            \oplus (z \otimes LogLg7))))))))))))
+                 IN IF k = 0 THEN f \ominus (hfsq \ominus (s \otimes (hfsq \oplus R)))
+                    ELSE (NumFromInt(k) \otimes FdlibmLn2Hi)
+                           \ominus ((hfsq \ominus ((s \otimes (hfsq \oplus R))
+                                     \oplus ((NumFromInt(k) \otimes FdlibmLn2Lo) \oplus c))) \ominus f)
+
+KLog1p(f) ==
+  LET s == f \oslash (NumIntNum(2) \oplus f)
+      z == s \otimes s
+      w == z \otimes z
+      t1 == w \otimes (LogLg2 \oplus (w \otimes (LogLg4 \oplus (w \otimes LogLg6))))
+      t2 == z \otimes (LogLg1 \oplus (w \otimes (LogLg3 \oplus (w \otimes (LogLg5 \oplus (w \otimes LogLg7))))))
+      R == t2 \oplus t1
+      hfsq == (FdlibmHalf \otimes f) \otimes f
+  IN s \otimes (hfsq \oplus R)
+
+Log2(x0) ==
+  LET hx0 == NumHighWord(x0)
+      lx == NumLowWord(x0)
+  IN CASE hx0 < \h00100000 /\ NumWordMagnitude(hx0) = 0 /\ lx = 0 -> NegInf
+       [] hx0 < \h00100000 /\ hx0 < 0 -> NaN
+       [] OTHER ->
+            LET isSubnormal == hx0 < \h00100000
+                x1 == IF isSubnormal THEN x0 \otimes FdlibmTwo54 ELSE x0
+                hx1 == IF isSubnormal THEN NumHighWord(x1) ELSE hx0
+                k1 == IF isSubnormal THEN -54 ELSE 0
+            IN CASE hx1 >= \h7FF00000 -> x1 \oplus x1
+                 [] hx1 = \h3FF00000 /\ lx = 0 -> PosZero
+                 [] OTHER ->
+                      LET k2 == k1 + ((hx1 \div \h100000) - 1023)
+                          hx == hx1 % \h100000
+                          i == IF hx + \h95F64 >= \h100000 THEN \h100000 ELSE 0
+                          x == NumWithHighWord(x1, hx + (IF i = 0 THEN \h3FF00000 ELSE \h3FE00000))
+                          k == k2 + (i \div \h100000)
+                          y == NumFromInt(k)
+                          f == x \ominus NumIntNum(1)
+                          hfsq == (FdlibmHalf \otimes f) \otimes f
+                          r == KLog1p(f)
+                          hi == NumWithLowWord(f \ominus hfsq, 0)
+                          lo == ((f \ominus hi) \ominus hfsq) \oplus r
+                          valHi1 == hi \otimes Log2Ivln2hi
+                          valLo1 == ((lo \oplus hi) \otimes Log2Ivln2lo) \oplus (lo \otimes Log2Ivln2hi)
+                          w == y \oplus valHi1
+                          valLo == valLo1 \oplus ((y \ominus w) \oplus valHi1)
+                          valHi == w
+                      IN valLo \oplus valHi
+
+Log10(x0) ==
+  LET hx0 == NumHighWord(x0)
+      lx0 == NumLowWord(x0)
+  IN CASE hx0 < \h00100000 /\ NumWordMagnitude(hx0) = 0 /\ lx0 = 0 -> NegInf
+       [] hx0 < \h00100000 /\ hx0 < 0 -> NaN
+       [] OTHER ->
+            LET isSubnormal == hx0 < \h00100000
+                x1 == IF isSubnormal THEN x0 \otimes FdlibmTwo54 ELSE x0
+                hx1 == IF isSubnormal THEN NumHighWord(x1) ELSE hx0
+                lx == IF isSubnormal THEN NumLowWord(x1) ELSE lx0
+                k1 == IF isSubnormal THEN -54 ELSE 0
+            IN CASE hx1 >= \h7FF00000 -> x1 \oplus x1
+                 [] hx1 = \h3FF00000 /\ lx = 0 -> PosZero
+                 [] OTHER ->
+                      LET k == k1 + ((hx1 \div \h100000) - 1023)
+                          i == IF k < 0 THEN 1 ELSE 0
+                          hx == (hx1 % \h100000) + (\h3FF - i) * \h100000
+                          y == NumFromInt(k + i)
+                          x == NumFromWords(hx, lx)
+                          z == (y \otimes Log10Log102lo) \oplus (Log10Ivln10 \otimes Log(x))
+                      IN z \oplus (y \otimes Log10Log102hi)
+
+MathAcosh(x) ==
+  LET hx == NumHighWord(x)
+      lx == NumLowWord(x)
+  IN CASE hx < \h3FF00000 -> NaN
+       [] hx >= \h41B00000 ->
+            IF hx >= \h7FF00000 THEN x \oplus x ELSE Log(x) \oplus FdlibmLn2
+       [] hx - \h3FF00000 = 0 /\ lx = 0 -> PosZero
+       [] hx > \h40000000 ->
+            LET t == x \otimes x
+            IN Log((NumIntNum(2) \otimes x) \ominus (NumIntNum(1) \oslash (x \oplus MathSqrt(t \ominus NumIntNum(1)))))
+       [] OTHER ->
+            LET t == x \ominus NumIntNum(1)
+            IN MathLog1p(t \oplus MathSqrt((NumIntNum(2) \otimes t) \oplus (t \otimes t)))
+
+MathAsinh(x) ==
+  LET hx == NumHighWord(x)
+      ix == NumWordMagnitude(hx)
+  IN CASE ix >= \h7FF00000 -> x \oplus x
+       [] ix < \h3E300000 /\ NumCompare(FdlibmHuge \oplus x, NumIntNum(1)) = 1 -> x
+       [] OTHER ->
+            LET w == CASE ix > \h41B00000 -> Log(NumAbs(x)) \oplus FdlibmLn2
+                       [] ix > \h40000000 ->
+                            LET t == NumAbs(x)
+                            IN Log((NumIntNum(2) \otimes t)
+                                   \oplus (NumIntNum(1) \oslash (MathSqrt((x \otimes x) \oplus NumIntNum(1)) \oplus t)))
+                       [] OTHER ->
+                            LET t == x \otimes x
+                            IN MathLog1p(NumAbs(x) \oplus (t \oslash (NumIntNum(1) \oplus MathSqrt(NumIntNum(1) \oplus t))))
+            IN IF hx > 0 THEN w ELSE NumUnaryMinus(w)
+
+MathAtanh(x0) ==
+  LET hx == NumHighWord(x0)
+      lx == NumLowWord(x0)
+      ix == NumWordMagnitude(hx)
+  IN CASE (IF lx = 0 \/ ix % 2 = 1 THEN ix ELSE ix + 1) > \h3FF00000 -> NaN
+       [] ix = \h3FF00000 -> IF NumCompare(x0, PosZero) = 1 THEN PosInf ELSE NegInf
+       [] ix < \h3E300000 /\ NumCompare(FdlibmHuge \oplus x0, PosZero) = 1 -> x0
+       [] OTHER ->
+            LET x == NumWithHighWord(x0, ix)
+                t == IF ix < \h3FE00000
+                     THEN LET t1 == x \oplus x
+                          IN FdlibmHalf \otimes MathLog1p(t1 \oplus ((t1 \otimes x) \oslash (NumIntNum(1) \ominus x)))
+                     ELSE FdlibmHalf \otimes MathLog1p((x \oplus x) \oslash (NumIntNum(1) \ominus x))
+            IN IF hx >= 0 THEN t ELSE NumUnaryMinus(t)
+
+MathLogarithm(f, x) ==
+  CASE f = "log" -> Log(x)
+    [] f = "log2" -> Log2(x)
+    [] OTHER -> Log10(x)
 
 (***************************************************************************)
 (* Number::exponentiate (§6.1.6.1.3). Integer powers are computed exactly  *)
@@ -566,396 +1608,15 @@ NumClamp(x, low, high) ==
        [] NumCompare(integer, high) > 0 -> high
        [] OTHER -> integer
 
+\* The exponent of the leading bit of a finite nonzero x.
+NumTop(x) == NumExponent(x) + BNBitLength(NumMag(x)) - 1
+
 \* The least Number greater than a finite x >= +0.
 NumNextUp(x) ==
   IF NumIsZero(x) THEN MkNum("fin", FALSE, 0, <<1>>, -1074)
   ELSE LET length == BNBitLength(NumMag(x))
            shift == IF NumExponent(x) + length - 1 >= -1022 THEN 53 - length ELSE NumExponent(x) + 1074
        IN RoundDouble(FALSE, BNAdd(BNShiftLeft(NumMag(x), shift), <<1>>), NumExponent(x) - shift, FALSE)
-
-(***************************************************************************)
-(* The Math functions the spec leaves implementation-approximated, here    *)
-(* correctly rounded. An approximation [neg, m, e, err] says the exact     *)
-(* value lies within err * 2^e of (-1)^neg * m * 2^e. Each comes from      *)
-(* fixed-point reals at a precision p, and MathZiv doubles p until every   *)
-(* value in that range rounds to the same Number (Ziv's strategy). That    *)
-(* ends: at the arguments that reach it the functions are transcendental,  *)
-(* so no result is a midpoint between two Numbers.                         *)
-(***************************************************************************)
-
-Approx(neg, m, e, err) == [neg |-> neg, m |-> m, e |-> e, err |-> err]
-
-\* A bound, in units of the last place, on the error of the fixed-point
-\* computations below at precision p: their series have fewer than p terms
-\* and their reductions multiply errors by less than 2^12.
-Tolerance(p) == BNShiftLeft(BNFromInt(p), 16)
-
-\* The exponent of the leading bit of a finite nonzero x.
-NumTop(x) == NumExponent(x) + BNBitLength(NumMag(x)) - 1
-
-\* The bits to add to a precision so that a value about as large as |x|
-\* keeps it.
-ExtraBits(x) == IF NumIsZero(x) \/ NumTop(x) >= 0 THEN 0 ELSE -NumTop(x)
-
-\* |x| as a fixed-point real at precision p, truncated, for a finite x.
-FixedAbs(x, p) ==
-  CASE NumIsZero(x) -> <<>>
-    [] NumExponent(x) + p >= 0 -> BNShiftLeft(NumMag(x), NumExponent(x) + p)
-    [] OTHER -> BNShiftRight(NumMag(x), -NumExponent(x) - p)
-
-FixedMul(a, b, p) == BNShiftRight(BNMul(a, b), p)
-
-FixedDiv(a, b, p) == BNDivMod(BNShiftLeft(a, p), b)[1]
-
-\* <<num, den>> with |x| = num / den, for a finite nonzero x.
-NumRatio(x) ==
-  <<BNShiftLeft(NumMag(x), NumIntMax(NumExponent(x), 0)), BNPow2(NumIntMax(-NumExponent(x), 0))>>
-
-\* num / (den * 2^power) as a fixed-point real at precision p, truncated.
-ScaledRatio(num, den, power, p) ==
-  IF p >= power THEN BNDivMod(BNShiftLeft(num, p - power), den)[1]
-  ELSE BNDivMod(num, BNShiftLeft(den, power - p))[1]
-
-\* The quotient a / b of fixed-point approximations at precision p that are
-\* each within err of their values, as [m, err]. The quotient's error is at
-\* most err * (a + b) * 2^p / (b * (b - err)), plus one for the truncation.
-FixedQuotient(a, b, err, p) ==
-  IF BNCompare(b, err) <= 0 THEN [m |-> <<>>, err |-> <<1>>]
-  ELSE [m |-> FixedDiv(a, b, p),
-        err |-> BNAdd(BNDivMod(BNShiftLeft(BNMul(BNAdd(a, b), err), p), BNMul(b, BNSub(b, err)))[1], <<2>>)]
-
-\* <<isExact, n>>: whether every value within a.err of a.m rounds to n.
-RoundApprox(a) ==
-  IF BNCompare(a.m, a.err) <= 0 THEN <<FALSE, NaN>>
-  ELSE LET low == RoundDouble(a.neg, BNSub(a.m, a.err), a.e, FALSE)
-       IN <<low = RoundDouble(a.neg, BNAdd(a.m, a.err), a.e, FALSE), low>>
-
-\* ln(num / den) for nonzero BigNats, as <<power, ln u>> with num / den =
-\* u * 2^power, u in [1/sqrt(2), sqrt(2)), and ln u signed at precision p.
-LnParts(num, den, p) ==
-  LET guess == BNBitLength(num) - BNBitLength(den)
-      estimate == ScaledRatio(num, den, guess, p)
-      square == BNMul(estimate, estimate)
-      power == CASE BNCompare(square, BNPow2(2 * p + 1)) >= 0 -> guess + 1
-                 [] BNCompare(square, BNPow2(2 * p - 1)) < 0 -> guess - 1
-                 [] OTHER -> guess
-  IN <<power, FixedLn(ScaledRatio(num, den, power, p), p)>>
-
-\* ln(num / den) for nonzero BigNats, signed at precision p.
-FixedLnRatio(num, den, p) ==
-  LET parts == LnParts(num, den, p)
-  IN SignedAdd(<<parts[1] < 0, BNMulSmall(FixedLn2(p), NumIntAbs(parts[1]))>>, parts[2])
-
-\* ln 10 = 3 ln 2 + ln 1.25.
-FixedLn10(p) == BNAdd(BNMulSmall(FixedLn2(p), 3), FixedLn(BNAdd(BNPow2(p), BNPow2(p - 2)), p)[2])
-
-\* e^x as <<m, k>> with e^x about m * 2^(k - p), for a finite x with
-\* |x| < 2^20.
-ExpParts(x, p) ==
-  LET ln2 == FixedLn2(p) IN FixedPow2(<<x.neg, FixedDiv(FixedAbs(x, p), ln2, p)>>, ln2, p)
-
-\* e^x as a fixed-point real at precision p, as [m, err].
-FixedExp(x, p) ==
-  LET parts == ExpParts(x, p)
-  IN IF parts[2] >= 0
-     THEN [m |-> BNShiftLeft(parts[1], parts[2]), err |-> BNShiftLeft(Tolerance(p), parts[2])]
-     ELSE [m |-> BNShiftRight(parts[1], -parts[2]), err |-> Tolerance(p)]
-
-\* The sum of (-1)^k term_k / (2k + 1) from index on, with sums its positive
-\* and negative parts so far: atan(y) for term_0 = y. The next term is
-\* term * square at precision p, or term / n^2 when n # 0, which gives
-\* atan(1/n) for term_0 = 1/n.
-RECURSIVE AtanSeries(_, _, _, _, _, _)
-AtanSeries(term, square, n, p, index, sums) ==
-  IF term = <<>> THEN BNSub(sums[1], sums[2])
-  ELSE LET part == BNDivModSmall(term, 2 * index + 1)[1]
-       IN AtanSeries(IF n = 0 THEN FixedMul(term, square, p)
-                     ELSE BNDivModSmall(BNDivModSmall(term, n)[1], n)[1],
-                     square, n, p, index + 1,
-                     IF index % 2 = 0 THEN <<BNAdd(sums[1], part), sums[2]>>
-                     ELSE <<sums[1], BNAdd(sums[2], part)>>)
-
-\* atan(1/n) at precision p.
-FixedAtanInverse(n, p) == AtanSeries(BNDivModSmall(BNPow2(p), n)[1], <<>>, n, p, 0, <<<<>>, <<>>>>)
-
-\* pi = 16 atan(1/5) - 4 atan(1/239) (Machin's formula), with 8 guard bits.
-FixedPi(p) ==
-  BNShiftRight(BNSub(BNMulSmall(FixedAtanInverse(5, p + 8), 16),
-                     BNMulSmall(FixedAtanInverse(239, p + 8), 4)), 8)
-
-\* atan(y) for a fixed-point y in [0, 1] at precision p. Above 1/8 it halves
-\* the angle: atan(y) = 2 atan(y / (1 + sqrt(1 + y^2))).
-RECURSIVE FixedAtan(_, _)
-FixedAtan(y, p) ==
-  IF BNCompare(BNShiftLeft(y, 3), BNPow2(p)) <= 0
-  THEN AtanSeries(y, FixedMul(y, y, p), 0, p, 0, <<<<>>, <<>>>>)
-  ELSE BNShiftLeft(FixedAtan(FixedDiv(y, BNAdd(BNPow2(p), BNSqrt(BNAdd(BNPow2(2 * p), BNMul(y, y)))), p), p), 1)
-
-\* atan(num / den) for nonzero BigNats at precision p.
-AtanRatio(num, den, p) ==
-  IF BNCompare(num, den) <= 0 THEN FixedAtan(ScaledRatio(num, den, 0, p), p)
-  ELSE BNSub(BNShiftRight(FixedPi(p), 1), FixedAtan(ScaledRatio(den, num, 0, p), p))
-
-\* The precision at which atan(num / den) keeps p bits.
-AtanPrecision(num, den, p) == p + NumIntMax(0, BNBitLength(den) - BNBitLength(num))
-
-\* sqrt(den^2 - num^2) at precision p, for the <<num, den>> of NumRatio(x):
-\* sqrt(1 - x^2) is it divided by den.
-ComplementRoot(ratio, p) ==
-  BNSqrt(BNShiftLeft(BNSub(BNMul(ratio[2], ratio[2]), BNMul(ratio[1], ratio[1])), 2 * p))
-
-\* The sum of (-1)^(n \div 2) term_n over n from n on, two apart, where the
-\* next term is term * square / ((n + 1) * (n + 2)): sin r for term_1 = r
-\* and cos r for term_0 = 1, with square = r^2.
-RECURSIVE TrigSeries(_, _, _, _, _, _)
-TrigSeries(term, square, n, p, positive, negative) ==
-  IF term = <<>> THEN BNSub(positive, negative)
-  ELSE TrigSeries(BNDivModSmall(BNDivModSmall(FixedMul(term, square, p), n + 1)[1], n + 2)[1],
-                  square, n + 2, p,
-                  IF (n \div 2) % 2 = 0 THEN BNAdd(positive, term) ELSE positive,
-                  IF (n \div 2) % 2 = 0 THEN negative ELSE BNAdd(negative, term))
-
-\* <<k % 4, sin r, cos r>> with |x| = k * pi/2 + r and |r| <= pi/4, for a
-\* finite nonzero x, with sin r and cos r signed at precision p.
-TrigParts(x, p) ==
-  LET q == p + NumTop(x) + 4
-      halfPi == BNShiftRight(FixedPi(q), 1)
-      X == FixedAbs(x, q)
-      k == BNDivMod(BNAdd(BNShiftLeft(X, 1), halfPi), BNShiftLeft(halfPi, 1))[1]
-      multiple == BNMul(k, halfPi)
-      isSmall == NumTop(x) < -1
-      isNegative == ~isSmall /\ BNCompare(X, multiple) < 0
-      r == CASE isSmall -> FixedAbs(x, p)
-             [] isNegative -> BNShiftRight(BNSub(multiple, X), q - p)
-             [] OTHER -> BNShiftRight(BNSub(X, multiple), q - p)
-      square == FixedMul(r, r, p)
-  IN <<IF isSmall THEN 0 ELSE BNToInt(BNLowBits(k, 2)),
-       <<isNegative, TrigSeries(r, square, 1, p, <<>>, <<>>)>>,
-       <<FALSE, TrigSeries(BNPow2(p), square, 0, p, <<>>, <<>>)>>>>
-
-\* An approximation at precision p of f(x), or of atan2(y, x) for f "atan2".
-\* The callers handle the arguments the spec gives exact results for.
-MathApprox(f, x, y, p) ==
-  CASE f = "exp" ->
-         LET parts == ExpParts(x, p) IN Approx(FALSE, parts[1], parts[2] - p, Tolerance(p))
-    [] f = "expm1" ->
-         LET q == p + ExtraBits(x)
-             parts == ExpParts(x, q)
-         IN IF parts[2] >= 0
-            THEN Approx(FALSE, BNSub(BNShiftLeft(parts[1], parts[2]), BNPow2(q)), -q,
-                        BNShiftLeft(Tolerance(q), parts[2]))
-            ELSE Approx(TRUE, BNSub(BNPow2(q - parts[2]), parts[1]), parts[2] - q, Tolerance(q))
-    [] f \in {"sinh", "cosh", "tanh"} ->
-         \* From e^|x| and e^-|x|.
-         LET q == p + (IF f = "cosh" THEN 0 ELSE ExtraBits(x))
-             a == FixedExp(NumAbs(x), q)
-             b == FixedExp(NumUnaryMinus(NumAbs(x)), q)
-             err == BNAdd(a.err, b.err)
-             quotient == FixedQuotient(BNSub(a.m, b.m), BNAdd(a.m, b.m), err, q)
-         IN CASE f = "sinh" -> Approx(x.neg, BNSub(a.m, b.m), -q - 1, err)
-              [] f = "cosh" -> Approx(FALSE, BNAdd(a.m, b.m), -q - 1, err)
-              [] OTHER -> Approx(x.neg, quotient.m, -q, quotient.err)
-    [] f \in {"log", "log2", "log10"} ->
-         LET q == p + ExtraBits(NumSubtract(x, NumIntNum(1)))
-             ratio == NumRatio(x)
-             parts == LnParts(ratio[1], ratio[2], q)
-             ln == FixedLnRatio(ratio[1], ratio[2], q)
-             log2 == SignedAdd(<<parts[1] < 0, BNShiftLeft(BNFromInt(NumIntAbs(parts[1])), q)>>,
-                               <<parts[2][1], FixedDiv(parts[2][2], FixedLn2(q), q)>>)
-         IN CASE f = "log" -> Approx(ln[1], ln[2], -q, Tolerance(q))
-              [] f = "log2" -> Approx(log2[1], log2[2], -q, Tolerance(q))
-              [] OTHER -> Approx(ln[1], FixedDiv(ln[2], FixedLn10(q), q), -q, Tolerance(q))
-    [] f = "log1p" ->
-         LET q == p + ExtraBits(x)
-             ratio == NumRatio(x)
-             ln == FixedLnRatio(IF x.neg THEN BNSub(ratio[2], ratio[1]) ELSE BNAdd(ratio[2], ratio[1]),
-                                ratio[2], q)
-         IN Approx(ln[1], ln[2], -q, Tolerance(q))
-    [] f \in {"asinh", "acosh"} ->
-         \* ln(|x| + sqrt(x^2 + 1)) and ln(x + sqrt(x^2 - 1)), which are within
-         \* 2^-q of ln(2 |x|) when 2 * NumTop(x) >= q.
-         LET q == p + ExtraBits(IF f = "asinh" THEN x ELSE NumSubtract(x, NumIntNum(1)))
-             X == FixedAbs(x, q)
-             root == BNSqrt(IF f = "asinh" THEN BNAdd(BNMul(X, X), BNPow2(2 * q))
-                            ELSE BNSub(BNMul(X, X), BNPow2(2 * q)))
-             ratio == NumRatio(x)
-             ln == IF 2 * NumTop(x) >= q THEN FixedLnRatio(BNShiftLeft(ratio[1], 1), ratio[2], q)
-                   ELSE FixedLnRatio(BNAdd(X, root), BNPow2(q), q)
-         IN Approx(x.neg, ln[2], -q, Tolerance(q))
-    [] f = "atanh" ->
-         \* ln((1 + |x|) / (1 - |x|)) / 2.
-         LET q == p + ExtraBits(x)
-             ratio == NumRatio(x)
-         IN Approx(x.neg, FixedLnRatio(BNAdd(ratio[2], ratio[1]), BNSub(ratio[2], ratio[1]), q)[2],
-                   -q - 1, Tolerance(q))
-    [] f = "atan" ->
-         IF x.k = "inf" THEN Approx(x.neg, BNShiftRight(FixedPi(p), 1), -p, Tolerance(p))
-         ELSE LET ratio == NumRatio(x)
-                  q == AtanPrecision(ratio[1], ratio[2], p)
-              IN Approx(x.neg, AtanRatio(ratio[1], ratio[2], q), -q, Tolerance(q))
-    [] f = "asin" ->
-         \* atan(|x| / sqrt(1 - x^2)).
-         LET q == p + ExtraBits(x)
-             ratio == NumRatio(x)
-             root == ComplementRoot(ratio, q)
-         IN Approx(x.neg, IF root = <<>> THEN BNShiftRight(FixedPi(q), 1)
-                          ELSE AtanRatio(BNShiftLeft(ratio[1], q), root, q),
-                   -q, Tolerance(q))
-    [] f = "acos" ->
-         \* atan(sqrt(1 - x^2) / |x|), or pi minus it when x < 0.
-         LET q == p + ExtraBits(NumSubtract(NumIntNum(1), NumAbs(x)))
-             ratio == NumRatio(x)
-             root == ComplementRoot(ratio, q)
-             pi == FixedPi(q)
-             angle == CASE NumIsZero(x) -> BNShiftRight(pi, 1)
-                         [] root = <<>> -> <<>>
-                         [] OTHER -> AtanRatio(root, BNShiftLeft(ratio[1], q), q)
-         IN Approx(FALSE, IF x.neg THEN BNSub(pi, angle) ELSE angle, -q, Tolerance(q))
-    [] f = "atan2" ->
-         \* atan(|y| / |x|), or pi minus it when x is negative, with the sign
-         \* of y.
-         LET rx == NumRatio(x)
-             ry == NumRatio(y)
-             num == BNMul(ry[1], rx[2])
-             den == BNMul(ry[2], rx[1])
-             q == IF x.neg \/ x.k = "inf" \/ y.k = "inf" \/ NumIsZero(x) \/ NumIsZero(y) THEN p
-                  ELSE AtanPrecision(num, den, p)
-             pi == FixedPi(q)
-             angle == CASE y.k = "inf" /\ x.k = "inf" -> BNShiftRight(pi, 2)
-                         [] y.k = "inf" -> BNShiftRight(pi, 1)
-                         [] NumIsZero(y) \/ x.k = "inf" -> <<>>
-                         [] NumIsZero(x) -> BNShiftRight(pi, 1)
-                         [] OTHER -> AtanRatio(num, den, q)
-         IN Approx(y.neg, IF x.neg THEN BNSub(pi, angle) ELSE angle, -q, Tolerance(q))
-    [] f \in {"sin", "cos", "tan"} ->
-         \* From the sine and cosine of x reduced by a multiple of pi/2.
-         LET q == p + (IF f = "cos" THEN 0 ELSE ExtraBits(x))
-             parts == TrigParts(x, q)
-             negate(a) == <<~a[1], a[2]>>
-             value == CASE f = "sin" /\ parts[1] \in {0, 2} -> parts[2]
-                        [] f = "sin" -> parts[3]
-                        [] parts[1] \in {0, 2} -> parts[3]
-                        [] OTHER -> negate(parts[2])
-             signed == IF parts[1] >= 2 THEN negate(value) ELSE value
-             quotient == IF parts[1] \in {0, 2} THEN FixedQuotient(parts[2][2], parts[3][2], Tolerance(q), q)
-                         ELSE FixedQuotient(parts[3][2], parts[2][2], Tolerance(q), q)
-         IN CASE f = "sin" -> Approx(x.neg # signed[1], signed[2], -q, Tolerance(q))
-              [] f = "cos" -> Approx(signed[1], signed[2], -q, Tolerance(q))
-              [] OTHER -> Approx((x.neg # parts[2][1]) # (parts[1] \in {1, 3}), quotient.m, -q, quotient.err)
-
-\* f(x), or atan2(y, x) for f "atan2", correctly rounded, from precision p.
-RECURSIVE MathZiv(_, _, _, _)
-MathZiv(f, x, y, p) ==
-  LET r == RoundApprox(MathApprox(f, x, y, p)) IN IF r[1] THEN r[2] ELSE MathZiv(f, x, y, 2 * p)
-
-\* Whether a finite nonzero x is below 2^-bits in magnitude, where each
-\* function below whose series is x + O(x^2) (bits 56) or x + O(x^3) (bits
-\* 29) rounds to x: the rest of the series is below half the gap between x
-\* and the next Number.
-IsTiny(x, bits) == NumTop(x) < -bits
-
-MathExp(x) ==
-  CASE x.k = "nan" \/ x = PosInf -> x
-    [] NumIsZero(x) -> NumIntNum(1)
-    [] NumCompare(x, NumIntNum(710)) > 0 -> PosInf
-    [] NumCompare(x, NumIntNum(-746)) < 0 -> PosZero
-    [] OTHER -> MathZiv("exp", x, x, 160)
-
-\* Below -40, e^x - 1 is within 2^-57 of -1, so it rounds to -1.
-MathExpm1(x) ==
-  CASE x.k = "nan" \/ NumIsZero(x) \/ x = PosInf -> x
-    [] NumCompare(x, NumIntNum(710)) > 0 -> PosInf
-    [] NumCompare(x, NumIntNum(-40)) < 0 -> NumIntNum(-1)
-    [] IsTiny(x, 56) -> x
-    [] OTHER -> MathZiv("expm1", x, x, 160)
-
-\* Above 711, e^|x| / 2 exceeds the largest Number.
-MathCosh(x) ==
-  CASE x.k = "nan" -> x
-    [] NumIsZero(x) -> NumIntNum(1)
-    [] x.k = "inf" \/ NumCompare(NumAbs(x), NumIntNum(711)) > 0 -> PosInf
-    [] OTHER -> MathZiv("cosh", x, x, 160)
-
-MathSinh(x) ==
-  CASE x.k \in {"nan", "inf"} \/ NumIsZero(x) -> x
-    [] NumCompare(NumAbs(x), NumIntNum(711)) > 0 -> MkNum("inf", x.neg, 0, <<>>, 0)
-    [] IsTiny(x, 29) -> x
-    [] OTHER -> MathZiv("sinh", x, x, 160)
-
-\* From 22 on, 1 - tanh |x| is below 2^-62, so tanh x rounds to 1 or -1.
-MathTanh(x) ==
-  CASE x.k = "nan" \/ NumIsZero(x) -> x
-    [] x.k = "inf" \/ NumCompare(NumAbs(x), NumIntNum(22)) >= 0 -> NumIntNum(IF x.neg THEN -1 ELSE 1)
-    [] IsTiny(x, 29) -> x
-    [] OTHER -> MathZiv("tanh", x, x, 160)
-
-\* Math.log, Math.log2, and Math.log10, for f "log", "log2", and "log10".
-MathLogarithm(f, x) ==
-  CASE x.k = "nan" \/ x = PosInf -> x
-    [] x = NumIntNum(1) -> PosZero
-    [] NumIsZero(x) -> NegInf
-    [] x.neg -> NaN
-    [] OTHER -> MathZiv(f, x, x, 160)
-
-MathLog1p(x) ==
-  CASE x.k = "nan" \/ NumIsZero(x) \/ x = PosInf -> x
-    [] x = NumIntNum(-1) -> NegInf
-    [] NumCompare(x, NumIntNum(-1)) < 0 -> NaN
-    [] IsTiny(x, 56) -> x
-    [] OTHER -> MathZiv("log1p", x, x, 160)
-
-MathAsinh(x) ==
-  IF x.k \in {"nan", "inf"} \/ NumIsZero(x) \/ IsTiny(x, 29) THEN x ELSE MathZiv("asinh", x, x, 160)
-
-MathAcosh(x) ==
-  CASE x.k = "nan" \/ x = PosInf -> x
-    [] x = NumIntNum(1) -> PosZero
-    [] NumCompare(x, NumIntNum(1)) < 0 -> NaN
-    [] OTHER -> MathZiv("acosh", x, x, 160)
-
-MathAtanh(x) ==
-  CASE x.k = "nan" \/ NumIsZero(x) -> x
-    [] NumCompare(NumAbs(x), NumIntNum(1)) > 0 -> NaN
-    [] NumAbs(x) = NumIntNum(1) -> MkNum("inf", x.neg, 0, <<>>, 0)
-    [] IsTiny(x, 29) -> x
-    [] OTHER -> MathZiv("atanh", x, x, 160)
-
-MathAtan(x) ==
-  IF x.k = "nan" \/ NumIsZero(x) \/ (x.k # "inf" /\ IsTiny(x, 29)) THEN x ELSE MathZiv("atan", x, x, 160)
-
-MathAsin(x) ==
-  CASE x.k = "nan" \/ NumIsZero(x) -> x
-    [] NumCompare(NumAbs(x), NumIntNum(1)) > 0 -> NaN
-    [] IsTiny(x, 29) -> x
-    [] OTHER -> MathZiv("asin", x, x, 160)
-
-MathAcos(x) ==
-  CASE x.k = "nan" \/ NumCompare(NumAbs(x), NumIntNum(1)) > 0 -> NaN
-    [] x = NumIntNum(1) -> PosZero
-    [] OTHER -> MathZiv("acos", x, x, 160)
-
-\* Math.atan2(y, x).
-MathAtan2(y, x) ==
-  CASE y.k = "nan" \/ x.k = "nan" -> NaN
-    [] ~x.neg /\ (NumIsZero(y) \/ (y.k # "inf" /\ x = PosInf)) -> IF y.neg THEN NegZero ELSE PosZero
-    [] OTHER -> MathZiv("atan2", x, y, 160)
-
-MathSin(x) ==
-  CASE x.k = "nan" \/ NumIsZero(x) -> x
-    [] x.k = "inf" -> NaN
-    [] IsTiny(x, 29) -> x
-    [] OTHER -> MathZiv("sin", x, x, 160)
-
-MathCos(x) ==
-  CASE x.k \in {"nan", "inf"} -> NaN
-    [] NumIsZero(x) -> NumIntNum(1)
-    [] OTHER -> MathZiv("cos", x, x, 160)
-
-MathTan(x) ==
-  CASE x.k = "nan" \/ NumIsZero(x) -> x
-    [] x.k = "inf" -> NaN
-    [] IsTiny(x, 29) -> x
-    [] OTHER -> MathZiv("tan", x, x, 160)
 
 (***************************************************************************)
 (* Number::toString (§6.1.6.1.20).                                         *)

@@ -11,6 +11,7 @@ import { CodeEditor } from "./code-editor";
 import { CodeComment, CodeFold, CodeLine } from "@/components/code-line";
 import { Connector } from "@/components/connector";
 import { usePlayground } from "./playground-context";
+import { Button } from "@/components/ui/button";
 import { Resizable } from "@/components/ui/resizable";
 
 const LINE_HEIGHT_PX = 22;
@@ -20,7 +21,6 @@ const NO_MARKS: Mark[] = [];
 interface PaneProps {
   name: string;
   ref?: Ref<HTMLElement>;
-  onFocus?: () => void;
   children: ReactNode;
 }
 
@@ -28,9 +28,8 @@ const Pane = (props: PaneProps) => (
   <section
     ref={props.ref}
     data-pane={props.name}
-    onFocus={props.onFocus}
     translate="no"
-    className="size-full overflow-auto overscroll-contain p-4"
+    className="size-full overflow-auto overscroll-contain p-4 outline-faint has-data-keyboard-focused:outline-2 has-data-keyboard-focused:-outline-offset-2 has-data-keyboard-focused:outline-solid"
   >
     {props.children}
   </section>
@@ -46,10 +45,12 @@ export const PlaygroundSource = () => {
     usePlaygroundView((view) => (view.mode === "code" ? view.hoveredStateId : undefined)),
   );
   const focusedNames = useMemo(() => steps.flatMap(getStateNames), [steps]);
+  const paneRef = useRef<HTMLElement>(null);
   return (
-    <Pane name="source" onFocus={playground.startCompiler}>
+    <Pane name="source" ref={paneRef}>
       <CodeEditor
         label="TypeScript source"
+        scrollRef={paneRef}
         value={playground.source}
         tokens={playground.sourceTokens}
         onChange={playground.setSource}
@@ -99,9 +100,12 @@ export const PlaygroundOutput = () => {
         </span>
       )}
       {playground.error && (
-        <p role="alert" className="mb-3 text-sm break-words text-destructive">
-          {playground.error}
-        </p>
+        <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 flex items-start gap-3 border-b bg-background px-4 py-3 text-sm">
+          <p role="alert" className="min-w-0 flex-1 wrap-anywhere text-destructive">
+            {playground.error}
+          </p>
+          {playground.retryCompile && <Button onClick={playground.retryCompile}>Try again</Button>}
+        </div>
       )}
       <code
         aria-hidden={playground.isSkeleton || undefined}
@@ -202,6 +206,7 @@ export const PlaygroundArrows = () => {
       hoveredName={hoveredName}
       colors={playground.colors}
       outputLines={outputLines}
+      content={playground.outputRows}
     />
   );
 };

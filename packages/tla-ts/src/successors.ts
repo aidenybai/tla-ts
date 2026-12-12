@@ -6,7 +6,7 @@ import {
   type Expression,
   type QuantifierExpression,
 } from "./ast";
-import { getReadVariables } from "./dependencies";
+import { getReadVariables, isActionLevel } from "./dependencies";
 import {
   TlaEvaluationError,
   TlaIllegalStateError,
@@ -35,12 +35,12 @@ import {
   getEntryEvaluator,
   getLetSites,
   getMissingArgumentDescriber,
-  getObservedSubstitutes,
   getQuantifierElements,
   getReevaluatedDefinitions,
   getStartupValue,
   getSubstituteClosure,
   getUnassignedVariables,
+  getUncachedDefinitions,
   getUnchangedVariables,
   getZeroArityBody,
   isActionCompositionEnabled,
@@ -236,6 +236,12 @@ const getStaticVariableIndex = (
 
 const getAssignableIndex = (target: Expression, environment: Environment, isInit: boolean) =>
   getStaticVariableIndex(target, environment, !isInit);
+
+export const isMembershipStep = (expression: Expression, environment: Environment) =>
+  expression.kind === "Apply" &&
+  expression.operator === "\\in" &&
+  getAssignableIndex(expression.args[0], environment, false) !== undefined &&
+  !isActionLevel(expression.args[1], environment);
 
 const getRuntimeVariableIndex = (
   expression: Expression,
@@ -471,6 +477,9 @@ const toConjunct = (
   environment: Environment,
   isInit: boolean,
 ): Conjunct => {
+  if (expression.kind === "EnabledVariable") {
+    return toConjunct(expression.substitution, environment, isInit);
+  }
   if (expression.kind === "Apply" && expression.operator === "=") {
     const index = getAssignableIndex(expression.args[0], environment, isInit);
     if (index !== undefined) {
@@ -1420,7 +1429,7 @@ const compileAction = (
       const cached = environment.boundSubstitutions.lets.has(expression)
         ? reevaluated
         : {
-            impure: getObservedSubstitutes(expression.definitions, environment),
+            impure: getUncachedDefinitions(expression.definitions, environment),
             streamed: new Set<Definition>(),
           };
       return (run, scope, partial, action, isFixed, onComplete) =>
@@ -1529,6 +1538,8 @@ const compileAction = (
       }
       return compileCall(expression, environment, isInit);
     }
+    case "EnabledVariable":
+      return getChildRunner(expression.substitution);
     default:
       return compileGuard(expression);
   }
@@ -1626,7 +1637,7 @@ export const isEnabled = (expression: Expression, context: Context): boolean => 
   const outerControl = runtime.evalControl;
   runtime.evalControl = "Enabled";
   try {
-    if (environment.callStack || (environment.coverage && environment.coverage.current >= 0)) {
+    if (environment.callStack || environment.coverage) {
       return replayEnabled(expression, context.scope, state, environment);
     }
     const run: Run = {

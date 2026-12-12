@@ -117,6 +117,30 @@ const getInstancedEnabledOutcome = async (
 };
 
 describe("INSTANCE matches TLC", () => {
+  it.each([
+    ["G!Foo!:!y = 10", ["success", undefined, []]],
+    ["G!Foo!:!y = 11", ["invariant-violation", [0], []]],
+    ["G!Bar(3)!:!y(4) = 13", ["invariant-violation", [0], []]],
+  ])(
+    "checks %s in each state, as TLC's getLevelBoundAppl takes the LET definition it selects, renamed by the substitution of y, for the variable y",
+    async (invariant, expected) => {
+      const constantInvariants: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\nG == INSTANCE SelectionInner WITH x <- y\nInit == y = 0\nNext == y' = (y + 1) % 3\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        loadModule,
+        onProgress: (progress) => {
+          if (progress.kind === "constant-level-invariant") constantInvariants.push(progress.name);
+        },
+      });
+      expect([
+        result.status,
+        result.violation?.trace.map((step) => step.state.y),
+        constantInvariants,
+      ]).toEqual(expected);
+    },
+  );
+
   it("substitutes constants and variables in named, parameterized, and unnamed instances", async () => {
     const result = await checkInstances("Instances.cfg");
     expect(result.status).toBe("success");
@@ -676,6 +700,99 @@ describe("INSTANCE matches TLC", () => {
     });
     expect(result.status).toBe("success");
     expect(printed).toEqual(["<<1, 1, 2>>"]);
+  });
+
+  it.each([
+    [
+      "an instance",
+      "Next == v' \\in T",
+      "I == INSTANCE A WITH v <- w\nProp == I!Spec",
+      "PROPERTY Prop",
+      2,
+    ],
+    [
+      "a parameterized instance, whose own I(0)!T TLC evaluates again,",
+      "Next == v' \\in T",
+      "I(x) == INSTANCE A WITH v <- w\nProp == I(0)!Spec\nInv == w \\in I(0)!T \\union T \\union {0}",
+      "PROPERTY Prop\nINVARIANT Inv",
+      3,
+    ],
+    [
+      "an instance inside an instance",
+      "J == INSTANCE B WITH u <- v\nNext == J!Step",
+      "I == INSTANCE A WITH v <- w\nProp == I!Spec",
+      "PROPERTY Prop",
+      3,
+    ],
+    [
+      "a LET instance",
+      "Next == v' \\in T",
+      "Prop == LET I == INSTANCE A WITH v <- w IN I!Spec",
+      "PROPERTY Prop",
+      1,
+    ],
+    [
+      "a LET instance inside an instance",
+      "Next == LET J == INSTANCE B WITH u <- v IN J!Step",
+      "I == INSTANCE A WITH v <- w\nProp == I!Spec",
+      "PROPERTY Prop",
+      2,
+    ],
+  ])(
+    "reads the value SpecProcessor#processConstantDefns cached for an extended definition that %s copies when each constant it reaches is substituted by itself, as TLC does",
+    async (_title, next, instance, checks, printCount) => {
+      const printed: string[] = [];
+      const modules = new Map([
+        [
+          "C",
+          '---- MODULE C ----\nEXTENDS Naturals, TLC\nCONSTANT S\nT == IF PrintT("T") THEN {RandomElement(S \\union 3..1000)} ELSE {}\n====',
+        ],
+        [
+          "A",
+          `---- MODULE A ----\nEXTENDS C\nVARIABLE v\nInit == v = 0\n${next}\nSpec == Init /\\ [][Next]_v\n====`,
+        ],
+        ["B", "---- MODULE B ----\nEXTENDS C\nVARIABLE u\nStep == u' \\in T\n===="],
+      ]);
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS C\nVARIABLE w\nInit == w = 0\nNext == w' \\in T\n${instance}\n====`,
+        config: `CONSTANT S = {1, 2}\nINIT Init\nNEXT Next\n${checks}\nCHECK_DEADLOCK FALSE`,
+        loadModule: (name) => modules.get(name),
+        onPrint: (text) => printed.push(text),
+      });
+      expect([result.status, result.generatedStates, result.distinctStates, printed]).toEqual([
+        "success",
+        3,
+        2,
+        Array.from({ length: printCount }, () => '"T"'),
+      ]);
+    },
+  );
+
+  it("evaluates a root override's definition again for each use of the overridden name in an instance, and reads its cached value where the instance names it, as TLC does", async () => {
+    const printed: string[] = [];
+    const modules = new Map([
+      [
+        "C",
+        '---- MODULE C ----\nEXTENDS Naturals, TLC\nCONSTANT S\nLim == IF PrintT("Lim") THEN 2 ELSE 0\nOther == IF PrintT("Other") THEN 3 ELSE 0\n====',
+      ],
+      [
+        "A",
+        "---- MODULE A ----\nEXTENDS C\nVARIABLE v\nInit == v = 0\nNext == v < 3 /\\ v' = v + 1 /\\ (IF v = 0 THEN Lim ELSE Other) > 0\n====",
+      ],
+    ]);
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS C\nVARIABLE w\nI == INSTANCE A WITH v <- w\nInit == w = 0\nNext == I!Next\n====",
+      config: "CONSTANT S = {1}\nLim <- Other\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      loadModule: (name) => modules.get(name),
+      onPrint: (text) => printed.push(text),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates, printed]).toEqual([
+      "success",
+      4,
+      4,
+      ['"Other"', '"Other"', '"Other"', '"Lim"', '"Other"'],
+    ]);
   });
 
   it("substitutes operator parameters with LAMBDA expressions without capturing bound names", async () => {

@@ -28,6 +28,7 @@ import {
   formatRange,
   formatSanyWarnings,
   TlaEvaluationError,
+  TlaHeapBudgetError,
   TlaSyntaxError,
   TlaTypeScriptError,
   type SanyError,
@@ -102,13 +103,14 @@ import {
   type SymbolKind,
   type Symbols,
 } from "./resolve";
+import { getSanyName } from "./root-key";
 import { createRuntime, type ExportChecks } from "./runtime";
 import { getSanyStandardModules } from "./sany/modules";
 import {
   CORE_OPERATORS,
   getJavaOverrides,
   getStandardOperators,
-  getTraceSpecArithmetic,
+  getIntegersArithmetic,
   STANDARD_DEPENDENCIES,
   STANDARD_EXTENDS,
 } from "./standard-modules";
@@ -187,6 +189,7 @@ interface EnvironmentOptions {
   readLine?: () => string | undefined;
   printPrompt?: (text: string, code?: number) => void;
   exportChecks?: ExportChecks;
+  maxHeapObjects?: number;
   systemProperties?: ReadonlyMap<string, string>;
   environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
@@ -465,6 +468,7 @@ export const createEnvironment = (
   runtime.hasUserFile = options.hasUserFile ?? false;
   runtime.version = options.version ?? "master";
   runtime.readLine = options.readLine;
+  runtime.maxHeapObjects = options.maxHeapObjects;
   const exportChecks = options.exportChecks;
   if (exportChecks !== undefined) {
     const evaluateAtStartup = runtime.evaluateAtStartup;
@@ -477,6 +481,9 @@ export const createEnvironment = (
       exportChecks.mark(index);
       try {
         return evaluateAtStartup(runStartup, name);
+      } catch (error) {
+        if (error instanceof TlaHeapBudgetError) error.exportIndex ??= index;
+        throw error;
       } finally {
         checked = outer;
         exportChecks.mark(outer);
@@ -1127,6 +1134,14 @@ export const createEnvironment = (
     const instantiation = createInstantiation({
       params,
       substitutions: substitutes.substitutions,
+      identitySubstitutions: new Set(
+        linked.constants.flatMap((constant) => {
+          const replacement = substitutes.substitutions.get(constant.key);
+          return replacement?.kind === "Identifier" && replacement.name === constant.key
+            ? [constant.key]
+            : [];
+        }),
+      ),
       substitutedVariables: new Set(
         linked.variables.filter((name) => {
           const replacement = substitutions.get(name);
@@ -1410,7 +1425,7 @@ export const createEnvironment = (
     lookup: Lookup,
     instancer: string,
     nested: LinkedModule | undefined,
-    isResolved: (name: string) => boolean,
+    getResolvedKey: (name: string) => string | undefined,
   ): Definition[] => {
     const location = instance.location;
     const standardSymbols = nested ? undefined : getStandardSymbols(instance.module);
@@ -1531,6 +1546,15 @@ export const createEnvironment = (
           createLocalSubstitution(declaration),
         ]),
       ),
+      identitySubstitutions: new Set(
+        linked.constants.flatMap((constant) => {
+          const replacement = getReplacement(constant);
+          return replacement.kind === "Identifier" &&
+            getResolvedKey(replacement.name) === constant.key
+            ? [constant.key]
+            : [];
+        }),
+      ),
       substitutedVariables: new Set(linked.variables),
       variableRanges: getVariableRanges(linked),
       enabledSubstitutions,
@@ -1584,7 +1608,7 @@ export const createEnvironment = (
         (name) =>
           !explicitSubstitutions.has(name) ||
           instanceParamNames.has(name) ||
-          isResolved(name) ||
+          getResolvedKey(name) !== undefined ||
           lets.some((definition) => definition.name === name),
       );
     }
@@ -1924,7 +1948,8 @@ export const createEnvironment = (
               lookup,
               parsed.name,
               getLetModule(instance),
-              (name) => isBoundBefore(name, instance.location),
+              (name) =>
+                isBoundBefore(name, instance.location) ? symbolsBefore.get(name)?.key : undefined,
             ),
           ),
       (name) => {
@@ -2400,9 +2425,18 @@ export const createEnvironment = (
   }
   // TLC's defns holds no theorem, so a name a root theorem shares with a Java override reaches the override.
   for (const [name, symbol] of linkedRoot.visible) {
-    if (symbol.kind !== "Theorem") rootKeys.set(name, symbol.key);
+    if (symbol.kind !== "Theorem" && !(symbol.kind === "Builtin" && symbol.arity > 0)) {
+      rootKeys.set(getSanyName(name), symbol.key);
+    }
   }
   for (const constant of linkedRoot.constants) rootKeys.set(constant.name, constant.key);
+  // TLC's defns holds only the root's names and the Java overrides of every loaded module.
+  for (const key of builtins.keys()) {
+    const name = getKeyName(key);
+    if (linkedRoot.visible.get(name)?.kind !== "Builtin" && !rootKeys.has(getSanyName(name))) {
+      rootKeys.set(getSanyName(name), name);
+    }
+  }
   for (const operator of moduleOperators) {
     if (
       operator.kind !== "postcondition" &&
@@ -2493,13 +2527,14 @@ export const createEnvironment = (
   const bodyValues = applied.bodyValues;
   const substitutions = applied.substitutions;
 
-  const replaceTraceSpecArithmetic = () => {
+  const replaceIntegersArithmetic = () => {
     for (const [name, builtin] of builtins) {
-      const replacement = getTraceSpecArithmetic(builtin);
+      const replacement = getIntegersArithmetic(builtin);
       if (replacement) builtins.set(name, replacement);
     }
   };
-  if (traceFile !== undefined) replaceTraceSpecArithmetic();
+  // TLC's _TLCTrace and _Possible modules instance TLCExt, so Integers' Java methods override Naturals' arithmetic.
+  if (traceFile !== undefined || config.possible.length > 0) replaceIntegersArithmetic();
 
   const variableIndex = getVariableIndex(
     variables,
@@ -2514,6 +2549,7 @@ export const createEnvironment = (
       bodyValues,
       boundSubstitutions,
       variableIndex,
+      originalNames,
       builtins,
       variables,
       replacedDefinitions,
@@ -2568,6 +2604,7 @@ export const createEnvironment = (
     standardAliasBodies,
     variables,
     variableIndex,
+    originalNames,
     variableLocations: linkedRoot.variableLocations,
     facts,
     narrowDefinitions,
@@ -2715,7 +2752,7 @@ export const createEnvironment = (
               const value = operator.constants?.[constant.name];
               if (value !== undefined) constants.set(constant.key, value);
             }
-            replaceTraceSpecArithmetic();
+            replaceIntegersArithmetic();
             return operator;
           },
   };
