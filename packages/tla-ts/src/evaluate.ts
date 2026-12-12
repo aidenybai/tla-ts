@@ -961,7 +961,6 @@ interface LazyFunction {
   bounds: Bound[];
   body: Expression;
   scope: Scope | undefined;
-  compute: (argument: Value, self: LazyFunctionValue) => Value;
 }
 
 interface KeptLazyFunctionValue extends LazyFunctionValue {
@@ -1098,9 +1097,23 @@ const getLazyFunctionSource = (
   };
 };
 
+// TLC's FcnLambdaValue#apply runs the body under its caller's control, and toFcnRcd under the control it was built in.
+const withAppliedScope = (
+  context: Context,
+  scope: Scope | undefined,
+  isKeepLazy: boolean | undefined,
+): Context => ({
+  environment: context.environment,
+  scope,
+  state: context.state,
+  next: context.next,
+  isKeepLazy: isKeepLazy ?? context.isKeepLazy,
+  isPrimed: context.isPrimed,
+});
+
 const createLazyFunction = (
   domain: Value,
-  compute: (argument: Value, self: LazyFunctionValue) => Value,
+  compute: (argument: Value, self: LazyFunctionValue, isKeepLazy: boolean | undefined) => Value,
   source: LazyFunctionSource | undefined,
   boundTupleLengths: (number | undefined)[] | undefined,
   costModel: CostModel | undefined,
@@ -1113,11 +1126,11 @@ const createLazyFunction = (
     boundTupleLengths,
     isApplicationObserved,
     apply: isApplicationObserved
-      ? (argument) => {
+      ? (argument, isKeepLazy) => {
           stopFirstAttempt();
-          return compute(argument, self);
+          return compute(argument, self, isKeepLazy);
         }
-      : (argument) => compute(argument, self),
+      : (argument, isKeepLazy) => compute(argument, self, isKeepLazy),
   };
   return costModel ? Object.assign(self, { costModel }) : self;
 };
@@ -1163,12 +1176,13 @@ const createRecursiveFunction = (
   domain: Value,
   isVaryingBody: boolean,
 ): RebindableLazyFunction => {
-  const compute = (argument: Value, self: Value) =>
+  const compute = (argument: Value, self: Value, isKeepLazy: boolean | undefined) =>
     evaluate(
       definition.body,
-      withScope(
+      withAppliedScope(
         context,
         bindArgument(definition.bounds, bindSelf(undefined, definition.name, self), argument),
+        isKeepLazy,
       ),
     );
   const coverage = context.environment.coverage;
@@ -1177,10 +1191,10 @@ const createRecursiveFunction = (
   const functionValue = createLazyFunction(
     domain,
     coverage
-      ? (argument, self) =>
+      ? (argument, self, isKeepLazy) =>
           coverage.current === node && !frames
-            ? compute(argument, self)
-            : runInCoverageFrames(coverage, node, frames, () => compute(argument, self))
+            ? compute(argument, self, isKeepLazy)
+            : runInCoverageFrames(coverage, node, frames, () => compute(argument, self, isKeepLazy))
       : compute,
     getLazyFunctionSource(
       getLazyFunctionTemplate(definition.bounds, definition.body),
@@ -1196,7 +1210,6 @@ const createRecursiveFunction = (
     bounds: definition.bounds,
     body: definition.body,
     scope: bindSelf(undefined, definition.name, functionValue),
-    compute,
   });
   return Object.assign(functionValue, {
     rebind: (tracing: Environment) => {
@@ -3801,17 +3814,19 @@ export const getFunctionBuilder = (
     const outer = trimScope(context.scope, bodyNames);
     const lambdaContext = withScope(context, outer);
     let scope = outer;
-    const compute = (argument: Value) =>
-      body(withScope(lambdaContext, bindArgument(bounds, scope, argument)));
+    const compute = (argument: Value, _self: LazyFunctionValue, isKeepLazy: boolean | undefined) =>
+      body(withAppliedScope(lambdaContext, bindArgument(bounds, scope, argument), isKeepLazy));
     const node = coverage && !environment.callStack ? coverage.current : -1;
     const frames = coverage && getCoverageFrames(coverage);
     const value = createLazyFunction(
       domain,
       coverage
-        ? (argument) =>
+        ? (argument, self, isKeepLazy) =>
             node === coverage.current && !frames
-              ? compute(argument)
-              : runInCoverageFrames(coverage, node, frames, () => compute(argument))
+              ? compute(argument, self, isKeepLazy)
+              : runInCoverageFrames(coverage, node, frames, () =>
+                  compute(argument, self, isKeepLazy),
+                )
         : compute,
       getLazyFunctionSource(template, bounds, domain),
       boundTupleLengths,
@@ -3819,7 +3834,7 @@ export const getFunctionBuilder = (
       isApplicationObserved,
     );
     if (name !== undefined) scope = bindSelf(outer, name, value);
-    return keepLambda({ value, bounds, body: expression.body, scope, compute });
+    return keepLambda({ value, bounds, body: expression.body, scope });
   };
   const callStack = environment.callStack;
   const build = (domain: Value, context: Context) => {
@@ -4577,25 +4592,37 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
             getArgument(context),
             describeMissing,
             coverage.isMember,
+            context.isKeepLazy === true,
           );
       }
       if (args.length === 1) {
         const argument = args[0];
         return (context) =>
-          applyFunction(evaluateFunction(context), argument(context), describeMissing);
+          applyFunction(
+            evaluateFunction(context),
+            argument(context),
+            describeMissing,
+            context.isKeepLazy === true,
+          );
       }
       if (callStack) {
         const getArgument = traceArguments((context) =>
           createTuple(args.map((argument) => argument(context))),
         );
         return (context) =>
-          applyFunction(evaluateFunction(context), getArgument(context), describeMissing);
+          applyFunction(
+            evaluateFunction(context),
+            getArgument(context),
+            describeMissing,
+            context.isKeepLazy === true,
+          );
       }
       return (context) =>
         applyFunction(
           evaluateFunction(context),
           createTuple(args.map((argument) => argument(context))),
           describeMissing,
+          context.isKeepLazy === true,
         );
     }
     case "FieldAccess": {

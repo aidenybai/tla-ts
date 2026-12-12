@@ -1199,6 +1199,7 @@ const visitApplication = (
             argument,
             getMissingArgumentDescriber(replay.environment.runtime.version),
             isMember,
+            false,
           ),
         );
         sets?.pop();

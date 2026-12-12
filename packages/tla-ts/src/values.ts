@@ -164,7 +164,8 @@ export interface CostModel extends ValueCostModel {
 export interface LazyFunctionValue {
   kind: "LazyFunction";
   domain: Value;
-  apply: (argument: Value) => Value;
+  // TLC's FcnLambdaValue#apply takes its caller's EvalControl.KeepLazy, and toFcnRcd, which omits it, uses the control it was built in.
+  apply: (argument: Value, isKeepLazy?: boolean) => Value;
   boundTupleLengths?: (number | undefined)[];
   // Set when an application has an effect or is counted under -coverage, so converting to a tuple applies again as TLC does.
   isApplicationObserved: boolean;
@@ -6315,7 +6316,8 @@ const applyLazyBody = (
   body: LazyFunctionValue,
   argument: Value,
   isMember: typeof isElementOf,
-) => body.apply(checkLazyArgumentWith(functionValue, argument, isMember));
+  isKeepLazy: boolean | undefined,
+) => body.apply(checkLazyArgumentWith(functionValue, argument, isMember), isKeepLazy);
 
 const selectLazyBody = (
   functionValue: LazyFunctionValue,
@@ -6335,7 +6337,9 @@ const applyUncheckedBody = (
   _functionValue: LazyFunctionValue,
   body: LazyFunctionValue,
   argument: Value,
-) => body.apply(argument);
+  _isMember: typeof isElementOf,
+  isKeepLazy: boolean | undefined,
+) => body.apply(argument, isKeepLazy);
 
 // TLC compares the argument with each EXCEPT, and checks the domain only when none ends at it.
 const applyExcepts = <Result extends Value | undefined>(
@@ -6347,7 +6351,9 @@ const applyExcepts = <Result extends Value | undefined>(
     body: LazyFunctionValue,
     argument: Value,
     isMember: typeof isElementOf,
+    isKeepLazy: boolean | undefined,
   ) => Result,
+  isKeepLazy: boolean | undefined,
 ): Result | Value => {
   let deeper: LazyFunctionCopy[] | undefined;
   let current: LazyFunctionValue = functionValue;
@@ -6361,7 +6367,7 @@ const applyExcepts = <Result extends Value | undefined>(
   }
   const below = isLazyFunctionCopy(current)
     ? current.newValue
-    : evaluateBody(functionValue, current, argument, isMember);
+    : evaluateBody(functionValue, current, argument, isMember, isKeepLazy);
   if (deeper === undefined || below === undefined) return below;
   let value: Value = below;
   for (let index = deeper.length - 1; index >= 0; index--) {
@@ -6371,26 +6377,31 @@ const applyExcepts = <Result extends Value | undefined>(
   return value;
 };
 
+// TLC's builtins apply a function under EvalControl.Clear, and f[x] under the control it evaluates in.
 export const applyFunction = (
   functionValue: Value,
   argument: Value,
   describeMissing?: (functionValue: FunctionValue, argument: Value) => string,
+  isKeepLazy = false,
 ): Value => {
   if (typeof functionValue === "object" && functionValue.kind === "LazyFunction") {
     if (functionValue.enumerated) {
       return applyFunction(functionValue.enumerated, argument, describeMissing);
     }
     if (isLazyFunctionCopy(functionValue)) {
-      return applyExcepts(functionValue, argument, isElementOf, applyLazyBody);
+      return applyExcepts(functionValue, argument, isElementOf, applyLazyBody, isKeepLazy);
     }
     const tupleLengths = functionValue.boundTupleLengths;
     if (tupleLengths !== undefined) {
-      return functionValue.apply(checkBoundArguments(functionValue, tupleLengths, argument));
+      return functionValue.apply(
+        checkBoundArguments(functionValue, tupleLengths, argument),
+        isKeepLazy,
+      );
     }
     if (!isElementOf(argument, functionValue.domain)) {
       throw new TlaEvaluationError(describeMissingArgument(functionValue, argument));
     }
-    return functionValue.apply(argument);
+    return functionValue.apply(argument, isKeepLazy);
   }
   if (typeof functionValue !== "object" || functionValue.kind !== "Function") {
     throw new TlaEvaluationError(
@@ -6408,18 +6419,19 @@ export const applyFunctionWith = (
   argument: Value,
   describeMissing: ((functionValue: FunctionValue, argument: Value) => string) | undefined,
   isMember: typeof isElementOf,
+  isKeepLazy: boolean,
 ) => {
   if (
     typeof functionValue !== "object" ||
     functionValue.kind !== "LazyFunction" ||
     functionValue.enumerated !== undefined
   ) {
-    return applyFunction(functionValue, argument, describeMissing);
+    return applyFunction(functionValue, argument, describeMissing, isKeepLazy);
   }
   if (isLazyFunctionCopy(functionValue)) {
-    return applyExcepts(functionValue, argument, isMember, applyLazyBody);
+    return applyExcepts(functionValue, argument, isMember, applyLazyBody, isKeepLazy);
   }
-  return functionValue.apply(checkLazyArgumentWith(functionValue, argument, isMember));
+  return functionValue.apply(checkLazyArgumentWith(functionValue, argument, isMember), isKeepLazy);
 };
 
 export const getDomainInterval = (domain: Value[]) =>
@@ -6463,7 +6475,8 @@ const copyLazyFunction = (
   const copy: LazyFunctionCopy = {
     kind: "LazyFunction",
     domain: functionValue.domain,
-    apply: (key) => applyExcepts(copy, key, isElementOf, applyUncheckedBody),
+    apply: (key, isKeepLazy) =>
+      applyExcepts(copy, key, isElementOf, applyUncheckedBody, isKeepLazy),
     source: functionValue.source,
     boundTupleLengths: functionValue.boundTupleLengths,
     isApplicationObserved: functionValue.isApplicationObserved,
@@ -6496,7 +6509,7 @@ const selectPath = (value: Value, path: Value[], depth: number) => {
       selected.kind === "LazyFunction" &&
       selected.enumerated === undefined
     ) {
-      const applied = applyExcepts(selected, argument, isElementOf, selectLazyBody);
+      const applied = applyExcepts(selected, argument, isElementOf, selectLazyBody, undefined);
       if (applied === undefined) return undefined;
       selected = applied;
       continue;
