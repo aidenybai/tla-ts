@@ -477,6 +477,36 @@ export const read = (key: "a" | "b") => table[key] + origin.x;
 const getCrossed = (result: EngineResult, names: string[]) =>
   result.crossings.filter((entry) => names.some((name) => entry[0].startsWith(name)));
 
+describe("captures the script context before installing global declarations", () => {
+  const getSource = (expected: number) => `
+    let total = 3;
+    var first = read();
+    total += 2;
+    if (first !== 6 || read() !== ${expected}) throw new Error("wrong binding");
+
+    function read() { return twice(total); }
+    function twice(value) { return value + value; }
+  `;
+
+  it("reads the updated binding through both hoisted functions", async () => {
+    const source = getSource(10);
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("rejects the value the functions read before the assignment", async () => {
+    const source = getSource(6);
+    expect(() => runInNewContext(source)).toThrow("wrong binding");
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+});
+
 describe("makes a module's context natively", () => {
   const source = `import { start } from "./lib.ts";
 var count = start;
@@ -4022,7 +4052,6 @@ export const step = (n: 0 | 1) => {
   ).stdout.trim();
 
   const FALLBACKS = [
-    ["native: Script64@ProgramCode: a stale state", 1],
     ["native: Resume3@ProgramCode: a fragment of no state", 1],
     ["native: Resume2@ProgramCode: a fragment of no state", 1],
     ["native: Statements5@ProgramCode: a stale result", 1],
@@ -4030,7 +4059,7 @@ export const step = (n: 0 | 1) => {
     ["native: a suspension", 6],
   ];
 
-  it("agrees with Node and JS.tla, declining to compile what main declines", async () => {
+  it("agrees with Node and JS.tla and compiles the script that declares both functions", async () => {
     expect(node).toBe("a0.20.30");
     const native = await checkModel(getSource(node), "differential");
     expect(native.status).toBe("success");

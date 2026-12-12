@@ -4971,7 +4971,9 @@ export const specialize = (
         !varScoped.functions.some((declaration) => declaration.name?.text === name),
     );
     const steps: Step[] = [
-      letStep(["env", "s.globalEnv"]),
+      functions.length === 0
+        ? letStep(["env", "s.globalEnv"])
+        : letStep(["env", "s.globalEnv"], ["ctx", apply("ScriptContext", ["s"])]),
       (rest) =>
         ifThen(
           exists(
@@ -5053,7 +5055,7 @@ export const specialize = (
       const declaration = functions[index];
 
       const instantiate = instantiateFunction(declaration, scope);
-      const instantiated = instantiate(state, apply("ScriptContext", ["s"]));
+      const instantiated = instantiate(state, "ctx");
       steps.push(letStep([`g${index + 1}`, instantiated]), (rest) =>
         checked(
           `h${index + 1}`,
