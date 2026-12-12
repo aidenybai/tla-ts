@@ -1,4 +1,5 @@
 import { chapters } from "virtual:book";
+import NotFound from "@/app/404/page";
 import { Book } from "@/components/book";
 import { Content, ContentBlocks } from "@/components/content";
 import { Footer } from "@/components/footer";
@@ -9,6 +10,7 @@ const TITLES = Object.fromEntries(BOOK_SLUGS.map((slug) => [slug, chapters[slug]
 
 const Page = (props: PageProps) => {
   const slug = getBookSlug(props.route);
+  if (!(slug in chapters)) return <NotFound />;
   const chapter = chapters[slug];
   return (
     <Book.Root>
