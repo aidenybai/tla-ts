@@ -1495,6 +1495,7 @@ const searchStates = (
   };
   runtime.getCurrentState = () =>
     current.rebuilt?.state ?? (current.index === -1 ? undefined : states[current.index]);
+  const mainRandom = runtime.getRandom();
   runtime.setLivenessSource = (livenessSource) => {
     current.livenessSource = livenessSource;
   };
@@ -2161,6 +2162,14 @@ const searchStates = (
       return { kind: "checked", callStack: getLiveCallStack(index, liveSuccessors) };
     }
   };
+  // TLC replays a failure on its main thread, whose generator goes on from the initial states, as no state is current there to reseed it.
+  const replayOnMainThread = (index: number) => {
+    const getRandom = runtime.getRandom;
+    runtime.getRandom = () => mainRandom;
+    const replay = captureOutput(() => replayNext(index));
+    runtime.getRandom = getRandom;
+    return replay;
+  };
   const replayFailedNext = (index: number, liveSuccessors: LiveSuccessor[]) => {
     const live = captureOutput(() => addFailedLiveState(index, liveSuccessors));
     const added = live.result;
@@ -2169,14 +2178,14 @@ const searchStates = (
       const result: FailureOptions = { phase: "behavior-graph", callStack: added.callStack };
       return { result, lines: live.lines, isOverflowed: false };
     }
-    const replay = captureOutput(() => replayNext(index));
+    const replay = replayOnMainThread(index);
     const result: FailureOptions =
       replay.result ?? (is174 ? {} : { outDegrees: getFailureOutDegrees() });
     return { result, lines: [...live.lines, ...replay.lines], isOverflowed: false };
   };
   const replayFailedSuccessor = (index: number, liveSuccessors: LiveSuccessor[]) =>
     is174
-      ? { ...captureOutput(() => replayNext(index)), isOverflowed: false }
+      ? { ...replayOnMainThread(index), isOverflowed: false }
       : replayFailedNext(index, liveSuccessors);
   const reportFailureThenOverflow = (first: CheckResult, index: number) => {
     if (first.failure) options.onProgress?.({ kind: "failure", failure: first.failure });
@@ -2194,7 +2203,7 @@ const searchStates = (
     counterExample?: CounterExampleOptions,
   ) => {
     const checked = getNextFailureTrace(index, counterExample);
-    const replay = is174 ? captureOutput(() => replayNext(index)) : undefined;
+    const replay = is174 ? replayOnMainThread(index) : undefined;
     return createFailureResult(
       isStackOverflow(error) ? createStackOverflowError() : error,
       replay ? withTrailingOutput(checked.behavior, replay.lines) : checked.behavior,
@@ -2359,7 +2368,7 @@ const searchStates = (
           return true;
         }
         if (is174 && error instanceof TlaEvaluationError && !(error instanceof TlaHeadedError)) {
-          const replay = captureOutput(() => replayNext(index));
+          const replay = replayOnMainThread(index);
           outcome = createFailureResult(
             new TlaEvaluationError(`${getWrappedException(error)}${error.message}`, error),
             withTrailingOutput({ trace: [] }, replay.lines),
