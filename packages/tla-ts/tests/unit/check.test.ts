@@ -2970,6 +2970,38 @@ ASSUME TLCFP(a) = -887695703
     expect([result.generatedStates, result.distinctStates]).toEqual([1, 1]);
   });
 
+  it("leaves the source and its full subsequence unchanged after EXCEPT", async () => {
+    const result = await checkModule(
+      String.raw`Source == <<[value |-> 2], [value |-> 4]>>
+Inv ==
+  LET copy == SubSeq(Source, 1, Len(Source) + x)
+      changed == [copy EXCEPT ![2].value = @ + 1]
+  IN /\ <<Source[2].value, copy[2].value, changed[2].value>> = <<4, 4, 5>>
+     /\ Head(Tail(copy)) = [value |-> 4]
+     /\ DOMAIN copy = 1..2
+     /\ SubSeq(changed, 1, Len(changed)) = changed`,
+      "INVARIANT Inv",
+    );
+    expect(result.status).toBe("success");
+  });
+
+  it("returns a tuple for a full subsequence of a function", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source: String.raw`---- MODULE M ----
+EXTENDS Naturals, Sequences, TLC
+VARIABLE x
+Init == x = 1
+Next == x' = x
+ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2 |-> i], 1, 2)>>)
+====`,
+      config: "INIT Init\nNEXT Next",
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(["<<1..2, 1..2>>"]);
+  });
+
   describe("evaluates a tuple of more values than a function takes parameters", () => {
     const tuple = `<<${Array.from({ length: 70_000 }, () => "One").join(", ")}, "last">>`;
 

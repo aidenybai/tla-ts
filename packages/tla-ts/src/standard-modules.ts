@@ -45,10 +45,12 @@ import {
   createSet,
   createSortedSet,
   compareValues,
+  createSortedFunction,
   createTuple,
   getSortedDifference,
   formatValue,
   getCardinality,
+  getDomainInterval,
   getDomainLikeTlc,
   getFunctionClass,
   getSortedIntersection,
@@ -69,6 +71,7 @@ import {
   markStreamedSet,
   isSetValue,
   setCostModel,
+  setFunctionClass,
   toFiniteSet,
   getSortedUnion,
   getTupleCostModel,
@@ -521,6 +524,15 @@ const createSequencesOperators = (version: TlcVersion) =>
         throw new TlaModuleError(
           `The ${outOfDomain.position} argument of SubSeq must be in the domain of its first argument:\n${prettyPrint(formatValue(getValue(args, 0, "SubSeq")))}\n, but instead it is\n${outOfDomain.value}`,
         );
+      }
+      if (
+        start === 1 &&
+        end === sequence.length &&
+        typeof first === "object" &&
+        first.kind === "Function" &&
+        getDomainInterval(first.domain) !== undefined
+      ) {
+        return setFunctionClass(createSortedFunction(first.domain, first.range), "tuple");
       }
       return sliceSequence(sequence, start - 1, end);
     }),

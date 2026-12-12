@@ -7333,7 +7333,9 @@ const HELPERS = {
   },
   tail: (target: Plain[]) => (target.length === 0 ? HELPERS.deopt() : target.slice(1)),
   subSeq: (target: Plain[], start: number, end: number) =>
-    target.slice(start - 1, start - 1 + getSubSeqLength(target, start, end)),
+    start === 1 && end === target.length
+      ? target
+      : target.slice(start - 1, start - 1 + getSubSeqLength(target, start, end)),
   sameSubSeqs: (
     left: Plain[],
     leftStart: number,
