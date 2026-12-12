@@ -100,30 +100,33 @@ const EFFECT_REACH = 2;
 const OPERATOR_NAME = 4;
 const STREAM_REACH = 8;
 
-const ACTION_KINDS = new Set<Expression["kind"]>([
-  "Prime",
-  "Unchanged",
-  "BoxAction",
-  "AngleAction",
-]);
-
-const TEMPORAL_KINDS = new Set<Expression["kind"]>([
-  "Always",
-  "Eventually",
-  "WeakFairness",
-  "StrongFairness",
-]);
-
-const NONCONSTANT_KINDS = new Set<Expression["kind"]>([
-  ...ACTION_KINDS,
-  ...TEMPORAL_KINDS,
-  "Enabled",
-  "EnabledVariable",
-]);
-
-const TEMPORAL_OPERATORS = new Set(["~>", "-+->"]);
-
-const NONCONSTANT_OPERATORS = new Set([...TEMPORAL_OPERATORS, "\\cdot"]);
+const getOwnFlags = (node: Expression) => {
+  switch (node.kind) {
+    case "Prime":
+    case "Unchanged":
+    case "BoxAction":
+    case "AngleAction":
+      return ACTION_LEVEL_FLAGS | READS_IMPURE;
+    case "Enabled":
+    case "EnabledVariable":
+      return VARIABLE_LEVEL_FLAGS | READS_IMPURE;
+    case "Always":
+    case "Eventually":
+    case "WeakFairness":
+    case "StrongFairness":
+      return TEMPORAL_LEVEL_FLAGS | READS_IMPURE;
+    case "UnboundedQuantifier":
+      return node.isTemporal === true ? TEMPORAL_LEVEL_FLAGS : 0;
+    case "Apply":
+      return node.operator === "\\cdot"
+        ? ACTION_LEVEL_FLAGS
+        : node.operator === "~>" || node.operator === "-+->"
+          ? TEMPORAL_LEVEL_FLAGS
+          : 0;
+    default:
+      return 0;
+  }
+};
 
 const IMPURE_BUILTINS = new Set([
   "Print",
@@ -178,21 +181,6 @@ const collectLocalFacts = (
     row[0] |= effects;
     if (owner !== -1 && lets) lets.effects[owner] |= effects;
   };
-  const getOwnLevelFlags = (node: Expression) => {
-    const kind = node.kind;
-    if (ACTION_KINDS.has(kind) || (kind === "Apply" && node.operator === "\\cdot")) {
-      return ACTION_LEVEL_FLAGS;
-    }
-    if (kind === "Enabled" || kind === "EnabledVariable") return VARIABLE_LEVEL_FLAGS;
-    if (
-      TEMPORAL_KINDS.has(kind) ||
-      (kind === "UnboundedQuantifier" && node.isTemporal === true) ||
-      (kind === "Apply" && TEMPORAL_OPERATORS.has(node.operator))
-    ) {
-      return TEMPORAL_LEVEL_FLAGS;
-    }
-    return undefined;
-  };
   const contexts = new Map<Expression, number>();
   const visit = (
     node: Expression,
@@ -209,17 +197,10 @@ const collectLocalFacts = (
     }
     // TLC's getLevelBound takes an operator argument for a constant.
     const nonconstantFlags = isOperatorArgument ? NONCONSTANT : NONCONSTANT | ABOVE_CONSTANT_BOUND;
-    if (
-      NONCONSTANT_KINDS.has(kind) ||
-      (kind === "UnboundedQuantifier" && node.isTemporal === true) ||
-      (kind === "Apply" && NONCONSTANT_OPERATORS.has(node.operator))
-    ) {
-      row[0] |= nonconstantFlags;
-    }
-    if (NONCONSTANT_KINDS.has(kind)) row[0] |= READS_IMPURE;
-    const ownLevelFlags = getOwnLevelFlags(node);
-    if (isLevelCounted && ownLevelFlags !== undefined) row[0] |= ownLevelFlags;
-    const isInnerLevelCounted = isLevelCounted && ownLevelFlags === undefined;
+    const ownFlags = getOwnFlags(node);
+    if (ownFlags !== 0) row[0] |= nonconstantFlags | (ownFlags & READS_IMPURE);
+    if (isLevelCounted) row[0] |= ownFlags & TEMPORAL_LEVEL_FLAGS;
+    const isInnerLevelCounted = isLevelCounted && ownFlags === 0;
     const name = getReferencedName(node);
     const isLocal = name !== undefined && isLocallyResolved(node);
     // TLC's getLevelBoundAppl returns 1 for a name that a root variable shares.
