@@ -1,9 +1,8 @@
 import { TlaStepEngineFallback } from "../errors";
 import {
   createTuple,
-  getCodeUnits,
   isModelValue,
-  MAX_SHARED_INTERVAL_LENGTH,
+  stringToUnits,
   TextUnits,
   type FunctionValue,
   type Value,
@@ -253,9 +252,6 @@ export const numberFromTla = (record: Value): number => {
   const magnitude = mantissa * 2 ** getNumber(getField(record, FIELDS.e));
   return isNegative ? -magnitude : magnitude;
 };
-
-export const stringToUnits = (text: string): FunctionValue =>
-  text.length <= MAX_SHARED_INTERVAL_LENGTH ? createTuple(getCodeUnits(text)) : new TextUnits(text);
 
 const assertCodeUnits: (elements: Value[]) => asserts elements is number[] = (elements) => {
   for (let index = 0; index < elements.length; index++) getNumber(elements[index]);

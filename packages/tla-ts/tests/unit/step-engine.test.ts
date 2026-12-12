@@ -7,6 +7,8 @@ import { pathToFileURL } from "node:url";
 import { constants, createContext, runInContext, runInNewContext } from "node:vm";
 import { Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it, onTestFinished } from "vite-plus/test";
+import { createRuntime } from "../../src/runtime";
+import { getStandardOperators } from "../../src/standard-modules";
 import {
   createShape,
   findRecordKey,
@@ -14,7 +16,6 @@ import {
   insertRecordKey,
   lookup,
 } from "../../src/step-engine/heap";
-import { stringToUnits } from "../../src/step-engine/native-values";
 import {
   applyFunction,
   combineFunctions,
@@ -24,6 +25,8 @@ import {
   getEntryContribution,
   getValueFingerprint,
   getValueHash,
+  stringToUnits,
+  TextUnits,
   updateFunction,
   type FunctionValue,
   type Value,
@@ -3703,6 +3706,21 @@ describe("transfers a long string's code units as a tuple", () => {
     const changed = updateFunction(units, [1025], 0, () => 98);
     expect(applyFunction(changed, 1025)).toBe(98);
     expect(applyFunction(units, 1025)).toBe(0xd83d);
+  });
+
+  it("stores a short SubSeq as a plain tuple without expanding the source", () => {
+    const operators = getStandardOperators("Sequences", () => undefined, createRuntime(false), {
+      readFile: undefined,
+      writeFile: undefined,
+      makeDirectory: undefined,
+    });
+    const subSeq = operators?.find((operator) => operator.name === "SubSeq");
+    const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    const last = subSeq?.evaluate([units, 1026, 1026]);
+    expect(last).not.toBeInstanceOf(TextUnits);
+    expect(last).toEqual(stringToUnits("\ude00"));
+    expect(subSeq?.evaluate([units, 1, 1025])).toBeInstanceOf(TextUnits);
+    expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
   });
 
   it("preserves its domain and lone surrogates when a worker clones it", () => {

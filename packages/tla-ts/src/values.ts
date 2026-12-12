@@ -2795,7 +2795,7 @@ class IntervalElements extends Array<Value> {
   }
 }
 
-export const MAX_SHARED_INTERVAL_LENGTH = 1024;
+const MAX_SHARED_INTERVAL_LENGTH = 1024;
 const intervalDomains: IntervalElements[] = [];
 
 const getIntervalDomain = (length: number): Value[] => {
@@ -2876,7 +2876,7 @@ export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
     : elements;
 };
 
-export const getCodeUnits = (text: string) => {
+const getCodeUnits = (text: string) => {
   // eslint-disable-next-line unicorn/no-new-array
   const units = new Array<Value>(text.length);
   for (let index = 0; index < text.length; index++) units[index] = text.charCodeAt(index);
@@ -2923,6 +2923,9 @@ const TEXT_UNIT_FIELDS = {
 
 export const createTuple = (elements: Value[]): FunctionValue =>
   setFunctionClass(createSortedFunction(getIntervalDomain(elements.length), elements), "tuple");
+
+export const stringToUnits = (text: string): FunctionValue =>
+  text.length <= MAX_SHARED_INTERVAL_LENGTH ? createTuple(getCodeUnits(text)) : new TextUnits(text);
 
 export const createRecord = (fields: [string, Value][]): FunctionValue =>
   setFunctionClass(createFunction(fields), "record");
