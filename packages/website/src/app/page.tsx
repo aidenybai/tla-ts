@@ -30,7 +30,7 @@ const Page = () => (
         </Hero.Body>
       </Hero.Root>
       <Cover>
-        <Cover.Disk />
+        <Cover.Model />
         <Cover.Maze />
         <Cover.Trace />
         <Cover.Introduction>

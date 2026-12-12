@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { getPath, type Search } from "@/lib/search";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { getStateSquare, type MazeView } from "./maze-scene";
+import { getStateSquare } from "@/lib/maze";
+import type { MazeView } from "./maze-scene";
 
 const TRY_MS = 115;
 

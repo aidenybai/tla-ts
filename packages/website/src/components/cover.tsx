@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { FloppyDisk } from "./floppy-disk";
-import { MazePlan, MoveGraph, SearchLayers, Trace } from "./maze-diagrams";
+import { MazeModel } from "./maze-model";
+import { ArrowKeys, MoveGraph, SearchLayers, Trace } from "./maze-diagrams";
 import { Link } from "./ui/link";
 
 interface PartProps {
@@ -26,15 +26,12 @@ const Figure = (props: FigureProps) => (
   </figure>
 );
 
-const CoverDisk = () => (
+const CoverModel = () => (
   <div className="sm:col-span-2 lg:col-start-2">
     <Figure number="001">
-      <FloppyDisk />
+      <MazeModel />
       <span className="pointer-events-none absolute top-1 right-0 font-pixel text-[10px] text-faint [writing-mode:vertical-rl]">
-        [ 3.5″ FLOPPY DISK ]
-      </span>
-      <span className="pointer-events-none absolute right-0 bottom-4 font-pixel text-[10px] text-faint [writing-mode:vertical-rl]">
-        1.44 MB
+        [ MAZE.TS ]
       </span>
     </Figure>
   </div>
@@ -48,15 +45,15 @@ const CoverMaze = () => (
       the board blocks the way.
     </p>
     <Figure number="002">
-      <MazePlan />
+      <ArrowKeys />
     </Figure>
     <p>
-      You could write a test. Press the up arrow three times and check that the heart is safe. The
-      test passes, but it only tells you about one path.
+      Press the up arrow three times and check that the heart is safe. This unit test passes, but it
+      only tells you about one path.
     </p>
     <p>
-      Try every path instead. Start with the squares one move away. Then try every move from each of
-      those squares, and keep going.
+      Compare <strong>Unit test</strong> and <strong>Model check</strong> in the diagram. The
+      checker starts with the squares one move away, then tries each move from those squares.
     </p>
     <Figure number="003">
       <SearchLayers />
@@ -115,7 +112,7 @@ const CoverIntroduction = (props: PartProps) => (
 );
 
 export const Cover = Object.assign(CoverRoot, {
-  Disk: CoverDisk,
+  Model: CoverModel,
   Maze: CoverMaze,
   Trace: CoverTrace,
   Introduction: CoverIntroduction,

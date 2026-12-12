@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { useInView } from "@/hooks/use-in-view";
-import { createMazeScene, MAZE_MAP, type MazeView, type Square } from "./maze-scene";
-
-const SKELETON_WALLS = MAZE_MAP.flatMap((row, y) =>
-  [...row].flatMap((kind, x) => (kind === "#" ? [{ x, y }] : [])),
-);
+import { MAZE_WALLS, type Square } from "@/lib/maze";
+import { createMazeScene, type MazeView } from "./maze-scene";
 
 interface MazeBoardProps {
   view: MazeView;
@@ -77,9 +74,9 @@ export const MazeBoard = (props: MazeBoardProps) => {
             strokeWidth={2}
             className="fill-none stroke-border"
           />
-          {SKELETON_WALLS.map((wall) => (
+          {MAZE_WALLS.map((wall) => (
             <rect
-              key={`${wall.x} ${wall.y}`}
+              key={wall.key}
               x={8 + wall.x * 100}
               y={13 + wall.y * 90.5 - 28}
               width={100}

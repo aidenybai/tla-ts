@@ -1,55 +1,50 @@
 import { useState } from "react";
 import { cn } from "cn";
-import { getHeartMoves, getNextSquare, MAZE_HEART, MAZE_MAP, MAZE_START } from "./maze-scene";
+import { maze } from "virtual:site-data";
+import { MAZE_HEART, MAZE_SQUARES, MAZE_START, MAZE_WALLS } from "@/lib/maze";
 
-const SQUARES = MAZE_MAP.flatMap((row, y) =>
-  [...row].map((kind, x) => ({ x, y, kind, key: `${x},${y}` })),
-);
-const WALLS = SQUARES.filter((square) => square.kind === "#");
 const HEART = "M-9-5h2v-2h5v2h4v-2h5v2h2v6H7v2H5v2H3v2H1v2h-2V7h-2V5h-2V3h-2V1h-2Z";
 
-export const MazePlan = () => (
+export const ArrowKeys = () => (
   <svg
     role="img"
-    aria-label="A seven by seven maze with a gap in the wall above the heart."
+    aria-label="Press the up arrow three times."
     viewBox="0 0 400 192"
-    className="w-full"
+    className="group w-full"
     fill="var(--card)"
     stroke="currentColor"
     strokeLinejoin="round"
   >
-    <path d="M67 88 200 11 333 88V98L200 175 67 98Z" />
-    <path d="M67 88 200 165 333 88V98L200 175 67 98Z" fill="currentColor" fillOpacity=".1" />
-    <path d="M200 165V175" />
-    <g transform="matrix(19 11 -19 11 200 11)" strokeWidth=".045">
-      <path d="M0 0H7V7H0Z" />
-      <path
-        d="M1 0V7M2 0V7M3 0V7M4 0V7M5 0V7M6 0V7M0 1H7M0 2H7M0 3H7M0 4H7M0 5H7M0 6H7"
-        opacity=".5"
-      />
-      <path d="M0 7V3H1V7Z" fill="currentColor" fillOpacity=".18" />
-      <path d="M.5 6.5V3.5M.35 3.75.5 3.5.65 3.75" strokeWidth=".09" fill="none" />
+    <use href="/maze.svg#key" x="107" y="51" />
+    <use
+      href="/maze.svg#arrow"
+      transform="matrix(1 .5 -1 .5 107 51) rotate(-90)"
+      fill="currentColor"
+    />
+    <g className="motion-safe:transition-transform motion-safe:group-hover:translate-y-2">
+      <use href="/maze.svg#key" x="233" y="51" fill="currentColor" />
+      <use href="/maze.svg#arrow" transform="matrix(1 .5 -1 .5 233 51)" />
     </g>
-    {WALLS.map((wall) => (
-      <g
-        key={wall.key}
-        transform={`translate(${200 + (wall.x - wall.y) * 19} ${22 + (wall.x + wall.y) * 11})`}
-      >
-        <path d="M-19 0V-18L0-29 19-18V0L0 11Z" />
-        <path d="M-19 0V-18L0-7V11Z" fill="currentColor" fillOpacity=".36" />
-        <path d="M19 0V-18L0-7V11Z" fill="currentColor" fillOpacity=".68" />
-        <path d="M-19-18 0-29 19-18 0-7Z" fill="currentColor" fillOpacity=".12" />
-      </g>
-    ))}
-    <ellipse cx="86" cy="88" rx="10" ry="5" />
-    <path d="M76 88V78H96V88Q86 97 76 88Z" />
-    <ellipse cx="86" cy="78" rx="10" ry="5" fill="currentColor" />
-    <path d="M200 80V52" strokeDasharray="3 3" />
-    <path d={HEART} transform="translate(200 41)" fill="currentColor" />
+    <use href="/maze.svg#key" x="170" y="82.5" />
+    <use
+      href="/maze.svg#arrow"
+      transform="matrix(1 .5 -1 .5 170 82.5) rotate(180)"
+      fill="currentColor"
+    />
+    <use href="/maze.svg#key" x="233" y="114" />
+    <use
+      href="/maze.svg#arrow"
+      transform="matrix(1 .5 -1 .5 233 114) rotate(90)"
+      fill="currentColor"
+    />
+    <path d="M310 23H294L266 34M270 30 266 34 272 35" fill="none" />
+    <text x="318" y="27" className="font-pixel text-sm" fill="currentColor" stroke="none">
+      ×3
+    </text>
   </svg>
 );
 
-const LAYERS = SQUARES.filter((square) => square.x + MAZE_START.y - square.y <= 3).toSorted(
+const LAYERS = MAZE_SQUARES.filter((square) => square.x + MAZE_START.y - square.y <= 3).toSorted(
   (left, right) => right.x - right.y - (left.x - left.y),
 );
 
@@ -159,19 +154,9 @@ export const MoveGraph = () => (
   </svg>
 );
 
-const getTrace = () => {
-  const steps = [MAZE_START];
-  for (const move of getHeartMoves(MAZE_START)) {
-    steps.push(getNextSquare(steps[steps.length - 1], move));
-  }
-  return steps;
-};
-
-const STEPS = getTrace();
-
 export const Trace = () => {
-  const [step, setStep] = useState(STEPS.length - 1);
-  const player = STEPS[step];
+  const [step, setStep] = useState(maze.trace.length - 1);
+  const player = maze.trace[step];
   return (
     <div className="flex flex-col items-center gap-3 py-4">
       <svg
@@ -187,7 +172,7 @@ export const Trace = () => {
           fill="none"
           opacity=".35"
         />
-        {WALLS.map((wall) => (
+        {MAZE_WALLS.map((wall) => (
           <rect
             key={wall.key}
             x={wall.x * 32}
@@ -198,13 +183,14 @@ export const Trace = () => {
           />
         ))}
         <polyline
-          points={STEPS.slice(0, step + 1)
+          points={maze.trace
+            .slice(0, step + 1)
             .map((square) => `${square.x * 32 + 16},${square.y * 32 + 16}`)
             .join(" ")}
           fill="none"
           strokeWidth="2"
         />
-        {STEPS.map((square, index) => (
+        {maze.trace.map((square, index) => (
           <circle
             key={`${square.x},${square.y}`}
             cx={square.x * 32 + 16}
@@ -220,14 +206,14 @@ export const Trace = () => {
       </svg>
       <div className="flex w-4/5 items-center gap-3 font-pixel text-[11px]">
         <span>
-          STEP {step}/{STEPS.length - 1}
+          STEP {step}/{maze.trace.length - 1}
         </span>
         <input
           type="range"
           aria-label="Maze trace"
           aria-valuetext={`Move ${step}, position ${player.x}, ${player.y}`}
           value={step}
-          max={STEPS.length - 1}
+          max={maze.trace.length - 1}
           onChange={(event) => setStep(event.currentTarget.valueAsNumber)}
           className="h-6 min-w-0 flex-1 cursor-ew-resize accent-primary"
         />

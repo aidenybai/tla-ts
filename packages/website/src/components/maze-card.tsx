@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ChartCard } from "@/hooks/use-statechart-state";
 import { getPath, type Search, type SearchState } from "@/lib/search";
-import { createMazeScene, getStateSquare } from "./maze-scene";
+import { getStateSquare } from "@/lib/maze";
+import { createMazeScene } from "./maze-scene";
 
 const INSET_PX = 4;
 const BOARD_WIDTH_PX = 120;

@@ -1,3 +1,5 @@
+import type { Square } from "./maze";
+
 export interface Token {
   content: string;
   style: Record<string, string>;
@@ -8,7 +10,9 @@ export interface Source {
   lines: Token[][];
 }
 
-export interface CompiledExample {
+export interface CompiledMaze {
+  trace: Square[];
+  visited: Square[];
   fileName: string;
   typescript: Source;
   /** A unit test of the example that tries one case, which the tour shows under the code. */

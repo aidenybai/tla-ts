@@ -14,7 +14,7 @@ import {
 import { cn } from "cn";
 import { createPartsContext } from "@/lib/utils";
 import { compilations } from "virtual:compilations";
-import { examples } from "virtual:site-data";
+import { maze } from "virtual:site-data";
 import type { Precompiled } from "@/lib/compilation";
 import { getHighlightColors } from "@/lib/highlight-colors";
 import { jsTlaWorkerContext } from "@/lib/js-tla-worker";
@@ -29,7 +29,7 @@ import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
 import { Maze, type MazeCall } from "./maze";
-import { type Direction, getHeartMoves, MAZE_START, type Square } from "./maze-scene";
+import { type Direction, getTestMoves, MAZE_START, type Square } from "@/lib/maze";
 import { Code } from "./code";
 import type { TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
@@ -54,7 +54,6 @@ const TOUR_VIEWS: View[] = [
 ];
 const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6]);
 const TEST_STEP = 1;
-const TEST_KEYS = 3;
 const addTest = (source: Source, test: Source, moves: Direction[]): Source => {
   const texts = test.code.split("\n");
   const lines = [...test.lines];
@@ -93,7 +92,7 @@ const getTourLines = (root: HTMLElement, first: number, last: number) =>
   });
 
 interface ExampleState {
-  example: (typeof examples)[number];
+  example: typeof maze;
   start: Square;
   setStart: (start: Square) => void;
   /** The reader's last move, until the start changes. */
@@ -135,7 +134,7 @@ const ExampleRoot = (props: RootProps) => {
   const runner = useRun();
   const [start, setStart] = useState<Square>(MAZE_START);
   const example = useMemo(
-    () => ({ ...examples[0], typescript: placeStart(examples[0].typescript, start) }),
+    () => ({ ...maze, typescript: placeStart(maze.typescript, start) }),
     [start],
   );
   const [call, setCall] = useState<MazeCall>();
@@ -423,9 +422,7 @@ const ExampleSource = (props: SourceProps) => {
   const start = state.start;
   const played = useMemo(() => {
     const placed = placeStart(example.typescript, player);
-    return isTested
-      ? addTest(placed, example.test, getHeartMoves(start).slice(0, TEST_KEYS))
-      : placed;
+    return isTested ? addTest(placed, example.test, getTestMoves(start)) : placed;
   }, [example, player, isTested, start]);
   const scrub = useStartScrub(example.typescript.code, player, state.setStart);
   const moveLines = useMemo(() => getMoveLines(example.typescript.code), [example]);
@@ -761,7 +758,7 @@ const ExampleTour = () => {
   const getIsPaused = useEffectEvent(() => state.isTourPaused);
   useEffect(() => {
     if (tourStep !== TEST_STEP) return;
-    const moves = getHeartMoves(start).slice(0, TEST_KEYS);
+    const moves = getTestMoves(start);
     let pressed = 0;
     const pressing = setInterval(() => {
       if (getIsPaused()) return;

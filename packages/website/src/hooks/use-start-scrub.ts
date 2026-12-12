@@ -1,5 +1,5 @@
 import { useMemo, useRef, type KeyboardEvent, type PointerEvent } from "react";
-import type { Square } from "@/components/maze-scene";
+import type { Square } from "@/lib/maze";
 import type { Source } from "@/lib/site-data";
 
 const START_NAMES = ["x", "y"] as const;

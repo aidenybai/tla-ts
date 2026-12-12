@@ -6,6 +6,10 @@ import tailwindcss from "@tailwindcss/vite";
 import typescript from "@typescript/typescript6";
 import react from "@vitejs/plugin-react";
 import { createServer, defineConfig, type Plugin } from "vite-plus";
+import { check } from "../tla-ts/src/parallel";
+import { TlaConfigError } from "../tla-ts/src/errors";
+import { getStateSquare, getTestMoves, MAZE_START } from "./src/lib/maze";
+import { getSearch } from "./src/lib/search";
 import { type JsTlaRuntime, prepareHostRuntime } from "../tla-ts/src/typescript/spec/prepare";
 import { BUILT_OUTPUT_LINES, getSourceLanguage, type Precompiled } from "./src/lib/compilation";
 import { getLineMarks } from "./src/lib/line-marks";
@@ -20,7 +24,7 @@ import { getPageFile, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
   Chapter,
-  CompiledExample,
+  CompiledMaze,
   ContentBlock,
   ContentSection,
   Source,
@@ -28,12 +32,12 @@ import type {
 
 const SITE_DATA = "virtual:site-data";
 const README_URL = new URL("../../README.md", import.meta.url);
-const EXAMPLE_PATHS = ["./src/examples/maze.ts"];
+const MAZE_PATH = fileURLToPath(new URL("./src/examples/maze.ts", import.meta.url));
 const SNIPPETS_URL = new URL("./snippets/", import.meta.url);
 const EXAMPLE_TEST = `test("the heart is safe", () => {
-  move("up");
-  move("up");
-  move("up");
+${getTestMoves(MAZE_START)
+  .map((move) => `  move("${move.name}");`)
+  .join("\n")}
   expect(heartIsSafe()).toBe(true);
 });
 // ✓ 1 test passed`;
@@ -47,7 +51,7 @@ const BENCHMARK_ROW =
 const getFileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 const getProgramPaths = () =>
-  globSync([...EXAMPLE_PATHS, ...PLAYGROUND_PATHS], {
+  globSync(PLAYGROUND_PATHS, {
     cwd: fileURLToPath(new URL(".", import.meta.url)),
   }).map((path) => fileURLToPath(new URL(path, import.meta.url)));
 
@@ -73,17 +77,36 @@ const packSource = (source: Source, code: string) => {
   return `((styles) => ({ code: ${code}, lines: ${JSON.stringify(lines)}.map((line) => line.map((run) => ({ content: run[0], style: styles[run[1]] }))) }))([${styles.join(",")}])`;
 };
 
-const getExample = (
-  path: string,
+const getMaze = async (
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
-): CompiledExample => {
-  const innerTypescript = readFileSync(path, "utf8").trim();
-  const fileName = getFileName(path);
+): Promise<CompiledMaze> => {
+  const source = readFileSync(MAZE_PATH, "utf8").trim();
+  const fileName = getFileName(MAZE_PATH);
+  const spec = compileJsTla({ source, fileName, files: getPackageFiles() }, getJsTlaRuntime());
+  const graphs: string[] = [];
+  const result = await check({
+    ...spec,
+    dump: { path: "maze.dot", dot: true, actionLabels: true },
+    writeFile: (_path, content) =>
+      graphs.push(typeof content === "string" ? content : new TextDecoder().decode(content)),
+  });
+  if (result.violation?.name !== "heartIsSafe") {
+    throw new TlaConfigError("The maze example must violate heartIsSafe.");
+  }
   return {
     fileName,
-    typescript: highlight(innerTypescript, getSourceLanguage(fileName)),
+    typescript: highlight(source, getSourceLanguage(fileName)),
     test: highlight(EXAMPLE_TEST, "typescript"),
-    sourceMarks: compileOnJsTla(innerTypescript, fileName).sourceMarks,
+    sourceMarks: spec.regions.map((region) => ({
+      name: region.name,
+      start: region.start,
+      end: region.end,
+    })),
+    trace: result.violation.trace.map((step) => ({
+      x: Number(step.state.x),
+      y: Number(step.state.y),
+    })),
+    visited: getSearch(graphs[0], undefined, () => undefined).checkedStates.map(getStateSquare),
   };
 };
 
@@ -272,13 +295,12 @@ const siteData = (): Plugin => ({
   resolveId: (id) => (id === SITE_DATA ? `\0${SITE_DATA}` : undefined),
   async load(id) {
     if (id !== `\0${SITE_DATA}`) return undefined;
-    const paths = EXAMPLE_PATHS.map((path) => fileURLToPath(new URL(path, import.meta.url)));
-    for (const path of [...paths, fileURLToPath(README_URL)]) this.addWatchFile(path);
+    for (const path of [MAZE_PATH, fileURLToPath(README_URL)]) this.addWatchFile(path);
     for (const slug of DOCS_SLUGS)
       this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, DOCS_URL)));
     const highlight = await createHighlighter();
     return [
-      `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
+      `export const maze = ${JSON.stringify(await getMaze(highlight))};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
       `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,

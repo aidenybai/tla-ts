@@ -1,5 +1,5 @@
 declare module "virtual:site-data" {
-  export const examples: import("@/lib/site-data").CompiledExample[];
+  export const maze: import("@/lib/site-data").CompiledMaze;
   export const benchmarks: import("@/lib/site-data").Benchmark[];
   export const prompt: string;
   export const install: import("@/lib/site-data").Source;
