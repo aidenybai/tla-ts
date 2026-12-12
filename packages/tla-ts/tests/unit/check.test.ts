@@ -6734,6 +6734,34 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "CASE x = 0 -> (x' = 1 /\\ y' = y) [] x = 1 -> (x' = 0 /\\ y' = 1)",
+      [
+        "line 5, col 14 to line 5, col 18 of module M: 4",
+        "line 5, col 24 to line 5, col 39 of module M: 2",
+        "line 5, col 45 to line 5, col 71 of module M: 2",
+      ],
+    ],
+    [
+      "CASE (x = 0) -> x' = 1 /\\ y' = y [] (x = 1) -> x' = 0 /\\ y' = 1",
+      [
+        "line 5, col 15 to line 5, col 19 of module M: 4",
+        "line 5, col 25 to line 5, col 40 of module M: 2",
+        "line 5, col 45 to line 5, col 71 of module M: 2",
+      ],
+    ],
+  ])(
+    "locates the arm of Next == %s from its first token to its last, parentheses included, as SANY locates a CASE's $Pair",
+    async (next, lines) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x \\in 0..1 /\\ y = 0\nNext == ${next}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(coverage?.[1]).toEqual(lines);
+    },
+  );
+
   it("counts a CASE guard under ENABLED at the CASE without TLC's warnings that its lookups failed", async () => {
     const warnings: CheckProgress[] = [];
     const result = await check({

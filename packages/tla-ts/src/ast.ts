@@ -115,6 +115,7 @@ interface IfExpression {
 export interface CaseArm {
   condition: Expression;
   body: Expression;
+  range?: SourceRange;
 }
 
 interface CaseExpression {
