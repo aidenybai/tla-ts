@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { createNames } from "../../src/typescript/names";
+import { createNames, getFreshName } from "../../src/typescript/names";
 
 describe("gives each base a name that no earlier name or reserved word takes", () => {
   it("numbers a base past the names that earlier bases took", () => {
@@ -17,5 +17,14 @@ describe("gives each base a name that no earlier name or reserved word takes", (
       "Perms_1",
       "v1",
     ]);
+  });
+
+  it("spells an index the way getFresh spells the same name", () => {
+    const bases = ["value", "value", "value_1", "x_2", "x", "x", "x", "kept", "Perms", "1"];
+    const names = createNames(new Set(["kept"]));
+    const spelled = createNames(new Set(["kept"]));
+    expect(bases.map((base) => getFreshName(base, names.getFreshIndex(base)))).toEqual(
+      bases.map((base) => spelled.getFresh(base)),
+    );
   });
 });
