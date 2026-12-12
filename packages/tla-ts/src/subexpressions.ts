@@ -779,11 +779,17 @@ const getQualifiedSelectors = (
   args: Expression[],
   counts: number[] | undefined,
   lookup: Lookup,
+  getStandardDefinition: Lookup,
 ) => {
   if (!name.includes("!")) return undefined;
   const parts = name.split("!");
   const prefixCount =
-    parts.findIndex((_part, index) => lookup(parts.slice(0, index + 1).join("!"))) + 1;
+    parts.findIndex((_part, index) => {
+      const prefix = parts.slice(0, index + 1).join("!");
+      return (
+        lookup(prefix) ?? (index < parts.length - 1 ? getStandardDefinition(prefix) : undefined)
+      );
+    }) + 1;
   if (prefixCount === 0 || prefixCount === parts.length) return undefined;
   return getNameSelectors(name, args, counts);
 };
@@ -967,9 +973,15 @@ const resolveSubexpressions = (
     mapped.kind === "Subexpression"
       ? mapped.selectors
       : mapped.kind === "Identifier"
-        ? getQualifiedSelectors(mapped.name, [], undefined, lookup)
+        ? getQualifiedSelectors(mapped.name, [], undefined, lookup, getStandardDefinition)
         : mapped.kind === "Apply"
-          ? getQualifiedSelectors(mapped.operator, mapped.args, mapped.argumentCounts, lookup)
+          ? getQualifiedSelectors(
+              mapped.operator,
+              mapped.args,
+              mapped.argumentCounts,
+              lookup,
+              getStandardDefinition,
+            )
           : undefined;
   const first = selectors?.[0];
   const setGeneratedArguments = (count: number) => {
