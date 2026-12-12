@@ -7062,6 +7062,15 @@ ASSUME TLCFP(a) = -887695703
     expect(await getCoverageCounts(definitions, config)).toEqual(expected);
   });
 
+  it("counts no successor of an action whose rebuild fails, as TLC's Tool#getNextStates counts them once it has them all", async () => {
+    expect(
+      await getCoverageCounts(
+        "Init == x = 0\nNext == x >= 0 /\\ (x' = x + 1 \\/ (x = 1 /\\ x' = 5 /\\ 1))\nInv == x < 2",
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      ),
+    ).toEqual(["3:3 3", "2:4 3 6 5 6 5 0", "3"]);
+  });
+
   it("rebuilds the initial state of a counterexample that stutters there, as TLC's LiveWorker does", async () => {
     const config = "SPECIFICATION Spec\nPROPERTY P\nCHECK_DEADLOCK FALSE";
     const definitions =
