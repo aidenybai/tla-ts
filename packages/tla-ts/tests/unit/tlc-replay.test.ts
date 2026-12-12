@@ -36,6 +36,7 @@ const getFailure = async (
   const result = await checkSpec(definitions, config, version);
   return {
     callStack: formatCallStack(result.failure?.callStack),
+    liveCallStack: formatCallStack(result.failure?.liveCallStack),
     exitCode: result.failure?.exitCode,
   };
 };
@@ -364,7 +365,7 @@ describe("the call stack of a replayed failure matches TLC", () => {
         "SPECIFICATION Spec\nPROPERTY P",
       ),
     ).toEqual({
-      callStack: ["10.38-10.38", "9.6-9.42", "9.6-9.11", "9.17-9.41", "9.31-9.31"],
+      liveCallStack: ["10.38-10.38", "9.6-9.42", "9.6-9.11", "9.17-9.41", "9.31-9.31"],
       exitCode: 255,
     });
   });
@@ -419,7 +420,41 @@ describe("the call stack of a replayed failure matches TLC", () => {
           `Init == x = 0\nNext == x' = ${next}\nSafe == ${safe}\nBad == ${bad}`,
           `INIT Init\nNEXT Next\nPROPERTY ${properties}`,
         ),
-      ).toEqual({ callStack, exitCode: 255 });
+      ).toEqual({ liveCallStack: callStack, exitCode: 255 });
+    },
+  );
+
+  it.each([
+    ["passes", 2000, undefined, 255, true],
+    [
+      "fails",
+      500,
+      ["6.42-6.105", "6.42-6.74", "6.42-6.63", "6.68-6.74", "6.79-6.105", "6.84-6.105"],
+      75,
+      false,
+    ],
+  ])(
+    "replays a failed liveness check with the main thread's generator and reports the replay when it %s, as TLC does",
+    async (_name, bound, callStack, exitCode, hasOutDegrees) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE n\nInit == n = 0\nA0 == n < 2 /\\ n' = n + 1 /\\ PrintT(<<"A0", n, RandomElement(1..1000)>>)\nA1 == LET d == RandomElement(1..1000) IN PrintT(<<"A1", n, d>>) /\\ d > ${bound} /\\ n' = CHOOSE x \\in {} : TRUE\nB == n' = CHOOSE x \\in {} : TRUE\nNext == A0 \\/ A1\nSpec == Init /\\ [][Next]_n /\\ WF_n(B)\nProp == <>(n = 2)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect([
+        result.failure?.trailingOutput,
+        formatCallStack(result.failure?.liveCallStack),
+        formatCallStack(result.failure?.callStack),
+        result.failure?.exitCode,
+        result.outDegrees !== undefined,
+      ]).toEqual([
+        ['<<"A0", 0, 731>>', '<<"A1", 0, 919>>'],
+        ["9.36-9.36", "7.6-7.32", "7.11-7.32"],
+        callStack,
+        exitCode,
+        hasOutDegrees,
+      ]);
     },
   );
 

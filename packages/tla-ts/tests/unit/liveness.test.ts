@@ -459,7 +459,7 @@ describe("liveness matches TLC", () => {
       result.status,
       result.failure?.message,
       result.failure?.trace?.map((step) => step.state.x),
-      result.failure?.callStack
+      result.failure?.liveCallStack
         ?.filter((expression, index, stack) => expression !== stack[index - 1])
         .map((expression) => {
           const range = expression.location.range;
@@ -1271,7 +1271,7 @@ describe("a fair action that Next splits into matches TLC", () => {
     );
     expect([
       result.failure?.exitCode,
-      result.failure?.callStack?.flatMap((expression, index, stack) => {
+      result.failure?.liveCallStack?.flatMap((expression, index, stack) => {
         const range = expression.location.range;
         return range && expression !== stack[index - 1]
           ? [`${range.start.line}.${range.start.column}-${range.end.line}.${range.end.column}`]
