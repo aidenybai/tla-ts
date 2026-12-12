@@ -848,7 +848,7 @@ const getBoundExplanation = (set: Value, text: string) => {
 
 const checkEnumerable = (set: Value, expression: Expression, version: TlcVersion) => {
   if (!isSetValue(set) || isOverriddenSet(set)) {
-    const text = formatValue(set);
+    const text = prettyPrint(formatValue(set));
     const explanation = version === "1.7.4" ? undefined : getBoundExplanation(set, text);
     throw new TlaEvaluationError(
       explanation === undefined
