@@ -390,6 +390,41 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     },
   );
 
+  it.each([
+    [
+      "at an initial state",
+      "EXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = <<>>\nA == x' = Tail(x)\nB == PrintT(<<\"B\", RandomElement(1..1000)>>) /\\ RandomElement(0..2) # 0 /\\ x' = Append(x, x[1])\nNext == A \\/ B\nSpec == Init /\\ [][Next]_x /\\ WF_x(B)\nProp == []<>(Len(x) < 3)",
+      ['<<"B", 731>>', '<<"B", 919>>'],
+      255,
+    ],
+    [
+      "after it finds a successor",
+      "EXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nA == PrintT(<<\"A\", x, RandomElement(1..1000)>>) /\\ x > 0 /\\ RandomElement(0..2) # 0 /\\ x' = CHOOSE y \\in {} : TRUE\nB == x < 2 /\\ x' = x + 1\nNext == B \\/ A\nSpec == Init /\\ [][Next]_x /\\ WF_x(A)\nProp == []<>(x < 3)",
+      ['<<"A", 1, 773>>', '<<"A", 1, 273>>'],
+      255,
+    ],
+    [
+      "before it finds a successor",
+      "EXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nA == x = 1 /\\ x' = CHOOSE y \\in {} : TRUE\nB == PrintT(<<\"B\", x, RandomElement(1..1000)>>) /\\ x < 2 /\\ x' = x + 1\nNext == A \\/ B\nSpec == Init /\\ [][Next]_x /\\ WF_x(B)\nProp == []<>(x < 3)",
+      ['<<"B", 0, 773>>', '<<"B", 1, 379>>'],
+      75,
+    ],
+  ])(
+    "checks liveness after an action fails %s with the generator of the state TLC's error trace leaves current",
+    async (_name, definitions, output, exitCode) => {
+      const result = await check({
+        source: `---- MODULE M ----\n${definitions}\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect([
+        [...(result.failure?.traceOutput ?? []), ...(result.failure?.trailingOutput ?? [])],
+        result.failure?.exitCode,
+      ]).toEqual([output, exitCode]);
+    },
+  );
+
   it("goes on drawing for the last state whose ALIAS a trace evaluated under -continue, as TLC's Tool#evalAlias leaves it current", async () => {
     const events: unknown[] = [];
     await check({
