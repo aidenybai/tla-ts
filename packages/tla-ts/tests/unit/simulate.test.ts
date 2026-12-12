@@ -846,12 +846,49 @@ it("drops a step under -difftrace whose VIEW repeats the last one's, as TLC's Si
   ]);
 });
 
-it("evaluates the VIEW of both states once per -difftrace comparison, as TLC's Simulator#printBehavior does", () => {
+const getPrintedViewOutputs = (definitions: string, config: string, isDiffTrace: boolean) => {
   const printed: string[] = [];
+  const outputs: unknown[][] = [];
   const status = simulate({
+    source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\n${definitions}\nView == IF PrintT(<<"view", x, TLCGet("level")>>) THEN x ELSE x\n====`,
+    config,
+    seed: 4n,
+    traceDepth: 6,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    isDiffTrace,
+    onSimulation: (output) => {
+      if (output.kind === "behavior") {
+        outputs.push(...output.trace.map((step) => step.aliasOutput ?? []));
+      }
+    },
+    onPrint: (text) => printed.push(text),
+  });
+  return [status, printed, outputs];
+};
+
+it("evaluates the VIEW of both states once per -difftrace comparison, then of the state it prints, before the state, as TLC's Simulator#printBehavior does", () => {
+  expect(
+    getPrintedViewOutputs("Next == x' = x + 1\nInv == x < 2", `${SAFETY_CONFIG}\nVIEW View`, true),
+  ).toEqual([
+    12,
+    [],
+    [
+      ['<<"view", 0, 1>>'],
+      ['<<"view", 1, 2>>', '<<"view", 0, 1>>', '<<"view", 1, 2>>'],
+      ['<<"view", 2, 3>>', '<<"view", 1, 2>>', '<<"view", 2, 3>>'],
+    ],
+  ]);
+});
+
+it("prints what the VIEW prints in the -difftrace comparison that fails, after the states before it, as TLC's Simulator#printBehavior does", () => {
+  const lines: string[] = [];
+  simulate({
     source:
-      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = x + 1\nInv == x < 2\nView == IF PrintT(<<"view", x>>) THEN x ELSE x\n====',
-    config: "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View",
+      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = x + 1\nInv == x < 3\nView == IF PrintT(<<"view", x>>) THEN (IF x < 2 THEN x ELSE x = "s") ELSE x\n====',
+    config: `${SAFETY_CONFIG}\nVIEW View`,
     seed: 4n,
     traceDepth: 6,
     traceCount: 1n,
@@ -859,14 +896,58 @@ it("evaluates the VIEW of both states once per -difftrace comparison, as TLC's S
     isGenerating: false,
     scheduler: "random",
     isDiffTrace: true,
-    onSimulation: () => {},
-    onPrint: (text) => printed.push(text),
+    onSimulation: (output) =>
+      printSimulation(
+        {
+          isTool: false,
+          isDiffTrace: true,
+          version: "master",
+          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          printOutput: (text) => lines.push(text),
+        },
+        output,
+        0,
+      ),
   });
-  expect([status, printed]).toEqual([
-    12,
-    ['<<"view", 1>>', '<<"view", 0>>', '<<"view", 2>>', '<<"view", 1>>'],
+  expect(lines.slice(lines.indexOf("Error: The behavior up to this point is:") + 1)).toEqual([
+    '<<"view", 0>>',
+    "State 1: <Init line 4, col 9 to line 4, col 13 of module M>\nx = 0\n",
+    '<<"view", 1>>',
+    '<<"view", 0>>',
+    '<<"view", 1>>',
+    "State 2: <Next line 5, col 9 to line 5, col 18 of module M>\nx = 1\n",
+    '<<"view", 2>>',
+    'Error: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of integer 2 with non-integer:\n"s"',
   ]);
 });
+
+it.each([
+  [
+    "Next == x' = x + 1\nInv == x < 2",
+    `${SAFETY_CONFIG}\nVIEW View`,
+    [['<<"view", 0, 1>>'], ['<<"view", 1, 2>>'], ['<<"view", 2, 3>>']],
+  ],
+  ["Next == x' = 1 \\div 0\nInv == TRUE", `${SAFETY_CONFIG}\nVIEW View`, [['<<"view", 0, 1>>']]],
+  [
+    'Next == x\' = x + 1\nInv == x < 2\nAlias == [x |-> x + 10, p |-> PrintT(<<"alias", x>>)]',
+    `${SAFETY_CONFIG}\nVIEW View\nALIAS Alias`,
+    [
+      ['<<"alias", 0>>', '<<"view", 10, 1>>'],
+      ['<<"alias", 1>>', '<<"view", 11, 1>>'],
+      ['<<"alias", 2>>', '<<"view", 12, 1>>'],
+    ],
+  ],
+  [
+    "Next == x' = x + 1\nInv == x < 2\nAlias == [y |-> x]",
+    `${SAFETY_CONFIG}\nVIEW View\nALIAS Alias`,
+    [[], [], []],
+  ],
+])(
+  "evaluates the VIEW of each state it prints for %s, after the ALIAS and at level 1 on the alias's state, as TLC's StatePrinter fingerprints it",
+  (definitions, config, outputs) => {
+    expect(getPrintedViewOutputs(definitions, config, false)[2]).toEqual(outputs);
+  },
+);
 
 const FAILING_VIEW =
   "Next == y' = y + 1 /\\ z' = z\nInv == y < 3\nView == IF y < 2 THEN y ELSE y = \"s\"";

@@ -2,6 +2,7 @@ import {
   PROGRESS_INTERVAL,
   type CheckOptions,
   type Clock,
+  type OutputLine,
   type TraceStep,
   type Violation,
 } from "./check";
@@ -116,6 +117,7 @@ export type SimulationOutput =
       levels: number[];
       printedStates: string[];
       printFailure: string | undefined;
+      trailingOutput: OutputLine[];
     }
   | { kind: "error-state"; state: Record<string, Value>; level: number }
   | CoverageOutput
@@ -986,21 +988,42 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   };
   const getDiffTracePositions = (trace: TraceNode[]) => {
     const positions = [0];
+    const comparisons: OutputLine[][] = [[]];
     for (let position = 1; position < trace.length; position++) {
       const current = trace[position].state;
       const last = trace[position - 1].state;
-      try {
-        // Deviation from TLC: TLCStateMut#fingerPrint throws a NullPointerException on the incomplete state of a successor error.
-        if (trace[position].incomplete || !isRepeatedFingerprint(current, last)) {
-          positions.push(position);
+      const compared = capture.captureOutput(() => {
+        try {
+          // Deviation from TLC: TLCStateMut#fingerPrint throws a NullPointerException on the incomplete state of a successor error.
+          if (trace[position].incomplete || !isRepeatedFingerprint(current, last)) {
+            positions.push(position);
+          }
+          return undefined;
+        } catch (error) {
+          return toException(error, trace[position]);
         }
-      } catch (error) {
-        return { positions, failure: toException(error, trace[position]) };
-      }
+      });
+      comparisons.push(compared.lines);
+      if (compared.result) return { positions, comparisons, failure: compared.result };
     }
-    return { positions, failure: undefined };
+    return { positions, comparisons, failure: undefined };
   };
-  const printBehavior = (trace: TraceNode[], positions: number[]) => {
+  // TLC's StatePrinter fingerprints each state it prints through the VIEW. With an ALIAS, that state is the one RecordValue#toState builds at the initial level.
+  const getPrintedViewOutput = (node: TraceNode, printed: Record<string, Value>) => {
+    if (config.view === undefined) return [];
+    const state =
+      config.alias === undefined ? node.state : environment.variables.map((name) => printed[name]);
+    if (state !== node.state) walkedNodes.set(state, { ...node, state, level: 1 });
+    return capture.captureOutput(() => {
+      try {
+        search.getViewState(state);
+      } catch (error) {
+        if (!(error instanceof TlaEvaluationError)) throw error;
+      }
+    }).lines;
+  };
+  // TLC's Simulator#printBehavior fingerprints each step's states, which evaluates the VIEW, as it reaches the step under -difftrace.
+  const printBehavior = (trace: TraceNode[], positions: number[], comparisons: OutputLine[][]) => {
     if (traceDepth === INFINITE_DEPTH) {
       // TLC prints the error state of an unbounded behavior alone, as TLCState#toString does, without the alias.
       const last = trace[trace.length - 1];
@@ -1011,14 +1034,18 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     const printedStates: string[] = [];
     const traceSpecStates: Record<string, string>[] = [];
     let printFailure: string | undefined;
-    for (const position of positions) {
+    for (const [index, position] of positions.entries()) {
       const node = trace[position];
+      const compared = comparisons.slice((positions[index - 1] ?? -1) + 1, position + 1).flat();
       const captured = capture.captureOutput(() => toTraceSteps(trace, [position])[0]);
+      const preceding = [...compared, ...captured.lines];
       const step =
-        captured.lines.length > 0
-          ? { ...captured.result, aliasOutput: captured.lines }
-          : captured.result;
+        preceding.length > 0 ? { ...captured.result, aliasOutput: preceding } : captured.result;
       steps.push(step);
+      // TLC fingerprints only a state with every variable assigned, and an alias through the variables it binds.
+      const isFingerprinted =
+        node.incomplete === undefined &&
+        environment.variables.every((name) => Object.hasOwn(step.state, name));
       try {
         printedStates.push(
           formatFingerprintedState(
@@ -1026,17 +1053,20 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
             options.isDiffTrace && steps.length > 1
               ? getDiffBase(step.state, steps[steps.length - 2].state)
               : undefined,
-            // TLC fingerprints only a state with every variable assigned, and an alias through the variables it binds.
-            node.incomplete === undefined &&
-              environment.variables.every((name) => Object.hasOwn(step.state, name))
-              ? environment.variables.map((name) => step.state[name])
-              : [],
+            isFingerprinted ? environment.variables.map((name) => step.state[name]) : [],
             node.level,
           ),
         );
       } catch (error) {
         printFailure = getTracePrintFailure(error);
         break;
+      }
+      const viewOutput = isFingerprinted ? getPrintedViewOutput(node, step.state) : [];
+      if (viewOutput.length > 0) {
+        steps[steps.length - 1] = {
+          ...step,
+          aliasOutput: [...(step.aliasOutput ?? []), ...viewOutput],
+        };
       }
       if (prepared.getTraceSpec) traceSpecStates.push(formatTraceSpecState(toRecord(node.state)));
     }
@@ -1046,6 +1076,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       levels: positions.map((position) => trace[position].level),
       printedStates,
       printFailure,
+      trailingOutput:
+        printFailure === undefined ? comparisons.slice((positions.at(-1) ?? -1) + 1).flat() : [],
     });
     const traceSpec = prepared.getTraceSpec?.(
       positions.map(
@@ -1076,8 +1108,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     const shown =
       options.isDiffTrace && traceDepth !== INFINITE_DEPTH
         ? getDiffTracePositions(trace)
-        : { positions: trace.map((_node, index) => index), failure: undefined };
-    printBehavior(trace, shown.positions);
+        : { positions: trace.map((_node, index) => index), comparisons: [], failure: undefined };
+    printBehavior(trace, shown.positions, shown.comparisons);
     const failure = shown.failure;
     if (failure) {
       reportMessage(failure.code, failure.message, failure.toolMessage);
