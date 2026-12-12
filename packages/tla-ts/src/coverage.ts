@@ -48,6 +48,7 @@ import {
   isElementOfWith,
   isEmptySet,
   isCostedSet,
+  isFiniteSet,
   isElementOfSetLikeTlc,
   isReducibleSet,
   markStreamedSet,
@@ -1624,6 +1625,56 @@ const chargeIsEmpty = (coverage: Coverage, set: Value): boolean | undefined => {
     }
     default:
       return undefined;
+  }
+};
+
+// TLC's UnionValue#isFinite enumerates the sets it unites, and the other set classes ask their parts whether they are finite and empty.
+export const chargeIsFinite = (coverage: Coverage, set: Value): void => {
+  if (typeof set !== "object") return;
+  switch (set.kind) {
+    case "SequenceSet":
+      chargeIsFinite(coverage, set.base);
+      if (isFiniteSet(set.base)) chargeIsEmpty(coverage, set.base);
+      return;
+    case "Subset":
+      chargeIsFinite(coverage, set.base);
+      return;
+    case "FilteredSet":
+      chargeIsFinite(coverage, set.base);
+      return;
+    case "FunctionSet": {
+      chargeIsFinite(coverage, set.domain);
+      const isFiniteDomain = isFiniteSet(set.domain);
+      if (isFiniteDomain && chargeIsEmpty(coverage, set.domain) !== false) return;
+      chargeIsFinite(coverage, set.range);
+      const isFiniteRange = isFiniteSet(set.range);
+      if (isFiniteRange && chargeIsEmpty(coverage, set.range) !== false) return;
+      if (isFiniteRange && !isFiniteDomain) chargeSize(coverage, set.range);
+      return;
+    }
+    case "RecordSet":
+    case "ProductSet": {
+      const parts = set.kind === "RecordSet" ? set.sets : set.factors;
+      for (let index = 0; index < parts.length; index++) {
+        chargeIsFinite(coverage, parts[index]);
+        if (isFiniteSet(parts[index]) && chargeIsEmpty(coverage, parts[index]) !== false) return;
+      }
+      return;
+    }
+    case "Union": {
+      const size = getKnownSize(set.base);
+      if (size === undefined) return;
+      const sets = getStreamedElements(set.base);
+      const elements = createEnumerator(coverage, set.base, size, false);
+      for (let index = 0; elements.next(); index++) {
+        chargeIsFinite(coverage, sets[index]);
+        if (!isFiniteSet(sets[index])) return;
+      }
+      return;
+    }
+    case "SetOperation":
+      chargeIsFinite(coverage, set.left);
+      if (isFiniteSet(set.left) === (set.operator === "\\cup")) chargeIsFinite(coverage, set.right);
   }
 };
 

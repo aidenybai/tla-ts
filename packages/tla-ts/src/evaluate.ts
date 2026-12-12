@@ -39,6 +39,7 @@ import {
   chargeContexts,
   chargeFunctionConstruction,
   chargeSetOperation,
+  chargeIsFinite,
   chargeSize,
   costCoverage,
   countArgumentTuple,
@@ -3488,23 +3489,24 @@ const compileApply = (
   if (
     coverage &&
     global?.kind === "Builtin" &&
-    global.name === "Cardinality" &&
+    (global.name === "Cardinality" || global.name === "IsFiniteSet") &&
     global.evaluateUnary &&
     args.length === 1 &&
     isValueArgument(args[0], environment)
   ) {
     const set = getEvaluator(args[0], environment);
-    const cardinality = global.evaluateUnary;
+    const evaluateUnary = global.evaluateUnary;
     const signature = global.signature;
+    const charge = global.name === "Cardinality" ? chargeSize : chargeIsFinite;
     return (context) => {
       const value = set(context);
       const depth = setTrace.sets?.length ?? 0;
       try {
-        chargeSize(coverage, value);
+        charge(coverage, value);
       } catch (error) {
         throw signature === undefined ? error : getJavaFailure(global, signature, error, depth);
       }
-      return cardinality(value);
+      return evaluateUnary(value);
     };
   }
   if (
