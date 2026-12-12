@@ -577,7 +577,7 @@ const getActions = (
     const head = builtin && getStandardHead(builtin.name, environment);
     actions.push(
       builtin && (head || builtin.arity === 0)
-        ? { ...createSplitAction(), name: resolveSynonym(builtin.name), head }
+        ? { ...createSplitAction(), name: resolveSynonym(builtin.name), head, parameters: [] }
         : createSplitAction(),
     );
     return;

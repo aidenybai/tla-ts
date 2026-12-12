@@ -17267,32 +17267,50 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
-  it("names an action of TRUE after TRUE, as TLC's Tool#getActionsAppl names an operator it can't enter", async () => {
-    const result = await check({
-      source:
-        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStp == x < 2 /\\ x' = x + 1\nInit == x = 0\nNext == Stp \\/ TRUE\n====",
-      config: "INIT Init\nNEXT Next",
-      coverage: 1,
-    });
-    expect([
-      result.failure?.message,
-      result.failure?.trace.map((step) => step.label),
-      result.generatedStates,
-      result.coverage?.relations.flatMap((relation) =>
-        relation.kind === "next"
-          ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
-          : [],
-      ),
-    ]).toEqual([
-      "Successor state is not completely specified by action TRUE of the next-state relation. The following variable is not defined: x.\n",
-      [undefined, "TRUE line 6, col 16 to line 6, col 19 of module M"],
-      3,
-      [
-        "<Stp line 4, col 1 to line 4, col 3 of module M>: 1:2",
-        "<Action line 6, col 16 to line 6, col 19 of module M>: 0:2",
-      ],
-    ]);
-  });
+  it.each([
+    [
+      "Stp \\/ TRUE",
+      "TRUE",
+      "TRUE line 7, col 16 to line 7, col 19 of module M",
+      "<Action line 7, col 16 to line 7, col 19 of module M>: 0:2",
+    ],
+    [
+      "Op(1)",
+      "TRUE",
+      "TRUE line 5, col 17 to line 5, col 20 of module M",
+      "<Action line 5, col 17 to line 5, col 20 of module M>: 0:2",
+    ],
+    [
+      "Op2(1)",
+      "\\geq",
+      "\\geq line 6, col 19 to line 6, col 24 of module M",
+      "<\\geq line 23, col 1 to line 23, col 8 of module Naturals (6 19 6 24)>: 0:2",
+    ],
+  ])(
+    "names the action of a built-in in Next == %s after the built-in, without the caller's parameters, as TLC's Tool#getActionsAppl does",
+    async (next, action, label, builtinRelation) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStp == x < 2 /\\ x' = x + 1\nOp(i) == Stp \\/ TRUE\nOp2(i) == Stp \\/ (x >= 0)\nNext == ${next}\nInit == x = 0\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.trace.map((step) => step.label),
+        result.generatedStates,
+        result.coverage?.relations.flatMap((relation) =>
+          relation.kind === "next"
+            ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+            : [],
+        ),
+      ]).toEqual([
+        `Successor state is not completely specified by action ${action} of the next-state relation. The following variable is not defined: x.\n`,
+        [undefined, label],
+        3,
+        ["<Stp line 4, col 1 to line 4, col 3 of module M>: 1:2", builtinRelation],
+      ]);
+    },
+  );
 
   it("reports a variable that stands as the whole next-state relation, where TLC's Tool#getActionsAppl throws a ClassCastException", async () => {
     await expect(
