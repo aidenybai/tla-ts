@@ -415,7 +415,10 @@ export const createTraceBuilder = (context: TraceContext) => {
           ? runtime.runWithNewRandom(() => getStepAlias(alias))
           : getStepAlias(alias);
       if (aliased && traceOptions.isCurrentKept && position === last && !step.result.isMissed) {
-        runtime.keepStateObject(states[path[last - 1]], stateObjects[last], steps[last].state);
+        runtime.keepStateObject(states[path[last - 1]], {
+          stateObject: stateObjects[last],
+          state: steps[last].state,
+        });
       }
       const fingerprinted = getPrintedFingerprint(position, aliased?.result);
       return {
@@ -450,22 +453,15 @@ export const createTraceBuilder = (context: TraceContext) => {
     const printed = traceFailure ? steps.slice(0, last) : steps;
     // Deviation from TLC: Worker#doPostCondition rebuilds the states it doesn't read from the trace file with no worker id, so Trace in their alias fails with an ArrayIndexOutOfBoundsException.
     const writtenEnd = known === 2 && !traceOptions.isSuccessorWritten ? last - 1 : last;
+    const postconditionAliasObjects = printed.map(() => ({}));
     const getAliases = (isPostcondition = false, end = printed.length) =>
       alias === undefined
         ? []
         : printed.slice(0, end).map((_step, position) =>
-            getAlias(
-              alias,
-              position,
-              {},
-              {
-                isPathRebuilt:
-                  isPostcondition &&
-                  context.isTraceRebuilt &&
-                  position > 0 &&
-                  position < writtenEnd,
-              },
-            ),
+            getAlias(alias, position, isPostcondition ? postconditionAliasObjects[position] : {}, {
+              isPathRebuilt:
+                isPostcondition && context.isTraceRebuilt && position > 0 && position < writtenEnd,
+            }),
           );
     const aliases = inTurnAliases ?? getAliases();
     const getAliasOutput = (position: number) => aliases[position]?.lines ?? [];
@@ -515,6 +511,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     const rebuiltLast = isRebuiltAgain
       ? findPositionAction(last, {
           drawnFrom: known === 2 ? states[path[last - 1]] : undefined,
+          stateObject: postconditionObjects[last - 1],
           isHeld: true,
           isMissKept,
         })
@@ -549,6 +546,30 @@ export const createTraceBuilder = (context: TraceContext) => {
       : rebuilt > 0
         ? [initialOutput, ...outputs.slice(1, rebuilt), prefix.seedOutput].flat()
         : [];
+    // TLC's setErrState clears the current state, and printTrace and Worker#doPostCondition make current each state they rebuild a step from or evaluate the ALIAS on.
+    if (
+      known > 0 &&
+      !is174 &&
+      !traceOptions.isCurrentKept &&
+      path.length > 0 &&
+      !traceFailure &&
+      missedPosition === undefined
+    ) {
+      const aliasEnd = postconditionAliases.length - 1;
+      runtime.keepStateObject(
+        states[path[path.length - 1]],
+        aliasEnd >= 0
+          ? { stateObject: postconditionAliasObjects[aliasEnd], state: steps[aliasEnd].state }
+          : isRebuiltAgain
+            ? {
+                stateObject: known === 2 ? states[path[last - 1]] : postconditionObjects[last - 1],
+                state: steps[last - 1].state,
+              }
+            : last === 0
+              ? undefined
+              : { stateObject: seedObject, state: steps[seedPosition].state },
+      );
+    }
     return {
       trace: printed.map((step, position) => {
         const action = stepActions[position].result.action;
@@ -709,7 +730,11 @@ export const createTraceBuilder = (context: TraceContext) => {
       ...(viewOutput.length > 0 && { aliasOutput: viewOutput }),
     };
     const alias = config.alias;
-    if (alias === undefined || traceOptions.isPrintedOnly) return { trace: [step], traceOutput };
+    if (alias === undefined || traceOptions.isPrintedOnly) {
+      // TLC's setErrState clears the current state, and printTrace makes none current for an initial state.
+      if (!is174) runtime.keepStateObject(state, undefined);
+      return { trace: [step], traceOutput };
+    }
     const aliased = getAliasState(alias, state, state, 1, () => [state]);
     context.tracedSteps.set(step, { state: step.state, action: undefined, alias: aliased.result });
     return { trace: [step], traceOutput: [...traceOutput, ...aliased.lines] };

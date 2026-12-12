@@ -13,10 +13,14 @@ export interface ExportChecks {
   mark: (index: number) => void;
 }
 
-interface KeptStateObject {
-  searchState: Value[];
+export interface StateObject {
   stateObject: object;
   state: Value[];
+}
+
+interface KeptStateObject {
+  searchState: Value[];
+  current: StateObject | undefined;
 }
 
 export interface CheckerRuntime {
@@ -32,7 +36,7 @@ export interface CheckerRuntime {
   getRandom: () => JavaRandom;
   reseedRandom: () => void;
   runWithStateObject: <Result>(stateObject: object, evaluate: () => Result) => Result;
-  keepStateObject: (searchState: Value[], stateObject: object, state: Value[]) => void;
+  keepStateObject: (searchState: Value[], current: StateObject | undefined) => void;
   runWithNewRandom: <Result>(evaluate: () => Result) => Result;
   runWithCurrentState: <Result>(state: Value[] | undefined, evaluate: () => Result) => Result;
   runWithEvalControl: <Result>(control: EvalControl, evaluate: () => Result) => Result;
@@ -86,14 +90,16 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
   let isWorkerStateSet = false;
   let workerState: Value[] | undefined;
   const setSeedState = (state: Value[]) => {
-    // TLC's Tool#evalAlias leaves the state it evaluates current, so the search draws for that state's object until it takes its next state.
+    // TLC's setErrState clears the current state and printing a trace makes another current, so the search draws for that state's object, or without reseeding, until it takes its next state.
     const keptObject =
       currentObject === undefined && kept?.searchState === state ? kept : undefined;
+    if (keptObject && !keptObject.current) return;
+    const keptCurrent = keptObject?.current;
     // TLC's TLCStateRandom reseeds when it draws for another state object, and each state TLC rebuilds is a new object.
-    const stateObject = keptObject?.stateObject ?? currentObject ?? state;
+    const stateObject = keptCurrent?.stateObject ?? currentObject ?? state;
     if (stateObject === seededObject) return;
     seededObject = stateObject;
-    seedState = keptObject?.state ?? state;
+    seedState = keptCurrent?.state ?? state;
   };
   const runtime: CheckerRuntime = {
     getLevel: () => 0,
@@ -136,8 +142,8 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
         currentObject = outer;
       }
     },
-    keepStateObject: (searchState, stateObject, state) => {
-      kept = { searchState, stateObject, state };
+    keepStateObject: (searchState, current) => {
+      kept = { searchState, current };
     },
     runWithNewRandom: (evaluate) => {
       const random = workerRandom;
