@@ -2609,6 +2609,51 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it.each([
+    [
+      'Assert(x < 2, "big")',
+      [
+        "line 6, col 18 to line 6, col 37 of module M: 6",
+        "|line 6, col 25 to line 6, col 29 of module M: 8",
+        "line 6, col 42 to line 6, col 51 of module M: 6",
+      ],
+    ],
+    [
+      "10 \\div (2 - x) > 0",
+      [
+        "line 6, col 18 to line 6, col 36 of module M: 6",
+        "|line 6, col 18 to line 6, col 32 of module M: 8",
+        "line 6, col 41 to line 6, col 50 of module M: 6",
+      ],
+    ],
+    [
+      "Ok(x)",
+      [
+        "line 4, col 10 to line 4, col 28 of module M: 6",
+        "|line 4, col 10 to line 4, col 24 of module M: 8",
+        "line 6, col 21 to line 6, col 21 of module M: 8",
+        "line 6, col 27 to line 6, col 36 of module M: 6",
+      ],
+    ],
+  ])(
+    "counts the conjunct %s that throws only where it completes, as TLC's Tool#getNextStates does",
+    async (conjunct, lines) => {
+      expect(
+        await getCoverageLines(
+          `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nOk(y) == 10 \\div (2 - y) > 0\nInit == x = 0\nNext == x < 3 /\\ ${conjunct} /\\ x' = x + 1\n====`,
+          "INIT Init\nNEXT Next",
+        ),
+      ).toEqual([
+        ["line 5, col 9 to line 5, col 13 of module M: 3"],
+        [
+          "line 6, col 9 to line 6, col 13 of module M: 6",
+          "|line 6, col 9 to line 6, col 9 of module M: 8",
+          ...lines,
+        ],
+      ]);
+    },
+  );
+
   it("covers a CASE of 1,000 arms by finding each arm's node by its expression, as TLC's OpApplNodeWrapper#get does", async () => {
     const arms = Array.from({ length: 1000 }, (_value, index) => `x = ${-1 - index} -> 0`);
     const result = await check({
