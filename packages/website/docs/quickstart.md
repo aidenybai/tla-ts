@@ -74,7 +74,7 @@ This list of states is a trace. It is the sequence of calls that breaks the inva
 
 The last line names a file. A failing run writes `Program_TTrace_<number>.tla` and a matching `.bin` file into the folder. They hold the trace as a TLA+ specification. You can delete them.
 
-[Reading a failure](/book/reading-a-failure) covers every part of this output.
+[Reading a failure](/docs/reading-a-failure) covers every part of this output.
 
 ## Fix the counter
 
@@ -122,4 +122,4 @@ A passing run writes no trace files.
 
 ## Next step
 
-The words state, action, invariant and trace each have a precise meaning. [Concepts](/book/concepts) defines them with this same counter, and adds parameters, deadlock and liveness.
+The words state, action, invariant and trace each have a precise meaning. [Concepts](/docs/concepts) defines them with this same counter, and adds parameters, deadlock and liveness.

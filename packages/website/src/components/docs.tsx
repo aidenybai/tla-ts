@@ -1,7 +1,7 @@
 import { IconChevronSm } from "@pierre/icons";
 import { useId, useState, type ReactNode } from "react";
 import { cn } from "cn";
-import { BOOK_GROUPS, BOOK_SLUGS, getBookRoute } from "@/lib/book";
+import { DOCS_GROUPS, DOCS_SLUGS, getDocsRoute } from "@/lib/docs";
 
 const LINK_CLASS_NAME =
   "rounded-xs text-sm text-faint transition-colors duration-150 ease-out hover:text-prose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint";
@@ -10,7 +10,7 @@ interface PartProps {
   children: ReactNode;
 }
 
-const BookRoot = (props: PartProps) => (
+const DocsRoot = (props: PartProps) => (
   <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">{props.children}</main>
 );
 
@@ -19,7 +19,7 @@ interface PagesProps {
   titles: Record<string, string>;
 }
 
-const BookPages = (props: PagesProps) => {
+const DocsPages = (props: PagesProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const navigationId = useId();
   return (
@@ -45,20 +45,20 @@ const BookPages = (props: PagesProps) => {
       </div>
       <nav
         id={navigationId}
-        aria-label="Book pages"
+        aria-label="Docs pages"
         className={cn(
           "flex flex-col gap-5 lg:max-h-[calc(100dvh-12rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-2",
           !isOpen && "max-lg:hidden",
         )}
       >
-        {BOOK_GROUPS.map((group) => (
+        {DOCS_GROUPS.map((group) => (
           <section key={group.title} className="flex flex-col">
             <h2 className="pb-1 text-sm text-foreground">{group.title}</h2>
             <ul className="flex flex-col">
               {group.slugs.map((slug) => (
                 <li key={slug}>
                   <a
-                    href={getBookRoute(slug)}
+                    href={getDocsRoute(slug)}
                     aria-current={slug === props.slug ? "page" : undefined}
                     className={cn(
                       LINK_CLASS_NAME,
@@ -77,15 +77,15 @@ const BookPages = (props: PagesProps) => {
   );
 };
 
-const BookTitle = (props: PartProps) => (
+const DocsTitle = (props: PartProps) => (
   <h1 className="font-pixel text-[22px]/8 text-foreground">{props.children}</h1>
 );
 
-const BookSummary = (props: PartProps) => (
+const DocsSummary = (props: PartProps) => (
   <div className="mt-2 text-muted-foreground">{props.children}</div>
 );
 
-const BookBody = (props: PartProps) => (
+const DocsBody = (props: PartProps) => (
   <div className="mt-8 flex flex-col gap-4 [&>section]:mt-6">{props.children}</div>
 );
 
@@ -94,17 +94,17 @@ interface TurnProps {
   titles: Record<string, string>;
 }
 
-const BookTurn = (props: TurnProps) => {
-  const index = BOOK_SLUGS.indexOf(props.slug);
-  const previous = BOOK_SLUGS[index - 1];
-  const next = BOOK_SLUGS[index + 1];
+const DocsTurn = (props: TurnProps) => {
+  const index = DOCS_SLUGS.indexOf(props.slug);
+  const previous = DOCS_SLUGS[index - 1];
+  const next = DOCS_SLUGS[index + 1];
   return (
     <nav aria-label="Previous and next page" className="mt-16 flex justify-between gap-6 text-sm">
       {previous === undefined ? (
         <span />
       ) : (
         <a
-          href={getBookRoute(previous)}
+          href={getDocsRoute(previous)}
           className={cn(LINK_CLASS_NAME, "flex flex-col gap-1 py-1")}
         >
           <span>Previous</span>
@@ -113,7 +113,7 @@ const BookTurn = (props: TurnProps) => {
       )}
       {next !== undefined && (
         <a
-          href={getBookRoute(next)}
+          href={getDocsRoute(next)}
           className={cn(LINK_CLASS_NAME, "flex flex-col items-end gap-1 py-1 text-right")}
         >
           <span>Next</span>
@@ -124,11 +124,11 @@ const BookTurn = (props: TurnProps) => {
   );
 };
 
-export const Book = {
-  Root: BookRoot,
-  Pages: BookPages,
-  Title: BookTitle,
-  Summary: BookSummary,
-  Body: BookBody,
-  Turn: BookTurn,
+export const Docs = {
+  Root: DocsRoot,
+  Pages: DocsPages,
+  Title: DocsTitle,
+  Summary: DocsSummary,
+  Body: DocsBody,
+  Turn: DocsTurn,
 };

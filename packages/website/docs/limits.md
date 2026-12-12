@@ -34,7 +34,7 @@ State 2: <setLevel(5) line 699, col 19 to line 699, col 66 of module ProgramCode
 level = 5
 ```
 
-A pass means no violation exists within the values TLA-ts tried. [Types and bounds](/book/types-and-bounds) lists those values. Put the boundary values of your code into the types as literals.
+A pass means no violation exists within the values TLA-ts tried. [Types and bounds](/docs/types-and-bounds) lists those values. Put the boundary values of your code into the types as literals.
 
 ## The state count grows with every type you widen
 
@@ -92,7 +92,7 @@ Error: The first argument of Assert evaluated to FALSE; the second argument was:
 "tla-ts can't check a model whose states never end: an action counts count on at each step, and the check stopped after every state within 20 steps"
 ```
 
-TLA-ts recognizes this counting pattern. A model whose state grows another way can run until you stop it. Give every action that grows the state a guard, or cut the search with `@constraint` from [Temporal properties](/book/temporal-properties).
+TLA-ts recognizes this counting pattern. A model whose state grows another way can run until you stop it. Give every action that grows the state a guard, or cut the search with `@constraint` from [Temporal properties](/docs/temporal-properties).
 
 ## Code TLA-ts doesn't call
 
@@ -157,4 +157,4 @@ balances = [alice |-> 1, bob |-> 2]
 
 The same holds for a separate model. A pass on `bank.tla.ts` covers the model, and it covers `bank.ts` only as far as the model calls it.
 
-Next, read [Finding a race](/book/finding-a-race) for a worked model from start to finish.
+Next, read [Finding a race](/docs/finding-a-race) for a worked model from start to finish.

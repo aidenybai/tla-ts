@@ -69,7 +69,7 @@ The frame lists the variables, the actions in `Next` and the invariants. It leav
 
 ## The generated module
 
-To read the module itself, call `compile` from the [API](/book/api) and print `spec.source`:
+To read the module itself, call `compile` from the [API](/docs/api) and print `spec.source`:
 
 ```ts
 const spec = await compile({ source, fileName: "counter.ts" });
@@ -157,4 +157,4 @@ No stage starts a JVM or a solver from your `PATH`.
 
 ## Next step
 
-[Compatibility with TLC and tlapm](/book/tlc-compatibility) covers how closely the ports follow the reference tools. [Benchmarks](/book/benchmarks) has the timings against TLC.
+[Compatibility with TLC and tlapm](/docs/tlc-compatibility) covers how closely the ports follow the reference tools. [Benchmarks](/docs/benchmarks) has the timings against TLC.

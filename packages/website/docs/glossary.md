@@ -1,6 +1,6 @@
 # Glossary
 
-One-line meanings of the terms this book uses, in the sense TLA-ts uses them. The examples refer to a counter with one state variable, `count`.
+One-line meanings of the terms these docs use, in the sense TLA-ts uses them. The examples refer to a counter with one state variable, `count`.
 
 ## Terms
 
@@ -42,4 +42,4 @@ count = 0
 
 `Invariant Small` is the invariant. The numbered `State` blocks are the trace. The line `4 states generated, 4 distinct states found` reports the distinct states.
 
-[Concepts](/book/concepts) explains these terms in order with one example.
+[Concepts](/docs/concepts) explains these terms in order with one example.

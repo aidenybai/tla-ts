@@ -6,7 +6,7 @@
   font-family: "OpenMono Fallback";
   /* A browser finds a local font by its full name, not its family's. */
   src:
-    local("Menlo Regular"), local("Menlo-Regular"), local("DejaVu Sans Mono Book"),
+    local("Menlo Regular"), local("Menlo-Regular"), local("DejaVu Sans Mono Docs"),
     local("DejaVu Sans Mono");
   size-adjust: 99.659%;
   ascent-override: 96.83%;

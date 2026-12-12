@@ -1,6 +1,6 @@
 # Introduction
 
-TLA-ts formally verifies TypeScript by transpiling it to TLA+ and model checking it. This page covers what it checks, what it doesn't, who it's for, and what's in this book.
+TLA-ts formally verifies TypeScript by transpiling it to TLA+ and model checking it. This page covers what it checks, what it doesn't, who it's for, and what's in these docs.
 
 ## What TLA-ts is
 
@@ -23,7 +23,7 @@ export const small = () => count < 3;
 
 The top-level `let` is the state. The exported function that changes state is an action. The exported function that returns a boolean is an invariant, which is a property that must hold in every state.
 
-Run `npx tla counter.ts` and the run fails. TLA-ts prints the three calls to `increment` that take `count` from 0 to 3. [Check your first file](/book/quickstart) shows the full output.
+Run `npx tla counter.ts` and the run fails. TLA-ts prints the three calls to `increment` that take `count` from 0 to 3. [Check your first file](/docs/quickstart) shows the full output.
 
 ## What it checks that tests don't
 
@@ -31,7 +31,7 @@ A test runs one sequence of calls that you chose. It passes if that sequence beh
 
 TLA-ts doesn't ask you for the sequence. It calls every exported action from every state it has reached, with every value of the action's parameter types. It tests each invariant in each new state. When an invariant returns `false`, TLA-ts prints the calls that led there.
 
-The search is exhaustive over a bounded model. Bounded means each type has a small, fixed set of values. A `number` parameter takes the integers from -3 to 3, and a union of literals takes each literal. [Types and bounds](/book/types-and-bounds) lists every type.
+The search is exhaustive over a bounded model. Bounded means each type has a small, fixed set of values. A `number` parameter takes the integers from -3 to 3, and a union of literals takes each literal. [Types and bounds](/docs/types-and-bounds) lists every type.
 
 The model is the code. TLA-ts rebuilds the TLA+ module from the TypeScript file on every run. There is no separate specification file to keep in sync.
 
@@ -44,26 +44,26 @@ TLA-ts is an early research preview. Know these limits before you rely on a pass
 - Some programs have more states than a run can finish.
 - Model checking doesn't replace tests, end-to-end tests or observability. Each one checks a different part of a program.
 
-[Limits](/book/limits) covers these in detail.
+[Limits](/docs/limits) covers these in detail.
 
 ## Who it's for
 
-This book has two kinds of reader:
+These docs have two kinds of reader:
 
 - TypeScript developers who don't know formal verification. You write no TLA+ and no proofs. You export a function that says what must stay true, then run one command.
 - TLA+ users who want TLC and the TLA+ proof manager (tlapm) without the Java virtual machine. `npx tla Counter.tla` checks a specification, and `npx tla tlapm Module.tla` proves a module.
 
-You can also hand the work to a coding agent. The translation is an ordinary program and not a model call, so it costs no tokens. [Use TLA-ts with a coding agent](/book/coding-agents) has the prompt.
+You can also hand the work to a coding agent. The translation is an ordinary program and not a model call, so it costs no tokens. [Use TLA-ts with a coding agent](/docs/coding-agents) has the prompt.
 
-## What's in this book
+## What's in these docs
 
-The book has six parts:
+The docs have six parts:
 
-- Start here: this page, [Installation](/book/installation), [Check your first file](/book/quickstart) and [Concepts](/book/concepts).
-- Checking TypeScript: how to write state, actions, invariants and temporal properties, and how to read a failure. Start with [State and actions](/book/state-and-actions).
-- TLA+: checking specifications and proving modules. Start with [Checking TLA+](/book/checking-tla).
-- Guides: worked tasks such as [Find a race condition](/book/finding-a-race) and [Run TLA-ts in continuous integration](/book/continuous-integration).
-- Reference: the [command line](/book/cli), the [API](/book/api), the [errors](/book/errors) and a [glossary](/book/glossary).
-- Project: [How it works](/book/how-it-works), [Benchmarks](/book/benchmarks) and [Contributing](/book/contributing).
+- Start here: this page, [Installation](/docs/installation), [Check your first file](/docs/quickstart) and [Concepts](/docs/concepts).
+- Checking TypeScript: how to write state, actions, invariants and temporal properties, and how to read a failure. Start with [State and actions](/docs/state-and-actions).
+- TLA+: checking specifications and proving modules. Start with [Checking TLA+](/docs/checking-tla).
+- Guides: worked tasks such as [Find a race condition](/docs/finding-a-race) and [Run TLA-ts in continuous integration](/docs/continuous-integration).
+- Reference: the [command line](/docs/cli), the [API](/docs/api), the [errors](/docs/errors) and a [glossary](/docs/glossary).
+- Project: [How it works](/docs/how-it-works), [Benchmarks](/docs/benchmarks) and [Contributing](/docs/contributing).
 
-Next, [install TLA-ts](/book/installation) or go straight to [Check your first file](/book/quickstart), which needs no install.
+Next, [install TLA-ts](/docs/installation) or go straight to [Check your first file](/docs/quickstart), which needs no install.

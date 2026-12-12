@@ -177,4 +177,4 @@ Each option below ran against the specs on this page.
 
 You can pass more than one spec, or a quoted glob such as `'S*.tla'`. TLA-ts then prints `Checking Counter.tla with Counter.cfg` before each one. The exit code is the first one that isn't 0.
 
-The full list of options and exit codes is in the [CLI reference](/book/cli).
+The full list of options and exit codes is in the [CLI reference](/docs/cli).

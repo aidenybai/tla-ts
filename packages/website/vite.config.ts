@@ -15,7 +15,7 @@ import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
 import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript/system";
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
-import { BOOK_GROUPS, BOOK_ROUTE, BOOK_SLUGS, getBookRoute, getBookSlug } from "./src/lib/book";
+import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
 import { getPageFile, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
@@ -202,13 +202,13 @@ const getSnippets = (highlight: Awaited<ReturnType<typeof createHighlighter>>) =
   );
 
 const ORIGIN = "https://tla-ts.com";
-const BOOK = "virtual:book";
-const BOOK_URL = new URL("./book/", import.meta.url);
+const DOCS = "virtual:docs";
+const DOCS_URL = new URL("./docs/", import.meta.url);
 const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 
 const readChapter = (slug: string) => {
-  const groups = CHAPTER.exec(readFileSync(new URL(`${slug}.md`, BOOK_URL), "utf8"))?.groups;
-  if (!groups) throw new Error(`book/${slug}.md needs a title and a summary`);
+  const groups = CHAPTER.exec(readFileSync(new URL(`${slug}.md`, DOCS_URL), "utf8"))?.groups;
+  if (!groups) throw new Error(`docs/${slug}.md needs a title and a summary`);
   return groups;
 };
 
@@ -229,14 +229,14 @@ const getChapter = (
   };
 };
 
-const BOOK_LINK = /\]\((?<route>\/book(?:\/[a-z-]+)?)(?<hash>#[^)]*)?\)/g;
+const DOCS_LINK = /\]\((?<route>\/docs(?:\/[a-z-]+)?)(?<hash>#[^)]*)?\)/g;
 
-const getChapterFile = (slug: string) => `${getBookRoute(slug).slice(1)}.md`;
+const getChapterFile = (slug: string) => `${getDocsRoute(slug).slice(1)}.md`;
 
 const getLlms = () =>
   readFileSync(new URL("./llms.txt", import.meta.url), "utf8").replace(
-    "%BOOK%",
-    BOOK_GROUPS.map(
+    "%DOCS%",
+    DOCS_GROUPS.map(
       (group) =>
         `### ${group.title}\n\n${group.slugs
           .map((slug) => {
@@ -247,16 +247,16 @@ const getLlms = () =>
     ).join("\n\n"),
   );
 
-const book = (): Plugin => ({
-  name: "book",
-  resolveId: (id) => (id === BOOK ? `\0${BOOK}` : undefined),
+const docs = (): Plugin => ({
+  name: "docs",
+  resolveId: (id) => (id === DOCS ? `\0${DOCS}` : undefined),
   async load(id) {
-    if (id !== `\0${BOOK}`) return undefined;
-    for (const slug of BOOK_SLUGS)
-      this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BOOK_URL)));
+    if (id !== `\0${DOCS}`) return undefined;
+    for (const slug of DOCS_SLUGS)
+      this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, DOCS_URL)));
     const highlight = await createHighlighter();
     return `export const chapters = ${JSON.stringify(
-      Object.fromEntries(BOOK_SLUGS.map((slug) => [slug, getChapter(slug, highlight)])),
+      Object.fromEntries(DOCS_SLUGS.map((slug) => [slug, getChapter(slug, highlight)])),
     )};`;
   },
 });
@@ -504,21 +504,21 @@ const logoFiles = (): Plugin => ({
   },
 });
 
-const ROUTES = ["/playground", "/blog", BOOK_ROUTE];
-const CHAPTER_ROUTES = BOOK_SLUGS.slice(1).map(getBookRoute);
-const BOOK_TITLE = "%BOOK_TITLE%";
-const BOOK_SUMMARY = "%BOOK_SUMMARY%";
-const BOOK_PATH = "%BOOK_PATH%";
+const ROUTES = ["/playground", "/blog", DOCS_ROUTE];
+const CHAPTER_ROUTES = DOCS_SLUGS.slice(1).map(getDocsRoute);
+const DOCS_TITLE = "%DOCS_TITLE%";
+const DOCS_SUMMARY = "%DOCS_SUMMARY%";
+const DOCS_PATH = "%DOCS_PATH%";
 
 const escapeHtml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 
-const fillBookHead = (html: string, route: string) => {
-  const chapter = readChapter(getBookSlug(route));
+const fillDocsHead = (html: string, route: string) => {
+  const chapter = readChapter(getDocsSlug(route));
   return html
-    .replaceAll(BOOK_TITLE, escapeHtml(chapter.title))
-    .replaceAll(BOOK_SUMMARY, escapeHtml(chapter.summary.replaceAll("`", "")))
-    .replaceAll(BOOK_PATH, route);
+    .replaceAll(DOCS_TITLE, escapeHtml(chapter.title))
+    .replaceAll(DOCS_SUMMARY, escapeHtml(chapter.summary.replaceAll("`", "")))
+    .replaceAll(DOCS_PATH, route);
 };
 
 const loadPrerender = async () => {
@@ -541,19 +541,19 @@ const VERSION_FILE = "version.txt";
 const getVersion = () =>
   `${JSON.parse(readFileSync(new URL("../tla-ts/package.json", import.meta.url), "utf8")).version}\n`;
 
-let bookShell = "";
+let docsShell = "";
 
 const pages = (): Plugin => ({
   name: "pages",
   generateBundle() {
     this.emitFile({ type: "asset", fileName: VERSION_FILE, source: getVersion() });
     this.emitFile({ type: "asset", fileName: "llms.txt", source: getLlms() });
-    for (const slug of BOOK_SLUGS) {
+    for (const slug of DOCS_SLUGS) {
       this.emitFile({
         type: "asset",
         fileName: getChapterFile(slug),
-        source: readFileSync(new URL(`${slug}.md`, BOOK_URL), "utf8").replace(
-          BOOK_LINK,
+        source: readFileSync(new URL(`${slug}.md`, DOCS_URL), "utf8").replace(
+          DOCS_LINK,
           `](${ORIGIN}$<route>.md$<hash>)`,
         ),
       });
@@ -572,7 +572,7 @@ const pages = (): Plugin => ({
     server.middlewares.use((request, _response, next) => {
       const route = request.url?.replace(/\/$/, "");
       if (route !== undefined && ROUTES.includes(route)) request.url = `${route}.html`;
-      if (route !== undefined && CHAPTER_ROUTES.includes(route)) request.url = `${BOOK_ROUTE}.html`;
+      if (route !== undefined && CHAPTER_ROUTES.includes(route)) request.url = `${DOCS_ROUTE}.html`;
       next();
     });
   },
@@ -581,8 +581,8 @@ const pages = (): Plugin => ({
     async handler(html, context) {
       if (context.server) {
         const requested = context.originalUrl?.replace(/[?#].*$/, "").replace(/\/$/, "");
-        return context.path === `${BOOK_ROUTE}.html`
-          ? fillBookHead(html, CHAPTER_ROUTES.find((route) => route === requested) ?? BOOK_ROUTE)
+        return context.path === `${DOCS_ROUTE}.html`
+          ? fillDocsHead(html, CHAPTER_ROUTES.find((route) => route === requested) ?? DOCS_ROUTE)
           : html;
       }
       const prerender = await loadPrerender();
@@ -613,11 +613,11 @@ const pages = (): Plugin => ({
           const styles = context.bundle?.[fileName];
           return styles?.type === "asset" ? `<style>${styles.source}</style>` : link;
         });
-      if (route !== BOOK_ROUTE) {
+      if (route !== DOCS_ROUTE) {
         return shell.replace(EMPTY_ROOT, `<div id="root">${prerender.getHtml(route)}</div>`);
       }
-      bookShell = shell;
-      return fillBookHead(shell, route).replace(
+      docsShell = shell;
+      return fillDocsHead(shell, route).replace(
         EMPTY_ROOT,
         `<div id="root">${prerender.getHtml(route)}</div>`,
       );
@@ -625,11 +625,11 @@ const pages = (): Plugin => ({
   },
   async writeBundle(options) {
     const prerender = await loadPrerender();
-    mkdirSync(join(options.dir ?? "dist", BOOK_ROUTE), { recursive: true });
+    mkdirSync(join(options.dir ?? "dist", DOCS_ROUTE), { recursive: true });
     for (const route of CHAPTER_ROUTES) {
       writeFileSync(
         join(options.dir ?? "dist", `${route}.html`),
-        fillBookHead(bookShell, route).replace(
+        fillDocsHead(docsShell, route).replace(
           EMPTY_ROOT,
           `<div id="root">${prerender.getHtml(route)}</div>`,
         ),
@@ -643,7 +643,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     siteData(),
-    book(),
+    docs(),
     outlines(),
     compilations(),
     typescriptLibraries(),

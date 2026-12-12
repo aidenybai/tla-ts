@@ -74,7 +74,7 @@ TLA-ts ports TLC, SANY, tlapm, Z3, Zenon and Isabelle. Five rules govern every c
 - Mark each such place with a one-line `// Deviation from <tool>: …` comment and add a test.
 - List each deviation in the pull request.
 
-Any other difference from the reference is a bug to fix. [Compatibility with TLC and tlapm](/book/tlc-compatibility) shows deviations that are in the source today.
+Any other difference from the reference is a bug to fix. [Compatibility with TLC and tlapm](/docs/tlc-compatibility) shows deviations that are in the source today.
 
 Three more rules protect the results a user sees:
 
@@ -106,4 +106,4 @@ Keep each commit and pull request to one concern.
 
 ## Next step
 
-Read `AGENTS.md` in the repository root for the full style guide. Then pick a deviation from the [compatibility page](/book/tlc-compatibility) and read its test to see the pattern a fix follows.
+Read `AGENTS.md` in the repository root for the full style guide. Then pick a deviation from the [compatibility page](/docs/tlc-compatibility) and read its test to see the pattern a fix follows.

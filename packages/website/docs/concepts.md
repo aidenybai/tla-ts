@@ -1,6 +1,6 @@
 # Concepts
 
-This page defines the terms the rest of the book uses: state, action, invariant, check, trace, state space, bounded types, deadlock, safety and liveness. One counter runs through every section.
+This page defines the terms the rest of the docs use: state, action, invariant, check, trace, state space, bounded types, deadlock, safety and liveness. One counter runs through every section.
 
 ## State and actions
 
@@ -23,7 +23,7 @@ This file has one state variable, `count`, and one action, `increment`. TLA-ts c
 
 TLA-ts calls an action with every value of its parameters' types. `by: 1 | 2` has two values, so TLA-ts tries `increment(1)` and `increment(2)` from each state.
 
-Each type has a fixed, finite set of values. A `boolean` has two. A `number` takes the integers from -3 to 3. That bound is what makes the search finite. [Types and bounds](/book/types-and-bounds) has the full table.
+Each type has a fixed, finite set of values. A `boolean` has two. A `number` takes the integers from -3 to 3. That bound is what makes the search finite. [Types and bounds](/docs/types-and-bounds) has the full table.
 
 ## Invariants and traces
 
@@ -134,4 +134,4 @@ With `@fair` on `increment`, the run passes with status 0.
 
 ## Next step
 
-[State and actions](/book/state-and-actions) covers what a top-level `let` can hold, including a `let` without a starting value.
+[State and actions](/docs/state-and-actions) covers what a top-level `let` can hold, including a `let` without a starting value.

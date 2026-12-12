@@ -30,7 +30,7 @@
       "destination": "/blog.html"
     },
     {
-      "source": "/book",
+      "source": "/docs",
       "has": [
         {
           "type": "header",
@@ -38,10 +38,10 @@
           "value": ".*text/markdown.*"
         }
       ],
-      "destination": "/book.md"
+      "destination": "/docs.md"
     },
     {
-      "source": "/book/:slug",
+      "source": "/docs/:slug",
       "has": [
         {
           "type": "header",
@@ -49,15 +49,15 @@
           "value": ".*text/markdown.*"
         }
       ],
-      "destination": "/book/:slug.md"
+      "destination": "/docs/:slug.md"
     },
     {
-      "source": "/book",
-      "destination": "/book.html"
+      "source": "/docs",
+      "destination": "/docs.html"
     },
     {
-      "source": "/book/:slug",
-      "destination": "/book/:slug.html"
+      "source": "/docs/:slug",
+      "destination": "/docs/:slug.html"
     }
   ],
   "headers": [
@@ -96,7 +96,7 @@
       ]
     },
     {
-      "source": "/book",
+      "source": "/docs",
       "headers": [
         {
           "key": "Vary",
@@ -105,7 +105,7 @@
       ]
     },
     {
-      "source": "/book/:slug",
+      "source": "/docs/:slug",
       "headers": [
         {
           "key": "Vary",
@@ -114,7 +114,7 @@
       ]
     },
     {
-      "source": "/book",
+      "source": "/docs",
       "has": [
         {
           "type": "header",
@@ -130,7 +130,7 @@
       ]
     },
     {
-      "source": "/book/:slug",
+      "source": "/docs/:slug",
       "has": [
         {
           "type": "header",
@@ -146,7 +146,7 @@
       ]
     },
     {
-      "source": "/book.md",
+      "source": "/docs.md",
       "headers": [
         {
           "key": "Content-Type",
@@ -155,7 +155,7 @@
       ]
     },
     {
-      "source": "/book/:slug.md",
+      "source": "/docs/:slug.md",
       "headers": [
         {
           "key": "Content-Type",
@@ -171,6 +171,18 @@
           "value": "public, max-age=31536000, immutable"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/book",
+      "destination": "/docs",
+      "permanent": true
+    },
+    {
+      "source": "/book/:slug",
+      "destination": "/docs/:slug",
+      "permanent": true
     }
   ]
 }

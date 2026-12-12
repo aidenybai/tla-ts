@@ -37,7 +37,7 @@ The first table uses one worker, which is the default of `-workers` in both tool
 
 The state counts are part of the result. A distinct state is one the search hasn't seen before. Equal counts mean both checkers found the same number of states, so the times compare the same search.
 
-You can see the same count on a small spec. The counter in [Checking a TLA+ spec](/book/checking-tla) ends with this line:
+You can see the same count on a small spec. The counter in [Checking a TLA+ spec](/docs/checking-tla) ends with this line:
 
 ```text
 4 states generated, 3 distinct states found, 0 states left on queue.
@@ -45,7 +45,7 @@ You can see the same count on a small spec. The counter in [Checking a TLA+ spec
 
 ## Rerun the benchmarks
 
-Clone the repository and install it as [Contributing](/book/contributing) describes. Set `TLA2TOOLS_JAR` to the path of TLC's `tla2tools.jar`, then run one of these commands:
+Clone the repository and install it as [Contributing](/docs/contributing) describes. Set `TLA2TOOLS_JAR` to the path of TLC's `tla2tools.jar`, then run one of these commands:
 
 ```shell
 pnpm --filter tla bench

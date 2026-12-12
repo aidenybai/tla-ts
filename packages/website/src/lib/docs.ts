@@ -1,11 +1,11 @@
-export const BOOK_ROUTE = "/book";
+export const DOCS_ROUTE = "/docs";
 
-interface BookGroup {
+interface DocsGroup {
   title: string;
   slugs: string[];
 }
 
-export const BOOK_GROUPS: BookGroup[] = [
+export const DOCS_GROUPS: DocsGroup[] = [
   { title: "Start here", slugs: ["introduction", "installation", "quickstart", "concepts"] },
   {
     title: "Checking TypeScript",
@@ -25,10 +25,10 @@ export const BOOK_GROUPS: BookGroup[] = [
   { title: "Project", slugs: ["how-it-works", "benchmarks", "contributing"] },
 ];
 
-export const BOOK_SLUGS = BOOK_GROUPS.flatMap((group) => group.slugs);
+export const DOCS_SLUGS = DOCS_GROUPS.flatMap((group) => group.slugs);
 
-export const getBookSlug = (route: string) =>
-  route === BOOK_ROUTE ? BOOK_SLUGS[0] : route.slice(BOOK_ROUTE.length + 1);
+export const getDocsSlug = (route: string) =>
+  route === DOCS_ROUTE ? DOCS_SLUGS[0] : route.slice(DOCS_ROUTE.length + 1);
 
-export const getBookRoute = (slug: string) =>
-  slug === BOOK_SLUGS[0] ? BOOK_ROUTE : `${BOOK_ROUTE}/${slug}`;
+export const getDocsRoute = (slug: string) =>
+  slug === DOCS_SLUGS[0] ? DOCS_ROUTE : `${DOCS_ROUTE}/${slug}`;
