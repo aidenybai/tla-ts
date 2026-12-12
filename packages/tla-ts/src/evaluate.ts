@@ -21,7 +21,7 @@ import {
   type SourceRange,
   type TuplePattern,
 } from "./ast";
-import { getKindString } from "./builtins";
+import { getJavaFailure, getKindString } from "./builtins";
 import {
   TlaInvariantError,
   isVirtualMachineError,
@@ -3495,9 +3495,15 @@ const compileApply = (
   ) {
     const set = getEvaluator(args[0], environment);
     const cardinality = global.evaluateUnary;
+    const signature = global.signature;
     return (context) => {
       const value = set(context);
-      chargeSize(coverage, value);
+      const depth = setTrace.sets?.length ?? 0;
+      try {
+        chargeSize(coverage, value);
+      } catch (error) {
+        throw signature === undefined ? error : getJavaFailure(global, signature, error, depth);
+      }
       return cardinality(value);
     };
   }
