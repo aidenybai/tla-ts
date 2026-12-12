@@ -2871,6 +2871,29 @@ export const step = (n: 0 | 1 | 2) => {
   });
 });
 
+describe("parses string prefixes in the step engine", () => {
+  it("reads the sign, prefix and radix without calling NumberGlobalBuiltin", async () => {
+    const source = `if (parseInt("  -0x2A!") !== -42) throw new Error("hexadecimal");
+if (Number.parseInt("1z?", 36) !== 71) throw new Error("base 36");
+if (!Object.is(parseInt("-000", 10), -0)) throw new Error("negative zero");
+if (!Number.isNaN(parseInt("2", 2))) throw new Error("invalid digit");`;
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCrossed(native, ["NumberGlobalBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("keeps ESNumber's rounding for a base 36 integer beyond the safe range", async () => {
+    const source = `if (parseInt("zzzzzzzzzzr", 36) !== 131621703842267120) throw new Error("rounding");`;
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["NumberGlobalBuiltin"])).toHaveLength(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+});
+
 describe("compares two strings natively", () => {
   const getSource = (expected: number) =>
     `const words = ["", "a", "ab", "b", "B", "\\u{1F600}", "\\uFF61"];
