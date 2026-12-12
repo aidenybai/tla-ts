@@ -4,6 +4,7 @@ import { Code } from "@/components/code";
 import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
 import { CaseStudies } from "@/components/found-bugs";
+import { LiveCheck } from "@/components/live-check";
 import { Post } from "@/components/post";
 import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
@@ -202,26 +203,19 @@ const Page = () => (
             using formal verification to check their systems for bugs.
           </Article.Paragraph>
           <Post.Root
-            status="2102543349102338309"
-            author="Boris Cherny"
-            handle="bcherny"
+            status="2112736749281759566"
+            author="lauren"
+            handle="poteto"
             account="person"
-            date="2026-09-22"
+            date="2026-10-21"
           >
             <p>
-              I used Opus 5.5 to formally verify the Claude Agent SDK using Lean. A couple short
-              prompts = 16 PRs fixing various bugs and race conditions. Video attached.
+              there’s something really cool about asking your agent to draw a statechart
+              (hypothetical example in this image), then using the /create-formal-verification-skill
+              you made with pstack to find bugs through something like TLA+. you can both understand
+              your code better and how the user flow should work, and fix issues users would
+              otherwise see
             </p>
-            <p>
-              TLA+ also works well. I sometimes combine Lean and TLA+ to look for issues around data
-              flow, concurrency, and state mgmt.
-            </p>
-            <p>
-              I don’t know either language well, but Claude is excellent at both. This approach is
-              super useful for formally modeling your code and finding bugs that a human probably
-              wouldn’t have spotted.
-            </p>
-            <p>Is formal verification the future of coding (or at least, bug finding)?</p>
           </Post.Root>
           <Paragraphs>{SHIFT_PARAGRAPHS}</Paragraphs>
           <Article.Aside>
@@ -256,7 +250,7 @@ const Page = () => (
           <Paragraphs>{[WHY_TRANSPILE, WHY_COUNTER]}</Paragraphs>
           <Snippet name="counter.ts.txt" />
           <Paragraphs>{[WHY_CORRECT]}</Paragraphs>
-          <Snippet name="small.ts.txt" />
+          <LiveCheck source={snippets["counter-check.ts.txt"]} fileName="counter.ts" />
           <Paragraphs>{[WHY_RUN]}</Paragraphs>
           <Snippet name="counter-trace.txt" />
           <Paragraphs>{WHY_PARAGRAPHS}</Paragraphs>
@@ -336,6 +330,11 @@ const Page = () => (
               "I did all of this with my agent. For each package, it read the implementation and wrote a small `.tla.ts` model of the relevant state transitions.",
             )}
           </Article.Paragraph>
+          <LiveCheck
+            source={snippets["from.ts.txt"]}
+            fileName="from.ts"
+            tests={snippets["from-test.ts.txt"]}
+          />
           <Article.Paragraph>
             {renderProse(
               "Then, TLA-ts explored the possible orderings and found one where two calls waited at once (one of them never settled). It returned the exact sequence, which the agent used to reproduce the bug in the real implementation.",
