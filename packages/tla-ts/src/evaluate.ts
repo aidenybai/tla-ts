@@ -549,6 +549,47 @@ export const getDomainOperator = (expression: Expression) => (value: Value) => {
   return getDomainLikeTlc(value);
 };
 
+const getCoveredSubset = (
+  coverage: Coverage,
+  subset: (left: Value, right: Value) => Value,
+  leftValue: Value,
+  rightValue: Value,
+): Value => {
+  // TLC's SubsetValue#isSubsetEq reduces SUBSET A \subseteq SUBSET B to A \subseteq B.
+  if (
+    typeof leftValue === "object" &&
+    typeof rightValue === "object" &&
+    leftValue.kind === "Subset" &&
+    rightValue.kind === "Subset" &&
+    isTlcEnumerable(leftValue.base)
+  ) {
+    return getCoveredSubset(coverage, subset, leftValue.base, rightValue.base);
+  }
+  if (
+    typeof leftValue !== "object" ||
+    (leftValue.kind !== "Set" &&
+      leftValue.kind !== "RecordSet" &&
+      leftValue.kind !== "ProductSet" &&
+      leftValue.kind !== "FunctionSet" &&
+      leftValue.kind !== "SetOperation" &&
+      leftValue.kind !== "Union" &&
+      leftValue.kind !== "FilteredSet") ||
+    getValueNode(coverage, leftValue) === undefined
+  ) {
+    return subset(leftValue, rightValue);
+  }
+  if (leftValue.kind !== "Set") return isChargedSubset(coverage, leftValue, rightValue);
+  const elements = leftValue.elements;
+  let drawn = 0;
+  // TLC's SetEnumValue enumerator charges each element it draws, also one whose membership test fails.
+  try {
+    while (drawn < elements.length && coverage.isMember(elements[drawn], rightValue)) drawn++;
+  } finally {
+    costCoverage(coverage, leftValue, drawn + 1);
+  }
+  return drawn === elements.length;
+};
+
 export const getSubsetOperator =
   (expression: Expression, subset: (left: Value, right: Value) => Value) =>
   (left: Value, right: Value) => {
@@ -3471,30 +3512,7 @@ const compileApply = (
     const subset = getSubsetOperator(expression, global.evaluateBinary);
     const coverage = environment.coverage;
     if (!coverage) return (context) => subset(left(context), right(context));
-    return (context) => {
-      const leftValue = left(context);
-      const rightValue = right(context);
-      if (
-        typeof leftValue !== "object" ||
-        (leftValue.kind !== "Set" &&
-          leftValue.kind !== "RecordSet" &&
-          leftValue.kind !== "ProductSet" &&
-          leftValue.kind !== "FunctionSet") ||
-        getValueNode(coverage, leftValue) === undefined
-      ) {
-        return subset(leftValue, rightValue);
-      }
-      if (leftValue.kind !== "Set") return isChargedSubset(coverage, leftValue, rightValue);
-      const elements = leftValue.elements;
-      let drawn = 0;
-      // TLC's SetEnumValue enumerator charges each element it draws, also one whose membership test fails.
-      try {
-        while (drawn < elements.length && coverage.isMember(elements[drawn], rightValue)) drawn++;
-      } finally {
-        costCoverage(coverage, leftValue, drawn + 1);
-      }
-      return drawn === elements.length;
-    };
+    return (context) => getCoveredSubset(coverage, subset, left(context), right(context));
   }
   const coverage = environment.coverage;
   const combine = global?.kind === "Builtin" ? global.evaluateBinary : undefined;
