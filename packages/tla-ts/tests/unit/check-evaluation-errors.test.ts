@@ -244,6 +244,27 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["Init == x \\in [1..2147483647 -> {1}]", ["FunctionSet"]],
+    [
+      "Starts == UNION {[1..n -> {1}] : n \\in {0, 2147483647}}\nInit == x \\in Starts",
+      ["Apply", "SetMap", "FunctionSet"],
+    ],
+  ])(
+    "fails to allocate the domain of a function over 1..2^31 - 1 in %s as TLC's SetOfFcnsValue does",
+    async (definitions, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n${definitions}\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([
+        result.failure?.exitCode,
+        result.failure?.fingerprint?.reason,
+        result.failure?.fingerprint?.sources.map((source) => source.kind),
+      ]).toEqual([75, "Requested array size exceeds VM limit", sources]);
+    },
+  );
+
   it("draws each element of a set once for RandomSubset with more picks than elements, as TLC's full-period generator does", async () => {
     const result = await check({
       source:
