@@ -265,6 +265,19 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("pops the frames of an initial predicate that fails to allocate a constant's function set, as TLC's CallStackTool does for an OutOfMemoryError", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStarts == [1..2147483647 -> {1}]\nInit == x \\in Starts\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([
+      result.failure?.message,
+      formatCallStackLines(result),
+      result.failure?.fingerprint,
+    ]).toEqual(["Requested array size exceeds VM limit", [], undefined]);
+  });
+
   it("draws each element of a set once for RandomSubset with more picks than elements, as TLC's full-period generator does", async () => {
     const result = await check({
       source:
