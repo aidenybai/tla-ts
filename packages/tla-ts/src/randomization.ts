@@ -13,6 +13,7 @@ import {
   isSetValue,
   getMaximumSetSize,
   getSetBoundMessage,
+  MAXIMUM_JAVA_ARRAY_LENGTH,
   toFiniteSet,
   type Value,
 } from "./values";
@@ -105,8 +106,6 @@ export const createRandomSubsetSet = (runtime: CheckerRuntime) =>
     }
     return tossSubsets(toFiniteSet(set).elements, picks, probability, runtime.getRandom());
   });
-
-const MAXIMUM_JAVA_ARRAY_LENGTH = 2 ** 31 - 3;
 
 const ALLOCATING_FIRST_KINDS = new Set(["Interval", "FunctionSet", "RecordSet", "ProductSet"]);
 

@@ -509,6 +509,7 @@ const MAXIMUM_ENUMERATED_SUBSET_BASE = 30;
 const MAXIMUM_BUILT_SUBSET_BASE = 20;
 // V8's FixedArray::kMaxLength on Node 24, past which an array throws where TLC under its heap runs out of memory.
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
+export const MAXIMUM_JAVA_ARRAY_LENGTH = 2 ** 31 - 3;
 
 export const isSetValue = (value: Value) =>
   typeof value === "object" &&
@@ -3485,6 +3486,9 @@ const enumerateSet = (
       if (isOverriddenSet(value.domain)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
       }
+      if (typeof value.domain === "object" && value.domain.kind === "Interval") {
+        getEnumeratedDomainSize(value);
+      }
       const domain = getFunctionDomain(value.domain);
       if ((domain.length > 0 || isVersion174) && isOverriddenSet(value.range)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
@@ -4813,7 +4817,11 @@ export const getEnumeratedDomainSize = (set: FunctionSetValue) => {
   const size = getCardinality(set.domain);
   if (size > MAXIMUM_ARRAY_LENGTH) {
     setTrace.sets?.push(set);
-    throw new TlaOutOfMemoryError();
+    throw new TlaOutOfMemoryError(
+      size > MAXIMUM_JAVA_ARRAY_LENGTH
+        ? "Requested array size exceeds VM limit"
+        : "Java heap space",
+    );
   }
   return size;
 };
