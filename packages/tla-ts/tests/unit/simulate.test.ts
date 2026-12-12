@@ -359,6 +359,22 @@ it("binds CounterExample to the lasso of a behavior that violates a temporal pro
   ]);
 });
 
+it("reports a property that needs a tableau violated by a behavior that stays in its initial state, which TLC's simulator misses", () => {
+  const result = simulate({
+    source:
+      "---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == x' = x\nSpec == Init /\\ [][Next]_x\nProp == (x = x) ~> (x # x)\n====",
+    config: "SPECIFICATION Spec\nPROPERTY Prop",
+    seed: 4n,
+    traceDepth: 6,
+    traceCount: 3n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: () => {},
+  });
+  expect(result).toBe(13);
+});
+
 const getAliasLasso = (body: string, config: string) => {
   const lassos: [unknown[], number | undefined][] = [];
   simulate({

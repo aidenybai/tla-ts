@@ -852,6 +852,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const getTemporalViolation = (last: TraceNode): WorkerError | undefined => {
     if (!livenessChecks) return undefined;
     const trace = walkTrace(getTrace(last, search.getTlcOrder()));
+    // Deviation from TLC: LiveCheck#checkTrace misses the violation of a property that needs a tableau when the behavior never leaves its initial state, which its model checking reports.
     const found = livenessChecks.findTraceViolation(
       trace.map((node) => node.state),
       trace.map((node) => runtime.getFingerprint(node.state)),
