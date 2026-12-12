@@ -300,6 +300,60 @@ export const sum = (n: 0 | 1) => {
   });
 });
 
+describe("updates a property through its reference", () => {
+  it("evaluates a computed key once and returns the right prefix and postfix values", async () => {
+    const source = `export const step = (start: 2 | 4) => {
+  const position = { index: 0 };
+  const items = [start, 10];
+  const previous = items[position.index++]++;
+  const next = --items[position.index];
+  const wide = { count: 9007199254740993n };
+  if (previous !== start || items[0] !== start + 1 || position.index !== 1 ||
+      next !== 9 || items[1] !== 9 || wide.count-- !== 9007199254740993n ||
+      ++wide.count !== 9007199254740993n) throw new Error("wrong update");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toBeUndefined();
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.crossings.some((entry) => entry[0] === "UpdateValueThen@ESRuntime")).toBe(false);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("calls the getter and conversion in order before the setter", async () => {
+    const source = `export const step = () => {
+  let calls = "";
+  const item = {
+    get count() {
+      calls += "get";
+      return { valueOf() { calls += " convert"; return "12"; } };
+    },
+    set count(value) { calls += " set " + value; }
+  };
+  const old = item.count++;
+  if (old !== 12 || calls !== "get convert set 13") throw new Error(calls);
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toBeUndefined();
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("keeps the getter's effects when conversion throws and skips the setter", async () => {
+    const source = `export const step = () => {
+  let calls = "";
+  const item = {
+    get count() { calls += "get"; return Symbol(); },
+    set count(value) { calls += " set"; }
+  };
+  try { --item.count; } catch (error) {
+    if (error instanceof TypeError) throw new Error("calls: " + calls + ".");
+  }
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toContain("calls: get.");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("reads and writes properties as JS.tla does", () => {
   const getSource = (expected: number) =>
     `const base = { shared: 1, get doubled() { return this.shared * 2; } };
