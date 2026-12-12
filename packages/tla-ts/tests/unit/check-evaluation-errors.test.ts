@@ -225,6 +225,34 @@ describe("evaluation errors match TLC", () => {
     );
   });
 
+  const vmLimitFailure =
+    "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.Randomization.RandomSubset(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nRequested array size exceeds VM limit";
+
+  it.each([
+    ["{}", vmLimitFailure],
+    ["1..0", vmLimitFailure],
+    ["[{1} -> {}]", vmLimitFailure],
+    ["{x \\in 1..3 : x \\div 0 = 1}", "The second argument of \\div is 0."],
+  ])(
+    "fails to allocate the 2^31 - 2 picks of RandomSubset from %s as TLC's getRandomSubset does",
+    async (set, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Randomization\nASSUME RandomSubset(2147483646, ${set}) = {}\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(message);
+    },
+  );
+
+  it("draws each element of a set once for RandomSubset with more picks than elements, as TLC's full-period generator does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, Randomization\nASSUME RandomSubset(1000000000, {1, 2}) = {1, 2}\n====",
+      config: "",
+    });
+    expect(result.violation).toBeUndefined();
+  });
+
   it("evaluates a record's fields in an invariant in the order they're written, like TLC", async () => {
     const result = await checkSteps(
       "F(s) == s\nInv == [a |-> 1 \\div x, s |-> CASE x -> 2] = 1",
