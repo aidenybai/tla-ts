@@ -477,6 +477,203 @@ export const read = (key: "a" | "b") => table[key] + origin.x;
 const getCrossed = (result: EngineResult, names: string[]) =>
   result.crossings.filter((entry) => names.some((name) => entry[0].startsWith(name)));
 
+describe("captures the script context before installing global declarations", () => {
+  const getSource = (expected: number) => `
+    let total = 3;
+    var first = read();
+    total += 2;
+    if (first !== 6 || read() !== ${expected}) throw new Error("wrong binding");
+
+    function read() { return twice(total); }
+    function twice(value) { return value + value; }
+  `;
+
+  it("reads the updated binding through both hoisted functions", async () => {
+    const source = getSource(10);
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("rejects the value the functions read before the assignment", async () => {
+    const source = getSource(6);
+    expect(() => runInNewContext(source)).toThrow("wrong binding");
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+});
+
+describe("runs a script's typed array operations on the native heap", () => {
+  const checkScript = async (source: string) => {
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    return native;
+  };
+
+  const getSource = (expected: number) => `
+    function write(values) {
+      let total = 0;
+      for (let index = 0; index < values.length; index++) {
+        values[index] = 65533 + index;
+        total += values[index];
+      }
+      return total;
+    }
+    const values = new Uint16Array(131);
+    const total = write(values);
+    if (total !== ${expected}) throw new Error("wrong sum: " + total);
+  `;
+
+  it("keeps the loop in the step engine after a global function declaration", async () => {
+    const source = getSource(204730);
+    const native = await checkScript(source);
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCrossed(native, ["GetV@", "SetV@"])).toEqual([]);
+  });
+
+  it("reports the thrown error when the expected sum is wrong", async () => {
+    const source = getSource(204729);
+    expect(() => runInNewContext(source)).toThrow("wrong sum: 204730");
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+
+  it("converts primitive inputs before writing the element's bytes", async () => {
+    const source = `
+      const values = new Int16Array(7);
+      values.fill("0x11");
+      values[0] = "17.0000000000000000000000000000000000000000000000000000001";
+      values[1] = "  -1.25e2 ";
+      values[2] = true;
+      values[3] = null;
+      values[4] = false;
+      values[5] = "0b11";
+      if (values.join() !== "17,-125,1,0,0,3,17") throw new Error("conversion");
+    `;
+    const native = await checkScript(source);
+    expect(getCrossed(native, ["SetV@"])).toEqual([]);
+  });
+
+  it("shares writes across pages and views before and after calling JS.tla", async () => {
+    const source = `
+      const buffer = new ArrayBuffer(520);
+      const bytes = new Uint8Array(buffer);
+      const words = new Int16Array(buffer, 252, 5);
+      const data = new DataView(buffer);
+      bytes.fill(170);
+      words.fill(-2);
+      words[2] = 65537;
+      if (data.getUint16(256, true) !== 1) throw new Error("first write");
+      words[3] = -7;
+      data.setUint16(260, 11, true);
+      words.sort();
+      if (bytes[251] !== 170 || bytes[262] !== 170 || words.join() !== "-7,-2,-2,1,11") {
+        throw new Error("sorted outside the view");
+      }
+      if (data.getInt16(252, true) !== -7 || bytes[259] !== 0) throw new Error("alias");
+    `;
+    const native = await checkScript(source);
+    expect(getNativeFallbacks(native)).toEqual([]);
+  });
+
+  it("sorts signed zeros, infinities and NaNs in a floating point view", async () => {
+    const source = `
+      const values = new Float32Array(6);
+      values.fill(-0);
+      values[0] = NaN;
+      values[1] = Infinity;
+      values[3] = 0;
+      values[4] = -Infinity;
+      values.sort();
+      if (values[0] !== -Infinity || !Object.is(values[1], -0) || !Object.is(values[2], -0)
+          || !Object.is(values[3], 0) || values[4] !== Infinity || !Number.isNaN(values[5])) {
+        throw new Error("wrong order");
+      }
+    `;
+    await checkScript(source);
+  });
+
+  it("checks bounds again after resizing, detaching and converting an object", async () => {
+    const source = `
+      const buffer = new ArrayBuffer(8, { maxByteLength: 20 });
+      const fixed = new Uint16Array(buffer, 2, 3);
+      const rest = new Uint16Array(buffer, 2);
+      fixed.fill(9);
+      buffer.resize(12);
+      if (rest.length !== 5 || fixed.length !== 3) throw new Error("grown");
+      fixed[1] = { valueOf() { buffer.resize(6); return 11; } };
+      if (fixed.length !== 0 || fixed[0] !== undefined || rest[1] !== 9) throw new Error("shrunk");
+      let threw = false;
+      try { fixed.fill(1); } catch (error) { threw = error instanceof TypeError; }
+      if (!threw) throw new Error("filled an invalid view");
+      buffer.transfer();
+      if (rest.length !== 0 || rest[0] !== undefined) throw new Error("detached");
+    `;
+    await checkScript(source);
+  });
+
+  it("keeps BigInt conversions and ordinary property names distinct from numeric indices", async () => {
+    await checkScript(`
+      const words = new BigInt64Array(2);
+      words.fill(-2n);
+      words[0] = "7";
+      words.sort();
+      let threw = false;
+      try { words[0] = 1; } catch (error) { threw = error instanceof TypeError; }
+      if (!threw || words[0] !== -2n || words[1] !== 7n) throw new Error("BigInt");
+
+      const bytes = new Uint8Array(2);
+      bytes[0] = 1;
+      bytes["00"] = 2;
+      bytes["9007199254740993"] = 3;
+      bytes["-0"] = 4;
+      if (bytes[0] !== 1 || bytes["00"] !== 2 || bytes["9007199254740993"] !== 3
+          || bytes["-0"] !== undefined) throw new Error("property name");
+    `);
+  });
+
+  it("respects a shadowed length, a different receiver and a custom comparator", async () => {
+    const source = `
+      const numbers = new Uint8ClampedArray(3);
+      const other = new Uint8Array(6);
+      if (Reflect.get(numbers, "length", other) !== 6) throw new Error("receiver");
+      Object.defineProperty(numbers, "length", { get() { return 8; } });
+      numbers[0] = 0.5;
+      numbers[1] = 1.5;
+      numbers[2] = 512;
+      numbers.sort((left, right) => right - left);
+      if (numbers.length !== 8 || numbers.join() !== "255,2,0") throw new Error("order");
+    `;
+    await checkScript(source);
+  });
+});
+
+describe("keeps typed array pages private to each successor", () => {
+  const source = `
+    let values = new Uint16Array(130);
+    export const change = (value: 0 | 1) => {
+      if (values[128] === value) return;
+      values[128] = value;
+      values[1] = value;
+      if (values[1] !== values[128]) throw new Error("different pages");
+    };
+  `;
+
+  it("generates the same states and transitions as JS.tla", async () => {
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(native.distinct).toBe(2);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("makes a module's context natively", () => {
   const source = `import { start } from "./lib.ts";
 var count = start;
@@ -4022,7 +4219,6 @@ export const step = (n: 0 | 1) => {
   ).stdout.trim();
 
   const FALLBACKS = [
-    ["native: Script64@ProgramCode: a stale state", 1],
     ["native: Resume3@ProgramCode: a fragment of no state", 1],
     ["native: Resume2@ProgramCode: a fragment of no state", 1],
     ["native: Statements5@ProgramCode: a stale result", 1],
@@ -4030,7 +4226,7 @@ export const step = (n: 0 | 1) => {
     ["native: a suspension", 6],
   ];
 
-  it("agrees with Node and JS.tla, declining to compile what main declines", async () => {
+  it("agrees with Node and JS.tla and compiles the script that declares both functions", async () => {
     expect(node).toBe("a0.20.30");
     const native = await checkModel(getSource(node), "differential");
     expect(native.status).toBe("success");

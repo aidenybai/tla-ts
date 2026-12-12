@@ -54,6 +54,7 @@ import {
   type NKey,
 } from "./native-values";
 import { STEP_ENGINE_MODE } from "./mode";
+import { NBuffer } from "./typed-arrays";
 
 const PAGE_BITS = 8;
 const PAGE_SIZE = 1 << PAGE_BITS;
@@ -437,7 +438,7 @@ class ObjectRow extends LazyRangeFunction implements FunctionValue {
     this.ext = heap.ext[id];
     this.isRandomKeyed = isRandomKeyed;
     this.objectClass = getString(heap.objectClass[id]);
-    this.slots = heap.slots[id];
+    this.slots = heap.getStoredSlots(id);
     this.privs = heap.privs[id];
     this.propsTla = heap.propsTla[id];
     this.keysTla = heap.keysTla[id];
@@ -679,7 +680,7 @@ export class NativeHeap {
   proto: NativeValue[] = [];
   ext: boolean[] = [];
   isRandomKeyed: boolean[] = [];
-  slots: Value[] = [];
+  slots: (Value | NBuffer)[] = [];
   privs: Value[] = [];
   propsTla: Value[] = [];
   keysTla: Value[] = [];
@@ -946,7 +947,7 @@ export class NativeHeap {
   hasUnhandledRejection() {
     for (let index = 0; index < this.dirtyObjects.length; index++) {
       const id = this.dirtyObjects[index];
-      if (this.objectClass[id] === "promise" && isRejection(this.slots[id])) return true;
+      if (this.objectClass[id] === "promise" && isRejection(this.getStoredSlots(id))) return true;
     }
     for (let first = 0; first < this.baseObjectSize; first += PAGE_SIZE) {
       const source = this.objectPages[first >> PAGE_BITS];
@@ -1003,11 +1004,18 @@ export class NativeHeap {
   }
 
   getSlots(id: number): Value {
-    this.checkObject(id);
-    return getSlotsTla(this.slots[id]);
+    return getSlotsTla(this.getStoredSlots(id));
   }
 
   getStoredSlots(id: number): Value {
+    const slots = this.getNativeSlots(id);
+    if (!(slots instanceof NBuffer)) return slots;
+    const snapshot = slots.toTla();
+    this.slots[id] = snapshot;
+    return snapshot;
+  }
+
+  getNativeSlots(id: number) {
     this.checkObject(id);
     return this.slots[id];
   }
@@ -1151,7 +1159,7 @@ export class NativeHeap {
     this.writeObject(id);
   }
 
-  setSlots(id: number, slots: Value) {
+  setSlots(id: number, slots: Value | NBuffer) {
     this.slots[id] = slots;
     this.writeObject(id);
   }
