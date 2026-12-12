@@ -17357,6 +17357,31 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("labels the coverage of a built-in's action that is a definition's whole body with the disjunct, as TLC's ActionWrapper compares the built-in's own body", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStp == x < 2 /\\ x' = x + 1\nGe == x >= 0\nInit == x = 0\nNext == Stp \\/ Ge\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.trace.map((step) => step.label),
+      result.coverage?.relations.flatMap((relation) =>
+        relation.kind === "next"
+          ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+          : [],
+      ),
+    ]).toEqual([
+      "Successor state is not completely specified by action \\geq of the next-state relation. The following variable is not defined: x.\n",
+      [undefined, "\\geq line 5, col 7 to line 5, col 12 of module M"],
+      [
+        "<Stp line 4, col 1 to line 4, col 3 of module M>: 1:2",
+        "<\\geq line 23, col 1 to line 23, col 8 of module Naturals (5 7 5 12)>: 0:2",
+      ],
+    ]);
+  });
+
   it("reports a variable that stands as the whole next-state relation, where TLC's Tool#getActionsAppl throws a ClassCastException", async () => {
     await expect(
       check({
