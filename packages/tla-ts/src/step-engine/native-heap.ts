@@ -83,7 +83,7 @@ export class NBinding {
 }
 
 export class NFrame {
-  readonly func: NativeValue;
+  readonly func: NObj;
   readonly args: NativeValue;
   readonly this: NativeValue;
   readonly site: Value;
@@ -92,7 +92,7 @@ export class NFrame {
   tla: Value | undefined = undefined;
 
   constructor(
-    func: NativeValue,
+    func: NObj,
     args: NativeValue,
     thisValue: NativeValue,
     site: Value,
@@ -108,7 +108,7 @@ export class NFrame {
   }
 }
 
-const getFrameTla = (frame: NFrame | Value): Value => {
+export const getFrameTla = (frame: NFrame | Value): Value => {
   if (!(frame instanceof NFrame)) return frame;
   frame.tla ??= registers.constants.makeFrame([
     toTla(frame.func),

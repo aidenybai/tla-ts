@@ -50,7 +50,7 @@ import {
   type Rep,
   type Slot,
 } from "./native-code";
-import { NBinding, NFrame } from "./native-heap";
+import { getFrameTla, NBinding, NFrame } from "./native-heap";
 import {
   ABSENT,
   dataDesc,
@@ -100,6 +100,8 @@ const MUTATORS = new Map([
   ["WeakMap", new Set(["delete", "set"])],
   ["WeakSet", new Set(["add", "delete"])],
 ]);
+
+const BUILTIN_REPS: Rep[] = ["state", "raw", "raw", "raw", "raw", "raw"];
 
 const heap = () => registers.nativeHeap;
 
@@ -2378,17 +2380,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
     }
     const callers = heap().getCallers();
-    heap().setCallers(new NFrame(func, args, thisValue, site, callers));
+    const frame = new NFrame(func, args, thisValue, site, callers);
+    heap().setCallers(frame);
     return inFunctionRealm(func, callers, () =>
-      objectClass === "builtin"
-        ? callBuiltin(
-            func,
-            getFieldOf(heap().getSlots(func.id), FIELDS.id),
-            thisValue,
-            args,
-            undefined,
-          )
-        : ordinaryCall(func, thisValue, args),
+      objectClass === "builtin" ? callBuiltin(frame) : ordinaryCall(func, thisValue, args),
     );
   };
   const enterRealm = (id: Value) => {
@@ -2420,26 +2415,33 @@ export const createNativePorts = (program: Program): NativePorts => {
   const isModelCallBuiltin = callBuiltinKey.startsWith("ModelCallBuiltin@");
   const isProgramCallBuiltin =
     isModelCallBuiltin || callBuiltinKey.startsWith("ProgramCallBuiltin@");
-  const callBuiltin = (
-    func: NObj,
-    id: Value,
-    thisValue: NativeValue,
-    args: NativeValue,
-    newTarget: NativeValue,
-  ): Result => {
-    const reps: Rep[] = ["state", "n", "raw", "n", "n", "n"];
-    const values: Slot[] = [STATE, func, id, thisValue, args, newTarget];
-    if (!isProgramCallBuiltin) return crossResult(program, callBuiltinKey, reps, values);
+  const crossBuiltin = (frame: NFrame, operator: string, id: Value) => {
+    const caller = getFrameTla(frame);
+    const receiver = getFieldOf(caller, FIELDS.this);
+    const undefinedValue = registers.constants.undefinedValue;
+    return crossResult(program, operator, BUILTIN_REPS, [
+      STATE,
+      getFieldOf(caller, FIELDS.f),
+      id,
+      frame.isNew ? undefinedValue : receiver,
+      getFieldOf(caller, FIELDS.args),
+      frame.isNew ? receiver : undefinedValue,
+    ]);
+  };
+  const callBuiltin = (frame: NFrame): Result => {
+    const func = frame.func;
+    const id = getFieldOf(heap().getSlots(func.id), FIELDS.id);
+    if (!isProgramCallBuiltin) return crossBuiltin(frame, callBuiltinKey, id);
+    const thisValue = frame.isNew ? undefined : frame.this;
+    const newTarget = frame.isNew ? frame.this : undefined;
     const pair = getList(id);
     const builtin = getString(pair[0]);
     const method = getString(pair[1]);
-    if (
-      (builtin === "RegExp" && method.startsWith("legacy")) ||
-      isHostValue(thisValue) ||
-      toList(args).some(isHostValue)
-    ) {
-      return crossResult(program, callBuiltinKey, reps, values);
+    if ((builtin === "RegExp" && method.startsWith("legacy")) || isHostValue(thisValue)) {
+      return crossBuiltin(frame, callBuiltinKey, id);
     }
+    const args = toList(frame.args);
+    if (args.some(isHostValue)) return crossBuiltin(frame, callBuiltinKey, id);
     if (
       isModelCallBuiltin &&
       MUTATORS.get(builtin)?.has(method) === true &&
@@ -2450,16 +2452,16 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const native =
       builtin === "Class" && method === "default"
-        ? constructByDefault(func, toList(args), newTarget)
+        ? constructByDefault(func, args, newTarget)
         : (builtin === "Error" && method === "constructor") || builtin === "NativeError"
-          ? constructError(func, toList(args), newTarget)
-          : runBuiltin(builtin, method, thisValue, toList(args), newTarget);
+          ? constructError(func, args, newTarget)
+          : runBuiltin(builtin, method, thisValue, args, newTarget);
     if (native !== NONE) return native;
     const operator = LOCALE_METHODS.has(method) ? undefined : builtinOperators.get(builtin);
     if (operator === undefined) {
-      return crossResult(program, "ProgramCallBuiltin@ProgramCode", reps, values);
+      return crossBuiltin(frame, "ProgramCallBuiltin@ProgramCode", id);
     }
-    return crossResult(program, operator, reps, [STATE, func, method, thisValue, args, newTarget]);
+    return crossBuiltin(frame, operator, method);
   };
   const runPrimitiveMethod = (
     builtin: string,
@@ -3233,16 +3235,9 @@ export const createNativePorts = (program: Program): NativePorts => {
   ): Result => {
     if (heap().getClass(func.id) === "builtin") {
       const callers = heap().getCallers();
-      heap().setCallers(new NFrame(func, args, newTarget, site, callers, true));
-      return inFunctionRealm(func, callers, () =>
-        callBuiltin(
-          func,
-          getFieldOf(heap().getSlots(func.id), FIELDS.id),
-          undefined,
-          args,
-          newTarget,
-        ),
-      );
+      const frame = new NFrame(func, args, newTarget, site, callers, true);
+      heap().setCallers(frame);
+      return inFunctionRealm(func, callers, () => callBuiltin(frame));
     }
     if (heap().getClass(func.id) !== "function") {
       return crossing(

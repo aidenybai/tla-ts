@@ -1450,6 +1450,42 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("passes the right receiver, arguments and new target to builtins in JS.tla", () => {
+  const getSource = (capture: string) => `
+function read(text) {
+  const pattern = new RegExp("^(.*)$", "u");
+  const match = Reflect.apply(pattern.exec, pattern, [text]);
+  class Box extends String {}
+  const value = Reflect.construct(String, [text], Box);
+  if (!(value instanceof Box) || String.prototype.valueOf.call(value) !== text) {
+    throw new Error("wrong target");
+  }
+  return match[1];
+}
+if (read("a😀") !== ${JSON.stringify(capture)}) throw new Error("wrong capture");
+`;
+
+  const checkStep = (source: string, mode: Mode) =>
+    checkModel(`export const step = (n: 0 | 1) => {\n${source}\nreturn n;\n};`, mode);
+
+  it("agrees with Node and JS.tla on calls and construction", async () => {
+    const source = getSource("a😀");
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkStep(source, "differential");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkStep(source, "off")));
+  });
+
+  it("rejects a different capture", async () => {
+    const source = getSource("a");
+    expect(() => runInNewContext(source)).toThrow("wrong capture");
+    const native = await checkStep(source, "differential");
+    expect(native.message).toContain("wrong capture");
+    expect(getCounts(native)).toEqual(getCounts(await checkStep(source, "off")));
+  });
+});
+
 describe("constructs builtins natively", () => {
   const getSource = (expected: number) =>
     `const counts = new Map<string, number>();
