@@ -206,26 +206,19 @@ const Page = () => (
             using formal verification to check their systems for bugs.
           </Article.Paragraph>
           <Post.Root
-            status="2102543349102338309"
-            author="Boris Cherny"
-            handle="bcherny"
+            status="2112736749281759566"
+            author="lauren"
+            handle="poteto"
             account="person"
-            date="2026-09-22"
+            date="2026-10-21"
           >
             <p>
-              I used Opus 5.5 to formally verify the Claude Agent SDK using Lean. A couple short
-              prompts = 16 PRs fixing various bugs and race conditions. Video attached.
+              there’s something really cool about asking your agent to draw a statechart
+              (hypothetical example in this image), then using the /create-formal-verification-skill
+              you made with pstack to find bugs through something like TLA+. you can both understand
+              your code better and how the user flow should work, and fix issues users would
+              otherwise see
             </p>
-            <p>
-              TLA+ also works well. I sometimes combine Lean and TLA+ to look for issues around data
-              flow, concurrency, and state mgmt.
-            </p>
-            <p>
-              I don’t know either language well, but Claude is excellent at both. This approach is
-              super useful for formally modeling your code and finding bugs that a human probably
-              wouldn’t have spotted.
-            </p>
-            <p>Is formal verification the future of coding (or at least, bug finding)?</p>
           </Post.Root>
           <Paragraphs>{SHIFT_PARAGRAPHS}</Paragraphs>
           <Article.Aside>
