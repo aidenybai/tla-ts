@@ -71,6 +71,7 @@ import {
   getStreamedElements,
   isElementOf,
   isEqualLikeTlc,
+  isReceiverEqual,
   isFunctionValue,
   isTlcEnumerable,
   setTrace,
@@ -164,12 +165,14 @@ const evaluateOperatorAt = (
   expression: Expression,
   context: Context,
 ) => {
-  const value = evaluateAt(replay, node, expression, context);
-  const coverage = replay.coverage;
-  if (coverage?.covered.has(expression)) {
-    for (let item = node; item !== -1; item = coverage.prefixes[item]) coverage.primary[item]--;
+  try {
+    return evaluateAt(replay, node, expression, context);
+  } finally {
+    const coverage = replay.coverage;
+    if (coverage?.covered.has(expression)) {
+      for (let item = node; item !== -1; item = coverage.prefixes[item]) coverage.primary[item]--;
+    }
   }
-  return value;
 };
 
 const getContext = (replay: Replay, scope: Scope | undefined, partial: State): Context =>
@@ -812,7 +815,7 @@ const proceedWithValue = (
 ) => {
   const assigned = partial[index];
   if (assigned === undefined) return proceed(replay, items, assign(partial, index, value), node);
-  return isEqualLikeTlc(assigned, value) && proceed(replay, items, partial, node);
+  return isReceiverEqual(assigned, value) && proceed(replay, items, partial, node);
 };
 
 const createItem = (
