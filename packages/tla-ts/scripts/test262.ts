@@ -18,6 +18,8 @@ import type { CheckResult } from "../src/check";
 import { setFirstReadPassed } from "../src/codegen";
 import { compileToJsTla } from "../src/typescript/spec/compile";
 import {
+  getAgentSteps,
+  getScriptSteps,
   prepareDifferentialRuntime,
   prepareRuntime,
   SCRIPT_STEPS,
@@ -102,6 +104,10 @@ const PORTED_INCLUDES = new Map([
   [
     "proxyTrapsHelper.js",
     readFileSync(join(CONFORMANCE_DIRECTORY, "test262-proxy-traps-helper.ts"), "utf8"),
+  ],
+  [
+    "atomicsHelper.js",
+    readFileSync(join(CONFORMANCE_DIRECTORY, "test262-atomics-helper.ts"), "utf8"),
   ],
   [
     "fnGlobalObject.js",
@@ -224,6 +230,8 @@ const getMetadata = (source: string): Metadata => {
 
 const BUILT_STRING = /\bbuildString\(/;
 
+const AGENT_USE = /\$262\.agent\b/;
+
 const getSkipReason = (id: string, metadata: Metadata) => {
   if (metadata.isNegative && !metadata.isSyntaxError && metadata.thrownType === undefined) {
     return "negative test";
@@ -252,11 +260,24 @@ const HOST_262 = `(newGlobal) => Object.defineProperty(globalThis, "$262", {
   configurable: true,
 })`;
 
-const getNodeScriptsError = async (scripts: readonly string[]): Promise<string | undefined> => {
+const ASYNC_COMPLETE = "Test262:AsyncTestComplete";
+const ASYNC_FAILURE = "Test262:AsyncTestFailure";
+
+const getAsyncFailure = (printed: readonly string[]) =>
+  printed.includes(ASYNC_COMPLETE) && !printed.includes(ASYNC_FAILURE) ? undefined : ASYNC_FAILURE;
+
+const getNodeScriptsError = async (
+  scripts: readonly string[],
+  isAsync: boolean,
+): Promise<string | undefined> => {
   const timers: (() => void)[] = [];
+  const printed: string[] = [];
   try {
     const global = Object.assign(createContext(constants.DONT_CONTEXTIFY), {
       exports: {},
+      print: (text: unknown) => {
+        printed.push(String(text));
+      },
       setTimeout: (callback: () => void) => {
         timers.push(callback);
       },
@@ -269,11 +290,17 @@ const getNodeScriptsError = async (scripts: readonly string[]): Promise<string |
     await new Promise((resolve) => {
       setImmediate(resolve);
     });
-    if (rejections.length === 0) for (const timer of timers) timer();
-    await new Promise((resolve) => {
-      setImmediate(resolve);
-    });
-    return rejections.length > 0 ? `Unhandled rejection: ${String(rejections[0])}` : undefined;
+    do {
+      if (rejections.length === 0) for (const timer of timers.splice(0)) timer();
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+    } while (rejections.length === 0 && timers.length > 0);
+    return rejections.length > 0
+      ? `Unhandled rejection: ${String(rejections[0])}`
+      : isAsync
+        ? getAsyncFailure(printed)
+        : undefined;
   } catch (error) {
     return String(error);
   } finally {
@@ -290,13 +317,15 @@ const transpileModule = (source: string) =>
     },
   }).outputText;
 
-const getProcessFailure = (run: SpawnSyncReturns<string>) =>
+const getProcessFailure = (run: SpawnSyncReturns<string>, isAsync: boolean) =>
   run.status === 0
-    ? undefined
+    ? isAsync
+      ? getAsyncFailure(run.stdout.split("\n"))
+      : undefined
     : (run.stderr.split("\n").find((line) => /^\w*Error\b/.test(line)) ?? `exit ${run.status}`);
 
 // Runs a module in Node, from the path of a test that imports fixtures, which Node runs from files.
-const getModuleError = (source: string, path?: string) => {
+const getModuleError = (source: string, isAsync: boolean, path?: string) => {
   if (path !== undefined) writeFileSync(path, source);
   return getProcessFailure(
     path === undefined
@@ -314,6 +343,7 @@ const getModuleError = (source: string, path?: string) => {
           ],
           { encoding: "utf8" },
         ),
+    isAsync,
   );
 };
 
@@ -490,13 +520,70 @@ process.on("beforeExit", () => { timers.splice(0).forEach((callback) => callback
 `,
 );
 
+const AGENT_SCRIPT = `const { workerData, parentPort } = require("node:worker_threads");
+let receiver;
+const sleeper = new Int32Array(new SharedArrayBuffer(4));
+globalThis.$262 = {
+  agent: {
+    receiveBroadcast(callback) { receiver = callback; },
+    report(value) { workerData.reports.postMessage(String(value)); },
+    leaving() {},
+    sleep(milliseconds) { Atomics.wait(sleeper, 0, 0, milliseconds); },
+    monotonicNow: () => performance.now(),
+  },
+};
+parentPort.on("message", (message) => {
+  Atomics.add(workerData.received, 0, 1);
+  Atomics.notify(workerData.received, 0);
+  receiver(message.buffer, message.id);
+});
+require("node:vm").runInThisContext(workerData.source);`;
+
+const AGENT_HOST = `{
+  const { MessageChannel, receiveMessageOnPort, Worker } = require("node:worker_threads");
+  const agents = [];
+  const received = new Int32Array(new SharedArrayBuffer(4));
+  const sleeper = new Int32Array(new SharedArrayBuffer(4));
+  globalThis.$262.agent = {
+    start(source) {
+      const channel = new MessageChannel();
+      const worker = new Worker(${JSON.stringify(AGENT_SCRIPT)}, {
+        eval: true,
+        workerData: { source, reports: channel.port2, received },
+        transferList: [channel.port2],
+      });
+      worker.unref();
+      channel.port1.unref();
+      agents.push({ worker, reports: channel.port1 });
+    },
+    broadcast(buffer, id) {
+      Atomics.store(received, 0, 0);
+      for (const agent of agents) agent.worker.postMessage({ buffer, id });
+      for (let count = 0; count < agents.length; count = Atomics.load(received, 0)) Atomics.wait(received, 0, count);
+    },
+    getReport() {
+      for (const agent of agents) {
+        const message = receiveMessageOnPort(agent.reports);
+        if (message !== undefined) return message.message;
+      }
+      return null;
+    },
+    sleep(milliseconds) { Atomics.wait(sleeper, 0, 0, milliseconds); },
+    monotonicNow: () => performance.now(),
+  };
+}`;
+
 const HOST_PATH = join(MODULE_DIRECTORY, "host.cjs");
 writeFileSync(
   HOST_PATH,
   `const vm = require("node:vm");
 (${HOST_262})(() => vm.runInContext("globalThis", vm.createContext(vm.constants.DONT_CONTEXTIFY)));
+globalThis.print = (text) => { console.log(String(text)); };
+${AGENT_HOST}
 `,
 );
+
+const AGENTS_PATH = join(MODULE_DIRECTORY, "agents.js");
 
 const SCRIPT_RUNNER = `const vm = require("node:vm");
 const path = process.argv[1];
@@ -574,8 +661,8 @@ const getCandidates = (path: string, source: string) => {
     : [];
 };
 
-// Runs a script that imports in Node, which reports an uncaught error or rejection as it ends.
-const getScriptError = (source: string, path: string) => {
+// Runs a script that imports or starts agents in Node, which reports uncaught errors as it ends.
+const getScriptError = (source: string, path: string, isAsync: boolean) => {
   writeFileSync(path, source);
   return getProcessFailure(
     spawnSync(
@@ -584,14 +671,14 @@ const getScriptError = (source: string, path: string) => {
         "--no-warnings",
         "--require",
         HOST_PATH,
-        "--require",
-        TIMERS_PATH,
+        ...(AGENT_USE.test(source) ? [] : ["--require", TIMERS_PATH]),
         "--eval",
         SCRIPT_RUNNER,
         path,
       ],
       { encoding: "utf8" },
     ),
+    isAsync,
   );
 };
 
@@ -629,10 +716,28 @@ const getEmitted = (program: string, isModule: boolean) => {
   return transpiled.outputText;
 };
 
+const getUnitsTuple = (text: string) =>
+  `<<${Array.from(text, (character) => character.charCodeAt(0)).join(", ")}>>`;
+
+const ASYNC_ENDED = `IF (\\E i \\in DOMAIN r.s.out : r.s.out[i] = ${getUnitsTuple(ASYNC_COMPLETE)}) /\\ (\\A i \\in DOMAIN r.s.out : r.s.out[i] # ${getUnitsTuple(ASYNC_FAILURE)}) THEN TRUE ELSE Assert(FALSE, "${ASYNC_FAILURE}")`;
+
+interface TestSteps {
+  steps: string;
+  agentSteps: string;
+}
+
+const SCRIPT_TEST_STEPS: TestSteps = { steps: SCRIPT_STEPS, agentSteps: getAgentSteps("TRUE") };
+
+const ASYNC_TEST_STEPS: TestSteps = {
+  steps: getScriptSteps(ASYNC_ENDED),
+  agentSteps: getAgentSteps(ASYNC_ENDED),
+};
+
 const compileProgram = (
   program: string,
   path: string,
   isModule: boolean,
+  steps: TestSteps,
   candidates: readonly string[],
   runtime = RUNTIME,
 ) => {
@@ -640,7 +745,7 @@ const compileProgram = (
   return compileToJsTla(program, path, runtime, {
     isModule,
     model: {
-      steps: SCRIPT_STEPS,
+      ...steps,
       entries: [],
       isTest262Host: true,
       candidates,
@@ -674,12 +779,13 @@ const checkProgram = async (
   program: string,
   path: string,
   isModule: boolean,
+  steps: TestSteps,
   thrownType?: string,
   candidates: readonly string[] = [],
 ): Promise<TestRun> => {
   try {
     const start = performance.now();
-    const spec = compileProgram(program, path, isModule, candidates);
+    const spec = compileProgram(program, path, isModule, steps, candidates);
     const compiled = performance.now();
     const prints: string[] = [];
     const result = await check({
@@ -707,7 +813,7 @@ const checkProgram = async (
       }
     }
     if (LIVE_RUNTIME !== undefined) {
-      const live = compileProgram(program, path, isModule, candidates, LIVE_RUNTIME);
+      const live = compileProgram(program, path, isModule, steps, candidates, LIVE_RUNTIME);
       const getTexts = (checked: typeof spec) =>
         JSON.stringify([
           checked.source,
@@ -799,14 +905,17 @@ const runTest = async (path: string): Promise<TestRun> => {
   const programPath = isLinked ? getModulePath(path) : PROGRAM_PATH;
   if (isLinked) mkdirSync(dirname(programPath), { recursive: true });
   const isRaw = metadata.flags.includes("raw");
+  const isAsync = metadata.flags.includes("async");
   const body = isRaw ? source : `${getEmitted(getHarness(id, metadata, source), false)}\n${source}`;
   const isSloppy = isRaw || metadata.flags.includes("noStrict");
   const program = isSloppy ? body : `"use strict"; ${body}`;
   const nodeError = metadata.isModule
-    ? getModuleError(program, isLinked ? programPath : undefined)
+    ? getModuleError(program, isAsync, isLinked ? programPath : undefined)
     : isImporting
-      ? getScriptError(program, programPath)
-      : await getNodeScriptsError([program]);
+      ? getScriptError(program, programPath, isAsync)
+      : AGENT_USE.test(source)
+        ? getScriptError(program, AGENTS_PATH, isAsync)
+        : await getNodeScriptsError([program], isAsync);
   // Deviation from Node: a negative test passes where tla-ts throws what it expects, whatever Node does.
   if (nodeError !== undefined && metadata.thrownType === undefined) {
     return { id, outcome: "skipped", reason: `Node fails: ${getFirstLine(nodeError)}` };
@@ -816,6 +925,7 @@ const runTest = async (path: string): Promise<TestRun> => {
     program,
     isLinked ? programPath : "test262.js",
     metadata.isModule,
+    isAsync ? ASYNC_TEST_STEPS : SCRIPT_TEST_STEPS,
     metadata.thrownType,
     candidates.map(getModulePath),
   );

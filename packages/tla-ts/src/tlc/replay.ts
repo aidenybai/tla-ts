@@ -44,6 +44,7 @@ import {
   getElementCount,
   getQuantifierElements,
   getSubstituteClosure,
+  getUncachedDefinitions,
   getUnchangedVariables,
   mapBoundSets,
   NULL_STATE,
@@ -70,6 +71,7 @@ import {
   getStreamedElements,
   isElementOf,
   isEqualLikeTlc,
+  isReceiverEqual,
   isFunctionValue,
   isTlcEnumerable,
   setTrace,
@@ -80,6 +82,7 @@ import {
   getActionPredicate,
   getSubstitutedName,
   getSubstitutedOccurrence,
+  isCalledCopy,
   isSubstitutionDefinition,
   substitutedExpressions,
   substitutionFrames,
@@ -162,12 +165,14 @@ const evaluateOperatorAt = (
   expression: Expression,
   context: Context,
 ) => {
-  const value = evaluateAt(replay, node, expression, context);
-  const coverage = replay.coverage;
-  if (coverage?.covered.has(expression)) {
-    for (let item = node; item !== -1; item = coverage.prefixes[item]) coverage.primary[item]--;
+  try {
+    return evaluateAt(replay, node, expression, context);
+  } finally {
+    const coverage = replay.coverage;
+    if (coverage?.covered.has(expression)) {
+      for (let item = node; item !== -1; item = coverage.prefixes[item]) coverage.primary[item]--;
+    }
   }
-  return value;
 };
 
 const getContext = (replay: Replay, scope: Scope | undefined, partial: State): Context =>
@@ -649,7 +654,10 @@ const visitFramed = (
               bindDefinitions(definitions, context, {
                 impure: new Set(
                   replay.isEnabled && !replay.environment.boundSubstitutions.lets.has(expression)
-                    ? definitions.filter(isSubstitutionDefinition)
+                    ? definitions.filter(
+                        (definition) =>
+                          isSubstitutionDefinition(definition) || isCalledCopy(definition),
+                      )
                     : definitions,
                 ),
                 streamed: new Set(),
@@ -659,7 +667,12 @@ const visitFramed = (
               definitions,
               context,
               replay.isEnabled
-                ? undefined
+                ? replay.environment.boundSubstitutions.lets.has(expression)
+                  ? undefined
+                  : {
+                      impure: getUncachedDefinitions(definitions, replay.environment),
+                      streamed: new Set(),
+                    }
                 : {
                     impure: new Set(
                       definitions.filter((definition) => definition.kind === "Operator"),
@@ -802,7 +815,7 @@ const proceedWithValue = (
 ) => {
   const assigned = partial[index];
   if (assigned === undefined) return proceed(replay, items, assign(partial, index, value), node);
-  return isEqualLikeTlc(assigned, value) && proceed(replay, items, partial, node);
+  return isReceiverEqual(assigned, value) && proceed(replay, items, partial, node);
 };
 
 const createItem = (

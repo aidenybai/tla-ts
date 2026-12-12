@@ -27,7 +27,7 @@ import { trimJava } from "../java-string";
 import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
 import { CHECK_STACK_MB } from "../worker";
-import { checkSharedGroups, getSharedGroup, holdBackOutput } from "./shared-groups";
+import { checkSharedGroups, getSharedGroup } from "./shared-groups";
 import type { CliSettings } from "../search";
 import { getDotHeader, type StateDump } from "../state-graph";
 import {
@@ -52,6 +52,7 @@ import {
 import {
   drawSeeds,
   parseTlcArguments,
+  type DumpArgument,
   type SeededArguments,
   type TlcArguments,
 } from "./tlc-arguments";
@@ -94,6 +95,7 @@ import {
   type HeldOutput,
   markCheckedExport,
   releaseHeldOutput,
+  reportFileChecked,
 } from "./held-output";
 
 const EXIT_CODES: Record<CheckStatus, number> = {
@@ -108,14 +110,11 @@ const EXIT_CODES: Record<CheckStatus, number> = {
   error: EXIT_STATUS.error,
 };
 
-const getDumpPath = (path: string, extension: string) =>
-  path.endsWith(extension) ? path : `${path}${extension}`;
-
-const getStateDump = (values: string[], isDiffTrace: boolean): StateDump => {
-  if (values.length === 1) return { path: getDumpPath(values[0], ".dump") };
-  const format = values[0].toLowerCase();
+const getStateDump = (dump: DumpArgument, isDiffTrace: boolean): StateDump => {
+  const format = dump.dotFormat;
+  if (format === undefined) return { path: dump.path };
   return {
-    path: getDumpPath(values[1], ".dot"),
+    path: dump.path,
     dot: true,
     colorize: format.includes("colorize"),
     actionLabels: format.includes("actionlabels"),
@@ -270,6 +269,7 @@ const makeJavaDirectory = (path: string) => {
   }
 };
 
+// Deviation from TLC: FileUtil#makeMetaDir creates the metadir on every run and dies with an uncaught TLCRuntimeException when it can't, where tla-ts writes no states and creates it only for a ${metadir} dump.
 const createMetadir = (args: TlcArguments) => {
   const now = new Date();
   const name = `${zeroPad(now.getFullYear() % 100)}-${zeroPad(now.getMonth() + 1)}-${zeroPad(now.getDate())}-${zeroPad(now.getHours())}-${zeroPad(now.getMinutes())}-${zeroPad(now.getSeconds())}.${zeroPad(now.getMilliseconds(), 3)}`;
@@ -298,6 +298,7 @@ const checkSpec = async (
   }
   const recoverDirectory = args.recoverDirectory;
   if (recoverDirectory !== undefined) {
+    // Deviation from TLC: it reads vars.chkpt unchecked and reports a missing checkpoint as an unexpected FileNotFoundException.
     throw fileSystem.existsSync(join(recoverDirectory, "vars.chkpt"))
       ? new TlaFeatureUnsupportedError(
           `tla-ts can't recover a model check from the checkpoint in ${recoverDirectory}.`,
@@ -552,7 +553,7 @@ const checkSpec = async (
       const getLearnedSpec = (input: LearnedInput): LearnedSpec => {
         const learnedConfig = readConfig(input);
         if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
-        const learnInput = input.learnEvalSource;
+        const learnInput = input.learnKeys;
         return {
           source: input.source,
           config: learnedConfig,
@@ -560,13 +561,15 @@ const checkSpec = async (
             getRuntimeInvariantSource(name) ?? input.loadModule(name) ?? loadFile(name),
           preparedModules: input.preparedModules,
           getWorkerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
-          learnEvalSource: learnInput && ((key) => getLearnedSpec(learnInput(key))),
+          learnKeys: learnInput && ((keys) => getLearnedSpec(learnInput(keys))),
+          answerHost: input.answerHost,
         };
       };
-      const learnCompiled = compiled?.learnEvalSource;
+      const learnCompiled = compiled?.learnKeys;
       const natives = compiled && (await import("../js-tla-native")).natives;
       const options: CheckOptions & CliSettings = {
-        learnEvalSource: learnCompiled && ((key) => getLearnedSpec(learnCompiled(key))),
+        learnKeys: learnCompiled && ((keys) => getLearnedSpec(learnCompiled(keys))),
+        answerHost: compiled?.answerHost,
         workers: args.workers,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
         livenessCheck: args.livenessCheck,
@@ -896,9 +899,8 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const groupPaths =
     group === undefined ? paths : paths.slice(group.first, group.first + group.count);
   const programPaths = groupPaths.filter(isProgramPath);
-  const checkGroup = async () => {
-    const reportChecked = group !== undefined && group.count > 1 ? holdBackOutput() : undefined;
-    return shareFiles(programPaths, async () => {
+  const checkGroup = () =>
+    shareFiles(programPaths, async () => {
       for (const [offset, path] of groupPaths.entries()) {
         const index = offset + (group?.first ?? 0);
         if (index > 0) console.log("");
@@ -981,11 +983,10 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           }
         }, printer);
         exitCodes.push(exitCode);
-        reportChecked?.(exitCode);
+        if (held?.kind === "piped") reportFileChecked(exitCode);
       }
       return exitCodes;
     });
-  };
   const checked = await checkGroup();
   return checked.find((exitCode) => exitCode !== EXIT_STATUS.success) ?? EXIT_STATUS.success;
 };

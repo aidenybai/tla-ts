@@ -8,7 +8,8 @@
     "build": "pnpm font && vp build",
     "preview": "vp preview",
     "typecheck": "tsc --noEmit",
-    "font": "bun scripts/subset-fonts.ts"
+    "font": "bun scripts/subset-fonts.ts",
+    "size": "node scripts/check-size.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -25,7 +26,6 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-resizable-panels": "^4.21.0",
-    "react-tweet": "^3.3.1",
     "tla": "workspace:*",
     "zustand": "^5.1.0"
   },

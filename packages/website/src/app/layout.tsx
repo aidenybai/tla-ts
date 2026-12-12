@@ -24,7 +24,15 @@ interface LayoutProps {
 const Layout = (props: LayoutProps) => (
   <StrictMode>
     <LazyMotion features={loadMotionFeatures} strict>
-      <MotionConfig reducedMotion="user">{props.children}</MotionConfig>
+      <MotionConfig reducedMotion="user">
+        <a
+          href="#content"
+          className="fixed top-4 left-4 z-50 -translate-y-16 rounded-lg bg-card px-2.5 py-1.5 text-sm text-foreground shadow-raised focus-visible:translate-y-0"
+        >
+          Skip to content
+        </a>
+        {props.children}
+      </MotionConfig>
     </LazyMotion>
   </StrictMode>
 );

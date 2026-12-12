@@ -35,7 +35,7 @@ const SelectContent = (props: Omit<SelectPrimitive.Popup.Props, "className">) =>
       <SelectPrimitive.Popup
         data-slot="select-content"
         {...props}
-        className="max-h-(--available-height) min-w-(--anchor-width) origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:ease-(--ease-exit) data-instant:transition-none data-starting-style:scale-95 data-starting-style:opacity-0 data-[side=none]:data-starting-style:scale-100 data-[side=none]:data-ending-style:scale-100 motion-reduce:transition-none"
+        className="max-h-[min(var(--available-height),20rem)] min-w-(--anchor-width) origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none transition-[opacity,scale] duration-150 ease-(--ease-out) data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:ease-(--ease-exit) data-instant:transition-none data-starting-style:scale-95 data-starting-style:opacity-0 data-[side=none]:data-starting-style:scale-100 data-[side=none]:data-ending-style:scale-100 motion-reduce:transition-none"
       />
     </SelectPrimitive.Positioner>
   </SelectPrimitive.Portal>
@@ -47,7 +47,7 @@ const SelectItem = (props: Omit<SelectPrimitive.Item.Props, "className">) => {
     <SelectPrimitive.Item
       data-slot="select-item"
       {...itemProps}
-      className="relative flex w-full cursor-default items-center rounded-md py-1 ps-1.5 pe-8 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-foreground/6 pointer-coarse:py-3"
+      className="relative flex w-full cursor-default items-center rounded-lg py-1.5 ps-2.5 pe-8 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-foreground/6 pointer-coarse:py-3"
     >
       <SelectPrimitive.ItemText className="flex-1 whitespace-nowrap">
         {children}

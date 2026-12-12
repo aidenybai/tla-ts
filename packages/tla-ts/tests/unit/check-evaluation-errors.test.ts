@@ -878,6 +878,56 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each(["WF", "SF"])(
+    "starts the call stack of the ENABLED an instanced %s checks at its action, as TLC's Liveness does",
+    async (fairness) => {
+      const result = await check({
+        source: `---- MODULE P ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE I ----\nVARIABLES a, b\nStep == a = 0 /\\ a' = 1 /\\ b' = (b = 1)\nFair == ${fairness}_<<a, b>>(Step)\n====\nS == INSTANCE I WITH a <- x, b <- y\nInit == x = 0 /\\ y = TRUE\nSpec == Init /\\ [][S!Step]_<<x, y>> /\\ S!Fair\nProp == <>[](x = 1)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+      });
+      const ranges = result.failure?.callStack?.map((expression) => {
+        const range = expression.location.range;
+        return range && `${range.start.line}:${range.start.column}-${range.end.column}`;
+      });
+      expect([...new Set(ranges)]).toEqual([
+        "7:21-24",
+        "6:9-39",
+        "6:9-23",
+        "6:9-13",
+        "6:18-23",
+        "6:28-39",
+        "6:34-38",
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "Init == x = {} /\\ x = 0 /\\ p = 1\nNext == UNCHANGED <<p, x>>",
+      ["9-32", "9-23", "9-14", "19-23", "13-14"],
+    ],
+    [
+      "Init == p = 0 /\\ x = 0\nNext == x' = {} /\\ x' = 0 /\\ p' = 1",
+      ["9-35", "9-25", "9-15", "20-25", "14-15"],
+    ],
+  ])(
+    "fingerprints the value a variable holds when %s compares it again, as TLC's lval.equals does",
+    async (definitions, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES p, x\n${definitions}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      const ranges = result.failure?.callStack?.map((expression) => {
+        const range = expression.location.range;
+        return range && `${range.start.column}-${range.end.column}`;
+      });
+      expect([result.failure?.fingerprint?.reason, [...new Set(ranges)]]).toEqual([
+        "Attempted to check equality of the set {} with the value:\n0",
+        frames,
+      ]);
+    },
+  );
+
   it("records each prefix of a chain of infix conjunctions as TLC nests them", async () => {
     const result = await check({
       source:
@@ -3132,6 +3182,37 @@ describe("evaluation errors match TLC", () => {
         "Line 4, column 40 to line 4, column 66 in M",
         "Line 4, column 57 to line 4, column 66 in M",
         "Line 4, column 57 to line 4, column 62 in M",
+      ],
+    ]);
+  });
+
+  it.each(["<<1>>[0, Cardinality(0)]", "[a |-> 1][Cardinality(0), 0]"])(
+    "reports an error in the arguments of %s while it evaluates them, as TLC does",
+    async (application) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS FiniteSets\nVARIABLE x\nInit == x = ${application}\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.failure?.message, result.failure?.fingerprint]).toEqual([
+        "Attempted to compute cardinality of the value\n0",
+        undefined,
+      ]);
+    },
+  );
+
+  it("names no source for a number, where TLC names the last expression that produced the same number", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nVARIABLE x\nInit == x = <<DOMAIN [y \\in 3 |-> 0], \\E T \\in SUBSET 3 : TRUE>>\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.failure?.fingerprint?.reason, formatCallStackLines(result)]).toEqual([
+      "Attempted to compute the number of elements in the integer 3.",
+      [
+        "Line 3, column 9 to line 3, column 64 in M",
+        "Line 3, column 13 to line 3, column 64 in M",
+        "Line 3, column 39 to line 3, column 62 in M",
+        "Line 3, column 48 to line 3, column 55 in M",
       ],
     ]);
   });

@@ -24,7 +24,7 @@ import {
   getPatchedDefinitions,
   type Library,
 } from "./library";
-import type { HostRealm, RuntimeRealm } from "./realm";
+import type { HostLocale, HostRealm, RuntimeRealm } from "./realm";
 import { CALENDAR_TABLES } from "../calendars";
 import { DATE_FORMATS } from "../date-formats";
 import { REJECTED_TIME_ZONES, TIME_ZONE_DATA, TIME_ZONES } from "../time-zones";
@@ -77,6 +77,8 @@ const DEFINITIONS = [
   IF ready = <<>> THEN Ok(s, Undefined)
   ELSE IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind
   THEN IF \\A i \\in DOMAIN ready : ready[i].kind \\in {"timer", "unrefTimer"} THEN RunUnrefTasks(s, ready)
+       ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "waiters"
+       THEN Assert(FALSE, "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages")
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
        THEN Assert(FALSE, "tla-ts can't tell when Node delivers a MessagePort's message among its timers and immediates")
        ELSE Assert(FALSE, "tla-ts can't tell whether Node runs a timer or an immediate first, which its clock decides")
@@ -104,6 +106,7 @@ const DEFINITIONS = [
   // Whether Node would run a task: any but a message to a MessagePort that doesn't listen yet.
   `IsReadyTask(s, task) == task.kind # "message" \\/ PortField(s, task.port, SV("started")) = True`,
   `RunTask(s, task) ==
+  IF task.kind = "waiters" THEN Ok(ResolveWaiters(s, task.waiters, SV("ok")), Undefined) ELSE
   IF task.kind # "message" THEN Call(s, task.callback, task.this, task.args) ELSE
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("MessageEvent")]))
       event == StoppingProxy(target.s, target.v, N("MessageEvent"), <<[trap |-> SV("get"), method |-> "messageEventGet", data |-> task.data]>>)
@@ -277,6 +280,7 @@ const DEFINITIONS = [
   `LoadModuleNode(s, node) ==
   IF <<s.realmId, node.file>> \\in DOMAIN s.moduleIds THEN Ok(s, s.moduleIds[<<s.realmId, node.file>>])
   ELSE IF node.kind = "rejected" THEN ThrowError(s, "SyntaxError")
+  ELSE IF node.kind = "script" THEN Assert(FALSE, "tla-ts can't import the script it runs, which Node loads again as a module")
   ELSE IF node.kind = "json" THEN
     LET exports == JsonExports(s, node) IN
     IF IsAbrupt(exports) THEN exports ELSE
@@ -967,6 +971,35 @@ const STACK_DEFINITIONS = [
          ConstructObjectAt(s, o.slots.target, o.slots.args \\o args, IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget, site)
     [] o.class = "function" -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, site), f, args, newTarget))
     [] OTHER -> ConstructObject(s, f, args, newTarget)`,
+  `AgentCallNamedAt(site, f, this, r, text) == AgentCallThen(r.s, f, CallNamedAt(site, f, this, r, text))`,
+  `AgentCallArgumentsAt(site, f, this, r) == AgentCallThen(r.s, f, CallArgumentsAt(site, f, this, r))`,
+  `AgentCallThen(s, f, r) ==
+  LET caller == <<[realmId |-> s.realmId, callers |-> s.callers]>> IN
+  IF ~IsSuspended(r) THEN r
+  ELSE IF O(s, AgentCallTarget(s, f)).class = "builtin" THEN Pass(r, "AgentCaller", caller)
+  ELSE Pass(Pass(r, "AgentBody", <<s.envs.size>>), "AgentCaller", caller)`,
+  `AgentDirectEval(r, ctx, strict) ==
+  LET e == DirectEval(r, ctx, strict) IN
+  IF IsSuspended(e) THEN Assert(FALSE, "tla-ts can't suspend test262's agent in eval code") ELSE e`,
+  `AgentCallTarget(s, f) == IF O(s, f).class = "bound" THEN AgentCallTarget(s, O(s, f).slots.target) ELSE f`,
+  `AgentBody(size, r) ==
+  LET b == IF r.c.type = "return" THEN Ok(r.s, r.c.value) ELSE IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
+      t == TailCallFrom(b, 0)
+  IN IF IsSuspended(t) THEN Assert(FALSE, "tla-ts can't suspend test262's agent in a tail call") ELSE FreeEnvs(size, t)`,
+  `AgentResumeFrames(frames, r) ==
+  IF frames = <<>> \\/ IsSuspended(r) THEN
+    IF IsSuspended(r) THEN [r EXCEPT !.c.frames = @ \\o frames] ELSE r
+  ELSE AgentResumeFrames(Tail(frames), CASE Head(frames).step = "AgentCaller" -> InCallerRealm(Head(frames).args[1], r)
+                                         [] Head(frames).step = "AgentBody" -> AgentBody(Head(frames).args[1], r)
+                                         [] OTHER -> ResumeFrame(Head(frames), r))`,
+  `HostAgentSuspend(s, m) ==
+  IF s.task.kind # "main" \\/ ~IsAgentCallChain(s, s.callers.next)
+  THEN Assert(FALSE, "tla-ts can't suspend test262's agent other than in calls of its own functions")
+  ELSE Suspend(HoldEnvs(s), "agent", [method |-> m, realmId |-> s.realmId, callers |-> s.callers])`,
+  `IsAgentCallChain(s, frame) ==
+  frame = Null \\/
+    ("site" \\in DOMAIN frame /\\ frame.site # <<>> /\\ ~frame.isNew /\\ O(s, frame.f).class = "function"
+     /\\ O(s, frame.f).slots.kind = "normal" /\\ IsAgentCallChain(s, frame.next))`,
   `PushFrame(s, f, this, args, isNew, site) ==
   [s EXCEPT !.callers = [f |-> f, args |-> args, this |-> this, isNew |-> isNew, site |-> site, next |-> s.callers]]`,
   `DataOnChain(s, o, k) ==
@@ -1388,9 +1421,12 @@ const HOST_PATCHES = [
   },
   {
     name: "NotifyWaiters",
-    from: `  IN [s |-> ResolveWaiters(`,
-    to: `  IN IF woken # <<>> THEN Assert(FALSE, "tla-ts can't tell when the host resolves a wait that a notify wakes, which it does in a task of its own") ELSE
-     [s |-> ResolveWaiters(`,
+    from: `  IN [s |-> ResolveWaiters([s EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w \\notin Range(woken))], woken, SV("ok")),`,
+    to: `      pending == SelectSeq(s.tasks, LAMBDA task : task.kind = "waiters")
+      removed == [s EXCEPT !.waiters = SelectSeq(@, LAMBDA w : w \\notin Range(woken))]
+  IN [s |-> CASE woken = <<>> -> removed
+              [] pending = <<>> -> [removed EXCEPT !.tasks = Append(@, [kind |-> "waiters", waiters |-> woken])]
+              [] OTHER -> [removed EXCEPT !.tasks = [i \\in DOMAIN @ |-> IF @[i].kind = "waiters" THEN [@[i] EXCEPT !.waiters = @ \\o woken] ELSE @[i]]],`,
   },
   {
     name: "TimeOutWaiter",
@@ -2651,14 +2687,27 @@ export const getHostCalendars = (text: string, words: ReadonlySet<string>) => {
   ];
 };
 
+export const getLocaleEntry = (locale: HostLocale | undefined) =>
+  locale === undefined
+    ? recordOf([["found", string("invalid")]])
+    : recordOf([
+        ["found", string("locale")],
+        ["canonical", codeUnits(locale.canonical)],
+        ["lookup", setOf(locale.lookup.map(string))],
+        ["bestFit", setOf(locale.bestFit.map(string))],
+        ["differs", setOf(locale.differs.map(string))],
+      ]);
+
 export const getHostLocale = (
   text: string,
   words: ReadonlySet<string>,
   answers: ReadonlySet<string>,
   literals: ReadonlySet<string>,
   realm: HostRealm,
+  learned: readonly string[],
 ): Pick<CodeDefinition, "code" | "text"> => {
   if (
+    learned.length === 0 &&
     !["Intl", "toLocaleString", "localeCompare", "toLocaleLowerCase", "toLocaleUpperCase"].some(
       (word) => words.has(word),
     )
@@ -2671,25 +2720,16 @@ export const getHostLocale = (
       ...[...literals].filter((literal) => literal.length <= 60),
       realm.locale,
       ...[...answers].filter((answer) => /^[A-Za-z0-9-]{2,60}$/.test(answer)),
+      ...learned,
     ]),
   ].filter((tag) => realm.getLocale !== undefined || recorded.has(tag));
   const entries = new Map<string, CodeNode>();
   for (const tag of tags) {
     const locale = realm.getLocale === undefined ? recorded.get(tag)?.locale : realm.getLocale(tag);
-    if (locale === undefined) {
-      entries.set(tag, recordOf([["found", string("invalid")]]));
-      continue;
-    }
-    const getSet = (services: string[]) => setOf(services.map(string));
-    const entry = recordOf([
-      ["found", string("locale")],
-      ["canonical", codeUnits(locale.canonical)],
-      ["lookup", getSet(locale.lookup)],
-      ["bestFit", getSet(locale.bestFit)],
-      ["differs", getSet(locale.differs)],
-    ]);
+    const entry = getLocaleEntry(locale);
     entries.set(tag, entry);
-    if (!entries.has(locale.canonical)) entries.set(locale.canonical, entry);
+    if (locale !== undefined && !entries.has(locale.canonical))
+      entries.set(locale.canonical, entry);
   }
   return entries.size === 0
     ? { text: `HostLocale(tag) == [found |-> "unknown"]` }

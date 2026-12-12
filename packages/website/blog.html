@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Formally Verified TypeScript</title>
+    <title>Formally Verified TypeScript · TLA-ts</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta
       name="description"
@@ -55,7 +55,8 @@
       { "prefetch": [{ "where": { "href_matches": "/*" }, "eagerness": "moderate" }] }
     </script>
     <script>
-      history.scrollRestoration = "manual";
+      history.scrollRestoration =
+        performance.getEntriesByType("navigation")[0].type === "reload" ? "manual" : "auto";
     </script>
     <script>
       if (
