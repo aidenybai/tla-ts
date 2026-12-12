@@ -8,6 +8,7 @@ import {
   isVirtualMachineError,
   TlaEvaluationError,
   TlaHeadedError,
+  TlaOutOfMemoryError,
   TlaStackOverflowError,
   TlaTooManyStatesError,
   UNEXPECTED_STACK_OVERFLOW,
@@ -36,6 +37,7 @@ import {
   getFailureMessage,
   isEvalException,
   MESSAGE_CODE,
+  TOO_MANY_INIT_MESSAGE,
   withUnexpectedException,
 } from "./tlc/messages";
 import { getTlcFingerprint } from "./tlc/fingerprint";
@@ -731,6 +733,10 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     try {
       return { code: computeInitialStates(), error: undefined };
     } catch (error) {
+      if (error instanceof TlaOutOfMemoryError) {
+        message(MESSAGE_CODE.outOfMemoryTooManyInit, TOO_MANY_INIT_MESSAGE);
+        return { code: MESSAGE_CODE.outOfMemoryTooManyInit, error: undefined };
+      }
       const failure = isStackOverflow(error) ? new TlaStackOverflowError() : error;
       if (!(failure instanceof TlaEvaluationError)) throw error;
       return { code: NO_ERROR, error: failure };

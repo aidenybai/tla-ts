@@ -833,6 +833,23 @@ it.each([
   },
 );
 
+it("reports running out of memory in the initial states as too many of them, as TLC's DFIDModelChecker does", () => {
+  const messages: string[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in [1 .. 2147483647 -> {1}]\nNext == x' = x\n====",
+    config: "INIT Init\nNEXT Next",
+    maxDepth: 3,
+    onOutput: (output) => {
+      if (output.kind === "message") messages.push(output.message);
+    },
+  });
+  expect([exitCode, messages]).toEqual([
+    255,
+    ["Out Of Memory. There are probably too many initial states."],
+  ]);
+});
+
 it("evaluates a postcondition under -dfid with the -1 that TLCGet reports for DFID's statistics", () => {
   expect(checkPostcondition("POSTCONDITION Stats", 9)).toEqual([
     0,
