@@ -18355,6 +18355,38 @@ ASSUME TLCFP(a) = -887695703
   );
 
   it.each([
+    ["WF_x(x)", ["7:22-7:22", "9:33-9:38"]],
+    [
+      "WF_x(Step /\\ x)",
+      ["7:22-7:30", "7:22-7:25", "6:13-6:31", "6:13-6:17", "6:22-6:31", "7:30-7:30", "9:33-9:38"],
+    ],
+  ])(
+    "reports the substitution of an instance variable that ENABLED %s finds non-boolean, as TLC's enabled enters it",
+    async (fairness, positions) => {
+      const result = await check({
+        source: `---- MODULE W ----\nEXTENDS Naturals\nVARIABLE outerX\n---- MODULE Inner ----\n    VARIABLE x\n    Step == x < 3 /\\ x' = x + 1\n    Fairness == ${fairness}\n====\nSvc == INSTANCE Inner WITH x <- outerX\nInit == outerX = 0\nNext == Svc!Step \\/ (~ENABLED Svc!Step /\\ UNCHANGED outerX)\nSpec == Init /\\ [][Next]_outerX /\\ Svc!Fairness\nProp == <>(outerX = 3)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+      });
+      expect([
+        result.failure?.message.split("\n").slice(-3),
+        result.failure?.callStack?.flatMap((expression, index, expressions) => {
+          const range = expression.location.range;
+          return range && expression !== expressions[index - 1]
+            ? [`${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`]
+            : [];
+        }),
+      ]).toEqual([
+        [
+          ": In computing ENABLED, TLC expected a boolean expression,",
+          "but instead found 0.",
+          "line 9, col 33 to line 9, col 38 of module W",
+        ],
+        positions,
+      ]);
+    },
+  );
+
+  it.each([
     [
       "x < 9 /\\ Pre(1)",
       "TRUE",

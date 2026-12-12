@@ -477,6 +477,9 @@ const toConjunct = (
   environment: Environment,
   isInit: boolean,
 ): Conjunct => {
+  if (expression.kind === "EnabledVariable") {
+    return toConjunct(expression.substitution, environment, isInit);
+  }
   if (expression.kind === "Apply" && expression.operator === "=") {
     const index = getAssignableIndex(expression.args[0], environment, isInit);
     if (index !== undefined) {
@@ -1535,6 +1538,8 @@ const compileAction = (
       }
       return compileCall(expression, environment, isInit);
     }
+    case "EnabledVariable":
+      return getChildRunner(expression.substitution);
     default:
       return compileGuard(expression);
   }
