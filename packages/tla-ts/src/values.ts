@@ -1902,13 +1902,15 @@ const isComparedByClass = (left: ObjectValue, right: Value) =>
       left.kind === "RecordSet" ||
       left.kind === "ProductSet"));
 
+export const toSetEnumLikeTlc = (value: Value) => {
+  const charged = getChargedSet(value);
+  return charged
+    ? toChargedSet(charged, false, charged.kind === "Subset" ? toFiniteSet : toArgumentSet)
+    : toArgumentSet(value);
+};
+
 const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => {
-  const charged = getChargedSet(right);
-  const other = isEnumeratedSet(right)
-    ? right
-    : charged
-      ? toChargedSet(charged, false, charged.kind === "Subset" ? toFiniteSet : toArgumentSet)
-      : toArgumentSet(right);
+  const other = isEnumeratedSet(right) ? right : toSetEnumLikeTlc(right);
   return { elements: toFiniteSet(left).elements, otherElements: toFiniteSet(other).elements };
 };
 

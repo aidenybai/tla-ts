@@ -49,9 +49,12 @@ import {
   isEmptySet,
   isCostedSet,
   isElementOfSetLikeTlc,
+  isFiniteSet,
   isReducibleSet,
+  isTlcEnumerable,
   markStreamedSet,
   someStreamedElement,
+  toSetEnumLikeTlc,
   type CostedSetValue,
   type IntervalValue,
   type LazySubsets,
@@ -1659,6 +1662,59 @@ export const chargeSize = (coverage: Coverage, set: Value): void => {
     case "Subset":
       chargeSize(coverage, set.base);
   }
+};
+
+// TLC's SetOfFcnsOrRcdsValue#getRandomSubset sizes the set twice and converts its components before it charges the set all k elements it draws, repeats included, and other value classes convert themselves first.
+export const chargeRandomSubset = (coverage: Coverage, count: Value, set: Value) => {
+  if (typeof count !== "number" || count < 0 || !isTlcEnumerable(set) || !isFiniteSet(set)) return;
+  if (
+    typeof set !== "object" ||
+    (set.kind !== "FunctionSet" && set.kind !== "RecordSet" && set.kind !== "ProductSet")
+  ) {
+    toSetEnumLikeTlc(set);
+    return;
+  }
+  if (chargeIsEmpty(coverage, set) !== false) return;
+  chargeSize(coverage, set);
+  chargeSize(coverage, set);
+  const components =
+    set.kind === "FunctionSet"
+      ? [set.domain, set.range]
+      : set.kind === "RecordSet"
+        ? set.sets
+        : set.factors;
+  for (let index = 0; index < components.length; index++) toSetEnumLikeTlc(components[index]);
+  const node = getValueNode(coverage, set);
+  if (node !== undefined) coverage.secondary[node] += count;
+};
+
+// TLC's Randomization#RandomSetOfSubsets sizes S as it checks its arguments and again for the probability, then its CoinTossingSubsetEnumerator converts S.
+export const chargeRandomSetOfSubsets = (
+  coverage: Coverage,
+  picks: Value,
+  size: Value,
+  set: Value,
+) => {
+  if (
+    typeof picks !== "number" ||
+    picks < 0 ||
+    typeof size !== "number" ||
+    size < 0 ||
+    !isTlcEnumerable(set) ||
+    !isFiniteSet(set)
+  ) {
+    return;
+  }
+  chargeSize(coverage, set);
+  const cardinality = getCardinality(set);
+  if (32 - Math.clz32(picks) > cardinality) {
+    chargeSize(coverage, set);
+    if (picks > 2 ** cardinality) return;
+  }
+  chargeSize(coverage, set);
+  if (cardinality < size) return;
+  chargeSize(coverage, set);
+  toSetEnumLikeTlc(set);
 };
 
 const chargeSubsetElements = (coverage: Coverage, set: SubsetValue) => {

@@ -13310,6 +13310,113 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "RandomSubset of a set of functions the k elements it draws",
+      "x' = RandomSubset(2, [{1} -> 1..3])",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 62 of module M: 3",
+        "|line 5, col 33 to line 5, col 62 of module M: 3",
+        "||line 5, col 49 to line 5, col 61 of module M: 3:6",
+        "|||line 5, col 50 to line 5, col 52 of module M: 3",
+        "|||line 5, col 57 to line 5, col 60 of module M: 3",
+      ],
+    ],
+    [
+      "RandomSubset of a set of records k elements past its size",
+      "x' = RandomSubset(9, [a : {1, 2}, b : {0, 1}])",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 73 of module M: 3",
+        "|line 5, col 33 to line 5, col 73 of module M: 3",
+        "||line 5, col 49 to line 5, col 72 of module M: 3:27",
+        "|||line 5, col 50 to line 5, col 59 of module M: 3",
+        "|||line 5, col 62 to line 5, col 71 of module M: 3",
+      ],
+    ],
+    [
+      "RandomSubset of SUBSET S its conversion",
+      "x' = RandomSubset(2, SUBSET {1, 2})",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 62 of module M: 3",
+        "|line 5, col 33 to line 5, col 62 of module M: 3",
+        "||line 5, col 49 to line 5, col 61 of module M: 3:12",
+        "|||line 5, col 56 to line 5, col 61 of module M: 3",
+      ],
+    ],
+    [
+      "RandomSubset of a set of records the conversions of its fields",
+      "x' = RandomSubset(2, [a : SUBSET {1, 2}, b : (1..2) \\cup {3}])",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 89 of module M: 3",
+        "|line 5, col 33 to line 5, col 89 of module M: 3",
+        "||line 5, col 49 to line 5, col 88 of module M: 3:6",
+        "|||line 5, col 54 to line 5, col 66 of module M: 3:12",
+        "||||line 5, col 61 to line 5, col 66 of module M: 3",
+        "|||line 5, col 73 to line 5, col 87 of module M: 3",
+        "||||line 5, col 74 to line 5, col 77 of module M: 3",
+        "||||line 5, col 85 to line 5, col 87 of module M: 3:6",
+      ],
+    ],
+    [
+      "RandomSetOfSubsets of a set of records its sizes and conversion",
+      "x' = RandomSetOfSubsets(2, 1, [a : {1, 2}, b : {0, 1}])",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 82 of module M: 3",
+        "|line 5, col 33 to line 5, col 82 of module M: 3",
+        "||line 5, col 58 to line 5, col 81 of module M: 3:36",
+        "|||line 5, col 59 to line 5, col 68 of module M: 3:9",
+        "|||line 5, col 71 to line 5, col 80 of module M: 3:21",
+      ],
+    ],
+    [
+      "RandomSetOfSubsets of SUBSET S its conversion",
+      "x' = RandomSetOfSubsets(2, 1, SUBSET {1, 2})",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 28 to line 5, col 71 of module M: 3",
+        "|line 5, col 33 to line 5, col 71 of module M: 3",
+        "||line 5, col 58 to line 5, col 70 of module M: 3:12",
+        "|||line 5, col 65 to line 5, col 70 of module M: 3",
+      ],
+    ],
+    [
+      "SUBSET S the elements of a subset that RandomSubset draws from it",
+      "\\E e \\in RandomSubset(1, SUBSET {1, 2}) : x' = e",
+      [
+        "line 5, col 9 to line 5, col 13 of module M: 7",
+        "|line 5, col 9 to line 5, col 9 of module M: 4",
+        "line 5, col 18 to line 5, col 23 of module M: 3",
+        "line 5, col 70 to line 5, col 75 of module M: 3",
+        "line 5, col 37 to line 5, col 66 of module M: 3",
+        "|line 5, col 53 to line 5, col 65 of module M: 3:18",
+        "||line 5, col 60 to line 5, col 65 of module M: 3",
+      ],
+    ],
+  ])("charges %s, as TLC does", async (_name, conjunct, rows) => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers, FiniteSets, Randomization\nVARIABLES x, n\nInit == x = {} /\\ n = 0\nNext == n = 0 /\\ n' = 1 /\\ ${conjunct}\nInv == TRUE\n====`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual(rows);
+  });
+
+  it.each([
+    [
       "a union of empty record sets",
       "\\E s \\in SUBSET ((UNION {[a : {p}, b : {}] : p \\in {1, 2}}) \\X {1}) : TRUE",
       [
