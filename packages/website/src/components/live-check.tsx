@@ -96,7 +96,7 @@ export const LiveCheck = (props: LiveCheckProps) => {
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents max-sm:text-xs">
             <ToggleGroup.Root
               label="View"
-              variant="pill"
+              variant="tabs"
               value={view}
               onValueChange={(value) => {
                 setView(value === "tests" || value === "statechart" ? value : "typescript");

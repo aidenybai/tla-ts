@@ -19,18 +19,18 @@ interface Palette {
 }
 
 const LIGHT: Palette = {
-  foreground: "#21201c",
-  keyword: "#6f42c1",
-  string: "#1c7632",
-  number: "#005cc5",
-  comment: "#6a737d",
+  foreground: "#0c0a09",
+  keyword: "#103dff",
+  string: "#17684c",
+  number: "#185a96",
+  comment: "#676970",
 };
 const DARK: Palette = {
-  foreground: "#eeeeec",
-  keyword: "#b392f0",
+  foreground: "#fafaff",
+  keyword: "#94acff",
   string: "#85e89d",
-  number: "#79b8ff",
-  comment: "#8b949e",
+  number: "#8bcfff",
+  comment: "#a8adbc",
 };
 const LIGHT_NAME = "tla-ts-light";
 const DARK_NAME = "tla-ts-dark";

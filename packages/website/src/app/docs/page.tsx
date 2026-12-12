@@ -1,33 +1,42 @@
 import { chapters } from "virtual:docs";
 import NotFound from "@/app/404/page";
-import { Docs } from "@/components/docs";
 import { Content, ContentBlocks } from "@/components/content";
-import { Footer } from "@/components/footer";
-import { DOCS_SLUGS, getDocsSlug } from "@/lib/docs";
+import { Docs } from "@/components/docs";
+import { Reader } from "@/components/reader";
+import { DOCS_GROUPS, DOCS_SLUGS, getDocsSlug } from "@/lib/docs";
 import type { PageProps } from "@/router";
-
-const TITLES = Object.fromEntries(DOCS_SLUGS.map((slug) => [slug, chapters[slug].title]));
 
 const Page = (props: PageProps) => {
   const slug = getDocsSlug(props.route);
-  if (!(slug in chapters)) return <NotFound />;
+  const group = DOCS_GROUPS.find((part) => part.slugs.includes(slug));
+  if (!group) return <NotFound />;
   const chapter = chapters[slug];
+  const index = DOCS_SLUGS.indexOf(slug);
+  const neighbors = { previous: DOCS_SLUGS[index - 1], next: DOCS_SLUGS[index + 1] };
   return (
-    <Docs.Root>
-      <Docs.Pages slug={slug} titles={TITLES} />
-      <div id="content">
-        <Docs.Title>{chapter.title}</Docs.Title>
-        <Docs.Summary>
+    <Reader>
+      <Reader.Sidebar label="Pages">
+        <Docs.Pages slug={slug} />
+      </Reader.Sidebar>
+      <Reader.Toolbar group={group.title} title={chapter.title}>
+        <Docs.Arrows {...neighbors} />
+      </Reader.Toolbar>
+      <Reader.Sheet>
+        <Reader.Heading>
+          <Reader.Metadata>
+            {chapter.words} words <span aria-hidden>|</span> TLA-ts docs
+          </Reader.Metadata>
+          <Reader.Title>{chapter.title}</Reader.Title>
           <ContentBlocks blocks={[{ kind: "paragraph", text: chapter.summary }]} />
-        </Docs.Summary>
-        <Docs.Body>
+        </Reader.Heading>
+        {(slug === "introduction" || slug === "quickstart") && <Docs.Counter />}
+        <Reader.Body>
           <ContentBlocks blocks={chapter.blocks} />
           <Content sections={chapter.sections} />
-        </Docs.Body>
-        <Docs.Turn slug={slug} titles={TITLES} />
-      </div>
-      <Footer />
-    </Docs.Root>
+        </Reader.Body>
+        <Docs.Turn {...neighbors} />
+      </Reader.Sheet>
+    </Reader>
   );
 };
 

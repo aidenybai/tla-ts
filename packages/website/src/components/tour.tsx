@@ -714,7 +714,7 @@ export const Tour = (props: TourProps) => {
       <div
         aria-hidden
         className={cn(
-          "absolute inset-0 rounded-[18px] bg-card/90 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+          "absolute inset-0 rounded-lg bg-card/90 transition-opacity duration-150 ease-out motion-reduce:transition-none",
           props.steps[props.step].place !== "center" && "opacity-0",
         )}
       />
@@ -726,7 +726,7 @@ export const Tour = (props: TourProps) => {
             </TourPanel>
           ),
       )}
-      <div aria-hidden className="absolute inset-0 overflow-hidden rounded-[18px]">
+      <div aria-hidden className="absolute inset-0 overflow-hidden rounded-lg">
         {props.steps.map(
           (innerStep, index) =>
             innerStep.sticker && (

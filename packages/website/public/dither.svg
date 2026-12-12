@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="48">
+  <path stroke="black" stroke-width="2" d="M0 1h2m8 4h2M4 7h2m8 2h2M0 11h2m6 0h2m-6 4h2m6 0h2M0 19h2m6 0h2m-6 4h2m6 0h2"/>
+  <path stroke="black" stroke-width="2" stroke-dasharray="2 2" d="M2 17h14M2 21h14M2 25h14M0 27h16M2 29h14M0 31h16M2 33h14M0 35h16M2 37h14M0 39h16M2 41h14M0 43h16M2 45h14M0 47h16"/>
+  <path stroke="black" stroke-width="2" d="M0 33h2m6 0h2m-6 4h2m6 0h2M0 41h2m6 0h2m-6 4h2m6 0h2M2 39h2m6 0h2M6 43h2m6 0h2M2 47h2m6 0h2M4 41h2M8 45h2m4 0h2M6 47h2m6 0h2"/>
+</svg>

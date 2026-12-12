@@ -7,9 +7,9 @@ import { BODY_SIZE, type FontName, measureText } from "./measure-text";
 const MIN_WIDTH = 240;
 const MAX_WIDTH = 596;
 const CODE_EDGE = 5;
-const STYLE = /<style>.*?<\/style>|style="[^"]*"/gs;
+const STYLESHEET = /^<style>@scope\{(.*?)\}<\/style>/s;
+const INLINE_STYLE = /style="[^"]*"/g;
 const PIXELS = /(-?[\d.]+)px/g;
-const SCOPE_START = "<style>@scope{";
 const TOKEN = /<(\/?)([a-z]+)[^>]*>|([^<]+)/g;
 const ENTITY = /&(amp|lt|gt|quot|#x27);/g;
 const ENTITIES = new Map([
@@ -67,8 +67,11 @@ const getRuns = (html: string, isItalic: boolean) => {
   return runs;
 };
 
+const getEmLengths = (style: string) =>
+  style.replace(PIXELS, (_length, pixels: string) => `${Number(pixels) / BODY_SIZE}em`);
+
 /** The paragraph set once for every width, shown by container queries. */
-export const justifyHtml = (html: string, isItalic: boolean) => {
+export const justifyHtml = (html: string, isItalic: boolean, id: string) => {
   const measure = (text: string, run: ProseRun | undefined) =>
     measureText(text, run?.style ?? "regular");
   const prepared = addKerning(
@@ -92,11 +95,13 @@ export const justifyHtml = (html: string, isItalic: boolean) => {
     ),
     measure,
   );
-  return renderStatic(prepared, MIN_WIDTH, MAX_WIDTH, {
+  const markup = renderStatic(prepared, MIN_WIDTH, MAX_WIDTH, {
     renderRun: (text, run) => (run === undefined ? text : run.open + text + run.close),
-  })
-    .replace(STYLE, (style) =>
-      style.replace(PIXELS, (_length, pixels: string) => `${Number(pixels) / BODY_SIZE}em`),
-    )
-    .replace(SCOPE_START, `${SCOPE_START}:scope{font-variation-settings:"opsz" ${BODY_SIZE}}`);
+  });
+  const sheet = STYLESHEET.exec(markup);
+  if (!sheet) throw new UnsupportedProseError("Expected a scoped stylesheet from fast-justify.");
+  return {
+    css: getEmLengths(sheet[1]).replaceAll(":scope", `#${id}`),
+    html: markup.slice(sheet[0].length).replace(INLINE_STYLE, getEmLengths),
+  };
 };

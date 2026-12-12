@@ -63,17 +63,15 @@ export const Test262Chart = () => {
     setHoveredIndex(Math.round(ratio * LAST_INDEX));
   };
   return (
-    <figure className="flex flex-col gap-4">
-      <figcaption className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-sm">
-        <span className="text-lg font-medium text-foreground tabular-nums">
-          {getTest262Percent(active)}
-        </span>
+    <figure className="flex flex-col gap-4 font-pixel text-[11px] uppercase">
+      <figcaption className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <span className="text-base text-primary tabular-nums">{getTest262Percent(active)}</span>
         <span className="text-muted-foreground tabular-nums">
           {`(${active.passed.toLocaleString("en-US")} / ${active.total.toLocaleString("en-US")} passing)`}
         </span>
         <span className="ml-auto text-faint">{active.dateLabel}</span>
       </figcaption>
-      <div className="grid grid-cols-[auto_1fr] gap-x-3 text-xs text-faint tabular-nums">
+      <div className="grid grid-cols-[auto_1fr] gap-x-3 text-[10px] text-faint tabular-nums">
         <div className="relative h-28 w-7">
           {TICKS.map((tick) => (
             <span
@@ -86,7 +84,7 @@ export const Test262Chart = () => {
           ))}
         </div>
         <div
-          className="relative h-28 touch-pan-y"
+          className="dot-grid relative h-28 touch-pan-y"
           onPointerMove={hover}
           onPointerDown={hover}
           onPointerLeave={() => setHoveredIndex(undefined)}
@@ -105,7 +103,7 @@ export const Test262Chart = () => {
             aria-hidden
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
-            className="absolute inset-0 size-full overflow-visible text-foreground"
+            className="absolute inset-0 size-full overflow-visible text-primary"
           >
             <defs>
               <linearGradient id="test262-area" x1="0" y1="0" x2="0" y2="1">
@@ -126,13 +124,13 @@ export const Test262Chart = () => {
           <div
             style={{ left: `${getX(activeIndex)}%` }}
             className={cn(
-              "absolute -inset-y-2 border-l border-foreground",
+              "absolute -inset-y-2 border-l border-primary",
               hoveredIndex === undefined && "hidden",
             )}
           />
           <div
             style={{ left: `${getX(activeIndex)}%`, top: `${getY(active)}%` }}
-            className="absolute size-2 -translate-1/2 rounded-full bg-foreground ring-2 ring-background"
+            className="absolute size-2 -translate-1/2 bg-primary ring-2 ring-background"
           />
         </div>
         <div className="relative col-start-2 mt-1 h-6">

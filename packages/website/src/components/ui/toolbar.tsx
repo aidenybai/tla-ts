@@ -22,7 +22,7 @@ export const ToolbarRoot = (props: ToolbarRootProps) => (
       aria-label={props.label}
       orientation={props.orientation}
       className={cn(
-        "flex w-fit items-center gap-0.5 rounded-full border border-transparent bg-popover p-1 text-muted-foreground shadow-md ring-1 ring-foreground/10 data-[orientation=vertical]:flex-col",
+        "flex w-fit items-center gap-0.5 rounded-lg border bg-popover p-1 text-muted-foreground shadow-sm data-[orientation=vertical]:flex-col",
         props.className,
       )}
     >
@@ -54,7 +54,7 @@ export const ToolbarButton = (props: ToolbarButtonProps) => {
             disabled={props.isDisabled}
             onClick={props.onClick}
             className={cn(
-              "relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full outline-none transition-[scale] duration-150 ease-(--ease-out) select-none not-data-disabled:hover:bg-muted not-data-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-faint data-disabled:cursor-default data-disabled:opacity-50 motion-safe:not-data-disabled:active:scale-[0.96] pointer-coarse:size-11 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+              "relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg outline-none transition-[scale] duration-150 ease-(--ease-out) select-none not-data-disabled:hover:bg-muted not-data-disabled:hover:text-primary focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-faint data-disabled:cursor-default data-disabled:opacity-50 motion-safe:not-data-disabled:active:scale-[0.96] pointer-coarse:size-11 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
               props.className,
             )}
           />

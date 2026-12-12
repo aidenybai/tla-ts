@@ -71,7 +71,7 @@ const StatechartRoot = (props: RootProps) => {
         }}
         onKeyDown={state.handleKeyDown}
         className={cn(
-          "relative size-full cursor-grab overflow-hidden outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint active:cursor-grabbing",
+          "dot-grid relative size-full cursor-grab overflow-hidden outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint active:cursor-grabbing",
           props.isInPage ? "touch-pan-y focus-within:touch-none" : "touch-none",
         )}
       >
@@ -290,7 +290,7 @@ const StatechartCanvas = (props: CanvasProps) => {
           height={height}
           viewBox={viewBox}
           className={cn(
-            "block overflow-visible font-sans transition-opacity duration-150 ease-out",
+            "block overflow-visible font-serif transition-opacity duration-150 ease-out",
             isFocused && "opacity-25",
           )}
         >
@@ -313,7 +313,7 @@ const StatechartCanvas = (props: CanvasProps) => {
             width={width}
             height={height}
             viewBox={viewBox}
-            className="pointer-events-none absolute top-0 left-0 overflow-visible font-sans"
+            className="pointer-events-none absolute top-0 left-0 overflow-visible font-serif"
           >
             {state.lit.links.map((index) => (
               <ChartLink

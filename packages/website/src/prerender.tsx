@@ -11,11 +11,18 @@ const pages = import.meta.glob<ComponentType<PageProps>>("./app/**/page.tsx", {
   eager: true,
 });
 
-export const getHtml = (route: string) => {
+const EMPTY_ROOT = '<div id="root"></div>';
+
+export const getHtml = (route: string, shell: string) => {
   const Page = pages[getPageFile(route)];
-  return renderToString(
+  const styles: string[] = [];
+  const body = renderToString(
     <justifyContext.Provider
-      value={(children, isItalic) => justifyHtml(renderToStaticMarkup(children), isItalic)}
+      value={(children, isItalic, id) => {
+        const paragraph = justifyHtml(renderToStaticMarkup(children), isItalic, id);
+        styles.push(paragraph.css);
+        return paragraph.html;
+      }}
     >
       <jsTlaWorkerContext.PartsContext value={createJsTlaWorker()}>
         <Layout>
@@ -24,4 +31,9 @@ export const getHtml = (route: string) => {
       </jsTlaWorkerContext.PartsContext>
     </justifyContext.Provider>,
   );
+  const page =
+    styles.length === 0
+      ? shell
+      : shell.replace("</head>", () => `<style>${styles.join("")}</style></head>`);
+  return page.replace(EMPTY_ROOT, () => `<div id="root">${body}</div>`);
 };

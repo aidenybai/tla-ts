@@ -13,22 +13,25 @@ const LIGATURES_OFF = ["liga", "clig", "calt", "dlig", "hlig"].map((tag) => new 
 const loadFont = async (path: string, size: number, weight: number) => {
   const face = new Face(
     new Blob(
-      await subsetFont(readFileSync(new URL(path, import.meta.url)), FONT_TEXT, {
-        targetFormat: "sfnt",
-      }),
+      await subsetFont(
+        readFileSync(new URL(`../generated/${path}.woff2`, import.meta.url)),
+        FONT_TEXT,
+        {
+          targetFormat: "sfnt",
+        },
+      ),
     ),
   );
   const font = new Font(face);
-  font.setVariations([new Variation("wght", weight), new Variation("opsz", size)]);
+  font.setVariations([new Variation("wght", weight)]);
   return { font, scale: size / face.upem };
 };
 
-const ALLO = "../../node_modules/allo-font/fonts/webfonts";
 const FONTS = {
-  regular: await loadFont(`${ALLO}/AlloVariableFriendly.woff2`, BODY_SIZE, 400),
-  bold: await loadFont(`${ALLO}/AlloVariableFriendly.woff2`, BODY_SIZE, 700),
-  italic: await loadFont(`${ALLO}/Allo-Oblique.woff2`, BODY_SIZE, 400),
-  code: await loadFont("../../fonts/open-mono/OpenMono-Regular.woff2", CODE_SIZE, 400),
+  regular: await loadFont("source-serif", BODY_SIZE, 400),
+  bold: await loadFont("source-serif", BODY_SIZE, 700),
+  italic: await loadFont("source-serif-italic", BODY_SIZE, 400),
+  code: await loadFont("open-mono", CODE_SIZE, 400),
 };
 
 export const measureText = (text: string, fontName: FontName) => {

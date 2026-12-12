@@ -6,7 +6,7 @@ import { useMotion } from "@/hooks/use-motion";
 import { createPartsContext } from "@/lib/utils";
 import { Tooltip } from "./tooltip";
 
-type ToggleGroupVariant = "pill" | "outline";
+type ToggleGroupVariant = "tabs" | "outline";
 
 interface ToggleGroupState {
   value: string;
@@ -20,7 +20,7 @@ const toggleGroupContext = createPartsContext<ToggleGroupState>("ToggleGroup");
 const rootVariants = cva("flex w-fit shrink-0 items-center", {
   variants: {
     variant: {
-      pill: "rounded-full bg-muted p-0.5",
+      tabs: "gap-0.5",
       outline: "rounded-lg",
     },
   },
@@ -31,9 +31,9 @@ const itemVariants = cva(
   {
     variants: {
       variant: {
-        pill: "rounded-full px-2 text-xs text-foreground/80 hover:text-foreground aria-pressed:text-foreground disabled:not-aria-pressed:opacity-50 dark:text-muted-foreground dark:aria-pressed:text-foreground motion-safe:active:not-aria-pressed:scale-[0.985]",
+        tabs: "rounded-lg px-2 font-pixel text-[11px] uppercase text-muted-foreground hover:text-foreground aria-pressed:text-primary disabled:not-aria-pressed:opacity-50",
         outline:
-          "min-w-7 border border-s-0 border-input px-1.5 text-muted-foreground [--toggle-on:color-mix(in_oklch,var(--muted),var(--foreground)_8%)] first:rounded-s-lg first:border-s last:rounded-e-lg hover:bg-muted hover:text-foreground aria-pressed:bg-(--toggle-on) aria-pressed:text-foreground dark:[--toggle-on:var(--input)] pointer-coarse:min-w-11",
+          "min-w-7 border border-s-0 border-input px-1.5 text-muted-foreground first:rounded-s-lg first:border-s last:rounded-e-lg hover:bg-muted hover:text-foreground aria-pressed:bg-primary/10 aria-pressed:text-primary pointer-coarse:min-w-11",
       },
     },
   },
@@ -77,8 +77,7 @@ interface ToggleGroupItemProps {
   children: ReactNode;
 }
 
-const INDICATOR_CLASS =
-  "absolute inset-0 rounded-full bg-background shadow-sm ring-1 ring-black/5 dark:bg-input dark:ring-white/10";
+const INDICATOR_CLASS = "absolute inset-x-2 bottom-0 h-px bg-primary";
 
 const ToggleGroupItem = (props: ToggleGroupItemProps) => {
   const motion = useMotion();
@@ -99,7 +98,7 @@ const ToggleGroupItem = (props: ToggleGroupItemProps) => {
           />
         }
       >
-        {group.variant === "pill" &&
+        {group.variant === "tabs" &&
           isPressed &&
           (motion === undefined ? (
             <span className={INDICATOR_CLASS} />

@@ -6,11 +6,15 @@ import tailwindcss from "@tailwindcss/vite";
 import typescript from "@typescript/typescript6";
 import react from "@vitejs/plugin-react";
 import { createServer, defineConfig, type Plugin } from "vite-plus";
+import { check } from "../tla-ts/src/parallel";
+import { TlaConfigError } from "../tla-ts/src/errors";
+import { getStateSquare, getTestMoves, MAZE_START } from "./src/lib/maze";
+import { getSearch } from "./src/lib/search";
 import { type JsTlaRuntime, prepareHostRuntime } from "../tla-ts/src/typescript/spec/prepare";
 import { BUILT_OUTPUT_LINES, getSourceLanguage, type Precompiled } from "./src/lib/compilation";
 import { getLineMarks } from "./src/lib/line-marks";
 import { getOutputRows } from "./src/lib/output-rows";
-import { getJsTlaCompilation } from "./src/lib/js-tla";
+import { getJsTlaCompilation, getSourceMarks } from "./src/lib/js-tla";
 import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
 import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript/system";
 import { createHighlighter } from "./src/lib/highlighter";
@@ -20,7 +24,7 @@ import { getPageFile, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
   Chapter,
-  CompiledExample,
+  CompiledMaze,
   ContentBlock,
   ContentSection,
   Source,
@@ -28,12 +32,12 @@ import type {
 
 const SITE_DATA = "virtual:site-data";
 const README_URL = new URL("../../README.md", import.meta.url);
-const EXAMPLE_PATHS = ["./src/examples/maze.ts"];
+const MAZE_PATH = fileURLToPath(new URL("./src/examples/maze.ts", import.meta.url));
 const SNIPPETS_URL = new URL("./snippets/", import.meta.url);
 const EXAMPLE_TEST = `test("the heart is safe", () => {
-  move("up");
-  move("up");
-  move("up");
+${getTestMoves(MAZE_START)
+  .map((move) => `  move("${move.name}");`)
+  .join("\n")}
   expect(heartIsSafe()).toBe(true);
 });
 // ✓ 1 test passed`;
@@ -47,7 +51,7 @@ const BENCHMARK_ROW =
 const getFileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 const getProgramPaths = () =>
-  globSync([...EXAMPLE_PATHS, ...PLAYGROUND_PATHS], {
+  globSync(PLAYGROUND_PATHS, {
     cwd: fileURLToPath(new URL(".", import.meta.url)),
   }).map((path) => fileURLToPath(new URL(path, import.meta.url)));
 
@@ -73,17 +77,32 @@ const packSource = (source: Source, code: string) => {
   return `((styles) => ({ code: ${code}, lines: ${JSON.stringify(lines)}.map((line) => line.map((run) => ({ content: run[0], style: styles[run[1]] }))) }))([${styles.join(",")}])`;
 };
 
-const getExample = (
-  path: string,
+const getMaze = async (
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
-): CompiledExample => {
-  const innerTypescript = readFileSync(path, "utf8").trim();
-  const fileName = getFileName(path);
+): Promise<CompiledMaze> => {
+  const source = readFileSync(MAZE_PATH, "utf8").trim();
+  const fileName = getFileName(MAZE_PATH);
+  const spec = compileJsTla({ source, fileName, files: getPackageFiles() }, getJsTlaRuntime());
+  const graphs: string[] = [];
+  const result = await check({
+    ...spec,
+    dump: { path: "maze.dot", dot: true, actionLabels: true },
+    writeFile: (_path, content) =>
+      graphs.push(typeof content === "string" ? content : new TextDecoder().decode(content)),
+  });
+  if (result.violation?.name !== "heartIsSafe") {
+    throw new TlaConfigError("The maze example must violate heartIsSafe.");
+  }
   return {
     fileName,
-    typescript: highlight(innerTypescript, getSourceLanguage(fileName)),
+    typescript: highlight(source, getSourceLanguage(fileName)),
     test: highlight(EXAMPLE_TEST, "typescript"),
-    sourceMarks: compileOnJsTla(innerTypescript, fileName).sourceMarks,
+    sourceMarks: getSourceMarks(spec),
+    trace: result.violation.trace.map((step) => ({
+      x: Number(step.state.x),
+      y: Number(step.state.y),
+    })),
+    visited: getSearch(graphs[0], undefined, () => undefined).checkedStates.map(getStateSquare),
   };
 };
 
@@ -134,7 +153,6 @@ const getBenchmarks = (): Benchmark[] => {
 
 const PROMPT = /```text\n(?<prompt>[\s\S]*?)\n```/;
 
-const REFERENCE_TITLES = ["CLI", "Docs"];
 const CONTENT_BLOCK =
   /^```(?<language>\w+)\n(?<code>[\s\S]*?)\n```$|^### (?<heading>.+)$|(?<table>(?:^\|.*\n?)+)|(?<list>(?:^(?:- |\d+\. ).*\n?)+)|^(?<paragraph>[^#\n].*)$/gm;
 const CODE_LANGUAGES = new Map<string, "typescript" | "tsx" | "tlaplus" | "text">([
@@ -178,16 +196,17 @@ const getReference = (
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
 ): ContentSection[] => {
   const readme = readFileSync(README_URL, "utf8");
-  return REFERENCE_TITLES.map((title) => {
-    const start = readme.indexOf(`## ${title}\n`);
-    return {
+  const title = "CLI";
+  const start = readme.indexOf(`## ${title}\n`);
+  return [
+    {
       title,
       blocks: getBlocks(
         readme.slice(readme.indexOf("\n", start), readme.indexOf("\n## ", start)),
         highlight,
       ),
-    };
-  });
+    },
+  ];
 };
 
 const getSnippets = (highlight: Awaited<ReturnType<typeof createHighlighter>>) =>
@@ -212,6 +231,12 @@ const readChapter = (slug: string) => {
   return groups;
 };
 
+const getChapterInfo = (chapter: ReturnType<typeof readChapter>) => ({
+  title: chapter.title,
+  words: `${chapter.summary} ${chapter.body}`.split(/\s+/).filter((word) => /[a-z0-9]/i.test(word))
+    .length,
+});
+
 const getChapter = (
   slug: string,
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
@@ -219,7 +244,7 @@ const getChapter = (
   const chapter = readChapter(slug);
   const parts = `\n${chapter.body}`.split(/\n## /);
   return {
-    title: chapter.title,
+    ...getChapterInfo(chapter),
     summary: chapter.summary,
     blocks: getBlocks(parts[0], highlight),
     sections: parts.slice(1).map((part) => ({
@@ -266,14 +291,16 @@ const siteData = (): Plugin => ({
   resolveId: (id) => (id === SITE_DATA ? `\0${SITE_DATA}` : undefined),
   async load(id) {
     if (id !== `\0${SITE_DATA}`) return undefined;
-    const paths = EXAMPLE_PATHS.map((path) => fileURLToPath(new URL(path, import.meta.url)));
-    for (const path of [...paths, fileURLToPath(README_URL)]) this.addWatchFile(path);
+    for (const path of [MAZE_PATH, fileURLToPath(README_URL)]) this.addWatchFile(path);
+    for (const slug of DOCS_SLUGS)
+      this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, DOCS_URL)));
     const highlight = await createHighlighter();
     return [
-      `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
+      `export const maze = ${JSON.stringify(await getMaze(highlight))};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
       `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,
+      `export const chapterIndex = ${JSON.stringify(Object.fromEntries(DOCS_SLUGS.map((slug) => [slug, getChapterInfo(readChapter(slug))])))};`,
       `export const reference = ${JSON.stringify(getReference(highlight))};`,
       `export const snippets = ${JSON.stringify(getSnippets(highlight))};`,
     ].join("\n");
@@ -490,9 +517,9 @@ const typescriptLibraries = (): Plugin => ({
 });
 
 const LOGO_FILES = {
-  "favicon.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 11 11" shape-rendering="crispEdges"><style>path{fill:#21201c}@media(prefers-color-scheme:dark){path{fill:#eeeeec}}</style><path d="${LOGO_PATH}"/></svg>\n`,
-  "logo-light.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 11" shape-rendering="crispEdges"><path fill="#21201c" d="${LOGO_PATH}"/></svg>\n`,
-  "logo-dark.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 11" shape-rendering="crispEdges"><path fill="#eeeeec" d="${LOGO_PATH}"/></svg>\n`,
+  "favicon.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 11 11" shape-rendering="crispEdges"><style>path{fill:#103dff}@media(prefers-color-scheme:dark){path{fill:#94acff}}</style><path d="${LOGO_PATH}"/></svg>\n`,
+  "logo-light.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 11" shape-rendering="crispEdges"><path fill="#103dff" d="${LOGO_PATH}"/></svg>\n`,
+  "logo-dark.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 11" shape-rendering="crispEdges"><path fill="#94acff" d="${LOGO_PATH}"/></svg>\n`,
 };
 
 const logoFiles = (): Plugin => ({
@@ -531,10 +558,9 @@ const loadPrerender = async () => {
   await server.close();
   return prerender;
 };
-const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
-const PRELOADED_FONTS = ["allo.woff2", "open-mono.woff2"];
-const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["allo-italic.woff2"]]]);
+const PRELOADED_FONTS = ["source-serif.woff2", "departure-mono.woff2", "open-mono.woff2"];
+const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["source-serif-italic.woff2"]]]);
 
 const VERSION_FILE = "version.txt";
 
@@ -613,14 +639,9 @@ const pages = (): Plugin => ({
           const styles = context.bundle?.[fileName];
           return styles?.type === "asset" ? `<style>${styles.source}</style>` : link;
         });
-      if (route !== DOCS_ROUTE) {
-        return shell.replace(EMPTY_ROOT, `<div id="root">${prerender.getHtml(route)}</div>`);
-      }
+      if (route !== DOCS_ROUTE) return prerender.getHtml(route, shell);
       docsShell = shell;
-      return fillDocsHead(shell, route).replace(
-        EMPTY_ROOT,
-        `<div id="root">${prerender.getHtml(route)}</div>`,
-      );
+      return prerender.getHtml(route, fillDocsHead(shell, route));
     },
   },
   async writeBundle(options) {
@@ -629,10 +650,7 @@ const pages = (): Plugin => ({
     for (const route of CHAPTER_ROUTES) {
       writeFileSync(
         join(options.dir ?? "dist", `${route}.html`),
-        fillDocsHead(docsShell, route).replace(
-          EMPTY_ROOT,
-          `<div id="root">${prerender.getHtml(route)}</div>`,
-        ),
+        prerender.getHtml(route, fillDocsHead(docsShell, route)),
       );
     }
   },

@@ -13,7 +13,9 @@ const TableRoot = (props: PartProps) => (
 
 const TableHead = (props: PartProps) => (
   <thead>
-    <tr className="border-b text-faint max-sm:hidden">{props.children}</tr>
+    <tr className="border-b border-foreground font-pixel text-[11px] uppercase text-muted-foreground max-sm:hidden">
+      {props.children}
+    </tr>
   </thead>
 );
 
@@ -29,7 +31,7 @@ const TableHeadCell = (props: CellProps) => (
 const TableBody = (props: PartProps) => <tbody>{props.children}</tbody>;
 
 const TableRow = (props: PartProps) => (
-  <tr className="border-b last:border-b-0 max-sm:flex max-sm:flex-col max-sm:py-2">
+  <tr className="border-b border-dotted border-input last:border-b-0 max-sm:flex max-sm:flex-col max-sm:py-2">
     {props.children}
   </tr>
 );

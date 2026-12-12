@@ -1,4 +1,5 @@
 import { StrictMode, type ReactNode, useEffect, useState } from "react";
+import { useSystemTheme } from "@/components/theme-switcher";
 import { type Motion, MotionContext } from "@/hooks/use-motion";
 
 const INTERACTION_EVENTS = ["pointermove", "pointerdown", "keydown", "scroll", "focusin"];
@@ -8,6 +9,7 @@ interface LayoutProps {
 }
 
 const Layout = (props: LayoutProps) => {
+  useSystemTheme();
   const [motion, setMotion] = useState<Motion>();
   useEffect(() => {
     const controller = new AbortController();

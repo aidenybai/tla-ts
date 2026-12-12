@@ -2,18 +2,27 @@ import { ThemeMenu } from "./theme-menu";
 import { Link } from "@/components/ui/link";
 
 export const Footer = () => (
-  <footer className="mt-24 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t pt-6 pointer-coarse:[&_a]:py-3.5">
-    <p className="text-sm text-muted-foreground">
-      Made by <Link href="https://aidenybai.com">Aiden Bai</Link>
-    </p>
-    <div className="flex items-center gap-3">
-      <span className="text-sm">
+  <footer className="mt-28 text-center font-pixel text-[11px]/5 uppercase sm:mt-48">
+    <div className="flex flex-col items-center gap-4 px-4 pb-16">
+      <a href="/" className="text-primary hover:underline">
+        | TLA-ts |
+      </a>
+      <p>
+        Formally verify TypeScript code with TLA+.
+        <br />
+        A project by <Link href="https://aidenybai.com">Aiden Bai</Link>
+      </p>
+      <nav
+        aria-label="Footer"
+        className="flex flex-wrap justify-center gap-x-4 pointer-coarse:[&_a]:py-2"
+      >
         <Link href="/docs">Docs</Link>
-      </span>
-      <span className="text-sm">
+        <Link href="/playground">Playground</Link>
+        <Link href="/blog">Blog</Link>
         <Link href="https://github.com/aidenybai/tla-ts">GitHub</Link>
-      </span>
+      </nav>
       <ThemeMenu />
     </div>
+    <div aria-hidden className="h-12 bg-faint/50 [mask-image:url(/dither.svg)]" />
   </footer>
 );

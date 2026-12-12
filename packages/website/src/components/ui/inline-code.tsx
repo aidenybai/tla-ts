@@ -1,11 +1,16 @@
-import type { ReactNode } from "react";
+import { cn } from "cn";
 
 interface InlineCodeProps {
-  children: ReactNode;
+  children: string;
 }
 
 export const InlineCode = (props: InlineCodeProps) => (
-  <code className="rounded-md border bg-card px-1 py-0.5 text-[0.8125rem] break-words text-foreground sm:whitespace-nowrap">
+  <code
+    className={cn(
+      "rounded-sm border bg-accent px-1 py-px text-[0.8125rem] wrap-anywhere text-foreground",
+      /^-\S+$/.test(props.children) && "whitespace-nowrap",
+    )}
+  >
     {props.children}
   </code>
 );

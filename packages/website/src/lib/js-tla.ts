@@ -5,6 +5,13 @@ import type { Compilation } from "./compilation";
 
 const DEFINITION_END = /\n(?=\S)/g;
 
+export const getSourceMarks = (compiled: ReturnType<typeof compileJsTla>) =>
+  compiled.regions.map((region) => ({
+    name: region.name,
+    start: region.start,
+    end: region.end,
+  }));
+
 export const getJsTlaCompilation = (
   source: string,
   fileName: string,
@@ -17,11 +24,7 @@ export const getJsTlaCompilation = (
   return {
     source,
     tla: code.trimEnd(),
-    sourceMarks: compiled.regions.map((region) => ({
-      name: region.name,
-      start: region.start,
-      end: region.end,
-    })),
+    sourceMarks: getSourceMarks(compiled),
     outputMarks: compiled.regions.flatMap((region) =>
       region.definitions.flatMap((definition) => {
         const start = code.search(new RegExp(`^${definition}\\b`, "m"));

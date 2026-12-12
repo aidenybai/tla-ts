@@ -15,45 +15,8 @@ import {
   type Shape,
   type Vec3,
 } from "@/lib/sandbox-figure";
-import { createRenderer, getCameraAxes, isDark, KIND } from "@/lib/sandbox-render";
-import type { SearchState } from "@/lib/search";
-
-export const MAZE_MAP = [
-  ".......",
-  ".......",
-  "..#.#..",
-  "..#o#..",
-  "..###..",
-  ".......",
-  ".......",
-];
-export const MAZE_HEART = { x: 3, y: 3 };
-
-export interface Square {
-  x: number;
-  y: number;
-}
-
-export const DIRECTIONS = [
-  { name: "up", move: [0, -1], key: "ArrowUp", glyph: "↑" },
-  { name: "left", move: [-1, 0], key: "ArrowLeft", glyph: "←" },
-  { name: "down", move: [0, 1], key: "ArrowDown", glyph: "↓" },
-  { name: "right", move: [1, 0], key: "ArrowRight", glyph: "→" },
-] as const;
-
-export type Direction = (typeof DIRECTIONS)[number];
-
-const isWall = (square: Square) => MAZE_MAP[square.y]?.[square.x] === "#";
-
-export const getNextSquare = (from: Square, direction: Direction): Square => {
-  const next = { x: from.x + direction.move[0], y: from.y + direction.move[1] };
-  return MAZE_MAP[next.y]?.[next.x] === undefined || isWall(next) ? from : next;
-};
-
-export const getStateSquare = (state: SearchState | undefined): Square => {
-  const values = new Map(state?.variables.map((variable) => [variable.name, variable.value]));
-  return { x: Number(values.get("x")), y: Number(values.get("y")) };
-};
+import { createRenderer, getCameraAxes, isDark, KIND, SCENE_COLORS } from "@/lib/sandbox-render";
+import { isWall, MAZE_HEART, MAZE_WALLS, type Square } from "@/lib/maze";
 
 export interface MazeView {
   player: Square;
@@ -81,34 +44,31 @@ const DIMMED_ALPHA = 0.25;
 const RED = [0.92, 0.12, 0.2];
 
 const LIGHT = {
-  track: rgb("#FDFDFC"),
-  block: rgb("#F6F5F3"),
-  floor: rgb("#FFFFFF"),
+  track: rgb("#FBFBFB"),
+  block: rgb("#EEEFF3"),
+  floor: SCENE_COLORS.light.void,
   heart: rgb("#FF5A7E"),
   heartShadow: rgb("#C2224F"),
-  wireFill: rgb("#FDFDFC"),
-  trail: rgb("#0383F5"),
-  way: rgb("#0383F5"),
+  wireFill: rgb("#FBFBFB"),
+  way: SCENE_COLORS.light.line,
 };
 const DARK = {
-  track: rgb("#222221"),
-  block: rgb("#2A2A28"),
-  floor: rgb("#191918"),
+  track: rgb("#252937"),
+  block: rgb("#393D49"),
+  floor: SCENE_COLORS.dark.void,
   heart: rgb("#FF5A7E"),
   heartShadow: rgb("#FF2D62"),
-  wireFill: rgb("#191918"),
-  trail: rgb("#4DA1FF"),
-  way: rgb("#4DA1FF"),
+  wireFill: SCENE_COLORS.dark.void,
+  way: SCENE_COLORS.dark.line,
 };
 const SCREEN = {
   track: rgb("#070D16"),
   block: rgb("#0C1522"),
-  floor: rgb("#03060B"),
+  floor: SCENE_COLORS.screen.void,
   heart: rgb("#FF6A8B"),
   heartShadow: rgb("#FF2D62"),
-  wireFill: rgb("#03060B"),
-  trail: rgb("#6BBDFF"),
-  way: rgb("#6BBDFF"),
+  wireFill: SCENE_COLORS.screen.void,
+  way: SCENE_COLORS.screen.line,
 };
 
 const getCube = (): Shape => {
@@ -216,8 +176,6 @@ export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) =>
     botEar: renderer.storeWire(ball(10, vec(0.11, 0.27, 0.27), pressed("x")), 10),
     botCap: renderer.storeWire(ball(12, vec(0.19, 0.07, 0.19), pressed("y")), 12),
   };
-  const squares = MAZE_MAP.flatMap((row, y) => [...row].map((kind, x) => ({ x, y, kind })));
-  const walls = squares.filter((square) => square.kind === "#");
   const heart = MAZE_HEART;
   let step = { from: vec(0, 0, 0), to: vec(0, 0, 0), startedAt: 0, isFirst: true };
   let aspect = 1;
@@ -244,7 +202,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) =>
       renderer.draw(meshes.cube, place(centre, 0, half), { tone, kind });
     drawBox(vec(0.5, -5, 0.5), vec(120, 0.01, 120), colours.floor, KIND.floor);
     drawBox(vec(0.5, -0.25, 0.5), vec(3.5, 0.25, 3.5), colours.track, KIND.track);
-    for (const wall of walls)
+    for (const wall of MAZE_WALLS)
       drawBox(
         add(getGround(wall), vec(0, WALL_HEIGHT / 2, 0)),
         vec(0.5, WALL_HEIGHT / 2, 0.5),
@@ -294,7 +252,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) =>
           meshes.cube,
           place(add(getGround(square), vec(0, 0.012, 0)), 0, vec(0.5, 0.004, 0.5)),
           {
-            tone: square.isFailing ? RED : colours.trail,
+            tone: square.isFailing ? RED : colours.way,
             alpha: square.isFailing ? 0.22 : 0.09,
             isFlat: true,
           },

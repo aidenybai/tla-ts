@@ -5,6 +5,7 @@ const sources = import.meta.glob<string>(
 
 const FILE_NAMES = [
   "likes.ts",
+  "maze.ts",
   "search-box.tsx",
   "react-scheduler.ts",
   "react-lanes.ts",
