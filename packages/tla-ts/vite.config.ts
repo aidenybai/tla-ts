@@ -10,6 +10,8 @@ const licenseBanner = `/**
  * LICENSE file in the root directory of this source tree.
  */`;
 
+const TYPESCRIPT_MODULE = "\0typescript";
+
 const SLOW_TESTS =
   "tests/unit/{compile,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,shared-base,step-engine,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-projects,typescript-react,typescript-react-components,typescript-react-events,typescript-react-hooks,typescript-react-trees}.test.ts";
 
@@ -32,6 +34,20 @@ export default defineConfig({
     minify: process.env.NODE_ENV === "production" && { codegen: { asciiOnly: true } },
     outDir: "./dist",
     platform: "neutral",
+    plugins: [
+      // Node lexes a CommonJS module's whole source to build the namespace an import gets, about 45 ms for TypeScript.
+      {
+        name: "require-typescript",
+        resolveId: {
+          order: "pre",
+          handler: (id: string) => (id === "@typescript/typescript6" ? TYPESCRIPT_MODULE : null),
+        },
+        load: (id: string) =>
+          id === TYPESCRIPT_MODULE
+            ? `import { createRequire } from "node:module";\nexport default createRequire(import.meta.url)("@typescript/typescript6");`
+            : null,
+      },
+    ],
     target: "esnext",
     treeshake: true,
     tsconfig: "./tsconfig.build.json",
