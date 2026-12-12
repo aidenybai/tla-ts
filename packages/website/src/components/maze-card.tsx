@@ -23,12 +23,16 @@ export const useMazeCard = (search: Search | undefined): ChartCard => {
       canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove();
     };
+    if (!scene) {
+      release();
+      return;
+    }
     let drawnCount = 0;
-    let frame = requestAnimationFrame(function drawNext() {
+    let frame = 0;
+    const drawNext = () => {
       const startedAt = performance.now();
       const batch: [string, string][] = [];
       while (
-        scene &&
         drawnCount < search.checkedStates.length &&
         performance.now() - startedAt < DRAW_BUDGET_MS
       ) {
@@ -58,10 +62,10 @@ export const useMazeCard = (search: Search | undefined): ChartCard => {
           ? { search, images: new Map([...current.images, ...batch]) }
           : current,
       );
-      if (scene && drawnCount < search.checkedStates.length)
-        frame = requestAnimationFrame(drawNext);
+      if (drawnCount < search.checkedStates.length) frame = requestAnimationFrame(drawNext);
       else release();
-    });
+    };
+    frame = requestAnimationFrame(drawNext);
     return () => {
       cancelAnimationFrame(frame);
       release();

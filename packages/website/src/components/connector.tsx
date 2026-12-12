@@ -182,10 +182,10 @@ export const Connector = (props: ConnectorProps) => {
         update();
       });
     };
-    let isObserving = svg.getBoundingClientRect().width === 0;
+    let isPastFirstResize = svg.getBoundingClientRect().width === 0;
     const observer = new ResizeObserver(() => {
-      if (isObserving) schedule();
-      isObserving = true;
+      if (isPastFirstResize) schedule();
+      isPastFirstResize = true;
     });
     observer.observe(svg);
     for (const element of container.querySelectorAll("[data-pane], [data-pane] > *"))

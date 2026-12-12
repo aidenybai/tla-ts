@@ -11,7 +11,6 @@ type ToggleGroupVariant = "pill" | "outline";
 interface ToggleGroupState {
   value: string;
   variant: ToggleGroupVariant;
-  isDisabled: boolean;
   indicatorId: string;
   onValueChange: (value: string) => void;
 }
@@ -45,7 +44,6 @@ interface ToggleGroupProps {
   value: string;
   onValueChange: (value: string) => void;
   variant: ToggleGroupVariant;
-  isDisabled?: boolean;
   className?: string;
   children: ReactNode;
 }
@@ -57,7 +55,6 @@ const ToggleGroupRoot = (props: ToggleGroupProps) => {
       value={{
         value: props.value,
         variant: props.variant,
-        isDisabled: props.isDisabled ?? false,
         indicatorId,
         onValueChange: props.onValueChange,
       }}
@@ -93,7 +90,6 @@ const ToggleGroupItem = (props: ToggleGroupItemProps) => {
             suppressHydrationWarning
             pressed={isPressed}
             onPressedChange={() => group.onValueChange(props.value)}
-            disabled={group.isDisabled}
             aria-label={props.label}
             className={itemVariants({ variant: group.variant })}
           />

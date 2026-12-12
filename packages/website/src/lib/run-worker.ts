@@ -88,10 +88,10 @@ const getNote = (line: number, text: string, tone: LineNote["tone"]): LineNote =
   tone,
 });
 
-const getStateText = (state: Record<string, Value>) =>
-  Object.entries(state)
-    .map((entry) => `${entry[0]} = ${formatValue(entry[1])}`)
-    .join(", ");
+const getStateVariables = (state: Record<string, Value>) =>
+  Object.entries(state).map((entry) => `${entry[0]} = ${formatValue(entry[1])}`);
+
+const getStateText = (state: Record<string, Value>) => getStateVariables(state).join(", ");
 
 const getUncheckedResult = (detail: string): RunResult => ({
   status: "unchecked",
@@ -110,7 +110,7 @@ const host: Promise<JsTlaHost> = fetch(
   .then((response) => response.json())
   .catch(() => {
     throw new LoadError(
-      "The checker's JavaScript runtime didn't load. Check your connection, then try again.",
+      "The checker’s JavaScript runtime didn’t load. Check your connection, then try again.",
     );
   });
 const jsTla = Promise.all([
@@ -124,7 +124,7 @@ const jsTla = Promise.all([
   import("./highlighter"),
 ])
   .catch(() => {
-    throw new LoadError("The checker's code didn't load. Check your connection, then try again.");
+    throw new LoadError("The checker’s code didn’t load. Check your connection, then try again.");
   })
   .then(async (entry) => ({
     library: entry[3].createLibrary(entry[1].default),
@@ -153,7 +153,6 @@ const getRun = async (request: RunRequest, heldExports: ReadonlyMap<number, stri
   return {
     spec,
     shown: spec.preparedModules.find((prepared) => prepared.name === "ProgramCode")?.module,
-    hasExports: spec.exportCounts !== undefined,
     uncalledLine:
       spec.exportCounts === undefined
         ? undefined
@@ -236,7 +235,8 @@ const getCheckResult = async (
   if (result.status === "success" && run.uncalledLine !== undefined) {
     return { ...getUncheckedResult(run.uncalledLine), heldLines: run.heldLines };
   }
-  if (result.status === "success" && !run.hasExports) return getUncheckedResult(NO_EXPORT_DETAIL);
+  if (result.status === "success" && run.spec.exportCounts === undefined)
+    return getUncheckedResult(NO_EXPORT_DETAIL);
   const graphs = checked.graphs;
   const trace = result.violation?.trace ?? [];
   const lastStep = trace.at(-1);
@@ -278,9 +278,7 @@ const getCheckResult = async (
           ? getTraceSearch(
               trace.map((step) => ({
                 call: step.action,
-                variables: Object.entries(step.state).map(
-                  (entry) => `${entry[0]} = ${formatValue(entry[1])}`,
-                ),
+                variables: getStateVariables(step.state),
               })),
               getLine,
             )

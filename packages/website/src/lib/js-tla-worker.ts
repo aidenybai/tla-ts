@@ -31,7 +31,7 @@ export type JsTlaResponse =
   | { failed: string }
   | { unloaded: string };
 
-const UNLOADED_MESSAGE = "The checker didn't load. Check your connection, then try again.";
+const UNLOADED_MESSAGE = "The checker didn’t load. Check your connection, then try again.";
 
 type CrashPhase = "compile" | "run";
 

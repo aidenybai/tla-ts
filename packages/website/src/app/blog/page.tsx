@@ -202,13 +202,11 @@ const Page = () => (
             using formal verification to check their systems for bugs.
           </Article.Paragraph>
           <Post.Root
-            href="https://x.com/bcherny/status/2102543349102338309"
+            status="2102543349102338309"
             author="Boris Cherny"
             handle="bcherny"
-            avatar={`${import.meta.env.BASE_URL}post-bcherny.jpg`}
             account="person"
             date="2026-09-22"
-            dateLabel="September 22, 2026"
           >
             <p>
               I used Opus 5.5 to formally verify the Claude Agent SDK using Lean. A couple short
@@ -295,13 +293,11 @@ const Page = () => (
             </strong>
           </Article.Paragraph>
           <Post.Root
-            href="https://x.com/steveruizok/status/2116552016218710389"
+            status="2116552016218710389"
             author="Steve Ruiz"
             handle="steveruizok"
-            avatar={`${import.meta.env.BASE_URL}post-steveruizok.jpg`}
             account="person"
             date="2026-10-31"
-            dateLabel="October 31, 2026"
           >
             <p>good prompt “find all of the implicit state machines in my app”</p>
           </Post.Root>
@@ -369,13 +365,11 @@ const Page = () => (
             I’ve always been obsessed with the dream of formalizing all software. I mean… who isn’t?
           </Article.Paragraph>
           <Post.Root
-            href="https://x.com/aidenybai/status/2113410369356226944"
+            status="2113410369356226944"
             author="Aiden Bai"
             handle="aidenybai"
-            avatar={`${import.meta.env.BASE_URL}post-aidenybai.jpg`}
             account="person"
             date="2026-10-22"
-            dateLabel="October 22, 2026"
           >
             <p>the holy grail is formal verification for all code</p>
             <p>currently code has tests (a lossy proxy for the behavior of the code)</p>
@@ -384,13 +378,11 @@ const Page = () => (
               to formally verify any program
             </p>
             <Post.Quote
-              href="https://x.com/AnthropicAI/status/2113390212911083894"
+              status="2113390212911083894"
               author="Anthropic"
               handle="AnthropicAI"
-              avatar={`${import.meta.env.BASE_URL}post-anthropic.jpg`}
               account="business"
               date="2026-10-22"
-              dateLabel="Oct 22, 2026"
             >
               <p>
                 New on our Frontier Red Team blog: using Claude to formally verify software at large

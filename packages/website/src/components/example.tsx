@@ -663,6 +663,7 @@ const ExampleTour = () => {
   const tla = state.tla?.code;
   const testCode = state.example.test.code;
   const isWide = useMediaQuery("(min-width: 40rem)");
+  const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const steps = useMemo((): TourStep[] => {
     const codeLineCount = code.split("\n").length;
     const testLines = {
@@ -797,7 +798,7 @@ const ExampleTour = () => {
         onAction={() => {
           state.setTourStep(undefined);
           document.getElementById("install")?.scrollIntoView({
-            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+            behavior: isReduced ? "auto" : "smooth",
           });
         }}
       />
