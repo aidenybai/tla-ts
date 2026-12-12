@@ -51,6 +51,7 @@ import {
   type Slot,
 } from "./native-code";
 import { NBinding, NFrame } from "./native-heap";
+import { createTypedArrays } from "./typed-arrays";
 import {
   ABSENT,
   dataDesc,
@@ -376,6 +377,7 @@ interface IteratorStep {
 }
 
 export const createNativePorts = (program: Program): NativePorts => {
+  const typedArrays = createTypedArrays();
   const ports = new Map<string, Port>();
   const natives: NativePorts = {
     program,
@@ -508,10 +510,15 @@ export const createNativePorts = (program: Program): NativePorts => {
         const value = getExport(current.id, key);
         if (value !== NONE) return value;
       }
-      if (
-        (GET_EXOTIC.has(objectClass) && objectClass !== "string") ||
-        (objectClass === "error" && key === "message")
-      ) {
+      if (objectClass === "typedArray" && typeof key === "string" && INDEX_KEY.test(key)) {
+        const element = typedArrays.read(current.id, Number(key));
+        if (element !== undefined) return element;
+      }
+      const isExotic =
+        objectClass === "typedArray"
+          ? key !== "length"
+          : objectClass !== "string" && GET_EXOTIC.has(objectClass);
+      if (isExotic || (objectClass === "error" && key === "message")) {
         return crossing("GetV", ["state", "n", "n", "n"], [STATE, current, key, receiver]);
       }
       const descriptor =
@@ -525,6 +532,13 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       if (isData(descriptor)) return descriptor.value;
       if (descriptor.get === undefined) return undefined;
+      if (
+        key === "length" &&
+        receiver instanceof NObj &&
+        heap().getClass(receiver.id) === "typedArray"
+      ) {
+        return callFunction(descriptor.get, receiver, []);
+      }
       return crossing("Call", ["state", "n", "n", "n"], [STATE, descriptor.get, receiver, []]);
     }
   };
@@ -2955,6 +2969,23 @@ export const createNativePorts = (program: Program): NativePorts => {
       return runCollectionMethod(builtin, method, thisValue, first, second);
     }
     if (builtin === "Date") return runDateMethod(method, thisValue, args);
+    if (
+      builtin === "TypedArray" &&
+      thisValue instanceof NObj &&
+      heap().getClass(thisValue.id) === "typedArray"
+    ) {
+      if (method === "length") return typedArrays.getLength(thisValue.id) ?? NONE;
+      if (method === "sort" && first === undefined && typedArrays.sort(thisValue.id))
+        return thisValue;
+      if (
+        method === "fill" &&
+        isPrimitive(first) &&
+        second === undefined &&
+        args[2] === undefined &&
+        typedArrays.fill(thisValue.id, Number(first))
+      )
+        return thisValue;
+    }
     if (builtin === "Function" && method === "call") {
       return isCallable(thisValue) ? callFunction(thisValue, first, args.slice(1)) : NONE;
     }
@@ -3145,10 +3176,23 @@ export const createNativePorts = (program: Program): NativePorts => {
       [STATE, current, key, value, receiver, own],
     );
   };
-  const setV = (target: NObj, key: NKey, value: NativeValue, receiver: NativeValue): Result =>
-    GET_EXOTIC.has(heap().getClass(target.id))
-      ? crossing("SetV", ["state", "n", "n", "n", "n"], [STATE, target, key, value, receiver])
-      : setWithOwn(target, key, value, receiver, heap().getOwn(target.id, key));
+  const setV = (target: NObj, key: NKey, value: NativeValue, receiver: NativeValue): Result => {
+    const objectClass = heap().getClass(target.id);
+    if (!GET_EXOTIC.has(objectClass)) {
+      return setWithOwn(target, key, value, receiver, heap().getOwn(target.id, key));
+    }
+    if (
+      objectClass === "typedArray" &&
+      target === receiver &&
+      typeof key === "string" &&
+      isPrimitive(value) &&
+      INDEX_KEY.test(key) &&
+      typedArrays.write(target.id, Number(key), Number(value))
+    ) {
+      return true;
+    }
+    return crossing("SetV", ["state", "n", "n", "n", "n"], [STATE, target, key, value, receiver]);
+  };
   const assignSources = (target: NObj, sources: NativeValue[]): Result => {
     for (let index = 0; index < sources.length; index++) {
       const from = sources[index];

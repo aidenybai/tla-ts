@@ -70,6 +70,7 @@ export const createField = (name: string): Field => ({ name, slots: getFieldSlot
 
 export const FIELDS = {
   args: createField("args"),
+  arrayLength: createField("arrayLength"),
   b: createField("b"),
   bare: createField("bare"),
   base: createField("base"),
@@ -77,6 +78,7 @@ export const FIELDS = {
   boundCompare: createField("boundCompare"),
   boundFormat: createField("boundFormat"),
   buffer: createField("buffer"),
+  byteOffset: createField("byteOffset"),
   c: createField("c"),
   callable: createField("callable"),
   callers: createField("callers"),
@@ -99,6 +101,7 @@ export const FIELDS = {
   deletable: createField("deletable"),
   description: createField("description"),
   destroy: createField("destroy"),
+  detached: createField("detached"),
   disposables: createField("disposables"),
   done: createField("done"),
   e: createField("e"),
@@ -131,6 +134,7 @@ export const FIELDS = {
   hostImport: createField("hostImport"),
   i: createField("i"),
   id: createField("id"),
+  immutable: createField("immutable"),
   imports: createField("imports"),
   init: createField("init"),
   initializers: createField("initializers"),
