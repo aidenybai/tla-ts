@@ -16263,6 +16263,58 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "SUBSET x \\subseteq SUBSET {1, 2}",
+      [
+        [
+          "line 4, col 9 to line 4, col 15 of module M: 1",
+          "|line 4, col 13 to line 4, col 15 of module M: 1:2",
+        ],
+        ["line 5, col 9 to line 5, col 19 of module M: 1"],
+        ["line 6, col 8 to line 6, col 39 of module M: 1"],
+      ],
+    ],
+    [
+      "SUBSET SUBSET x \\subseteq SUBSET SUBSET {1}",
+      [
+        [
+          "line 4, col 9 to line 4, col 15 of module M: 1",
+          "|line 4, col 13 to line 4, col 15 of module M: 1:2",
+        ],
+        ["line 5, col 9 to line 5, col 19 of module M: 1"],
+        ["line 6, col 8 to line 6, col 50 of module M: 1"],
+      ],
+    ],
+    [
+      "SUBSET {e \\in x : e > 0} \\subseteq SUBSET x",
+      [
+        [
+          "line 4, col 9 to line 4, col 15 of module M: 1",
+          "|line 4, col 13 to line 4, col 15 of module M: 1:2",
+        ],
+        ["line 5, col 9 to line 5, col 19 of module M: 1"],
+        [
+          "line 6, col 8 to line 6, col 50 of module M: 1",
+          "|line 6, col 8 to line 6, col 31 of module M: 1",
+          "||line 6, col 15 to line 6, col 31 of module M: 1:2",
+          "|||line 6, col 26 to line 6, col 30 of module M: 1",
+          "|||line 6, col 22 to line 6, col 22 of module M: 1",
+          "|line 6, col 43 to line 6, col 50 of module M: 1",
+        ],
+      ],
+    ],
+  ])(
+    "charges the base of the left SUBSET in %s as TLC's SubsetValue#isSubsetEq compares the bases",
+    async (inv, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {1}\nNext == UNCHANGED x\nInv == ${inv}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines).toEqual(expected);
+    },
+  );
+
   it("charges the domain of the copy EXCEPT makes of a recursive function when TLC fingerprints a state holding it, as FcnParams#elements charges each bound set", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\ng[n \\in {0, 1, 2}] == IF n = 0 THEN x ELSE g[n - 1] + 1\nInit == x = 0 /\\ y = <<>>\nNext == x < 2 /\\ x' = x + 1 /\\ y' = <<[g EXCEPT ![1] = 7]>>\n====",
