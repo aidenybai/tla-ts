@@ -111,10 +111,10 @@ export const MazeModel = () => {
           <use href="/maze.svg#heart" />
         </g>
         <g fill="none">
-          <path d="M148 115H222M216 112 222 115 216 118M729 55H584L465 64M471 60 465 64 472 67" />
-          <path d="M730 195H626L489 160M496 158 489 160 494 165" />
-          <path d="M156 425H236M230 422 236 425 230 428M703 393H652L584 398M590 394 584 398 591 401" />
-          <path d="M164 655H229M223 652 229 655 223 658" />
+          <path d="M178 115H222M216 112 222 115 216 118M702 55H584L465 64M471 60 465 64 472 67" />
+          <path d="M702 195H626L489 160M496 158 489 160 494 165" />
+          <path d="M178 425H236M230 422 236 425 230 428M702 393H652L584 398M590 394 584 398 591 401" />
+          <path d="M178 655H229M223 652 229 655 223 658" />
           <path
             d={
               isTest
@@ -124,22 +124,22 @@ export const MazeModel = () => {
           />
         </g>
         <g stroke="none" fill="currentColor">
-          <text x="135" y="119" textAnchor="end">
+          <text x="166" y="119" textAnchor="end">
             PLAYER
           </text>
-          <text x="742" y="59">
+          <text x="714" y="59">
             HEART
           </text>
-          <text x="742" y="199">
+          <text x="714" y="199">
             WALL
           </text>
-          <text x="144" y="429" textAnchor="end">
+          <text x="166" y="429" textAnchor="end">
             VISITED
           </text>
-          <text x="715" y="397">
+          <text x="714" y="397">
             MOVE
           </text>
-          <text x="151" y="659" textAnchor="end">
+          <text x="166" y="659" textAnchor="end">
             START
           </text>
           <text x="714" y={isTest ? 605 : 659}>
