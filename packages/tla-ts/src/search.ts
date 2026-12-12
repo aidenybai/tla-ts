@@ -527,6 +527,15 @@ const getSpecification = (
   for (const item of expandTemporal(getOpDefBody(definition), undefined, environment, false)) {
     const conjunct = item.expression;
     if (item.theorem) throw createTheoremError(item.theorem, "spec");
+    // TLC's SpecProcessor#processConfigSpec rejects <<>> and {} as $Tuple and $SetEnumerate, whose arity isn't 0.
+    if (
+      (conjunct.kind === "Tuple" || conjunct.kind === "SetEnumeration") &&
+      conjunct.elements.length === 0
+    ) {
+      throw new TlaConfigError(
+        `The operator ${conjunct.kind === "Tuple" ? "$Tuple" : "$SetEnumerate"} cannot take any argument.`,
+      );
+    }
     if (isConstantTrue(item, environment, "spec")) continue;
     // Deviation from TLC: SpecProcessor#processConfigSpec looks an instance's parameter up without its substitute and rejects it as "cannot be used as a spec", where tla-ts takes the substitute.
     const variableIndex =

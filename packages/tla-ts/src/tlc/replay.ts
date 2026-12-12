@@ -599,6 +599,9 @@ const visitAt = (
   partial: State,
   node: number,
 ): boolean => {
+  if (expression.kind === "EnabledVariable") {
+    return visit(replay, expression.substitution, items, scope, partial, node);
+  }
   const coverage = replay.coverage;
   const frames = coverage && substitutionFrames.get(expression);
   const entered = coverage && frames ? enterFrames(coverage, frames, node, false) : 0;
@@ -1199,6 +1202,7 @@ const visitApplication = (
             argument,
             getMissingArgumentDescriber(replay.environment.runtime.version),
             isMember,
+            false,
           ),
         );
         sets?.pop();

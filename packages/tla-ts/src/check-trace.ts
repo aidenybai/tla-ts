@@ -12,9 +12,9 @@ import { isEvalException } from "./tlc/messages";
 import {
   createModelValue,
   getFingerprintError,
+  getPrintedCopy,
   hasLazyPart,
   isEqualLikeTlc,
-  isSameValue,
   type Value,
 } from "./values";
 
@@ -150,9 +150,8 @@ export const createTraceBuilder = (context: TraceContext) => {
     }
   };
   // TLC's Tool#getState fingerprints each state it rebuilds, which sorts its records in place.
-  const hasFingerprint = (state: Value[], index: number) => {
+  const hasFingerprint = (state: Value[], stored: Value[]) => {
     const fingerprintState = getFingerprintState(state);
-    const stored = context.fingerprintStates[index];
     return (
       getStateHash(fingerprintState) === getStateHash(stored) &&
       isSameState(fingerprintState, stored)
@@ -162,7 +161,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     runtime.runWithCurrentState(currentState, () => {
       let isFound = false;
       context.forEachInitialState((state) => {
-        isFound ||= hasFingerprint(state, index);
+        isFound ||= hasFingerprint(state, context.fingerprintStates[index]);
       });
     });
   const rebuildFrom = <Result>(
@@ -201,12 +200,13 @@ export const createTraceBuilder = (context: TraceContext) => {
         return error;
       }
     });
+  // TLC's TLCStateMut#equals compares the values in TLC's order, and SetEnumValue#equals sorts both sets.
   const isEqualState = (state: Value[], successor: Value[]) =>
-    state.every((value, position) => {
+    search.getTlcOrder().every((position) => {
+      const value = state[position];
       const error = getFingerprintError(value);
-      if (!error) return isSameValue(value, successor[position]);
       // TLC converts a lazy value as it compares it, so a conversion that throws an EvalException fails the comparison with the fingerprint's error.
-      if (isEvalException(error) && hasLazyPart(value)) throw error;
+      if (error && isEvalException(error) && hasLazyPart(value)) throw error;
       return isEqualOnRebuild(value, successor[position]);
     });
   const runWhileExpanding = <Result>(index: number, run: () => Result) => {
@@ -229,7 +229,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     const isMatch = (successor: Successor) =>
       stepSearch.isHeld
         ? isEqualState(key, successor.state)
-        : isSameState(getFingerprintState(successor.state), key) &&
+        : hasFingerprint(successor.state, key) &&
           (stepSearch.printedState === undefined ||
             isEqualState(stepSearch.printedState, successor.state));
     return runWhileExpanding(index, () =>
@@ -360,18 +360,22 @@ export const createTraceBuilder = (context: TraceContext) => {
       position: number,
       aliased: Record<string, Value> | undefined,
     ) => {
+      const state = steps[position].state;
+      const printedState =
+        aliased === undefined ? state : environment.variables.map((name) => aliased[name]);
+      // TLC's StatePrinter formats each state before it fingerprints it, which sorts its records in place.
+      if (aliased !== undefined) {
+        for (const name of Object.keys(aliased)) aliased[name] = getPrintedCopy(aliased[name]);
+      }
       if (!isPrintFingerprinted || (position === 0 && rebuilt > 0)) {
         return { error: undefined, lines: [] };
       }
-      const state = steps[position].state;
       if (
         aliased !== undefined &&
         !environment.variables.every((name) => Object.hasOwn(aliased, name))
       ) {
         return { error: undefined, lines: [] };
       }
-      const printedState =
-        aliased === undefined ? state : environment.variables.map((name) => aliased[name]);
       // TLC's RecordValue#toState builds the alias's state at the initial level.
       const fingerprinted = getStateFingerprint(
         printedState,
@@ -590,7 +594,7 @@ export const createTraceBuilder = (context: TraceContext) => {
         () =>
           captureOutput(() =>
             context.findRebuiltSuccessor(state, (candidate) =>
-              hasFingerprint(candidate.state, target),
+              hasFingerprint(candidate.state, context.fingerprintStates[target]),
             ),
           ).result,
       ),
@@ -603,7 +607,9 @@ export const createTraceBuilder = (context: TraceContext) => {
       const initial = captureOutput(() =>
         isReducing || isImpure(environment)
           ? runtime.runWithCurrentState(undefined, () =>
-              context.findRebuiltInitialState((state) => hasFingerprint(state, path[0])),
+              context.findRebuiltInitialState((state) =>
+                hasFingerprint(state, context.fingerprintStates[path[0]]),
+              ),
             )
           : states[path[0]],
       ).result;
