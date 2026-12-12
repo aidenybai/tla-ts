@@ -72,6 +72,7 @@ import type { JavaOverride } from "./java-overrides";
 import {
   createLivenessChecker,
   createReplayedSuccessorSet,
+  isSkippedComparison,
   type Lasso,
   type LivenessChecker,
   type LiveSuccessor,
@@ -156,6 +157,7 @@ import {
   createCanonicalizer,
   createModelValue,
   getValueHash,
+  isEqualLikeTlc,
   isSameValue,
   type Value,
 } from "./values";
@@ -438,6 +440,26 @@ const toUnexpectedError = (error: TlaEvaluationError) =>
   new TlaEvaluationError(
     `${isEvalException(error) ? UNEXPECTED_EVAL_EXCEPTION : UNEXPECTED_EXCEPTION}${error.message}`,
   );
+
+const isEqualState = (left: State, right: State, order: number[]) => {
+  try {
+    for (const index of order) {
+      const value = left[index];
+      const other = right[index];
+      if (
+        value === undefined
+          ? other !== undefined
+          : other === undefined || !isEqualLikeTlc(value, other)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  } catch (error) {
+    if (!isSkippedComparison(error)) throw error;
+    return false;
+  }
+};
 
 const findIncompleteStep = <Action>(
   actions: Action[],
@@ -794,24 +816,26 @@ const searchStates = (
   const covered = coverage && addActionCoverage(coverage, environment, getDescription());
   const coverageInits = covered?.inits ?? [];
   const coverageActions = covered?.actions ?? [];
-  const findCoveredIncompleteSuccessor = (action: CoveredAction, state: Value[]) => {
-    let complete = 0;
-    let incomplete = 0;
-    let successor: State | undefined;
+  const findCoveredIncompleteSuccessor = (
+    action: CoveredAction,
+    state: Value[],
+    incomplete: State,
+  ) => {
+    const generated: State[] = [];
     walkSuccessors(
       action,
       action.node,
       state,
       environment,
-      () => complete++,
+      (next) => generated.push(next),
       (partial) => {
-        incomplete++;
-        successor ??= [...partial];
+        generated.push([...partial]);
         return true;
       },
     );
-    if (coverage) coverage.primary[action.node] += complete + incomplete;
-    return successor;
+    if (coverage) coverage.primary[action.node] += generated.length;
+    // TLC's Tool#getState finds the search's incomplete successor with TLCStateMut#equals, which normalizes the sets it compares.
+    return generated.find((next) => isEqualState(incomplete, next, search.getTlcOrder()));
   };
   const findCoveredSuccessor = (
     activeCoverage: Coverage,
@@ -1295,7 +1319,7 @@ const searchStates = (
         return {
           step: coverage
             ? findIncompleteStep(coverageActions, (item) =>
-                findCoveredIncompleteSuccessor(item, states[index]),
+                findCoveredIncompleteSuccessor(item, states[index], error.state),
               )
             : findIncompleteStep(nextActions, (item) =>
                 findIncompleteSuccessor(item.expression, states[index], environment, item.scope),

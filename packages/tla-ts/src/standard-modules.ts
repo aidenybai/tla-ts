@@ -353,7 +353,7 @@ const NATURALS_ARITHMETIC = createArithmeticOperators("Naturals");
 
 const INTEGERS_ARITHMETIC = createArithmeticOperators("Integers");
 
-export const getTraceSpecArithmetic = (builtin: Builtin) => {
+export const getIntegersArithmetic = (builtin: Builtin) => {
   const index = NATURALS_ARITHMETIC.indexOf(builtin);
   return index === -1 ? undefined : INTEGERS_ARITHMETIC[index];
 };

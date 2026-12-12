@@ -85,151 +85,18 @@ For a TLA+ spec, TLA-ts reads `Counter.cfg` from the same folder and takes TLC's
 
 Name a TypeScript model that's separate from your code `[name].tla.ts`, such as `counter.tla.ts`.
 
-## API
+## Docs
 
-### `let`
+The [docs](https://tla-ts.com/docs) cover everything TLA-ts does:
 
-```ts
-let balances = { alice: 2, bob: 2 };
-let bit: 0 | 1;
-```
-
-| Declaration     | Description                                             |
-| --------------- | ------------------------------------------------------- |
-| With a value    | A state variable that starts at the value               |
-| Without a value | A state variable that starts at every value of its type |
-
-Only a top-level `let` is state.
-
-### `export`
-
-```ts
-export const transfer = (from: "alice" | "bob", to: "alice" | "bob", amount: 1 | 2) => {
-  if (balances[from] < amount) return;
-  balances[from] -= amount;
-  balances[to] += amount;
-};
-
-export const noOverdraft = () => balances.alice >= 0 && balances.bob >= 0;
-```
-
-| Exported function                         | Description                                                                            |
-| ----------------------------------------- | -------------------------------------------------------------------------------------- |
-| Changes state                             | An action. TLA-ts calls it from every state, with every value of its parameters' types |
-| Takes no parameters and returns a boolean | An invariant. The check fails in a state where it returns `false`                      |
-| Returns any other value                   | A check. TLA-ts calls it in every state, and the check fails where it throws           |
-
-A call that returns without changing state isn't a step, so `if (…) return;` says when an action can run.
-
-### Types
-
-| Type                         | Values                    |
-| ---------------------------- | ------------------------- |
-| A union of literals          | Each literal              |
-| `boolean`                    | `true` and `false`        |
-| `number`                     | The integers from -3 to 3 |
-| `string`                     | `""`, `"a"` and `"b"`     |
-| `T[]`                        | Every array up to 3 long  |
-| An object or a tuple of them | Every combination         |
-
-### Tags
-
-```ts
-/** @fair */
-export const step = (by: 1 | 2) => {
-  if (count < 4) count += by;
-};
-
-/** @always */
-export const neverDecreases = (before: { count: number }) => count >= before.count;
-```
-
-| Tag                    | Description                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------ |
-| `@always`              | The function returns `true` for every step. It takes the state before the step |
-| `@eventually`          | The function returns `true` at some point                                      |
-| `@alwaysEventually`    | The function returns `true` again and again, forever                           |
-| `@eventuallyAlways`    | From some point on, the function returns `true` forever                        |
-| `@leadsTo other`       | After the function returns `true`, `other` returns `true` too                  |
-| `@fair`, `@strongFair` | TLA-ts ignores runs that could call the action forever but never do            |
-| `@constraint`          | TLA-ts doesn't search past states where the function returns `false`           |
-
-### `compile`
-
-```ts
-const spec = await compile({ source, fileName: "counter.ts" });
-const result = await check(spec);
-```
-
-| Option      | Description                                                                   |
-| ----------- | ----------------------------------------------------------------------------- |
-| `source`    | The text of the TypeScript file                                               |
-| `fileName`  | The path of the file. Imports resolve from it                                 |
-| `libraries` | TypeScript's built-in `lib.*.d.ts` files by name. Pass them only in a browser |
-
-`compile` runs in Node only. In a browser it throws a `TlaTypeScriptError`.
-
-### `check`
-
-```ts
-const result = await check({ source, config });
-result.status; // "success", "deadlock", "invariant-violation", ...
-result.violation?.trace;
-```
-
-| Option       | Description                                 |
-| ------------ | ------------------------------------------- |
-| `source`     | The TLA+ module                             |
-| `config`     | A TLC configuration                         |
-| `loadModule` | Returns the source of an imported module    |
-| `workers`    | The number of worker threads. Defaults to 1 |
-
-### `prove`
-
-```ts
-const result = await prove({ source });
-result.obligations[0].status; // "proved", "trivial", "failed", or "unsupported"
-```
-
-| Option         | Description                                      |
-| -------------- | ------------------------------------------------ |
-| `source`       | The TLA+ module                                  |
-| `loadModule`   | Returns the source of an imported module         |
-| `onObligation` | Receives each obligation as soon as it's decided |
-| `workers`      | The number of worker threads. Defaults to 1      |
-
-### `parseModule`
-
-```ts
-const module = parseModule(source);
-module.name; // "Spec"
-module.definitions;
-```
-
-### `parseConfig`
-
-```ts
-const config = parseConfig(configSource);
-config.invariants.push("TypeOK");
-await check({ source, config });
-```
-
-### `formatValue`
-
-```ts
-const step = result.violation.trace[0];
-formatValue(step.state.queue); // "<<1, 2>>"
-```
-
-### Errors
-
-| Error                 | Thrown when                                     |
-| --------------------- | ----------------------------------------------- |
-| `TlaError`            | Any of the errors below                         |
-| `TlaSyntaxError`      | The module doesn't parse                        |
-| `TlaConfigError`      | The configuration is invalid                    |
-| `TlaEvaluationError`  | Evaluating the spec fails                       |
-| `TlaUnsupportedError` | The spec or call uses something TLA-ts can't do |
+- [Check your first file](https://tla-ts.com/docs/quickstart) walks through one run and its failure
+- [State and actions](https://tla-ts.com/docs/state-and-actions) covers `let` and `export`
+- [Invariants and checks](https://tla-ts.com/docs/invariants) covers the checks you export
+- [Types and bounds](https://tla-ts.com/docs/types-and-bounds) lists the values each type takes
+- [Temporal properties](https://tla-ts.com/docs/temporal-properties) covers tags such as `@always` and `@fair`
+- [CLI reference](https://tla-ts.com/docs/cli) lists every option and exit status
+- [API reference](https://tla-ts.com/docs/api) covers `compile`, `check` and `prove`
+- [Errors](https://tla-ts.com/docs/errors) lists the classes TLA-ts throws
 
 ## Benchmarks
 
