@@ -369,7 +369,7 @@ GatherAsyncRequests(s, m, phases, seen, acc) ==
   IF phases = <<>> THEN [result |-> acc, seen |-> seen]
   ELSE IF Head(phases).phase = "source" THEN GatherAsyncRequests(s, m, Tail(phases), seen, acc) ELSE
   LET gathered == GatherAsyncDependencies(s, ModuleAt(s, m).loaded[Head(phases).request], seen)
-  IN GatherAsyncRequests(s, m, Tail(phases), gathered.seen, Dedupe(acc \o gathered.result))
+  IN GatherAsyncRequests(s, m, Tail(phases), gathered.seen, acc \o DedupeAfter(gathered.result, Range(acc)))
 
 \* Link (§16.2.1.6.1.2, §16.2.1.8.4.4). A failed link leaves the modules it was linking unlinked.
 ModuleLink(s, m) ==
@@ -488,7 +488,7 @@ InnerModuleEvaluation(s, m, stack, index) ==
     [] rec.status = "evaluating" -> Ok(s, [stack |-> stack, index |-> index])
     [] OTHER ->
          LET s1 == SetModule(s, m, [status |-> "evaluating", dfsAncestorIndex |-> index, pendingAsync |-> 0])
-             r == EvaluateRequests(s1, m, EvaluationList(s1, m, rec.phases, <<>>), Append(stack, m), index + 1)
+             r == EvaluateRequests(s1, m, EvaluationList(s1, m, rec.phases, <<>>, {}), Append(stack, m), index + 1)
          IN IF IsAbrupt(r) THEN r ELSE
          LET isAsync == rec.hasTLA \/ ModuleAt(r.s, m).pendingAsync > 0
              ordered == IF isAsync THEN [SetModule(r.s, m, [asyncOrder |-> r.s.asyncCount]) EXCEPT !.asyncCount = @ + 1]
@@ -502,13 +502,14 @@ InnerModuleEvaluation(s, m, stack, index) ==
                  Ok(popped.s, [stack |-> popped.stack, index |-> Val(r).index])
 \* BuildEvaluationList of the import-defer proposal: the modules a module evaluates first. A
 \* deferred request evaluates only the module's asynchronous dependencies, and a source one none.
-EvaluationList(s, m, phases, acc) ==
+EvaluationList(s, m, phases, acc, seen) ==
   IF phases = <<>> THEN acc ELSE
   LET required == ModuleAt(s, m).loaded[Head(phases).request]
       more == CASE Head(phases).phase = "source" -> <<>>
                 [] Head(phases).phase = "defer" -> GatherAsyncDependencies(s, required, {}).result
                 [] OTHER -> <<required>>
-  IN EvaluationList(s, m, Tail(phases), Dedupe(acc \o more))
+      added == DedupeAfter(more, seen)
+  IN EvaluationList(s, m, Tail(phases), acc \o added, seen \cup Range(added))
 EvaluateRequests(s, m, modules, stack, index) ==
   IF modules = <<>> THEN Ok(s, [stack |-> stack, index |-> index]) ELSE
   LET required == Head(modules)
