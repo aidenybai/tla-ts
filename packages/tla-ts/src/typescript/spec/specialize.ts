@@ -5964,7 +5964,7 @@ export const specialize = (
     ],
     evals: evals.hasCalls ? { entries: evalEntries, functions: functionEntries } : undefined,
     regions,
-    loopNames: loops.map((loop) => `Loop${loop.suffix}`),
+    loopNames: loops.map((innerLoop) => `Loop${innerLoop.suffix}`),
     bases: [
       ...getBaseLines("Code", codes),
       ...getBaseLines("Loop", loops),
