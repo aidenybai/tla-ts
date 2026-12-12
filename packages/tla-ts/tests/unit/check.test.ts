@@ -6655,6 +6655,20 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("draws the initial states of an interval one at a time under coverage, as TLC's IntervalValue#elements does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in 1..2147483647\nNext == x' = x\nPositive == x > 1\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Positive",
+      coverage: 1,
+    });
+    expect([
+      result.status,
+      result.violation?.name,
+      result.violation?.trace.map((step) => formatValue(step.state.x)),
+    ]).toEqual(["invariant-violation", "Positive", ["1"]]);
+  });
+
   it("counts the coverage of each invariant it checks in an initial state under -continue", async () => {
     const result = await check({
       source:
