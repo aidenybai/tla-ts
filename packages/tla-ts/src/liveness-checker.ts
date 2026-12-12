@@ -214,7 +214,7 @@ const isCycleConstrained = (solution: Solution) =>
   solution.models.some((model) => !isEmptyModel(model));
 
 // TLC's SetOfStates#put0 skips a state that TLCStateMut#equals fails to compare with a TLCRuntimeException.
-const isSkippedComparison = (error: unknown) =>
+export const isSkippedComparison = (error: unknown) =>
   error instanceof TlaEvaluationError &&
   !(error instanceof TlaStackOverflowError) &&
   !isVirtualMachineError(error) &&
