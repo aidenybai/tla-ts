@@ -95,12 +95,12 @@ export const Questions = () => {
                 key={question.title}
                 style={{ translate: `0 ${offset * 100 - 50}%` }}
                 className={cn(
-                  "absolute top-1/2 flex h-12 w-full cursor-pointer items-center text-left leading-tight has-focus-visible:outline-2 has-focus-visible:outline-primary motion-safe:transition-[translate,filter,opacity] motion-safe:duration-300",
+                  "absolute top-1/2 flex h-12 w-full cursor-pointer items-center text-left leading-tight has-focus-visible:outline-2 has-focus-visible:outline-primary motion-safe:transition-[translate,filter] motion-safe:duration-300",
                   position === index
                     ? "font-semibold"
-                    : "text-faint hover:text-primary hover:opacity-100 hover:blur-none",
-                  Math.abs(offset) === 2 && "opacity-60 blur-[1px]",
-                  Math.abs(offset) === 3 && "opacity-40 blur-xs",
+                    : "text-faint hover:text-primary hover:blur-none",
+                  Math.abs(offset) === 2 && "blur-[1px]",
+                  Math.abs(offset) === 3 && "blur-xs",
                 )}
               >
                 <input

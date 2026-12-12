@@ -115,7 +115,6 @@ export const PlaygroundRun = () => {
     <>
       <Button
         ref={playground.runButtonRef}
-        aria-label={playground.isRunning ? "Stop" : "Run"}
         aria-keyshortcuts={isControl ? "Control+Enter" : "Meta+Enter"}
         suppressHydrationWarning
         disabled={!playground.canRun && !playground.isRunning}

@@ -80,7 +80,7 @@ const PostRoot = (props: PostProps) => (
         className="size-9 shrink-0 rounded-full"
       />
       <span className="flex min-w-0 flex-col">
-        <PostAuthor post={props} className="text-[0.9375rem]/5" />
+        <PostAuthor post={props} className="text-[0.9375rem]/6" />
         <span className="text-sm/5 text-faint">
           @{props.handle}
           {" · "}
@@ -100,12 +100,12 @@ const PostRoot = (props: PostProps) => (
 const PostQuote = (props: PostProps) => (
   <figure
     data-post-quote
-    className="relative isolate mt-1 flex flex-col gap-1 rounded-[10px] border bg-background p-3"
+    className="relative isolate mt-1 flex flex-col gap-1 rounded-lg border bg-background p-3"
   >
     <a
       href={getHref(props)}
       aria-label={`Read ${props.author}’s quoted post on X`}
-      className="absolute inset-0 rounded-[10px]"
+      className="absolute inset-0 rounded-lg"
     />
     <figcaption className="pointer-events-none relative z-10 flex items-center gap-1.5">
       <img

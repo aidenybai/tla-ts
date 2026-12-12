@@ -99,7 +99,7 @@ const Block = (props: BlockProps) => {
               {item.row
                 .map((cell, index) => ({ cell, order: index }))
                 .map((entry) => (
-                  <Table.Cell key={entry.order} className="sm:first:whitespace-nowrap">
+                  <Table.Cell key={entry.order}>
                     <Text text={entry.cell} />
                   </Table.Cell>
                 ))}
