@@ -372,7 +372,11 @@ export const createTraceBuilder = (context: TraceContext) => {
       }
       const printedState =
         aliased === undefined ? state : environment.variables.map((name) => aliased[name]);
-      const fingerprinted = getStateFingerprint(printedState, position + 1);
+      // TLC's RecordValue#toState builds the alias's state at the initial level.
+      const fingerprinted = getStateFingerprint(
+        printedState,
+        aliased === undefined ? position + 1 : 1,
+      );
       return {
         // Deviation from TLC: a VIEW that fails on the alias's values stops TLC's trace, where tla-ts prints the rest.
         error: isSameState(printedState, state) ? fingerprinted.result : undefined,
