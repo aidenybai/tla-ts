@@ -965,15 +965,31 @@ const createAttemptError = <Args extends unknown[]>(
   ...args: Args
 ) => new TlaEvaluationError(getAttemptMessage(describe, ...args));
 
-const createComparisonError = (left: Value, right: Value) =>
-  createAttemptError(() =>
-    isOverriddenSet(left)
-      ? `Attempted to compare overridden value ${prettyPrint(formatValue(left))} with non-overridden value:\n${prettyPrint(formatValue(right))}`
-      : `Attempted to compare ${describeKind(left)} ${formatValue(left)} with ${describeKind(right)} ${formatValue(right)}`,
-  );
-
 const describeSetAgainstOverridden = (verb: string, left: Value, right: Value) =>
   `Attempted to ${verb} the set ${prettyPrint(formatValue(toFiniteSet(left)))} with the value:\n${prettyPrint(formatValue(right))}`;
+
+// TLC's message comes from the compareTo of the left value's class, which converts a set to a SetEnumValue and a tuple to a FcnRcdValue.
+const describeComparison = (left: Value, right: Value) => {
+  const receiver = prettyPrint(formatValue(left));
+  const other = prettyPrint(formatValue(right));
+  if (typeof left === "boolean")
+    return `Attempted to compare boolean ${receiver} with non-boolean:\n${other}`;
+  if (typeof left === "number")
+    return `Attempted to compare integer ${receiver} with non-integer:\n${other}`;
+  if (typeof left === "string")
+    return `Attempted to compare string ${receiver} with non-string:\n${other}`;
+  if (isOverriddenSet(left))
+    return `Attempted to compare overridden value ${receiver} with non-overridden value:\n${other}`;
+  if (isSetValue(left)) return describeSetAgainstOverridden("compare", left, right);
+  if (left.kind === "Function" && left.functionClass === "record")
+    return `Attempted to compare record:\n${receiver}\nwith non-record\n${other}`;
+  if (left.kind === "Function")
+    return `Attempted to compare the function ${receiver} with the value:\n${other}`;
+  return `Attempted to compare ${describeKind(left)} ${formatValue(left)} with ${describeKind(right)} ${formatValue(right)}`;
+};
+
+const createComparisonError = (left: Value, right: Value) =>
+  createAttemptError(describeComparison, left, right);
 
 const describeOverriddenSets = (left: Value, right: Value) =>
   `Attempted to compare ${prettyPrint(formatValue(left))} with the value\n${prettyPrint(formatValue(right))}`;
