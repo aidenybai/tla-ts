@@ -6734,6 +6734,30 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "x \\in 0..2 /\\ CASE x = 0 -> y = 1 [] x = 1 -> y \\in {2, 3} [] OTHER -> y = x + 1",
+      "line 5, col 23 to line 5, col 88 of module M: 17:3",
+    ],
+    [
+      "x \\in 0..2 /\\ CASE F(x) = 1 -> y = 1 [] OTHER -> y = F(x)",
+      "line 5, col 23 to line 5, col 65 of module M: 26",
+    ],
+    [
+      "x \\in 0..1 /\\ (CASE x = 0 -> y = 1 [] OTHER -> (\\E k \\in {1, 2} : y = k + x))",
+      "line 5, col 24 to line 5, col 84 of module M: 14:3",
+    ],
+  ])(
+    "counts the guards and arms of a CASE in Init == %s at the CASE, as TLC's getInitStatesAppl evaluates them in the CASE's cost model and reports their costs there",
+    async (init, line) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nF(a) == a + 1\nInit == ${init}\nNext == UNCHANGED <<x, y>>\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.[0]).toEqual(["line 5, col 9 to line 5, col 18 of module M: 1", line]);
+    },
+  );
+
   it("counts a CASE guard under ENABLED at the CASE without TLC's warnings that its lookups failed", async () => {
     const warnings: CheckProgress[] = [];
     const result = await check({
