@@ -18,6 +18,7 @@ import type { CheckResult } from "../src/check";
 import { setFirstReadPassed } from "../src/codegen";
 import { compileToJsTla } from "../src/typescript/spec/compile";
 import {
+  getAgentSteps,
   getScriptSteps,
   prepareDifferentialRuntime,
   prepareRuntime,
@@ -718,15 +719,25 @@ const getEmitted = (program: string, isModule: boolean) => {
 const getUnitsTuple = (text: string) =>
   `<<${Array.from(text, (character) => character.charCodeAt(0)).join(", ")}>>`;
 
-const ASYNC_STEPS = getScriptSteps(
-  `IF (\\E i \\in DOMAIN r.s.out : r.s.out[i] = ${getUnitsTuple(ASYNC_COMPLETE)}) /\\ (\\A i \\in DOMAIN r.s.out : r.s.out[i] # ${getUnitsTuple(ASYNC_FAILURE)}) THEN TRUE ELSE Assert(FALSE, "${ASYNC_FAILURE}")`,
-);
+const ASYNC_ENDED = `IF (\\E i \\in DOMAIN r.s.out : r.s.out[i] = ${getUnitsTuple(ASYNC_COMPLETE)}) /\\ (\\A i \\in DOMAIN r.s.out : r.s.out[i] # ${getUnitsTuple(ASYNC_FAILURE)}) THEN TRUE ELSE Assert(FALSE, "${ASYNC_FAILURE}")`;
+
+interface TestSteps {
+  steps: string;
+  agentSteps: string;
+}
+
+const SCRIPT_TEST_STEPS: TestSteps = { steps: SCRIPT_STEPS, agentSteps: getAgentSteps("TRUE") };
+
+const ASYNC_TEST_STEPS: TestSteps = {
+  steps: getScriptSteps(ASYNC_ENDED),
+  agentSteps: getAgentSteps(ASYNC_ENDED),
+};
 
 const compileProgram = (
   program: string,
   path: string,
   isModule: boolean,
-  steps: string,
+  steps: TestSteps,
   candidates: readonly string[],
   runtime = RUNTIME,
 ) => {
@@ -734,7 +745,7 @@ const compileProgram = (
   return compileToJsTla(program, path, runtime, {
     isModule,
     model: {
-      steps,
+      ...steps,
       entries: [],
       isTest262Host: true,
       candidates,
@@ -768,7 +779,7 @@ const checkProgram = async (
   program: string,
   path: string,
   isModule: boolean,
-  steps: string,
+  steps: TestSteps,
   thrownType?: string,
   candidates: readonly string[] = [],
 ): Promise<TestRun> => {
@@ -914,7 +925,7 @@ const runTest = async (path: string): Promise<TestRun> => {
     program,
     isLinked ? programPath : "test262.js",
     metadata.isModule,
-    isAsync ? ASYNC_STEPS : SCRIPT_STEPS,
+    isAsync ? ASYNC_TEST_STEPS : SCRIPT_TEST_STEPS,
     metadata.thrownType,
     candidates.map(getModulePath),
   );

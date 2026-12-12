@@ -7290,7 +7290,7 @@ const HELPERS = {
     elements.length ** Math.max(0, high - low + 1),
   odometer: (elements: Plain[], low: number, high: number) => {
     const length = Math.max(0, high - low + 1);
-    if (length > 0 && low !== 1) throw DEOPT;
+    if ((length > 0 && low !== 1) || length > MAXIMUM_ARRAY_LENGTH) throw DEOPT;
     if (elements.length ** length > Math.min(MAXIMUM_SEQUENCES, getMaximumSetSize())) throw DEOPT;
     return length > 0 && elements.length === 0 ? undefined : new Int32Array(length);
   },

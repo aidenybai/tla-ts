@@ -994,12 +994,17 @@ const getSourceRange = (node: ts.Node) => {
   return { start, end: node.getEnd() };
 };
 
+interface SpecializeOptions {
+  hasFrameLocals: boolean;
+}
+
 export const specialize = (
   files: readonly ProgramFile[],
   evals: EvalSources,
   internalKeys: ReadonlySet<string>,
   getEnvironmentVariable: (name: string) => string | undefined,
   globals: ReadonlySet<string>,
+  options: SpecializeOptions,
 ): SpecializedProgram => {
   installCodeStore();
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
@@ -3135,6 +3140,7 @@ export const specialize = (
       (hasExpressions ||
         (!functionNames.includes("arguments") && !lexicalNames.includes("arguments")));
     const isFrameable =
+      options.hasFrameLocals &&
       flavor === "normal" &&
       ["normal", "arrow", "method", "get", "set"].includes(functionNode.kind) &&
       body !== undefined &&

@@ -973,6 +973,18 @@ export const toLiveExpression = (
     );
   };
 
+  // TLC's Liveness#astToLive tries an IF guard on no state at any level, and translates both branches when that fails.
+  const evaluateGuard = (condition: Expression, scope: Scope | undefined) => {
+    try {
+      return evaluate(condition, getConstantContext(environment, scope));
+    } catch (error) {
+      if (!(error instanceof TlaEvaluationError) || error instanceof TlaStackOverflowError) {
+        throw error;
+      }
+      return undefined;
+    }
+  };
+
   // These forms and calls are translated part by part at every level, so TLC evaluates a constant part of a called definition at startup; any other form below the temporal level is an atom.
   const convert = (expression: Expression, scope: Scope | undefined): LiveExpression => {
     const level = getLevel(expression, scope, environment);
@@ -1004,11 +1016,9 @@ export const toLiveExpression = (
       case "Exists":
         return convertQuantifier(expression, scope);
       case "If": {
-        if (!is174 && getLevel(expression.condition, scope, environment) === CONSTANT_LEVEL) {
-          const condition = evaluate(expression.condition, getConstantContext(environment, scope));
-          if (typeof condition === "boolean") {
-            return convert(condition ? expression.consequent : expression.alternative, scope);
-          }
+        const guard = is174 ? undefined : evaluateGuard(expression.condition, scope);
+        if (typeof guard === "boolean") {
+          return convert(guard ? expression.consequent : expression.alternative, scope);
         }
         const condition = convert(expression.condition, scope);
         return toWhole(

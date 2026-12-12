@@ -117,6 +117,30 @@ const getInstancedEnabledOutcome = async (
 };
 
 describe("INSTANCE matches TLC", () => {
+  it.each([
+    ["G!Foo!:!y = 10", ["success", undefined, []]],
+    ["G!Foo!:!y = 11", ["invariant-violation", [0], []]],
+    ["G!Bar(3)!:!y(4) = 13", ["invariant-violation", [0], []]],
+  ])(
+    "checks %s in each state, as TLC's getLevelBoundAppl takes the LET definition it selects, renamed by the substitution of y, for the variable y",
+    async (invariant, expected) => {
+      const constantInvariants: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\nG == INSTANCE SelectionInner WITH x <- y\nInit == y = 0\nNext == y' = (y + 1) % 3\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        loadModule,
+        onProgress: (progress) => {
+          if (progress.kind === "constant-level-invariant") constantInvariants.push(progress.name);
+        },
+      });
+      expect([
+        result.status,
+        result.violation?.trace.map((step) => step.state.y),
+        constantInvariants,
+      ]).toEqual(expected);
+    },
+  );
+
   it("substitutes constants and variables in named, parameterized, and unnamed instances", async () => {
     const result = await checkInstances("Instances.cfg");
     expect(result.status).toBe("success");
