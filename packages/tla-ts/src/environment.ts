@@ -352,7 +352,7 @@ const getProofInstances = (proof: Proof | undefined): Instance[] =>
 const isCodeTreesChecked = globalThis.process?.env.TLA_TS_CODE_TREES !== undefined;
 
 // SANY keeps a bounded operator's body in its OpApplNode's args, which SpecProcessor#processConstants walks before the bounds.
-const getConstantChildren = (expression: Expression): Expression[] => {
+const getConstantChildren = (expression: Expression): readonly Expression[] => {
   switch (expression.kind) {
     case "Forall":
     case "Exists":
@@ -691,7 +691,10 @@ export const createEnvironment = (
     return symbols;
   };
 
-  const rejectLiterals = (expressions: Expression[], scope: ReadonlyMap<string, Module>): void => {
+  const rejectLiterals = (
+    expressions: readonly Expression[],
+    scope: ReadonlyMap<string, Module>,
+  ): void => {
     for (const expression of expressions) {
       if (expression.kind === "Decimal") throw createRealNumberError(expression);
       if (expression.kind === "Number" && !isTlcInteger(expression.value)) {
