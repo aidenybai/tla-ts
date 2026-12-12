@@ -3300,6 +3300,18 @@ describe("the CLI takes -checkpoint only where it writes no checkpoint", () => {
   );
 });
 
+describe("the CLI rejects -recover", () => {
+  it("names a directory that holds no checkpoint, where TLC throws a FileNotFoundException", () => {
+    const result = runCli("counter", "Counter", ["-noGenerateSpecTE", "-recover", "nowhere"]);
+    expect([result.status, result.stdout]).toEqual([
+      255,
+      expect.stringContaining(
+        "\nError: The directory nowhere holds no checkpoint to recover from.\n",
+      ),
+    ]);
+  });
+});
+
 describe("the CLI reports a stack overflow while it prints a trace and keeps the verdict, as TLC does", () => {
   // TLC's search holds states nested 3,000 tuples deep, which its printer overflows.
   it("prints the counts and exits 12 when -difftrace overflows comparing states nested 3,000 tuples deep", () => {

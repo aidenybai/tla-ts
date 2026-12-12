@@ -297,6 +297,7 @@ const checkSpec = async (
   }
   const recoverDirectory = args.recoverDirectory;
   if (recoverDirectory !== undefined) {
+    // Deviation from TLC: it reads vars.chkpt unchecked and reports a missing checkpoint as an unexpected FileNotFoundException.
     throw fileSystem.existsSync(join(recoverDirectory, "vars.chkpt"))
       ? new TlaFeatureUnsupportedError(
           `tla-ts can't recover a model check from the checkpoint in ${recoverDirectory}.`,
