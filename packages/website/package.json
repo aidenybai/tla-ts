@@ -25,7 +25,6 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-resizable-panels": "^4.21.0",
-    "react-tweet": "^3.3.1",
     "tla": "workspace:*",
     "zustand": "^5.1.0"
   },

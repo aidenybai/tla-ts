@@ -34,6 +34,37 @@ const NODE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 
 const getText = (label: string) => label.replaceAll("\\n", "\n").replaceAll(/\\(.)/g, "$1");
 
+interface Step {
+  id: string;
+  parentId: string | undefined;
+  call: string | undefined;
+  line: number | undefined;
+  variables: string[];
+  parentVariables: string[] | undefined;
+  isFailing: boolean;
+}
+
+const getState = (step: Step): SearchState => {
+  const text = step.variables.join(", ");
+  const changed = step.variables.filter((variable) => !step.parentVariables?.includes(variable));
+  return {
+    id: step.id,
+    parentId: step.parentId,
+    call: step.call,
+    line: step.line,
+    text,
+    change:
+      text.length <= WHOLE_STATE_LENGTH
+        ? text
+        : (changed.length > 0 ? changed : step.variables).join(", "),
+    variables: step.variables.map((variable) => ({
+      name: variable.slice(0, variable.indexOf(" = ")),
+      value: variable.slice(variable.indexOf(" = ") + 3),
+    })),
+    isFailing: step.isFailing,
+  };
+};
+
 export const getSearch = (
   graph: string,
   failingState: string | undefined,
@@ -60,28 +91,20 @@ export const getSearch = (
     const node = edge ? null : NODE.exec(line);
     if (!node || states.has(node[1])) continue;
     const variables = getText(node[2]).replaceAll("/\\ ", "").trim().split("\n");
-    const text = variables.join(", ");
     const parentId = steps.get(node[1])?.parentId;
-    const changed = variables.filter(
-      (variable) => !changes.get(parentId ?? "")?.includes(variable),
-    );
     changes.set(node[1], variables);
-    states.set(node[1], {
-      id: node[1],
-      parentId,
-      call: steps.get(node[1])?.call,
-      line: getLine(steps.get(node[1])?.call),
-      text,
-      change:
-        text.length <= WHOLE_STATE_LENGTH
-          ? text
-          : (changed.length > 0 ? changed : variables).join(", "),
-      variables: variables.map((variable) => ({
-        name: variable.slice(0, variable.indexOf(" = ")),
-        value: variable.slice(variable.indexOf(" = ") + 3),
-      })),
-      isFailing: text === failingState,
-    });
+    states.set(
+      node[1],
+      getState({
+        id: node[1],
+        parentId,
+        call: steps.get(node[1])?.call,
+        line: getLine(steps.get(node[1])?.call),
+        variables,
+        parentVariables: changes.get(parentId ?? ""),
+        isFailing: variables.join(", ") === failingState,
+      }),
+    );
   }
   const failing = [...states.values()].find((state) => state.isFailing);
   const failingIds = getPath(states, failing?.id).map((state) => state.id);
@@ -94,6 +117,38 @@ export const getSearch = (
     listedStates: failingIds.length > 0 ? shownStates : [...states.values()],
     checkedStates: [...states.values()],
     edges: [...edges.values()],
+  };
+};
+
+interface TraceStep {
+  call: string | undefined;
+  variables: string[];
+}
+
+export const getTraceSearch = (
+  trace: TraceStep[],
+  getLine: (call: string | undefined) => number | undefined,
+): Search => {
+  const states = trace.map((step, index) =>
+    getState({
+      id: String(index),
+      parentId: index === 0 ? undefined : String(index - 1),
+      call: step.call,
+      line: getLine(step.call),
+      variables: step.variables,
+      parentVariables: trace[index - 1]?.variables,
+      isFailing: index === trace.length - 1,
+    }),
+  );
+  return {
+    states,
+    listedStates: states,
+    checkedStates: states,
+    edges: states.flatMap((state) =>
+      state.parentId === undefined || state.call === undefined
+        ? []
+        : [{ fromId: state.parentId, toId: state.id, calls: [state.call] }],
+    ),
   };
 };
 

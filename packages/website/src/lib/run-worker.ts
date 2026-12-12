@@ -11,8 +11,8 @@ import type { ExportChecks } from "../../../tla-ts/src/runtime";
 import type { JsTlaHost } from "../../../tla-ts/src/typescript/spec/prepare";
 import { checkCodeLength } from "./code-length";
 import type { CompileRequest, CompileResponse, JsTlaRequest, JsTlaResponse } from "./js-tla-worker";
-import { getErrorResult } from "./run-error";
-import { getCallName, getSearch, type Search } from "./search";
+import { getErrorResult, UNFINISHED_TITLE } from "./run-error";
+import { getCallName, getSearch, getTraceSearch, type Search } from "./search";
 
 export interface RunRequest {
   typescript: CompileRequest;
@@ -25,14 +25,17 @@ export interface LineNote {
 }
 
 export interface RunResult {
-  isPassed: boolean;
+  status: "passed" | "failed" | "unchecked";
   title: string;
+  detail?: string;
   activeLine: number | undefined;
   notes: LineNote[];
   search?: Search;
-  graphOmittedPast?: number;
+  graphNote?: string;
   heldLines?: string[];
 }
+
+export type RunProgress = { kind: "compiling" } | { kind: "checking"; states: number | undefined };
 
 const MOST_GRAPH_STATES = 500;
 
@@ -42,9 +45,24 @@ const MOST_STORED_VALUES = 50_000_000;
 
 const MOST_HEAP_OBJECTS = 3_000_000;
 
-const HELD_REASON = `its check ran out of the website's budget of ${MOST_HEAP_OBJECTS} heap objects and environments`;
+const HELD_REASON = `its check ran out of the website's budget of ${MOST_HEAP_OBJECTS.toLocaleString("en-US")} heap objects and environments`;
+
+const THROWN =
+  /^The first argument of Assert evaluated to FALSE; the second argument was:\n?\s*"(.*)"$/s;
+
+const NO_INVARIANT_DETAIL =
+  "Every order of calls to the exported functions ran without an error. The program exports no invariant, which is a function that takes no parameters and returns a boolean, so no rule about its state was checked.";
+
+const NO_EXPORT_DETAIL =
+  "The program exports no functions. The checker calls a program's exported functions in every order, and this program only ran once from top to bottom, without an error.";
+
+const MANY_STATES_NOTE = `The statechart is left out because the check found more than ${MOST_GRAPH_STATES} states.`;
+
+const CHECKED_SECTION = /^(?:INVARIANTS?|PROPERTY|PROPERTIES|POSTCONDITIONS?)\b/m;
 
 class GraphOmittedError extends Error {}
+
+class LoadError extends Error {}
 
 const getTitle = (result: CheckResult) => {
   const name = result.violation?.name;
@@ -55,9 +73,9 @@ const getTitle = (result: CheckResult) => {
       result.violation?.message === undefined
         ? `Assumption ${name} is false`
         : `Evaluating assumption ${name} failed.\n${result.violation.message}`,
-    "invariant-violation": `Invariant ${name} violated`,
-    "property-violation": `Property ${name} violated`,
-    "liveness-violation": `Property ${name} violated`,
+    "invariant-violation": `Invariant ${name} is violated`,
+    "property-violation": `Property ${name} is violated`,
+    "liveness-violation": `Property ${name} is violated`,
     "postcondition-violation": `Postcondition ${name} is false`,
     "periodic-violation": "Periodic is false",
     deadlock: "Deadlock reached",
@@ -70,14 +88,31 @@ const getNote = (line: number, text: string, tone: LineNote["tone"]): LineNote =
   tone,
 });
 
-const getStateText = (state: Record<string, Value>) =>
-  Object.entries(state)
-    .map((entry) => `${entry[0]} = ${formatValue(entry[1])}`)
-    .join(", ");
+const getStateVariables = (state: Record<string, Value>) =>
+  Object.entries(state).map((entry) => `${entry[0]} = ${formatValue(entry[1])}`);
+
+const getStateText = (state: Record<string, Value>) => getStateVariables(state).join(", ");
+
+const getUncheckedResult = (detail: string): RunResult => ({
+  status: "unchecked",
+  title: "Nothing to check",
+  detail,
+  activeLine: undefined,
+  notes: [],
+});
+
+// HACK: @pierre/diffs resolves a language in a worker only when this flag says it isn't in one.
+Object.assign(self, { __DIFFS_WORKER__: false });
 
 const host: Promise<JsTlaHost> = fetch(
   new URL(`${import.meta.env.BASE_URL}js-tla-host.json`, import.meta.url),
-).then((response) => response.json());
+)
+  .then((response) => response.json())
+  .catch(() => {
+    throw new LoadError(
+      "The checker’s JavaScript runtime didn’t load. Check your connection, then try again.",
+    );
+  });
 const jsTla = Promise.all([
   import("./js-tla"),
   import("virtual:typescript-libraries"),
@@ -86,17 +121,27 @@ const jsTla = Promise.all([
   import("../../../tla-ts/src/typescript/spec/api"),
   import("../../../tla-ts/src/typescript/spec/prepare"),
   import("../../../tla-ts/src/typescript/spec/frame"),
-]).then(async (entry) => ({
-  library: entry[3].createLibrary(entry[1].default),
-  files: entry[2].default,
-  runtime: entry[5].prepareHostRuntime(await host),
-  compile: entry[4].compileJsTla,
-  getCompilation: entry[0].getJsTlaCompilation,
-  getExportLines: entry[6].getExportLines,
-}));
+  import("./highlighter"),
+])
+  .catch(() => {
+    throw new LoadError("The checker’s code didn’t load. Check your connection, then try again.");
+  })
+  .then(async (entry) => ({
+    library: entry[3].createLibrary(entry[1].default),
+    files: entry[2].default,
+    runtime: entry[5].prepareHostRuntime(await host),
+    compile: entry[4].compileJsTla,
+    getCompilation: entry[0].getJsTlaCompilation,
+    getExportLines: entry[6].getExportLines,
+    highlight: await entry[7].createHighlighter(),
+  }));
+
+const postProgress = (progress: RunProgress) =>
+  self.postMessage({ progress } satisfies JsTlaResponse);
 
 const getRun = async (request: RunRequest, heldExports: ReadonlyMap<number, string>) => {
   const loaded = await jsTla;
+  postProgress({ kind: "compiling" });
   const spec = loaded.compile(
     { ...request.typescript, files: loaded.files },
     loaded.runtime,
@@ -128,6 +173,7 @@ const checkRun = async (
   options: CheckRunOptions,
 ) => {
   const graphs: string[] = [];
+  postProgress({ kind: "checking", states: undefined });
   const result = await check({
     ...spec,
     maxStoredValues: MOST_STORED_VALUES,
@@ -139,20 +185,18 @@ const checkRun = async (
     writeFile: (_path, content) =>
       graphs.push(typeof content === "string" ? content : new TextDecoder().decode(content)),
     onProgress: (progress) => {
-      if (
-        options.isSearchShown &&
-        progress.kind === "progress" &&
-        progress.statistics.distinctStates > MOST_GRAPH_STATES
-      ) {
+      if (progress.kind !== "progress") return;
+      if (options.isSearchShown && progress.statistics.distinctStates > MOST_GRAPH_STATES) {
         throw new GraphOmittedError();
       }
+      postProgress({ kind: "checking", states: progress.statistics.distinctStates });
     },
   });
   const isGraphOmitted = options.isSearchShown && result.distinctStates > MOST_GRAPH_STATES;
   return {
     result,
     graphs: isGraphOmitted ? [] : graphs,
-    omittedPast: isGraphOmitted ? MOST_GRAPH_STATES : undefined,
+    graphNote: isGraphOmitted ? MANY_STATES_NOTE : undefined,
   };
 };
 
@@ -160,6 +204,9 @@ const getCheckResult = async (
   request: RunRequest,
   heldExports: ReadonlyMap<number, string>,
 ): Promise<RunResult | number> => {
+  if (request.typescript.source.trim() === "") {
+    return getUncheckedResult("The program is empty.");
+  }
   const run = await getRun(request, heldExports);
   const config = run.spec.config;
   const exportChecks = run.exportTables && { tables: run.exportTables, mark: () => {} };
@@ -170,7 +217,10 @@ const getCheckResult = async (
       }
       return checkRun(run.spec, { isSearchShown: false, exportChecks }).then((rerun) => ({
         ...rerun,
-        omittedPast: error instanceof TlaDumpLimitError ? error.states : MOST_GRAPH_STATES,
+        graphNote:
+          error instanceof TlaDumpLimitError
+            ? `The statechart is left out because its states are too long to draw: the first ${error.states.toLocaleString("en-US")} filled the website's budget of ${MOST_GRAPH_LENGTH.toLocaleString("en-US")} characters.`
+            : MANY_STATES_NOTE,
       }));
     })
     .catch((error: unknown) => {
@@ -183,10 +233,13 @@ const getCheckResult = async (
     throw new TlaStackLimitError(WORKER_STACK, result.depth);
   }
   if (result.status === "success" && run.uncalledLine !== undefined) {
-    return { ...getErrorResult(run.uncalledLine), heldLines: run.heldLines };
+    return { ...getUncheckedResult(run.uncalledLine), heldLines: run.heldLines };
   }
+  if (result.status === "success" && run.spec.exportCounts === undefined)
+    return getUncheckedResult(NO_EXPORT_DETAIL);
   const graphs = checked.graphs;
-  const lastStep = result.violation?.trace.at(-1);
+  const trace = result.violation?.trace ?? [];
+  const lastStep = trace.at(-1);
   const getDefinitionLine = (name: string | undefined) =>
     run.shown?.definitions.find((definition) => definition.name === name)?.location.line;
   const variableLine = run.shown?.variables.at(0)?.location.line;
@@ -197,21 +250,43 @@ const getCheckResult = async (
   );
   const actionLine = / line (\d+), col/.exec(lastStep?.label ?? "")?.[1];
   const initLine = getDefinitionLine(/\bINIT\s+(\w+)/.exec(config)?.[1] ?? "Init");
+  const getLine = (call: string | undefined) =>
+    call === undefined ? initLine : getDefinitionLine(getCallName(call));
+  const thrown = THROWN.exec(result.failure?.message ?? "")?.[1];
   return {
-    isPassed: result.status === "success",
-    title: getTitle(result),
+    status: result.status === "success" ? "passed" : "failed",
+    title:
+      thrown !== undefined
+        ? "The program threw an error"
+        : result.status === "error"
+          ? UNFINISHED_TITLE
+          : getTitle(result),
+    detail:
+      thrown !== undefined
+        ? thrown.replaceAll(/\\(["\\])/g, "$1")
+        : result.status === "error"
+          ? result.failure?.message
+          : result.status === "success" && !CHECKED_SECTION.test(config)
+            ? NO_INVARIANT_DETAIL
+            : undefined,
     activeLine:
       lastStep?.label === undefined ? initLine : actionLine ? Number(actionLine) : undefined,
     search:
       graphs.length > 0
-        ? getSearch(graphs[0], lastStep && getStateText(lastStep.state), (call) =>
-            call === undefined ? initLine : getDefinitionLine(getCallName(call)),
-          )
-        : undefined,
-    graphOmittedPast: checked.omittedPast,
+        ? getSearch(graphs[0], lastStep && getStateText(lastStep.state), getLine)
+        : trace.length > 0
+          ? getTraceSearch(
+              trace.map((step) => ({
+                call: step.action,
+                variables: getStateVariables(step.state),
+              })),
+              getLine,
+            )
+          : undefined,
+    graphNote: checked.graphNote,
     heldLines: run.heldLines,
     notes: [
-      ...(lastStep === undefined || variableLine === undefined || checked.omittedPast === undefined
+      ...(lastStep === undefined || variableLine === undefined || checked.graphNote === undefined
         ? []
         : [getNote(variableLine, getStateText(lastStep.state), "neutral")]),
       ...(lastStep === undefined || violatedLine === undefined
@@ -240,7 +315,7 @@ const getErrorMessage = (error: unknown) =>
     ? new TlaStackLimitError(WORKER_STACK).message
     : error instanceof TlaError
       ? error.message
-      : `tla-ts failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
+      : `The checker failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
 
 const getCompiled = async (request: CompileRequest): Promise<CompileResponse> => {
   const response = { source: request.source, fileName: request.fileName };
@@ -254,27 +329,37 @@ const getCompiled = async (request: CompileRequest): Promise<CompileResponse> =>
       loaded.library,
     );
     checkCodeLength(compilation.tla.length);
-    return { ...response, kind: "compiled", compilation };
+    return {
+      ...response,
+      kind: "compiled",
+      compilation,
+      tla: loaded.highlight(compilation.tla, "tlaplus"),
+    };
   } catch (error) {
+    if (error instanceof LoadError) throw error;
     return { ...response, kind: "failed", error: getErrorMessage(error) };
   }
 };
 
 self.onmessage = async (event: MessageEvent<JsTlaRequest>) => {
   const request = event.data;
-  if ("compile" in request) {
-    self.postMessage({
-      compiled: await getCompiled(request.compile),
-    });
-    return;
-  }
-  try {
-    self.postMessage(await getHeldResult(request));
-  } catch (error) {
-    self.postMessage(getErrorResult(getErrorMessage(error)));
-  }
+  self.postMessage(
+    await (
+      "compile" in request
+        ? getCompiled(request.compile).then((compiled): JsTlaResponse => ({ compiled }))
+        : getHeldResult(request)
+    ).catch((error: unknown): JsTlaResponse =>
+      error instanceof LoadError
+        ? { unloaded: error.message }
+        : getErrorResult(UNFINISHED_TITLE, getErrorMessage(error)),
+    ),
+  );
 };
 
 self.addEventListener("unhandledrejection", (event) => {
-  self.postMessage({ failed: getErrorMessage(event.reason) } satisfies JsTlaResponse);
+  self.postMessage(
+    (event.reason instanceof LoadError
+      ? { unloaded: event.reason.message }
+      : { failed: getErrorMessage(event.reason) }) satisfies JsTlaResponse,
+  );
 });

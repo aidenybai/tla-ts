@@ -17,17 +17,17 @@ export const BenchmarkChart = () => {
   return (
     <figure
       ref={chartRef}
-      className="my-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-2.5 sm:grid-cols-[auto_1fr_auto] text-sm tabular-nums"
+      className="my-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 text-sm tabular-nums sm:grid-cols-[auto_auto_1fr_auto]"
     >
       {benchmarks.map((benchmark) => (
         <Fragment key={benchmark.name}>
-          <span className="h-5 leading-5 text-faint max-sm:col-span-2 max-sm:-mb-1.5 max-sm:not-first:mt-1.5">
-            {benchmark.name}
-          </span>
-          <div
-            title={`${benchmark.tlaTsSeconds} s, against TLC’s ${benchmark.tlcSeconds} s`}
-            className="relative my-1.5 h-2 bg-accent"
-          >
+          <div className="flex flex-wrap justify-between gap-x-4 text-faint max-sm:col-span-2 max-sm:-mb-1.5 max-sm:not-first:mt-1.5 sm:contents">
+            <span className="leading-5">{benchmark.name}</span>
+            <span className="leading-5 sm:text-right">
+              {benchmark.tlaTsSeconds}&nbsp;s vs TLC’s {benchmark.tlcSeconds}&nbsp;s
+            </span>
+          </div>
+          <div className="relative my-1.5 h-2 bg-accent forced-colors:outline forced-colors:outline-[CanvasText]">
             <div
               style={{
                 scale: `${isInView ? 1 : 0} 1`,
@@ -40,7 +40,7 @@ export const BenchmarkChart = () => {
                 scale: `${isInView ? benchmark.tlaTsSeconds / benchmark.tlcSeconds : 0} 1`,
                 transitionDuration: `${(benchmark.tlaTsSeconds / benchmark.tlcSeconds) * RACE_MS}ms`,
               }}
-              className="absolute inset-0 origin-left bg-muted-foreground transition-[scale] ease-linear motion-reduce:transition-none"
+              className="absolute inset-0 origin-left bg-muted-foreground transition-[scale] ease-linear motion-reduce:transition-none forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText]"
             />
           </div>
           <span
@@ -54,14 +54,14 @@ export const BenchmarkChart = () => {
           </span>
         </Fragment>
       ))}
-      <div className="relative h-8 border-t border-border sm:col-start-2">
+      <div className="@container relative h-8 border-t border-border sm:col-start-3">
         {AXIS_TICKS.map((tick) => (
           <span
             key={tick.share}
             style={{ left: `${tick.share * 100}%` }}
             className={cn(
               "absolute top-0 flex flex-col gap-1 text-xs font-medium whitespace-nowrap text-faint",
-              tick.share === 0.5 && "-translate-x-1/2 items-center max-[22rem]:hidden",
+              tick.share === 0.5 && "-translate-x-1/2 items-center @max-[17.5rem]:hidden",
               tick.share === 1 && "-translate-x-full items-end",
             )}
           >

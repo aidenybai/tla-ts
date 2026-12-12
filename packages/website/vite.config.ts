@@ -427,6 +427,7 @@ const ORIGIN = "https://tla-ts.com";
 const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
 const PRELOADED_FONTS = ["allo.woff2", "open-mono.woff2"];
+const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["allo-italic.woff2"]]]);
 
 const VERSION_FILE = "version.txt";
 
@@ -470,10 +471,11 @@ const pages = (): Plugin => ({
       const page = Object.values(context.bundle ?? {}).find(
         (chunk) => chunk.type === "chunk" && chunk.facadeModuleId?.endsWith(pageFile),
       );
+      const preloadedFonts = [...PRELOADED_FONTS, ...(PRELOADED_ROUTE_FONTS.get(route) ?? [])];
       const fontPreloads = Object.values(context.bundle ?? {})
         .filter(
           (asset) =>
-            asset.type === "asset" && asset.names.some((name) => PRELOADED_FONTS.includes(name)),
+            asset.type === "asset" && asset.names.some((name) => preloadedFonts.includes(name)),
         )
         .map(
           (asset) =>
@@ -523,6 +525,6 @@ export default defineConfig({
     },
   },
   // @pierre/icons imports its own files without extensions, which Node's ESM loader rejects.
-  ssr: { noExternal: ["@pierre/icons", "react-tweet"] },
+  ssr: { noExternal: ["@pierre/icons"] },
   worker: { format: "es", plugins: () => [typescriptLibraries(), packageFiles()] },
 });
