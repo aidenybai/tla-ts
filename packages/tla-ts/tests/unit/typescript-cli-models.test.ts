@@ -950,6 +950,23 @@ export const measure = (box: Box) => {
       );
     });
 
+    it("finds no call of a re-exported function at a local function's offsets", () => {
+      const directory = writePackage('shout("hi")');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        'export const shout = (text: any) => text.toUpperCase();\nexport { quiet } from "./quiet.ts";\n',
+      );
+      writeFileSync(
+        join(directory, "quiet.ts"),
+        "export const quiet = (text: any) => text.toLowerCase();\n",
+      );
+      const result = runCli(directory, ["lib.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls no quiet: its parameter text is any, whose values tla-ts can't list\n",
+      );
+    });
+
     it("names an array of any as the kind of a rest parameter that it can't list", () => {
       const directory = copyFixtures("passing");
       writeFileSync(

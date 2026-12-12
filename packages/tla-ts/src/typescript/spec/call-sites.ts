@@ -249,6 +249,7 @@ export const createCallSiteFinder = (
     };
   };
   return (target: ts.Node, targetNames: ReadonlySet<string>): CallSite[] => {
+    if (target.getSourceFile() !== checked.sourceFile) return [];
     const loaded = (found ??= load());
     const checker = loaded.checker;
     const isTarget = (node: ts.Node) =>
