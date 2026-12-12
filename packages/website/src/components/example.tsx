@@ -515,7 +515,7 @@ const ExampleSource = (props: SourceProps) => {
         morphKey={isCompiled ? undefined : example.fileName}
       >
         <Code.Header>
-          <output className="flex min-w-0 flex-1 items-center gap-x-1.5 gap-y-1 max-sm:flex-wrap max-sm:text-xs">
+          <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents max-sm:text-xs">
             <ToggleGroup.Root
               label="View"
               variant="pill"
@@ -523,13 +523,17 @@ const ExampleSource = (props: SourceProps) => {
               onValueChange={(value) =>
                 state.setView(VIEWS.find((view) => view === value) ?? "typescript")
               }
-              className="mr-1 -ml-1.5"
+              className="mr-1 -ml-1.5 max-sm:justify-self-start"
             >
               <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
               <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>
               <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
             </ToggleGroup.Root>
-            {state.result && !state.isBugHeld && <Verdict result={state.result} />}
+            {state.result && !state.isBugHeld && (
+              <span className="min-w-0 max-sm:col-span-2 max-sm:row-start-2 max-sm:pl-1">
+                <Verdict result={state.result} />
+              </span>
+            )}
           </output>
           <Code.Run
             isRunning={state.runState === "running"}
@@ -571,8 +575,9 @@ const ExampleSource = (props: SourceProps) => {
           <div
             ref={scrollRef}
             className={cn(
-              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6",
+              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6 transition-opacity duration-200 ease-out",
               heightClassName,
+              state.tourStep === 0 && "max-sm:opacity-0",
               state.isFull
                 ? "sm:short:w-[calc(100%-12.5rem)] sm:tall:w-[calc(100%-19rem)]"
                 : props.children !== undefined && (state.isPreviewHidden ? "sm:pr-30" : "sm:pr-56"),

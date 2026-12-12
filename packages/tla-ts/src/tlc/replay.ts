@@ -14,6 +14,7 @@ import {
   countArgumentTuple,
   countCoverage,
   createChargedEnumerator,
+  getChargedElements,
   enterFrames,
   exitFrames,
   getCoverageNode,
@@ -893,7 +894,9 @@ const visitAssignment = (
   const elements =
     generator && typeof set === "object" && set.kind === "Interval"
       ? set
-      : getStreamedElements(set);
+      : coverage
+        ? getChargedElements(coverage, set, () => getStreamedElements(set))
+        : getStreamedElements(set);
   if (generator && !Array.isArray(elements)) {
     const runtime = replay.environment.runtime;
     let isKeptProduced = false;
@@ -1196,6 +1199,7 @@ const visitApplication = (
             argument,
             getMissingArgumentDescriber(replay.environment.runtime.version),
             isMember,
+            false,
           ),
         );
         sets?.pop();

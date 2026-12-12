@@ -35,6 +35,7 @@ interface DefinitionNames extends Pick<
   | "bodyValues"
   | "boundSubstitutions"
   | "variableIndex"
+  | "originalNames"
   | "builtins"
   | "variables"
   | "replacedDefinitions"
@@ -230,7 +231,7 @@ const collectLocalFacts = (
     const isLocal = name !== undefined && isLocallyResolved(node);
     // TLC's getLevelBoundAppl returns 1 for a name that a root variable shares.
     if (
-      (isLocal && environment.variableIndex.has(name)) ||
+      (isLocal && environment.variableIndex.has(environment.originalNames.get(name) ?? name)) ||
       hasSubstitutedName(node, environment.variableIndex)
     ) {
       if (!isOperatorArgument) row[0] |= ABOVE_CONSTANT_BOUND;

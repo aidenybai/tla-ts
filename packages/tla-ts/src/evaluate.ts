@@ -21,7 +21,7 @@ import {
   type SourceRange,
   type TuplePattern,
 } from "./ast";
-import { getKindString } from "./builtins";
+import { getJavaFailure, getKindString } from "./builtins";
 import {
   TlaInvariantError,
   isVirtualMachineError,
@@ -48,6 +48,7 @@ import {
   enterFrames,
   exitFrames,
   getChargedBound,
+  getChargedElements,
   getCoverageFrames,
   getCoverageNode,
   getLazyValueNode,
@@ -323,6 +324,7 @@ export interface Environment {
   standardAliasBodies: Set<Expression>;
   variables: string[];
   variableIndex: Map<string, number>;
+  originalNames: ReadonlyMap<string, string>;
   variableLocations: SourceLocation[];
   facts: DefinitionFacts;
   narrowDefinitions: ReadonlySet<Definition>;
@@ -921,7 +923,7 @@ export const getChargedBounds = (
   mapBoundSets(bounds, (set) => {
     const value = evaluate(set, context);
     return getChargedBound(coverage, value, version !== "1.7.4", () =>
-      getQuantifierElements(value, set, version),
+      getChargedElements(coverage, value, () => getQuantifierElements(value, set, version)),
     );
   });
 
@@ -959,7 +961,6 @@ interface LazyFunction {
   bounds: Bound[];
   body: Expression;
   scope: Scope | undefined;
-  compute: (argument: Value, self: LazyFunctionValue) => Value;
 }
 
 interface KeptLazyFunctionValue extends LazyFunctionValue {
@@ -1096,9 +1097,23 @@ const getLazyFunctionSource = (
   };
 };
 
+// TLC's FcnLambdaValue#apply runs the body under its caller's control, and toFcnRcd under the control it was built in.
+const withAppliedScope = (
+  context: Context,
+  scope: Scope | undefined,
+  isKeepLazy: boolean | undefined,
+): Context => ({
+  environment: context.environment,
+  scope,
+  state: context.state,
+  next: context.next,
+  isKeepLazy: isKeepLazy ?? context.isKeepLazy,
+  isPrimed: context.isPrimed,
+});
+
 const createLazyFunction = (
   domain: Value,
-  compute: (argument: Value, self: LazyFunctionValue) => Value,
+  compute: (argument: Value, self: LazyFunctionValue, isKeepLazy: boolean | undefined) => Value,
   source: LazyFunctionSource | undefined,
   boundTupleLengths: (number | undefined)[] | undefined,
   costModel: CostModel | undefined,
@@ -1111,11 +1126,11 @@ const createLazyFunction = (
     boundTupleLengths,
     isApplicationObserved,
     apply: isApplicationObserved
-      ? (argument) => {
+      ? (argument, isKeepLazy) => {
           stopFirstAttempt();
-          return compute(argument, self);
+          return compute(argument, self, isKeepLazy);
         }
-      : (argument) => compute(argument, self),
+      : (argument, isKeepLazy) => compute(argument, self, isKeepLazy),
   };
   return costModel ? Object.assign(self, { costModel }) : self;
 };
@@ -1161,12 +1176,13 @@ const createRecursiveFunction = (
   domain: Value,
   isVaryingBody: boolean,
 ): RebindableLazyFunction => {
-  const compute = (argument: Value, self: Value) =>
+  const compute = (argument: Value, self: Value, isKeepLazy: boolean | undefined) =>
     evaluate(
       definition.body,
-      withScope(
+      withAppliedScope(
         context,
         bindArgument(definition.bounds, bindSelf(undefined, definition.name, self), argument),
+        isKeepLazy,
       ),
     );
   const coverage = context.environment.coverage;
@@ -1175,10 +1191,10 @@ const createRecursiveFunction = (
   const functionValue = createLazyFunction(
     domain,
     coverage
-      ? (argument, self) =>
+      ? (argument, self, isKeepLazy) =>
           coverage.current === node && !frames
-            ? compute(argument, self)
-            : runInCoverageFrames(coverage, node, frames, () => compute(argument, self))
+            ? compute(argument, self, isKeepLazy)
+            : runInCoverageFrames(coverage, node, frames, () => compute(argument, self, isKeepLazy))
       : compute,
     getLazyFunctionSource(
       getLazyFunctionTemplate(definition.bounds, definition.body),
@@ -1194,7 +1210,6 @@ const createRecursiveFunction = (
     bounds: definition.bounds,
     body: definition.body,
     scope: bindSelf(undefined, definition.name, functionValue),
-    compute,
   });
   return Object.assign(functionValue, {
     rebind: (tracing: Environment) => {
@@ -2696,8 +2711,13 @@ export const freezeCallStack = (
 ) => {
   const sources = getValueSources(callStack, values);
   const isFingerprinted = sources.length > 0 && isFingerprintedError(error);
-  // TLC's CallStackTool doesn't catch the WrongInvocationException of -maxSetSize, so it pops the frames.
-  if (!isFingerprinted && error instanceof TlaSetBoundError) return;
+  // TLC's CallStackTool doesn't catch the WrongInvocationException of -maxSetSize or an OutOfMemoryError, so it pops the frames.
+  if (
+    !isFingerprinted &&
+    (error instanceof TlaSetBoundError || error instanceof TlaOutOfMemoryError)
+  ) {
+    return;
+  }
   if (isFingerprinted) {
     if (!callStack.isFrozen) callStack.expressions.push(...sources);
     const inner = callStack.fingerprint;
@@ -3462,11 +3482,15 @@ const compileApply = (
         return subset(leftValue, rightValue);
       }
       if (leftValue.kind !== "Set") return isChargedSubset(coverage, leftValue, rightValue);
-      const missing = leftValue.elements.findIndex(
-        (element) => !coverage.isMember(element, rightValue),
-      );
-      costCoverage(coverage, leftValue, (missing === -1 ? leftValue.elements.length : missing) + 1);
-      return missing === -1;
+      const elements = leftValue.elements;
+      let drawn = 0;
+      // TLC's SetEnumValue enumerator charges each element it draws, also one whose membership test fails.
+      try {
+        while (drawn < elements.length && coverage.isMember(elements[drawn], rightValue)) drawn++;
+      } finally {
+        costCoverage(coverage, leftValue, drawn + 1);
+      }
+      return drawn === elements.length;
     };
   }
   const coverage = environment.coverage;
@@ -3494,9 +3518,15 @@ const compileApply = (
   ) {
     const set = getEvaluator(args[0], environment);
     const cardinality = global.evaluateUnary;
+    const signature = global.signature;
     return (context) => {
       const value = set(context);
-      chargeSize(coverage, value);
+      const depth = setTrace.sets?.length ?? 0;
+      try {
+        chargeSize(coverage, value);
+      } catch (error) {
+        throw signature === undefined ? error : getJavaFailure(global, signature, error, depth);
+      }
       return cardinality(value);
     };
   }
@@ -3720,7 +3750,14 @@ export const getFunctionBuilder = (
 ) => {
   const isLazy = isKeptLazy(expression, environment) || isRecursiveConstruction(expression);
   const isVaryingBody = isBodyVarying([expression.body], expression.body, environment);
-  const body = getEvaluator(expression.body, environment);
+  const evaluateBody = getEvaluator(expression.body, environment);
+  let drawn = 0;
+  const body = environment.coverage
+    ? (context: Context) => {
+        drawn++;
+        return evaluateBody(context);
+      }
+    : evaluateBody;
   const bounds = expression.bounds;
   const bound = bounds[0];
   const isSingleName = bounds.length === 1 && bound.pattern.kind === "Name";
@@ -3786,17 +3823,19 @@ export const getFunctionBuilder = (
     const outer = trimScope(context.scope, bodyNames);
     const lambdaContext = withScope(context, outer);
     let scope = outer;
-    const compute = (argument: Value) =>
-      body(withScope(lambdaContext, bindArgument(bounds, scope, argument)));
+    const compute = (argument: Value, _self: LazyFunctionValue, isKeepLazy: boolean | undefined) =>
+      body(withAppliedScope(lambdaContext, bindArgument(bounds, scope, argument), isKeepLazy));
     const node = coverage && !environment.callStack ? coverage.current : -1;
     const frames = coverage && getCoverageFrames(coverage);
     const value = createLazyFunction(
       domain,
       coverage
-        ? (argument) =>
+        ? (argument, self, isKeepLazy) =>
             node === coverage.current && !frames
-              ? compute(argument)
-              : runInCoverageFrames(coverage, node, frames, () => compute(argument))
+              ? compute(argument, self, isKeepLazy)
+              : runInCoverageFrames(coverage, node, frames, () =>
+                  compute(argument, self, isKeepLazy),
+                )
         : compute,
       getLazyFunctionSource(template, bounds, domain),
       boundTupleLengths,
@@ -3804,7 +3843,7 @@ export const getFunctionBuilder = (
       isApplicationObserved,
     );
     if (name !== undefined) scope = bindSelf(outer, name, value);
-    return keepLambda({ value, bounds, body: expression.body, scope, compute });
+    return keepLambda({ value, bounds, body: expression.body, scope });
   };
   const callStack = environment.callStack;
   const build = (domain: Value, context: Context) => {
@@ -3824,22 +3863,45 @@ export const getFunctionBuilder = (
       throw error;
     }
   };
-  return { build, createLazy };
+  // TLC's toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
+  const buildCharged = (
+    domain: Value,
+    context: Context,
+    chargeFailure: (drawn: number) => void,
+  ) => {
+    const outer = drawn;
+    drawn = 0;
+    try {
+      return build(domain, context);
+    } catch (error) {
+      if (drawn > 0) chargeFailure(drawn);
+      throw error;
+    } finally {
+      drawn = outer;
+    }
+  };
+  return { build, createLazy, buildCharged };
 };
 
 const compileFunctionConstruction = (
   expression: Expression & { kind: "FunctionConstruction" },
   environment: Environment,
 ): Evaluator => {
-  const build = getFunctionBuilder(expression, environment).build;
+  const builder = getFunctionBuilder(expression, environment);
+  const build = builder.build;
   const bounds = expression.bounds;
   const coverage = environment.coverage;
   if (coverage) {
     return (context) => {
       const domain = getBoundsDomain(bounds, context);
-      const value = build(domain, context);
       const sets = getBoundSets(bounds, domain);
       const isCounted = coverage.current >= 0 && coverage.covered.has(expression);
+      const node = coverage.current;
+      const value = builder.buildCharged(domain, context, (drawn) => {
+        if (isCounted && sets.every(isReducibleSet)) {
+          chargeFunctionConstruction(coverage, node, sets, undefined, drawn);
+        }
+      });
       if (isCounted && typeof value === "object" && value.kind === "Function") {
         value.costModel = coverage.costModels[coverage.current];
         if (sets.every(isReducibleSet))
@@ -3877,7 +3939,22 @@ const compileExcept = (
         : {
             kind: "Index",
             name: "",
-            args: step.args.map((argument) => getEvaluator(argument, environment)),
+            args: [
+              getEvaluator(
+                step.args.length === 1
+                  ? step.args[0]
+                  : {
+                      kind: "Tuple",
+                      elements: step.args,
+                      location: {
+                        line: step.tupleRange.start.line,
+                        column: step.tupleRange.start.column,
+                        range: step.tupleRange,
+                      },
+                    },
+                environment,
+              ),
+            ],
           },
     ),
     value: getEvaluator(update.value, environment),
@@ -3889,8 +3966,7 @@ const compileExcept = (
   }));
   const getKey = (step: CompiledStep, context: Context) => {
     if (step.kind === "Field") return step.name;
-    if (step.args.length === 1) return step.args[0](context);
-    return createTuple(step.args.map((argument) => argument(context)));
+    return step.args[0](context);
   };
   return (context) => {
     let current = evaluateFunction(context);
@@ -4157,7 +4233,9 @@ const compileSetComprehension = (
       const base = evaluateSet(context);
       normalizeChoices(base, expression);
       const bound = getChargedBound(coverage, base, true, () =>
-        getNormalizedElements(base, set, context.environment.runtime.version),
+        getChargedElements(coverage, base, () =>
+          getNormalizedElements(base, set, context.environment.runtime.version),
+        ),
       );
       return choose(context, bound.elements, createBoundEnumerator(coverage, bound));
     };
@@ -4537,25 +4615,37 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
             getArgument(context),
             describeMissing,
             coverage.isMember,
+            context.isKeepLazy === true,
           );
       }
       if (args.length === 1) {
         const argument = args[0];
         return (context) =>
-          applyFunction(evaluateFunction(context), argument(context), describeMissing);
+          applyFunction(
+            evaluateFunction(context),
+            argument(context),
+            describeMissing,
+            context.isKeepLazy === true,
+          );
       }
       if (callStack) {
         const getArgument = traceArguments((context) =>
           createTuple(args.map((argument) => argument(context))),
         );
         return (context) =>
-          applyFunction(evaluateFunction(context), getArgument(context), describeMissing);
+          applyFunction(
+            evaluateFunction(context),
+            getArgument(context),
+            describeMissing,
+            context.isKeepLazy === true,
+          );
       }
       return (context) =>
         applyFunction(
           evaluateFunction(context),
           createTuple(args.map((argument) => argument(context))),
           describeMissing,
+          context.isKeepLazy === true,
         );
     }
     case "FieldAccess": {

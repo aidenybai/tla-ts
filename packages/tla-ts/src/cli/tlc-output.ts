@@ -721,6 +721,7 @@ export const printSimulation = (
           printTraceState(printer, output.levels[index], step, output.printedStates[index]);
         }
       }
+      printTraceOutput(printer, output.trailingOutput);
       if (output.printFailure !== undefined) {
         print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, output.printFailure);
       }

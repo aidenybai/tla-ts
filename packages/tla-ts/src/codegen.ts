@@ -95,6 +95,8 @@ interface Frame {
   bindings: Map<string, string>;
   substitutions: Map<string, Substitution>;
   isDetached: boolean;
+  // Set where TLC evaluates under EvalControl.KeepLazy but the frame's context doesn't carry it.
+  isKeptLazy?: boolean;
 }
 
 interface Substitution {
@@ -941,7 +943,7 @@ const isReadOnly = (expression: Expression): boolean => {
 const generateKeptLazy = (generator: Generator, expression: Expression, frame: Frame) => {
   const keepLazyFrame = { ...frame, context: `keepLazyContext(${frame.context})` };
   return isConstructionFree(expression, frame, generator.environment)
-    ? generateExpression(generator, expression, frame)
+    ? generateExpression(generator, expression, { ...frame, isKeptLazy: true })
     : isReadOnly(expression)
       ? generateExpression(generator, expression, keepLazyFrame)
       : generateDelegate(generator, expression, keepLazyFrame);
@@ -1054,10 +1056,11 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
       const evaluatedFunction = generateKeptLazy(generator, expression.function, frame);
       const functionCode = `(applied = ${evaluatedFunction}, typeof applied === "object" && (applied.kind === "Function" || applied.kind === "LazyFunction") ? applied : expectFunction(applied, ${addReference(generator, expression)}))`;
       const describeMissing = getMissingArgumentDescriber(generator.environment.runtime.version);
-      const error = describeMissing ? `, ${addReference(generator, describeMissing)}` : "";
+      const isKeepLazy = frame.isKeptLazy ? "true" : `${frame.context}.isKeepLazy === true`;
+      const rest = `, ${describeMissing ? addReference(generator, describeMissing) : "undefined"}, ${isKeepLazy}`;
       if (expression.args.length === 1)
-        return `apply(${functionCode}, ${generate(expression.args[0])}${error})`;
-      return `apply(${functionCode}, tuple([${expression.args.map((argument) => generate(argument)).join(", ")}])${error})`;
+        return `apply(${functionCode}, ${generate(expression.args[0])}${rest})`;
+      return `apply(${functionCode}, tuple([${expression.args.map((argument) => generate(argument)).join(", ")}])${rest})`;
     }
     case "FieldAccess":
       return `${addReference(generator, getFieldSelector(expression))}(${generate(expression.record)})`;
