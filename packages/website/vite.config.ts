@@ -153,7 +153,6 @@ const getBenchmarks = (): Benchmark[] => {
 
 const PROMPT = /```text\n(?<prompt>[\s\S]*?)\n```/;
 
-const REFERENCE_TITLES = ["CLI"];
 const CONTENT_BLOCK =
   /^```(?<language>\w+)\n(?<code>[\s\S]*?)\n```$|^### (?<heading>.+)$|(?<table>(?:^\|.*\n?)+)|(?<list>(?:^(?:- |\d+\. ).*\n?)+)|^(?<paragraph>[^#\n].*)$/gm;
 const CODE_LANGUAGES = new Map<string, "typescript" | "tsx" | "tlaplus" | "text">([
@@ -197,16 +196,17 @@ const getReference = (
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
 ): ContentSection[] => {
   const readme = readFileSync(README_URL, "utf8");
-  return REFERENCE_TITLES.map((title) => {
-    const start = readme.indexOf(`## ${title}\n`);
-    return {
+  const title = "CLI";
+  const start = readme.indexOf(`## ${title}\n`);
+  return [
+    {
       title,
       blocks: getBlocks(
         readme.slice(readme.indexOf("\n", start), readme.indexOf("\n## ", start)),
         highlight,
       ),
-    };
-  });
+    },
+  ];
 };
 
 const getSnippets = (highlight: Awaited<ReturnType<typeof createHighlighter>>) =>
