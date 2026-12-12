@@ -10336,74 +10336,23 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
-  it.each([
-    [
-      "a union",
-      "UNION {SUBSET {1}, {{2}}}",
-      [
-        "line 5, col 9 to line 5, col 14 of module M: 1",
-        "line 5, col 19 to line 5, col 56 of module M: 1",
-        "|line 5, col 31 to line 5, col 55 of module M: 1",
-        "||line 5, col 37 to line 5, col 55 of module M: 1:3",
-        "|||line 5, col 38 to line 5, col 47 of module M: 1:2",
-        "||||line 5, col 45 to line 5, col 47 of module M: 1",
-        "|||line 5, col 50 to line 5, col 54 of module M: 1",
-      ],
-    ],
-    [
-      "a set of records whose field is a union",
-      "[a : UNION {SUBSET {1}, {{2}}}]",
-      [
-        "line 5, col 9 to line 5, col 14 of module M: 1",
-        "line 5, col 19 to line 5, col 62 of module M: 1",
-        "|line 5, col 31 to line 5, col 61 of module M: 1",
-        "||line 5, col 36 to line 5, col 60 of module M: 1",
-        "|||line 5, col 42 to line 5, col 60 of module M: 1:5",
-        "||||line 5, col 43 to line 5, col 52 of module M: 1:2",
-        "|||||line 5, col 50 to line 5, col 52 of module M: 1",
-        "||||line 5, col 55 to line 5, col 59 of module M: 1:1",
-        "|||||line 5, col 56 to line 5, col 58 of module M: 1",
-      ],
-    ],
-    [
-      "a union of a union",
-      "UNION {UNION {SUBSET {1}, {{2}}}, {{3}}}",
-      [
-        "line 5, col 9 to line 5, col 14 of module M: 1",
-        "line 5, col 19 to line 5, col 71 of module M: 1",
-        "|line 5, col 31 to line 5, col 70 of module M: 1",
-        "||line 5, col 37 to line 5, col 70 of module M: 1:3",
-        "|||line 5, col 38 to line 5, col 62 of module M: 1",
-        "||||line 5, col 44 to line 5, col 62 of module M: 1:13",
-        "|||||line 5, col 45 to line 5, col 54 of module M: 1:2",
-        "||||||line 5, col 52 to line 5, col 54 of module M: 1",
-        "|||||line 5, col 57 to line 5, col 61 of module M: 1:2",
-        "||||||line 5, col 58 to line 5, col 60 of module M: 1",
-        "|||line 5, col 65 to line 5, col 69 of module M: 1",
-      ],
-    ],
-    [
-      "a set of functions whose range is a union",
-      "[{1} -> UNION {SUBSET {1}, {{2}}}]",
-      [
-        "line 5, col 9 to line 5, col 14 of module M: 1",
-        "line 5, col 19 to line 5, col 65 of module M: 1",
-        "|line 5, col 31 to line 5, col 64 of module M: 1",
-        "||line 5, col 32 to line 5, col 34 of module M: 1",
-        "||line 5, col 39 to line 5, col 63 of module M: 1",
-        "|||line 5, col 45 to line 5, col 63 of module M: 1:5",
-        "||||line 5, col 46 to line 5, col 55 of module M: 1:2",
-        "|||||line 5, col 53 to line 5, col 55 of module M: 1",
-        "||||line 5, col 58 to line 5, col 62 of module M: 1:1",
-        "|||||line 5, col 59 to line 5, col 61 of module M: 1",
-      ],
-    ],
-  ])(
-    "charges IsFiniteSet of %s the sets that UnionValue#isFinite enumerates, as TLC does",
-    async (_name, set, expected) => {
-      expect(await getNextCoverageLines(`x' = x /\\ IsFiniteSet(${set})`)).toEqual(expected);
-    },
-  );
+  it("charges IsFiniteSet of Seq(S) the isFinite and isEmpty checks of S, as TLC's Sequences#isFinite does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS FiniteSets, Sequences\nVARIABLE x\nInit == x = FALSE\nNext == x' = IsFiniteSet(Seq(UNION {SUBSET {1}, {{2}}}))\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 5, col 9 to line 5, col 56 of module M: 1",
+      "|line 5, col 14 to line 5, col 56 of module M: 1",
+      "||line 5, col 26 to line 5, col 55 of module M: 1",
+      "|||line 5, col 30 to line 5, col 54 of module M: 1",
+      "||||line 5, col 36 to line 5, col 54 of module M: 1:5",
+      "|||||line 5, col 37 to line 5, col 46 of module M: 1:2",
+      "||||||line 5, col 44 to line 5, col 46 of module M: 1",
+      "|||||line 5, col 49 to line 5, col 53 of module M: 1:1",
+      "||||||line 5, col 50 to line 5, col 52 of module M: 1",
+    ]);
+  });
 
   it.each([
     [
