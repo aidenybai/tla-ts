@@ -250,6 +250,7 @@ export const MAXIMUM_INTEGER = 2147483647;
 
 // A set that TLC has normalized, which it prints in sorted order.
 const VALUE_NORMALIZED = 1;
+const VALUE_SCALAR_RANGE = 2;
 // A value that compareWithItself walked, as TLC's equals and compareTo do once.
 const VALUE_SELF_COMPARED = 4;
 // A set or function that markNormalized walked, every set within which TLC has normalized.
@@ -2851,6 +2852,18 @@ export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
 
 export const createTuple = (elements: Value[]): FunctionValue =>
   setFunctionClass(createSortedFunction(getIntervalDomain(elements.length), elements), "tuple");
+
+export const copySequence = (source: FunctionValue) => {
+  const range = source.range;
+  if (!isIntervalDomain(source.domain)) return createTuple(range.slice());
+
+  const canShare = (source.flags & VALUE_SCALAR_RANGE) !== 0 || range.every(isScalarValue);
+  if (canShare) source.flags |= VALUE_SCALAR_RANGE;
+  return setFunctionClass(
+    createSortedFunction(source.domain, canShare ? range : range.slice()),
+    "tuple",
+  );
+};
 
 export const createRecord = (fields: [string, Value][]): FunctionValue =>
   setFunctionClass(createFunction(fields), "record");

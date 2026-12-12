@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   CanonicalPage,
+  copySequence,
+  createCanonicalizer,
   createRecord,
   createTuple,
   createWrittenRecord,
@@ -150,6 +152,18 @@ describe("marks a function whose range a getter builds", () => {
     expect(getValueFingerprint(lazy)).toBe(getValueFingerprint(eager));
     expect(lazy.builds).toBe(1);
   });
+});
+
+it("keeps the source record when a full sequence copy is canonicalized", () => {
+  const canonicalize = createCanonicalizer();
+  const stored = buildRecord();
+  canonicalize([stored]);
+  const original = buildRecord();
+  const source = createTuple([original]);
+  const copy = copySequence(source);
+  canonicalize([copy]);
+  expect(copy.range[0]).toBe(stored);
+  expect(source.range[0]).toBe(original);
 });
 
 describe("normalizes a page whose records it builds on demand", () => {

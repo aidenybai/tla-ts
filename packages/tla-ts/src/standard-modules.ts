@@ -45,12 +45,11 @@ import {
   createSet,
   createSortedSet,
   compareValues,
-  createSortedFunction,
+  copySequence,
   createTuple,
   getSortedDifference,
   formatValue,
   getCardinality,
-  getDomainInterval,
   getDomainLikeTlc,
   getFunctionClass,
   getSortedIntersection,
@@ -71,7 +70,6 @@ import {
   markStreamedSet,
   isSetValue,
   setCostModel,
-  setFunctionClass,
   toFiniteSet,
   getSortedUnion,
   getTupleCostModel,
@@ -529,10 +527,9 @@ const createSequencesOperators = (version: TlcVersion) =>
         start === 1 &&
         end === sequence.length &&
         typeof first === "object" &&
-        first.kind === "Function" &&
-        getDomainInterval(first.domain) !== undefined
+        first.kind === "Function"
       ) {
-        return setFunctionClass(createSortedFunction(first.domain, first.range), "tuple");
+        return copySequence(first);
       }
       return sliceSequence(sequence, start - 1, end);
     }),
