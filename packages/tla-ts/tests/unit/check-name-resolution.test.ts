@@ -4196,6 +4196,18 @@ describe("name resolution matches SANY", () => {
       [],
     ],
     [
+      "selectors through operators that Java overrides",
+      "EXTENDS Naturals, Sequences\nA == Len(3)!Advance\nB == +(3)!Advance\nC == Len(3, 4)!Advance\nD == Len!Advance\nE == 1 + Append(<<>>, 1)!Tail",
+      [
+        ["line 3, col 13 to line 3, col 19", "Cannot find label `Advance'."],
+        ["line 4, col 7 to line 4, col 9", "The operator + requires 2 arguments."],
+        ["line 5, col 9 to line 5, col 14", "The operator Len requires 1 arguments."],
+        ["line 6, col 6 to line 6, col 16", "The operator Len requires 1 arguments."],
+        ["line 7, col 26 to line 7, col 29", "Cannot find label `Tail'."],
+      ].map((error) => ({ location: `${error[0]} of module M`, message: error[1] })),
+      [],
+    ],
+    [
       "labels inside the arguments of a rejected application",
       "H(a) == a\nOp(P(_)) == P(1, lab:: 2)\nG == H(1, lab:: 2) /\\ Undef(other:: 3) /\\ H(kept:: 1)!Nope\nA == G!lab\nB == G!other\nC == Op(Op(Op))!lab\nD == G!kept\nTHEOREM TRUE\n<1>1. H(1, lab:: 2) /\\ H(kept:: 1)!Nope /\\ H(lost:: 1, 2)!1\n  <2> QED BY <1>1!lab, <1>1!kept, <1>1!lost\n<1> QED",
       [
