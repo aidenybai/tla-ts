@@ -551,6 +551,28 @@ const getWrittenKeys = (functionValue: FunctionValue) =>
     ? undefined
     : functionValue.writtenKeys) ?? functionValue.domain;
 
+export const getPrintedCopy = (value: Value): Value => {
+  if (typeof value !== "object") return value;
+  if (value.kind === "Set") {
+    const elements = value.elements.map(getPrintedCopy);
+    return elements.every((element, index) => element === value.elements[index])
+      ? value
+      : { ...value, elements };
+  }
+  if (value.kind !== "Function" || (value.flags & VALUE_PAGE) !== 0) return value;
+  const range = value.range.map(getPrintedCopy);
+  const keys = getWrittenKeys(value);
+  return keys === value.domain && range.every((item, index) => item === value.range[index])
+    ? value
+    : {
+        ...value,
+        range,
+        hash: 0,
+        fingerprint: 0,
+        writtenKeys: keys === value.domain ? undefined : keys,
+      };
+};
+
 const getKeyPositions = (domain: Value[]) => {
   const positions = new Map<Value, number>();
   for (let index = 0; index < domain.length; index++) {
