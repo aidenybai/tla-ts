@@ -786,6 +786,10 @@ export interface UnchangedVariable {
   expression: Expression;
 }
 
+// TLC's enabledUnchanged conses a tuple's other elements first to last, so it checks them last to first.
+export const toEnabledUnchangedOrder = <Item>(items: readonly Item[]) =>
+  items.length > 2 ? [items[0], ...items.slice(1).reverse()] : items;
+
 export const getUnchangedVariables = (
   expression: Expression,
   environment: Environment,
@@ -798,10 +802,7 @@ export const getUnchangedVariables = (
       getUnchangedVariables(element, environment, isEnabled, visited),
     );
     if (!variables.every((item) => item !== undefined)) return undefined;
-    // TLC's enabledUnchanged conses a tuple's other elements first to last, so it checks them last to first.
-    return isEnabled && variables.length > 1
-      ? [variables[0], ...variables.slice(1).reverse()].flat()
-      : variables.flat();
+    return (isEnabled ? toEnabledUnchangedOrder(variables) : variables).flat();
   }
   if (expression.kind !== "Identifier" || visited.has(expression.name)) return undefined;
   const index = environment.variableIndex.get(expression.name);

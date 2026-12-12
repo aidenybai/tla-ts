@@ -42,6 +42,7 @@ import {
   getUnassignedVariables,
   getUncachedDefinitions,
   getUnchangedVariables,
+  toEnabledUnchangedOrder,
   getZeroArityBody,
   isActionCompositionEnabled,
   isUnchangedState,
@@ -698,19 +699,14 @@ const getUnchangedWrapper = (
       : environment.unchangedWrappers;
   const cached = wrappers.get(expression);
   if (cached) return cached;
-  const operands =
-    expression.kind === "Tuple"
-      ? expression.elements.map((element) => getUnchangedWrapper(element, environment, isEnabled))
-      : [];
   const wrapper: Expression =
     expression.kind === "Tuple"
       ? {
           kind: "And",
-          // TLC's enabledUnchanged conses a tuple's other elements first to last, so it checks them last to first.
-          operands:
-            isEnabled && operands.length > 1
-              ? [operands[0], ...operands.slice(1).reverse()]
-              : operands,
+          operands: (isEnabled
+            ? toEnabledUnchangedOrder(expression.elements)
+            : expression.elements
+          ).map((element) => getUnchangedWrapper(element, environment, isEnabled)),
           location: expression.location,
         }
       : { kind: "Unchanged", expression, location: expression.location };
