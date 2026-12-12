@@ -576,8 +576,8 @@ const getActions = (
       : environment.builtins.get(getOperatorName(expression) ?? "");
     const head = builtin && getStandardHead(builtin.name, environment);
     actions.push(
-      builtin && head
-        ? { ...createSplitAction(), name: resolveSynonym(builtin.name), head }
+      builtin && (head || builtin.arity === 0)
+        ? { ...createSplitAction(), name: resolveSynonym(builtin.name), head, parameters: [] }
         : createSplitAction(),
     );
     return;
