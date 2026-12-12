@@ -164,12 +164,14 @@ const evaluateOperatorAt = (
   expression: Expression,
   context: Context,
 ) => {
-  const value = evaluateAt(replay, node, expression, context);
-  const coverage = replay.coverage;
-  if (coverage?.covered.has(expression)) {
-    for (let item = node; item !== -1; item = coverage.prefixes[item]) coverage.primary[item]--;
+  try {
+    return evaluateAt(replay, node, expression, context);
+  } finally {
+    const coverage = replay.coverage;
+    if (coverage?.covered.has(expression)) {
+      for (let item = node; item !== -1; item = coverage.prefixes[item]) coverage.primary[item]--;
+    }
   }
-  return value;
 };
 
 const getContext = (replay: Replay, scope: Scope | undefined, partial: State): Context =>
