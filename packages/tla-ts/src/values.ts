@@ -3710,6 +3710,14 @@ const toCachedSet = (value: Value, isSortedRead?: boolean) => {
   return set;
 };
 
+// TLC's lazy sets convert and cache themselves to fingerprint or permute, so only the first conversion charges.
+export const convertAndCacheSet = (value: Value) => {
+  const charged = getChargedSet(value);
+  const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
+  cacheSet(value);
+  return set;
+};
+
 const toChargedSet = (
   value: CostedSetValue,
   isCached: boolean,
@@ -6884,10 +6892,7 @@ export const getValueHash = (value: Value): number => {
   }
   if (value.kind === "Interval") return getIntervalHash(value);
   if (!isEnumerable(value)) return UNFINGERPRINTABLE_HASH;
-  const charged = getChargedSet(value);
-  const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
-  cacheSet(value);
-  return getValueHash(set);
+  return getValueHash(convertAndCacheSet(value));
 };
 
 const finalizeFingerprint = (hash: number) => {

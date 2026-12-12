@@ -3128,6 +3128,19 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("charges a product set once when symmetry permutes it, as TLC's SetOfTuplesValue#permute converts and caches it", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS N\nVARIABLES y\nInit == y = N \\X (1..2)\nNext == UNCHANGED y\nSym == Permutations(N)\n====",
+      "CONSTANTS N = {n1, n2, n3}\nSYMMETRY Sym\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(lines?.[0]).toEqual([
+      "line 5, col 9 to line 5, col 23 of module M: 1",
+      "|line 5, col 13 to line 5, col 23 of module M: 1:18",
+      "||line 5, col 13 to line 5, col 13 of module M: 1",
+      "||line 5, col 19 to line 5, col 22 of module M: 1",
+    ]);
+  });
+
   it.each([
     ["fairness", "WF_vars(Add) /\\ WF_vars(Look)", "<>(x = 2)"],
     ["a property", "WF_vars(Add)", "[]<>(ENABLED Look \\/ x = 2)"],
