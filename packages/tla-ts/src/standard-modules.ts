@@ -40,7 +40,6 @@ import {
   createUnsortedCopy,
   forEachElement,
   isCanonicalPage,
-  stringToUnits,
   TextUnits,
   truncatePage,
   isBeyondSetBound,
@@ -432,7 +431,7 @@ const getSubSeqIndex = (args: Value[], index: number, position: string) => {
 };
 
 const sliceSequence = (sequence: string | Value[] | TextUnits, start: number, end?: number) => {
-  if (sequence instanceof TextUnits) return stringToUnits(sequence.text.slice(start, end));
+  if (sequence instanceof TextUnits) return new TextUnits(sequence.text.slice(start, end));
   return typeof sequence === "string"
     ? rankString(sequence.slice(start, end))
     : createTuple(sequence.slice(start, end));

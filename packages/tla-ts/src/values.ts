@@ -2795,7 +2795,7 @@ class IntervalElements extends Array<Value> {
   }
 }
 
-const MAX_SHARED_INTERVAL_LENGTH = 1024;
+export const MAX_SHARED_INTERVAL_LENGTH = 1024;
 const intervalDomains: IntervalElements[] = [];
 
 const getIntervalDomain = (length: number): Value[] => {
@@ -2876,15 +2876,14 @@ export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
     : elements;
 };
 
-const readUnits = (text: string) => {
+export const getCodeUnits = (text: string) => {
   // eslint-disable-next-line unicorn/no-new-array
   const units = new Array<Value>(text.length);
   for (let index = 0; index < text.length; index++) units[index] = text.charCodeAt(index);
   return units;
 };
 
-// An indexed read needs only the string. Keep domain and range as enumerable own
-// properties so structuredClone sends a complete tuple to a worker.
+/** Enumerable domain and range let structuredClone send a complete tuple to a worker. */
 export class TextUnits extends SortedFunction {
   readonly #text: string;
 
@@ -2915,15 +2914,12 @@ const TEXT_UNIT_FIELDS = {
   },
   range: {
     get(this: TextUnits) {
-      const range = readUnits(this.text);
+      const range = getCodeUnits(this.text);
       Object.defineProperty(this, "range", { value: range, writable: true });
       return range;
     },
   },
 };
-
-export const stringToUnits = (text: string): FunctionValue =>
-  text.length <= MAX_SHARED_INTERVAL_LENGTH ? createTuple(readUnits(text)) : new TextUnits(text);
 
 export const createTuple = (elements: Value[]): FunctionValue =>
   setFunctionClass(createSortedFunction(getIntervalDomain(elements.length), elements), "tuple");

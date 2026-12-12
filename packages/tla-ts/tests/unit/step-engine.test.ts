@@ -14,13 +14,13 @@ import {
   insertRecordKey,
   lookup,
 } from "../../src/step-engine/heap";
+import { stringToUnits } from "../../src/step-engine/native-values";
 import {
   applyFunction,
   combineFunctions,
   createFunction,
   createRecord,
   createSortedFunction,
-  stringToUnits,
   getEntryContribution,
   getValueFingerprint,
   getValueHash,
