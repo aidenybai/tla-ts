@@ -9,7 +9,7 @@ const Page = () => (
         <Hero.Title isDancing>404</Hero.Title>
         <Hero.Body>
           <p>
-            This page doesn’t exist. <Link href="/">Go home</Link>.
+            Page not found. <Link href="/">Go home</Link>.
           </p>
           <Hero.Links />
         </Hero.Body>

@@ -347,24 +347,13 @@ const ExampleHint = () => {
     <span
       aria-hidden
       className={cn(
-        "pointer-events-none absolute right-4 bottom-full flex rotate-3 max-sm:hidden items-end gap-1 font-hand text-2xl text-muted-foreground transition-opacity duration-200 ease-out",
+        "pointer-events-none absolute right-5 bottom-full flex items-start gap-2 font-pixel text-[11px] text-primary uppercase transition-opacity duration-200 ease-out max-sm:hidden",
         state.hasRun && "opacity-0",
       )}
     >
-      <span className="mb-3 w-[2.95em] min-w-0 shrink-0 text-right whitespace-nowrap">
-        Click me!
-      </span>
-      <svg
-        viewBox="0 0 40 40"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="size-10 -scale-y-100"
-      >
-        <path d="M3 32 C 16 36, 28 28, 30 6" />
-        <path d="M23 13 L30 5 L36 14" />
+      Play the tour
+      <svg aria-hidden width="40" height="34" fill="none" stroke="currentColor">
+        <path d="M0 9H34V32M30 26 34 32 38 26" />
       </svg>
     </span>
   );

@@ -59,10 +59,10 @@ const CoverMaze = () => (
       <SearchLayers />
     </Figure>
     <p>
-      There’s a catch. The player can go back and forth between two squares forever. That gives you
-      infinitely many paths on a board with only 49 squares.
+      The player can go back and forth between two squares forever. That gives you infinitely many
+      paths on a board with only 49 squares.
     </p>
-    <p>But look at what happens if you go up and then right, or right and then up.</p>
+    <p>What happens if you go up and then right, or right and then up?</p>
     <Figure number="004">
       <MoveGraph />
     </Figure>
@@ -76,9 +76,9 @@ const CoverMaze = () => (
 const CoverTrace = () => (
   <div className="flex flex-col gap-8">
     <p>
-      The player’s position is the <Link href="/docs/state-and-actions">state</Link> of the game. A
-      model checker keeps track of which states it’s visited. In this maze, it finds a path to the
-      heart in ten moves.
+      The square the player occupies is the <Link href="/docs/state-and-actions">state</Link> of the
+      game. The checker remembers each state it visits. In this maze, it finds a path to the heart
+      in ten moves.
     </p>
     <Figure number="005">
       <Trace />

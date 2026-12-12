@@ -1,5 +1,5 @@
 import { IconArrowRightShort, IconBrandGithub, IconTriangleFill } from "@pierre/icons";
-import { prompt } from "virtual:site-data";
+import { maze, prompt } from "virtual:site-data";
 import { CopyIcon } from "@/components/copy-icon";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -29,9 +29,9 @@ export const ProjectLinks = () => {
 const ARROW_LINK_CLASS_NAME =
   "relative flex w-fit items-center gap-1 rounded-xs text-sm text-foreground underline decoration-faint decoration-dotted underline-offset-4 hover:text-primary pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
 
-export const ExamplesLink = () => (
-  <a href="/playground" className={ARROW_LINK_CLASS_NAME}>
-    View more examples in the playground
+export const MazeLink = () => (
+  <a href={`/playground#file=${maze.fileName}`} className={ARROW_LINK_CLASS_NAME}>
+    Edit the maze in the playground
     <IconArrowRightShort aria-hidden className="size-3.5" />
   </a>
 );

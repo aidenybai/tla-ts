@@ -14,7 +14,7 @@ import { type JsTlaRuntime, prepareHostRuntime } from "../tla-ts/src/typescript/
 import { BUILT_OUTPUT_LINES, getSourceLanguage, type Precompiled } from "./src/lib/compilation";
 import { getLineMarks } from "./src/lib/line-marks";
 import { getOutputRows } from "./src/lib/output-rows";
-import { getJsTlaCompilation } from "./src/lib/js-tla";
+import { getJsTlaCompilation, getSourceMarks } from "./src/lib/js-tla";
 import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
 import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript/system";
 import { createHighlighter } from "./src/lib/highlighter";
@@ -97,11 +97,7 @@ const getMaze = async (
     fileName,
     typescript: highlight(source, getSourceLanguage(fileName)),
     test: highlight(EXAMPLE_TEST, "typescript"),
-    sourceMarks: spec.regions.map((region) => ({
-      name: region.name,
-      start: region.start,
-      end: region.end,
-    })),
+    sourceMarks: getSourceMarks(spec),
     trace: result.violation.trace.map((step) => ({
       x: Number(step.state.x),
       y: Number(step.state.y),

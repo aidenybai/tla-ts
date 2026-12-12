@@ -85,7 +85,7 @@ export const TourControls = (props: TourControlsProps) => {
         setIsOpen(true);
       }}
       className={cn(
-        "flex flex-col gap-2.5 rounded-b-[18px] bg-linear-to-t from-card from-75% to-transparent px-3.5 pt-8 pb-3.5",
+        "flex flex-col gap-2.5 rounded-b-lg bg-linear-to-t from-card from-75% to-transparent px-3.5 pt-8 pb-3.5",
         props.className,
       )}
     >

@@ -46,7 +46,7 @@ export const MazeModel = () => {
         role="img"
         aria-label={`The maze, its state graph and the path ${isTest ? "the unit test takes" : "to the heart"}. ${visited.length} positions visited, ${trace.length - 1} moves.`}
         viewBox="0 0 880 832"
-        className="w-full font-pixel text-[13px] max-sm:text-[20px]"
+        className="w-full font-pixel text-[24px] max-sm:stroke-[1.5] sm:text-base xl:text-[13px]"
         fill="var(--card)"
         stroke="currentColor"
         strokeLinejoin="round"
@@ -74,7 +74,7 @@ export const MazeModel = () => {
                 textAnchor="middle"
                 y="4"
                 stroke="none"
-                className="text-xs"
+                className="text-sm xl:text-xs"
                 fill={index === trace.length - 1 ? "var(--card)" : "currentColor"}
               >
                 {index}
@@ -149,7 +149,7 @@ export const MazeModel = () => {
       </svg>
       <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 px-2 pb-3 font-pixel text-[11px] uppercase sm:absolute sm:right-0 sm:bottom-0 sm:flex-col sm:items-end">
         <span role="status">
-          {visited.length} states · {trace.length - 1} moves
+          {visited.length} states / {trace.length - 1} moves
         </span>
         <ToggleGroup.Root label="Compare paths" variant="tabs" value={mode} onValueChange={setMode}>
           <ToggleGroup.Item value="test">Unit test</ToggleGroup.Item>

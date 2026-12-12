@@ -8,7 +8,7 @@ import { CaseStudies } from "@/components/found-bugs";
 import { Hero } from "@/components/hero";
 import { Install } from "@/components/install";
 import { ManualIndex } from "@/components/manual-index";
-import { BlogLink, ExamplesLink, ProjectLinks } from "@/components/project-links";
+import { BlogLink, MazeLink, ProjectLinks } from "@/components/project-links";
 import { Questions } from "@/components/questions";
 import { Section } from "@/components/section";
 import { Test262Chart } from "@/components/test262-chart";
@@ -54,7 +54,7 @@ const Page = () => (
                 Try the maze here. Move with the arrow keys or run the checker to see how it finds a
                 path to the heart.
               </p>
-              <ExamplesLink />
+              <MazeLink />
             </Section.Root>
           </div>
           <div className="min-w-0 lg:col-span-2">
@@ -87,8 +87,8 @@ const Page = () => (
               TLA-ts translates TypeScript and JavaScript into TLA+. It includes TypeScript ports of
               the{" "}
               <Link href="https://lamport.azurewebsites.net/tla/tools.html">TLC model checker</Link>{" "}
-              and the <Link href="https://proofs.tlapl.us">TLA+ proof manager</Link>. Here’s how
-              long TLA-ts and TLC take to check the same models on one worker.
+              and the <Link href="https://proofs.tlapl.us">TLA+ proof manager</Link>. The chart
+              compares how long TLA-ts and TLC take to check the same models on one worker.
             </p>
             <BenchmarkChart />
             <p>
