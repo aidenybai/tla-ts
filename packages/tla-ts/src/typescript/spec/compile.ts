@@ -481,11 +481,6 @@ const walkStoredBody = (
 
 const keepStoredNode = (node: CodeNode) => node;
 
-const WORD = 0;
-const STRING_WORD = 1;
-const NAME_WORD = 2;
-const SEQUENCE = 3;
-
 export const compactCode = (
   definitions: readonly CodeDefinition[],
   isRowsMoved: boolean,
@@ -506,28 +501,13 @@ export const compactCode = (
     }
     return node;
   };
-  const eventKinds: number[] = [];
-  const eventWords: string[] = [];
-  const eventNodes: CodeNode[] = [];
-  const named: CodeNode[] = [];
-  const eventEnds: number[] = [];
-  const namedEnds: number[] = [];
-  const addEvent = (kind: number, word: string, node: CodeNode) => {
-    eventKinds.push(kind);
-    eventWords.push(word);
-    eventNodes.push(node);
-  };
+  const sequenceNodes: CodeNode[] = [];
+  const sequenceEnds: number[] = [];
   const record = (node: CodeNode) => {
-    const kind = store.kinds[node];
-    if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) named.push(node);
-    else if (kind === CODE_KINDS.Units || isStoredNumbers(store, node))
-      addEvent(SEQUENCE, "", node);
+    if (store.kinds[node] === CODE_KINDS.Units || isStoredNumbers(store, node))
+      sequenceNodes.push(node);
     return node;
   };
-  const recordWord = (word: string, isInString: boolean, node?: CodeNode) =>
-    node === undefined
-      ? addEvent(isInString ? STRING_WORD : WORD, word, -1)
-      : addEvent(NAME_WORD, "", node);
   const foldAndShape = (node: CodeNode) => {
     const folded = renameNode(foldStoredNode(store, node));
     shapes.addNode(store, folded);
@@ -550,12 +530,12 @@ export const compactCode = (
     }
     store.names[code] = store.getTextId(name);
     if (HOOKS.has(name.replace(/^Program/, ""))) {
-      walkStoredBody(store, code, (node) => record(foldStoredNode(store, node)), recordWord);
+      walkStoredBody(store, code, (node) => record(foldStoredNode(store, node)));
       return { name, arity: definition.arity, code };
     }
     const start = shapes.length;
     shapes.addHead(store, code);
-    walkStoredBody(store, code, foldAndShape, recordWord);
+    walkStoredBody(store, code, foldAndShape);
     const hash = shapes.getHash(start);
     const candidates = firstShapes.get(hash);
     const first = candidates?.find((candidate) =>
@@ -573,8 +553,7 @@ export const compactCode = (
   };
   const folded = definitions.map((definition) => {
     const result = foldDefinition(definition);
-    eventEnds.push(eventKinds.length);
-    namedEnds.push(named.length);
+    sequenceEnds.push(sequenceNodes.length);
     return result;
   });
   const unitsNames = createUnitsNames();
@@ -587,25 +566,25 @@ export const compactCode = (
           ),
         );
   const sequenceCounts = createSequenceCounts();
-  const eventSequences: UnitsSequence[] = [];
+  const sequences: UnitsSequence[] = [];
   for (let index = 0; index < folded.length; index++) {
     if (merged.has(folded[index].name)) continue;
-    for (let event = index === 0 ? 0 : eventEnds[index - 1]; event < eventEnds[index]; event++) {
-      if (eventKinds[event] === SEQUENCE) {
-        const sequence = getStoredSequence(eventNodes[event]);
-        eventSequences[event] = sequence;
-        countSequence(sequenceCounts, sequence);
-      }
+    for (
+      let position = index === 0 ? 0 : sequenceEnds[index - 1];
+      position < sequenceEnds[index];
+      position++
+    ) {
+      const sequence = getStoredSequence(sequenceNodes[position]);
+      sequences[position] = sequence;
+      countSequence(sequenceCounts, sequence);
     }
   }
   const nameSequence = (node: CodeNode, sequence: UnitsSequence) => {
-    if (store.kinds[node] === CODE_KINDS.Identifier) return store.getName(node);
-    const name = unitsNames.getName(sequence);
+    if (store.kinds[node] === CODE_KINDS.Identifier) return;
     store.kinds[node] = CODE_KINDS.Identifier;
     store.placements[node] = INLINE_PLACEMENT;
-    store.names[node] = store.getTextId(name);
+    store.names[node] = store.getTextId(unitsNames.getName(sequence));
     store.counts[node] = 0;
-    return name;
   };
   if (isRowsMoved) store.moveRows();
   const kept = folded.flatMap((definition, index) => {
@@ -616,22 +595,20 @@ export const compactCode = (
       ];
     }
     const words = getStoredWords(store, definition);
-    for (
-      let position = index === 0 ? 0 : namedEnds[index - 1];
-      position < namedEnds[index];
-      position++
-    ) {
-      renameNode(named[position]);
-    }
-    const visit = visitWord(words);
-    for (let event = index === 0 ? 0 : eventEnds[index - 1]; event < eventEnds[index]; event++) {
-      const kind = eventKinds[event];
-      if (kind === WORD || kind === STRING_WORD) visit(eventWords[event], kind === STRING_WORD);
-      else if (kind === NAME_WORD) visit(store.getName(eventNodes[event]), false);
-      else if (!isInlined(eventSequences[event], sequenceCounts)) {
-        visit(nameSequence(eventNodes[event], eventSequences[event]), false);
-      }
-    }
+    let position = index === 0 ? 0 : sequenceEnds[index - 1];
+    walkStoredBody(
+      store,
+      definition.code,
+      (node) => {
+        if (position === sequenceEnds[index] || node !== sequenceNodes[position])
+          return renameNode(node);
+        const sequence = sequences[position];
+        position++;
+        if (!isInlined(sequence, sequenceCounts)) nameSequence(node, sequence);
+        return node;
+      },
+      visitWord(words),
+    );
     return [words];
   });
   return [
