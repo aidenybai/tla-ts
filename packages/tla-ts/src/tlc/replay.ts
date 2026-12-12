@@ -1158,8 +1158,8 @@ const visitApplication = (
         }
         return visit(replay, body, items, scope, partial, node);
       };
-      // TLC's enabled reports the costs of a CASE's guards and arms into the CASE, not their $Pair.
-      return replay.isEnabled && replay.coverage && node >= 0
+      // TLC's enabled and getInitStates report the costs of a CASE's guards and arms into the CASE, not their $Pair.
+      return (replay.isEnabled || replay.isInit) && replay.coverage && node >= 0
         ? runReportedInto(replay.coverage, node, visitArm)
         : visitArm();
     }
