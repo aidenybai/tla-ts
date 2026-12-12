@@ -17216,6 +17216,70 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "Op(1)",
+      "action Op of the next-state relation",
+      4,
+      [
+        "<Stp line 4, col 1 to line 4, col 3 of module M>: 1:2",
+        "<Op line 5, col 1 to line 5, col 5 of module M (7 9 7 13)>: 0:4",
+      ],
+    ],
+    [
+      "\\E i \\in {1} : Stp \\/ b",
+      "the next-state action",
+      3,
+      ["<Next line 7, col 1 to line 7, col 4 of module M>: 1:4"],
+    ],
+    [
+      "LET y == b IN Stp \\/ y",
+      "action y of the next-state relation",
+      3,
+      [
+        "<Stp line 4, col 1 to line 4, col 3 of module M>: 1:2",
+        "<y line 7, col 13 to line 7, col 13 of module M (7 30 7 30)>: 0:2",
+      ],
+    ],
+  ])(
+    "splits Next == %s where a variable stands as an action, as TLC's Tool#getActionsAppl catches the ClassCastException",
+    async (next, action, generatedStates, relations) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x, b\nStp == x < 2 /\\ x' = x + 1 /\\ b' = b\nOp(i) == Stp \\/ b\nInit == x = 0 /\\ b = TRUE\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect([
+        result.failure?.message,
+        result.generatedStates,
+        result.distinctStates,
+        result.coverage?.relations.flatMap((relation) =>
+          relation.kind === "next"
+            ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+            : [],
+        ),
+      ]).toEqual([
+        `Successor state is not completely specified by ${action}. The following variables are not defined: b, x.\n`,
+        generatedStates,
+        2,
+        relations,
+      ]);
+    },
+  );
+
+  it("reports a variable that stands as the whole next-state relation, where TLC's Tool#getActionsAppl throws a ClassCastException", async () => {
+    await expect(
+      check({
+        source: "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x\n====",
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).rejects.toThrow(
+      new TlaEvaluationError(
+        `${UNEXPECTED_EXCEPTION}The next state relation is not a boolean expression.\nline 5, col 9 to line 5, col 9 of module M`,
+      ),
+    );
+  });
+
   it("makes one action of an \\E over an interval too large to list, as TLC's Tool#getActionsAppl catches the OutOfMemoryError of toSetEnum", async () => {
     const result = await check({
       source:
