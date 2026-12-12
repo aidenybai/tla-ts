@@ -1211,8 +1211,8 @@ RECURSIVE IsRegExpObject(_, _)
 RECURSIVE RegExpExec(_, _, _)
 RECURSIVE RxIsPairSecond(_, _)
 RECURSIVE RxCodePointAt(_, _)
-RECURSIVE RxInput(_, _)
-RECURSIVE RxInputIndex(_, _, _)
+RECURSIVE RxCharStart(_, _)
+RECURSIVE RxInput(_, _, _, _)
 RECURSIVE GetStringIndex(_, _, _, _)
 RECURSIVE RxAdvanceIndex(_, _, _)
 RECURSIVE AdvanceStringIndex(_, _, _)
@@ -13911,7 +13911,9 @@ RxItemSet(item, rer) ==
                            strs |-> {item.strs[i] : i \in {j \in DOMAIN item.strs : Len(item.strs[j]) # 1}}])
 \* CompilePattern (§22.2.2.2) of a parsed pattern, and CompileSubpattern of its parts. dir is TRUE
 \* for forward.
-RxCompilePattern(pattern, rer) == RxCompileDisjunction(pattern.d, rer, TRUE)
+RxCompilePattern(pattern, rer) ==
+  LET m == RxCompileDisjunction(pattern.d, rer, TRUE) IN
+  [t |-> m.t, ms |-> m.ms, lookbehind |-> pattern.lookbehind]
 RxCompileDisjunction(d, rer, dir) ==
   IF Len(d) = 1 THEN RxCompileAlternative(d[1], rer, dir)
   ELSE [t |-> "alt", ms |-> [i \in DOMAIN d |-> RxCompileAlternative(d[i], rer, dir)]]
@@ -14177,6 +14179,7 @@ RxRun(matcher, input, index, groupCount) ==
 \*   path    the alternatives the parser is in, as <<start of the Disjunction, alternative>> pairs
 \*   decs    the numbers of the DecimalEscapes, and refs the GroupNames of \k escapes
 \*   singles the code points that are a whole ClassString of a ClassStringDisjunction
+\*   lookbehind whether a lookbehind assertion has appeared anywhere in the pattern
 \*   err     whether the parser found a Syntax Error
 \* Each parse operator returns [p, n]: the state after it and the node it parsed. A parsed character
 \* is its CharacterValue (§22.2.1.8). Outside UnicodeMode, it parses the grammar of §B.1.2.
@@ -14222,10 +14225,11 @@ ParsePattern(units, u, v) ==
                /\ i < j /\ p.groups[i].name # None /\ p.groups[i].name = p.groups[j].name
                /\ RxMightBothParticipate(p.groups[i].path, p.groups[j].path)
      THEN [ok |-> FALSE]
-     ELSE [ok |-> TRUE, pattern |-> [d |-> d.n, groups |-> p.groups, singles |-> p.singles]]
+     ELSE [ok |-> TRUE, pattern |-> [d |-> d.n, groups |-> p.groups, singles |-> p.singles, lookbehind |-> p.lookbehind]]
 RxParse(units, u, v, named, captures) ==
   RxDisjunction([src |-> units, pos |-> 0, u |-> u \/ v, v |-> v, named |-> named, captures |-> captures,
-                 groups |-> <<>>, path |-> <<>>, decs |-> <<>>, refs |-> <<>>, singles |-> {}, err |-> FALSE])
+                 groups |-> <<>>, path |-> <<>>, decs |-> <<>>, refs |-> <<>>, singles |-> {},
+                 lookbehind |-> FALSE, err |-> FALSE])
 \* MightBothParticipate (§22.2.1.3): two groups can't both participate in a match only when they are
 \* in different alternatives of one Disjunction.
 RxMightBothParticipate(x, y) ==
@@ -14262,7 +14266,7 @@ RxQuantified(p, a) ==
   ELSE RxNode(q.p, [t |-> "atom", atom |-> a.n, q |-> q.n, parenIndex |-> Len(p.groups),
                     parenCount |-> Len(q.p.groups) - Len(p.groups)])
 RxLookaround(p, ahead, positive) ==
-  LET d == RxDisjunction(p) IN
+  LET d == RxDisjunction(IF ahead THEN p ELSE [p EXCEPT !.lookbehind = TRUE]) IN
   IF d.p.err THEN d ELSE RxClose(d.p, N(")"), [t |-> "look", ahead |-> ahead, positive |-> positive, d |-> d.n])
 \* Quantifier :: QuantifierPrefix ?opt, as [min, max, greedy], or None. An unbounded max, or a bound
 \* that no match can reach, is RxInfinity.
@@ -14684,19 +14688,28 @@ RxIsPairSecond(units, j) == j > 1 /\ RxIsTrail(units[j]) /\ RxIsLead(units[j - 1
 RxCodePointAt(units, j) ==
   IF j < Len(units) /\ RxIsLead(units[j]) /\ RxIsTrail(units[j + 1])
   THEN UTF16SurrogatePairToCodePoint(units[j], units[j + 1]) ELSE units[j]
-RxInput(units, fullUnicode) ==
-  IF ~fullUnicode THEN [chars |-> units, starts |-> <<>>]
-  ELSE LET starts == SelectSeq([j \in 1..Len(units) |-> j], LAMBDA j : ~RxIsPairSecond(units, j)) IN
-       [chars |-> [i \in DOMAIN starts |-> RxCodePointAt(units, starts[i])], starts |-> [i \in DOMAIN starts |-> starts[i] - 1]]
-\* The index into the input of the character that holds the code unit at index i.
-RxInputIndex(units, fullUnicode, i) ==
-  IF ~fullUnicode THEN i
-  ELSE i - Cardinality({j \in 1..(IF i + 1 < Len(units) THEN i + 1 ELSE Len(units)) : RxIsPairSecond(units, j)})
+\* The zero-based UTF-16 index of the character containing code unit i.
+RxCharStart(units, i) == IF i < Len(units) /\ RxIsPairSecond(units, i + 1) THEN i - 1 ELSE i
+\* In Unicode mode keep one character before lastIndex for ^ and word boundaries.
+\* Lookbehind and the check for folded ClassStrings can inspect the whole prefix.
+\* The starts are positions in the original TLA+ sequence (one-based).
+RxInput(o, units, fullUnicode, index) ==
+  IF ~fullUnicode THEN [chars |-> units, starts |-> <<>>, first |-> index]
+  ELSE LET start == RxCharStart(units, index)
+           offset == IF start < 2 \/ o.foldedSingles # {} \/ o.matcher.lookbehind
+                     THEN 0 ELSE RxCharStart(units, start - 1)
+           starts == SelectSeq([j \in 1..(Len(units) - offset) |-> j + offset],
+                               LAMBDA j : ~RxIsPairSecond(units, j))
+           first == CASE start = 0 -> 0
+                      [] offset # 0 -> 1
+                      [] start = Len(units) -> Len(starts)
+                      [] OTHER -> RxSearch(starts, start + 1, 1, Len(starts)) - 1
+       IN [chars |-> [i \in DOMAIN starts |-> RxCodePointAt(units, starts[i])], starts |-> starts, first |-> first]
 \* GetStringIndex (§22.2.7.4).
 GetStringIndex(units, input, fullUnicode, e) ==
   CASE ~fullUnicode -> e
     [] e >= Len(input.chars) -> Len(units)
-    [] OTHER -> input.starts[e + 1]
+    [] OTHER -> input.starts[e + 1] - 1
 \* AdvanceStringIndex (§22.2.7.3), on an integer index and on a Number.
 RxAdvanceIndex(units, index, unicode) ==
   IF ~unicode \/ index + 1 >= Len(units) THEN index + 1
@@ -14713,10 +14726,11 @@ RegExpBuiltinExec(s, R, S) ==
       global == 103 \in Range(o.flags)
       sticky == 121 \in Range(o.flags)
       fullUnicode == 117 \in Range(o.flags) \/ 118 \in Range(o.flags)
-      input == RxInput(units, fullUnicode)
       lastIndex == IF ~global /\ ~sticky THEN PosZero ELSE Val(len).value
-      found == IF NumLess(NumFromInt(Len(units)), lastIndex) THEN None
-               ELSE RxExecFrom(o, units, input, fullUnicode, sticky, NumToSmallInt(lastIndex))
+      pastEnd == NumLess(NumFromInt(Len(units)), lastIndex)
+      index == IF pastEnd THEN 0 ELSE NumToSmallInt(lastIndex)
+      input == RxInput(o, units, fullUnicode, index)
+      found == IF pastEnd THEN None ELSE RxExecFrom(o, units, input, fullUnicode, sticky, index)
   IN IF o.foldedSingles # {} /\ \E c \in Range(input.chars) : c # RxScf(c) /\ RxScf(c) \in o.foldedSingles
      THEN Unsupported(len.s, N("Unsupported: a code point that folds to a ClassString of one code point under the i and v flags"))
      ELSE IF found = None THEN
@@ -14757,8 +14771,7 @@ UpdateLegacyRegExpStatics(s, R, units, start, end, captures) ==
 \* The first index at or after lastIndex where the pattern matches, with its MatchState, or None.
 \* After lastIndex, AdvanceStringIndex steps to each next character of the input in turn.
 RxExecFrom(o, units, input, fullUnicode, sticky, lastIndex) ==
-  IF lastIndex > Len(units) THEN None ELSE
-  LET first == RxInputIndex(units, fullUnicode, lastIndex)
+  LET first == input.first
       r == RxRun(o.matcher, input.chars, first, Len(o.groups))
   IN CASE r # MatchFailure -> [index |-> lastIndex, r |-> r]
        [] sticky -> None

@@ -40,6 +40,8 @@ import {
   createUnsortedCopy,
   forEachElement,
   isCanonicalPage,
+  stringToUnits,
+  TextUnits,
   truncatePage,
   isBeyondSetBound,
   createSet,
@@ -429,10 +431,12 @@ const getSubSeqIndex = (args: Value[], index: number, position: string) => {
   return value;
 };
 
-const sliceSequence = (sequence: string | Value[], start: number, end?: number) =>
-  typeof sequence === "string"
+const sliceSequence = (sequence: string | Value[] | TextUnits, start: number, end?: number) => {
+  if (sequence instanceof TextUnits) return stringToUnits(sequence.text.slice(start, end));
+  return typeof sequence === "string"
     ? rankString(sequence.slice(start, end))
     : createTuple(sequence.slice(start, end));
+};
 
 const getSequenceMessage = (position: string, name: string) =>
   `The ${position}argument of ${name} should be a sequence, but instead it is:`;
@@ -452,10 +456,10 @@ const withJavaMethods = (module: string, operators: Builtin[]) => {
 const createSequencesOperators = (version: TlcVersion) =>
   withJavaMethods("Sequences", [
     defineOperator("Seq", 1, (args) => ({ kind: "SequenceSet", base: getValue(args, 0, "Seq") })),
-    defineOperator(
-      "Len",
-      1,
-      (args) => getSequenceOrString(args, 0, getSequenceMessage("", "Len")).length,
+    defineOperator("Len", 1, (args) =>
+      args[0] instanceof TextUnits
+        ? args[0].length
+        : getSequenceOrString(args, 0, getSequenceMessage("", "Len")).length,
     ),
     defineOperator("\\o", 2, (args) => {
       const left = getSequenceOrString(args, 0, getEvaluatingMessage("s \\o t", "sequence"));
@@ -507,7 +511,10 @@ const createSequencesOperators = (version: TlcVersion) =>
         const end = getSubSeqIndex(args, 2, "third");
         if (start === 1 && end >= 1 && end <= first.records.length) return truncatePage(first, end);
       }
-      const sequence = getSequenceOrString(args, 0, getSequenceMessage("first ", "SubSeq"));
+      const sequence =
+        first instanceof TextUnits
+          ? first
+          : getSequenceOrString(args, 0, getSequenceMessage("first ", "SubSeq"));
       const start = getSubSeqIndex(args, 1, "second");
       const end = getSubSeqIndex(args, 2, "third");
       if (start > end) return sliceSequence(sequence, 0, 0);

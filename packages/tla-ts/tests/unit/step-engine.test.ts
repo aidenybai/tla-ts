@@ -15,10 +15,12 @@ import {
   lookup,
 } from "../../src/step-engine/heap";
 import {
+  applyFunction,
   combineFunctions,
   createFunction,
   createRecord,
   createSortedFunction,
+  stringToUnits,
   getEntryContribution,
   getValueFingerprint,
   getValueHash,
@@ -3687,6 +3689,35 @@ export const tick = () => {
     const native = await checkModel(getSource(2), "default");
     expect(native.message).toContain("too far: 3");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+});
+
+describe("transfers a long string's code units as a tuple", () => {
+  it("reads a surrogate pair one code unit at a time without expanding the tuple", () => {
+    const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    expect(applyFunction(units, 1025)).toBe(0xd83d);
+    expect(applyFunction(units, 1026)).toBe(0xde00);
+    expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
+
+    const changed = updateFunction(units, [1025], 0, () => 98);
+    expect(applyFunction(changed, 1025)).toBe(98);
+    expect(applyFunction(units, 1025)).toBe(0xd83d);
+  });
+
+  it("preserves its domain and lone surrogates when a worker clones it", () => {
+    const text = "a😀\ud800".repeat(1024);
+    const tuple = stringToUnits(text);
+    const copy = structuredClone(tuple);
+    expect(copy.functionClass).toBe("tuple");
+    expect([...copy.domain]).toEqual(
+      Array.from({ length: text.length }, (_value, index) => index + 1),
+    );
+    expect(copy.range).toEqual(
+      Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)),
+    );
+    expect(getValueFingerprint(tuple)).toBe(getValueFingerprint(copy));
+    expect(getValueHash(tuple)).toBe(getValueHash(copy));
   });
 });
 

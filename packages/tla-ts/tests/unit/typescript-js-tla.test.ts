@@ -1148,6 +1148,36 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("keeps absolute indices when a Unicode match starts late in a string", () => {
+    const getSource = (capture: string) => String.raw`
+      const text = "😀".repeat(1024) + "ab\n🚲xz";
+      const check = (pattern, start, expected) => {
+        pattern.lastIndex = start;
+        const match = pattern.exec(text);
+        const actual = match
+          ? [match.index, match.indices[1].join("-"), pattern.lastIndex, match[1]].join(":")
+          : String(pattern.lastIndex);
+        if (actual !== expected) throw new Error(String(pattern) + " gave " + actual);
+      };
+      check(/(🚲x)/dgu, 2048, "2051:${capture}:2054:🚲x");
+      check(/^(🚲)/dmyu, 2051, "2051:2051-2053:2053:🚲");
+      check(/^(x)/dyu, 2053, "0");
+      check(/\b(x)/dyu, 2053, "2053:2053-2054:2054:x");
+      check(/(?<=(a)b\n🚲)x/dyu, 2053, "2053:2048-2049:2054:a");
+      check(/(?<!ab\n🚲)(x)/dyu, 2053, "0");
+      check(new RegExp("(?=(?<=ab\\n🚲))(x)", "dyu"), 2053, "2053:2053-2054:2054:x");
+      check(/(z?)/dyu, 2055, "2055:2055-2055:2055:");
+    `;
+
+    it("keeps the preceding character for anchors and the whole prefix for lookbehind", async () => {
+      expect((await checkScript(getSource("2051-2054"))).message).toBeUndefined();
+    });
+
+    it("rejects a capture index relative to the suffix", async () => {
+      expect((await checkScript(getSource("5-8"))).message).toContain(THREW);
+    });
+  });
+
   describe("stops where a code point folds to a ClassString of one code point under the i and v flags", () => {
     const getSource = (expected: string) => `
       const result = [

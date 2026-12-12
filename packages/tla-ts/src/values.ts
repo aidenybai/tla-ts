@@ -2876,6 +2876,55 @@ export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
     : elements;
 };
 
+const readUnits = (text: string) => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const units = new Array<Value>(text.length);
+  for (let index = 0; index < text.length; index++) units[index] = text.charCodeAt(index);
+  return units;
+};
+
+// An indexed read needs only the string. Keep domain and range as enumerable own
+// properties so structuredClone sends a complete tuple to a worker.
+export class TextUnits extends SortedFunction {
+  readonly #text: string;
+
+  constructor(text: string) {
+    const empty = getIntervalDomain(0);
+    super(empty, empty);
+    this.#text = text;
+    this.functionClass = "tuple";
+    Object.defineProperties(this, TEXT_UNIT_FIELDS);
+  }
+
+  get length() {
+    return this.#text.length;
+  }
+
+  get text() {
+    return this.#text;
+  }
+}
+
+const TEXT_UNIT_FIELDS = {
+  domain: {
+    get(this: TextUnits) {
+      const domain = getIntervalDomain(this.length);
+      Object.defineProperty(this, "domain", { value: domain, writable: true });
+      return domain;
+    },
+  },
+  range: {
+    get(this: TextUnits) {
+      const range = readUnits(this.text);
+      Object.defineProperty(this, "range", { value: range, writable: true });
+      return range;
+    },
+  },
+};
+
+export const stringToUnits = (text: string): FunctionValue =>
+  text.length <= MAX_SHARED_INTERVAL_LENGTH ? createTuple(readUnits(text)) : new TextUnits(text);
+
 export const createTuple = (elements: Value[]): FunctionValue =>
   setFunctionClass(createSortedFunction(getIntervalDomain(elements.length), elements), "tuple");
 
@@ -6419,6 +6468,15 @@ export const applyFunction = (
     throw new TlaEvaluationError(
       `Attempted to apply ${formatValue(functionValue)}, which is not a function`,
     );
+  }
+  if (
+    typeof argument === "number" &&
+    functionValue instanceof TextUnits &&
+    Number.isInteger(argument) &&
+    argument >= 1 &&
+    argument <= functionValue.length
+  ) {
+    return functionValue.text.charCodeAt(argument - 1);
   }
   const describe = describeMissing ?? describeMissingArgument;
   const position = findKeyIndexLikeTlc(functionValue, argument, describe);
