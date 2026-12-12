@@ -4,6 +4,7 @@ import { Code } from "@/components/code";
 import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
 import { CaseStudies } from "@/components/found-bugs";
+import { LiveCheck } from "@/components/live-check";
 import { Post } from "@/components/post";
 import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
@@ -32,6 +33,9 @@ const REASON_PARAGRAPHS = [
   "There are new methods like property testing or deterministic simulation testing that are proposed, but even then, those approaches are non-exhaustive. If this trend continues where we generate more and more software we cannot personally understand or exhaustively test, we need new approaches.",
   "Enter formal verification, which exhaustively verifies correctness.",
 ];
+
+const REASON_EXAMPLE =
+  "Here’s what that looks like. This ledger has a bug, and three reasonable tests that all pass. Each square is a state the program can get into:";
 
 const TODAY_INTRO =
   "Today, formal verification with agents (for software engineering) mostly looks like using languages like Lean 4 or TLA+ to write proofs and formalize certain behaviors of a program. There are different degrees of strictness/exhaustiveness to it:";
@@ -234,6 +238,12 @@ const Page = () => (
         <Section.Root>
           <Section.Title>{REASON_TITLE}</Section.Title>
           <Paragraphs>{REASON_PARAGRAPHS}</Paragraphs>
+          <Paragraphs>{[REASON_EXAMPLE]}</Paragraphs>
+          <LiveCheck.Root label="ledger.ts" source={snippets["ledger.ts.txt"]} fileName="ledger.ts">
+            <LiveCheck.Editor />
+            <LiveCheck.Run>Runs the three tests below and the checker.</LiveCheck.Run>
+            <LiveCheck.Coverage tests={snippets["ledger-test.ts.txt"]} />
+          </LiveCheck.Root>
         </Section.Root>
         <Section.Root>
           <Section.Title>{TODAY_TITLE}</Section.Title>
@@ -258,7 +268,15 @@ const Page = () => (
           <Paragraphs>{[WHY_CORRECT]}</Paragraphs>
           <Snippet name="small.ts.txt" />
           <Paragraphs>{[WHY_RUN]}</Paragraphs>
-          <Snippet name="counter-trace.txt" />
+          <LiveCheck.Root
+            label="counter.ts"
+            source={snippets["counter-check.ts.txt"]}
+            fileName="counter.ts"
+          >
+            <LiveCheck.Editor />
+            <LiveCheck.Run>This one is live. Change the 3, or the code, and run it.</LiveCheck.Run>
+            <LiveCheck.Trace builtTrace={snippets["counter-trace.txt"].code} />
+          </LiveCheck.Root>
           <Paragraphs>{WHY_PARAGRAPHS}</Paragraphs>
         </Section.Root>
         <Section.Root>
