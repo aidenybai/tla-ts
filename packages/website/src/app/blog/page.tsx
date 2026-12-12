@@ -346,6 +346,11 @@ const Page = () => (
               "I did all of this with my agent. For each package, it read the implementation and wrote a small `.tla.ts` model of the relevant state transitions.",
             )}
           </Article.Paragraph>
+          <LiveCheck
+            source={snippets["from.ts.txt"]}
+            fileName="from.ts"
+            tests={snippets["from-test.ts.txt"]}
+          />
           <Article.Paragraph>
             {renderProse(
               "Then, TLA-ts explored the possible orderings and found one where two calls waited at once (one of them never settled). It returned the exact sequence, which the agent used to reproduce the bug in the real implementation.",
