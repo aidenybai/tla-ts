@@ -3516,8 +3516,10 @@ const compileApply = (
         chargeRandomSetOfSubsets(coverage, values[0], values[1], values[2]);
         return global.evaluate(values, context);
       }
-      chargeRandomSubset(coverage, values[0], values[1]);
-      const subset = global.evaluate(values, context);
+      const subset = global.evaluate(
+        [values[0], chargeRandomSubset(coverage, values[0], values[1])],
+        context,
+      );
       // TLC's getRandomSubset gives the subset the cost model of the set it draws from.
       const node = getValueNode(coverage, values[1]);
       if (node !== undefined && typeof subset === "object") coverage.values.set(subset, node);

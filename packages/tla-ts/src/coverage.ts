@@ -1664,17 +1664,22 @@ export const chargeSize = (coverage: Coverage, set: Value): void => {
   }
 };
 
-// TLC's SetOfFcnsOrRcdsValue#getRandomSubset sizes the set twice and converts its components before it charges the set all k elements it draws, repeats included, and other value classes convert themselves first.
-export const chargeRandomSubset = (coverage: Coverage, count: Value, set: Value) => {
-  if (typeof count !== "number" || count < 0 || !isTlcEnumerable(set) || !isFiniteSet(set)) return;
+// TLC's SetOfFcnsOrRcdsValue#getRandomSubset sizes the set twice and converts its components before it charges the set all k elements it draws, repeats included. Other value classes but IntervalValue draw from their conversion.
+export const chargeRandomSubset = (coverage: Coverage, count: Value, set: Value): Value => {
   if (
+    typeof count !== "number" ||
+    count < 0 ||
     typeof set !== "object" ||
-    (set.kind !== "FunctionSet" && set.kind !== "RecordSet" && set.kind !== "ProductSet")
+    set.kind === "Interval" ||
+    !isTlcEnumerable(set) ||
+    !isFiniteSet(set)
   ) {
-    toSetEnumLikeTlc(set);
-    return;
+    return set;
   }
-  if (chargeIsEmpty(coverage, set) !== false) return;
+  if (set.kind !== "FunctionSet" && set.kind !== "RecordSet" && set.kind !== "ProductSet") {
+    return toSetEnumLikeTlc(set);
+  }
+  if (chargeIsEmpty(coverage, set) !== false) return set;
   chargeSize(coverage, set);
   chargeSize(coverage, set);
   const components =
@@ -1686,6 +1691,7 @@ export const chargeRandomSubset = (coverage: Coverage, count: Value, set: Value)
   for (let index = 0; index < components.length; index++) toSetEnumLikeTlc(components[index]);
   const node = getValueNode(coverage, set);
   if (node !== undefined) coverage.secondary[node] += count;
+  return set;
 };
 
 // TLC's Randomization#RandomSetOfSubsets sizes S as it checks its arguments and again for the probability, then its CoinTossingSubsetEnumerator converts S.
