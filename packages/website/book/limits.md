@@ -1,0 +1,160 @@
+# Limits
+
+A passing run leaves four things unsaid. This page covers bugs outside the bounds, models too large to search, code TLA-ts skips, and rules you never wrote down.
+
+## A bug outside the bounds isn't found
+
+TLA-ts tries a finite list of values for each type. A `number` parameter takes the integers from -3 to 3. A bug that needs another value stays hidden:
+
+```ts
+let level = 0;
+
+export const setLevel = (next: number) => {
+  level = next;
+};
+
+export const belowFive = () => level < 5;
+```
+
+`setLevel(5)` breaks `belowFive`. The run passes anyway:
+
+```text
+50 states generated, 7 distinct states found, 0 states left on queue.
+```
+
+The 7 states are the levels from -3 to 3. Change the type to `next: 0 | 5 | 100` and the run fails:
+
+```text
+Error: Invariant belowFive is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+level = 0
+
+State 2: <setLevel(5) line 699, col 19 to line 699, col 66 of module ProgramCode>
+level = 5
+```
+
+A pass means no violation exists within the values TLA-ts tried. [Types and bounds](/book/types-and-bounds) lists those values. Put the boundary values of your code into the types as literals.
+
+## The state count grows with every type you widen
+
+TLA-ts visits every reachable state, so the run time follows the number of states. This queue holds up to 3 items:
+
+```ts
+let queue: number[] = [];
+
+export const push = (item: 0 | 1) => {
+  if (queue.length >= 3) return;
+  queue.push(item);
+};
+
+export const pop = () => {
+  if (queue.length === 0) return;
+  queue.shift();
+};
+
+export const bounded = () => queue.length <= 3;
+```
+
+The distinct state count for four versions of the file:
+
+| Values of `item`    | Longest queue | Distinct states |
+| ------------------- | ------------- | --------------- |
+| 2 literals, 0 and 1 | 3             | 15              |
+| 4 literals, 0 to 3  | 3             | 85              |
+| `number`, 7 values  | 3             | 400             |
+| `number`, 7 values  | 5             | 19,608          |
+
+The first row finished in 3 s and the last row in 17 s. Each extra item value and each extra slot multiplies the count. Keep each type as narrow as the bug you are looking for allows.
+
+## State that never stops growing
+
+A model needs a finite number of states. This counter has no guard:
+
+```ts
+let count = 0;
+
+export const increment = () => {
+  count += 1;
+};
+```
+
+TLA-ts rejects it before the search:
+
+```text
+TlaTypeScriptError: endless.ts:4:3 tla-ts can't check a model whose states never end: an action counts count on at each step, and the model checks nothing that could stop it
+```
+
+Add an invariant such as `count >= 0` and the search runs. It stops with an error after 20 steps:
+
+```text
+Error: The first argument of Assert evaluated to FALSE; the second argument was:
+"tla-ts can't check a model whose states never end: an action counts count on at each step, and the check stopped after every state within 20 steps"
+```
+
+TLA-ts recognizes this counting pattern. A model whose state grows another way can run until you stop it. Give every action that grows the state a guard, or cut the search with `@constraint` from [Temporal properties](/book/temporal-properties).
+
+## Code TLA-ts doesn't call
+
+TLA-ts prints a line for each exported function it skips, and it still checks the rest. These are three of the reasons, each from a real run:
+
+```text
+tla-ts calls no save: it is async
+tla-ts calls no record: its parameter payload is any, whose values tla-ts can't list
+tla-ts calls no takeThree: its parameters make 64,000,000 argument lists, more than the 1,000,000 it lists
+```
+
+When at least one function is still checked, the run ends with a count and exits with status 0:
+
+```text
+tla-ts checks 2 of the 3 functions that async.ts exports: the lines above say why it calls none of the others
+```
+
+When no function is left, the run says so and exits with status 75:
+
+```text
+tla-ts can't check any export of any.ts: it calls no function that it exports, for the reasons above
+```
+
+A file that TLA-ts can't turn into a model fails with a `TlaTypeScriptError`, the file position and exit status 255. A misspelled tag is one case:
+
+```text
+TlaTypeScriptError: typo.ts:3:5 Unknown tag: @fiar
+```
+
+Read the lines before the header on every run. A skipped action means the states behind it were never visited.
+
+## The run is only as good as your invariants
+
+TLA-ts checks the functions you export and nothing else. This transfer loses money, because it never credits `to`:
+
+```ts
+let balances = { alice: 2, bob: 2 };
+
+export const transfer = (from: "alice" | "bob", to: "alice" | "bob", amount: 1 | 2) => {
+  if (balances[from] < amount) return;
+  balances[from] -= amount;
+};
+
+export const noOverdraft = () => balances.alice >= 0 && balances.bob >= 0;
+```
+
+The run passes with 9 distinct states. No balance goes below zero, and that is all `noOverdraft` asks. Add the rule that was missing:
+
+```ts
+export const keepsTotal = () => balances.alice + balances.bob === 4;
+```
+
+```text
+Error: Invariant keepsTotal is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+balances = [alice |-> 2, bob |-> 2]
+
+State 2: <transfer("alice","alice",1) line 718, col 31 to line 718, col 90 of module ProgramCode>
+balances = [alice |-> 1, bob |-> 2]
+```
+
+The same holds for a separate model. A pass on `bank.tla.ts` covers the model, and it covers `bank.ts` only as far as the model calls it.
+
+Next, read [Finding a race](/book/finding-a-race) for a worked model from start to finish.

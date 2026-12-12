@@ -50,9 +50,22 @@ interface TableBlock {
   rows: string[][];
 }
 
-export type ContentBlock = HeadingBlock | ParagraphBlock | CodeBlock | TableBlock;
+interface ListBlock {
+  kind: "list";
+  isOrdered: boolean;
+  items: string[];
+}
+
+export type ContentBlock = HeadingBlock | ParagraphBlock | CodeBlock | TableBlock | ListBlock;
 
 export interface ContentSection {
   title: string;
   blocks: ContentBlock[];
+}
+
+export interface Chapter {
+  title: string;
+  summary: string;
+  blocks: ContentBlock[];
+  sections: ContentSection[];
 }
