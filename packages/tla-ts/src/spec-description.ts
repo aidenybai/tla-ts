@@ -505,6 +505,7 @@ const getActions = (
     }
   }
   // TLC's getActionsAppl throws a ClassCastException at a parameter in action position.
+  // Deviation from TLC: it throws for a parameter bound to an action too, as n in S(n) == [][n]_v, where tla-ts checks n as one action.
   if (
     expression.kind === "Identifier" &&
     isLocallyResolved(expression) &&
