@@ -1291,7 +1291,7 @@ export const parse = (
   const parseCase = (start: Token): Expression => {
     const arms: CaseArm[] = [];
     do {
-      const otherStart = cursor;
+      const armStart = cursor;
       if (accept("OTHER")) {
         expect("->");
         const other = parseExpression();
@@ -1299,13 +1299,13 @@ export const parse = (
           kind: "Case",
           arms,
           other,
-          otherRange: getRange(otherStart),
+          otherRange: getRange(armStart),
           location: getLocation(start),
         };
       }
       const condition = parseExpression();
       expect("->");
-      arms.push({ condition, body: parseExpression() });
+      arms.push({ condition, body: parseExpression(), range: getRange(armStart) });
     } while (!isBoxAt("PROVE") && accept("[]"));
     return { kind: "Case", arms, other: undefined, location: getLocation(start) };
   };

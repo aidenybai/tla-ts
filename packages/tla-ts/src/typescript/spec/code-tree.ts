@@ -189,10 +189,14 @@ const except = (
 
 const exceptAt = (): Expression => ({ kind: "ExceptAt", location: INLINE });
 
-const caseOf = (arms: readonly (readonly [Operand, Operand])[], other?: Operand): Expression => {
+const caseOf = (
+  arms: readonly (readonly [Operand, Operand, SourceRange?])[],
+  other?: Operand,
+): Expression => {
   const caseArms = arms.map((arm) => ({
     condition: toExpression(arm[0]),
     body: toExpression(arm[1]),
+    range: arm[2],
   }));
   return other === undefined
     ? { kind: "Case", arms: caseArms, other: undefined, location: INLINE }
@@ -514,7 +518,7 @@ const copyLocated = (expression: Expression, layout: Layout): Expression => {
         );
       case "Case":
         return caseOf(
-          expression.arms.map((arm) => [copy(arm.condition), copy(arm.body)] as const),
+          expression.arms.map((arm) => [copy(arm.condition), copy(arm.body), arm.range] as const),
           expression.other === undefined ? undefined : copy(expression.other),
         );
       case "Let":
@@ -692,9 +696,11 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
       const keyword = layout.write("CASE", gap);
       for (const [position, arm] of expression.arms.entries()) {
         if (position > 0) layout.write("[]", innerIndent);
+        const armStart = layout.getCount();
         arm.condition = writeExpression(arm.condition, SPACE, layout);
         layout.write("->", SPACE);
         arm.body = writeExpression(arm.body, SPACE, layout);
+        if (layout.isLocating) arm.range = layout.getRange(armStart, layout.getCount() - 1);
       }
       if (expression.other !== undefined) {
         layout.write("[]", innerIndent);
@@ -1039,9 +1045,10 @@ const writeStoredTokens = (
       const innerIndent = PLACEMENTS[placement].innerIndent;
       const hasOther = store.names[node] === 1;
       const keyword = layout.write("CASE", gap);
-      const arms: (readonly [Expression, Expression])[] = [];
+      const arms: (readonly [Expression, Expression, SourceRange])[] = [];
       for (let arm = 0; arm < (count - (hasOther ? 1 : 0)) / 2; arm++) {
         if (arm > 0) layout.write("[]", innerIndent);
+        const armStart = layout.getCount();
         const condition = writeStoredExpression(
           store,
           store.getOperand(node, 2 * arm),
@@ -1052,6 +1059,7 @@ const writeStoredTokens = (
         arms.push([
           condition,
           writeStoredExpression(store, store.getOperand(node, 2 * arm + 1), SPACE, layout),
+          layout.getRange(armStart, layout.getCount() - 1),
         ]);
       }
       if (!hasOther) return located(caseOf(arms), keyword, keyword);
