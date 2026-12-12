@@ -1427,21 +1427,24 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (isIncrement: Value, isPostfix: Value, reference: Result) => {
       if (reference === ABRUPT) return ABRUPT;
-      if (
-        !(reference instanceof NRef) ||
-        !(reference.base instanceof NLocalBase || reference.base instanceof NEnvBase)
-      ) {
+      if (!(reference instanceof NRef)) {
         return crossing(
           "UpdateValueThen",
           ["raw", "raw", "result"],
           [isIncrement, isPostfix, reference],
         );
       }
-      const old = getValue(reference);
+      const value = getValue(reference);
+      if (value === ABRUPT) return ABRUPT;
+      const old =
+        typeof value === "number" || isBigInt(value)
+          ? value
+          : crossing("ToNumeric", ["state", "n"], [STATE, value]);
       if (old === ABRUPT) return ABRUPT;
-      if (typeof old !== "number")
-        throw new TlaStepEngineFallback("an update of a value that isn't a number");
-      const updated = isIncrement === true ? old + 1 : old - 1;
+      const delta = isIncrement === true ? 1 : -1;
+      const updated = isBigInt(old)
+        ? bigIntToTla(getBigInt(old) + BigInt(delta))
+        : getNumber(old) + delta;
       if (putValue(reference, updated) === ABRUPT) return ABRUPT;
       return isPostfix === true ? old : updated;
     },
