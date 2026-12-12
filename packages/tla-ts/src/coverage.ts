@@ -7,7 +7,7 @@ import {
   type SourceLocation,
   type SourceRange,
 } from "./ast";
-import { formatRange } from "./errors";
+import { formatRange, TlaSetBoundError } from "./errors";
 import {
   frameSubstitutions,
   getActionPredicate,
@@ -41,6 +41,7 @@ import {
   getEnumeratedDomainSize,
   getDrawnSet,
   getLazySubsetCount,
+  getMaximumSetSize,
   getStreamedElements,
   getValueNode,
   isChargedMember,
@@ -1633,7 +1634,7 @@ export const chargeSize = (coverage: Coverage, set: Value): void => {
     case "SetOperation":
     case "Union": {
       if (set.cost?.charges === undefined) return;
-      const isKnown = getKnownSize(set) !== undefined;
+      const isKnown = getChargedElements(coverage, set, () => getKnownSize(set)) !== undefined;
       chargeSetEnumeration(coverage, set);
       set.cost.charges = undefined;
       if (isKnown) getCardinality(set);
@@ -1731,6 +1732,30 @@ interface DrainedBound {
 
 export type ChargedBound = ListedBound | DrainedBound;
 
+// TLC's enumerator charges each element it draws before the enumeration fails, where tla-ts lists the elements before it charges them.
+export const getChargedElements = <Elements>(
+  coverage: Coverage,
+  set: Value,
+  getElements: () => Elements,
+): Elements => {
+  try {
+    return getElements();
+  } catch (error) {
+    const isBounded = error instanceof TlaSetBoundError;
+    const enumerator =
+      typeof set !== "object"
+        ? undefined
+        : set.kind === "SetOperation"
+          ? createIntersectionEnumerator(coverage, set)
+          : isBounded
+            ? createProductSetEnumerator(coverage, set, undefined)
+            : undefined;
+    const limit = isBounded ? getMaximumSetSize() : Infinity;
+    for (let kept = 0; kept <= limit && enumerator?.next(); kept++);
+    throw error;
+  }
+};
+
 export const getChargedBound = (
   coverage: Coverage,
   value: Value,
@@ -1756,6 +1781,7 @@ export const chargeFunctionConstruction = (
   node: number,
   sets: Value[],
   isDrained?: boolean[],
+  drawn?: number,
 ) => {
   const sizes = sets.map((set) => getCardinality(set));
   const advance = chargeBindings(
@@ -1771,8 +1797,10 @@ export const chargeFunctionConstruction = (
     ),
   );
   const size = sizes.reduce((product, setSize) => product * setSize, 1);
-  for (let index = 0; index < size; index++) advance();
-  if (node >= 0) coverage.secondary[node] += size;
+  // TLC's FcnParams enumerator draws the next element of several parameters before it returns the current one.
+  const advances = drawn === undefined ? size : sets.length > 1 ? drawn : drawn - 1;
+  for (let index = 0; index < advances; index++) advance();
+  if (node >= 0 && drawn === undefined) coverage.secondary[node] += size;
 };
 
 const COMPOSITE_SET_KINDS = new Set<string>([

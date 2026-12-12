@@ -110,7 +110,7 @@ import {
   CORE_OPERATORS,
   getJavaOverrides,
   getStandardOperators,
-  getTraceSpecArithmetic,
+  getIntegersArithmetic,
   STANDARD_DEPENDENCIES,
   STANDARD_EXTENDS,
 } from "./standard-modules";
@@ -2527,13 +2527,14 @@ export const createEnvironment = (
   const bodyValues = applied.bodyValues;
   const substitutions = applied.substitutions;
 
-  const replaceTraceSpecArithmetic = () => {
+  const replaceIntegersArithmetic = () => {
     for (const [name, builtin] of builtins) {
-      const replacement = getTraceSpecArithmetic(builtin);
+      const replacement = getIntegersArithmetic(builtin);
       if (replacement) builtins.set(name, replacement);
     }
   };
-  if (traceFile !== undefined) replaceTraceSpecArithmetic();
+  // TLC's _TLCTrace and _Possible modules instance TLCExt, so Integers' Java methods override Naturals' arithmetic.
+  if (traceFile !== undefined || config.possible.length > 0) replaceIntegersArithmetic();
 
   const variableIndex = getVariableIndex(
     variables,
@@ -2548,6 +2549,7 @@ export const createEnvironment = (
       bodyValues,
       boundSubstitutions,
       variableIndex,
+      originalNames,
       builtins,
       variables,
       replacedDefinitions,
@@ -2602,6 +2604,7 @@ export const createEnvironment = (
     standardAliasBodies,
     variables,
     variableIndex,
+    originalNames,
     variableLocations: linkedRoot.variableLocations,
     facts,
     narrowDefinitions,
@@ -2749,7 +2752,7 @@ export const createEnvironment = (
               const value = operator.constants?.[constant.name];
               if (value !== undefined) constants.set(constant.key, value);
             }
-            replaceTraceSpecArithmetic();
+            replaceIntegersArithmetic();
             return operator;
           },
   };

@@ -36,7 +36,7 @@ import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
-import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
+import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
 import { type HostRealm, isBuiltinModule } from "./realm";
 import {
   getHostCalendars,
@@ -136,6 +136,7 @@ interface JsTlaSteps {
   entries: readonly string[];
   reads?: string;
   isTest262Host?: boolean;
+  agentSteps?: string;
   // Defines Node's process where a script reads it, as a model that runs as a script needs.
   hasProcess?: boolean;
   isStrict?: boolean;
@@ -145,6 +146,12 @@ interface JsTlaSteps {
   assumptions?: readonly string[];
   domDefinitions?: readonly CodeDefinition[];
 }
+
+const AGENT_CALLS = new Map([
+  ["CallNamedAt", "AgentCallNamedAt"],
+  ["CallArgumentsAt", "AgentCallArgumentsAt"],
+  ["DirectEval", "AgentDirectEval"],
+]);
 
 const MOST_BROWSER_CODE_CHARACTERS = 55_000_000;
 const CODE_CHARACTERS_PER_HEAP_MB = 13_120;
@@ -2293,6 +2300,9 @@ export const compileToJsTla = (
   const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
   const system = options.system ?? getHostSystem();
   const learned = options.learned ?? [];
+  const isRunningAgents = model.isTest262Host === true && /\$262\.agent\b/.test(source);
+  const suspendingCalls = isRunningAgents ? AGENT_CALLS : new Map<string, string>();
+  const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
   const learnedHost = (options.learnedHost ?? []).slice(0, MOST_LEARNED_HOST_KEYS);
   const isHostLearned = (options.learnedHost ?? []).length >= MOST_LEARNED_HOST_KEYS;
   const learnedHostTexts = new Set(options.learnedHost?.map((key) => formatValue(key)));
@@ -2339,6 +2349,7 @@ export const compileToJsTla = (
         ...runtime.realm.scriptGlobals.map((global) => global.name),
         ...runtime.realm.moduleGlobals.map((global) => global.name),
       ]),
+      { hasFrameLocals: !isRunningAgents },
     );
     const findTimerValue = (node: ts.Node): ts.Node | undefined =>
       ts.isIdentifier(node) &&
@@ -2451,7 +2462,7 @@ export const compileToJsTla = (
         "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
       )
     : run;
-  const hasAgents = words.has("agent") ? "TRUE" : "FALSE";
+  const hasAgents = isRunningAgents ? "TRUE" : "FALSE";
   const runProgram =
     model.isTest262Host === true
       ? run.replace(
@@ -2608,6 +2619,7 @@ export const compileToJsTla = (
   const suspended = suspendDefinitions(
     [...program.definitions, ...hostDefinitions],
     runtime.resumableSteps,
+    suspendingCalls,
   );
   const heapMb = getHeapLimitMb();
   const mostCharacters =
@@ -2668,7 +2680,14 @@ export const compileToJsTla = (
     }
     throw getTooLong(String(length), definitionFiles, definitions, sizes);
   }
-  const steps = typeof model.steps === "string" ? model.steps : model.steps(files);
+  const steps = isRunningAgents
+    ? model.agentSteps
+    : typeof model.steps === "string"
+      ? model.steps
+      : model.steps(files);
+  if (steps === undefined) {
+    throw new TlaTypeScriptError("tla-ts can't run test262's agents without their steps");
+  }
   const seen = new Set<string>();
   const twice = [
     ...definitions.map((definition) => definition.name),
@@ -2703,7 +2722,7 @@ export const compileToJsTla = (
   const names = new Set<string>();
   const addName = (name: string) => names.add(name);
   for (const item of named) for (const name of item.names) addName(name);
-  forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${CONFIG}`, addName);
+  forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${config}`, addName);
   const view = runtime.getView(
     [...names],
     leaves.map((leaf) => leaf.name),
@@ -2740,7 +2759,9 @@ export const compileToJsTla = (
   const code = layOutProgramCode(parts);
   const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
-    const reference = compact(suspendDefinitions(referenceTrees, runtime.resumableSteps));
+    const reference = compact(
+      suspendDefinitions(referenceTrees, runtime.resumableSteps, suspendingCalls),
+    );
     checkReferenceLayout(
       laidOut,
       layOutModule(
@@ -2756,7 +2777,7 @@ export const compileToJsTla = (
     name: "Program",
     source: ROOT,
     config: [
-      CONFIG,
+      config,
       ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
       ...(program.evals === undefined
         ? []

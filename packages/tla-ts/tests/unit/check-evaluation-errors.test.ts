@@ -878,6 +878,56 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each(["WF", "SF"])(
+    "starts the call stack of the ENABLED an instanced %s checks at its action, as TLC's Liveness does",
+    async (fairness) => {
+      const result = await check({
+        source: `---- MODULE P ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE I ----\nVARIABLES a, b\nStep == a = 0 /\\ a' = 1 /\\ b' = (b = 1)\nFair == ${fairness}_<<a, b>>(Step)\n====\nS == INSTANCE I WITH a <- x, b <- y\nInit == x = 0 /\\ y = TRUE\nSpec == Init /\\ [][S!Step]_<<x, y>> /\\ S!Fair\nProp == <>[](x = 1)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+      });
+      const ranges = result.failure?.callStack?.map((expression) => {
+        const range = expression.location.range;
+        return range && `${range.start.line}:${range.start.column}-${range.end.column}`;
+      });
+      expect([...new Set(ranges)]).toEqual([
+        "7:21-24",
+        "6:9-39",
+        "6:9-23",
+        "6:9-13",
+        "6:18-23",
+        "6:28-39",
+        "6:34-38",
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "Init == x = {} /\\ x = 0 /\\ p = 1\nNext == UNCHANGED <<p, x>>",
+      ["9-32", "9-23", "9-14", "19-23", "13-14"],
+    ],
+    [
+      "Init == p = 0 /\\ x = 0\nNext == x' = {} /\\ x' = 0 /\\ p' = 1",
+      ["9-35", "9-25", "9-15", "20-25", "14-15"],
+    ],
+  ])(
+    "fingerprints the value a variable holds when %s compares it again, as TLC's lval.equals does",
+    async (definitions, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES p, x\n${definitions}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      const ranges = result.failure?.callStack?.map((expression) => {
+        const range = expression.location.range;
+        return range && `${range.start.column}-${range.end.column}`;
+      });
+      expect([result.failure?.fingerprint?.reason, [...new Set(ranges)]]).toEqual([
+        "Attempted to check equality of the set {} with the value:\n0",
+        frames,
+      ]);
+    },
+  );
+
   it("records each prefix of a chain of infix conjunctions as TLC nests them", async () => {
     const result = await check({
       source:
@@ -3895,6 +3945,52 @@ describe("evaluation errors match TLC", () => {
       result.violation?.trace.map((step) => formatValue(step.state.x)),
     ]).toEqual([[1002], "invariant-violation", ["1"]]);
   });
+
+  it.each([
+    ["DOMAIN [k \\in {1} |-> F][1] = 1..3", "error"],
+    ["LET g == [k \\in {1} |-> F] IN DOMAIN g[1] # {}", "error"],
+    ["LET g[k \\in {1}] == F IN \\E v \\in {g[1]} : TRUE", "error"],
+    ["LET g == [k \\in {1} |-> F] IN g[1][1] = 1", "success"],
+    ["LET g == [k \\in {1} |-> F] IN g[g[1][1]][1] = 1", "success"],
+  ])(
+    "builds a function the body of an applied function constructs in %s as TLC's FcnLambdaValue#apply does under its caller's control",
+    async (predicate, status) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nF == [e \\in 1..3 |-> IF e = 2 THEN e + {} ELSE e]\nInit == x = 0\nNext == x' = 1 /\\ ${predicate}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.failure?.message, getFailureSummary(result)]).toEqual(
+        status === "error"
+          ? [
+              `${UNEXPECTED_EXCEPTION}${getJavaError(
+                "value.impl.IntValue tlc2.module.Naturals.Plus(tlc2.value.impl.IntValue,tlc2.value.impl.IntValue)",
+                "Cannot cast tlc2.value.impl.SetEnumValue to tlc2.value.impl.IntValue",
+              )}`,
+              ["error", ["0"], [1, 1, 0, 1], 75],
+            ]
+          : [undefined, ["success", undefined, [3, 2, 0, 2], undefined]],
+      );
+    },
+  );
+
+  it.each([
+    "[a : 1..2147483647, b : 1..10]",
+    "(1..2147483647) \\X (1..3)",
+    "[1..2 -> 1..2147483647]",
+  ])(
+    "fails at -maxSetSize to fingerprint a filter of %s, whose interval TLC's elements() counts through without building",
+    async (set) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {r \\in ${set} : TRUE}\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 10,
+      });
+      expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+        "Attempted to construct a set with too many elements (>10).",
+        ["error", [], [1, 0, 0, 1], 75],
+      ]);
+    },
+  );
 
   it.each([
     ["\\E f \\in [1 .. 40 -> 1 .. 3] : f[1] = x", { x: 0 }, [3, 1, 1, 1]],

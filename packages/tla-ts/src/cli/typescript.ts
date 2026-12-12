@@ -27,7 +27,7 @@ import {
 import { getClockRuns } from "../typescript/spec/clock";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
-import { getEncodedUnits, getUnitsOf, isTlaString } from "../typescript/spec/units";
+import { CHARACTERS, getEncodedUnits, getUnitsOf, isTlaString } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { JsTlaSpec } from "../typescript/spec/compile";
 import type { Value } from "../values";
@@ -60,24 +60,20 @@ export interface CompiledInput extends LearnedInput {
   isLowered?: boolean;
 }
 
-const TLC_ESCAPES = new Map([
-  ["n", "\n"],
-  ["t", "\t"],
-]);
-
 // The escapes of a TLA+ string literal, which TLC reads and prints.
 const TLA_ESCAPES = new Map([
   ['"', '\\"'],
   ["\\", "\\\\"],
   ["\n", "\\n"],
   ["\t", "\\t"],
+  ["\f", "\\f"],
+  ["\r", "\\r"],
 ]);
 
+const TLC_ESCAPES = new Map([...TLA_ESCAPES].map((entry) => [entry[1][1], entry[0]]));
+
 const isNodeCharacter = (point: number) =>
-  point === 9 ||
-  point === 10 ||
-  (point >= 32 && point < 127) ||
-  (point > 159 && (point < 0xd800 || point > 0xdfff));
+  CHARACTERS.has(point) || (point > 159 && (point < 0xd800 || point > 0xdfff));
 
 const isNodeText = (text: string) => {
   for (const character of text) {
@@ -87,7 +83,7 @@ const isNodeText = (text: string) => {
 };
 
 const getTlaString = (text: string) =>
-  `"${text.replace(/["\\\n\t]/g, (character) => TLA_ESCAPES.get(character) ?? character)}"`;
+  `"${text.replace(/["\\\n\t\f\r]/g, (character) => TLA_ESCAPES.get(character) ?? character)}"`;
 
 const MISSING_REQUIRE_PREFIX =
   "tla-ts can't print Node's CommonJS error without its loader frames\n";
@@ -355,8 +351,7 @@ NodeErrorSource(s, v) ==
           \o (IF isCut THEN <<>> ELSE <<94>>)`;
 
 const getNodeAlphabet = (files: readonly NodeFile[]) => {
-  const points = new Set([9, 10]);
-  for (let point = 32; point < 127; point++) points.add(point);
+  const points = new Set(CHARACTERS.keys());
   const collect = (text: string) => {
     if (isTlaString(text)) return;
     for (const character of text) {

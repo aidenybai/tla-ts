@@ -1,0 +1,160 @@
+# How TLA-ts works
+
+TLA-ts transpiles TypeScript to a TLA+ module, then checks that module with its own TypeScript port of TLC. This page follows one counter through each stage and shows how to see the generated TLA+.
+
+## The pipeline
+
+1. `tla counter.ts` parses the file with the TypeScript compiler.
+2. The front end writes a TLA+ module and a TLC configuration for it.
+3. The checker parses the module, computes the initial states and searches every state the actions reach.
+4. The checker prints the result in TLC's format and sets the exit code.
+
+`tla Spec.tla` starts at step 3 with your own module and configuration. `tla tlapm Module.tla` takes a different path, described at the end of this page.
+
+## From TypeScript to TLA+
+
+This is the counter from the README:
+
+```ts
+let count = 0;
+
+export const increment = () => {
+  count += 1;
+};
+
+export const small = () => count < 3;
+```
+
+The README shows its meaning as the TLA+ module below. The top-level `let` is the variable. The exported function that changes it is the action, and the exported boolean function is the invariant.
+
+```tla
+---- MODULE Counter ----
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES count
+vars == <<count>>
+Init == count = 0
+increment == count' = count + 1
+Next == increment
+Spec == /\ Init
+        /\ [][Next]_vars
+small == count < 3 \* violated after three calls to increment
+====
+```
+
+The module that TLA-ts checks has the same parts and more text. Pass `-frame` to print its outline before the check:
+
+```shell
+npx tla counter.ts -frame
+```
+
+The output starts with these lines:
+
+```text
+---- MODULE Frame ----
+VARIABLES count
+vars == <<count>>
+Init == TRUE
+Next == increment
+Spec ==
+  /\ Init
+  /\ [][Next]_vars
+small == TRUE
+====
+SPECIFICATION Spec
+INVARIANTS
+  small
+```
+
+The frame lists the variables, the actions in `Next` and the invariants. It leaves out the bodies, so `Init` and `small` read `TRUE`.
+
+## The generated module
+
+To read the module itself, call `compile` from the [API](/docs/api) and print `spec.source`:
+
+```ts
+const spec = await compile({ source, fileName: "counter.ts" });
+console.log(spec.source);
+```
+
+```text
+---- MODULE Program ----
+EXTENDS Naturals, Integers, Sequences, FiniteSets, TLC, ESBigNat, ESNumber, ESRuntime, ProgramCode
+RootOrder(r) == r.c.type = "throw"
+====
+```
+
+`Program` extends two kinds of modules:
+
+- `ProgramCode` holds your file. `spec.loadModule("ProgramCode")` returns it. For the counter it is 719 lines long.
+- `ESRuntime`, `ESNumber` and `ESBigNat` describe JavaScript itself in TLA+. TLA-ts builds them from the TLA+ files in the package's `ecmascript` folder.
+
+These lines of `ProgramCode` define the counter's state, action and invariant:
+
+```tla
+VARIABLE model
+vars == <<model>>
+increment == model' \in ApplyTo(NativeStep2, <<model>>)
+small == ApplyTo(NativeCheck4, <<model>>)
+Init == model \in InitialSet
+Next == increment
+```
+
+The generated configuration is in `spec.config`. For the counter it ends with these lines:
+
+```text
+SPECIFICATION Spec
+INVARIANT small
+CONSTRAINT EndlessCount
+ALIAS ModelAlias
+CHECK_DEADLOCK FALSE
+```
+
+A file with no exports takes a shorter path. TLA-ts runs the file's top-level code, and an uncaught exception fails the check with exit code 1.
+
+## Checking the module
+
+The checker is a port of TLC and of SANY, the TLA+ parser. A run prints each stage as it starts:
+
+| Output line                                   | Stage                                                                                 |
+| --------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `Running breadth-first search Model-Checking` | Names the search mode, the seed and the number of workers                             |
+| `Parsing file Counter.tla`                    | Parses the module and each module it extends                                          |
+| `Semantic processing of module Counter`       | Resolves names and checks the module's meaning                                        |
+| `Computing initial states...`                 | Evaluates the initial-state formula, then applies the actions to every state it finds |
+| `4 states generated, 4 distinct states found` | Reports the counts when the search ends                                               |
+
+The checker checks each invariant on each new state. At the first failure it stops and prints the trace from the initial state:
+
+```text
+Error: Invariant small is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+count = 0
+
+State 2: <increment line 693, col 14 to line 693, col 55 of module ProgramCode>
+count = 1
+
+State 3: <increment line 693, col 14 to line 693, col 55 of module ProgramCode>
+count = 2
+
+State 4: <increment line 693, col 14 to line 693, col 55 of module ProgramCode>
+count = 3
+
+4 states generated, 4 distinct states found, 0 states left on queue.
+```
+
+The exit code for this run is 12. `-workers <count>` spreads the search over worker threads.
+
+## Proving a module
+
+`tla tlapm Module.tla` runs a port of tlapm, the TLA+ proof manager. It has three stages:
+
+1. It parses the module and turns each proof step into obligations.
+2. It sends each obligation to a backend. The backends are TypeScript ports that live in `src/prover`: `smt`, `zenon`, `isabelle` and `ptl`.
+3. It stores each result under `.tlacache` and reuses it on the next run.
+
+No stage starts a JVM or a solver from your `PATH`.
+
+## Next step
+
+[Compatibility with TLC and tlapm](/docs/tlc-compatibility) covers how closely the ports follow the reference tools. [Benchmarks](/docs/benchmarks) has the timings against TLC.

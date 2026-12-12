@@ -12,6 +12,7 @@ import { isEvalException } from "./tlc/messages";
 import {
   createModelValue,
   getFingerprintError,
+  getPrintedCopy,
   hasLazyPart,
   isEqualLikeTlc,
   isSameValue,
@@ -360,19 +361,27 @@ export const createTraceBuilder = (context: TraceContext) => {
       position: number,
       aliased: Record<string, Value> | undefined,
     ) => {
+      const state = steps[position].state;
+      const printedState =
+        aliased === undefined ? state : environment.variables.map((name) => aliased[name]);
+      // TLC's StatePrinter formats each state before it fingerprints it, which sorts its records in place.
+      if (aliased !== undefined) {
+        for (const name of Object.keys(aliased)) aliased[name] = getPrintedCopy(aliased[name]);
+      }
       if (!isPrintFingerprinted || (position === 0 && rebuilt > 0)) {
         return { error: undefined, lines: [] };
       }
-      const state = steps[position].state;
       if (
         aliased !== undefined &&
         !environment.variables.every((name) => Object.hasOwn(aliased, name))
       ) {
         return { error: undefined, lines: [] };
       }
-      const printedState =
-        aliased === undefined ? state : environment.variables.map((name) => aliased[name]);
-      const fingerprinted = getStateFingerprint(printedState, position + 1);
+      // TLC's RecordValue#toState builds the alias's state at the initial level.
+      const fingerprinted = getStateFingerprint(
+        printedState,
+        aliased === undefined ? position + 1 : 1,
+      );
       return {
         // Deviation from TLC: a VIEW that fails on the alias's values stops TLC's trace, where tla-ts prints the rest.
         error: isSameState(printedState, state) ? fingerprinted.result : undefined,
