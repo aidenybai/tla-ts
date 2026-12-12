@@ -3939,7 +3939,22 @@ const compileExcept = (
         : {
             kind: "Index",
             name: "",
-            args: step.args.map((argument) => getEvaluator(argument, environment)),
+            args: [
+              getEvaluator(
+                step.args.length === 1
+                  ? step.args[0]
+                  : {
+                      kind: "Tuple",
+                      elements: step.args,
+                      location: {
+                        line: step.tupleRange.start.line,
+                        column: step.tupleRange.start.column,
+                        range: step.tupleRange,
+                      },
+                    },
+                environment,
+              ),
+            ],
           },
     ),
     value: getEvaluator(update.value, environment),
@@ -3951,8 +3966,7 @@ const compileExcept = (
   }));
   const getKey = (step: CompiledStep, context: Context) => {
     if (step.kind === "Field") return step.name;
-    if (step.args.length === 1) return step.args[0](context);
-    return createTuple(step.args.map((argument) => argument(context)));
+    return step.args[0](context);
   };
   return (context) => {
     let current = evaluateFunction(context);

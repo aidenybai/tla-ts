@@ -265,6 +265,21 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("holds the $Tuple of an EXCEPT selector with two arguments in the call stack, as SANY builds and TLC evaluates it", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES g, c\nInit == g = [r \\in 0..2, k \\in 0..3 |-> 0] /\\ c = <<0, 0>>\nNext == g' = [g EXCEPT ![c[0], c[2]] = 1 - @] /\\ UNCHANGED c\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 5, column 9 to line 5, column 60 in M",
+      "Line 5, column 9 to line 5, column 45 in M",
+      "Line 5, column 14 to line 5, column 45 in M",
+      "Line 5, column 25 to line 5, column 36 in M",
+      "Line 5, column 26 to line 5, column 29 in M",
+    ]);
+  });
+
   it("pops the frames of an initial predicate that fails to allocate a constant's function set, as TLC's CallStackTool does for an OutOfMemoryError", async () => {
     const result = await check({
       source:
