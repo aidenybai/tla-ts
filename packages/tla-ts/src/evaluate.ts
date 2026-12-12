@@ -324,6 +324,7 @@ export interface Environment {
   standardAliasBodies: Set<Expression>;
   variables: string[];
   variableIndex: Map<string, number>;
+  originalNames: ReadonlyMap<string, string>;
   variableLocations: SourceLocation[];
   facts: DefinitionFacts;
   narrowDefinitions: ReadonlySet<Definition>;
