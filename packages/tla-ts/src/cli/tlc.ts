@@ -52,6 +52,7 @@ import {
 import {
   drawSeeds,
   parseTlcArguments,
+  type DumpArgument,
   type SeededArguments,
   type TlcArguments,
 } from "./tlc-arguments";
@@ -109,14 +110,11 @@ const EXIT_CODES: Record<CheckStatus, number> = {
   error: EXIT_STATUS.error,
 };
 
-const getDumpPath = (path: string, extension: string) =>
-  path.endsWith(extension) ? path : `${path}${extension}`;
-
-const getStateDump = (values: string[], isDiffTrace: boolean): StateDump => {
-  if (values.length === 1) return { path: getDumpPath(values[0], ".dump") };
-  const format = values[0].toLowerCase();
+const getStateDump = (dump: DumpArgument, isDiffTrace: boolean): StateDump => {
+  const format = dump.dotFormat;
+  if (format === undefined) return { path: dump.path };
   return {
-    path: getDumpPath(values[1], ".dot"),
+    path: dump.path,
     dot: true,
     colorize: format.includes("colorize"),
     actionLabels: format.includes("actionlabels"),
