@@ -55,9 +55,11 @@ import {
   createRecord,
   createSet,
   createTuple,
+  createWrittenFunction,
   formatValue,
   isSameValue,
   rankString,
+  setFunctionClass,
   type Value,
 } from "./values";
 import { LITERAL_KINDS } from "./tlc/replay";
@@ -1143,13 +1145,13 @@ export const getSpecificationValue = (
           : [];
       }),
     );
-  return createRecord([
+  // TLC's TLCGetSet builds this record unnormalized, with impliedactions last.
+  const fields: [string, Value][] = [
     ["inits", toSet(description.inits, "init")],
     ["actions", toSet(description.actions, "next")],
     ["temporals", toSet(description.temporals)],
     ["invariants", toSet(properties.invariants, "invariant")],
     ["impliedinits", toSet(properties.impliedInits, "implied")],
-    ["impliedactions", toSet(properties.impliedActions, "implied")],
     ["impliedtemporals", toSet(properties.impliedTemporals)],
     [
       "variables",
@@ -1172,5 +1174,7 @@ export const getSpecificationValue = (
     ],
     ["actionconstraints", toDefinitionSet(config.actionConstraints)],
     ["constraints", toDefinitionSet(config.constraints)],
-  ]);
+    ["impliedactions", toSet(properties.impliedActions, "implied")],
+  ];
+  return setFunctionClass(createWrittenFunction(fields), "record");
 };

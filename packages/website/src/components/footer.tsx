@@ -8,6 +8,9 @@ export const Footer = () => (
     </p>
     <div className="flex items-center gap-3">
       <span className="text-sm">
+        <Link href="/docs">Docs</Link>
+      </span>
+      <span className="text-sm">
         <Link href="https://github.com/aidenybai/tla-ts">GitHub</Link>
       </span>
       <ThemeMenu />

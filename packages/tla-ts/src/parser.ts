@@ -859,6 +859,22 @@ export const parse = (
     return false;
   };
 
+  // SANY's SBracketCases takes a tuple that holds no @ before \in for a function constructor's bound, as matchFcnConst does.
+  const isFunctionConstructorAhead = () => {
+    if (!isAt("<<")) return isBoundAhead();
+    let depth = 1;
+    let offset = 1;
+    let hasAt = false;
+    while (depth !== 0) {
+      if (peek(offset).kind === "End") return false;
+      if (isAt("<<", offset)) depth++;
+      if (isAt(">>", offset)) depth--;
+      if (isAt("@", offset)) hasAt = true;
+      offset++;
+    }
+    return !hasAt && isAt("\\in", offset);
+  };
+
   const isLabelAhead = () => {
     if (isAt("::")) return true;
     if (!isAt("(")) return false;
@@ -1129,7 +1145,7 @@ export const parse = (
         expect("]");
         return { kind, fields, location };
       }
-      if (isBoundAhead()) {
+      if (isTlapm ? isBoundAhead() : isFunctionConstructorAhead()) {
         const checkpoint = cursor;
         const bounds = parseBounds();
         if (!isTlapm || isAt("|->")) {
@@ -1694,8 +1710,16 @@ export const parse = (
         };
 
   const parseFunctionArguments = () => {
-    advance();
-    const args = withBracketLayout(() => parseSeparated(() => parseExpression()));
+    const bracket = advance();
+    const args = withBracketLayout(() => {
+      // SANY's SBracketCases also parses a function's argument, so f[x \in S] fails as a function constructor without |->, and f[x \in S |-> e] as f next to one.
+      if (!isTlapm && isFunctionConstructorAhead()) {
+        parseBounds();
+        expect("|->");
+        throw createUnexpected("Expected an operator before a function constructor", bracket);
+      }
+      return parseSeparated(() => parseExpression());
+    });
     withBracketLayout(() => expect("]"));
     return args;
   };

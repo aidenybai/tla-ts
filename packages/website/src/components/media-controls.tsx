@@ -1,8 +1,9 @@
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { type PointerEvent, type ReactNode, type RefObject, useState } from "react";
 import { cn } from "cn";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMotion } from "@/hooks/use-motion";
 import { PlayPauseIcon } from "./play-pause-icon";
 import { VolumeIcon } from "./volume-icon";
 
@@ -11,6 +12,7 @@ const SEEK_SECONDS = 5;
 const PAGE_FRACTION = 0.1;
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 const EASE_EXIT = [0.4, 0, 0.6, 1] as const;
+const SPEED_CLASS = "absolute inset-0 flex items-center justify-center whitespace-nowrap";
 const SEEK_KEYS = new Map<string, (time: number, duration: number) => number>([
   ["ArrowLeft", (time) => time - SEEK_SECONDS],
   ["ArrowDown", (time) => time - SEEK_SECONDS],
@@ -35,7 +37,8 @@ interface SpeedLabelProps {
 }
 
 const SpeedLabel = (props: SpeedLabelProps) => {
-  const isReduced = useReducedMotion();
+  const motion = useMotion();
+  const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const rise = isReduced ? 0 : 6;
   const blur = isReduced ? "blur(0px)" : "blur(2px)";
   return (
@@ -43,27 +46,33 @@ const SpeedLabel = (props: SpeedLabelProps) => {
       <span aria-hidden className="invisible whitespace-nowrap">
         {props.speed}×
       </span>
-      <AnimatePresence initial={false}>
-        <m.span
-          key={props.speed}
-          className="absolute inset-0 flex items-center justify-center whitespace-nowrap"
-          initial={{ opacity: 0, y: rise, filter: blur }}
-          animate={{
-            opacity: 1,
-            y: 0,
-            filter: "blur(0px)",
-            transition: { duration: 0.26, ease: EASE_OUT },
-          }}
-          exit={{
-            opacity: 0,
-            y: -rise,
-            filter: blur,
-            transition: { duration: 0.18, ease: EASE_EXIT },
-          }}
-        >
-          {props.speed}×
-        </m.span>
-      </AnimatePresence>
+      {motion === undefined ? (
+        <span className={SPEED_CLASS}>{props.speed}×</span>
+      ) : (
+        <motion.MotionScope>
+          <motion.AnimatePresence initial={false}>
+            <motion.m.span
+              key={props.speed}
+              className={SPEED_CLASS}
+              initial={{ opacity: 0, y: rise, filter: blur }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                filter: "blur(0px)",
+                transition: { duration: 0.26, ease: EASE_OUT },
+              }}
+              exit={{
+                opacity: 0,
+                y: -rise,
+                filter: blur,
+                transition: { duration: 0.18, ease: EASE_EXIT },
+              }}
+            >
+              {props.speed}×
+            </motion.m.span>
+          </motion.AnimatePresence>
+        </motion.MotionScope>
+      )}
     </span>
   );
 };
