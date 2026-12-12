@@ -1722,7 +1722,7 @@ interface TlcFunction {
 }
 
 const getIntervalLow = (value: Value, domain: Value[]) =>
-  domain.length === 0 || getFunctionClass(value) === "tuple" ? 1 : getDomainInterval(domain)?.low;
+  getFunctionClass(value) === "tuple" ? 1 : getDomainInterval(domain)?.low;
 
 export const toFunctionRecord = (value: FunctionValue | LazyFunctionValue) => {
   if (
