@@ -28,6 +28,8 @@ import {
   untracedExpressions,
 } from "./resolve";
 import type { Environment, Scope } from "./evaluate";
+import { getEnumeratedFactors } from "./tlc/random";
+import type { TlcVersion } from "./tlc/version";
 import { getRootKey } from "./root-key";
 import { describeNode } from "./describe-expression";
 import { getJavaHashCode } from "./java-hash";
@@ -53,6 +55,7 @@ import {
   isReducibleSet,
   markStreamedSet,
   someStreamedElement,
+  toFiniteSet,
   type CostedSetValue,
   type IntervalValue,
   type LazySubsets,
@@ -1626,6 +1629,42 @@ const chargeIsEmpty = (coverage: Coverage, set: Value): boolean | undefined => {
     default:
       return undefined;
   }
+};
+
+// TLC's getRandomSubset keeps the cost model of the set it draws from, after SetOfFcnsOrRcdsValue charges its draws and the conversion of each constituent, or toSetEnum charges the conversion.
+export const chargeRandomSubset = (
+  coverage: Coverage,
+  set: Value,
+  count: number,
+  subset: SetValue,
+  version: TlcVersion,
+) => {
+  const node = getValueNode(coverage, set);
+  if (
+    typeof set === "object" &&
+    (set.kind === "FunctionSet" || set.kind === "RecordSet" || set.kind === "ProductSet") &&
+    getEnumeratedFactors(set, version) === undefined
+  ) {
+    if (chargeIsEmpty(coverage, set) === false) {
+      const constituents =
+        set.kind === "FunctionSet"
+          ? [set.domain, set.range]
+          : set.kind === "RecordSet"
+            ? set.sets
+            : set.factors;
+      for (const constituent of constituents) {
+        const charged = getChargedSet(constituent);
+        if (charged) convertCharged(coverage, charged, toFiniteSet, false);
+      }
+      if (node !== undefined) coverage.secondary[node] += count;
+    }
+  } else {
+    const charged = getChargedSet(set);
+    if (charged?.kind === "SetOperation" || charged?.kind === "Union")
+      chargeSize(coverage, charged);
+    else if (charged) convertCharged(coverage, charged, toFiniteSet, false);
+  }
+  if (node !== undefined) coverage.values.set(subset, node);
 };
 
 export const chargeSize = (coverage: Coverage, set: Value): void => {

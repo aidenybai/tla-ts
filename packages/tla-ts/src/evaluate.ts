@@ -38,6 +38,7 @@ import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import {
   chargeContexts,
   chargeFunctionConstruction,
+  chargeRandomSubset,
   chargeSetOperation,
   chargeSize,
   costCoverage,
@@ -3528,6 +3529,29 @@ const compileApply = (
         throw signature === undefined ? error : getJavaFailure(global, signature, error, depth);
       }
       return cardinality(value);
+    };
+  }
+  if (
+    coverage &&
+    global?.kind === "Builtin" &&
+    global.name === "RandomSubset" &&
+    global.evaluateBinary &&
+    args.length === 2 &&
+    isValueArgument(args[0], environment) &&
+    isValueArgument(args[1], environment)
+  ) {
+    const count = getEvaluator(args[0], environment);
+    const set = getEvaluator(args[1], environment);
+    const randomSubset = global.evaluateBinary;
+    const version = environment.runtime.version;
+    return (context) => {
+      const countValue = count(context);
+      const value = set(context);
+      const subset = randomSubset(countValue, value);
+      if (typeof countValue === "number" && typeof subset === "object" && subset.kind === "Set") {
+        chargeRandomSubset(coverage, value, countValue, subset, version);
+      }
+      return subset;
     };
   }
   if (
