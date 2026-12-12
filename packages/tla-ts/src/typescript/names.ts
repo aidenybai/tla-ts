@@ -112,8 +112,7 @@ const getNameBase = (base: string) => {
   return /^[A-Za-z_]/.test(sanitized) && /[A-Za-z]/.test(sanitized) ? sanitized : `v${sanitized}`;
 };
 
-const getNumberedName = (name: string, index: number) =>
-  index === 0 ? name : `${name}_${index}`;
+const getNumberedName = (name: string, index: number) => (index === 0 ? name : `${name}_${index}`);
 
 export const getFreshName = (base: string, index: number) =>
   getNumberedName(getNameBase(base), index);
