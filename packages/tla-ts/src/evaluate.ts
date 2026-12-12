@@ -38,6 +38,7 @@ import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import {
   chargeContexts,
   chargeFunctionConstruction,
+  chargeIsFinite,
   chargeRandomSubset,
   chargeSetOperation,
   chargeSize,
@@ -3529,6 +3530,23 @@ const compileApply = (
         throw signature === undefined ? error : getJavaFailure(global, signature, error, depth);
       }
       return cardinality(value);
+    };
+  }
+  if (
+    coverage &&
+    global?.kind === "Builtin" &&
+    global.name === "IsFiniteSet" &&
+    global.evaluateUnary &&
+    args.length === 1 &&
+    isValueArgument(args[0], environment)
+  ) {
+    const set = getEvaluator(args[0], environment);
+    const isFinite = global.evaluateUnary;
+    return (context) => {
+      const value = set(context);
+      const result = isFinite(value);
+      chargeIsFinite(coverage, value);
+      return result;
     };
   }
   if (
