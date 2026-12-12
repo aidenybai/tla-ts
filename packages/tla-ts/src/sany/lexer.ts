@@ -12,7 +12,7 @@ export interface SanyToken {
 
 const KINDS: [string, ...string[]][] = [
   ["EOF"],
-  ["BEGIN_PRAGMA", "--->"],
+  ["BEGIN_PRAGMA"],
   ["_BM1"],
   ["NUMBER"],
   ["_BM2"],

@@ -11,7 +11,6 @@ type ToggleGroupVariant = "pill" | "outline";
 interface ToggleGroupState {
   value: string;
   variant: ToggleGroupVariant;
-  isDisabled: boolean;
   indicatorId: string;
   onValueChange: (value: string) => void;
 }
@@ -28,7 +27,7 @@ const rootVariants = cva("flex w-fit shrink-0 items-center", {
 });
 
 const itemVariants = cva(
-  "relative inline-flex h-7 shrink-0 cursor-pointer items-center justify-center outline-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-faint disabled:cursor-default forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-solid forced-colors:aria-pressed:-outline-offset-2 forced-colors:aria-pressed:outline-[Highlight] pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "relative inline-flex h-7 shrink-0 cursor-pointer items-center justify-center outline-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-faint disabled:cursor-default forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-solid forced-colors:aria-pressed:-outline-offset-2 forced-colors:aria-pressed:outline-[Highlight] pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:top-1/2 pointer-coarse:after:h-11 pointer-coarse:after:-translate-y-1/2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -45,7 +44,6 @@ interface ToggleGroupProps {
   value: string;
   onValueChange: (value: string) => void;
   variant: ToggleGroupVariant;
-  isDisabled?: boolean;
   className?: string;
   children: ReactNode;
 }
@@ -57,7 +55,6 @@ const ToggleGroupRoot = (props: ToggleGroupProps) => {
       value={{
         value: props.value,
         variant: props.variant,
-        isDisabled: props.isDisabled ?? false,
         indicatorId,
         onValueChange: props.onValueChange,
       }}
@@ -89,9 +86,10 @@ const ToggleGroupItem = (props: ToggleGroupItemProps) => {
         render={
           <Toggle
             data-slot="toggle-group-item"
+            data-value={props.value}
+            suppressHydrationWarning
             pressed={isPressed}
             onPressedChange={() => group.onValueChange(props.value)}
-            disabled={group.isDisabled}
             aria-label={props.label}
             className={itemVariants({ variant: group.variant })}
           />

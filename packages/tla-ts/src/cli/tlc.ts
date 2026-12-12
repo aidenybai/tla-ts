@@ -52,6 +52,7 @@ import {
 import {
   drawSeeds,
   parseTlcArguments,
+  type DumpArgument,
   type SeededArguments,
   type TlcArguments,
 } from "./tlc-arguments";
@@ -109,14 +110,11 @@ const EXIT_CODES: Record<CheckStatus, number> = {
   error: EXIT_STATUS.error,
 };
 
-const getDumpPath = (path: string, extension: string) =>
-  path.endsWith(extension) ? path : `${path}${extension}`;
-
-const getStateDump = (values: string[], isDiffTrace: boolean): StateDump => {
-  if (values.length === 1) return { path: getDumpPath(values[0], ".dump") };
-  const format = values[0].toLowerCase();
+const getStateDump = (dump: DumpArgument, isDiffTrace: boolean): StateDump => {
+  const format = dump.dotFormat;
+  if (format === undefined) return { path: dump.path };
   return {
-    path: getDumpPath(values[1], ".dot"),
+    path: dump.path,
     dot: true,
     colorize: format.includes("colorize"),
     actionLabels: format.includes("actionlabels"),
@@ -271,6 +269,7 @@ const makeJavaDirectory = (path: string) => {
   }
 };
 
+// Deviation from TLC: FileUtil#makeMetaDir creates the metadir on every run and dies with an uncaught TLCRuntimeException when it can't, where tla-ts writes no states and creates it only for a ${metadir} dump.
 const createMetadir = (args: TlcArguments) => {
   const now = new Date();
   const name = `${zeroPad(now.getFullYear() % 100)}-${zeroPad(now.getMonth() + 1)}-${zeroPad(now.getDate())}-${zeroPad(now.getHours())}-${zeroPad(now.getMinutes())}-${zeroPad(now.getSeconds())}.${zeroPad(now.getMilliseconds(), 3)}`;
@@ -299,6 +298,7 @@ const checkSpec = async (
   }
   const recoverDirectory = args.recoverDirectory;
   if (recoverDirectory !== undefined) {
+    // Deviation from TLC: it reads vars.chkpt unchecked and reports a missing checkpoint as an unexpected FileNotFoundException.
     throw fileSystem.existsSync(join(recoverDirectory, "vars.chkpt"))
       ? new TlaFeatureUnsupportedError(
           `tla-ts can't recover a model check from the checkpoint in ${recoverDirectory}.`,

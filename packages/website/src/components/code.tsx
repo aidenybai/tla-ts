@@ -223,6 +223,7 @@ const CodeRun = (props: RunProps) => {
           <Button
             variant={props.isDone || props.isRunning ? "outline" : "success"}
             size="icon"
+            data-run
             aria-label={label}
             disabled={!isHydrated}
             aria-disabled={props.isRunning}
@@ -241,9 +242,7 @@ const CodeRun = (props: RunProps) => {
       <Tooltip.Content>
         {label}
         {isHydrated && !props.isRunning && (
-          <Kbd className="h-5 min-w-5 rounded-md border-0 bg-current/15 px-1 text-xs text-inherit">
-            {APPLE_PLATFORM.test(navigator.platform) ? "⌘↵" : "Ctrl ↵"}
-          </Kbd>
+          <Kbd isInline>{APPLE_PLATFORM.test(navigator.platform) ? "⌘↵" : "Ctrl ↵"}</Kbd>
         )}
       </Tooltip.Content>
     </Tooltip.Root>

@@ -3,24 +3,24 @@ import { cn } from "cn";
 import { LOGO_PARTS } from "@/lib/logo";
 
 const HOVER_DANCE = {
-  body: "group-hover/logo:animate-logo-body",
-  leftArm: "group-hover/logo:animate-logo-left-arm",
-  rightArm: "group-hover/logo:animate-logo-right-arm",
-  toe: "group-hover/logo:animate-logo-toe",
+  body: "motion-safe:group-hover/logo:animate-logo-body",
+  leftArm: "motion-safe:group-hover/logo:animate-logo-left-arm",
+  rightArm: "motion-safe:group-hover/logo:animate-logo-right-arm",
+  toe: "motion-safe:group-hover/logo:animate-logo-toe",
 };
 
 const DANCE = {
-  body: "animate-logo-body",
-  leftArm: "animate-logo-left-arm",
-  rightArm: "animate-logo-right-arm",
-  toe: "animate-logo-toe",
+  body: "motion-safe:animate-logo-body",
+  leftArm: "motion-safe:animate-logo-left-arm",
+  rightArm: "motion-safe:animate-logo-right-arm",
+  toe: "motion-safe:animate-logo-toe",
 };
 
 const FLIP = {
-  body: "animate-logo-flip-body",
-  leftArm: "animate-logo-flip-left-arm",
-  rightArm: "animate-logo-flip-right-arm",
-  toe: "animate-logo-flip-toe",
+  body: "motion-safe:animate-logo-flip-body",
+  leftArm: "motion-safe:animate-logo-flip-left-arm",
+  rightArm: "motion-safe:animate-logo-flip-right-arm",
+  toe: "motion-safe:animate-logo-flip-toe",
 };
 
 interface LogoProps {
@@ -32,7 +32,7 @@ export const Logo = (props: LogoProps) => {
   const [isFlipping, setIsFlipping] = useState(false);
   useEffect(() => {
     const group = svgRef.current?.closest(".group\\/logo");
-    const flip = () => setIsFlipping(true);
+    const flip = () => setIsFlipping(!matchMedia("(prefers-reduced-motion: reduce)").matches);
     group?.addEventListener("click", flip);
     return () => group?.removeEventListener("click", flip);
   }, []);
@@ -48,18 +48,12 @@ export const Logo = (props: LogoProps) => {
     >
       <g
         onAnimationEnd={() => setIsFlipping(false)}
-        className={cn("origin-[4.5px_4.5px] motion-reduce:animate-none", animation.body)}
+        className={cn("origin-[4.5px_4.5px]", animation.body)}
       >
         <path d={LOGO_PARTS.body} />
-        <path
-          d={LOGO_PARTS.leftArm}
-          className={cn("motion-reduce:animate-none", animation.leftArm)}
-        />
-        <path
-          d={LOGO_PARTS.rightArm}
-          className={cn("motion-reduce:animate-none", animation.rightArm)}
-        />
-        <path d={LOGO_PARTS.toe} className={cn("motion-reduce:animate-none", animation.toe)} />
+        <path d={LOGO_PARTS.leftArm} className={animation.leftArm} />
+        <path d={LOGO_PARTS.rightArm} className={animation.rightArm} />
+        <path d={LOGO_PARTS.toe} className={animation.toe} />
       </g>
     </svg>
   );

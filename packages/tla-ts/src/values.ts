@@ -1099,6 +1099,9 @@ export const compareValues = (left: Value, right: Value): number => {
     }
     if (leftKind === "ModelValue" || rightKind === "ModelValue") {
       if (leftKind === "Function" && left.functionClass === "tuple") toFunctionRecord(left);
+      if (rightKind === "Function" && right.functionClass === "tuple" && right.costModel) {
+        stopFirstAttempt();
+      }
       checkModelValueTypes(left, right, false);
       return leftKind === "ModelValue" ? -1 : 1;
     }
