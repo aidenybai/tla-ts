@@ -1,6 +1,7 @@
 import { TlaError } from "../../errors";
 import { CLOCK_STOP } from "./clock";
 import { JSON_ERROR_DEFINITIONS } from "./json-errors";
+import { REGEXP_DEFINITIONS, REGEXP_PATCHES } from "./regexp";
 import { CHARACTERS, getUnitsOf, joinInHalves } from "./units";
 import {
   apply,
@@ -1250,6 +1251,7 @@ const STACK_DEFINITIONS = [
 export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   ...DEFINITIONS,
   ...STACK_DEFINITIONS,
+  ...REGEXP_DEFINITIONS,
   ...JSON_ERROR_DEFINITIONS,
   `StringUnits(t) == [i \\in 1..Len(t) |-> CharacterUnits[SubSeq(t, i, i)]]`,
   `CodeUnitsOfRuns(starts, ends) ==
@@ -1335,6 +1337,7 @@ const HOST_TIME_READERS = [
 ];
 
 const HOST_PATCHES = [
+  ...REGEXP_PATCHES,
   { name: "ParseDate", from: "ParseDate(u) ==", to: "ParseSpecDate(u) ==" },
   {
     name: "LocalTime",

@@ -1098,6 +1098,201 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("searches after a leading unbounded character set", () => {
+    const getSource = (expected: string) => `
+      const text = "a".repeat(512) + "!aaaab";
+      const pattern = /a+?(b)/dg;
+      pattern.lastIndex = 2;
+      const match = pattern.exec(text);
+      const result = [
+        match?.index,
+        match?.indices?.[1].join("-"),
+        pattern.lastIndex,
+        /a{1,3}b/.exec(text)?.index,
+        /a{5,}b/.test(text),
+        /a*b/.exec("aa!b")?.index,
+        /a+b|a!/.exec("aa!")?.index,
+        /a+?b/y.test(text),
+        /[^!]+b/u.exec("😀!𐐀b")?.index,
+        "x  y  ".replace(/\\s+$/g, ""),
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("keeps the earliest match, captures, and the next lastIndex", async () => {
+      const source = getSource("513,517-518,518,514,false,3,1,false,3,x  y");
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects a match that starts inside the successful run", async () => {
+      const source = getSource("514,517-518,518,514,false,3,1,false,3,x  y");
+      expect(() => runInNewContext(source)).toThrow("513,517-518");
+      expect((await checkScript(source)).message).toContain(THREW);
+    });
+  });
+
+  it("keeps multiline alternatives when skipping a failed run", async () => {
+    const source = `
+      const result = [
+        "   a  b   ".replace(/^\\s+|\\s+$/g, ""),
+        "  x  \\n y ".replace(/^\\s+|\\s+$/gm, ""),
+        /^ok|\\s+$/m.exec("ab\\nok ")?.[0],
+        /^a|b+c|a+!/.exec("xaa!")?.[0],
+        /a*b/.exec("x".repeat(256) + "b")?.index,
+        /a*b/.exec("x".repeat(256) + "aab")?.index,
+      ].join();
+      if (result !== "a  b,x\\ny,ok,aa!,256,256") throw new Error(result);
+    `;
+    expect(() => runInNewContext(source)).not.toThrow();
+    expect((await checkScript(source)).message).toBeUndefined();
+  });
+
+  describe("finishes a greedy repetition at the end of a pattern", () => {
+    const getSource = (expected: string) => `
+      const text = "ab".repeat(4096) + "!";
+      const match = /^((?:(a)|(b))+)/d.exec(text);
+      const result = [
+        match?.[1].length,
+        match?.[2],
+        match?.[3],
+        match?.indices?.[3].join("-"),
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("resets the captures on the last of 8192 iterations", async () => {
+      const source = getSource("8192,,b,8191-8192");
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects a capture left over from the previous iteration", async () => {
+      const source = getSource("8192,a,b,8191-8192");
+      expect(() => runInNewContext(source)).toThrow("8192,,b,8191-8192");
+      expect((await checkScript(source)).message).toContain(THREW);
+    });
+
+    it("skips an empty branch before a long run of different widths", async () => {
+      const source = `
+      const text = "ab".repeat(2048) + "a!";
+      const match = /^((?:|ab|(a))*)/d.exec(text);
+      if (match?.[1].length !== 4097 || match.indices?.[2].join("-") !== "4096-4097") {
+        throw new Error("wrong last iteration");
+      }
+      `;
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("matches backwards and keeps the first nonempty alternative", async () => {
+      const source = `
+        const text = "ab".repeat(2048) + "!";
+        const match = /(?<=((?:(a)|(b))+))!/d.exec(text);
+        const result = [
+          match?.indices?.[1].join("-"),
+          match?.[2],
+          match?.[3],
+          /(?<!a)b/i.exec("abB")?.index,
+          /(?=([ab]))[AB]/i.exec("xyb")?.[1],
+          /(?<=a(?=b))b/.exec("ab")?.index,
+          /^(?:|a)*/.exec("aa!")?.[0],
+          /^(?:ab|a)+b/.exec("abab")?.[0],
+          /^(?:ab|a){0,2}/.exec("ababa")?.[0],
+          /^(?:ab|a|b){2,}/.exec("ab")?.[0],
+          /^(?:a|aa)+?/.exec("aaaa")?.[0],
+        ].join();
+        if (result !== "0-4096,a,,2,b,1,aa,abab,abab,ab,a") throw new Error(result);
+      `;
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+  });
+
+  it("backtracks before an end anchor when alternatives have different lengths", async () => {
+    const source = `
+      const text = "ab".repeat(2048);
+      const match = /^((a)|(b))+$/d.exec(text);
+      const result = [
+        match?.indices?.[1].join("-"),
+        match?.[2],
+        match?.[3],
+        /^(?:a|ab)+$/.exec("ab")?.[0],
+        /^(?:ab|a)+b$/.exec("abab")?.[0],
+        /^(?:a|b)+$/m.exec("abb\\ncc")?.[0],
+        /(?<=^((a)|(b))+)!/d.exec("ab!x")?.indices?.[2].join("-"),
+      ].join();
+      if (result !== "4095-4096,,b,ab,abab,abb,0-1") throw new Error(result);
+    `;
+    expect(() => runInNewContext(source)).not.toThrow();
+    expect((await checkScript(source)).message).toBeUndefined();
+  });
+
+  describe("replays the last character of a repetition with captures", () => {
+    it("skips failed runs only when the last capture is independent of the start", async () => {
+      const source = String.raw`
+      const text = "a".repeat(2048) + "!aaab";
+      const match = /(a)+\1b/d.exec(text);
+      const result = [
+        match?.index,
+        match?.indices?.[1].join("-"),
+        /(a)*\1b/.exec("ab")?.index,
+        /(?:(?i:(a))|(b))+!/.exec("AbA!")?.[1],
+        /(?:(?i:(a))|(b))+!/.exec("AbB!")?.index,
+        /(?:(a)|[^b])+b/.exec("xacb")?.[1],
+      ].join();
+      if (result !== "2049,2050-2051,1,A,,") throw new Error(result);
+      `;
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("keeps the last iteration in the direction of matching", async () => {
+      const source = `
+        const text = "a😀".repeat(4096);
+        const forward = /^((a)|(😀)){8192}$/du.exec(text);
+        const backward = /(?<=^((a)|(😀)){8192})!/du.exec(text + "!");
+        if (forward?.indices?.[3].join("-") !== "12286-12288" || forward[2] !== undefined) {
+          throw new Error("wrong last capture");
+        }
+        if (backward?.indices?.[2].join("-") !== "0-1" || backward[3] !== undefined) {
+          throw new Error("wrong first capture");
+        }
+        if (/^((a)|(😀)){8193,}/u.test(text)) throw new Error("too few iterations");
+      `;
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    const getSource = (expected: string) => String.raw`
+      const text = "ab".repeat(4096);
+      const same = /^((a)|(b))+\1$/d.exec(text + "b");
+      const lazy = /^((a)|(b))+?b$/d.exec(text);
+      const overlap = /^((a)|(a))+\2!$/d.exec("aaaa!");
+      const result = [
+        same?.indices?.[3].join("-"),
+        lazy?.indices?.[2].join("-"),
+        overlap?.[2],
+        overlap?.[3],
+        /(a)*\1b/.exec("ab")?.index,
+        /([a-z]|[^!])+b/i.exec("a1B!")?.[1],
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("backtracks over counts and alternatives when a backreference fails", async () => {
+      const source = getSource("8191-8192,8190-8191,,a,1,1");
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects a capture from the first alternative after backtracking", async () => {
+      const source = getSource("8191-8192,8190-8191,a,,1,1");
+      expect(() => runInNewContext(source)).toThrow("8191-8192,8190-8191,,a,1,1");
+      expect((await checkScript(source)).message).toContain(THREW);
+    });
+  });
+
   describe("repeats a class of strings over a long string as RepeatMatcher does", () => {
     const getSource = (expected: string, length = 4000) => `
       const result = [
