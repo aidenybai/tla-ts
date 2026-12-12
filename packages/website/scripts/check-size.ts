@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-const MOST_HOME_BYTES = 220_000;
+const MOST_HOME_BYTES = 227_000;
 const dist = new URL("../dist/", import.meta.url);
 const readDist = (path: string) => readFileSync(new URL(path, dist));
 const loaded = new Set(

@@ -1,0 +1,17 @@
+let waiting = 0;
+let calls = 0;
+let closed = false;
+
+export const next = () => {
+  if (closed || calls === 2) return;
+  calls += 1;
+  waiting = 1;
+};
+
+export const close = () => {
+  closed = true;
+  calls -= waiting;
+  waiting = 0;
+};
+
+export const settles = () => !closed || calls === 0;
