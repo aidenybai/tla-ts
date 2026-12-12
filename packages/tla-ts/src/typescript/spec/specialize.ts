@@ -15,7 +15,6 @@ import {
   except,
   exceptAt,
   exists,
-  functionOf,
   getBool,
   getCodeStore,
   getDefinitionArity,
@@ -40,7 +39,7 @@ import {
   withInnerLines,
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
-import { getPatches, getSourceString } from "./units";
+import { getSourceUnits } from "./units";
 import { getOriginalText } from "./javascript-syntax";
 import {
   type EvalEntry,
@@ -5830,20 +5829,15 @@ export const specialize = (
       apply("\\in", ["id", setOf(emptyFunctionCodes.map(numeral))]),
     ),
   );
-  const sources = sourceFiles.map((sourceFile) =>
-    getSourceString(
-      (sourceSegments.get(sourceFile) ?? [])
-        .map((segment) => getOriginalText(sourceFile).slice(segment.start, segment.end))
-        .join(""),
-    ),
-  );
-  const getSourcePosition = (offset: string) =>
-    apply("+", [subscript("t", [numeral(2)]), apply("-", [offset, numeral(1)])]);
+  const sources = sourceFiles.map((sourceFile, position) => {
+    const text = (sourceSegments.get(sourceFile) ?? [])
+      .map((segment) => getOriginalText(sourceFile).slice(segment.start, segment.end))
+      .join("");
+    return defineOperator(`SourceText${position + 1}`, [], getSourceUnits(text));
+  });
   const sourceDefinitions = [
-    ...sources.map((source, position) =>
-      defineOperator(`SourceText${position + 1}`, [], string(source.value)),
-    ),
-    defineOperator("SourcePatches", [], tuple(sources.map((source) => getPatches(source.patches)))),
+    ...sources,
+    defineOperator("SourceTexts", [], tuple(sources.map(getDefinitionName))),
     defineOperator(
       "SourceUnits",
       ["t"],
@@ -5851,33 +5845,14 @@ export const specialize = (
         withInnerLines(
           letIn(
             [
-              defineOperator(
-                "u",
-                [],
-                apply("StringUnits", [
-                  apply("SubSeq", [
-                    subscript(
-                      tuple(sources.map((_value, position) => `SourceText${position + 1}`)),
-                      [subscript("t", [numeral(1)])],
-                    ),
-                    subscript("t", [numeral(2)]),
-                    subscript("t", [numeral(3)]),
-                  ]),
-                ]),
-              ),
-              onLine(
-                defineOperator("p", [], subscript("SourcePatches", [subscript("t", [numeral(1)])])),
-                6,
-              ),
+              defineOperator("first", [], subscript("t", [numeral(2)])),
+              onLine(defineOperator("last", [], subscript("t", [numeral(3)])), 6),
             ],
-            functionOf(
-              [boundIn("i", apply("DOMAIN", ["u"]))],
-              ifThen(
-                apply("\\in", [getSourcePosition("i"), apply("DOMAIN", ["p"])]),
-                subscript("p", [getSourcePosition("i")]),
-                subscript("u", ["i"]),
-              ),
-            ),
+            apply("SubSeq", [
+              subscript("SourceTexts", [subscript("t", [numeral(1)])]),
+              "first",
+              "last",
+            ]),
           ),
           2,
         ),

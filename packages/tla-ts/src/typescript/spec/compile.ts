@@ -79,13 +79,12 @@ import {
   recordOf,
   ref,
   StoredShapes,
-  string,
   tuple,
   walkStoredCode,
   withInnerLines,
 } from "./code-store";
 import { layOutProgramCode } from "./program-code";
-import { getPatchedUnits, getUnitsOf, isTlaString } from "./units";
+import { getEncodedUnits, getUnitsOf } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
 import { DOM_MODEL, DOM_MODULE } from "./react";
 import { NODE_IMPORT } from "./node-import";
@@ -158,57 +157,14 @@ const MOST_BROWSER_CODE_CHARACTERS = 55_000_000;
 const CODE_CHARACTERS_PER_HEAP_MB = 13_120;
 const CHARACTERS_PER_NODE = 5;
 
-const getStringUnits = (units: readonly number[]) => {
-  const text = units.map((unit) => String.fromCharCode(unit)).join("");
-  return isTlaString(text) ? apply("StringUnits", [string(text)]) : undefined;
-};
-
-const getUnitRuns = (units: readonly number[]) => {
-  if (units.length < 4096 || units.some((unit) => unit > 0xffff)) return undefined;
-  const starts: number[] = [];
-  const ends: number[] = [];
-  let position = 0;
-  let previous = -2;
-  while (position < units.length) {
-    const unit = units[position];
-    const next = units[position + 1];
-    const isPair = unit >= 0xd800 && unit <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
-    const codePoint = isPair ? (unit - 0xd800) * 1024 + (next - 0xdc00) + 0x10000 : unit;
-    position += isPair ? 2 : 1;
-    if (codePoint === previous + 1 && codePoint !== 0x10000) ends[ends.length - 1] = position;
-    else {
-      starts.push(codePoint);
-      ends.push(position);
-    }
-    previous = codePoint;
-  }
-  return starts.length * 16 > units.length
-    ? undefined
-    : apply("CodeUnitsOfRuns", [tuple(starts.map(numeral)), tuple(ends.map(numeral))]);
-};
-
-const getLongUnits = (units: readonly number[], sequence: string | undefined) => {
-  if (units.length < 4096) return undefined;
-  const patched = getPatchedUnits(units.map((unit) => String.fromCharCode(unit)).join(""));
-  return printCode(patched).length < (sequence ?? `<<${units.join(", ")}>>`).length
-    ? patched
-    : undefined;
-};
-
-interface UnitsSequence {
-  key: string;
-  isUnits: boolean;
-}
-
-const getSequenceNumbers = (sequence: UnitsSequence) =>
-  sequence.isUnits
-    ? Array.from({ length: sequence.key.length }, (_value, index) => sequence.key.charCodeAt(index))
-    : (sequence.key.match(/\d+/g) ?? []).map(Number);
+type UnitsSequence =
+  | { kind: "units"; key: string }
+  | { kind: "numbers"; key: string; texts: readonly string[] };
 
 const getUnitsSequence = (texts: readonly string[]): UnitsSequence =>
   texts.every(isCodeUnitText)
-    ? { key: texts.map((text) => String.fromCharCode(Number(text))).join(""), isUnits: true }
-    : { key: `<<${texts.join(", ")}>>`, isUnits: false };
+    ? { kind: "units", key: texts.map((text) => String.fromCharCode(Number(text))).join("") }
+    : { kind: "numbers", key: texts.join(","), texts };
 
 const MAX_INLINE_UNITS = 3;
 
@@ -220,32 +176,28 @@ interface SequenceCounts {
 const createSequenceCounts = (): SequenceCounts => ({ units: new Map(), numbers: new Map() });
 
 const countSequence = (counts: SequenceCounts, sequence: UnitsSequence) => {
-  const byKey = sequence.isUnits ? counts.units : counts.numbers;
+  const byKey = counts[sequence.kind];
   byKey.set(sequence.key, (byKey.get(sequence.key) ?? 0) + 1);
 };
 
 const isInlined = (sequence: UnitsSequence, counts: SequenceCounts) =>
-  (sequence.isUnits ? sequence.key.length : getSequenceNumbers(sequence).length) <=
-    MAX_INLINE_UNITS && (sequence.isUnits ? counts.units : counts.numbers).get(sequence.key) === 1;
+  (sequence.kind === "units" ? sequence.key.length : sequence.texts.length) <= MAX_INLINE_UNITS &&
+  counts[sequence.kind].get(sequence.key) === 1;
 
-const getStoredUnitsDefinition = (unitsName: string, sequence: UnitsSequence) => {
-  const units = getSequenceNumbers(sequence);
-  return defineOperator(
-    unitsName,
+const getStoredUnitsDefinition = (name: string, sequence: UnitsSequence) =>
+  defineOperator(
+    name,
     [],
-    getStringUnits(units) ??
-      getUnitRuns(units) ??
-      getLongUnits(units, sequence.isUnits ? undefined : sequence.key) ??
-      tuple(units.map(numeral)),
+    sequence.kind === "numbers"
+      ? tuple(sequence.texts.map((text) => numeral(Number(text))))
+      : getEncodedUnits(sequence.key),
   );
-};
 
 const createUnitsNames = () => {
-  const byUnits = new Map<string, string>();
-  const byText = new Map<string, string>();
+  const namesByKind = { units: new Map<string, string>(), numbers: new Map<string, string>() };
   const sequences: { name: string; sequence: UnitsSequence }[] = [];
   const getName = (sequence: UnitsSequence) => {
-    const names = sequence.isUnits ? byUnits : byText;
+    const names = namesByKind[sequence.kind];
     const known = names.get(sequence.key);
     if (known !== undefined) return known;
     const name = `Units${sequences.length + 1}`;
@@ -579,7 +531,7 @@ export const compactCode = (
   const unitsNames = createUnitsNames();
   const getStoredSequence = (node: CodeNode): UnitsSequence =>
     store.kinds[node] === CODE_KINDS.Units
-      ? { key: store.getName(node), isUnits: true }
+      ? { kind: "units", key: store.getName(node) }
       : getUnitsSequence(
           Array.from({ length: store.counts[node] }, (_value, position) =>
             store.getName(store.getOperand(node, position)),

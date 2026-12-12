@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vite-plus/test";
 import { check } from "../../src";
+import { natives } from "../../src/js-tla-native";
 import { RUNTIME_DEFINITIONS } from "../../src/typescript/spec/runtime";
 
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../../ecmascript");
@@ -20,7 +21,10 @@ RECURSIVE IdentifierValue(_, _, _, _, _)
 ${getRuntimeDefinition("IdentifierValue")}
 RECURSIVE RunOfUnit(_, _, _, _)
 ${getRuntimeDefinition("RunOfUnit")}
-${getRuntimeDefinition("CodeUnitsOfRuns")}`;
+${getRuntimeDefinition("CodeUnitsOfRuns")}
+${getRuntimeDefinition("CharacterUnits")}
+${getRuntimeDefinition("StringUnits")}
+${getRuntimeDefinition("HexUnits")}`;
 
 const loadModule = (name: string) => {
   const path = join(ECMASCRIPT_DIRECTORY, `${name === "ESRuntime" ? "JS" : name}.tla`);
@@ -210,6 +214,7 @@ export const getPrinted = async (module: string, body: string, config = CONFIG) 
     source: `---- MODULE Twin ----\nEXTENDS ${module}\n${body}\n====`,
     config,
     loadModule,
+    natives: module === "ESRuntime" ? natives : undefined,
     onPrint: (text) => printed.push(text),
   });
   return [
