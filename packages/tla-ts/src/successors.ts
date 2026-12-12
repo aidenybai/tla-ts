@@ -829,6 +829,10 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
     return (run, scope, partial, action, isFixed, onComplete) =>
       (run.isEnabled ? enabled : runner)(run, scope, partial, action, isFixed, onComplete);
   }
+  const definition =
+    expression.kind === "Identifier" && !isLocallyResolved(expression)
+      ? getZeroArityBody(expression.name, environment)
+      : undefined;
   const runner: Runner = (run, scope, partial, action, isFixed, onComplete) => {
     const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
     if (index !== undefined) {
@@ -867,6 +871,15 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
         isFixed,
         onComplete,
       );
+      return;
+    }
+    // Deviation from TLC: Tool#processUnchanged takes the SubstInNode of an instance's definition for an expression and fails on an unassigned variable.
+    if (!binding && definition && getStartupValue(definition, environment) === undefined) {
+      getRunner(
+        getUnchangedWrapper(definition.body, environment, run.isEnabled),
+        environment,
+        false,
+      )(run, undefined, partial, action, isFixed, onComplete);
       return;
     }
     const context = getContext(run, scope, partial);
