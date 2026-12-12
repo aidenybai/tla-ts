@@ -396,6 +396,12 @@ const isSourced = (expression: Expression) =>
   SOURCED_KINDS.has(expression.kind) ||
   (expression.kind === "Apply" && SOURCED_OPERATORS.has(expression.operator));
 
+const setSource = (callStack: CallStack, value: Value, expression: Expression) => {
+  if (callStack.isSourcing && typeof value === "object" && value.kind !== "FilteredSet") {
+    callStack.sources.set(value, expression);
+  }
+};
+
 const getChildValue = (callStack: CallStack, child: Expression) => {
   for (let index = callStack.childExpressions.length - 1; index >= callStack.childStart; index--) {
     if (callStack.childExpressions[index] === child) return callStack.childValues[index];
@@ -1767,7 +1773,7 @@ const getArity = (operator: Operator) =>
   operator.kind === "Closure" ? operator.params.length : operator.arity;
 
 const evaluateOperatorArgument = (expression: Expression, context: Context): Operator => {
-  if (expression.kind === "Lambda") {
+  if (expression.kind === "Lambda" && (!expression.operator || expression.body.kind !== "Apply")) {
     return {
       kind: "Closure",
       name: "LAMBDA",
@@ -1782,7 +1788,9 @@ const evaluateOperatorArgument = (expression: Expression, context: Context): Ope
       ? expression.operator
       : expression.kind === "Identifier"
         ? expression.name
-        : undefined;
+        : expression.kind === "Lambda" && expression.body.kind === "Apply"
+          ? expression.body.operator
+          : undefined;
   const operator = name === undefined ? undefined : resolveOperator(name, context);
   if (!operator) {
     throw new TlaEvaluationError(
@@ -2706,14 +2714,7 @@ const traceEvaluator =
         callStack.childExpressions.push(expression);
         callStack.childValues.push(value);
       }
-      if (
-        callStack.isSourcing &&
-        typeof value === "object" &&
-        value.kind !== "FilteredSet" &&
-        isSourced(expression)
-      ) {
-        callStack.sources.set(value, expression);
-      }
+      if (isSourced(expression)) setSource(callStack, value, expression);
       return value;
     } catch (error) {
       const failed = error instanceof Error ? callStack.failures.get(error) : undefined;
@@ -3546,6 +3547,32 @@ const compileCoveredBuiltin = (
   return undefined;
 };
 
+// TLC evaluates a built-in passed as an operator argument through the same opcode case as an inline call.
+const compileBuiltinApply = (
+  builtin: Builtin,
+  expression: Expression & { kind: "Apply" },
+  environment: Environment,
+): Evaluator => {
+  const args = expression.args;
+  if (builtin.name === "DOMAIN") {
+    const operand = getEvaluator(args[0], environment);
+    const domain = getDomainOperator(expression);
+    return (context) => domain(operand(context));
+  }
+  const coverage = environment.coverage;
+  const covered = coverage
+    ? compileCoveredBuiltin(builtin, expression, coverage, environment)
+    : undefined;
+  if (covered) return covered;
+  if (builtin.name === "\\subseteq" && builtin.evaluateBinary && args.length === 2) {
+    const left = getEvaluator(args[0], environment);
+    const right = getEvaluator(args[1], environment);
+    const subset = getSubsetOperator(expression, builtin.evaluateBinary);
+    return (context) => subset(left(context), right(context));
+  }
+  return compileBuiltinCall(builtin, args, environment);
+};
+
 const compileApply = (
   expression: Expression & { kind: "Apply" },
   environment: Environment,
@@ -3626,29 +3653,7 @@ const compileApply = (
       getCalledBody(expression, global.body, environment),
     );
   }
-  if (global?.kind === "Builtin" && global.name === "DOMAIN") {
-    const operand = getEvaluator(args[0], environment);
-    const domain = getDomainOperator(expression);
-    return (context) => domain(operand(context));
-  }
-  const coverage = environment.coverage;
-  const covered =
-    coverage && global?.kind === "Builtin"
-      ? compileCoveredBuiltin(global, expression, coverage, environment)
-      : undefined;
-  if (covered) return covered;
-  if (
-    global?.kind === "Builtin" &&
-    global.name === "\\subseteq" &&
-    global.evaluateBinary &&
-    args.length === 2
-  ) {
-    const left = getEvaluator(args[0], environment);
-    const right = getEvaluator(args[1], environment);
-    const subset = getSubsetOperator(expression, global.evaluateBinary);
-    return (context) => subset(left(context), right(context));
-  }
-  if (global?.kind === "Builtin") return compileBuiltinCall(global, args, environment);
+  if (global?.kind === "Builtin") return compileBuiltinApply(global, expression, environment);
   if (expression.operator === "\\cdot" && args.length === 2) {
     return (context) => {
       if (isActionCompositionEnabled(environment.runtime)) {
@@ -3664,15 +3669,14 @@ const compileApply = (
   const binders = args.map((argument) => compileArgumentBinder(argument, environment));
   const call: Evaluator = (context) => {
     const operator = resolveOperator(expression.operator, context);
-    if (operator) {
-      const coveredBuiltin =
-        coverage && operator.kind === "Builtin"
-          ? compileCoveredBuiltin(operator, expression, coverage, environment)
-          : undefined;
-      return coveredBuiltin
-        ? coveredBuiltin(context)
-        : callOperator(operator, args, context, binders);
+    if (operator?.kind === "Builtin") {
+      const value = compileBuiltinApply(operator, expression, environment)(context);
+      const callStack = environment.callStack;
+      if (callStack && SOURCED_OPERATORS.has(operator.name))
+        setSource(callStack, value, expression);
+      return value;
     }
+    if (operator) return callOperator(operator, args, context, binders);
     const definition = environment.definitions.get(expression.operator);
     if (definition?.kind === "Function") {
       throw new TlaEvaluationError(`${definition.name} is a function; apply it with brackets`);

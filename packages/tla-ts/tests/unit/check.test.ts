@@ -16359,6 +16359,63 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "Ap1(DOMAIN, x) # {}",
+      "Attempted to apply the operator DOMAIN to a non-function\n(an integer)\nline 3, col 18 to line 3, col 22 of module M",
+      undefined,
+    ],
+    [
+      "Ap2(\\subseteq, x, {1})",
+      "Attempted to evaluate an expression of form S \\subseteq T, but S was not enumerable.\nline 4, col 24 to line 4, col 31 of module M",
+      undefined,
+    ],
+    [
+      "Ap2(\\cup, x, {1}) # {}",
+      "Attempted to enumerate S \\cup T when S:\n{1}\nand T:\n1\nare not both enumerable",
+      "4:24-4:31",
+    ],
+    [
+      "Ap1(SUBSET, x) # {}",
+      "Attempted to compute the number of elements in the integer 1.",
+      "3:18-3:22",
+    ],
+  ])(
+    "fails %s on a built-in passed as an operator argument as TLC does inline",
+    async (invariant, message, fingerprinted) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nAp1(op(_), a) == op(a)\nAp2(op(_, _), a, b) == op(a, b)\nVARIABLE x\nInit == x \\in 1..2\nNext == x' = 3 - x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.fingerprint?.sources.map((source) => {
+          const range = source.location.range;
+          return (
+            range &&
+            `${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`
+          );
+        }),
+      ]).toEqual([message, fingerprinted === undefined ? undefined : [fingerprinted]]);
+    },
+  );
+
+  it("charges SUBSET passed as an operator argument under coverage as TLC does inline", async () => {
+    const invariant = "Ap1(SUBSET, {x}) # {}";
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Naturals\nAp1(op(_), a) == op(a)\nAp2(op(_, _), a, b) == op(a, b)\nVARIABLE x\nInit == x \\in 1..2\nNext == x' = 3 - x\nInv == ${invariant}\n====`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 8, col 8 to line 8, col 28 of module M: 2",
+      "|line 8, col 8 to line 8, col 23 of module M: 2",
+      "||line 3, col 18 to line 3, col 22 of module M: 2:4",
+      "|||line 3, col 21 to line 3, col 21 of module M: 2",
+      "||line 8, col 20 to line 8, col 22 of module M: 2",
+      "|line 8, col 27 to line 8, col 28 of module M: 2",
+    ]);
+  });
+
+  it.each([
+    [
       "SUBSET x \\subseteq SUBSET {1, 2}",
       [
         [
