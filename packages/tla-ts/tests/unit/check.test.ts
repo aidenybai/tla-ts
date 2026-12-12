@@ -10198,6 +10198,66 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it.each([
+    [
+      "F[p \\in (0 .. 1) \\X (0 .. 1)] == x",
+      "x' = F[F]",
+      [
+        "line 6, col 9 to line 6, col 17 of module M: 0",
+        "|line 6, col 14 to line 6, col 17 of module M: 2",
+        "||line 6, col 14 to line 6, col 14 of module M: 2",
+        "|||line 4, col 1 to line 4, col 34 of module M: 2",
+        "||||line 4, col 9 to line 4, col 28 of module M: 2:24",
+        "|||||line 4, col 10 to line 4, col 15 of module M: 2",
+        "|||||line 4, col 22 to line 4, col 27 of module M: 2",
+        "||line 6, col 16 to line 6, col 16 of module M: 2",
+        "|||line 4, col 1 to line 4, col 34 of module M: 2:4",
+        "||||line 4, col 34 to line 4, col 34 of module M: 4",
+        "||||line 4, col 9 to line 4, col 28 of module M: 2:40",
+        "|||||line 4, col 10 to line 4, col 15 of module M: 2",
+        "|||||line 4, col 22 to line 4, col 27 of module M: 2",
+      ],
+    ],
+    [
+      "F[p \\in [a : {1, 2}]] == x",
+      "x' = IF <<1>> = F THEN 1 ELSE 2",
+      [
+        "line 6, col 9 to line 6, col 39 of module M: 2",
+        "|line 6, col 14 to line 6, col 39 of module M: 2",
+        "||line 6, col 17 to line 6, col 25 of module M: 2",
+        "|||line 6, col 17 to line 6, col 21 of module M: 2:2",
+        "|||line 6, col 25 to line 6, col 25 of module M: 2",
+        "||||line 4, col 1 to line 4, col 26 of module M: 2:4",
+        "|||||line 4, col 26 to line 4, col 26 of module M: 4",
+        "|||||line 4, col 9 to line 4, col 20 of module M: 2:12",
+      ],
+    ],
+    [
+      "F[p \\in SUBSET {1, 2}] == x",
+      "x' = IF <<1>> = F THEN 1 ELSE 2",
+      [
+        "line 6, col 9 to line 6, col 39 of module M: 2",
+        "|line 6, col 14 to line 6, col 39 of module M: 2",
+        "||line 6, col 17 to line 6, col 25 of module M: 2",
+        "|||line 6, col 17 to line 6, col 21 of module M: 2:2",
+        "|||line 6, col 25 to line 6, col 25 of module M: 2",
+        "||||line 4, col 1 to line 4, col 27 of module M: 2:8",
+        "|||||line 4, col 27 to line 4, col 27 of module M: 8",
+        "|||||line 4, col 9 to line 4, col 21 of module M: 2:8",
+        "||||||line 4, col 16 to line 4, col 21 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the domain of %s as TLC's FcnLambdaValue#toTuple converts it in %s",
+    async (definition, next, expected) => {
+      const relations = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n${definition}\nInit == x = 0\nNext == ${next}\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(relations?.[1]).toEqual(expected);
+    },
+  );
+
   it("normalizes the sets of the successors it compares with an incomplete successor under -coverage, as TLC's Tool#getState does", async () => {
     const relations = await getCoverageLines(
       "---- MODULE M ----\nCONSTANT NIL\nVARIABLES p, a, q\nInit == p = 0 /\\ a = {NIL} /\\ q = 0\nNext == \\/ p' = 1 /\\ a' = {NIL, <<1>>} /\\ q' = 0\n        \\/ p' = 2 /\\ a' = {NIL, <<2>>}\n====",

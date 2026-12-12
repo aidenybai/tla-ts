@@ -5398,7 +5398,11 @@ const isSequenceDomain = (keys: Value[]) =>
 
 // TLC's FcnLambdaValue#toTuple applies the function at 1, 2, ... until a key breaks the run, and caches nothing.
 const getAppliedSequenceElements = (value: LazyFunctionValue) => {
-  const keys = getUnboundedElements(value.domain);
+  const charged = getChargedSet(value.domain);
+  if (charged) stopFirstAttempt();
+  const keys = charged
+    ? toChargedSet(charged, false, (set) => createSortedSet(getUnboundedElements(set))).elements
+    : getUnboundedElements(value.domain);
   const elements: Value[] = [];
   for (let index = 0; index < keys.length; index++) {
     if (keys[index] !== index + 1) return undefined;
