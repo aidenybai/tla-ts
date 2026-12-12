@@ -186,7 +186,8 @@ type DomainEffect =
   | { kind: "note"; group: number; note: string }
   | { kind: "unsure"; group: number }
   | { kind: "field"; index: number; deferred: DeferredField }
-  | { kind: "name"; id: number };
+  | { kind: "name"; id: number }
+  | { kind: "replay"; row: DomainRow; firstId: number; noteMask: number };
 
 interface DomainDepths {
   mostExpanding: number;
@@ -1428,8 +1429,9 @@ export const frameModel = (
     return readIds.size - 1;
   };
   let domainOrder = 0;
+  let replayDepth = 0;
   const addEffect = (effect: DomainEffect) => {
-    if (domainFrames.length > 0) domainEffects.push(effect);
+    if (domainFrames.length > 0 && replayDepth === 0) domainEffects.push(effect);
   };
   const boundPrefixes: string[] = [];
   const boundIndexes: number[] = [];
@@ -2032,6 +2034,8 @@ export const frameModel = (
             const effect = domainEffects[index];
             if (effect.kind === "note" && effect.group & failedMask) {
               domainEffects[index] = { ...effect, group: effect.group & ~failedMask };
+            } else if (effect.kind === "replay" && effect.noteMask & failedMask) {
+              domainEffects[index] = { ...effect, noteMask: effect.noteMask & ~failedMask };
             }
           }
           const shortest = failedMask === 0 ? undefined : getShorter(failedMask);
@@ -2245,6 +2249,32 @@ export const frameModel = (
     }
     return found;
   };
+  const replayEffects = (
+    effects: readonly DomainEffect[],
+    copies: Map<number, string>,
+    noteMask: number,
+  ) => {
+    for (const effect of effects) {
+      if (effect.kind === "name") {
+        copies.set(effect.id, getBoundName(boundPrefixes[effect.id]));
+      } else if (effect.kind === "note") {
+        addAssumed(effect.group & noteMask, copyBoundNames(effect.note, copies));
+      } else if (effect.kind === "unsure") {
+        addUnsure(effect.group);
+      } else if (effect.kind === "field") {
+        addDeferred(effect.index, {
+          ...effect.deferred,
+          domains: effect.deferred.domains.map((domain) => copyDomainNames(domain, copies)),
+        });
+      } else {
+        const firstId = boundIndexes.length;
+        replayEffects(effect.row.effects, new Map(), noteMask & effect.noteMask);
+        for (let id = firstId; id < boundIndexes.length; id++) {
+          copies.set(effect.firstId + id - firstId, `${NAME_MARK}${id}${NAME_MARK}`);
+        }
+      }
+    }
+  };
   const replayRow = (row: DomainRow) => {
     const parent = domainFrames.at(-1);
     if (parent !== undefined) {
@@ -2257,21 +2287,12 @@ export const frameModel = (
       for (const target of row.targets) if (target !== undefined) parent.targets.add(target);
       addDepths(parent, row, expanding.length, constructing.length);
     }
+    const firstId = boundIndexes.length;
     const copies = new Map<number, string>();
-    for (const effect of row.effects) {
-      if (effect.kind === "name") {
-        copies.set(effect.id, getBoundName(boundPrefixes[effect.id]));
-      } else if (effect.kind === "note") {
-        addAssumed(effect.group, copyBoundNames(effect.note, copies));
-      } else if (effect.kind === "unsure") {
-        addUnsure(effect.group);
-      } else {
-        addDeferred(effect.index, {
-          ...effect.deferred,
-          domains: effect.deferred.domains.map((domain) => copyDomainNames(domain, copies)),
-        });
-      }
-    }
+    replayDepth++;
+    replayEffects(row.effects, copies, ALL_RUNGS);
+    replayDepth--;
+    addEffect({ kind: "replay", row, firstId, noteMask: ALL_RUNGS });
     const copied = new Map<Domain | Infinite, Domain | Infinite>();
     return row.found.map((domain) => {
       const known = copied.get(domain);
