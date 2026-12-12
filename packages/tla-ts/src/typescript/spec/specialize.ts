@@ -1088,7 +1088,9 @@ export const specialize = (
   const bodyCounts = new Int32Array(files.length + 1);
   const getSuffix = (file: number, number: number) =>
     file === 0 ? `${number}` : `${moduleKeys[file - 1]}_${number}`;
-  let templateSites = 0;
+  const templates: { id: number; file: number; number: number }[] = [];
+  const templateCounts = new Int32Array(files.length + 1);
+  const siteFiles = new Set<number>();
   const regions: ProgramRegion[] = [];
   let isInRegion = false;
   const inRegion = <Compiled>(node: ts.Node, compile: () => Compiled): Compiled => {
@@ -1141,7 +1143,15 @@ export const specialize = (
     return bodyOrigins[bodyOrigins.length - 1];
   };
 
-  const getSite = (node: ts.Node) => (fileStarts.get(node.getSourceFile()) ?? 0) + node.getStart();
+  const getSite = (node: ts.Node) => {
+    const sourceFile = node.getSourceFile();
+    const file = fileNumbers.get(sourceFile) ?? 0;
+    if (file === 0 || file > files.length) {
+      return numeral((fileStarts.get(sourceFile) ?? 0) + node.getStart());
+    }
+    siteFiles.add(file);
+    return apply("+", [`SiteBase${moduleKeys[file - 1]}`, numeral(node.getStart())]);
+  };
 
   const getCallSite = (
     node: ts.CallExpression | ts.NewExpression | ts.TaggedTemplateExpression,
@@ -2558,7 +2568,9 @@ export const specialize = (
       const end = text.endsWith("${") ? text.length - 2 : text.length - 1;
       return codeUnits(text.slice(1, end).replace(/\r\n?/g, "\n"));
     });
-    templateSites += 1;
+    templateCounts[currentFile] += 1;
+    templates.push({ id: templates.length + 1, file: currentFile, number: templateCounts[currentFile] });
+    const site = templates[templates.length - 1];
     const args = argumentList(
       ts.isNoSubstitutionTemplateLiteral(template)
         ? []
@@ -2579,7 +2591,7 @@ export const specialize = (
               "f.s",
               tuple([
                 isEvalCode(node) ? apply("TemplateParse", ["f.s", "ctx.lex"]) : numeral(0),
-                numeral(templateSites),
+                getBasedNumber("Template", site.file, site.id, site.number),
               ]),
               recordOf([
                 ["TemplateCookedList", tuple(cooked)],
@@ -3457,7 +3469,7 @@ export const specialize = (
                     exceptAt(),
                     setOf(
                       hoisted.map((declaration) =>
-                        tuple(["varEnv", numeral(getSite(declaration))]),
+                        tuple(["varEnv", getSite(declaration)]),
                       ),
                     ),
                   ]),
@@ -4131,7 +4143,7 @@ export const specialize = (
       return (state, context) =>
         ifThen(
           apply("\\in", [
-            tuple([dot(context, "var"), numeral(getSite(node))]),
+            tuple([dot(context, "var"), getSite(node)]),
             dot(state, "hoisted"),
           ]),
           apply("HoistedFunctionEvaluation", [
@@ -5088,7 +5100,7 @@ export const specialize = (
               hoisted.map((declaration) =>
                 recordOf([
                   ["name", codeUnits(declaration.name?.text ?? "*default*")],
-                  ["site", numeral(getSite(declaration))],
+                  ["site", getSite(declaration)],
                 ]),
               ),
             ),
@@ -5246,7 +5258,7 @@ export const specialize = (
                     "BindingIdentifier",
                     recordOf([["name", codeUnits(declaration.name?.text ?? "*default*")]]),
                   ],
-                  ["site", numeral(getSite(declaration))],
+                  ["site", getSite(declaration)],
                 ]),
               ),
             ),
@@ -5904,11 +5916,13 @@ export const specialize = (
         .join(""),
     ),
   );
+  const getSourceTextName = (position: number) =>
+    position < files.length ? `SourceText${moduleKeys[position]}` : `SourceText${position + 1}`;
   const getSourcePosition = (offset: string) =>
     apply("+", [subscript("t", [numeral(2)]), apply("-", [offset, numeral(1)])]);
   const sourceDefinitions = [
     ...sources.map((source, position) =>
-      defineOperator(`SourceText${position + 1}`, [], string(source.value)),
+      defineOperator(getSourceTextName(position), [], string(source.value)),
     ),
     defineOperator("SourcePatches", [], tuple(sources.map((source) => getPatches(source.patches)))),
     defineOperator(
@@ -5924,7 +5938,7 @@ export const specialize = (
                 apply("StringUnits", [
                   apply("SubSeq", [
                     subscript(
-                      tuple(sources.map((_value, position) => `SourceText${position + 1}`)),
+                      tuple(sources.map((_value, position) => getSourceTextName(position))),
                       [subscript("t", [numeral(1)])],
                     ),
                     subscript("t", [numeral(2)]),
@@ -5969,6 +5983,11 @@ export const specialize = (
       ...getBaseLines("Code", codes),
       ...getBaseLines("Loop", loops),
       ...getBaseLines("Body", bodyOrigins),
+      ...getBaseLines("Template", templates),
+      ...[...siteFiles].map(
+        (file) =>
+          `SiteBase${moduleKeys[file - 1]} == ${fileStarts.get(files[file - 1].sourceFile) ?? 0}`,
+      ),
     ],
     words,
     identifiers,
