@@ -1633,7 +1633,7 @@ const chargeIsEmpty = (coverage: Coverage, set: Value): boolean | undefined => {
   }
 };
 
-// TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records or tuples asks isEmpty of each component it finds finite.
+// TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records, tuples or sequences asks isEmpty of each component it finds finite.
 export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
   if (typeof set !== "object") return isFiniteSet(set);
   switch (set.kind) {
@@ -1656,6 +1656,8 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
     case "Subset":
     case "FilteredSet":
       return chargeIsFinite(coverage, set.base);
+    case "SequenceSet":
+      return chargeIsFinite(coverage, set.base) && isChargedEmpty(coverage, set.base);
     case "FunctionSet": {
       const isDomainFinite = chargeIsFinite(coverage, set.domain);
       if (isDomainFinite && isChargedEmpty(coverage, set.domain)) return true;
