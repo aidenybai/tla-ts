@@ -1,13 +1,11 @@
 import { gen, property } from "@anomaly/tear/pbt";
-import { createVitestPropTest } from "@anomaly/tear/pbt/vitest";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect } from "vite-plus/test";
 import { TlaGraphError } from "../../src/errors";
 import { decodeGraph, encodeGraph } from "../../src/graph-codec";
 import { getHashMapOrder, getJavaHashCode, getLongHash } from "../../src/java-hash";
 import { decodeJavaUtf8, parseJavaDouble, trimJava } from "../../src/java-string";
 import { readJson, type JsonElement } from "../../src/json-reader";
-
-const propTest = createVitestPropTest(it);
+import { testProperty } from "./property-seeds";
 
 const text = gen.string({ maxLength: 12 });
 
@@ -57,7 +55,7 @@ const graphValue = gen.recursive<unknown>(
 );
 
 describe("property: JSON reader", () => {
-  propTest(
+  testProperty(
     "reads what JSON.stringify writes",
     property(jsonValue, gen.int({ min: 0, max: 3 }), (value, indent) => {
       expect(getPlainJson(readJson(JSON.stringify(value, undefined, indent)))).toEqual(value);
@@ -66,21 +64,21 @@ describe("property: JSON reader", () => {
 });
 
 describe("property: graph codec", () => {
-  propTest(
+  testProperty(
     "decodes what it encodes",
     property(graphValue, (value) => {
       expect(decodeGraph(encodeGraph(value))).toEqual(value);
     }),
   );
 
-  propTest(
+  testProperty(
     "survives a JSON round trip of the encoded graph",
     property(graphValue, (value) => {
       expect(decodeGraph(JSON.parse(JSON.stringify(encodeGraph(value))))).toEqual(value);
     }),
   );
 
-  propTest(
+  testProperty(
     "stores a number exactly or refuses it",
     property(gen.float64(), (value) => {
       if (Number.isFinite(value) && !Object.is(value, -0)) {
@@ -89,7 +87,7 @@ describe("property: graph codec", () => {
     }),
   );
 
-  propTest(
+  testProperty(
     "keeps one object for a value held twice",
     property(graphValue, (value) => {
       const holder = { first: [value], second: [value] };
@@ -102,7 +100,7 @@ describe("property: graph codec", () => {
 });
 
 describe("property: Java hashes", () => {
-  propTest(
+  testProperty(
     "hashes a concatenation as Java's polynomial does",
     property(text, text, (left, right) => {
       let power = 1;
@@ -113,7 +111,7 @@ describe("property: Java hashes", () => {
     }),
   );
 
-  propTest(
+  testProperty(
     "folds a long's halves",
     property(gen.int64(), (value) => {
       const low = Number(BigInt.asIntN(32, value));
@@ -122,7 +120,7 @@ describe("property: Java hashes", () => {
     }),
   );
 
-  propTest(
+  testProperty(
     "orders each distinct key once, by bucket",
     property(gen.array(gen.int({ min: -40, max: 40 }), { maxLength: 30 }), (keys) => {
       const ordered = getHashMapOrder(keys, (key) => key);
@@ -139,7 +137,7 @@ describe("property: Java strings", () => {
     maxLength: 3,
   });
 
-  propTest(
+  testProperty(
     "trims to the same text however it is padded",
     property(text, padding, padding, (value, before, after) => {
       const trimmed = trimJava(value);
@@ -150,7 +148,7 @@ describe("property: Java strings", () => {
     }),
   );
 
-  propTest(
+  testProperty(
     "parses every double it can print",
     property(
       gen.float64(),
@@ -163,7 +161,7 @@ describe("property: Java strings", () => {
     ),
   );
 
-  propTest(
+  testProperty(
     "parses a hexadecimal double as its mantissa times a power of two",
     property(
       gen.int({ min: 0, max: 0xfffff }),
@@ -178,7 +176,7 @@ describe("property: Java strings", () => {
     ),
   );
 
-  propTest(
+  testProperty(
     "decodes well-formed UTF-8 to the string it encodes",
     property(gen.string({ maxLength: 20, charset: "unicode" }), (value) => {
       const wellFormed = value.toWellFormed();
@@ -186,7 +184,7 @@ describe("property: Java strings", () => {
     }),
   );
 
-  propTest(
+  testProperty(
     "decodes any bytes after well-formed text without losing the text",
     property(
       gen.string({ maxLength: 6, charset: "unicode" }),
