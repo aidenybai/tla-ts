@@ -26,7 +26,9 @@ export const CopyButton = (props: CopyButtonProps) => {
         >
           <CopyIcon status={copy.status} />
         </Tooltip.Trigger>
-        <Tooltip.Content>{COPY_STATUS_TEXT[copy.status] || "Copy"}</Tooltip.Content>
+        <Tooltip.Content>
+          <span className="min-w-[6ch] text-center">{COPY_STATUS_TEXT[copy.status] || "Copy"}</span>
+        </Tooltip.Content>
       </Tooltip.Root>
       <span role="status" className="sr-only">
         {COPY_STATUS_TEXT[copy.status]}
