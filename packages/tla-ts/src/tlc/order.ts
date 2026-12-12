@@ -6,6 +6,7 @@ import {
   type Definition,
   type Expression,
   getChildren,
+  type Instance,
   type Module,
   type SourceLocation,
 } from "../ast";
@@ -99,6 +100,11 @@ interface ModuleUnit {
   location: SourceLocation;
   apply: (table: SymbolTable) => void;
 }
+
+const sortUnits = (units: ModuleUnit[]) =>
+  units.sort((left, right) =>
+    isBefore(left.location, right.location) ? -1 : isBefore(right.location, left.location) ? 1 : 0,
+  );
 
 const SEMANTIC_PRELUDE = ["LAMBDA", "$$InAssume", "nullODN", "nullOpArg", "nullLabelNode"];
 
@@ -712,27 +718,20 @@ const createContexts = (getParsed: ModuleSet) => {
       });
     }
     for (const instance of module.instances) {
-      units.push({
-        location: instance.location,
-        apply: (table) => {
-          const prefix = instance.name === undefined ? "" : `${instance.name}!`;
-          for (const entry of getInstancedEntries(getContext(instance.module))) {
-            if (entry.isLocal) continue;
-            table.put(createEntry(`${prefix}${entry.name}`, entry.kind, instance.isLocal));
-          }
-          if (instance.name !== undefined) {
-            table.put(createEntry(instance.name, "definition", instance.isLocal));
-          }
-        },
-      });
+      units.push({ location: instance.location, apply: (table) => putInstance(table, instance) });
     }
-    return units.sort((left, right) =>
-      isBefore(left.location, right.location)
-        ? -1
-        : isBefore(right.location, left.location)
-          ? 1
-          : 0,
-    );
+    return sortUnits(units);
+  };
+
+  const putInstance = (table: SymbolTable, instance: Instance) => {
+    const prefix = instance.name === undefined ? "" : `${instance.name}!`;
+    for (const entry of getInstancedEntries(getContext(instance.module))) {
+      if (entry.isLocal) continue;
+      table.put(createEntry(`${prefix}${entry.name}`, entry.kind, instance.isLocal));
+    }
+    if (instance.name !== undefined) {
+      table.put(createEntry(instance.name, "definition", instance.isLocal));
+    }
   };
 
   const contexts = new Map<string, SymbolTable>();
@@ -764,6 +763,22 @@ const createContexts = (getParsed: ModuleSet) => {
     getOwnEntries: (name: string | undefined) => {
       const table = getContext(name);
       return table.inserted.slice(table.ownStart);
+    },
+    getLetOrder: (definitions: Definition[], instances: Instance[]) => {
+      const table = createSymbolTable();
+      const units = [
+        ...definitions.map((definition): ModuleUnit => ({
+          location: definition.location,
+          apply: (letTable) =>
+            letTable.put(createEntry(getCanonicalName(definition.name), "definition", false)),
+        })),
+        ...instances.map((instance): ModuleUnit => ({
+          location: instance.location,
+          apply: (letTable) => putInstance(letTable, instance),
+        })),
+      ];
+      for (const unit of sortUnits(units)) unit.apply(table);
+      return table.enumerate().map((entry) => entry.name);
     },
   };
 };
@@ -920,6 +935,7 @@ export interface TlcOrder {
   getDefinitionOrder: (module: string | undefined) => string[];
   getInstanceDeclarations: (module: string) => string[];
   getInstanceDefinitions: (module: string) => string[];
+  getLetOrder: (definitions: Definition[], instances: Instance[]) => string[];
   hasInstancedDefinition: (module: string) => boolean;
   getInnerModuleOrder: (module: string | undefined) => string[];
   createDefinitionOrder: () => (name: string | undefined) => string[];
@@ -962,6 +978,7 @@ export const createTlcOrder = (
         .map((entry) => entry.name),
     getInstanceDefinitions: (module) =>
       getInstancedEntries(getContexts().getContext(module)).map((entry) => entry.name),
+    getLetOrder: (definitions, instances) => getContexts().getLetOrder(definitions, instances),
     hasInstancedDefinition: (module) =>
       getInstancedEntries(getContexts().getContext(module)).some(
         (entry) => entry.kind === "definition" && !entry.isLocal,

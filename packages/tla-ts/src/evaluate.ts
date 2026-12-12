@@ -172,6 +172,7 @@ import {
   someSubset,
   stopFirstAttempt,
 } from "./values";
+import type { TlcOrder } from "./tlc/order";
 import type { RandomInterval } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
@@ -349,6 +350,7 @@ export interface Environment {
   instances: InstanceLevels;
   recursiveSections: WeakMap<Definition, SectionMember[]>;
   runtimeModules: ReadonlySet<string>;
+  getLetOrder: TlcOrder["getLetOrder"];
   definitionThunks: WeakSet<Thunk>;
   recursiveLetBodies: WeakSet<Expression>;
   keptLazyExpressions: WeakSet<Expression>;

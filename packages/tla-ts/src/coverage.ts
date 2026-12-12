@@ -30,8 +30,8 @@ import {
 import type { Environment, Scope } from "./evaluate";
 import { getRootKey } from "./root-key";
 import { describeNode } from "./describe-expression";
-import { getJavaHashCode } from "./java-hash";
 import { getTlcFingerprint } from "./tlc/fingerprint";
+import { resolveSynonym } from "./tlc/jar-data";
 import {
   compareValues,
   createSetOperation,
@@ -368,24 +368,6 @@ const getStartRange = (location: SourceLocation, last: SourceRange | undefined) 
     end: last.end,
   };
 
-const getHashtableOrder = (definitions: Definition[]) => {
-  let buckets = Array.from({ length: 11 }, (): Definition[] => []);
-  for (let count = 0; count < definitions.length; count++) {
-    const definition = definitions[count];
-
-    if (count >= Math.floor(buckets.length * 0.75)) {
-      const grown = Array.from({ length: buckets.length * 2 + 1 }, (): Definition[] => []);
-      for (let index = buckets.length - 1; index >= 0; index--) {
-        for (const entry of buckets[index])
-          grown[(getJavaHashCode(entry.name) & 0x7fffffff) % grown.length].unshift(entry);
-      }
-      buckets = grown;
-    }
-    buckets[(getJavaHashCode(definition.name) & 0x7fffffff) % buckets.length].unshift(definition);
-  }
-  return buckets.toReversed().flat();
-};
-
 const bindNames = (
   names: string[],
   locals: Local | undefined,
@@ -470,6 +452,7 @@ export const buildCoverage = (
   const walking: Definition[] = [];
   const letBodies = new Map<Expression, Expression>();
   const applications = new Map<Expression, number[]>();
+  const instancedTops = new Map<number, number[]>();
   let unadopted: Expression | undefined;
 
   const resolve = (expression: Expression, name: string, locals: Local | undefined) => {
@@ -685,10 +668,24 @@ export const buildCoverage = (
           }
         }
         if (!environment.boundSubstitutions.lets.has(expression)) {
-          const instanced: number[] = [];
-          for (const definition of getHashtableOrder(expression.definitions)) {
-            // SANY's LetInNode holds the definitions a LET instance exports, not the copies they call.
-            if (definition.name === SELECTION_NAME || isCalledCopy(definition)) continue;
+          const parent = stack.at(-1) ?? -1;
+          const instanced = instancedTops.get(parent) ?? [];
+          instancedTops.set(parent, instanced);
+          // SANY's LetInNode holds the definitions a LET instance exports, not the copies they call or its substitutions.
+          const held = new Map(
+            expression.definitions
+              .filter(
+                (definition) =>
+                  definition.name !== SELECTION_NAME &&
+                  !isCalledCopy(definition) &&
+                  !("isLetSubstitute" in definition),
+              )
+              .map((definition) => [resolveSynonym(definition.name), definition]),
+          );
+          const own = [...held.values()].filter((definition) => !isInstantiated(definition));
+          for (const name of environment.getLetOrder(own, expression.instances ?? [])) {
+            const definition = held.get(name);
+            if (definition === undefined) continue;
             const start = coverage.expressions.length;
             walkDefinition({ definition, scope: inner });
             if (!isInstantiated(definition)) continue;

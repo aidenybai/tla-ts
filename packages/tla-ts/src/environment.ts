@@ -2636,6 +2636,7 @@ export const createEnvironment = (
     instances: instanceLevels.instances,
     recursiveSections,
     runtimeModules: new Set(options.preparedModules?.map((prepared) => prepared.name)),
+    getLetOrder: order.getLetOrder,
     definitionThunks: new WeakSet(),
     recursiveLetBodies: new WeakSet(),
     keptLazyExpressions: new WeakSet(),
