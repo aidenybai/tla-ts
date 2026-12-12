@@ -1636,6 +1636,100 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("reads indexed properties during array methods", () => {
+  it("visits an inherited getter once and distinguishes undefined from a hole", async () => {
+    const source = `const list = [, 2, , 4];
+const prototype = Object.create(Array.prototype);
+let reads = 0;
+Object.defineProperty(prototype, "0", {
+  get() {
+    if (this !== list) throw new Error("wrong receiver");
+    reads++;
+    delete this[1];
+    this[2] = undefined;
+    return 7;
+  }
+});
+Object.setPrototypeOf(list, prototype);
+const values = list.map((value, index) => value === undefined ? index : value);
+if (reads !== 1 || values[0] !== 7 || 1 in values || values[2] !== 2 || values[3] !== 4) {
+  throw new Error("missing index");
+}
+let seen = "";
+const found = list.find((value, index) => {
+  seen += index;
+  return index === 1;
+});
+if (reads !== 2 || seen !== "01" || found !== undefined) throw new Error("find");`;
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCrossed(native, ["ArrayBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("starts either reduction with the first present element even when it is undefined", async () => {
+    const source = `let log = "";
+const report = (previous, value, index) => {
+  log += previous + ":" + value + ":" + index + "|";
+  return index;
+};
+const list = [, undefined, , 3, undefined, ,];
+const left = list.reduce(report);
+const right = list.reduceRight(report);
+if (left !== 4 || right !== 1 ||
+    log !== "undefined:3:3|3:undefined:4|undefined:3:3|3:undefined:1|") {
+  throw new Error("initial value");
+}`;
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCrossed(native, ["ArrayBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+});
+
+describe("concatenates arrays in the step engine", () => {
+  it("reads each array after the previous one's getters have run", async () => {
+    const source = `const first = [, 2];
+const next = [, 4];
+const last = [5];
+Object.defineProperty(first, "0", {
+  get() {
+    next.length = 3;
+    last[Symbol.isConcatSpreadable] = false;
+    return 1;
+  }
+});
+const values = first.concat(next, last, undefined);
+if (values.length !== 7 || values[0] !== 1 || values[1] !== 2 || values[3] !== 4 ||
+    2 in values || 4 in values || values[5] !== last || !(6 in values)) throw new Error("copy");`;
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCrossed(native, ["ArrayBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("stops at a throwing index before checking the next array", async () => {
+    const source = `const first = [1, 2];
+const next = [3];
+let calls = "";
+Object.defineProperty(first, "1", { get() { calls += "a"; throw 42; } });
+Object.defineProperty(next, Symbol.isConcatSpreadable, { get() { calls += "b"; } });
+try { first.concat(next); } catch (error) { calls += error; }
+if (calls !== "a42") throw new Error("order");`;
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["ArrayBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+});
+
 describe("spreads, maps and slices arrays natively", () => {
   const getSource = (expected: number) =>
     `const items = [1, 2, 3, 4];

@@ -113,8 +113,9 @@ const INDEX_KEY = /^(?:0|[1-9]\d*)$/;
 const NO_ENVIRONMENT = 0;
 
 const NONE: unique symbol = Symbol("none");
+const HOLE: unique symbol = Symbol("hole");
 const SCANNED_INDICES = 100;
-const CREATE_LIST_FROM_ARRAY_LIKE_LIMIT = 10_000_000;
+const ARRAY_LIKE_LIMIT = 10_000_000;
 
 const isPrimitive = (value: NativeValue) =>
   typeof value === "string" ||
@@ -498,6 +499,11 @@ export const createNativePorts = (program: Program): NativePorts => {
   const isKey = (key: NativeValue): key is NKey => typeof key === "string" || key instanceof NSym;
   const toKey = (name: NativeValue): NKey | undefined =>
     isKey(name) ? name : typeof name === "number" ? String(name) : undefined;
+  const getDescriptorValue = (descriptor: NDesc, receiver: NativeValue): Result => {
+    if (isData(descriptor)) return descriptor.value;
+    if (descriptor.get === undefined) return undefined;
+    return crossing("Call", ["state", "n", "n", "n"], [STATE, descriptor.get, receiver, []]);
+  };
   const getV = (start: NObj, key: NativeValue, receiver: NativeValue): Result => {
     if (!isKey(key)) {
       return crossing("GetV", ["state", "n", "n", "n"], [STATE, start, key, receiver]);
@@ -523,9 +529,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         current = proto;
         continue;
       }
-      if (isData(descriptor)) return descriptor.value;
-      if (descriptor.get === undefined) return undefined;
-      return crossing("Call", ["state", "n", "n", "n"], [STATE, descriptor.get, receiver, []]);
+      return getDescriptorValue(descriptor, receiver);
     }
   };
   const getStringIndex = (id: number, key: NKey) => {
@@ -890,15 +894,29 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (getType(found.value) === "import") return getImported(found.value);
     return found.init ? found.value : NONE;
   };
-  const hasOrdinaryProperty = (start: NObj, key: NKey): boolean | undefined => {
+  const getOrdinaryProperty = (start: NObj, key: NKey): NDesc | undefined | typeof NONE => {
     for (let current = start; ;) {
       const objectClass = heap().getClass(current.id);
-      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return undefined;
-      if (heap().getOwn(current.id, key) !== undefined) return true;
+      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
+      const own = heap().getOwn(current.id, key);
+      if (own !== undefined) return own;
       const proto = heap().getProto(current.id);
-      if (!(proto instanceof NObj)) return false;
+      if (!(proto instanceof NObj)) return undefined;
       current = proto;
     }
+  };
+  const getChainData = (
+    target: NObj,
+    key: NKey,
+    missing: NativeValue = undefined,
+  ): NativeValue | typeof NONE => {
+    const property = getOrdinaryProperty(target, key);
+    if (property === undefined) return missing;
+    return property !== NONE && isData(property) ? property.value : NONE;
+  };
+  const hasOrdinaryProperty = (start: NObj, key: NKey) => {
+    const property = getOrdinaryProperty(start, key);
+    return property === NONE ? undefined : property !== undefined;
   };
   define(
     "IdentifierValue",
@@ -2165,6 +2183,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const iteratorSymbol = getSymbol("SymIterator@ESRuntime");
   const speciesSymbol = getSymbol("SymSpecies@ESRuntime");
+  const spreadableSymbol = getSymbol("SymIsConcatSpreadable@ESRuntime");
 
   const iterate = (context: NativeValue, value: NativeValue): typeof ABRUPT =>
     abrupt(new NCompletion("iterate", value, registers.constants.empty, context));
@@ -2600,22 +2619,9 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const readDescriptor = (target: NativeValue): NDesc | undefined => {
     if (!(target instanceof NObj)) return undefined;
-    const read = (field: string): NativeValue | undefined | typeof NONE => {
-      for (
-        let current: NativeValue = target;
-        current instanceof NObj;
-        current = heap().getProto(current.id)
-      ) {
-        const objectClass = heap().getClass(current.id);
-        if (GET_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
-        const own = heap().getOwn(current.id, field);
-        if (own !== undefined) return isData(own) ? own.value : NONE;
-      }
-      return ABSENT;
-    };
     const values: NativeValue[] = [];
     for (const field of DESCRIPTOR_FIELDS) {
-      const found = read(field);
+      const found = getChainData(target, field, ABSENT);
       if (found === NONE) return undefined;
       values.push(found);
     }
@@ -3016,6 +3022,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
     }
     if (builtin === "ArrayIterator" && method === "next") return arrayIteratorNext(thisValue);
+    if (builtin === "Array" && method === "concat") return concatArray(thisValue, args);
     if (builtin === "Array" && method === "map") return mapArray(thisValue, first, second);
     if (builtin === "Array" && method === "isArray") {
       if (!(first instanceof NObj)) return false;
@@ -3427,7 +3434,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       typeof length.value !== "number" ||
       !Number.isInteger(length.value) ||
       length.value < 0 ||
-      length.value > CREATE_LIST_FROM_ARRAY_LIKE_LIMIT
+      length.value > ARRAY_LIKE_LIMIT
     ) {
       return NONE;
     }
@@ -3483,33 +3490,41 @@ export const createNativePorts = (program: Program): NativePorts => {
     },
   );
 
-  const visitArray = (
-    method: string,
-    target: NativeValue,
-    callback: NativeValue,
-    thisArg: NativeValue,
-  ): Result | typeof NONE => {
-    if (
-      !(target instanceof NObj) ||
-      heap().getClass(target.id) !== "array" ||
-      !isCallable(callback)
-    ) {
-      return NONE;
-    }
+  const getOrdinaryLength = (target: NativeValue) => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return undefined;
     for (
       let current: NativeValue = target;
       current instanceof NObj;
       current = heap().getProto(current.id)
     ) {
       const objectClass = heap().getClass(current.id);
-      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
+      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return undefined;
     }
     const length = heap().getOwn(target.id, "length");
-    if (length === undefined || !isData(length) || typeof length.value !== "number") return NONE;
-    for (let index = 0; index < length.value; index++) {
-      const key = String(index);
-      if (method !== "find" && !hasIndex(target, key)) continue;
-      const value = checkFetched(getV(target, key, target));
+    return length !== undefined && isData(length) && typeof length.value === "number"
+      ? length.value
+      : undefined;
+  };
+  const getArrayElement = (array: NObj, index: number): Result | typeof HOLE => {
+    const property = getOrdinaryProperty(array, String(index));
+    if (property === NONE) throw new TlaStepEngineFallback("an array whose prototype went exotic");
+    return property === undefined ? HOLE : checkFetched(getDescriptorValue(property, array));
+  };
+  const visitArray = (
+    method: string,
+    target: NativeValue,
+    callback: NativeValue,
+    thisArg: NativeValue,
+  ): Result | typeof NONE => {
+    const length = getOrdinaryLength(target);
+    if (length === undefined || !isCallable(callback)) return NONE;
+    const array = toObject(target);
+    for (let index = 0; index < length; index++) {
+      const value =
+        method === "find"
+          ? checkFetched(getV(array, String(index), array))
+          : getArrayElement(array, index);
+      if (value === HOLE) continue;
       if (value === ABRUPT) return ABRUPT;
       const result = callFunction(callback, thisArg, [value, index, target]);
       if (result === ABRUPT) return ABRUPT;
@@ -3597,34 +3612,6 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     },
   );
-  const getOrdinaryLength = (target: NativeValue) => {
-    if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return undefined;
-    for (
-      let current: NativeValue = target;
-      current instanceof NObj;
-      current = heap().getProto(current.id)
-    ) {
-      const objectClass = heap().getClass(current.id);
-      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return undefined;
-    }
-    const length = heap().getOwn(target.id, "length");
-    return length !== undefined && isData(length) && typeof length.value === "number"
-      ? length.value
-      : undefined;
-  };
-  const getChainData = (target: NObj, key: NKey): NativeValue | typeof NONE => {
-    for (
-      let current: NativeValue = target;
-      current instanceof NObj;
-      current = heap().getProto(current.id)
-    ) {
-      const objectClass = heap().getClass(current.id);
-      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
-      const own = heap().getOwn(current.id, key);
-      if (own !== undefined) return isData(own) ? own.value : NONE;
-    }
-    return undefined;
-  };
   const hasNoReturnMethod = (iteratorRecord: Value) => {
     const iterator = fromTla(getFieldOf(iteratorRecord, FIELDS.iterator));
     const method = iterator instanceof NObj ? getChainData(iterator, "return") : NONE;
@@ -3652,6 +3639,57 @@ export const createNativePorts = (program: Program): NativePorts => {
     heap().putOwn(id, "length", dataDesc(length, true, false, false));
     return heap().getRef(id);
   };
+  const copyArrayElements = (
+    source: NObj,
+    first: number,
+    count: number,
+    target: NObj,
+    offset: number,
+  ): NObj | typeof ABRUPT => {
+    for (let index = 0; index < count; index++) {
+      const value = getArrayElement(source, first + index);
+      if (value === HOLE) continue;
+      if (value === ABRUPT) return ABRUPT;
+      if (createDataPropertyOrThrow(target, String(offset + index), value) === ABRUPT) {
+        return ABRUPT;
+      }
+    }
+    return target;
+  };
+  const getConcatLength = (item: NObj) => {
+    const length = getOrdinaryLength(item);
+    return length !== undefined && length <= ARRAY_LIKE_LIMIT ? length : undefined;
+  };
+  const concatArray = (target: NativeValue, args: NativeValue[]): Result | typeof NONE => {
+    if (!(target instanceof NObj) || getConcatLength(target) === undefined) return NONE;
+    for (let index = 0; index < args.length; index++) {
+      const item = args[index];
+      if (item instanceof NObj && getConcatLength(item) === undefined) return NONE;
+    }
+    const made = arraySpeciesCreate(target, 0);
+    if (made === NONE) return NONE;
+    let length = 0;
+    for (let index = -1; index < args.length; index++) {
+      const item = index < 0 ? target : args[index];
+      const spread =
+        item instanceof NObj ? checkFetched(getV(item, spreadableSymbol, item)) : false;
+      if (spread === ABRUPT) return ABRUPT;
+      if (item instanceof NObj && (spread === undefined || toBoolean(spread))) {
+        const count = getConcatLength(item);
+        if (count === undefined) throw new TlaStepEngineFallback("an array changed during concat");
+        if (length + count > Number.MAX_SAFE_INTEGER)
+          return crossing("ThrowTypeError", ["state"], [STATE]);
+        if (copyArrayElements(item, 0, count, made, length) === ABRUPT) return ABRUPT;
+        length += count;
+      } else {
+        if (length === Number.MAX_SAFE_INTEGER)
+          return crossing("ThrowTypeError", ["state"], [STATE]);
+        if (createDataPropertyOrThrow(made, String(length), item) === ABRUPT) return ABRUPT;
+        length++;
+      }
+    }
+    return setLength(made, length, made);
+  };
   const mapArray = (
     target: NativeValue,
     callback: NativeValue,
@@ -3659,16 +3697,16 @@ export const createNativePorts = (program: Program): NativePorts => {
   ): Result | typeof NONE => {
     const length = getOrdinaryLength(target);
     if (length === undefined || !isCallable(callback)) return NONE;
-    const made = arraySpeciesCreate(toObject(target), length);
+    const source = toObject(target);
+    const made = arraySpeciesCreate(source, length);
     if (made === NONE) return NONE;
     for (let index = 0; index < length; index++) {
-      const key = String(index);
-      if (!hasIndex(toObject(target), key)) continue;
-      const value = checkFetched(getV(toObject(target), key, target));
+      const value = getArrayElement(source, index);
+      if (value === HOLE) continue;
       if (value === ABRUPT) return ABRUPT;
       const result = callFunction(callback, thisArg, [value, index, target]);
       if (result === ABRUPT) return ABRUPT;
-      if (createDataPropertyOrThrow(made, key, result) === ABRUPT) return ABRUPT;
+      if (createDataPropertyOrThrow(made, String(index), result) === ABRUPT) return ABRUPT;
     }
     return made;
   };
@@ -3682,36 +3720,19 @@ export const createNativePorts = (program: Program): NativePorts => {
     const first = getRelativeIndex(start, length, 0);
     const final = getRelativeIndex(end, length, length);
     const count = Math.max(final - first, 0);
-    const made = arraySpeciesCreate(toObject(target), count);
-    if (made === NONE) return NONE;
-    for (let index = first; index < final; index++) {
-      const key = String(index);
-      if (!hasIndex(toObject(target), key)) continue;
-      const value = checkFetched(getV(toObject(target), key, target));
-      if (value === ABRUPT) return ABRUPT;
-      if (createDataPropertyOrThrow(made, String(index - first), value) === ABRUPT) {
-        return ABRUPT;
-      }
-    }
-    heap().putOwn(made.id, "length", dataDesc(count, true, false, false));
-    return made;
-  };
-  const hasIndex = (target: NObj, key: string) => {
-    const isPresent = hasOrdinaryProperty(target, key);
-    if (isPresent === undefined)
-      throw new TlaStepEngineFallback("an array whose prototype went exotic");
-    return isPresent;
+    const source = toObject(target);
+    const made = arraySpeciesCreate(source, count);
+    return made === NONE ? NONE : copyArrayElements(source, first, count, made, 0);
   };
   const moveIndex = (target: NObj, source: number, destination: number): Result => {
-    const sourceKey = String(source);
-    const destinationKey = String(destination);
-    if (!hasIndex(target, sourceKey)) {
+    const value = getArrayElement(target, source);
+    if (value === HOLE) {
       return dropIndex(target.id, destination)
         ? true
         : crossing("ThrowTypeError", ["state"], [STATE]);
     }
-    const value = checkFetched(getV(target, sourceKey, target));
     if (value === ABRUPT) return ABRUPT;
+    const destinationKey = String(destination);
     const written = setV(target, destinationKey, value, target);
     if (written === false)
       return crossing("SetFailure", ["state", "n", "n"], [STATE, target, destinationKey]);
@@ -3737,14 +3758,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const array = toObject(target);
     const made = arraySpeciesCreate(array, deleteCount);
     if (made === NONE) return NONE;
-    for (let index = first; index < first + deleteCount; index++) {
-      const key = String(index);
-      if (!hasIndex(array, key)) continue;
-      const value = checkFetched(getV(array, key, target));
-      if (value === ABRUPT) return ABRUPT;
-      if (createDataPropertyOrThrow(made, String(index - first), value) === ABRUPT) return ABRUPT;
-    }
-    heap().putOwn(made.id, "length", dataDesc(deleteCount, true, false, false));
+    if (copyArrayElements(array, first, deleteCount, made, 0) === ABRUPT) return ABRUPT;
     const moveCount = length - deleteCount - first;
     if (itemCount < deleteCount) {
       for (let index = 0; index < moveCount; index++) {
@@ -3884,23 +3898,16 @@ export const createNativePorts = (program: Program): NativePorts => {
     const object = toObject(target);
     const step = method === "reduce" ? 1 : -1;
     const bound = method === "reduce" ? length : -1;
-    let index = method === "reduce" ? 0 : length - 1;
-    let accumulator: Result = args.length > 1 ? args[1] : undefined;
-    if (args.length < 2) {
-      while (index !== bound && !hasIndex(object, String(index))) {
-        index += step;
-      }
-      if (index === bound) return NONE;
-      accumulator = checkFetched(getV(object, String(index), target));
-      if (accumulator === ABRUPT) return ABRUPT;
-      index += step;
-    }
-    for (; index !== bound; index += step) {
-      const key = String(index);
-      if (!hasIndex(object, key)) continue;
-      const value = checkFetched(getV(object, key, target));
+    const first = method === "reduce" ? 0 : length - 1;
+    let accumulator: Result | typeof NONE = args.length > 1 ? args[1] : NONE;
+    for (let index = first; index !== bound; index += step) {
+      const value = getArrayElement(object, index);
+      if (value === HOLE) continue;
       if (value === ABRUPT) return ABRUPT;
-      accumulator = callFunction(callback, undefined, [accumulator, value, index, target]);
+      accumulator =
+        accumulator === NONE
+          ? value
+          : callFunction(callback, undefined, [accumulator, value, index, target]);
       if (accumulator === ABRUPT) return ABRUPT;
     }
     return accumulator;
@@ -4065,9 +4072,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     const object = toObject(target);
     const items: NativeValue[] = [];
     for (let index = 0; index < length; index++) {
-      const key = String(index);
-      if (!hasIndex(object, key)) continue;
-      const value = checkFetched(getV(object, key, target));
+      const value = getArrayElement(object, index);
+      if (value === HOLE) continue;
       if (value === ABRUPT) return ABRUPT;
       items.push(value);
     }
