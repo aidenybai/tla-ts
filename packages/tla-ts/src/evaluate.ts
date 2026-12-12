@@ -2660,10 +2660,12 @@ const traceEvaluator =
       if (error instanceof Error) callStack.failures.set(error, expression);
       const receiver =
         error instanceof TlaWarningAsError ? undefined : getReceiver(expression, callStack);
-      const received =
-        receiver && !getChildren(expression).some((child) => child === failed)
-          ? getChildValue(callStack, receiver)
-          : undefined;
+      const isChildFailure =
+        getChildren(expression).some((child) => child === failed) ||
+        (expression.kind === "FunctionApplication" &&
+          failed?.kind === "Tuple" &&
+          failed.elements === expression.args);
+      const received = receiver && !isChildFailure ? getChildValue(callStack, receiver) : undefined;
       callStack.childExpressions.length = childStart;
       callStack.childValues.length = childStart;
       freezeCallStack(
@@ -2707,6 +2709,7 @@ export const freezeCallStack = (
   callStack.isFrozen = true;
 };
 
+// Deviation from TLC: CallStackTool#setSource writes the source onto a shared value, such as a cached IntValue or BoolValue.TRUE, so TLC names the source of one 3 for every 3.
 export const getValueSources = (callStack: CallStack, values: (Value | undefined)[]) =>
   [...new Set(values)].flatMap((item) => {
     const source = typeof item === "object" ? callStack.sources.get(item) : undefined;

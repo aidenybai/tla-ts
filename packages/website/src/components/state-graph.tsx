@@ -1,3 +1,4 @@
+import { IconX } from "@pierre/icons";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
@@ -23,6 +24,7 @@ interface StateRowProps {
   indent: number;
   gutter: number;
   isDimmed: boolean;
+  isSelected: boolean;
 }
 
 const StateRow = memo((props: StateRowProps) => {
@@ -81,16 +83,15 @@ const StateRow = memo((props: StateRowProps) => {
       <button
         type="button"
         data-state-id={props.row.state.id}
-        title={props.row.state.text}
+        aria-pressed={props.isSelected}
         className={cn(
-          "relative max-w-full cursor-pointer truncate rounded-md border px-2 py-0.5 font-mono outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          props.row.state.isFailing
-            ? "border-transparent bg-destructive/15 text-destructive"
-            : "bg-card text-foreground",
+          "relative flex max-w-full cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-faint focus-visible:outline-solid aria-pressed:border-faint",
+          props.row.state.isFailing ? "border-transparent bg-destructive/15" : "bg-card",
           props.isDimmed && "opacity-50",
         )}
       >
-        {props.row.state.change}
+        {props.row.state.isFailing && <IconX className="size-3 shrink-0 text-destructive" />}
+        <span className="min-w-0 truncate">{props.row.state.change}</span>
       </button>
     </li>
   );
@@ -99,6 +100,7 @@ const StateRow = memo((props: StateRowProps) => {
 interface StateGraphProps {
   search: Search;
   path: SearchState[];
+  selectedId: string | undefined;
   onHover: (stateId: string | undefined) => void;
   onSelect: (state: SearchState) => void;
   className?: string;
@@ -195,6 +197,7 @@ const StateGraphRoot = (props: StateGraphProps) => {
             indent={indent}
             gutter={gutter}
             isDimmed={pathIds.size > 0 && !pathIds.has(graph.rows[item.index].state.id)}
+            isSelected={graph.rows[item.index].state.id === props.selectedId}
           />
         ))}
       </ol>
