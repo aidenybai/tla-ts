@@ -401,6 +401,7 @@ describe("a worker's states", () => {
   });
 
   it("decode values into about the memory of the values they came from", () => {
+    // HACK: Node exposes gc only to a context made after --expose-gc is set, so a heap reading can't collect garbage first otherwise.
     setFlagsFromString("--expose-gc");
     const collectGarbage: unknown = runInNewContext("gc");
     const getUsed = () => {
