@@ -4164,7 +4164,9 @@ const compileSetComprehension = (
       const base = evaluateSet(context);
       normalizeChoices(base, expression);
       const bound = getChargedBound(coverage, base, true, () =>
-        getNormalizedElements(base, set, context.environment.runtime.version),
+        getChargedElements(coverage, base, () =>
+          getNormalizedElements(base, set, context.environment.runtime.version),
+        ),
       );
       return choose(context, bound.elements, createBoundEnumerator(coverage, bound));
     };

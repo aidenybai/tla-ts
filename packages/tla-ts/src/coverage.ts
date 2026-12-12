@@ -7,7 +7,7 @@ import {
   type SourceLocation,
   type SourceRange,
 } from "./ast";
-import { formatRange } from "./errors";
+import { formatRange, TlaSetBoundError } from "./errors";
 import {
   frameSubstitutions,
   getActionPredicate,
@@ -41,6 +41,7 @@ import {
   getEnumeratedDomainSize,
   getDrawnSet,
   getLazySubsetCount,
+  getMaximumSetSize,
   getStreamedElements,
   getValueNode,
   isChargedMember,
@@ -1731,7 +1732,7 @@ interface DrainedBound {
 
 export type ChargedBound = ListedBound | DrainedBound;
 
-// TLC's enumerator charges each element it draws before the comparison that fails, where tla-ts lists the elements before it charges them.
+// TLC's enumerator charges each element it draws before the enumeration fails, where tla-ts lists the elements before it charges them.
 export const getChargedElements = <Elements>(
   coverage: Coverage,
   set: Value,
@@ -1740,11 +1741,17 @@ export const getChargedElements = <Elements>(
   try {
     return getElements();
   } catch (error) {
+    const isBounded = error instanceof TlaSetBoundError;
     const enumerator =
-      typeof set === "object" && set.kind === "SetOperation"
-        ? createIntersectionEnumerator(coverage, set)
-        : undefined;
-    while (enumerator?.next());
+      typeof set !== "object"
+        ? undefined
+        : set.kind === "SetOperation"
+          ? createIntersectionEnumerator(coverage, set)
+          : isBounded
+            ? createProductSetEnumerator(coverage, set, undefined)
+            : undefined;
+    const limit = isBounded ? getMaximumSetSize() : Infinity;
+    for (let kept = 0; kept <= limit && enumerator?.next(); kept++);
     throw error;
   }
 };
