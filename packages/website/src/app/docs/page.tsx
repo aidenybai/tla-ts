@@ -29,6 +29,7 @@ const Page = (props: PageProps) => {
           <Reader.Title>{chapter.title}</Reader.Title>
           <ContentBlocks blocks={[{ kind: "paragraph", text: chapter.summary }]} />
         </Reader.Heading>
+        {(slug === "introduction" || slug === "quickstart") && <Docs.Counter />}
         <Reader.Body>
           <ContentBlocks blocks={chapter.blocks} />
           <Content sections={chapter.sections} />
