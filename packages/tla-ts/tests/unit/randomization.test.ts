@@ -661,6 +661,45 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
   );
 
   it.each([
+    ["an invariant two steps in", "n < 5", "Inv == n < 2", "INVARIANT Inv", ["147"]],
+    ["an invariant one step in", "n < 5", "Inv == n < 1", "INVARIANT Inv", ["441"]],
+    ["a deadlock", "n < 1", "", "", ["441"]],
+    ["an action property", "n < 5", "Act == [][n' < 1]_<<n, s>>", "PROPERTY Act", ["441"]],
+    [
+      "an invariant with an ALIAS",
+      "n < 5",
+      'Inv == n < 1\nAl == [n |-> n, s |-> s, p |-> PrintT(<<"alias", n>>)]',
+      "INVARIANT Inv\nALIAS Al",
+      ["147"],
+    ],
+    [
+      "an invariant of a successor outside the constraint",
+      "n < 5",
+      "Inv == n < 2\nBound == n < 2",
+      "INVARIANT Inv\nCONSTRAINT Bound",
+      ["147"],
+    ],
+    [
+      "an invariant of an initial state's successor outside the constraint, with an ALIAS",
+      "n < 5",
+      'Inv == n < 1\nBound == n < 1\nAl == [n |-> n, s |-> s, p |-> PrintT(<<"alias", n>>)]',
+      "INVARIANT Inv\nCONSTRAINT Bound\nALIAS Al",
+      ["147", '<<"next", 0>>'],
+    ],
+  ])(
+    "rebuilds no step after a random initial state it draws again and misses for the postcondition of %s, as TLC's getTrace stops at the missing state",
+    async (_title, guard, definitions, config, traceOutput) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES n, s\nInit == n = 0 /\\ s = RandomElement(1..1000) /\\ PrintT(s)\nNext == ${guard} /\\ n' = n + 1 /\\ s' = s /\\ PrintT(<<"next", n>>)\n${definitions}\n====`,
+        config: `INIT Init\nNEXT Next\n${config}`,
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect(result.violation?.traceOutput).toEqual(traceOutput);
+    },
+  );
+
+  it.each([
     ["FALSE", "731"],
     ["RandomElement(1..2) = 3", "882"],
   ])(
