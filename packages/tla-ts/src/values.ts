@@ -3693,7 +3693,7 @@ const toChargedSet = (
   if (cost?.charges === undefined) return convert(value);
   // TLC reads whether the sets are normalized before it normalizes them.
   const isSortedRead = isConvertedSortedLikeTlc(value);
-  if (!isSortedRead) stopFirstAttempt();
+  stopFirstAttempt();
   const set = cost.charges.convertCharged(value, convert, isSortedRead);
   if (isCached) cost.charges = undefined;
   return set;
@@ -4409,7 +4409,10 @@ const isChargedEmpty = (charges: ChargeTable, value: Value): boolean => {
 };
 
 const isEmptyLikeTlc = (charges: ChargeTable | undefined, value: Value) => {
-  charges?.chargeIsEmpty(value);
+  if (charges) {
+    stopFirstAttempt();
+    charges.chargeIsEmpty(value);
+  }
   return isEmptySet(value);
 };
 
