@@ -10182,6 +10182,22 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("normalizes the sets of the successors it compares as it rebuilds a deadlock's trace under -coverage, as TLC's Tool#getState does", async () => {
+    const relations = await getCoverageLines(
+      "---- MODULE M ----\nCONSTANT NIL\nVARIABLES p, a\nInit == p = 0 /\\ a = {NIL}\nNext == \\/ p = 0 /\\ p' = 1 /\\ a' = a \\cup {<<1>>}\n        \\/ p = 0 /\\ p' = 2 /\\ a' = a\n        \\/ p = 1 /\\ p' = 3 /\\ a' = a\n====",
+      "CONSTANT NIL = nil\nINIT Init\nNEXT Next",
+    );
+    expect(relations?.[1]).toEqual([
+      "line 5, col 12 to line 5, col 16 of module M: 8",
+      "|line 5, col 12 to line 5, col 12 of module M: 5",
+      "line 5, col 21 to line 5, col 26 of module M: 3",
+      "line 5, col 31 to line 5, col 49 of module M: 3",
+      "|line 5, col 36 to line 5, col 49 of module M: 3",
+      "||line 5, col 36 to line 5, col 36 of module M: 3",
+      "||line 5, col 43 to line 5, col 49 of module M: 3:6",
+    ]);
+  });
+
   it("normalizes the sets of the successors it compares with an incomplete successor under -coverage, as TLC's Tool#getState does", async () => {
     const relations = await getCoverageLines(
       "---- MODULE M ----\nCONSTANT NIL\nVARIABLES p, a, q\nInit == p = 0 /\\ a = {NIL} /\\ q = 0\nNext == \\/ p' = 1 /\\ a' = {NIL, <<1>>} /\\ q' = 0\n        \\/ p' = 2 /\\ a' = {NIL, <<2>>}\n====",
