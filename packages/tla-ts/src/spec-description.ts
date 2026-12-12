@@ -172,7 +172,7 @@ const getOperatorName = (expression: Expression) =>
       : undefined;
 
 // Tool#getActionsAppl names an action by the operator it applies, even one TLC implements, and declares it where the standard module defines the operator.
-const getStandardHead = (name: string, environment: Environment) => {
+const getStandardDefinition = (name: string, environment: Environment) => {
   const module = getStandardModule(name);
   const source =
     module === undefined
@@ -182,7 +182,7 @@ const getStandardHead = (name: string, environment: Environment) => {
     source === undefined
       ? undefined
       : parseModule(source).definitions.find((item) => item.name === name);
-  return definition?.kind === "Operator" ? definition.head : undefined;
+  return definition?.kind === "Operator" ? definition : undefined;
 };
 
 const getArguments = (expression: Expression) =>
@@ -574,10 +574,16 @@ const getActions = (
     const builtin = isLocallyResolved(expression)
       ? undefined
       : environment.builtins.get(getOperatorName(expression) ?? "");
-    const head = builtin && getStandardHead(builtin.name, environment);
+    const standard = builtin && getStandardDefinition(builtin.name, environment);
     actions.push(
-      builtin && (head || builtin.arity === 0)
-        ? { ...createSplitAction(), name: resolveSynonym(builtin.name), head, parameters: [] }
+      builtin && (standard || builtin.arity === 0)
+        ? {
+            ...createSplitAction(),
+            name: resolveSynonym(builtin.name),
+            head: standard?.head,
+            body: standard?.body.location.range,
+            parameters: [],
+          }
         : createSplitAction(),
     );
     return;
