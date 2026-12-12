@@ -43,6 +43,7 @@ import { type CodeDefinition, printCode } from "./code-tree";
 import { getPatches, getSourceString } from "./units";
 import { getOriginalText } from "./javascript-syntax";
 import {
+  type AgentEntry,
   type EvalEntry,
   type EvalSources,
   type FunctionEntry,
@@ -126,6 +127,7 @@ interface SpecializedProgram {
   definitions: CodeDefinition[];
   definitionFiles: number[];
   evals: { entries: EvalEntry[]; functions: FunctionEntry[] } | undefined;
+  agents: AgentEntry[];
   regions: ProgramRegion[];
   words: Set<string>;
   identifiers: Set<string>;
@@ -1025,6 +1027,7 @@ export const specialize = (
     ...evals.functions.flatMap((source) =>
       source.kind === "parsed" ? [source.node.getSourceFile()] : [],
     ),
+    ...evals.agents.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
   ];
   const sourceFiles = [...files.map((file) => file.sourceFile), ...evalFiles];
   for (const sourceFile of sourceFiles) countNames(sourceFile);
@@ -5720,6 +5723,11 @@ export const specialize = (
       ? source
       : { kind: "compiled", key: source.key, ...evalCode(source.sourceFile, source.key.isStrict) },
   );
+  const agentEntries = evals.agents.map((source): AgentEntry =>
+    source.kind !== "parsed"
+      ? source
+      : { kind: "compiled", source: source.source, name: script(source.sourceFile) },
+  );
   const functionEntries = evals.functions.map((source): FunctionEntry =>
     source.kind !== "parsed"
       ? source
@@ -5896,6 +5904,7 @@ export const specialize = (
       ...definitionFiles,
     ],
     evals: evals.hasCalls ? { entries: evalEntries, functions: functionEntries } : undefined,
+    agents: agentEntries,
     regions,
     words,
     identifiers,

@@ -105,7 +105,9 @@ import {
   type FunctionParse,
   getEvalDefinitions,
   getEvalSources,
+  getAgentDefinitions,
   getLearnedSource,
+  LEARN_EVAL,
   type LearnedSource,
 } from "./eval-code";
 import { getHostIntl, getIntlAnswer } from "./intl";
@@ -803,6 +805,12 @@ const parseEvalSource = (key: EvalKey): EvalParse => {
     )
     ? { kind: "rejected" }
     : { kind: "parsed", sourceFile };
+};
+
+const parseAgentSource = (source: string): EvalParse => {
+  if (isScriptRejected(source)) return { kind: "rejected" };
+  const sourceFile = readScript(source, "agent.js");
+  return sourceFile === undefined ? { kind: "unknown" } : { kind: "parsed", sourceFile };
 };
 
 const FUNCTION_PREFIXES = {
@@ -2389,7 +2397,7 @@ export const compileToJsTla = (
     if (warning !== undefined) throw warning.stop;
     const specialized = specialize(
       loaded,
-      getEvalSources(loaded, parseEvalSource, parseFunctionSource, learned),
+      getEvalSources(loaded, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
       new Set([...runtime.internalKeys, ...model.entries]),
       system.getEnvironmentVariable,
       new Set([
@@ -2471,6 +2479,7 @@ export const compileToJsTla = (
     (isQueuing && gate.group === "86-promise.tla") ||
     (gate.group === "77-json.tla" && files.some((file) => file.kind === "json")) ||
     (gate.group === "87-eval.tla" && program.evals !== undefined) ||
+    (isRunningAgents && gate.triggers.includes("createRealm")) ||
     (isModule && gate.group === "84" && words.has("TextEncoder")) ||
     [...gate.triggers].some((word) => words.has(word));
   const included = runtime.gates.filter(isIncluded);
@@ -2638,9 +2647,11 @@ export const compileToJsTla = (
         ? `SettleJobs(s) == ${runJobs.replaceAll("p.s", "s")} RunTasks(u.s)`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
+    ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined
       ? []
       : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
+    ...(isRunningAgents ? getAgentDefinitions(program.agents, learned) : []),
     {
       name: "CallBuiltin",
       arity: 6,

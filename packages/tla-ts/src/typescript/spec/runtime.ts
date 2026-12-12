@@ -992,10 +992,25 @@ const STACK_DEFINITIONS = [
   ELSE AgentResumeFrames(Tail(frames), CASE Head(frames).step = "AgentCaller" -> InCallerRealm(Head(frames).args[1], r)
                                          [] Head(frames).step = "AgentBody" -> AgentBody(Head(frames).args[1], r)
                                          [] OTHER -> ResumeFrame(Head(frames), r))`,
-  `HostAgentSuspend(s, m) ==
+  `AgentSuspend(s, m, args) ==
   IF s.task.kind # "main" \\/ ~IsAgentCallChain(s, s.callers.next)
   THEN Assert(FALSE, "tla-ts can't suspend test262's agent other than in calls of its own functions")
-  ELSE Suspend(HoldEnvs(s), "agent", [method |-> m, realmId |-> s.realmId, callers |-> s.callers])`,
+  ELSE Suspend(HoldEnvs(s), "agent", [method |-> m, args |-> args, realmId |-> s.realmId, callers |-> s.callers])`,
+  `AgentAtomicsBuiltin(s, f, m, this, args, nt) ==
+  IF m \\in {"isLockFree", "pause"} \\/ ~s.agentsStarted THEN AtomicsOperation(s, m, args) ELSE AgentSuspend(s, "atomics", <<m, args>>)`,
+  `AgentBlockWaiter(s, buffer, byteIndex, isInfinite, deadline) ==
+  IF s.agentsStarted THEN Ok(s, [type |-> "agentBlocked", buffer |-> AgentWaiterBuffer(s, buffer), byteIndex |-> byteIndex, canTimeOut |-> ~isInfinite])
+  ELSE IF isInfinite THEN Unsupported(s, N("Unsupported: Atomics.wait with no agent to notify it"))
+  ELSE Ok(PassTime(s, deadline), SV("timed-out"))`,
+  `IsSharedBlock(s, b) == "owner" \\in DOMAIN O(s, b).slots`,
+  `AgentWaiterBuffer(s, b) == IF IsSharedBlock(s, b) THEN [block |-> O(s, b).slots.owner] ELSE b`,
+  `AgentBlock(s, b) == IF IsSharedBlock(s, b) THEN s.blocks[O(s, b).slots.owner] ELSE O(s, b).slots.data`,
+  `AgentSetBlock(s, b, block) ==
+  IF IsSharedBlock(s, b) THEN [s EXCEPT !.blocks[O(s, b).slots.owner] = block] ELSE SetO(s, b, [O(s, b) EXCEPT !.slots.data = block])`,
+  `AgentArrayBufferByteLength(s, b) == AgentBlock(s, b).size`,
+  `AgentSetBufferData(s, b, bytes) == AgentSetBlock(s, b, BlockOf(bytes))`,
+  `AgentBufferBytes(s, b, byteIndex, count) == BlockBytes(AgentBlock(s, b), byteIndex, count)`,
+  `AgentSetBufferBytes(s, b, byteIndex, bytes) == AgentSetBlock(s, b, BlockStore(AgentBlock(s, b), byteIndex, bytes))`,
   `IsAgentCallChain(s, frame) ==
   frame = Null \\/
     ("site" \\in DOMAIN frame /\\ frame.site # <<>> /\\ ~frame.isNew /\\ O(s, frame.f).class = "function"

@@ -642,9 +642,10 @@ RECURSIVE CreateRealm(_)
 RECURSIVE CreateRealmGlobal(_)
 RECURSIVE HostContextGlobal(_)
 RECURSIVE DefineContextHost262(_, _)
-RECURSIVE DefineAgent262(_, _)
+RECURSIVE DefineAgent262(_, _, _)
 RECURSIVE DefineAgent262Methods(_, _, _)
-RECURSIVE HostAgentSuspend(_, _)
+RECURSIVE HostAgentSuspend(_, _, _)
+RECURSIVE CreateAgentRealm(_)
 RECURSIVE ScriptContext(_)
 RECURSIVE Arg(_, _)
 RECURSIVE Rest(_, _)
@@ -1257,11 +1258,14 @@ RECURSIVE AtomicValue(_, _, _)
 RECURSIVE AtomicModify(_, _, _, _)
 RECURSIVE AtomicReadModifyWrite(_, _, _, _, _)
 RECURSIVE DoWait(_, _, _, _, _, _)
+RECURSIVE BlockWaiter(_, _, _, _, _)
+RECURSIVE WaiterBuffer(_, _)
 RECURSIVE PassTime(_, _)
 RECURSIVE ResolveWaiters(_, _, _)
 RECURSIVE NotifyWaiters(_, _, _, _)
 RECURSIVE TimeOutWaiter(_)
 RECURSIVE AtomicsBuiltin(_, _, _, _, _, _)
+RECURSIVE AtomicsOperation(_, _, _)
 RECURSIVE FitsDataBlock(_)
 RECURSIVE IsReservable(_)
 RECURSIVE IntegerMin(_, _)
@@ -3369,6 +3373,9 @@ ContextPropertyList == RealmProperties
 Agent262Methods ==
   << <<"agentStart", N("start"), 1>>, <<"agentBroadcast", N("broadcast"), 2>>, <<"agentGetReport", N("getReport"), 0>>,
      <<"agentSleep", N("sleep"), 1>>, <<"agentMonotonicNow", N("monotonicNow"), 0>> >>
+AgentSide262Methods ==
+  << <<"agentReceiveBroadcast", N("receiveBroadcast"), 1>>, <<"agentReport", N("report"), 1>>,
+     <<"agentLeaving", N("leaving"), 0>>, <<"agentSleep", N("sleep"), 1>>, <<"agentMonotonicNow", N("monotonicNow"), 0>> >>
 InitialState ==
   LET s0 == [objs |-> HeapOf(IntrinsicObjects(0, 1)),
              envs |-> HeapOf(GlobalEnvironments(0, 0)),
@@ -9508,23 +9515,33 @@ DefineContextHost262(s, hasAgents) ==
   LET host == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       f == CreateBuiltinFunction(host.s, <<"Global", "createRealmGlobal">>, 0, N("createRealm"), Empty)
       c == CreateMethodProperty(f.s, Val(host), SV("createRealm"), Val(f))
-      m == IF hasAgents /\ ~IsAbrupt(c) THEN DefineAgent262(c.s, Val(host)) ELSE c
+      m == IF hasAgents /\ ~IsAbrupt(c) THEN DefineAgent262(c.s, Val(host), Agent262Methods) ELSE c
   IN IF IsAbrupt(m) THEN m ELSE
   LET d == CreateMethodProperty(m.s, Intrinsic(s, "GlobalObject"), SV("$262"), Val(host)) IN IF IsAbrupt(d) THEN d ELSE
   LET p == CreateBuiltinFunction(d.s, <<"Global", "print">>, 1, N("print"), Empty)
   IN CreateMethodProperty(p.s, Intrinsic(s, "GlobalObject"), SV("print"), Val(p))
 \* $262.agent, whose methods the main agent calls.
-DefineAgent262(s, host) ==
+\* The $262.agent of an agent that $262.agent.start makes.
+DefineAgent262(s, host, methods) ==
   LET agent == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
-      m == DefineAgent262Methods(agent.s, Val(agent), Agent262Methods)
+      m == DefineAgent262Methods(agent.s, Val(agent), methods)
   IN IF IsAbrupt(m) THEN m ELSE CreateMethodProperty(m.s, host, SV("agent"), Val(agent))
 DefineAgent262Methods(s, agent, methods) ==
   IF methods = <<>> THEN Ok(s, Undefined) ELSE
   LET f == CreateBuiltinFunction(s, <<"Global", Head(methods)[1]>>, Head(methods)[3], Head(methods)[2], Empty)
       m == CreateMethodProperty(f.s, agent, Str(Head(methods)[2]), Val(f))
   IN IF IsAbrupt(m) THEN m ELSE DefineAgent262Methods(m.s, agent, Tail(methods))
-\* Suspends the main agent at a call of $262.agent's method m, whose result the host's scheduler gives.
-HostAgentSuspend(s, m) == Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
+\* Suspends an agent at a call of $262.agent's method m or an Atomics function, whose result the
+\* host's scheduler gives.
+HostAgentSuspend(s, m, args) == Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
+\* The realm of an agent that $262.agent.start makes, with its $262.agent on its global: [s, v] with
+\* v the realm's id, in a state whose current realm is still the caller's.
+CreateAgentRealm(s) ==
+  LET g == HostContextGlobal(NewRealm(s, ContextPropertyList)) IN IF IsAbrupt(g) THEN g ELSE
+  LET host == OrdinaryObjectCreate(g.s, Intrinsic(g.s, "ObjectPrototype"))
+      a == DefineAgent262(host.s, Val(host), AgentSide262Methods)
+      d == IF IsAbrupt(a) THEN a ELSE CreateMethodProperty(a.s, Intrinsic(a.s, "GlobalObject"), SV("$262"), Val(host))
+  IN IF IsAbrupt(d) THEN d ELSE Ok(EnterRealm(d.s, s.realmId), Len(d.s.realms))
 \* The realm the host starts with. Its environments are the first three.
 \* The context that script code of the current realm runs in, outside any private environment.
 ScriptContext(s) == Context(s.globalEnv, s.globalEnv, NoPrivateEnvironment, Null)
@@ -9636,9 +9653,8 @@ GlobalBuiltin(s, f, m, this, args, nt) ==
     [] m = "eval" -> PerformEval(s, ScriptContext(s), Arg(args, 1), FALSE, FALSE)
     [] m = "createRealm" -> CreateRealm(s)
     [] m = "createRealmGlobal" -> CreateRealmGlobal(s)
-    [] m \in {"agentGetReport", "agentSleep"} -> HostAgentSuspend(s, m)
-    [] m \in {"agentStart", "agentBroadcast", "agentMonotonicNow"} ->
-         Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
+    [] m \in {"agentStart", "agentBroadcast", "agentGetReport", "agentSleep", "agentMonotonicNow", "agentReceiveBroadcast",
+              "agentReport", "agentLeaving"} -> HostAgentSuspend(s, m, args)
     [] OTHER -> Unsupported(s, N("Unsupported: $262 host function"))
 IteratorBuiltin(s, f, m, this, args, nt) == Ok(s, this)
 ForInIteratorBuiltin(s, f, m, this, args, nt) == ForInIteratorNext(s, this)
@@ -15179,11 +15195,17 @@ DoWait(s, mode, ta, index, value, timeout) ==
      IN IF expectedValue # witness THEN result(cap.s, False, SV("not-equal"))
         ELSE IF mode = "async" /\ isZero THEN result(cap.s, False, SV("timed-out"))
         ELSE IF mode = "async" THEN
-          result([cap.s EXCEPT !.waiters = Append(@, [buffer |-> buffer, byteIndex |-> Val(byteIndex),
+          result([cap.s EXCEPT !.waiters = Append(@, [buffer |-> WaiterBuffer(cap.s, buffer), byteIndex |-> Val(byteIndex),
                                                       capability |-> Val(cap), deadline |-> deadline])],
                  True, Val(cap).promise)
-        ELSE IF isInfinite THEN Unsupported(t.s, N("Unsupported: Atomics.wait with no agent to notify it"))
-        ELSE result(PassTime(t.s, deadline), False, SV("timed-out"))
+        ELSE BlockWaiter(t.s, buffer, Val(byteIndex), isInfinite, deadline)
+\* The end of a synchronous wait on the block of buffer at byteIndex. No other agent can notify it,
+\* so it times out at deadline, or never ends where isInfinite.
+BlockWaiter(s, buffer, byteIndex, isInfinite, deadline) ==
+  IF isInfinite THEN Unsupported(s, N("Unsupported: Atomics.wait with no agent to notify it"))
+  ELSE Ok(PassTime(s, deadline), SV("timed-out"))
+\* The buffer whose block a waiter waits on.
+WaiterBuffer(s, buffer) == buffer
 \* The state with the clock moved on to time, when time is later and the clock can hold it.
 PassTime(s, time) ==
   IF NumLess(SystemTime(s), time) /\ NumLess(time, NumFromInt(IntLimit))
@@ -15212,7 +15234,8 @@ TimeOutWaiter(s) ==
       w == s.waiters[first]
   IN ResolveWaiters(PassTime([s EXCEPT !.waiters = SelectSeq(@, LAMBDA x : x # w)], w.deadline), <<w>>, SV("timed-out"))
 \* The Atomics functions (§25.4.4 to §25.4.17).
-AtomicsBuiltin(s, f, m, this, args, nt) ==
+AtomicsBuiltin(s, f, m, this, args, nt) == AtomicsOperation(s, m, args)
+AtomicsOperation(s, m, args) ==
   LET a1 == Arg(args, 1)
       a2 == Arg(args, 2)
       a3 == Arg(args, 3)
@@ -15251,7 +15274,7 @@ AtomicsBuiltin(s, f, m, this, args, nt) ==
          LET count == IF a3 = Undefined THEN Ok(byteIndex.s, Num(PosInf)) ELSE ToIntegerOrInfinity(byteIndex.s, a3) IN
          IF IsAbrupt(count) THEN count
          ELSE IF ~IsSharedArrayBuffer(count.s, O(count.s, a1).slots.buffer) THEN Ok(count.s, IntV(0))
-         ELSE LET r == NotifyWaiters(count.s, O(count.s, a1).slots.buffer, Val(byteIndex), Val(count).value)
+         ELSE LET r == NotifyWaiters(count.s, WaiterBuffer(count.s, O(count.s, a1).slots.buffer), Val(byteIndex), Val(count).value)
               IN Ok(r.s, IntV(r.count))
     [] m = "wait" -> DoWait(s, "sync", a1, a2, a3, Arg(args, 4))
     [] m = "waitAsync" -> DoWait(s, "async", a1, a2, a3, Arg(args, 4))

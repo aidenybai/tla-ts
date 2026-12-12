@@ -18,7 +18,9 @@ import type { CheckResult } from "../src/check";
 import { setFirstReadPassed } from "../src/codegen";
 import { compileToJsTla } from "../src/typescript/spec/compile";
 import {
+  AGENT_CONFIG,
   getAgentSteps,
+  getSchedulingReason,
   getScriptSteps,
   prepareDifferentialRuntime,
   prepareRuntime,
@@ -719,18 +721,26 @@ const getEmitted = (program: string, isModule: boolean) => {
 const getUnitsTuple = (text: string) =>
   `<<${Array.from(text, (character) => character.charCodeAt(0)).join(", ")}>>`;
 
-const ASYNC_ENDED = `IF (\\E i \\in DOMAIN r.s.out : r.s.out[i] = ${getUnitsTuple(ASYNC_COMPLETE)}) /\\ (\\A i \\in DOMAIN r.s.out : r.s.out[i] # ${getUnitsTuple(ASYNC_FAILURE)}) THEN TRUE ELSE Assert(FALSE, "${ASYNC_FAILURE}")`;
+const ASYNC_PASSED = `(\\E i \\in DOMAIN r.s.out : r.s.out[i] = ${getUnitsTuple(ASYNC_COMPLETE)}) /\\ (\\A i \\in DOMAIN r.s.out : r.s.out[i] # ${getUnitsTuple(ASYNC_FAILURE)})`;
+
+const ASYNC_ENDED = `IF ${ASYNC_PASSED} THEN TRUE ELSE Assert(FALSE, "${ASYNC_FAILURE}")`;
 
 interface TestSteps {
   steps: string;
   agentSteps: string;
+  agentPassSteps: string;
 }
 
-const SCRIPT_TEST_STEPS: TestSteps = { steps: SCRIPT_STEPS, agentSteps: getAgentSteps("TRUE") };
+const SCRIPT_TEST_STEPS: TestSteps = {
+  steps: SCRIPT_STEPS,
+  agentSteps: getAgentSteps({ ended: "TRUE", isFindingPass: false }),
+  agentPassSteps: getAgentSteps({ ended: "TRUE", isFindingPass: true }),
+};
 
 const ASYNC_TEST_STEPS: TestSteps = {
   steps: getScriptSteps(ASYNC_ENDED),
-  agentSteps: getAgentSteps(ASYNC_ENDED),
+  agentSteps: getAgentSteps({ ended: ASYNC_ENDED, isFindingPass: false }),
+  agentPassSteps: getAgentSteps({ ended: ASYNC_PASSED, isFindingPass: true }),
 };
 
 const compileProgram = (
@@ -745,7 +755,8 @@ const compileProgram = (
   return compileToJsTla(program, path, runtime, {
     isModule,
     model: {
-      ...steps,
+      steps: steps.steps,
+      agentSteps: steps.agentSteps,
       entries: [],
       isTest262Host: true,
       candidates,
@@ -842,7 +853,31 @@ const checkProgram = async (
     const isEnded = result.status === "success" || result.status === "deadlock";
     if (thrownType !== undefined) return getThrownRun(id, thrownType, isEnded, result, prints);
     if (isEnded) return { id, outcome: "pass", reason: "" };
-    return getFailedRun(id, result.failure?.message ?? result.status);
+    const failure = result.failure?.message ?? result.status;
+    if (
+      !spec.config.startsWith(AGENT_CONFIG) ||
+      UNREPRESENTABLE.some((text) => failure.includes(text))
+    ) {
+      return getFailedRun(id, failure);
+    }
+    const passing = await check(
+      compileProgram(
+        program,
+        path,
+        isModule,
+        { ...steps, agentSteps: steps.agentPassSteps },
+        candidates,
+      ),
+    );
+    if (passing.status === "success") return getFailedRun(id, failure);
+    if (passing.status !== "invariant-violation") {
+      return getFailedRun(id, passing.failure?.message ?? passing.status);
+    }
+    return {
+      id,
+      outcome: "untranslatable",
+      reason: getSchedulingReason(result.status, result.failure?.message, prints),
+    };
   } catch (error) {
     if (!(error instanceof TlaTypeScriptError)) return getFailedRun(id, String(error));
     return { id, outcome: "untranslatable", reason: getFirstLine(error.message) };

@@ -7,6 +7,7 @@ import { constants, createContext, runInContext, runInNewContext, Script } from 
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import type { LearnedSource } from "../../src/typescript/spec/eval-code";
+import { getSchedulingReason } from "../../src/typescript/spec/prepare";
 
 interface ScriptResult {
   status: string;
@@ -28,13 +29,14 @@ const WORKER = `const { register } = require("node:module");
     compileToJsTla: compile.compileToJsTla,
     runtime: prepare.prepareRuntime(workerData.directory),
     steps: prepare.SCRIPT_STEPS,
-    agentSteps: prepare.getAgentSteps("TRUE"),
+    agentSteps: prepare.getAgentSteps({ ended: "TRUE", isFindingPass: false }),
+    agentPassSteps: prepare.getAgentSteps({ ended: "TRUE", isFindingPass: true }),
   }));
   loading.then(() => parentPort.postMessage({ id: -1 }));
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
     try {
-      const model = spec.isTest262Host ? { steps: loaded.steps, agentSteps: loaded.agentSteps, entries: [], isTest262Host: true } : undefined;
+      const model = spec.isTest262Host ? { steps: loaded.steps, agentSteps: spec.isFindingPass ? loaded.agentPassSteps : loaded.agentSteps, entries: [], isTest262Host: true } : undefined;
       const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: spec.isModule, model, learned: spec.learned });
       const appended = compiled.loadModule("ProgramCode").replace("\\n====", "\\n" + spec.appended + "\\n====");
       const code = spec.edit === undefined ? appended : appended.replace(new RegExp(spec.edit[0]), spec.edit[1]);
@@ -97,6 +99,7 @@ interface Spec {
   isModule: boolean;
   appended: string;
   isTest262Host?: boolean;
+  isFindingPass?: boolean;
   edit?: [string, string];
   learned?: LearnedSource[];
   answer?: string;
@@ -6398,10 +6401,10 @@ describe.concurrent("gives test262's host a $262 whose createRealm makes a new c
     }
   });
 
-  it("stops where a test starts one of test262's agents, which run in parallel", async () => {
-    const source = `$262.agent.start("");`;
+  it("stops where a test reads the clock of test262's agent", async () => {
+    const source = `$262.agent.start("");\n$262.agent.monotonicNow();`;
     expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
-      "tla-ts can't model test262's agents, which run in parallel",
+      "tla-ts can't read the host's clock",
     );
   });
 
@@ -6511,6 +6514,90 @@ describe.concurrent("suspends test262's agent where it calls $262.agent's method
       while (agent.getReport() === null) agent.sleep(1);`;
     expect((await checkScript(source, true, "", "spec.ts", true)).status).toBe(
       "liveness-violation",
+    );
+  });
+});
+
+describe.concurrent("runs test262's agents in every order their synchronization allows", () => {
+  const AGENT = `$262.agent.start(\`
+    $262.agent.receiveBroadcast(function (sab) {
+      const a = new Int32Array(sab);
+      $262.agent.report(Atomics.wait(a, 1, 0, 10) + "," + Atomics.wait(a, 0, 0));
+    });
+  \`);
+  const a = new Int32Array(new SharedArrayBuffer(8));
+  $262.agent.broadcast(a.buffer);
+  function wake() { let count; while ((count = Atomics.notify(a, 0)) === 0) {} return count; }
+  const woken = wake();
+  function getReport() { let report; while ((report = $262.agent.getReport()) === null) {} return report; }
+  const reports = getReport() + "," + woken;`;
+  const RACE = `$262.agent.start(\`
+    $262.agent.receiveBroadcast(function (sab) {
+      Atomics.store(new Int32Array(sab), 0, 1);
+      $262.agent.leaving();
+    });
+  \`);
+  const a = new Int32Array(new SharedArrayBuffer(4));
+  $262.agent.broadcast(a.buffer);
+  if (Atomics.load(a, 0) !== 1) throw new Error("the main agent loads first");`;
+  const getSource = (expected: string) =>
+    `${AGENT}\nif (reports !== ${JSON.stringify(expected)}) throw new Error(reports);`;
+
+  it("agrees with Node where an agent times out, waits and is woken", async () => {
+    const result = await checkScript(getSource("timed-out,ok,1"), true, "", "spec.ts", true);
+    expect(result.message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkScript(getSource("timed-out,ok,2"), true, "", "spec.ts", true);
+    expect(result.message).toContain(THREW);
+  });
+
+  it("stops where a test starts a second agent", async () => {
+    const source = `$262.agent.start("");\n$262.agent.start("");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't yet explore the orders of more than one of test262's agents",
+    );
+  });
+
+  it("stops where an agent throws", async () => {
+    const source = `$262.agent.start("throw 1;");\n$262.agent.getReport();`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't tell what the host does with an exception that one of test262's agents throws",
+    );
+  });
+
+  it("stops where an agent queues a job", async () => {
+    const source = `$262.agent.start("Promise.resolve().then(function () {});");\n$262.agent.getReport();`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't run the jobs, tasks and asynchronous waits of test262's agents",
+    );
+  });
+
+  it("stops where a test waits asynchronously on memory that it shares with an agent", async () => {
+    const source = `$262.agent.start("$262.agent.receiveBroadcast(function () {});");
+const a = new Int32Array(new SharedArrayBuffer(4));
+$262.agent.broadcast(a.buffer);
+Atomics.waitAsync(a, 0, 0);`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't run asynchronous waits on memory that test262's agents share",
+    );
+  });
+
+  it("never passes a race that fails in some orders, and names its assertion", async () => {
+    const failed = await checkScript(RACE, true, "", "spec.ts", true);
+    expect(failed.message).toContain(THREW);
+    const passed = await checkSpec({
+      source: `"use strict";\n${RACE}`,
+      fileName: "spec.ts",
+      isModule: false,
+      appended: "",
+      isTest262Host: true,
+      isFindingPass: true,
+    });
+    expect(passed.status).toBe("invariant-violation");
+    expect(getSchedulingReason(failed.status, failed.message, failed.prints)).toBe(
+      "tla-ts can't tell whether the test throws Error: the main agent loads first, which the host's scheduling decides",
     );
   });
 });
