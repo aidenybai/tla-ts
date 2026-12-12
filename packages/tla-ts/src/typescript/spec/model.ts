@@ -19,7 +19,13 @@ import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { type CodeDefinition, printCode } from "./code-tree";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
-import { frameModel, getDomainKey, type ExportCounts, UNKNOWN_VALUES } from "./frame";
+import {
+  frameModel,
+  getDomainKey,
+  type ExportCounts,
+  SKIPPED_EXPORT,
+  UNKNOWN_VALUES,
+} from "./frame";
 import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
@@ -546,7 +552,12 @@ interface Converter {
 interface ConstructedTable {
   construct: string;
   built: string;
-  stop: string;
+  call: string;
+}
+
+interface UnbuiltGroup {
+  isAnyBuilt: string;
+  thrown: string;
 }
 
 interface ModelPlan {
@@ -941,9 +952,7 @@ const planModel = (
     const table = {
       construct,
       built,
-      stop: JSON.stringify(
-        `tla-ts can't build a value with ${constructor?.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`}, as every call of it throws: `,
-      ),
+      call: constructor?.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`,
     };
     constructedTables.set(key, table);
     return table;
@@ -963,6 +972,7 @@ const planModel = (
     return filters.every((found) => found !== undefined) ? filters.flat() : undefined;
   };
   const groupFilters = new Map<string, string[]>();
+  const unbuiltGroups = new Map<string, UnbuiltGroup>();
   const getGroupFilters = (tables: ConstructedTable[], isStopping: boolean) => {
     const key = `${isStopping} ${tables.map((table) => table.built).join(" ")}`;
     const known = groupFilters.get(key);
@@ -978,9 +988,17 @@ const planModel = (
       define(
         "Constructs",
         (name) =>
-          `${name}(x) == ${table.built}[x].c.type # "throw"${isAnyBuilt === undefined ? "" : ` \\/ (~${isAnyBuilt} /\\ Assert(FALSE, ${table.stop} \\o CheckText(${table.built}[x])))`}`,
+          `${name}(x) == ${table.built}[x].c.type # "throw"${isAnyBuilt === undefined ? "" : ` \\/ (~${isAnyBuilt} /\\ Assert(FALSE, ${JSON.stringify(`tla-ts can't build a value with ${table.call}, as every call of it throws: `)} \\o CheckText(${table.built}[x])))`}`,
       ),
     );
+    if (isAnyBuilt !== undefined) {
+      const thrown = define(
+        "UnbuiltThrown",
+        (name) =>
+          `${name} == CASE ${tables.map((table) => `DOMAIN ${table.built} # {} -> ${JSON.stringify(`every call of ${table.call} throws: `)} \\o CheckText(${table.built}[CHOOSE x \\in DOMAIN ${table.built} : TRUE])`).join("\n  [] ")}\n  [] OTHER -> "its constructor has no arguments to call it with"`,
+      );
+      for (const operator of operators) unbuiltGroups.set(operator, { isAnyBuilt, thrown });
+    }
     groupFilters.set(key, operators);
     return operators;
   };
@@ -1965,7 +1983,7 @@ const planModel = (
     name: string,
     kind: "CheckStepOf" | "FaultStepOf" | "SettledStepOf",
     bounds: Bound[],
-  ) => {
+  ): Expression => {
     const names = boundNames(bounds);
     const step = defineCheck(name, kind, bounds);
     steps.push(
@@ -1981,19 +1999,17 @@ const planModel = (
             args: names.map((bound) => ({ kind: "Identifier", name: bound, location })),
             location,
           };
-    checkSteps.push(
-      bounds.length === 0
-        ? applied
-        : {
-            kind: "Exists",
-            bounds: bounds.map((bound) => ({
-              ...bound,
-              set: { kind: "Identifier", name: getArgumentDomain(bound.set), location },
-            })),
-            body: applied,
-            location,
-          },
-    );
+    return bounds.length === 0
+      ? applied
+      : {
+          kind: "Exists",
+          bounds: bounds.map((bound) => ({
+            ...bound,
+            set: { kind: "Identifier", name: getArgumentDomain(bound.set), location },
+          })),
+          body: applied,
+          location,
+        };
   };
   const checkStepNames = new Set(
     config.invariants.filter((name) => {
@@ -2025,10 +2041,12 @@ const planModel = (
       if (isStateless) {
         defineAssumed(name, quantify(bounds, defineCheck(name, kind, bounds)(started, names)));
       }
-      defineCheckStep(
-        name,
-        isSettled ? "SettledStepOf" : isStrict ? "CheckStepOf" : "FaultStepOf",
-        bounds,
+      checkSteps.push(
+        defineCheckStep(
+          name,
+          isSettled ? "SettledStepOf" : isStrict ? "CheckStepOf" : "FaultStepOf",
+          bounds,
+        ),
       );
       return;
     }
@@ -2134,6 +2152,32 @@ const planModel = (
       check(started, sets.length === 1 ? ["v"] : sets.map((_value, index) => `v[${index + 1}]`)),
     );
   };
+  const getUnbuiltGroups = (node: unknown, found: Set<UnbuiltGroup>) => {
+    if (typeof node !== "object" || node === null) return found;
+    for (const value of Object.values(node)) getUnbuiltGroups(value, found);
+    if (!Array.isArray(node) && isExpression(node) && node.kind === "SetFilter") {
+      const group =
+        node.predicate.kind === "Apply" ? unbuiltGroups.get(node.predicate.operator) : undefined;
+      if (group !== undefined) found.add(group);
+    }
+    return found;
+  };
+  const defineSkipped = (name: string, bounds: Bound[]) => {
+    if (unbuiltGroups.size === 0) return undefined;
+    const parameters = exported.get(name)?.parameters ?? [];
+    const arms = bounds.flatMap((bound, index) =>
+      [...getUnbuiltGroups(rewriteGuards(bound.set), new Set())].map(
+        (group) =>
+          `~${group.isAnyBuilt} -> ${JSON.stringify(`${SKIPPED_EXPORT}${getShownName(name)}: ${index < parameters.length ? `its parameter ${parameters[index]} takes` : "its parameters take"} no value, as `)} \\o ${group.thrown}`,
+      ),
+    );
+    return arms.length === 0
+      ? undefined
+      : define(
+          "Skipped",
+          (operatorName) => `${operatorName} == CASE ${arms.join("\n  [] ")}\n  [] OTHER -> ""`,
+        );
+  };
   for (const assumption of module.assumptions) {
     if (assumption.expression.kind === "Identifier") {
       const name = assumption.expression.name;
@@ -2148,14 +2192,25 @@ const planModel = (
           isCallCheck(body) ? (today.unsettled.has(name) ? "SettledOf" : "ReturnsOf") : "HoldsOf",
           bounds,
         );
-        defineAssumed(name, quantify(bounds, check(started, names)));
+        const holds = quantify(bounds, check(started, names));
+        const skipped = defineSkipped(name, bounds);
+        defineAssumed(
+          name,
+          skipped === undefined
+            ? holds
+            : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE ${holds}`,
+        );
         if (isStateless) {
-          steps.push(`${name} == ${quantify(bounds, check(variable, names))}`);
+          const later = quantify(bounds, check(variable, names));
+          steps.push(
+            `${name} == ${skipped === undefined ? later : `${skipped} # "" \\/ ${later}`}`,
+          );
           laterInvariants.push(name);
         }
         continue;
       }
       const calls = defineCalls(name, bounds);
+      const skipped = today.components.has(name) ? undefined : defineSkipped(name, bounds);
       callTables.set(name, calls);
       const exportIndex = today.exportIndexes.get(name);
       if (exportIndex !== undefined) exportTables.set(calls, exportIndex);
@@ -2165,15 +2220,36 @@ const planModel = (
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE IN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1]), TRUE, ${bounds.length === 1 ? "<<v>>" : "v"}>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE\n  `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE IN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1]), TRUE, ${bounds.length === 1 ? "<<v>>" : "v"}>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
       );
       thrown.push(outcome);
-      const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
+      const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const shownName = getShownName(name);
-      const printed = `IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]]) ELSE PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
+      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]]) ELSE PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
-        defineCheckStep(name, isStrict ? "CheckStepOf" : "FaultStepOf", bounds);
+        const step = defineCheckStep(name, isStrict ? "CheckStepOf" : "FaultStepOf", bounds);
+        const location = step.location;
+        checkSteps.push(
+          skipped === undefined
+            ? step
+            : {
+                kind: "And",
+                operands: [
+                  {
+                    kind: "Apply",
+                    operator: "=",
+                    args: [
+                      { kind: "Identifier", name: skipped, location },
+                      { kind: "String", value: "", location },
+                    ],
+                    location,
+                  },
+                  step,
+                ],
+                location,
+              },
+        );
       }
       defineAssumed(
         name,

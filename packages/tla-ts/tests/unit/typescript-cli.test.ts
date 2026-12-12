@@ -1990,7 +1990,55 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("tla-ts calls use with Limit := new Limit(most)");
     expect(result.status).toBe(75);
     expect(result.stdout).toContain(
-      `the second argument was:\n"tla-ts can't build a value with new Limit, as every call of it throws: most is below 3"`,
+      `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`,
+    );
+    expect(result.stdout).toContain(
+      "tla-ts can't check any export of use.ts: it calls no function that it exports, for the reasons above\n",
+    );
+  });
+
+  it("skips only the export whose parameter takes no value, and checks the others", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "limit.ts"),
+      'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Limit } from "./limit.ts";\nexport const use = (limit: Limit) => limit.most.toFixed(-1);\nexport const pick = (count: 1 | 2) => [count][count].toFixed();\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { pick } from "./use.ts";\ntry {\n  pick(1);\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`,
+    );
+    expect(result.stdout).toContain(`"pick throws: ${fault}"\n`);
+    expect(result.stdout).not.toContain("use throws");
+  });
+
+  it("counts a skipped export out of the functions that a passing check calls", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "limit.ts"),
+      'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Limit } from "./limit.ts";\nexport const use = (limit: Limit) => limit.most.toFixed(-1);\nexport const half = (count: 1 | 2) => count / 2;\n',
+    );
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`,
+    );
+    expect(result.stdout).toContain(
+      "tla-ts checks 1 of the 2 functions that use.ts exports: the lines above say why it calls none of the others\n",
     );
   });
 
