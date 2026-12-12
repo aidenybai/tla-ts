@@ -5084,7 +5084,7 @@ const someElementOfStream = (
 const isAnyElement = () => true;
 
 const describeNonSetEmptiness = (value: Value) =>
-  `Shouldn't call isEmpty() on value ${formatValue(value)}`;
+  `Shouldn't call isEmpty() on value ${prettyPrint(formatValue(value))}`;
 
 export const isEmptySet = (value: Value): boolean => {
   if (typeof value !== "object" || !isSetValue(value)) {
