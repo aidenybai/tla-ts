@@ -13165,6 +13165,19 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("charges no range of an empty-domain function set that a comparison converts, as TLC does", async () => {
+    expect(
+      await getNextCoverageLines("x' = x /\\ {<<>>} = [{} -> UNION {SUBSET {1}, {{2}}}]"),
+    ).toEqual([
+      "line 5, col 9 to line 5, col 14 of module M: 1",
+      "line 5, col 19 to line 5, col 60 of module M: 1",
+      "|line 5, col 19 to line 5, col 24 of module M: 1",
+      "|line 5, col 28 to line 5, col 60 of module M: 1:2",
+      "||line 5, col 29 to line 5, col 30 of module M: 1",
+      "||line 5, col 35 to line 5, col 59 of module M: 1",
+    ]);
+  });
+
   it("charges each draw of a filter from a converted Cartesian product, as TLC's SetOfTuplesValue enumerates the SetEnumValue it keeps", async () => {
     expect(
       await getNextCoverageLines(
