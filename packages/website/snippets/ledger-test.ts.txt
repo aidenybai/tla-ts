@@ -11,8 +11,3 @@ test("two requests settle", () => {
   settle();
   expect(neverOverdrawn()).toBe(true);
 });
-
-test("nothing to settle", () => {
-  settle();
-  expect(neverOverdrawn()).toBe(true);
-});

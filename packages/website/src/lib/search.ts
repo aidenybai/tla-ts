@@ -173,3 +173,11 @@ export const getPath = (
   }
   return path;
 };
+
+export const getExploredSearch = (search: Search): Search => ({
+  ...search,
+  listedStates: search.checkedStates,
+  edges: search.edges.filter((edge) =>
+    search.checkedStates.some((found) => found.id === edge.toId && found.parentId === edge.fromId),
+  ),
+});

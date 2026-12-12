@@ -35,7 +35,7 @@ const REASON_PARAGRAPHS = [
 ];
 
 const REASON_EXAMPLE =
-  "Here’s what that looks like. This ledger has a bug, and three reasonable tests that all pass. Each square is a state the program can get into:";
+  "Here’s what that looks like. This ledger has a bug, and two reasonable tests that both pass. Run it:";
 
 const TODAY_INTRO =
   "Today, formal verification with agents (for software engineering) mostly looks like using languages like Lean 4 or TLA+ to write proofs and formalize certain behaviors of a program. There are different degrees of strictness/exhaustiveness to it:";
@@ -239,11 +239,11 @@ const Page = () => (
           <Section.Title>{REASON_TITLE}</Section.Title>
           <Paragraphs>{REASON_PARAGRAPHS}</Paragraphs>
           <Paragraphs>{[REASON_EXAMPLE]}</Paragraphs>
-          <LiveCheck.Root label="ledger.ts" source={snippets["ledger.ts.txt"]} fileName="ledger.ts">
-            <LiveCheck.Editor />
-            <LiveCheck.Run>Runs the three tests below and the checker.</LiveCheck.Run>
-            <LiveCheck.Coverage tests={snippets["ledger-test.ts.txt"]} />
-          </LiveCheck.Root>
+          <LiveCheck
+            source={snippets["ledger.ts.txt"]}
+            fileName="ledger.ts"
+            tests={snippets["ledger-test.ts.txt"]}
+          />
         </Section.Root>
         <Section.Root>
           <Section.Title>{TODAY_TITLE}</Section.Title>
@@ -266,17 +266,9 @@ const Page = () => (
           <Paragraphs>{[WHY_TRANSPILE, WHY_COUNTER]}</Paragraphs>
           <Snippet name="counter.ts.txt" />
           <Paragraphs>{[WHY_CORRECT]}</Paragraphs>
-          <Snippet name="small.ts.txt" />
+          <LiveCheck source={snippets["counter-check.ts.txt"]} fileName="counter.ts" />
           <Paragraphs>{[WHY_RUN]}</Paragraphs>
-          <LiveCheck.Root
-            label="counter.ts"
-            source={snippets["counter-check.ts.txt"]}
-            fileName="counter.ts"
-          >
-            <LiveCheck.Editor />
-            <LiveCheck.Run>This one is live. Change the 3, or the code, and run it.</LiveCheck.Run>
-            <LiveCheck.Trace builtTrace={snippets["counter-trace.txt"].code} />
-          </LiveCheck.Root>
+          <Snippet name="counter-trace.txt" />
           <Paragraphs>{WHY_PARAGRAPHS}</Paragraphs>
         </Section.Root>
         <Section.Root>
