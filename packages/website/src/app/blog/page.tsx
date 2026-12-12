@@ -4,6 +4,7 @@ import { Code } from "@/components/code";
 import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
 import { CaseStudies } from "@/components/found-bugs";
+import { LiveCheck } from "@/components/live-check";
 import { Post } from "@/components/post";
 import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
@@ -32,6 +33,9 @@ const REASON_PARAGRAPHS = [
   "There are new methods like property testing or deterministic simulation testing that are proposed, but even then, those approaches are non-exhaustive. If this trend continues where we generate more and more software we cannot personally understand or exhaustively test, we need new approaches.",
   "Enter formal verification, which exhaustively verifies correctness.",
 ];
+
+const REASON_EXAMPLE =
+  "Here’s what that looks like. This ledger has a bug, and two reasonable tests that both pass. Run it:";
 
 const TODAY_INTRO =
   "Today, formal verification with agents (for software engineering) mostly looks like using languages like Lean 4 or TLA+ to write proofs and formalize certain behaviors of a program. There are different degrees of strictness/exhaustiveness to it:";
@@ -234,6 +238,12 @@ const Page = () => (
         <Section.Root>
           <Section.Title>{REASON_TITLE}</Section.Title>
           <Paragraphs>{REASON_PARAGRAPHS}</Paragraphs>
+          <Paragraphs>{[REASON_EXAMPLE]}</Paragraphs>
+          <LiveCheck
+            source={snippets["ledger.ts.txt"]}
+            fileName="ledger.ts"
+            tests={snippets["ledger-test.ts.txt"]}
+          />
         </Section.Root>
         <Section.Root>
           <Section.Title>{TODAY_TITLE}</Section.Title>
@@ -256,7 +266,7 @@ const Page = () => (
           <Paragraphs>{[WHY_TRANSPILE, WHY_COUNTER]}</Paragraphs>
           <Snippet name="counter.ts.txt" />
           <Paragraphs>{[WHY_CORRECT]}</Paragraphs>
-          <Snippet name="small.ts.txt" />
+          <LiveCheck source={snippets["counter-check.ts.txt"]} fileName="counter.ts" />
           <Paragraphs>{[WHY_RUN]}</Paragraphs>
           <Snippet name="counter-trace.txt" />
           <Paragraphs>{WHY_PARAGRAPHS}</Paragraphs>
@@ -336,6 +346,11 @@ const Page = () => (
               "I did all of this with my agent. For each package, it read the implementation and wrote a small `.tla.ts` model of the relevant state transitions.",
             )}
           </Article.Paragraph>
+          <LiveCheck
+            source={snippets["from.ts.txt"]}
+            fileName="from.ts"
+            tests={snippets["from-test.ts.txt"]}
+          />
           <Article.Paragraph>
             {renderProse(
               "Then, TLA-ts explored the possible orderings and found one where two calls waited at once (one of them never settled). It returned the exact sequence, which the agent used to reproduce the bug in the real implementation.",
