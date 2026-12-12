@@ -842,6 +842,21 @@ describe("typed tier matches TLC", () => {
     expect([result.status, result.violation?.name]).toEqual(["liveness-violation", "Prop"]);
   });
 
+  it("orders a state's successors for liveness by the fingerprints of their symmetric representatives, as TLC's SetOfStates does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS P, none\nVARIABLES n, u, v\nvars == <<n, u, v>>\nInit == n = 0 /\\ u = [who |-> none, k |-> 0] /\\ v = {}\nA1(p) == n < 3 /\\ n' = n + 1 /\\ v' = v \\cup {p} /\\ UNCHANGED u\nA2(p) == n' = n /\\ u' = [who |-> p, k |-> 1 - u.k] /\\ v' = v \\cup {p}\nNext == \\E p \\in P : A1(p) \\/ A2(p)\nSpec == Init /\\ [][Next]_vars /\\ \\A p \\in P : WF_vars(A2(p))\nProp == <>(n = 3)\nSym == Permutations(P)\n====",
+      config:
+        "SPECIFICATION Spec\nCONSTANTS P = {p1, p2}\nnone = none\nSYMMETRY Sym\nPROPERTY Prop",
+    });
+    expect([
+      result.status,
+      result.violation?.name,
+      result.generatedStates,
+      result.distinctStates,
+    ]).toEqual(["liveness-violation", "Prop", 77, 22]);
+  });
+
   it("rebuilds the paths to a long lasso's states, as TLC prints them", async () => {
     const result = await check({
       source:
