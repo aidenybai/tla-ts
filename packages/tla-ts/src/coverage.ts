@@ -1108,12 +1108,34 @@ export const costCoverage = (coverage: Coverage, value: Value, cost: number) => 
   if (node !== undefined) coverage.secondary[node] += cost;
 };
 
+type CombineSets = (left: Value, right: Value, onDraw: (() => void) | undefined) => Value;
+
+// TLC's SetEnumValue#cup and IntervalValue#cup charge each element of the other set they draw, also one whose membership test fails.
+const combineDrawing = (
+  coverage: Coverage,
+  combine: CombineSets,
+  left: Value,
+  right: Value,
+  other: Value,
+  node: number,
+) => {
+  let drawn = 0;
+  try {
+    const result = combine(left, right, () => drawn++);
+    coverage.secondary[node] += getCardinality(other) + 1;
+    return result;
+  } catch (error) {
+    coverage.secondary[node] += drawn;
+    throw error;
+  }
+};
+
 export const chargeSetOperation = (
   coverage: Coverage,
   operator: string,
   left: Value,
   right: Value,
-  result: Value,
+  combine: CombineSets,
   node: number | undefined,
 ): Value => {
   const receiver = isReducibleSet(left)
@@ -1121,6 +1143,15 @@ export const chargeSetOperation = (
     : operator !== "\\" && isReducibleSet(right)
       ? right
       : undefined;
+  const other = receiver === left ? right : left;
+  const otherNode =
+    operator === "\\cup" && receiver !== undefined && isReducibleSet(other) && !isEmptySet(receiver)
+      ? getValueNode(coverage, other)
+      : undefined;
+  const result =
+    otherNode === undefined
+      ? combine(left, right, undefined)
+      : combineDrawing(coverage, combine, left, right, other, otherNode);
   if (typeof result !== "object") return result;
   if (receiver === undefined) {
     // TLC builds S \cap T and S \ T without a cost model, though their enumerators charge S's and T's.
@@ -1135,7 +1166,6 @@ export const chargeSetOperation = (
         )
       : result;
   }
-  const other = receiver === left ? right : left;
   if (operator === "\\cup") {
     if (isEmptySet(receiver)) return result;
     if (!isReducibleSet(other)) {
@@ -1150,8 +1180,6 @@ export const chargeSetOperation = (
           )
         : result;
     }
-    const otherNode = getValueNode(coverage, other);
-    if (otherNode !== undefined) coverage.secondary[otherNode] += getCardinality(other) + 1;
   }
   const receiverNode = operator === "\\cup" ? undefined : getValueNode(coverage, receiver);
   if (getValueNode(coverage, result) === receiverNode) return result;

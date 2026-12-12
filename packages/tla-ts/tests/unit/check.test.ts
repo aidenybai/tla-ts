@@ -3129,6 +3129,65 @@ ASSUME TLCFP(a) = -887695703
   );
 
   it.each([
+    [
+      "converts",
+      "Cardinality(TLCEval([1..2 -> {1, 2}])) = 4",
+      [
+        "line 7, col 8 to line 7, col 58 of module G: 2",
+        "|line 7, col 8 to line 7, col 12 of module G: 2",
+        "|line 7, col 17 to line 7, col 58 of module G: 2",
+        "||line 7, col 17 to line 7, col 54 of module G: 2",
+        "|||line 7, col 29 to line 7, col 53 of module G: 2",
+        "||||line 7, col 37 to line 7, col 52 of module G: 1:12",
+        "|||||line 7, col 38 to line 7, col 41 of module G: 1",
+        "|||||line 7, col 46 to line 7, col 51 of module G: 1:10",
+      ],
+    ],
+    [
+      "enumerates again",
+      "Cardinality(C(TLCEval(SUBSET {1}), 1)) = 3",
+      [
+        "line 7, col 8 to line 7, col 58 of module G: 2",
+        "|line 7, col 8 to line 7, col 12 of module G: 2",
+        "|line 7, col 17 to line 7, col 58 of module G: 2",
+        "||line 7, col 17 to line 7, col 54 of module G: 2",
+        "|||line 7, col 29 to line 7, col 53 of module G: 2",
+        "||||line 3, col 12 to line 3, col 43 of module G: 2",
+        "|||||line 3, col 18 to line 3, col 43 of module G: 2:20",
+        "||||||line 3, col 19 to line 3, col 29 of module G: 4:20",
+        "|||||||line 3, col 20 to line 3, col 23 of module G: 4",
+        "|||||||line 3, col 28 to line 3, col 28 of module G: 4",
+        "||||||line 3, col 39 to line 3, col 42 of module G: 2",
+        "||||line 7, col 31 to line 7, col 49 of module G: 2",
+        "|||||line 7, col 39 to line 7, col 48 of module G: 1:8",
+        "||||||line 7, col 46 to line 7, col 48 of module G: 1",
+      ],
+    ],
+  ])(
+    "charges the lazy set that TLCEval %s as TLC's toSetEnum does",
+    async (_name, conjunct, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE G ----\nEXTENDS TLC, Naturals, FiniteSets\nC(S, n) == UNION {[1..m -> S] : m \\in 0..n}\nVARIABLE v\nInit == v \\in 1..2\nNext == v' = 3 - v\nInv == v > 0 /\\ ${conjunct}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it("charges a product set once when symmetry permutes it, as TLC's SetOfTuplesValue#permute converts and caches it", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS N\nVARIABLES y\nInit == y = N \\X (1..2)\nNext == UNCHANGED y\nSym == Permutations(N)\n====",
+      "CONSTANTS N = {n1, n2, n3}\nSYMMETRY Sym\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(lines?.[0]).toEqual([
+      "line 5, col 9 to line 5, col 23 of module M: 1",
+      "|line 5, col 13 to line 5, col 23 of module M: 1:18",
+      "||line 5, col 13 to line 5, col 13 of module M: 1",
+      "||line 5, col 19 to line 5, col 22 of module M: 1",
+    ]);
+  });
+
+  it.each([
     ["fairness", "WF_vars(Add) /\\ WF_vars(Look)", "<>(x = 2)"],
     ["a property", "WF_vars(Add)", "[]<>(ENABLED Look \\/ x = 2)"],
   ])(
@@ -16214,6 +16273,167 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "x \\cup {TRUE}",
+      [
+        "line 5, col 9 to line 5, col 26 of module M: 0",
+        "|line 5, col 14 to line 5, col 26 of module M: 2",
+        "||line 5, col 14 to line 5, col 14 of module M: 2",
+        "||line 5, col 21 to line 5, col 26 of module M: 2:2",
+        "|||line 5, col 22 to line 5, col 25 of module M: 2",
+      ],
+    ],
+    [
+      "x \\cup {<<1>>}",
+      [
+        "line 5, col 9 to line 5, col 27 of module M: 0",
+        "|line 5, col 14 to line 5, col 27 of module M: 2",
+        "||line 5, col 14 to line 5, col 14 of module M: 2",
+        "||line 5, col 21 to line 5, col 27 of module M: 2:2",
+      ],
+    ],
+    [
+      "x \\cup {0, 1, TRUE}",
+      [
+        "line 5, col 9 to line 5, col 32 of module M: 0",
+        "|line 5, col 14 to line 5, col 32 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the elements that %s draws up to the one whose membership test fails, as TLC's SetEnumValue#cup does",
+    async (union, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {1}\nNext == x' = ${union}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "\\cup",
+      "Ap2(\\cup, {y * 2 : y \\in 1..x}, {1, 2}) # {}",
+      [
+        "line 7, col 8 to line 7, col 51 of module M: 2",
+        "|line 7, col 8 to line 7, col 46 of module M: 2",
+        "||line 4, col 24 to line 4, col 31 of module M: 2",
+        "||line 7, col 18 to line 7, col 37 of module M: 2",
+        "|||line 7, col 19 to line 7, col 23 of module M: 3",
+        "|||line 7, col 33 to line 7, col 36 of module M: 2",
+        "||line 7, col 40 to line 7, col 45 of module M: 2:6",
+        "|line 7, col 50 to line 7, col 51 of module M: 2",
+      ],
+    ],
+    [
+      "\\subseteq",
+      "Ap2(\\subseteq, {y * 2 : y \\in 1..x}, 1..10)",
+      [
+        "line 7, col 8 to line 7, col 50 of module M: 2",
+        "|line 4, col 24 to line 4, col 31 of module M: 2",
+        "|line 7, col 23 to line 7, col 42 of module M: 2:5",
+        "||line 7, col 24 to line 7, col 28 of module M: 3",
+        "||line 7, col 38 to line 7, col 41 of module M: 2",
+        "|line 7, col 45 to line 7, col 49 of module M: 2",
+      ],
+    ],
+    [
+      "\\cap",
+      "Ap2(\\cap, {1, 2}, {y * 2 : y \\in 1..x}) \\subseteq 1..9",
+      [
+        "line 7, col 8 to line 7, col 61 of module M: 2",
+        "|line 7, col 8 to line 7, col 46 of module M: 2",
+        "||line 4, col 24 to line 4, col 31 of module M: 2",
+        "||line 7, col 18 to line 7, col 23 of module M: 2:4",
+        "||line 7, col 26 to line 7, col 45 of module M: 2",
+        "|||line 7, col 27 to line 7, col 31 of module M: 3",
+        "|||line 7, col 41 to line 7, col 44 of module M: 2",
+        "|line 7, col 58 to line 7, col 61 of module M: 2",
+      ],
+    ],
+    [
+      "\\",
+      "Ap2(\\, {1, 2}, {y * 2 : y \\in 1..x}) \\subseteq 1..9",
+      [
+        "line 7, col 8 to line 7, col 58 of module M: 2",
+        "|line 7, col 8 to line 7, col 43 of module M: 2",
+        "||line 4, col 24 to line 4, col 31 of module M: 2",
+        "||line 7, col 15 to line 7, col 20 of module M: 2:4",
+        "||line 7, col 23 to line 7, col 42 of module M: 2",
+        "|||line 7, col 24 to line 7, col 28 of module M: 3",
+        "|||line 7, col 38 to line 7, col 41 of module M: 2",
+        "|line 7, col 55 to line 7, col 58 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges %s passed as an operator argument under coverage as TLC does inline",
+    async (_name, invariant, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nAp2(op(_, _), a, b) == op(a, b)\nInit == x \\in 1..2\nNext == x' = 3 - x\nInv == ${invariant}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "Ap1(DOMAIN, x) # {}",
+      "Attempted to apply the operator DOMAIN to a non-function\n(an integer)\nline 3, col 18 to line 3, col 22 of module M",
+      undefined,
+    ],
+    [
+      "Ap2(\\subseteq, x, {1})",
+      "Attempted to evaluate an expression of form S \\subseteq T, but S was not enumerable.\nline 4, col 24 to line 4, col 31 of module M",
+      undefined,
+    ],
+    [
+      "Ap2(\\cup, x, {1}) # {}",
+      "Attempted to enumerate S \\cup T when S:\n{1}\nand T:\n1\nare not both enumerable",
+      "4:24-4:31",
+    ],
+    [
+      "Ap1(SUBSET, x) # {}",
+      "Attempted to compute the number of elements in the integer 1.",
+      "3:18-3:22",
+    ],
+  ])(
+    "fails %s on a built-in passed as an operator argument as TLC does inline",
+    async (invariant, message, fingerprinted) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nAp1(op(_), a) == op(a)\nAp2(op(_, _), a, b) == op(a, b)\nVARIABLE x\nInit == x \\in 1..2\nNext == x' = 3 - x\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.fingerprint?.sources.map((source) => {
+          const range = source.location.range;
+          return (
+            range &&
+            `${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`
+          );
+        }),
+      ]).toEqual([message, fingerprinted === undefined ? undefined : [fingerprinted]]);
+    },
+  );
+
+  it("charges SUBSET passed as an operator argument under coverage as TLC does inline", async () => {
+    const invariant = "Ap1(SUBSET, {x}) # {}";
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Naturals\nAp1(op(_), a) == op(a)\nAp2(op(_, _), a, b) == op(a, b)\nVARIABLE x\nInit == x \\in 1..2\nNext == x' = 3 - x\nInv == ${invariant}\n====`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 8, col 8 to line 8, col 28 of module M: 2",
+      "|line 8, col 8 to line 8, col 23 of module M: 2",
+      "||line 3, col 18 to line 3, col 22 of module M: 2:4",
+      "|||line 3, col 21 to line 3, col 21 of module M: 2",
+      "||line 8, col 20 to line 8, col 22 of module M: 2",
+      "|line 8, col 27 to line 8, col 28 of module M: 2",
+    ]);
+  });
+
+  it.each([
+    [
       "SUBSET x \\subseteq SUBSET {1, 2}",
       [
         [
@@ -18206,6 +18426,38 @@ ASSUME TLCFP(a) = -887695703
         ["7:9-7:13", ...positions],
       ];
       expect([await getFailure(undefined), await getFailure(1)]).toEqual([expected, expected]);
+    },
+  );
+
+  it.each([
+    ["WF_x(x)", ["7:22-7:22", "9:33-9:38"]],
+    [
+      "WF_x(Step /\\ x)",
+      ["7:22-7:30", "7:22-7:25", "6:13-6:31", "6:13-6:17", "6:22-6:31", "7:30-7:30", "9:33-9:38"],
+    ],
+  ])(
+    "reports the substitution of an instance variable that ENABLED %s finds non-boolean, as TLC's enabled enters it",
+    async (fairness, positions) => {
+      const result = await check({
+        source: `---- MODULE W ----\nEXTENDS Naturals\nVARIABLE outerX\n---- MODULE Inner ----\n    VARIABLE x\n    Step == x < 3 /\\ x' = x + 1\n    Fairness == ${fairness}\n====\nSvc == INSTANCE Inner WITH x <- outerX\nInit == outerX = 0\nNext == Svc!Step \\/ (~ENABLED Svc!Step /\\ UNCHANGED outerX)\nSpec == Init /\\ [][Next]_outerX /\\ Svc!Fairness\nProp == <>(outerX = 3)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+      });
+      expect([
+        result.failure?.message.split("\n").slice(-3),
+        result.failure?.callStack?.flatMap((expression, index, expressions) => {
+          const range = expression.location.range;
+          return range && expression !== expressions[index - 1]
+            ? [`${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`]
+            : [];
+        }),
+      ]).toEqual([
+        [
+          ": In computing ENABLED, TLC expected a boolean expression,",
+          "but instead found 0.",
+          "line 9, col 33 to line 9, col 38 of module W",
+        ],
+        positions,
+      ]);
     },
   );
 

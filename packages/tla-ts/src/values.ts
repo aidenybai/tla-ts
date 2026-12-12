@@ -3710,6 +3710,24 @@ const toCachedSet = (value: Value, isSortedRead?: boolean) => {
   return set;
 };
 
+// TLC's lazy sets give the set that toSetEnum builds their cost model, so enumerating it again charges them.
+export const toChargedFiniteSet = (value: Value) => {
+  const charged = getChargedSet(value);
+  if (!charged) return toFiniteSet(value);
+  const cost = charged.cost;
+  const set = toChargedSet(charged, false, toFiniteSet);
+  if (cost?.node !== undefined) cost.charges?.values.set(set, cost.node);
+  return set;
+};
+
+// TLC's lazy sets convert and cache themselves to fingerprint or permute, so only the first conversion charges.
+export const convertAndCacheSet = (value: Value) => {
+  const charged = getChargedSet(value);
+  const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
+  cacheSet(value);
+  return set;
+};
+
 const toChargedSet = (
   value: CostedSetValue,
   isCached: boolean,
@@ -5084,7 +5102,7 @@ const someElementOfStream = (
 const isAnyElement = () => true;
 
 const describeNonSetEmptiness = (value: Value) =>
-  `Shouldn't call isEmpty() on value ${formatValue(value)}`;
+  `Shouldn't call isEmpty() on value ${prettyPrint(formatValue(value))}`;
 
 export const isEmptySet = (value: Value): boolean => {
   if (typeof value !== "object" || !isSetValue(value)) {
@@ -6884,10 +6902,7 @@ export const getValueHash = (value: Value): number => {
   }
   if (value.kind === "Interval") return getIntervalHash(value);
   if (!isEnumerable(value)) return UNFINGERPRINTABLE_HASH;
-  const charged = getChargedSet(value);
-  const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
-  cacheSet(value);
-  return getValueHash(set);
+  return getValueHash(convertAndCacheSet(value));
 };
 
 const finalizeFingerprint = (hash: number) => {
