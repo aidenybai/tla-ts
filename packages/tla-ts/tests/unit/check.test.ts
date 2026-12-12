@@ -17377,6 +17377,70 @@ ASSUME TLCFP(a) = -887695703
     );
   });
 
+  const NEXT_FOUND = `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found`;
+  const INIT_FOUND =
+    "In computing initial states, TLC expected a boolean expression,\nbut instead found";
+  it.each([
+    ["x = 0", "G(x)", "TRUE", `${NEXT_FOUND} 2.\nline 4, col 24 to line 4, col 24`, 75],
+    ["x = 0", "G(H(x))", "TRUE", `${NEXT_FOUND} 2.\nline 4, col 24 to line 4, col 24`, 75],
+    ["x = 0", "G(1 + 1)", "TRUE", `${NEXT_FOUND} 2.\nline 4, col 24 to line 4, col 24`, 75],
+    [
+      "x = 0",
+      "(LET a == x IN G(a))",
+      "TRUE",
+      `${NEXT_FOUND} 2.\nline 4, col 24 to line 4, col 24`,
+      75,
+    ],
+    [
+      "x = 0",
+      "(LET a == x IN IF a >= 2 THEN a ELSE TRUE)",
+      "TRUE",
+      `${NEXT_FOUND} 2.\nline 8, col 42 to line 8, col 42`,
+      75,
+    ],
+    [
+      "x = 0",
+      "(LET F(w) == w < 2 \\/ (w >= 2 /\\ H(w)) IN F(x))",
+      "TRUE",
+      `${NEXT_FOUND} 2.\nline 8, col 67 to line 8, col 67`,
+      75,
+    ],
+    ["x = 0", "(x < 2 \\/ H(x))", "TRUE", `${NEXT_FOUND} 0.\nline 8, col 44 to line 8, col 44`, 75],
+    [
+      "x \\in 0..3 /\\ G(x)",
+      "TRUE",
+      "TRUE",
+      `${INIT_FOUND} 2.\nline 4, col 24 to line 4, col 24`,
+      75,
+    ],
+    [
+      "x \\in 0..3 /\\ K(x)",
+      "TRUE",
+      "TRUE",
+      `${INIT_FOUND} 2.\nline 6, col 19 to line 6, col 19`,
+      75,
+    ],
+    [
+      "x = 0",
+      "TRUE",
+      "ENABLED (x' = x /\\ G(x))",
+      "Evaluating invariant Inv failed.\nIn computing ENABLED, TLC expected a boolean expression,\nbut instead found 2.\nline 9, col 29 to line 9, col 29",
+      76,
+    ],
+  ])(
+    "takes an operator argument's cached value in Init == %s, Next == %s and Inv == %s, as TLC's getNextStates and getInitStates call LazyValue#getCachedValue, where enabled enters the argument",
+    async (init, next, inv, message, exitCode) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, n\nG(v) == IF v >= 2 THEN v ELSE TRUE\nH(v) == v\nK(v) == v >= 2 /\\ v\nInit == ${init} /\\ n = 0\nNext == x < 3 /\\ x' = x + 1 /\\ ${next} /\\ n' = n\nInv == ${inv}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      });
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+        `${message} of module M`,
+        exitCode,
+      ]);
+    },
+  );
+
   it.each([
     [
       "Op(TRUE)",

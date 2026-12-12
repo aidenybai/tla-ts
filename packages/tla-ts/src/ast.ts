@@ -4,6 +4,7 @@ interface LocalResolution {
   kind: "Local";
   isSelf?: boolean;
   isSubstitute?: boolean;
+  isDefinition?: boolean;
 }
 
 export interface SourceLocation {
