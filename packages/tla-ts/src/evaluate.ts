@@ -3418,6 +3418,134 @@ const isTlcContextEmpty = (scope: Scope | undefined) => {
 const isSetOperator = (operator: string): operator is SetOperationValue["operator"] =>
   operator === "\\cup" || operator === "\\cap" || operator === "\\";
 
+const compileCoveredBuiltin = (
+  builtin: Builtin,
+  expression: Expression & { kind: "Apply" },
+  coverage: Coverage,
+  environment: Environment,
+): Evaluator | undefined => {
+  const args = expression.args;
+  if (builtin.name === "\\subseteq" && builtin.evaluateBinary && args.length === 2) {
+    const left = getEvaluator(args[0], environment);
+    const right = getEvaluator(args[1], environment);
+    const subset = getSubsetOperator(expression, builtin.evaluateBinary);
+    return (context) => getCoveredSubset(coverage, subset, left(context), right(context));
+  }
+  if (
+    (builtin.name === "\\in" || builtin.name === "\\notin") &&
+    args.length === 2 &&
+    isValueArgument(args[0], environment) &&
+    isValueArgument(args[1], environment)
+  ) {
+    const element = getEvaluator(args[0], environment);
+    const set = getEvaluator(args[1], environment);
+    const isIn = builtin.name === "\\in";
+    return (context) => coverage.isMember(element(context), set(context)) === isIn;
+  }
+  if (
+    builtin.name === "Cardinality" &&
+    builtin.evaluateUnary &&
+    args.length === 1 &&
+    isValueArgument(args[0], environment)
+  ) {
+    const set = getEvaluator(args[0], environment);
+    const cardinality = builtin.evaluateUnary;
+    const signature = builtin.signature;
+    return (context) => {
+      const value = set(context);
+      const depth = setTrace.sets?.length ?? 0;
+      try {
+        chargeSize(coverage, value);
+      } catch (error) {
+        throw signature === undefined ? error : getJavaFailure(builtin, signature, error, depth);
+      }
+      return cardinality(value);
+    };
+  }
+  if (
+    builtin.name === "IsFiniteSet" &&
+    builtin.evaluateUnary &&
+    args.length === 1 &&
+    isValueArgument(args[0], environment)
+  ) {
+    const set = getEvaluator(args[0], environment);
+    const isFinite = builtin.evaluateUnary;
+    return (context) => {
+      const value = set(context);
+      const result = isFinite(value);
+      chargeIsFinite(coverage, value);
+      return result;
+    };
+  }
+  if (
+    builtin.name === "RandomSubset" &&
+    builtin.evaluateBinary &&
+    args.length === 2 &&
+    isValueArgument(args[0], environment) &&
+    isValueArgument(args[1], environment)
+  ) {
+    const count = getEvaluator(args[0], environment);
+    const set = getEvaluator(args[1], environment);
+    const randomSubset = builtin.evaluateBinary;
+    const version = environment.runtime.version;
+    return (context) => {
+      const countValue = count(context);
+      const value = set(context);
+      const subset = randomSubset(countValue, value);
+      if (typeof countValue === "number" && typeof subset === "object" && subset.kind === "Set") {
+        chargeRandomSubset(coverage, value, countValue, subset, version);
+      }
+      return subset;
+    };
+  }
+  if (builtin.name === "SUBSET" && args.length === 1 && isValueArgument(args[0], environment)) {
+    const base = getEvaluator(args[0], environment);
+    return (context): Value => ({
+      kind: "Subset",
+      base: base(context),
+      cost: getSetCost(coverage, expression),
+    });
+  }
+  if (builtin.name === "UNION" && args.length === 1 && isValueArgument(args[0], environment)) {
+    const base = getEvaluator(args[0], environment);
+    return (context) => {
+      const sets = base(context);
+      const union = builtin.evaluate([sets], context);
+      const node = getValueNode(coverage, sets);
+      if (node === undefined || typeof union !== "object") return union;
+      if (union.kind !== "Union") {
+        const set = union === EMPTY_SET ? createSortedSet([]) : union;
+        coverage.values.set(set, node);
+        return set;
+      }
+      return markStreamedSet(createUnion(union.base, { node, charges: coverage }));
+    };
+  }
+  if (isSetOperator(builtin.name) && args.length === 2) {
+    const left = getEvaluator(args[0], environment);
+    const right = getEvaluator(args[1], environment);
+    const operator = builtin.name;
+    const combineCharged = (
+      leftValue: Value,
+      rightValue: Value,
+      onDraw: (() => void) | undefined,
+    ) => combineSets(operator, leftValue, rightValue, onDraw);
+    return (context) => {
+      const leftValue = left(context);
+      const rightValue = right(context);
+      return chargeSetOperation(
+        coverage,
+        operator,
+        leftValue,
+        rightValue,
+        combineCharged,
+        coverage.expressions[coverage.current] === expression ? coverage.current : undefined,
+      );
+    };
+  }
+  return undefined;
+};
+
 const compileApply = (
   expression: Expression & { kind: "Apply" },
   environment: Environment,
@@ -3503,6 +3631,12 @@ const compileApply = (
     const domain = getDomainOperator(expression);
     return (context) => domain(operand(context));
   }
+  const coverage = environment.coverage;
+  const covered =
+    coverage && global?.kind === "Builtin"
+      ? compileCoveredBuiltin(global, expression, coverage, environment)
+      : undefined;
+  if (covered) return covered;
   if (
     global?.kind === "Builtin" &&
     global.name === "\\subseteq" &&
@@ -3512,147 +3646,7 @@ const compileApply = (
     const left = getEvaluator(args[0], environment);
     const right = getEvaluator(args[1], environment);
     const subset = getSubsetOperator(expression, global.evaluateBinary);
-    const coverage = environment.coverage;
-    if (!coverage) return (context) => subset(left(context), right(context));
-    return (context) => getCoveredSubset(coverage, subset, left(context), right(context));
-  }
-  const coverage = environment.coverage;
-  if (
-    coverage &&
-    global?.kind === "Builtin" &&
-    (global.name === "\\in" || global.name === "\\notin") &&
-    args.length === 2 &&
-    isValueArgument(args[0], environment) &&
-    isValueArgument(args[1], environment)
-  ) {
-    const element = getEvaluator(args[0], environment);
-    const set = getEvaluator(args[1], environment);
-    const isIn = global.name === "\\in";
-    return (context) => coverage.isMember(element(context), set(context)) === isIn;
-  }
-  if (
-    coverage &&
-    global?.kind === "Builtin" &&
-    global.name === "Cardinality" &&
-    global.evaluateUnary &&
-    args.length === 1 &&
-    isValueArgument(args[0], environment)
-  ) {
-    const set = getEvaluator(args[0], environment);
-    const cardinality = global.evaluateUnary;
-    const signature = global.signature;
-    return (context) => {
-      const value = set(context);
-      const depth = setTrace.sets?.length ?? 0;
-      try {
-        chargeSize(coverage, value);
-      } catch (error) {
-        throw signature === undefined ? error : getJavaFailure(global, signature, error, depth);
-      }
-      return cardinality(value);
-    };
-  }
-  if (
-    coverage &&
-    global?.kind === "Builtin" &&
-    global.name === "IsFiniteSet" &&
-    global.evaluateUnary &&
-    args.length === 1 &&
-    isValueArgument(args[0], environment)
-  ) {
-    const set = getEvaluator(args[0], environment);
-    const isFinite = global.evaluateUnary;
-    return (context) => {
-      const value = set(context);
-      const result = isFinite(value);
-      chargeIsFinite(coverage, value);
-      return result;
-    };
-  }
-  if (
-    coverage &&
-    global?.kind === "Builtin" &&
-    global.name === "RandomSubset" &&
-    global.evaluateBinary &&
-    args.length === 2 &&
-    isValueArgument(args[0], environment) &&
-    isValueArgument(args[1], environment)
-  ) {
-    const count = getEvaluator(args[0], environment);
-    const set = getEvaluator(args[1], environment);
-    const randomSubset = global.evaluateBinary;
-    const version = environment.runtime.version;
-    return (context) => {
-      const countValue = count(context);
-      const value = set(context);
-      const subset = randomSubset(countValue, value);
-      if (typeof countValue === "number" && typeof subset === "object" && subset.kind === "Set") {
-        chargeRandomSubset(coverage, value, countValue, subset, version);
-      }
-      return subset;
-    };
-  }
-  if (
-    coverage &&
-    global?.kind === "Builtin" &&
-    global.name === "SUBSET" &&
-    args.length === 1 &&
-    isValueArgument(args[0], environment)
-  ) {
-    const base = getEvaluator(args[0], environment);
-    return (context): Value => ({
-      kind: "Subset",
-      base: base(context),
-      cost: getSetCost(coverage, expression),
-    });
-  }
-  if (
-    coverage &&
-    global?.kind === "Builtin" &&
-    global.name === "UNION" &&
-    args.length === 1 &&
-    isValueArgument(args[0], environment)
-  ) {
-    const base = getEvaluator(args[0], environment);
-    return (context) => {
-      const sets = base(context);
-      const union = global.evaluate([sets], context);
-      const node = getValueNode(coverage, sets);
-      if (node === undefined || typeof union !== "object") return union;
-      if (union.kind !== "Union") {
-        const set = union === EMPTY_SET ? createSortedSet([]) : union;
-        coverage.values.set(set, node);
-        return set;
-      }
-      return markStreamedSet(createUnion(union.base, { node, charges: coverage }));
-    };
-  }
-  if (
-    coverage &&
-    global?.kind === "Builtin" &&
-    isSetOperator(expression.operator) &&
-    args.length === 2
-  ) {
-    const left = getEvaluator(args[0], environment);
-    const right = getEvaluator(args[1], environment);
-    const operator = expression.operator;
-    const combineCharged = (
-      leftValue: Value,
-      rightValue: Value,
-      onDraw: (() => void) | undefined,
-    ) => combineSets(operator, leftValue, rightValue, onDraw);
-    return (context) => {
-      const leftValue = left(context);
-      const rightValue = right(context);
-      return chargeSetOperation(
-        coverage,
-        operator,
-        leftValue,
-        rightValue,
-        combineCharged,
-        coverage.expressions[coverage.current] === expression ? coverage.current : undefined,
-      );
-    };
+    return (context) => subset(left(context), right(context));
   }
   if (global?.kind === "Builtin") return compileBuiltinCall(global, args, environment);
   if (expression.operator === "\\cdot" && args.length === 2) {
@@ -3670,7 +3664,15 @@ const compileApply = (
   const binders = args.map((argument) => compileArgumentBinder(argument, environment));
   const call: Evaluator = (context) => {
     const operator = resolveOperator(expression.operator, context);
-    if (operator) return callOperator(operator, args, context, binders);
+    if (operator) {
+      const coveredBuiltin =
+        coverage && operator.kind === "Builtin"
+          ? compileCoveredBuiltin(operator, expression, coverage, environment)
+          : undefined;
+      return coveredBuiltin
+        ? coveredBuiltin(context)
+        : callOperator(operator, args, context, binders);
+    }
     const definition = environment.definitions.get(expression.operator);
     if (definition?.kind === "Function") {
       throw new TlaEvaluationError(`${definition.name} is a function; apply it with brackets`);
