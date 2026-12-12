@@ -900,40 +900,38 @@ export const createNativePorts = (program: Program): NativePorts => {
       current = proto;
     }
   };
+  const getGlobalDeclarations = (id: number) =>
+    getNumber(heap().getEnvironmentField(id, "declRec"));
+  const getBinding = (id: number, kind: string, name: string) => {
+    if (DECLARATIVE_KINDS.has(kind)) return heap().getBinding(id, name);
+    if (kind !== "global") return undefined;
+    const declared = heap().getBinding(getGlobalDeclarations(id), name);
+    if (declared !== undefined) return declared;
+    const objectEnv = getNumber(heap().getEnvironmentField(id, "objRec"));
+    const global = fromTla(heap().getEnvironmentField(objectEnv, "obj"));
+    return global instanceof NObj && hasOrdinaryProperty(global, name) === true
+      ? global
+      : undefined;
+  };
+  const readBinding = (binding: NBinding | NObj, kind: string, name: string) => {
+    if (binding instanceof NObj) return getV(binding, name, binding);
+    if (kind === "module" && getType(binding.value) === "import") return getImported(binding.value);
+    return binding.init ? binding.value : NONE;
+  };
   define(
     "IdentifierValue",
     ["state", "raw", "units", "raw", "raw"],
     "result",
     (_state: unknown, start: Value, name: string, strict: Value, position: Value) => {
-      for (let id = getNumber(start); id !== 0;) {
+      for (let id = getNumber(start); id !== 0; id = heap().getOuter(id)) {
         const kind = heap().getKind(id);
-        if (DECLARATIVE_KINDS.has(kind)) {
-          const found = heap().getBinding(id, name);
-          if (found === undefined) {
-            id = heap().getOuter(id);
-            continue;
-          }
-          if (kind === "module" && getType(found.value) === "import") {
-            const imported = getImported(found.value);
-            if (imported === NONE) break;
-            return imported;
-          }
-          if (!found.init) break;
-          return found.value;
+        const binding = getBinding(id, kind, name);
+        if (binding !== undefined) {
+          const value = readBinding(binding, kind, name);
+          if (value !== NONE) return value;
+          break;
         }
-        if (kind !== "global") break;
-        const declared = heap().getBinding(
-          getNumber(heap().getEnvironmentField(id, "declRec")),
-          name,
-        );
-        if (declared !== undefined) {
-          if (!declared.init) break;
-          return declared.value;
-        }
-        const objectEnv = getNumber(heap().getEnvironmentField(id, "objRec"));
-        const global = fromTla(heap().getEnvironmentField(objectEnv, "obj"));
-        if (!(global instanceof NObj) || hasOrdinaryProperty(global, name) !== true) break;
-        return getV(global, name, global);
+        if (!DECLARATIVE_KINDS.has(kind)) break;
       }
       return crossing(
         "IdentifierValue",
@@ -945,10 +943,11 @@ export const createNativePorts = (program: Program): NativePorts => {
   const getIdentifierReference = (start: number, name: string, strict: Value): Result => {
     let id = start;
     while (id !== 0) {
-      if (!isDeclarative(id)) break;
-      if (heap().getBinding(id, name) !== undefined) {
+      const kind = heap().getKind(id);
+      if (getBinding(id, kind, name) !== undefined) {
         return new NRef(new NEnvBase(id), name, strict === true, EMPTY);
       }
+      if (!DECLARATIVE_KINDS.has(kind)) break;
       id = heap().getOuter(id);
     }
     return crossing(
@@ -1166,29 +1165,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       return getPrimitive(base, toKey(reference.name), getThisValue(reference));
     } else if (base instanceof NEnvBase && typeof reference.name === "string") {
       const kind = heap().getKind(base.env);
-      if (DECLARATIVE_KINDS.has(kind)) {
-        const found = heap().getBinding(base.env, reference.name);
-        if (
-          found !== undefined &&
-          found.init &&
-          !(kind === "module" && getType(found.value) === "import")
-        ) {
-          return found.value;
-        }
-      } else if (kind === "global") {
-        const declared = heap().getBinding(
-          getNumber(heap().getEnvironmentField(base.env, "declRec")),
-          reference.name,
-        );
-        if (declared !== undefined) {
-          if (declared.init) return declared.value;
-        } else {
-          const objectEnv = getNumber(heap().getEnvironmentField(base.env, "objRec"));
-          const global = fromTla(heap().getEnvironmentField(objectEnv, "obj"));
-          if (global instanceof NObj && hasOrdinaryProperty(global, reference.name) === true) {
-            return getV(global, reference.name, global);
-          }
-        }
+      const binding = getBinding(base.env, kind, reference.name);
+      if (binding !== undefined) {
+        const value = readBinding(binding, kind, reference.name);
+        if (value !== NONE) return value;
       }
     }
     return crossing("GetValue", ["state", "n"], [STATE, reference]);
@@ -1199,6 +1179,23 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("GetValueThen", ["result"], "result", (result: Result) =>
     result === ABRUPT ? ABRUPT : getValue(result),
   );
+  const putOwnData = (object: NObj, name: string, value: NativeValue) => {
+    const descriptor = getOwnNamedData(object.id, name, SET_CLASSES);
+    if (descriptor?.writable !== true) return false;
+    heap().putOwn(
+      object.id,
+      name,
+      new NDesc(
+        value,
+        descriptor.writable,
+        descriptor.get,
+        descriptor.set,
+        descriptor.enumerable,
+        descriptor.configurable,
+      ),
+    );
+    return true;
+  };
   const putValue = (reference: NativeValue, value: NativeValue): Result => {
     if (reference instanceof NRef) {
       const base = reference.base;
@@ -1215,27 +1212,10 @@ export const createNativePorts = (program: Program): NativePorts => {
           heap().frameTla = undefined;
           return EMPTY;
         }
-      } else if (
-        base instanceof NObj &&
-        reference.this === EMPTY &&
-        getOwnNamedData(base.id, name, SET_CLASSES)?.writable === true
-      ) {
-        const descriptor = getOwnNamedData(base.id, name, SET_CLASSES);
-        if (descriptor === undefined) throw new TlaStepEngineFallback("a property that went away");
-        heap().putOwn(
-          base.id,
-          getString(name),
-          new NDesc(
-            value,
-            descriptor.writable,
-            descriptor.get,
-            descriptor.set,
-            descriptor.enumerable,
-            descriptor.configurable,
-          ),
-        );
-        return EMPTY;
       } else if (base instanceof NObj) {
+        if (reference.this === EMPTY && typeof name === "string" && putOwnData(base, name, value)) {
+          return EMPTY;
+        }
         const key = toKey(name);
         if (key !== undefined) {
           const written = setV(base, key, value, getThisValue(reference));
@@ -1244,13 +1224,16 @@ export const createNativePorts = (program: Program): NativePorts => {
             ? crossing("SetFailure", ["state", "n", "n"], [STATE, base, key])
             : EMPTY;
         }
-      } else if (base instanceof NEnvBase && typeof name === "string" && isDeclarative(base.env)) {
-        const found = heap().getBinding(base.env, name);
-        if (found !== undefined && found.init && found.mutable) {
+      } else if (base instanceof NEnvBase && typeof name === "string") {
+        const kind = heap().getKind(base.env);
+        const binding = getBinding(base.env, kind, name);
+        if (binding instanceof NObj) {
+          if (putOwnData(binding, name, value)) return EMPTY;
+        } else if (binding?.init && binding.mutable) {
           heap().setBinding(
-            base.env,
+            kind === "global" ? getGlobalDeclarations(base.env) : base.env,
             name,
-            new NBinding(value, true, true, found.strict, found.deletable),
+            new NBinding(value, true, true, binding.strict, binding.deletable),
           );
           return EMPTY;
         }
