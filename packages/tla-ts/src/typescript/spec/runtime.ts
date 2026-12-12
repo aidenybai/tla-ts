@@ -1251,8 +1251,8 @@ const STACK_DEFINITIONS = [
 export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   ...DEFINITIONS,
   ...STACK_DEFINITIONS,
-  ...JSON_ERROR_DEFINITIONS,
   ...REGEXP_DEFINITIONS,
+  ...JSON_ERROR_DEFINITIONS,
   `StringUnits(t) == [i \\in 1..Len(t) |-> CharacterUnits[SubSeq(t, i, i)]]`,
   `CodeUnitsOfRuns(starts, ends) ==
   [k \\in 1..ends[Len(ends)] |->
