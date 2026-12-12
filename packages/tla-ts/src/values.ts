@@ -1962,6 +1962,10 @@ const compareOrEqualLikeTlc = (left: Value, right: Value, isEquality: boolean): 
   if (left.kind === "Operator") {
     throw createAttemptError(describeOperatorComparison, isEquality, left, right);
   }
+  if (left === right) {
+    compareWithItself(left, isEquality);
+    return 0;
+  }
   if (isFunctionValue(left)) return compareFunctionLikeTlc(left, right, isEquality);
   return compareSetLikeTlc(left, right, isEquality);
 };
