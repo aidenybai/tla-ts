@@ -1211,8 +1211,9 @@ RECURSIVE IsRegExpObject(_, _)
 RECURSIVE RegExpExec(_, _, _)
 RECURSIVE RxIsPairSecond(_, _)
 RECURSIVE RxCodePointAt(_, _)
+RECURSIVE RxInput(_, _)
 RECURSIVE RxCharStart(_, _)
-RECURSIVE RxInput(_, _, _, _)
+RECURSIVE RxMatchInput(_, _, _, _)
 RECURSIVE GetStringIndex(_, _, _, _)
 RECURSIVE RxAdvanceIndex(_, _, _)
 RECURSIVE AdvanceStringIndex(_, _, _)
@@ -14688,28 +14689,31 @@ RxIsPairSecond(units, j) == j > 1 /\ RxIsTrail(units[j]) /\ RxIsLead(units[j - 1
 RxCodePointAt(units, j) ==
   IF j < Len(units) /\ RxIsLead(units[j]) /\ RxIsTrail(units[j + 1])
   THEN UTF16SurrogatePairToCodePoint(units[j], units[j + 1]) ELSE units[j]
-\* The zero-based UTF-16 index of the character containing code unit i.
+RxInput(units, fullUnicode) ==
+  IF ~fullUnicode THEN [chars |-> units, starts |-> <<>>]
+  ELSE LET starts == SelectSeq([j \in 1..Len(units) |-> j], LAMBDA j : ~RxIsPairSecond(units, j)) IN
+       [chars |-> [i \in DOMAIN starts |-> RxCodePointAt(units, starts[i])], starts |-> [i \in DOMAIN starts |-> starts[i] - 1]]
+\* Code unit indices are zero-based. If i points to a trail surrogate, its character
+\* starts one unit earlier.
 RxCharStart(units, i) == IF i < Len(units) /\ RxIsPairSecond(units, i + 1) THEN i - 1 ELSE i
-\* In Unicode mode keep one character before lastIndex for ^ and word boundaries.
-\* Lookbehind and the check for folded ClassStrings can inspect the whole prefix.
-\* The starts are positions in the original TLA+ sequence (one-based).
-RxInput(o, units, fullUnicode, index) ==
-  IF ~fullUnicode THEN [chars |-> units, starts |-> <<>>, first |-> index]
-  ELSE LET start == RxCharStart(units, index)
-           offset == IF start < 2 \/ o.foldedSingles # {} \/ o.matcher.lookbehind
-                     THEN 0 ELSE RxCharStart(units, start - 1)
-           starts == SelectSeq([j \in 1..(Len(units) - offset) |-> j + offset],
-                               LAMBDA j : ~RxIsPairSecond(units, j))
-           first == CASE start = 0 -> 0
-                      [] offset # 0 -> 1
-                      [] start = Len(units) -> Len(starts)
-                      [] OTHER -> RxSearch(starts, start + 1, 1, Len(starts)) - 1
-       IN [chars |-> [i \in DOMAIN starts |-> RxCodePointAt(units, starts[i])], starts |-> starts, first |-> first]
+\* In Unicode mode, decode from the character before lastIndex for ^ and word
+\* boundaries. Keep the absolute code unit offset for GetStringIndex. The check
+\* for folded ClassStrings needs the entire input.
+RxMatchInput(o, units, fullUnicode, index) ==
+  LET start == IF fullUnicode THEN RxCharStart(units, index) ELSE index
+      offset == IF ~fullUnicode \/ start < 2 \/ o.foldedSingles # {} \/ o.matcher.lookbehind
+                THEN 0 ELSE RxCharStart(units, start - 1)
+      input == RxInput(IF offset = 0 THEN units ELSE SubSeq(units, offset + 1, Len(units)), fullUnicode)
+      first == CASE ~fullUnicode \/ start = 0 -> start
+                 [] offset # 0 -> 1
+                 [] start = Len(units) -> Len(input.chars)
+                 [] OTHER -> RxSearch(input.starts, start, 1, Len(input.starts)) - 1
+  IN [chars |-> input.chars, starts |-> input.starts, offset |-> offset, first |-> first]
 \* GetStringIndex (§22.2.7.4).
 GetStringIndex(units, input, fullUnicode, e) ==
   CASE ~fullUnicode -> e
     [] e >= Len(input.chars) -> Len(units)
-    [] OTHER -> input.starts[e + 1] - 1
+    [] OTHER -> input.offset + input.starts[e + 1]
 \* AdvanceStringIndex (§22.2.7.3), on an integer index and on a Number.
 RxAdvanceIndex(units, index, unicode) ==
   IF ~unicode \/ index + 1 >= Len(units) THEN index + 1
@@ -14729,7 +14733,7 @@ RegExpBuiltinExec(s, R, S) ==
       lastIndex == IF ~global /\ ~sticky THEN PosZero ELSE Val(len).value
       pastEnd == NumLess(NumFromInt(Len(units)), lastIndex)
       index == IF pastEnd THEN 0 ELSE NumToSmallInt(lastIndex)
-      input == RxInput(o, units, fullUnicode, index)
+      input == RxMatchInput(o, units, fullUnicode, index)
       found == IF pastEnd THEN None ELSE RxExecFrom(o, units, input, fullUnicode, sticky, index)
   IN IF o.foldedSingles # {} /\ \E c \in Range(input.chars) : c # RxScf(c) /\ RxScf(c) \in o.foldedSingles
      THEN Unsupported(len.s, N("Unsupported: a code point that folds to a ClassString of one code point under the i and v flags"))
