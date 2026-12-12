@@ -1,4 +1,4 @@
-import { type ReactNode, use, useEffect, useRef, useState } from "react";
+import { type ReactNode, use, useEffect, useId, useRef, useState } from "react";
 import { cn } from "cn";
 import {
   getClock,
@@ -197,22 +197,17 @@ interface JustifiedProps {
 
 const Justified = (props: JustifiedProps) => {
   const justify = use(justifyContext);
+  const id = useId();
   const className = cn("text-pretty", props.isItalic && "italic", props.className);
-  if (justify) {
-    return (
-      <props.tag
-        className={className}
-        dangerouslySetInnerHTML={{
-          __html: justify(props.children, props.isItalic === true),
-        }}
-      />
-    );
-  }
-  if (import.meta.env.DEV) return <props.tag className={className}>{props.children}</props.tag>;
+  if (import.meta.env.DEV && !justify)
+    return <props.tag className={className}>{props.children}</props.tag>;
   return (
     <props.tag
+      id={id}
       className={className}
-      dangerouslySetInnerHTML={{ __html: "" }}
+      dangerouslySetInnerHTML={{
+        __html: justify?.(props.children, props.isItalic === true, id) ?? "",
+      }}
       suppressHydrationWarning
     />
   );

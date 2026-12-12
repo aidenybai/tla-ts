@@ -558,7 +558,6 @@ const loadPrerender = async () => {
   await server.close();
   return prerender;
 };
-const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
 const PRELOADED_FONTS = ["source-serif.woff2", "departure-mono.woff2", "open-mono.woff2"];
 const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["source-serif-italic.woff2"]]]);
@@ -640,14 +639,9 @@ const pages = (): Plugin => ({
           const styles = context.bundle?.[fileName];
           return styles?.type === "asset" ? `<style>${styles.source}</style>` : link;
         });
-      if (route !== DOCS_ROUTE) {
-        return shell.replace(EMPTY_ROOT, `<div id="root">${prerender.getHtml(route)}</div>`);
-      }
+      if (route !== DOCS_ROUTE) return prerender.getHtml(route, shell);
       docsShell = shell;
-      return fillDocsHead(shell, route).replace(
-        EMPTY_ROOT,
-        `<div id="root">${prerender.getHtml(route)}</div>`,
-      );
+      return prerender.getHtml(route, fillDocsHead(shell, route));
     },
   },
   async writeBundle(options) {
@@ -656,10 +650,7 @@ const pages = (): Plugin => ({
     for (const route of CHAPTER_ROUTES) {
       writeFileSync(
         join(options.dir ?? "dist", `${route}.html`),
-        fillDocsHead(docsShell, route).replace(
-          EMPTY_ROOT,
-          `<div id="root">${prerender.getHtml(route)}</div>`,
-        ),
+        prerender.getHtml(route, fillDocsHead(docsShell, route)),
       );
     }
   },
