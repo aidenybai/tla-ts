@@ -2654,6 +2654,28 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("charges a tuple that a union compares with a model value, as TLC's SetEnumValue#cup asks the receiver for each new element", async () => {
+    expect(
+      await getCoverageLines(
+        "---- MODULE M ----\nEXTENDS Naturals\nCONSTANTS NIL\nVARIABLES s, n\nInit == s = {NIL} /\\ n = 0\nNext == n < 2 /\\ n' = n + 1 /\\ s' = s \\cup {<<n>>}\n====",
+        "CONSTANTS NIL = nil\nINIT Init\nNEXT Next",
+      ),
+    ).toEqual([
+      ["line 5, col 9 to line 5, col 26 of module M: 3"],
+      [
+        "line 6, col 9 to line 6, col 13 of module M: 6",
+        "|line 6, col 9 to line 6, col 9 of module M: 7",
+        "line 6, col 18 to line 6, col 27 of module M: 6",
+        "line 6, col 32 to line 6, col 50 of module M: 6",
+        "|line 6, col 37 to line 6, col 50 of module M: 6",
+        "||line 6, col 37 to line 6, col 37 of module M: 6",
+        "||line 6, col 44 to line 6, col 50 of module M: 6:12",
+        "|||line 6, col 45 to line 6, col 49 of module M: 6:9",
+        "||||line 6, col 47 to line 6, col 47 of module M: 6",
+      ],
+    ]);
+  });
+
   it("covers a CASE of 1,000 arms by finding each arm's node by its expression, as TLC's OpApplNodeWrapper#get does", async () => {
     const arms = Array.from({ length: 1000 }, (_value, index) => `x = ${-1 - index} -> 0`);
     const result = await check({
