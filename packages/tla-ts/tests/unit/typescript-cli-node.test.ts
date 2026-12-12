@@ -1193,6 +1193,55 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(run)).toEqual([0, ""]);
   });
 
+  describe("throws the program's RangeError for a string past V8's maximum length", () => {
+    describe.each([
+      ["+", "s = s + s"],
+      ["+=", "s += s"],
+    ])("built by %s", (_name, step) => {
+      const getText = (check: string) =>
+        `let s = "x";\nlet i = 0;\nlet facts;\ntry {\n  for (; i < 40; i++) ${step};\n} catch (error) {\n  facts = [i, s.length, error instanceof RangeError, error.message].join("|");\n}\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("long.mjs", getText, false);
+        expect(runNode(directory, "long.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["long.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("long.mjs", getText, true);
+        const result = runCli(directory, ["long.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "long.mjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("stops where Node prints the uncaught error at its operator", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "long.mjs"),
+        'let s = "x";\nfor (let i = 0; i < 40; i++) s = s + s;\nconsole.log(s.length);\n',
+      );
+      const result = runCli(directory, ["long.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout).toContain(
+        "tla-ts can't print what Node prints for this uncaught exception",
+      );
+    });
+
+    it("stops where concat throws it, whose stack trace holds a string too long for a TLA+ value", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "long.mjs"),
+        'let s = "x";\ntry {\n  for (let i = 0; i < 40; i++) s = s.concat(s);\n} catch {}\n',
+      );
+      const result = runCli(directory, ["long.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stderr).toContain(
+        "tla-ts can't hold a string of 268435456 code units in a TLA+ value, which holds at most 134217728",
+      );
+    });
+  });
+
   describe.each(["cjs", "mjs"])(
     "runs a .%s file of thousands of function declarations as Node does",
     (extension) => {
