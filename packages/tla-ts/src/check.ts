@@ -850,16 +850,19 @@ const searchStates = (
     isMatch: (successor: Successor) => boolean,
   ) => {
     const generated: (Successor | TlaIncompleteSuccessorError)[] = [];
-    walkCoveredSuccessors(
-      activeCoverage,
+    walkSuccessors(
       action,
+      action.node,
       state,
       environment,
       (successor) => generated.push({ state: successor, action: action.name }),
-      (partial, name) => {
-        generated.push(createIncompleteSuccessorError([...partial], name, environment));
+      (partial) => {
+        generated.push(createIncompleteSuccessorError([...partial], action.name, environment));
+        return true;
       },
     );
+    // TLC's Tool#getNextStates counts an action's successors only once it has generated them all.
+    activeCoverage.primary[action.node] += generated.length;
     return findGeneratedMatch(generated, isMatch);
   };
   // TLC generates the successors of each action again, which its coverage counts.
