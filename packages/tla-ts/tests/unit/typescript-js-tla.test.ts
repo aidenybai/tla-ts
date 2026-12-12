@@ -1194,6 +1194,38 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("matches runs of Unicode properties in either direction", () => {
+    const getSource = (expected: string) => String.raw`
+      const input = "\udc00😀A𐐀b9\ud800";
+      const letters = /\p{Letter}+/gu;
+      const match = letters.exec(input);
+      const result = [
+        match?.index,
+        match?.[0],
+        letters.lastIndex,
+        /\P{Letter}+/u.exec(input)?.[0].length,
+        /\p{Letter}{1,2}/u.exec(input)?.[0],
+        /(?<=\p{Letter}+)9/u.test(input),
+        /\p{Letter}+b/u.exec(input)?.[0],
+        /\p{ASCII}+/iuy.test("K"),
+        /\p{Letter}+/v.test("😀"),
+      ].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = "3|A𐐀b|7|3|A𐐀|true|A𐐀b|true|false";
+
+    it("agrees with Node on offsets, bounds, backtracking and complements", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects a lastIndex counted in code points", async () => {
+      const wrong = getSource(expected.replace("|7|", "|5|"));
+      expect(() => runInNewContext(wrong)).toThrow(expected);
+      expect((await checkScript(wrong)).message).toContain(THREW);
+    });
+  });
+
   describe("reads RegExp's legacy static properties after a match, and stops where V8 differs", () => {
     const getSource = (expected: string) => `
       /(b)(c)?/.exec("abd");

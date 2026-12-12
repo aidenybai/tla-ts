@@ -61,6 +61,38 @@ const getFloatPatterns = (size: number) => {
 };
 
 describe("runs JS.tla's native operators as their TLA+ does", () => {
+  it("reads a RegExp's characters and their code unit offsets as the TLA+ does", async () => {
+    const samples = [
+      "",
+      "abc",
+      "\ud800\udc00\udbff\udfff",
+      "a😀b",
+      "\udc00\ud800",
+      "\ud800\ud800\udc00\udfff",
+    ];
+    const body = `ASSUME PrintT(<<${samples
+      .flatMap((sample) =>
+        ["FALSE", "TRUE"].map((flag) => `RxInput(${encodeUnits(sample)}, ${flag})`),
+      )
+      .join(",\n")}>>)`;
+    const expected = await getPrinted("JS", body);
+    expect(expected[0]).toBe("success");
+    expect(await getPrinted("ESRuntime", body)).toEqual(expected);
+  });
+
+  it("finds a bounded run of a property or its complement as the TLA+ does", async () => {
+    const body = String.raw`Chars == <<65, 66, 97, 33, 0, 5760, 65>>
+Property == [k |-> "ranges", id |-> RegExpIDStartId]
+Sets == <<Property, [k |-> "diff", left |-> [k |-> "all", vi |-> FALSE], right |-> Property],
+         [k |-> "range", lo |-> 65, hi |-> 97]>>
+Matcher(c, neg, f) == [cs |-> Sets[c], cm |-> [ic |-> FALSE], invert |-> neg, dir |-> f]
+ASSUME PrintT([c \in 1..Len(Sets), neg \in BOOLEAN, f \in BOOLEAN, limit \in 0..Len(Chars) |->
+  RxSetPrefix([in |-> Chars], Matcher(c, neg, f), IF f THEN 0 ELSE Len(Chars), limit)])`;
+    const expected = await getPrinted("JS", body);
+    expect(expected[0]).toBe("success");
+    expect(await getPrinted("ESRuntime", body)).toEqual(expected);
+  });
+
   it("encodes Numbers as float bytes as the TLA+ does", async () => {
     const body = `ASSUME PrintT(<<${FLOAT_FORMATS.flatMap((format) =>
       FLOAT_VALUES.map(

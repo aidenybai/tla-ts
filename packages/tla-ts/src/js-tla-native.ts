@@ -9,6 +9,7 @@ import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
 import {
   evaluate,
   getLazyArgument,
+  getStartupValue,
   toKeepLazyContext,
   type Builtin,
   type Context,
@@ -19,10 +20,12 @@ import {
   combineFunctions,
   createFunction,
   createRecord,
+  createSortedFunction,
   createSortedSet,
   createTuple,
   findDomainPosition,
   getDomain,
+  getDomainOfInterval,
   getFieldSlots,
   getPageRecord,
   getSequenceElements,
@@ -2089,6 +2092,8 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
       }
       return 0;
     }),
+    define("RxInput", 2, getRegExpInput),
+    define("RxSetPrefix", 4, getPropertyRun),
     define("CodeUnitsOfRuns", 2, (args) => {
       const starts = getTuple(getValue(args[0]));
       const ends = getTuple(getValue(args[1]));
@@ -2131,6 +2136,107 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
         : shapes.number(["inf", value < 0, 0, createTuple([]), 0]);
     }),
   ];
+};
+
+const isSurrogatePair = (lead: number, trail: number) =>
+  lead >= 0xd800 && lead <= 0xdbff && trail >= 0xdc00 && trail <= 0xdfff;
+
+const getRegExpInput = (args: Value[]) => {
+  const input = getValue(args[0]);
+  const isUnicode = args[1];
+  if (input === undefined || typeof isUnicode !== "boolean") return undefined;
+  if (!isUnicode) {
+    return createRecord([
+      ["chars", input],
+      ["starts", createTuple([])],
+    ]);
+  }
+  const units = getTuple(input);
+  if (units === undefined || !isIntegers(units)) return undefined;
+  let length = units.length;
+  for (let index = 1; index < units.length; index++) {
+    if (isSurrogatePair(units[index - 1], units[index])) length--;
+  }
+  const chars = length === units.length ? units : Array<number>(length).fill(0);
+  const starts = Array<number>(length).fill(0);
+  if (chars === units) {
+    for (let index = 0; index < length; index++) starts[index] = index;
+  } else {
+    let offset = 0;
+    for (let index = 0; index < length; index++) {
+      starts[index] = offset;
+      const lead = units[offset++];
+      const trail = units[offset];
+      if (isSurrogatePair(lead, trail)) {
+        chars[index] = (lead - 0xd800) * 1024 + (trail - 0xdc00) + 0x10000;
+        offset++;
+      } else chars[index] = lead;
+    }
+  }
+  const domain = getDomainOfInterval({ kind: "Interval", low: 1, high: length });
+  return createRecord([
+    ["chars", createSortedFunction(domain, chars)],
+    ["starts", createSortedFunction(domain, starts)],
+  ]);
+};
+
+const getPropertyRanges = (property: Value | undefined, context: Context | undefined) => {
+  if (getField(property, "k") !== "ranges" || context === undefined) return undefined;
+  const id = getField(property, "id");
+  if (typeof id !== "number") return undefined;
+  const environment = context.environment;
+  const table = environment.definitions.get("RegExpPropertyRanges@ESRuntime");
+  if (table === undefined) return undefined;
+  const properties = getTuple(getStartupValue(table, environment));
+  return getTuple(properties?.[id - 1]);
+};
+
+const isInRanges = (ranges: Value[], code: number) => {
+  let low = 0;
+  let high = Math.floor(ranges.length / 2) - 1;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    const first = ranges[2 * middle];
+    const last = ranges[2 * middle + 1];
+    if (typeof first !== "number" || typeof last !== "number") return undefined;
+    if (code < first) high = middle - 1;
+    else if (code > last) low = middle + 1;
+    else return true;
+  }
+  return false;
+};
+
+const getPropertyRun = (args: Value[], context: Context | undefined) => {
+  const start = getValue(args[2]);
+  const limit = getValue(args[3]);
+  if (typeof start !== "number" || typeof limit !== "number") return undefined;
+  if (limit <= 0) return 0;
+  const matcher = getValue(args[1]);
+  if (getField(getField(matcher, "cm"), "ic") !== false) return undefined;
+  const isForward = getField(matcher, "dir");
+  const isInverted = getField(matcher, "invert");
+  if (typeof isForward !== "boolean" || typeof isInverted !== "boolean") return undefined;
+
+  const set = getField(matcher, "cs");
+  const isComplement = getField(set, "k") === "diff";
+  if (isComplement) {
+    const left = getField(set, "left");
+    if (getField(left, "k") !== "all" || getField(left, "vi") !== false) return undefined;
+  }
+  const ranges = getPropertyRanges(isComplement ? getField(set, "right") : set, context);
+  if (ranges === undefined) return undefined;
+  const chars = getTuple(getField(getValue(args[0]), "in"));
+  if (chars === undefined) return undefined;
+
+  const shouldMatchMembers = isComplement === isInverted;
+  for (let offset = 0; offset < limit; offset++) {
+    const code = chars[isForward ? start + offset : start - offset - 1];
+    if (typeof code !== "number") return undefined;
+    const isMember = isInRanges(ranges, code);
+    if (isMember === undefined) return undefined;
+    if (isMember !== shouldMatchMembers) return offset;
+  }
+  return limit;
 };
 
 const getCodeUnitsOfRuns = (starts: Value[], ends: Value[]) => {

@@ -1222,6 +1222,7 @@ export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   ...DEFINITIONS,
   ...STACK_DEFINITIONS,
   ...JSON_ERROR_DEFINITIONS,
+  `RxSetPrefix(env, m, e, limit) == RxSetRun(env, m, e, 0, limit)`,
   `StringUnits(t) == [i \\in 1..Len(t) |-> CharacterUnits[SubSeq(t, i, i)]]`,
   `CodeUnitsOfRuns(starts, ends) ==
   [k \\in 1..ends[Len(ends)] |->
@@ -1405,6 +1406,11 @@ const HOST_PATCHES = [
     to: `  IN IF s.tasks # <<>> \\/ O(s, w.capability.promise).slots.fulfillReactions # <<>>
      THEN Assert(FALSE, "tla-ts can't tell whether the host times out this wait, which it may leave as it exits")
      ELSE ResolveWaiters(`,
+  },
+  {
+    name: "RxRepeatSet",
+    from: "RxSetRun(env, m, x.e, 0, limit)",
+    to: "RxSetPrefix(env, m, x.e, limit)",
   },
   {
     name: "UpdateLegacyRegExpStatics",

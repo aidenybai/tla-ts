@@ -3,6 +3,7 @@ import { getError, HEAP } from "./js-tla-native-harness";
 
 describe("runs JS.tla's native operators as their TLA+ does", () => {
   it.each([
+    ["RxInput with a non-numeric code unit", 'RxInput(<<97, "x">>, TRUE)'],
     ["PropBucket of a key that isn't a record", "PropBucket(3)"],
     [
       "IsArrayIndex of a string whose units aren't integers",
