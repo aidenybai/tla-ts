@@ -21,7 +21,7 @@ import {
   type SourceRange,
   type TuplePattern,
 } from "./ast";
-import { getKindString } from "./builtins";
+import { getJavaFailure, getKindString } from "./builtins";
 import {
   TlaInvariantError,
   isVirtualMachineError,
@@ -48,6 +48,7 @@ import {
   enterFrames,
   exitFrames,
   getChargedBound,
+  getChargedElements,
   getCoverageFrames,
   getCoverageNode,
   getLazyValueNode,
@@ -921,7 +922,7 @@ export const getChargedBounds = (
   mapBoundSets(bounds, (set) => {
     const value = evaluate(set, context);
     return getChargedBound(coverage, value, version !== "1.7.4", () =>
-      getQuantifierElements(value, set, version),
+      getChargedElements(coverage, value, () => getQuantifierElements(value, set, version)),
     );
   });
 
@@ -3494,9 +3495,15 @@ const compileApply = (
   ) {
     const set = getEvaluator(args[0], environment);
     const cardinality = global.evaluateUnary;
+    const signature = global.signature;
     return (context) => {
       const value = set(context);
-      chargeSize(coverage, value);
+      const depth = setTrace.sets?.length ?? 0;
+      try {
+        chargeSize(coverage, value);
+      } catch (error) {
+        throw signature === undefined ? error : getJavaFailure(global, signature, error, depth);
+      }
       return cardinality(value);
     };
   }
@@ -4157,7 +4164,9 @@ const compileSetComprehension = (
       const base = evaluateSet(context);
       normalizeChoices(base, expression);
       const bound = getChargedBound(coverage, base, true, () =>
-        getNormalizedElements(base, set, context.environment.runtime.version),
+        getChargedElements(coverage, base, () =>
+          getNormalizedElements(base, set, context.environment.runtime.version),
+        ),
       );
       return choose(context, bound.elements, createBoundEnumerator(coverage, bound));
     };

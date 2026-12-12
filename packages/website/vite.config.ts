@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { globSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
@@ -15,9 +15,11 @@ import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
 import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript/system";
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
+import { BOOK_ROUTE, BOOK_SLUGS, getBookRoute, getBookSlug } from "./src/lib/book";
 import { getPageFile, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
+  Chapter,
   CompiledExample,
   ContentBlock,
   ContentSection,
@@ -133,8 +135,15 @@ const getBenchmarks = (): Benchmark[] => {
 const PROMPT = /```text\n(?<prompt>[\s\S]*?)\n```/;
 
 const REFERENCE_TITLES = ["CLI", "API"];
-const REFERENCE_BLOCK =
-  /^```(?<language>\w+)\n(?<code>[\s\S]*?)\n```$|^### (?<heading>.+)$|(?<table>(?:^\|.*\n?)+)|^(?<paragraph>[^#\n].*)$/gm;
+const CONTENT_BLOCK =
+  /^```(?<language>\w+)\n(?<code>[\s\S]*?)\n```$|^### (?<heading>.+)$|(?<table>(?:^\|.*\n?)+)|(?<list>(?:^(?:- |\d+\. ).*\n?)+)|^(?<paragraph>[^#\n].*)$/gm;
+const CODE_LANGUAGES = new Map<string, "typescript" | "tsx" | "tlaplus" | "text">([
+  ["ts", "typescript"],
+  ["tsx", "tsx"],
+  ["tla", "tlaplus"],
+  ["text", "text"],
+]);
+const LIST_MARK = /^(?:- |\d+\. )/;
 
 const getCells = (row: string) =>
   row
@@ -142,28 +151,41 @@ const getCells = (row: string) =>
     .slice(1, -1)
     .map((cell) => cell.trim());
 
+const getBlocks = (body: string, highlight: Awaited<ReturnType<typeof createHighlighter>>) =>
+  [...body.matchAll(CONTENT_BLOCK)].map((match): ContentBlock => {
+    const groups = match.groups ?? {};
+    if (groups.code !== undefined) {
+      return {
+        kind: "code",
+        source: highlight(groups.code, CODE_LANGUAGES.get(groups.language) ?? "shellscript"),
+      };
+    }
+    if (groups.heading !== undefined) return { kind: "heading", text: groups.heading };
+    if (groups.list !== undefined) {
+      const items = groups.list.trim().split("\n");
+      return {
+        kind: "list",
+        isOrdered: !items[0].startsWith("- "),
+        items: items.map((item) => item.replace(LIST_MARK, "")),
+      };
+    }
+    if (groups.table === undefined) return { kind: "paragraph", text: groups.paragraph };
+    const rows = groups.table.trim().split("\n").map(getCells);
+    return { kind: "table", header: rows[0], rows: rows.slice(2) };
+  });
+
 const getReference = (
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
 ): ContentSection[] => {
   const readme = readFileSync(README_URL, "utf8");
   return REFERENCE_TITLES.map((title) => {
     const start = readme.indexOf(`## ${title}\n`);
-    const body = readme.slice(readme.indexOf("\n", start), readme.indexOf("\n## ", start));
     return {
       title,
-      blocks: [...body.matchAll(REFERENCE_BLOCK)].map((match): ContentBlock => {
-        const groups = match.groups ?? {};
-        if (groups.code !== undefined) {
-          return {
-            kind: "code",
-            source: highlight(groups.code, groups.language === "ts" ? "typescript" : "shellscript"),
-          };
-        }
-        if (groups.heading !== undefined) return { kind: "heading", text: groups.heading };
-        if (groups.table === undefined) return { kind: "paragraph", text: groups.paragraph };
-        const rows = groups.table.trim().split("\n").map(getCells);
-        return { kind: "table", header: rows[0], rows: rows.slice(2) };
-      }),
+      blocks: getBlocks(
+        readme.slice(readme.indexOf("\n", start), readme.indexOf("\n## ", start)),
+        highlight,
+      ),
     };
   });
 };
@@ -178,6 +200,47 @@ const getSnippets = (highlight: Awaited<ReturnType<typeof createHighlighter>>) =
       ),
     ]),
   );
+
+const BOOK = "virtual:book";
+const BOOK_URL = new URL("./book/", import.meta.url);
+const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
+
+const readChapter = (slug: string) => {
+  const groups = CHAPTER.exec(readFileSync(new URL(`${slug}.md`, BOOK_URL), "utf8"))?.groups;
+  if (!groups) throw new Error(`book/${slug}.md needs a title and a summary`);
+  return groups;
+};
+
+const getChapter = (
+  slug: string,
+  highlight: Awaited<ReturnType<typeof createHighlighter>>,
+): Chapter => {
+  const chapter = readChapter(slug);
+  const parts = `\n${chapter.body}`.split(/\n## /);
+  return {
+    title: chapter.title,
+    summary: chapter.summary,
+    blocks: getBlocks(parts[0], highlight),
+    sections: parts.slice(1).map((part) => ({
+      title: part.slice(0, part.indexOf("\n")),
+      blocks: getBlocks(part.slice(part.indexOf("\n")), highlight),
+    })),
+  };
+};
+
+const book = (): Plugin => ({
+  name: "book",
+  resolveId: (id) => (id === BOOK ? `\0${BOOK}` : undefined),
+  async load(id) {
+    if (id !== `\0${BOOK}`) return undefined;
+    for (const slug of BOOK_SLUGS)
+      this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BOOK_URL)));
+    const highlight = await createHighlighter();
+    return `export const chapters = ${JSON.stringify(
+      Object.fromEntries(BOOK_SLUGS.map((slug) => [slug, getChapter(slug, highlight)])),
+    )};`;
+  },
+});
 
 const siteData = (): Plugin => ({
   name: "site-data",
@@ -422,7 +485,33 @@ const logoFiles = (): Plugin => ({
   },
 });
 
-const ROUTES = ["/playground", "/blog"];
+const ROUTES = ["/playground", "/blog", BOOK_ROUTE];
+const CHAPTER_ROUTES = BOOK_SLUGS.slice(1).map(getBookRoute);
+const BOOK_TITLE = "%BOOK_TITLE%";
+const BOOK_SUMMARY = "%BOOK_SUMMARY%";
+const BOOK_PATH = "%BOOK_PATH%";
+
+const escapeHtml = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+
+const fillBookHead = (html: string, route: string) => {
+  const chapter = readChapter(getBookSlug(route));
+  return html
+    .replaceAll(BOOK_TITLE, escapeHtml(chapter.title))
+    .replaceAll(BOOK_SUMMARY, escapeHtml(chapter.summary.replaceAll("`", "")))
+    .replaceAll(BOOK_PATH, route);
+};
+
+const loadPrerender = async () => {
+  const server = await createServer({
+    server: { middlewareMode: true },
+    appType: "custom",
+    cacheDir: "node_modules/.vite-prerender",
+  });
+  const prerender = await server.ssrLoadModule("/src/prerender.tsx");
+  await server.close();
+  return prerender;
+};
 const ORIGIN = "https://tla-ts.com";
 const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
@@ -434,6 +523,8 @@ const VERSION_FILE = "version.txt";
 const getVersion = () =>
   `${JSON.parse(readFileSync(new URL("../tla-ts/package.json", import.meta.url), "utf8")).version}\n`;
 
+let bookShell = "";
+
 const pages = (): Plugin => ({
   name: "pages",
   generateBundle() {
@@ -441,7 +532,7 @@ const pages = (): Plugin => ({
     this.emitFile({
       type: "asset",
       fileName: "sitemap.xml",
-      source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["/", ...ROUTES].map((route) => `  <url><loc>${ORIGIN}${route}</loc></url>`).join("\n")}\n</urlset>\n`,
+      source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["/", ...ROUTES, ...CHAPTER_ROUTES].map((route) => `  <url><loc>${ORIGIN}${route}</loc></url>`).join("\n")}\n</urlset>\n`,
     });
   },
   configureServer(server) {
@@ -452,20 +543,20 @@ const pages = (): Plugin => ({
     server.middlewares.use((request, _response, next) => {
       const route = request.url?.replace(/\/$/, "");
       if (route !== undefined && ROUTES.includes(route)) request.url = `${route}.html`;
+      if (route !== undefined && CHAPTER_ROUTES.includes(route)) request.url = `${BOOK_ROUTE}.html`;
       next();
     });
   },
   transformIndexHtml: {
     order: "post",
     async handler(html, context) {
-      if (context.server) return html;
-      const server = await createServer({
-        server: { middlewareMode: true },
-        appType: "custom",
-        cacheDir: "node_modules/.vite-prerender",
-      });
-      const prerender = await server.ssrLoadModule("/src/prerender.tsx");
-      await server.close();
+      if (context.server) {
+        const requested = context.originalUrl?.replace(/[?#].*$/, "").replace(/\/$/, "");
+        return context.path === `${BOOK_ROUTE}.html`
+          ? fillBookHead(html, CHAPTER_ROUTES.find((route) => route === requested) ?? BOOK_ROUTE)
+          : html;
+      }
+      const prerender = await loadPrerender();
       const route = context.path.replace(/(?:index)?\.html$/, "");
       const pageFile = getPageFile(route).slice(1);
       const page = Object.values(context.bundle ?? {}).find(
@@ -487,14 +578,34 @@ const pages = (): Plugin => ({
           (fileName) => `<link rel="modulepreload" crossorigin href="/${fileName}">`,
         ),
       ].join("");
-      return html
+      const shell = html
         .replace("</head>", `${preloads}</head>`)
         .replace(STYLESHEET, (link, fileName) => {
           const styles = context.bundle?.[fileName];
           return styles?.type === "asset" ? `<style>${styles.source}</style>` : link;
-        })
-        .replace(EMPTY_ROOT, `<div id="root">${prerender.getHtml(route)}</div>`);
+        });
+      if (route !== BOOK_ROUTE) {
+        return shell.replace(EMPTY_ROOT, `<div id="root">${prerender.getHtml(route)}</div>`);
+      }
+      bookShell = shell;
+      return fillBookHead(shell, route).replace(
+        EMPTY_ROOT,
+        `<div id="root">${prerender.getHtml(route)}</div>`,
+      );
     },
+  },
+  async writeBundle(options) {
+    const prerender = await loadPrerender();
+    mkdirSync(join(options.dir ?? "dist", BOOK_ROUTE), { recursive: true });
+    for (const route of CHAPTER_ROUTES) {
+      writeFileSync(
+        join(options.dir ?? "dist", `${route}.html`),
+        fillBookHead(bookShell, route).replace(
+          EMPTY_ROOT,
+          `<div id="root">${prerender.getHtml(route)}</div>`,
+        ),
+      );
+    }
   },
 });
 
@@ -503,6 +614,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     siteData(),
+    book(),
     outlines(),
     compilations(),
     typescriptLibraries(),

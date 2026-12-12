@@ -28,6 +28,14 @@
     {
       "source": "/blog",
       "destination": "/blog.html"
+    },
+    {
+      "source": "/book",
+      "destination": "/book.html"
+    },
+    {
+      "source": "/book/:slug",
+      "destination": "/book/:slug.html"
     }
   ],
   "headers": [

@@ -28,12 +28,13 @@ const WORKER = `const { register } = require("node:module");
     compileToJsTla: compile.compileToJsTla,
     runtime: prepare.prepareRuntime(workerData.directory),
     steps: prepare.SCRIPT_STEPS,
+    agentSteps: prepare.getAgentSteps("TRUE"),
   }));
   loading.then(() => parentPort.postMessage({ id: -1 }));
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
     try {
-      const model = spec.isTest262Host ? { steps: loaded.steps, entries: [], isTest262Host: true } : undefined;
+      const model = spec.isTest262Host ? { steps: loaded.steps, agentSteps: loaded.agentSteps, entries: [], isTest262Host: true } : undefined;
       const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: spec.isModule, model, learned: spec.learned });
       const appended = compiled.loadModule("ProgramCode").replace("\\n====", "\\n" + spec.appended + "\\n====");
       const code = spec.edit === undefined ? appended : appended.replace(new RegExp(spec.edit[0]), spec.edit[1]);
@@ -6398,7 +6399,7 @@ describe.concurrent("gives test262's host a $262 whose createRealm makes a new c
   });
 
   it("stops where a test starts one of test262's agents, which run in parallel", async () => {
-    const source = `Reflect.get(globalThis, "$262").agent.start("");`;
+    const source = `$262.agent.start("");`;
     expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
       "tla-ts can't model test262's agents, which run in parallel",
     );
@@ -6428,6 +6429,89 @@ describe.concurrent("gives test262's host a $262 whose createRealm makes a new c
       (await checkScript(getRealmSource("false,false,true,true,true"), true, "", "spec.ts", true))
         .message,
     ).toContain(THREW);
+  });
+});
+
+describe.concurrent("suspends test262's agent where it calls $262.agent's methods", () => {
+  const PROGRAM = `
+    const agent = $262.agent;
+    const log = [];
+    function poll(n) { let last = 1; for (let i = 0; i < n; i++) last = agent.getReport(); return last; }
+    log.push(poll(2));
+    function withDefault(x = agent.getReport()) { return x; }
+    log.push(withDefault());
+    const object = { method() { return agent.getReport(); } };
+    log.push(object.method());
+    function thrower() { agent.sleep(1); throw new Error("thrown"); }
+    try { thrower(); } catch (error) { log.push(error.message); } finally { log.push("finally"); }
+    function outer() { let x = 1; function inner() { agent.sleep(1); return x; } x = 2; return inner(); }
+    log.push(outer());
+    function add(a, b) { return a + b; }
+    log.push(add(agent.getReport() === null ? 1 : 2, add(3, (agent.sleep(1), 4))));
+    function depth(n) { if (n === 0) { agent.sleep(1); return 0; } return 1 + depth(n - 1); }
+    log.push(depth(3));
+    const bound = add.bind(null, 10);
+    function viaBound() { agent.sleep(1); return bound(5); }
+    log.push(viaBound());
+    class Counter { count = 7; read() { agent.sleep(1); return this.count; } }
+    log.push(new Counter().read());
+    for (let i = 0; i < 2; i++) { const j = i; log.push((() => { agent.sleep(1); return j; })()); }
+    function locals(a) { let b = a + 1; agent.sleep(1); b += a; return a * 10 + b; }
+    log.push(locals(1));
+    const fromOther = new ($262.createRealm().Function)("agent", "agent.sleep(1); return [] instanceof Array;");
+    log.push(fromOther(agent), [] instanceof Array);
+  `;
+  const getSource = (expected: string) =>
+    `${PROGRAM}\nif (log.join() !== ${JSON.stringify(expected)}) throw new Error(log.join());`;
+  const getNewGlobal = () => runInContext("globalThis", createContext(constants.DONT_CONTEXTIFY));
+  const node: string = runInContext(
+    `${PROGRAM}\nlog.join()`,
+    Object.assign(createContext(constants.DONT_CONTEXTIFY), {
+      $262: { agent: { getReport: () => null, sleep: () => {} }, createRealm: getNewGlobal },
+    }),
+  );
+
+  it("agrees with Node", async () => {
+    expect(node).toBe(",,,thrown,finally,2,8,3,15,7,0,1,13,true,true");
+    expect((await checkScript(getSource(node), true, "", "spec.ts", true)).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    const wrong = node.replace("13,true,true", "13,true,false");
+    expect((await checkScript(getSource(wrong), true, "", "spec.ts", true)).message).toContain(
+      THREW,
+    );
+  });
+
+  it("stops where it suspends in a call that the host or a generator makes", async () => {
+    const calls = [
+      "({ get value() { return agent.getReport(); } }).value;",
+      "[1].forEach(() => agent.sleep(1));",
+      "(function* () { agent.sleep(1); })().next();",
+      "(async () => { agent.sleep(1); })();",
+      "new (function () { agent.sleep(1); })();",
+    ];
+    for (const call of calls) {
+      const source = `const agent = $262.agent;\n${call}`;
+      expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+        "tla-ts can't suspend test262's agent other than in calls of its own functions",
+      );
+    }
+  });
+
+  it("stops where it suspends in eval code", async () => {
+    const source = `const agent = $262.agent;\neval("agent.sleep(1)");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't suspend test262's agent in eval code",
+    );
+  });
+
+  it("reports a main agent that waits forever for a report", async () => {
+    const source = `const agent = $262.agent;
+      while (agent.getReport() === null) agent.sleep(1);`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).status).toBe(
+      "liveness-violation",
+    );
   });
 });
 
