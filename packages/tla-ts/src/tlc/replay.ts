@@ -71,6 +71,7 @@ import {
   getStreamedElements,
   isElementOf,
   isEqualLikeTlc,
+  isReceiverEqual,
   isFunctionValue,
   isTlcEnumerable,
   setTrace,
@@ -814,7 +815,7 @@ const proceedWithValue = (
 ) => {
   const assigned = partial[index];
   if (assigned === undefined) return proceed(replay, items, assign(partial, index, value), node);
-  return isEqualLikeTlc(assigned, value) && proceed(replay, items, partial, node);
+  return isReceiverEqual(assigned, value) && proceed(replay, items, partial, node);
 };
 
 const createItem = (
