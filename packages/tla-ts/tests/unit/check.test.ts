@@ -3506,6 +3506,22 @@ ASSUME TLCFP(a) = -887695703
   );
 
   it.each([
+    ["Spec == <<>> /\\ Init /\\ [][Next]_x", "$Tuple"],
+    ["Spec == Init /\\ [][Next]_x /\\ {}", "$SetEnumerate"],
+    ["E == {} /\\ []TRUE\nSpec == Init /\\ E /\\ [][Next]_x", "$SetEnumerate"],
+  ])(
+    "rejects %j for the arity of %s, as SpecProcessor#processConfigSpec does",
+    async (spec, operator) => {
+      await expect(
+        check({
+          source: `---- MODULE T ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\n${spec}\n====`,
+          config: "SPECIFICATION Spec",
+        }),
+      ).rejects.toThrow(new TlaConfigError(`The operator ${operator} cannot take any argument.`));
+    },
+  );
+
+  it.each([
     ["D == FALSE", "INIT Init\nNEXT Next\nINVARIANT N", ["invariant-violation", "N", 0]],
     ['D == PrintT("D")', "INIT Init\nNEXT Next\nINVARIANT N", ["success", undefined, 3]],
     ["D == FALSE", "INIT Init\nNEXT Next\nCONSTRAINT N", ["success", undefined, 0]],
