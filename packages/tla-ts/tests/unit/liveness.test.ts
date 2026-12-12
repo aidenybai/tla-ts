@@ -219,6 +219,18 @@ describe("liveness matches TLC", () => {
     ]);
   });
 
+  it('orders the successors a liveness step adds by the VIEW at their own TLCGet("level"), as TLC\'s SetOfStates does', async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' \\in {(x + 1) % 7, (x * 2) % 7, (x + 3) % 7}\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nView == IF TLCGet("level") = 0 THEN x * 13 ELSE x\nLive == <>(x = 9)\n====',
+      config: "SPECIFICATION Spec\nVIEW View\nPROPERTY Live",
+    });
+    expect([
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual([[0, 1, 4], 0]);
+  });
+
   it("follows a step from a state a VIEW merges to a state the search stores later, as TLC does", async () => {
     const result = await check({
       source: [
