@@ -1,0 +1,168 @@
+# Types and bounds
+
+This page lists the values TLA-ts tries for each TypeScript type and shows how to print them for your file. It also shows how to narrow a type with a union of literals.
+
+## The values each type gets
+
+TLA-ts needs a finite list of values for every action parameter and every `let` without a value. It takes the list from the type:
+
+| Type                | Values                                    | Count                               |
+| ------------------- | ----------------------------------------- | ----------------------------------- |
+| A union of literals | Each literal                              | One per literal                     |
+| `boolean`           | `true` and `false`                        | 2                                   |
+| `number`            | The integers from -3 to 3                 | 7                                   |
+| `string`            | `""`, `"a"` and `"b"`                     | 3                                   |
+| `T[]`               | Every array of `T` values up to 3 long    | 15 for `boolean[]`                  |
+| An object           | Every combination of its fields' values   | The product of the fields' counts   |
+| A tuple             | Every combination of its elements' values | The product of the elements' counts |
+
+A bound is the limit TLA-ts puts on a type that has no end, such as -3 to 3 for `number`. A union with `null` adds `null` to the list.
+
+## Print the values for your file
+
+Pass `-frame` to print the TLA+ frame of the model before the check. The `Next` definition shows the set each parameter ranges over.
+
+```ts
+let seen = 0;
+
+export const takeLiterals = (value: "red" | "green") => {
+  seen = 1;
+};
+
+export const takeBoolean = (value: boolean) => {
+  seen = 2;
+};
+
+export const takeNumber = (value: number) => {
+  seen = 3;
+};
+
+export const takeString = (value: string) => {
+  seen = 4;
+};
+
+export const takeArray = (value: boolean[]) => {
+  seen = 5;
+};
+
+export const takeObject = (value: { on: boolean; level: 1 | 2 }) => {
+  seen = 6;
+};
+
+export const takeTuple = (value: [boolean, 1 | 2]) => {
+  seen = 7;
+};
+```
+
+```shell
+npx tla -frame domains.ts
+```
+
+The output starts with the frame:
+
+```text
+---- MODULE Frame ----
+VARIABLES seen
+vars == <<seen>>
+Init == TRUE
+Next ==
+  \/ \E value \in ({"red", "green"}) : takeLiterals(value)
+  \/ \E value_1 \in BOOLEAN : takeBoolean(value_1)
+  \/ \E value_2 \in -3..3 : takeNumber(value_2)
+  \/ \E value_3 \in {"", "a", "b"} : takeString(value_3)
+  \/ \E value_4 \in UNION {[1..length_3 -> (BOOLEAN)] : length_3 \in 0..3} : takeArray(value_4)
+  \/ \E value_5 \in [on : (BOOLEAN), level : (({1, 2}))] : takeObject(value_5)
+  \/ \E value_6 \in (BOOLEAN) \X (({1, 2})) : takeTuple(value_6)
+Spec ==
+  /\ Init
+  /\ [][Next]_vars
+====
+SPECIFICATION Spec
+```
+
+Each line of `Next` is one action. `-3..3` is the range for `number`. The `0..3` on the `takeArray` line is the range of array lengths.
+
+## A wide type finds cases you didn't plan for
+
+Take the bank transfer from [State and actions](/book/state-and-actions) and widen `amount` from `1 | 2` to `number`:
+
+```ts
+let balances = { alice: 2, bob: 2 };
+
+export const transfer = (from: "alice" | "bob", to: "alice" | "bob", amount: number) => {
+  if (balances[from] < amount) return;
+  balances[from] -= amount;
+  balances[to] += amount;
+};
+
+export const noOverdraft = () => balances.alice >= 0 && balances.bob >= 0;
+```
+
+The run now fails in one step:
+
+```text
+Error: Invariant noOverdraft is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+balances = [alice |-> 2, bob |-> 2]
+
+State 2: <transfer("bob","alice",-3) line 707, col 31 to line 707, col 90 of module ProgramCode>
+balances = [alice |-> -1, bob |-> 5]
+```
+
+A transfer of -3 from bob takes 3 from alice. The guard doesn't stop it, because 2 is not less than -3. The type `1 | 2` hid this case.
+
+## Narrow a type with a union of literals
+
+You have two fixes, and they say different things.
+
+If a caller can pass any number, keep `number` and fix the guard:
+
+```ts
+if (amount <= 0 || balances[from] < amount) return;
+```
+
+This run passes with 5 distinct states.
+
+If the caller can only pass 1 or 2, say so in the type with `amount: 1 | 2`. A union of literals also reaches values outside the bounds. A parameter of type `0 | 5 | 100` takes 5 and 100, which a `number` parameter never does.
+
+## Types TLA-ts can't list
+
+TLA-ts skips an exported function when it can't list the values of a parameter. It prints the reason and checks the rest of the file:
+
+```ts
+let seen = 0;
+
+export const takeMixed = (value: "red" | 7) => {
+  seen = 1;
+};
+
+export const takeUntyped = (value) => {
+  seen = 2;
+};
+
+export const takeNullable = (value: 1 | 2 | null) => {
+  seen = 3;
+};
+```
+
+```text
+tla-ts calls no takeMixed: its parameter value is a union of string and number, whose values TLC can't compare
+tla-ts calls no takeUntyped: its parameter value is any, as an untyped parameter is, whose values tla-ts can't list
+```
+
+The run ends with a count of what it covered:
+
+```text
+tla-ts checks 1 of the 3 functions that mixed.ts exports: the lines above say why it calls none of the others
+```
+
+The command still exits with status 0, so read these lines. Give each parameter a type from the table above.
+
+TLA-ts also skips a function whose parameters make more than 1,000,000 argument lists. Three `number[]` parameters make 64,000,000.
+
+## Changing the bounds
+
+The CLI has no flag that changes the range of `number`, the three strings or the array length. To reach other values, write them as a union of literals.
+
+Next, read [Limits](/book/limits) to see what the bounds mean for a passing run.

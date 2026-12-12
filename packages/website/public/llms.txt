@@ -5,6 +5,7 @@
 ## Docs
 
 - [README](https://tla-ts.com/index.md): How it works, the prompt to give a coding agent, the CLI and API reference, and benchmarks
+- [The TLA-ts book](https://tla-ts.com/book): 24 pages on checking TypeScript, checking and proving TLA+, the CLI, the API and the errors
 - [Formally Verified TypeScript](https://tla-ts.com/blog): Why I built TLA-ts to formally verify TypeScript with TLA+.
 - [Playground](https://tla-ts.com/playground): Model check TypeScript in the browser and read the TLA+ it compiles to
 
