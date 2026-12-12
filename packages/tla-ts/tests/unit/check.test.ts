@@ -10156,6 +10156,34 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "s \\in SUBSET (0..1) /\\ s \\subseteq {{0, 1}, {2}}",
+      [
+        "line 4, col 9 to line 4, col 27 of module M: 2",
+        "|line 4, col 15 to line 4, col 27 of module M: 2:4",
+        "||line 4, col 23 to line 4, col 26 of module M: 2",
+        "line 4, col 32 to line 4, col 56 of module M: 4",
+      ],
+    ],
+    [
+      "s \\in {{0}} /\\ s \\subseteq {{0, 1}}",
+      [
+        "line 4, col 9 to line 4, col 19 of module M: 2:2",
+        "line 4, col 24 to line 4, col 43 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the element whose membership fails in %s under -coverage, as TLC's enumerator does",
+    async (init, expected) => {
+      const relations = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE s\nInit == ${init}\nNext == UNCHANGED s\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(relations?.[0]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "x' \\in ({1} \\X {2}) \\ {0}",
       [
         "line 4, col 9 to line 4, col 33 of module M: 0",

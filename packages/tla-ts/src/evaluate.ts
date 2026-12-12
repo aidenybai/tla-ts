@@ -3464,11 +3464,15 @@ const compileApply = (
         return subset(leftValue, rightValue);
       }
       if (leftValue.kind !== "Set") return isChargedSubset(coverage, leftValue, rightValue);
-      const missing = leftValue.elements.findIndex(
-        (element) => !coverage.isMember(element, rightValue),
-      );
-      costCoverage(coverage, leftValue, (missing === -1 ? leftValue.elements.length : missing) + 1);
-      return missing === -1;
+      const elements = leftValue.elements;
+      let drawn = 0;
+      // TLC's SetEnumValue enumerator charges each element it draws, also one whose membership test fails.
+      try {
+        while (drawn < elements.length && coverage.isMember(elements[drawn], rightValue)) drawn++;
+      } finally {
+        costCoverage(coverage, leftValue, drawn + 1);
+      }
+      return drawn === elements.length;
     };
   }
   const coverage = environment.coverage;
