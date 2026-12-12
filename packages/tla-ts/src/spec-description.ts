@@ -64,7 +64,7 @@ import {
 } from "./values";
 import { LITERAL_KINDS } from "./tlc/replay";
 import { createTlcRecord } from "./tlc/tlcext-operators";
-import { resolveSynonym, TLC_RUNTIME_STRINGS } from "./tlc/jar-data";
+import { resolveSynonym, TLC_RECORD_STRINGS, TLC_RUNTIME_STRINGS } from "./tlc/jar-data";
 import { getSanyStandardModules } from "./sany/modules";
 import { parseModule } from "./parser";
 import { getStandardModule } from "./standard-definitions";
@@ -969,6 +969,7 @@ export const getSpecDescription = (
   config: ModelConfig,
   environment: Environment,
   instanceActions: Map<string, InstanceAction>,
+  configStrings: string[],
 ) => {
   const description: SpecDescription = {
     inits: [],
@@ -1048,6 +1049,8 @@ export const getSpecDescription = (
   }
   // TLC creates the checker, which interns these, once Tool's constructor has split the next-state relation.
   for (const text of TLC_RUNTIME_STRINGS) rankString(text);
+  for (const text of configStrings) rankString(text);
+  for (const text of TLC_RECORD_STRINGS) rankString(text);
   return description;
 };
 

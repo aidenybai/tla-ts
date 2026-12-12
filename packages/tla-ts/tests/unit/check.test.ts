@@ -1864,6 +1864,22 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("ranks the seed and fingerprint polynomial of the config record TLC creates with the checker", async () => {
+    const printed: string[] = [];
+    await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLE x\nASSUME PrintT({ToString(1 + 6), ToString(1 + 4), ToString(1 + 2)})\nASSUME PrintT({"-79925955" \\o "1", "-79925955" \\o "65342442794"})\nASSUME PrintT({"bf" \\o "x", "bf" \\o "s", "simulat" \\o "f", "simulat" \\o "e", "rando" \\o "n", "rando" \\o "m"})\nInit == x = 0\nNext == UNCHANGED x\n====',
+      config: "INIT Init\nNEXT Next",
+      seed: 5n,
+      onPrint: (text) => printed.push(text),
+    });
+    expect(printed).toEqual([
+      '{"5", "7", "3"}',
+      '{"-7992595565342442794", "-799259551"}',
+      '{"bfs", "bfx", "simulatf", "simulate", "randon", "random"}',
+    ]);
+  });
+
   it.each([
     [
       "A(p) == x < 2 /\\ x' = x + 1 /\\ PrintT(p)\nNext == A(CounterExample)",
