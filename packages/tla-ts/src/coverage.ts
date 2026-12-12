@@ -1633,7 +1633,7 @@ export const chargeSize = (coverage: Coverage, set: Value): void => {
     case "SetOperation":
     case "Union": {
       if (set.cost?.charges === undefined) return;
-      const isKnown = getKnownSize(set) !== undefined;
+      const isKnown = getChargedElements(coverage, set, () => getKnownSize(set)) !== undefined;
       chargeSetEnumeration(coverage, set);
       set.cost.charges = undefined;
       if (isKnown) getCardinality(set);
