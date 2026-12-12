@@ -844,6 +844,15 @@ describe("check matches TLC", () => {
     expect((await checkModule("ASSUME 5 \\in UNION {Nat}")).status).toBe("success");
   });
 
+  it("floors \\div of a negative dividend under Naturals, where TLC's Naturals#Divide gives 0 for (0 - 1) \\div 3", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nASSUME <<(0 - 1) \\div 3, (0 - 2) \\div 3, (0 - 1) % 3>> = <<0 - 1, 0 - 1, 2>>\n====",
+      config: "",
+    });
+    expect(result.status).toBe("success");
+  });
+
   it("defers a set operation on a value that isn't a set until it enumerates the result", async () => {
     expect((await checkModule("ASSUME ({} \\cup 0) = 0")).status).toBe("success");
     const result = await checkModule("ASSUME Cardinality({1} \\cup 0) = 1");

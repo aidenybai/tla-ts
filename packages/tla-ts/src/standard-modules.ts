@@ -324,6 +324,7 @@ const createArithmeticOperators = (module: string) => {
       if (base === 0 && exponent === 0) throw new TlaModuleError("0^0 is undefined.");
       return base ** exponent;
     }),
+    // Deviation from TLC: Naturals#Divide floors only a negative Java quotient, so under Naturals TLC takes (0 - 1) \div 3 to be 0, against Naturals.tla's a = b * (a \div b) + (a % b).
     defineArithmetic(module, "\\div", "Divide", (left, right) => {
       if (right === 0) throw new TlaModuleError("The second argument of \\div is 0.");
       const quotient = Math.floor(left / right);
