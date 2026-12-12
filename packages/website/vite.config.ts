@@ -134,7 +134,7 @@ const getBenchmarks = (): Benchmark[] => {
 
 const PROMPT = /```text\n(?<prompt>[\s\S]*?)\n```/;
 
-const REFERENCE_TITLES = ["CLI", "API"];
+const REFERENCE_TITLES = ["CLI", "Docs"];
 const CONTENT_BLOCK =
   /^```(?<language>\w+)\n(?<code>[\s\S]*?)\n```$|^### (?<heading>.+)$|(?<table>(?:^\|.*\n?)+)|(?<list>(?:^(?:- |\d+\. ).*\n?)+)|^(?<paragraph>[^#\n].*)$/gm;
 const CODE_LANGUAGES = new Map<string, "typescript" | "tsx" | "tlaplus" | "text">([
