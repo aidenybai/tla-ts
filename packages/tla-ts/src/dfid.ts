@@ -55,6 +55,7 @@ import {
   isSameValue,
   type Value,
 } from "./values";
+import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
 interface DepthFirstOptions extends CheckOptions {
   maxDepth: number;
@@ -144,7 +145,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const isTool = options.isTool ?? false;
   const isContinued = options.isContinued ?? false;
   const getShownName = (name: string) => options.shownNames?.get(name) ?? name;
-  const prepared = prepareSearch(options);
+  const prepared = prepareSearch(options, getCheckerConfigStrings(options.seed ?? 0n));
   const config = prepared.config;
   const environment = prepared.environment;
   const runtime = environment.runtime;

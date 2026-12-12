@@ -1235,7 +1235,7 @@ export const createTraceSpecWriter = (
       isDefined: (name) => environment.rootKeys.has(name),
     }));
 
-export const prepareSearch = (options: CheckOptions) => {
+export const prepareSearch = (options: CheckOptions, configStrings: string[]) => {
   const config =
     typeof options.config === "string"
       ? parseConfig(options.config, options.version)
@@ -1252,7 +1252,12 @@ export const prepareSearch = (options: CheckOptions) => {
     : specification.environment;
   let description: SpecDescription | undefined;
   const getDescription = () =>
-    (description ??= getSpecDescription(config, environment, specification.instanceActions));
+    (description ??= getSpecDescription(
+      config,
+      environment,
+      specification.instanceActions,
+      configStrings,
+    ));
   environment.runtime.getSpecification = () =>
     getSpecificationValue(getDescription(), config, environment);
   const search = createSearch(

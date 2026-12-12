@@ -161,6 +161,7 @@ import {
   isSameValue,
   type Value,
 } from "./values";
+import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
 export interface CheckOptions {
   source: string | Module;
@@ -644,7 +645,12 @@ const searchStates = (
   const is174 = runtime.version === "1.7.4";
   let description: SpecDescription | undefined;
   const getDescription = () =>
-    (description ??= getSpecDescription(config, environment, specification.instanceActions));
+    (description ??= getSpecDescription(
+      config,
+      environment,
+      specification.instanceActions,
+      getCheckerConfigStrings(runtime.seed),
+    ));
   runtime.getSpecification = () => getSpecificationValue(getDescription(), config, environment);
   let computedInitialStates: InitialStates | undefined;
   const getTraceSpec = createTraceSpecWriter(
