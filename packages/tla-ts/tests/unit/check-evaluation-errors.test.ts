@@ -3947,6 +3947,33 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    ["DOMAIN [k \\in {1} |-> F][1] = 1..3", "error"],
+    ["LET g == [k \\in {1} |-> F] IN DOMAIN g[1] # {}", "error"],
+    ["LET g[k \\in {1}] == F IN \\E v \\in {g[1]} : TRUE", "error"],
+    ["LET g == [k \\in {1} |-> F] IN g[1][1] = 1", "success"],
+    ["LET g == [k \\in {1} |-> F] IN g[g[1][1]][1] = 1", "success"],
+  ])(
+    "builds a function the body of an applied function constructs in %s as TLC's FcnLambdaValue#apply does under its caller's control",
+    async (predicate, status) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nF == [e \\in 1..3 |-> IF e = 2 THEN e + {} ELSE e]\nInit == x = 0\nNext == x' = 1 /\\ ${predicate}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.failure?.message, getFailureSummary(result)]).toEqual(
+        status === "error"
+          ? [
+              `${UNEXPECTED_EXCEPTION}${getJavaError(
+                "value.impl.IntValue tlc2.module.Naturals.Plus(tlc2.value.impl.IntValue,tlc2.value.impl.IntValue)",
+                "Cannot cast tlc2.value.impl.SetEnumValue to tlc2.value.impl.IntValue",
+              )}`,
+              ["error", ["0"], [1, 1, 0, 1], 75],
+            ]
+          : [undefined, ["success", undefined, [3, 2, 0, 2], undefined]],
+      );
+    },
+  );
+
+  it.each([
     "[a : 1..2147483647, b : 1..10]",
     "(1..2147483647) \\X (1..3)",
     "[1..2 -> 1..2147483647]",
