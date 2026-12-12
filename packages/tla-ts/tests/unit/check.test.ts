@@ -18227,6 +18227,38 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("checks the elements after the first of an UNCHANGED tuple last to first under ENABLED, as TLC's enabledUnchanged does", async () => {
+    const result = await check({
+      source: [
+        "---- MODULE M ----",
+        "EXTENDS Naturals",
+        "VARIABLES a, b, c, d",
+        "vars == <<a, b, c, d>>",
+        "Init == a = 0 /\\ b = 0 /\\ c = 0 /\\ d = 0",
+        "A == UNCHANGED <<a, b, c>>",
+        "Next == A",
+        "Spec == Init /\\ [][Next]_vars /\\ WF_vars(A)",
+        "Prop == <>(a = 1)",
+        "====",
+      ].join("\n"),
+      config: "SPECIFICATION Spec\nPROPERTY Prop",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      "Successor state is not completely specified by the next-state action. The following variable is not defined: d.\n",
+      [
+        "Line 8, column 42 to line 8, column 42 in M",
+        "Line 6, column 6 to line 6, column 26 in M",
+        "Line 6, column 16 to line 6, column 26 in M",
+        "Line 6, column 18 to line 6, column 18 in M",
+        "Line 6, column 24 to line 6, column 24 in M",
+        "Line 6, column 21 to line 6, column 21 in M",
+        "Line 8, column 37 to line 8, column 40 in M",
+        "Line 4, column 9 to line 4, column 22 in M",
+        "Line 4, column 20 to line 4, column 20 in M",
+      ],
+    ]);
+  });
+
   it("labels the coverage of a built-in's action that is a definition's whole body with the disjunct, as TLC's ActionWrapper compares the built-in's own body", async () => {
     const result = await check({
       source:
