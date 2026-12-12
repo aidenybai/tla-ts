@@ -110,10 +110,17 @@ Next == UNCHANGED programDone`;
 
 export const SCRIPT_STEPS = getScriptSteps("TRUE");
 
-interface AgentStepsOptions {
+interface AgentCheck {
+  kind: "check";
   ended: string;
-  isFindingPass: boolean;
 }
+
+interface AgentSearch {
+  kind: "search";
+  sought: string;
+}
+
+type AgentStepsOptions = AgentCheck | AgentSearch;
 
 const AGENT_STOPS = {
   thrown: String.raw`Assert(FALSE, "tla-ts can't tell what the host does with an exception that one of test262's agents throws")`,
@@ -139,9 +146,14 @@ AgentSave(i, s, ags) ==
   [agents |-> [ags EXCEPT ![i].heap = AgentHeap(s)],
    memory |-> [blocks |-> s.blocks, waiters |-> SelectSeq(s.waiters, AgentIsShared)]]
 AgentMainEnd(r) ==
-  IF r.c.type = "throw" THEN ${options.isFindingPass ? `[kind |-> "failed"]` : String.raw`ClockTrace(r.s) /\ PrintT(ApplyTo(DescribeResult, r)) /\ Assert(FALSE, "the script threw an exception")`}
+  ${
+    options.kind === "search"
+      ? String.raw`IF r.c.type \notin {"normal", "throw"} THEN Assert(FALSE, "the script ended in an abrupt completion that isn't a throw")
+  ELSE [kind |-> IF ${options.sought} THEN "sought" ELSE "ended"]`
+      : String.raw`IF r.c.type = "throw" THEN ClockTrace(r.s) /\ PrintT(ApplyTo(DescribeResult, r)) /\ Assert(FALSE, "the script threw an exception")
   ELSE IF r.c.type # "normal" THEN Assert(FALSE, "the script ended in an abrupt completion that isn't a throw")
-  ELSE IF ${options.ended} THEN [kind |-> "${options.isFindingPass ? "passed" : "ended"}"] ELSE ${options.isFindingPass ? `[kind |-> "failed"]` : `Assert(FALSE, "the script didn't end")`}
+  ELSE IF ${options.ended} THEN [kind |-> "ended"] ELSE Assert(FALSE, "the script didn't end")`
+  }
 AgentSettle(i, r, ags) ==
   LET state == IF IsSuspended(r) THEN [kind |-> "suspended", c |-> [r.c EXCEPT !.frames = AgentFrames(@)]]
                ELSE IF i = 1 THEN AgentMainEnd(r)
@@ -248,7 +260,7 @@ Next ==
   \/ AgentLive /\ \E i \in DOMAIN agents : AgentStep(i)
   \/ (~AgentLive \/ \A i \in DOMAIN agents : ~AgentCanStep(agents[i])) /\ UNCHANGED AgentVars
 AgentSpec == Init /\ [][Next]_AgentVars /\ \A i \in 1..AgentLimit : WF_AgentVars(AgentLive /\ AgentStep(i))
-AgentEnds == ${options.isFindingPass ? `[](agents[1].state.kind # "passed")` : `<>(agents[1].state.kind = "ended")`}`);
+AgentEnds == ${options.kind === "search" ? `[](agents[1].state.kind # "sought")` : `<>(agents[1].state.kind = "ended")`}`);
 
 export const getSchedulingReason = (
   status: string,

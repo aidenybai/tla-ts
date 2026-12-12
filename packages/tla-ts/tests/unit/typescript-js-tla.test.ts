@@ -29,14 +29,14 @@ const WORKER = `const { register } = require("node:module");
     compileToJsTla: compile.compileToJsTla,
     runtime: prepare.prepareRuntime(workerData.directory),
     steps: prepare.SCRIPT_STEPS,
-    agentSteps: prepare.getAgentSteps({ ended: "TRUE", isFindingPass: false }),
-    agentPassSteps: prepare.getAgentSteps({ ended: "TRUE", isFindingPass: true }),
+    agentSteps: prepare.getAgentSteps({ kind: "check", ended: "TRUE" }),
+    getAgentSteps: prepare.getAgentSteps,
   }));
   loading.then(() => parentPort.postMessage({ id: -1 }));
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
     try {
-      const model = spec.isTest262Host ? { steps: loaded.steps, agentSteps: spec.isFindingPass ? loaded.agentPassSteps : loaded.agentSteps, entries: [], isTest262Host: true } : undefined;
+      const model = spec.isTest262Host ? { steps: loaded.steps, agentSteps: spec.sought === undefined ? loaded.agentSteps : loaded.getAgentSteps({ kind: "search", sought: spec.sought }), entries: [], isTest262Host: true } : undefined;
       const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: spec.isModule, model, learned: spec.learned });
       const appended = compiled.loadModule("ProgramCode").replace("\\n====", "\\n" + spec.appended + "\\n====");
       const code = spec.edit === undefined ? appended : appended.replace(new RegExp(spec.edit[0]), spec.edit[1]);
@@ -99,7 +99,7 @@ interface Spec {
   isModule: boolean;
   appended: string;
   isTest262Host?: boolean;
-  isFindingPass?: boolean;
+  sought?: string;
   edit?: [string, string];
   learned?: LearnedSource[];
   answer?: string;
@@ -6593,12 +6593,32 @@ Atomics.waitAsync(a, 0, 0);`;
       isModule: false,
       appended: "",
       isTest262Host: true,
-      isFindingPass: true,
+      sought: `r.c.type = "normal"`,
     });
     expect(passed.status).toBe("invariant-violation");
     expect(getSchedulingReason(failed.status, failed.message, failed.prints)).toBe(
       "tla-ts can't tell whether the test throws Error: the main agent loads first, which the host's scheduling decides",
     );
+  });
+
+  const getUnthrown = (source: string) =>
+    checkSpec({
+      source: `"use strict";\n${source}`,
+      fileName: "spec.ts",
+      isModule: false,
+      appended: "",
+      isTest262Host: true,
+      sought: `~(r.c.type = "throw" /\\ ApplyTo(DescribeResult, r).name = <<69, 114, 114, 111, 114>>)`,
+    });
+
+  it("never passes a negative test that throws in only some orders", async () => {
+    expect((await checkScript(RACE, true, "", "spec.ts", true)).message).toContain(THREW);
+    expect((await getUnthrown(RACE)).status).toBe("invariant-violation");
+  });
+
+  it("passes a negative test that throws in every order", async () => {
+    const source = RACE.replace("Atomics.store(new Int32Array(sab), 0, 1);", "");
+    expect((await getUnthrown(source)).status).toBe("success");
   });
 });
 

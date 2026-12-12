@@ -728,19 +728,19 @@ const ASYNC_ENDED = `IF ${ASYNC_PASSED} THEN TRUE ELSE Assert(FALSE, "${ASYNC_FA
 interface TestSteps {
   steps: string;
   agentSteps: string;
-  agentPassSteps: string;
+  passed: string;
 }
 
 const SCRIPT_TEST_STEPS: TestSteps = {
   steps: SCRIPT_STEPS,
-  agentSteps: getAgentSteps({ ended: "TRUE", isFindingPass: false }),
-  agentPassSteps: getAgentSteps({ ended: "TRUE", isFindingPass: true }),
+  agentSteps: getAgentSteps({ kind: "check", ended: "TRUE" }),
+  passed: `r.c.type = "normal"`,
 };
 
 const ASYNC_TEST_STEPS: TestSteps = {
   steps: getScriptSteps(ASYNC_ENDED),
-  agentSteps: getAgentSteps({ ended: ASYNC_ENDED, isFindingPass: false }),
-  agentPassSteps: getAgentSteps({ ended: ASYNC_PASSED, isFindingPass: true }),
+  agentSteps: getAgentSteps({ kind: "check", ended: ASYNC_ENDED }),
+  passed: `r.c.type = "normal" /\\ ${ASYNC_PASSED}`,
 };
 
 const compileProgram = (
@@ -851,27 +851,41 @@ const checkProgram = async (
       );
     }
     const isEnded = result.status === "success" || result.status === "deadlock";
-    if (thrownType !== undefined) return getThrownRun(id, thrownType, isEnded, result, prints);
-    if (isEnded) return { id, outcome: "pass", reason: "" };
-    const failure = result.failure?.message ?? result.status;
+    const run: TestRun =
+      thrownType !== undefined
+        ? getThrownRun(id, thrownType, isEnded, result, prints)
+        : isEnded
+          ? { id, outcome: "pass", reason: "" }
+          : getFailedRun(id, result.failure?.message ?? result.status);
     if (
       !spec.config.startsWith(AGENT_CONFIG) ||
-      UNREPRESENTABLE.some((text) => failure.includes(text))
+      isEnded ||
+      (run.outcome !== "pass" && run.outcome !== "wrong")
     ) {
-      return getFailedRun(id, failure);
+      return run;
     }
-    const passing = await check(
+    const passed =
+      thrownType === undefined
+        ? steps.passed
+        : `r.c.type = "throw" /\\ ApplyTo(DescribeResult, r).name = ${getUnitsTuple(thrownType)}`;
+    const searched = await check(
       compileProgram(
         program,
         path,
         isModule,
-        { ...steps, agentSteps: steps.agentPassSteps },
+        {
+          ...steps,
+          agentSteps: getAgentSteps({
+            kind: "search",
+            sought: run.outcome === "pass" ? `~(${passed})` : passed,
+          }),
+        },
         candidates,
       ),
     );
-    if (passing.status === "success") return getFailedRun(id, failure);
-    if (passing.status !== "invariant-violation") {
-      return getFailedRun(id, passing.failure?.message ?? passing.status);
+    if (searched.status === "success") return run;
+    if (searched.status !== "invariant-violation") {
+      return getFailedRun(id, searched.failure?.message ?? searched.status);
     }
     return {
       id,
