@@ -17267,6 +17267,33 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("names an action of TRUE after TRUE, as TLC's Tool#getActionsAppl names an operator it can't enter", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStp == x < 2 /\\ x' = x + 1\nInit == x = 0\nNext == Stp \\/ TRUE\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.trace.map((step) => step.label),
+      result.generatedStates,
+      result.coverage?.relations.flatMap((relation) =>
+        relation.kind === "next"
+          ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+          : [],
+      ),
+    ]).toEqual([
+      "Successor state is not completely specified by action TRUE of the next-state relation. The following variable is not defined: x.\n",
+      [undefined, "TRUE line 6, col 16 to line 6, col 19 of module M"],
+      3,
+      [
+        "<Stp line 4, col 1 to line 4, col 3 of module M>: 1:2",
+        "<Action line 6, col 16 to line 6, col 19 of module M>: 0:2",
+      ],
+    ]);
+  });
+
   it("reports a variable that stands as the whole next-state relation, where TLC's Tool#getActionsAppl throws a ClassCastException", async () => {
     await expect(
       check({
