@@ -34,9 +34,6 @@ const REASON_PARAGRAPHS = [
   "Enter formal verification, which exhaustively verifies correctness.",
 ];
 
-const REASON_EXAMPLE =
-  "Here’s what that looks like. This ledger has a bug, and two reasonable tests that both pass. Run it:";
-
 const TODAY_INTRO =
   "Today, formal verification with agents (for software engineering) mostly looks like using languages like Lean 4 or TLA+ to write proofs and formalize certain behaviors of a program. There are different degrees of strictness/exhaustiveness to it:";
 const TODAY_LEVELS = [
@@ -231,12 +228,6 @@ const Page = () => (
         <Section.Root>
           <Section.Title>{REASON_TITLE}</Section.Title>
           <Paragraphs>{REASON_PARAGRAPHS}</Paragraphs>
-          <Paragraphs>{[REASON_EXAMPLE]}</Paragraphs>
-          <LiveCheck
-            source={snippets["ledger.ts.txt"]}
-            fileName="ledger.ts"
-            tests={snippets["ledger-test.ts.txt"]}
-          />
         </Section.Root>
         <Section.Root>
           <Section.Title>{TODAY_TITLE}</Section.Title>

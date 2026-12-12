@@ -189,6 +189,7 @@ export const CodeLine = memo(
       <span
         className={cn(
           "min-w-0 flex-1",
+          props.note && "max-sm:basis-full",
           props.isDimmed && "opacity-40",
           props.isWrapped === false
             ? "whitespace-pre"
@@ -209,7 +210,7 @@ export const CodeLine = memo(
       {props.note && (
         <span
           className={cn(
-            "flex max-w-1/2 shrink-0 items-center gap-1 self-start transition-opacity duration-200 ease-out starting:opacity-0",
+            "flex max-w-1/2 shrink-0 items-center gap-1 self-start max-sm:ml-auto max-sm:max-w-full transition-opacity duration-200 ease-out starting:opacity-0",
             props.note.tone === "danger" ? "text-foreground" : "text-faint",
           )}
         >
