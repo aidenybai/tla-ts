@@ -6174,6 +6174,43 @@ ASSUME TLCFP(a) = -887695703
     }
   });
 
+  it("looks an operator up by SANY's name for it, as TLC's defns does", async () => {
+    const body = "CONSTANT Op(_, _)\nInv == Op(x, 1)";
+    const result = await checkModule(body, "CONSTANT Op <- \\leq\nINVARIANT Inv");
+    expect(result.failure).toBeUndefined();
+    expect(result.distinctStates).toBe(1);
+    expect((await checkModule(body, "CONSTANT Op <- \\geq\nINVARIANT Inv")).violation?.name).toBe(
+      "Inv",
+    );
+    await expect(checkModule(body, "CONSTANT Op <- \\leq\nINVARIANT \\leq")).rejects.toThrow(
+      new TlaConfigError(
+        "The invariant of \\leq is equal to <Java Method: public static tlc2.value.IBoolValue tlc2.module.Integers.LE(tlc2.value.impl.Value,tlc2.value.impl.Value)>",
+      ),
+    );
+  });
+
+  it.each([
+    [
+      "CONSTANT Op <- <=\nINVARIANT Inv",
+      "The configuration file substitutes for Op with the undefined identifier <=.",
+    ],
+    [
+      "CONSTANT Op <- =\nINVARIANT Inv",
+      "The configuration file substitutes for Op with the undefined identifier =.",
+    ],
+    [
+      "CONSTANT Op <- \\leq\nINVARIANT =",
+      "The invariant = specified in the configuration file\nis not defined in the specification.",
+    ],
+  ])(
+    "takes %j for undefined, as TLC's defns holds neither a synonym nor a built-in operator",
+    async (config, message) => {
+      await expect(checkModule("CONSTANT Op(_, _)\nInv == Op(x, 1)", config)).rejects.toThrow(
+        new TlaConfigError(message),
+      );
+    },
+  );
+
   it("counts a function definition as taking no arguments in <-, as TLC does", async () => {
     const cases = [
       ["CONSTANT F(_)\nf[n \\in {1}] == n\nASSUME TRUE", "F"],

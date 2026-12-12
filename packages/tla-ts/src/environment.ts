@@ -103,6 +103,7 @@ import {
   type SymbolKind,
   type Symbols,
 } from "./resolve";
+import { getSanyName } from "./root-key";
 import { createRuntime, type ExportChecks } from "./runtime";
 import { getSanyStandardModules } from "./sany/modules";
 import {
@@ -2424,9 +2425,18 @@ export const createEnvironment = (
   }
   // TLC's defns holds no theorem, so a name a root theorem shares with a Java override reaches the override.
   for (const [name, symbol] of linkedRoot.visible) {
-    if (symbol.kind !== "Theorem") rootKeys.set(name, symbol.key);
+    if (symbol.kind !== "Theorem" && !(symbol.kind === "Builtin" && symbol.arity > 0)) {
+      rootKeys.set(getSanyName(name), symbol.key);
+    }
   }
   for (const constant of linkedRoot.constants) rootKeys.set(constant.name, constant.key);
+  // TLC's defns holds only the root's names and the Java overrides of every loaded module.
+  for (const key of builtins.keys()) {
+    const name = getKeyName(key);
+    if (linkedRoot.visible.get(name)?.kind !== "Builtin" && !rootKeys.has(getSanyName(name))) {
+      rootKeys.set(getSanyName(name), name);
+    }
+  }
   for (const operator of moduleOperators) {
     if (
       operator.kind !== "postcondition" &&
