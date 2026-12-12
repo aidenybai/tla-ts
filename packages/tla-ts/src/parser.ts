@@ -1710,12 +1710,13 @@ export const parse = (
         };
 
   const parseFunctionArguments = () => {
-    advance();
+    const bracket = advance();
     const args = withBracketLayout(() => {
-      // SANY's SBracketCases also parses a function's argument, so f[x \in S] fails as a function constructor without |->.
+      // SANY's SBracketCases also parses a function's argument, so f[x \in S] fails as a function constructor without |->, and f[x \in S |-> e] as f next to one.
       if (!isTlapm && isFunctionConstructorAhead()) {
         parseBounds();
         expect("|->");
+        throw createUnexpected("Expected an operator before a function constructor", bracket);
       }
       return parseSeparated(() => parseExpression());
     });
