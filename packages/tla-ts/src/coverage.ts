@@ -1731,6 +1731,24 @@ interface DrainedBound {
 
 export type ChargedBound = ListedBound | DrainedBound;
 
+// TLC's enumerator charges each element it draws before the comparison that fails, where tla-ts lists the elements before it charges them.
+export const getChargedElements = <Elements>(
+  coverage: Coverage,
+  set: Value,
+  getElements: () => Elements,
+): Elements => {
+  try {
+    return getElements();
+  } catch (error) {
+    const enumerator =
+      typeof set === "object" && set.kind === "SetOperation"
+        ? createIntersectionEnumerator(coverage, set)
+        : undefined;
+    while (enumerator?.next());
+    throw error;
+  }
+};
+
 export const getChargedBound = (
   coverage: Coverage,
   value: Value,
