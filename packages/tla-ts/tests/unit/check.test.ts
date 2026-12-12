@@ -10107,6 +10107,39 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "x' \\in ({1} \\X {2}) \\ {0}",
+      [
+        "line 4, col 9 to line 4, col 33 of module M: 0",
+        "|line 4, col 16 to line 4, col 33 of module M: 2",
+        "||line 4, col 17 to line 4, col 26 of module M: 2:4",
+        "|||line 4, col 17 to line 4, col 19 of module M: 2:4",
+        "|||line 4, col 24 to line 4, col 26 of module M: 2:6",
+        "||line 4, col 31 to line 4, col 33 of module M: 2",
+      ],
+    ],
+    [
+      "\\E e \\in [a : {1}] \\ {0} : x' = e",
+      [
+        "line 4, col 36 to line 4, col 41 of module M: 0",
+        "line 4, col 18 to line 4, col 32 of module M: 2",
+        "|line 4, col 18 to line 4, col 26 of module M: 2:2",
+        "||line 4, col 19 to line 4, col 25 of module M: 2:4",
+        "|line 4, col 30 to line 4, col 32 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the draws of %s up to the comparison that fails under -coverage, as TLC's SetDiffValue enumerator does",
+    async (next, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "\\cap of sets of records",
       "x' = x /\\ \\E s \\in [a : {t \\in (1..2) \\X {0} : TRUE}] \\cap [a : {t \\in (1..3) \\X {0} : t[1] > 1}] : FALSE",
       [
