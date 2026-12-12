@@ -6,7 +6,7 @@ import { FONT_TEXT } from "./font-text";
 
 export type FontName = "regular" | "bold" | "italic" | "code";
 
-const BODY_SIZE = 16;
+export const BODY_SIZE = 16;
 const CODE_SIZE = 13;
 const LIGATURES_OFF = ["liga", "clig", "calt", "dlig", "hlig"].map((tag) => new Feature(tag, 0));
 

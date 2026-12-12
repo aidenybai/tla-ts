@@ -493,6 +493,41 @@ const checkDepthFirstLines = (definitions: string, config: string, isContinued: 
   return [exitCode, lines];
 };
 
+it("checks a successor of a state that breaks an invariant under -continue, as TLC's DFIDModelChecker#doNext does", () => {
+  const messages: string[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Integers\nVARIABLES n, m\nInit == n = 0 /\\ m = 0\nNext == \\/ n = 0 /\\ n' = 1 /\\ m' = m\n        \\/ n = 1 /\\ m < 2 /\\ m' = m + 1 /\\ n' = n\nInv == n = 0\n====",
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+    maxDepth: 5,
+    isContinued: true,
+    onOutput: (output) => {
+      if (output.kind === "message") messages.push(output.message);
+      if (output.kind === "behavior") messages.push(output.states.join(""));
+    },
+  });
+  expect([exitCode, messages]).toEqual([
+    12,
+    [
+      "Finished computing initial states: 1 states generated, with 1 of them distinct.",
+      "Starting level 2: 1 states generated, 1 distinct states found.",
+      "Invariant Inv is violated.",
+      "The behavior up to this point is:",
+      "/\\ m = 0\n/\\ n = 0\n/\\ m = 0\n/\\ n = 1\n",
+      "Starting level 3: 2 states generated, 2 distinct states found.",
+      "Invariant Inv is violated.",
+      "The behavior up to this point is:",
+      "/\\ m = 0\n/\\ n = 0\n/\\ m = 0\n/\\ n = 1\n/\\ m = 1\n/\\ n = 1\n",
+      "Starting level 4: 4 states generated, 3 distinct states found.",
+      "Invariant Inv is violated.",
+      "The behavior up to this point is:",
+      "/\\ m = 0\n/\\ n = 0\n/\\ m = 0\n/\\ n = 1\n/\\ m = 1\n/\\ n = 1\n/\\ m = 2\n/\\ n = 1\n",
+      "Starting level 5: 7 states generated, 4 distinct states found.",
+      "10 states generated, 4 distinct states found.",
+    ],
+  ]);
+});
+
 const UNEXPECTED_OVERFLOW =
   "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.StackOverflowError\njava.lang.StackOverflowError";
 

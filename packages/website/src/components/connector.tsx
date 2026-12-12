@@ -30,54 +30,50 @@ interface ConnectorProps {
   hoveredName: string | undefined;
   colors: Record<string, string>;
   outputLines: ReadonlyMap<string, number>;
+  content: unknown;
 }
 
-const getBoxes = (container: Element, paneName: string) => {
+const getPaneBoxes = (container: Element, paneName: string) => {
   const boxes = new Map<string, Box>();
   const pane = container.querySelector(`[data-pane="${paneName}"]`);
   const view = pane?.getBoundingClientRect();
-  if (!pane || !view) return boxes;
+  if (!pane || !view) return undefined;
+  const lines = pane.querySelectorAll<HTMLElement>("[data-line]");
+  let first = 0;
+  let end = lines.length;
+  while (first < end) {
+    const middle = (first + end) >> 1;
+    if (lines[middle].getBoundingClientRect().bottom > view.top) end = middle;
+    else first = middle + 1;
+  }
+  let last = first;
+  end = lines.length;
+  while (last < end) {
+    const middle = (last + end) >> 1;
+    if (lines[middle].getBoundingClientRect().top < view.bottom) last = middle + 1;
+    else end = middle;
+  }
+  if (first === last) return { view, boxes, firstLine: undefined };
+  const left = lines[first].getBoundingClientRect().left;
   const placed = new Set<string>();
-  for (const element of pane.querySelectorAll<HTMLElement>("[data-region]")) {
-    const name = element.dataset.region ?? "";
-    if (placed.has(name)) continue;
-    const box = element.getBoundingClientRect();
-    const middle = box.top + box.height / 2;
-    const first = boxes.get(name);
-    if (first) {
-      if (first.middle === middle) {
-        first.right = box.right;
-        first.isClipped = box.right > view.right;
-      } else placed.add(name);
-    } else if (middle > view.top && box.bottom < view.bottom) {
-      boxes.set(name, {
-        left: element.closest("[data-line]")?.getBoundingClientRect().left ?? box.left,
-        right: box.right,
-        middle,
-        isClipped: box.right > view.right,
-      });
+  for (let index = first; index < last; index++) {
+    for (const element of lines[index].querySelectorAll<HTMLElement>("[data-region]")) {
+      const name = element.dataset.region ?? "";
+      if (placed.has(name)) continue;
+      const box = element.getBoundingClientRect();
+      const middle = box.top + box.height / 2;
+      const found = boxes.get(name);
+      if (found) {
+        if (found.middle === middle) {
+          found.right = box.right;
+          found.isClipped = box.right > view.right;
+        } else placed.add(name);
+      } else if (middle > view.top && box.bottom < view.bottom) {
+        boxes.set(name, { left, right: box.right, middle, isClipped: box.right > view.right });
+      }
     }
   }
-  return boxes;
-};
-
-const getOutOfViewBox = (container: Element, line: number): Box | undefined => {
-  const pane = container.querySelector('[data-pane="output"]');
-  const view = pane?.getBoundingClientRect();
-  if (!pane || !view) return undefined;
-  const shown = [...pane.querySelectorAll<HTMLElement>("[data-line]")].flatMap((element) => {
-    const box = element.getBoundingClientRect();
-    return box.bottom > view.top && box.top < view.bottom
-      ? [{ number: Number(element.dataset.line), left: box.left }]
-      : [];
-  });
-  if (shown.length === 0) return undefined;
-  return {
-    left: shown[0].left,
-    right: shown[0].left,
-    middle: line < shown[0].number ? view.top - OUT_OF_VIEW_PX : view.bottom + OUT_OF_VIEW_PX,
-    isClipped: false,
-  };
+  return { view, boxes, firstLine: { number: Number(lines[first].dataset.line), left } };
 };
 
 const getHeadAngle = (bendX: number, fromY: number, toX: number, toY: number) => {
@@ -104,24 +100,38 @@ export const Connector = (props: ConnectorProps) => {
   const [links, setLinks] = useState<Link[]>([]);
   const namesKey = props.names.join("\n");
   const outputLines = props.outputLines;
+  const content = props.content;
 
   useLayoutEffect(() => {
-    const container = svgRef.current?.parentElement;
+    const svg = svgRef.current;
+    const container = svg?.parentElement;
     const names = namesKey === "" ? [] : namesKey.split("\n");
-    if (!container || names.length === 0) return setLinks([]);
+    if (!svg || !container || names.length === 0) return setLinks([]);
     const update = () => {
-      const origin = container.getBoundingClientRect();
-      const sources = getBoxes(container, "source");
-      const outputs = getBoxes(container, "output");
-      const sourceView = container.querySelector('[data-pane="source"]')?.getBoundingClientRect();
-      const outputView = container.querySelector('[data-pane="output"]')?.getBoundingClientRect();
-      if (!sourceView || !outputView) return setLinks([]);
+      const origin = svg.getBoundingClientRect();
+      const sourcePane = getPaneBoxes(container, "source");
+      const outputPane = getPaneBoxes(container, "output");
+      if (!sourcePane || !outputPane) return setLinks([]);
+      const sourceView = sourcePane.view;
+      const outputView = outputPane.view;
       const isStacked = outputView.top >= sourceView.bottom;
+      const firstLine = outputPane.firstLine;
       const ends = names.flatMap((name) => {
-        const source = sources.get(name);
+        const source = sourcePane.boxes.get(name);
         const line = outputLines.get(name);
-        const output =
-          outputs.get(name) ?? (line === undefined ? undefined : getOutOfViewBox(container, line));
+        const output: Box | undefined =
+          outputPane.boxes.get(name) ??
+          (line === undefined || firstLine === undefined
+            ? undefined
+            : {
+                left: firstLine.left,
+                right: firstLine.left,
+                middle:
+                  line < firstLine.number
+                    ? outputView.top - OUT_OF_VIEW_PX
+                    : outputView.bottom + OUT_OF_VIEW_PX,
+                isClipped: false,
+              });
         return source && output && (isStacked || !source.isClipped) ? { name, source, output } : [];
       });
       const laneGap = Math.min(LANE_GAP_PX, LANES_WIDTH_PX / Math.max(1, ends.length - 1));
@@ -172,30 +182,21 @@ export const Connector = (props: ConnectorProps) => {
         update();
       });
     };
-    const observer = new ResizeObserver(schedule);
-    const observePanes = () => {
-      observer.disconnect();
-      observer.observe(container);
-      for (const element of container.querySelectorAll("[data-pane], [data-pane] > *"))
-        observer.observe(element);
-    };
-    observePanes();
-    const lineObserver = new MutationObserver((changes) => {
-      if (changes.every((change) => svgRef.current?.contains(change.target))) return;
-      observePanes();
-      schedule();
+    let isPastFirstResize = svg.getBoundingClientRect().width === 0;
+    const observer = new ResizeObserver(() => {
+      if (isPastFirstResize) schedule();
+      isPastFirstResize = true;
     });
-    lineObserver.observe(container, { childList: true, subtree: true });
+    observer.observe(svg);
+    for (const element of container.querySelectorAll("[data-pane], [data-pane] > *"))
+      observer.observe(element);
     addEventListener("scroll", schedule, { capture: true, passive: true });
-    addEventListener("resize", schedule);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      lineObserver.disconnect();
       removeEventListener("scroll", schedule, { capture: true });
-      removeEventListener("resize", schedule);
     };
-  }, [namesKey, outputLines]);
+  }, [namesKey, outputLines, content]);
 
   return (
     <svg

@@ -21,7 +21,7 @@ import {
   skipCasts,
 } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
-import { createNames } from "../names";
+import { createNames, getFreshName } from "../names";
 import { getOuterParts } from "./locals";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
@@ -186,7 +186,7 @@ type DomainEffect =
   | { kind: "note"; group: number; note: string }
   | { kind: "unsure"; group: number }
   | { kind: "field"; index: number; deferred: DeferredField }
-  | { kind: "name"; token: string; prefix: string };
+  | { kind: "name"; id: number };
 
 interface DomainDepths {
   mostExpanding: number;
@@ -1431,17 +1431,22 @@ export const frameModel = (
   const addEffect = (effect: DomainEffect) => {
     if (domainFrames.length > 0) domainEffects.push(effect);
   };
-  const boundNames: string[] = [];
+  const boundPrefixes: string[] = [];
+  const boundIndexes: number[] = [];
   const getBoundName = (prefix: string) => {
-    const token = `${NAME_MARK}${boundNames.length}${NAME_MARK}`;
-    boundNames.push(names.getFresh(prefix));
-    addEffect({ kind: "name", token, prefix });
-    return token;
+    const id = boundIndexes.length;
+    boundPrefixes.push(prefix);
+    boundIndexes.push(names.getFreshIndex(prefix));
+    addEffect({ kind: "name", id });
+    return `${NAME_MARK}${id}${NAME_MARK}`;
   };
-  const copyBoundNames = (text: string, copies: ReadonlyMap<string, string>) =>
-    replaceTokens(text, NAME_MARK, (token) => copies.get(token) ?? token);
+  const copyBoundNames = (text: string, copies: ReadonlyMap<number, string>) =>
+    replaceTokens(text, NAME_MARK, (token) => copies.get(Number(token.slice(1, -1))) ?? token);
   const writeBoundNames = (text: string) =>
-    replaceTokens(text, NAME_MARK, (token) => boundNames[Number(token.slice(1, -1))]);
+    replaceTokens(text, NAME_MARK, (token) => {
+      const id = Number(token.slice(1, -1));
+      return getFreshName(boundPrefixes[id], boundIndexes[id]);
+    });
   const assumed = RUNGS.map(() => new Set<string>());
   const addAssumed = (group: number, note: string) => {
     for (let index = 0; index < RUNGS.length; index++) {
@@ -2215,7 +2220,7 @@ export const frameModel = (
       constructingDepth + depths.leastConstructingCut,
     );
   };
-  const copyDomainNames = (domain: Domain, copies: Map<string, string>) =>
+  const copyDomainNames = (domain: Domain, copies: Map<number, string>) =>
     domain.text.includes(NAME_MARK)
       ? { ...domain, text: copyBoundNames(domain.text, copies) }
       : domain;
@@ -2252,10 +2257,10 @@ export const frameModel = (
       for (const target of row.targets) if (target !== undefined) parent.targets.add(target);
       addDepths(parent, row, expanding.length, constructing.length);
     }
-    const copies = new Map<string, string>();
+    const copies = new Map<number, string>();
     for (const effect of row.effects) {
       if (effect.kind === "name") {
-        copies.set(effect.token, getBoundName(effect.prefix));
+        copies.set(effect.id, getBoundName(boundPrefixes[effect.id]));
       } else if (effect.kind === "note") {
         addAssumed(effect.group, copyBoundNames(effect.note, copies));
       } else if (effect.kind === "unsure") {

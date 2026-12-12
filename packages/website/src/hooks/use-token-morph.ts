@@ -9,6 +9,11 @@ const LEAVE_DURATION_MS = 150;
 const ENTER_DELAY_MS = 300;
 const EASING = "cubic-bezier(0.645, 0.045, 0.355, 1)";
 
+const getGrowth = (grown: number) => [
+  { clipPath: `inset(0 -100vw ${grown}px -100vw)` },
+  { clipPath: "inset(0 -100vw 0 -100vw)" },
+];
+
 interface TokenSnapshot {
   element: HTMLElement;
   text: string;
@@ -113,11 +118,11 @@ export const useTokenMorph = (
         width,
       };
       if (
-        height !== snapshot.height &&
+        height > snapshot.height &&
         width === snapshot.width &&
         !matchMedia("(prefers-reduced-motion: reduce)").matches
       )
-        container.animate([{ height: `${snapshot.height}px` }, { height: `${height}px` }], {
+        container.animate(getGrowth(height - snapshot.height), {
           duration: RESIZE_DURATION_MS,
           easing: RESIZE_EASING,
         });
@@ -170,13 +175,11 @@ export const useTokenMorph = (
     }
     if (isReduced) return;
 
-    container.animate(
-      [
-        { height: `${before.height}px`, overflowY: "clip" },
-        { height: `${height}px`, overflowY: "clip" },
-      ],
-      { duration: MORPH_DURATION_MS, easing: EASING },
-    );
+    if (height > before.height)
+      container.animate(getGrowth(height - before.height), {
+        duration: MORPH_DURATION_MS,
+        easing: EASING,
+      });
     const leaving = new Set(before.tokens.keys()).difference(new Set(matches.values()));
     const ghosts = document.createElement("span");
     ghosts.ariaHidden = "true";

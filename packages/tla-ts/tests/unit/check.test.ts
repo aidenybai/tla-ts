@@ -2609,6 +2609,73 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it.each([
+    [
+      'Assert(x < 2, "big")',
+      [
+        "line 6, col 18 to line 6, col 37 of module M: 6",
+        "|line 6, col 25 to line 6, col 29 of module M: 8",
+        "line 6, col 42 to line 6, col 51 of module M: 6",
+      ],
+    ],
+    [
+      "10 \\div (2 - x) > 0",
+      [
+        "line 6, col 18 to line 6, col 36 of module M: 6",
+        "|line 6, col 18 to line 6, col 32 of module M: 8",
+        "line 6, col 41 to line 6, col 50 of module M: 6",
+      ],
+    ],
+    [
+      "Ok(x)",
+      [
+        "line 4, col 10 to line 4, col 28 of module M: 6",
+        "|line 4, col 10 to line 4, col 24 of module M: 8",
+        "line 6, col 21 to line 6, col 21 of module M: 8",
+        "line 6, col 27 to line 6, col 36 of module M: 6",
+      ],
+    ],
+  ])(
+    "counts the conjunct %s that throws only where it completes, as TLC's Tool#getNextStates does",
+    async (conjunct, lines) => {
+      expect(
+        await getCoverageLines(
+          `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nOk(y) == 10 \\div (2 - y) > 0\nInit == x = 0\nNext == x < 3 /\\ ${conjunct} /\\ x' = x + 1\n====`,
+          "INIT Init\nNEXT Next",
+        ),
+      ).toEqual([
+        ["line 5, col 9 to line 5, col 13 of module M: 3"],
+        [
+          "line 6, col 9 to line 6, col 13 of module M: 6",
+          "|line 6, col 9 to line 6, col 9 of module M: 8",
+          ...lines,
+        ],
+      ]);
+    },
+  );
+
+  it("charges a tuple that a union compares with a model value, as TLC's SetEnumValue#cup asks the receiver for each new element", async () => {
+    expect(
+      await getCoverageLines(
+        "---- MODULE M ----\nEXTENDS Naturals\nCONSTANTS NIL\nVARIABLES s, n\nInit == s = {NIL} /\\ n = 0\nNext == n < 2 /\\ n' = n + 1 /\\ s' = s \\cup {<<n>>}\n====",
+        "CONSTANTS NIL = nil\nINIT Init\nNEXT Next",
+      ),
+    ).toEqual([
+      ["line 5, col 9 to line 5, col 26 of module M: 3"],
+      [
+        "line 6, col 9 to line 6, col 13 of module M: 6",
+        "|line 6, col 9 to line 6, col 9 of module M: 7",
+        "line 6, col 18 to line 6, col 27 of module M: 6",
+        "line 6, col 32 to line 6, col 50 of module M: 6",
+        "|line 6, col 37 to line 6, col 50 of module M: 6",
+        "||line 6, col 37 to line 6, col 37 of module M: 6",
+        "||line 6, col 44 to line 6, col 50 of module M: 6:12",
+        "|||line 6, col 45 to line 6, col 49 of module M: 6:9",
+        "||||line 6, col 47 to line 6, col 47 of module M: 6",
+      ],
+    ]);
+  });
+
   it("covers a CASE of 1,000 arms by finding each arm's node by its expression, as TLC's OpApplNodeWrapper#get does", async () => {
     const arms = Array.from({ length: 1000 }, (_value, index) => `x = ${-1 - index} -> 0`);
     const result = await check({
@@ -6173,6 +6240,43 @@ ASSUME TLCFP(a) = -887695703
       await expect(checkModule(body, config)).rejects.toThrow(new TlaConfigError(message));
     }
   });
+
+  it("looks an operator up by SANY's name for it, as TLC's defns does", async () => {
+    const body = "CONSTANT Op(_, _)\nInv == Op(x, 1)";
+    const result = await checkModule(body, "CONSTANT Op <- \\leq\nINVARIANT Inv");
+    expect(result.failure).toBeUndefined();
+    expect(result.distinctStates).toBe(1);
+    expect((await checkModule(body, "CONSTANT Op <- \\geq\nINVARIANT Inv")).violation?.name).toBe(
+      "Inv",
+    );
+    await expect(checkModule(body, "CONSTANT Op <- \\leq\nINVARIANT \\leq")).rejects.toThrow(
+      new TlaConfigError(
+        "The invariant of \\leq is equal to <Java Method: public static tlc2.value.IBoolValue tlc2.module.Integers.LE(tlc2.value.impl.Value,tlc2.value.impl.Value)>",
+      ),
+    );
+  });
+
+  it.each([
+    [
+      "CONSTANT Op <- <=\nINVARIANT Inv",
+      "The configuration file substitutes for Op with the undefined identifier <=.",
+    ],
+    [
+      "CONSTANT Op <- =\nINVARIANT Inv",
+      "The configuration file substitutes for Op with the undefined identifier =.",
+    ],
+    [
+      "CONSTANT Op <- \\leq\nINVARIANT =",
+      "The invariant = specified in the configuration file\nis not defined in the specification.",
+    ],
+  ])(
+    "takes %j for undefined, as TLC's defns holds neither a synonym nor a built-in operator",
+    async (config, message) => {
+      await expect(checkModule("CONSTANT Op(_, _)\nInv == Op(x, 1)", config)).rejects.toThrow(
+        new TlaConfigError(message),
+      );
+    },
+  );
 
   it("counts a function definition as taking no arguments in <-, as TLC does", async () => {
     const cases = [
@@ -17178,6 +17282,140 @@ ASSUME TLCFP(a) = -887695703
       ]).toEqual([expected, expected, relations]);
     },
   );
+
+  it.each([
+    [
+      "Op(1)",
+      "action Op of the next-state relation",
+      4,
+      [
+        "<Stp line 4, col 1 to line 4, col 3 of module M>: 1:2",
+        "<Op line 5, col 1 to line 5, col 5 of module M (7 9 7 13)>: 0:4",
+      ],
+    ],
+    [
+      "\\E i \\in {1} : Stp \\/ b",
+      "the next-state action",
+      3,
+      ["<Next line 7, col 1 to line 7, col 4 of module M>: 1:4"],
+    ],
+    [
+      "LET y == b IN Stp \\/ y",
+      "action y of the next-state relation",
+      3,
+      [
+        "<Stp line 4, col 1 to line 4, col 3 of module M>: 1:2",
+        "<y line 7, col 13 to line 7, col 13 of module M (7 30 7 30)>: 0:2",
+      ],
+    ],
+  ])(
+    "splits Next == %s where a variable stands as an action, as TLC's Tool#getActionsAppl catches the ClassCastException",
+    async (next, action, generatedStates, relations) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x, b\nStp == x < 2 /\\ x' = x + 1 /\\ b' = b\nOp(i) == Stp \\/ b\nInit == x = 0 /\\ b = TRUE\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect([
+        result.failure?.message,
+        result.generatedStates,
+        result.distinctStates,
+        result.coverage?.relations.flatMap((relation) =>
+          relation.kind === "next"
+            ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+            : [],
+        ),
+      ]).toEqual([
+        `Successor state is not completely specified by ${action}. The following variables are not defined: b, x.\n`,
+        generatedStates,
+        2,
+        relations,
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "Stp \\/ TRUE",
+      "TRUE",
+      "TRUE line 7, col 16 to line 7, col 19 of module M",
+      "<Action line 7, col 16 to line 7, col 19 of module M>: 0:2",
+    ],
+    [
+      "Op(1)",
+      "TRUE",
+      "TRUE line 5, col 17 to line 5, col 20 of module M",
+      "<Action line 5, col 17 to line 5, col 20 of module M>: 0:2",
+    ],
+    [
+      "Op2(1)",
+      "\\geq",
+      "\\geq line 6, col 19 to line 6, col 24 of module M",
+      "<\\geq line 23, col 1 to line 23, col 8 of module Naturals (6 19 6 24)>: 0:2",
+    ],
+  ])(
+    "names the action of a built-in in Next == %s after the built-in, without the caller's parameters, as TLC's Tool#getActionsAppl does",
+    async (next, action, label, builtinRelation) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStp == x < 2 /\\ x' = x + 1\nOp(i) == Stp \\/ TRUE\nOp2(i) == Stp \\/ (x >= 0)\nNext == ${next}\nInit == x = 0\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.trace.map((step) => step.label),
+        result.generatedStates,
+        result.coverage?.relations.flatMap((relation) =>
+          relation.kind === "next"
+            ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+            : [],
+        ),
+      ]).toEqual([
+        `Successor state is not completely specified by action ${action} of the next-state relation. The following variable is not defined: x.\n`,
+        [undefined, label],
+        3,
+        ["<Stp line 4, col 1 to line 4, col 3 of module M>: 1:2", builtinRelation],
+      ]);
+    },
+  );
+
+  it("labels the coverage of a built-in's action that is a definition's whole body with the disjunct, as TLC's ActionWrapper compares the built-in's own body", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStp == x < 2 /\\ x' = x + 1\nGe == x >= 0\nInit == x = 0\nNext == Stp \\/ Ge\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.trace.map((step) => step.label),
+      result.coverage?.relations.flatMap((relation) =>
+        relation.kind === "next"
+          ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+          : [],
+      ),
+    ]).toEqual([
+      "Successor state is not completely specified by action \\geq of the next-state relation. The following variable is not defined: x.\n",
+      [undefined, "\\geq line 5, col 7 to line 5, col 12 of module M"],
+      [
+        "<Stp line 4, col 1 to line 4, col 3 of module M>: 1:2",
+        "<\\geq line 23, col 1 to line 23, col 8 of module Naturals (5 7 5 12)>: 0:2",
+      ],
+    ]);
+  });
+
+  it("reports a variable that stands as the whole next-state relation, where TLC's Tool#getActionsAppl throws a ClassCastException", async () => {
+    await expect(
+      check({
+        source: "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x\n====",
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).rejects.toThrow(
+      new TlaEvaluationError(
+        `${UNEXPECTED_EXCEPTION}The next state relation is not a boolean expression.\nline 5, col 9 to line 5, col 9 of module M`,
+      ),
+    );
+  });
 
   it("makes one action of an \\E over an interval too large to list, as TLC's Tool#getActionsAppl catches the OutOfMemoryError of toSetEnum", async () => {
     const result = await check({

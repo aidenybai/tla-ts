@@ -4,7 +4,7 @@ declare module "subset-font" {
     max: number;
   }
 
-  interface SubsetOptions {
+  export interface SubsetOptions {
     targetFormat?: "sfnt" | "woff" | "woff2";
     glyphNames?: boolean;
     variationAxes?: Record<string, number | AxisRange>;
