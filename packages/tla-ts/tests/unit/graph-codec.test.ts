@@ -46,6 +46,11 @@ describe("graphs", () => {
     expect(Object.keys(decoded[0])).toEqual(["__proto__", "constructor"]);
   });
 
+  it("read back objects whose keys join to the same text", () => {
+    const graph = [{}, { "": 1 }, { "a\u0000b": 2 }, { a: 3, b: 4 }];
+    expect(decodeGraph(encodeGraph(graph))).toStrictEqual(graph);
+  });
+
   it("read back typed arrays", () => {
     const graph = [Int32Array.of(-1, 2), Uint32Array.of(2 ** 32 - 1), Uint8Array.of(0, 255)];
     expect(decodeGraph(JSON.parse(JSON.stringify(encodeGraph(graph))))).toStrictEqual(graph);
