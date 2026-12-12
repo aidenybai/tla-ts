@@ -874,6 +874,26 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["{}", "TRUE", "Attempted to compare the set {} with the value:\nTRUE"],
+    ["1", "TRUE", "Attempted to compare integer 1 with non-integer:\nTRUE"],
+    ["TRUE", "1", "Attempted to compare boolean TRUE with non-boolean:\n1"],
+    ['"a"', "{}", 'Attempted to compare string "a" with non-string:\n{}'],
+    ["<<1>>", "2", "Attempted to compare the function <<1>> with the value:\n2"],
+    ["[a |-> 1]", "2", "Attempted to compare record:\n[a |-> 1]\nwith non-record\n2"],
+  ])(
+    "reports comparing %s with %s under symmetry in the words of the first value's compareTo, as TLC does",
+    async (initial, next, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANT P\nVARIABLE x\nInit == x = [p \\in P |-> ${initial}]\nNext == \\E p \\in P : x' = [x EXCEPT ![p] = ${next}]\nPerms == Permutations(P)\n====`,
+        config: "CONSTANT P = {p1, p2}\nINIT Init\nNEXT Next\nSYMMETRY Perms",
+      });
+      expect(result.failure?.message).toBe(
+        `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: ${message}`,
+      );
+    },
+  );
+
   it.each(["", "\nVIEW V"])(
     "fails on an initial state whose set can't be sorted, with the config tail %j, as TLCStateMut#fingerPrint deep-normalizes a state before its VIEW",
     async (view) => {
