@@ -16247,6 +16247,72 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "\\cup",
+      "Ap2(\\cup, {y * 2 : y \\in 1..x}, {1, 2}) # {}",
+      [
+        "line 7, col 8 to line 7, col 51 of module M: 2",
+        "|line 7, col 8 to line 7, col 46 of module M: 2",
+        "||line 4, col 24 to line 4, col 31 of module M: 2",
+        "||line 7, col 18 to line 7, col 37 of module M: 2",
+        "|||line 7, col 19 to line 7, col 23 of module M: 3",
+        "|||line 7, col 33 to line 7, col 36 of module M: 2",
+        "||line 7, col 40 to line 7, col 45 of module M: 2:6",
+        "|line 7, col 50 to line 7, col 51 of module M: 2",
+      ],
+    ],
+    [
+      "\\subseteq",
+      "Ap2(\\subseteq, {y * 2 : y \\in 1..x}, 1..10)",
+      [
+        "line 7, col 8 to line 7, col 50 of module M: 2",
+        "|line 4, col 24 to line 4, col 31 of module M: 2",
+        "|line 7, col 23 to line 7, col 42 of module M: 2:5",
+        "||line 7, col 24 to line 7, col 28 of module M: 3",
+        "||line 7, col 38 to line 7, col 41 of module M: 2",
+        "|line 7, col 45 to line 7, col 49 of module M: 2",
+      ],
+    ],
+    [
+      "\\cap",
+      "Ap2(\\cap, {1, 2}, {y * 2 : y \\in 1..x}) \\subseteq 1..9",
+      [
+        "line 7, col 8 to line 7, col 61 of module M: 2",
+        "|line 7, col 8 to line 7, col 46 of module M: 2",
+        "||line 4, col 24 to line 4, col 31 of module M: 2",
+        "||line 7, col 18 to line 7, col 23 of module M: 2:4",
+        "||line 7, col 26 to line 7, col 45 of module M: 2",
+        "|||line 7, col 27 to line 7, col 31 of module M: 3",
+        "|||line 7, col 41 to line 7, col 44 of module M: 2",
+        "|line 7, col 58 to line 7, col 61 of module M: 2",
+      ],
+    ],
+    [
+      "\\",
+      "Ap2(\\, {1, 2}, {y * 2 : y \\in 1..x}) \\subseteq 1..9",
+      [
+        "line 7, col 8 to line 7, col 58 of module M: 2",
+        "|line 7, col 8 to line 7, col 43 of module M: 2",
+        "||line 4, col 24 to line 4, col 31 of module M: 2",
+        "||line 7, col 15 to line 7, col 20 of module M: 2:4",
+        "||line 7, col 23 to line 7, col 42 of module M: 2",
+        "|||line 7, col 24 to line 7, col 28 of module M: 3",
+        "|||line 7, col 38 to line 7, col 41 of module M: 2",
+        "|line 7, col 55 to line 7, col 58 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges %s passed as an operator argument under coverage as TLC does inline",
+    async (_name, invariant, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nAp2(op(_, _), a, b) == op(a, b)\nInit == x \\in 1..2\nNext == x' = 3 - x\nInv == ${invariant}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "SUBSET x \\subseteq SUBSET {1, 2}",
       [
         [
