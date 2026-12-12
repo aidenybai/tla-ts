@@ -36,8 +36,10 @@ import {
   subscript,
   toCode,
   tuple,
+  withInnerLines,
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
+import { getSourceUnits } from "./units";
 import { getOriginalText } from "./javascript-syntax";
 import {
   type EvalEntry,
@@ -5825,18 +5827,27 @@ export const specialize = (
     const text = (sourceSegments.get(sourceFile) ?? [])
       .map((segment) => getOriginalText(sourceFile).slice(segment.start, segment.end))
       .join("");
-    return defineOperator(`SourceText${position + 1}`, [], codeUnits(text));
+    return defineOperator(`SourceText${position + 1}`, [], getSourceUnits(text));
   });
   const sourceDefinitions = [
     ...sources,
+    defineOperator("SourceTexts", [], tuple(sources.map(getDefinitionName))),
     defineOperator(
       "SourceUnits",
       ["t"],
-      apply("SubSeq", [
-        subscript(tuple(sources.map(getDefinitionName)), [subscript("t", [numeral(1)])]),
-        subscript("t", [numeral(2)]),
-        subscript("t", [numeral(3)]),
-      ]),
+      onLine(
+        withInnerLines(
+          letIn(
+            [
+              defineOperator("first", [], subscript("t", [numeral(2)])),
+              onLine(defineOperator("last", [], subscript("t", [numeral(3)])), 6),
+            ],
+            apply("SubSeq", [subscript("SourceTexts", [subscript("t", [numeral(1)])]), "first", "last"]),
+          ),
+          2,
+        ),
+        2,
+      ),
     ),
   ];
   return {

@@ -94,16 +94,25 @@ export const getPatchedUnits = (text: string) => {
       );
 };
 
+const HEX = "0123456789abcdef";
+
 const getHexUnits = (text: string) => {
-  const digits = Array.from({ length: text.length }, (_value, index) =>
-    text.charCodeAt(index).toString(16).padStart(4, "0"),
-  );
-  return apply("HexUnits", [string(digits.join(""))]);
+  const digits = new Uint8Array(text.length * 4);
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index);
+    for (let digit = 0; digit < 4; digit++) {
+      digits[index * 4 + digit] = HEX.charCodeAt((unit >>> (12 - digit * 4)) & 15);
+    }
+  }
+  return apply("HexUnits", [string(new TextDecoder().decode(digits))]);
 };
 
-export const getEncodedUnits = (text: string) => {
+export const getEncodedUnits = (text: string) =>
+  text.length < 4096 && !isTlaString(text) ? codeUnits(text) : getSourceUnits(text);
+
+export const getSourceUnits = (text: string) => {
   if (isTlaString(text)) return apply("StringUnits", [string(text)]);
-  if (text.length < 4096) return codeUnits(text);
+  if (text.length < 4096) return getHexUnits(text);
   const runs = getUnitRuns(text);
   if (runs !== undefined) return runs;
 
