@@ -2716,12 +2716,49 @@ describe("fills an array in the step engine", () => {
   const result = items.fill(item, -4.9, -1);
   item.value = 1;
   if (result !== items || 0 in items || 4 in items ||
-      items[1] !== item || items[2] !== item || items[3].value !== 1) throw new Error("fill");
+      !Object.hasOwn(items, 2) || items[1] !== item || items[2] !== item || items[3].value !== 1) throw new Error("fill");
 };`;
     const native = await checkModel(source, "differential");
     expect(native.status).toBe("success");
     expect(getCallEntries(native)).toBeGreaterThan(0);
-    expect(getCrossed(native, ["ArrayBuiltin", "FillFrom"])).toEqual([]);
+    expect(getCrossed(native, ["ArrayBuiltin", "FillFrom", "RelationalRightThen"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("defines each filled element independently", async () => {
+    const source = `export const step = () => {
+  const items = new Array(5);
+  items.fill(3);
+  Object.defineProperty(items, "1", { enumerable: false });
+  Object.defineProperty(items, "2", { configurable: false });
+  items.fill(9);
+  items[0] = 7;
+  delete items[3];
+  if (items[0] !== 7 || items[1] !== 9 || items[2] !== 9 || items[4] !== 9 ||
+      Object.keys(items).join() !== "0,2,4" || 3 in items || !Object.hasOwn(items, 4) ||
+      Object.getOwnPropertyDescriptor(items, 2).configurable) throw new Error("descriptors");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toBeUndefined();
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("calls an inherited setter before checking a later hole", async () => {
+    const source = `export const step = () => {
+  const items = new Array(3);
+  let seen = 0;
+  Object.setPrototypeOf(items, { set 1(value) {
+    seen = value;
+    Object.preventExtensions(this);
+  } });
+  let failed = false;
+  try { Array.prototype.fill.call(items, 4); }
+  catch (error) { failed = error instanceof TypeError; }
+  if (!failed || seen !== 4 || items[0] !== 4 || !(1 in items) ||
+      Object.hasOwn(items, 1) || 2 in items) throw new Error("inherited setter");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toBeUndefined();
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 

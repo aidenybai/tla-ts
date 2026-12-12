@@ -1385,8 +1385,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (left: NativeValue, operator: Value, right: Result) => {
       if (right === ABRUPT) return ABRUPT;
-      if (operator === "in" && isKey(left) && right instanceof NObj) {
-        const has = hasOrdinaryProperty(right, left);
+      if (operator === "in" && right instanceof NObj) {
+        const key = toKey(left);
+        const has = key === undefined ? undefined : hasOrdinaryProperty(right, key);
         if (has !== undefined) return has;
       }
       if (
@@ -2987,10 +2988,12 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (method === "setPrototypeOf") return setPrototypeOf(first, second);
       if (method === "getOwnPropertyDescriptor") return getOwnPropertyDescriptor(first, second);
       if (method === "defineProperty") return defineProperty(first, second, args[2]);
-      if (method === "hasOwn" && first instanceof NObj && isKey(second)) {
+      if (method === "hasOwn" && first instanceof NObj) {
+        const key = toKey(second);
+        if (key === undefined) return NONE;
         const objectClass = heap().getClass(first.id);
         if (OWN_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
-        return heap().getOwn(first.id, second) !== undefined;
+        return heap().getOwn(first.id, key) !== undefined;
       }
       return NONE;
     }
@@ -3677,9 +3680,20 @@ export const createNativePorts = (program: Program): NativePorts => {
     const length = getOrdinaryLength(target);
     if (length === undefined || !isIndexArgument(start) || !isIndexArgument(end)) return NONE;
     const array = toObject(target);
-    const first = getRelativeIndex(start, length, 0);
+    let index = getRelativeIndex(start, length, 0);
     const final = getRelativeIndex(end, length, length);
-    for (let index = first; index < final; index++) {
+    const element = dataDesc(value, true, true, true);
+    for (; index < final; index++) {
+      const key = String(index);
+      const own = heap().getOwn(array.id, key);
+      if (own === undefined) {
+        if (!heap().isExtensible(array.id) || hasOrdinaryProperty(array, key) !== false) break;
+      } else if (own.writable !== true || own.enumerable !== true || own.configurable !== true) {
+        break;
+      }
+      heap().putOwn(array.id, key, element);
+    }
+    for (; index < final; index++) {
       if (setOrThrow(array, String(index), value) === ABRUPT) return ABRUPT;
     }
     return array;
