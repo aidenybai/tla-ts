@@ -16801,6 +16801,42 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "an operator",
+      "LET q == v < 5 IN q /\\ q",
+      [
+        "line 4, col 15 to line 4, col 19 of module A: 3",
+        "line 4, col 24 to line 4, col 29 of module A: 3",
+        "line 6, col 43 to line 6, col 45 of module M: 3",
+      ],
+    ],
+    [
+      "a function",
+      "LET f[i \\in 0..1] == i + v IN f[1] > 0 \\/ v = 0",
+      [
+        "line 4, col 10 to line 4, col 31 of module A: 3",
+        "line 4, col 36 to line 4, col 52 of module A: 3",
+        "line 6, col 43 to line 6, col 45 of module M: 3",
+      ],
+    ],
+  ])(
+    "counts %s a LET defines in a definition of a LET instance, as TLC's CostModelCreator walks the LetInNode of the instanced body",
+    async (_title, body, expected) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE w\nInit == w = 0\nNext == w < 2 /\\ w' = w + 1\nInv == LET J == INSTANCE A WITH v <- w IN J!Z\n====",
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        coverage: 1,
+        loadModule: (name) =>
+          name === "A"
+            ? `---- MODULE A ----\nEXTENDS Naturals\nVARIABLE v\nZ == ${body}\n====`
+            : undefined,
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "an invariant",
       "Inv == LET J == INSTANCE A WITH v <- w IN J!Inv",
       "INVARIANT Inv",

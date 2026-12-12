@@ -11,6 +11,7 @@ import { formatRange, TlaSetBoundError } from "./errors";
 import {
   frameSubstitutions,
   getActionPredicate,
+  getInstanceFrame,
   isCalledCopy,
   isSubstitutionDefinition,
   substitutedExpressions,
@@ -946,11 +947,16 @@ export const getCoverageNode = (coverage: Coverage, node: number, expression: Ex
   return coverage.lets[node]?.findLast((item) => coverage.expressions[item] === expression) ?? node;
 };
 
+// TLC's ActionWrapper#get unwraps one SubstInNode or LetInNode, so the LetInNode an instance's SubstInNode holds is no child.
 export const getLazyValueNode = (coverage: Coverage, node: number, expression: Expression) =>
   getCoverageNode(
     coverage,
     node,
-    expression.kind === "Let" && coverage.roots[node] === node ? expression.body : expression,
+    expression.kind === "Let" &&
+      coverage.roots[node] === node &&
+      getInstanceFrame(expression) === undefined
+      ? expression.body
+      : expression,
   );
 
 export const countCoverage = (coverage: Coverage, node: number) => {
