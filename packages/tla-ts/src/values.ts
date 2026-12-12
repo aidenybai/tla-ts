@@ -511,6 +511,11 @@ const MAXIMUM_BUILT_SUBSET_BASE = 20;
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
 export const MAXIMUM_JAVA_ARRAY_LENGTH = 2 ** 31 - 3;
 
+const createAllocationError = (size: number) =>
+  new TlaOutOfMemoryError(
+    size > MAXIMUM_JAVA_ARRAY_LENGTH ? "Requested array size exceeds VM limit" : "Java heap space",
+  );
+
 export const isSetValue = (value: Value) =>
   typeof value === "object" &&
   value.kind !== "ModelValue" &&
@@ -3471,7 +3476,9 @@ const enumerateSet = (
       }
       return computeLikeTlcOnFailure(sortConvertedLiteral, sortLikeTlc, value.elements, undefined);
     case "Interval":
-      if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
+      if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) {
+        throw createAllocationError(getCardinality(value));
+      }
       return getDomainOfInterval(value);
     case "Subset": {
       const base = getSubsetBase(value);
@@ -4817,11 +4824,7 @@ export const getEnumeratedDomainSize = (set: FunctionSetValue) => {
   const size = getCardinality(set.domain);
   if (size > MAXIMUM_ARRAY_LENGTH) {
     setTrace.sets?.push(set);
-    throw new TlaOutOfMemoryError(
-      size > MAXIMUM_JAVA_ARRAY_LENGTH
-        ? "Requested array size exceeds VM limit"
-        : "Java heap space",
-    );
+    throw createAllocationError(size);
   }
   return size;
 };

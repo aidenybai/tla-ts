@@ -244,6 +244,17 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each(["(1..2) \\X (1..2147483647)", "[a : 1..2147483646, b : {1}]"])(
+    "fails to allocate the elements of an interval in RandomSubset(2, %s) past the JVM's array limit, as IntervalValue#toSetEnum does inside TLC's Java method",
+    async (set) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Randomization\nASSUME RandomSubset(2, ${set}) # {}\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(vmLimitFailure);
+    },
+  );
+
   it.each([
     ["Init == x \\in [1..2147483647 -> {1}]", ["FunctionSet"]],
     [

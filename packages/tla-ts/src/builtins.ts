@@ -3,6 +3,7 @@ import {
   TlaEndOfInputError,
   TlaEvaluationError,
   TlaModuleError,
+  TlaOutOfMemoryError,
 } from "./errors";
 import type { Builtin, Context } from "./evaluate";
 import { prettyPrint } from "./pretty-print";
@@ -270,7 +271,7 @@ export const getJavaFailure = (
   depth: number,
 ) => {
   if (
-    !(error instanceof TlaEvaluationError) ||
+    !(error instanceof TlaEvaluationError || error instanceof TlaOutOfMemoryError) ||
     error instanceof TlaEndOfInputError ||
     error instanceof TlaCorruptTraceError
   ) {
