@@ -5185,7 +5185,7 @@ const compileBuiltin = (
         writeSequence(
           program,
           left.type,
-          `H.concat(${readSequence(program, left.type, leftCode)}, ${readSequence(program, right.type, rightCode)})`,
+          `(${readSequence(program, left.type, leftCode)}).concat(${readSequence(program, right.type, rightCode)})`,
         ),
       );
     }
@@ -7350,13 +7350,10 @@ const HELPERS = {
     return true;
   },
   append: (target: Plain[], element: Plain) => {
-    if (target.length === MAXIMUM_ARRAY_LENGTH) HELPERS.deopt();
     const copy = target.slice();
     copy.push(element);
     return copy;
   },
-  concat: (left: Plain[], right: Plain[]) =>
-    left.length + right.length > MAXIMUM_ARRAY_LENGTH ? HELPERS.deopt() : left.concat(right),
   bit: (element: number) => {
     if (element >= 0 && element < MASK_BITS) return 1 << element;
     throw WIDE;

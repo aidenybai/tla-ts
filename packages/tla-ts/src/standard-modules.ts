@@ -492,11 +492,9 @@ const createSequencesOperators = (version: TlcVersion) =>
         "sequence",
       );
       const sequence = getValue(args, 0, message);
-      if (isCanonicalPage(sequence)) return appendPageRecord(sequence, getValue(args, 1, "Append"));
-      const elements = getSequenceArgument(args, 0, message);
-      if (elements.length === MAXIMUM_ARRAY_LENGTH)
-        throw new TlaSequenceLimitError(elements.length + 1, MAXIMUM_ARRAY_LENGTH);
-      return createTuple(elements.concat([getValue(args, 1, "Append")]));
+      return isCanonicalPage(sequence)
+        ? appendPageRecord(sequence, getValue(args, 1, "Append"))
+        : createTuple(getSequenceArgument(args, 0, message).concat([getValue(args, 1, "Append")]));
     }),
     defineOperator("Head", 1, (args) => {
       const elements = getSequenceArgument(args, 0, getSequenceMessage("", "Head"));
