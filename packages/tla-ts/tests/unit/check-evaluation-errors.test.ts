@@ -3947,6 +3947,25 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    "[a : 1..2147483647, b : 1..10]",
+    "(1..2147483647) \\X (1..3)",
+    "[1..2 -> 1..2147483647]",
+  ])(
+    "fails at -maxSetSize to fingerprint a filter of %s, whose interval TLC's elements() counts through without building",
+    async (set) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {r \\in ${set} : TRUE}\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 10,
+      });
+      expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+        "Attempted to construct a set with too many elements (>10).",
+        ["error", [], [1, 0, 0, 1], 75],
+      ]);
+    },
+  );
+
+  it.each([
     ["\\E f \\in [1 .. 40 -> 1 .. 3] : f[1] = x", { x: 0 }, [3, 1, 1, 1]],
     ["x = 0 \\/ (\\E f \\in [1 .. 40 -> 1 .. 3] : TRUE)", { x: 1 }, [3, 2, 2, 1]],
     ["IF x = 1 THEN \\E f \\in [1 .. 40 -> 1 .. 3] : TRUE ELSE x # 2", { x: 1 }, [3, 2, 2, 1]],

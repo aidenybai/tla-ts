@@ -3705,6 +3705,13 @@ interface ListStream {
   position: number;
 }
 
+interface IntervalStream {
+  kind: "Interval";
+  low: number;
+  high: number;
+  next: number;
+}
+
 interface SubsetStream {
   kind: "Subsets";
   subsets: LazySubsets;
@@ -3752,6 +3759,7 @@ interface UnionedStream {
 
 type ElementStream =
   | ListStream
+  | IntervalStream
   | SubsetStream
   | FilterStream
   | ProductStream
@@ -3970,6 +3978,9 @@ const openProductStream = (
 };
 
 const openPart = (value: Value): ElementStream => {
+  if (typeof value === "object" && value.kind === "Interval") {
+    return { kind: "Interval", low: value.low, high: value.high, next: value.low };
+  }
   const sets = setTrace.sets;
   if (typeof value === "object" && value.kind === "FilteredSet" && !isCachedSet(value)) {
     sets?.push(value);
@@ -4056,6 +4067,9 @@ const restartPart = (stream: ProductStream, index: number) => {
 
 const resetStream = (stream: ElementStream): void => {
   switch (stream.kind) {
+    case "Interval":
+      stream.next = stream.low;
+      return;
     case "List":
     case "Subsets":
       stream.position = 0;
@@ -4087,6 +4101,8 @@ const resetStream = (stream: ElementStream): void => {
 
 const getNextElement = (stream: ElementStream): Value | undefined => {
   switch (stream.kind) {
+    case "Interval":
+      return stream.next <= stream.high ? stream.next++ : undefined;
     case "List":
       return stream.position < stream.elements.length
         ? stream.elements[stream.position++]
