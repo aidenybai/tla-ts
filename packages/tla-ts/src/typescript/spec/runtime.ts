@@ -1223,6 +1223,10 @@ export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   ...STACK_DEFINITIONS,
   ...JSON_ERROR_DEFINITIONS,
   `StringUnits(t) == [i \\in 1..Len(t) |-> CharacterUnits[SubSeq(t, i, i)]]`,
+  `HexUnits(text) ==
+  LET units == StringUnits(text) IN
+  [i \\in 1..(Len(text) \\div 4) |->
+     LET start == 4 * i - 3 IN ParseHexOctet(units, start) * 256 + ParseHexOctet(units, start + 2)]`,
   `CodeUnitsOfRuns(starts, ends) ==
   [k \\in 1..ends[Len(ends)] |->
      LET i == RunOfUnit(ends, k, 1, Len(ends))

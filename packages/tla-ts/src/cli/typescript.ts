@@ -1,6 +1,7 @@
 import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import type { PreparedModule } from "../tlc/order";
 import { fileSystem } from "../file-system";
+import { getPresent } from "../get-present";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -26,7 +27,7 @@ import {
 import { getClockRuns } from "../typescript/spec/clock";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
-import { getPatchedUnits, getUnitsOf } from "../typescript/spec/units";
+import { getEncodedUnits, getUnitsOf, isTlaString } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { JsTlaSpec } from "../typescript/spec/compile";
 import type { Value } from "../values";
@@ -72,12 +73,18 @@ const TLA_ESCAPES = new Map([
   ["\t", "\\t"],
 ]);
 
-const isNodeText = (text: string) =>
-  text.isWellFormed() &&
-  [...text].every((character) => {
-    const code = character.codePointAt(0) ?? 0;
-    return code === 9 || code === 10 || (code >= 32 && code < 127) || code > 159;
-  });
+const isNodeCharacter = (point: number) =>
+  point === 9 ||
+  point === 10 ||
+  (point >= 32 && point < 127) ||
+  (point > 159 && (point < 0xd800 || point > 0xdfff));
+
+const isNodeText = (text: string) => {
+  for (const character of text) {
+    if (!isNodeCharacter(getPresent(character.codePointAt(0)))) return false;
+  }
+  return true;
+};
 
 const getTlaString = (text: string) =>
   `"${text.replace(/["\\\n\t]/g, (character) => TLA_ESCAPES.get(character) ?? character)}"`;
@@ -347,28 +354,55 @@ NodeErrorSource(s, v) ==
           \o [i \in 1..(IF isCut THEN ${NODE_UNDERLINE_WIDTH} ELSE column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32]
           \o (IF isCut THEN <<>> ELSE <<94>>)`;
 
+const getNodeAlphabet = (files: readonly NodeFile[]) => {
+  const points = new Set([9, 10]);
+  for (let point = 32; point < 127; point++) points.add(point);
+  const collect = (text: string) => {
+    if (isTlaString(text)) return;
+    for (const character of text) {
+      const point = getPresent(character.codePointAt(0));
+      if (isNodeCharacter(point)) points.add(point);
+    }
+  };
+  for (const file of files) {
+    for (const line of file.lines.values()) collect(line);
+    for (const site of file.sites.values()) collect(site);
+  }
+  const sorted = [...points].sort((left, right) => left - right);
+  const first: number[] = [];
+  const last: number[] = [];
+  const texts: string[] = [];
+  for (let index = 0; index < sorted.length;) {
+    let point = sorted[index++];
+    first.push(point);
+    let text = String.fromCodePoint(point);
+    while (sorted[index] === point + 1 && sorted[index] !== 0x10000) {
+      point = sorted[index++];
+      text += String.fromCodePoint(point);
+    }
+    last.push(point);
+    texts.push(getTlaString(text));
+  }
+  return `NodeFirst == <<${first.join(", ")}>>
+NodeLast == <<${last.join(", ")}>>
+NodeCharacters == <<${texts.join(", ")}>>
+NodeCharacter(c) ==
+  LET run == RunOfUnit(NodeLast, c, 1, Len(NodeLast))
+      width == IF c < 65536 THEN 1 ELSE 2
+      offset == (c - NodeFirst[run]) * width
+  IN IF c < NodeFirst[run] \\/ c > NodeLast[run] THEN Empty
+     ELSE SubSeq(NodeCharacters[run], offset + 1, offset + width)`;
+};
+
 const getJsTlaScriptSteps = (
   files: readonly NodeFile[],
   unsettledText: string | undefined,
   hasMissingRequires: boolean,
 ) => {
-  const getLineUnits = (line: string) => {
-    const units = getUnitsOf(line);
-    const patched = printCode(getPatchedUnits(line));
-    return patched.length < units.length ? patched : units;
-  };
-  const getFunction = (pairs: string[]) =>
-    pairs.length === 0 ? "[key \\in {} |-> Empty]" : pairs.join(" @@ ");
+  const getLineUnits = (line: string) => printCode(getEncodedUnits(line));
   const stop = getTlaString("tla-ts can't print what Node prints for this uncaught exception");
-  const characters = [
-    ...new Set([
-      "\t",
-      "\n",
-      ...Array.from({ length: 95 }, (_value, index) => String.fromCharCode(index + 32)),
-      ...files.flatMap((file) => [...[...file.lines.values(), ...file.sites.values()].join("")]),
-    ]),
-  ].filter(isNodeText);
   const getPad = (line: string) => {
+    if (!line.includes("\t")) return "Empty";
     const bytes = Buffer.from(line, "utf8");
     const pad = Array.from({ length: line.length }, (_value, position) =>
       bytes[position] === 9 ? 9 : 32,
@@ -400,26 +434,23 @@ ThrowSiteLocation(site) ==
 FileUrls == ${getByFile((file) => getUnitsOf(file.url))}
 FileLines == ${getByFile((file) => getByLine(file, getLineUnits))}
 FilePads == ${getByFile((file) => getByLine(file, getPad))}
-UnitCharacters == ${getFunction(characters.filter((character) => character.length === 1).map((character) => `${character.charCodeAt(0)} :> ${getTlaString(character)}`))}
-PairCharacters == ${getFunction(characters.filter((character) => character.length === 2).map((character) => `<<${character.charCodeAt(0)}, ${character.charCodeAt(1)}>> :> ${getTlaString(character)}`))}
-RECURSIVE UnitsToText(_)
-UnitsToText(units) ==
-  IF units = <<>> THEN "" ELSE
-  IF Len(units) > 1 /\\ <<units[1], units[2]>> \\in DOMAIN PairCharacters
-  THEN PairCharacters[<<units[1], units[2]>>] \\o UnitsToText(SubSeq(units, 3, Len(units)))
-  ELSE UnitCharacters[Head(units)] \\o UnitsToText(Tail(units))
-RECURSIVE IsNodeText(_)
-IsNodeText(units) ==
-  \\/ units = <<>>
-  \\/ Len(units) > 1 /\\ <<units[1], units[2]>> \\in DOMAIN PairCharacters /\\ IsNodeText(SubSeq(units, 3, Len(units)))
-  \\/ Head(units) \\in DOMAIN UnitCharacters /\\ IsNodeText(Tail(units))
-NodeText(units) == IF units # Empty /\\ IsNodeText(units) THEN UnitsToText(units) ELSE Empty
+${getNodeAlphabet(files)}
+RECURSIVE NodeTextRange(_, _, _)
+NodeTextRange(units, lo, hi) ==
+  CASE lo > hi -> ""
+    [] lo = hi -> NodeCharacter(CodePointAt(units, lo).cp)
+    [] OTHER ->
+         LET mid == (lo + hi) \\div 2
+             left == NodeTextRange(units, lo, mid)
+             right == NodeTextRange(units, mid + CodePointAt(units, mid).count, hi)
+         IN IF left = Empty \\/ right = Empty THEN Empty ELSE left \\o right
+NodeText(units) == IF units = Empty THEN Empty ELSE NodeTextRange(units, 0, Len(units) - 1)
 ${foldNames(ERROR_TEXT)}
 ${
   hasMissingRequires
     ? `RECURSIVE JoinRequireFields(_)
 JoinRequireFields(fields) ==
-  IF fields = <<>> THEN "" ELSE "\\n" \\o UnitsToText(Head(fields)) \\o JoinRequireFields(Tail(fields))
+  IF fields = <<>> THEN "" ELSE "\\n" \\o NodeText(Head(fields)) \\o JoinRequireFields(Tail(fields))
 ${foldNames(`NodeRequireErrorUnchanged(s, v, where) ==
   LET o == O(s, v)
       stack == OrdinaryGetOwnProperty(o, SV("stack"))
@@ -454,7 +485,7 @@ NodeMissingRequireText(s, v, where, location) ==
      \\/ NodeDataGet(s, v, SymToStringTag) # Undefined
      \\/ (location # Empty /\\ ~NodeRequireErrorUnchanged(s, v, where)) THEN ${stop}
   ELSE LET data == <<where.request>> \\o where.paths
-       IN IF \\E i \\in DOMAIN data : ~IsNodeText(data[i]) \\/ NodeIncludes(data[i], <<10>>)
+       IN IF \\E i \\in DOMAIN data : NodeText(data[i]) = Empty \\/ NodeIncludes(data[i], <<10>>)
           THEN ${stop}
           ELSE ${getTlaString(MISSING_REQUIRE_PREFIX)} \\o ToString(where.site[2]) \\o ":" \\o ToString(where.site[3])
                \\o JoinRequireFields(data) \\o (IF location = Empty THEN "" ELSE "\\n\\n" \\o location)`)}`

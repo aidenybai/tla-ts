@@ -6,6 +6,7 @@ import { createNativeCompiler } from "./js-tla-evaluator";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import { createShape, DECLARATIVE_KINDS, isFunctionValue, type Shape } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
+import { stringToUnits } from "./step-engine/native-values";
 import {
   evaluate,
   getLazyArgument,
@@ -115,9 +116,6 @@ const getInt = (value: Value | undefined) => {
 
 const COMPOSITES = new Set(["lobject", "larray", "lset", "lmap"]);
 const PRIMITIVES = new Set(["undefined", "null", "boolean", "number", "string"]);
-
-const getUnits = (text: string) =>
-  createTuple(Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)));
 
 const getTruth = (value: Value) => {
   const type = getType(value);
@@ -308,8 +306,10 @@ const createJsTlaProgramOperators = (
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;
-      const codes = [...text].map((character) => character.charCodeAt(0));
-      return codes.every(isStringCharacter) ? createTuple(codes) : undefined;
+      for (let index = 0; index < text.length; index++) {
+        if (!isStringCharacter(text.charCodeAt(index))) return undefined;
+      }
+      return stringToUnits(text);
     }),
     define("CheckKept", 2, (args, context) => {
       const isKept = isCheckKept(args[0], args[1]);
@@ -349,8 +349,8 @@ const createJsTlaProgramOperators = (
 const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
-  const lengthUnits = getUnits("length");
-  const sizeUnits = getUnits("size");
+  const lengthUnits = stringToUnits("length");
+  const sizeUnits = stringToUnits("size");
   const defineValues = (
     name: string,
     arity: number,
@@ -804,7 +804,7 @@ const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
     defineInt32("MathImul", (left, right) => Math.imul(left, right)),
     define("NumToString", 1, (args) => {
       const integer = getSmallInt(getValue(args[0]));
-      return integer === undefined ? undefined : getUnits(String(integer));
+      return integer === undefined ? undefined : stringToUnits(String(integer));
     }),
     define("StrToNum", 1, (args) => {
       const units = getTuple(getValue(args[0]));
@@ -2095,6 +2095,21 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
       return starts === undefined || ends === undefined
         ? undefined
         : getCodeUnitsOfRuns(starts, ends);
+    }),
+    define("HexUnits", 1, (args) => {
+      const text = getValue(args[0]);
+      if (typeof text !== "string" || text.length % 4 !== 0 || /[^0-9a-f]/.test(text))
+        return undefined;
+      const units = Array<number>(text.length / 4).fill(0);
+      for (let index = 0; index < units.length; index++) {
+        let unit = 0;
+        for (let position = index * 4; position < index * 4 + 4; position++) {
+          const digit = text.charCodeAt(position);
+          unit = unit * 16 + (digit < 97 ? digit - 48 : digit - 87);
+        }
+        units[index] = unit;
+      }
+      return createTuple(units);
     }),
     define("FloatBytes", 2, (args) => {
       const value = getNumber(getValue(args[0]));
