@@ -1018,6 +1018,38 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("starts a Unicode RegExp at the character containing lastIndex", () => {
+    const getSource = (first: number) => String.raw`
+      const text = "x😀𐐀z";
+      function checkMatch(pattern, offset, start, end) {
+        pattern.lastIndex = offset;
+        const match = pattern.exec(text);
+        if (match === null || match.index !== start || match[0] !== text.slice(start, end) ||
+            match.indices[0][0] !== start || match.indices[0][1] !== end ||
+            pattern.lastIndex !== end) throw new Error("wrong match");
+      }
+      checkMatch(/./duy, 2, ${first}, 3);
+      checkMatch(/\p{Letter}+/dgv, 4, 3, 6);
+      checkMatch(/(?:)/dgu, 4, 3, 3);
+      checkMatch(/z/dgu, 2, 5, 6);
+      checkMatch(/./dy, 2, 2, 3);
+      checkMatch(/$/duy, text.length, 6, 6);
+      const sticky = /z/duy;
+      sticky.lastIndex = 2;
+      if (sticky.exec(text) !== null || sticky.lastIndex !== 0) throw new Error("wrong reset");
+    `;
+
+    it("agrees with Node on the match, its indices and the next offset", async () => {
+      expect(() => runInNewContext(getSource(1))).not.toThrow();
+      expect((await checkScript(getSource(1))).message).toBeUndefined();
+    });
+
+    it("rejects a match starting on the trailing surrogate", async () => {
+      expect(() => runInNewContext(getSource(2))).toThrow("wrong match");
+      expect((await checkScript(getSource(2))).message).toContain(THREW);
+    });
+  });
+
   describe("holds a long string of runs of consecutive code points as the runs", () => {
     const literal = `${[
       ...Array.from({ length: 5000 }, (_value, index) => 0x4e00 + index),

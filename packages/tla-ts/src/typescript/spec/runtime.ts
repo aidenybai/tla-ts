@@ -1416,6 +1416,12 @@ const HOST_PATCHES = [
     from: "parens |-> [i \\in 1..9 |-> Capture(i)]]])",
     to: "parens |-> [i \\in 1..9 |-> Capture(i)]]])]",
   },
+  // V8 backs up to the lead surrogate when lastIndex lands on the trail in Unicode mode.
+  {
+    name: "RxExecFrom",
+    from: "[index |-> lastIndex, r |-> r]",
+    to: "[index |-> GetStringIndex(units, input, fullUnicode, first), r |-> r]",
+  },
   // V8 keeps RegExp's legacy static properties for any receiver and after a subclass's match.
   {
     name: "RegExpBuiltin",
