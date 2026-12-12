@@ -28,7 +28,7 @@ import {
   type Tableau,
 } from "./tableau";
 import { findCallActions, type SpecAction } from "./spec-description";
-import { hasLateBranches, isMembershipStep } from "./successors";
+import { isEnabledUnlikeSteps, isMembershipStep } from "./successors";
 import type { GraphState, LivenessWriter } from "./state-graph";
 import { isEvalException } from "./tlc/messages";
 import { findTraceLasso, type TraceLasso } from "./trace-liveness";
@@ -587,7 +587,7 @@ export const getStepTakers = (
     const enabledPosition = liveAtoms.indexOf(enabled);
     if (
       enabledPosition === -1 ||
-      called.some((action) => hasLateBranches(action.expression, environment))
+      called.some((action) => isEnabledUnlikeSteps(action.expression, environment))
     ) {
       continue;
     }

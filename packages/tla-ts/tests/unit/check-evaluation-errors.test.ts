@@ -1326,6 +1326,43 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    "A == c' = 1 - c /\\ f' = f /\\ UNCHANGED <<b, c, f[3]>>",
+    "U == <<b, c, f[3]>>\nA == c' = 1 - c /\\ f' = f /\\ UNCHANGED U",
+    "A == c' = 1 - c /\\ f' = f /\\ (LET t == <<b, c, f[3]>> IN UNCHANGED t)",
+    "A == c' = 1 - c /\\ f' = f /\\ UNCHANGED <<b, <<b, c, f[3]>>>>",
+    "Keep == UNCHANGED <<b, c, f[3]>>\nA == c' = 1 - c /\\ f' = f /\\ Keep",
+  ])(
+    "evaluates the fairness condition of a step of Next whose UNCHANGED TLC's Tool#enabledUnchanged fails on but its next-state relation doesn't reach: %s",
+    async (action) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES b, c, f\nvars == <<b, c, f>>\nInit == b = 0 /\\ c = 0 /\\ f = <<1, 2>>\n${action}\nNext == A \\/ UNCHANGED vars\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(A)\nProp == <>(c = 1)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to access index 3 of tuple\n<<1, 2>>\nwhich is out of bounds.`,
+      );
+    },
+  );
+
+  it("warns about a changed variable in the fairness condition of a step of Next whose UNCHANGED holds an expression, as TLC's Tool#enabledUnchanged does", async () => {
+    const warnings: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES b, c, f\nvars == <<b, c, f>>\nInit == b = 0 /\\ c = 0 /\\ f = <<1, 2>>\nA == b' = 1 - b /\\ c' = 1 /\\ f' = f /\\ UNCHANGED <<f[1], b>>\nNext == A \\/ UNCHANGED vars\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(A)\nProp == <>(c = 1)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      onProgress: (progress) => {
+        if (progress.kind === "warning") warnings.push(progress.text);
+      },
+    });
+    expect([result.status, warnings]).toEqual([
+      "liveness-violation",
+      [
+        "The variable b was changed while it is specified as UNCHANGED at\nline 6, col 58 to line 6, col 58 of module M",
+      ],
+    ]);
+  });
+
   it("warns about a changed variable that a LET definition names under UNCHANGED with -coverage, which evaluates the definition at each reference as TLC does", async () => {
     const warnings: string[] = [];
     await check({
