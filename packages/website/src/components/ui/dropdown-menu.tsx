@@ -3,7 +3,7 @@ import { Menu } from "@base-ui/react/menu";
 import { cn } from "cn";
 
 const ITEM_CLASS_NAME =
-  "relative flex cursor-default items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-foreground/6 pointer-coarse:py-3";
+  "relative flex cursor-default items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-primary/10 data-highlighted:text-primary pointer-coarse:py-3";
 
 const DropdownMenuRoot = (props: Menu.Root.Props) => (
   <Menu.Root data-slot="dropdown-menu" {...props} />
@@ -33,7 +33,7 @@ const DropdownMenuContent = (props: ContentProps) => {
         <Menu.Popup
           data-slot="dropdown-menu-content"
           {...popupProps}
-          className="max-h-[min(var(--available-height),20rem)] min-w-[max(var(--anchor-width),12rem)] origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none transition-[opacity,scale] duration-150 ease-(--ease-out) data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:ease-(--ease-exit) data-instant:transition-none data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none"
+          className="max-h-[min(var(--available-height),20rem)] min-w-[max(var(--anchor-width),12rem)] origin-(--transform-origin) overflow-y-auto rounded-xl bg-popover p-1.5 text-popover-foreground shadow-sm ring-1 ring-border outline-none transition-[opacity,scale] duration-150 ease-(--ease-out) data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:ease-(--ease-exit) data-instant:transition-none data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none"
         />
       </Menu.Positioner>
     </Menu.Portal>
@@ -75,7 +75,7 @@ const DropdownMenuLabel = (props: Menu.GroupLabel.Props) => (
   <Menu.GroupLabel
     data-slot="dropdown-menu-label"
     {...props}
-    className="px-2.5 py-1.5 text-xs text-muted-foreground"
+    className="px-2.5 py-1.5 font-pixel text-[11px] uppercase text-muted-foreground"
   />
 );
 

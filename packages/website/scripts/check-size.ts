@@ -8,7 +8,7 @@ const loaded = new Set(
   Array.from(
     readDist("index.html")
       .toString()
-      .matchAll(/(?:src|href)="\/([^"]+\.(?:js|css|svg))"/g),
+      .matchAll(/(?:(?:src|href)="|url\()\/([^"#)]+\.(?:js|css|svg))(?=["#)])/g),
     (match) => match[1],
   ),
 );

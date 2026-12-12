@@ -27,7 +27,7 @@ export const ProjectLinks = () => {
 };
 
 const ARROW_LINK_CLASS_NAME =
-  "relative flex w-fit items-center gap-1 rounded-xs text-sm text-muted-foreground transition-colors hover:text-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
+  "relative flex w-fit items-center gap-1 rounded-xs text-sm text-foreground underline decoration-faint decoration-dotted underline-offset-4 hover:text-primary pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
 
 export const ExamplesLink = () => (
   <a href="/playground" className={ARROW_LINK_CLASS_NAME}>

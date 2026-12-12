@@ -29,7 +29,7 @@ import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
 import { Maze, type MazeCall } from "./maze";
-import { DIRECTIONS, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
+import { type Direction, getHeartMoves, MAZE_START, type Square } from "./maze-scene";
 import { Code } from "./code";
 import type { TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,6 @@ const VIEWS = ["typescript", "tla", "statechart"] as const;
 type View = (typeof VIEWS)[number];
 
 const FLIGHT_MS = 520;
-const MAZE_START: Square = { x: 0, y: 6 };
 const TOUR_VIEWS: View[] = [
   "typescript",
   "typescript",
@@ -56,30 +55,14 @@ const TOUR_VIEWS: View[] = [
 const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
-const getHeartKeys = (start: Square) => {
-  const keysTo = new Map<string, string[]>([[`${start.x} ${start.y}`, []]]);
-  const waiting = [start];
-  for (const from of waiting) {
-    const keys = keysTo.get(`${from.x} ${from.y}`) ?? [];
-    if (from.x === MAZE_HEART.x && from.y === MAZE_HEART.y) return keys;
-    for (const direction of DIRECTIONS) {
-      const next = getNextSquare(from, direction);
-      if (keysTo.has(`${next.x} ${next.y}`)) continue;
-      keysTo.set(`${next.x} ${next.y}`, [...keys, direction.key]);
-      waiting.push(next);
-    }
-  }
-  return [];
-};
-const addTest = (source: Source, test: Source, keys: string[]): Source => {
+const addTest = (source: Source, test: Source, moves: Direction[]): Source => {
   const texts = test.code.split("\n");
   const lines = [...test.lines];
-  for (const [index, key] of keys.entries()) {
-    const move = key.replace("Arrow", "").toLowerCase();
-    texts[index + 1] = texts[index + 1].replace("up", move);
+  for (const [index, direction] of moves.entries()) {
+    texts[index + 1] = texts[index + 1].replace("up", direction.name);
     lines[index + 1] = lines[index + 1].map((token) => ({
       ...token,
-      content: token.content.replace("up", move),
+      content: token.content.replace("up", direction.name),
     }));
   }
   return {
@@ -441,7 +424,7 @@ const ExampleSource = (props: SourceProps) => {
   const played = useMemo(() => {
     const placed = placeStart(example.typescript, player);
     return isTested
-      ? addTest(placed, example.test, getHeartKeys(start).slice(0, TEST_KEYS))
+      ? addTest(placed, example.test, getHeartMoves(start).slice(0, TEST_KEYS))
       : placed;
   }, [example, player, isTested, start]);
   const scrub = useStartScrub(example.typescript.code, player, state.setStart);
@@ -518,7 +501,7 @@ const ExampleSource = (props: SourceProps) => {
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents max-sm:text-xs">
             <ToggleGroup.Root
               label="View"
-              variant="pill"
+              variant="tabs"
               value={state.view}
               onValueChange={(value) =>
                 state.setView(VIEWS.find((view) => view === value) ?? "typescript")
@@ -617,7 +600,7 @@ const ExamplePreview = () => {
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
         className={cn(
-          "group/preview w-full justify-between gap-3 rounded-none text-xs focus-visible:-outline-offset-2 sm:hover:before:bg-transparent sm:focus-visible:outline-white motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
+          "group/preview w-full justify-between gap-3 rounded-none text-xs focus-visible:-outline-offset-2 sm:hover:bg-transparent sm:focus-visible:outline-white max-sm:hidden",
           isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
         )}
       >
@@ -778,11 +761,11 @@ const ExampleTour = () => {
   const getIsPaused = useEffectEvent(() => state.isTourPaused);
   useEffect(() => {
     if (tourStep !== TEST_STEP) return;
-    const keys = getHeartKeys(start).slice(0, TEST_KEYS);
+    const moves = getHeartMoves(start).slice(0, TEST_KEYS);
     let pressed = 0;
     const pressing = setInterval(() => {
       if (getIsPaused()) return;
-      const key = keys.at(pressed);
+      const key = moves.at(pressed)?.key;
       pressed += 1;
       if (key) dispatchEvent(new KeyboardEvent("keydown", { key }));
     }, KEY_MS);

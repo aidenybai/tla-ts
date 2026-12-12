@@ -3,6 +3,7 @@ declare module "virtual:site-data" {
   export const benchmarks: import("@/lib/site-data").Benchmark[];
   export const prompt: string;
   export const install: import("@/lib/site-data").Source;
+  export const chapterIndex: Record<string, import("@/lib/site-data").ChapterInfo>;
   export const reference: import("@/lib/site-data").ContentSection[];
   export const snippets: Record<string, import("@/lib/site-data").Source>;
 }

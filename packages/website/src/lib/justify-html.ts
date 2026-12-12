@@ -9,7 +9,6 @@ const MAX_WIDTH = 596;
 const CODE_EDGE = 5;
 const STYLE = /<style>.*?<\/style>|style="[^"]*"/gs;
 const PIXELS = /(-?[\d.]+)px/g;
-const SCOPE_START = "<style>@scope{";
 const TOKEN = /<(\/?)([a-z]+)[^>]*>|([^<]+)/g;
 const ENTITY = /&(amp|lt|gt|quot|#x27);/g;
 const ENTITIES = new Map([
@@ -94,9 +93,7 @@ export const justifyHtml = (html: string, isItalic: boolean) => {
   );
   return renderStatic(prepared, MIN_WIDTH, MAX_WIDTH, {
     renderRun: (text, run) => (run === undefined ? text : run.open + text + run.close),
-  })
-    .replace(STYLE, (style) =>
-      style.replace(PIXELS, (_length, pixels: string) => `${Number(pixels) / BODY_SIZE}em`),
-    )
-    .replace(SCOPE_START, `${SCOPE_START}:scope{font-variation-settings:"opsz" ${BODY_SIZE}}`);
+  }).replace(STYLE, (style) =>
+    style.replace(PIXELS, (_length, pixels: string) => `${Number(pixels) / BODY_SIZE}em`),
+  );
 };

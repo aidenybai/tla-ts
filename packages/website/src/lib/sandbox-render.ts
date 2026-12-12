@@ -1,4 +1,4 @@
-import { cross, type Frame, type Shape, type Vec3 } from "./sandbox-figure";
+import { cross, rgb, type Frame, type Shape, type Vec3 } from "./sandbox-figure";
 
 export const KIND = {
   plain: 0,
@@ -14,10 +14,10 @@ export const KIND = {
 
 export const isDark = () => document.documentElement.classList.contains("dark");
 
-const THEMES = {
-  light: { void: [1, 1, 1], line: [0.0103, 0.513, 0.9595] },
-  dark: { void: [0.098, 0.098, 0.094], line: [0.3, 0.631, 1.0] },
-  screen: { void: [0.012, 0.024, 0.043], line: [0.42, 0.74, 1.0] },
+export const SCENE_COLORS = {
+  light: { void: rgb("#ffffff"), line: rgb("#103dff") },
+  dark: { void: rgb("#191c25"), line: rgb("#94acff") },
+  screen: { void: rgb("#03060b"), line: rgb("#6bbdff") },
 };
 
 export interface Genie {
@@ -89,9 +89,6 @@ uniform vec3 uVoid;
 uniform vec3 uLine;
 #define VOID uVoid
 const vec3 SUN = normalize(vec3(-0.35, 1.0, 0.55));
-// Every line, the models' wireframes included: the app's button blue,
-// #3981ED in Display P3, which is #0383F5 in the canvas's sRGB; lighter in
-// the dark.
 #define LINE uLine
 const vec3 INK = vec3(0.07, 0.08, 0.08);
 const vec3 EYE = vec3(0.918, 0.965, 1.0);
@@ -459,7 +456,11 @@ export const createRenderer = (canvas: HTMLCanvasElement, isScreen: boolean) => 
     webgl.uniform2f(uniforms.fog, fog[0], fog[1]);
     webgl.uniform2f(uniforms.genie, 0, 0);
     webgl.uniform2f(uniforms.genieWay, 1, 0);
-    const theme = isScreen ? THEMES.screen : isDark() ? THEMES.dark : THEMES.light;
+    const theme = isScreen
+      ? SCENE_COLORS.screen
+      : isDark()
+        ? SCENE_COLORS.dark
+        : SCENE_COLORS.light;
     webgl.uniform3fv(uniforms.void, theme.void);
     webgl.uniform3fv(uniforms.line, theme.line);
     webgl.disable(webgl.BLEND);

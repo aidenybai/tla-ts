@@ -15,7 +15,7 @@ import {
   type Shape,
   type Vec3,
 } from "@/lib/sandbox-figure";
-import { createRenderer, getCameraAxes, isDark, KIND } from "@/lib/sandbox-render";
+import { createRenderer, getCameraAxes, isDark, KIND, SCENE_COLORS } from "@/lib/sandbox-render";
 import type { SearchState } from "@/lib/search";
 
 export const MAZE_MAP = [
@@ -27,6 +27,7 @@ export const MAZE_MAP = [
   ".......",
   ".......",
 ];
+export const MAZE_START: Square = { x: 0, y: 6 };
 export const MAZE_HEART = { x: 3, y: 3 };
 
 export interface Square {
@@ -48,6 +49,22 @@ const isWall = (square: Square) => MAZE_MAP[square.y]?.[square.x] === "#";
 export const getNextSquare = (from: Square, direction: Direction): Square => {
   const next = { x: from.x + direction.move[0], y: from.y + direction.move[1] };
   return MAZE_MAP[next.y]?.[next.x] === undefined || isWall(next) ? from : next;
+};
+
+export const getHeartMoves = (start: Square) => {
+  const paths = new Map<string, Direction[]>([[`${start.x} ${start.y}`, []]]);
+  const waiting = [start];
+  for (const from of waiting) {
+    const moves = paths.get(`${from.x} ${from.y}`) ?? [];
+    if (from.x === MAZE_HEART.x && from.y === MAZE_HEART.y) return moves;
+    for (const direction of DIRECTIONS) {
+      const next = getNextSquare(from, direction);
+      if (paths.has(`${next.x} ${next.y}`)) continue;
+      paths.set(`${next.x} ${next.y}`, [...moves, direction]);
+      waiting.push(next);
+    }
+  }
+  return [];
 };
 
 export const getStateSquare = (state: SearchState | undefined): Square => {
@@ -81,34 +98,31 @@ const DIMMED_ALPHA = 0.25;
 const RED = [0.92, 0.12, 0.2];
 
 const LIGHT = {
-  track: rgb("#FDFDFC"),
-  block: rgb("#F6F5F3"),
-  floor: rgb("#FFFFFF"),
+  track: rgb("#FBFBFB"),
+  block: rgb("#EEEFF3"),
+  floor: SCENE_COLORS.light.void,
   heart: rgb("#FF5A7E"),
   heartShadow: rgb("#C2224F"),
-  wireFill: rgb("#FDFDFC"),
-  trail: rgb("#0383F5"),
-  way: rgb("#0383F5"),
+  wireFill: rgb("#FBFBFB"),
+  way: SCENE_COLORS.light.line,
 };
 const DARK = {
-  track: rgb("#222221"),
-  block: rgb("#2A2A28"),
-  floor: rgb("#191918"),
+  track: rgb("#252937"),
+  block: rgb("#393D49"),
+  floor: SCENE_COLORS.dark.void,
   heart: rgb("#FF5A7E"),
   heartShadow: rgb("#FF2D62"),
-  wireFill: rgb("#191918"),
-  trail: rgb("#4DA1FF"),
-  way: rgb("#4DA1FF"),
+  wireFill: SCENE_COLORS.dark.void,
+  way: SCENE_COLORS.dark.line,
 };
 const SCREEN = {
   track: rgb("#070D16"),
   block: rgb("#0C1522"),
-  floor: rgb("#03060B"),
+  floor: SCENE_COLORS.screen.void,
   heart: rgb("#FF6A8B"),
   heartShadow: rgb("#FF2D62"),
-  wireFill: rgb("#03060B"),
-  trail: rgb("#6BBDFF"),
-  way: rgb("#6BBDFF"),
+  wireFill: SCENE_COLORS.screen.void,
+  way: SCENE_COLORS.screen.line,
 };
 
 const getCube = (): Shape => {
@@ -294,7 +308,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, isScreen: boolean) =>
           meshes.cube,
           place(add(getGround(square), vec(0, 0.012, 0)), 0, vec(0.5, 0.004, 0.5)),
           {
-            tone: square.isFailing ? RED : colours.trail,
+            tone: square.isFailing ? RED : colours.way,
             alpha: square.isFailing ? 0.22 : 0.09,
             isFlat: true,
           },

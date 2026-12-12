@@ -1,5 +1,4 @@
-import { IconChevronSm } from "@pierre/icons";
-import { type ReactNode, use, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, use, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import {
   getClock,
@@ -12,61 +11,26 @@ import {
 import { PlayPauseIcon } from "@/components/play-pause-icon";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
-import { ScrollFade } from "@/components/scroll-fade";
+import { Reader } from "@/components/reader";
 import { justifyContext } from "@/lib/justify-context";
 import { getSectionId } from "@/lib/section-id";
 import { createPartsContext } from "@/lib/utils";
 
 const ACTIVE_OFFSET_PX = 96;
 
-const NAVIGATION_LINK_CLASS_NAME =
-  "rounded-xs text-sm text-faint transition-colors duration-150 ease-out hover:text-prose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint";
-
 interface PartProps {
   children: ReactNode;
 }
 
-const ArticleRoot = (props: PartProps) => (
-  <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">
-    <ScrollFade />
-    {props.children}
-  </main>
-);
-
-const ArticleNavigation = (props: PartProps) => (
-  <aside
-    aria-label="Page navigation"
-    className="flex flex-col gap-20 max-lg:mb-8 max-lg:flex-row max-lg:flex-wrap max-lg:items-center max-lg:justify-between max-lg:gap-x-4 max-lg:gap-y-2 lg:fixed lg:top-28 lg:left-[calc(50%-498px)] lg:w-40"
-  >
-    {props.children}
-  </aside>
-);
-
-const ArticleHome = () => (
-  <a
-    href="/"
-    className={cn(
-      NAVIGATION_LINK_CLASS_NAME,
-      "-my-3 flex items-center gap-1 self-start py-3 lg:leading-8",
-    )}
-  >
-    <IconChevronSm className="size-3.5 shrink-0 rotate-90" />
-    Home
-  </a>
-);
-
 interface ContentsState {
   activeId: string | undefined;
-  setActiveId: (sectionId: string) => void;
 }
 
 const contentsContext = createPartsContext<ContentsState>("Article.Contents");
 
 const ArticleContents = (props: PartProps) => {
   const [activeId, setActiveId] = useState<string>();
-  const [isOpen, setIsOpen] = useState(false);
-  const navigationId = useId();
-  const listRef = useRef<HTMLOListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const headings = Array.from(listRef.current?.querySelectorAll("a") ?? []).flatMap((link) => {
@@ -93,40 +57,10 @@ const ArticleContents = (props: PartProps) => {
   }, []);
 
   return (
-    <contentsContext.PartsContext
-      value={{
-        activeId,
-        setActiveId: (sectionId) => {
-          setActiveId(sectionId);
-          setIsOpen(false);
-        },
-      }}
-    >
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        aria-controls={navigationId}
-        onClick={() => setIsOpen(!isOpen)}
-        className={cn(
-          NAVIGATION_LINK_CLASS_NAME,
-          "-my-3 flex cursor-pointer items-center gap-1 py-3 lg:hidden",
-        )}
-      >
-        Contents
-        <IconChevronSm className={cn("size-3.5 shrink-0", isOpen && "rotate-180")} />
-      </button>
-      <nav
-        id={navigationId}
-        aria-label="Table of contents"
-        className={cn(
-          "max-lg:basis-full lg:max-h-[calc(100dvh-18rem)] lg:overflow-y-auto lg:overscroll-contain",
-          !isOpen && "max-lg:hidden",
-        )}
-      >
-        <ol ref={listRef} className="flex flex-col">
-          {props.children}
-        </ol>
-      </nav>
+    <contentsContext.PartsContext value={{ activeId }}>
+      <div ref={listRef}>
+        <Reader.List title="In this article">{props.children}</Reader.List>
+      </div>
     </contentsContext.PartsContext>
   );
 };
@@ -138,27 +72,15 @@ interface ContentsLinkProps {
 const ArticleContentsLink = (props: ContentsLinkProps) => {
   const contents = contentsContext.useParts();
   const sectionId = getSectionId(props.children);
-  const isActive = contents.activeId === sectionId;
   return (
-    <li>
-      <a
-        href={`#${sectionId}`}
-        aria-current={isActive ? "location" : undefined}
-        onClick={() => contents.setActiveId(sectionId)}
-        className={cn(
-          NAVIGATION_LINK_CLASS_NAME,
-          "flex min-h-7 items-center py-1 font-medium text-balance aria-[current]:text-foreground forced-colors:aria-[current]:underline pointer-coarse:min-h-11",
-        )}
-      >
-        {props.children}
-      </a>
-    </li>
+    <Reader.Link
+      href={`#${sectionId}`}
+      current={contents.activeId === sectionId ? "location" : undefined}
+    >
+      {props.children}
+    </Reader.Link>
   );
 };
-
-const ArticleTitle = (props: PartProps) => (
-  <h1 className="font-pixel text-[22px]/8 text-foreground">{props.children}</h1>
-);
 
 interface BylineProps {
   author: string;
@@ -169,13 +91,13 @@ interface BylineProps {
 }
 
 const ArticleByline = (props: BylineProps) => (
-  <p className="mt-2 text-sm text-faint">
+  <Reader.Metadata>
     <Link href={props.authorHref}>{props.author}</Link>
-    {" · "}
+    <span aria-hidden>|</span>
     <time dateTime={props.date}>{props.children}</time>
-    {" · "}
+    <span aria-hidden>|</span>
     {props.readTime}
-  </p>
+  </Reader.Metadata>
 );
 
 interface ListenProps {
@@ -202,7 +124,7 @@ const ArticleListen = (props: ListenProps) => {
     if (hasStarted) playerRef.current?.querySelector("button")?.focus();
   }, [hasStarted]);
   return (
-    <div className="mt-4 flex min-h-[41px] flex-col items-start pointer-coarse:min-h-[51px]">
+    <div className="mt-3 flex min-h-[41px] w-full flex-col items-center pointer-coarse:min-h-[51px]">
       <audio
         ref={audioRef}
         src={props.src}
@@ -266,10 +188,6 @@ const ArticleListen = (props: ListenProps) => {
   );
 };
 
-const ArticleBody = (props: PartProps) => (
-  <div className="mt-8 flex flex-col gap-4 [&>section]:mt-6">{props.children}</div>
-);
-
 interface JustifiedProps {
   tag: "p" | "aside" | "li";
   className?: string;
@@ -320,14 +238,9 @@ const ArticleAside = (props: PartProps) => (
 );
 
 export const Article = {
-  Root: ArticleRoot,
-  Navigation: ArticleNavigation,
-  Home: ArticleHome,
   Contents: ArticleContents,
   ContentsLink: ArticleContentsLink,
-  Title: ArticleTitle,
   Byline: ArticleByline,
-  Body: ArticleBody,
   Paragraph: ArticleParagraph,
   Item: ArticleItem,
   Listen: ArticleListen,

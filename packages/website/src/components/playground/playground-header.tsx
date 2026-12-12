@@ -5,10 +5,10 @@ import { APPLE_PLATFORM } from "@/lib/utils";
 import { PLAYGROUND_EXAMPLES } from "@/lib/playground-examples";
 import { usePlaygroundView } from "@/lib/playground-view";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
-import { Logo } from "@/components/logo";
+import { HomeLink } from "@/components/logo";
 import { usePlayground } from "./playground-context";
 import { RunIcon } from "@/components/run-icon";
-import { useTheme } from "@/components/theme-switcher";
+import { ThemeOptions } from "@/components/theme-options";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -25,7 +25,7 @@ const PlaygroundMode = () => {
   return (
     <ToggleGroup.Root
       label="View"
-      variant="pill"
+      variant="tabs"
       value={mode}
       onValueChange={(value) => setMode(value === "statechart" ? "statechart" : "code")}
     >
@@ -40,16 +40,8 @@ interface HeaderProps {
 }
 
 export const PlaygroundHeader = (props: HeaderProps) => (
-  <header className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
-    <a
-      href="/"
-      className="group/logo relative -m-2 flex shrink-0 items-center gap-2 rounded-lg p-2 font-medium text-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint focus-visible:outline-solid pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-    >
-      <Logo />
-      <span className="inline-block w-[3.82em] font-pixel text-lg/8 font-normal whitespace-nowrap max-sm:sr-only">
-        TLA-ts
-      </span>
-    </a>
+  <header className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b px-4 py-2.5 max-sm:justify-between">
+    <HomeLink />
     <h1 className="sr-only">Playground</h1>
     <PlaygroundMode />
     <div className="ml-auto flex min-w-0 items-center gap-2 max-sm:w-full">{props.children}</div>
@@ -59,7 +51,6 @@ export const PlaygroundHeader = (props: HeaderProps) => (
 export const PlaygroundSettings = () => {
   const isArrowsShown = usePlaygroundView((view) => view.isArrowsShown);
   const setIsArrowsShown = usePlaygroundView((view) => view.setIsArrowsShown);
-  const theme = useTheme();
   return (
     <DropdownMenu.Root>
       <Tooltip.Root>
@@ -80,14 +71,7 @@ export const PlaygroundSettings = () => {
           {isArrowsShown ? "Hide arrows" : "Show arrows"}
         </DropdownMenu.Item>
         <DropdownMenu.Separator />
-        <DropdownMenu.Group>
-          <DropdownMenu.Label>Theme</DropdownMenu.Label>
-          <DropdownMenu.RadioGroup value={theme.theme} onValueChange={theme.setTheme}>
-            <DropdownMenu.RadioItem value="system">System</DropdownMenu.RadioItem>
-            <DropdownMenu.RadioItem value="light">Light</DropdownMenu.RadioItem>
-            <DropdownMenu.RadioItem value="dark">Dark</DropdownMenu.RadioItem>
-          </DropdownMenu.RadioGroup>
-        </DropdownMenu.Group>
+        <ThemeOptions />
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   );
@@ -135,7 +119,7 @@ export const PlaygroundRun = () => {
         aria-keyshortcuts={isControl ? "Control+Enter" : "Meta+Enter"}
         suppressHydrationWarning
         disabled={!playground.canRun && !playground.isRunning}
-        variant={playground.isRunning ? "outline" : "success"}
+        variant={playground.isRunning ? "outline" : "default"}
         onClick={(event) => {
           if (!playground.isRunning) playground.run();
           else if (event.detail < 2) playground.stop();

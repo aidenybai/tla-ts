@@ -1,5 +1,5 @@
 const HIGHLIGHT_COLORS = [
-  "oklch(70% 0.17 255)",
+  "var(--primary)",
   "oklch(70% 0.14 325)",
   "oklch(70% 0.17 20)",
   "oklch(70% 0.14 85)",

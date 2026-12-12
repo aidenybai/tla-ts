@@ -28,7 +28,7 @@ interface ResultHeaderProps {
 
 const ResultHeader = (props: ResultHeaderProps) => (
   <header className="flex h-11 shrink-0 items-center justify-between border-b pr-1.5 pl-4">
-    <h2 className="font-medium text-foreground">Result</h2>
+    <h2 className="font-pixel text-xs text-foreground uppercase">Result</h2>
     <Tooltip.Root>
       <Tooltip.Trigger
         render={
@@ -62,9 +62,9 @@ interface ResultSectionProps {
 const ResultSection = (props: ResultSectionProps) => (
   <section className={cn("grid shrink-0 gap-2", props.className)}>
     <header className="flex items-center justify-between gap-3">
-      <h3 className="font-medium text-foreground">{props.title}</h3>
+      <h3 className="font-pixel text-[11px] text-muted-foreground uppercase">{props.title}</h3>
       {props.count !== undefined && (
-        <span className="text-muted-foreground tabular-nums">
+        <span className="font-pixel text-[11px] text-muted-foreground">
           {props.count.toLocaleString("en-US")}
         </span>
       )}

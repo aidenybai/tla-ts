@@ -25,6 +25,7 @@ const FLIP = {
 
 interface LogoProps {
   isDancing?: boolean;
+  className?: string;
 }
 
 export const Logo = (props: LogoProps) => {
@@ -44,7 +45,7 @@ export const Logo = (props: LogoProps) => {
       viewBox="0 0 9 9"
       fill="currentColor"
       shapeRendering="crispEdges"
-      className="size-[18px] overflow-visible"
+      className={cn("size-[18px] overflow-visible", props.className)}
     >
       <g
         onAnimationEnd={() => setIsFlipping(false)}
@@ -58,3 +59,13 @@ export const Logo = (props: LogoProps) => {
     </svg>
   );
 };
+
+export const HomeLink = () => (
+  <a
+    href="/"
+    className="group/logo -mx-2 inline-flex min-h-8 shrink-0 items-center gap-2 px-2 font-pixel text-base text-primary uppercase hover:underline pointer-coarse:min-h-11"
+  >
+    <Logo className="size-3.5" />
+    TLA-ts
+  </a>
+);

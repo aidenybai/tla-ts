@@ -65,11 +65,11 @@ const PostAuthor = (props: PostAuthorProps) => (
 );
 
 const PostRoot = (props: PostProps) => (
-  <figure className="relative isolate flex flex-col rounded-[14px] bg-card p-4 text-[0.9375rem]/6 text-prose shadow-raised">
+  <figure className="relative isolate flex flex-col rounded-lg bg-card p-4 text-[0.9375rem]/6 text-prose shadow-raised">
     <a
       href={getHref(props)}
       aria-label={`Read ${props.author}’s post on X`}
-      className="absolute inset-0 rounded-[14px]"
+      className="absolute inset-0 rounded-lg"
     />
     <figcaption className="pointer-events-none relative z-10 flex items-center gap-2.5">
       <img

@@ -2,7 +2,7 @@ import { snippets } from "virtual:site-data";
 import { Article } from "@/components/article";
 import { Code } from "@/components/code";
 import { Example } from "@/components/example";
-import { Footer } from "@/components/footer";
+import { Reader } from "@/components/reader";
 import { CaseStudies } from "@/components/found-bugs";
 import { LiveCheck } from "@/components/live-check";
 import { Post } from "@/components/post";
@@ -11,6 +11,7 @@ import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
 
+const TITLE = "Formally Verified TypeScript";
 const BACKGROUND_TITLE = "Background";
 const REASON_TITLE = "Verification is the bottleneck";
 const TODAY_TITLE = "Formal verification today";
@@ -99,9 +100,8 @@ const Snippet = (props: SnippetProps) => (
 );
 
 const Page = () => (
-  <Article.Root>
-    <Article.Navigation>
-      <Article.Home />
+  <Reader>
+    <Reader.Sidebar label="Contents">
       <Article.Contents>
         <Article.ContentsLink>{BACKGROUND_TITLE}</Article.ContentsLink>
         <Article.ContentsLink>{REASON_TITLE}</Article.ContentsLink>
@@ -114,19 +114,22 @@ const Page = () => (
         <Article.ContentsLink>{NEXT_TITLE}</Article.ContentsLink>
         <Article.ContentsLink>{CLOSING_TITLE}</Article.ContentsLink>
       </Article.Contents>
-    </Article.Navigation>
-    <div id="content">
-      <Article.Title>Formally Verified TypeScript</Article.Title>
-      <Article.Byline
-        author="Aiden Bai"
-        authorHref="https://aidenybai.com"
-        date="2026-12-06"
-        readTime={"9\u00a0min read"}
-      >
-        December 6, 2026
-      </Article.Byline>
-      <Article.Listen src="/blog.mp3" duration={709} />
-      <Article.Body>
+    </Reader.Sidebar>
+    <Reader.Toolbar group="Blog" title={TITLE} />
+    <Reader.Sheet>
+      <Reader.Heading>
+        <Article.Byline
+          author="Aiden Bai"
+          authorHref="https://aidenybai.com"
+          date="2026-12-06"
+          readTime={"9\u00a0min read"}
+        >
+          December 6, 2026
+        </Article.Byline>
+        <Reader.Title>{TITLE}</Reader.Title>
+        <Article.Listen src="/blog.mp3" duration={709} />
+      </Reader.Heading>
+      <Reader.Body>
         <Article.Paragraph>
           Math is experiencing a renaissance as agents improve at formal verification. In just the
           past 3 months, leading frontier model labs have solved{" "}
@@ -410,10 +413,9 @@ const Page = () => (
           <Section.Title>{CLOSING_TITLE}</Section.Title>
           <ProjectLinks />
         </Section.Root>
-      </Article.Body>
-    </div>
-    <Footer />
-  </Article.Root>
+      </Reader.Body>
+    </Reader.Sheet>
+  </Reader>
 );
 
 export default Page;

@@ -5,7 +5,7 @@ interface InlineCodeProps {
 }
 
 export const InlineCode = (props: InlineCodeProps) => (
-  <code className="rounded-md border bg-card px-1 py-0.5 text-[0.8125rem] break-words text-foreground sm:whitespace-nowrap">
+  <code className="rounded-sm border bg-accent px-1 py-px text-[0.8125rem] wrap-anywhere text-foreground">
     {props.children}
   </code>
 );

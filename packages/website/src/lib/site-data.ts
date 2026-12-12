@@ -63,8 +63,12 @@ export interface ContentSection {
   blocks: ContentBlock[];
 }
 
-export interface Chapter {
+export interface ChapterInfo {
   title: string;
+  words: number;
+}
+
+export interface Chapter extends ChapterInfo {
   summary: string;
   blocks: ContentBlock[];
   sections: ContentSection[];

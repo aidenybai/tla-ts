@@ -87,7 +87,7 @@ const CodeRoot = (props: RootProps) => {
       <div
         className={cn(
           "relative flex w-full flex-wrap gap-2 overflow-hidden bg-card pl-4 shadow-raised",
-          isMultiline ? "rounded-[18px] py-4 pr-4" : "h-11 items-center rounded-[14px] pr-1.5",
+          isMultiline ? "rounded-lg py-4 pr-4" : "h-11 items-center rounded-lg pr-1.5",
         )}
       >
         {props.children}
@@ -221,7 +221,7 @@ const CodeRun = (props: RunProps) => {
         closeOnClick={false}
         render={
           <Button
-            variant={props.isDone || props.isRunning ? "outline" : "success"}
+            variant={props.isDone || props.isRunning ? "outline" : "default"}
             size="icon"
             data-run
             aria-label={label}
@@ -232,7 +232,7 @@ const CodeRun = (props: RunProps) => {
             className={cn(
               props.isSuggested &&
                 !props.isRunning &&
-                "motion-safe:animate-pulse-ring motion-reduce:ring-3 motion-reduce:ring-success/40",
+                "motion-safe:animate-pulse-ring motion-reduce:ring-3 motion-reduce:ring-primary/40",
             )}
           />
         }

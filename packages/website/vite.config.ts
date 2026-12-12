@@ -134,7 +134,7 @@ const getBenchmarks = (): Benchmark[] => {
 
 const PROMPT = /```text\n(?<prompt>[\s\S]*?)\n```/;
 
-const REFERENCE_TITLES = ["CLI", "Docs"];
+const REFERENCE_TITLES = ["CLI"];
 const CONTENT_BLOCK =
   /^```(?<language>\w+)\n(?<code>[\s\S]*?)\n```$|^### (?<heading>.+)$|(?<table>(?:^\|.*\n?)+)|(?<list>(?:^(?:- |\d+\. ).*\n?)+)|^(?<paragraph>[^#\n].*)$/gm;
 const CODE_LANGUAGES = new Map<string, "typescript" | "tsx" | "tlaplus" | "text">([
@@ -212,6 +212,12 @@ const readChapter = (slug: string) => {
   return groups;
 };
 
+const getChapterInfo = (chapter: ReturnType<typeof readChapter>) => ({
+  title: chapter.title,
+  words: `${chapter.summary} ${chapter.body}`.split(/\s+/).filter((word) => /[a-z0-9]/i.test(word))
+    .length,
+});
+
 const getChapter = (
   slug: string,
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
@@ -219,7 +225,7 @@ const getChapter = (
   const chapter = readChapter(slug);
   const parts = `\n${chapter.body}`.split(/\n## /);
   return {
-    title: chapter.title,
+    ...getChapterInfo(chapter),
     summary: chapter.summary,
     blocks: getBlocks(parts[0], highlight),
     sections: parts.slice(1).map((part) => ({
@@ -268,12 +274,15 @@ const siteData = (): Plugin => ({
     if (id !== `\0${SITE_DATA}`) return undefined;
     const paths = EXAMPLE_PATHS.map((path) => fileURLToPath(new URL(path, import.meta.url)));
     for (const path of [...paths, fileURLToPath(README_URL)]) this.addWatchFile(path);
+    for (const slug of DOCS_SLUGS)
+      this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, DOCS_URL)));
     const highlight = await createHighlighter();
     return [
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
       `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,
+      `export const chapterIndex = ${JSON.stringify(Object.fromEntries(DOCS_SLUGS.map((slug) => [slug, getChapterInfo(readChapter(slug))])))};`,
       `export const reference = ${JSON.stringify(getReference(highlight))};`,
       `export const snippets = ${JSON.stringify(getSnippets(highlight))};`,
     ].join("\n");
@@ -490,9 +499,9 @@ const typescriptLibraries = (): Plugin => ({
 });
 
 const LOGO_FILES = {
-  "favicon.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 11 11" shape-rendering="crispEdges"><style>path{fill:#21201c}@media(prefers-color-scheme:dark){path{fill:#eeeeec}}</style><path d="${LOGO_PATH}"/></svg>\n`,
-  "logo-light.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 11" shape-rendering="crispEdges"><path fill="#21201c" d="${LOGO_PATH}"/></svg>\n`,
-  "logo-dark.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 11" shape-rendering="crispEdges"><path fill="#eeeeec" d="${LOGO_PATH}"/></svg>\n`,
+  "favicon.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 11 11" shape-rendering="crispEdges"><style>path{fill:#103dff}@media(prefers-color-scheme:dark){path{fill:#94acff}}</style><path d="${LOGO_PATH}"/></svg>\n`,
+  "logo-light.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 11" shape-rendering="crispEdges"><path fill="#103dff" d="${LOGO_PATH}"/></svg>\n`,
+  "logo-dark.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 11" shape-rendering="crispEdges"><path fill="#94acff" d="${LOGO_PATH}"/></svg>\n`,
 };
 
 const logoFiles = (): Plugin => ({
@@ -533,8 +542,8 @@ const loadPrerender = async () => {
 };
 const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
-const PRELOADED_FONTS = ["allo.woff2", "open-mono.woff2"];
-const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["allo-italic.woff2"]]]);
+const PRELOADED_FONTS = ["source-serif.woff2", "departure-mono.woff2", "open-mono.woff2"];
+const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["source-serif-italic.woff2"]]]);
 
 const VERSION_FILE = "version.txt";
 

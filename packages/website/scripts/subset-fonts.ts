@@ -14,39 +14,28 @@ interface FontSubset {
   weight: string;
   style: string;
   variationAxes: SubsetOptions["variationAxes"];
-  isInline: boolean;
 }
 
 const FONTS: FontSubset[] = [
   {
-    family: "Allo",
-    fileName: "allo.woff2",
-    source: "node_modules/allo-font/fonts/webfonts/AlloVariableFriendly.woff2",
+    family: "Source Serif 4",
+    fileName: "source-serif.woff2",
+    source:
+      "node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-standard-normal.woff2",
     text: FONT_TEXT,
-    weight: "400 600",
+    weight: "400 700",
     style: "normal",
-    variationAxes: { wght: { min: 400, max: 600 } },
-    isInline: false,
+    variationAxes: { wght: { min: 400, max: 700 }, opsz: 20 },
   },
   {
-    family: "Allo",
-    fileName: "allo-bold.woff2",
-    source: "node_modules/allo-font/fonts/webfonts/AlloVariableFriendly.woff2",
-    text: FONT_TEXT,
-    weight: "700",
-    style: "normal",
-    variationAxes: { wght: 700, opsz: 16 },
-    isInline: false,
-  },
-  {
-    family: "Allo",
-    fileName: "allo-italic.woff2",
-    source: "node_modules/allo-font/fonts/webfonts/Allo-Oblique.woff2",
+    family: "Source Serif 4",
+    fileName: "source-serif-italic.woff2",
+    source:
+      "node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-standard-italic.woff2",
     text: FONT_TEXT,
     weight: "400",
     style: "italic",
-    variationAxes: undefined,
-    isInline: false,
+    variationAxes: { wght: 400, opsz: 20 },
   },
   {
     family: "OpenMono",
@@ -56,17 +45,15 @@ const FONTS: FontSubset[] = [
     weight: "400",
     style: "normal",
     variationAxes: undefined,
-    isInline: false,
   },
   {
     family: "Departure Mono",
     fileName: "departure-mono.woff2",
     source: "fonts/departure-mono/DepartureMono-Regular.woff2",
-    text: "TLA-ts 404 Formally Verified TypeScript",
+    text: FONT_TEXT,
     weight: "400",
     style: "normal",
     variationAxes: undefined,
-    isInline: true,
   },
   {
     family: "Caveat",
@@ -76,31 +63,26 @@ const FONTS: FontSubset[] = [
     weight: "600",
     style: "normal",
     variationAxes: undefined,
-    isInline: false,
   },
 ];
 
 mkdirSync(GENERATED_DIRECTORY, { recursive: true });
-const subsets = await Promise.all(
-  FONTS.map((font) =>
-    subsetFont(readFileSync(join(PACKAGE_DIRECTORY, font.source)), font.text, {
+await Promise.all(
+  FONTS.map(async (font) => {
+    const subset = await subsetFont(readFileSync(join(PACKAGE_DIRECTORY, font.source)), font.text, {
       targetFormat: "woff2",
       glyphNames: true,
       variationAxes: font.variationAxes,
-    }),
-  ),
+    });
+    writeFileSync(join(GENERATED_DIRECTORY, font.fileName), subset);
+  }),
 );
-for (let index = 0; index < FONTS.length; index++) {
-  const font = FONTS[index];
-
-  if (!font.isInline) writeFileSync(join(GENERATED_DIRECTORY, font.fileName), subsets[index]);
-}
 writeFileSync(
   join(GENERATED_DIRECTORY, "fonts.css"),
   FONTS.map(
-    (font, index) => `@font-face {
+    (font) => `@font-face {
   font-family: "${font.family}";
-  src: url("${font.isInline ? `data:font/woff2;base64,${subsets[index].toString("base64")}` : `./${font.fileName}`}") format("woff2");
+  src: url("./${font.fileName}") format("woff2");
   font-weight: ${font.weight};
   font-style: ${font.style};
   font-display: swap;

@@ -19,20 +19,30 @@ const BUILT_PANE_HEIGHT_PX = 900;
 const NO_MARKS: Mark[] = [];
 
 interface PaneProps {
-  name: string;
+  name: "source" | "output";
   ref?: Ref<HTMLElement>;
   children: ReactNode;
 }
 
 const Pane = (props: PaneProps) => (
-  <section
-    ref={props.ref}
-    data-pane={props.name}
-    translate="no"
-    className="size-full overflow-auto overscroll-contain p-4 outline-faint has-data-keyboard-focused:outline-2 has-data-keyboard-focused:-outline-offset-2 has-data-keyboard-focused:outline-solid"
-  >
-    {props.children}
-  </section>
+  <div className="flex size-full flex-col bg-card">
+    <h2
+      id={props.name}
+      className="flex shrink-0 items-center gap-4 px-4 pt-3 font-pixel text-[11px] text-faint uppercase short:sr-only"
+    >
+      {props.name === "source" ? "01 / TypeScript" : "02 / TLA+"}
+      <span aria-hidden className="pixel-rule" />
+    </h2>
+    <section
+      ref={props.ref}
+      data-pane={props.name}
+      aria-labelledby={props.name}
+      translate="no"
+      className="min-h-0 flex-1 overflow-auto overscroll-contain p-4 outline-primary has-data-keyboard-focused:outline-2 has-data-keyboard-focused:-outline-offset-2 has-data-keyboard-focused:outline-solid"
+    >
+      {props.children}
+    </section>
+  </div>
 );
 
 export const PlaygroundSource = () => {
