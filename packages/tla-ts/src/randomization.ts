@@ -106,6 +106,10 @@ export const createRandomSubsetSet = (runtime: CheckerRuntime) =>
     return tossSubsets(toFiniteSet(set).elements, picks, probability, runtime.getRandom());
   });
 
+const MAXIMUM_JAVA_ARRAY_LENGTH = 2 ** 31 - 3;
+
+const ALLOCATING_FIRST_KINDS = new Set(["Interval", "FunctionSet", "RecordSet", "ProductSet"]);
+
 export const createRandomizationOperators = (runtime: CheckerRuntime): Builtin[] => [
   overrideWithJava(
     defineOperator("RandomSubset", 2, (args) => {
@@ -124,6 +128,11 @@ export const createRandomizationOperators = (runtime: CheckerRuntime): Builtin[]
         if (size > getMaximumSetSize()) {
           throw new TlaEvaluationError(getSetBoundMessage());
         }
+      }
+      // TLC's getRandomSubset allocates new ValueVec(k) after toSetEnum, or first for an interval or a SetOfFcnsOrRcdsValue, and the JVM refuses an array past 2^31 - 3.
+      if (runtime.version === "master" && count > MAXIMUM_JAVA_ARRAY_LENGTH) {
+        if (typeof set !== "object" || !ALLOCATING_FIRST_KINDS.has(set.kind)) toFiniteSet(set);
+        throw new TlaEvaluationError("Requested array size exceeds VM limit");
       }
       return createSet(getRandomSubset(count, set, runtime.getRandom(), runtime.version));
     }),
