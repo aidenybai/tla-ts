@@ -2778,23 +2778,6 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     return symbol;
   };
-  const getKeyIndex = (list: Value[], value: NativeValue, isMap: boolean) => {
-    for (let index = 0; index < list.length; index++) {
-      const element = list[index];
-      if (isEmptyModel(element)) continue;
-      const native = fromTla(isMap ? getFieldOf(element, FIELDS.key) : element);
-      if (!isPlain(native)) return NONE;
-      if (native === value || (Number.isNaN(native) && Number.isNaN(value))) return index;
-    }
-    return -1;
-  };
-  const getLiveCount = (list: Value[]) => {
-    let count = 0;
-    for (let index = 0; index < list.length; index++) {
-      if (!isEmptyModel(list[index])) count++;
-    }
-    return count;
-  };
   const runCollectionMethod = (
     builtin: string,
     method: string,
@@ -2806,47 +2789,32 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== (isMap ? "map" : "set")) {
       return NONE;
     }
-    const field = isMap ? FIELDS.mapData : FIELDS.setData;
-    const slots = heap().getSlots(target.id);
-    const data = getFieldOf(slots, field);
-    const list = getList(data);
-    const writeData = (written: Value) =>
-      heap().setSlots(
-        target.id,
-        updateFunction(slots, [field.name], 0, () => written),
-      );
-    if (method === "size") return getLiveCount(list);
-    if (method === "clear") {
-      writeData(createTuple(Array.from({ length: list.length }, () => registers.constants.empty)));
-      return undefined;
+    if (method !== "size" && method !== "clear" && !isPlain(key)) return NONE;
+    const current = heap();
+    const data = current.getCollection(target.id, isMap ? FIELDS.mapData : FIELDS.setData);
+    if (data === undefined) return NONE;
+    switch (method) {
+      case "size":
+        return data.size;
+      case "has":
+        return data.has(key);
+      case "get":
+        return data.get(key);
+      case "clear":
+        data.clear();
+        current.writeObject(target.id);
+        return undefined;
+      case "delete":
+        if (!data.delete(key)) return false;
+        current.writeObject(target.id);
+        return true;
+      case "add":
+      case "set":
+        if (data.put(key, value)) current.writeObject(target.id);
+        return target;
+      default:
+        return NONE;
     }
-    if (!isPlain(key)) return NONE;
-    const index = getKeyIndex(list, key, isMap);
-    if (index === NONE) return NONE;
-    if (method === "has") return index !== -1;
-    if (method === "delete") {
-      if (index === -1) return false;
-      writeData(updateFunction(data, [index + 1], 0, () => registers.constants.empty));
-      return true;
-    }
-    if (method === "get") {
-      return index === -1 ? undefined : fromTla(getFieldOf(list[index], FIELDS.value));
-    }
-    if (index !== -1) {
-      if (isMap) writeData(updateFunction(data, [index + 1, "value"], 0, () => toTla(value)));
-      return target;
-    }
-    const canonical = toTla(Object.is(key, -0) ? 0 : key);
-    const appended: Value[] = Array.from({ length: list.length + 1 });
-    for (let position = 0; position < list.length; position++) appended[position] = list[position];
-    appended[list.length] = isMap
-      ? createRecord([
-          ["key", canonical],
-          ["value", toTla(value)],
-        ])
-      : canonical;
-    writeData(createTuple(appended));
-    return target;
   };
   const createArrayFromList = (values: NativeValue[]) => {
     const realm = heap().getField(FIELDS.realm);

@@ -986,6 +986,56 @@ if (total !== ${expected}) throw new Error("total " + total);
 });
 
 describe("runs a Map's and a Set's lookups and writes natively", () => {
+  it("keeps iterator positions across clear, deletion and reinsertion", async () => {
+    const source = `
+      const map = new Map();
+      const set = new Set();
+      const key = Symbol("key");
+      map.set(-0, 1).set(NaN, 2).set(key, 3);
+      set.add(NaN).add(-0).add(key);
+      const entries = map.entries();
+      const keys = set.keys();
+      if (!Object.is(entries.next().value[0], 0) || !Number.isNaN(keys.next().value))
+        throw new Error("first");
+      map.delete(NaN);
+      map.set(key, 4).set(NaN, 5);
+      set.clear();
+      set.add(key).add(-0).add(0);
+      const next = entries.next().value;
+      if (next[0] !== key || next[1] !== 4 || entries.next().value[1] !== 5 ||
+          !entries.next().done || keys.next().value !== key ||
+          !Object.is(keys.next().value, 0) || !keys.next().done) throw new Error("cursor");
+      if (set.size !== 2 || map.size !== 3 || map.get(NaN) !== 5 ||
+          !map.has(key) || set.delete(NaN) || !set.delete(key)) throw new Error("size");
+    `;
+    expect(spawnSync(process.execPath, ["-e", source]).status).toBe(0);
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("reads keys by identity after a call back into JS.tla", async () => {
+    const source = `
+      const object = {};
+      const key = Symbol("same");
+      const other = Symbol("same");
+      const map = new Map();
+      map.set(object, "first").set(key, undefined).set(other, 0);
+      const copy = Array.from(map);
+      map.set(object, "last");
+      map.delete(other);
+      map.set(2n, "big");
+      if (map.has({}) || map.has(other) || !map.has(key) || map.get(key) !== undefined ||
+          map.get(object) !== "last" || map.get(1n + 1n) !== "big" ||
+          copy[0][1] !== "first" || copy[2][0] !== other || map.size !== 3)
+        throw new Error("keys");
+    `;
+    expect(spawnSync(process.execPath, ["-e", source]).status).toBe(0);
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
   const getSource = (expected: number) =>
     `const counts = new Map<unknown, number>();
 const seen = new Set<unknown>();
