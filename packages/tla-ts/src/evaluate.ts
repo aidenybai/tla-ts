@@ -357,6 +357,7 @@ export interface Environment {
   recursiveLetBodies: WeakSet<Expression>;
   keptLazyExpressions: WeakSet<Expression>;
   unchangedWrappers: WeakMap<Expression, Expression>;
+  enabledUnchangedWrappers: WeakMap<Expression, Expression>;
   isCodeGenerationAllowed: boolean;
   callStack?: CallStack;
   coverage?: Coverage;
@@ -788,14 +789,19 @@ export interface UnchangedVariable {
 export const getUnchangedVariables = (
   expression: Expression,
   environment: Environment,
+  isEnabled = false,
   visited = new Set<string>(),
   written = expression,
 ): UnchangedVariable[] | undefined => {
   if (expression.kind === "Tuple") {
     const variables = expression.elements.map((element) =>
-      getUnchangedVariables(element, environment, visited),
+      getUnchangedVariables(element, environment, isEnabled, visited),
     );
-    return variables.every((item) => item !== undefined) ? variables.flat() : undefined;
+    if (!variables.every((item) => item !== undefined)) return undefined;
+    // TLC's enabledUnchanged conses a tuple's other elements first to last, so it checks them last to first.
+    return isEnabled && variables.length > 1
+      ? [variables[0], ...variables.slice(1).reverse()].flat()
+      : variables.flat();
   }
   if (expression.kind !== "Identifier" || visited.has(expression.name)) return undefined;
   const index = environment.variableIndex.get(expression.name);
@@ -803,7 +809,7 @@ export const getUnchangedVariables = (
   const definition = getZeroArityBody(expression.name, environment);
   if (!definition) return undefined;
   visited.add(expression.name);
-  return getUnchangedVariables(definition.body, environment, visited, written);
+  return getUnchangedVariables(definition.body, environment, isEnabled, visited, written);
 };
 
 export const isUnchangedState = (

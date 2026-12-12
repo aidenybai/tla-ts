@@ -133,7 +133,7 @@ export type Runner = (
 type Conjunct = { expression: Expression } & (
   | { kind: "Guard" }
   | { kind: "Assign"; index: number; value: Expression }
-  | { kind: "Unchanged"; variables: UnchangedVariable[] }
+  | { kind: "Unchanged"; variables: UnchangedVariable[]; enabledVariables: UnchangedVariable[] }
   | { kind: "Branch"; runner: Runner }
 );
 
@@ -488,7 +488,10 @@ const toConjunct = (
   }
   if (!isInit && expression.kind === "Unchanged") {
     const variables = getUnchangedVariables(expression.expression, environment);
-    if (variables) return { kind: "Unchanged", expression, variables };
+    const enabledVariables = getUnchangedVariables(expression.expression, environment, true);
+    if (variables && enabledVariables) {
+      return { kind: "Unchanged", expression, variables, enabledVariables };
+    }
   }
   if (isGuard(expression, environment, isInit)) return { kind: "Guard", expression };
   return { kind: "Branch", expression, runner: getRunner(expression, environment, isInit) };
@@ -579,7 +582,7 @@ const compileConjunction = (
         const state = run.current;
         if (!state) return;
         let unchanged: State | undefined;
-        for (const variable of conjunct.variables) {
+        for (const variable of run.isEnabled ? conjunct.enabledVariables : conjunct.variables) {
           const value =
             state[variable.index] ?? evaluate(variable.expression, getContext(run, scope, current));
           const assigned = (unchanged ?? current)[variable.index];
@@ -684,18 +687,34 @@ const compileMembership = (
   };
 };
 
-const getUnchangedWrapper = (expression: Expression, environment: Environment): Expression => {
-  const cached = environment.unchangedWrappers.get(expression);
+const getUnchangedWrapper = (
+  expression: Expression,
+  environment: Environment,
+  isEnabled: boolean,
+): Expression => {
+  const wrappers =
+    isEnabled && expression.kind === "Tuple"
+      ? environment.enabledUnchangedWrappers
+      : environment.unchangedWrappers;
+  const cached = wrappers.get(expression);
   if (cached) return cached;
+  const operands =
+    expression.kind === "Tuple"
+      ? expression.elements.map((element) => getUnchangedWrapper(element, environment, isEnabled))
+      : [];
   const wrapper: Expression =
     expression.kind === "Tuple"
       ? {
           kind: "And",
-          operands: expression.elements.map((element) => getUnchangedWrapper(element, environment)),
+          // TLC's enabledUnchanged conses a tuple's other elements first to last, so it checks them last to first.
+          operands:
+            isEnabled && operands.length > 1
+              ? [operands[0], ...operands.slice(1).reverse()]
+              : operands,
           location: expression.location,
         }
       : { kind: "Unchanged", expression, location: expression.location };
-  environment.unchangedWrappers.set(expression, wrapper);
+  wrappers.set(expression, wrapper);
   return wrapper;
 };
 
@@ -771,14 +790,11 @@ const compileEnabledUnchanged = (
   return (run, scope, partial, action, isFixed, onComplete) => {
     const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
     if (index === undefined && definition) {
-      getRunner(getUnchangedWrapper(definition.body, environment), environment, false)(
-        run,
-        undefined,
-        partial,
-        action,
-        isFixed,
-        onComplete,
-      );
+      getRunner(
+        getUnchangedWrapper(definition.body, environment, run.isEnabled),
+        environment,
+        false,
+      )(run, undefined, partial, action, isFixed, onComplete);
       return;
     }
     if (index === undefined) {
@@ -800,10 +816,19 @@ const compileEnabledUnchanged = (
 };
 
 const compileUnchanged = (expression: Expression, environment: Environment): Runner => {
-  const unchanged = getUnchangedWrapper(expression, environment);
-  if (getUnchangedVariables(expression, environment))
-    return compileConjunction([unchanged], environment, false);
-  if (expression.kind === "Tuple") return getRunner(unchanged, environment, false);
+  const unchanged = getUnchangedWrapper(expression, environment, false);
+  const isVariables = getUnchangedVariables(expression, environment) !== undefined;
+  if (isVariables || expression.kind === "Tuple") {
+    const compileWrapper = (wrapper: Expression) =>
+      isVariables
+        ? compileConjunction([wrapper], environment, false)
+        : getRunner(wrapper, environment, false);
+    const runner = compileWrapper(unchanged);
+    if (expression.kind !== "Tuple") return runner;
+    const enabled = compileWrapper(getUnchangedWrapper(expression, environment, true));
+    return (run, scope, partial, action, isFixed, onComplete) =>
+      (run.isEnabled ? enabled : runner)(run, scope, partial, action, isFixed, onComplete);
+  }
   const runner: Runner = (run, scope, partial, action, isFixed, onComplete) => {
     const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
     if (index !== undefined) {
@@ -825,19 +850,16 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
     const binding =
       expression.kind === "Identifier" ? lookupScope(scope, expression.name) : undefined;
     if (binding?.kind === "Thunk" && !binding.isReleased) {
-      getRunner(getUnchangedWrapper(binding.expression, environment), environment, false)(
-        run,
-        binding.scope,
-        partial,
-        action,
-        isFixed,
-        onComplete,
-      );
+      getRunner(
+        getUnchangedWrapper(binding.expression, environment, run.isEnabled),
+        environment,
+        false,
+      )(run, binding.scope, partial, action, isFixed, onComplete);
       return;
     }
     const local = binding?.kind === "Operator" ? binding.operator : undefined;
     if (local?.kind === "Closure" && local.params.length === 0) {
-      getRunner(getUnchangedWrapper(local.body, environment), environment, false)(
+      getRunner(getUnchangedWrapper(local.body, environment, run.isEnabled), environment, false)(
         run,
         local.scope,
         partial,
@@ -851,7 +873,11 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
     if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
       const substitute = getSubstituteClosure(expression, scope);
       if (substitute) {
-        getRunner(getUnchangedWrapper(substitute.body, environment), environment, false)(
+        getRunner(
+          getUnchangedWrapper(substitute.body, environment, run.isEnabled),
+          environment,
+          false,
+        )(
           run,
           bindOperatorArguments(substitute, expression.args, context),
           partial,
@@ -870,14 +896,11 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
       return;
     }
     const application = bindUnchangedApplication(expression, context, isHeld);
-    getRunner(getUnchangedWrapper(application.body, environment), environment, false)(
-      run,
-      application.scope,
-      partial,
-      action,
-      isFixed,
-      onComplete,
-    );
+    getRunner(
+      getUnchangedWrapper(application.body, environment, run.isEnabled),
+      environment,
+      false,
+    )(run, application.scope, partial, action, isFixed, onComplete);
   };
   return environment.enabledSubstitutions.has(expression)
     ? compileEnabledUnchanged(expression, environment, runner)
@@ -1488,12 +1511,21 @@ const compileAction = (
           if (!isHeld) onComplete(nextPartial, nextAction);
         });
     }
-    case "BoxAction":
-      return compileDisjunction(
-        [expression.action, getUnchangedWrapper(expression.subscript, environment)],
+    case "BoxAction": {
+      const runner = compileDisjunction(
+        [expression.action, getUnchangedWrapper(expression.subscript, environment, false)],
         environment,
         isInit,
       );
+      if (expression.subscript.kind !== "Tuple") return runner;
+      const enabled = compileDisjunction(
+        [expression.action, getUnchangedWrapper(expression.subscript, environment, true)],
+        environment,
+        isInit,
+      );
+      return (run, scope, partial, action, isFixed, onComplete) =>
+        (run.isEnabled ? enabled : runner)(run, scope, partial, action, isFixed, onComplete);
+    }
     case "Label":
       return getChildRunner(expression.body);
     case "Selection":
