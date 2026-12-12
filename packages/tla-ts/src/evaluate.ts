@@ -2711,8 +2711,13 @@ export const freezeCallStack = (
 ) => {
   const sources = getValueSources(callStack, values);
   const isFingerprinted = sources.length > 0 && isFingerprintedError(error);
-  // TLC's CallStackTool doesn't catch the WrongInvocationException of -maxSetSize, so it pops the frames.
-  if (!isFingerprinted && error instanceof TlaSetBoundError) return;
+  // TLC's CallStackTool doesn't catch the WrongInvocationException of -maxSetSize or an OutOfMemoryError, so it pops the frames.
+  if (
+    !isFingerprinted &&
+    (error instanceof TlaSetBoundError || error instanceof TlaOutOfMemoryError)
+  ) {
+    return;
+  }
   if (isFingerprinted) {
     if (!callStack.isFrozen) callStack.expressions.push(...sources);
     const inner = callStack.fingerprint;
