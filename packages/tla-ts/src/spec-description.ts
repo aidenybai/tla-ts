@@ -509,6 +509,14 @@ const getActions = (
   ) {
     throw createRelationError(expression);
   }
+  // Deviation from TLC: Tool#getActionsAppl casts a variable to an OpDefNode, and the ClassCastException crashes TLC unless an enclosing \E or operator catches it.
+  if (
+    expression.kind === "Identifier" &&
+    !isLocallyResolved(expression) &&
+    environment.variableIndex.has(expression.name)
+  ) {
+    throw createRelationError(expression);
+  }
   const instanceAction = isLocallyResolved(expression)
     ? undefined
     : instanceActions.get(getOperatorName(expression) ?? "");
