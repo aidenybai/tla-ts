@@ -577,16 +577,27 @@ const getActions = (
       ? undefined
       : environment.builtins.get(getOperatorName(expression) ?? "");
     const standard = builtin && getStandardDefinition(builtin.name, environment);
+    const overridden =
+      builtin || isLocallyResolved(expression)
+        ? undefined
+        : environment.definitions.get(getOperatorName(expression) ?? "");
     actions.push(
-      builtin && (standard || builtin.arity === 0)
+      overridden?.kind === "Operator"
         ? {
             ...createSplitAction(),
-            name: resolveSynonym(builtin.name),
-            head: standard?.head,
-            body: standard?.body.location.range,
+            name: overridden.name,
+            ...getDefinitionRanges(overridden),
             parameters: [],
           }
-        : createSplitAction(),
+        : builtin && (standard || builtin.arity === 0)
+          ? {
+              ...createSplitAction(),
+              name: resolveSynonym(builtin.name),
+              head: standard?.head,
+              body: standard?.body.location.range,
+              parameters: [],
+            }
+          : createSplitAction(),
     );
     return;
   }

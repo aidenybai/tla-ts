@@ -17857,6 +17857,36 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    ["Reset(1)", "7, col 16 to line 7, col 23", "7 16 7 23"],
+    ["\\E n \\in 1..2 : Reset(n)", "7, col 32 to line 7, col 39", "7 32 7 39"],
+  ])(
+    "names the action of a call in Next == Stp \\/ %s to a definition the configuration overrides with a value after the definition, as TLC's Tool#getActionsAppl does",
+    async (next, range, position) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStp == x < 2 /\\ x' = x + 1\nReset(n) == x' = 0\nInit == x = 0\nNext == Stp \\/ ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCONSTANT Reset <- TRUE",
+        coverage: 1,
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.trace.map((step) => step.label),
+        result.coverage?.relations.flatMap((relation) =>
+          relation.kind === "next"
+            ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+            : [],
+        ),
+      ]).toEqual([
+        "Successor state is not completely specified by action Reset of the next-state relation. The following variable is not defined: x.\n",
+        [undefined, `Reset line ${range} of module M`],
+        [
+          "<Stp line 4, col 1 to line 4, col 3 of module M>: 1:2",
+          `<Reset line 5, col 1 to line 5, col 8 of module M (${position})>: 0:2`,
+        ],
+      ]);
+    },
+  );
+
   it("labels the coverage of a built-in's action that is a definition's whole body with the disjunct, as TLC's ActionWrapper compares the built-in's own body", async () => {
     const result = await check({
       source:
