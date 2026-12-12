@@ -519,6 +519,8 @@ const compileConjunction = (
   isInit: boolean,
 ): Runner => {
   const conjuncts = operands.map((operand) => toConjunct(operand, environment, isInit));
+  // TLC's Tool#getNextStatesAllAssigned passes each element of an UNCHANGED tuple to processUnchanged, which warns, instead of evaluating it.
+  const isUnchangedElements = operands.some((operand) => isUnchangedWrapper(operand, environment));
   const evaluators: (Evaluator | undefined)[] = [];
   const restEvaluators: (Evaluator | undefined)[] = [];
   const runFrom = (
@@ -531,7 +533,7 @@ const compileConjunction = (
   ): void => {
     let current = partial;
     let context: Context | undefined;
-    const isShortcut = isAssignedShortcut(run);
+    const isShortcut = !isUnchangedElements && isAssignedShortcut(run);
     for (let index = start; index < conjuncts.length; index++) {
       if (index > 0 && isShortcut && isComplete(current)) {
         context ??= getContext(run, scope, current);
@@ -698,6 +700,12 @@ const getUnchangedWrapper = (expression: Expression, environment: Environment): 
   environment.unchangedWrappers.set(expression, wrapper);
   return wrapper;
 };
+
+const isUnchangedWrapper = (expression: Expression, environment: Environment): boolean =>
+  expression.kind === "And"
+    ? expression.operands.some((operand) => isUnchangedWrapper(operand, environment))
+    : expression.kind === "Unchanged" &&
+      environment.unchangedWrappers.get(expression.expression) === expression;
 
 const compileDynamicAssignment = (
   expression: Expression & { kind: "Apply" },
