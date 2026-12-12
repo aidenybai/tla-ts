@@ -635,6 +635,16 @@ describe("the CLI with TypeScript files", () => {
       'const parse = async (text: string) => JSON.parse(text);\nparse("tru");\n',
       'const parse = async (text: string) => JSON.parse(text);\nparse("tru").catch(() => {});\n',
     ],
+    [
+      "an error whose JSON.parse message holds a carriage return",
+      'JSON.parse("[1,\\r\\n x]");\n',
+      'JSON.parse("[1,\\r\\n 2]");\n',
+    ],
+    [
+      "an error whose JSON.parse message holds a form feed",
+      'JSON.parse("[\\f]");\n',
+      'JSON.parse("[1]");\n',
+    ],
   ])(
     "exits with Node's code and stderr where a script leaves %s uncaught",
     (_value, script, caught) => {

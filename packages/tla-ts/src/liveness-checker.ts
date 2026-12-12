@@ -214,7 +214,7 @@ const isCycleConstrained = (solution: Solution) =>
   solution.models.some((model) => !isEmptyModel(model));
 
 // TLC's SetOfStates#put0 skips a state that TLCStateMut#equals fails to compare with a TLCRuntimeException.
-const isSkippedComparison = (error: unknown) =>
+export const isSkippedComparison = (error: unknown) =>
   error instanceof TlaEvaluationError &&
   !(error instanceof TlaStackOverflowError) &&
   !isVirtualMachineError(error) &&
@@ -1774,7 +1774,14 @@ export const createLiveGraph = <State>(
       }
     },
     addState: (index, state, successors, isRerun) => {
-      const set = getSuccessorSet(index, state, successors);
+      const source = { index, state, level: search.getLevel(index) };
+      setSource(source);
+      let set: LiveSuccessor<State>[];
+      try {
+        set = getSuccessorSet(index, state, successors);
+      } finally {
+        setSource(undefined);
+      }
       let ownPosition = set.length;
       // TLC's Worker keeps a step that Next takes back to the state at one level more than the state.
       for (let position = 0; position < set.length; position++) {
@@ -1790,7 +1797,6 @@ export const createLiveGraph = <State>(
       const rows = createRows(ownPosition === set.length ? set.length + 1 : set.length);
       const offset = ownPosition * stateAtoms.size;
       const edges = createEdgeRows(set.length);
-      const source = { index, state, level: search.getLevel(index) };
       for (const behavior of behaviors) {
         const actionCount = behavior.checks.actions.length;
         const actionResults = new Uint8Array(set.length * actionCount);

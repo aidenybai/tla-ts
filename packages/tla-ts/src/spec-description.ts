@@ -55,9 +55,11 @@ import {
   createRecord,
   createSet,
   createTuple,
+  createWrittenFunction,
   formatValue,
   isSameValue,
   rankString,
+  setFunctionClass,
   type Value,
 } from "./values";
 import { LITERAL_KINDS } from "./tlc/replay";
@@ -575,16 +577,27 @@ const getActions = (
       ? undefined
       : environment.builtins.get(getOperatorName(expression) ?? "");
     const standard = builtin && getStandardDefinition(builtin.name, environment);
+    const overridden =
+      builtin || isLocallyResolved(expression)
+        ? undefined
+        : environment.definitions.get(getOperatorName(expression) ?? "");
     actions.push(
-      builtin && (standard || builtin.arity === 0)
+      overridden?.kind === "Operator"
         ? {
             ...createSplitAction(),
-            name: resolveSynonym(builtin.name),
-            head: standard?.head,
-            body: standard?.body.location.range,
+            name: overridden.name,
+            ...getDefinitionRanges(overridden),
             parameters: [],
           }
-        : createSplitAction(),
+        : builtin && (standard || builtin.arity === 0)
+          ? {
+              ...createSplitAction(),
+              name: resolveSynonym(builtin.name),
+              head: standard?.head,
+              body: standard?.body.location.range,
+              parameters: [],
+            }
+          : createSplitAction(),
     );
     return;
   }
@@ -1143,13 +1156,13 @@ export const getSpecificationValue = (
           : [];
       }),
     );
-  return createRecord([
+  // TLC's TLCGetSet builds this record unnormalized, with impliedactions last.
+  const fields: [string, Value][] = [
     ["inits", toSet(description.inits, "init")],
     ["actions", toSet(description.actions, "next")],
     ["temporals", toSet(description.temporals)],
     ["invariants", toSet(properties.invariants, "invariant")],
     ["impliedinits", toSet(properties.impliedInits, "implied")],
-    ["impliedactions", toSet(properties.impliedActions, "implied")],
     ["impliedtemporals", toSet(properties.impliedTemporals)],
     [
       "variables",
@@ -1172,5 +1185,7 @@ export const getSpecificationValue = (
     ],
     ["actionconstraints", toDefinitionSet(config.actionConstraints)],
     ["constraints", toDefinitionSet(config.constraints)],
-  ]);
+    ["impliedactions", toSet(properties.impliedActions, "implied")],
+  ];
+  return setFunctionClass(createWrittenFunction(fields), "record");
 };
