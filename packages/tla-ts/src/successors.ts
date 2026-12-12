@@ -43,6 +43,7 @@ import {
   getUncachedDefinitions,
   getUnchangedVariables,
   getZeroArityBody,
+  hasCachedValue,
   isActionCompositionEnabled,
   isUnchangedState,
   lookupScope,
@@ -972,7 +973,9 @@ const compileIdentifier = (
     // TLC's getNextStates takes a LET definition's literal body as a value, where enabled enters it.
     if (
       binding?.kind === "Thunk" &&
-      !binding.isReleased &&
+      (binding.isArgument && !run.isEnabled
+        ? !hasCachedValue(binding, getContext(run, scope, partial))
+        : !binding.isReleased) &&
       (run.isEnabled || getBodyLiteral(binding.expression, environment) === undefined)
     ) {
       getRunner(binding.expression, environment, isInit)(

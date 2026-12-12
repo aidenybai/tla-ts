@@ -254,6 +254,7 @@ export interface Thunk {
   isUncached: boolean;
   isReleased: boolean;
   isNamed: boolean;
+  isArgument: boolean;
   code: ((context: Context) => Value) | undefined;
 }
 
@@ -1585,6 +1586,13 @@ const isStateWithin = (state: State | undefined, cached: State | undefined) => {
   }
 };
 
+// TLC's LazyValue#getCachedValue, which getNextStatesAppl asks before it enters an operator argument.
+export const hasCachedValue = (thunk: Thunk, context: Context) =>
+  thunk.cache !== undefined &&
+  thunk.control === context.environment.runtime.evalControl &&
+  isStateWithin(context.state, thunk.state) &&
+  isStateWithin(context.next, thunk.next);
+
 // forceThunk keeps this code inline, since V8 runs it up to 2% slower on LetInv when it calls a helper.
 const evaluateCoveredThunk = (thunk: Thunk, context: Context, coverage: Coverage) => {
   const node = coverage.values.get(thunk);
@@ -1633,6 +1641,7 @@ export const createCompiledThunk = (
   isStreamed: false,
   isRebuilt: false,
   isNamed: false,
+  isArgument: false,
   isUncached: false,
   isReleased: false,
   code,
@@ -1911,6 +1920,7 @@ const createThunk = (
   expression: Expression,
   context: Context,
   site: CodeSite | undefined,
+  isArgument: boolean,
 ): Thunk => ({
   kind: "Thunk",
   expression,
@@ -1923,6 +1933,7 @@ const createThunk = (
   isStreamed: false,
   isRebuilt: false,
   isNamed: context.isNaming === true,
+  isArgument,
   isUncached: false,
   isReleased: false,
   code: undefined,
@@ -1999,7 +2010,7 @@ const compileArgumentBinder = (
   const coverage = environment.coverage;
   if (coverage) {
     return (context) => {
-      const thunk = createThunk(argument, context, undefined);
+      const thunk = createThunk(argument, context, undefined, true);
       if (coverage.current !== -1) coverage.values.set(thunk, coverage.current);
       return thunk;
     };
@@ -2026,12 +2037,12 @@ const compileArgumentBinder = (
         const binding = lookupScope(context.scope, argument.name);
         return binding?.kind === "Value" || binding?.kind === "Thunk"
           ? binding
-          : createThunk(argument, context, undefined);
+          : createThunk(argument, context, undefined, true);
       };
     }
   }
   const site = environment.callStack ? undefined : createCodeSite(argument);
-  return (context) => createThunk(argument, context, site);
+  return (context) => createThunk(argument, context, site, true);
 };
 
 export const bindOperatorArguments = (
@@ -2347,7 +2358,7 @@ export const bindUncachedArguments = (closure: Closure, args: Expression[], cont
     args,
     context,
     args.map((argument) => (inner) => {
-      const thunk = createThunk(argument, inner, undefined);
+      const thunk = createThunk(argument, inner, undefined, true);
       thunk.isUncached = true;
       return thunk;
     }),
@@ -2477,6 +2488,7 @@ export const bindDefinitions = (
             (definition.kind === "Operator" || !definition.isSelfReferential) &&
             reevaluated?.isFunctionRebuilt === true,
           isNamed: context.isNaming === true,
+          isArgument: false,
           isUncached: false,
           isReleased: false,
           code: undefined,
@@ -4000,7 +4012,7 @@ const hasExceptAt = (expression: Expression): boolean =>
   expression.kind === "ExceptAt" || getChildren(expression).some(hasExceptAt);
 
 const bindExceptAt = (at: Expression, previous: Value, context: Context): Scope => {
-  const thunk = createThunk(at, context, undefined);
+  const thunk = createThunk(at, context, undefined, false);
   thunk.cache = previous;
   return { name: EXCEPT_AT, binding: thunk, parent: context.scope };
 };
