@@ -2327,7 +2327,7 @@ const planModel = (
     const calls = callTables.get(name);
     return bounds.length === 0
       ? `(IF ${isStrict ? `${calls}[<<>>].thrown = <<>>` : `IsMountable(${calls}[<<>>].thrown)`} THEN UNION {ApplyTo(${mount}, <<s>>) : s \\in InitialSet} ELSE {})`
-      : `UNION {ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${isStrict ? `${calls}[x].thrown = <<>>` : `IsMountable(${calls}[x].thrown)`}}}`;
+      : `(UNION {ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${isStrict ? `${calls}[x].thrown = <<>>` : `IsMountable(${calls}[x].thrown)`}}})`;
   });
   if (isMounting) {
     const events = define(
@@ -2593,7 +2593,8 @@ const planModel = (
             ? NATIVE_MODULE
             : compiled.loadModule(name),
       isScript: false,
-      learnEvalSource: (key) => finish(compiled.learnEvalSource(key)),
+      learnKeys: (keys) => finish(compiled.learnKeys(keys)),
+      answerHost: compiled.answerHost,
       notes,
       exportCounts: today.exportCounts,
       frame: `${today.text}\n${today.config}`,

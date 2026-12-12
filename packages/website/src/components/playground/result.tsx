@@ -1,5 +1,5 @@
 import { IconX } from "@pierre/icons";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -47,7 +47,7 @@ interface ResultBodyProps {
 }
 
 const ResultBody = (props: ResultBodyProps) => (
-  <div aria-live="polite" className="flex min-h-0 flex-1 flex-col gap-6 p-4">
+  <div aria-live="polite" className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
     {props.children}
   </div>
 );
@@ -64,7 +64,9 @@ const ResultSection = (props: ResultSectionProps) => (
     <header className="flex items-center justify-between gap-3">
       <h3 className="font-medium text-foreground">{props.title}</h3>
       {props.count !== undefined && (
-        <span className="text-muted-foreground tabular-nums">{props.count.toLocaleString()}</span>
+        <span className="text-muted-foreground tabular-nums">
+          {props.count.toLocaleString("en-US")}
+        </span>
       )}
     </header>
     {props.children}
@@ -72,31 +74,41 @@ const ResultSection = (props: ResultSectionProps) => (
 );
 
 interface ResultSkeletonProps {
+  status: string;
   children: ReactNode;
 }
 
-const ResultSkeleton = (props: ResultSkeletonProps) => (
-  <div
-    role="status"
-    className="shimmer flex flex-col gap-6 transition-opacity delay-150 duration-150 ease-out starting:opacity-0"
-  >
-    <span className="sr-only">Checking…</span>
-    <div className="grid gap-2">
-      <span className="my-1 h-3 w-11 rounded-sm bg-border" />
-      <span className="flex h-5 items-center gap-1.5 max-sm:h-[18px]">
-        <span className="size-3.5 rounded-full bg-border" />
-        <span className="h-3 w-24 rounded-sm bg-border" />
-      </span>
+const SLOW_RUN_SECONDS = 3;
+
+const ResultSkeleton = (props: ResultSkeletonProps) => {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds((count) => count + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="flex flex-col gap-6 transition-opacity delay-150 duration-150 ease-out starting:opacity-0">
+      <div className="grid gap-2">
+        <span className="shimmer my-1 h-3 w-11 rounded-sm bg-border" />
+        <span className="flex items-center justify-between gap-3 text-muted-foreground">
+          <span role="status">{props.status}</span>
+          {seconds >= SLOW_RUN_SECONDS && (
+            <span aria-hidden className="tabular-nums">
+              {seconds.toLocaleString("en-US")} s
+            </span>
+          )}
+        </span>
+      </div>
+      <div aria-hidden className="shimmer grid gap-2">
+        <span className="flex h-5 items-center justify-between">
+          <span className="h-3 w-10 rounded-sm bg-border" />
+          <span className="h-3 w-4 rounded-sm bg-border" />
+        </span>
+        {props.children}
+      </div>
     </div>
-    <div className="grid gap-2">
-      <span className="flex h-5 items-center justify-between">
-        <span className="h-3 w-10 rounded-sm bg-border" />
-        <span className="h-3 w-4 rounded-sm bg-border" />
-      </span>
-      {props.children}
-    </div>
-  </div>
-);
+  );
+};
 
 export const Result = {
   Root: ResultRoot,

@@ -241,6 +241,27 @@ describe("compile and check a script as Node runs it", () => {
     });
   });
 
+  describe("load the built-in module that process.getBuiltinModule names on a browser's worker", () => {
+    const getSource = (id: string) =>
+      `const hooks = globalThis.process?.getBuiltinModule?.("${id}");\nif (typeof hooks?.AsyncResource !== "function") throw new Error("no AsyncResource in ${id}");\n`;
+
+    it("agrees with Node", async () => {
+      expect(runNode({ "hooks.ts": getSource("node:async_hooks") }, "hooks.ts").status).toBe(0);
+      expect(
+        await getBrowserOutcome(getSource("node:async_hooks"), "hooks.ts", true),
+      ).toMatchObject({ status: "success" });
+    });
+
+    it("rejects an id that isn't built in", async () => {
+      expect(runNode({ "hooks.ts": getSource("node:async_hook") }, "hooks.ts").stderr).toContain(
+        "Error: no AsyncResource in node:async_hook",
+      );
+      expect(
+        getFailure(await getBrowserOutcome(getSource("node:async_hook"), "hooks.ts", true)),
+      ).toContain('"no AsyncResource in node:async_hook"');
+    });
+  });
+
   describe("fail with the value that a script throws", () => {
     const getSource = (factor: number) => `if (${factor} * 7 === 42) throw 42;\n`;
 

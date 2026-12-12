@@ -1,10 +1,8 @@
-// test262's harness/doneprintHandle.js, typed so that tla-ts can compile it. An async test passes
-// once it calls $DONE with no error, which a timer checks after the test's jobs finish.
+// test262's harness/doneprintHandle.js, typed so that tla-ts can compile it. $DONE prints whether
+// the test completed. An async test passes where, once no task is left, the host has printed that
+// it completed and never that it failed.
 
-declare function setTimeout(callback: () => void): void;
-
-let isAsyncTestComplete = false;
-let isAsyncTestFailed = false;
+declare function print(text: string): void;
 
 // oxlint-disable-next-line no-unused-vars
 function $DONE(error?: unknown): void {
@@ -15,15 +13,5 @@ function $DONE(error?: unknown): void {
     error === 0 ||
     error === "" ||
     (typeof error === "number" && error !== error);
-  if (isFalsy) {
-    isAsyncTestComplete = true;
-  } else {
-    isAsyncTestFailed = true;
-  }
+  print(isFalsy ? "Test262:AsyncTestComplete" : "Test262:AsyncTestFailure");
 }
-
-setTimeout(() => {
-  if (isAsyncTestFailed || !isAsyncTestComplete) {
-    throw new Test262Error("Test262:AsyncTestFailure");
-  }
-});

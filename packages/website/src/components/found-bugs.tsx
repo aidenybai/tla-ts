@@ -1,6 +1,7 @@
 import { cn } from "cn";
-import { LINK_CLASS_NAME } from "@/components/ui/button-variants";
 import { InlineCode } from "@/components/ui/inline-code";
+import { Link } from "@/components/ui/link";
+import { Table } from "@/components/ui/table";
 
 interface Logo {
   viewBox: string;
@@ -106,43 +107,33 @@ const ProjectLogo = (props: LogoProps) => (
 );
 
 export const CaseStudies = () => (
-  <div className="overflow-x-auto">
-    <table className="w-full border-collapse text-left text-sm">
-      <thead>
-        <tr className="border-b text-faint max-sm:hidden">
-          <th className="py-2 pr-4 font-normal">Project</th>
-          <th className="py-2 pr-4 font-normal">Bug</th>
-          <th className="py-2 text-right font-normal">Fix</th>
-        </tr>
-      </thead>
-      <tbody>
-        {BUGS.map((bug) => (
-          <tr
-            key={bug.url}
-            className="border-b last:border-b-0 max-sm:flex max-sm:flex-col max-sm:py-2"
-          >
-            <td className="py-2 pr-4 align-top whitespace-nowrap max-sm:py-1">
-              <span className="flex items-center gap-2">
-                <ProjectLogo logo={bug.logo} className="h-3.5 w-5 text-foreground" />
-                <a href={bug.url} target="_blank" rel="noreferrer" className={LINK_CLASS_NAME}>
-                  {bug.project}
-                  <span className="sr-only"> (opens in a new tab)</span>
-                </a>
-              </span>
-            </td>
-            <td className="py-2 pr-4 align-top text-pretty max-sm:py-1">{bug.summary}</td>
-            <td className="py-2 text-right align-top font-mono text-xs/5 whitespace-nowrap tabular-nums max-sm:py-1 max-sm:text-left">
-              <span aria-hidden>
-                <span className="text-success">+{bug.additions}</span>{" "}
-                <span className="text-destructive">−{bug.deletions}</span>
-              </span>
-              <span className="sr-only">
-                {bug.additions} lines added, {bug.deletions} removed
-              </span>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
+  <Table.Root>
+    <Table.Head>
+      <Table.HeadCell>Project</Table.HeadCell>
+      <Table.HeadCell>Bug</Table.HeadCell>
+      <Table.HeadCell className="text-right">Fix</Table.HeadCell>
+    </Table.Head>
+    <Table.Body>
+      {BUGS.map((bug) => (
+        <Table.Row key={bug.url}>
+          <Table.Cell className="whitespace-nowrap max-sm:pointer-coarse:[&_a]:py-3.5">
+            <span className="flex items-center gap-2">
+              <ProjectLogo logo={bug.logo} className="h-3.5 w-5 text-foreground" />
+              <Link href={bug.url}>{bug.project}</Link>
+            </span>
+          </Table.Cell>
+          <Table.Cell className="text-pretty">{bug.summary}</Table.Cell>
+          <Table.Cell className="text-right font-mono text-xs/5 whitespace-nowrap tabular-nums max-sm:text-left">
+            <span aria-hidden>
+              <span className="text-success">+{bug.additions}</span>{" "}
+              <span className="text-destructive">−{bug.deletions}</span>
+            </span>
+            <span className="sr-only">
+              {bug.additions} lines added, {bug.deletions} removed
+            </span>
+          </Table.Cell>
+        </Table.Row>
+      ))}
+    </Table.Body>
+  </Table.Root>
 );

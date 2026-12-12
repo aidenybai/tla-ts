@@ -369,6 +369,52 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
+  const ALERT_NOTES = [
+    getRenderNote(
+      "Alert",
+      'ClassAttributes<HTMLDivElement> & HTMLAttributes<HTMLDivElement> & { variant?: "default" | "destructive" | null | undefined; }',
+    ),
+    getClassNameNote("Alert"),
+    "tla-ts renders Alert without the 279 optional props it doesn't read by name",
+    ...["AlertTitle", "AlertDescription"].flatMap((name) => [
+      getRenderNote(name, "DetailedHTMLProps<HTMLAttributes<HTMLDivElement>, HTMLDivElement>"),
+      getClassNameNote(name),
+      `tla-ts renders ${name} without the 279 optional props it doesn't read by name`,
+    ]),
+  ];
+  const ALERT = [
+    ...["Alert", "AlertTitle", "AlertDescription"].flatMap((name) =>
+      [undefined, "", "a", "b"].map((className): ComponentStep => ({
+        kind: "render",
+        name,
+        props: className === undefined ? {} : { className },
+      })),
+    ),
+    ...["default", "destructive", null].map((variant): ComponentStep => ({
+      kind: "render",
+      name: "Alert",
+      props: { variant },
+    })),
+  ];
+
+  it("renders each of a file's components whose props it samples", () => {
+    const outcome = checkComponents("alert.tsx", ALERT);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.notes).toEqual(ALERT_NOTES);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("rejects the second of those components where it reads a className it doesn't get", () => {
+    const outcome = checkComponents("alert.tsx", ALERT, [
+      ['cn("col-start-2 font-medium", className)', "className!.trim()"],
+    ]);
+    const thrown =
+      "AlertTitle throws: TypeError: Cannot read properties of undefined (reading 'trim')";
+    expect(outcome.node).toEqual([thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
   const MARK = ["red", "blue"].flatMap((tone) =>
     [{ tone }, { key: "a", tone }].map((props): ComponentStep => ({
       kind: "render",

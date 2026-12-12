@@ -25,6 +25,7 @@ interface MazeProps {
   isPaused: boolean;
   /** Stops the replay on the last path that keeps the rule, before it shows the bug. */
   isBugHeld: boolean;
+  /** Hides what invites the reader to play, while the tour moves the robot. */
   isIntroHidden: boolean;
   /** On a phone, the board grows to the full width, over what's below it. */
   isZoomed: boolean;
@@ -52,6 +53,8 @@ export const Maze = (props: MazeProps) => {
   });
   const isBugShown = replay ? replay.isBugShown : hasBug;
   const rootRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const isStartHidden = hasPlayed || props.isIntroHidden || replay !== undefined;
   const isInView = useInView(rootRef, { amount: 0.5 });
 
   const call = (direction: Direction) => {
@@ -66,9 +69,9 @@ export const Maze = (props: MazeProps) => {
     if (!isInView) return;
     const handleKey = (event: KeyboardEvent) => {
       const found = DIRECTIONS.find((item) => item.key === event.key);
-      if (!found || replay || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select"))
+      if (!found || replay || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
         return;
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) return;
       event.preventDefault();
       call(found);
     };
@@ -78,7 +81,7 @@ export const Maze = (props: MazeProps) => {
   return (
     <div
       ref={rootRef}
-      className="relative flex flex-col gap-2 max-sm:@container max-sm:grid max-sm:grid-cols-[min(9rem,50%)_1fr] max-sm:items-center max-sm:gap-x-3"
+      className="relative flex flex-col gap-2 max-sm:@container max-sm:grid max-sm:grid-cols-[min(9rem,50%)_1fr] max-sm:items-center max-sm:gap-x-3 max-[22.5rem]:grid-cols-[40%_1fr]"
     >
       <div
         aria-hidden
@@ -88,12 +91,17 @@ export const Maze = (props: MazeProps) => {
         )}
       />
       <div
+        ref={boardRef}
         data-tour-board
+        role="application"
+        aria-label="Maze game"
+        tabIndex={0}
         className={cn(
+          "rounded-xl outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white max-sm:[--board:min(9rem,50cqw)] max-[22.5rem]:[--board:40cqw]",
           "max-sm:relative max-sm:z-10 max-sm:m-0.5 max-sm:rounded-xl max-sm:bg-linear-to-b max-sm:from-crt-case max-sm:to-crt-case-deep max-sm:p-1.5 max-sm:pb-0 max-sm:shadow-raised max-sm:ring-1 max-sm:ring-black/50 max-sm:transition-[width,margin] max-sm:duration-500 max-sm:ease-(--ease-out) motion-reduce:transition-none max-sm:dark:ring-white/10",
           props.isZoomed
-            ? "max-sm:mb-[calc((min(9rem,50cqw)-100cqw)*0.95+2px)] max-sm:w-[calc(100cqw-4px)]"
-            : "max-sm:w-[calc(min(9rem,50cqw)-4px)]",
+            ? "max-sm:mb-[calc((var(--board)-100cqw)*0.95+2px)] max-sm:w-[calc(100cqw-4px)]"
+            : "max-sm:w-[calc(var(--board)-4px)]",
         )}
       >
         <div className="dark relative overflow-hidden rounded-[10px] bg-black text-foreground ring-1 ring-black/70">
@@ -125,11 +133,15 @@ export const Maze = (props: MazeProps) => {
             <button
               type="button"
               aria-label="Start"
-              disabled={hasPlayed}
-              onClick={() => setHasPlayed(true)}
+              disabled={isStartHidden}
+              onClick={() => {
+                setHasPlayed(true);
+                boardRef.current?.focus();
+              }}
               className={cn(
                 "absolute inset-0 flex cursor-pointer items-center justify-center rounded-[10px] bg-card/40 backdrop-blur-[3px] transition-opacity duration-200 ease-out motion-reduce:transition-none max-sm:hidden pointer-coarse:hidden",
-                (hasPlayed || props.isIntroHidden || replay) && "pointer-events-none opacity-0",
+                "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white",
+                isStartHidden && "pointer-events-none opacity-0",
               )}
             >
               <span className="grid grid-cols-3 gap-1">
@@ -147,7 +159,7 @@ export const Maze = (props: MazeProps) => {
               </span>
             </button>
             {isBugShown && (
-              <p className="absolute top-1.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs whitespace-nowrap text-white shadow-raised motion-safe:animate-drop-in">
+              <p className="absolute top-1.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs whitespace-nowrap text-background shadow-raised motion-safe:animate-drop-in">
                 <IconBug className="size-3" />
                 Bug found
               </p>
@@ -188,7 +200,7 @@ export const Maze = (props: MazeProps) => {
         </p>
       )}
       <div
-        hidden={replay !== undefined}
+        hidden={replay !== undefined || props.isIntroHidden}
         className="hidden grid-cols-3 gap-1 self-center max-sm:col-start-2 max-sm:grid max-sm:justify-self-center pointer-coarse:grid"
       >
         {DIRECTIONS.map((direction) => (

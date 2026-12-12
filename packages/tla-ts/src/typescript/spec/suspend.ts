@@ -112,10 +112,18 @@ const getNames = (expression: Expression, names = new Set<string>()): Set<string
   return names;
 };
 
+const renameCalls = (expression: Expression, calls: ReadonlyMap<string, string>): Expression => {
+  const mapped = mapChildren(expression, (child) => renameCalls(child, calls));
+  if (mapped.kind !== "Apply") return mapped;
+  const operator = calls.get(mapped.operator);
+  return operator === undefined ? mapped : { ...mapped, operator };
+};
+
 export const suspendDefinitions = (
   definitions: readonly CodeDefinition[],
   resumable: ReadonlySet<string>,
   loopNames: readonly string[],
+  suspendingCalls: ReadonlyMap<string, string>,
 ): CodeDefinition[] => {
   const readers = new Map<string, string[]>();
   for (const definition of definitions) {
@@ -126,8 +134,12 @@ export const suspendDefinitions = (
       else names.push(definition.name);
     }
   }
-  const suspending = new Set(SUSPENDING);
-  const pending = [...SUSPENDING];
+  const suspending = new Set([
+    ...SUSPENDING,
+    ...suspendingCalls.keys(),
+    ...suspendingCalls.values(),
+  ]);
+  const pending = [...SUSPENDING, ...suspendingCalls.keys()];
   while (pending.length > 0) {
     for (const name of readers.get(pending.pop() ?? "") ?? []) {
       if (suspending.has(name)) continue;
@@ -293,7 +305,7 @@ export const suspendDefinitions = (
       text: printText({
         ...parsed,
         body: transform(
-          parsed.body,
+          suspendingCalls.size === 0 ? parsed.body : renameCalls(parsed.body, suspendingCalls),
           parsed.params.map((param) => param.name),
         ),
       }),

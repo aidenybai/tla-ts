@@ -2,6 +2,7 @@ import type { ContentBlock, ContentSection } from "@/lib/site-data";
 import { Code } from "./code";
 import { Section } from "./section";
 import { InlineCode } from "@/components/ui/inline-code";
+import { Table } from "@/components/ui/table";
 
 interface TextProps {
   text: string;
@@ -15,7 +16,7 @@ const Text = (props: TextProps) =>
       piece.isCode ? (
         <InlineCode key={piece.offset}>{piece.part}</InlineCode>
       ) : (
-        piece.part.replaceAll(/(?<=\w)'(?=\w)/g, "’")
+        piece.part.replaceAll("'", "’").replaceAll(/(?<!\S)-(?=\d)/g, "−")
       ),
     );
 
@@ -50,33 +51,24 @@ const Block = (props: BlockProps) => {
     );
   }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-left text-sm">
-        <thead>
-          <tr className="border-b text-faint max-sm:hidden">
-            {block.header.map((cell) => (
-              <th key={cell} className="py-2 pr-4 font-normal">
-                {cell}
-              </th>
+    <Table.Root>
+      <Table.Head>
+        {block.header.map((cell) => (
+          <Table.HeadCell key={cell}>{cell}</Table.HeadCell>
+        ))}
+      </Table.Head>
+      <Table.Body>
+        {block.rows.map((row) => (
+          <Table.Row key={row[0]}>
+            {row.map((cell) => (
+              <Table.Cell key={cell} className="sm:first:whitespace-nowrap">
+                <Text text={cell} />
+              </Table.Cell>
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {block.rows.map((row) => (
-            <tr
-              key={row[0]}
-              className="border-b last:border-b-0 max-sm:flex max-sm:flex-col max-sm:py-2"
-            >
-              {row.map((cell) => (
-                <td key={cell} className="py-2 pr-4 align-top first:whitespace-nowrap max-sm:py-1">
-                  <Text text={cell} />
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </Table.Row>
+        ))}
+      </Table.Body>
+    </Table.Root>
   );
 };
 

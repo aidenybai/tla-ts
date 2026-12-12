@@ -2480,13 +2480,14 @@ export const getReevaluatedDefinitions = (
   isFunctionRebuilt: true,
 });
 
-// TLC's SubstInNode binds a LET instance's substitute to a new LazyValue at each entry, which shows only where its evaluation does.
-export const getObservedSubstitutes = (definitions: Definition[], environment: Environment) =>
+// TLC's SubstInNode binds a LET instance's substitute to a new LazyValue at each entry, and TLC evaluates the OpDefNodes the instanced body calls at each call.
+export const getUncachedDefinitions = (definitions: Definition[], environment: Environment) =>
   new Set(
     definitions.filter(
       (definition) =>
-        "isLetSubstitute" in definition &&
-        (environment.coverage !== undefined || isDefinitionVarying(definition, environment)),
+        isCalledCopy(definition) ||
+        ("isLetSubstitute" in definition &&
+          (environment.coverage !== undefined || isDefinitionVarying(definition, environment))),
     ),
   );
 
@@ -2659,10 +2660,12 @@ const traceEvaluator =
       if (error instanceof Error) callStack.failures.set(error, expression);
       const receiver =
         error instanceof TlaWarningAsError ? undefined : getReceiver(expression, callStack);
-      const received =
-        receiver && !getChildren(expression).some((child) => child === failed)
-          ? getChildValue(callStack, receiver)
-          : undefined;
+      const isChildFailure =
+        getChildren(expression).some((child) => child === failed) ||
+        (expression.kind === "FunctionApplication" &&
+          failed?.kind === "Tuple" &&
+          failed.elements === expression.args);
+      const received = receiver && !isChildFailure ? getChildValue(callStack, receiver) : undefined;
       callStack.childExpressions.length = childStart;
       callStack.childValues.length = childStart;
       freezeCallStack(
@@ -2706,6 +2709,7 @@ export const freezeCallStack = (
   callStack.isFrozen = true;
 };
 
+// Deviation from TLC: CallStackTool#setSource writes the source onto a shared value, such as a cached IntValue or BoolValue.TRUE, so TLC names the source of one 3 for every 3.
 export const getValueSources = (callStack: CallStack, values: (Value | undefined)[]) =>
   [...new Set(values)].flatMap((item) => {
     const source = typeof item === "object" ? callStack.sources.get(item) : undefined;
@@ -4413,9 +4417,11 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       const definitions = getBoundDefinitions(expression, environment);
       if (definitions.length === 0) return body;
       const sites = getLetSites(definitions);
-      const observed = getObservedSubstitutes(definitions, environment);
+      const impure = environment.boundSubstitutions.lets.has(expression)
+        ? new Set<Definition>()
+        : getUncachedDefinitions(definitions, environment);
       const reevaluated =
-        observed.size === 0 ? undefined : { impure: observed, streamed: new Set<Definition>() };
+        impure.size === 0 ? undefined : { impure, streamed: new Set<Definition>() };
       return (context) =>
         body(withScope(context, bindDefinitions(definitions, context, reevaluated, sites)));
     }
