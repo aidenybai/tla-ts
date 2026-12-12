@@ -253,7 +253,8 @@ export const numberFromTla = (record: Value): number => {
 };
 
 export const stringToUnits = (text: string): FunctionValue => {
-  if (text.length > MAXIMUM_ARRAY_LENGTH) throw new TlaSequenceLimitError(text.length, MAXIMUM_ARRAY_LENGTH);
+  if (text.length > MAXIMUM_ARRAY_LENGTH)
+    throw new TlaSequenceLimitError(text.length, MAXIMUM_ARRAY_LENGTH);
   // eslint-disable-next-line unicorn/no-new-array
   const units = new Array<Value>(text.length);
   for (let index = 0; index < text.length; index++) units[index] = text.charCodeAt(index);
