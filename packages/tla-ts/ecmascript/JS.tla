@@ -289,6 +289,7 @@ RECURSIVE OrdinaryCallEvaluateBody(_, _, _, _)
 RECURSIVE ConciseExpression(_)
 RECURSIVE BodyCode(_)
 RECURSIVE FunctionDeclarationInstantiation(_, _, _, _)
+RECURSIVE DedupeAfter(_, _)
 RECURSIVE Dedupe(_)
 RECURSIVE FunctionsToInitialize(_)
 RECURSIVE PickLastFunctions(_, _, _, _)
@@ -642,9 +643,10 @@ RECURSIVE CreateRealm(_)
 RECURSIVE CreateRealmGlobal(_)
 RECURSIVE HostContextGlobal(_)
 RECURSIVE DefineContextHost262(_, _)
-RECURSIVE DefineAgent262(_, _)
+RECURSIVE DefineAgent262(_, _, _)
 RECURSIVE DefineAgent262Methods(_, _, _)
-RECURSIVE HostAgentSuspend(_, _)
+RECURSIVE HostAgentSuspend(_, _, _)
+RECURSIVE CreateAgentRealm(_)
 RECURSIVE ScriptContext(_)
 RECURSIVE Arg(_, _)
 RECURSIVE Rest(_, _)
@@ -1258,11 +1260,14 @@ RECURSIVE AtomicValue(_, _, _)
 RECURSIVE AtomicModify(_, _, _, _)
 RECURSIVE AtomicReadModifyWrite(_, _, _, _, _)
 RECURSIVE DoWait(_, _, _, _, _, _)
+RECURSIVE BlockWaiter(_, _, _, _, _)
+RECURSIVE WaiterBuffer(_, _)
 RECURSIVE PassTime(_, _)
 RECURSIVE ResolveWaiters(_, _, _)
 RECURSIVE NotifyWaiters(_, _, _, _)
 RECURSIVE TimeOutWaiter(_)
 RECURSIVE AtomicsBuiltin(_, _, _, _, _, _)
+RECURSIVE AtomicsOperation(_, _, _)
 RECURSIVE FitsDataBlock(_)
 RECURSIVE IsReservable(_)
 RECURSIVE IntegerMin(_, _)
@@ -1541,7 +1546,7 @@ RECURSIVE InitializeModuleFunctions(_, _, _, _)
 RECURSIVE ModuleEvaluate(_, _)
 RECURSIVE SyntheticEvaluate(_, _)
 RECURSIVE InnerModuleEvaluation(_, _, _, _)
-RECURSIVE EvaluationList(_, _, _, _)
+RECURSIVE EvaluationList(_, _, _, _, _)
 RECURSIVE EvaluateRequests(_, _, _, _, _)
 RECURSIVE ExecuteModule(_, _)
 RECURSIVE ExecuteAsyncModule(_, _)
@@ -3370,6 +3375,9 @@ ContextPropertyList == RealmProperties
 Agent262Methods ==
   << <<"agentStart", N("start"), 1>>, <<"agentBroadcast", N("broadcast"), 2>>, <<"agentGetReport", N("getReport"), 0>>,
      <<"agentSleep", N("sleep"), 1>>, <<"agentMonotonicNow", N("monotonicNow"), 0>> >>
+AgentSide262Methods ==
+  << <<"agentReceiveBroadcast", N("receiveBroadcast"), 1>>, <<"agentReport", N("report"), 1>>,
+     <<"agentLeaving", N("leaving"), 0>>, <<"agentSleep", N("sleep"), 1>>, <<"agentMonotonicNow", N("monotonicNow"), 0>> >>
 InitialState ==
   LET s0 == [objs |-> HeapOf(IntrinsicObjects(0, 1)),
              envs |-> HeapOf(GlobalEnvironments(0, 0)),
@@ -7151,10 +7159,11 @@ FunctionDeclarationInstantiation(s, f, ctx, args) ==
      IN IF argumentsNeeded /\ hasExpressions /\ \E i \in DOMAIN hoisted : hoisted[i].BindingIdentifier.name = N("arguments")
         THEN Assert(FALSE, "tla-ts can't tell which arguments binding a block function named arguments sets where a parameter has an expression")
         ELSE Ok(s6, bodyCtx)
-Dedupe(seq) ==
+DedupeAfter(seq, seen) ==
   IF seq = <<>> THEN <<>>
-  ELSE LET rest == Dedupe(Tail(seq)) IN
-       IF Head(seq) \in Range(rest) THEN <<Head(seq)>> \o Remove(rest, Head(seq)) ELSE <<Head(seq)>> \o rest
+  ELSE IF Head(seq) \in seen THEN DedupeAfter(Tail(seq), seen)
+  ELSE <<Head(seq)>> \o DedupeAfter(Tail(seq), seen \cup {Head(seq)})
+Dedupe(seq) == DedupeAfter(seq, {})
 \* The function declarations among a body's var scoped declarations, the last of each name, in
 \* the order of the last ones reversed, as step 15 of §10.2.11 lists them.
 FunctionsToInitialize(decls) ==
@@ -9509,23 +9518,33 @@ DefineContextHost262(s, hasAgents) ==
   LET host == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       f == CreateBuiltinFunction(host.s, <<"Global", "createRealmGlobal">>, 0, N("createRealm"), Empty)
       c == CreateMethodProperty(f.s, Val(host), SV("createRealm"), Val(f))
-      m == IF hasAgents /\ ~IsAbrupt(c) THEN DefineAgent262(c.s, Val(host)) ELSE c
+      m == IF hasAgents /\ ~IsAbrupt(c) THEN DefineAgent262(c.s, Val(host), Agent262Methods) ELSE c
   IN IF IsAbrupt(m) THEN m ELSE
   LET d == CreateMethodProperty(m.s, Intrinsic(s, "GlobalObject"), SV("$262"), Val(host)) IN IF IsAbrupt(d) THEN d ELSE
   LET p == CreateBuiltinFunction(d.s, <<"Global", "print">>, 1, N("print"), Empty)
   IN CreateMethodProperty(p.s, Intrinsic(s, "GlobalObject"), SV("print"), Val(p))
 \* $262.agent, whose methods the main agent calls.
-DefineAgent262(s, host) ==
+\* The $262.agent of an agent that $262.agent.start makes.
+DefineAgent262(s, host, methods) ==
   LET agent == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
-      m == DefineAgent262Methods(agent.s, Val(agent), Agent262Methods)
+      m == DefineAgent262Methods(agent.s, Val(agent), methods)
   IN IF IsAbrupt(m) THEN m ELSE CreateMethodProperty(m.s, host, SV("agent"), Val(agent))
 DefineAgent262Methods(s, agent, methods) ==
   IF methods = <<>> THEN Ok(s, Undefined) ELSE
   LET f == CreateBuiltinFunction(s, <<"Global", Head(methods)[1]>>, Head(methods)[3], Head(methods)[2], Empty)
       m == CreateMethodProperty(f.s, agent, Str(Head(methods)[2]), Val(f))
   IN IF IsAbrupt(m) THEN m ELSE DefineAgent262Methods(m.s, agent, Tail(methods))
-\* Suspends the main agent at a call of $262.agent's method m, whose result the host's scheduler gives.
-HostAgentSuspend(s, m) == Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
+\* Suspends an agent at a call of $262.agent's method m or an Atomics function, whose result the
+\* host's scheduler gives.
+HostAgentSuspend(s, m, args) == Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
+\* The realm of an agent that $262.agent.start makes, with its $262.agent on its global: [s, v] with
+\* v the realm's id, in a state whose current realm is still the caller's.
+CreateAgentRealm(s) ==
+  LET g == HostContextGlobal(NewRealm(s, ContextPropertyList)) IN IF IsAbrupt(g) THEN g ELSE
+  LET host == OrdinaryObjectCreate(g.s, Intrinsic(g.s, "ObjectPrototype"))
+      a == DefineAgent262(host.s, Val(host), AgentSide262Methods)
+      d == IF IsAbrupt(a) THEN a ELSE CreateMethodProperty(a.s, Intrinsic(a.s, "GlobalObject"), SV("$262"), Val(host))
+  IN IF IsAbrupt(d) THEN d ELSE Ok(EnterRealm(d.s, s.realmId), Len(d.s.realms))
 \* The realm the host starts with. Its environments are the first three.
 \* The context that script code of the current realm runs in, outside any private environment.
 ScriptContext(s) == Context(s.globalEnv, s.globalEnv, NoPrivateEnvironment, Null)
@@ -9637,9 +9656,8 @@ GlobalBuiltin(s, f, m, this, args, nt) ==
     [] m = "eval" -> PerformEval(s, ScriptContext(s), Arg(args, 1), FALSE, FALSE)
     [] m = "createRealm" -> CreateRealm(s)
     [] m = "createRealmGlobal" -> CreateRealmGlobal(s)
-    [] m \in {"agentGetReport", "agentSleep"} -> HostAgentSuspend(s, m)
-    [] m \in {"agentStart", "agentBroadcast", "agentMonotonicNow"} ->
-         Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
+    [] m \in {"agentStart", "agentBroadcast", "agentGetReport", "agentSleep", "agentMonotonicNow", "agentReceiveBroadcast",
+              "agentReport", "agentLeaving"} -> HostAgentSuspend(s, m, args)
     [] OTHER -> Unsupported(s, N("Unsupported: $262 host function"))
 IteratorBuiltin(s, f, m, this, args, nt) == Ok(s, this)
 ForInIteratorBuiltin(s, f, m, this, args, nt) == ForInIteratorNext(s, this)
@@ -15196,11 +15214,17 @@ DoWait(s, mode, ta, index, value, timeout) ==
      IN IF expectedValue # witness THEN result(cap.s, False, SV("not-equal"))
         ELSE IF mode = "async" /\ isZero THEN result(cap.s, False, SV("timed-out"))
         ELSE IF mode = "async" THEN
-          result([cap.s EXCEPT !.waiters = Append(@, [buffer |-> buffer, byteIndex |-> Val(byteIndex),
+          result([cap.s EXCEPT !.waiters = Append(@, [buffer |-> WaiterBuffer(cap.s, buffer), byteIndex |-> Val(byteIndex),
                                                       capability |-> Val(cap), deadline |-> deadline])],
                  True, Val(cap).promise)
-        ELSE IF isInfinite THEN Unsupported(t.s, N("Unsupported: Atomics.wait with no agent to notify it"))
-        ELSE result(PassTime(t.s, deadline), False, SV("timed-out"))
+        ELSE BlockWaiter(t.s, buffer, Val(byteIndex), isInfinite, deadline)
+\* The end of a synchronous wait on the block of buffer at byteIndex. No other agent can notify it,
+\* so it times out at deadline, or never ends where isInfinite.
+BlockWaiter(s, buffer, byteIndex, isInfinite, deadline) ==
+  IF isInfinite THEN Unsupported(s, N("Unsupported: Atomics.wait with no agent to notify it"))
+  ELSE Ok(PassTime(s, deadline), SV("timed-out"))
+\* The buffer whose block a waiter waits on.
+WaiterBuffer(s, buffer) == buffer
 \* The state with the clock moved on to time, when time is later and the clock can hold it.
 PassTime(s, time) ==
   IF NumLess(SystemTime(s), time) /\ NumLess(time, NumFromInt(IntLimit))
@@ -15229,7 +15253,8 @@ TimeOutWaiter(s) ==
       w == s.waiters[first]
   IN ResolveWaiters(PassTime([s EXCEPT !.waiters = SelectSeq(@, LAMBDA x : x # w)], w.deadline), <<w>>, SV("timed-out"))
 \* The Atomics functions (§25.4.4 to §25.4.17).
-AtomicsBuiltin(s, f, m, this, args, nt) ==
+AtomicsBuiltin(s, f, m, this, args, nt) == AtomicsOperation(s, m, args)
+AtomicsOperation(s, m, args) ==
   LET a1 == Arg(args, 1)
       a2 == Arg(args, 2)
       a3 == Arg(args, 3)
@@ -15268,7 +15293,7 @@ AtomicsBuiltin(s, f, m, this, args, nt) ==
          LET count == IF a3 = Undefined THEN Ok(byteIndex.s, Num(PosInf)) ELSE ToIntegerOrInfinity(byteIndex.s, a3) IN
          IF IsAbrupt(count) THEN count
          ELSE IF ~IsSharedArrayBuffer(count.s, O(count.s, a1).slots.buffer) THEN Ok(count.s, IntV(0))
-         ELSE LET r == NotifyWaiters(count.s, O(count.s, a1).slots.buffer, Val(byteIndex), Val(count).value)
+         ELSE LET r == NotifyWaiters(count.s, WaiterBuffer(count.s, O(count.s, a1).slots.buffer), Val(byteIndex), Val(count).value)
               IN Ok(r.s, IntV(r.count))
     [] m = "wait" -> DoWait(s, "sync", a1, a2, a3, Arg(args, 4))
     [] m = "waitAsync" -> DoWait(s, "async", a1, a2, a3, Arg(args, 4))
@@ -17416,7 +17441,7 @@ GatherAsyncRequests(s, m, phases, seen, acc) ==
   IF phases = <<>> THEN [result |-> acc, seen |-> seen]
   ELSE IF Head(phases).phase = "source" THEN GatherAsyncRequests(s, m, Tail(phases), seen, acc) ELSE
   LET gathered == GatherAsyncDependencies(s, ModuleAt(s, m).loaded[Head(phases).request], seen)
-  IN GatherAsyncRequests(s, m, Tail(phases), gathered.seen, Dedupe(acc \o gathered.result))
+  IN GatherAsyncRequests(s, m, Tail(phases), gathered.seen, acc \o DedupeAfter(gathered.result, Range(acc)))
 \* Link (§16.2.1.6.1.2, §16.2.1.8.4.4). A failed link leaves the modules it was linking unlinked.
 ModuleLink(s, m) ==
   IF ModuleAt(s, m).kind = "synthetic" THEN Ok(SyntheticLink(s, m), Empty) ELSE
@@ -17530,7 +17555,7 @@ InnerModuleEvaluation(s, m, stack, index) ==
     [] rec.status = "evaluating" -> Ok(s, [stack |-> stack, index |-> index])
     [] OTHER ->
          LET s1 == SetModule(s, m, [status |-> "evaluating", dfsAncestorIndex |-> index, pendingAsync |-> 0])
-             r == EvaluateRequests(s1, m, EvaluationList(s1, m, rec.phases, <<>>), Append(stack, m), index + 1)
+             r == EvaluateRequests(s1, m, EvaluationList(s1, m, rec.phases, <<>>, {}), Append(stack, m), index + 1)
          IN IF IsAbrupt(r) THEN r ELSE
          LET isAsync == rec.hasTLA \/ ModuleAt(r.s, m).pendingAsync > 0
              ordered == IF isAsync THEN [SetModule(r.s, m, [asyncOrder |-> r.s.asyncCount]) EXCEPT !.asyncCount = @ + 1]
@@ -17544,13 +17569,14 @@ InnerModuleEvaluation(s, m, stack, index) ==
                  Ok(popped.s, [stack |-> popped.stack, index |-> Val(r).index])
 \* BuildEvaluationList of the import-defer proposal: the modules a module evaluates first. A
 \* deferred request evaluates only the module's asynchronous dependencies, and a source one none.
-EvaluationList(s, m, phases, acc) ==
+EvaluationList(s, m, phases, acc, seen) ==
   IF phases = <<>> THEN acc ELSE
   LET required == ModuleAt(s, m).loaded[Head(phases).request]
       more == CASE Head(phases).phase = "source" -> <<>>
                 [] Head(phases).phase = "defer" -> GatherAsyncDependencies(s, required, {}).result
                 [] OTHER -> <<required>>
-  IN EvaluationList(s, m, Tail(phases), Dedupe(acc \o more))
+      added == DedupeAfter(more, seen)
+  IN EvaluationList(s, m, Tail(phases), acc \o added, seen \cup Range(added))
 EvaluateRequests(s, m, modules, stack, index) ==
   IF modules = <<>> THEN Ok(s, [stack |-> stack, index |-> index]) ELSE
   LET required == Head(modules)
