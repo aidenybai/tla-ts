@@ -17,6 +17,7 @@ import { getLetInstanceExpansion } from "../../instances";
 import {
   assembleRuntime,
   createLibrary,
+  foldNames,
   type JsTlaFiles,
   type Family,
   getDependencies,
@@ -28,7 +29,7 @@ import {
 } from "./library";
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
-import { getClockDefinitions, getClockRuns } from "./clock";
+import { CLOCK_STOP, getClockDefinitions, getClockRuns } from "./clock";
 import { getRandomDefinitions } from "./random";
 import {
   getRealmQuery,
@@ -109,23 +110,175 @@ Next == UNCHANGED programDone`;
 
 export const SCRIPT_STEPS = getScriptSteps("TRUE");
 
-export const getAgentSteps = (ended: string) => `VARIABLE run
+interface AgentCheck {
+  kind: "check";
+  ended: string;
+}
+
+interface AgentSearch {
+  kind: "search";
+  sought: string;
+}
+
+type AgentStepsOptions = AgentCheck | AgentSearch;
+
+const AGENT_STOPS = {
+  thrown: String.raw`Assert(FALSE, "tla-ts can't tell what the host does with an exception that one of test262's agents throws")`,
+  queued: String.raw`Assert(FALSE, "tla-ts can't run the jobs, tasks and asynchronous waits of test262's agents")`,
+  hosted: String.raw`Assert(FALSE, "tla-ts can't suspend test262's agent in a call that the host makes")`,
+  shared: String.raw`Assert(FALSE, "tla-ts can't run asynchronous waits on memory that test262's agents share")`,
+};
+
+export const getAgentSteps = (options: AgentStepsOptions) =>
+  foldNames(String.raw`VARIABLES agents, memory
+AgentVars == <<agents, memory>>
 ${getClockRuns("ApplyTo(RunProgram, t)")}
+AgentLimit == 2
 AgentFrames(frames) ==
   LET kept == SelectSeq(frames, LAMBDA frame : frame.step # "LoopRunThen")
-  IN [i \\in DOMAIN kept |-> IF kept[i].step = "LoopFromThen" THEN [kept[i] EXCEPT !.args[2] = 0] ELSE kept[i]]
-AgentEnd(r) ==
-  IF IsSuspended(r) THEN [r EXCEPT !.s = [EnterRealm(@, 1) EXCEPT !.callers = Null], !.c.frames = AgentFrames(@)]
-  ELSE IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ PrintT(ApplyTo(DescribeResult, r)) /\\ Assert(FALSE, "the script threw an exception")
+  IN [i \in DOMAIN kept |-> IF kept[i].step = "LoopFromThen" THEN [kept[i] EXCEPT !.args[2] = 0] ELSE kept[i]]
+AgentIsShared(w) == "agent" \in DOMAIN w \/ "block" \in DOMAIN w.buffer
+AgentWith(s) == [s EXCEPT !.blocks = memory.blocks, !.waiters = @ \o memory.waiters]
+AgentEnter(i, c) == AgentWith([EnterRealm(agents[i].heap, c.value.realmId) EXCEPT !.callers = c.value.callers])
+AgentStart(i) == AgentWith([EnterRealm(agents[i].heap, agents[i].realm) EXCEPT !.callers = Null])
+AgentHeap(s) == [EnterRealm(s, 1) EXCEPT !.callers = Null, !.blocks = <<>>, !.waiters = SelectSeq(@, LAMBDA w : ~AgentIsShared(w))]
+AgentSave(i, s, ags) ==
+  [agents |-> [ags EXCEPT ![i].heap = AgentHeap(s)],
+   memory |-> [blocks |-> s.blocks, waiters |-> SelectSeq(s.waiters, AgentIsShared)]]
+AgentMainEnd(r) ==
+  ${
+    options.kind === "search"
+      ? String.raw`IF r.c.type \notin {"normal", "throw"} THEN Assert(FALSE, "the script ended in an abrupt completion that isn't a throw")
+  ELSE [kind |-> IF ${options.sought} THEN "sought" ELSE "ended"]`
+      : String.raw`IF r.c.type = "throw" THEN ClockTrace(r.s) /\ PrintT(ApplyTo(DescribeResult, r)) /\ Assert(FALSE, "the script threw an exception")
   ELSE IF r.c.type # "normal" THEN Assert(FALSE, "the script ended in an abrupt completion that isn't a throw")
-  ELSE IF ${ended} THEN [c |-> [type |-> "ended"]] ELSE Assert(FALSE, "the script didn't end")
-AgentResume(r) ==
-  AgentResumeFrames(r.c.frames, Ok([EnterRealm(r.s, r.c.value.realmId) EXCEPT !.callers = r.c.value.callers],
-                                   IF r.c.value.method = "agentGetReport" THEN Null ELSE Undefined))
-Init == run \\in {AgentEnd(r) : r \\in ClockRuns(<<>>, InitialState)}
-Next == IF IsSuspended(run) THEN run' = AgentEnd(AgentResume(run)) ELSE UNCHANGED run
-AgentSpec == Init /\\ [][Next]_run /\\ WF_run(Next)
-AgentEnds == <>(run.c.type = "ended")`;
+  ELSE IF ${options.ended} THEN [kind |-> "ended"] ELSE Assert(FALSE, "the script didn't end")`
+  }
+AgentSettle(i, r, ags) ==
+  LET state == IF IsSuspended(r) THEN [kind |-> "suspended", c |-> [r.c EXCEPT !.frames = AgentFrames(@)]]
+               ELSE IF i = 1 THEN AgentMainEnd(r)
+               ELSE IF r.c.type # "normal" THEN ${AGENT_STOPS.thrown}
+               ELSE [kind |-> "idle"]
+  IN IF \E w \in Range(r.s.waiters) : "agent" \notin DOMAIN w /\ "block" \in DOMAIN w.buffer THEN ${AGENT_STOPS.shared}
+     ELSE IF i > 1 /\ (r.s.jobs # <<>> \/ r.s.tasks # <<>> \/ \E w \in Range(r.s.waiters) : ~AgentIsShared(w))
+     THEN ${AGENT_STOPS.queued}
+     ELSE AgentSave(i, r.s, [ags EXCEPT ![i].state = state])
+AgentContinue(i, ags, c, r) ==
+  IF IsSuspended(r) THEN ${AGENT_STOPS.hosted} ELSE AgentSettle(i, AgentResumeFrames(c.frames, r), ags)
+AgentWoken(s) ==
+  LET lists == {s.tasks[k].waiters : k \in {j \in DOMAIN s.tasks : s.tasks[j].kind = "waiters"}}
+  IN {w.agent : w \in {x \in UNION {Range(list) : list \in lists} : "agent" \in DOMAIN x}}
+AgentUnwoken(s) ==
+  LET kept == [k \in DOMAIN s.tasks |-> IF s.tasks[k].kind = "waiters"
+                                         THEN [s.tasks[k] EXCEPT !.waiters = SelectSeq(@, LAMBDA w : "agent" \notin DOMAIN w)]
+                                         ELSE s.tasks[k]]
+  IN [s EXCEPT !.tasks = SelectSeq(kept, LAMBDA task : task.kind # "waiters" \/ task.waiters # <<>>)]
+AgentAtomics(i, c, r) ==
+  IF ~IsAbrupt(r) /\ Val(r).type = "agentBlocked"
+  THEN AgentSave(i, [r.s EXCEPT !.waiters = Append(@, [buffer |-> IF "block" \in DOMAIN Val(r).buffer THEN Val(r).buffer
+                                                                ELSE [agent |-> i, local |-> Val(r).buffer],
+                                                       byteIndex |-> Val(r).byteIndex, capability |-> Empty,
+                                                       deadline |-> Empty, agent |-> i])],
+                 [agents EXCEPT ![i].state = [kind |-> "blocked", c |-> c, canTimeOut |-> Val(r).canTimeOut]])
+  ELSE LET woken == AgentWoken(r.s)
+       IN AgentContinue(i, [j \in DOMAIN agents |-> IF j \in woken THEN [agents[j] EXCEPT !.state = [kind |-> "ready", c |-> @.c, value |-> SV("ok")]]
+                                                    ELSE agents[j]],
+                        c, [r EXCEPT !.s = AgentUnwoken(@)])
+AgentShare(s, b) ==
+  IF "owner" \in DOMAIN O(s, b).slots THEN s
+  ELSE [SetO(s, b, [O(s, b) EXCEPT !.slots = [@ EXCEPT !.data = BlockOf(<<>>)] @@ [owner |-> Len(s.blocks) + 1]])
+        EXCEPT !.blocks = Append(@, O(s, b).slots.data)]
+RECURSIVE AgentDeliver(_, _, _, _)
+AgentDeliver(ags, j, slots, id) ==
+  IF j > Len(ags) THEN ags
+  ELSE LET t == EnterRealm(ags[j].heap, ags[j].realm)
+           copy == Alloc(t, MakeObject(Intrinsic(t, "SharedArrayBufferPrototype"), "arrayBuffer", slots))
+       IN AgentDeliver([ags EXCEPT ![j].heap = AgentHeap(copy.s), ![j].inbox = Append(@, [buffer |-> copy.v, id |-> id])], j + 1, slots, id)
+AgentPerform(i, c) ==
+  LET s == AgentEnter(i, c)
+      m == c.value.method
+      a1 == Arg(c.value.args, 1)
+      a2 == Arg(c.value.args, 2)
+      reporters == {j \in DOMAIN agents : agents[j].reports # <<>>}
+  IN CASE m = "atomics" -> AgentAtomics(i, c, AtomicsOperation(s, a1, a2))
+       [] m = "agentGetReport" /\ reporters = {} -> AgentContinue(i, agents, c, Ok(s, Null))
+       [] m = "agentGetReport" /\ reporters # {} ->
+            LET j == CHOOSE j \in reporters : \A k \in reporters : j <= k
+            IN AgentContinue(i, [agents EXCEPT ![j].reports = Tail(@)], c, Ok(s, Head(agents[j].reports)))
+       [] m \in {"agentSleep", "agentLeaving"} -> AgentContinue(i, agents, c, Ok(s, Undefined))
+       [] m = "agentReceiveBroadcast" -> AgentContinue(i, [agents EXCEPT ![i].callback = a1], c, Ok(s, Undefined))
+       [] m = "agentReport" ->
+            LET r == Call(s, Intrinsic(s, "String"), Undefined, <<a1>>)
+            IN IF IsAbrupt(r) THEN AgentContinue(i, agents, c, r)
+               ELSE AgentContinue(i, [agents EXCEPT ![i].reports = Append(@, Val(r))], c, Ok(r.s, Undefined))
+       [] m = "agentStart" ->
+            IF ~IsString(a1) THEN Assert(FALSE, "tla-ts can't start one of test262's agents from a value that isn't a string")
+            ELSE IF Len(agents) = AgentLimit THEN Assert(FALSE, "tla-ts can't yet explore the orders of more than one of test262's agents")
+            ELSE LET r == CreateAgentRealm(InitialState @@ [agentsStarted |-> TRUE, blocks |-> <<>>])
+                 IN AgentContinue(i, Append(agents, [state |-> [kind |-> "script", source |-> a1.value], heap |-> AgentHeap(r.s),
+                                                     realm |-> Val(r), callback |-> Undefined, inbox |-> <<>>, reports |-> <<>>]),
+                                  c, Ok([s EXCEPT !.agentsStarted = TRUE], Undefined))
+       [] m = "agentBroadcast" ->
+            IF ~IsObject(a1) \/ O(s, a1).class # "arrayBuffer" \/ ~O(s, a1).slots.shared \/ IsObject(a2)
+            THEN Assert(FALSE, "tla-ts can't broadcast to test262's agents other than a SharedArrayBuffer and a primitive")
+            ELSE IF \E w \in Range(s.waiters) : w.buffer = a1 THEN ${AGENT_STOPS.shared}
+            ELSE LET t == AgentShare(s, a1)
+                 IN AgentSave(i, t, [AgentDeliver(agents, 2, [O(t, a1).slots EXCEPT !.data = BlockOf(<<>>)], a2)
+                                     EXCEPT ![i].state = [kind |-> "broadcast", c |-> c]])
+       [] m = "agentMonotonicNow" -> ${CLOCK_STOP}
+AgentGo(next) == agents' = next.agents /\ memory' = next.memory
+AgentStep(i) ==
+  /\ i \in DOMAIN agents
+  /\ LET a == agents[i]
+         state == a.state
+     IN CASE state.kind = "suspended" -> AgentGo(AgentPerform(i, state.c))
+          [] state.kind = "ready" -> AgentGo(AgentContinue(i, agents, state.c, Ok(AgentEnter(i, state.c), state.value)))
+          [] state.kind = "broadcast" ->
+               /\ \A j \in DOMAIN agents : agents[j].inbox = <<>>
+               /\ AgentGo(AgentContinue(i, agents, state.c, Ok(AgentEnter(i, state.c), Undefined)))
+          [] state.kind = "blocked" ->
+               LET s == [AgentEnter(i, state.c) EXCEPT !.waiters = SelectSeq(@, LAMBDA w : "agent" \notin DOMAIN w \/ w.agent # i)]
+               IN state.canTimeOut /\ AgentGo(AgentContinue(i, agents, state.c, Ok(s, SV("timed-out"))))
+          [] state.kind = "script" -> AgentGo(AgentSettle(i, AgentScript(AgentStart(i), state.source), agents))
+          [] state.kind = "idle" ->
+               /\ a.inbox # <<>>
+               /\ AgentGo(AgentSettle(i, AgentCallArgumentsAt(<<0, 0>>, a.callback, Undefined,
+                                                              Ok(AgentStart(i), <<Head(a.inbox).buffer, Head(a.inbox).id>>)),
+                                      [agents EXCEPT ![i].inbox = Tail(@)]))
+          [] OTHER -> FALSE
+AgentLive == agents[1].state.kind \in {"suspended", "ready", "broadcast", "blocked"}
+Init ==
+  \E r \in ClockRuns(<<>>, InitialState @@ [agentsStarted |-> FALSE, blocks |-> <<>>]) :
+    LET next == AgentSettle(1, r, <<[state |-> Empty, heap |-> Empty, realm |-> 1, callback |-> Undefined, inbox |-> <<>>, reports |-> <<>>]>>)
+    IN agents = next.agents /\ memory = next.memory
+AgentCanStep(a) ==
+  \/ a.state.kind \in {"suspended", "ready", "script"}
+  \/ a.state.kind = "broadcast" /\ \A j \in DOMAIN agents : agents[j].inbox = <<>>
+  \/ a.state.kind = "blocked" /\ a.state.canTimeOut
+  \/ a.state.kind = "idle" /\ a.inbox # <<>>
+Next ==
+  \/ AgentLive /\ \E i \in DOMAIN agents : AgentStep(i)
+  \/ (~AgentLive \/ \A i \in DOMAIN agents : ~AgentCanStep(agents[i])) /\ UNCHANGED AgentVars
+AgentSpec == Init /\ [][Next]_AgentVars /\ \A i \in 1..AgentLimit : WF_AgentVars(AgentLive /\ AgentStep(i))
+AgentEnds == ${options.kind === "search" ? `[](agents[1].state.kind # "sought")` : `<>(agents[1].state.kind = "ended")`}`);
+
+export const getSchedulingReason = (
+  status: string,
+  message: string | undefined,
+  prints: readonly string[],
+) => {
+  const fields = /^\[\s*name \|->\s*<<([^>]*)>>,\s*message \|->\s*<<([^>]*)>>/.exec(
+    prints.at(-1) ?? "",
+  );
+  const getText = (units = "") => String.fromCharCode(...(units.match(/\d+/g) ?? []).map(Number));
+  const outcome =
+    status === "liveness-violation"
+      ? "the main agent ends"
+      : message?.includes("the script threw an exception") === true
+        ? `the test throws ${getText(fields?.[2]) || getText(fields?.[1])}`
+        : `the test fails with "${message ?? status}"`;
+  return `tla-ts can't tell whether ${outcome}, which the host's scheduling decides`;
+};
 
 export const CONFIG = `INIT Init
 NEXT Next
@@ -135,7 +288,18 @@ ${[...HOOKS.keys()].map((hook) => `CONSTANT ${hook} <- Program${hook}`).join("\n
 
 export const AGENT_CONFIG = CONFIG.replace(
   "INIT Init\nNEXT Next",
-  "SPECIFICATION AgentSpec\nPROPERTY AgentEnds",
+  [
+    "SPECIFICATION AgentSpec",
+    "PROPERTY AgentEnds",
+    "CONSTANT HostAgentSuspend <- AgentSuspend",
+    "CONSTANT AtomicsBuiltin <- AgentAtomicsBuiltin",
+    "CONSTANT BlockWaiter <- AgentBlockWaiter",
+    "CONSTANT WaiterBuffer <- AgentWaiterBuffer",
+    "CONSTANT ArrayBufferByteLength <- AgentArrayBufferByteLength",
+    "CONSTANT SetBufferData <- AgentSetBufferData",
+    "CONSTANT BufferBytes <- AgentBufferBytes",
+    "CONSTANT SetBufferBytes <- AgentSetBufferBytes",
+  ].join("\n"),
 );
 
 const EMPTY_PROGRAM = [

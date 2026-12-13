@@ -1349,10 +1349,14 @@ const getKnownSize = (set: Value): number | undefined => {
       return getKnownSize(set.base) === undefined ? undefined : getCardinality(set);
     case "FilteredSet":
       return set.isCached ? getCardinality(set) : undefined;
-    case "FunctionSet":
-      return getKnownSize(set.domain) === undefined || getKnownSize(set.range) === undefined
+    case "FunctionSet": {
+      const domainSize = getKnownSize(set.domain);
+      // TLC's SetOfFcnsValue#size and its enumerators never read the range when the domain is empty.
+      if (domainSize === 0) return 1;
+      return domainSize === undefined || getKnownSize(set.range) === undefined
         ? undefined
         : getCardinality(set);
+    }
     case "RecordSet":
     case "ProductSet": {
       const components = set.kind === "RecordSet" ? set.sets : set.factors;
@@ -1670,7 +1674,7 @@ const chargeIsEmpty = (coverage: Coverage, set: Value): boolean | undefined => {
   }
 };
 
-// TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records or tuples asks isEmpty of each component it finds finite.
+// TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records, tuples or sequences asks isEmpty of each component it finds finite.
 export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
   if (typeof set !== "object") return isFiniteSet(set);
   switch (set.kind) {
@@ -1693,6 +1697,8 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
     case "Subset":
     case "FilteredSet":
       return chargeIsFinite(coverage, set.base);
+    case "SequenceSet":
+      return chargeIsFinite(coverage, set.base) && isChargedEmpty(coverage, set.base);
     case "FunctionSet": {
       const isDomainFinite = chargeIsFinite(coverage, set.domain);
       if (isDomainFinite && isChargedEmpty(coverage, set.domain)) return true;
