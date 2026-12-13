@@ -511,6 +511,11 @@ const MAXIMUM_BUILT_SUBSET_BASE = 20;
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
 export const MAXIMUM_JAVA_ARRAY_LENGTH = 2 ** 31 - 3;
 
+const createAllocationError = (size: number) =>
+  new TlaOutOfMemoryError(
+    size > MAXIMUM_JAVA_ARRAY_LENGTH ? "Requested array size exceeds VM limit" : "Java heap space",
+  );
+
 export const isSetValue = (value: Value) =>
   typeof value === "object" &&
   value.kind !== "ModelValue" &&
@@ -1739,7 +1744,7 @@ interface TlcFunction {
 }
 
 const getIntervalLow = (value: Value, domain: Value[]) =>
-  domain.length === 0 || getFunctionClass(value) === "tuple" ? 1 : getDomainInterval(domain)?.low;
+  getFunctionClass(value) === "tuple" ? 1 : getDomainInterval(domain)?.low;
 
 export const toFunctionRecord = (value: FunctionValue | LazyFunctionValue) => {
   if (
@@ -3487,7 +3492,9 @@ const enumerateSet = (
       }
       return computeLikeTlcOnFailure(sortConvertedLiteral, sortLikeTlc, value.elements, undefined);
     case "Interval":
-      if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
+      if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) {
+        throw createAllocationError(getCardinality(value));
+      }
       return getDomainOfInterval(value);
     case "Subset": {
       const base = getSubsetBase(value);
@@ -3700,6 +3707,24 @@ const toCachedSet = (value: Value, isSortedRead?: boolean) => {
   const set = toFiniteSet(value, isSortedRead);
   cacheSet(value);
   normalizeCachedSet(value);
+  return set;
+};
+
+// TLC's lazy sets give the set that toSetEnum builds their cost model, so enumerating it again charges them.
+export const toChargedFiniteSet = (value: Value) => {
+  const charged = getChargedSet(value);
+  if (!charged) return toFiniteSet(value);
+  const cost = charged.cost;
+  const set = toChargedSet(charged, false, toFiniteSet);
+  if (cost?.node !== undefined) cost.charges?.values.set(set, cost.node);
+  return set;
+};
+
+// TLC's lazy sets convert and cache themselves to fingerprint or permute, so only the first conversion charges.
+export const convertAndCacheSet = (value: Value) => {
+  const charged = getChargedSet(value);
+  const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
+  cacheSet(value);
   return set;
 };
 
@@ -4833,11 +4858,7 @@ export const getEnumeratedDomainSize = (set: FunctionSetValue) => {
   const size = getCardinality(set.domain);
   if (size > MAXIMUM_ARRAY_LENGTH) {
     setTrace.sets?.push(set);
-    throw new TlaOutOfMemoryError(
-      size > MAXIMUM_JAVA_ARRAY_LENGTH
-        ? "Requested array size exceeds VM limit"
-        : "Java heap space",
-    );
+    throw createAllocationError(size);
   }
   return size;
 };
@@ -5081,7 +5102,7 @@ const someElementOfStream = (
 const isAnyElement = () => true;
 
 const describeNonSetEmptiness = (value: Value) =>
-  `Shouldn't call isEmpty() on value ${formatValue(value)}`;
+  `Shouldn't call isEmpty() on value ${prettyPrint(formatValue(value))}`;
 
 export const isEmptySet = (value: Value): boolean => {
   if (typeof value !== "object" || !isSetValue(value)) {
@@ -6881,10 +6902,7 @@ export const getValueHash = (value: Value): number => {
   }
   if (value.kind === "Interval") return getIntervalHash(value);
   if (!isEnumerable(value)) return UNFINGERPRINTABLE_HASH;
-  const charged = getChargedSet(value);
-  const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
-  cacheSet(value);
-  return getValueHash(set);
+  return getValueHash(convertAndCacheSet(value));
 };
 
 const finalizeFingerprint = (hash: number) => {

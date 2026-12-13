@@ -495,6 +495,31 @@ if (self[key] === 1) throw new Error("observed");
     });
   });
 
+  describe("evaluates a diamond with a cycle in Node's order, once per module", () => {
+    const getGraph = (expected: string) => ({
+      "main.mjs": `import "./a.mjs";
+        import "./b.mjs";
+        import "./a.mjs";
+        import "./d.mjs";
+        if (globalThis.log.join() !== "${expected}") throw new Error(globalThis.log.join());`,
+      "a.mjs":
+        'import "./c.mjs"; import "./d.mjs"; import "./c.mjs"; (globalThis.log ??= []).push("a");',
+      "b.mjs": 'import "./d.mjs"; import "./a.mjs"; (globalThis.log ??= []).push("b");',
+      "c.mjs": 'import "./a.mjs"; import "./d.mjs"; (globalThis.log ??= []).push("c");',
+      "d.mjs": '(globalThis.log ??= []).push("d");',
+    });
+
+    it("agrees with Node", async () => {
+      const result = await checkEntry(getGraph("d,c,a,b"), "main.mjs");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects another order", async () => {
+      const result = await checkEntry(getGraph("c,d,a,b"), "main.mjs");
+      expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+    });
+  });
+
   it("stops where a script imports itself, which Node loads again as a module", async () => {
     const files = { "main.js": `import("./main.js");` };
     expect((await checkModules(files, false)).message).toContain(
