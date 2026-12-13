@@ -7,6 +7,28 @@ import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness
 import { DIST_CLI } from "./cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  it("loads the compiler once with require in the checking worker", () => {
+    const directory = copyFixtures("passing");
+    const hook = `import { registerHooks } from "node:module";
+import { isMainThread } from "node:worker_threads";
+registerHooks({
+  resolve: (specifier, context, next) => {
+    if (specifier === "@typescript/typescript6") {
+      const mode = [...context.conditions].includes("require") ? "require" : "import";
+      console.error(isMainThread ? "main" : "worker", mode);
+    }
+    return next(specifier, context);
+  },
+});`;
+    const result = spawnSync(
+      process.execPath,
+      ["--import", `data:text/javascript,${encodeURIComponent(hook)}`, DIST_CLI, "counter.ts"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(getExit(result)).toEqual([0, "worker require\n"]);
+    expect(result.stdout).toContain("4 distinct states found");
+  });
+
   describe.each([
     ["a declaration", "export default function(value: 0 | 1) { BODY }"],
     ["an arrow", "export default (value: 0 | 1) => { BODY };"],
@@ -988,6 +1010,23 @@ export const measure = (box: Box) => {
       expect(getExit(result)).toEqual([75, ""]);
       expect(result.stdout).toContain(
         "tla-ts calls no shout: its parameter text is any, whose values tla-ts can't list\n",
+      );
+    });
+
+    it("finds no call of a re-exported function at a local function's offsets", () => {
+      const directory = writePackage('shout("hi")');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        'export const shout = (text: any) => text.toUpperCase();\nexport { quiet } from "./quiet.ts";\n',
+      );
+      writeFileSync(
+        join(directory, "quiet.ts"),
+        "export const quiet = (text: any) => text.toLowerCase();\n",
+      );
+      const result = runCli(directory, ["lib.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls no quiet: its parameter text is any, whose values tla-ts can't list\n",
       );
     });
 

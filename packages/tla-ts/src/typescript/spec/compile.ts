@@ -105,7 +105,9 @@ import {
   type FunctionParse,
   getEvalDefinitions,
   getEvalSources,
+  getAgentDefinitions,
   getLearnedSource,
+  LEARN_EVAL,
   type LearnedSource,
 } from "./eval-code";
 import { getHostIntl, getIntlAnswer } from "./intl";
@@ -113,7 +115,7 @@ import { suspendDefinitions } from "./suspend";
 import { getFoldedLiteral, getLeastLengths, isStoredNumbers } from "./least-length";
 import { getHeapLimitMb } from "../../worker";
 import { DATE_VALUES, STRING_VALUES } from "./frame";
-import { getModuleBlocks } from "./module-order";
+import { getModuleBlocks, getModuleKeys } from "./module-order";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
 const pathToFileURL = (path: string) =>
@@ -481,11 +483,6 @@ const walkStoredBody = (
 
 const keepStoredNode = (node: CodeNode) => node;
 
-const WORD = 0;
-const STRING_WORD = 1;
-const NAME_WORD = 2;
-const SEQUENCE = 3;
-
 export const compactCode = (
   definitions: readonly CodeDefinition[],
   isRowsMoved: boolean,
@@ -506,28 +503,13 @@ export const compactCode = (
     }
     return node;
   };
-  const eventKinds: number[] = [];
-  const eventWords: string[] = [];
-  const eventNodes: CodeNode[] = [];
-  const named: CodeNode[] = [];
-  const eventEnds: number[] = [];
-  const namedEnds: number[] = [];
-  const addEvent = (kind: number, word: string, node: CodeNode) => {
-    eventKinds.push(kind);
-    eventWords.push(word);
-    eventNodes.push(node);
-  };
+  const sequenceNodes: CodeNode[] = [];
+  const sequenceEnds: number[] = [];
   const record = (node: CodeNode) => {
-    const kind = store.kinds[node];
-    if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) named.push(node);
-    else if (kind === CODE_KINDS.Units || isStoredNumbers(store, node))
-      addEvent(SEQUENCE, "", node);
+    if (store.kinds[node] === CODE_KINDS.Units || isStoredNumbers(store, node))
+      sequenceNodes.push(node);
     return node;
   };
-  const recordWord = (word: string, isInString: boolean, node?: CodeNode) =>
-    node === undefined
-      ? addEvent(isInString ? STRING_WORD : WORD, word, -1)
-      : addEvent(NAME_WORD, "", node);
   const foldAndShape = (node: CodeNode) => {
     const folded = renameNode(foldStoredNode(store, node));
     shapes.addNode(store, folded);
@@ -550,12 +532,12 @@ export const compactCode = (
     }
     store.names[code] = store.getTextId(name);
     if (HOOKS.has(name.replace(/^Program/, ""))) {
-      walkStoredBody(store, code, (node) => record(foldStoredNode(store, node)), recordWord);
+      walkStoredBody(store, code, (node) => record(foldStoredNode(store, node)));
       return { name, arity: definition.arity, code };
     }
     const start = shapes.length;
     shapes.addHead(store, code);
-    walkStoredBody(store, code, foldAndShape, recordWord);
+    walkStoredBody(store, code, foldAndShape);
     const hash = shapes.getHash(start);
     const candidates = firstShapes.get(hash);
     const first = candidates?.find((candidate) =>
@@ -573,8 +555,7 @@ export const compactCode = (
   };
   const folded = definitions.map((definition) => {
     const result = foldDefinition(definition);
-    eventEnds.push(eventKinds.length);
-    namedEnds.push(named.length);
+    sequenceEnds.push(sequenceNodes.length);
     return result;
   });
   const unitsNames = createUnitsNames();
@@ -587,25 +568,25 @@ export const compactCode = (
           ),
         );
   const sequenceCounts = createSequenceCounts();
-  const eventSequences: UnitsSequence[] = [];
+  const sequences: UnitsSequence[] = [];
   for (let index = 0; index < folded.length; index++) {
     if (merged.has(folded[index].name)) continue;
-    for (let event = index === 0 ? 0 : eventEnds[index - 1]; event < eventEnds[index]; event++) {
-      if (eventKinds[event] === SEQUENCE) {
-        const sequence = getStoredSequence(eventNodes[event]);
-        eventSequences[event] = sequence;
-        countSequence(sequenceCounts, sequence);
-      }
+    for (
+      let position = index === 0 ? 0 : sequenceEnds[index - 1];
+      position < sequenceEnds[index];
+      position++
+    ) {
+      const sequence = getStoredSequence(sequenceNodes[position]);
+      sequences[position] = sequence;
+      countSequence(sequenceCounts, sequence);
     }
   }
   const nameSequence = (node: CodeNode, sequence: UnitsSequence) => {
-    if (store.kinds[node] === CODE_KINDS.Identifier) return store.getName(node);
-    const name = unitsNames.getName(sequence);
+    if (store.kinds[node] === CODE_KINDS.Identifier) return;
     store.kinds[node] = CODE_KINDS.Identifier;
     store.placements[node] = INLINE_PLACEMENT;
-    store.names[node] = store.getTextId(name);
+    store.names[node] = store.getTextId(unitsNames.getName(sequence));
     store.counts[node] = 0;
-    return name;
   };
   if (isRowsMoved) store.moveRows();
   const kept = folded.flatMap((definition, index) => {
@@ -616,22 +597,20 @@ export const compactCode = (
       ];
     }
     const words = getStoredWords(store, definition);
-    for (
-      let position = index === 0 ? 0 : namedEnds[index - 1];
-      position < namedEnds[index];
-      position++
-    ) {
-      renameNode(named[position]);
-    }
-    const visit = visitWord(words);
-    for (let event = index === 0 ? 0 : eventEnds[index - 1]; event < eventEnds[index]; event++) {
-      const kind = eventKinds[event];
-      if (kind === WORD || kind === STRING_WORD) visit(eventWords[event], kind === STRING_WORD);
-      else if (kind === NAME_WORD) visit(store.getName(eventNodes[event]), false);
-      else if (!isInlined(eventSequences[event], sequenceCounts)) {
-        visit(nameSequence(eventNodes[event], eventSequences[event]), false);
-      }
-    }
+    let position = index === 0 ? 0 : sequenceEnds[index - 1];
+    walkStoredBody(
+      store,
+      definition.code,
+      (node) => {
+        if (position === sequenceEnds[index] || node !== sequenceNodes[position])
+          return renameNode(node);
+        const sequence = sequences[position];
+        position++;
+        if (!isInlined(sequence, sequenceCounts)) nameSequence(node, sequence);
+        return node;
+      },
+      visitWord(words),
+    );
     return [words];
   });
   return [
@@ -857,6 +836,12 @@ const parseEvalSource = (key: EvalKey): EvalParse => {
     )
     ? { kind: "rejected" }
     : { kind: "parsed", sourceFile };
+};
+
+const parseAgentSource = (source: string): EvalParse => {
+  if (isScriptRejected(source)) return { kind: "rejected" };
+  const sourceFile = readScript(source, "agent.js");
+  return sourceFile === undefined ? { kind: "unknown" } : { kind: "parsed", sourceFile };
 };
 
 const FUNCTION_PREFIXES = {
@@ -2441,9 +2426,11 @@ export const compileToJsTla = (
         (file.warning.kind === "commonjs" || !typeless.has(file.warning.manifest)),
     )?.warning;
     if (warning !== undefined) throw warning.stop;
+    const moduleKeys = getModuleKeys(loaded, system);
     const specialized = specialize(
       loaded,
-      getEvalSources(loaded, parseEvalSource, parseFunctionSource, learned),
+      moduleKeys,
+      getEvalSources(loaded, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
       new Set([...runtime.internalKeys, ...model.entries]),
       system.getEnvironmentVariable,
       new Set([
@@ -2479,7 +2466,12 @@ export const compileToJsTla = (
     if (timerValue !== undefined) {
       throw new TlaTypeScriptError("tla-ts can't read the value of setTimeout", timerValue);
     }
-    return { files: loaded, program: specialized, typelessModules: [...typeless.values()] };
+    return {
+      files: loaded,
+      moduleKeys,
+      program: specialized,
+      typelessModules: [...typeless.values()],
+    };
   });
   const files = compiled.files;
   const program = compiled.program;
@@ -2525,6 +2517,7 @@ export const compileToJsTla = (
     (isQueuing && gate.group === "86-promise.tla") ||
     (gate.group === "77-json.tla" && files.some((file) => file.kind === "json")) ||
     (gate.group === "87-eval.tla" && program.evals !== undefined) ||
+    (isRunningAgents && gate.triggers.includes("createRealm")) ||
     (isModule && gate.group === "84" && words.has("TextEncoder")) ||
     [...gate.triggers].some((word) => words.has(word));
   const included = runtime.gates.filter(isIncluded);
@@ -2692,9 +2685,11 @@ export const compileToJsTla = (
         ? `SettleJobs(s) == ${runJobs.replaceAll("p.s", "s")} RunTasks(u.s)`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
+    ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined
       ? []
       : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
+    ...(isRunningAgents ? getAgentDefinitions(program.agents, learned) : []),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -2721,6 +2716,7 @@ export const compileToJsTla = (
   const suspended = suspendDefinitions(
     [...program.definitions, ...hostDefinitions],
     runtime.resumableSteps,
+    program.loopNames,
     suspendingCalls,
   );
   const heapMb = getHeapLimitMb();
@@ -2831,7 +2827,7 @@ export const compileToJsTla = (
   );
   const viewed = new Set(view.module.definitions.map((definition) => definition.name));
   const stubs = leaves.filter((leaf) => viewed.has(leaf.name));
-  const moduleBlocks = getModuleBlocks(files, system);
+  const moduleBlocks = getModuleBlocks(files, compiled.moduleKeys);
   const fileRanks = new Map(
     moduleBlocks
       .flatMap((block, blockIndex) => block.map((file) => ({ file, block: blockIndex })))
@@ -2849,6 +2845,7 @@ export const compileToJsTla = (
   ) => [
     "---- MODULE ProgramCode ----",
     `EXTENDS ${["ESRuntime", ...(model.extensions ?? [])].join(", ")}`,
+    ...program.bases,
     ...blocks.flatMap((block) => [
       ...block.sorted
         .filter((definition) => block.recursive.has(definition.name))
@@ -2876,7 +2873,12 @@ export const compileToJsTla = (
   const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
     const reference = compact(
-      suspendDefinitions(referenceTrees, runtime.resumableSteps, suspendingCalls),
+      suspendDefinitions(
+        referenceTrees,
+        runtime.resumableSteps,
+        program.loopNames,
+        suspendingCalls,
+      ),
     );
     checkReferenceLayout(
       laidOut,

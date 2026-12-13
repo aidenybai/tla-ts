@@ -33,8 +33,8 @@ import { getEnumeratedFactors } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { getRootKey } from "./root-key";
 import { describeNode } from "./describe-expression";
-import { getJavaHashCode } from "./java-hash";
 import { getTlcFingerprint } from "./tlc/fingerprint";
+import { resolveSynonym } from "./tlc/jar-data";
 import {
   compareValues,
   createSetOperation,
@@ -56,9 +56,11 @@ import {
   isCostedSet,
   isElementOfSetLikeTlc,
   isReducibleSet,
+  isTlcEnumerable,
   markStreamedSet,
   someStreamedElement,
   toFiniteSet,
+  toSetEnumLikeTlc,
   type CostedSetValue,
   type IntervalValue,
   type LazySubsets,
@@ -374,24 +376,6 @@ const getStartRange = (location: SourceLocation, last: SourceRange | undefined) 
     end: last.end,
   };
 
-const getHashtableOrder = (definitions: Definition[]) => {
-  let buckets = Array.from({ length: 11 }, (): Definition[] => []);
-  for (let count = 0; count < definitions.length; count++) {
-    const definition = definitions[count];
-
-    if (count >= Math.floor(buckets.length * 0.75)) {
-      const grown = Array.from({ length: buckets.length * 2 + 1 }, (): Definition[] => []);
-      for (let index = buckets.length - 1; index >= 0; index--) {
-        for (const entry of buckets[index])
-          grown[(getJavaHashCode(entry.name) & 0x7fffffff) % grown.length].unshift(entry);
-      }
-      buckets = grown;
-    }
-    buckets[(getJavaHashCode(definition.name) & 0x7fffffff) % buckets.length].unshift(definition);
-  }
-  return buckets.toReversed().flat();
-};
-
 const bindNames = (
   names: string[],
   locals: Local | undefined,
@@ -476,6 +460,7 @@ export const buildCoverage = (
   const walking: Definition[] = [];
   const letBodies = new Map<Expression, Expression>();
   const applications = new Map<Expression, number[]>();
+  const instancedTops = new Map<number, number[]>();
   let unadopted: Expression | undefined;
 
   const resolve = (expression: Expression, name: string, locals: Local | undefined) => {
@@ -694,10 +679,24 @@ export const buildCoverage = (
           }
         }
         if (!environment.boundSubstitutions.lets.has(expression)) {
-          const instanced: number[] = [];
-          for (const definition of getHashtableOrder(expression.definitions)) {
-            // SANY's LetInNode holds the definitions a LET instance exports, not the copies they call.
-            if (definition.name === SELECTION_NAME || isCalledCopy(definition)) continue;
+          const parent = stack.at(-1) ?? -1;
+          const instanced = instancedTops.get(parent) ?? [];
+          instancedTops.set(parent, instanced);
+          // SANY's LetInNode holds the definitions a LET instance exports, not the copies they call or its substitutions.
+          const held = new Map(
+            expression.definitions
+              .filter(
+                (definition) =>
+                  definition.name !== SELECTION_NAME &&
+                  !isCalledCopy(definition) &&
+                  !("isLetSubstitute" in definition),
+              )
+              .map((definition) => [resolveSynonym(definition.name), definition]),
+          );
+          const own = [...held.values()].filter((definition) => !isInstantiated(definition));
+          for (const name of environment.getLetOrder(own, expression.instances ?? [])) {
+            const definition = held.get(name);
+            if (definition === undefined) continue;
             const start = coverage.expressions.length;
             walkDefinition({ definition, scope: inner });
             if (!isInstantiated(definition)) continue;
@@ -1674,7 +1673,7 @@ const chargeIsEmpty = (coverage: Coverage, set: Value): boolean | undefined => {
   }
 };
 
-// TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records or tuples asks isEmpty of each component it finds finite.
+// TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records, tuples or sequences asks isEmpty of each component it finds finite.
 export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
   if (typeof set !== "object") return isFiniteSet(set);
   switch (set.kind) {
@@ -1697,6 +1696,8 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
     case "Subset":
     case "FilteredSet":
       return chargeIsFinite(coverage, set.base);
+    case "SequenceSet":
+      return chargeIsFinite(coverage, set.base) && isChargedEmpty(coverage, set.base);
     case "FunctionSet": {
       const isDomainFinite = chargeIsFinite(coverage, set.domain);
       if (isDomainFinite && isChargedEmpty(coverage, set.domain)) return true;
@@ -1814,6 +1815,35 @@ export const chargeSize = (coverage: Coverage, set: Value): void => {
     case "Subset":
       chargeSize(coverage, set.base);
   }
+};
+
+// TLC's Randomization#RandomSetOfSubsets asks isFinite of S and sizes it as it checks its arguments and again for the probability, then its CoinTossingSubsetEnumerator converts S.
+export const chargeRandomSetOfSubsets = (
+  coverage: Coverage,
+  picks: Value,
+  size: Value,
+  set: Value,
+) => {
+  if (
+    typeof picks !== "number" ||
+    picks < 0 ||
+    typeof size !== "number" ||
+    size < 0 ||
+    !isTlcEnumerable(set) ||
+    !chargeIsFinite(coverage, set)
+  ) {
+    return;
+  }
+  chargeSize(coverage, set);
+  const cardinality = getCardinality(set);
+  if (32 - Math.clz32(picks) > cardinality) {
+    chargeSize(coverage, set);
+    if (picks > 2 ** cardinality) return;
+  }
+  chargeSize(coverage, set);
+  if (cardinality < size) return;
+  chargeSize(coverage, set);
+  toSetEnumLikeTlc(set);
 };
 
 const chargeSubsetElements = (coverage: Coverage, set: SubsetValue) => {

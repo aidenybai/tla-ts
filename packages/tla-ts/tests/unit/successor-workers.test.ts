@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
+import { getHeapStatistics, setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { MessageChannel, Worker } from "node:worker_threads";
 import { describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
@@ -61,7 +63,7 @@ import {
   WORKER_GONE,
   WORKER_READY,
 } from "../../src/successor-control";
-import { createStateDecoder, createStateEncoder } from "../../src/transfer";
+import { createStateDecoder, createStateEncoder, type ObjectBase } from "../../src/transfer";
 import type { PreparedModule } from "../../src/tlc/order";
 import { createEnvironment } from "../../src/environment";
 import type { OperatorLevels } from "../../src/levels";
@@ -148,11 +150,7 @@ const toFunction = (value: Value): FunctionValue => {
   return value;
 };
 
-const getRoundTrip = (
-  states: Value[][],
-  base?: ReadonlyMap<object, number>,
-  readBase?: object[],
-) => {
+const getRoundTrip = (states: Value[][], base?: ObjectBase, readBase?: ObjectBase) => {
   const encoder = createStateEncoder();
   const isEncoded = states.every((state) => encoder.encode(state, base));
   const objectLists: object[][] = [];
@@ -299,7 +297,11 @@ describe("a worker's states", () => {
     const numbers = new Map(trip.objectLists[0].map((object, number) => [object, number]));
     const kept = toFunction(copy[1]).range;
     const successor = [copy[0], createTuple([kept[0], "changed", ...kept.slice(2)]), copy[2]];
-    const read = getRoundTrip([successor], numbers, trip.objects).states[0];
+    const read = getRoundTrip(
+      [successor],
+      createObjectTable(0, { objects: trip.objectLists[0], numbers }),
+      createObjectTable(0, { objects: trip.objects, numbers: new Map() }),
+    ).states[0];
     expect([
       read.map(describeValue),
       read[0] === parent[0],
@@ -328,11 +330,11 @@ describe("a worker's states", () => {
     const workerTable = createObjectTable(0);
     const read = [first, second].map((state) => {
       const encoder = createStateEncoder();
-      expect(encoder.encode(state, searchTable.numbers)).toBe(true);
+      expect(encoder.encode(state, searchTable)).toBe(true);
       addTableObjects(searchTable, encoder.getObjects());
       const encoded = encoder.finish();
       const objectLists: object[][] = [];
-      const copy = createStateDecoder(state.length)(encoded, workerTable.objects, objectLists)[0];
+      const copy = createStateDecoder(state.length)(encoded, workerTable, objectLists)[0];
       addTableObjects(workerTable, objectLists[0] ?? []);
       return { copy, words: encoded.words.length };
     });
@@ -349,6 +351,36 @@ describe("a worker's states", () => {
       true,
       searchTable.objects.length,
     ]);
+  });
+
+  it("written against seeds and a table of later objects are the words one table of all of them writes, across an epoch", () => {
+    const seed = createTuple([1, 2]);
+    const seedEncoder = createStateEncoder();
+    seedEncoder.encodeEach([createTuple([seed, 3])]);
+    const seeds = seedEncoder.getSeeds();
+    const added = createTuple([5, 6]);
+    const states = [
+      [createTuple([seed, added])],
+      [createTuple([added, seed])],
+      [createTuple([seed, added])],
+    ];
+    const resetBefore = 2;
+    let table = createObjectTable(0, seeds);
+    let numbers = new Map(seeds.numbers);
+    const written = states.map((state, index) => {
+      if (index === resetBefore) {
+        table = createObjectTable(1, seeds);
+        numbers = new Map(seeds.numbers);
+      }
+      const encoder = createStateEncoder();
+      encoder.encode(state, table);
+      addTableObjects(table, encoder.getObjects());
+      const oneTable = createStateEncoder();
+      oneTable.encode(state, { seeds: { objects: [], numbers }, objects: [], numbers: new Map() });
+      for (const object of oneTable.getObjects()) numbers.set(object, numbers.size);
+      return [[...encoder.finish().words], [...oneTable.finish().words]];
+    });
+    expect(written.map((pair) => pair[0])).toEqual(written.map((pair) => pair[1]));
   });
 
   it("keep the walk log of a canonical state, for the canonical forms of its steps", () => {
@@ -396,6 +428,28 @@ describe("a worker's states", () => {
       isShared(toFunction(read[0]).range[0]),
       isShared(toFunction(read[2]).range[0]),
     ]).toEqual([[0, 2, 3], [values[0], values[2], values[3]].map(describeValue), true, true]);
+  });
+
+  it("decode values into about the memory of the values they came from", () => {
+    // HACK: Node exposes gc only to a context made after --expose-gc is set, so a heap reading can't collect garbage first otherwise.
+    setFlagsFromString("--expose-gc");
+    const collectGarbage: unknown = runInNewContext("gc");
+    const getUsed = () => {
+      if (typeof collectGarbage === "function") collectGarbage();
+      return getHeapStatistics().used_heap_size;
+    };
+    const start = getUsed();
+    const values = Array.from({ length: 100_000 }, (_value, index) =>
+      createTuple([index, index + 1]),
+    );
+    const made = getUsed() - start;
+    const encoder = createStateEncoder();
+    encoder.encodeEach(values);
+    const encoded = encoder.finish();
+    const decodeStart = getUsed();
+    const read = createStateDecoder(values.length)(encoded)[0];
+    const decoded = getUsed() - decodeStart;
+    expect([read.length, decoded < made * 1.25]).toEqual([values.length, true]);
   });
 
   it("leave to the search a value that the worker can't write as it is", () => {
@@ -780,9 +834,9 @@ describe("a worker's program", () => {
     const encoder = createStateEncoder();
     expect(
       searchValue !== undefined &&
-        encoder.encode([searchValue], createObjectTable(0, encoded.objects).numbers),
+        encoder.encode([searchValue], createObjectTable(0, encoded.seeds)),
     ).toBe(true);
-    const read = createStateDecoder(1)(encoder.finish(), createObjectTable(0, seeds).objects)[0];
+    const read = createStateDecoder(1)(encoder.finish(), createObjectTable(0, seeds))[0];
     expect([workerValue !== undefined, read[0] === workerValue]).toEqual([true, true]);
   });
 
@@ -906,9 +960,9 @@ const expandGridState = async (isPlainPosted: boolean) => {
     strings: getRankedStrings(),
     flags: getValueFlags(),
   } satisfies WorkerStartup);
-  const table = createObjectTable(0, values.objects);
+  const table = createObjectTable(0, values.seeds);
   const encoder = createStateEncoder();
-  if (encoder.encode(state, table.numbers)) addTableObjects(table, encoder.getObjects());
+  if (encoder.encode(state, table)) addTableObjects(table, encoder.getObjects());
   channel.port1.postMessage({
     first: 0,
     epoch: 0,
@@ -950,7 +1004,7 @@ const expandGridState = async (isPlainPosted: boolean) => {
     successors: result?.successors?.map(
       (encoded, position) =>
         encoded !== undefined &&
-        decode(encoded, table.objects)[0].every((value, variable) =>
+        decode(encoded, table)[0].every((value, variable) =>
           valuesEqual(value, expected[position][variable]),
         ),
     ),
