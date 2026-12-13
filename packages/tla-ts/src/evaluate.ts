@@ -1620,6 +1620,13 @@ const isStateWithin = (state: State | undefined, cached: State | undefined) => {
   }
 };
 
+// TLC's LazyValue#getCachedValue, which getNextStatesAppl asks before it enters an operator argument.
+export const hasCachedValue = (thunk: Thunk, context: Context) =>
+  thunk.cache !== undefined &&
+  thunk.control === context.environment.runtime.evalControl &&
+  isStateWithin(context.state, thunk.state) &&
+  isStateWithin(context.next, thunk.next);
+
 // forceThunk keeps this code inline, since V8 runs it up to 2% slower on LetInv when it calls a helper.
 const evaluateCoveredThunk = (thunk: Thunk, context: Context, coverage: Coverage) => {
   const node = coverage.values.get(thunk);

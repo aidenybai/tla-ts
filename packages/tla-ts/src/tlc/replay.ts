@@ -47,6 +47,7 @@ import {
   getSubstituteClosure,
   getUncachedDefinitions,
   getUnchangedVariables,
+  hasCachedValue,
   mapBoundSets,
   NULL_STATE,
   toKeepLazyContext,
@@ -748,7 +749,8 @@ const visitDefined = (
       binding?.kind === "Thunk" &&
       (replay.isEnabled
         ? !binding.isReleased
-        : (binding.cache === undefined || getLetDefinition(expression.name, scope) !== undefined) &&
+        : (!hasCachedValue(binding, context) ||
+            getLetDefinition(expression.name, scope) !== undefined) &&
           getBodyLiteral(binding.expression, replay.environment) === undefined)
     ) {
       const thunkNode = replay.coverage?.values.get(binding) ?? node;
