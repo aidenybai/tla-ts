@@ -489,6 +489,44 @@ export const add = (n: 1 | 2) => {
   });
 });
 
+describe("shares property buckets across steps", () => {
+  it("keeps writes on both sides of a bucket boundary local to each step", async () => {
+    const source = `const scores = { 0: 0, 99: 0, 100: 0, 199: 0, last: 0 };
+export const step = (next: 1 | 2) => {
+  if (scores[0] !== scores.last || scores[99] !== scores[100] ||
+      scores[100] !== scores.last || scores[199] !== 0) throw new Error("stale score");
+  scores[0] = next;
+  scores.last = next;
+  scores[99] = next;
+  scores[100] = next;
+};`;
+    const native = await checkModel(source, "differential");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(native.distinct).toBeGreaterThan(2);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("keeps the earlier keys when a step deletes and reinserts a property", async () => {
+    const source = `const items = { 1: 0, 200: 1, left: 0, right: 1 };
+export const step = (remove: "left" | "right") => {
+  const keys = Object.keys(items).join();
+  if (keys !== "1,200,left,right" && keys !== "1,200,right,left") throw new Error(keys);
+  const value = items[remove];
+  delete items[remove];
+  delete items[200];
+  if (200 in items || remove in items || items[1] !== 0) throw new Error("delete");
+  items[200] = 1;
+  items[remove] = value;
+  if (items.left !== 0 || items.right !== 1 || Object.keys(items)[3] !== remove) throw new Error("value");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("runs a module's top level natively", () => {
   const getSource = (most: number) =>
     `const table: Record<string, number> = {};
