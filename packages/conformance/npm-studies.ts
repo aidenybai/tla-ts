@@ -9810,4 +9810,165 @@ index 7794af9..c06d5c2 100644
            return \`[\${this.offsetName()}]\`
 `,
   },
+  {
+    name: "xstate",
+    version: "5.33.5",
+    file: "packages/core/src/mapState.ts",
+    line: 78,
+    project: "XState",
+    title: "XState put a general label ahead of a more specific one",
+    summary:
+      "A music player showed `Player` instead of `Muted`. Changing the order of two parallel states changed the first label.",
+    example:
+      "A player tracks playback and sound in parallel. The interface takes the first label from `mapState()`, which promises the most specific match first. With playback first in the definition, the root label `Player` came before `Muted`. Putting sound first gave `Muted` for the same settings.",
+    cause:
+      "XState walked up to the root after visiting the first active branch. It ran the root mapper before it reached the second branch. The patch sorts a copy of the active nodes by depth. It runs the most specific mappers first and leaves the snapshot untouched.",
+    action: "display(false, true)",
+    observation: "label",
+    actual: "Player",
+    expected: "Muted",
+    invariant: "showsMute",
+    property:
+      "Node tries both branch orders, with and without a root label. The sound stays muted in all four cases. The first label should always be `Muted`.",
+    trace: String.raw`State 1: <Initial predicate>
+label = "Muted"
+
+State 2: <display(FALSE,TRUE)>
+label = "Player"`,
+    states: 1,
+    bundle: "browser",
+    entry: "packages/core/src/index.ts",
+    record: `import { createActor, createMachine, mapState } from "./module.js";
+
+const playback = { initial: "playing", states: { playing: {} } };
+const sound = { initial: "muted", states: { muted: {} } };
+const results = [];
+for (const states of [{ playback, sound }, { sound, playback }]) {
+  const machine = createMachine({ type: "parallel", states });
+  const snapshot = createActor(machine).getSnapshot();
+  for (const showPlayer of [false, true]) {
+    const labels = mapState(snapshot, {
+      map: showPlayer ? () => "Player" : undefined,
+      states: { sound: { states: { muted: { map: () => "Muted" } } } },
+    });
+    results.push(labels[0].result);
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let label = "Muted";
+
+export const display = (soundFirst: boolean, showPlayer: boolean) => {
+  label = outputs[(soundFirst ? 2 : 0) + (showPlayer ? 1 : 0)];
+};
+
+export const showsMute = () => label === "Muted";`,
+    patch: `diff --git a/packages/core/src/mapState.ts b/packages/core/src/mapState.ts
+index a584b2f..e90180d 100644
+--- a/packages/core/src/mapState.ts
++++ b/packages/core/src/mapState.ts
+@@ -1,4 +1,3 @@
+ import { MachineSnapshot } from './State.ts';
+-import { isAtomicStateNode } from './stateUtils.ts';
+ import { AnyMachineSnapshot, AnyStateNode, StateSchema } from './types.ts';
+\x20
+@@ -74,17 +73,12 @@ export function mapState<T extends AnyMachineSnapshot, TResult>(
+   };
+\x20
+-  const visited = new Set<AnyStateNode>();
++  const active = snapshot.nodes
++    .slice()
++    .sort((first, second) => second.path.length - first.path.length);
+\x20
+-  for (const atomicNode of snapshot.nodes.filter(isAtomicStateNode)) {
+-    let current: AnyStateNode | undefined = atomicNode;
+-    while (current && !visited.has(current)) {
+-      visited.add(current);
+-
+-      const nodeMapper = findMapper(mapper, current.path);
+-      if (nodeMapper?.map) {
+-        results.push({ stateNode: current, result: nodeMapper.map(snapshot) });
+-      }
+-
+-      current = current.parent;
++  for (const stateNode of active) {
++    const nodeMapper = findMapper(mapper, stateNode.path);
++    if (nodeMapper?.map) {
++      results.push({ stateNode, result: nodeMapper.map(snapshot) });
+     }
+   }
+`,
+  },
+  {
+    name: "zustand",
+    version: "5.1.0",
+    slug: "zustand-symbols",
+    file: "src/vanilla/shallow.ts",
+    line: 71,
+    project: "Zustand",
+    title: "Zustand missed a new score under a symbol key",
+    summary:
+      "A scoreboard stored a score under a symbol. Changing the score from one to two left the two snapshots equal according to `shallow()`.",
+    example:
+      "A scoreboard gives each plugin its own key. The score is a number on the top level of a plain object. [Zustand's comparison](https://zustand.docs.pmnd.rs/reference/apis/shallow) noticed a change from one to two with a string key. With an enumerable symbol key, it reported that the snapshots matched. A selector using `useShallow()` could keep the old score.",
+    cause:
+      "`Object.entries()` skips symbol keys. The patch reads the object's own keys with `Reflect.ownKeys()` and keeps the enumerable ones. The existing comparison then checks both string and symbol keys.",
+    action: "compare(true, true)",
+    observation: "matches",
+    actual: true,
+    expected: false,
+    invariant: "seesScore",
+    property:
+      "Node compares two snapshots with a string or a symbol as the score key. The model expects them to match exactly when both scores are one.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ matches = TRUE
+/\ didChange = FALSE
+
+State 2: <compare(TRUE,TRUE)>
+/\ matches = TRUE
+/\ didChange = TRUE`,
+    states: 2,
+    bundle: "browser",
+    record: `import { shallow } from "./module.js";
+
+const results = [];
+for (const key of ["score", Symbol("score")]) {
+  const first = { team: "Red", [key]: 1 };
+  for (const score of [1, 2]) {
+    results.push(shallow(first, { team: "Red", [key]: score }));
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let matches = true;
+let didChange = false;
+
+export const compare = (useSymbol: boolean, addPoint: boolean) => {
+  didChange = addPoint;
+  matches = outputs[(useSymbol ? 2 : 0) + (addPoint ? 1 : 0)];
+};
+
+export const seesScore = () => matches !== didChange;`,
+    patch: `diff --git a/src/vanilla/shallow.ts b/src/vanilla/shallow.ts
+index 2621ef8..1d382b2 100644
+--- a/src/vanilla/shallow.ts
++++ b/src/vanilla/shallow.ts
+@@ -68,7 +68,11 @@ export function shallow<T>(valueA: T, valueB: T): boolean {
+   }
+   // assume plain objects
++  const entries = (value: object): [PropertyKey, unknown][] =>
++    Reflect.ownKeys(value)
++      .filter((key) => Object.prototype.propertyIsEnumerable.call(value, key))
++      .map((key) => [key, Reflect.get(value, key)])
+   return compareEntries(
+-    { entries: () => Object.entries(valueA) },
+-    { entries: () => Object.entries(valueB) },
++    { entries: () => entries(valueA) },
++    { entries: () => entries(valueB) },
+   )
+ }
+`,
+  },
 ];
