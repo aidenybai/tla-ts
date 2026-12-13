@@ -1289,6 +1289,13 @@ IsTwo == x \\in {2, 3}
       `${NEXT_FOUND} 2.\nline 8, col 67 to line 8, col 67`,
       75,
     ],
+    [
+      "x = 0",
+      "(LET F(w) == w[1] /\\ w IN LET f == [i \\in 1..2 |-> TRUE] IN F(f))",
+      "TRUE",
+      `${NEXT_FOUND} <<TRUE, TRUE>>.\nline 8, col 53 to line 8, col 53`,
+      75,
+    ],
     ["x = 0", "(x < 2 \\/ H(x))", "TRUE", `${NEXT_FOUND} 0.\nline 8, col 44 to line 8, col 44`, 75],
     [
       "x \\in 0..3 /\\ G(x)",
