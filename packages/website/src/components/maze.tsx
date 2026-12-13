@@ -1,9 +1,9 @@
 import { IconBug } from "@pierre/icons";
-import { useInView } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { useInView } from "@/hooks/use-in-view";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { Search } from "@/lib/search";
 import { MazeBoard } from "./maze-board";
@@ -98,7 +98,7 @@ export const Maze = (props: MazeProps) => {
         tabIndex={0}
         className={cn(
           "rounded-xl outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white max-sm:[--board:min(9rem,50cqw)] max-[22.5rem]:[--board:40cqw]",
-          "max-sm:relative max-sm:z-10 max-sm:m-0.5 max-sm:rounded-xl max-sm:bg-linear-to-b max-sm:from-crt-case max-sm:to-crt-case-deep max-sm:p-1.5 max-sm:pb-0 max-sm:shadow-raised max-sm:ring-1 max-sm:ring-black/50 max-sm:transition-[width,margin] max-sm:duration-500 max-sm:ease-(--ease-out) motion-reduce:transition-none max-sm:dark:ring-white/10",
+          "max-sm:relative max-sm:z-10 max-sm:m-0.5 max-sm:rounded-xl max-sm:bg-linear-to-b max-sm:from-crt-case max-sm:to-crt-case-deep max-sm:p-1.5 max-sm:pb-0 max-sm:shadow-raised max-sm:ring-1 max-sm:ring-black/15 max-sm:transition-[width,margin] max-sm:duration-500 max-sm:ease-(--ease-out) motion-reduce:transition-none max-sm:dark:ring-white/10",
           props.isZoomed
             ? "max-sm:mb-[calc((var(--board)-100cqw)*0.95+2px)] max-sm:w-[calc(100cqw-4px)]"
             : "max-sm:w-[calc(var(--board)-4px)]",

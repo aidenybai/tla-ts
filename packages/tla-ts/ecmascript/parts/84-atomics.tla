@@ -92,11 +92,19 @@ DoWait(s, mode, ta, index, value, timeout) ==
      IN IF expectedValue # witness THEN result(cap.s, False, SV("not-equal"))
         ELSE IF mode = "async" /\ isZero THEN result(cap.s, False, SV("timed-out"))
         ELSE IF mode = "async" THEN
-          result([cap.s EXCEPT !.waiters = Append(@, [buffer |-> buffer, byteIndex |-> Val(byteIndex),
+          result([cap.s EXCEPT !.waiters = Append(@, [buffer |-> WaiterBuffer(cap.s, buffer), byteIndex |-> Val(byteIndex),
                                                       capability |-> Val(cap), deadline |-> deadline])],
                  True, Val(cap).promise)
-        ELSE IF isInfinite THEN Unsupported(t.s, N("Unsupported: Atomics.wait with no agent to notify it"))
-        ELSE result(PassTime(t.s, deadline), False, SV("timed-out"))
+        ELSE BlockWaiter(t.s, buffer, Val(byteIndex), isInfinite, deadline)
+
+\* The end of a synchronous wait on the block of buffer at byteIndex. No other agent can notify it,
+\* so it times out at deadline, or never ends where isInfinite.
+BlockWaiter(s, buffer, byteIndex, isInfinite, deadline) ==
+  IF isInfinite THEN Unsupported(s, N("Unsupported: Atomics.wait with no agent to notify it"))
+  ELSE Ok(PassTime(s, deadline), SV("timed-out"))
+
+\* The buffer whose block a waiter waits on.
+WaiterBuffer(s, buffer) == buffer
 
 \* The state with the clock moved on to time, when time is later and the clock can hold it.
 PassTime(s, time) ==
@@ -150,7 +158,8 @@ AtomicsProperties ==
      GlobalLink("Atomics", N("Atomics")) >>
 
 \* The Atomics functions (§25.4.4 to §25.4.17).
-AtomicsBuiltin(s, f, m, this, args, nt) ==
+AtomicsBuiltin(s, f, m, this, args, nt) == AtomicsOperation(s, m, args)
+AtomicsOperation(s, m, args) ==
   LET a1 == Arg(args, 1)
       a2 == Arg(args, 2)
       a3 == Arg(args, 3)
@@ -189,7 +198,7 @@ AtomicsBuiltin(s, f, m, this, args, nt) ==
          LET count == IF a3 = Undefined THEN Ok(byteIndex.s, Num(PosInf)) ELSE ToIntegerOrInfinity(byteIndex.s, a3) IN
          IF IsAbrupt(count) THEN count
          ELSE IF ~IsSharedArrayBuffer(count.s, O(count.s, a1).slots.buffer) THEN Ok(count.s, IntV(0))
-         ELSE LET r == NotifyWaiters(count.s, O(count.s, a1).slots.buffer, Val(byteIndex), Val(count).value)
+         ELSE LET r == NotifyWaiters(count.s, WaiterBuffer(count.s, O(count.s, a1).slots.buffer), Val(byteIndex), Val(count).value)
               IN Ok(r.s, IntV(r.count))
     [] m = "wait" -> DoWait(s, "sync", a1, a2, a3, Arg(args, 4))
     [] m = "waitAsync" -> DoWait(s, "async", a1, a2, a3, Arg(args, 4))

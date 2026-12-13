@@ -833,6 +833,23 @@ it.each([
   },
 );
 
+it("reports running out of memory in the initial states as too many of them, as TLC's DFIDModelChecker does", () => {
+  const messages: string[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in [1 .. 2147483647 -> {1}]\nNext == x' = x\n====",
+    config: "INIT Init\nNEXT Next",
+    maxDepth: 3,
+    onOutput: (output) => {
+      if (output.kind === "message") messages.push(output.message);
+    },
+  });
+  expect([exitCode, messages]).toEqual([
+    255,
+    ["Out Of Memory. There are probably too many initial states."],
+  ]);
+});
+
 it("evaluates a postcondition under -dfid with the -1 that TLCGet reports for DFID's statistics", () => {
   expect(checkPostcondition("POSTCONDITION Stats", 9)).toEqual([
     0,
@@ -852,5 +869,23 @@ it("stops at a _POSSIBLE predicate that fails under -dfid as TLC's DFIDWorker st
       "The behavior up to this point is:",
       "3 states generated, 1 distinct states found.",
     ],
+  ]);
+});
+
+it("ranks the seed and fingerprint polynomial of the config record TLC creates with the checker", () => {
+  const printed: string[] = [];
+  checkDepthFirst({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLE x\nASSUME PrintT({ToString(1 + 6), ToString(1 + 4), ToString(1 + 2)})\nASSUME PrintT({"-79925955" \\o "1", "-79925955" \\o "65342442794"})\nASSUME PrintT({"bf" \\o "x", "bf" \\o "s", "simulat" \\o "f", "simulat" \\o "e", "rando" \\o "n", "rando" \\o "m"})\nInit == x = 0\nNext == UNCHANGED x\n====',
+    config: "INIT Init\nNEXT Next",
+    maxDepth: 2,
+    seed: 5n,
+    onPrint: (text) => printed.push(text),
+    onOutput: () => {},
+  });
+  expect(printed).toEqual([
+    '{"5", "7", "3"}',
+    '{"-7992595565342442794", "-799259551"}',
+    '{"bfs", "bfx", "simulatf", "simulate", "randon", "random"}',
   ]);
 });

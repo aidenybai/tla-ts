@@ -215,39 +215,54 @@ const TourBrace = (props: BraceProps) => (
   </svg>
 );
 
+const getBelowWidth = (bounds: Bounds) => Math.min(NOTE_PX, bounds.rootWidth - 2 * EDGE_PX);
+
+const getBelowNoteTop = (note: string, bounds: Bounds) =>
+  Math.min(
+    bounds.bottom + BRACE_PX + 12,
+    bounds.rootHeight - CONTROLS_PX - getNoteHeight(note, getBelowWidth(bounds)),
+  );
+
 interface StickerProps {
   sticker: Sticker;
   isShown: boolean;
+  top?: number;
 }
 
-const TourSticker = (props: StickerProps) => (
-  <div
-    className={cn(
-      "absolute bottom-12 left-0 flex items-center gap-1 transition-[translate,rotate] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] motion-reduce:transition-none starting:-translate-x-full starting:-rotate-12",
-      !props.isShown &&
-        "-translate-x-full -rotate-12 duration-300 ease-[cubic-bezier(0.645,0.045,0.355,1)]",
-    )}
-  >
-    <img
-      src={props.sticker.src}
-      width={props.sticker.width}
-      height={props.sticker.height}
-      alt=""
-      className="-ml-3 h-auto w-28 rotate-6 max-[23rem]:w-20 sm:short:w-24 sm:tall:w-40"
-    />
-    <svg viewBox="0 0 48 24" className="w-12 shrink-0 fill-none stroke-muted-foreground stroke-2">
-      <path
-        d="M46,16C34,5 16,5 3,14M13,13L3,14L7,4"
-        pathLength={1}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeDasharray={1}
-        className="motion-safe:animate-draw-in"
+const TourSticker = (props: StickerProps) => {
+  const [top, setTop] = useState(props.top);
+  if (props.top !== undefined && props.top !== top) setTop(props.top);
+  return (
+    <div
+      style={top === undefined ? undefined : { top, bottom: CONTROLS_PX }}
+      className={cn(
+        "absolute left-0 flex gap-1 transition-[translate,rotate] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] motion-reduce:transition-none starting:-translate-x-full starting:-rotate-12",
+        top === undefined ? "bottom-12 items-center" : "items-start overflow-hidden",
+        !props.isShown &&
+          "-translate-x-full -rotate-12 duration-300 ease-[cubic-bezier(0.645,0.045,0.355,1)]",
+      )}
+    >
+      <img
+        src={props.sticker.src}
+        width={props.sticker.width}
+        height={props.sticker.height}
+        alt=""
+        className="-ml-3 h-auto w-28 rotate-6 max-[23rem]:w-20 sm:short:w-24 sm:tall:w-40"
       />
-    </svg>
-    <TourNote text={props.sticker.note} className="rotate-2" />
-  </div>
-);
+      <svg viewBox="0 0 48 24" className="w-12 shrink-0 fill-none stroke-muted-foreground stroke-2">
+        <path
+          d="M46,16C34,5 16,5 3,14M13,13L3,14L7,4"
+          pathLength={1}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={1}
+          className="motion-safe:animate-draw-in"
+        />
+      </svg>
+      <TourNote text={props.sticker.note} className="rotate-2" />
+    </div>
+  );
+};
 
 interface CalloutProps {
   step: TourStep;
@@ -261,7 +276,7 @@ const TourCallout = (props: CalloutProps) => {
   const width = bounds.right - bounds.left;
   const height = bounds.bottom - bounds.top;
   const floor = bounds.rootHeight - CONTROLS_PX;
-  const belowWidth = Math.min(NOTE_PX, bounds.rootWidth - 2 * EDGE_PX);
+  const belowWidth = getBelowWidth(bounds);
   const beforeWidth = width - 64;
   const sideWidth = Math.min(SIDE_NOTE_PX, bounds.left - BRACE_PX - 30);
   const place =
@@ -326,10 +341,7 @@ const TourCallout = (props: CalloutProps) => {
                   bounds.rootWidth - belowWidth - EDGE_PX,
                 ),
               ),
-              top: Math.min(
-                bounds.bottom + BRACE_PX + 12,
-                floor - getNoteHeight(step.note, belowWidth),
-              ),
+              top: getBelowNoteTop(step.note, bounds),
               width: belowWidth,
             }}
             className="absolute -rotate-1 text-center"
@@ -722,6 +734,13 @@ export const Tour = (props: TourProps) => {
                 key={innerStep.startsAt}
                 sticker={innerStep.sticker}
                 isShown={props.step === index}
+                top={
+                  innerStep.place === "below" && shown?.step === index
+                    ? getBelowNoteTop(innerStep.note, shown.bounds) +
+                      getNoteHeight(innerStep.note, getBelowWidth(shown.bounds)) +
+                      8
+                    : undefined
+                }
               />
             ),
         )}
