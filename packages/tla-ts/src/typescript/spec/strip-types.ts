@@ -292,11 +292,11 @@ const getParseError = (node: ts.Node) => {
   }
 };
 
-const CONDITIONAL_ARROW = "an arrow with a return type in a conditional expression";
-
-const hasConditionalAncestor = (node: ts.Node) => {
-  for (let parent = node.parent; parent !== undefined; parent = parent.parent) {
-    if (ts.isConditionalExpression(parent)) return true;
+// Node's parser parses an arrow with a return type speculatively anywhere inside a conditional expression's branch (swc expr.rs:2647).
+const isInConditionalBranch = (node: ts.Node) => {
+  for (let child = node, parent = node.parent; parent !== undefined; parent = parent.parent) {
+    if (ts.isConditionalExpression(parent) && child !== parent.condition) return true;
+    child = parent;
   }
   return false;
 };
@@ -311,9 +311,9 @@ const getSpeculativeRegion = (node: ts.Node) => {
       ts.isArrowFunction(parent) &&
       parent.type !== undefined &&
       child === parent.body &&
-      hasConditionalAncestor(parent)
+      isInConditionalBranch(parent)
     )
-      return CONDITIONAL_ARROW;
+      return "an arrow with a return type in a conditional expression";
     if (
       (ts.isCallExpression(parent) ||
         ts.isNewExpression(parent) ||
@@ -348,16 +348,7 @@ const getSyntaxName = (node: ts.Node) =>
 
 const findParseError = (node: ts.Node): TlaStrippingError | undefined => {
   const error = getParseError(node);
-  if (error !== undefined) {
-    const region = getSpeculativeRegion(node);
-    if (region === undefined) return error;
-    if (region === CONDITIONAL_ARROW) {
-      throw new TlaTypeScriptError(
-        `tla-ts can't tell how Node treats ${getSyntaxName(node)} inside ${region}`,
-        node,
-      );
-    }
-  }
+  if (error !== undefined && getSpeculativeRegion(node) === undefined) return error;
   return ts.forEachChild(node, findParseError);
 };
 
@@ -391,9 +382,8 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   const checkParseError = (node: ts.Node, isErased: boolean) => {
     const error = getParseError(node);
     if (error === undefined) return;
-    const region = getSpeculativeRegion(node);
-    if (region === undefined) throw findParseError(sourceFile) ?? error;
-    if (!isErased || region === CONDITIONAL_ARROW) speculative ??= node;
+    if (getSpeculativeRegion(node) === undefined) throw findParseError(sourceFile) ?? error;
+    if (!isErased) speculative ??= node;
   };
   const checkErased = (
     node: ts.Node,

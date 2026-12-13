@@ -730,6 +730,14 @@ describe("the CLI with TypeScript files", () => {
         "a with statement in the body of an arrow with a return type",
         "export const f = (a: number): number => {\n  with (Math) {}\n  return a;\n};\n",
       ],
+      [
+        "an enum before a with statement that Node's parser ignores in a conditional expression",
+        "enum E { A }\nexport const x = Math.random() > 2 ? (a: number): number => {\n  with (Math) {}\n  return a;\n} : 0;\n",
+      ],
+      [
+        "a with statement in a conditional expression's condition after an enum",
+        "enum E { A }\nexport const x = ((a: number): number => {\n  with (Math) {}\n  return a;\n}) ? 1 : 0;\n",
+      ],
     ])("reports %s", (_title, source) => {
       const [node, cli] = getRun({ "a.ts": source });
       expect(node[0]).toBe(1);
@@ -811,6 +819,10 @@ describe("the CLI with TypeScript files", () => {
       [
         "a parameter property in an exported abstract class's abstract method",
         "export abstract class C { abstract m(public a: number): void; }\nexport const run = (): number => 1;\n",
+      ],
+      [
+        "a parameter property in a type in a conditional expression's arrow",
+        "const g = [].length > 0 ? (a: number): number => {\n  let f: (public b: number) => void;\n  return a;\n} : 0;\nexport const run = (): number => 1;\n",
       ],
     ])("runs %s, which Node strips", (_title, source) => {
       const [node, cli] = getRun({ "a.ts": source });
