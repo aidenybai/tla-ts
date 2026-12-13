@@ -50,6 +50,8 @@ export const getExportCounts = (sourceFile: ts.SourceFile, model: CountedModel |
       : undefined
     : model.exportCounts;
 
+export const SKIPPED_EXPORT = "tla-ts calls no ";
+
 export const getExportLines = (counts: ExportCounts, name: string) => {
   const reasons =
     counts.called === 0

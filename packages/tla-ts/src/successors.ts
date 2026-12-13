@@ -38,11 +38,14 @@ import {
   getQuantifierElements,
   getReevaluatedDefinitions,
   getStartupValue,
+  getStaticVariableIndex,
   getSubstituteClosure,
   getUnassignedVariables,
   getUncachedDefinitions,
   getUnchangedVariables,
+  toEnabledUnchangedOrder,
   getZeroArityBody,
+  hasCachedValue,
   isActionCompositionEnabled,
   isUnchangedState,
   lookupScope,
@@ -133,7 +136,7 @@ export type Runner = (
 type Conjunct = { expression: Expression } & (
   | { kind: "Guard" }
   | { kind: "Assign"; index: number; value: Expression }
-  | { kind: "Unchanged"; variables: UnchangedVariable[] }
+  | { kind: "Unchanged"; variables: UnchangedVariable[]; enabledVariables: UnchangedVariable[] }
   | { kind: "Branch"; runner: Runner }
 );
 
@@ -216,24 +219,6 @@ const getRunner = (expression: Expression, environment: Environment, isInit: boo
   return runner;
 };
 
-const getStaticVariableIndex = (
-  expression: Expression,
-  environment: Environment,
-  isPrimed: boolean,
-  visited = new Set<Definition>(),
-): number | undefined => {
-  if (expression.kind === "Prime" && isPrimed) {
-    return getStaticVariableIndex(expression.expression, environment, false, visited);
-  }
-  if (expression.kind !== "Identifier" || isLocallyResolved(expression)) return undefined;
-  const index = environment.variableIndex.get(expression.name);
-  if (index !== undefined) return isPrimed ? undefined : index;
-  const definition = getZeroArityBody(expression.name, environment);
-  if (!definition || visited.has(definition)) return undefined;
-  visited.add(definition);
-  return getStaticVariableIndex(definition.body, environment, isPrimed, visited);
-};
-
 const getAssignableIndex = (target: Expression, environment: Environment, isInit: boolean) =>
   getStaticVariableIndex(target, environment, !isInit);
 
@@ -252,6 +237,9 @@ const getRuntimeVariableIndex = (
 ): number | undefined => {
   if (expression.kind === "Prime" && isPrimed) {
     return getRuntimeVariableIndex(expression.expression, scope, partial, run, false);
+  }
+  if (expression.kind === "Label") {
+    return getRuntimeVariableIndex(expression.body, scope, partial, run, isPrimed);
   }
   if (expression.kind === "Let") {
     const letScope = bindDefinitions(expression.definitions, getContext(run, scope, partial));
@@ -488,7 +476,10 @@ const toConjunct = (
   }
   if (!isInit && expression.kind === "Unchanged") {
     const variables = getUnchangedVariables(expression.expression, environment);
-    if (variables) return { kind: "Unchanged", expression, variables };
+    const enabledVariables = getUnchangedVariables(expression.expression, environment, true);
+    if (variables && enabledVariables) {
+      return { kind: "Unchanged", expression, variables, enabledVariables };
+    }
   }
   if (isGuard(expression, environment, isInit)) return { kind: "Guard", expression };
   return { kind: "Branch", expression, runner: getRunner(expression, environment, isInit) };
@@ -519,6 +510,8 @@ const compileConjunction = (
   isInit: boolean,
 ): Runner => {
   const conjuncts = operands.map((operand) => toConjunct(operand, environment, isInit));
+  // TLC's Tool#getNextStatesAllAssigned passes each element of an UNCHANGED tuple to processUnchanged, which warns, instead of evaluating it.
+  const isUnchangedElements = operands.some((operand) => isUnchangedWrapper(operand, environment));
   const evaluators: (Evaluator | undefined)[] = [];
   const restEvaluators: (Evaluator | undefined)[] = [];
   const runFrom = (
@@ -531,7 +524,7 @@ const compileConjunction = (
   ): void => {
     let current = partial;
     let context: Context | undefined;
-    const isShortcut = isAssignedShortcut(run);
+    const isShortcut = !isUnchangedElements && isAssignedShortcut(run);
     for (let index = start; index < conjuncts.length; index++) {
       if (index > 0 && isShortcut && isComplete(current)) {
         context ??= getContext(run, scope, current);
@@ -579,7 +572,7 @@ const compileConjunction = (
         const state = run.current;
         if (!state) return;
         let unchanged: State | undefined;
-        for (const variable of conjunct.variables) {
+        for (const variable of run.isEnabled ? conjunct.enabledVariables : conjunct.variables) {
           const value =
             state[variable.index] ?? evaluate(variable.expression, getContext(run, scope, current));
           const assigned = (unchanged ?? current)[variable.index];
@@ -684,20 +677,37 @@ const compileMembership = (
   };
 };
 
-const getUnchangedWrapper = (expression: Expression, environment: Environment): Expression => {
-  const cached = environment.unchangedWrappers.get(expression);
+const getUnchangedWrapper = (
+  expression: Expression,
+  environment: Environment,
+  isEnabled: boolean,
+): Expression => {
+  const wrappers =
+    isEnabled && expression.kind === "Tuple"
+      ? environment.enabledUnchangedWrappers
+      : environment.unchangedWrappers;
+  const cached = wrappers.get(expression);
   if (cached) return cached;
   const wrapper: Expression =
     expression.kind === "Tuple"
       ? {
           kind: "And",
-          operands: expression.elements.map((element) => getUnchangedWrapper(element, environment)),
+          operands: (isEnabled
+            ? toEnabledUnchangedOrder(expression.elements)
+            : expression.elements
+          ).map((element) => getUnchangedWrapper(element, environment, isEnabled)),
           location: expression.location,
         }
       : { kind: "Unchanged", expression, location: expression.location };
-  environment.unchangedWrappers.set(expression, wrapper);
+  wrappers.set(expression, wrapper);
   return wrapper;
 };
+
+const isUnchangedWrapper = (expression: Expression, environment: Environment): boolean =>
+  expression.kind === "And"
+    ? expression.operands.some((operand) => isUnchangedWrapper(operand, environment))
+    : expression.kind === "Unchanged" &&
+      environment.unchangedWrappers.get(expression.expression) === expression;
 
 const compileDynamicAssignment = (
   expression: Expression & { kind: "Apply" },
@@ -771,14 +781,11 @@ const compileEnabledUnchanged = (
   return (run, scope, partial, action, isFixed, onComplete) => {
     const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
     if (index === undefined && definition) {
-      getRunner(getUnchangedWrapper(definition.body, environment), environment, false)(
-        run,
-        undefined,
-        partial,
-        action,
-        isFixed,
-        onComplete,
-      );
+      getRunner(
+        getUnchangedWrapper(definition.body, environment, run.isEnabled),
+        environment,
+        false,
+      )(run, undefined, partial, action, isFixed, onComplete);
       return;
     }
     if (index === undefined) {
@@ -800,10 +807,23 @@ const compileEnabledUnchanged = (
 };
 
 const compileUnchanged = (expression: Expression, environment: Environment): Runner => {
-  const unchanged = getUnchangedWrapper(expression, environment);
-  if (getUnchangedVariables(expression, environment))
-    return compileConjunction([unchanged], environment, false);
-  if (expression.kind === "Tuple") return getRunner(unchanged, environment, false);
+  const unchanged = getUnchangedWrapper(expression, environment, false);
+  const isVariables = getUnchangedVariables(expression, environment) !== undefined;
+  if (isVariables || expression.kind === "Tuple") {
+    const compileWrapper = (wrapper: Expression) =>
+      isVariables
+        ? compileConjunction([wrapper], environment, false)
+        : getRunner(wrapper, environment, false);
+    const runner = compileWrapper(unchanged);
+    if (expression.kind !== "Tuple") return runner;
+    const enabled = compileWrapper(getUnchangedWrapper(expression, environment, true));
+    return (run, scope, partial, action, isFixed, onComplete) =>
+      (run.isEnabled ? enabled : runner)(run, scope, partial, action, isFixed, onComplete);
+  }
+  const definition =
+    expression.kind === "Identifier" && !isLocallyResolved(expression)
+      ? getZeroArityBody(expression.name, environment)
+      : undefined;
   const runner: Runner = (run, scope, partial, action, isFixed, onComplete) => {
     const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
     if (index !== undefined) {
@@ -825,19 +845,16 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
     const binding =
       expression.kind === "Identifier" ? lookupScope(scope, expression.name) : undefined;
     if (binding?.kind === "Thunk" && !binding.isReleased) {
-      getRunner(getUnchangedWrapper(binding.expression, environment), environment, false)(
-        run,
-        binding.scope,
-        partial,
-        action,
-        isFixed,
-        onComplete,
-      );
+      getRunner(
+        getUnchangedWrapper(binding.expression, environment, run.isEnabled),
+        environment,
+        false,
+      )(run, binding.scope, partial, action, isFixed, onComplete);
       return;
     }
     const local = binding?.kind === "Operator" ? binding.operator : undefined;
     if (local?.kind === "Closure" && local.params.length === 0) {
-      getRunner(getUnchangedWrapper(local.body, environment), environment, false)(
+      getRunner(getUnchangedWrapper(local.body, environment, run.isEnabled), environment, false)(
         run,
         local.scope,
         partial,
@@ -847,11 +864,24 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
       );
       return;
     }
+    // Deviation from TLC: Tool#processUnchanged takes the SubstInNode of an instance's definition for an expression and fails on an unassigned variable.
+    if (!binding && definition && getStartupValue(definition, environment) === undefined) {
+      getRunner(
+        getUnchangedWrapper(definition.body, environment, run.isEnabled),
+        environment,
+        false,
+      )(run, undefined, partial, action, isFixed, onComplete);
+      return;
+    }
     const context = getContext(run, scope, partial);
     if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
       const substitute = getSubstituteClosure(expression, scope);
       if (substitute) {
-        getRunner(getUnchangedWrapper(substitute.body, environment), environment, false)(
+        getRunner(
+          getUnchangedWrapper(substitute.body, environment, run.isEnabled),
+          environment,
+          false,
+        )(
           run,
           bindOperatorArguments(substitute, expression.args, context),
           partial,
@@ -870,14 +900,11 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
       return;
     }
     const application = bindUnchangedApplication(expression, context, isHeld);
-    getRunner(getUnchangedWrapper(application.body, environment), environment, false)(
-      run,
-      application.scope,
-      partial,
-      action,
-      isFixed,
-      onComplete,
-    );
+    getRunner(
+      getUnchangedWrapper(application.body, environment, run.isEnabled),
+      environment,
+      false,
+    )(run, application.scope, partial, action, isFixed, onComplete);
   };
   return environment.enabledSubstitutions.has(expression)
     ? compileEnabledUnchanged(expression, environment, runner)
@@ -965,15 +992,23 @@ const compileIdentifier = (
     isInit && !isLocallyResolved(expression)
       ? environment.variableIndex.get(expression.name)
       : undefined;
+  const isDefinitionReference = expression.resolution?.isDefinition === true;
   let bodyRunner: Runner | undefined;
   let calledRunner: Runner | undefined;
   return (run, scope, partial, action, isFixed, onComplete) => {
     const binding = lookupScope(scope, expression.name);
-    // TLC's getNextStates takes a LET definition's literal body as a value, where enabled enters it.
+    // TLC's getNextStates takes a LET definition's literal body and an argument's LazyValue#getCachedValue as a value, where enabled enters both.
+    const isCached =
+      binding?.kind === "Thunk" &&
+      !binding.isReleased &&
+      !isDefinitionReference &&
+      !run.isEnabled &&
+      hasCachedValue(binding, getContext(run, scope, partial));
     if (
       binding?.kind === "Thunk" &&
       !binding.isReleased &&
-      (run.isEnabled || getBodyLiteral(binding.expression, environment) === undefined)
+      (run.isEnabled ||
+        (!isCached && getBodyLiteral(binding.expression, environment) === undefined))
     ) {
       getRunner(binding.expression, environment, isInit)(
         run,
@@ -1004,7 +1039,8 @@ const compileIdentifier = (
       binding?.kind === "Value"
         ? binding.value
         : binding?.kind === "Thunk"
-          ? getBodyLiteral(binding.expression, environment)
+          ? (getBodyLiteral(binding.expression, environment) ??
+            (isCached ? binding.cache : undefined))
           : undefined;
     if (boundValue !== undefined && typeof boundValue !== "boolean") {
       throw createBoundValueError(run, expression, boundValue);
@@ -1488,12 +1524,21 @@ const compileAction = (
           if (!isHeld) onComplete(nextPartial, nextAction);
         });
     }
-    case "BoxAction":
-      return compileDisjunction(
-        [expression.action, getUnchangedWrapper(expression.subscript, environment)],
+    case "BoxAction": {
+      const runner = compileDisjunction(
+        [expression.action, getUnchangedWrapper(expression.subscript, environment, false)],
         environment,
         isInit,
       );
+      if (expression.subscript.kind !== "Tuple") return runner;
+      const enabled = compileDisjunction(
+        [expression.action, getUnchangedWrapper(expression.subscript, environment, true)],
+        environment,
+        isInit,
+      );
+      return (run, scope, partial, action, isFixed, onComplete) =>
+        (run.isEnabled ? enabled : runner)(run, scope, partial, action, isFixed, onComplete);
+    }
     case "Label":
       return getChildRunner(expression.body);
     case "Selection":

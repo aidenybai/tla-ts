@@ -160,7 +160,7 @@ DefineContextHost262(s, hasAgents) ==
   LET host == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       f == CreateBuiltinFunction(host.s, <<"Global", "createRealmGlobal">>, 0, N("createRealm"), Empty)
       c == CreateMethodProperty(f.s, Val(host), SV("createRealm"), Val(f))
-      m == IF hasAgents /\ ~IsAbrupt(c) THEN DefineAgent262(c.s, Val(host)) ELSE c
+      m == IF hasAgents /\ ~IsAbrupt(c) THEN DefineAgent262(c.s, Val(host), Agent262Methods) ELSE c
   IN IF IsAbrupt(m) THEN m ELSE
   LET d == CreateMethodProperty(m.s, Intrinsic(s, "GlobalObject"), SV("$262"), Val(host)) IN IF IsAbrupt(d) THEN d ELSE
   LET p == CreateBuiltinFunction(d.s, <<"Global", "print">>, 1, N("print"), Empty)
@@ -170,17 +170,30 @@ DefineContextHost262(s, hasAgents) ==
 Agent262Methods ==
   << <<"agentStart", N("start"), 1>>, <<"agentBroadcast", N("broadcast"), 2>>, <<"agentGetReport", N("getReport"), 0>>,
      <<"agentSleep", N("sleep"), 1>>, <<"agentMonotonicNow", N("monotonicNow"), 0>> >>
-DefineAgent262(s, host) ==
+\* The $262.agent of an agent that $262.agent.start makes.
+AgentSide262Methods ==
+  << <<"agentReceiveBroadcast", N("receiveBroadcast"), 1>>, <<"agentReport", N("report"), 1>>,
+     <<"agentLeaving", N("leaving"), 0>>, <<"agentSleep", N("sleep"), 1>>, <<"agentMonotonicNow", N("monotonicNow"), 0>> >>
+DefineAgent262(s, host, methods) ==
   LET agent == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
-      m == DefineAgent262Methods(agent.s, Val(agent), Agent262Methods)
+      m == DefineAgent262Methods(agent.s, Val(agent), methods)
   IN IF IsAbrupt(m) THEN m ELSE CreateMethodProperty(m.s, host, SV("agent"), Val(agent))
 DefineAgent262Methods(s, agent, methods) ==
   IF methods = <<>> THEN Ok(s, Undefined) ELSE
   LET f == CreateBuiltinFunction(s, <<"Global", Head(methods)[1]>>, Head(methods)[3], Head(methods)[2], Empty)
       m == CreateMethodProperty(f.s, agent, Str(Head(methods)[2]), Val(f))
   IN IF IsAbrupt(m) THEN m ELSE DefineAgent262Methods(m.s, agent, Tail(methods))
-\* Suspends the main agent at a call of $262.agent's method m, whose result the host's scheduler gives.
-HostAgentSuspend(s, m) == Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
+\* Suspends an agent at a call of $262.agent's method m or an Atomics function, whose result the
+\* host's scheduler gives.
+HostAgentSuspend(s, m, args) == Unsupported(s, N("Unsupported: test262's agents, which run in parallel"))
+\* The realm of an agent that $262.agent.start makes, with its $262.agent on its global: [s, v] with
+\* v the realm's id, in a state whose current realm is still the caller's.
+CreateAgentRealm(s) ==
+  LET g == HostContextGlobal(NewRealm(s, ContextPropertyList)) IN IF IsAbrupt(g) THEN g ELSE
+  LET host == OrdinaryObjectCreate(g.s, Intrinsic(g.s, "ObjectPrototype"))
+      a == DefineAgent262(host.s, Val(host), AgentSide262Methods)
+      d == IF IsAbrupt(a) THEN a ELSE CreateMethodProperty(a.s, Intrinsic(a.s, "GlobalObject"), SV("$262"), Val(host))
+  IN IF IsAbrupt(d) THEN d ELSE Ok(EnterRealm(d.s, s.realmId), Len(d.s.realms))
 
 \* The realm the host starts with. Its environments are the first three.
 InitialState ==

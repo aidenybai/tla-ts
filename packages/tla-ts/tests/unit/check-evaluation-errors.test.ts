@@ -1158,6 +1158,72 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["an initial predicate", "Lab = 0 /\\ y = 0", "UNCHANGED <<x, y>>", undefined, [2, 1, 1]],
+    [
+      "a primed definition",
+      "x = 0 /\\ y = 0",
+      "x < 2 /\\ Lab' = x + 1 /\\ UNCHANGED y",
+      undefined,
+      [3, 3, 3],
+    ],
+    [
+      "a definition of a primed variable",
+      "x = 0 /\\ y = 0",
+      "x < 2 /\\ NLab = x + 1 /\\ UNCHANGED y",
+      undefined,
+      [3, 3, 3],
+    ],
+    [
+      "a primed definition in a set",
+      "x = 0 /\\ y = 0",
+      "x < 2 /\\ Lab' \\in {x + 1, x + 2} /\\ UNCHANGED y",
+      undefined,
+      [5, 4, 3],
+    ],
+    [
+      "UNCHANGED",
+      "x = 0 /\\ y = 0",
+      "y < 2 /\\ UNCHANGED Lab /\\ y' = y + 1",
+      undefined,
+      [3, 3, 3],
+    ],
+    [
+      "UNCHANGED under -coverage",
+      "x = 0 /\\ y = 0",
+      "y < 2 /\\ UNCHANGED Lab /\\ y' = y + 1",
+      1,
+      [3, 3, 3],
+    ],
+  ])(
+    "assigns the variable a labeled definition names in %s, as TLC's Tool#getVar and Spec#getPrimedVar look through the label",
+    async (_title, init, next, coverage, counts) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nLab == lab :: x\nNLab == lab :: x'\nInit == ${init}\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage,
+      });
+      expect([result.failure, result.generatedStates, result.distinctStates, result.depth]).toEqual(
+        [undefined, ...counts],
+      );
+    },
+  );
+
+  it("warns about a changed variable that a labeled definition names under UNCHANGED at the name, as TLC's Tool#getVar looks through the label", async () => {
+    const warnings: string[] = [];
+    await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nLab == lab :: x\nNLab == lab :: x'\nInit == x = 0 /\\ y = 0\nNext == x' = 1 /\\ UNCHANGED Lab /\\ y' = y\n====",
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      onProgress: (progress) => {
+        if (progress.kind === "warning") warnings.push(progress.text);
+      },
+    });
+    expect(warnings).toEqual([
+      "The variable x was changed while it is specified as UNCHANGED at\nline 7, col 29 to line 7, col 31 of module M",
+    ]);
+  });
+
   it("warns about a changed variable that a LET definition names under UNCHANGED at the name, as TLC does", async () => {
     const warnings: string[] = [];
     const result = await check({
@@ -1188,6 +1254,143 @@ describe("evaluation errors match TLC", () => {
       "The variable y was changed while it is specified as UNCHANGED at\nline 6, col 29 to line 6, col 30 of module M",
     ]);
   });
+
+  it.each([
+    ["a tuple that holds a LET definition", "x < 2 /\\ UNCHANGED Flat", [2, 1, 1], []],
+    ["a definition of that tuple", "x < 2 /\\ UNCHANGED Chain", [2, 1, 1], []],
+    [
+      "a tuple after an element's variable changed",
+      "x < 2 /\\ x' = x + 1 /\\ UNCHANGED Flat",
+      [1, 1, 1],
+      [
+        "The variable x was changed while it is specified as UNCHANGED at\nline 6, col 11 to line 6, col 12 of module M",
+      ],
+    ],
+    [
+      "a definition TLC computes at startup",
+      "x < 2 /\\ UNCHANGED K /\\ UNCHANGED <<x, y>>",
+      [2, 1, 1],
+      [],
+    ],
+  ])(
+    "keeps each element of %s under UNCHANGED, as TLC's Tool#processUnchangedImpl0Arity enters the definition's body",
+    async (_title, next, counts, expectedWarnings) => {
+      const warnings: string[] = [];
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nDx == x\nLy == LET k == y IN k\nFlat == <<Dx, Ly>>\nChain == Flat\nK == PrintT("k")\nInit == x = 0 /\\ y = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        onPrint: (text) => prints.push(text),
+        onProgress: (progress) => {
+          if (progress.kind === "warning") warnings.push(progress.text);
+        },
+      });
+      expect([
+        result.failure,
+        result.generatedStates,
+        result.distinctStates,
+        result.depth,
+        prints,
+        warnings,
+      ]).toEqual([undefined, ...counts, ['"k"'], expectedWarnings]);
+    },
+  );
+
+  it.each([
+    ["holds", "ENABLED (UNCHANGED Flat)", []],
+    [
+      "warns after an element's variable changed",
+      "x > 0 \\/ ~ENABLED (x' = x + 1 /\\ UNCHANGED Flat)",
+      [
+        "The variable x was changed while it is specified as UNCHANGED at\nline 6, col 11 to line 6, col 12 of module M",
+      ],
+    ],
+  ])(
+    "%s under ENABLED for UNCHANGED of a tuple that holds a LET definition, as TLC's Tool#enabledUnchanged enters the definition's body",
+    async (_title, invariant, expectedWarnings) => {
+      const warnings: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nDx == x\nLy == LET k == y IN k\nFlat == <<Dx, Ly>>\nInit == x = 0 /\\ y = 0\nNext == x < 2 /\\ x' = x + 1 /\\ y' = y\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+        onProgress: (progress) => {
+          if (progress.kind === "warning") warnings.push(progress.text);
+        },
+      });
+      expect([result.failure, result.generatedStates, result.distinctStates, warnings]).toEqual([
+        undefined,
+        3,
+        3,
+        expectedWarnings,
+      ]);
+    },
+  );
+
+  it("keeps each element of an instance's tuple that holds a LET definition under UNCHANGED, where TLC evaluates the definition and fails on an unassigned variable", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nI == INSTANCE A WITH p <- x, q <- y\nInit == x = 0 /\\ y = 0\nNext == x < 2 /\\ UNCHANGED I!mixed\n====",
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      loadModule: (name) =>
+        name === "A"
+          ? "---- MODULE A ----\nVARIABLES p, q\nLq == LET k == q IN k\nmixed == <<p, Lq>>\n===="
+          : undefined,
+    });
+    expect([result.failure, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+      undefined,
+      2,
+      1,
+      1,
+    ]);
+  });
+
+  it.each([
+    "A == UNCHANGED <<a, f[2], g[2]>> /\\ f' = f /\\ g' = g",
+    "A == [FALSE]_<<a, f[2], g[2]>> /\\ f' = f /\\ g' = g",
+    "U == <<a, f[2], g[2]>>\nA == UNCHANGED U /\\ f' = f /\\ g' = g",
+    "A == LET U == <<a, f[2], g[2]>> IN UNCHANGED U /\\ f' = f /\\ g' = g",
+    "A == UNCHANGED <<a, <<a, f[2], g[2]>>>> /\\ f' = f /\\ g' = g",
+  ])(
+    "fails at the last element of an UNCHANGED tuple under ENABLED, which TLC's Tool#enabledUnchanged checks right after the first: %s",
+    async (action) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES a, f, g\nvars == <<a, f, g>>\nInit == a = 0 /\\ f = [i \\in {1} |-> 0] /\\ g = [i \\in {1} |-> 1]\n${action}\nNext == UNCHANGED vars\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(A)\nProp == <>(a = 1)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to apply function:\n<<1>>\nto argument 2, which is not in the domain of the function.`,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "A == b' = 1 /\\ c' = 1 /\\ UNCHANGED <<a, b, c>>",
+      [
+        "The variable c was changed while it is specified as UNCHANGED at\nline 6, col 44 to line 6, col 44 of module M",
+      ],
+    ],
+    [
+      "U == <<c, a, b>>\nA == a' = 1 /\\ b' = 1 /\\ UNCHANGED U",
+      [
+        "The variable b was changed while it is specified as UNCHANGED at\nline 6, col 14 to line 6, col 14 of module M",
+      ],
+    ],
+    ["U == <<c, a, b + 0>>\nA == a' = 1 /\\ b' = 1 /\\ UNCHANGED U", []],
+    ["A == a' = 1 /\\ b' = 1 /\\ UNCHANGED <<c, a, b + 0>>", []],
+  ])(
+    "warns about the variable TLC's Tool#enabledUnchanged reaches first in an UNCHANGED tuple, checking the elements after the first last to first: %s",
+    async (action, expectedWarnings) => {
+      const warnings: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES a, b, c\nvars == <<a, b, c>>\nInit == a = 0 /\\ b = 0 /\\ c = 0\n${action}\nNext == UNCHANGED vars\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(A)\nProp == []<>(a = 0)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+        onProgress: (progress) => {
+          if (progress.kind === "warning") warnings.push(progress.text);
+        },
+      });
+      expect([result.status, warnings]).toEqual(["success", expectedWarnings]);
+    },
+  );
 
   it("warns about a changed variable that a LET definition names under UNCHANGED with -coverage, which evaluates the definition at each reference as TLC does", async () => {
     const warnings: string[] = [];
@@ -1238,6 +1441,47 @@ describe("evaluation errors match TLC", () => {
       expect(await getOutcome(undefined)).toEqual(expected);
       expect(await getOutcome(1_000_000)).toEqual(expected);
       expect(await getOutcome(undefined, 1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "c' = 1 - c /\\ b' = b /\\ UNCHANGED <<a, (LET m == c IN m)>> /\\ a' = a",
+      "line 5, col 49 to line 5, col 63",
+    ],
+    [
+      "c' = 1 - c /\\ b' = b /\\ (LET t == <<a, <<c>>>> IN UNCHANGED t) /\\ a' = a",
+      "line 5, col 50 to line 5, col 50",
+    ],
+    [
+      "c' = 1 - c /\\ UNCHANGED <<a, <<b, (LET m == c IN m)>>>> /\\ a' = a",
+      "line 5, col 44 to line 5, col 58",
+    ],
+  ])(
+    "warns about a changed variable in an UNCHANGED tuple's element after the step assigns every variable, as TLC's Tool#getNextStatesAllAssigned does: %s",
+    async (next, location) => {
+      const getOutcome = async (maxSetSize: number | undefined) => {
+        const warnings: string[] = [];
+        const result = await check({
+          source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES a, b, c\nInit == a = 0 /\\ b = 0 /\\ c = 0\nNext == ${next}\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+          maxSetSize,
+          onProgress: (progress) => {
+            if (progress.kind === "warning") warnings.push(progress.text);
+          },
+        });
+        return [result.failure, result.generatedStates, result.distinctStates, warnings];
+      };
+      const expected = [
+        undefined,
+        1,
+        1,
+        [
+          `The variable c was changed while it is specified as UNCHANGED at\n${location} of module M`,
+        ],
+      ];
+      expect(await getOutcome(undefined)).toEqual(expected);
+      expect(await getOutcome(1_000_000)).toEqual(expected);
     },
   );
 

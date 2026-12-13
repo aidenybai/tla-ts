@@ -138,6 +138,8 @@ export const SUBSTITUTE_RESOLUTION = { kind: "Local", isSubstitute: true } as co
 
 const SELF_RESOLUTION = { kind: "Local", isSelf: true } as const;
 
+const DEFINITION_RESOLUTION = { kind: "Local", isDefinition: true } as const;
+
 // SANY names the operator that a selection with arguments applies LAMBDA.
 export const SELECTION_NAME = "LAMBDA";
 
@@ -1108,7 +1110,11 @@ const getSymbolArity = (
     return undefined;
   }
   if (local && expression.kind !== "OperatorReference") {
-    expression.resolution = local.isSelf ? SELF_RESOLUTION : LOCAL_RESOLUTION;
+    expression.resolution = local.isSelf
+      ? SELF_RESOLUTION
+      : local.kind === "Definition"
+        ? DEFINITION_RESOLUTION
+        : LOCAL_RESOLUTION;
   }
   if (local) return local.arity;
   const binding = unit.bindings.get(name);

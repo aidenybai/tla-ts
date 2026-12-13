@@ -3687,6 +3687,10 @@ const compileMembership = (
         type: createBool(),
         emit: () => {
           const map = getMap(element.type);
+          if (!map && resolveType(element.type).kind === "Seq") {
+            const sequence = getName(program, "s");
+            return `((${sequence}) => ${sequence}.length === ${domain.length} && ${sequence}.every((${name}) => ${inner.emit()}))(${element.emit()})`;
+          }
           if (!map) return `${element.emit()}.every((${name}) => ${inner.emit()})`;
           const pair = getName(program, "p");
           return `((${pair}) => H.same(${pair}[0], ${getDomainCode(program, map, domain)}) && ${pair}[1].every((${name}) => ${inner.emit()}))(${element.emit()})`;
@@ -9652,19 +9656,12 @@ const search = (
       if (slots[slot * 3] === low && slots[slot * 3 + 1] === high) return entry - 1;
     }
   };
-  const fingerprinter = createStateFingerprinter(
+  // TLC fingerprints the view of a state in place of the state.
+  const stateFingerprinter = createStateFingerprinter(
     program.variableTypes,
-    check.variableOrder,
+    check.view ? [getProjection(program, check.view, new Map())] : check.variableOrder,
     program.plains,
   );
-  // TLC fingerprints the view of a state in place of the state.
-  const stateFingerprinter = check.view
-    ? createStateFingerprinter(
-        program.variableTypes,
-        [getProjection(program, check.view, new Map())],
-        program.plains,
-      )
-    : fingerprinter;
   const addFingerprintWords = (low: number, high: number) => {
     const bucket = fingerprints[(high >>> 24) ^ 128];
     const offset = bucket.size % FINGERPRINT_PAGE_SIZE;
@@ -9674,8 +9671,10 @@ const search = (
     page[offset + 1] = high;
     bucket.size += 2;
   };
-  const addFingerprint = (state: Plain[]) => {
+  const fingerprintState = (state: Plain[]) =>
     stateFingerprinter.fingerprint(isImaged ? compiled.represent(state) : state);
+  const addFingerprint = (state: Plain[]) => {
+    fingerprintState(state);
     addFingerprintWords(stateFingerprinter.words[0], stateFingerprinter.words[1]);
   };
   const workerFingerprinter = check.isFingerprinted ? stateFingerprinter.code : undefined;
@@ -9693,8 +9692,8 @@ const search = (
       data.set(liveFingerprints.data);
       liveFingerprints.data = data;
     }
-    fingerprinter.fingerprint(state);
-    liveFingerprints.data[liveFingerprints.size++] = fingerprinter.words[0];
+    fingerprintState(state);
+    liveFingerprints.data[liveFingerprints.size++] = stateFingerprinter.words[0];
   };
   const visit = (state: Plain[], parent?: Plain[], isUnchanged = false) => {
     statistics.generated++;

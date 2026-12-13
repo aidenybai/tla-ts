@@ -471,7 +471,7 @@ describe("liveness matches TLC", () => {
       result.status,
       result.failure?.message,
       result.failure?.trace?.map((step) => step.state.x),
-      result.failure?.callStack
+      result.failure?.liveCallStack
         ?.filter((expression, index, stack) => expression !== stack[index - 1])
         .map((expression) => {
           const range = expression.location.range;
@@ -1283,7 +1283,7 @@ describe("a fair action that Next splits into matches TLC", () => {
     );
     expect([
       result.failure?.exitCode,
-      result.failure?.callStack?.flatMap((expression, index, stack) => {
+      result.failure?.liveCallStack?.flatMap((expression, index, stack) => {
         const range = expression.location.range;
         return range && expression !== stack[index - 1]
           ? [`${range.start.line}.${range.start.column}-${range.end.line}.${range.end.column}`]
@@ -1348,6 +1348,41 @@ describe("a fair action that Next splits into matches TLC", () => {
         [["0", "1", "2"]],
       ],
     );
+  });
+
+  it("prints what each step it rebuilds prints before it fails to rebuild a lasso's prefix, as TLC's LiveWorker#printTrace does", async () => {
+    const printed: string[] = [];
+    let isLivenessStarted = false;
+    const error = await check({
+      source: [
+        "---- MODULE Lv ----",
+        "EXTENDS Integers, Sequences, TLC",
+        "VARIABLES x, y, n",
+        "vars == <<x, y, n>>",
+        'Op(p) == (y\' = p % 3) /\\ PrintT(<<"op", p>>)',
+        "Init == x = 0 /\\ y = 0 /\\ n = 0 /\\ TLCSet(1, 0)",
+        "A0 == x < 3 /\\ x' = x + 1 /\\ Op((IF TLCSet(1, TLCGet(1) + 1) THEN TLCGet(1) % 3 ELSE 0)) /\\ n' = n",
+        "A1 == n = 0 /\\ n' = 1 /\\ UNCHANGED <<x, y>>",
+        "Next == A0 \\/ A1",
+        "Spec == Init /\\ [][Next]_vars /\\ WF_vars(A0)",
+        "Prop == []<>(n = 1)",
+        "====",
+      ].join("\n"),
+      config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      onPrint: (text) => {
+        if (isLivenessStarted) printed.push(text);
+      },
+      onProgress: (progress) => {
+        if (progress.kind === "liveness-started") isLivenessStarted = true;
+      },
+    }).catch((innerError: unknown) => innerError);
+    expect([
+      error instanceof TlaError && [error.message, getErrorExitCode(error)],
+      printed,
+    ]).toEqual([
+      [`${UNEXPECTED_EVAL_EXCEPTION}Failed to recover the next state from its fingerprint.`, 1],
+      ['<<"op", 1>>', '<<"op", 2>>'],
+    ]);
   });
 
   it("prints the lasso and then fails on an error in the step back, as TLC's LiveWorker#printTrace does", async () => {

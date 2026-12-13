@@ -1478,7 +1478,7 @@ export const createEnvironment = (
     const isParameterDependent = (declaration: OperatorParam) =>
       mentionsName(getReplacement(declaration), instanceParamNames);
     const frame = declarations.length > 0 ? getSubstitutionFrame(instance) : undefined;
-    const replacements = new Map<string, Expression>();
+    const replacements = new Map(explicitSubstitutions);
     const substitutionDefinitions = declarations.map((declaration): Definition => {
       const replacement = getReplacement(declaration);
       const substitution = getSubstitutionBody(replacement, declaration, location);
@@ -2636,10 +2636,12 @@ export const createEnvironment = (
     instances: instanceLevels.instances,
     recursiveSections,
     runtimeModules: new Set(options.preparedModules?.map((prepared) => prepared.name)),
+    getLetOrder: order.getLetOrder,
     definitionThunks: new WeakSet(),
     recursiveLetBodies: new WeakSet(),
     keptLazyExpressions: new WeakSet(),
     unchangedWrappers: new WeakMap(),
+    enabledUnchangedWrappers: new WeakMap(),
     isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
   };
   for (const values of preparedValues) {
