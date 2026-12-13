@@ -4026,12 +4026,12 @@ describe("transfers a long string's code units as a tuple", () => {
   it("reads the length and tail of a long tuple without expanding the source", () => {
     const operators = getSequences();
     const units = stringToUnits(`${"a".repeat(1024)}😀`);
-    const len = operators?.find((operator) => operator.name === "Len");
+    const length = operators?.find((operator) => operator.name === "Len");
     const tail = operators?.find((operator) => operator.name === "Tail");
-    expect(len?.evaluate([units])).toBe(1026);
+    expect(length?.evaluate([units])).toBe(1026);
     const rest = tail?.evaluate([units]);
     expect(rest).toBeInstanceOf(TextUnits);
-    expect(rest).toHaveProperty("text", "a".repeat(1023) + "😀");
+    expect(rest).toHaveProperty("text", `${"a".repeat(1023)}😀`);
     expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
     expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
   });
