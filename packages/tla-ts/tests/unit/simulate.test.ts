@@ -2000,3 +2000,27 @@ it("rebuilds the trace of a deep violation in one pass, as TLC's simulator does"
   });
   expect(lengths).toEqual([150001]);
 });
+
+// Deviation from TLC: its record holds the aril 0, so TLC ranks "0" where tla-ts ranks the aril it reports.
+it("ranks the mode, seed, aril and scheduler of the config record TLC's Simulator creates", () => {
+  const printed: string[] = [];
+  simulate({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLE x\nASSUME PrintT({ToString(1 + 6), ToString(1 + 4), ToString(1 + 2)})\nASSUME PrintT({"-79925955" \\o "1", "-79925955" \\o "65342442794"})\nASSUME PrintT({"bf" \\o "x", "bf" \\o "s", "simulat" \\o "f", "simulat" \\o "e", "rando" \\o "n", "rando" \\o "m"})\nInit == x = 0 /\\ PrintT(TLCGet("config").aril)\nNext == UNCHANGED x\n====',
+    config: "INIT Init\nNEXT Next",
+    seed: 5n,
+    traceDepth: 2,
+    traceCount: 1n,
+    aril: 3n,
+    isGenerating: false,
+    scheduler: "random",
+    onPrint: (text) => printed.push(text),
+    onSimulation: () => {},
+  });
+  expect(printed).toEqual([
+    '{"5", "3", "7"}',
+    '{"-799259551", "-7992595565342442794"}',
+    '{"simulate", "random", "bfx", "bfs", "simulatf", "randon"}',
+    '"3"',
+  ]);
+});

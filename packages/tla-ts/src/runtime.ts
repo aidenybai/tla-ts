@@ -34,6 +34,7 @@ export interface CheckerRuntime {
   runWithStateObject: <Result>(stateObject: object, evaluate: () => Result) => Result;
   keepStateObject: (searchState: Value[], stateObject: object, state: Value[]) => void;
   runWithNewRandom: <Result>(evaluate: () => Result) => Result;
+  runWithStartupRandom: <Result>(evaluate: () => Result) => Result;
   runWithCurrentState: <Result>(state: Value[] | undefined, evaluate: () => Result) => Result;
   runWithEvalControl: <Result>(control: EvalControl, evaluate: () => Result) => Result;
   getSimulationValue:
@@ -175,7 +176,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
         runtime.evalControl = outer;
       }
     },
-    evaluateAtStartup: (evaluate) => {
+    runWithStartupRandom: (evaluate) => {
       const wasStartup = isStartup;
       isStartup = true;
       try {
@@ -184,6 +185,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
         isStartup = wasStartup;
       }
     },
+    evaluateAtStartup: (evaluate) => runtime.runWithStartupRandom(evaluate),
     pause: undefined,
     readLine: undefined,
     printPrompt: () => {},

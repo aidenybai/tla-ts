@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { check, formatValue } from "../../src";
 import type { OutputLine } from "../../src/check";
-import type { TlcVersion } from "../../src/tlc/version";
 import { checkFixture, checkInitAndNext } from "./check-harness";
 
 const checkWithSeed = (name: string, seed: bigint) =>
@@ -10,22 +9,6 @@ const checkWithSeed = (name: string, seed: bigint) =>
 const getSummary = async (name: string, seed: bigint) => {
   const result = await checkWithSeed(name, seed);
   return [result.status, result.generatedStates, result.distinctStates];
-};
-
-const getReplayedFailure = async (
-  version: TlcVersion,
-  assumption: string,
-  init: string,
-  guard: string,
-  config: string,
-) => {
-  const result = await check({
-    source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES n, s\n${assumption}\nInit == n = 0 /\\ ${init}\nA0 == n < 2 /\\ n' = n + 1 /\\ s' = RandomElement(1..1000) /\\ PrintT(<<"A0", n, s'>>)\nA1 == n < 2 /\\ n' = n + 1 /\\ s' = RandomElement(1..1000) /\\ PrintT(<<"A1", n, s'>>)\nA2 == ${guard} /\\ n' = n + 1 /\\ s' = CHOOSE x \\in {} : TRUE\nNext == A0 \\/ A1 \\/ A2\nInv == n < 2 \\/ s \\in {CHOOSE x \\in {} : TRUE}\n====`,
-    config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n${config}`,
-    seed: 4n,
-    version,
-  });
-  return [result.failure?.trailingOutput, result.distinctStates];
 };
 
 describe("random choices match TLC run with -fp 0 and the same -seed", () => {
@@ -207,6 +190,22 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     ]);
   });
 
+  it("replays a failed step with the generator the initial states drew from, as TLC's main thread does", async () => {
+    const printed: string[] = [];
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x, y\nInit == LET r == RandomElement(1..1000) IN PrintT(<<"I", r>>) /\\ x = r /\\ y = 0\nNext == LET r == RandomElement(1..1000) IN PrintT(<<"N", r>>) /\\ x\' = r /\\ Init\' .. y + 1\n====',
+      config: "INIT Init\nNEXT Next",
+      seed: 4n,
+      onPrint: (text) => printed.push(text),
+    });
+    expect([printed, result.failure?.traceOutput, result.failure?.trailingOutput]).toEqual([
+      ['<<"I", 731>>', '<<"N", 955>>', '<<"I", 601>>'],
+      ['<<"I", 201>>'],
+      ['<<"N", 919>>', '<<"I", 79>>'],
+    ]);
+  });
+
   it("leaves the generator where a missed step rebuild left it, so the rebuild for the postcondition draws on as TLC's does", async () => {
     const outputs: string[] = [];
     const result = await check({
@@ -269,46 +268,6 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
       result.violation?.traceOutput,
     ]).toEqual([["811"], [[], [], ["861"]], ["56"]]);
   });
-
-  it.each([
-    ["an action", "", "s = 0", "n < 1", "", ['<<"A0", 0, 731>>', '<<"A1", 0, 919>>'], 5],
-    [
-      "an action after Init draws",
-      "",
-      's = RandomElement(1..1000) /\\ PrintT(<<"Init", s>>)',
-      "n < 1",
-      "",
-      ['<<"A0", 0, 919>>', '<<"A1", 0, 919>>'],
-      4,
-    ],
-    [
-      "an action two steps in",
-      "",
-      "s = 0",
-      "n = 1",
-      "",
-      ['<<"A0", 1, 731>>', '<<"A1", 1, 919>>'],
-      7,
-    ],
-    [
-      "an action after ASSUME draws",
-      'ASSUME PrintT(<<"assume", RandomElement(1..1000)>>)',
-      "s = 0",
-      "n < 1",
-      "",
-      ['<<"A0", 0, 919>>', '<<"A1", 0, 919>>'],
-      4,
-    ],
-    ["an invariant", "", "s = 0", "FALSE", "INVARIANT Inv", ['<<"A0", 1, 731>>'], 5],
-  ])(
-    "replays the failure of %s with the generator that drew for the initial states, as TLC's main thread does",
-    async (_name, assumption, init, guard, config, trailingOutput, distinctStates) => {
-      expect(await getReplayedFailure("master", assumption, init, guard, config)).toEqual([
-        trailingOutput,
-        distinctStates,
-      ]);
-    },
-  );
 
   it("rebuilds the prefix of a trace with a random of its own, as TLC's ConcurrentTLCTrace#getTrace does, so the last step draws on", async () => {
     const outputs: string[] = [];
@@ -826,19 +785,6 @@ describe("random choices match TLC 1.7.4", () => {
       /RandomSubset\(tlc2\.value\.impl\.Value,tlc2\.value\.impl\.Value\),\nbut it produced the following error:\nAttempted to construct a set with too many elements \(>1000000\)\.$/,
     );
   });
-
-  it.each([
-    ["an action", "n = 1", "", ['<<"A0", 1, 731>>', '<<"A1", 1, 919>>'], 7],
-    ["an invariant", "FALSE", "INVARIANT Inv", ['<<"A0", 1, 731>>'], 5],
-  ])(
-    "replays the failure of %s with the generator that drew for the initial states, as TLC 1.7.4's main thread does",
-    async (_name, guard, config, trailingOutput, distinctStates) => {
-      expect(await getReplayedFailure("1.7.4", "", "s = 0", guard, config)).toEqual([
-        trailingOutput,
-        distinctStates,
-      ]);
-    },
-  );
 });
 
 describe("Randomization checks its set argument as TLC does", () => {
