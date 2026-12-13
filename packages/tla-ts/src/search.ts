@@ -527,6 +527,15 @@ const getSpecification = (
   for (const item of expandTemporal(getOpDefBody(definition), undefined, environment, false)) {
     const conjunct = item.expression;
     if (item.theorem) throw createTheoremError(item.theorem, "spec");
+    // TLC's SpecProcessor#processConfigSpec rejects <<>> and {} as $Tuple and $SetEnumerate, whose arity isn't 0.
+    if (
+      (conjunct.kind === "Tuple" || conjunct.kind === "SetEnumeration") &&
+      conjunct.elements.length === 0
+    ) {
+      throw new TlaConfigError(
+        `The operator ${conjunct.kind === "Tuple" ? "$Tuple" : "$SetEnumerate"} cannot take any argument.`,
+      );
+    }
     if (isConstantTrue(item, environment, "spec")) continue;
     // Deviation from TLC: SpecProcessor#processConfigSpec looks an instance's parameter up without its substitute and rejects it as "cannot be used as a spec", where tla-ts takes the substitute.
     const variableIndex =
@@ -1227,7 +1236,7 @@ export const createTraceSpecWriter = (
       isDefined: (name) => environment.rootKeys.has(name),
     }));
 
-export const prepareSearch = (options: CheckOptions) => {
+export const prepareSearch = (options: CheckOptions, configStrings: string[]) => {
   const config =
     typeof options.config === "string"
       ? parseConfig(options.config, options.version)
@@ -1244,7 +1253,12 @@ export const prepareSearch = (options: CheckOptions) => {
     : specification.environment;
   let description: SpecDescription | undefined;
   const getDescription = () =>
-    (description ??= getSpecDescription(config, environment, specification.instanceActions));
+    (description ??= getSpecDescription(
+      config,
+      environment,
+      specification.instanceActions,
+      configStrings,
+    ));
   environment.runtime.getSpecification = () =>
     getSpecificationValue(getDescription(), config, environment);
   const search = createSearch(

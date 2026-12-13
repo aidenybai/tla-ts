@@ -15,14 +15,11 @@ interface VerdictProps {
 export const Verdict = (props: VerdictProps) => {
   const tone = TONES[props.result.status];
   return (
-    <span className="flex min-w-0 items-start gap-1.5 transition-opacity duration-200 ease-out starting:opacity-0">
-      <tone.Icon className={cn("mt-[0.3em] shrink-0", tone.className)} />
-      <span
-        className={cn(
-          "min-w-0 wrap-anywhere whitespace-pre-line max-sm:leading-tight",
-          tone.className,
-        )}
-      >
+    <span className="flex min-w-0 items-start gap-1.5 transition-opacity duration-200 ease-out max-sm:leading-tight starting:opacity-0">
+      <span className={cn("flex h-lh shrink-0 items-center", tone.className)}>
+        <tone.Icon />
+      </span>
+      <span className={cn("min-w-0 wrap-anywhere whitespace-pre-line", tone.className)}>
         {props.result.title}
       </span>
     </span>

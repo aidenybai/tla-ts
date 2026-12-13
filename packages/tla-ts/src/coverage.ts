@@ -11,6 +11,7 @@ import { formatRange, TlaSetBoundError } from "./errors";
 import {
   frameSubstitutions,
   getActionPredicate,
+  getInstanceFrame,
   isCalledCopy,
   isSubstitutionDefinition,
   substitutedExpressions,
@@ -556,9 +557,12 @@ export const buildCoverage = (
     resolved?.definition.kind === "Operator" && resolved.definition.params.length > 0;
 
   const getOperatorBody = (argument: Expression, locals: Local | undefined) => {
+    // SANY's OpArgNode names the operator constant an instance substitutes, so CostModelCreator connects no body to it.
+    if (substitutedExpressions.has(argument)) return undefined;
     if (argument.kind === "Lambda") return argument.body;
     if (argument.kind !== "Identifier") return undefined;
     const definition = resolve(argument, argument.name, locals)?.definition;
+    if (definition && "isLetSubstitute" in definition) return undefined;
     if (definition?.kind !== "Operator" || definition.params.length === 0) {
       return isLocallyResolved(argument)
         ? findLocal(locals, argument.name)?.operatorBody
@@ -951,11 +955,16 @@ export const getCoverageNode = (coverage: Coverage, node: number, expression: Ex
   return coverage.lets[node]?.findLast((item) => coverage.expressions[item] === expression) ?? node;
 };
 
+// TLC's ActionWrapper#get unwraps one SubstInNode or LetInNode, so the LetInNode an instance's SubstInNode holds is no child.
 export const getLazyValueNode = (coverage: Coverage, node: number, expression: Expression) =>
   getCoverageNode(
     coverage,
     node,
-    expression.kind === "Let" && coverage.roots[node] === node ? expression.body : expression,
+    expression.kind === "Let" &&
+      coverage.roots[node] === node &&
+      getInstanceFrame(expression) === undefined
+      ? expression.body
+      : expression,
   );
 
 export const countCoverage = (coverage: Coverage, node: number) => {
@@ -1340,10 +1349,14 @@ const getKnownSize = (set: Value): number | undefined => {
       return getKnownSize(set.base) === undefined ? undefined : getCardinality(set);
     case "FilteredSet":
       return set.isCached ? getCardinality(set) : undefined;
-    case "FunctionSet":
-      return getKnownSize(set.domain) === undefined || getKnownSize(set.range) === undefined
+    case "FunctionSet": {
+      const domainSize = getKnownSize(set.domain);
+      // TLC's SetOfFcnsValue#size and its enumerators never read the range when the domain is empty.
+      if (domainSize === 0) return 1;
+      return domainSize === undefined || getKnownSize(set.range) === undefined
         ? undefined
         : getCardinality(set);
+    }
     case "RecordSet":
     case "ProductSet": {
       const components = set.kind === "RecordSet" ? set.sets : set.factors;
@@ -1661,7 +1674,7 @@ const chargeIsEmpty = (coverage: Coverage, set: Value): boolean | undefined => {
   }
 };
 
-// TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records or tuples asks isEmpty of each component it finds finite.
+// TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records, tuples or sequences asks isEmpty of each component it finds finite.
 export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
   if (typeof set !== "object") return isFiniteSet(set);
   switch (set.kind) {
@@ -1684,6 +1697,8 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
     case "Subset":
     case "FilteredSet":
       return chargeIsFinite(coverage, set.base);
+    case "SequenceSet":
+      return chargeIsFinite(coverage, set.base) && isChargedEmpty(coverage, set.base);
     case "FunctionSet": {
       const isDomainFinite = chargeIsFinite(coverage, set.domain);
       if (isDomainFinite && isChargedEmpty(coverage, set.domain)) return true;
