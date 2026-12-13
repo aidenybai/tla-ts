@@ -47,6 +47,7 @@ import {
   getSubstituteClosure,
   getUncachedDefinitions,
   getUnchangedVariables,
+  hasCachedValue,
   mapBoundSets,
   NULL_STATE,
   toKeepLazyContext,
@@ -599,6 +600,9 @@ const visitAt = (
   partial: State,
   node: number,
 ): boolean => {
+  if (expression.kind === "EnabledVariable") {
+    return visit(replay, expression.substitution, items, scope, partial, node);
+  }
   const coverage = replay.coverage;
   const frames = coverage && substitutionFrames.get(expression);
   const entered = coverage && frames ? enterFrames(coverage, frames, node, false) : 0;
@@ -745,7 +749,8 @@ const visitDefined = (
       binding?.kind === "Thunk" &&
       (replay.isEnabled
         ? !binding.isReleased
-        : (binding.cache === undefined || getLetDefinition(expression.name, scope) !== undefined) &&
+        : (!hasCachedValue(binding, context) ||
+            getLetDefinition(expression.name, scope) !== undefined) &&
           getBodyLiteral(binding.expression, replay.environment) === undefined)
     ) {
       const thunkNode = replay.coverage?.values.get(binding) ?? node;
@@ -892,7 +897,7 @@ const visitAssignment = (
     return isProduced;
   }
   const elements =
-    generator && typeof set === "object" && set.kind === "Interval"
+    typeof set === "object" && set.kind === "Interval"
       ? set
       : coverage
         ? getChargedElements(coverage, set, () => getStreamedElements(set))
@@ -1164,8 +1169,8 @@ const visitApplication = (
         }
         return visit(replay, body, items, scope, partial, node);
       };
-      // TLC's enabled reports the costs of a CASE's guards and arms into the CASE, not their $Pair.
-      return replay.isEnabled && replay.coverage && node >= 0
+      // TLC's enabled and getInitStates report the costs of a CASE's guards and arms into the CASE, not their $Pair.
+      return (replay.isEnabled || replay.isInit) && replay.coverage && node >= 0
         ? runReportedInto(replay.coverage, node, visitArm)
         : visitArm();
     }
@@ -1335,10 +1340,12 @@ const visitUnchanged = (
     if (expression.kind === "Tuple") {
       const [first, ...others] = expression.elements;
       if (first === undefined) return proceed(replay, items, partial, node);
-      const rest = others.reduceRight<ActionItem | undefined>(
-        (tail, element) => createItem(replay, "Unchanged", element, scope, node, tail),
-        items,
-      );
+      const prepend = (tail: ActionItem | undefined, element: Expression) =>
+        createItem(replay, "Unchanged", element, scope, node, tail);
+      // TLC's enabledUnchanged conses the other elements first to last, so it checks them last to first.
+      const rest = replay.isEnabled
+        ? others.reduce(prepend, items)
+        : others.reduceRight(prepend, items);
       return visitUnchanged(replay, first, rest, scope, partial, node);
     }
     if (expression.kind === "Identifier") {

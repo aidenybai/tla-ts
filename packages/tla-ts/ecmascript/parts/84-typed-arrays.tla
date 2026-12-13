@@ -299,8 +299,7 @@ SetTypedArrayFromTypedArray(s, target, targetOffset, source) ==
               targetIndex == NumToSmallInt(targetOffset) * targetSize + targetSlots.byteOffset
               count == Val(sourceLength)
           IN Ok(IF TypedArrayType(t, source) = TypedArrayType(t, target)
-                THEN SetBufferBytes(clone.s, targetSlots.buffer, targetIndex,
-                                    BufferBytes(clone.s, Val(clone), sourceIndex, targetSize * count))
+                THEN CopyBufferBytes(clone.s, targetSlots.buffer, targetIndex, Val(clone), sourceIndex, targetSize * count)
                 ELSE CopyConverted(clone.s, Val(clone), sourceIndex, TypedArrayType(t, source),
                                    targetSlots.buffer, targetIndex, TypedArrayType(t, target), count),
                 Undefined)
@@ -412,7 +411,7 @@ LocaleJoin(s, ta, k, len, parts, args) ==
 CopyBytesUp(s, from, fromIndex, to, toIndex, count) ==
   CASE count <= 0 -> s
     [] from # to \/ toIndex <= fromIndex \/ toIndex >= fromIndex + count ->
-         SetBufferBytes(s, to, toIndex, BufferBytes(s, from, fromIndex, count))
+         CopyBufferBytes(s, to, toIndex, from, fromIndex, count)
     [] OTHER -> CopyBytesUp(SetBufferBytes(s, to, toIndex, BufferBytes(s, from, fromIndex, 1)),
                             from, fromIndex + 1, to, toIndex + 1, count - 1)
 
@@ -476,8 +475,8 @@ TypedArrayMethod(s, ta, len, m, args) ==
                   slots == O(b.s, ta).slots
                   fromByte == Val(from) * size + slots.byteOffset
               IN Ok(IF count <= 0 THEN b.s
-                    ELSE SetBufferBytes(b.s, slots.buffer, Val(to) * size + slots.byteOffset,
-                                        BufferBytes(b.s, slots.buffer, fromByte, count * size)), ta)
+                    ELSE CopyBufferBytes(b.s, slots.buffer, Val(to) * size + slots.byteOffset,
+                                         slots.buffer, fromByte, count * size), ta)
     [] m = "entries" -> CreateArrayIterator(s, ta, "key+value")
     [] m = "keys" -> CreateArrayIterator(s, ta, "key")
     [] m = "values" -> CreateArrayIterator(s, ta, "value")

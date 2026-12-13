@@ -124,7 +124,9 @@ RxItemSet(item, rer) ==
 
 \* CompilePattern (§22.2.2.2) of a parsed pattern, and CompileSubpattern of its parts. dir is TRUE
 \* for forward.
-RxCompilePattern(pattern, rer) == RxCompileDisjunction(pattern.d, rer, TRUE)
+RxCompilePattern(pattern, rer) ==
+  LET m == RxCompileDisjunction(pattern.d, rer, TRUE) IN
+  [t |-> m.t, ms |-> m.ms, lookbehind |-> pattern.lookbehind]
 RxCompileDisjunction(d, rer, dir) ==
   IF Len(d) = 1 THEN RxCompileAlternative(d[1], rer, dir)
   ELSE [t |-> "alt", ms |-> [i \in DOMAIN d |-> RxCompileAlternative(d[i], rer, dir)]]

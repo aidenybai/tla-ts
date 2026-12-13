@@ -14,6 +14,8 @@ import {
   markNormalized,
   normalizeDeeply,
   setFunctionValue,
+  stringToUnits,
+  TextUnits,
   truncatePage,
   VALUE_LAZY_RANGE,
   type FunctionValue,
@@ -153,6 +155,19 @@ describe("marks a function whose range a getter builds", () => {
     expect(getValueFingerprint(lazy)).toBe(getValueFingerprint(eager));
     expect(lazy.builds).toBe(1);
   });
+});
+
+it("reads a full copy of long text without expanding the source", () => {
+  const source = stringToUnits(`${"a".repeat(1024)}😀`);
+  const copy = copySequence(source);
+  for (const sequence of [source, copy]) {
+    expect(sequence).toBeInstanceOf(TextUnits);
+    expect(Object.getOwnPropertyDescriptor(sequence, "domain")?.get).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(sequence, "range")?.get).toBeDefined();
+  }
+  expect(copy.range.slice(-2)).toEqual([0xd83d, 0xde00]);
+  expect(Object.getOwnPropertyDescriptor(copy, "range")?.get).toBeUndefined();
+  expect(Object.getOwnPropertyDescriptor(source, "range")?.get).toBeDefined();
 });
 
 it("checks the new contents when EXCEPT replaces a scalar with a record", () => {

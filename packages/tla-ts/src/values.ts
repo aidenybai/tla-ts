@@ -1745,7 +1745,7 @@ interface TlcFunction {
 }
 
 const getIntervalLow = (value: Value, domain: Value[]) =>
-  domain.length === 0 || getFunctionClass(value) === "tuple" ? 1 : getDomainInterval(domain)?.low;
+  getFunctionClass(value) === "tuple" ? 1 : getDomainInterval(domain)?.low;
 
 export const toFunctionRecord = (value: FunctionValue | LazyFunctionValue) => {
   if (
@@ -1948,13 +1948,15 @@ const isComparedByClass = (left: ObjectValue, right: Value) =>
       left.kind === "RecordSet" ||
       left.kind === "ProductSet"));
 
+export const toSetEnumLikeTlc = (value: Value) => {
+  const charged = getChargedSet(value);
+  return charged
+    ? toChargedSet(charged, false, charged.kind === "Subset" ? toFiniteSet : toArgumentSet)
+    : toArgumentSet(value);
+};
+
 const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => {
-  const charged = getChargedSet(right);
-  const other = isEnumeratedSet(right)
-    ? right
-    : charged
-      ? toChargedSet(charged, false, charged.kind === "Subset" ? toFiniteSet : toArgumentSet)
-      : toArgumentSet(right);
+  const other = isEnumeratedSet(right) ? right : toSetEnumLikeTlc(right);
   return { elements: toFiniteSet(left).elements, otherElements: toFiniteSet(other).elements };
 };
 
@@ -2898,10 +2900,59 @@ export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
     : elements;
 };
 
+const getCodeUnits = (text: string) => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const units = new Array<Value>(text.length);
+  for (let index = 0; index < text.length; index++) units[index] = text.charCodeAt(index);
+  return units;
+};
+
+/** Enumerable domain and range let structuredClone send a complete tuple to a worker. */
+export class TextUnits extends SortedFunction {
+  readonly #text: string;
+
+  constructor(text: string) {
+    const empty = getIntervalDomain(0);
+    super(empty, empty);
+    this.#text = text;
+    this.functionClass = "tuple";
+    Object.defineProperties(this, TEXT_UNIT_FIELDS);
+  }
+
+  get length() {
+    return this.#text.length;
+  }
+
+  get text() {
+    return this.#text;
+  }
+}
+
+const TEXT_UNIT_FIELDS = {
+  domain: {
+    get(this: TextUnits) {
+      const domain = getIntervalDomain(this.length);
+      Object.defineProperty(this, "domain", { value: domain, writable: true });
+      return domain;
+    },
+  },
+  range: {
+    get(this: TextUnits) {
+      const range = getCodeUnits(this.text);
+      Object.defineProperty(this, "range", { value: range, writable: true });
+      return range;
+    },
+  },
+};
+
 export const createTuple = (elements: Value[]): FunctionValue =>
   setFunctionClass(createSortedFunction(getIntervalDomain(elements.length), elements), "tuple");
 
+export const stringToUnits = (text: string): FunctionValue =>
+  text.length <= MAX_SHARED_INTERVAL_LENGTH ? createTuple(getCodeUnits(text)) : new TextUnits(text);
+
 export const copySequence = (source: FunctionValue) => {
+  if (source instanceof TextUnits) return stringToUnits(source.text);
   const range = source.range;
   if (!isIntervalDomain(source.domain)) return createTuple(range.slice());
 
@@ -3723,6 +3774,24 @@ const toCachedSet = (value: Value, isSortedRead?: boolean) => {
   return set;
 };
 
+// TLC's lazy sets give the set that toSetEnum builds their cost model, so enumerating it again charges them.
+export const toChargedFiniteSet = (value: Value) => {
+  const charged = getChargedSet(value);
+  if (!charged) return toFiniteSet(value);
+  const cost = charged.cost;
+  const set = toChargedSet(charged, false, toFiniteSet);
+  if (cost?.node !== undefined) cost.charges?.values.set(set, cost.node);
+  return set;
+};
+
+// TLC's lazy sets convert and cache themselves to fingerprint or permute, so only the first conversion charges.
+export const convertAndCacheSet = (value: Value) => {
+  const charged = getChargedSet(value);
+  const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
+  cacheSet(value);
+  return set;
+};
+
 const toChargedSet = (
   value: CostedSetValue,
   isCached: boolean,
@@ -3734,7 +3803,7 @@ const toChargedSet = (
   if (cost?.charges === undefined) return convert(value);
   // TLC reads whether the sets are normalized before it normalizes them.
   const isSortedRead = isConvertedSortedLikeTlc(value);
-  if (!isSortedRead) stopFirstAttempt();
+  stopFirstAttempt();
   const set = cost.charges.convertCharged(value, convert, isSortedRead);
   if (isCached) cost.charges = undefined;
   return set;
@@ -4466,7 +4535,10 @@ const isChargedEmpty = (charges: ChargeTable, value: Value): boolean => {
 };
 
 const isEmptyLikeTlc = (charges: ChargeTable | undefined, value: Value) => {
-  charges?.chargeIsEmpty(value);
+  if (charges) {
+    stopFirstAttempt();
+    charges.chargeIsEmpty(value);
+  }
   return isEmptySet(value);
 };
 
@@ -6452,6 +6524,15 @@ export const applyFunction = (
       `Attempted to apply ${formatValue(functionValue)}, which is not a function`,
     );
   }
+  if (
+    typeof argument === "number" &&
+    functionValue instanceof TextUnits &&
+    Number.isInteger(argument) &&
+    argument >= 1 &&
+    argument <= functionValue.length
+  ) {
+    return functionValue.text.charCodeAt(argument - 1);
+  }
   const describe = describeMissing ?? describeMissingArgument;
   const position = findKeyIndexLikeTlc(functionValue, argument, describe);
   if (position === -1) throw new TlaEvaluationError(describe(functionValue, argument));
@@ -6897,10 +6978,7 @@ export const getValueHash = (value: Value): number => {
   }
   if (value.kind === "Interval") return getIntervalHash(value);
   if (!isEnumerable(value)) return UNFINGERPRINTABLE_HASH;
-  const charged = getChargedSet(value);
-  const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
-  cacheSet(value);
-  return getValueHash(set);
+  return getValueHash(convertAndCacheSet(value));
 };
 
 const finalizeFingerprint = (hash: number) => {
