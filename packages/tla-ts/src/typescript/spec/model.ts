@@ -2152,21 +2152,24 @@ const planModel = (
       check(started, sets.length === 1 ? ["v"] : sets.map((_value, index) => `v[${index + 1}]`)),
     );
   };
-  const getUnbuiltGroups = (node: unknown, found: Set<UnbuiltGroup>) => {
-    if (typeof node !== "object" || node === null) return found;
-    for (const value of Object.values(node)) getUnbuiltGroups(value, found);
-    if (!Array.isArray(node) && isExpression(node) && node.kind === "SetFilter") {
+  const getEmptyingGroups = (set: Expression): UnbuiltGroup[] => {
+    if (set.kind === "SetFilter") {
       const group =
-        node.predicate.kind === "Apply" ? unbuiltGroups.get(node.predicate.operator) : undefined;
-      if (group !== undefined) found.add(group);
+        set.predicate.kind === "Apply" ? unbuiltGroups.get(set.predicate.operator) : undefined;
+      return group === undefined ? getEmptyingGroups(set.bound.set) : [group];
     }
-    return found;
+    if (set.kind === "RecordSet")
+      return set.fields.flatMap((field) => getEmptyingGroups(field.value));
+    if (set.kind === "SetMap") return set.bounds.flatMap((bound) => getEmptyingGroups(bound.set));
+    if (set.kind !== "Apply" || set.operator !== "\\cup") return [];
+    const arms = set.args.map(getEmptyingGroups);
+    return arms[0].filter((group) => arms.every((arm) => arm.includes(group)));
   };
   const defineSkipped = (name: string, bounds: Bound[]) => {
     if (unbuiltGroups.size === 0) return undefined;
     const parameters = exported.get(name)?.parameters ?? [];
     const arms = bounds.flatMap((bound, index) =>
-      [...getUnbuiltGroups(rewriteGuards(bound.set), new Set())].map(
+      [...new Set(getEmptyingGroups(rewriteGuards(bound.set)))].map(
         (group) =>
           `~${group.isAnyBuilt} -> ${JSON.stringify(`${SKIPPED_EXPORT}${getShownName(name)}: ${index < parameters.length ? `its parameter ${parameters[index]} takes` : "its parameters take"} no value, as `)} \\o ${group.thrown}`,
       ),

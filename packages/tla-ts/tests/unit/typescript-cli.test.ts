@@ -2042,6 +2042,43 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
+  describe("stops rather than skips an export whose parameter takes other values than the constructor's", () => {
+    it.each([
+      ["an empty array", "(limits: readonly Limit[]) => limits.length"],
+      ["undefined", "(box: { readonly limit: Limit } | undefined) => box === undefined"],
+    ])("such as %s", (_name, use) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "limit.ts"),
+        'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+      );
+      writeFileSync(
+        join(directory, "use.ts"),
+        `import { Limit } from "./limit.ts";\nexport const use = ${use};\nexport const half = (count: 1 | 2) => count / 2;\n`,
+      );
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't build a value with new Limit, as every call of it throws: most is below 3",
+      );
+      expect(result.stdout).not.toContain("tla-ts calls no use");
+    });
+  });
+
+  it("notes rather than skips an export whose constructor takes values it can't list", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "tree.ts"),
+      'export class Tree {\n  kids: Tree[];\n  constructor(kids: Tree[]) {\n    if (kids.length < 3) throw new RangeError("too few kids");\n    this.kids = kids;\n  }\n}\nexport const count = (tree: Tree) => tree.kids.length;\n',
+    );
+    const result = runCli(directory, ["tree.ts"]);
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      "tla-ts calls no count: its parameter tree is an instance of a class, whose values tla-ts can't list\n",
+    );
+    expect(result.stdout).not.toContain("takes no value");
+  });
+
   it("calls an export with its union's other values where every value that a factory builds throws", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
