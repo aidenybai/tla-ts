@@ -1076,7 +1076,12 @@ const getSlotEdges = (page: CanonicalPage, slot: number) =>
 const areSameEdges = (refs: number[], edges: Int32Array) =>
   refs.length === edges.length && refs.every((ref, index) => ref === edges[index]);
 
-const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean): Value => {
+const canonicalStateOf = (
+  state: Value,
+  initial: Value,
+  files: Value,
+  isIncremental: boolean,
+): Value => {
   const isEmptyList = (field: Field) => getList(get(state, field)).length === 0;
   if (
     !isEmptyList(FIELDS.jobs) ||
@@ -1369,10 +1374,19 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     for (const module of getList(get(state, FIELDS.modules)))
       moduleRefs(module, realm, roots, rootPath);
     moduleRefsEnd = roots.length;
-    for (const pair of required.domain
-      .map((file, position) => ({ file: Number(file), entry: required.range[position] }))
-      .sort((left, right) => left.file - right.file))
-      objectRef(get(pair.entry, FIELDS.module), realm, roots, rootPath);
+    const requiredFiles = required.domain.map(Number);
+    for (const file of [
+      ...requiredFiles.filter((builtin) => builtin <= 0).sort((left, right) => left - right),
+      ...getList(files)
+        .map(Number)
+        .filter((id) => requiredFiles.includes(id)),
+    ])
+      objectRef(
+        get(required.range[requiredFiles.indexOf(file)], FIELDS.module),
+        realm,
+        roots,
+        rootPath,
+      );
     maybeRef(get(state, FIELDS.hostHandler), realm, roots, rootPath);
     maybeRef(get(state, FIELDS.hostImport), realm, roots, rootPath);
     for (const item of roots) reach(item);
@@ -2203,10 +2217,11 @@ const getFingerprint = (value: Value) => {
 };
 
 export const JS_TLA_CANONICAL_OPERATORS = [
-  defineOperator("CanonicalStateOf", 2, (args) => {
+  defineOperator("CanonicalStateOf", 3, (args) => {
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");
-    const canonical = canonicalStateOf(state, initial, true);
+    const files = getValue(args, 2, "CanonicalStateOf");
+    const canonical = canonicalStateOf(state, initial, files, true);
     if (!canonicalCounts.isDifferential) return canonical;
     const total = canonicalCounts.reused + canonicalCounts.full;
     if (total % 100 === 0) {
@@ -2214,7 +2229,7 @@ export const JS_TLA_CANONICAL_OPERATORS = [
         `tla-ts step differential: ${canonicalCounts.reused} canonical forms reused the walk, ${canonicalCounts.full} walked in full${[...canonicalCounts.fallbacks].map((entry) => `; ${entry[1]} as ${entry[0]}`).join("")}\n`,
       );
     }
-    if (!areSameForms(canonical, canonicalStateOf(state, initial, false))) {
+    if (!areSameForms(canonical, canonicalStateOf(state, initial, files, false))) {
       throw new TlaEvaluationError(
         "CanonicalStateOf's incremental form differs from its full form",
       );

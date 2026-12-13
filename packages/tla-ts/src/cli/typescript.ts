@@ -704,7 +704,8 @@ const PROGRAM_WORKERS = 4;
 export const getProgramWorkers = (compiled: CompiledInput) => {
   const code = compiled.preparedModules.find((prepared) => prepared.name === "ProgramCode");
   const heaps = Math.floor(totalmem() / getHeapStatistics().heap_size_limit) - 1;
-  return (code?.module.definitions.length ?? 0) >= LARGE_PROGRAM_DEFINITIONS
+  return (code?.module.definitions.filter((definition) => !/^Units\d/.test(definition.name))
+    .length ?? 0) >= LARGE_PROGRAM_DEFINITIONS
     ? Math.max(1, Math.min(PROGRAM_WORKERS, availableParallelism(), heaps))
     : 1;
 };

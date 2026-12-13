@@ -249,9 +249,11 @@ RenameObjectsIn(h, ids, number, r) ==
 RECURSIVE RenameEnvironmentsIn(_, _, _, _)
 RenameEnvironmentsIn(h, ids, number, r) ==
   IF ids = <<>> THEN h ELSE RenameEnvironmentsIn(HeapSet(h, Head(ids), RenameEnvironmentRecord(HeapGet(h, Head(ids)), number, r)), Tail(ids), number, r)
+RequiredOrder(s, files) ==
+  SortInts({k \in DOMAIN s.required : k <= 0}) \o SelectSeq(files, LAMBDA k : k \in DOMAIN s.required)
 \* The canonical form of the state s that a step ends in, whose jobs, tasks, and calls all ended,
-\* of a realm whose start is the state initial.
-CanonicalStateOf(s, initial) ==
+\* of a realm whose start is the state initial, in a program whose module ids are files in file order.
+CanonicalStateOf(s, initial, files) ==
   IF s.jobs # <<>> \/ s.tasks # <<>> \/ s.callers # Null \/ Len(s.realms) > 1 \/ s.waiters # <<>> \/ s.disposables # <<>>
   THEN ModelStop("pending work")
   ELSE IF \E k \in DOMAIN s.required : ~s.required[k].loaded THEN ModelStop("a module that require is loading")
@@ -262,7 +264,7 @@ CanonicalStateOf(s, initial) ==
                \o ConcatMap(changed, LAMBDA i : ObjectRefs(HeapGet(s.objs, i), r))
                \o ConcatMap(SortInts(DOMAIN s.templates), LAMBDA k : ObjectRef(s.templates[k], r))
                \o ConcatMap(s.modules, LAMBDA m : ModuleRefs(m, r))
-               \o ConcatMap(SortInts(DOMAIN s.required), LAMBDA k : ObjectRef(s.required[k].module, r))
+               \o ConcatMap(RequiredOrder(s, files), LAMBDA k : ObjectRef(s.required[k].module, r))
                \o MaybeRef(s.hostHandler, r) \o MaybeRef(s.hostImport, r)
       walk == CanonicalClosure(s, CanonicalWalk(s, roots, [number |-> <<>>, order |-> <<>>, objects |-> 0, environments |-> 0], r), r)
       number == walk.number

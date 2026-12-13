@@ -2510,7 +2510,7 @@ const planModel = (
       "CONSTANTS TsNull, TsUndefined",
       `VARIABLE ${variable}`,
       `vars == <<${variable}>>`,
-      "CanonicalState(s) == CanonicalStateOf(s, InitialState)",
+      "CanonicalState(s) == CanonicalStateOf(s, InitialState, HostFileIds)",
       settle,
       isModule
         ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env)`

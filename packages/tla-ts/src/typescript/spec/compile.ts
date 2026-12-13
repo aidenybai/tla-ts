@@ -2680,9 +2680,14 @@ export const compileToJsTla = (
       text: `HostReactFile(file) == file \\in {${files.flatMap((file, index) => (REACT_PATH.test(system.resolvePath(file.path)) ? [fileIds[index]] : [])).join(", ")}}`,
     },
     {
+      name: "HostFileIds",
+      arity: 0,
+      text: `HostFileIds == <<${fileIds.join(", ")}>>`,
+    },
+    {
       name: "HostEntryFile",
       arity: 0,
-      text: `HostEntryFile == ${fileIds[0]}`,
+      text: "HostEntryFile == HostFileIds[1]",
     },
     {
       name: "HostDefaultStackTraceLimit",
