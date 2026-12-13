@@ -101,12 +101,19 @@ const getStrongGroups = (edges: readonly (readonly number[])[]) => {
   return groups;
 };
 
-export const getModuleBlocks = (
-  files: readonly Pick<ProgramFile, "path" | "targets">[],
+export const getModuleKeys = (
+  files: readonly Pick<ProgramFile, "path">[],
   system: ProgramSystem,
 ) => {
   const keys = files.map((file) => getHashKey(getKeyText(system, file.path)));
   checkModuleKeys(new Map(files.map((file, index) => [file.path, keys[index]])));
+  return keys;
+};
+
+export const getModuleBlocks = (
+  files: readonly Pick<ProgramFile, "targets">[],
+  keys: readonly string[],
+) => {
   const edges = files.map((file) =>
     [...file.targets.values()].flatMap((target) =>
       target > 0 && target <= files.length ? [target - 1] : [],
