@@ -1397,6 +1397,47 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "c' = 1 - c /\\ b' = b /\\ UNCHANGED <<a, (LET m == c IN m)>> /\\ a' = a",
+      "line 5, col 49 to line 5, col 63",
+    ],
+    [
+      "c' = 1 - c /\\ b' = b /\\ (LET t == <<a, <<c>>>> IN UNCHANGED t) /\\ a' = a",
+      "line 5, col 50 to line 5, col 50",
+    ],
+    [
+      "c' = 1 - c /\\ UNCHANGED <<a, <<b, (LET m == c IN m)>>>> /\\ a' = a",
+      "line 5, col 44 to line 5, col 58",
+    ],
+  ])(
+    "warns about a changed variable in an UNCHANGED tuple's element after the step assigns every variable, as TLC's Tool#getNextStatesAllAssigned does: %s",
+    async (next, location) => {
+      const getOutcome = async (maxSetSize: number | undefined) => {
+        const warnings: string[] = [];
+        const result = await check({
+          source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES a, b, c\nInit == a = 0 /\\ b = 0 /\\ c = 0\nNext == ${next}\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+          maxSetSize,
+          onProgress: (progress) => {
+            if (progress.kind === "warning") warnings.push(progress.text);
+          },
+        });
+        return [result.failure, result.generatedStates, result.distinctStates, warnings];
+      };
+      const expected = [
+        undefined,
+        1,
+        1,
+        [
+          `The variable c was changed while it is specified as UNCHANGED at\n${location} of module M`,
+        ],
+      ];
+      expect(await getOutcome(undefined)).toEqual(expected);
+      expect(await getOutcome(1_000_000)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "VARIABLE x\nInit == x = 0\nNext == x' = {1} /\\ UNCHANGED x",
       "{1}",
       [
