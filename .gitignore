@@ -30,3 +30,4 @@ packages/tla-ts/.scripts-*
 packages/conformance/.oracles
 packages/conformance/.results
 packages/conformance/.scripts
+.tear-failures

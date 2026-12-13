@@ -439,7 +439,9 @@ export const TLC_RUNTIME_STRINGS = [
   "distinctvalues",
   "levelmean",
   "levelvariance",
-  "bfs",
+];
+
+export const TLC_RECORD_STRINGS = [
   "beginLine",
   "beginColumn",
   "endLine",

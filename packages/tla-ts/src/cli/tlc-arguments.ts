@@ -6,6 +6,14 @@ import type { ActionStatistics } from "../tlc/action-graph";
 import { MAXIMUM_INTEGER } from "../values";
 import { getErrorCode } from "../errors";
 
+export interface DumpArgument {
+  path: string;
+  dotFormat: string | undefined;
+}
+
+const getDumpPath = (path: string, extension: string) =>
+  path.endsWith(extension) ? path : `${path}${extension}`;
+
 export interface TlcArguments {
   specs: string[];
   configPath: string | undefined;
@@ -15,7 +23,7 @@ export interface TlcArguments {
   workers: number | undefined;
   coverage: number | undefined;
   livenessCheck: NonNullable<CheckOptions["livenessCheck"]>;
-  dump: string[] | undefined;
+  dump: DumpArgument | undefined;
   fingerprintIndex: number | undefined;
   maxSetSize: number | undefined;
   isLazyValueExpanded: boolean;
@@ -748,11 +756,15 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
           `Trying to instantiate a custom IStateWriter implementation ${format.replaceAll("class,", "")}.`,
         );
       }
-      const arity = format?.startsWith("dot") && argumentIndex + 1 < args.length ? 2 : 1;
-      parsed.dump = args.slice(argumentIndex, argumentIndex + arity);
-      argumentIndex += arity;
-      if (parsed.dump.length === 0)
-        return reject("Error: A file name for dumping states required.");
+      if (format === undefined) return reject("Error: A file name for dumping states required.");
+      const isDot = format.startsWith("dot") && argumentIndex + 1 < args.length;
+      const file = args[isDot ? argumentIndex + 1 : argumentIndex];
+      argumentIndex += isDot ? 2 : 1;
+      // TLC's -dump without dot sets only the file, so it keeps the options of an earlier -dump dot.
+      parsed.dump = {
+        path: getDumpPath(file, isDot ? ".dot" : ".dump"),
+        dotFormat: isDot ? format.toLowerCase() : parsed.dump?.dotFormat,
+      };
       continue;
     }
     const traceFlag = TRACE_FLAGS.get(flag.toLowerCase());

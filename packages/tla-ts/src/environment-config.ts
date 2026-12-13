@@ -227,8 +227,11 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     return symbol?.kind === "Definition" ? symbol : undefined;
   };
   const isDefined = (name: string) => {
-    const key = getRootKey(name);
-    return linked.definitions.has(key) || linked.builtins.has(key) || declaredConstants.has(name);
+    const key = linked.rootKeys.get(name);
+    return (
+      key !== undefined &&
+      (linked.definitions.has(key) || linked.builtins.has(key) || declaredConstants.has(name))
+    );
   };
   const plainKeys = new Set(
     [...config.constants, ...config.substitutions]

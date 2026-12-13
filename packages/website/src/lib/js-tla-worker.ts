@@ -1,6 +1,7 @@
 import type { Compilation } from "./compilation";
-import { getErrorResult } from "./run-error";
-import type { RunRequest, RunResult } from "./run-worker";
+import { getErrorResult, UNFINISHED_TITLE } from "./run-error";
+import type { RunProgress, RunRequest, RunResult } from "./run-worker";
+import type { Source } from "./site-data";
 import { createPartsContext } from "./utils";
 
 export interface CompileRequest {
@@ -11,10 +12,11 @@ export interface CompileRequest {
 export interface CompiledResponse extends CompileRequest {
   kind: "compiled";
   compilation: Compilation;
+  tla: Source;
 }
 
 interface FailedCompile extends CompileRequest {
-  kind: "failed";
+  kind: "failed" | "unloaded";
   error: string;
 }
 
@@ -22,7 +24,14 @@ export type CompileResponse = CompiledResponse | FailedCompile;
 
 export type JsTlaRequest = RunRequest | { compile: CompileRequest };
 
-export type JsTlaResponse = RunResult | { compiled: CompileResponse } | { failed: string };
+export type JsTlaResponse =
+  | RunResult
+  | { compiled: CompileResponse }
+  | { progress: RunProgress }
+  | { failed: string }
+  | { unloaded: string };
+
+const UNLOADED_MESSAGE = "The checker didn’t load. Check your connection, then try again.";
 
 type CrashPhase = "compile" | "run";
 
@@ -52,34 +61,42 @@ export const takeCrashNote = () => {
   clearCrashNotes();
   if (found === undefined || found.text === null) return undefined;
   const note: CrashNote = JSON.parse(found.text);
-  return `The tab crashed as tla-ts ${found.phase === "run" ? "checked" : "compiled"} ${note.fileName}, of ${note.characters.toLocaleString()} characters, most likely out of memory`;
+  return `The tab crashed while ${found.phase === "run" ? "checking" : "compiling"} ${note.fileName}, of ${note.characters.toLocaleString("en-US")} characters, most likely out of memory`;
 };
 
 export const createJsTlaWorker = () => {
   let worker: Worker | undefined;
   const compileListeners = new Set<(response: CompileResponse) => void>();
+  const progressListeners = new Set<(progress: RunProgress) => void>();
   let runListener: ((result: RunResult) => void) | undefined;
   let lastCompile: CompileRequest | undefined;
 
-  const fail = (message: string) => {
-    for (const listener of compileListeners)
-      listener({
-        source: lastCompile?.source ?? "",
-        fileName: lastCompile?.fileName ?? "",
-        kind: "failed",
-        error: message,
-      });
+  const fail = (kind: FailedCompile["kind"], message: string) => {
+    if (lastCompile !== undefined) {
+      for (const listener of compileListeners) listener({ ...lastCompile, kind, error: message });
+    }
     const listener = runListener;
     runListener = undefined;
-    listener?.(getErrorResult(message));
+    listener?.(
+      kind === "unloaded" ? getErrorResult(message) : getErrorResult(UNFINISHED_TITLE, message),
+    );
   };
 
   const getWorker = () => {
     if (worker !== undefined) return worker;
     const started = new Worker(new URL("./run-worker.ts", import.meta.url), { type: "module" });
+    const unload = (message: string) => {
+      started.terminate();
+      if (worker === started) worker = undefined;
+      fail("unloaded", message);
+    };
     started.onmessage = (event: MessageEvent<JsTlaResponse>) => {
+      if ("unloaded" in event.data) {
+        unload(event.data.unloaded);
+        return;
+      }
       if ("failed" in event.data) {
-        fail(event.data.failed);
+        fail("failed", event.data.failed);
         return;
       }
       if ("compiled" in event.data) {
@@ -87,11 +104,16 @@ export const createJsTlaWorker = () => {
         for (const listener of compileListeners) listener(compiled);
         return;
       }
+      if ("progress" in event.data) {
+        for (const listener of progressListeners) listener(event.data.progress);
+        return;
+      }
       const listener = runListener;
       runListener = undefined;
       listener?.(event.data);
     };
-    started.onerror = (event) => fail(event.message);
+    started.onerror = (event) =>
+      unload(event.message ? `The checker failed: ${event.message}` : UNLOADED_MESSAGE);
     worker = started;
     return started;
   };
@@ -113,6 +135,12 @@ export const createJsTlaWorker = () => {
         characters: request.source.length,
       });
       getWorker().postMessage({ compile: request } satisfies JsTlaRequest);
+    },
+    listenToProgress: (listener: (progress: RunProgress) => void) => {
+      progressListeners.add(listener);
+      return () => {
+        progressListeners.delete(listener);
+      };
     },
     run: (request: RunRequest, onResult: (result: RunResult) => void) => {
       runListener = onResult;

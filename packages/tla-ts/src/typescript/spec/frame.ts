@@ -218,6 +218,20 @@ interface FieldSearch {
 }
 
 interface DomainRow extends DomainDepths {
+  order: number;
+  found: (Domain | Infinite)[];
+  effects: DomainEffect[];
+  reads: Map<ts.Type, ts.Type | undefined>;
+  keys: ReadonlySet<ExpansionKey>;
+  targets: ReadonlySet<ts.Symbol | undefined>;
+}
+
+interface DomainRowNode {
+  rows: DomainRow[];
+  next: Map<ts.Type, Map<ts.Type, DomainRowNode>> | undefined;
+}
+
+interface DomainRowTree extends DomainRowNode {
   mask: number;
   node: ts.TypeNode | undefined;
   isHeldOptional: boolean;
@@ -227,11 +241,6 @@ interface DomainRow extends DomainDepths {
   eagerRung: number;
   numberRung: number;
   isRunAllowed: boolean;
-  found: (Domain | Infinite)[];
-  effects: DomainEffect[];
-  reads: Map<ts.Type, ts.Type | undefined>;
-  keys: ReadonlySet<ExpansionKey>;
-  targets: ReadonlySet<ts.Symbol | undefined>;
 }
 
 interface WrittenMember {
@@ -1410,7 +1419,15 @@ export const frameModel = (
   };
   const domainFrames: DomainFrame[] = [];
   const domainEffects: DomainEffect[] = [];
-  const domainRows = new Map<ts.Type, DomainRow[]>();
+  const domainRows = new Map<ts.Type, DomainRowTree[]>();
+  const readIds = new Map<ts.Type, number>();
+  const getReadId = (read: ts.Type) => {
+    const known = readIds.get(read);
+    if (known !== undefined) return known;
+    readIds.set(read, readIds.size);
+    return readIds.size - 1;
+  };
+  let domainOrder = 0;
   const addEffect = (effect: DomainEffect) => {
     if (domainFrames.length > 0) domainEffects.push(effect);
   };
@@ -2202,6 +2219,27 @@ export const frameModel = (
     domain.text.includes(NAME_MARK)
       ? { ...domain, text: copyBoundNames(domain.text, copies) }
       : domain;
+  const findValidRow = (rows: readonly DomainRow[], earliest: DomainRow | undefined) => {
+    for (const row of rows) {
+      if (earliest !== undefined && row.order > earliest.order) return earliest;
+      if (isValidRow(row)) return row;
+    }
+    return earliest;
+  };
+  const findRow = (
+    node: DomainRowNode,
+    lastRead: number,
+    earliest: DomainRow | undefined,
+  ): DomainRow | undefined => {
+    let found = findValidRow(node.rows, earliest);
+    if (node.next === undefined) return found;
+    for (const [read, substitution] of substitutions) {
+      const id = getReadId(read);
+      const child = id > lastRead ? node.next.get(read)?.get(substitution.type) : undefined;
+      if (child !== undefined) found = findRow(child, id, found);
+    }
+    return found;
+  };
   const replayRow = (row: DomainRow) => {
     const parent = domainFrames.at(-1);
     if (parent !== undefined) {
@@ -2245,20 +2283,23 @@ export const frameModel = (
   ): (Domain | Infinite)[] => {
     const isHeldOptional = search.isHeldOptional ?? false;
     const isMethod = search.isMethod ?? false;
-    const rows = domainRows.get(type);
-    const row = rows?.find(
-      (candidate) =>
-        candidate.mask === mask &&
-        candidate.node === search.node &&
-        candidate.isHeldOptional === isHeldOptional &&
-        candidate.isMethod === isMethod &&
-        candidate.props === search.props &&
-        candidate.isSampling === isSampling &&
-        candidate.eagerRung === eagerRung &&
-        candidate.numberRung === numberRung &&
-        candidate.isRunAllowed === isRunAllowed &&
-        isValidRow(candidate),
-    );
+    const getTree = () =>
+      domainRows
+        .get(type)
+        ?.find(
+          (tree) =>
+            tree.mask === mask &&
+            tree.node === search.node &&
+            tree.isHeldOptional === isHeldOptional &&
+            tree.isMethod === isMethod &&
+            tree.props === search.props &&
+            tree.isSampling === isSampling &&
+            tree.eagerRung === eagerRung &&
+            tree.numberRung === numberRung &&
+            tree.isRunAllowed === isRunAllowed,
+        );
+    const root = getTree();
+    const row = root === undefined ? undefined : findRow(root, -1, undefined);
     if (row !== undefined) return replayRow(row);
     const expandingDepth = expanding.length;
     const constructingDepth = constructing.length;
@@ -2287,15 +2328,7 @@ export const frameModel = (
     }
     if (!frame.isOuter) {
       const stored: DomainRow = {
-        mask,
-        node: search.node,
-        isHeldOptional,
-        isMethod,
-        props: search.props,
-        isSampling,
-        eagerRung,
-        numberRung,
-        isRunAllowed,
+        order: domainOrder++,
         found,
         effects: domainEffects.slice(frame.effectStart),
         reads: new Map([...frame.reads].map((read) => [read[0], read[1]?.type] as const)),
@@ -2306,8 +2339,44 @@ export const frameModel = (
         mostConstructing: frame.mostConstructing - constructingDepth,
         leastConstructingCut: frame.leastConstructingCut - constructingDepth,
       };
-      if (rows === undefined) domainRows.set(type, [stored]);
-      else rows.push(stored);
+      let tree = getTree();
+      if (tree === undefined) {
+        tree = {
+          rows: [],
+          next: undefined,
+          mask,
+          node: search.node,
+          isHeldOptional,
+          isMethod,
+          props: search.props,
+          isSampling,
+          eagerRung,
+          numberRung,
+          isRunAllowed,
+        };
+        const trees = domainRows.get(type);
+        if (trees === undefined) domainRows.set(type, [tree]);
+        else trees.push(tree);
+      }
+      let node: DomainRowNode = tree;
+      const bound = [...frame.reads]
+        .flatMap((read) => (read[1] === undefined ? [] : [[read[0], read[1].type] as const]))
+        .toSorted((left, right) => getReadId(left[0]) - getReadId(right[0]));
+      for (const read of bound) {
+        node.next ??= new Map();
+        let byType = node.next.get(read[0]);
+        if (byType === undefined) {
+          byType = new Map();
+          node.next.set(read[0], byType);
+        }
+        let child: DomainRowNode | undefined = byType.get(read[1]);
+        if (child === undefined) {
+          child = { rows: [], next: undefined };
+          byType.set(read[1], child);
+        }
+        node = child;
+      }
+      node.rows.push(stored);
     }
     if (domainFrames.length === 0) domainEffects.length = 0;
     return found;
