@@ -8788,4 +8788,184 @@ index e329923..c67b7cd 100644
        }
 `,
   },
+  {
+    name: "object-hash",
+    version: "2.2.0",
+    file: "index.js",
+    line: 206,
+    project: "object-hash",
+    title: "A shared object hashed differently from its copy",
+    summary:
+      "Two values with equal content hashed differently when one of them reused a nested object.",
+    example:
+      "One value stored the same nested object under two keys. `hash` found that object in its traversal history and wrote a cycle marker in place of its content. A value with two separate copies produced a different hash, so equal data had two hashes.",
+    cause:
+      "The fix clears an object from the cycle history after hashing it, so only the objects on the current path count as circular. A sibling that repeats an earlier object is hashed again.",
+    action: "compare(true)",
+    observation: "equal",
+    actual: false,
+    expected: true,
+    invariant: "sameHashForEqualValues",
+    property:
+      "Node records whether a value with a shared nested object and a value with two equal copies hash the same. The model reads each result, and `sameHashForEqualValues` requires them to match.",
+    trace: String.raw`State 1: <Initial predicate>
+equal = TRUE
+
+State 2: <compare(TRUE)>
+equal = FALSE`,
+    states: 1,
+    record: `import hash from "./package/index.js";
+
+const shared = () => {
+  const item = { x: 1 };
+  return { p: item, q: item };
+};
+
+const copied = () => ({ p: { x: 1 }, q: { x: 1 } });
+
+console.log(
+  JSON.stringify({
+    shared: hash(shared()) === hash(copied()),
+    copied: hash(copied()) === hash(copied()),
+  }),
+);`,
+    model: `import { outputs } from "./outputs.ts";
+
+let equal = true;
+
+export const compare = (isShared: boolean) => {
+  equal = isShared ? outputs.shared : outputs.copied;
+};
+
+export const sameHashForEqualValues = () => equal;`,
+    patch: `diff --git a/index.js b/index.js
+index 962bf62..a253186 100644
+--- a/index.js
++++ b/index.js
+@@ -187,7 +187,10 @@ function typeHasher(options, writeTo, context){
+\x20
+       //console.log("[DEBUG] Dispatch: ", value, "->", type, " -> ", "_" + type);
+\x20
+-      return this['_' + type](value);
++      var contextLength = context.length;
++      var result = this['_' + type](value);
++      context.length = contextLength;
++      return result;
+     },
+     _object: function(object) {
+       var pattern = (/\\[object (.*)\\]/i);
+`,
+  },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    slug: "dayjs-quarter",
+    file: "src/index.js",
+    line: 236,
+    project: "Day.js",
+    title: "Adding a quarter to a date added a millisecond",
+    summary: "`add(1, 'quarter')` returned the same date plus one millisecond.",
+    example:
+      "Adding a quarter to January 31 should give April 30, the same result as adding three months. Day.js returned January 31 plus one millisecond. The `Q` and `quarters` spellings also added a millisecond.",
+    cause: "The fix sends `quarter` to the month setter with three times the count.",
+    action: 'shift("quarter", 1)',
+    observation: "result",
+    actual: "2024-01-31 00:00:00.001",
+    expected: "2024-04-30 00:00:00.000",
+    invariant: "sameAsThreeMonths",
+    property:
+      "`shift` adds one or two quarters to January 31, spelled `quarter`, `Q` or `quarters`. `sameAsThreeMonths` compares each result with adding three months for each quarter.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ result = ""
+/\ reference = ""
+
+State 2: <shift("Q",1)>
+/\ result = "2024-01-31 00:00:00.001"
+/\ reference = "2024-04-30 00:00:00.000"`,
+    states: 3,
+    bundle: "browser",
+    model: `import dayjs from "./module.js";
+
+let result = "";
+let reference = "";
+
+export const shift = (unit: "quarter" | "Q" | "quarters", count: 1 | 2) => {
+  const base = dayjs("2024-01-31");
+  result = base.add(count, unit).format("YYYY-MM-DD HH:mm:ss.SSS");
+  reference = base.add(count * 3, "month").format("YYYY-MM-DD HH:mm:ss.SSS");
+};
+
+export const sameAsThreeMonths = () => result === reference;`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 061ade1..5305fd0 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -236,6 +236,9 @@ class Dayjs {
+     if (unit === C.M) {
+       return this.set(C.M, this.$M + number)
+     }
++    if (unit === C.Q) {
++      return this.set(C.M, this.$M + number * 3)
++    }
+     if (unit === C.Y) {
+       return this.set(C.Y, this.$y + number)
+     }
+`,
+  },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    slug: "dayjs-date",
+    file: "src/index.js",
+    line: 242,
+    project: "Day.js",
+    title: "The date unit added a millisecond in Day.js",
+    summary: "`add(1, 'date')` returned the same date plus one millisecond.",
+    example:
+      "The `date` and `D` units name the day of the month in `get` and `set`. In `add` they fell through to milliseconds. Adding one date to January 31 returned January 31 plus one millisecond instead of February 1.",
+    cause: "The fix sends `date` to the day adder.",
+    action: 'shift("date", 1)',
+    observation: "result",
+    actual: "2024-01-31 00:00:00.001",
+    expected: "2024-02-01 00:00:00.000",
+    invariant: "sameAsDays",
+    property:
+      "`shift` adds one or two dates to January 31, spelled `date`, `D` or `dates`. `sameAsDays` compares each result with adding the same number of days.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ result = ""
+/\ reference = ""
+
+State 2: <shift("date",1)>
+/\ result = "2024-01-31 00:00:00.001"
+/\ reference = "2024-02-01 00:00:00.000"`,
+    states: 3,
+    bundle: "browser",
+    model: `import dayjs from "./module.js";
+
+let result = "";
+let reference = "";
+
+export const shift = (unit: "date" | "D" | "dates", count: 1 | 2) => {
+  const base = dayjs("2024-01-31");
+  result = base.add(count, unit).format("YYYY-MM-DD HH:mm:ss.SSS");
+  reference = base.add(count, "day").format("YYYY-MM-DD HH:mm:ss.SSS");
+};
+
+export const sameAsDays = () => result === reference;`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 061ade1..085cf70 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -242,6 +242,9 @@ class Dayjs {
+     if (unit === C.D) {
+       return instanceFactorySet(1)
+     }
++    if (unit === C.DATE) {
++      return instanceFactorySet(1)
++    }
+     if (unit === C.W) {
+       return instanceFactorySet(7)
+     }
+`,
+  },
 ];
