@@ -7,6 +7,28 @@ import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness
 import { DIST_CLI } from "./cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  it("loads the compiler once with require in the checking worker", () => {
+    const directory = copyFixtures("passing");
+    const hook = `import { registerHooks } from "node:module";
+import { isMainThread } from "node:worker_threads";
+registerHooks({
+  resolve: (specifier, context, next) => {
+    if (specifier === "@typescript/typescript6") {
+      const mode = [...context.conditions].includes("require") ? "require" : "import";
+      console.error(isMainThread ? "main" : "worker", mode);
+    }
+    return next(specifier, context);
+  },
+});`;
+    const result = spawnSync(
+      process.execPath,
+      ["--import", `data:text/javascript,${encodeURIComponent(hook)}`, DIST_CLI, "counter.ts"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(getExit(result)).toEqual([0, "worker require\n"]);
+    expect(result.stdout).toContain("4 distinct states found");
+  });
+
   describe.each([
     ["a declaration", "export default function(value: 0 | 1) { BODY }"],
     ["an arrow", "export default (value: 0 | 1) => { BODY };"],
