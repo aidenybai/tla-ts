@@ -1184,6 +1184,154 @@ IsTwo == x \\in {2, 3}
     },
   );
 
+  it("reports a non-boolean operator argument at the parameter its IF already evaluated, as TLC's LazyValue does", async () => {
+    const result = await check({
+      source: [
+        "---- MODULE M ----",
+        "EXTENDS Integers",
+        "VARIABLE x",
+        "Guard(v) == IF v >= 2 THEN v ELSE TRUE",
+        "Init == x = 2",
+        "Next == Guard(x) /\\ x' = x + 1",
+        "====",
+      ].join("\n"),
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 2.\nline 4, col 28 to line 4, col 28 of module M`,
+    ]);
+  });
+
+  it("enters an operator argument whose value was cached under other primed variables, as TLC's LazyValue does", async () => {
+    const result = await check({
+      source: [
+        "---- MODULE M ----",
+        "EXTENDS Integers",
+        "VARIABLES x, y",
+        "Op(b) == \\/ (x' = 1 /\\ (IF b > 0 THEN FALSE ELSE FALSE)) \\/ (b /\\ x' = 2)",
+        "Init == x = 0 /\\ y = 0",
+        "Next == Op(x + 1) /\\ y' = y",
+        "====",
+      ].join("\n"),
+      config: "INIT Init\nNEXT Next",
+    });
+    const range = result.failure?.callStack?.at(-1)?.location.range;
+    expect([
+      result.failure?.message,
+      range && `${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`,
+    ]).toEqual([
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 1.\nline 6, col 12 to line 6, col 16 of module M`,
+      "6:12-6:16",
+    ]);
+  });
+
+  it.each([
+    ["Op(b) == IF b THEN b ELSE TRUE", "Op(PrintT(x)) /\\ x' = (x + 1) % 2", ["0", "1"]],
+    ["Op(b) == (IF b THEN TRUE ELSE TRUE) /\\ x' = (x + 1) % 2 /\\ b", "Op(PrintT(x))", ["0", "1"]],
+    [
+      "Op(b) == \\/ (x' = 1 /\\ (IF b THEN FALSE ELSE FALSE)) \\/ (b /\\ x' = (x + 1) % 2)",
+      "Op(PrintT(x))",
+      ["0", "0", "1", "1"],
+    ],
+    ["Op(b) == b /\\ b", "Op(PrintT(x)) /\\ x' = (x + 1) % 2", ["0", "0", "1", "1"]],
+    [
+      "Op == TRUE",
+      "(LET b == PrintT(x) IN IF b THEN b ELSE TRUE) /\\ x' = (x + 1) % 2",
+      ["0", "0", "1", "1"],
+    ],
+  ])(
+    "evaluates an operator argument again in an action only when TLC's LazyValue has no value for the states: %s",
+    async (definition, next, printed) => {
+      const prints: string[] = [];
+      await check({
+        source: [
+          "---- MODULE M ----",
+          "EXTENDS Integers, TLC",
+          "VARIABLES x, y",
+          definition,
+          "Init == x = 0 /\\ y = 0",
+          `Next == ${next} /\\ y' = y`,
+          "====",
+        ].join("\n"),
+        config: "INIT Init\nNEXT Next",
+        onPrint: (text) => prints.push(text),
+      });
+      expect(prints).toEqual(printed);
+    },
+  );
+
+  const NEXT_FOUND = `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found`;
+  const INIT_FOUND =
+    "In computing initial states, TLC expected a boolean expression,\nbut instead found";
+  it.each([
+    ["x = 0", "G(x)", "TRUE", `${NEXT_FOUND} 2.\nline 4, col 24 to line 4, col 24`, 75],
+    ["x = 0", "G(H(x))", "TRUE", `${NEXT_FOUND} 2.\nline 4, col 24 to line 4, col 24`, 75],
+    ["x = 0", "G(1 + 1)", "TRUE", `${NEXT_FOUND} 2.\nline 4, col 24 to line 4, col 24`, 75],
+    [
+      "x = 0",
+      "(LET a == x IN G(a))",
+      "TRUE",
+      `${NEXT_FOUND} 2.\nline 4, col 24 to line 4, col 24`,
+      75,
+    ],
+    [
+      "x = 0",
+      "(LET a == x IN IF a >= 2 THEN a ELSE TRUE)",
+      "TRUE",
+      `${NEXT_FOUND} 2.\nline 8, col 42 to line 8, col 42`,
+      75,
+    ],
+    [
+      "x = 0",
+      "(LET F(w) == w < 2 \\/ (w >= 2 /\\ H(w)) IN F(x))",
+      "TRUE",
+      `${NEXT_FOUND} 2.\nline 8, col 67 to line 8, col 67`,
+      75,
+    ],
+    [
+      "x = 0",
+      "(LET F(w) == w[1] /\\ w IN LET f == [i \\in 1..2 |-> TRUE] IN F(f))",
+      "TRUE",
+      `${NEXT_FOUND} <<TRUE, TRUE>>.\nline 8, col 53 to line 8, col 53`,
+      75,
+    ],
+    ["x = 0", "(x < 2 \\/ H(x))", "TRUE", `${NEXT_FOUND} 0.\nline 8, col 44 to line 8, col 44`, 75],
+    [
+      "x \\in 0..3 /\\ G(x)",
+      "TRUE",
+      "TRUE",
+      `${INIT_FOUND} 2.\nline 4, col 24 to line 4, col 24`,
+      75,
+    ],
+    [
+      "x \\in 0..3 /\\ K(x)",
+      "TRUE",
+      "TRUE",
+      `${INIT_FOUND} 2.\nline 6, col 19 to line 6, col 19`,
+      75,
+    ],
+    [
+      "x = 0",
+      "TRUE",
+      "ENABLED (x' = x /\\ G(x))",
+      "Evaluating invariant Inv failed.\nIn computing ENABLED, TLC expected a boolean expression,\nbut instead found 2.\nline 9, col 29 to line 9, col 29",
+      76,
+    ],
+  ])(
+    "takes an operator argument's cached value in Init == %s, Next == %s and Inv == %s, as TLC's getNextStates and getInitStates call LazyValue#getCachedValue, where enabled enters the argument",
+    async (init, next, inv, message, exitCode) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, n\nG(v) == IF v >= 2 THEN v ELSE TRUE\nH(v) == v\nK(v) == v >= 2 /\\ v\nInit == ${init} /\\ n = 0\nNext == x < 3 /\\ x' = x + 1 /\\ ${next} /\\ n' = n\nInv == ${inv}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      });
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+        `${message} of module M`,
+        exitCode,
+      ]);
+    },
+  );
+
   it.each([
     [
       "x = 0",
