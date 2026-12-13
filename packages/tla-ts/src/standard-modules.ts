@@ -423,6 +423,16 @@ const getSequenceOrString = (args: Value[], index: number, message: string) => {
   return typeof value === "string" ? value : getSequenceArgument(args, index, message);
 };
 
+const getSequenceView = (args: Value[], operator: "Len" | "Tail" | "SubSeq") => {
+  const value = args[0];
+  if (value instanceof TextUnits || typeof value === "string") return value;
+  if (typeof value === "object" && value.kind === "Function" && value.functionClass === "tuple") {
+    return value.range;
+  }
+  const position = operator === "SubSeq" ? "first " : "";
+  return getSequenceArgument(args, 0, getSequenceMessage(position, operator));
+};
+
 const getSubSeqIndex = (args: Value[], index: number, position: string) => {
   const value = getValue(args, index, "SubSeq");
   if (typeof value !== "number") {
@@ -456,11 +466,7 @@ const withJavaMethods = (module: string, operators: Builtin[]) => {
 const createSequencesOperators = (version: TlcVersion) =>
   withJavaMethods("Sequences", [
     defineOperator("Seq", 1, (args) => ({ kind: "SequenceSet", base: getValue(args, 0, "Seq") })),
-    defineOperator("Len", 1, (args) =>
-      args[0] instanceof TextUnits
-        ? args[0].length
-        : getSequenceOrString(args, 0, getSequenceMessage("", "Len")).length,
-    ),
+    defineOperator("Len", 1, (args) => getSequenceView(args, "Len").length),
     defineOperator("\\o", 2, (args) => {
       const left = getSequenceOrString(args, 0, getEvaluatingMessage("s \\o t", "sequence"));
       if (typeof left !== "string") {
@@ -499,22 +505,19 @@ const createSequencesOperators = (version: TlcVersion) =>
       return elements[0];
     }),
     defineOperator("Tail", 1, (args) => {
-      const sequence = getSequenceOrString(args, 0, getSequenceMessage("", "Tail"));
+      const sequence = getSequenceView(args, "Tail");
       if (sequence.length === 0)
         throw new TlaModuleError("Attempted to apply Tail to the empty sequence.");
       return sliceSequence(sequence, 1);
     }),
     defineOperator("SubSeq", 3, (args) => {
-      const first = getValue(args, 0, getSequenceMessage("first ", "SubSeq"));
+      const first = args[0];
       if (isCanonicalPage(first)) {
         const start = getSubSeqIndex(args, 1, "second");
         const end = getSubSeqIndex(args, 2, "third");
         if (start === 1 && end >= 1 && end <= first.records.length) return truncatePage(first, end);
       }
-      const sequence =
-        first instanceof TextUnits
-          ? first
-          : getSequenceOrString(args, 0, getSequenceMessage("first ", "SubSeq"));
+      const sequence = getSequenceView(args, "SubSeq");
       const start = getSubSeqIndex(args, 1, "second");
       const end = getSubSeqIndex(args, 2, "third");
       if (start > end) return sliceSequence(sequence, 0, 0);

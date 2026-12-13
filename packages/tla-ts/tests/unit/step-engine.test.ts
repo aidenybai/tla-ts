@@ -3708,18 +3708,39 @@ describe("transfers a long string's code units as a tuple", () => {
     expect(applyFunction(units, 1025)).toBe(0xd83d);
   });
 
-  it("stores a short SubSeq as a plain tuple without expanding the source", () => {
-    const operators = getStandardOperators("Sequences", () => undefined, createRuntime(false), {
+  const getSequences = () =>
+    getStandardOperators("Sequences", () => undefined, createRuntime(false), {
       readFile: undefined,
       writeFile: undefined,
       makeDirectory: undefined,
     });
+
+  it("reads the length and tail of a long tuple without expanding the source", () => {
+    const operators = getSequences();
+    const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    const len = operators?.find((operator) => operator.name === "Len");
+    const tail = operators?.find((operator) => operator.name === "Tail");
+    expect(len?.evaluate([units])).toBe(1026);
+    const rest = tail?.evaluate([units]);
+    expect(rest).toBeInstanceOf(TextUnits);
+    expect(rest).toHaveProperty("text", "a".repeat(1023) + "😀");
+    expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
+  });
+
+  it("stores a short SubSeq as a plain tuple without expanding the source", () => {
+    const operators = getSequences();
     const subSeq = operators?.find((operator) => operator.name === "SubSeq");
     const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    expect(subSeq?.evaluate([units, 1, 1])).toEqual(stringToUnits("a"));
+    expect(subSeq?.evaluate([units, 1, 1024])).toEqual(stringToUnits("a".repeat(1024)));
+    expect(subSeq?.evaluate([units, 1025, 1026])).toEqual(stringToUnits("😀"));
+    expect(subSeq?.evaluate([units, 1026, 1025])).toEqual(stringToUnits(""));
     const last = subSeq?.evaluate([units, 1026, 1026]);
     expect(last).not.toBeInstanceOf(TextUnits);
     expect(last).toEqual(stringToUnits("\ude00"));
     expect(subSeq?.evaluate([units, 1, 1025])).toBeInstanceOf(TextUnits);
+    expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
     expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
   });
 
