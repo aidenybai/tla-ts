@@ -417,6 +417,51 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("walks WeakMap values in the order of the keys' new numbers", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-weak-keys-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (expected: number) => `
+      const keys: object[] = [];
+      const values = new WeakMap<object, { index: number }>();
+      const links = new WeakMap<object, object>();
+      export const fill = () => {
+        const second = {};
+        const first = {};
+        keys[0] = first;
+        keys[1] = second;
+        const left = {};
+        const right = {};
+        links.set(first, left);
+        links.set(second, right);
+        values.set(left, { index: 1 });
+        values.set(right, { index: 2 });
+      };
+      const read = (key: object) => values.get(links.get(key) ?? key)?.index;
+      export const isLinked = () =>
+        keys.length === 0 || (read(keys[0]) === 1 && read(keys[1]) === ${expected});
+    `;
+
+    it("revisits the map whose keys the other map reached", async () => {
+      const path = join(directory, "linked.ts");
+      const source = getSource(2);
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["fill", "fill"])).toEqual([
+        { isLinked: true },
+        { isLinked: true },
+        { isLinked: true },
+      ]);
+      expect(getCounts(await checkModel(source, path, "compared"))).toEqual(["success", 2, 3]);
+    });
+
+    it("rejects another result", async () => {
+      const path = join(directory, "wrong.ts");
+      const source = getSource(1);
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["fill"])).toEqual([{ isLinked: true }, { isLinked: false }]);
+      expect(getCounts(await checkModel(source, path))).toEqual(["invariant-violation", 2, 2]);
+    });
+  });
+
   describe("keeps the WeakRefs whose targets a step reaches, and a FinalizationRegistry", () => {
     const getSource = (operator: string, target = "fibers[count]") =>
       `const fibers = [{ id: 1 }, { id: 2 }];\nconst registry = new FinalizationRegistry<number>(() => {});\nconst refs: WeakRef<object>[] = [];\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    refs.push(new WeakRef(${target}));\n    count += 1;\n  }\n};\nexport const isHeld = () =>\n  count ${operator} 2 &&\n  registry instanceof FinalizationRegistry &&\n  refs.every((ref, index) => ref.deref() === fibers[index]);\n`;
