@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parsePatchFiles } from "@pierre/diffs";
+import { type FileDiffMetadata, parsePatchFiles } from "@pierre/diffs";
 import tailwindcss from "@tailwindcss/vite";
 import typescript from "@typescript/typescript6";
 import react from "@vitejs/plugin-react";
@@ -27,6 +27,7 @@ import type {
   CompiledExample,
   ContentBlock,
   ContentSection,
+  DiffHunk,
   Source,
 } from "./src/lib/site-data";
 
@@ -155,60 +156,70 @@ const getCells = (row: string) =>
     .slice(1, -1)
     .map((cell) => cell.trim());
 
+const getPatchFiles = (patch: string) =>
+  parsePatchFiles(patch.replaceAll(/^$/gm, " "), undefined, true).flatMap((entry) => entry.files);
+
 const getDiff = (
-  code: string,
+  file: FileDiffMetadata,
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
 ): ContentBlock => {
-  const indents = code.slice(code.indexOf("\n@@ ")).match(/^[ +-][ \t]*(?=\S)/gm) ?? [];
-  const indent = Math.min(...indents.map((innerIndent) => innerIndent.length - 1));
+  const indent = Math.min(
+    ...[...file.deletionLines, ...file.additionLines]
+      .map((line) => line.search(/\S/))
+      .filter((column) => column >= 0),
+  );
+  const getTokens = (lines: string[], start: number, count: number) =>
+    highlight(
+      lines
+        .slice(start, start + count)
+        .map((line) => line.slice(indent).trimEnd())
+        .join("\n"),
+      "typescript",
+    ).lines;
   return {
     kind: "diff",
-    path: code.slice(code.indexOf("+++ b/") + 6, code.indexOf("\n@@ ")),
-    hunks: code
-      .split(/^@@ /m)
-      .slice(1)
-      .map((part) => {
-        const starts = /^-(\d+)\S* \+(\d+)/.exec(part) ?? [];
-        const rows = part.trimEnd().split("\n").slice(1);
-        const [oldLines, newLines] = ["+", "-"].map(
-          (skipped) =>
-            highlight(
-              rows
-                .filter((row) => !row.startsWith(skipped))
-                .map((row) => row.slice(1 + indent))
-                .join("\n"),
-              "typescript",
-            ).lines,
-        );
-        let oldIndex = 0;
-        let newIndex = 0;
-        return {
-          lines: rows.map((row) => {
-            if (row.startsWith("-")) {
-              oldIndex += 1;
-              return {
-                kind: "deletion",
-                number: Number(starts[1]) + oldIndex - 1,
-                tokens: oldLines[oldIndex - 1],
-              };
-            }
-            newIndex += 1;
-            if (!row.startsWith("+")) oldIndex += 1;
-            return {
-              kind: row.startsWith("+") ? "addition" : "context",
-              number: Number(starts[2]) + newIndex - 1,
-              tokens: newLines[newIndex - 1],
-            };
-          }),
-        };
-      }),
+    path: file.name.replace(/^b\//, ""),
+    hunks: file.hunks.map((hunk) => {
+      const before = getTokens(file.deletionLines, hunk.deletionLineIndex, hunk.deletionCount);
+      const after = getTokens(file.additionLines, hunk.additionLineIndex, hunk.additionCount);
+      const getLines = (
+        kind: "addition" | "deletion" | "context",
+        start: number,
+        count: number,
+      ) => {
+        const isDeletion = kind === "deletion";
+        const offset = start - (isDeletion ? hunk.deletionLineIndex : hunk.additionLineIndex);
+        return Array.from({ length: count }, (_line, index) => ({
+          kind,
+          number: (isDeletion ? hunk.deletionStart : hunk.additionStart) + offset + index,
+          tokens: (isDeletion ? before : after)[offset + index],
+        }));
+      };
+      const lines: DiffHunk["lines"] = [];
+      const additions: DiffHunk["lines"] = [];
+      for (const part of hunk.hunkContent) {
+        if (part.type === "change") {
+          lines.push(...getLines("deletion", part.deletionLineIndex, part.deletions));
+          additions.push(...getLines("addition", part.additionLineIndex, part.additions));
+          continue;
+        }
+        lines.push(...additions, ...getLines("context", part.additionLineIndex, part.lines));
+        additions.length = 0;
+      }
+      lines.push(...additions);
+      const end = lines.findLastIndex(
+        (line) => line.kind !== "context" || line.tokens.some((token) => token.content.trim()),
+      );
+      return { lines: lines.slice(0, end + 1) };
+    }),
   };
 };
 
 const getBlocks = (body: string, highlight: Awaited<ReturnType<typeof createHighlighter>>) =>
-  [...body.matchAll(CONTENT_BLOCK)].map((match): ContentBlock => {
+  [...body.matchAll(CONTENT_BLOCK)].flatMap((match): ContentBlock | ContentBlock[] => {
     const groups = match.groups ?? {};
-    if (groups.language === "diff") return getDiff(groups.code, highlight);
+    if (groups.language === "diff")
+      return getPatchFiles(groups.code).map((file) => getDiff(file, highlight));
     if (groups.code !== undefined) {
       return {
         kind: "code",
@@ -289,12 +300,12 @@ const getBugListings = () =>
       (block) => block.groups?.language === "diff",
     )?.groups?.code;
     if (!patch) throw new TlaConfigError(`${bug.slug} needs a proposed patch`);
-    const file = parsePatchFiles(patch.replaceAll(/^$/gm, " "), undefined, true)[0].files[0];
+    const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
     return {
       ...bug,
       summary: chapter.summary,
-      additions: file.hunks.reduce((count, hunk) => count + hunk.additionLines, 0),
-      deletions: file.hunks.reduce((count, hunk) => count + hunk.deletionLines, 0),
+      additions: hunks.reduce((count, hunk) => count + hunk.additionLines, 0),
+      deletions: hunks.reduce((count, hunk) => count + hunk.deletionLines, 0),
     };
   });
 
