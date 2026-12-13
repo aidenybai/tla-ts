@@ -8,6 +8,7 @@ import {
   isVirtualMachineError,
   TlaEvaluationError,
   TlaHeadedError,
+  TlaOutOfMemoryError,
   TlaStackOverflowError,
   TlaTooManyStatesError,
   UNEXPECTED_STACK_OVERFLOW,
@@ -36,6 +37,7 @@ import {
   getFailureMessage,
   isEvalException,
   MESSAGE_CODE,
+  TOO_MANY_INIT_MESSAGE,
   withUnexpectedException,
 } from "./tlc/messages";
 import { getTlcFingerprint } from "./tlc/fingerprint";
@@ -53,6 +55,7 @@ import {
   isSameValue,
   type Value,
 } from "./values";
+import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
 interface DepthFirstOptions extends CheckOptions {
   maxDepth: number;
@@ -142,7 +145,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const isTool = options.isTool ?? false;
   const isContinued = options.isContinued ?? false;
   const getShownName = (name: string) => options.shownNames?.get(name) ?? name;
-  const prepared = prepareSearch(options);
+  const prepared = prepareSearch(options, getCheckerConfigStrings(options.seed ?? 0n));
   const config = prepared.config;
   const environment = prepared.environment;
   const runtime = environment.runtime;
@@ -731,6 +734,10 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     try {
       return { code: computeInitialStates(), error: undefined };
     } catch (error) {
+      if (error instanceof TlaOutOfMemoryError) {
+        message(MESSAGE_CODE.outOfMemoryTooManyInit, TOO_MANY_INIT_MESSAGE);
+        return { code: MESSAGE_CODE.outOfMemoryTooManyInit, error: undefined };
+      }
       const failure = isStackOverflow(error) ? new TlaStackOverflowError() : error;
       if (!(failure instanceof TlaEvaluationError)) throw error;
       return { code: NO_ERROR, error: failure };
