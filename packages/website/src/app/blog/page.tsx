@@ -399,6 +399,9 @@ const Page = () => (
               <Link href="/">TLA-ts website</Link>
             </li>
             <li>
+              <Link href="/docs">TLA-ts docs</Link>
+            </li>
+            <li>
               <Link href="https://github.com/aidenybai/tla-ts">TLA-ts GitHub repo</Link>
             </li>
             <li>

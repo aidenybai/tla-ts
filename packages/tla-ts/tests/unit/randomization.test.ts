@@ -190,6 +190,22 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     ]);
   });
 
+  it("replays a failed step with the generator the initial states drew from, as TLC's main thread does", async () => {
+    const printed: string[] = [];
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x, y\nInit == LET r == RandomElement(1..1000) IN PrintT(<<"I", r>>) /\\ x = r /\\ y = 0\nNext == LET r == RandomElement(1..1000) IN PrintT(<<"N", r>>) /\\ x\' = r /\\ Init\' .. y + 1\n====',
+      config: "INIT Init\nNEXT Next",
+      seed: 4n,
+      onPrint: (text) => printed.push(text),
+    });
+    expect([printed, result.failure?.traceOutput, result.failure?.trailingOutput]).toEqual([
+      ['<<"I", 731>>', '<<"N", 955>>', '<<"I", 601>>'],
+      ['<<"I", 201>>'],
+      ['<<"N", 919>>', '<<"I", 79>>'],
+    ]);
+  });
+
   it("leaves the generator where a missed step rebuild left it, so the rebuild for the postcondition draws on as TLC's does", async () => {
     const outputs: string[] = [];
     const result = await check({

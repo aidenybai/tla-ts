@@ -111,6 +111,7 @@
   --crt-label: #d4d4d4;
   --crt-light: #34d399;
   --agent: #c15f3c;
+  --terminal: #0a0a09;
   --syntax-number: #005cc5;
   --syntax-keyword: #6f42c1;
   --shadow-edge: #0000000f;
@@ -190,6 +191,7 @@
   --color-crt-label: var(--crt-label);
   --color-crt-light: var(--crt-light);
   --color-agent: var(--agent);
+  --color-terminal: var(--terminal);
   --color-syntax-number: var(--syntax-number);
   --color-syntax-keyword: var(--syntax-keyword);
   --radius-sm: calc(var(--radius) * 0.5);

@@ -36,6 +36,13 @@ export const ExamplesLink = () => (
   </a>
 );
 
+export const DocsLink = () => (
+  <a href="/docs" className={ARROW_LINK_CLASS_NAME}>
+    Read the docs
+    <IconArrowRightShort aria-hidden className="size-3.5" />
+  </a>
+);
+
 export const BlogLink = () => (
   <a href="/blog" className={ARROW_LINK_CLASS_NAME}>
     Read blog post
