@@ -1008,10 +1008,6 @@ const STACK_DEFINITIONS = [
   `AgentBlock(s, b) == IF IsSharedBlock(s, b) THEN s.blocks[O(s, b).slots.owner] ELSE O(s, b).slots.data`,
   `AgentSetBlock(s, b, block) ==
   IF IsSharedBlock(s, b) THEN [s EXCEPT !.blocks[O(s, b).slots.owner] = block] ELSE SetO(s, b, [O(s, b) EXCEPT !.slots.data = block])`,
-  `AgentArrayBufferByteLength(s, b) == AgentBlock(s, b).size`,
-  `AgentSetBufferData(s, b, bytes) == AgentSetBlock(s, b, BlockOf(bytes))`,
-  `AgentBufferBytes(s, b, byteIndex, count) == BlockBytes(AgentBlock(s, b), byteIndex, count)`,
-  `AgentSetBufferBytes(s, b, byteIndex, bytes) == AgentSetBlock(s, b, BlockStore(AgentBlock(s, b), byteIndex, bytes))`,
   `IsAgentCallChain(s, frame) ==
   frame = Null \\/
     ("site" \\in DOMAIN frame /\\ frame.site # <<>> /\\ ~frame.isNew /\\ O(s, frame.f).class = "function"

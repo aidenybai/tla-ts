@@ -1970,6 +1970,46 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("copies buffer pages independently across slice, copyWithin and transfer", () => {
+    const source = `
+      const buffer = new ArrayBuffer(769, { maxByteLength: 1024 });
+      const source = new Uint8Array(buffer);
+      source[255] = 1;
+      source[256] = 2;
+      source[511] = 3;
+      source[768] = 4;
+      const full = new Uint8Array(buffer.slice());
+      const middle = new Uint8Array(buffer.slice(256, 768));
+      const tail = new Uint8Array(buffer.slice(255));
+      source[256] = 5;
+      full[511] = 6;
+      middle[0] = 7;
+      tail[1] = 8;
+      if (full[256] !== 2 || source[256] !== 5 || source[511] !== 3) throw new Error("shared write");
+      if (middle[255] !== 3 || tail[0] !== 1 || tail[513] !== 4) throw new Error("offset");
+      source.copyWithin(256, 0, 512);
+      if (source[511] !== 1 || source[512] !== 5) throw new Error("overlap");
+      buffer.resize(512);
+      buffer.resize(769);
+      const moved = new Uint8Array(buffer.transfer(1024));
+      if (source.length !== 0 || moved[511] !== 1 || moved[512] !== 0 || moved[768] !== 0) {
+        throw new Error("resize");
+      }
+      if (full[768] !== 4 || middle[0] !== 7 || tail[1] !== 8) throw new Error("detached copy");
+    `;
+
+    it("preserves the original bytes and clears the truncated range", async () => {
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects an overlapping copy that reads the bytes it just wrote", async () => {
+      const wrong = source.replace("source[512] !== 5", "source[512] !== 0");
+      expect(() => runInNewContext(wrong)).toThrow("overlap");
+      expect((await checkScript(wrong)).message).toContain(THREW);
+    });
+  });
+
   describe("stores a typed array's elements across byte pages", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -6769,6 +6809,30 @@ describe.concurrent("runs test262's agents in every order their synchronization 
   if (Atomics.load(a, 0) !== 1) throw new Error("the main agent loads first");`;
   const getSource = (expected: string) =>
     `${AGENT}\nif (reports !== ${JSON.stringify(expected)}) throw new Error(reports);`;
+
+  it("reads the bytes another agent copied after growing the shared buffer", async () => {
+    const source = `$262.agent.start(\`
+    $262.agent.receiveBroadcast(function (buffer) {
+      const bytes = new Uint8Array(buffer);
+      const copy = bytes.slice(0, 2);
+      buffer.grow(6);
+      bytes.set(copy, 4);
+      bytes.copyWithin(0, 2, 4);
+      $262.agent.report(bytes[0] + "," + copy[0]);
+    });
+  \`);
+  const buffer = new SharedArrayBuffer(4, { maxByteLength: 6 });
+  const bytes = new Uint8Array(buffer);
+  bytes.set([1, 2, 3, 4]);
+  $262.agent.broadcast(buffer);
+  let report;
+  while ((report = $262.agent.getReport()) === null) {}
+  if (report !== "3,1" || buffer.byteLength !== 6 || bytes[0] !== 3 || bytes[1] !== 4 ||
+      bytes[4] !== 1 || bytes[5] !== 2) throw new Error("shared copy");`;
+    const result = await checkScript(source, true, "", "spec.ts", true);
+    expect(result.message).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
 
   it("agrees with Node where an agent times out, waits and is woken", async () => {
     const result = await checkScript(getSource("timed-out,ok,1"), true, "", "spec.ts", true);
