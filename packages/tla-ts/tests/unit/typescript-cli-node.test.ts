@@ -1193,10 +1193,30 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(run)).toEqual([0, ""]);
   });
 
+  describe("converts each substitution of a template with ToString, as Node does", () => {
+    const getText = (check: string) =>
+      `const o = { valueOf() { return 1; }, toString() { return "two"; } };\nlet symbol;\ntry {\n  \`\${Symbol("s")}\`;\n} catch (error) {\n  symbol = [error instanceof TypeError, error.message].join(":");\n}\nconst facts = [\`a\${o}b\`, "a" + o + "b", \`\${o}\${o}\`, \`\${10n ** 20n}\`, \`\${-0}|\${[1, [2, 3]]}|\${null}\${undefined}\`, symbol].join("|");\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("template.mjs", getText, false);
+      expect(runNode(directory, "template.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["template.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("template.mjs", getText, true);
+      const result = runCli(directory, ["template.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "template.mjs")));
+      expect(result.status).toBe(1);
+    });
+  });
+
   describe("throws the program's RangeError for a string past V8's maximum length", () => {
     describe.each([
       ["+", "s = s + s"],
       ["+=", "s += s"],
+      ["a template", "s = `${s}${s}`"],
+      ["a template, before its next substitution", 's = `${s}${s}${(i -= 0.25, "")}`'],
     ])("built by %s", (_name, step) => {
       const getText = (check: string) =>
         `let s = "x";\nlet i = 0;\nlet facts;\ntry {\n  for (; i < 40; i++) ${step};\n} catch (error) {\n  facts = [i, s.length, error instanceof RangeError, error.message].join("|");\n}\n${check}\n`;
