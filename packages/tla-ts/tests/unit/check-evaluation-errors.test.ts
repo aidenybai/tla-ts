@@ -244,6 +244,17 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each(["(1..2) \\X (1..2147483647)", "[a : 1..2147483646, b : {1}]"])(
+    "fails to allocate the elements of an interval in RandomSubset(2, %s) past the JVM's array limit, as IntervalValue#toSetEnum does inside TLC's Java method",
+    async (set) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Randomization\nASSUME RandomSubset(2, ${set}) # {}\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(vmLimitFailure);
+    },
+  );
+
   it.each([
     ["Init == x \\in [1..2147483647 -> {1}]", ["FunctionSet"]],
     [
@@ -264,6 +275,34 @@ describe("evaluation errors match TLC", () => {
       ]).toEqual([75, "Requested array size exceeds VM limit", sources]);
     },
   );
+
+  it("holds the $Tuple of an EXCEPT selector with two arguments in the call stack, as SANY builds and TLC evaluates it", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES g, c\nInit == g = [r \\in 0..2, k \\in 0..3 |-> 0] /\\ c = <<0, 0>>\nNext == g' = [g EXCEPT ![c[0], c[2]] = 1 - @] /\\ UNCHANGED c\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 5, column 9 to line 5, column 60 in M",
+      "Line 5, column 9 to line 5, column 45 in M",
+      "Line 5, column 14 to line 5, column 45 in M",
+      "Line 5, column 25 to line 5, column 36 in M",
+      "Line 5, column 26 to line 5, column 29 in M",
+    ]);
+  });
+
+  it("pops the frames of an initial predicate that fails to allocate a constant's function set, as TLC's CallStackTool does for an OutOfMemoryError", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStarts == [1..2147483647 -> {1}]\nInit == x \\in Starts\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([
+      result.failure?.message,
+      formatCallStackLines(result),
+      result.failure?.fingerprint,
+    ]).toEqual(["Requested array size exceeds VM limit", [], undefined]);
+  });
 
   it("draws each element of a set once for RandomSubset with more picks than elements, as TLC's full-period generator does", async () => {
     const result = await check({
@@ -804,6 +843,32 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "[k \\in {} |-> k]",
+      "Attempted to compare overridden value Nat with non-overridden value:\n{}",
+    ],
+    [
+      "[k \\in {1} \\ {1} |-> k]",
+      "Attempted to compare overridden value Nat with non-overridden value:\n{}",
+    ],
+    [
+      "[k \\in 1..0 |-> k] @@ <<>>",
+      "Attempted to compare overridden value Nat with non-overridden value:\n{}",
+    ],
+    ["<<>>", "Attempted to check equality of the set {} with the value:\nNat"],
+    ["[k \\in 1..0 |-> k]", "Attempted to check equality of the set {} with the value:\nNat"],
+  ])(
+    "checks if the empty function %s is in [Nat -> Nat] against its domain as TLC's SetOfFcnsValue#member does, which compares Nat first unless the domain is an interval",
+    async (value, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = ${value} /\\ x \\in [Nat -> Nat]\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      });
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([message, 75]);
+    },
+  );
+
+  it.each([
+    [
       "<<1, {{1}, Nat}>>",
       "Attempted to compare overridden value Nat with non-overridden value:\n{1}",
       [
@@ -843,6 +908,26 @@ describe("evaluation errors match TLC", () => {
         sources,
         75,
       ]);
+    },
+  );
+
+  it.each([
+    ["{}", "TRUE", "Attempted to compare the set {} with the value:\nTRUE"],
+    ["1", "TRUE", "Attempted to compare integer 1 with non-integer:\nTRUE"],
+    ["TRUE", "1", "Attempted to compare boolean TRUE with non-boolean:\n1"],
+    ['"a"', "{}", 'Attempted to compare string "a" with non-string:\n{}'],
+    ["<<1>>", "2", "Attempted to compare the function <<1>> with the value:\n2"],
+    ["[a |-> 1]", "2", "Attempted to compare record:\n[a |-> 1]\nwith non-record\n2"],
+  ])(
+    "reports comparing %s with %s under symmetry in the words of the first value's compareTo, as TLC does",
+    async (initial, next, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANT P\nVARIABLE x\nInit == x = [p \\in P |-> ${initial}]\nNext == \\E p \\in P : x' = [x EXCEPT ![p] = ${next}]\nPerms == Permutations(P)\n====`,
+        config: "CONSTANT P = {p1, p2}\nINIT Init\nNEXT Next\nSYMMETRY Perms",
+      });
+      expect(result.failure?.message).toBe(
+        `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: ${message}`,
+      );
     },
   );
 
@@ -1073,6 +1158,72 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["an initial predicate", "Lab = 0 /\\ y = 0", "UNCHANGED <<x, y>>", undefined, [2, 1, 1]],
+    [
+      "a primed definition",
+      "x = 0 /\\ y = 0",
+      "x < 2 /\\ Lab' = x + 1 /\\ UNCHANGED y",
+      undefined,
+      [3, 3, 3],
+    ],
+    [
+      "a definition of a primed variable",
+      "x = 0 /\\ y = 0",
+      "x < 2 /\\ NLab = x + 1 /\\ UNCHANGED y",
+      undefined,
+      [3, 3, 3],
+    ],
+    [
+      "a primed definition in a set",
+      "x = 0 /\\ y = 0",
+      "x < 2 /\\ Lab' \\in {x + 1, x + 2} /\\ UNCHANGED y",
+      undefined,
+      [5, 4, 3],
+    ],
+    [
+      "UNCHANGED",
+      "x = 0 /\\ y = 0",
+      "y < 2 /\\ UNCHANGED Lab /\\ y' = y + 1",
+      undefined,
+      [3, 3, 3],
+    ],
+    [
+      "UNCHANGED under -coverage",
+      "x = 0 /\\ y = 0",
+      "y < 2 /\\ UNCHANGED Lab /\\ y' = y + 1",
+      1,
+      [3, 3, 3],
+    ],
+  ])(
+    "assigns the variable a labeled definition names in %s, as TLC's Tool#getVar and Spec#getPrimedVar look through the label",
+    async (_title, init, next, coverage, counts) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nLab == lab :: x\nNLab == lab :: x'\nInit == ${init}\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage,
+      });
+      expect([result.failure, result.generatedStates, result.distinctStates, result.depth]).toEqual(
+        [undefined, ...counts],
+      );
+    },
+  );
+
+  it("warns about a changed variable that a labeled definition names under UNCHANGED at the name, as TLC's Tool#getVar looks through the label", async () => {
+    const warnings: string[] = [];
+    await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nLab == lab :: x\nNLab == lab :: x'\nInit == x = 0 /\\ y = 0\nNext == x' = 1 /\\ UNCHANGED Lab /\\ y' = y\n====",
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      onProgress: (progress) => {
+        if (progress.kind === "warning") warnings.push(progress.text);
+      },
+    });
+    expect(warnings).toEqual([
+      "The variable x was changed while it is specified as UNCHANGED at\nline 7, col 29 to line 7, col 31 of module M",
+    ]);
+  });
+
   it("warns about a changed variable that a LET definition names under UNCHANGED at the name, as TLC does", async () => {
     const warnings: string[] = [];
     const result = await check({
@@ -1101,6 +1252,94 @@ describe("evaluation errors match TLC", () => {
     });
     expect(warnings).toEqual([
       "The variable y was changed while it is specified as UNCHANGED at\nline 6, col 29 to line 6, col 30 of module M",
+    ]);
+  });
+
+  it.each([
+    ["a tuple that holds a LET definition", "x < 2 /\\ UNCHANGED Flat", [2, 1, 1], []],
+    ["a definition of that tuple", "x < 2 /\\ UNCHANGED Chain", [2, 1, 1], []],
+    [
+      "a tuple after an element's variable changed",
+      "x < 2 /\\ x' = x + 1 /\\ UNCHANGED Flat",
+      [1, 1, 1],
+      [
+        "The variable x was changed while it is specified as UNCHANGED at\nline 6, col 11 to line 6, col 12 of module M",
+      ],
+    ],
+    [
+      "a definition TLC computes at startup",
+      "x < 2 /\\ UNCHANGED K /\\ UNCHANGED <<x, y>>",
+      [2, 1, 1],
+      [],
+    ],
+  ])(
+    "keeps each element of %s under UNCHANGED, as TLC's Tool#processUnchangedImpl0Arity enters the definition's body",
+    async (_title, next, counts, expectedWarnings) => {
+      const warnings: string[] = [];
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nDx == x\nLy == LET k == y IN k\nFlat == <<Dx, Ly>>\nChain == Flat\nK == PrintT("k")\nInit == x = 0 /\\ y = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        onPrint: (text) => prints.push(text),
+        onProgress: (progress) => {
+          if (progress.kind === "warning") warnings.push(progress.text);
+        },
+      });
+      expect([
+        result.failure,
+        result.generatedStates,
+        result.distinctStates,
+        result.depth,
+        prints,
+        warnings,
+      ]).toEqual([undefined, ...counts, ['"k"'], expectedWarnings]);
+    },
+  );
+
+  it.each([
+    ["holds", "ENABLED (UNCHANGED Flat)", []],
+    [
+      "warns after an element's variable changed",
+      "x > 0 \\/ ~ENABLED (x' = x + 1 /\\ UNCHANGED Flat)",
+      [
+        "The variable x was changed while it is specified as UNCHANGED at\nline 6, col 11 to line 6, col 12 of module M",
+      ],
+    ],
+  ])(
+    "%s under ENABLED for UNCHANGED of a tuple that holds a LET definition, as TLC's Tool#enabledUnchanged enters the definition's body",
+    async (_title, invariant, expectedWarnings) => {
+      const warnings: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nDx == x\nLy == LET k == y IN k\nFlat == <<Dx, Ly>>\nInit == x = 0 /\\ y = 0\nNext == x < 2 /\\ x' = x + 1 /\\ y' = y\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+        onProgress: (progress) => {
+          if (progress.kind === "warning") warnings.push(progress.text);
+        },
+      });
+      expect([result.failure, result.generatedStates, result.distinctStates, warnings]).toEqual([
+        undefined,
+        3,
+        3,
+        expectedWarnings,
+      ]);
+    },
+  );
+
+  it("keeps each element of an instance's tuple that holds a LET definition under UNCHANGED, where TLC evaluates the definition and fails on an unassigned variable", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nI == INSTANCE A WITH p <- x, q <- y\nInit == x = 0 /\\ y = 0\nNext == x < 2 /\\ UNCHANGED I!mixed\n====",
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      loadModule: (name) =>
+        name === "A"
+          ? "---- MODULE A ----\nVARIABLES p, q\nLq == LET k == q IN k\nmixed == <<p, Lq>>\n===="
+          : undefined,
+    });
+    expect([result.failure, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+      undefined,
+      2,
+      1,
+      1,
     ]);
   });
 
@@ -3078,6 +3317,26 @@ describe("evaluation errors match TLC", () => {
         quotients,
         "Overflow when computing -2147483648 \\div -1",
       ]);
+    },
+  );
+
+  it.each([
+    [
+      "\\A m \\in R : TRUE",
+      'TLC encountered a non-enumerable quantifier bound\n[ type |-> "resp",\n  src |-> "s1",\n  dst |-> "s2",\n  correlation |-> [type |-> "req", src |-> "s2", dst |-> "s1", n |-> 0] ].\nline 4, col 17 to line 4, col 17 of module M',
+    ],
+    [
+      "\\E m \\in {1} \\X R : TRUE",
+      'Shouldn\'t call isEmpty() on value [ type |-> "resp",\n  src |-> "s1",\n  dst |-> "s2",\n  correlation |-> [type |-> "req", src |-> "s2", dst |-> "s1", n |-> 0] ]',
+    ],
+  ])(
+    "pretty-prints the long record in the failure of %s as TLC's Values#ppr does",
+    async (assumption, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nR == [type |-> "resp", src |-> "s1", dst |-> "s2", correlation |-> [type |-> "req", src |-> "s2", dst |-> "s1", n |-> 0]]\nASSUME ${assumption}\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(message);
     },
   );
 

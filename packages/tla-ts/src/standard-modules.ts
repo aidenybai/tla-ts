@@ -1,5 +1,6 @@
 import type { Natives } from "./js-tla-native";
-import { TlaEvaluationError, TlaModuleError, TlaSetBoundError } from "./errors";
+import { TlaEvaluationError, TlaModuleError } from "./errors";
+import { combineSets } from "./set-operations";
 import {
   checkJavaArity,
   createModuleArgumentError,
@@ -38,33 +39,23 @@ import {
   addBoundedElement,
   ANY_SET,
   createUnsortedCopy,
-  forEachElement,
   isCanonicalPage,
   truncatePage,
-  isBeyondSetBound,
   createSet,
-  createSortedSet,
-  compareValues,
   createTuple,
-  getSortedDifference,
   formatValue,
   getCardinality,
   getDomainLikeTlc,
   getFunctionClass,
-  getSortedIntersection,
-  hasTypedModelValues,
   someStreamedElement,
   isElementOf,
   isIntervalSubset,
   getSequenceElements,
-  isEmptySet,
   isEnumerable,
-  setNormalized,
   isFiniteSet,
   isFunctionValue,
   isOverriddenSet,
   computeLikeTlcOnFailure,
-  isReducibleSet,
   markNormalized,
   markStreamedSet,
   isSetValue,
@@ -74,23 +65,17 @@ import {
   getTupleCostModel,
   getValueKey,
   getWrittenElements,
-  isNormalizedSet,
   isEqualLikeTlc,
   createEnumeratedSet,
-  createNormalizedSet,
-  createSetOperation,
   createUnion,
   EMPTY_SET,
   isEnumeratedSet,
   isMixedSet,
-  type IntervalValue,
   type MixedSetValue,
   type SetOperationValue,
   type SetValue,
   type Value,
   rankString,
-  getMaximumSetSize,
-  getSetBoundMessage,
 } from "./values";
 import type { TlcVersion } from "./tlc/version";
 import { getSanyStandardModules } from "./sany/modules";
@@ -106,38 +91,6 @@ const getBalancedUnion = (sets: SetValue[], start: number, end: number): SetValu
 };
 
 const SET_OPERATORS: SetOperationValue["operator"][] = ["\\cup", "\\cap", "\\"];
-
-type ReducibleSet = SetValue | MixedSetValue | IntervalValue;
-
-const isNormalizedReducible = (set: ReducibleSet) =>
-  set.kind === "Interval" || isNormalizedSet(set);
-
-const combineReducible = (
-  operator: SetOperationValue["operator"],
-  set: ReducibleSet,
-  other: Value,
-): Value => {
-  if (set.kind === "Interval") getCardinality(set);
-  const elements = set.kind === "Interval" ? set : getWrittenElements(set);
-  if (operator !== "\\cup") {
-    const isKept = operator === "\\cap";
-    const kept: Value[] = [];
-    forEachElement(elements, (element) => {
-      if (isElementOf(element, other) === isKept) addBoundedElement(kept, element);
-    });
-    return isNormalizedReducible(set) ? createNormalizedSet(kept) : createEnumeratedSet(kept);
-  }
-  if (isEmptySet(set)) return other;
-  if (!isReducibleSet(other)) {
-    return markStreamedSet(createSetOperation(operator, set, other, undefined));
-  }
-  const union: Value[] = [];
-  forEachElement(elements, (element) => addBoundedElement(union, element));
-  forEachElement(other.kind === "Interval" ? other : toFiniteSet(other).elements, (element) => {
-    if (!isElementOf(element, set)) addBoundedElement(union, element);
-  });
-  return createEnumeratedSet(union);
-};
 
 const defineShortCircuit = (
   name: string,
@@ -193,72 +146,9 @@ export const CORE_OPERATORS: Builtin[] = [
     return !someStreamedElement(streamed, (element) => !isElementOf(element, superset));
   }),
   ...SET_OPERATORS.map((operator) =>
-    defineOperator(operator, 2, (args) => {
-      const left = getValue(args, 0, operator);
-      const right = getValue(args, 1, operator);
-      const isFilteredByInterval =
-        operator !== "\\cup" &&
-        typeof right === "object" &&
-        right.kind === "Interval" &&
-        typeof left === "object" &&
-        left.kind !== "Interval";
-      if (
-        isReducibleSet(left) &&
-        isReducibleSet(right) &&
-        !isMixedSet(left) &&
-        !isMixedSet(right) &&
-        !isFilteredByInterval &&
-        (operator === "\\cup" || !hasTypedModelValues()) &&
-        !isBeyondSetBound(left) &&
-        !isBeyondSetBound(right)
-      ) {
-        if (operator === "\\cup" && isEmptySet(left)) return right;
-        const merge =
-          operator === "\\cup"
-            ? getSortedUnion
-            : operator === "\\cap"
-              ? getSortedIntersection
-              : getSortedDifference;
-        return computeLikeTlcOnFailure(
-          (finiteLeft, finiteRight) => {
-            const leftSet = toFiniteSet(finiteLeft);
-            const rightSet = toFiniteSet(finiteRight);
-            const merged = merge(leftSet, rightSet);
-            if (operator === "\\cup") {
-              const written = getWrittenElements(leftSet);
-              const added = getSortedDifference(rightSet, leftSet).elements;
-              const isSorted =
-                written === leftSet.elements &&
-                (added.length === 0 || compareValues(written[written.length - 1], added[0]) < 0);
-              if (written.length + added.length > getMaximumSetSize()) {
-                throw new TlaSetBoundError(getSetBoundMessage());
-              }
-              if (isSorted && !isNormalizedSet(leftSet)) return merged;
-              const union = merged === leftSet ? createSortedSet(merged.elements) : merged;
-              if (!isSorted) union.writtenElements = [...written, ...added];
-              return union;
-            }
-            if (merged === leftSet && isNormalizedSet(leftSet)) return merged;
-            const kept = merged === leftSet ? createSortedSet(merged.elements) : merged;
-            setNormalized(kept, isNormalizedReducible(finiteLeft));
-            if (leftSet.writtenElements && !isNormalizedSet(leftSet)) {
-              kept.writtenElements = leftSet.writtenElements.filter((element) =>
-                isElementOf(element, kept),
-              );
-            }
-            return kept;
-          },
-          (reducibleLeft, reducibleRight) =>
-            combineReducible(operator, reducibleLeft, reducibleRight),
-          left,
-          right,
-        );
-      }
-      if (isReducibleSet(left)) return combineReducible(operator, left, right);
-      if (operator !== "\\" && isReducibleSet(right))
-        return combineReducible(operator, right, left);
-      return markStreamedSet(createSetOperation(operator, left, right, undefined));
-    }),
+    defineOperator(operator, 2, (args) =>
+      combineSets(operator, getValue(args, 0, operator), getValue(args, 1, operator), undefined),
+    ),
   ),
   defineOperator("SUBSET", 1, (args) => ({
     kind: "Subset",

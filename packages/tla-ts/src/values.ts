@@ -511,6 +511,11 @@ const MAXIMUM_BUILT_SUBSET_BASE = 20;
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
 export const MAXIMUM_JAVA_ARRAY_LENGTH = 2 ** 31 - 3;
 
+const createAllocationError = (size: number) =>
+  new TlaOutOfMemoryError(
+    size > MAXIMUM_JAVA_ARRAY_LENGTH ? "Requested array size exceeds VM limit" : "Java heap space",
+  );
+
 export const isSetValue = (value: Value) =>
   typeof value === "object" &&
   value.kind !== "ModelValue" &&
@@ -965,15 +970,31 @@ const createAttemptError = <Args extends unknown[]>(
   ...args: Args
 ) => new TlaEvaluationError(getAttemptMessage(describe, ...args));
 
-const createComparisonError = (left: Value, right: Value) =>
-  createAttemptError(() =>
-    isOverriddenSet(left)
-      ? `Attempted to compare overridden value ${prettyPrint(formatValue(left))} with non-overridden value:\n${prettyPrint(formatValue(right))}`
-      : `Attempted to compare ${describeKind(left)} ${formatValue(left)} with ${describeKind(right)} ${formatValue(right)}`,
-  );
-
 const describeSetAgainstOverridden = (verb: string, left: Value, right: Value) =>
   `Attempted to ${verb} the set ${prettyPrint(formatValue(toFiniteSet(left)))} with the value:\n${prettyPrint(formatValue(right))}`;
+
+// TLC's message comes from the compareTo of the left value's class, which converts a set to a SetEnumValue and a tuple to a FcnRcdValue.
+const describeComparison = (left: Value, right: Value) => {
+  const receiver = prettyPrint(formatValue(left));
+  const other = prettyPrint(formatValue(right));
+  if (typeof left === "boolean")
+    return `Attempted to compare boolean ${receiver} with non-boolean:\n${other}`;
+  if (typeof left === "number")
+    return `Attempted to compare integer ${receiver} with non-integer:\n${other}`;
+  if (typeof left === "string")
+    return `Attempted to compare string ${receiver} with non-string:\n${other}`;
+  if (isOverriddenSet(left))
+    return `Attempted to compare overridden value ${receiver} with non-overridden value:\n${other}`;
+  if (isSetValue(left)) return describeSetAgainstOverridden("compare", left, right);
+  if (left.kind === "Function" && left.functionClass === "record")
+    return `Attempted to compare record:\n${receiver}\nwith non-record\n${other}`;
+  if (left.kind === "Function")
+    return `Attempted to compare the function ${receiver} with the value:\n${other}`;
+  return `Attempted to compare ${describeKind(left)} ${formatValue(left)} with ${describeKind(right)} ${formatValue(right)}`;
+};
+
+const createComparisonError = (left: Value, right: Value) =>
+  createAttemptError(describeComparison, left, right);
 
 const describeOverriddenSets = (left: Value, right: Value) =>
   `Attempted to compare ${prettyPrint(formatValue(left))} with the value\n${prettyPrint(formatValue(right))}`;
@@ -1723,7 +1744,7 @@ interface TlcFunction {
 }
 
 const getIntervalLow = (value: Value, domain: Value[]) =>
-  domain.length === 0 || getFunctionClass(value) === "tuple" ? 1 : getDomainInterval(domain)?.low;
+  getFunctionClass(value) === "tuple" ? 1 : getDomainInterval(domain)?.low;
 
 export const toFunctionRecord = (value: FunctionValue | LazyFunctionValue) => {
   if (
@@ -1926,13 +1947,15 @@ const isComparedByClass = (left: ObjectValue, right: Value) =>
       left.kind === "RecordSet" ||
       left.kind === "ProductSet"));
 
+export const toSetEnumLikeTlc = (value: Value) => {
+  const charged = getChargedSet(value);
+  return charged
+    ? toChargedSet(charged, false, charged.kind === "Subset" ? toFiniteSet : toArgumentSet)
+    : toArgumentSet(value);
+};
+
 const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => {
-  const charged = getChargedSet(right);
-  const other = isEnumeratedSet(right)
-    ? right
-    : charged
-      ? toChargedSet(charged, false, charged.kind === "Subset" ? toFiniteSet : toArgumentSet)
-      : toArgumentSet(right);
+  const other = isEnumeratedSet(right) ? right : toSetEnumLikeTlc(right);
   return { elements: toFiniteSet(left).elements, otherElements: toFiniteSet(other).elements };
 };
 
@@ -3471,7 +3494,9 @@ const enumerateSet = (
       }
       return computeLikeTlcOnFailure(sortConvertedLiteral, sortLikeTlc, value.elements, undefined);
     case "Interval":
-      if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
+      if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) {
+        throw createAllocationError(getCardinality(value));
+      }
       return getDomainOfInterval(value);
     case "Subset": {
       const base = getSubsetBase(value);
@@ -3684,6 +3709,24 @@ const toCachedSet = (value: Value, isSortedRead?: boolean) => {
   const set = toFiniteSet(value, isSortedRead);
   cacheSet(value);
   normalizeCachedSet(value);
+  return set;
+};
+
+// TLC's lazy sets give the set that toSetEnum builds their cost model, so enumerating it again charges them.
+export const toChargedFiniteSet = (value: Value) => {
+  const charged = getChargedSet(value);
+  if (!charged) return toFiniteSet(value);
+  const cost = charged.cost;
+  const set = toChargedSet(charged, false, toFiniteSet);
+  if (cost?.node !== undefined) cost.charges?.values.set(set, cost.node);
+  return set;
+};
+
+// TLC's lazy sets convert and cache themselves to fingerprint or permute, so only the first conversion charges.
+export const convertAndCacheSet = (value: Value) => {
+  const charged = getChargedSet(value);
+  const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
+  cacheSet(value);
   return set;
 };
 
@@ -4817,11 +4860,7 @@ export const getEnumeratedDomainSize = (set: FunctionSetValue) => {
   const size = getCardinality(set.domain);
   if (size > MAXIMUM_ARRAY_LENGTH) {
     setTrace.sets?.push(set);
-    throw new TlaOutOfMemoryError(
-      size > MAXIMUM_JAVA_ARRAY_LENGTH
-        ? "Requested array size exceeds VM limit"
-        : "Java heap space",
-    );
+    throw createAllocationError(size);
   }
   return size;
 };
@@ -5065,7 +5104,7 @@ const someElementOfStream = (
 const isAnyElement = () => true;
 
 const describeNonSetEmptiness = (value: Value) =>
-  `Shouldn't call isEmpty() on value ${formatValue(value)}`;
+  `Shouldn't call isEmpty() on value ${prettyPrint(formatValue(value))}`;
 
 export const isEmptySet = (value: Value): boolean => {
   if (typeof value !== "object" || !isSetValue(value)) {
@@ -6865,10 +6904,7 @@ export const getValueHash = (value: Value): number => {
   }
   if (value.kind === "Interval") return getIntervalHash(value);
   if (!isEnumerable(value)) return UNFINGERPRINTABLE_HASH;
-  const charged = getChargedSet(value);
-  const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
-  cacheSet(value);
-  return getValueHash(set);
+  return getValueHash(convertAndCacheSet(value));
 };
 
 const finalizeFingerprint = (hash: number) => {
