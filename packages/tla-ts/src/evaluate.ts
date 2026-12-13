@@ -41,6 +41,7 @@ import {
   chargeIsFinite,
   chargeRandomSubset,
   chargeSetOperation,
+  chargeRandomSetOfSubsets,
   chargeSize,
   costCoverage,
   countArgumentTuple,
@@ -3486,6 +3487,20 @@ const compileCoveredBuiltin = (
         throw signature === undefined ? error : getJavaFailure(builtin, signature, error, depth);
       }
       return cardinality(value);
+    };
+  }
+  if (
+    builtin.name === "RandomSetOfSubsets" &&
+    args.length === 3 &&
+    args.every((argument) => isValueArgument(argument, environment))
+  ) {
+    const picks = getEvaluator(args[0], environment);
+    const size = getEvaluator(args[1], environment);
+    const set = getEvaluator(args[2], environment);
+    return (context) => {
+      const values = [picks(context), size(context), set(context)];
+      chargeRandomSetOfSubsets(coverage, values[0], values[1], values[2]);
+      return builtin.evaluate(values, context);
     };
   }
   if (

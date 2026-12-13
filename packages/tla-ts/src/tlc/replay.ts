@@ -1338,10 +1338,12 @@ const visitUnchanged = (
     if (expression.kind === "Tuple") {
       const [first, ...others] = expression.elements;
       if (first === undefined) return proceed(replay, items, partial, node);
-      const rest = others.reduceRight<ActionItem | undefined>(
-        (tail, element) => createItem(replay, "Unchanged", element, scope, node, tail),
-        items,
-      );
+      const prepend = (tail: ActionItem | undefined, element: Expression) =>
+        createItem(replay, "Unchanged", element, scope, node, tail);
+      // TLC's enabledUnchanged conses the other elements first to last, so it checks them last to first.
+      const rest = replay.isEnabled
+        ? others.reduce(prepend, items)
+        : others.reduceRight(prepend, items);
       return visitUnchanged(replay, first, rest, scope, partial, node);
     }
     if (expression.kind === "Identifier") {
