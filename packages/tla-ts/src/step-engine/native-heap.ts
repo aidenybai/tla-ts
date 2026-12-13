@@ -53,6 +53,7 @@ import {
   type NDesc,
   type NKey,
 } from "./native-values";
+import { NCollection } from "./collections";
 import { STEP_ENGINE_MODE } from "./mode";
 import { NBuffer } from "./typed-arrays";
 
@@ -215,6 +216,10 @@ const isRejectedPromise = (record: Value) =>
   getObjectClass(record) === "promise" && isRejection(getObjectSlots(record));
 
 type Buckets = Map<number, Map<HeapKey, NDesc>>;
+
+type ObjectSlots = Value | NBuffer | NCollection;
+
+const isTlaValue = (slots: ObjectSlots) => typeof slots !== "object" || "kind" in slots;
 
 const getSlotsTla = (slots: Value): Value =>
   typeof slots === "number" ? registers.constants.makeData([toTla(slots)]) : slots;
@@ -682,7 +687,7 @@ export class NativeHeap {
   proto: NativeValue[] = [];
   ext: boolean[] = [];
   isRandomKeyed: boolean[] = [];
-  slots: (Value | NBuffer)[] = [];
+  slots: ObjectSlots[] = [];
   privs: Value[] = [];
   propsTla: Value[] = [];
   keysTla: Value[] = [];
@@ -1010,16 +1015,28 @@ export class NativeHeap {
   }
 
   getStoredSlots(id: number): Value {
-    const slots = this.getNativeSlots(id);
-    if (!(slots instanceof NBuffer)) return slots;
+    this.checkObject(id);
+    const slots = this.slots[id];
+    if (isTlaValue(slots)) return slots;
     const snapshot = slots.toTla();
     this.slots[id] = snapshot;
     return snapshot;
   }
 
-  getNativeSlots(id: number) {
+  getBufferSlots(id: number) {
     this.checkObject(id);
-    return this.slots[id];
+    const slots = this.slots[id];
+    return isTlaValue(slots) || slots instanceof NBuffer ? slots : this.getStoredSlots(id);
+  }
+
+  getCollection(id: number, field: Field) {
+    this.checkObject(id);
+    const slots = this.slots[id];
+    if (slots instanceof NCollection) return slots;
+    if (!isTlaValue(slots)) return undefined;
+    const collection = NCollection.read(slots, field);
+    if (collection !== undefined) this.slots[id] = collection;
+    return collection;
   }
 
   isExtensible(id: number) {

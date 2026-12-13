@@ -691,6 +691,24 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it.each([
+    ["f = [i \\in 1 .. 3 |-> 0]", "f' = [f EXCEPT ![1] = 1 - @]", ["<<0, 0, 0>>"]],
+    ["f = <<0, 0>>", "f' = IF Len(f) < 3 THEN Append(f, 1) ELSE f", ["<<0, 0>>", "<<0, 0, 1>>"]],
+  ])(
+    "finds a sequence of another length outside a function set on a constant domain, as TLC does: Init == %s",
+    async (init, next, trace) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLE f\nInit == ${init}\nNext == ${next}\nInv == f \\in [{1, 2} -> Int]\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.status,
+        result.violation?.name,
+        result.violation?.trace.map((step) => formatValue(step.state.f)),
+      ]).toEqual(["invariant-violation", "Inv", trace]);
+    },
+  );
+
   it("checks the action constraints of a step that changes nothing, as TLC does", async () => {
     const [typed, interpreted] = await Promise.all([
       checkFixture("StutteringConstraint", true),

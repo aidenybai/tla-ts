@@ -300,6 +300,60 @@ export const sum = (n: 0 | 1) => {
   });
 });
 
+describe("updates a property through its reference", () => {
+  it("evaluates a computed key once and returns the right prefix and postfix values", async () => {
+    const source = `export const step = (start: 2 | 4) => {
+  const position = { index: 0 };
+  const items = [start, 10];
+  const previous = items[position.index++]++;
+  const next = --items[position.index];
+  const wide = { count: 9007199254740993n };
+  if (previous !== start || items[0] !== start + 1 || position.index !== 1 ||
+      next !== 9 || items[1] !== 9 || wide.count-- !== 9007199254740993n ||
+      ++wide.count !== 9007199254740993n) throw new Error("wrong update");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toBeUndefined();
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.crossings.some((entry) => entry[0] === "UpdateValueThen@ESRuntime")).toBe(false);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("calls the getter and conversion in order before the setter", async () => {
+    const source = `export const step = () => {
+  let calls = "";
+  const item = {
+    get count() {
+      calls += "get";
+      return { valueOf() { calls += " convert"; return "12"; } };
+    },
+    set count(value) { calls += " set " + value; }
+  };
+  const old = item.count++;
+  if (old !== 12 || calls !== "get convert set 13") throw new Error(calls);
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toBeUndefined();
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("keeps the getter's effects when conversion throws and skips the setter", async () => {
+    const source = `export const step = () => {
+  let calls = "";
+  const item = {
+    get count() { calls += "get"; return Symbol(); },
+    set count(value) { calls += " set"; }
+  };
+  try { --item.count; } catch (error) {
+    if (error instanceof TypeError) throw new Error("calls: " + calls + ".");
+  }
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toContain("calls: get.");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("reads and writes properties as JS.tla does", () => {
   const getSource = (expected: number) =>
     `const base = { shared: 1, get doubled() { return this.shared * 2; } };
@@ -514,6 +568,24 @@ describe("runs a script's typed array operations on the native heap", () => {
     expect(native.status).toBe("success");
     return native;
   };
+
+  it("keeps aliased views in a Map when reading the entries through JS.tla", async () => {
+    const source = `
+      const bytes = new Uint8Array(4);
+      const alias = new Uint8Array(bytes.buffer);
+      const map = new Map();
+      map.set(bytes, alias);
+      bytes.fill(6);
+      const entries = Array.from(map);
+      const view = map.get(bytes);
+      view[1] = 9;
+      if (entries[0][0] !== bytes || entries[0][1] !== alias || view !== alias ||
+          bytes[1] !== 9 || alias[2] !== 6 || map.size !== 1) throw new Error("shared view");
+    `;
+    const native = await checkScript(source);
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
 
   const getSource = (expected: number) => `
     function write(values) {
@@ -1268,6 +1340,56 @@ if (total !== ${expected}) throw new Error("total " + total);
 });
 
 describe("runs a Map's and a Set's lookups and writes natively", () => {
+  it("keeps iterator positions across clear, deletion and reinsertion", async () => {
+    const source = `
+      const map = new Map();
+      const set = new Set();
+      const key = Symbol("key");
+      map.set(-0, 1).set(NaN, 2).set(key, 3);
+      set.add(NaN).add(-0).add(key);
+      const entries = map.entries();
+      const keys = set.keys();
+      if (!Object.is(entries.next().value[0], 0) || !Number.isNaN(keys.next().value))
+        throw new Error("first");
+      map.delete(NaN);
+      map.set(key, 4).set(NaN, 5);
+      set.clear();
+      set.add(key).add(-0).add(0);
+      const next = entries.next().value;
+      if (next[0] !== key || next[1] !== 4 || entries.next().value[1] !== 5 ||
+          !entries.next().done || keys.next().value !== key ||
+          !Object.is(keys.next().value, 0) || !keys.next().done) throw new Error("cursor");
+      if (set.size !== 2 || map.size !== 3 || map.get(NaN) !== 5 ||
+          !map.has(key) || set.delete(NaN) || !set.delete(key)) throw new Error("size");
+    `;
+    expect(spawnSync(process.execPath, ["-e", source]).status).toBe(0);
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("reads keys by identity after a call back into JS.tla", async () => {
+    const source = `
+      const object = {};
+      const key = Symbol("same");
+      const other = Symbol("same");
+      const map = new Map();
+      map.set(object, "first").set(key, undefined).set(other, 0);
+      const copy = Array.from(map);
+      map.set(object, "last");
+      map.delete(other);
+      map.set(2n, "big");
+      if (map.has({}) || map.has(other) || !map.has(key) || map.get(key) !== undefined ||
+          map.get(object) !== "last" || map.get(1n + 1n) !== "big" ||
+          copy[0][1] !== "first" || copy[2][0] !== other || map.size !== 3)
+        throw new Error("keys");
+    `;
+    expect(spawnSync(process.execPath, ["-e", source]).status).toBe(0);
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
   const getSource = (expected: number) =>
     `const counts = new Map<unknown, number>();
 const seen = new Set<unknown>();
@@ -1689,6 +1811,32 @@ describe("multiplies 32-bit integers natively", () => {
     const native = await checkModel(getSource("0"), "differential");
     expect(native.message).toContain("wrong: 965374623,0,-6,0");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("0"), "off")));
+  });
+});
+
+describe("parses JSON in the step engine", () => {
+  it("creates a writable array of primitives without calling JSONBuiltin", async () => {
+    const source = `const values = JSON.parse('[null,true,-0,"hi"]');
+if (!Array.isArray(values) || values.length !== 4 || values[0] !== null ||
+    !values[1] || !Object.is(values[2], -0) || values[3] !== "hi") throw new Error("values");
+values[1] = JSON.parse("3.5");
+if (values[1] !== 3.5) throw new Error("write");`;
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCrossed(native, ["JSONBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("leaves reviver source text and nested objects to JS.tla", async () => {
+    const source = `const text = JSON.parse("1.00", (key, value, context) => context.source);
+const list = JSON.parse('[{"value":1,"value":2}]');
+if (text !== "1.00" || list[0].value !== 2) throw new Error("JSON");`;
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["JSONBuiltin"])).toEqual([["JSONBuiltin@ESRuntime", 2]]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
   });
 });
 
@@ -3062,6 +3210,92 @@ export const step = (n: 0 | 1 | 2) => {
   });
 });
 
+describe("fills an array in the step engine", () => {
+  it("fills holes with the same value between relative indices", async () => {
+    const source = `export const step = (value: 0 | 1) => {
+  const item = { value };
+  const items = new Array(5);
+  const result = items.fill(item, -4.9, -1);
+  item.value = 1;
+  if (result !== items || 0 in items || 4 in items ||
+      !Object.hasOwn(items, 2) || items[1] !== item || items[2] !== item || items[3].value !== 1) throw new Error("fill");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(getCrossed(native, ["ArrayBuiltin", "FillFrom", "RelationalRightThen"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("defines each filled element independently", async () => {
+    const source = `export const step = () => {
+  const items = new Array(5);
+  items.fill(3);
+  Object.defineProperty(items, "1", { enumerable: false });
+  Object.defineProperty(items, "2", { configurable: false });
+  items.fill(9);
+  items[0] = 7;
+  delete items[3];
+  if (items[0] !== 7 || items[1] !== 9 || items[2] !== 9 || items[4] !== 9 ||
+      Object.keys(items).join() !== "0,2,4" || 3 in items || !Object.hasOwn(items, 4) ||
+      Object.getOwnPropertyDescriptor(items, 2).configurable) throw new Error("descriptors");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toBeUndefined();
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("calls an inherited setter before checking a later hole", async () => {
+    const source = `export const step = () => {
+  const items = new Array(3);
+  let seen = 0;
+  Object.setPrototypeOf(items, { set 1(value) {
+    seen = value;
+    Object.preventExtensions(this);
+  } });
+  let failed = false;
+  try { Array.prototype.fill.call(items, 4); }
+  catch (error) { failed = error instanceof TypeError; }
+  if (!failed || seen !== 4 || items[0] !== 4 || !(1 in items) ||
+      Object.hasOwn(items, 1) || 2 in items) throw new Error("inherited setter");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toBeUndefined();
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("uses the original length when a setter shortens the array", async () => {
+    const source = `export const step = () => {
+  const items = [0, 1, 2, 3];
+  let seen = 0;
+  Object.defineProperty(items, "1", { set(value) {
+    seen += items[0] + value;
+    items.length = 2;
+  } });
+  items.fill(5);
+  if (seen !== 10 || items.length !== 4 || items[2] !== 5 || items[3] !== 5) throw new Error("order");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("keeps earlier writes when a later index is read-only", async () => {
+    const source = `export const step = () => {
+  const items = [0, 1, 2];
+  Object.defineProperty(items, "1", { writable: false });
+  try {
+    items.fill(4);
+  } catch (error) {
+    if (error instanceof TypeError) throw new Error("after fill: " + items);
+  }
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toContain("after fill: 4,1,2");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("sorts a short array natively", () => {
   const getSource = (most: number) =>
     `export const step = (n: 0 | 1 | 2) => {
@@ -3222,6 +3456,29 @@ export const step = (n: 0 | 1 | 2) => {
     const native = await checkModel(getSource(15), "differential");
     expect(native.message).toContain("too much: 16");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(15), "off")));
+  });
+});
+
+describe("parses string prefixes in the step engine", () => {
+  it("reads the sign, prefix and radix without calling NumberGlobalBuiltin", async () => {
+    const source = `if (parseInt("  -0x2A!") !== -42) throw new Error("hexadecimal");
+if (Number.parseInt("1z?", 36) !== 71) throw new Error("base 36");
+if (!Object.is(parseInt("-000", 10), -0)) throw new Error("negative zero");
+if (!Number.isNaN(parseInt("2", 2))) throw new Error("invalid digit");`;
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCrossed(native, ["NumberGlobalBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("keeps ESNumber's rounding for a base 36 integer beyond the safe range", async () => {
+    const source = `if (parseInt("zzzzzzzzzzr", 36) !== 131621703842267120) throw new Error("rounding");`;
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["NumberGlobalBuiltin"])).toHaveLength(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
   });
 });
 
