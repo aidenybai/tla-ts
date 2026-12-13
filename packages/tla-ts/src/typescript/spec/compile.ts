@@ -140,6 +140,7 @@ interface JsTlaSteps {
   // Defines Node's process where a script reads it, as a model that runs as a script needs.
   hasProcess?: boolean;
   isStrict?: boolean;
+  // The entry's source is the JavaScript that Node runs, compiled and with its types stripped.
   isCompiled?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
@@ -871,22 +872,28 @@ const parseCode = (code: string, fileName: string, isModule: boolean, isImported
   );
 };
 
+interface TranspileOptions {
+  wrapper?: string[];
+  isImported?: boolean;
+  isStripped?: boolean;
+}
+
 const transpile = (
   source: string,
   fileName: string,
   isModule: boolean,
-  wrapper = ["", ""],
-  isImported = false,
+  options: TranspileOptions = {},
 ) => {
+  const wrapper = options.wrapper ?? ["", ""];
   const isTypeScript = /\.[cm]?ts$/.test(fileName);
   const parsed = parseCode(
     isTypeScript ? source : `${wrapper[0]}${source}${wrapper[1]}`,
     fileName,
     isModule,
-    isImported,
+    options.isImported ?? false,
   );
   return {
-    code: `${wrapper[0]}${isTypeScript ? stripTypes(parsed.sourceFile) : source}${wrapper[1]}`,
+    code: `${wrapper[0]}${isTypeScript && options.isStripped !== true ? stripTypes(parsed.sourceFile) : source}${wrapper[1]}`,
     sourceFile: parsed.sourceFile,
     isRespelled: parsed.isRespelled,
   };
@@ -1649,14 +1656,18 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
 
 const isInnerModuleKind = (kind: ProgramFile["kind"]) => kind !== "script" && kind !== "commonjs";
 
-const transpileFile = (path: string, text: string, kind: ProgramFile["kind"], isEntry: boolean) =>
+const transpileFile = (
+  path: string,
+  text: string,
+  kind: ProgramFile["kind"],
+  options: TranspileOptions = {},
+) =>
   transpile(
     // Node reads a hashbang as a comment.
     text.replace(/^#!.*/, (line) => " ".repeat(line.length)),
     path,
     isInnerModuleKind(kind),
-    kind === "commonjs" ? WRAPPER : undefined,
-    !isEntry,
+    { ...options, wrapper: kind === "commonjs" ? WRAPPER : undefined },
   );
 
 const prepareFile = (
@@ -1707,7 +1718,7 @@ export const rejectModuleEntry = (source: string, fileName: string, system = get
     const text = getCompiledText(path, source.toWellFormed(), system);
     if (system.isHost) getRunProgram(fileName);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
-    const transpiled = transpileFile(path, text, kind, true);
+    const transpiled = transpileFile(path, text, kind);
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;
     const file = prepareFile(path, text, kind, transpiled, names);
     const parser = createModulesParser();
@@ -1746,7 +1757,7 @@ const loadFiles = (
       host.isCompiled === true ? source : getCompiledText(fileName, source, system),
       fileName,
       false,
-      wrapper,
+      { wrapper, isStripped: host.isCompiled },
     );
     const sourceFile = record(
       parse(transpiled.code, fileName, false, transpiled.isRespelled),
@@ -1861,7 +1872,16 @@ const loadFiles = (
               : system.fileExists(entry)
                 ? getKind(path, text)
                 : "module";
-    return prepareFile(path, text, kind, transpileFile(path, text, kind, path === entry), names);
+    return prepareFile(
+      path,
+      text,
+      kind,
+      transpileFile(path, text, kind, {
+        isImported: path !== entry,
+        isStripped: path === entry && host.isCompiled === true,
+      }),
+      names,
+    );
   };
   const warnings = new Map<string, FileWarning>();
   const warn = (path: string, warning: FileWarning) => {

@@ -1,5 +1,6 @@
 import ts from "@typescript/typescript6";
 import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { build } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
@@ -666,6 +667,69 @@ describe("the CLI with TypeScript files", () => {
         "a parameter property before a with statement",
         "class K { m(public a: number) {} }\nwith (Math) {}\n",
       ],
+      [
+        "a parameter property in a declared class",
+        "declare class C { constructor(public a: number); }\n",
+      ],
+      [
+        "a parameter property in a declared namespace",
+        "declare namespace N { class C { constructor(public a: number); } }\n",
+      ],
+      [
+        "a parameter property in a declared module",
+        'declare module "m" { class C { constructor(private a: number); } }\n',
+      ],
+      [
+        "a parameter property in a global declaration",
+        "export {};\ndeclare global { class C { constructor(public a: number); } }\n",
+      ],
+      [
+        "a parameter property in a function overload",
+        "function f(public a: number): void;\nfunction f(a: number) {}\n",
+      ],
+      [
+        "a parameter property in a method overload",
+        "class C {\n  m(public a: number): void;\n  m(a: number) {}\n}\n",
+      ],
+      [
+        "a parameter property in a declared function",
+        "declare function f(public a: number): void;\n",
+      ],
+      [
+        "a parameter property in an abstract method",
+        "abstract class C { abstract m(public a: number): void; }\n",
+      ],
+      ["a parameter property in a function type", "let x: (public a: number) => void;\n"],
+      [
+        "a parameter property in a constructor type",
+        "type F = new (public a: number) => object;\n",
+      ],
+      ["a parameter property in an interface", "interface I { m(public a: number): void; }\n"],
+      ["a parameter property in a type literal", "type T = { m(public a: number): void };\n"],
+      [
+        "a parameter property in an exported default interface",
+        "export default interface I { m(public a: number): void }\n",
+      ],
+      [
+        "a parameter property in an exported declared function",
+        "export declare function f(public a: number): void;\n",
+      ],
+      [
+        "an enum before a parameter property that Node's parser ignores",
+        "enum E { A }\nexport const f = <T,>(public a: T) => a;\n",
+      ],
+      [
+        "a with statement after one that Node's parser ignores",
+        "export const f = <T,>(a: T) => { with (Math) {} };\nwith (Math) {}\n",
+      ],
+      [
+        "a parameter property in the parameters of an arrow with a return type",
+        "export const f = (a: (public b: number) => void): number => 1;\n",
+      ],
+      [
+        "a with statement in the body of an arrow with a return type",
+        "export const f = (a: number): number => {\n  with (Math) {}\n  return a;\n};\n",
+      ],
     ])("reports %s", (_title, source) => {
       const [node, cli] = getRun({ "a.ts": source });
       expect(node[0]).toBe(1);
@@ -688,11 +752,135 @@ describe("the CLI with TypeScript files", () => {
         "a type-only import equals declaration",
         'import type fs = require("fs");\nconsole.log(1);\n',
       ],
-      ["comments after a call", `Math.random()\n${"/* c */\n".repeat(40)}const x = 1;\n`],
+      [
+        "a file with CRLF line endings",
+        "const a: number = 1;\r\nexport const b = (): number => a;\r\n",
+      ],
+      [
+        "a file with a wide character",
+        'const a: string = "中";\nexport const b = (): string => a;\n',
+      ],
+      [
+        "readonly and accessibility modifiers outside parameters",
+        'type T = { readonly a: string; readonly b: readonly number[] };\nclass C {\n  private readonly x = 1;\n  public get y(): number { return this.x; }\n}\nexport const t: T = { a: "", b: [] };\nexport const getY = (): number => new C().y;\n',
+      ],
+      [
+        "generic arrows",
+        'export const id = <T,>(a: T): T => a;\nexport const pair = <A, B>(a: A, b: B): [A, B] => [a, b];\nid(pair(1, "x"));\n',
+      ],
+      [
+        "a parameter property in an arrow's return type",
+        "export const f = (a: number): ((public b: number) => void) => () => {};\n",
+      ],
+      [
+        "a parameter property in a call's type arguments",
+        "const f = <T,>(a?: T) => a;\nf<(public a: number) => void>();\n",
+      ],
+      [
+        "a parameter property in a new expression's type arguments",
+        "class C<T> {}\nnew C<(public a: number) => void>();\n",
+      ],
+      [
+        "a parameter property in a tagged template's type arguments",
+        "const t = (s: TemplateStringsArray) => s;\nt<(public a: number) => void>`x`;\n",
+      ],
+      [
+        "a parameter property in an instantiation expression",
+        "const f = <T,>(a?: T) => a;\nconst g = f<(public a: number) => void>;\nexport const run = () => g();\n",
+      ],
+      [
+        "a parameter property in an extends clause's type arguments",
+        "class B<T> {}\nclass C extends B<(public a: number) => void> {}\n",
+      ],
+      [
+        "a parameter property in an implements clause's type arguments",
+        "interface I<T> {}\nclass C implements I<(public a: number) => void> {}\n",
+      ],
+      [
+        "a parameter property in an infer constraint",
+        "type T<X> = X extends [infer U extends (public a: number) => void] ? U : 1;\n",
+      ],
+      [
+        "a parameter property in an exported interface",
+        "export interface I { m(public a: number): void }\nexport const run = (): number => 1;\n",
+      ],
+      [
+        "a parameter property in an exported type",
+        "export type F = (public a: number) => void;\nexport const run = (): number => 1;\n",
+      ],
+      [
+        "a parameter property in an exported abstract class's abstract method",
+        "export abstract class C { abstract m(public a: number): void; }\nexport const run = (): number => 1;\n",
+      ],
     ])("runs %s, which Node strips", (_title, source) => {
       const [node, cli] = getRun({ "a.ts": source });
       expect(node).toEqual([0, ""]);
       expect(cli).toEqual(node);
+    });
+
+    it("checks an entry whose exports and typed exit condition it rewrites", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "a.ts"),
+        "export const stop = () => process.exit();\nlet count!: 0 | 1 | 2;\nif ((count as number) === 2) process.exit();\nexport const bump = (by: 0 | 1): number => {\n  if (count >= 2) return (undefined as unknown as { n: number }).n;\n  count = (count + by) as 0 | 1 | 2;\n  return count satisfies number;\n};\n",
+      );
+      const result = runCli(directory, ["a.ts"]);
+      expect(result.status).toBe(14);
+      expect(result.stdout).toContain(
+        "\"TypeError: Cannot read properties of undefined (reading 'n')\"\nError: The behavior up to this point is:\nState 1: <Initial predicate>\ncount = 1\n\nState 2: <bump(1) ",
+      );
+    });
+
+    it("says it can't rewrite an entry whose stripped text Node lengthens", () => {
+      const source = "type Typé = number;\nexport const f = (a: 0 | 1):\n  Typé => a;\n";
+      expect(stripTypeScriptTypes(source)).toHaveLength(source.length + 1);
+      const [node, cli] = getRun({ "a.ts": source });
+      expect(node).toEqual([0, ""]);
+      expect(cli[1]).toContain(
+        "tla-ts can't find where Node's stripping leaves the code it rewrites",
+      );
+    });
+
+    it.each([
+      ["CRLF line endings", "enum E { A }\r\n"],
+      ["a wide character", 'const a = "中";\nenum E { A }\n'],
+    ])("says it can't print Node's frame for an error in a file with %s", (_title, source) => {
+      const [node, cli] = getRun({ "a.ts": source });
+      expect(node[0]).toBe(1);
+      expect(cli[1]).toContain("tla-ts can't print Node's code frame");
+    });
+
+    it.each([
+      ["a parameter property", "a generic arrow", "export const f = <T,>(public a: T) => a;\n"],
+      [
+        "a `with` statement",
+        "a generic arrow",
+        "export const f = <T,>(a: T) => { with (Math) {} };\n",
+      ],
+      [
+        "a declaration as a statement body",
+        "a generic arrow",
+        "export const f = <T,>(a: T) => { if (a) function g() {} };\n",
+      ],
+      [
+        "a `with` statement",
+        "a generic arrow",
+        "export const f = async <T,>(a: T) => { with (Math) {} };\n",
+      ],
+      [
+        "a parameter property",
+        "an exported TypeScript declaration",
+        "export abstract class C { m(public a: number) {} }\n",
+      ],
+      [
+        "a `with` statement",
+        "an arrow with a return type in a conditional expression",
+        "export const x = Math.random() > 2 ? (a: number): number => {\n  with (Math) {}\n  return a;\n} : 0;\n",
+      ],
+    ])("says it can't tell how Node treats %s inside %s", (syntax, region, source) => {
+      const [node, cli] = getRun({ "a.ts": source });
+      expect(node[1]).not.toContain("ERR_INVALID_TYPESCRIPT_SYNTAX");
+      expect(cli[1]).toContain(`tla-ts can't tell how Node treats ${syntax} inside ${region}`);
     });
   });
 

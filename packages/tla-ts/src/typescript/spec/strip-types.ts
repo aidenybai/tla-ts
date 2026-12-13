@@ -191,8 +191,8 @@ const isUninstantiated = (node: ts.Node): boolean => {
 
 const UNSUPPORTED = "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX";
 const INVALID = "ERR_INVALID_TYPESCRIPT_SYNTAX";
-const INVALID_SYNTAX_STARTS =
-  /\b(?:public|private|protected|readonly|override|with)\b|(?:\)|\belse|\bdo)(?:(?=([\s\u0085\u200B]+|\/\*[\s\S]*?\*\/|\/\/.*))\1)*(?:function|class)\b/g;
+const PARAMETER_MODIFIER_WORD = /\b(?:public|private|protected|readonly|override)\b/;
+const PARAMETER_MODIFIER_WORDS = new RegExp(PARAMETER_MODIFIER_WORD.source, "g");
 
 const hasStartWithin = (starts: readonly number[], start: number, end: number) => {
   let low = 0;
@@ -254,34 +254,111 @@ const getInvalidBody = (body: ts.Statement | undefined) =>
       )
     : undefined;
 
-const getInvalidSyntax = (node: ts.Node) => {
-  if (ts.isParameter(node))
-    return (ts.getModifiers(node)?.length ?? 0) > 0 ? getInvalidParameter(node) : undefined;
-  if (ts.isWithStatement(node)) {
-    return new TlaStrippingError(
-      INVALID,
-      "The 'with' statement is not supported. All symbols in a 'with' block will have type 'any'.",
-      node,
-      node.getStart(),
-      node.getStart() + "with".length,
-    );
+const hasParameterModifier = (node: ts.ParameterDeclaration) => {
+  const modifiers = node.modifiers;
+  if (modifiers === undefined) return false;
+  for (let index = 0; index < modifiers.length; index++) {
+    if (modifiers[index].kind !== SyntaxKind.Decorator) return true;
   }
-  if (ts.isIfStatement(node))
-    return getInvalidBody(node.thenStatement) ?? getInvalidBody(node.elseStatement);
-  return ts.isIterationStatement(node, false) ? getInvalidBody(node.statement) : undefined;
+  return false;
 };
 
-// Node's parser rejects this syntax before its stripping rejects any other syntax.
-const findInvalidSyntax = (sourceFile: ts.SourceFile) => {
-  const starts = Array.from(
-    sourceFile.text.matchAll(INVALID_SYNTAX_STARTS),
-    (match) => match.index,
-  );
-  const find = (node: ts.Node): TlaStrippingError | undefined =>
-    hasStartWithin(starts, node.pos, node.end)
-      ? (getInvalidSyntax(node) ?? ts.forEachChild(node, find))
-      : undefined;
-  return find(sourceFile);
+const getParseError = (node: ts.Node) => {
+  switch (node.kind) {
+    case SyntaxKind.Parameter:
+      return ts.isParameter(node) && hasParameterModifier(node)
+        ? getInvalidParameter(node)
+        : undefined;
+    case SyntaxKind.WithStatement:
+      return new TlaStrippingError(
+        INVALID,
+        "The 'with' statement is not supported. All symbols in a 'with' block will have type 'any'.",
+        node,
+        node.getStart(),
+        node.getStart() + "with".length,
+      );
+    case SyntaxKind.IfStatement:
+      return ts.isIfStatement(node)
+        ? (getInvalidBody(node.thenStatement) ?? getInvalidBody(node.elseStatement))
+        : undefined;
+    case SyntaxKind.ForStatement:
+    case SyntaxKind.ForInStatement:
+    case SyntaxKind.ForOfStatement:
+    case SyntaxKind.WhileStatement:
+    case SyntaxKind.DoStatement:
+      return ts.isIterationStatement(node, false) ? getInvalidBody(node.statement) : undefined;
+    default:
+      return undefined;
+  }
+};
+
+const CONDITIONAL_ARROW = "an arrow with a return type in a conditional expression";
+
+const hasConditionalAncestor = (node: ts.Node) => {
+  for (let parent = node.parent; parent !== undefined; parent = parent.parent) {
+    if (ts.isConditionalExpression(parent)) return true;
+  }
+  return false;
+};
+
+// Node's parser drops parse errors in the code it parses speculatively (swc typescript.rs:826, mod.rs:462 at amaro v1.1.11).
+const getSpeculativeRegion = (node: ts.Node) => {
+  for (let child = node, parent = node.parent; parent !== undefined; parent = parent.parent) {
+    if (ts.isArrowFunction(parent) && parent.typeParameters !== undefined) return "a generic arrow";
+    if (ts.isArrowFunction(parent) && parent.type !== undefined && child === parent.type)
+      return "an arrow's return type";
+    if (
+      ts.isArrowFunction(parent) &&
+      parent.type !== undefined &&
+      child === parent.body &&
+      hasConditionalAncestor(parent)
+    )
+      return CONDITIONAL_ARROW;
+    if (
+      (ts.isCallExpression(parent) ||
+        ts.isNewExpression(parent) ||
+        ts.isTaggedTemplateExpression(parent) ||
+        ts.isExpressionWithTypeArguments(parent)) &&
+      parent.typeArguments?.some((argument) => argument === child)
+    )
+      return "type arguments";
+    if (ts.isInferTypeNode(parent)) return "an infer type";
+    if (
+      (ts.isInterfaceDeclaration(parent) ||
+        ts.isTypeAliasDeclaration(parent) ||
+        ts.isEnumDeclaration(parent) ||
+        ts.isModuleDeclaration(parent) ||
+        (ts.isClassDeclaration(parent) && hasModifier(parent, SyntaxKind.AbstractKeyword))) &&
+      hasModifier(parent, SyntaxKind.ExportKeyword) &&
+      !hasModifier(parent, SyntaxKind.DeclareKeyword) &&
+      !hasModifier(parent, SyntaxKind.DefaultKeyword)
+    )
+      return "an exported TypeScript declaration";
+    child = parent;
+  }
+  return undefined;
+};
+
+const getSyntaxName = (node: ts.Node) =>
+  ts.isParameter(node)
+    ? "a parameter property"
+    : ts.isWithStatement(node)
+      ? "a `with` statement"
+      : "a declaration as a statement body";
+
+const findParseError = (node: ts.Node): TlaStrippingError | undefined => {
+  const error = getParseError(node);
+  if (error !== undefined) {
+    const region = getSpeculativeRegion(node);
+    if (region === undefined) return error;
+    if (region === CONDITIONAL_ARROW) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't tell how Node treats ${getSyntaxName(node)} inside ${region}`,
+        node,
+      );
+    }
+  }
+  return ts.forEachChild(node, findParseError);
 };
 
 export const hasNonErasableSyntax = (node: ts.Node): boolean =>
@@ -301,13 +378,37 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   const scanner = ts.createScanner(ts.ScriptTarget.ESNext, true, ts.LanguageVariant.Standard, text);
 
   // Node's SyntaxError at syntax it rejects, which points at the span from start to end.
+  // Node's parser rejects invalid syntax anywhere in the file before its stripping rejects anything.
   const createStrippingError = (
     code: string,
     message: string,
     node: ts.Node,
     start = node.getStart(sourceFile),
     end = node.end,
-  ) => new TlaStrippingError(code, message, node, start, end);
+  ) => findParseError(sourceFile) ?? new TlaStrippingError(code, message, node, start, end);
+
+  let speculative: ts.Node | undefined;
+  const checkParseError = (node: ts.Node, isErased: boolean) => {
+    const error = getParseError(node);
+    if (error === undefined) return;
+    const region = getSpeculativeRegion(node);
+    if (region === undefined) throw findParseError(sourceFile) ?? error;
+    if (!isErased || region === CONDITIONAL_ARROW) speculative ??= node;
+  };
+  const checkErased = (
+    node: ts.Node,
+    modifierStarts: readonly number[],
+    start: number,
+    end: number,
+  ): boolean => {
+    if (node.pos >= end) return true;
+    if (node.end <= start || !hasStartWithin(modifierStarts, Math.max(node.pos, start), node.end)) {
+      return false;
+    }
+    checkParseError(node, true);
+    ts.forEachChild(node, (child) => checkErased(child, modifierStarts, start, end));
+    return false;
+  };
 
   const rejectGetterParameters = (node: ts.FunctionLikeDeclaration) => {
     const extra = ts.isGetAccessor(node)
@@ -356,7 +457,27 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     return previous.getChildCount(sourceFile) === 0 ? previous : previous.getLastToken(sourceFile);
   };
 
-  const replace = (start: number, end: number) => replacements.push([start, end]);
+  const replace = (start: number, end: number) => {
+    const paren = text.indexOf("(", start);
+    if (paren !== -1 && paren < end && PARAMETER_MODIFIER_WORD.test(text.slice(start, end))) {
+      const modifierStarts = Array.from(
+        text.slice(start, end).matchAll(PARAMETER_MODIFIER_WORDS),
+        (match) => start + match.index,
+      );
+      const statements = sourceFile.statements;
+      let low = 0;
+      let high = statements.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (statements[middle].end <= start) low = middle + 1;
+        else high = middle;
+      }
+      for (let index = low; index < statements.length && statements[index].pos < end; index++) {
+        checkErased(statements[index], modifierStarts, start, end);
+      }
+    }
+    replacements.push([start, end]);
+  };
   const replaceNode = (node: ts.Node) => replace(node.getStart(sourceFile), node.end);
 
   const fixAsi = (node: ts.Node) => {
@@ -634,6 +755,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (ts.isParameter(node)) {
+      checkParseError(node, false);
       visitDecorators(node);
       visit(node.name);
       replaceToken(node.questionToken);
@@ -876,6 +998,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (ts.isIfStatement(node)) {
+      checkParseError(node, false);
       visit(node.expression);
       visitBody(node.thenStatement);
       if (node.elseStatement !== undefined) visitBody(node.elseStatement);
@@ -888,6 +1011,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       ts.isWhileStatement(node) ||
       ts.isDoStatement(node)
     ) {
+      checkParseError(node, false);
       ts.forEachChild(node, (child) => (child === node.statement ? undefined : visit(child)));
       visitBody(node.statement);
       return;
@@ -897,6 +1021,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       visit(node.block);
       return;
     }
+    checkParseError(node, false);
     visitChildren(node);
   };
 
@@ -934,10 +1059,14 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     }
   };
 
-  const invalid = findInvalidSyntax(sourceFile);
-  if (invalid !== undefined) throw invalid;
   checkModules(sourceFile.statements);
   for (const item of sourceFile.statements) visit(item);
+  if (speculative !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't tell how Node treats ${getSyntaxName(speculative)} inside ${getSpeculativeRegion(speculative)}`,
+      speculative,
+    );
+  }
   if (replacements.length === 0 && overwrites.size === 0) return text;
   const units = new Uint16Array(text.length);
   for (let index = 0; index < text.length; index++) units[index] = text.charCodeAt(index);
