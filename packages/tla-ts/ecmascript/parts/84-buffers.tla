@@ -170,15 +170,16 @@ BlockCopy(target, toIndex, source, fromIndex, count) ==
                                    \o SubSeq(@, before + pages + 1, Len(@))]
   ELSE BlockWrite(target, toIndex, count, LAMBDA offset, n : BlockBytes(source, fromIndex + offset, n))
 
-ArrayBufferByteLength(s, b) == O(s, b).slots.data.size
+BufferBlock(s, b) == O(s, b).slots.data
+SetBufferBlock(s, b, block) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = block])
+ArrayBufferByteLength(s, b) == BufferBlock(s, b).size
 CopyBufferBytes(s, to, toIndex, from, fromIndex, count) ==
-  SetO(s, to, [O(s, to) EXCEPT !.slots.data = BlockCopy(@, toIndex, O(s, from).slots.data, fromIndex, count)])
+  SetBufferBlock(s, to, BlockCopy(BufferBlock(s, to), toIndex, BufferBlock(s, from), fromIndex, count))
 ResizeBuffer(s, b, size) ==
-  SetO(s, b, [O(s, b) EXCEPT !.slots.data = BlockCopy(ZeroBlock(size), 0, @, 0, IntegerMin(@.size, size))])
-\* The count bytes of b's block from byteIndex.
-BufferBytes(s, b, byteIndex, count) == BlockBytes(O(s, b).slots.data, byteIndex, count)
-\* Stores bytes into b's block from byteIndex.
-SetBufferBytes(s, b, byteIndex, bytes) == SetO(s, b, [O(s, b) EXCEPT !.slots.data = BlockStore(@, byteIndex, bytes)])
+  LET block == BufferBlock(s, b)
+  IN SetBufferBlock(s, b, BlockCopy(ZeroBlock(size), 0, block, 0, IntegerMin(block.size, size)))
+BufferBytes(s, b, byteIndex, count) == BlockBytes(BufferBlock(s, b), byteIndex, count)
+SetBufferBytes(s, b, byteIndex, bytes) == SetBufferBlock(s, b, BlockStore(BufferBlock(s, b), byteIndex, bytes))
 
 \* GetValueFromBuffer (§25.1.3.16) and SetValueInBuffer (§25.1.3.18). One agent sees every write
 \* to a shared block at once, so a shared block reads and writes as any other.

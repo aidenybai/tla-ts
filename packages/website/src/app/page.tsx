@@ -4,8 +4,9 @@ import { Hero } from "@/components/hero";
 import { Install } from "@/components/install";
 import { ScrollFade } from "@/components/scroll-fade";
 import { Section } from "@/components/section";
-import { BlogLink, ExamplesLink, ProjectLinks } from "@/components/project-links";
+import { BlogLink, DocsLink, ExamplesLink, ProjectLinks } from "@/components/project-links";
 import { Content } from "@/components/content";
+import { DocsIndex } from "@/components/docs-index";
 import { Footer } from "@/components/footer";
 import { CaseStudies } from "@/components/found-bugs";
 import { Test262Chart } from "@/components/test262-chart";
@@ -55,6 +56,11 @@ const Page = () => (
           <CaseStudies />
         </Section.Root>
         <Content sections={reference} />
+        <Section.Root>
+          <Section.Title>Docs</Section.Title>
+          <DocsIndex />
+          <DocsLink />
+        </Section.Root>
         <Section.Root>
           <Section.Title>About</Section.Title>
           <p className="text-pretty">

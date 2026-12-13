@@ -1350,6 +1350,28 @@ describe("a fair action that Next splits into matches TLC", () => {
     );
   });
 
+  it("prints the lasso and then fails on an error in the step back, as TLC's LiveWorker#printTrace does", async () => {
+    const traces: string[][] = [];
+    const error = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nvars == <<x, y>>\nInit == x = 0 /\\ y = 0\nA == x = 0 /\\ x' = 1 /\\ y' = Init\nE == x = 0 /\\ y = 0 /\\ x' = 2 /\\ y' = 1\nB == x = 1 /\\ x' = 2 /\\ y' = y\nF == x = 2 /\\ y = 1 /\\ x' = 0 /\\ y' = 0\nNext == A \\/ E \\/ B \\/ F\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(Next)\nNever == []<>(x = 5)\nView == x\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Never\nVIEW View",
+      onProgress: (progress) => {
+        if (progress.kind !== "violation") return;
+        traces.push(progress.violation.trace.map((step) => formatValue(step.state.y)));
+      },
+    }).catch((innerError: unknown) => innerError);
+    expect([error instanceof TlaError && [error.message, getErrorExitCode(error)], traces]).toEqual(
+      [
+        [
+          `${getUnexpectedException("java.lang.RuntimeException")}Attempted to compare equality of boolean TRUE with non-boolean:\n1`,
+          1,
+        ],
+        [["0", "TRUE", "TRUE"]],
+      ],
+    );
+  });
+
   it('checks a state that a new tableau node reaches after its expansion at the level of that step, as TLC does, so SF of an action that TLCGet("level") disables there allows a cycle', async () => {
     const result = await checkFair(
       [
