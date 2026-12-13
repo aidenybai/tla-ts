@@ -2641,6 +2641,7 @@ export const createEnvironment = (
     recursiveLetBodies: new WeakSet(),
     keptLazyExpressions: new WeakSet(),
     unchangedWrappers: new WeakMap(),
+    enabledUnchangedWrappers: new WeakMap(),
     isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
   };
   for (const values of preparedValues) {
