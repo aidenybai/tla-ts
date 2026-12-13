@@ -3687,6 +3687,10 @@ const compileMembership = (
         type: createBool(),
         emit: () => {
           const map = getMap(element.type);
+          if (!map && resolveType(element.type).kind === "Seq") {
+            const sequence = getName(program, "s");
+            return `((${sequence}) => ${sequence}.length === ${domain.length} && ${sequence}.every((${name}) => ${inner.emit()}))(${element.emit()})`;
+          }
           if (!map) return `${element.emit()}.every((${name}) => ${inner.emit()})`;
           const pair = getName(program, "p");
           return `((${pair}) => H.same(${pair}[0], ${getDomainCode(program, map, domain)}) && ${pair}[1].every((${name}) => ${inner.emit()}))(${element.emit()})`;

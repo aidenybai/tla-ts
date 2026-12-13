@@ -25,7 +25,13 @@ import {
   WORKER_GONE,
 } from "./successor-control";
 import type { Successor } from "./successors";
-import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
+import {
+  createStateDecoder,
+  createStateEncoder,
+  type EncodedStates,
+  type ObjectBase,
+  type Seeds,
+} from "./transfer";
 import {
   getFingerprintError,
   getRankedCount,
@@ -129,7 +135,7 @@ export const extendStringOrder = (strings: readonly string[]) => {
   return true;
 };
 
-export interface ObjectTable {
+export interface ObjectTable extends ObjectBase {
   epoch: number;
   objects: object[];
   numbers: Map<object, number>;
@@ -137,15 +143,14 @@ export interface ObjectTable {
 
 const MAX_TABLE_OBJECTS = 1 << 21;
 
-export const createObjectTable = (epoch: number, seeds: readonly object[] = []): ObjectTable => ({
-  epoch,
-  objects: [...seeds],
-  numbers: new Map(seeds.map((object, number) => [object, number])),
-});
+export const createObjectTable = (
+  epoch: number,
+  seeds: Seeds = { objects: [], numbers: new Map() },
+): ObjectTable => ({ epoch, seeds, objects: [], numbers: new Map() });
 
 export const addTableObjects = (table: ObjectTable, objects: readonly object[]) => {
   for (const object of objects) {
-    table.numbers.set(object, table.objects.length);
+    table.numbers.set(object, table.seeds.objects.length + table.objects.length);
     table.objects.push(object);
   }
 };
@@ -226,7 +231,7 @@ export interface SuccessorWorkers {
 export interface SuccessorLaunch {
   start: (
     startup: Omit<WorkerStartup, "strings" | "flags">,
-    seeds: readonly object[],
+    seeds: Seeds,
     states: readonly Value[][],
     levels: readonly number[],
     first: number,
@@ -315,7 +320,7 @@ interface LaunchedWorkers {
 
 const startSuccessorWorkers = (
   launched: LaunchedWorkers,
-  seeds: readonly object[],
+  seeds: Seeds,
   states: readonly Value[][],
   levels: readonly number[],
   first: number,
@@ -347,7 +352,7 @@ const startSuccessorWorkers = (
     sentSeen = seen.slots;
     rankedCount += strings.length;
     flags = getValueFlags();
-    if (table.objects.length >= seeds.length + MAX_TABLE_OBJECTS) {
+    if (table.objects.length >= MAX_TABLE_OBJECTS) {
       previousTable = table;
       table = createObjectTable(table.epoch + 1, seeds);
     }
@@ -362,7 +367,7 @@ const startSuccessorWorkers = (
     };
     for (let position = from; position < end; position++) {
       const encoder = createStateEncoder();
-      if (encoder.encode(states[position], table.numbers)) {
+      if (encoder.encode(states[position], table)) {
         addTableObjects(table, encoder.getObjects());
       }
       update.states.push(encoder.finish());
@@ -431,9 +436,9 @@ const startSuccessorWorkers = (
       }
       const base =
         result?.epoch === table.epoch
-          ? table.objects
+          ? table
           : result?.epoch === previousTable?.epoch
-            ? previousTable?.objects
+            ? previousTable
             : undefined;
       if (result?.successors === undefined || result.flags !== getValueFlags() || !base) {
         return undefined;

@@ -1947,13 +1947,15 @@ const isComparedByClass = (left: ObjectValue, right: Value) =>
       left.kind === "RecordSet" ||
       left.kind === "ProductSet"));
 
+export const toSetEnumLikeTlc = (value: Value) => {
+  const charged = getChargedSet(value);
+  return charged
+    ? toChargedSet(charged, false, charged.kind === "Subset" ? toFiniteSet : toArgumentSet)
+    : toArgumentSet(value);
+};
+
 const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => {
-  const charged = getChargedSet(right);
-  const other = isEnumeratedSet(right)
-    ? right
-    : charged
-      ? toChargedSet(charged, false, charged.kind === "Subset" ? toFiniteSet : toArgumentSet)
-      : toArgumentSet(right);
+  const other = isEnumeratedSet(right) ? right : toSetEnumLikeTlc(right);
   return { elements: toFiniteSet(left).elements, otherElements: toFiniteSet(other).elements };
 };
 
@@ -3739,7 +3741,7 @@ const toChargedSet = (
   if (cost?.charges === undefined) return convert(value);
   // TLC reads whether the sets are normalized before it normalizes them.
   const isSortedRead = isConvertedSortedLikeTlc(value);
-  if (!isSortedRead) stopFirstAttempt();
+  stopFirstAttempt();
   const set = cost.charges.convertCharged(value, convert, isSortedRead);
   if (isCached) cost.charges = undefined;
   return set;
@@ -4471,7 +4473,10 @@ const isChargedEmpty = (charges: ChargeTable, value: Value): boolean => {
 };
 
 const isEmptyLikeTlc = (charges: ChargeTable | undefined, value: Value) => {
-  charges?.chargeIsEmpty(value);
+  if (charges) {
+    stopFirstAttempt();
+    charges.chargeIsEmpty(value);
+  }
   return isEmptySet(value);
 };
 

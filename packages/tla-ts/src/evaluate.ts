@@ -41,6 +41,7 @@ import {
   chargeIsFinite,
   chargeRandomSubset,
   chargeSetOperation,
+  chargeRandomSetOfSubsets,
   chargeSize,
   costCoverage,
   countArgumentTuple,
@@ -176,6 +177,7 @@ import {
   someSubset,
   stopFirstAttempt,
 } from "./values";
+import type { TlcOrder } from "./tlc/order";
 import type { RandomInterval } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
@@ -353,6 +355,7 @@ export interface Environment {
   instances: InstanceLevels;
   recursiveSections: WeakMap<Definition, SectionMember[]>;
   runtimeModules: ReadonlySet<string>;
+  getLetOrder: TlcOrder["getLetOrder"];
   definitionThunks: WeakSet<Thunk>;
   recursiveLetBodies: WeakSet<Expression>;
   keptLazyExpressions: WeakSet<Expression>;
@@ -3493,6 +3496,20 @@ const compileCoveredBuiltin = (
         throw signature === undefined ? error : getJavaFailure(builtin, signature, error, depth);
       }
       return cardinality(value);
+    };
+  }
+  if (
+    builtin.name === "RandomSetOfSubsets" &&
+    args.length === 3 &&
+    args.every((argument) => isValueArgument(argument, environment))
+  ) {
+    const picks = getEvaluator(args[0], environment);
+    const size = getEvaluator(args[1], environment);
+    const set = getEvaluator(args[2], environment);
+    return (context) => {
+      const values = [picks(context), size(context), set(context)];
+      chargeRandomSetOfSubsets(coverage, values[0], values[1], values[2]);
+      return builtin.evaluate(values, context);
     };
   }
   if (

@@ -186,7 +186,7 @@ AgentAtomics(i, c, r) ==
                         c, [r EXCEPT !.s = AgentUnwoken(@)])
 AgentShare(s, b) ==
   IF "owner" \in DOMAIN O(s, b).slots THEN s
-  ELSE [SetO(s, b, [O(s, b) EXCEPT !.slots = [@ EXCEPT !.data = BlockOf(<<>>)] @@ [owner |-> Len(s.blocks) + 1]])
+  ELSE [SetO(s, b, [O(s, b) EXCEPT !.slots = [@ EXCEPT !.data = ZeroBlock(0)] @@ [owner |-> Len(s.blocks) + 1]])
         EXCEPT !.blocks = Append(@, O(s, b).slots.data)]
 RECURSIVE AgentDeliver(_, _, _, _)
 AgentDeliver(ags, j, slots, id) ==
@@ -223,7 +223,7 @@ AgentPerform(i, c) ==
             THEN Assert(FALSE, "tla-ts can't broadcast to test262's agents other than a SharedArrayBuffer and a primitive")
             ELSE IF \E w \in Range(s.waiters) : w.buffer = a1 THEN ${AGENT_STOPS.shared}
             ELSE LET t == AgentShare(s, a1)
-                 IN AgentSave(i, t, [AgentDeliver(agents, 2, [O(t, a1).slots EXCEPT !.data = BlockOf(<<>>)], a2)
+                 IN AgentSave(i, t, [AgentDeliver(agents, 2, O(t, a1).slots, a2)
                                      EXCEPT ![i].state = [kind |-> "broadcast", c |-> c]])
        [] m = "agentMonotonicNow" -> ${CLOCK_STOP}
 AgentGo(next) == agents' = next.agents /\ memory' = next.memory
@@ -295,10 +295,8 @@ export const AGENT_CONFIG = CONFIG.replace(
     "CONSTANT AtomicsBuiltin <- AgentAtomicsBuiltin",
     "CONSTANT BlockWaiter <- AgentBlockWaiter",
     "CONSTANT WaiterBuffer <- AgentWaiterBuffer",
-    "CONSTANT ArrayBufferByteLength <- AgentArrayBufferByteLength",
-    "CONSTANT SetBufferData <- AgentSetBufferData",
-    "CONSTANT BufferBytes <- AgentBufferBytes",
-    "CONSTANT SetBufferBytes <- AgentSetBufferBytes",
+    "CONSTANT BufferBlock <- AgentBlock",
+    "CONSTANT SetBufferBlock <- AgentSetBlock",
   ].join("\n"),
 );
 
