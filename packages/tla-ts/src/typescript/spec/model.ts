@@ -992,11 +992,7 @@ const planModel = (
       ),
     );
     if (isAnyBuilt !== undefined) {
-      const thrown = define(
-        "UnbuiltThrown",
-        (name) =>
-          `${name} == CASE ${tables.map((table) => `DOMAIN ${table.built} # {} -> ${JSON.stringify(`every call of ${table.call} throws: `)} \\o CheckText(${table.built}[CHOOSE x \\in DOMAIN ${table.built} : TRUE])`).join("\n  [] ")}\n  [] OTHER -> "its constructor has no arguments to call it with"`,
-      );
+      const thrown = `(CASE ${tables.map((table) => `DOMAIN ${table.built} # {} -> ${JSON.stringify(`every call of ${table.call} throws: `)} \\o CheckText(${table.built}[CHOOSE x \\in DOMAIN ${table.built} : TRUE])`).join(" [] ")} [] OTHER -> "its constructor has no arguments to call it with")`;
       for (const operator of operators) unbuiltGroups.set(operator, { isAnyBuilt, thrown });
     }
     groupFilters.set(key, operators);
@@ -2165,21 +2161,19 @@ const planModel = (
     const arms = set.args.map(getEmptyingGroups);
     return arms[0].filter((group) => arms.every((arm) => arm.includes(group)));
   };
-  const defineSkipped = (name: string, bounds: Bound[]) => {
+  const getBoundGroups = (bound: Bound) => [
+    ...new Set(getEmptyingGroups(rewriteGuards(bound.set))),
+  ];
+  const getSkipped = (name: string, bounds: Bound[]) => {
     if (unbuiltGroups.size === 0) return undefined;
     const parameters = exported.get(name)?.parameters ?? [];
     const arms = bounds.flatMap((bound, index) =>
-      [...new Set(getEmptyingGroups(rewriteGuards(bound.set)))].map(
+      getBoundGroups(bound).map(
         (group) =>
           `~${group.isAnyBuilt} -> ${JSON.stringify(`${SKIPPED_EXPORT}${getShownName(name)}: ${index < parameters.length ? `its parameter ${parameters[index]} takes` : "its parameters take"} no value, as `)} \\o ${group.thrown}`,
       ),
     );
-    return arms.length === 0
-      ? undefined
-      : define(
-          "Skipped",
-          (operatorName) => `${operatorName} == CASE ${arms.join("\n  [] ")}\n  [] OTHER -> ""`,
-        );
+    return arms.length === 0 ? undefined : `(CASE ${arms.join(" [] ")} [] OTHER -> "")`;
   };
   for (const assumption of module.assumptions) {
     if (assumption.expression.kind === "Identifier") {
@@ -2196,7 +2190,7 @@ const planModel = (
           bounds,
         );
         const holds = quantify(bounds, check(started, names));
-        const skipped = defineSkipped(name, bounds);
+        const skipped = getSkipped(name, bounds);
         defineAssumed(
           name,
           skipped === undefined
@@ -2213,7 +2207,7 @@ const planModel = (
         continue;
       }
       const calls = defineCalls(name, bounds);
-      const skipped = today.components.has(name) ? undefined : defineSkipped(name, bounds);
+      const skipped = today.components.has(name) ? undefined : getSkipped(name, bounds);
       callTables.set(name, calls);
       const exportIndex = today.exportIndexes.get(name);
       if (exportIndex !== undefined) exportTables.set(calls, exportIndex);
@@ -2223,7 +2217,7 @@ const planModel = (
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE\n  `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE IN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1]), TRUE, ${bounds.length === 1 ? "<<v>>" : "v"}>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE IN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1]), TRUE, ${bounds.length === 1 ? "<<v>>" : "v"}>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
       );
       thrown.push(outcome);
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
@@ -2234,23 +2228,32 @@ const planModel = (
         const step = defineCheckStep(name, isStrict ? "CheckStepOf" : "FaultStepOf", bounds);
         const location = step.location;
         checkSteps.push(
-          skipped === undefined
+          skipped === undefined || step.kind !== "Exists"
             ? step
             : {
-                kind: "And",
-                operands: [
-                  {
-                    kind: "Apply",
-                    operator: "=",
-                    args: [
-                      { kind: "Identifier", name: skipped, location },
-                      { kind: "String", value: "", location },
-                    ],
+                ...step,
+                bounds: step.bounds.map((bound, index) => {
+                  const built = getBoundGroups(bounds[index]).map((group): Expression => ({
+                    kind: "Identifier",
+                    name: group.isAnyBuilt,
                     location,
-                  },
-                  step,
-                ],
-                location,
+                  }));
+                  return built.length === 0
+                    ? bound
+                    : {
+                        ...bound,
+                        set: {
+                          kind: "If",
+                          condition:
+                            built.length === 1
+                              ? built[0]
+                              : { kind: "And", operands: built, location },
+                          consequent: bound.set,
+                          alternative: { kind: "SetEnumeration", elements: [], location },
+                          location,
+                        },
+                      };
+                }),
               },
         );
       }
