@@ -3,6 +3,7 @@ import { createVitestPropTest } from "@anomaly/tear/pbt/vitest";
 import { describe, expect, it } from "vite-plus/test";
 import { getGraphRows } from "../../../website/src/lib/graph-rows";
 import { getLineMarks } from "../../../website/src/lib/line-marks";
+import { fillRoot } from "../../../website/src/lib/page-html";
 import {
   getExploredSearch,
   getTraceSearch,
@@ -53,6 +54,12 @@ const search = gen
       ],
     };
   });
+
+it("preserves the end of a regular expression in a prerendered diff", () => {
+  const shell = '<body><div id="root"></div></body>';
+  const diff = "<code>new RegExp(`^[0-9]+$`)</code>";
+  expect(fillRoot(shell, diff)).toBe(`<body><div id="root">${diff}</div></body>`);
+});
 
 describe("property: section ids", () => {
   propTest(

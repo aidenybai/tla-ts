@@ -15,6 +15,7 @@ import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
 import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript/system";
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
+import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
 import { NPM_BUGS } from "./scripts/npm-bugs";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
@@ -605,9 +606,9 @@ const fillHead = (html: string, route: string) => {
         ? readChapter(route.slice(BUGS_ROUTE.length + 1), BUGS_URL)
         : readChapter(getDocsSlug(route), DOCS_URL);
   return html
-    .replaceAll(PAGE_TITLE, escapeHtml(chapter.title))
-    .replaceAll(PAGE_SUMMARY, escapeHtml(chapter.summary.replaceAll("`", "")))
-    .replaceAll(PAGE_PATH, route);
+    .replaceAll(PAGE_TITLE, () => escapeHtml(chapter.title))
+    .replaceAll(PAGE_SUMMARY, () => escapeHtml(chapter.summary.replaceAll("`", "")))
+    .replaceAll(PAGE_PATH, () => route);
 };
 
 const loadPrerender = async () => {
@@ -620,7 +621,6 @@ const loadPrerender = async () => {
   await server.close();
   return prerender;
 };
-const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
 const PRELOADED_FONTS = ["allo.woff2", "open-mono.woff2"];
 const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["allo-italic.woff2"]]]);
@@ -699,19 +699,14 @@ const pages = (): Plugin => ({
         ),
       ].join("");
       const shell = html
-        .replace("</head>", `${preloads}</head>`)
+        .replace("</head>", () => `${preloads}</head>`)
         .replace(STYLESHEET, (link, fileName) => {
           const styles = context.bundle?.[fileName];
           return styles?.type === "asset" ? `<style>${styles.source}</style>` : link;
         });
-      if (!SHELL_ROUTES.includes(route)) {
-        return shell.replace(EMPTY_ROOT, `<div id="root">${prerender.getHtml(route)}</div>`);
-      }
+      if (!SHELL_ROUTES.includes(route)) return fillRoot(shell, prerender.getHtml(route));
       shells.set(route, shell);
-      return fillHead(shell, route).replace(
-        EMPTY_ROOT,
-        `<div id="root">${prerender.getHtml(route)}</div>`,
-      );
+      return fillRoot(fillHead(shell, route), prerender.getHtml(route));
     },
   },
   async writeBundle(options) {
@@ -721,10 +716,7 @@ const pages = (): Plugin => ({
     for (const route of CHAPTER_ROUTES) {
       writeFileSync(
         join(options.dir ?? "dist", `${route}.html`),
-        fillHead(shells.get(getShellRoute(route)) ?? "", route).replace(
-          EMPTY_ROOT,
-          `<div id="root">${prerender.getHtml(route)}</div>`,
-        ),
+        fillRoot(fillHead(shells.get(getShellRoute(route)) ?? "", route), prerender.getHtml(route)),
       );
     }
   },
