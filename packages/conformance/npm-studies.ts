@@ -9332,4 +9332,218 @@ index 7b1ace7..13a4eba 100644
      size |= 0
 `,
   },
+  {
+    name: "cookie",
+    version: "2.0.2",
+    slug: "cookie-max-age",
+    file: "src/index.ts",
+    line: 440,
+    project: "cookie",
+    title: "An oversized Max-Age produced a cookie its own serializer rejected",
+    summary:
+      "`parseSetCookie` read `Max-Age=999999999999999999999` as `1e21`, and `stringifySetCookie` then threw.",
+    example:
+      "A header with a 21-digit Max-Age parsed into a cookie whose `maxAge` was `1e21`. Echoing that cookie back threw `TypeError: cookie maxAge is invalid`. A proxy that parses and reserializes `Set-Cookie` turned a valid response into a server error.",
+    cause:
+      "The fix clamps a parsed Max-Age to `Number.MAX_SAFE_INTEGER`, which keeps the far-future meaning and stays serializable.",
+    action: "roundTrip(true)",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "reserializes",
+    property:
+      "`roundTrip` parses a normal Max-Age and an oversized one, then serializes each result. `reserializes` requires neither call to throw.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ threw = FALSE
+/\ tested = FALSE
+
+State 2: <roundTrip(TRUE)>
+/\ threw = TRUE
+/\ tested = TRUE`,
+    states: 2,
+    bundle: "node",
+    model: `import { parseSetCookie, stringifySetCookie } from "./module.js";
+
+let threw = false;
+let tested = false;
+
+export const roundTrip = (isHuge: boolean) => {
+  tested = true;
+  threw = false;
+  const cookie = parseSetCookie(
+    isHuge ? "a=b; Max-Age=999999999999999999999" : "a=b; Max-Age=10",
+  );
+  try {
+    stringifySetCookie({ name: cookie.name, value: cookie.value, maxAge: cookie.maxAge });
+  } catch {
+    threw = true;
+  }
+};
+
+export const reserializes = () => !tested || !threw;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 005b07d..e9d949c 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -437,7 +437,15 @@ export function parseSetCookie(str: string, options?: ParseOptions): SetCookie {
+         setCookie.path = val;
+         break;
+       case "max-age":
+-        if (val && maxAgeRegExp.test(val)) setCookie.maxAge = Number(val);
++        if (val && maxAgeRegExp.test(val)) {
++          const maxAge = Number(val);
++          setCookie.maxAge =
++            maxAge > Number.MAX_SAFE_INTEGER
++              ? Number.MAX_SAFE_INTEGER
++              : maxAge < -Number.MAX_SAFE_INTEGER
++                ? -Number.MAX_SAFE_INTEGER
++                : maxAge;
++        }
+         break;
+       case "expires":
+         if (!val) break;
+`,
+  },
+  {
+    name: "cookie",
+    version: "2.0.2",
+    slug: "cookie-name",
+    file: "src/index.ts",
+    line: 133,
+    project: "cookie",
+    title: "A cookie name with a space broke the header round trip",
+    summary: "`parseCookie` accepted `a b=c`, and `stringifyCookie` then threw on the same name.",
+    example:
+      "A Cookie header with a space in a name parsed into `{ 'a b': 'c' }`. Passing that object to `stringifyCookie` threw `TypeError: cookie name is invalid: a b`. A gateway that parses and re-emits cookies failed on a header the parser had accepted.",
+    cause:
+      "The fix skips a pair whose name is not an RFC 6265 token, so the parser cannot produce a name the serializer rejects.",
+    action: "roundTrip(true)",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "reserializes",
+    property:
+      "`roundTrip` parses a header with a valid pair and with an invalid name, then serializes each result. `reserializes` requires neither call to throw.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ threw = FALSE
+/\ tested = FALSE
+
+State 2: <roundTrip(TRUE)>
+/\ threw = TRUE
+/\ tested = TRUE`,
+    states: 2,
+    bundle: "node",
+    model: `import { parseCookie, stringifyCookie } from "./module.js";
+
+let threw = false;
+let tested = false;
+
+export const roundTrip = (isInvalid: boolean) => {
+  tested = true;
+  threw = false;
+  const parsed = parseCookie(isInvalid ? "a b=c; good=1" : "good=1");
+  try {
+    stringifyCookie(parsed);
+  } catch {
+    threw = true;
+  }
+};
+
+export const reserializes = () => !tested || !threw;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 005b07d..b01e9e9 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -132,6 +132,11 @@ export function parseCookie(str: string, options?: ParseOptions): Cookies {
+\x20
+     const key = valueSlice(str, index, eqIdx);
+\x20
++    if (!cookieNameRegExp.test(key)) {
++      index = endIdx + 1;
++      continue;
++    }
++
+     // only assign once
+     if (obj[key] === undefined) {
+       obj[key] = dec(valueSlice(str, eqIdx + 1, endIdx));
+`,
+  },
+  {
+    name: "tough-cookie",
+    version: "6.1.0",
+    file: "lib/cookie/cookie.ts",
+    line: 749,
+    project: "tough-cookie",
+    title: "A cookie value with a semicolon injected attributes",
+    summary:
+      "`Cookie#toString` wrote a value unescaped, so `; Secure` in the value became the Secure attribute.",
+    example:
+      "A cookie with value `abc; Secure` serialized as `session=abc; Secure; Domain=example.com; Path=/`. Reparsing gave value `abc` with `Secure` set. A value that comes from user input could add or change attributes, and a newline in the value fails Node's header check.",
+    cause:
+      "The fix rejects a value outside RFC 6265's cookie-octet set before writing it, as the library already does for names in `validate()`.",
+    action: "serialize()",
+    observation: "threw",
+    actual: false,
+    expected: true,
+    invariant: "rejectsUnsafeValue",
+    property:
+      "Node records whether serializing a value with `; Secure` throws, and what reparsing the header produced. The model reads the recorded flag, and `rejectsUnsafeValue` requires the unsafe value to be rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = FALSE
+
+State 2: <serialize>
+/\ tested = TRUE
+/\ threw = FALSE`,
+    states: 2,
+    dependencies: ["tldts@7.6.8"],
+    bundle: "node",
+    record: `import { Cookie } from "./module.js";
+
+const cookie = new Cookie({
+  key: "session",
+  value: "abc; Secure",
+  domain: "example.com",
+  path: "/",
+});
+
+let threw = false;
+let value = "";
+let secure = false;
+try {
+  const header = cookie.toString();
+  const parsed = Cookie.parse(header);
+  value = parsed.value;
+  secure = Boolean(parsed.secure);
+} catch {
+  threw = true;
+}
+console.log(JSON.stringify({ throws: threw, value, secure }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = false;
+
+export const serialize = () => {
+  tested = true;
+  threw = outputs.throws;
+};
+
+export const rejectsUnsafeValue = () => !tested || threw;`,
+    patch: `diff --git a/lib/cookie/cookie.ts b/lib/cookie/cookie.ts
+index 100402f..c8129ea 100644
+--- a/lib/cookie/cookie.ts
++++ b/lib/cookie/cookie.ts
+@@ -747,6 +747,9 @@ export class Cookie {
+    */
+   cookieString(): string {
+     const val = this.value || ''
++    if (val && !COOKIE_OCTETS.test(val)) {
++      throw new TypeError(\`Invalid cookie value: \${val}\`)
++    }
+     if (this.key) {
+       return \`\${this.key}=\${val}\`
+     }
+`,
+  },
 ];
