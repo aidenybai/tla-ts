@@ -1,6 +1,7 @@
 import { TlaError } from "../../errors";
 import { CLOCK_STOP } from "./clock";
 import { JSON_ERROR_DEFINITIONS } from "./json-errors";
+import { REGEXP_DEFINITIONS, REGEXP_PATCHES } from "./regexp";
 import { CHARACTERS, getUnitsOf, joinInHalves } from "./units";
 import {
   apply,
@@ -992,10 +993,21 @@ const STACK_DEFINITIONS = [
   ELSE AgentResumeFrames(Tail(frames), CASE Head(frames).step = "AgentCaller" -> InCallerRealm(Head(frames).args[1], r)
                                          [] Head(frames).step = "AgentBody" -> AgentBody(Head(frames).args[1], r)
                                          [] OTHER -> ResumeFrame(Head(frames), r))`,
-  `HostAgentSuspend(s, m) ==
+  `AgentSuspend(s, m, args) ==
   IF s.task.kind # "main" \\/ ~IsAgentCallChain(s, s.callers.next)
   THEN Assert(FALSE, "tla-ts can't suspend test262's agent other than in calls of its own functions")
-  ELSE Suspend(HoldEnvs(s), "agent", [method |-> m, realmId |-> s.realmId, callers |-> s.callers])`,
+  ELSE Suspend(HoldEnvs(s), "agent", [method |-> m, args |-> args, realmId |-> s.realmId, callers |-> s.callers])`,
+  `AgentAtomicsBuiltin(s, f, m, this, args, nt) ==
+  IF m \\in {"isLockFree", "pause"} \\/ ~s.agentsStarted THEN AtomicsOperation(s, m, args) ELSE AgentSuspend(s, "atomics", <<m, args>>)`,
+  `AgentBlockWaiter(s, buffer, byteIndex, isInfinite, deadline) ==
+  IF s.agentsStarted THEN Ok(s, [type |-> "agentBlocked", buffer |-> AgentWaiterBuffer(s, buffer), byteIndex |-> byteIndex, canTimeOut |-> ~isInfinite])
+  ELSE IF isInfinite THEN Unsupported(s, N("Unsupported: Atomics.wait with no agent to notify it"))
+  ELSE Ok(PassTime(s, deadline), SV("timed-out"))`,
+  `IsSharedBlock(s, b) == "owner" \\in DOMAIN O(s, b).slots`,
+  `AgentWaiterBuffer(s, b) == IF IsSharedBlock(s, b) THEN [block |-> O(s, b).slots.owner] ELSE b`,
+  `AgentBlock(s, b) == IF IsSharedBlock(s, b) THEN s.blocks[O(s, b).slots.owner] ELSE O(s, b).slots.data`,
+  `AgentSetBlock(s, b, block) ==
+  IF IsSharedBlock(s, b) THEN [s EXCEPT !.blocks[O(s, b).slots.owner] = block] ELSE SetO(s, b, [O(s, b) EXCEPT !.slots.data = block])`,
   `IsAgentCallChain(s, frame) ==
   frame = Null \\/
     ("site" \\in DOMAIN frame /\\ frame.site # <<>> /\\ ~frame.isNew /\\ O(s, frame.f).class = "function"
@@ -1251,6 +1263,7 @@ const STACK_DEFINITIONS = [
 export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   ...DEFINITIONS,
   ...STACK_DEFINITIONS,
+  ...REGEXP_DEFINITIONS,
   ...JSON_ERROR_DEFINITIONS,
   `StringUnits(t) == [i \\in 1..Len(t) |-> CharacterUnits[SubSeq(t, i, i)]]`,
   `CodeUnitsOfRuns(starts, ends) ==
@@ -1336,6 +1349,7 @@ const HOST_TIME_READERS = [
 ];
 
 const HOST_PATCHES = [
+  ...REGEXP_PATCHES,
   { name: "ParseDate", from: "ParseDate(u) ==", to: "ParseSpecDate(u) ==" },
   {
     name: "LocalTime",
@@ -1445,6 +1459,12 @@ const HOST_PATCHES = [
     name: "UpdateLegacyRegExpStatics",
     from: "parens |-> [i \\in 1..9 |-> Capture(i)]]])",
     to: "parens |-> [i \\in 1..9 |-> Capture(i)]]])]",
+  },
+  // V8 backs up to the lead surrogate when lastIndex lands on the trail in Unicode mode.
+  {
+    name: "RxExecFrom",
+    from: "[index |-> lastIndex, r |-> r]",
+    to: "[index |-> GetStringIndex(units, input, fullUnicode, first), r |-> r]",
   },
   // V8 keeps RegExp's legacy static properties for any receiver and after a subclass's match.
   {
