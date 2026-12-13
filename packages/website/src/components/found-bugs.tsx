@@ -1,9 +1,10 @@
 import { cn } from "cn";
-import { bugListings } from "virtual:site-data";
+import { featuredBugs, npmBugCount } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
 import { Link } from "@/components/ui/link";
 import { Table } from "@/components/ui/table";
+import type { BugListing } from "@/lib/site-data";
 import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
 
 interface Logo {
@@ -12,7 +13,7 @@ interface Logo {
 }
 
 interface LogoProps {
-  logo: Logo;
+  bug: BugListing;
   className: string;
 }
 
@@ -143,29 +144,26 @@ const LOGOS = new Map<string, Logo>([
   ["ms", { viewBox: "0 0 24 24", path: "M12 1.61 24 22.39H0Z" }],
 ]);
 
-const BUGS = bugListings.map((bug) => ({
-  ...bug,
-  logo: LOGOS.get(bug.slug) ?? LOGOS.get(bug.project.toLowerCase()) ?? NPM_LOGO,
-  url: getBugPatchRoute(bug.slug),
-}));
+const ProjectLogo = (props: LogoProps) => {
+  const logo = LOGOS.get(props.bug.slug) ?? LOGOS.get(props.bug.project.toLowerCase()) ?? NPM_LOGO;
+  return (
+    <svg
+      aria-hidden
+      viewBox={logo.viewBox}
+      className={cn("shrink-0 fill-current", props.className)}
+    >
+      <path d={logo.path} />
+    </svg>
+  );
+};
 
-const ProjectLogo = (props: LogoProps) => (
-  <svg
-    aria-hidden
-    viewBox={props.logo.viewBox}
-    className={cn("shrink-0 fill-current", props.className)}
-  >
-    <path d={props.logo.path} />
-  </svg>
-);
-
-interface FixLinkProps {
-  bug: (typeof BUGS)[number];
+interface BugProps {
+  bug: BugListing;
 }
 
-const FixLink = (props: FixLinkProps) => (
+const FixLink = (props: BugProps) => (
   <a
-    href={props.bug.url}
+    href={getBugPatchRoute(props.bug.slug)}
     aria-label={`${props.bug.project} proposed patch, ${props.bug.additions} lines added, ${props.bug.deletions} removed`}
     className="rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
   >
@@ -174,31 +172,23 @@ const FixLink = (props: FixLinkProps) => (
   </a>
 );
 
-interface BugSourceProps {
-  slug: string;
-}
-
-export const BugSource = (props: BugSourceProps) => {
-  const bug = BUGS.find((innerBug) => innerBug.slug === props.slug);
-  if (!bug) return null;
-  return (
-    <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-      <span className="flex items-center gap-2 text-foreground">
-        <ProjectLogo logo={bug.logo} className="h-4 w-6" />
-        {bug.project}
-      </span>
-      <Link href={bug.url}>Proposed patch</Link>
-      <FixLink bug={bug} />
-    </p>
-  );
-};
+export const BugSource = (props: BugProps) => (
+  <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+    <span className="flex items-center gap-2 text-foreground">
+      <ProjectLogo bug={props.bug} className="h-4 w-6" />
+      {props.bug.project}
+    </span>
+    <Link href={getBugPatchRoute(props.bug.slug)}>Proposed patch</Link>
+    <FixLink bug={props.bug} />
+  </p>
+);
 
 interface FoundBugsProps {
-  isPreview?: boolean;
+  bugs?: BugListing[];
 }
 
 export const FoundBugs = (props: FoundBugsProps) => {
-  const bugs = props.isPreview ? BUGS.slice(0, 5) : BUGS;
+  const bugs = props.bugs ?? featuredBugs;
   return (
     <>
       <Table.Root>
@@ -212,7 +202,7 @@ export const FoundBugs = (props: FoundBugsProps) => {
             <Table.Row key={bug.slug}>
               <Table.Cell className="whitespace-nowrap max-sm:pointer-coarse:[&_a]:py-3.5">
                 <span className="flex items-center gap-2">
-                  <ProjectLogo logo={bug.logo} className="h-3.5 w-5 text-foreground" />
+                  <ProjectLogo bug={bug} className="h-3.5 w-5 text-foreground" />
                   <Link href={`${BUGS_ROUTE}/${bug.slug}`}>{bug.project}</Link>
                 </span>
               </Table.Cell>
@@ -226,7 +216,7 @@ export const FoundBugs = (props: FoundBugsProps) => {
           ))}
         </Table.Body>
       </Table.Root>
-      {bugs.length < BUGS.length && <BugsLink count={BUGS.length - bugs.length} />}
+      {!props.bugs && npmBugCount > 0 && <BugsLink count={npmBugCount} />}
     </>
   );
 };

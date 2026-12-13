@@ -23,6 +23,7 @@ import { NPM_BUGS } from "./scripts/npm-bugs";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
+  BugListing,
   Chapter,
   CompiledExample,
   ContentBlock,
@@ -273,10 +274,17 @@ const DOCS_URL = new URL("./docs/", import.meta.url);
 const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 
 const BUGS_MODULE = "virtual:bugs";
+const BUG_CHAPTER = "virtual:bug/";
 const BUGS_URL = new URL("./bugs/", import.meta.url);
-const BUG_FILES = readdirSync(BUGS_URL);
-const BUG_PATHS = BUG_FILES.map((file) => fileURLToPath(new URL(file, BUGS_URL)));
-const BUG_SLUGS = [...BUG_FILES.map((file) => file.slice(0, -3)), ...NPM_BUGS.keys()];
+const FEATURED_BUGS = [
+  { slug: "t3code", project: "t3code" },
+  { slug: "effect", project: "Effect" },
+  { slug: "solid", project: "SolidJS" },
+  { slug: "ink", project: "Ink" },
+  { slug: "typescript", project: "TypeScript" },
+];
+const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));
+const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()];
 
 const readChapter = (slug: string, directory: URL) => {
   const study = directory === BUGS_URL ? NPM_BUGS.get(slug) : undefined;
@@ -286,28 +294,20 @@ const readChapter = (slug: string, directory: URL) => {
   return groups;
 };
 
-const getBugListings = () =>
-  [
-    { slug: "t3code", project: "t3code" },
-    { slug: "effect", project: "Effect" },
-    { slug: "solid", project: "SolidJS" },
-    { slug: "ink", project: "Ink" },
-    { slug: "typescript", project: "TypeScript" },
-    ...Array.from(NPM_BUGS, (entry) => ({ slug: entry[0], project: entry[1].project })),
-  ].map((bug) => {
-    const chapter = readChapter(bug.slug, BUGS_URL);
-    const patch = [...chapter.body.matchAll(CONTENT_BLOCK)].find(
-      (block) => block.groups?.language === "diff",
-    )?.groups?.code;
-    if (!patch) throw new TlaConfigError(`${bug.slug} needs a proposed patch`);
-    const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
-    return {
-      ...bug,
-      summary: chapter.summary,
-      additions: hunks.reduce((count, hunk) => count + hunk.additionLines, 0),
-      deletions: hunks.reduce((count, hunk) => count + hunk.deletionLines, 0),
-    };
-  });
+const getBugListing = (bug: Pick<BugListing, "slug" | "project">): BugListing => {
+  const chapter = readChapter(bug.slug, BUGS_URL);
+  const patch = [...chapter.body.matchAll(CONTENT_BLOCK)].find(
+    (block) => block.groups?.language === "diff",
+  )?.groups?.code;
+  if (!patch) throw new TlaConfigError(`${bug.slug} needs a proposed patch`);
+  const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
+  return {
+    ...bug,
+    summary: chapter.summary,
+    additions: hunks.reduce((count, hunk) => count + hunk.additionLines, 0),
+    deletions: hunks.reduce((count, hunk) => count + hunk.deletionLines, 0),
+  };
+};
 
 const getChapter = (
   slug: string,
@@ -361,14 +361,23 @@ const docs = (): Plugin => ({
 
 const bugs = (): Plugin => ({
   name: "bugs",
-  resolveId: (id) => (id === BUGS_MODULE ? `\0${BUGS_MODULE}` : undefined),
+  resolveId: (id) => (id === BUGS_MODULE || id.startsWith(BUG_CHAPTER) ? `\0${id}` : undefined),
   async load(id) {
-    if (id !== `\0${BUGS_MODULE}`) return undefined;
-    for (const path of BUG_PATHS) this.addWatchFile(path);
-    const highlight = await createHighlighter();
-    return `export const bugs = ${JSON.stringify(
-      Object.fromEntries(BUG_SLUGS.map((slug) => [slug, getChapter(slug, BUGS_URL, highlight)])),
-    )};`;
+    if (id === `\0${BUGS_MODULE}`) {
+      const listings = Array.from(NPM_BUGS, (entry) =>
+        getBugListing({ slug: entry[0], project: entry[1].project }),
+      );
+      const chapters = BUG_SLUGS.map(
+        (slug) =>
+          `${JSON.stringify(slug)}: () => import(${JSON.stringify(BUG_CHAPTER + slug)}).then((loaded) => loaded.default)`,
+      );
+      return `export const npmBugs = ${JSON.stringify(listings)};\nexport const bugChapters = {${chapters.join(",")}};`;
+    }
+    if (!id.startsWith(`\0${BUG_CHAPTER}`)) return undefined;
+    const slug = id.slice(BUG_CHAPTER.length + 1);
+    if (!NPM_BUGS.has(slug)) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
+    const chapter = getChapter(slug, BUGS_URL, await createHighlighter());
+    return `export default ${JSON.stringify({ title: chapter.title, sections: chapter.sections })};`;
   },
 });
 
@@ -383,7 +392,8 @@ const siteData = (): Plugin => ({
     return [
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const bugsHead = ${JSON.stringify(BUGS_HEAD)};`,
-      `export const bugListings = ${JSON.stringify(getBugListings())};`,
+      `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map(getBugListing))};`,
+      `export const npmBugCount = ${NPM_BUGS.size};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
       `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,

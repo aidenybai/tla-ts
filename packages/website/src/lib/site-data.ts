@@ -91,3 +91,11 @@ export interface Chapter {
   blocks: ContentBlock[];
   sections: ContentSection[];
 }
+
+export interface BugListing {
+  slug: string;
+  project: string;
+  summary: string;
+  additions: number;
+  deletions: number;
+}

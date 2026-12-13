@@ -1,14 +1,7 @@
 declare module "virtual:site-data" {
-  interface BugListing {
-    slug: string;
-    project: string;
-    summary: string;
-    additions: number;
-    deletions: number;
-  }
-
   export const bugsHead: Pick<import("@/lib/site-data").Chapter, "title" | "summary">;
-  export const bugListings: BugListing[];
+  export const featuredBugs: import("@/lib/site-data").BugListing[];
+  export const npmBugCount: number;
   export const examples: import("@/lib/site-data").CompiledExample[];
   export const benchmarks: import("@/lib/site-data").Benchmark[];
   export const prompt: string;
@@ -22,7 +15,11 @@ declare module "virtual:docs" {
 }
 
 declare module "virtual:bugs" {
-  export const bugs: Record<string, import("@/lib/site-data").Chapter>;
+  export const npmBugs: import("@/lib/site-data").BugListing[];
+  export const bugChapters: Record<
+    string,
+    () => Promise<Pick<import("@/lib/site-data").Chapter, "title" | "sections">>
+  >;
 }
 
 declare module "virtual:initial-compilation" {
