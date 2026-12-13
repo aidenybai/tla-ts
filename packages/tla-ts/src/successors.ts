@@ -967,17 +967,23 @@ const compileIdentifier = (
     isInit && !isLocallyResolved(expression)
       ? environment.variableIndex.get(expression.name)
       : undefined;
+  const isDefinitionReference = expression.resolution?.isDefinition === true;
   let bodyRunner: Runner | undefined;
   let calledRunner: Runner | undefined;
   return (run, scope, partial, action, isFixed, onComplete) => {
     const binding = lookupScope(scope, expression.name);
-    // TLC's getNextStates takes a LET definition's literal body as a value, where enabled enters it.
+    // TLC's getNextStates takes a LET definition's literal body and an argument's LazyValue#getCachedValue as a value, where enabled enters both.
+    const isCached =
+      binding?.kind === "Thunk" &&
+      !binding.isReleased &&
+      !isDefinitionReference &&
+      !run.isEnabled &&
+      hasCachedValue(binding, getContext(run, scope, partial));
     if (
       binding?.kind === "Thunk" &&
-      (binding.isArgument && !run.isEnabled
-        ? !hasCachedValue(binding, getContext(run, scope, partial))
-        : !binding.isReleased) &&
-      (run.isEnabled || getBodyLiteral(binding.expression, environment) === undefined)
+      !binding.isReleased &&
+      (run.isEnabled ||
+        (!isCached && getBodyLiteral(binding.expression, environment) === undefined))
     ) {
       getRunner(binding.expression, environment, isInit)(
         run,
@@ -1008,7 +1014,8 @@ const compileIdentifier = (
       binding?.kind === "Value"
         ? binding.value
         : binding?.kind === "Thunk"
-          ? getBodyLiteral(binding.expression, environment)
+          ? (getBodyLiteral(binding.expression, environment) ??
+            (isCached ? binding.cache : undefined))
           : undefined;
     if (boundValue !== undefined && typeof boundValue !== "boolean") {
       throw createBoundValueError(run, expression, boundValue);

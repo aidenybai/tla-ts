@@ -632,7 +632,6 @@ const getSpecification = (
               isStreamed: false,
               isRebuilt: false,
               isNamed: false,
-              isArgument: false,
               isUncached: false,
               isReleased: false,
               code: undefined,
