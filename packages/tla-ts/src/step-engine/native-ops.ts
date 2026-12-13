@@ -1383,8 +1383,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (left: NativeValue, operator: Value, right: Result) => {
       if (right === ABRUPT) return ABRUPT;
-      if (operator === "in" && isKey(left) && right instanceof NObj) {
-        const has = hasOrdinaryProperty(right, left);
+      if (operator === "in" && right instanceof NObj) {
+        const key = toKey(left);
+        const has = key === undefined ? undefined : hasOrdinaryProperty(right, key);
         if (has !== undefined) return has;
       }
       if (
@@ -2865,14 +2866,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return createArrayFromList(enumerable);
   };
-  const setLength = (target: NObj, length: number, result: NativeValue): Result => {
-    const written = setV(target, "length", length, target);
-    if (written === ABRUPT) return ABRUPT;
-    if (written === false) {
-      return crossing("SetFailure", ["state", "n", "n"], [STATE, target, "length"]);
-    }
-    return result;
+  const setOrThrow = (target: NObj, key: NKey, value: NativeValue) => {
+    const written = setV(target, key, value, target);
+    return written === false
+      ? crossing("SetFailure", ["state", "n", "n"], [STATE, target, key])
+      : written;
   };
+  const setLength = (target: NObj, length: number, result: NativeValue): Result =>
+    setOrThrow(target, "length", length) === ABRUPT ? ABRUPT : result;
   const pushArray = (target: NativeValue, items: NativeValue[]): Result | typeof NONE => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return NONE;
     const length = heap().getOwn(target.id, "length");
@@ -2880,11 +2881,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const newLength = length.value + items.length;
     if (newLength > Number.MAX_SAFE_INTEGER) return NONE;
     for (let index = 0; index < items.length; index++) {
-      const key = String(length.value + index);
-      const written = setV(target, key, items[index], target);
-      if (written === ABRUPT) return ABRUPT;
-      if (written === false)
-        return crossing("SetFailure", ["state", "n", "n"], [STATE, target, key]);
+      if (setOrThrow(target, String(length.value + index), items[index]) === ABRUPT) return ABRUPT;
     }
     const after = heap().getOwn(target.id, "length");
     if (
@@ -2967,6 +2964,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (builtin === "Function" && method === "apply" && isCallable(thisValue)) {
       return applyFunction(thisValue, first, second);
     }
+    if (builtin === "Array" && method === "fill") {
+      return fillArray(thisValue, first, second, args.length > 2 ? args[2] : undefined);
+    }
     if (builtin === "Array" && method === "push") return pushArray(thisValue, args);
     if (builtin === "Array" && method === "pop") return popArray(thisValue);
     if (builtin === "Object" && method === "keys") return getEnumerableKeys(first);
@@ -2994,10 +2994,12 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (method === "setPrototypeOf") return setPrototypeOf(first, second);
       if (method === "getOwnPropertyDescriptor") return getOwnPropertyDescriptor(first, second);
       if (method === "defineProperty") return defineProperty(first, second, args[2]);
-      if (method === "hasOwn" && first instanceof NObj && isKey(second)) {
+      if (method === "hasOwn" && first instanceof NObj) {
+        const key = toKey(second);
+        if (key === undefined) return NONE;
         const objectClass = heap().getClass(first.id);
         if (OWN_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
-        return heap().getOwn(first.id, second) !== undefined;
+        return heap().getOwn(first.id, key) !== undefined;
       }
       return NONE;
     }
@@ -3196,10 +3198,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (descriptor === undefined || descriptor.enumerable !== true) continue;
         const value = checkFetched(isData(descriptor) ? descriptor.value : getV(from, key, from));
         if (value === ABRUPT) return ABRUPT;
-        const written = setV(target, key, value, target);
-        if (written === ABRUPT) return ABRUPT;
-        if (written === false)
-          return crossing("SetFailure", ["state", "n", "n"], [STATE, target, key]);
+        if (setOrThrow(target, key, value) === ABRUPT) return ABRUPT;
       }
     }
     return target;
@@ -3691,6 +3690,33 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return made;
   };
+  const fillArray = (
+    target: NativeValue,
+    value: NativeValue,
+    start: NativeValue,
+    end: NativeValue,
+  ): Result | typeof NONE => {
+    const length = getOrdinaryLength(target);
+    if (length === undefined || !isOptionalNumber(start) || !isOptionalNumber(end)) return NONE;
+    const array = toObject(target);
+    let index = getRelativeIndex(start, length, 0);
+    const final = getRelativeIndex(end, length, length);
+    const element = dataDesc(value, true, true, true);
+    for (; index < final; index++) {
+      const key = String(index);
+      const own = heap().getOwn(array.id, key);
+      if (own === undefined) {
+        if (!heap().isExtensible(array.id) || hasOrdinaryProperty(array, key) !== false) break;
+      } else if (own.writable !== true || own.enumerable !== true || own.configurable !== true) {
+        break;
+      }
+      heap().putOwn(array.id, key, element);
+    }
+    for (; index < final; index++) {
+      if (setOrThrow(array, String(index), value) === ABRUPT) return ABRUPT;
+    }
+    return array;
+  };
   const sliceArray = (
     target: NativeValue,
     start: NativeValue,
@@ -3731,10 +3757,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const value = checkFetched(getV(target, sourceKey, target));
     if (value === ABRUPT) return ABRUPT;
-    const written = setV(target, destinationKey, value, target);
-    if (written === false)
-      return crossing("SetFailure", ["state", "n", "n"], [STATE, target, destinationKey]);
-    return written;
+    return setOrThrow(target, destinationKey, value);
   };
   const spliceArray = (target: NativeValue, args: NativeValue[]): Result | typeof NONE => {
     const length = getOrdinaryLength(target);
@@ -3780,11 +3803,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     }
     for (let index = 0; index < itemCount; index++) {
-      const key = String(first + index);
-      const written = setV(array, key, args[index + 2], array);
-      if (written === ABRUPT) return ABRUPT;
-      if (written === false)
-        return crossing("SetFailure", ["state", "n", "n"], [STATE, array, key]);
+      if (setOrThrow(array, String(first + index), args[index + 2]) === ABRUPT) return ABRUPT;
     }
     return setLength(array, newLength, made);
   };
@@ -3989,11 +4008,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (length !== undefined && isData(length) && length.value === index && length.writable) {
       return made;
     }
-    const written = setV(made, "length", index, made);
-    if (written === ABRUPT) return ABRUPT;
-    return written === false
-      ? crossing("SetFailure", ["state", "n", "n"], [STATE, made, "length"])
-      : made;
+    return setLength(made, index, made);
   };
   const compareElements = (
     left: NativeValue,
@@ -4100,11 +4115,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       return ABRUPT;
     }
     for (let index = 0; index < items.length; index++) {
-      const key = String(index);
-      const written = setV(object, key, index < sorted.length ? sorted[index] : undefined, object);
-      if (written === ABRUPT) return ABRUPT;
-      if (written === false)
-        return crossing("SetFailure", ["state", "n", "n"], [STATE, object, key]);
+      const value = index < sorted.length ? sorted[index] : undefined;
+      if (setOrThrow(object, String(index), value) === ABRUPT) return ABRUPT;
     }
     for (let index = items.length; index < length; index++) {
       if (heap().getOwn(object.id, String(index)) === undefined) continue;
