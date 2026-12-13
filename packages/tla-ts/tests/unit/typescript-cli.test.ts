@@ -2059,6 +2059,7 @@ describe("the CLI with TypeScript files", () => {
     const fault = "TypeError: Cannot read properties of undefined (reading '0')";
     expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
     const result = runCli(directory, ["use.ts"]);
+    expect(result.stdout).not.toContain("tla-ts can't build a value with new Limit");
     expect(result.status).toBe(14);
     expect(result.stdout).toContain(
       `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`,
