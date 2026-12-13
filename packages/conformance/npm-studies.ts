@@ -1999,6 +1999,7 @@ State 2: <validate(21)>
 /\ isAccepted = FALSE
 /\ isInteger = TRUE`,
     states: 1,
+    compile: { entry: "lib/ajv.ts", outDir: "dist" },
     dependencies: [
       "fast-deep-equal@3.1.3",
       "fast-uri@3.1.9",
@@ -4164,6 +4165,268 @@ index 2d93f76..b3f5f0e 100644
 +              return item
              }
              return currArr[index]!
+`,
+  },
+  {
+    name: "deepmerge",
+    version: "4.3.1",
+    file: "index.js",
+    line: 77,
+    project: "deepmerge",
+    title: "deepmerge couldn't use frozen options",
+    summary:
+      "Merging two lists with `{}` worked. Passing `Object.freeze({})` instead threw a `TypeError`.",
+    example:
+      "An app freezes its shared settings to keep each view from changing them. Passing the settings to `merge([1], [2], settings)` should return `[1, 2]`. The call failed before it read either list. An [earlier fix](https://github.com/TehShrike/deepmerge/blob/5b87756a5671635679001cbac72aa42f23472c81/changelog.md#L23-L29) used `Object.assign()`. The project rolled it back to keep ES5 support.",
+    cause:
+      "deepmerge wrote its defaults onto the caller's options. A frozen object can't accept those properties. The patch copies the options once with the existing key helper. Nested merges share the copy. It uses only ES5 methods.",
+    action: "combine(true, false)",
+    observation: "result",
+    actual: "TypeError",
+    expected: "1,2",
+    invariant: "keepsBoth",
+    property:
+      "The model combines two lists with ordinary or frozen settings. It also tries the same lists inside a record. Both forms should return one followed by two.",
+    trace: String.raw`State 1: <Initial predicate>
+result = "1,2"
+
+State 2: <combine(TRUE,FALSE)>
+result = "TypeError"`,
+    states: 1,
+    dependencies: ["is-mergeable-object@1.1.0"],
+    model: `import merge from "./package/index.js";
+
+let result = "1,2";
+
+export const combine = (frozen: boolean, nested: boolean) => {
+  const settings = frozen ? Object.freeze({}) : {};
+  try {
+    const items = nested
+      ? merge({ rows: [1] }, { rows: [2] }, settings).rows
+      : merge([1], [2], settings);
+    result = items.join(",");
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    result = "TypeError";
+  }
+};
+
+export const keepsBoth = () => result === "1,2";`,
+    patch: `diff --git a/index.js b/index.js
+index 77968ae..00dbbd9 100644
+--- a/index.js
++++ b/index.js
+@@ -7,5 +7,5 @@ function emptyTarget(val) {
+ function cloneUnlessOtherwiseSpecified(value, options) {
+ \treturn (options.clone !== false && options.isMergeableObject(value))
+-\t\t? deepmerge(emptyTarget(value), value, options)
++\t\t? mergeValues(emptyTarget(value), value, options)
+ \t\t: value
+ }
+@@ -19,8 +19,8 @@ function defaultArrayMerge(target, source, options) {
+ function getMergeFunction(key, options) {
+ \tif (!options.customMerge) {
+-\t\treturn deepmerge
++\t\treturn mergeValues
+ \t}
+ \tvar customMerge = options.customMerge(key)
+-\treturn typeof customMerge === 'function' ? customMerge : deepmerge
++\treturn typeof customMerge === 'function' ? customMerge : mergeValues
+ }
+\x20
+@@ -73,6 +73,9 @@ function mergeObject(target, source, options) {
+ }
+\x20
+-function deepmerge(target, source, options) {
+-\toptions = options || {}
++function deepmerge(target, source, settings) {
++\tvar options = {}
++\tgetKeys(settings || {}).forEach(function(key) {
++\t\toptions[key] = settings[key]
++\t})
+ \toptions.arrayMerge = options.arrayMerge || defaultArrayMerge
+ \toptions.isMergeableObject = options.isMergeableObject || defaultIsMergeableObject
+@@ -81,4 +84,8 @@ function deepmerge(target, source, options) {
+ \toptions.cloneUnlessOtherwiseSpecified = cloneUnlessOtherwiseSpecified
+\x20
++\treturn mergeValues(target, source, options)
++}
++
++function mergeValues(target, source, options) {
+ \tvar sourceIsArray = Array.isArray(source)
+ \tvar targetIsArray = Array.isArray(target)
+`,
+  },
+  {
+    name: "fast-glob",
+    version: "3.3.3",
+    file: "src/managers/tasks.ts",
+    line: 52,
+    project: "fast-glob",
+    title: "fast-glob ignored a negative pattern when matching file names",
+    summary:
+      'With `baseNameMatch` on, `["*.txt", "!notes.txt"]` included `notes.txt` in every album. The equivalent `ignore` option left it out.',
+    example:
+      'A songbook has two files in each album, `intro.txt` and `notes.txt`. The editor asks for the lyrics with `["*.txt", "!notes.txt"]`. Turning on `baseNameMatch` finds songs in subfolders. It also brings back the notes. The [two ways to skip a file](https://github.com/mrmlnc/fast-glob/blob/48687898dd26d4e935a0e5ecf6720e7c5aeac15d/README.md#L410-L426) gave different lists.',
+    cause:
+      "fast-glob added `**/` to each name. That turned `!notes.txt` into `**/!notes.txt`. The exclamation mark only means exclusion at the start of a pattern. The patch keeps it there and adds the prefix to the rest of the name.",
+    action: "list(true, false)",
+    observation: "songs",
+    actual: 4,
+    expected: 2,
+    invariant: "listsOnlySongs",
+    property:
+      "Node creates a folder and a subfolder. Both hold one song and one note. The model tries a negative pattern and the `ignore` option with basename matching on and off. It expects two songs with the option on and one with it off.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ songs = 1
+/\ expected = 1
+
+State 2: <list(TRUE,FALSE)>
+/\ songs = 4
+/\ expected = 2`,
+    states: 2,
+    compile: { entry: "src/index.ts", outDir: "out" },
+    dependencies: [
+      "@nodelib/fs.stat@2.0.5",
+      "@nodelib/fs.walk@1.2.8",
+      "glob-parent@5.1.2",
+      "merge2@1.4.1",
+      "micromatch@4.0.8",
+    ],
+    record: `import glob from "./package/out/index.js";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const results = [];
+const cwd = mkdtempSync(join(tmpdir(), "album-"));
+try {
+  mkdirSync(join(cwd, "live"));
+  for (const folder of ["", "live"]) {
+    for (const name of ["intro.txt", "notes.txt"]) {
+      writeFileSync(join(cwd, folder, name), "");
+    }
+  }
+  for (const baseNameMatch of [false, true]) {
+    const options = { cwd, baseNameMatch };
+    results.push([
+      glob.sync(["*.txt", "!notes.txt"], options).length,
+      glob.sync("*.txt", { ...options, ignore: ["notes.txt"] }).length,
+    ]);
+  }
+} finally {
+  rmSync(cwd, { recursive: true });
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let songs = 1;
+let expected = 1;
+
+export const list = (matchBase: boolean, useIgnore: boolean) => {
+  songs = outputs[matchBase ? 1 : 0][useIgnore ? 1 : 0];
+  expected = matchBase ? 2 : 1;
+};
+
+export const listsOnlySongs = () => songs === expected;`,
+    patch: `diff --git a/src/managers/tasks.ts b/src/managers/tasks.ts
+index 1d27082..945038e 100644
+--- a/src/managers/tasks.ts
++++ b/src/managers/tasks.ts
+@@ -50,5 +50,13 @@ function processPatterns(input: Pattern[], settings: Settings): Pattern[] {
+ \t */
+ \tif (settings.baseNameMatch) {
+-\t\tpatterns = patterns.map((pattern) => pattern.includes('/') ? pattern : \`**/\${pattern}\`);
++\t\tpatterns = patterns.map((pattern) => {
++\t\t\tif (pattern.includes('/')) {
++\t\t\t\treturn pattern;
++\t\t\t}
++
++\t\t\tconst name = utils.pattern.convertToPositivePattern(pattern);
++\t\t\tconst expanded = \`**/\${name}\`;
++\t\t\treturn utils.pattern.isNegativePattern(pattern) ? utils.pattern.convertToNegativePattern(expanded) : expanded;
++\t\t});
+ \t}
+\x20
+`,
+  },
+  {
+    name: "write-file-atomic",
+    version: "8.0.0",
+    file: "lib/index.js",
+    line: 116,
+    project: "write-file-atomic",
+    title: "write-file-atomic saved half the samples in an Int16Array",
+    summary:
+      "Two 16-bit samples take four bytes. Both the sync and async calls wrote two bytes and reported success.",
+    example:
+      "An audio editor saves two samples, `new Int16Array([10, 20])`. The package [supports typed arrays](https://github.com/npm/write-file-atomic/blob/b5546a225c9065b4418ad806f48d6a564efd9035/docs/changelog-pre-4.0.0.md#L5) like Node's `fs.writeFile()`. Node wrote both samples. Reading back the file from `write-file-atomic` gave only the first one.",
+    cause:
+      "Both calls passed `data.length` to Node as the number of bytes to write. That counts elements. For an `Int16Array`, each element takes two bytes. The patch passes `data.byteLength` to both calls.",
+    action: "save(2, false)",
+    observation: "bytes",
+    actual: 2,
+    expected: 4,
+    invariant: "writesBothSamples",
+    property:
+      "Node saves two samples with the sync and async calls. Each sample takes one or two bytes. The model checks that the file holds both samples in all four cases.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ bytes = 2
+/\ expected = 2
+
+State 2: <save(2,FALSE)>
+/\ bytes = 2
+/\ expected = 4`,
+    states: 2,
+    dependencies: ["signal-exit@4.1.0"],
+    record: `import write from "./package/lib/index.js";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const directory = mkdtempSync(join(tmpdir(), "samples-"));
+const file = join(directory, "clip.raw");
+const sizes = [];
+try {
+  for (const samples of [new Uint8Array([10, 20]), new Int16Array([10, 20])]) {
+    await write(file, samples);
+    const asyncSize = statSync(file).size;
+    write.sync(file, samples);
+    sizes.push([asyncSize, statSync(file).size]);
+  }
+} finally {
+  rmSync(directory, { recursive: true });
+}
+console.log(JSON.stringify(sizes));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let bytes = 2;
+let expected = 2;
+
+export const save = (width: 1 | 2, sync: boolean) => {
+  bytes = outputs[width - 1][sync ? 1 : 0];
+  expected = 2 * width;
+};
+
+export const writesBothSamples = () => bytes === expected;`,
+    patch: `diff --git a/lib/index.js b/lib/index.js
+index d470cdd..46453b9 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -114,5 +114,5 @@ async function writeFileAsync (filename, data, options = {}) {
+     }
+     if (ArrayBuffer.isView(data)) {
+-      await promisify(fs.write)(fd, data, 0, data.length, 0)
++      await promisify(fs.write)(fd, data, 0, data.byteLength, 0)
+     } else if (data != null) {
+       await promisify(fs.write)(fd, String(data), 0, String(options.encoding || 'utf8'))
+@@ -221,5 +221,5 @@ function writeFileSync (filename, data, options) {
+     }
+     if (ArrayBuffer.isView(data)) {
+-      fs.writeSync(fd, data, 0, data.length, 0)
++      fs.writeSync(fd, data, 0, data.byteLength, 0)
+     } else if (data != null) {
+       fs.writeSync(fd, String(data), 0, String(options.encoding || 'utf8'))
 `,
   },
 ];

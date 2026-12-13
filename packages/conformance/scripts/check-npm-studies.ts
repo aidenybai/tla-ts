@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import ts from "@typescript/typescript6";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 import { fileSystem } from "../../tla-ts/src/file-system";
@@ -47,8 +47,9 @@ for (const study of NPM_STUDIES) {
       if (isPatched) execFileSync("git", ["apply", "-"], { cwd: source, input: study.patch });
       if (study.name === "fast-deep-equal")
         execFileSync(process.execPath, ["build.js"], { cwd: source });
-      if (study.name === "ajv") {
-        const program = ts.createProgram([join(source, "lib/ajv.ts")], {
+      if (study.compile) {
+        const entry = join(source, study.compile.entry);
+        const program = ts.createProgram([entry], {
           target: ts.ScriptTarget.ES2018,
           module: ts.ModuleKind.CommonJS,
           moduleResolution: ts.ModuleResolutionKind.Node10,
@@ -56,10 +57,11 @@ for (const study of NPM_STUDIES) {
           types: [],
           resolveJsonModule: true,
           esModuleInterop: false,
-          rootDir: join(source, "lib"),
-          outDir: join(source, "dist"),
+          rootDir: dirname(entry),
+          outDir: join(source, study.compile.outDir),
         });
-        if (program.emit().emitSkipped) throw new TlaConfigError("Could not compile Ajv");
+        if (program.emit().emitSkipped)
+          throw new TlaConfigError(`Could not compile ${study.project}`);
       }
       if (study.bundle) {
         const output = join(directory, "module.js");
