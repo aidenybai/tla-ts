@@ -895,7 +895,7 @@ const visitAssignment = (
     return isProduced;
   }
   const elements =
-    generator && typeof set === "object" && set.kind === "Interval"
+    typeof set === "object" && set.kind === "Interval"
       ? set
       : coverage
         ? getChargedElements(coverage, set, () => getStreamedElements(set))
