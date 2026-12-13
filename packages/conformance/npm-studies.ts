@@ -8070,7 +8070,7 @@ index 9a1e812..f9b204d 100644
     file: "src/vector.js",
     line: 322,
     project: "jStat",
-    title: "One score left every quantile undefined",
+    title: "jStat returned NaN for every quartile of a single score",
     summary:
       "For a class with just one score of 80, jStat returned `NaN` for the 25th, 50th and 75th percentiles.",
     example:
@@ -8790,54 +8790,56 @@ index e329923..c67b7cd 100644
   },
   {
     name: "object-hash",
-    version: "2.2.0",
+    version: "3.0.0",
     file: "index.js",
     line: 206,
     project: "object-hash",
-    title: "A shared object hashed differently from its copy",
+    title: "A shared color looked like a circular reference",
     summary:
-      "Two values with equal content hashed differently when one of them reused a nested object.",
+      "Two swatches used the same color. The text that object-hash wrote for the second swatch marked it as circular, even though no path led back to the first swatch.",
     example:
-      "One value stored the same nested object under two keys. `hash` found that object in its traversal history and wrote a cycle marker in place of its content. A value with two separate copies produced a different hash, so equal data had two hashes.",
+      "Two swatches both use `{ red: 12 }`. With separate copies, the text preview includes that value twice. When both swatches point to the same object, the second value becomes `[CIRCULAR:1]`. The color has no links to either swatch.",
     cause:
-      "The fix clears an object from the cycle history after hashing it, so only the objects on the current path count as circular. A sibling that repeats an earlier object is hashed again.",
-    action: "compare(true)",
-    observation: "equal",
-    actual: false,
-    expected: true,
-    invariant: "sameHashForEqualValues",
+      "The traversal kept every object it had visited. A second visit to a color from another branch looked like a link back to a parent. The patch restores the previous path after each visit, so the two swatches can share a color.",
+    action: "paint(true, false)",
+    observation: "marked",
+    actual: true,
+    expected: false,
+    invariant: "marksOnlyCycles",
     property:
-      "Node records whether a value with a shared nested object and a value with two equal copies hash the same. The model reads each result, and `sameHashForEqualValues` requires them to match.",
+      "Node uses `passthrough` to read the serialized text. The model checks that only a link back to a parent earns a circular marker. It tries a shared color and two separate copies.",
     trace: String.raw`State 1: <Initial predicate>
-equal = TRUE
+/\ marked = FALSE
+/\ loops = FALSE
 
-State 2: <compare(TRUE)>
-equal = FALSE`,
-    states: 1,
-    record: `import hash from "./package/index.js";
+State 2: <paint(TRUE,FALSE)>
+/\ marked = TRUE
+/\ loops = FALSE`,
+    states: 2,
+    record: `import serialize from "./package/index.js";
 
-const shared = () => {
-  const item = { x: 1 };
-  return { p: item, q: item };
-};
-
-const copied = () => ({ p: { x: 1 }, q: { x: 1 } });
-
-console.log(
-  JSON.stringify({
-    shared: hash(shared()) === hash(copied()),
-    copied: hash(copied()) === hash(copied()),
-  }),
-);`,
+const results = [];
+for (const shared of [false, true]) {
+  for (const circular of [false, true]) {
+    const color = { red: 12 };
+    const swatches = [color, shared ? color : { ...color }];
+    if (circular) color.parent = swatches;
+    const text = serialize(swatches, { algorithm: "passthrough", respectType: false });
+    results.push(text.includes("[CIRCULAR:"));
+  }
+}
+console.log(JSON.stringify(results));`,
     model: `import { outputs } from "./outputs.ts";
 
-let equal = true;
+let marked = false;
+let loops = false;
 
-export const compare = (isShared: boolean) => {
-  equal = isShared ? outputs.shared : outputs.copied;
+export const paint = (shared: boolean, circular: boolean) => {
+  marked = outputs[(shared ? 2 : 0) + (circular ? 1 : 0)];
+  loops = circular;
 };
 
-export const sameHashForEqualValues = () => equal;`,
+export const marksOnlyCycles = () => marked === loops;`,
     patch: `diff --git a/index.js b/index.js
 index 962bf62..a253186 100644
 --- a/index.js
@@ -8860,112 +8862,952 @@ index 962bf62..a253186 100644
     name: "dayjs",
     version: "1.11.23",
     slug: "dayjs-quarter",
-    file: "src/index.js",
-    line: 236,
+    file: "src/plugin/timezone/index.js",
+    line: 124,
     project: "Day.js",
-    title: "Adding a quarter to a date added a millisecond",
-    summary: "`add(1, 'quarter')` returned the same date plus one millisecond.",
+    title: "A quarterly meeting moved an hour late in Day.js",
+    summary:
+      "Adding one quarter to noon on January 31 in New York gave April 30 at noon with January's UTC offset. The saved meeting started at 1 p.m. local time.",
     example:
-      "Adding a quarter to January 31 should give April 30, the same result as adding three months. Day.js returned January 31 plus one millisecond. The `Q` and `quarters` spellings also added a millisecond.",
-    cause: "The fix sends `quarter` to the month setter with three times the count.",
-    action: 'shift("quarter", 1)',
-    observation: "result",
-    actual: "2024-01-31 00:00:00.001",
-    expected: "2024-04-30 00:00:00.000",
-    invariant: "sameAsThreeMonths",
+      "With the UTC, Timezone and QuarterOfYear plugins, Day.js gets April 30 right. New York changes from UTC−5 to UTC−4 between those two dates. Day.js kept UTC−5. Saving the result gave `17:00Z`, an hour after noon in New York.",
+    cause:
+      "Day.js did calendar arithmetic with the starting offset. The patch adds calendar units to the local clock reading and looks up the offset for the resulting date in the original time zone. Adding a fixed number of hours still measures elapsed time.",
+    action: "schedule(false, 1)",
+    observation: "saved",
+    actual: "2024-04-30T17:00:00.000Z",
+    expected: "2024-04-30T16:00:00.000Z",
+    invariant: "keepsNoon",
     property:
-      "`shift` adds one or two quarters to January 31, spelled `quarter`, `Q` or `quarters`. `sameAsThreeMonths` compares each result with adding three months for each quarter.",
+      "Node adds one or two quarters to January 31 in New York and Phoenix. The model compares each instant with noon on the target date. Phoenix keeps the same offset all year.",
     trace: String.raw`State 1: <Initial predicate>
-/\ result = ""
-/\ reference = ""
+/\ saved = ""
+/\ expected = ""
 
-State 2: <shift("Q",1)>
-/\ result = "2024-01-31 00:00:00.001"
-/\ reference = "2024-04-30 00:00:00.000"`,
-    states: 3,
+State 2: <schedule(FALSE,1)>
+/\ saved = "2024-04-30T17:00:00.000Z"
+/\ expected = "2024-04-30T16:00:00.000Z"`,
+    states: 5,
     bundle: "browser",
-    model: `import dayjs from "./module.js";
+    dependencies: ["dayjs@1.11.23"],
+    record: `import timezone from "./module.js";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc.js";
+import quarter from "dayjs/plugin/quarterOfYear.js";
 
-let result = "";
-let reference = "";
+dayjs.extend(utc);
+dayjs.extend(timezone);
+dayjs.extend(quarter);
 
-export const shift = (unit: "quarter" | "Q" | "quarters", count: 1 | 2) => {
-  const base = dayjs("2024-01-31");
-  result = base.add(count, unit).format("YYYY-MM-DD HH:mm:ss.SSS");
-  reference = base.add(count * 3, "month").format("YYYY-MM-DD HH:mm:ss.SSS");
+const results = [];
+for (const zone of ["America/New_York", "America/Phoenix"]) {
+  const start = dayjs.tz("2024-01-31 12:00", zone);
+  for (const count of [1, 2]) {
+    const date = count === 1 ? "2024-04-30" : "2024-07-31";
+    const result = start.add(count, "quarter");
+    const noon = dayjs.tz(date + " 12:00", zone);
+    results.push([result.toISOString(), noon.toISOString()]);
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let saved = "";
+let expected = "";
+
+export const schedule = (phoenix: boolean, quarters: 1 | 2) => {
+  const result = outputs[(phoenix ? 2 : 0) + quarters - 1];
+  saved = result[0];
+  expected = result[1];
 };
 
-export const sameAsThreeMonths = () => result === reference;`,
-    patch: `diff --git a/src/index.js b/src/index.js
-index 061ade1..5305fd0 100644
---- a/src/index.js
-+++ b/src/index.js
-@@ -236,6 +236,9 @@ class Dayjs {
-     if (unit === C.M) {
-       return this.set(C.M, this.$M + number)
-     }
-+    if (unit === C.Q) {
-+      return this.set(C.M, this.$M + number * 3)
+export const keepsNoon = () => saved === expected;`,
+    patch: `diff --git a/src/plugin/timezone/index.js b/src/plugin/timezone/index.js
+index b541416..bbea614 100644
+--- a/src/plugin/timezone/index.js
++++ b/src/plugin/timezone/index.js
+@@ -1,3 +1,3 @@
+-import { MIN, MS } from '../../constant'
++import { D, W, M, Q, Y, MIN, MS, MILLISECONDS_A_MINUTE } from '../../constant'
+\x20
+ const typeToPos = {
+@@ -122,4 +122,18 @@ export default (o, c, d) => {
+   }
+\x20
++  const oldAdd = proto.add
++  proto.add = function (amount, units) {
++    const zone = this.$x && this.$x.$timezone
++    if (!zone || [D, W, M, Q, Y].indexOf(this.$utils().p(units)) === -1) {
++      return oldAdd.call(this, amount, units)
 +    }
-     if (unit === C.Y) {
-       return this.set(C.Y, this.$y + number)
-     }
++    const offset = this.utcOffset()
++    const local = d.utc(this.valueOf() + offset * MILLISECONDS_A_MINUTE)
++    const target = oldAdd.call(local, amount, units)
++    if (!target.isValid()) return target
++    const [timestamp] = fixOffset(target.valueOf(), offset, zone)
++    return d(timestamp, { locale: this.$L }).tz(zone)
++  }
++
+   const oldStartOf = proto.startOf
+   proto.startOf = function (units, startOf) {
 `,
   },
   {
     name: "dayjs",
     version: "1.11.23",
     slug: "dayjs-date",
-    file: "src/index.js",
-    line: 242,
+    file: "src/plugin/timezone/index.js",
+    line: 138,
     project: "Day.js",
-    title: "The date unit added a millisecond in Day.js",
-    summary: "`add(1, 'date')` returned the same date plus one millisecond.",
+    title: "Day.js read the same November date differently in July",
+    summary:
+      "New York had two readings of 1:30 a.m. on November 4, 2012. Day.js chose one in January and the other in July.",
     example:
-      "The `date` and `D` units name the day of the month in `get` and `set`. In `add` they fell through to milliseconds. Adding one date to January 31 returned January 31 plus one millisecond instead of February 1.",
-    cause: "The fix sends `date` to the day adder.",
-    action: 'shift("date", 1)',
-    observation: "result",
-    actual: "2024-01-31 00:00:00.001",
-    expected: "2024-02-01 00:00:00.000",
-    invariant: "sameAsDays",
+      "An archive stores `2012-11-04 01:30` in New York time. Open it in January and the timestamp reads `06:30Z`. In July it reads `05:30Z`. The original date, time and city never changed.",
+    cause:
+      "The parser used today's UTC offset to choose between two possible instants. The patch starts with the offset a day before the supplied timestamp. That chooses the first occurrence in New York, as the Day.js test for the repeated hour expects.",
+    action: "open(false, false)",
+    observation: "saved",
+    actual: "06:30",
+    expected: "05:30",
+    invariant: "keepsOriginalTime",
     property:
-      "`shift` adds one or two dates to January 31, spelled `date`, `D` or `dates`. `sameAsDays` compares each result with adding the same number of days.",
+      "Node runs the parser with the clock set to January and July using MockDate. The model checks that both runs pick the first occurrence of 1:00 and 1:30 a.m.",
     trace: String.raw`State 1: <Initial predicate>
-/\ result = ""
-/\ reference = ""
+/\ saved = ""
+/\ expected = ""
 
-State 2: <shift("date",1)>
-/\ result = "2024-01-31 00:00:00.001"
-/\ reference = "2024-02-01 00:00:00.000"`,
+State 2: <open(FALSE,FALSE)>
+/\ saved = "06:30"
+/\ expected = "05:30"`,
     states: 3,
     bundle: "browser",
-    model: `import dayjs from "./module.js";
+    dependencies: ["dayjs@1.11.23", "mockdate@3.0.5"],
+    record: `import timezone from "./module.js";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc.js";
+import MockDate from "mockdate";
 
-let result = "";
-let reference = "";
+dayjs.extend(utc);
+dayjs.extend(timezone);
+const results = [];
+for (const today of ["2024-01-15", "2024-07-15"]) {
+  MockDate.set(today);
+  for (const time of ["01:30", "01:00"]) {
+    const date = dayjs.tz("2012-11-04 " + time, "America/New_York");
+    results.push(date.toISOString().slice(11, 16));
+  }
+}
+MockDate.reset();
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
 
-export const shift = (unit: "date" | "D" | "dates", count: 1 | 2) => {
-  const base = dayjs("2024-01-31");
-  result = base.add(count, unit).format("YYYY-MM-DD HH:mm:ss.SSS");
-  reference = base.add(count, "day").format("YYYY-MM-DD HH:mm:ss.SSS");
+let saved = "";
+let expected = "";
+
+export const open = (summer: boolean, onHour: boolean) => {
+  saved = outputs[(summer ? 2 : 0) + (onHour ? 1 : 0)];
+  expected = onHour ? "05:00" : "05:30";
 };
 
-export const sameAsDays = () => result === reference;`,
-    patch: `diff --git a/src/index.js b/src/index.js
-index 061ade1..085cf70 100644
---- a/src/index.js
-+++ b/src/index.js
-@@ -242,6 +242,9 @@ class Dayjs {
-     if (unit === C.D) {
-       return instanceFactorySet(1)
+export const keepsOriginalTime = () => saved === expected;`,
+    patch: `diff --git a/src/plugin/timezone/index.js b/src/plugin/timezone/index.js
+index b541416..6b6e236 100644
+--- a/src/plugin/timezone/index.js
++++ b/src/plugin/timezone/index.js
+@@ -1,3 +1,3 @@
+-import { MIN, MS } from '../../constant'
++import { MIN, MS, MILLISECONDS_A_DAY } from '../../constant'
+\x20
+ const typeToPos = {
+@@ -136,5 +136,4 @@ export default (o, c, d) => {
+     const parseFormat = arg2 && arg1
+     const timezone = arg2 || arg1 || defaultTimezone
+-    const previousOffset = tzOffset(+d(), timezone)
+     if (typeof input !== 'string') {
+       // timestamp number || js Date || Day.js
+@@ -147,4 +146,5 @@ export default (o, c, d) => {
+       return ins
      }
-+    if (unit === C.DATE) {
-+      return instanceFactorySet(1)
++    const previousOffset = tzOffset(localTs - MILLISECONDS_A_DAY, timezone)
+     const [targetTs, targetOffset] = fixOffset(localTs, previousOffset, timezone)
+     const ins = d(targetTs).utcOffset(targetOffset)
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    slug: "date-fns-months",
+    file: "pkgs/core/src/differenceInMonths/index.ts",
+    line: 53,
+    project: "date-fns",
+    title: "Reversing two dates made a whole month disappear",
+    summary:
+      "date-fns counted one month from February 28 to March 28. Reversing the arguments to `differenceInMonths` returned zero.",
+    example:
+      "A subscription starts on February 28, 2023. On March 28, the account shows one month of service. Ask how far back the start date was and the same two dates give zero months. Starting on February 27 gives the expected answer of −1.",
+    cause:
+      "The function moved the first date to February 30 to handle short months. JavaScript rolled that date into March. With the dates reversed, that adjustment moved the start past the day it needed to compare. The patch starts with the earlier date, uses `addMonths` to find the anniversary and then applies the sign.",
+    action: "measure(28, true)",
+    observation: "months",
+    actual: 0,
+    expected: -1,
+    invariant: "countsWholeMonth",
+    property:
+      "The model compares February and March on the same day of the month. The gap must be one month in either direction, with the sign set by the order of the dates.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ months = 0
+/\ expected = 0
+
+State 2: <measure(28,TRUE)>
+/\ months = 0
+/\ expected = -1`,
+    states: 3,
+    bundle: "browser",
+    model: `import { differenceInMonths } from "./module.js";
+
+let months = 0;
+let expected = 0;
+
+export const measure = (day: 27 | 28, reversed: boolean) => {
+  const start = new Date(2023, 1, day);
+  const end = new Date(2023, 2, day);
+  months = reversed ? differenceInMonths(start, end) : differenceInMonths(end, start);
+  expected = reversed ? -1 : 1;
+};
+
+export const countsWholeMonth = () => months === expected;`,
+    patch: `diff --git a/pkgs/core/src/differenceInMonths/index.ts b/pkgs/core/src/differenceInMonths/index.ts
+index 0eb9d1a..b1894f8 100644
+--- a/pkgs/core/src/differenceInMonths/index.ts
++++ b/pkgs/core/src/differenceInMonths/index.ts
+@@ -1,6 +1,6 @@
+ import { normalizeDates } from "../_lib/normalizeDates/index.ts";
++import { addMonths } from "../addMonths/index.ts";
+ import { compareAsc } from "../compareAsc/index.ts";
+ import { differenceInCalendarMonths } from "../differenceInCalendarMonths/index.ts";
+-import { isLastDayOfMonth } from "../isLastDayOfMonth/index.ts";
+ import type { ContextOptions, DateArg } from "../types.ts";
+\x20
+@@ -37,34 +37,13 @@ export function differenceInMonths(
+   options?: DifferenceInMonthsOptions | undefined,
+ ): number {
+-  const [laterDate_, workingLaterDate, earlierDate_] = normalizeDates(
+-    options?.in,
+-    laterDate,
+-    laterDate,
+-    earlierDate,
+-  );
+-
+-  const sign = compareAsc(workingLaterDate, earlierDate_);
+-  const difference = Math.abs(
+-    differenceInCalendarMonths(workingLaterDate, earlierDate_),
+-  );
+-
++  const [first, second] = normalizeDates(options?.in, laterDate, earlierDate);
++  const sign = compareAsc(first, second);
++  const start = sign < 0 ? first : second;
++  const end = sign < 0 ? second : first;
++  const difference = differenceInCalendarMonths(end, start);
+   if (difference < 1) return 0;
+\x20
+-  if (workingLaterDate.getMonth() === 1 && workingLaterDate.getDate() > 27)
+-    workingLaterDate.setDate(30);
+-
+-  workingLaterDate.setMonth(workingLaterDate.getMonth() - sign * difference);
+-
+-  let isLastMonthNotFull = compareAsc(workingLaterDate, earlierDate_) === -sign;
+-
+-  if (
+-    isLastDayOfMonth(laterDate_) &&
+-    difference === 1 &&
+-    compareAsc(laterDate_, earlierDate_) === 1
+-  ) {
+-    isLastMonthNotFull = false;
+-  }
+-
+-  const result = sign * (difference - +isLastMonthNotFull);
++  const anniversary = addMonths(start, difference);
++  const result = sign * (difference - Number(anniversary > end));
+   return result === 0 ? 0 : result;
+ }
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    slug: "date-fns-rfc",
+    file: "pkgs/core/src/formatRFC3339/index.ts",
+    line: 55,
+    project: "date-fns",
+    title: "date-fns dropped the leading zero from the year",
+    summary:
+      "For January 1 in the year 950, `formatRFC3339` wrote `950-01-01T00:00:00Z`. The year field needs four digits.",
+    example:
+      "An archive stores dates as [RFC 3339 timestamps](https://www.rfc-editor.org/rfc/rfc3339.html#section-5.6). A record from 950 should begin with `0950`. The formatter dropped the initial zero, and JavaScript could no longer read the timestamp it produced.",
+    cause:
+      "date-fns padded the month and day but wrote the year as a number. The patch uses the same helper to give the year at least four digits.",
+    action: "write(false, false)",
+    observation: "year",
+    actual: "950",
+    expected: "0950",
+    invariant: "keepsFourDigits",
+    property:
+      "Node formats dates in UTC, with and without milliseconds. The model checks that dates in 950 and 1950 have a four-digit year.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ year = ""
+/\ expected = ""
+
+State 2: <write(FALSE,FALSE)>
+/\ year = "950"
+/\ expected = "0950"`,
+    states: 3,
+    bundle: "browser",
+    record: `import { formatRFC3339 } from "./module.js";
+
+const results = [];
+for (const year of [950, 1950]) {
+  for (const fractionDigits of [0, 3]) {
+    const date = new Date(Date.UTC(year, 0, 1));
+    const stamp = formatRFC3339(date, { fractionDigits });
+    results.push(stamp.split("-")[0]);
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let year = "";
+let expected = "";
+
+export const write = (later: boolean, fractions: boolean) => {
+  year = outputs[(later ? 2 : 0) + (fractions ? 1 : 0)];
+  expected = later ? "1950" : "0950";
+};
+
+export const keepsFourDigits = () => year === expected;`,
+    patch: `diff --git a/pkgs/core/src/formatRFC3339/index.ts b/pkgs/core/src/formatRFC3339/index.ts
+index b1e3b48..8b0c1ee 100644
+--- a/pkgs/core/src/formatRFC3339/index.ts
++++ b/pkgs/core/src/formatRFC3339/index.ts
+@@ -53,5 +53,5 @@ export function formatRFC3339(
+   const day = addLeadingZeros(date_.getDate(), 2);
+   const month = addLeadingZeros(date_.getMonth() + 1, 2);
+-  const year = date_.getFullYear();
++  const year = addLeadingZeros(date_.getFullYear(), 4);
+\x20
+   const hour = addLeadingZeros(date_.getHours(), 2);
+`,
+  },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    slug: "dayjs-clock",
+    file: "src/plugin/duration/index.js",
+    line: 62,
+    project: "Day.js",
+    title: "Day.js printed undefined on a five-second timer",
+    summary:
+      "A five-second timer read `undefined:undefined:05` when the duration came from `{ seconds: 5 }`. The same duration in milliseconds read `00:00:05`.",
+    example:
+      "A timer saves only the units that the person entered. For five seconds, Day.js reports zero hours and zero minutes. Formatting those same fields with `HH:mm:ss` prints the word `undefined` twice.",
+    cause:
+      "Day.js filled in every time field when it split a number of milliseconds into units. For an object it copied only the fields supplied. The formatter read the missing fields directly. The patch initializes each unit to zero.",
+    action: "show(false, true)",
+    observation: "clock",
+    actual: "undefined:undefined:05",
+    expected: "00:00:05",
+    invariant: "fillsMissingFields",
+    property:
+      "Node formats five and ten seconds from an object and from a count of milliseconds. The model checks that the display shows zeros for the missing hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ clock = ""
+/\ expected = ""
+
+State 2: <show(FALSE,TRUE)>
+/\ clock = "undefined:undefined:05"
+/\ expected = "00:00:05"`,
+    states: 3,
+    bundle: "browser",
+    dependencies: ["dayjs@1.11.23"],
+    record: `import duration from "./module.js";
+import dayjs from "dayjs";
+
+dayjs.extend(duration);
+const results = [5, 10].map((seconds) =>
+  [seconds * 1000, { seconds }].map((value) =>
+    dayjs.duration(value).format("HH:mm:ss"),
+  ),
+);
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let clock = "";
+let expected = "";
+
+export const show = (longer: boolean, useObject: boolean) => {
+  clock = outputs[longer ? 1 : 0][useObject ? 1 : 0];
+  expected = longer ? "00:00:10" : "00:00:05";
+};
+
+export const fillsMissingFields = () => clock === expected;`,
+    patch: `diff --git a/src/plugin/duration/index.js b/src/plugin/duration/index.js
+index 5aaacee..5ddb8a2 100644
+--- a/src/plugin/duration/index.js
++++ b/src/plugin/duration/index.js
+@@ -60,5 +60,13 @@ const getNumberUnitFormat = (number, unit) => {
+ class Duration {
+   constructor(input, unit, locale) {
+-    this.$d = {}
++    this.$d = {
++      years: 0,
++      months: 0,
++      days: 0,
++      hours: 0,
++      minutes: 0,
++      seconds: 0,
++      milliseconds: 0
 +    }
-     if (unit === C.W) {
-       return instanceFactorySet(7)
+     this.$l = locale
+     if (input === undefined) {
+`,
+  },
+  {
+    name: "rxjs",
+    version: "7.8.2",
+    slug: "rxjs-buffers",
+    file: "src/internal/operators/bufferToggle.ts",
+    line: 77,
+    project: "RxJS",
+    title: "RxJS sent the same batch twice",
+    summary:
+      "A single recording collected the points 1 and 2. When the receiver sent a second stop signal, `bufferToggle` delivered the same two points again.",
+    example:
+      "A drawing app collects points between a start signal and a stop signal. Saving a stroke also stops the recorder. That second stop arrives while the app handles the stroke. The app gets two copies of the line from one start.",
+    cause:
+      "RxJS sent the points before it stopped listening for the next stop signal. It also waited for the subscription call to return before saving it. The patch creates the listener first and removes it before sending the batch.",
+    action: "draw(false, true)",
+    observation: "batches",
+    actual: 2,
+    expected: 1,
+    invariant: "deliversOnce",
+    property:
+      "Node opens one buffer and sends one or two points. The receiver can send another stop signal while handling the result. The model checks that one start produces one batch.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ batches = 0
+/\ starts = 0
+
+State 2: <draw(FALSE,TRUE)>
+/\ batches = 2
+/\ starts = 1`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    record: `import { Subject, bufferToggle } from "./module.js";
+
+const results = [];
+for (const points of [1, 2]) {
+  for (const stopAgain of [false, true]) {
+    const start = new Subject();
+    const stop = new Subject();
+    const pen = new Subject();
+    const strokes = [];
+    pen.pipe(bufferToggle(start, () => stop)).subscribe((line) => {
+      strokes.push(line);
+      if (stopAgain && strokes.length === 1) stop.next();
+    });
+    start.next();
+    pen.next(1);
+    if (points === 2) pen.next(2);
+    stop.next();
+    pen.complete();
+    results.push(strokes.length);
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let batches = 0;
+let starts = 0;
+
+export const draw = (single: boolean, stopAgain: boolean) => {
+  starts = 1;
+  batches = outputs[(single ? 0 : 2) + (stopAgain ? 1 : 0)];
+};
+
+export const deliversOnce = () => batches === starts;`,
+    patch: `diff --git a/src/internal/operators/bufferToggle.ts b/src/internal/operators/bufferToggle.ts
+index fabefbc..a23cf67 100644
+--- a/src/internal/operators/bufferToggle.ts
++++ b/src/internal/operators/bufferToggle.ts
+@@ -1,3 +1,2 @@
+-import { Subscription } from '../Subscription';
+ import { OperatorFunction, ObservableInput } from '../types';
+ import { operate } from '../util/lift';
+@@ -64,16 +63,14 @@ export function bufferToggle<T, O>(
+           const buffer: T[] = [];
+           buffers.push(buffer);
+-          // We use this composite subscription, so that
+-          // when the closing notifier emits, we can tear it down.
+-          const closingSubscription = new Subscription();
+-
+-          const emitBuffer = () => {
+-            arrRemove(buffers, buffer);
+-            subscriber.next(buffer);
+-            closingSubscription.unsubscribe();
+-          };
+-
+-          // The line below will add the subscription to the parent subscriber *and* the closing subscription.
+-          closingSubscription.add(innerFrom(closingSelector(openValue)).subscribe(createOperatorSubscriber(subscriber, emitBuffer, noop)));
++          const closingSubscriber = createOperatorSubscriber(
++            subscriber,
++            () => {
++              arrRemove(buffers, buffer);
++              closingSubscriber.unsubscribe();
++              subscriber.next(buffer);
++            },
++            noop
++          );
++          innerFrom(closingSelector(openValue)).subscribe(closingSubscriber);
+         },
+         noop
+`,
+  },
+  {
+    name: "rxjs",
+    version: "7.8.2",
+    slug: "rxjs-throttle",
+    file: "src/internal/operators/throttle.ts",
+    line: 107,
+    project: "RxJS",
+    title: "RxJS dropped updates after the waiting period ended",
+    summary:
+      "A stream emitted 1, 2 and 3. The signal that let the next value through arrived immediately each time. `throttle` still delivered only 1.",
+    example:
+      "A chart can draw the next reading as soon as it gets a ready signal. A BehaviorSubject sends its current value when the chart subscribes. Even when that value arrives immediately, the chart misses the next two readings. A signal that also completes immediately lets all three through.",
+    cause:
+      "RxJS saved the subscription after it started listening. The ready signal arrived during that call and cleared the wait. When the call returned, RxJS put the still-open subscription back and kept waiting. The patch stores the listener before subscribing, so the signal can remove it.",
+    action: "read(false, true)",
+    observation: "readings",
+    actual: "1",
+    expected: "1,2,3",
+    invariant: "passesEveryReading",
+    property:
+      "Node sends two or three readings. Each wait ends immediately, either with a signal that stays open or one that completes. The model checks that every reading gets through.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ readings = ""
+/\ expected = ""
+
+State 2: <read(FALSE,TRUE)>
+/\ readings = "1"
+/\ expected = "1,2,3"`,
+    states: 3,
+    bundle: "node",
+    entry: "src/index.ts",
+    record: `import { BehaviorSubject, of, throttle } from "./module.js";
+
+const results = [];
+for (const longer of [false, true]) {
+  for (const staysOpen of [false, true]) {
+    const ready = staysOpen ? new BehaviorSubject(true) : of(true);
+    const readings = [];
+    const source = longer ? of(1, 2, 3) : of(1, 2);
+    source.pipe(throttle(() => ready)).subscribe((value) => readings.push(value));
+    results.push(readings.join(","));
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let readings = "";
+let expected = "";
+
+export const read = (shorter: boolean, staysOpen: boolean) => {
+  readings = outputs[(shorter ? 0 : 2) + (staysOpen ? 1 : 0)];
+  expected = shorter ? "1,2" : "1,2,3";
+};
+
+export const passesEveryReading = () => readings === expected;`,
+    patch: `diff --git a/src/internal/operators/throttle.ts b/src/internal/operators/throttle.ts
+index 8c53a1c..656d4df 100644
+--- a/src/internal/operators/throttle.ts
++++ b/src/internal/operators/throttle.ts
+@@ -104,6 +104,10 @@ export function throttle<T>(durationSelector: (value: T) => ObservableInput<any>
+     };
+\x20
+-    const startThrottle = (value: T) =>
+-      (throttled = innerFrom(durationSelector(value)).subscribe(createOperatorSubscriber(subscriber, endThrottling, cleanupThrottling)));
++    const startThrottle = (value: T) => {
++      const duration = innerFrom(durationSelector(value));
++      const listener = createOperatorSubscriber(subscriber, endThrottling, cleanupThrottling);
++      throttled = listener;
++      duration.subscribe(listener);
++    };
+\x20
+     const send = () => {
+`,
+  },
+  {
+    name: "zod",
+    version: "4.6.7",
+    slug: "zod-tuple",
+    file: "packages/zod/src/v4/core/json-schema-processors.ts",
+    line: 550,
+    project: "Zod",
+    title: "Zod exported an empty tuple that Ajv couldn't read",
+    summary:
+      "`z.tuple([])` accepts an empty list. Zod's default JSON Schema export for that tuple failed Ajv's check before it could read any list.",
+    example:
+      "A form builder exports a tuple with no fixed fields. Zod includes `prefixItems: []`. [JSON Schema 2020-12](https://json-schema.org/draft/2020-12/json-schema-core#section-10.3.1.1) requires at least one entry when that field is present. Ajv rejects the schema even if the tuple allows extra strings.",
+    cause:
+      "The exporter always wrote `prefixItems`, including when the list of fixed fields was empty. The patch omits the field in that case. The existing `items` rule still says whether the tuple allows additional entries.",
+    action: "convert(false, false)",
+    observation: "valid",
+    actual: false,
+    expected: true,
+    invariant: "exportsValidSchema",
+    property:
+      "Node exports tuples with zero or one fixed field, with and without extra strings. The model checks that Ajv 8.20.0 accepts each exported schema.",
+    trace: String.raw`State 1: <Initial predicate>
+valid = TRUE
+
+State 2: <convert(FALSE,FALSE)>
+valid = FALSE`,
+    states: 1,
+    bundle: "browser",
+    entry: "packages/zod/src/v4/index.ts",
+    dependencies: ["ajv@8.20.0"],
+    record: `import { string, toJSONSchema, tuple } from "./module.js";
+import Ajv2020 from "ajv/dist/2020.js";
+
+const results = [];
+const ajv = new Ajv2020();
+for (const fixed of [false, true]) {
+  for (const extra of [false, true]) {
+    const fields = fixed ? [string()] : [];
+    const schema = extra ? tuple(fields, string()) : tuple(fields);
+    results.push(ajv.validateSchema(toJSONSchema(schema)));
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let valid = true;
+
+export const convert = (fixed: boolean, extra: boolean) => {
+  valid = outputs[(fixed ? 2 : 0) + (extra ? 1 : 0)];
+};
+
+export const exportsValidSchema = () => valid;`,
+    patch: `diff --git a/packages/zod/src/v4/core/json-schema-processors.ts b/packages/zod/src/v4/core/json-schema-processors.ts
+index 69ec446..05835d7 100644
+--- a/packages/zod/src/v4/core/json-schema-processors.ts
++++ b/packages/zod/src/v4/core/json-schema-processors.ts
+@@ -548,5 +548,5 @@ export const tupleProcessor: Processor<schemas.$ZodTuple> = (schema, ctx, _json,
+\x20
+   if (ctx.target === "draft-2020-12") {
+-    json.prefixItems = prefixItems;
++    if (prefixItems.length > 0) json.prefixItems = prefixItems;
+     if (isClosed) {
+       json.items = false;
+`,
+  },
+  {
+    name: "@tanstack/store",
+    version: "0.11.3",
+    slug: "tanstack-store",
+    file: "packages/store/src/compare.ts",
+    line: 88,
+    project: "TanStack Store",
+    title: "One order matched two different orders in TanStack Store",
+    summary:
+      "Two tea orders compared equal to one tea and one coffee. Reversing the arguments to `compareDeep` gave the opposite answer.",
+    example:
+      "A café keeps one object per order in a Set. Two customers can order the same drink, so two objects can both say tea. Replace the second tea with coffee. TanStack Store still says the set matches the original.",
+    cause:
+      "Both tea orders matched the first tea on the other side. The comparison never had to look at the coffee. The patch removes each match from the candidates. It tracks pairs on the current path so a failed comparison cannot count as a match later.",
+    action: "checkOrders(true, false)",
+    observation: "same",
+    actual: true,
+    expected: false,
+    invariant: "countsEachOrder",
+    property:
+      "Node compares two sets of orders in both directions. The model checks the result. If either customer changes a drink, the two sets must differ.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ same = TRUE
+/\ changed = FALSE
+
+State 2: <checkOrders(TRUE,FALSE)>
+/\ same = TRUE
+/\ changed = TRUE`,
+    states: 2,
+    bundle: "browser",
+    record: `import { compareDeep } from "./module.js";
+
+const results = [];
+for (const replace of [false, true]) {
+  const first = new Set([{ drink: "tea" }, { drink: "tea" }]);
+  const next = new Set([{ drink: "tea" }, { drink: replace ? "coffee" : "tea" }]);
+  results.push([compareDeep(first, next), compareDeep(next, first)]);
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let same = true;
+let changed = false;
+
+export const checkOrders = (replace: boolean, reverse: boolean) => {
+  changed = replace;
+  same = outputs[replace ? 1 : 0][reverse ? 1 : 0];
+};
+
+export const countsEachOrder = () => same === !changed;`,
+    patch: `diff --git a/packages/store/src/compare.ts b/packages/store/src/compare.ts
+index 2cc6a05..9ab3372 100644
+--- a/packages/store/src/compare.ts
++++ b/packages/store/src/compare.ts
+@@ -37,7 +37,19 @@ function _evaluate<T>(
      }
+\x20
+-    seenB.add(objB as object)
++    seenB.add(objB)
++    const result = compareObjects(objA, objB, config, seen)
++    seenB.delete(objB)
++    return result
+   }
+\x20
++  return compareObjects(objA, objB, config, seen)
++}
++
++function compareObjects<T extends object>(
++  objA: T,
++  objB: T,
++  config: { mode: 'shallow' | 'deep' },
++  seen: WeakMap<object, WeakSet<object>>,
++): boolean {
+   // guards against runtime cross type evaluation
+   if (Object.getPrototypeOf(objA) !== Object.getPrototypeOf(objB)) {
+@@ -85,7 +97,11 @@ function _evaluate<T>(
+\x20
+     if (config.mode === 'deep') {
+-      for (const v of objA) {
+-        if (![...objB].some((bv) => _evaluate(v, bv, config, seen)))
+-          return false
++      const remaining = [...objB]
++      for (const value of objA) {
++        const index = remaining.findIndex((other) =>
++          _evaluate(value, other, config, seen),
++        )
++        if (index < 0) return false
++        remaining.splice(index, 1)
+       }
+     }
+`,
+  },
+  {
+    name: "@tanstack/store",
+    version: "0.11.3",
+    slug: "store-seats",
+    file: "packages/store/src/compare.ts",
+    line: 122,
+    project: "TanStack Store",
+    title: "Adding an empty seat went unnoticed in TanStack Store",
+    summary:
+      "A row had two seats. Increasing the array length to three added an empty seat. All three comparison functions said the row was unchanged.",
+    example:
+      "A seating plan uses an array with one slot per seat. A name appears only when someone books a seat. The first seat belongs to Jo. Add a third seat at the end. A view that relies on `compareDeep` still sees the two-seat plan as equal to the new one.",
+    cause:
+      "The comparison used the list of present keys. An empty slot adds to the length but has no key. The patch compares array lengths before comparing the keys and values.",
+    action: "setSeats(true, true)",
+    observation: "equal",
+    actual: "true,true,true",
+    expected: "false,false,false",
+    invariant: "seesCapacity",
+    property:
+      "Node compares a pair of seat rows with and without a booking. The model checks that `shallow`, `compareShallow` and `compareDeep` all notice a change in capacity.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ equal = ""
+/\ expected = ""
+
+State 2: <setSeats(FALSE,TRUE)>
+/\ equal = "true,true,true"
+/\ expected = "false,false,false"`,
+    states: 3,
+    bundle: "browser",
+    entry: "packages/store/src/index.ts",
+    record: `import { shallow, compareShallow, compareDeep } from "./module.js";
+
+const results = [];
+for (const booked of [false, true]) {
+  for (const expand of [false, true]) {
+    const row = new Array(2);
+    if (booked) row[0] = "Jo";
+    const next = row.slice();
+    if (expand) next.length = 3;
+    results.push([shallow, compareShallow, compareDeep]
+      .map((compare) => compare(row, next)).join(","));
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let equal = "";
+let expected = "";
+
+export const setSeats = (booked: boolean, expand: boolean) => {
+  equal = outputs[(booked ? 2 : 0) + (expand ? 1 : 0)];
+  expected = expand ? "false,false,false" : "true,true,true";
+};
+
+export const seesCapacity = () => equal === expected;`,
+    patch: `diff --git a/packages/store/src/compare.ts b/packages/store/src/compare.ts
+index 2cc6a05..6fe3778 100644
+--- a/packages/store/src/compare.ts
++++ b/packages/store/src/compare.ts
+@@ -120,4 +120,8 @@ function _evaluate<T>(
+   }
+\x20
++  if (Array.isArray(objA) && Array.isArray(objB) && objA.length !== objB.length) {
++    return false
++  }
++
+   const keysA = getOwnKeys(objA as object)
+   const keysB = getOwnKeys(objB as object)
+diff --git a/packages/store/src/shallow.ts b/packages/store/src/shallow.ts
+index 75ff163..e5a45b8 100644
+--- a/packages/store/src/shallow.ts
++++ b/packages/store/src/shallow.ts
+@@ -34,4 +34,8 @@ export function shallow<T>(objA: T, objB: T) {
+   }
+\x20
++  if (Array.isArray(objA) && Array.isArray(objB) && objA.length !== objB.length) {
++    return false
++  }
++
+   const keysA = getOwnKeys(objA)
+   if (keysA.length !== getOwnKeys(objB).length) {
+`,
+  },
+  {
+    name: "@tanstack/store",
+    version: "0.11.3",
+    slug: "store-types",
+    file: "packages/store/src/shallow.ts",
+    line: 15,
+    project: "TanStack Store",
+    title: "A shopping list compared equal to a price list",
+    summary:
+      "TanStack Store's `shallow` treated a Set of groceries and a Map of prices as equal, even when their contents had nothing in common.",
+    example:
+      "A shopping list holds a set of names. The price list maps each name to an amount. A view switches from one to the other. The comparison reports no change, even for a set with two items and a map with only one.",
+    cause:
+      "The comparison handled two sets or two maps. With one of each it compared ordinary object keys. Neither collection stores its entries as object keys. The patch checks the prototypes first, as the package's `compareShallow` already does.",
+    action: "compare(true, false)",
+    observation: "same",
+    actual: true,
+    expected: false,
+    invariant: "distinguishesKinds",
+    property:
+      "The model compares one map with a second map or a set, in both directions. A set and a map must compare unequal.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ same = TRUE
+/\ changed = FALSE
+
+State 2: <compare(TRUE,FALSE)>
+/\ same = TRUE
+/\ changed = TRUE`,
+    states: 2,
+    bundle: "browser",
+    model: `import { shallow } from "./module.js";
+
+let same = true;
+let changed = false;
+
+export const compare = (switchKind: boolean, reverse: boolean) => {
+  const prices = new Map([["tea", 4]]);
+  const other = switchKind ? new Set(["milk", "bread"]) : new Map(prices);
+  same = reverse ? shallow(other, prices) : shallow(prices, other);
+  changed = switchKind;
+};
+
+export const distinguishesKinds = () => same === !changed;`,
+    patch: `diff --git a/packages/store/src/shallow.ts b/packages/store/src/shallow.ts
+index 75ff163..3fad56b 100644
+--- a/packages/store/src/shallow.ts
++++ b/packages/store/src/shallow.ts
+@@ -13,4 +13,8 @@ export function shallow<T>(objA: T, objB: T) {
+   }
+\x20
++  if (Object.getPrototypeOf(objA) !== Object.getPrototypeOf(objB)) {
++    return false
++  }
++
+   if (objA instanceof Map && objB instanceof Map) {
+     if (objA.size !== objB.size) return false
+`,
+  },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    slug: "dayjs-epoch",
+    file: "src/plugin/advancedFormat/index.js",
+    line: 37,
+    project: "Day.js",
+    title: "Changing the display offset changed the Unix timestamp",
+    summary:
+      "At the Unix epoch, `format('X')` printed 7200 with a two-hour offset. The same Day.js object returned zero from `unix()`.",
+    example:
+      "An event starts at midnight UTC on January 1, 1970. A calendar shows 2 a.m. to someone two hours ahead. The instant is still zero seconds after the epoch. Exporting the timestamp with the AdvancedFormat plugin added those two hours again.",
+    cause:
+      "The formatter read the internal Date that Day.js shifts to display local time. The patch asks `unix()` for seconds and `valueOf()` for milliseconds. Both methods account for the display offset.",
+    action: "display(false, false)",
+    observation: "stamp",
+    actual: "7200",
+    expected: "0",
+    invariant: "keepsInstant",
+    property:
+      "Node displays the Unix epoch at UTC+2 and UTC−5. The model checks that seconds and milliseconds since the epoch both stay at zero.",
+    trace: String.raw`State 1: <Initial predicate>
+stamp = "0"
+
+State 2: <display(FALSE,FALSE)>
+stamp = "7200"`,
+    states: 1,
+    bundle: "browser",
+    dependencies: ["dayjs@1.11.23"],
+    record: `import advancedFormat from "./module.js";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc.js";
+
+dayjs.extend(utc);
+dayjs.extend(advancedFormat);
+const results = [];
+for (const offset of [2, -5]) {
+  const date = dayjs(0).utcOffset(offset);
+  results.push(date.format("X"), date.format("x"));
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let stamp = "0";
+
+export const display = (west: boolean, milliseconds: boolean) => {
+  stamp = outputs[(west ? 2 : 0) + (milliseconds ? 1 : 0)];
+};
+
+export const keepsInstant = () => stamp === "0";`,
+    patch: `diff --git a/src/plugin/advancedFormat/index.js b/src/plugin/advancedFormat/index.js
+index 7794af9..c06d5c2 100644
+--- a/src/plugin/advancedFormat/index.js
++++ b/src/plugin/advancedFormat/index.js
+@@ -35,7 +35,7 @@ export default (o, c) => { // locale needed later
+           return utils.s(String(this.$H === 0 ? 24 : this.$H), match === 'k' ? 1 : 2, '0')
+         case 'X':
+-          return Math.floor(this.$d.getTime() / 1000)
++          return this.unix()
+         case 'x':
+-          return this.$d.getTime()
++          return this.valueOf()
+         case 'z':
+           return \`[\${this.offsetName()}]\`
 `,
   },
 ];

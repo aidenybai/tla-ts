@@ -208,5 +208,10 @@
     "name": "underscore",
     "repository": "https://github.com/jashkenas/underscore.git",
     "commit": "4a4019e00beb2c42eda20c05f375a35983b748f0"
+  },
+  {
+    "name": "@tanstack/store",
+    "repository": "https://github.com/TanStack/store.git",
+    "commit": "154dd7df4daa690649b0b0b1465c6b7087d1d23a"
   }
 ]
