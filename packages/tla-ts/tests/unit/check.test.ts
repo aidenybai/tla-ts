@@ -18735,7 +18735,7 @@ ASSUME TLCFP(a) = -887695703
       });
       expect([
         result.failure?.message.split("\n").slice(-3),
-        result.failure?.callStack?.flatMap((expression, index, expressions) => {
+        result.failure?.liveCallStack?.flatMap((expression, index, expressions) => {
           const range = expression.location.range;
           return range && expression !== expressions[index - 1]
             ? [`${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`]
