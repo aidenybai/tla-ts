@@ -842,8 +842,42 @@ describe("the CLI with TypeScript files", () => {
     });
 
     it.each([
-      ["CRLF line endings", "enum E { A }\r\n"],
-      ["a wide character", 'const a = "中";\nenum E { A }\n'],
+      [
+        "a wide character on the line before the span",
+        'const a = "中";\nenum E { A }\n',
+        'const a = "中";\nenum E { A }\n^^^^^^^^^^^^',
+      ],
+      [
+        "a wide character on the line after the span",
+        'enum E { A }\nconst a = "中";\n',
+        'enum E { A }\n^^^^^^^^^^^^\nconst a = "中";',
+      ],
+      [
+        "a wide character after the span on its line",
+        'enum E { A }; const a = "中";\n',
+        'enum E { A }; const a = "中";\n^^^^^^^^^^^^',
+      ],
+      [
+        "wide characters on the lines of a span over lines",
+        'const a = "中"; enum E {\n  A = "中".length,\n  B }\n',
+        '  > const a = "中"; enum E {\n      A = "中".length,\n  >   B }',
+      ],
+      ["CRLF line endings", "x;\r\nenum E { A }\r\ny;\r\n", "x;\nenum E { A }\n^^^^^^^^^^^^\ny;\r"],
+      [
+        "CRLF line endings and a span over lines",
+        "x;\r\nenum E {\r\n  A }\r\ny;\r\n",
+        "    x;\n  > enum E {\n  >   A }\n    y;\r",
+      ],
+    ])("prints Node's frame for an error in a file with %s", (_title, source, frame) => {
+      const [node, cli] = getRun({ "a.ts": source });
+      expect(node[1]).toContain(`\n${frame}\n\nSyntaxError`);
+      expect(cli).toEqual(node);
+    });
+
+    it.each([
+      ["a wide character before the span on its line", 'const a = "中"; enum E { A }\n'],
+      ["a lone CR before the span's line", "x;\ry;\nenum E { A }\n"],
+      ["a line separator before the span's line", "x;\u2028y;\nenum E { A }\n"],
     ])("says it can't print Node's frame for an error in a file with %s", (_title, source) => {
       const [node, cli] = getRun({ "a.ts": source });
       expect(node[0]).toBe(1);

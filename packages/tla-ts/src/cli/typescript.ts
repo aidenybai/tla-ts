@@ -671,30 +671,36 @@ const getExpanded = (line: string) => {
   return expanded;
 };
 
+const isOneColumnText = (text: string) =>
+  [...text].every((character) => character === "\t" || isOneColumn(character.charCodeAt(0)));
+
 const getStrippingSnippet = (text: string, start: number, end: number) => {
+  // Node's amaro drops a CRLF line's \r, except on the line after the span.
   const lines = text.split("\n");
   const first = text.slice(0, start).split("\n").length - 1;
   const last = text.slice(0, end).split("\n").length - 1;
-  const before = first > 0 ? [lines[first - 1]] : [];
+  const spanned = lines.slice(first, last + 1).map((line) => line.replace(/\r$/, ""));
+  const before = first > 0 ? [lines[first - 1].replace(/\r$/, "")] : [];
   const after = lines[last + 1] ? [lines[last + 1]] : [];
-  const spanned = lines.slice(first, last + 1);
-  const isShowable = [...before, ...spanned, ...after].every((line) =>
-    [...line].every((character) => character === "\t" || isOneColumn(character.charCodeAt(0))),
-  );
+  const column = start - (text.lastIndexOf("\n", start - 1) + 1);
+  const isShowable =
+    [...before, ...spanned, ...after].every(
+      (line) => !line.includes("\t") || isOneColumnText(line.replace(/\r$/, "")),
+    ) &&
+    (first !== last || isOneColumnText(spanned[0].slice(0, column + end - start)));
   if (!isShowable) return undefined;
   if (first === last) {
-    const column = start - (text.lastIndexOf("\n", start - 1) + 1);
-    const prefix = getExpanded(lines[first].slice(0, column)).length;
-    const width = getExpanded(lines[first].slice(0, column + end - start)).length - prefix;
-    return [...before, lines[first], `${" ".repeat(prefix)}${"^".repeat(width)}`, ...after]
+    const prefix = getExpanded(spanned[0].slice(0, column)).length;
+    const width = getExpanded(spanned[0].slice(0, column + end - start)).length - prefix;
+    return [...before, spanned[0], `${" ".repeat(prefix)}${"^".repeat(width)}`, ...after]
       .map(getExpanded)
       .join("\n");
   }
   return [
     ...before.map((line) => `    ${getExpanded(line)}`),
-    `  > ${getExpanded(lines[first])}`,
+    `  > ${getExpanded(spanned[0])}`,
     ...spanned.slice(1, -1).map((line) => `    ${getExpanded(line)}`),
-    `  > ${getExpanded(lines[last])}`,
+    `  > ${getExpanded(spanned[spanned.length - 1])}`,
     ...after.map((line) => `    ${getExpanded(line)}`),
   ].join("\n");
 };
@@ -707,7 +713,7 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
     );
   }
   const text = fileSystem.readFileSync(path, "utf8");
-  const snippet = /[\r\u2028\u2029]/.test(text)
+  const snippet = /\r(?!\n)|[\u2028\u2029]/.test(text)
     ? undefined
     : getStrippingSnippet(text, error.start, error.end);
   if (snippet === undefined) {
