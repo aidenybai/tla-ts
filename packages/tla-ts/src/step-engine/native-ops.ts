@@ -5,6 +5,7 @@ import {
   createRecord,
   createSet,
   createTuple,
+  MAXIMUM_ARRAY_LENGTH,
   setFunctionValue,
   updateFunction,
   valuesEqual,
@@ -118,7 +119,7 @@ const HOLE: unique symbol = Symbol("hole");
 const SCANNED_INDICES = 100;
 const ARRAY_LIKE_LIMIT = 10_000_000;
 
-const isPrimitive = (value: NativeValue) =>
+const isPrimitive = (value: unknown) =>
   typeof value === "string" ||
   typeof value === "number" ||
   typeof value === "boolean" ||
@@ -336,16 +337,16 @@ const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | type
   }
 };
 
-const isIndexArgument = (value: NativeValue) => value === undefined || typeof value === "number";
-
 const getRelativeIndex = (value: NativeValue, length: number, fallback: number) => {
   if (value === undefined) return fallback;
   const integer = Math.trunc(getNumber(value)) || 0;
   return integer < 0 ? Math.max(length + integer, 0) : Math.min(integer, length);
 };
 
-const isSimple = (value: NativeValue) =>
-  value === undefined || typeof value === "number" || typeof value === "string";
+const isOptionalNumber = (value: NativeValue) => value === undefined || typeof value === "number";
+
+const isOptionalStringOrNumber = (value: NativeValue) =>
+  typeof value === "string" || isOptionalNumber(value);
 
 const isHostValue = (value: NativeValue) =>
   typeof value === "object" &&
@@ -1400,8 +1401,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (left: NativeValue, operator: Value, right: Result) => {
       if (right === ABRUPT) return ABRUPT;
-      if (operator === "in" && isKey(left) && right instanceof NObj) {
-        const has = hasOrdinaryProperty(right, left);
+      if (operator === "in" && right instanceof NObj) {
+        const key = toKey(left);
+        const has = key === undefined ? undefined : hasOrdinaryProperty(right, key);
         if (has !== undefined) return has;
       }
       if (
@@ -1442,21 +1444,24 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (isIncrement: Value, isPostfix: Value, reference: Result) => {
       if (reference === ABRUPT) return ABRUPT;
-      if (
-        !(reference instanceof NRef) ||
-        !(reference.base instanceof NLocalBase || reference.base instanceof NEnvBase)
-      ) {
+      if (!(reference instanceof NRef)) {
         return crossing(
           "UpdateValueThen",
           ["raw", "raw", "result"],
           [isIncrement, isPostfix, reference],
         );
       }
-      const old = getValue(reference);
+      const value = getValue(reference);
+      if (value === ABRUPT) return ABRUPT;
+      const old =
+        typeof value === "number" || isBigInt(value)
+          ? value
+          : crossing("ToNumeric", ["state", "n"], [STATE, value]);
       if (old === ABRUPT) return ABRUPT;
-      if (typeof old !== "number")
-        throw new TlaStepEngineFallback("an update of a value that isn't a number");
-      const updated = isIncrement === true ? old + 1 : old - 1;
+      const delta = isIncrement === true ? 1 : -1;
+      const updated = isBigInt(old)
+        ? bigIntToTla(getBigInt(old) + BigInt(delta))
+        : getNumber(old) + delta;
       if (putValue(reference, updated) === ABRUPT) return ABRUPT;
       return isPostfix === true ? old : updated;
     },
@@ -1614,9 +1619,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       new NRecord({ v: heap().getRef(heap().allocRecord(record)) }),
   );
   define("ToStr", ["state", "n"], "result", (_state: unknown, value: NativeValue) =>
-    isSimple(value) || value === null || typeof value === "boolean"
-      ? String(value)
-      : crossing("ToStr", ["state", "n"], [STATE, value]),
+    isPrimitive(value) ? String(value) : crossing("ToStr", ["state", "n"], [STATE, value]),
   );
   define("CopyDataThen", ["n", "result"], "result", (target: NativeValue, result: Result) =>
     result === ABRUPT ? ABRUPT : copyDataProperties(target, result),
@@ -2483,30 +2486,31 @@ export const createNativePorts = (program: Program): NativePorts => {
     thisValue: NativeValue,
     args: NativeValue[],
   ): Result | typeof NONE => {
-    if (!args.every(isSimple)) return NONE;
+    if (!args.every(isOptionalStringOrNumber)) return NONE;
     const first = args.length > 0 ? args[0] : undefined;
     const second = args.length > 1 ? args[1] : undefined;
-    const isIndex = (value: NativeValue) => value === undefined || typeof value === "number";
     if (builtin === "String" && typeof thisValue === "string") {
       switch (method) {
         case "at":
         case "charAt":
         case "charCodeAt":
         case "codePointAt":
-          return isIndex(first) ? thisValue[method](first ?? 0) : NONE;
+          return isOptionalNumber(first) ? thisValue[method](first ?? 0) : NONE;
         case "includes":
         case "startsWith":
         case "endsWith":
         case "indexOf":
-          return typeof first === "string" && isIndex(second)
+          return typeof first === "string" && isOptionalNumber(second)
             ? thisValue[method](first, second)
             : NONE;
         case "slice":
         case "substring":
-          return isIndex(first) && isIndex(second) ? thisValue[method](first ?? 0, second) : NONE;
+          return isOptionalNumber(first) && isOptionalNumber(second)
+            ? thisValue[method](first ?? 0, second)
+            : NONE;
         case "padStart":
         case "padEnd":
-          return isIndex(first) &&
+          return isOptionalNumber(first) &&
             (second === undefined || typeof second === "string") &&
             (first === undefined || first <= PAD_MOST)
             ? thisValue[method](first ?? 0, second)
@@ -2526,7 +2530,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     }
     if (builtin === "Number" && method === "toString" && typeof thisValue === "number") {
-      if (!isIndex(first)) return NONE;
+      if (!isOptionalNumber(first)) return NONE;
       const radix = first === undefined ? 10 : Math.trunc(first) || 0;
       if (radix < 2 || radix > 36) return NONE;
       return radix === 10 || Number.isSafeInteger(thisValue)
@@ -2540,8 +2544,16 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const numberTest = builtin === "Number" ? NUMBER_TESTS.get(method) : undefined;
     if (numberTest !== undefined) return typeof first === "number" && numberTest(first);
-    if (builtin === "NumberGlobal" && (method === "isNaN" || method === "isFinite")) {
-      return typeof first === "number" ? globalThis[method](first) : NONE;
+    if (builtin === "NumberGlobal") {
+      if (method === "isNaN" || method === "isFinite") {
+        return typeof first === "number" ? globalThis[method](first) : NONE;
+      }
+      if (method === "parseInt" && typeof first === "string" && isOptionalNumber(second)) {
+        const integer = Number.parseInt(first, second);
+        // V8 can round a large integer in a nondecimal radix differently from ESNumber.tla.
+        return Number.isSafeInteger(integer) || Number.isNaN(integer) ? integer : NONE;
+      }
+      return NONE;
     }
     const mathExact = builtin === "Math" ? MATH_EXACT.get(method) : undefined;
     if (mathExact !== undefined) return typeof first === "number" ? mathExact(first) : NONE;
@@ -2781,23 +2793,6 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     return symbol;
   };
-  const getKeyIndex = (list: Value[], value: NativeValue, isMap: boolean) => {
-    for (let index = 0; index < list.length; index++) {
-      const element = list[index];
-      if (isEmptyModel(element)) continue;
-      const native = fromTla(isMap ? getFieldOf(element, FIELDS.key) : element);
-      if (!isPlain(native)) return NONE;
-      if (native === value || (Number.isNaN(native) && Number.isNaN(value))) return index;
-    }
-    return -1;
-  };
-  const getLiveCount = (list: Value[]) => {
-    let count = 0;
-    for (let index = 0; index < list.length; index++) {
-      if (!isEmptyModel(list[index])) count++;
-    }
-    return count;
-  };
   const runCollectionMethod = (
     builtin: string,
     method: string,
@@ -2809,60 +2804,43 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== (isMap ? "map" : "set")) {
       return NONE;
     }
-    const field = isMap ? FIELDS.mapData : FIELDS.setData;
-    const slots = heap().getSlots(target.id);
-    const data = getFieldOf(slots, field);
-    const list = getList(data);
-    const writeData = (written: Value) =>
-      heap().setSlots(
-        target.id,
-        updateFunction(slots, [field.name], 0, () => written),
-      );
-    if (method === "size") return getLiveCount(list);
-    if (method === "clear") {
-      writeData(createTuple(Array.from({ length: list.length }, () => registers.constants.empty)));
-      return undefined;
+    if (method !== "size" && method !== "clear" && !isPlain(key)) return NONE;
+    const current = heap();
+    const data = current.getCollection(target.id, isMap ? FIELDS.mapData : FIELDS.setData);
+    if (data === undefined) return NONE;
+    switch (method) {
+      case "size":
+        return data.size;
+      case "has":
+        return data.has(key);
+      case "get":
+        return data.get(key);
+      case "clear":
+        data.clear();
+        current.writeObject(target.id);
+        return undefined;
+      case "delete":
+        if (!data.delete(key)) return false;
+        current.writeObject(target.id);
+        return true;
+      case "add":
+      case "set":
+        if (data.put(key, value)) current.writeObject(target.id);
+        return target;
+      default:
+        return NONE;
     }
-    if (!isPlain(key)) return NONE;
-    const index = getKeyIndex(list, key, isMap);
-    if (index === NONE) return NONE;
-    if (method === "has") return index !== -1;
-    if (method === "delete") {
-      if (index === -1) return false;
-      writeData(updateFunction(data, [index + 1], 0, () => registers.constants.empty));
-      return true;
-    }
-    if (method === "get") {
-      return index === -1 ? undefined : fromTla(getFieldOf(list[index], FIELDS.value));
-    }
-    if (index !== -1) {
-      if (isMap) writeData(updateFunction(data, [index + 1, "value"], 0, () => toTla(value)));
-      return target;
-    }
-    const canonical = toTla(Object.is(key, -0) ? 0 : key);
-    const appended: Value[] = Array.from({ length: list.length + 1 });
-    for (let position = 0; position < list.length; position++) appended[position] = list[position];
-    appended[list.length] = isMap
-      ? createRecord([
-          ["key", canonical],
-          ["value", toTla(value)],
-        ])
-      : canonical;
-    writeData(createTuple(appended));
-    return target;
   };
   const createArrayFromList = (values: NativeValue[]) => {
-    const realm = heap().getField(FIELDS.realm);
     const id = heap().allocObject(
-      heap().getRef(getNumber(lookup(realm, "ArrayPrototype"))),
+      intrinsic("ArrayPrototype"),
       "array",
       registers.constants.makeNone([true]),
     );
-    heap().putOwn(id, "length", dataDesc(0, true, false, false));
+    heap().putOwn(id, "length", dataDesc(values.length, true, false, false));
     for (let index = 0; index < values.length; index++) {
       heap().putOwn(id, String(index), dataDesc(values[index], true, true, true));
     }
-    heap().putOwn(id, "length", dataDesc(values.length, true, false, false));
     return heap().getRef(id);
   };
   const getEnumerableKeys = (target: NativeValue): Result | typeof NONE => {
@@ -2894,14 +2872,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return createArrayFromList(enumerable);
   };
-  const setLength = (target: NObj, length: number, result: NativeValue): Result => {
-    const written = setV(target, "length", length, target);
-    if (written === ABRUPT) return ABRUPT;
-    if (written === false) {
-      return crossing("SetFailure", ["state", "n", "n"], [STATE, target, "length"]);
-    }
-    return result;
+  const setOrThrow = (target: NObj, key: NKey, value: NativeValue) => {
+    const written = setV(target, key, value, target);
+    return written === false
+      ? crossing("SetFailure", ["state", "n", "n"], [STATE, target, key])
+      : written;
   };
+  const setLength = (target: NObj, length: number, result: NativeValue): Result =>
+    setOrThrow(target, "length", length) === ABRUPT ? ABRUPT : result;
   const pushArray = (target: NativeValue, items: NativeValue[]): Result | typeof NONE => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return NONE;
     const length = heap().getOwn(target.id, "length");
@@ -2909,11 +2887,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const newLength = length.value + items.length;
     if (newLength > Number.MAX_SAFE_INTEGER) return NONE;
     for (let index = 0; index < items.length; index++) {
-      const key = String(length.value + index);
-      const written = setV(target, key, items[index], target);
-      if (written === ABRUPT) return ABRUPT;
-      if (written === false)
-        return crossing("SetFailure", ["state", "n", "n"], [STATE, target, key]);
+      if (setOrThrow(target, String(length.value + index), items[index]) === ABRUPT) return ABRUPT;
     }
     const after = heap().getOwn(target.id, "length");
     if (
@@ -2937,6 +2911,20 @@ export const createNativePorts = (program: Program): NativePorts => {
     heap().dropOwn(target.id, key);
     return setLength(target, length.value - 1, last.value);
   };
+  const parseJson = (text: NativeValue, reviver: NativeValue): Result | typeof NONE => {
+    if (typeof text !== "string" || text.length > MAXIMUM_ARRAY_LENGTH || isCallable(reviver)) {
+      return NONE;
+    }
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch (error) {
+      if (error instanceof SyntaxError) return NONE;
+      throw error;
+    }
+    if (isPrimitive(value)) return value;
+    return Array.isArray(value) && value.every(isPrimitive) ? createArrayFromList(value) : NONE;
+  };
   const runBuiltin = (
     builtin: string,
     method: string,
@@ -2951,6 +2939,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         ? constructArray(args, newTarget)
         : construct(builtin, args, newTarget);
     }
+    if (builtin === "JSON" && method === "parse") return parseJson(first, second);
     if (builtin === "Symbol" && method === "for" && typeof first === "string") {
       return symbolFor(first);
     }
@@ -2981,6 +2970,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (builtin === "Function" && method === "apply" && isCallable(thisValue)) {
       return applyFunction(thisValue, first, second);
     }
+    if (builtin === "Array" && method === "fill") {
+      return fillArray(thisValue, first, second, args.length > 2 ? args[2] : undefined);
+    }
     if (builtin === "Array" && method === "push") return pushArray(thisValue, args);
     if (builtin === "Array" && method === "pop") return popArray(thisValue);
     if (builtin === "Object" && method === "keys") return getEnumerableKeys(first);
@@ -3008,10 +3000,12 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (method === "setPrototypeOf") return setPrototypeOf(first, second);
       if (method === "getOwnPropertyDescriptor") return getOwnPropertyDescriptor(first, second);
       if (method === "defineProperty") return defineProperty(first, second, args[2]);
-      if (method === "hasOwn" && first instanceof NObj && isKey(second)) {
+      if (method === "hasOwn" && first instanceof NObj) {
+        const key = toKey(second);
+        if (key === undefined) return NONE;
         const objectClass = heap().getClass(first.id);
         if (OWN_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
-        return heap().getOwn(first.id, second) !== undefined;
+        return heap().getOwn(first.id, key) !== undefined;
       }
       return NONE;
     }
@@ -3211,10 +3205,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (descriptor === undefined || descriptor.enumerable !== true) continue;
         const value = checkFetched(isData(descriptor) ? descriptor.value : getV(from, key, from));
         if (value === ABRUPT) return ABRUPT;
-        const written = setV(target, key, value, target);
-        if (written === ABRUPT) return ABRUPT;
-        if (written === false)
-          return crossing("SetFailure", ["state", "n", "n"], [STATE, target, key]);
+        if (setOrThrow(target, key, value) === ABRUPT) return ABRUPT;
       }
     }
     return target;
@@ -3737,13 +3728,40 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return made;
   };
+  const fillArray = (
+    target: NativeValue,
+    value: NativeValue,
+    start: NativeValue,
+    end: NativeValue,
+  ): Result | typeof NONE => {
+    const length = getOrdinaryLength(target);
+    if (length === undefined || !isOptionalNumber(start) || !isOptionalNumber(end)) return NONE;
+    const array = toObject(target);
+    let index = getRelativeIndex(start, length, 0);
+    const final = getRelativeIndex(end, length, length);
+    const element = dataDesc(value, true, true, true);
+    for (; index < final; index++) {
+      const key = String(index);
+      const own = heap().getOwn(array.id, key);
+      if (own === undefined) {
+        if (!heap().isExtensible(array.id) || hasOrdinaryProperty(array, key) !== false) break;
+      } else if (own.writable !== true || own.enumerable !== true || own.configurable !== true) {
+        break;
+      }
+      heap().putOwn(array.id, key, element);
+    }
+    for (; index < final; index++) {
+      if (setOrThrow(array, String(index), value) === ABRUPT) return ABRUPT;
+    }
+    return array;
+  };
   const sliceArray = (
     target: NativeValue,
     start: NativeValue,
     end: NativeValue,
   ): Result | typeof NONE => {
     const length = getOrdinaryLength(target);
-    if (length === undefined || !isIndexArgument(start) || !isIndexArgument(end)) return NONE;
+    if (length === undefined || !isOptionalNumber(start) || !isOptionalNumber(end)) return NONE;
     const first = getRelativeIndex(start, length, 0);
     const final = getRelativeIndex(end, length, length);
     const count = Math.max(final - first, 0);
@@ -3759,17 +3777,13 @@ export const createNativePorts = (program: Program): NativePorts => {
         : crossing("ThrowTypeError", ["state"], [STATE]);
     }
     if (value === ABRUPT) return ABRUPT;
-    const destinationKey = String(destination);
-    const written = setV(target, destinationKey, value, target);
-    if (written === false)
-      return crossing("SetFailure", ["state", "n", "n"], [STATE, target, destinationKey]);
-    return written;
+    return setOrThrow(target, String(destination), value);
   };
   const spliceArray = (target: NativeValue, args: NativeValue[]): Result | typeof NONE => {
     const length = getOrdinaryLength(target);
     const start = args.length > 0 ? args[0] : undefined;
     const count = args.length > 1 ? args[1] : undefined;
-    if (length === undefined || !isIndexArgument(start) || !isIndexArgument(count)) return NONE;
+    if (length === undefined || !isOptionalNumber(start) || !isOptionalNumber(count)) return NONE;
     const first = getRelativeIndex(start, length, 0);
     const itemCount = Math.max(args.length - 2, 0);
     const deleteCount =
@@ -3802,11 +3816,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     }
     for (let index = 0; index < itemCount; index++) {
-      const key = String(first + index);
-      const written = setV(array, key, args[index + 2], array);
-      if (written === ABRUPT) return ABRUPT;
-      if (written === false)
-        return crossing("SetFailure", ["state", "n", "n"], [STATE, array, key]);
+      if (setOrThrow(array, String(first + index), args[index + 2]) === ABRUPT) return ABRUPT;
     }
     return setLength(array, newLength, made);
   };
@@ -4004,11 +4014,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (length !== undefined && isData(length) && length.value === index && length.writable) {
       return made;
     }
-    const written = setV(made, "length", index, made);
-    if (written === ABRUPT) return ABRUPT;
-    return written === false
-      ? crossing("SetFailure", ["state", "n", "n"], [STATE, made, "length"])
-      : made;
+    return setLength(made, index, made);
   };
   const compareElements = (
     left: NativeValue,
@@ -4114,11 +4120,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       return ABRUPT;
     }
     for (let index = 0; index < items.length; index++) {
-      const key = String(index);
-      const written = setV(object, key, index < sorted.length ? sorted[index] : undefined, object);
-      if (written === ABRUPT) return ABRUPT;
-      if (written === false)
-        return crossing("SetFailure", ["state", "n", "n"], [STATE, object, key]);
+      const value = index < sorted.length ? sorted[index] : undefined;
+      if (setOrThrow(object, String(index), value) === ABRUPT) return ABRUPT;
     }
     for (let index = items.length; index < length; index++) {
       if (heap().getOwn(object.id, String(index)) === undefined) continue;
@@ -4240,23 +4243,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     const id = getNumber(environment);
     return new NCtx(id, id, registers.constants.noPrivateEnvironment, null, null);
   });
-  define(
-    "CreateArrayFromList",
-    ["state", "n"],
-    "result",
-    (_state: unknown, values: NativeValue) => {
-      const list = toList(values);
-      const id = heap().allocObject(
-        intrinsic("ArrayPrototype"),
-        "array",
-        registers.constants.makeNone([true]),
-      );
-      heap().putOwn(id, "length", dataDesc(list.length, true, false, false));
-      for (let index = 0; index < list.length; index++) {
-        heap().putOwn(id, String(index), dataDesc(list[index], true, true, true));
-      }
-      return heap().getRef(id);
-    },
+  define("CreateArrayFromList", ["state", "n"], "result", (_state: unknown, values: NativeValue) =>
+    createArrayFromList(toList(values)),
   );
   const getModelPort = (name: string) => {
     const port = ports.get(name);

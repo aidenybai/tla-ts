@@ -1,6 +1,11 @@
 import type { Environment } from "../../evaluate";
 import type { PreparedModule } from "../../tlc/order";
-import { createStateDecoder, createStateEncoder, type EncodedStates } from "../../transfer";
+import {
+  createStateDecoder,
+  createStateEncoder,
+  type EncodedStates,
+  type Seeds,
+} from "../../transfer";
 import type { Value } from "../../values";
 
 export interface WorkerValues {
@@ -33,7 +38,7 @@ export const encodeWorkerValues = (
       ),
     ),
   };
-  return { values, objects: encoder.getObjects() };
+  return { values, seeds: encoder.getSeeds() };
 };
 
 export const installWorkerValues = (
@@ -42,7 +47,8 @@ export const installWorkerValues = (
   environment: Environment,
 ) => {
   const objectLists: object[][] = [];
-  const decoded = createStateDecoder(values.valued.length)(values.values, [], objectLists)[0] ?? [];
+  const decoded =
+    createStateDecoder(values.valued.length)(values.values, undefined, objectLists)[0] ?? [];
   for (const [index, key] of values.valued.entries()) {
     const definition = preparedModules[key[0]].module.definitions[key[1]];
     const id = environment.facts.ids.get(definition);
@@ -51,5 +57,8 @@ export const installWorkerValues = (
   for (const key of values.deferred) {
     environment.deferredStartup.add(preparedModules[key[0]].module.definitions[key[1]]);
   }
-  return objectLists[0] ?? [];
+  const objects = objectLists[0] ?? [];
+  const numbers = new Map<object, number>();
+  for (let index = 0; index < objects.length; index++) numbers.set(objects[index], index);
+  return { objects, numbers } satisfies Seeds;
 };
