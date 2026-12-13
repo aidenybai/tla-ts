@@ -12,7 +12,7 @@ import { FoundBugs } from "@/components/found-bugs";
 import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
-import { reference } from "virtual:site-data";
+import { bugsHead, reference } from "virtual:site-data";
 import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
 
 const Page = () => (
@@ -51,8 +51,8 @@ const Page = () => (
         </Section.Root>
         <Install />
         <Section.Root>
-          <Section.Title>Bugs found</Section.Title>
-          <p className="text-pretty">TLA-ts found these bugs in popular TypeScript projects:</p>
+          <Section.Title>{bugsHead.title}</Section.Title>
+          <p className="text-pretty">{bugsHead.summary}</p>
           <FoundBugs />
         </Section.Root>
         <Content sections={reference} />

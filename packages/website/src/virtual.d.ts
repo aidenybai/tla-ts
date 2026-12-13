@@ -1,4 +1,14 @@
 declare module "virtual:site-data" {
+  interface NpmBug {
+    slug: string;
+    project: string;
+    summary: string;
+    additions: number;
+    deletions: number;
+  }
+
+  export const bugsHead: Pick<import("@/lib/site-data").Chapter, "title" | "summary">;
+  export const npmBugs: NpmBug[];
   export const examples: import("@/lib/site-data").CompiledExample[];
   export const benchmarks: import("@/lib/site-data").Benchmark[];
   export const prompt: string;

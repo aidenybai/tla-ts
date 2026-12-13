@@ -16,6 +16,7 @@ import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
+import { NPM_BUGS } from "./scripts/npm-bugs";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
@@ -259,9 +260,13 @@ const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 
 const BUGS_MODULE = "virtual:bugs";
 const BUGS_URL = new URL("./bugs/", import.meta.url);
-const BUG_SLUGS = readdirSync(BUGS_URL).map((fileName) => fileName.slice(0, -3));
+const BUG_FILES = readdirSync(BUGS_URL).map((fileName) => fileName.slice(0, -3));
+
+const BUG_SLUGS = [...BUG_FILES, ...NPM_BUGS.keys()];
 
 const readChapter = (slug: string, directory: URL) => {
+  const study = directory === BUGS_URL ? NPM_BUGS.get(slug) : undefined;
+  if (study) return study;
   const groups = CHAPTER.exec(readFileSync(new URL(`${slug}.md`, directory), "utf8"))?.groups;
   if (!groups) throw new Error(`${slug}.md needs a title and a summary`);
   return groups;
@@ -322,7 +327,7 @@ const bugs = (): Plugin => ({
   resolveId: (id) => (id === BUGS_MODULE ? `\0${BUGS_MODULE}` : undefined),
   async load(id) {
     if (id !== `\0${BUGS_MODULE}`) return undefined;
-    for (const slug of BUG_SLUGS) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
+    for (const slug of BUG_FILES) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
     const highlight = await createHighlighter();
     return `export const bugs = ${JSON.stringify(
       Object.fromEntries(BUG_SLUGS.map((slug) => [slug, getChapter(slug, BUGS_URL, highlight)])),
@@ -340,6 +345,8 @@ const siteData = (): Plugin => ({
     const highlight = await createHighlighter();
     return [
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
+      `export const bugsHead = ${JSON.stringify(BUGS_HEAD)};`,
+      `export const npmBugs = ${JSON.stringify(Array.from(NPM_BUGS.values(), (study) => study.listing))};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
       `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,
@@ -584,7 +591,7 @@ const PAGE_SUMMARY = "%PAGE_SUMMARY%";
 const PAGE_PATH = "%PAGE_PATH%";
 const BUGS_HEAD = {
   title: "Bugs found",
-  summary: "TLA-ts found these bugs in popular TypeScript projects.",
+  summary: "TLA-ts found these bugs in JavaScript and TypeScript projects.",
 };
 
 const escapeHtml = (text: string) =>

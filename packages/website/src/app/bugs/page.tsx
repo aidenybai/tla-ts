@@ -1,4 +1,5 @@
 import { bugs } from "virtual:bugs";
+import { bugsHead } from "virtual:site-data";
 import NotFound from "@/app/404/page";
 import { Article } from "@/components/article";
 import { Content, ContentBlocks } from "@/components/content";
@@ -18,9 +19,9 @@ const Page = (props: PageProps) => {
       <div id="content">
         {slug === "" ? (
           <>
-            <Docs.Title>Bugs found</Docs.Title>
+            <Docs.Title>{bugsHead.title}</Docs.Title>
             <Docs.Summary>
-              <p>TLA-ts found these bugs in popular TypeScript projects.</p>
+              <p>{bugsHead.summary}</p>
             </Docs.Summary>
             <Docs.Body>
               <FoundBugs />

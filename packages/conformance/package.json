@@ -8,6 +8,7 @@
     "fetch-tlc": "bun scripts/fetch-tlc.ts",
     "fetch-npm": "bun scripts/run.ts fetch-npm",
     "conformance:npm": "bun scripts/run.ts npm-conformance",
+    "check:npm-studies": "bun scripts/run.ts check-npm-studies",
     "record": "bun scripts/run.ts record",
     "test": "vp test",
     "typecheck": "tsc --noEmit"
