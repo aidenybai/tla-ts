@@ -936,7 +936,7 @@ index 061ade1..95f4896 100644
     example:
       "Lodash shifts the decimal point before rounding. For `round(1e308, 1)`, JavaScript read the shifted value `1e309` as `Infinity`. Shifting back produced the string `Infinitye-1`, which converts to `NaN`.",
     cause:
-      "An integer already has no fractional part. The shared rounding function returns it unchanged when the caller asks for decimal places.",
+      "An integer has no fractional part. When you ask for decimal places, `round`, `ceil` and `floor` can return it unchanged. The patch updates the shared helper in the standalone modules and the full Lodash build.",
     action: "roundValue(308, 1)",
     observation: "String(rounded)",
     actual: "NaN",
@@ -975,6 +975,18 @@ index 88be5df..60caa7f 100644
 +    }
      if (precision && nativeIsFinite(number)) {
        // Shift with exponential notation to avoid floating-point issues.
+diff --git a/lodash.js b/lodash.js
+index 8634cab..1098017 100644
+--- a/lodash.js
++++ b/lodash.js
+@@ -5510,4 +5510,7 @@
+         number = toNumber(number);
+         precision = precision == null ? 0 : nativeMin(toInteger(precision), 292);
++        if (precision > 0 && number % 1 === 0) {
++          return number;
++        }
+         if (precision && nativeIsFinite(number)) {
+           // Shift with exponential notation to avoid floating-point issues.
 `,
   },
   {
