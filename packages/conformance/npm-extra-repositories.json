@@ -118,5 +118,35 @@
     "name": "timeago.js",
     "repository": "https://github.com/hustcc/timeago.js.git",
     "commit": "64fddbeee58878d319c793288bed86eacbcfd21f"
+  },
+  {
+    "name": "duration-fns",
+    "repository": "https://github.com/dlevs/duration-fns.git",
+    "commit": "6929ecdd3c518cdbab03744b26ed58773edd9f91"
+  },
+  {
+    "name": "duration-js",
+    "repository": "https://github.com/icholy/Duration.js.git",
+    "commit": "0fc20e33df9efa9f7e0ba615576ebb8316924974"
+  },
+  {
+    "name": "calendar-link",
+    "repository": "https://github.com/AnandChowdhary/calendar-link.git",
+    "commit": "07d42e33babf7d744fc3adae9c7cd7dfd0d1ef46"
+  },
+  {
+    "name": "mnemonist",
+    "repository": "https://github.com/yomguithereal/mnemonist.git",
+    "commit": "aa77755152c2b885f716dc0c923ca54ecfd1675b"
+  },
+  {
+    "name": "remeda",
+    "repository": "https://github.com/remeda/remeda.git",
+    "commit": "b7d47c0acee6a7ae55f1e2312d275e50a0612e73"
+  },
+  {
+    "name": "chroma-js",
+    "repository": "https://github.com/gka/chroma.js.git",
+    "commit": "c6f893a6e3bb83b3b03d397ceffd326cf818cd02"
   }
 ]

@@ -597,7 +597,8 @@ doesExist = TRUE
 State 2: <checkJanuary(1)>
 doesExist = FALSE`,
     states: 1,
-    model: `import { isExists } from "./package/pkgs/core/src/isExists/index.ts";
+    bundle: "browser",
+    model: `import { isExists } from "./module.js";
 
 let doesExist = true;
 
@@ -6149,6 +6150,876 @@ index 3edbd41..9701784 100644
 +  const relDate = relativeDate === undefined ? new Date() : toDate(relativeDate);
    return (+relDate - +toDate(date)) / 1000;
  }
+`,
+  },
+  {
+    name: "duration-fns",
+    version: "3.0.2",
+    file: "src/toString.ts",
+    line: 46,
+    project: "duration-fns",
+    title: "duration-fns turned a week early into a week late",
+    summary: "Formatting `{ weeks: -1 }` produced `P1W`. Parsing it back gave positive one week.",
+    example:
+      "A planner schedules a reminder one week before an event. Saving the offset and reading it back moved the reminder to a week after the event. Expressing the same offset as seven negative days kept it before the event.",
+    cause:
+      "The formatter took the absolute value of every negative duration and saved the sign for later. It returned early for a whole number of weeks, before it restored the sign. The patch includes the saved sign in that return value.",
+    action: "schedule(false, 1)",
+    observation: "offset",
+    actual: 1,
+    expected: -1,
+    invariant: "sameOffset",
+    property:
+      "The model saves offsets of one and two weeks before and after an event. Reading them back must preserve their sign and size.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ offset = 0
+/\ expected = 0
+
+State 2: <schedule(FALSE,1)>
+/\ offset = 1
+/\ expected = -1`,
+    states: 5,
+    bundle: "browser",
+    entry: "src/index.ts",
+    model: `import { parse, toString } from "./module.js";
+
+let offset = 0;
+let expected = 0;
+
+export const schedule = (after: boolean, weeks: 1 | 2) => {
+  expected = after ? weeks : -weeks;
+  offset = parse(toString({ weeks: expected })).weeks;
+};
+
+export const sameOffset = () => offset === expected;`,
+    patch: `diff --git a/src/toString.ts b/src/toString.ts
+index d733189..4216986 100644
+--- a/src/toString.ts
++++ b/src/toString.ts
+@@ -44,5 +44,5 @@ export const toString = (
+ \t// Weeks should not be included in the output, unless it is the only unit.
+ \tif (getUnitCount(parsed) === 1 && parsed.weeks !== 0) {
+-\t\treturn \`P\${parsed.weeks}W\`;
++\t\treturn \`\${isAllNegative ? '-' : ''}P\${parsed.weeks}W\`;
+ \t}
+\x20
+`,
+  },
+  {
+    name: "duration-js",
+    version: "4.0.0",
+    file: "duration.js",
+    line: 156,
+    project: "duration-js",
+    title: "duration-js dropped a millisecond from 1.001 seconds",
+    summary:
+      '`new Duration("1.001s")` gave 1,000 milliseconds. Writing the duration as `1s1ms` gave 1,001.',
+    example:
+      "A subtitle starts one millisecond after the first second. The editor writes that offset as `1.001s`. Reading it back placed the subtitle at exactly one second. The two spellings of the same time should agree.",
+    cause:
+      "Multiplying the JavaScript number 1.001 by 1,000 gives `1000.9999999999999`. The parser discarded the fraction. The patch shifts the decimal point in the input text before converting it to a number. For minutes and larger units it then multiplies by the number of seconds in that unit.",
+    action: "start(1)",
+    observation: "milliseconds",
+    actual: 1000,
+    expected: 1001,
+    invariant: "sameStart",
+    property:
+      "The model reads three offsets in seconds and compares the result with the requested number of milliseconds.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ milliseconds = 0
+/\ expected = 0
+
+State 2: <start(1)>
+/\ milliseconds = 1000
+/\ expected = 1001`,
+    states: 4,
+    model: `import Duration from "./package/duration.js";
+
+let milliseconds = 0;
+let expected = 0;
+
+export const start = (extra: 1 | 4 | 5) => {
+  milliseconds = new Duration("1.00" + extra + "s").milliseconds();
+  expected = 1000 + extra;
+};
+
+export const sameStart = () => milliseconds === expected;`,
+    patch: `diff --git a/duration.js b/duration.js
+index 1ac3b99..f0e3b78 100644
+--- a/duration.js
++++ b/duration.js
+@@ -143,5 +143,7 @@ var Duration = (function () {
+\x20
+             unit  = match[2];
+-            value = Math.abs(parseFloat(match[1]));
++            var scale = unitMap[unit];
++            var shift = scale >= second;
++            value = Math.abs(parseFloat(shift ? match[1] + "e3" : match[1]));
+             count++;
+\x20
+@@ -150,9 +152,9 @@ var Duration = (function () {
+             }
+\x20
+-            if (typeof unitMap[unit] === "undefined") {
++            if (typeof scale === "undefined") {
+               throw new Error("invalid unit: " + unit);
+             }
+\x20
+-            total += value * unitMap[unit];
++            total += value * (shift ? scale / second : scale);
+         }
+\x20
+`,
+  },
+  {
+    name: "calendar-link",
+    version: "2.12.0",
+    file: "src/index.ts",
+    line: 54,
+    project: "calendar-link",
+    title: "calendar-link shortened a one-hour event to zero minutes",
+    summary:
+      "A New Year's Eve event ran from 23:00 to midnight UTC. Its duration disappeared when the end time was the timestamp `0`.",
+    example:
+      "A calendar imports a concert from December 31, 1969. It starts at 23:00 UTC and ends an hour later, at the Unix epoch. The [event format](https://github.com/AnandChowdhary/calendar-link/blob/07d42e33babf7d744fc3adae9c7cd7dfd0d1ef46/README.md#L47-L49) accepts a timestamp or a Date. Passing `new Date(0)` gave an hour. Passing `0` set the end to 23:00.",
+    cause:
+      "The condition treated zero as false. Zero took the path for events with no end time or duration. That path reused the start. The patch tests for a missing end time explicitly.",
+    action: "schedule(60, false)",
+    observation: "lengthMinutes",
+    actual: 0,
+    expected: 60,
+    invariant: "keepsLength",
+    property:
+      "The model creates events of 60 and 90 minutes. Each must keep its length when the end is a timestamp or a Date.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ lengthMinutes = 0
+/\ expected = 0
+
+State 2: <schedule(60,FALSE)>
+/\ lengthMinutes = 0
+/\ expected = 60`,
+    states: 3,
+    bundle: "browser",
+    dependencies: ["dayjs@1.11.23"],
+    model: `import { eventify } from "./module.js";
+
+let lengthMinutes = 0;
+let expected = 0;
+
+export const schedule = (minutes: 60 | 90, asDate: boolean) => {
+  const event = eventify({
+    title: "New Year's Eve",
+    start: -minutes * 60000,
+    end: asDate ? new Date(0) : 0,
+  });
+  lengthMinutes = event.endTime.diff(event.startTime, "minute");
+  expected = minutes;
+};
+
+export const keepsLength = () => lengthMinutes === expected;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 053480b..dbbfb27 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -52,5 +52,5 @@ export const eventify = (event: CalendarEvent, toUtc: boolean = true): Normalize
+   const { start, end, duration, ...rest } = event;
+   const startTime = parseDate(start, event.allDay, toUtc);
+-  const endTime = end
++  const endTime = end != null
+     ? parseDate(end, event.allDay, toUtc)
+     : (() => {
+`,
+  },
+  {
+    name: "mnemonist",
+    version: "0.40.8",
+    file: "circular-buffer.js",
+    line: 119,
+    project: "Mnemonist",
+    title: "A two-slot buffer in Mnemonist returned three readings",
+    summary:
+      "Loading `[1, 2, 3]` into a circular buffer of length two gave `[1, 2, 1]`. Adding each reading with `push` gave `[2, 3]`.",
+    example:
+      "A chart shows the two most recent readings. Initializing the chart with three readings repeated the oldest one and dropped the newest. The buffer reported three entries even though it had only two slots.",
+    cause:
+      "The array shortcut copied every input and set the size to the input length. Reading a third item wrapped around to the first slot. The patch keeps the shortcut when the input fits. It sends longer inputs through `push`, which already replaces the oldest entry. That path called a missing helper, so the patch also exposes the iterator that the module already imports.",
+    action: "load(2)",
+    observation: "readings",
+    actual: "1,2,1",
+    expected: "2,3",
+    invariant: "keepsLatest",
+    property:
+      "The model gives a buffer two, three or four slots and loads three readings. It must return the readings that fit, starting with the oldest one it kept.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ readings = ""
+/\ expected = ""
+
+State 2: <load(2)>
+/\ readings = "1,2,1"
+/\ expected = "2,3"`,
+    states: 3,
+    bundle: "browser",
+    dependencies: ["obliterator@2.0.5"],
+    model: `import CircularBuffer from "./module.js";
+
+let readings = "";
+let expected = "";
+
+export const load = (capacity: 2 | 3 | 4) => {
+  const values = [1, 2, 3];
+  const buffer = CircularBuffer.from(values, Array, capacity);
+  readings = buffer.toArray().join(",");
+  expected = values.slice(-capacity).join(",");
+};
+
+export const keepsLatest = () => readings === expected;`,
+    patch: `diff --git a/circular-buffer.js b/circular-buffer.js
+index 01f7694..67de2b8 100644
+--- a/circular-buffer.js
++++ b/circular-buffer.js
+@@ -117,5 +117,5 @@ CircularBuffer.from = function(iterable, ArrayClass, capacity) {
+   var buffer = new CircularBuffer(ArrayClass, capacity);
+\x20
+-  if (iterables.isArrayLike(iterable)) {
++  if (iterables.isArrayLike(iterable) && iterable.length <= capacity) {
+     var i, l;
+\x20
+diff --git a/utils/iterables.js b/utils/iterables.js
+index d95f701..aa71a11 100644
+--- a/utils/iterables.js
++++ b/utils/iterables.js
+@@ -88,4 +88,5 @@ function toArrayWithIndices(target) {
+  * Exporting.
+  */
++exports.forEach = forEach;
+ exports.isArrayLike = isArrayLike;
+ exports.guessLength = guessLength;
+`,
+  },
+  {
+    name: "remeda",
+    version: "2.62.4",
+    file: "packages/remeda/src/median.ts",
+    line: 76,
+    project: "Remeda",
+    title: "A second copy of the same number made the median infinite",
+    summary: "Remeda returned `1e308` for one reading and `Infinity` for two identical readings.",
+    example:
+      "The median of two equal values is the value itself. `median([1e308, 1e308])` returned a number larger than either input. Two copies of the negative value gave `-Infinity`.",
+    cause:
+      "Remeda added the two middle values before dividing by two. The sum exceeded the largest finite number in JavaScript. The patch halves the inputs first when their sum overflows. It keeps the original calculation for finite sums so tiny values survive the division.",
+    action: "repeat(false, false)",
+    observation: "isSame",
+    actual: false,
+    expected: true,
+    invariant: "keepsValue",
+    property:
+      "The model repeats a positive or negative value twice or three times. The median must equal the repeated value.",
+    trace: String.raw`State 1: <Initial predicate>
+isSame = TRUE
+
+State 2: <repeat(FALSE,FALSE)>
+isSame = FALSE`,
+    states: 1,
+    bundle: "browser",
+    model: `import { median } from "./module.js";
+
+let isSame = true;
+
+export const repeat = (negative: boolean, odd: boolean) => {
+  const value = negative ? -1e308 : 1e308;
+  const readings = odd ? [value, value, value] : [value, value];
+  isSame = median(readings) === value;
+};
+
+export const keepsValue = () => isSame;`,
+    patch: `diff --git a/packages/remeda/src/median.ts b/packages/remeda/src/median.ts
+index 9bb8955..1bff509 100644
+--- a/packages/remeda/src/median.ts
++++ b/packages/remeda/src/median.ts
+@@ -74,4 +74,7 @@ function medianImplementation<T extends IterableContainer<number>>(
+   const middleIndex = sortedData.length / 2;
+\x20
+-  return (sortedData[middleIndex]! + sortedData[middleIndex - 1]!) / 2;
++  const lower = sortedData[middleIndex - 1]!;
++  const upper = sortedData[middleIndex]!;
++  const sum = lower + upper;
++  return Number.isFinite(sum) ? sum / 2 : lower / 2 + upper / 2;
+ }
+`,
+  },
+  {
+    name: "chroma-js",
+    version: "3.3.0",
+    file: "src/generator/scale.js",
+    line: 212,
+    project: "Chroma.js",
+    title: "A color scale kept the old midpoint",
+    summary:
+      "After a chart moved its midpoint from 25 to 50, Chroma.js still painted 25 in the middle shade.",
+    example:
+      "A chart maps 0 to black, 25 to gray and 100 to white. Call `scale.domain([0, 100])` to space the shades evenly. The scale still gives 25 the color `#808080`. A new scale gives it `#404040`.",
+    cause:
+      "Chroma.js kept the previous mapping for uneven intervals. When the chart supplied a color for each stop, the scale could also reuse a color it had already computed. The patch clears both the mapping and the saved colors when the domain changes.",
+    action: "redraw(false, false)",
+    observation: "shade",
+    actual: "#808080",
+    expected: "#404040",
+    invariant: "matchesNewScale",
+    property:
+      "The model changes the domain of a gradient with two or three colors. Whether the chart read a color before the change or not, the result must match a new scale.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ shade = ""
+/\ expected = ""
+
+State 2: <redraw(FALSE,FALSE)>
+/\ shade = "#808080"
+/\ expected = "#404040"`,
+    states: 2,
+    bundle: "browser",
+    entry: "index.js",
+    model: `import chroma from "./module.js";
+
+let shade = "";
+let expected = "";
+
+export const redraw = (middle: boolean, read: boolean) => {
+  const colors = middle ? ["black", "gray", "white"] : ["black", "white"];
+  const scale = chroma.scale(colors).domain([0, 25, 100]);
+  if (read) scale(25);
+  shade = scale.domain([0, 100])(25).hex();
+  expected = chroma.scale(colors).domain([0, 100])(25).hex();
+};
+
+export const matchesNewScale = () => shade === expected;`,
+    patch: `diff --git a/src/generator/scale.js b/src/generator/scale.js
+index bd00d42..79eaeb1 100644
+--- a/src/generator/scale.js
++++ b/src/generator/scale.js
+@@ -210,4 +210,6 @@ export default function (colors) {
+         _min = domain[0];
+         _max = domain[domain.length - 1];
++        resetCache();
++        tMapDomain = (t) => t;
+         _pos = [];
+         const k = _colors.length;
+`,
+  },
+  {
+    name: "lodash",
+    version: "4.18.1",
+    slug: "lodash-map",
+    file: "_equalByTag.js",
+    line: 96,
+    project: "Lodash",
+    title: "Lodash treated a map key and its value as interchangeable",
+    summary: "`isEqual` said a map from `red` to `blue` matched a map from `blue` to `red`.",
+    example:
+      "Two maps describe different color substitutions. One replaces red with blue. The other replaces blue with red. A lookup for red succeeds only in the first map, yet Lodash said the maps were equal.",
+    cause:
+      "Lodash compares maps as lists of key and value pairs. It ignored the order of the pairs and then ignored the order inside each pair. The patch limits the unordered comparison to the list of entries. It also preserves the order of arrays inside sets.",
+    action: "compare(true, false)",
+    observation: "isEqualMap",
+    actual: true,
+    expected: false,
+    invariant: "respectsKeys",
+    property:
+      "Node swaps a key with its value and changes the insertion order of two entries. The model checks that only the swap changes the result.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isEqualMap = TRUE
+/\ swapped = FALSE
+
+State 2: <compare(TRUE,FALSE)>
+/\ isEqualMap = TRUE
+/\ swapped = TRUE`,
+    states: 2,
+    record: `import isEqual from "./package/isEqual.js";
+
+const original = new Map([["red", "blue"], ["gold", "green"]]);
+const results = [false, true].map((swap) => {
+  const pair = swap ? ["blue", "red"] : ["red", "blue"];
+  const entries = [pair, ["gold", "green"]];
+  return [isEqual(original, new Map(entries)), isEqual(original, new Map(entries.reverse()))];
+});
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let isEqualMap = true;
+let swapped = false;
+
+export const compare = (swap: boolean, reverse: boolean) => {
+  swapped = swap;
+  isEqualMap = outputs[swap ? 1 : 0][reverse ? 1 : 0];
+};
+
+export const respectsKeys = () => isEqualMap === !swapped;`,
+    patch: `diff --git a/_equalByTag.js b/_equalByTag.js
+index 71919e8..d440e26 100644
+--- a/_equalByTag.js
++++ b/_equalByTag.js
+@@ -94,9 +94,10 @@ function equalByTag(object, other, tag, bitmask, customizer, equalFunc, stack) {
+         return stacked == other;
+       }
+-      bitmask |= COMPARE_UNORDERED_FLAG;
+-
+       // Recursively compare objects (susceptible to call stack limits).
+       stack.set(object, other);
+-      var result = equalArrays(convert(object), convert(other), bitmask, customizer, equalFunc, stack);
++      var result = equalArrays(convert(object), convert(other),
++        bitmask | COMPARE_UNORDERED_FLAG, customizer, function(value, otherValue) {
++          return equalFunc(value, otherValue, bitmask, customizer, stack);
++        }, stack);
+       stack['delete'](object);
+       return result;
+diff --git a/lodash.js b/lodash.js
+index 8634cab..555c404 100644
+--- a/lodash.js
++++ b/lodash.js
+@@ -5832,9 +5832,10 @@
+             return stacked == other;
+           }
+-          bitmask |= COMPARE_UNORDERED_FLAG;
+-
+           // Recursively compare objects (susceptible to call stack limits).
+           stack.set(object, other);
+-          var result = equalArrays(convert(object), convert(other), bitmask, customizer, equalFunc, stack);
++          var result = equalArrays(convert(object), convert(other),
++            bitmask | COMPARE_UNORDERED_FLAG, customizer, function(value, otherValue) {
++              return equalFunc(value, otherValue, bitmask, customizer, stack);
++            }, stack);
+           stack['delete'](object);
+           return result;
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    slug: "date-fns-week",
+    file: "pkgs/core/src/parseISO/index.ts",
+    line: 296,
+    project: "date-fns",
+    title: "date-fns put a nonexistent week in the next year",
+    summary:
+      "`parseISO` turned the Monday of week 53 in 2021 into January 3, 2022. The 2021 ISO calendar had only 52 weeks.",
+    example:
+      "A timesheet lists 2021-W53-1. The date-fns function `getISOWeeksInYear` counts 52 weeks for 2021. Yet `parseISO` accepted the entry and returned the first Monday of the next ISO year.",
+    cause:
+      "The parser allowed 53 weeks in every year. An ISO week belongs to the year that contains its Thursday. The patch checks that Thursday before accepting week 53.",
+    action: "parse(2021, 1)",
+    observation: "isValid",
+    actual: true,
+    expected: false,
+    invariant: "hasWeek",
+    property:
+      "The model tries the first and last days of week 53 in 2020 and 2021. Both dates exist in the 2020 ISO calendar. Neither exists in 2021.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isValid = FALSE
+/\ hasExtraWeek = FALSE
+
+State 2: <parse(2021,1)>
+/\ isValid = TRUE
+/\ hasExtraWeek = FALSE`,
+    states: 5,
+    bundle: "browser",
+    model: `import { parseISO } from "./module.js";
+
+let isValid = false;
+let hasExtraWeek = false;
+
+export const parse = (year: 2020 | 2021, day: 1 | 7) => {
+  const result = parseISO(year + "-W53-" + day);
+  isValid = !Number.isNaN(result.getTime());
+  hasExtraWeek = year === 2020;
+};
+
+export const hasWeek = () => isValid === hasExtraWeek;`,
+    patch: `diff --git a/pkgs/core/src/parseISO/index.ts b/pkgs/core/src/parseISO/index.ts
+index 6e14711..0307909 100644
+--- a/pkgs/core/src/parseISO/index.ts
++++ b/pkgs/core/src/parseISO/index.ts
+@@ -293,6 +293,7 @@ function validateDayOfYearDate(year: number, dayOfYear: number): boolean {
+ }
+\x20
+-function validateWeekDate(_year: number, week: number, day: number): boolean {
+-  return week >= 1 && week <= 53 && day >= 0 && day <= 6;
++function validateWeekDate(year: number, week: number, day: number): boolean {
++  if (week < 1 || week > 53 || day < 0 || day > 6) return false;
++  return week !== 53 || dayOfISOWeekYear(year, week, 3).getUTCFullYear() === year;
+ }
+\x20
+`,
+  },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    slug: "dayjs-weeks",
+    file: "src/plugin/duration/index.js",
+    line: 264,
+    project: "Day.js",
+    title: "Adding a week left the date unchanged in Day.js",
+    summary:
+      "Day.js counted seven days in `P1W` but skipped the week when it added the duration to a date.",
+    example:
+      "A reminder starts on January 1. Adding `dayjs.duration({ weeks: 1 })` should move it to January 8. It stayed on January 1. Passing seven days instead moved it to January 8.",
+    cause:
+      "The duration plugin stores weeks separately from days. Its date arithmetic read the days and skipped the weeks. The patch adds seven days for each explicit week. It leaves durations already expressed in days alone.",
+    action: "move(false, false)",
+    observation: "days",
+    actual: 0,
+    expected: 7,
+    invariant: "movesOneWeek",
+    property:
+      "Node adds and subtracts a week as an object and as an ISO duration. The model checks that the date moves seven days in the requested direction.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ days = 0
+/\ expected = 0
+
+State 2: <move(FALSE,FALSE)>
+/\ days = 0
+/\ expected = 7`,
+    states: 3,
+    bundle: "browser",
+    dependencies: ["dayjs@1.11.23"],
+    record: `import duration from "./module.js";
+import dayjs from "dayjs";
+
+dayjs.extend(duration);
+const start = dayjs("2024-01-01");
+const results = [dayjs.duration({ weeks: 1 }), dayjs.duration("P1W")].map((week) => [
+  start.add(week).diff(start, "day"),
+  start.subtract(week).diff(start, "day"),
+]);
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let days = 0;
+let expected = 0;
+
+export const move = (iso: boolean, subtract: boolean) => {
+  days = outputs[iso ? 1 : 0][subtract ? 1 : 0];
+  expected = subtract ? -7 : 7;
+};
+
+export const movesOneWeek = () => days === expected;`,
+    patch: `diff --git a/src/plugin/duration/index.js b/src/plugin/duration/index.js
+index 5aaacee..d7ef041 100644
+--- a/src/plugin/duration/index.js
++++ b/src/plugin/duration/index.js
+@@ -262,5 +262,5 @@ const manipulateDuration = (date, duration, k) =>
+   date.add(duration.years() * k, 'y')
+     .add(duration.months() * k, 'M')
+-    .add(duration.days() * k, 'd')
++    .add((duration.days() + (duration.$d.weeks || 0) * 7) * k, 'd')
+     .add(duration.hours() * k, 'h')
+     .add(duration.minutes() * k, 'm')
+`,
+  },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    slug: "dayjs-seconds",
+    file: "src/plugin/duration/index.js",
+    line: 268,
+    project: "Day.js",
+    title: "Day.js added half a second twice",
+    summary:
+      "Adding a duration of `PT1.5S` advanced the clock by two seconds. Adding 1,500 milliseconds advanced it by the right amount.",
+    example:
+      'A timer uses `dayjs.duration("PT1.5S")`. The duration reports 1,500 milliseconds. Adding it to midnight moves the clock to 00:00:02.000, half a second late.',
+    cause:
+      "For this input, `seconds()` returns 1.5. Day.js added those seconds and then added the 500 milliseconds that `milliseconds()` extracted from the total. The patch adds only the milliseconds stored separately from the seconds.",
+    action: "advance(false, false)",
+    observation: "elapsed",
+    actual: 1000,
+    expected: 500,
+    invariant: "countsFractionOnce",
+    property:
+      "Node adds and subtracts durations of half a second and one and a half seconds. The model checks the elapsed time in milliseconds.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ elapsed = 0
+/\ expected = 0
+
+State 2: <advance(FALSE,FALSE)>
+/\ elapsed = 1000
+/\ expected = 500`,
+    states: 5,
+    bundle: "browser",
+    dependencies: ["dayjs@1.11.23"],
+    record: `import duration from "./module.js";
+import dayjs from "dayjs";
+
+dayjs.extend(duration);
+const start = dayjs(0);
+const results = ["PT0.5S", "PT1.5S"].map((text) => {
+  const interval = dayjs.duration(text);
+  return [start.add(interval).valueOf(), start.subtract(interval).valueOf()];
+});
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let elapsed = 0;
+let expected = 0;
+
+export const advance = (longer: boolean, subtract: boolean) => {
+  elapsed = outputs[longer ? 1 : 0][subtract ? 1 : 0];
+  expected = (longer ? 1500 : 500) * (subtract ? -1 : 1);
+};
+
+export const countsFractionOnce = () => elapsed === expected;`,
+    patch: `diff --git a/src/plugin/duration/index.js b/src/plugin/duration/index.js
+index 5aaacee..322adad 100644
+--- a/src/plugin/duration/index.js
++++ b/src/plugin/duration/index.js
+@@ -266,5 +266,5 @@ const manipulateDuration = (date, duration, k) =>
+     .add(duration.minutes() * k, 'm')
+     .add(duration.seconds() * k, 's')
+-    .add(duration.milliseconds() * k, 'ms')
++    .add((duration.$d.milliseconds || 0) * k, 'ms')
+\x20
+ export default (option, Dayjs, dayjs) => {
+`,
+  },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    slug: "dayjs-sign",
+    file: "src/plugin/duration/index.js",
+    line: 87,
+    project: "Day.js",
+    title: "A negative duration came back positive in Day.js",
+    summary:
+      "Day.js wrote a one-second lead as `-PT1S`. When it read the same text, the lead became a one-second delay.",
+    example:
+      "Save a reminder offset of minus 60 seconds with `toISOString()`. Day.js writes `-PT1M`. Reading the offset back gives 60 seconds, moving the reminder two minutes later.",
+    cause:
+      "The parser captured the leading sign but skipped it when reading the numbers. The patch applies that sign to each component before calculating the total.",
+    action: "restore(false, false)",
+    observation: "seconds",
+    actual: 1,
+    expected: -1,
+    invariant: "keepsOffset",
+    property:
+      "Node writes and reads offsets of one second and one minute in both directions. The model checks that the number of seconds survives the round trip.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ seconds = 0
+/\ expected = 0
+
+State 2: <restore(FALSE,FALSE)>
+/\ seconds = 1
+/\ expected = -1`,
+    states: 5,
+    bundle: "browser",
+    dependencies: ["dayjs@1.11.23"],
+    record: `import duration from "./module.js";
+import dayjs from "dayjs";
+
+dayjs.extend(duration);
+const results = [-1, -60, 1, 60].map((value) => {
+  const saved = dayjs.duration(value, "seconds").toISOString();
+  return dayjs.duration(saved).asSeconds();
+});
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let seconds = 0;
+let expected = 0;
+
+export const restore = (positive: boolean, minute: boolean) => {
+  seconds = outputs[(positive ? 2 : 0) + (minute ? 1 : 0)];
+  expected = (positive ? 1 : -1) * (minute ? 60 : 1);
+};
+
+export const keepsOffset = () => seconds === expected;`,
+    patch: `diff --git a/src/plugin/duration/index.js b/src/plugin/duration/index.js
+index 5aaacee..a55a3b2 100644
+--- a/src/plugin/duration/index.js
++++ b/src/plugin/duration/index.js
+@@ -85,5 +85,6 @@ class Duration {
+       if (d) {
+         const properties = d.slice(2)
+-        const numberD = properties.map(value => (value != null ? Number(value) : 0));
++        const sign = d[1] === '-' ? -1 : 1
++        const numberD = properties.map(value => (value != null ? sign * Number(value) : 0));
+         [
+           this.$d.years,
+`,
+  },
+  {
+    name: "zod",
+    version: "4.6.7",
+    slug: "zod-order",
+    file: "packages/zod/src/v4/core/schemas.ts",
+    line: 3503,
+    project: "Zod",
+    title: "Zod reordered a map while parsing it",
+    summary:
+      "An async transform returned every key unchanged. Whichever key finished first appeared first in the result.",
+    example:
+      "A palette lists red before blue. The transform for red waits one extra turn. Zod then returns blue before red. The same timing changes the order of a set. If two keys become the same key, it can even change which value the map keeps.",
+    cause:
+      "Zod inserted each entry as soon as its promise resolved. The patch lets the transforms run together and applies their results in input order. It keeps the synchronous path for entries before the first promise.",
+    action: "palette(false, false)",
+    observation: "order",
+    actual: "blue,red",
+    expected: "red,blue",
+    invariant: "keepsOrder",
+    property:
+      "Node parses a map and a set, making either red or blue finish last. The model checks that an identity transform preserves the original order.",
+    trace: String.raw`State 1: <Initial predicate>
+order = "red,blue"
+
+State 2: <palette(FALSE,FALSE)>
+order = "blue,red"`,
+    states: 1,
+    bundle: "browser",
+    entry: "packages/zod/src/v4/classic/schemas.ts",
+    record: `import { map, number, set, string } from "./module.js";
+
+const results = [];
+for (const slow of ["red", "blue"]) {
+  const color = string().transform(async (value) => {
+    if (value === slow) await Promise.resolve();
+    return value;
+  });
+  const input = new Map([["red", 1], ["blue", 2]]);
+  const colors = await map(color, number()).parseAsync(input);
+  const names = await set(color).parseAsync(new Set(input.keys()));
+  results.push([Array.from(colors.keys()).join(","), Array.from(names).join(",")]);
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let order = "red,blue";
+
+export const palette = (delayBlue: boolean, useSet: boolean) => {
+  order = outputs[delayBlue ? 1 : 0][useSet ? 1 : 0];
+};
+
+export const keepsOrder = () => order === "red,blue";`,
+    patch: `diff --git a/packages/zod/src/v4/core/schemas.ts b/packages/zod/src/v4/core/schemas.ts
+index 2991ecb..4d6e63d 100644
+--- a/packages/zod/src/v4/core/schemas.ts
++++ b/packages/zod/src/v4/core/schemas.ts
+@@ -3486,5 +3486,5 @@ export const $ZodMap: core.$constructor<$ZodMap> = /*@__PURE__*/ core.$construct
+     }
+\x20
+-    const proms: Promise<any>[] = [];
++    const proms: Promise<() => void>[] = [];
+     payload.value = memo ? memo.alloc(inst, payload, new Map(), ctx) : new Map();
+     const abortEarly = ctx?.abortEarly;
+@@ -3499,7 +3499,7 @@ export const $ZodMap: core.$constructor<$ZodMap> = /*@__PURE__*/ core.$construct
+       const valueResult = def.valueType._zod.run({ value: value, issues: [] }, ctx);
+\x20
+-      if (keyResult instanceof Promise || valueResult instanceof Promise) {
++      if (proms.length || keyResult instanceof Promise || valueResult instanceof Promise) {
+         proms.push(
+-          Promise.all([keyResult, valueResult]).then(([keyResult, valueResult]) => {
++          Promise.all([keyResult, valueResult]).then(([keyResult, valueResult]) => () => {
+             handleMapResult(keyResult, valueResult, payload, key, input, inst, ctx);
+           })
+@@ -3510,5 +3510,10 @@ export const $ZodMap: core.$constructor<$ZodMap> = /*@__PURE__*/ core.$construct
+     }
+\x20
+-    if (proms.length) return Promise.all(proms).then(() => payload);
++    if (proms.length) {
++      return Promise.all(proms).then((writes) => {
++        for (const write of writes) write();
++        return payload;
++      });
++    }
+     return payload;
+   };
+@@ -3598,5 +3603,5 @@ export const $ZodSet: core.$constructor<$ZodSet> = /*@__PURE__*/ core.$construct
+     }
+\x20
+-    const proms: Promise<any>[] = [];
++    const proms: Promise<() => void>[] = [];
+     payload.value = memo ? memo.alloc(inst, payload, new Set(), ctx) : new Set();
+     const abortEarly = ctx?.abortEarly;
+@@ -3608,10 +3613,15 @@ export const $ZodSet: core.$constructor<$ZodSet> = /*@__PURE__*/ core.$construct
+       }
+       const result = def.valueType._zod.run({ value: item, issues: [] }, ctx);
+-      if (result instanceof Promise) {
+-        proms.push(result.then((result) => handleSetResult(result, payload)));
++      if (proms.length || result instanceof Promise) {
++        proms.push(Promise.resolve(result).then((item) => () => handleSetResult(item, payload)));
+       } else handleSetResult(result, payload);
+     }
+\x20
+-    if (proms.length) return Promise.all(proms).then(() => payload);
++    if (proms.length) {
++      return Promise.all(proms).then((writes) => {
++        for (const write of writes) write();
++        return payload;
++      });
++    }
+     return payload;
+   };
+`,
+  },
+  {
+    name: "semver",
+    version: "7.8.6",
+    slug: "semver-minimum",
+    file: "ranges/min-version.js",
+    line: 52,
+    project: "semver",
+    title: "semver missed the only version in a range",
+    summary:
+      "`2.0.0` matched the range `>1.0.0 <1.0.1 || 2.0.0`, yet `minVersion` returned `null`.",
+    example:
+      "The first alternative leaves no room for a stable release. The second allows 2.0.0. You can check that version with `satisfies` and get `true`. Asking for the minimum of the same range gives no version at all.",
+    cause:
+      "semver chose the lowest candidate before checking whether the range allowed it. It picked 1.0.1, rejected it and stopped. The patch checks candidates before letting them replace the current minimum.",
+    action: "choose(false, false)",
+    observation: "minimum",
+    actual: "none",
+    expected: "2.0.0",
+    invariant: "findsRelease",
+    property:
+      "The model puts an empty interval before or after a single release. Whichever order it uses, that release must be the minimum.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ minimum = ""
+/\ expected = ""
+
+State 2: <choose(FALSE,FALSE)>
+/\ minimum = "none"
+/\ expected = "2.0.0"`,
+    states: 9,
+    model: `import minVersion from "./package/ranges/min-version.js";
+
+let minimum = "";
+let expected = "";
+
+export const choose = (reverse: boolean, newer: boolean) => {
+  expected = newer ? "3.0.0" : "2.0.0";
+  const empty = ">1.0.0 <1.0.1";
+  const range = reverse ? expected + " || " + empty : empty + " || " + expected;
+  minimum = minVersion(range)?.version ?? "none";
+};
+
+export const findsRelease = () => minimum === expected;`,
+    patch: `diff --git a/ranges/min-version.js b/ranges/min-version.js
+index 09a65aa..95c30b2 100644
+--- a/ranges/min-version.js
++++ b/ranges/min-version.js
+@@ -50,14 +50,10 @@ const minVersion = (range, loose) => {
+       }
+     })
+-    if (setMin && (!minver || gt(minver, setMin))) {
++    if (setMin && (!minver || gt(minver, setMin)) && range.test(setMin)) {
+       minver = setMin
+     }
+   }
+\x20
+-  if (minver && range.test(minver)) {
+-    return minver
+-  }
+-
+-  return null
++  return minver
+ }
+ module.exports = minVersion
 `,
   },
 ];

@@ -24,18 +24,9 @@ for (const study of NPM_STUDIES) {
     fileSystem.writeFileSync(join(directory, "package.json"), '{"private":true,"type":"module"}\n');
     const source = join(directory, "package");
     execFileSync("git", ["clone", "--quiet", "--no-checkout", repository.directory, source]);
-    execFileSync(
-      "git",
-      [
-        "restore",
-        "--source",
-        repository.commit,
-        "--worktree",
-        "--",
-        study.name === "date-fns" ? study.file : ".",
-      ],
-      { cwd: source },
-    );
+    execFileSync("git", ["restore", "--source", repository.commit, "--worktree", "--", "."], {
+      cwd: source,
+    });
     if (study.dependencies)
       execFileSync("pnpm", ["add", "--ignore-scripts", ...study.dependencies], { cwd: directory });
     fileSystem.writeFileSync(join(directory, "model.ts"), study.model);
