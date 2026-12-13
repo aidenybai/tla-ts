@@ -47,6 +47,7 @@ import {
   getSubstituteClosure,
   getUncachedDefinitions,
   getUnchangedVariables,
+  hasCachedValue,
   mapBoundSets,
   NULL_STATE,
   toKeepLazyContext,
@@ -748,7 +749,8 @@ const visitDefined = (
       binding?.kind === "Thunk" &&
       (replay.isEnabled
         ? !binding.isReleased
-        : (binding.cache === undefined || getLetDefinition(expression.name, scope) !== undefined) &&
+        : (!hasCachedValue(binding, context) ||
+            getLetDefinition(expression.name, scope) !== undefined) &&
           getBodyLiteral(binding.expression, replay.environment) === undefined)
     ) {
       const thunkNode = replay.coverage?.values.get(binding) ?? node;
@@ -1167,8 +1169,8 @@ const visitApplication = (
         }
         return visit(replay, body, items, scope, partial, node);
       };
-      // TLC's enabled reports the costs of a CASE's guards and arms into the CASE, not their $Pair.
-      return replay.isEnabled && replay.coverage && node >= 0
+      // TLC's enabled and getInitStates report the costs of a CASE's guards and arms into the CASE, not their $Pair.
+      return (replay.isEnabled || replay.isInit) && replay.coverage && node >= 0
         ? runReportedInto(replay.coverage, node, visitArm)
         : visitArm();
     }

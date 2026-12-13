@@ -177,6 +177,7 @@ import {
   someSubset,
   stopFirstAttempt,
 } from "./values";
+import type { TlcOrder } from "./tlc/order";
 import type { RandomInterval } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
@@ -354,10 +355,12 @@ export interface Environment {
   instances: InstanceLevels;
   recursiveSections: WeakMap<Definition, SectionMember[]>;
   runtimeModules: ReadonlySet<string>;
+  getLetOrder: TlcOrder["getLetOrder"];
   definitionThunks: WeakSet<Thunk>;
   recursiveLetBodies: WeakSet<Expression>;
   keptLazyExpressions: WeakSet<Expression>;
   unchangedWrappers: WeakMap<Expression, Expression>;
+  enabledUnchangedWrappers: WeakMap<Expression, Expression>;
   isCodeGenerationAllowed: boolean;
   callStack?: CallStack;
   coverage?: Coverage;
@@ -807,17 +810,23 @@ export interface UnchangedVariable {
   expression: Expression;
 }
 
+// TLC's enabledUnchanged conses a tuple's other elements first to last, so it checks them last to first.
+export const toEnabledUnchangedOrder = <Item>(items: readonly Item[]) =>
+  items.length > 2 ? [items[0], ...items.slice(1).reverse()] : items;
+
 export const getUnchangedVariables = (
   expression: Expression,
   environment: Environment,
+  isEnabled = false,
   visited = new Set<string>(),
   written = expression,
 ): UnchangedVariable[] | undefined => {
   if (expression.kind === "Tuple") {
     const variables = expression.elements.map((element) =>
-      getUnchangedVariables(element, environment, visited),
+      getUnchangedVariables(element, environment, isEnabled, visited),
     );
-    return variables.every((item) => item !== undefined) ? variables.flat() : undefined;
+    if (!variables.every((item) => item !== undefined)) return undefined;
+    return (isEnabled ? toEnabledUnchangedOrder(variables) : variables).flat();
   }
   if (expression.kind === "Label") {
     const index = getStaticVariableIndex(expression.body, environment, false);
@@ -829,7 +838,7 @@ export const getUnchangedVariables = (
   const definition = getZeroArityBody(expression.name, environment);
   if (!definition) return undefined;
   visited.add(expression.name);
-  return getUnchangedVariables(definition.body, environment, visited, written);
+  return getUnchangedVariables(definition.body, environment, isEnabled, visited, written);
 };
 
 export const isUnchangedState = (
@@ -1610,6 +1619,13 @@ const isStateWithin = (state: State | undefined, cached: State | undefined) => {
     throw error;
   }
 };
+
+// TLC's LazyValue#getCachedValue, which getNextStatesAppl asks before it enters an operator argument.
+export const hasCachedValue = (thunk: Thunk, context: Context) =>
+  thunk.cache !== undefined &&
+  thunk.control === context.environment.runtime.evalControl &&
+  isStateWithin(context.state, thunk.state) &&
+  isStateWithin(context.next, thunk.next);
 
 // forceThunk keeps this code inline, since V8 runs it up to 2% slower on LetInv when it calls a helper.
 const evaluateCoveredThunk = (thunk: Thunk, context: Context, coverage: Coverage) => {
