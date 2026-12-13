@@ -383,15 +383,20 @@ const checkSpec = async (
     printFinished();
     return nodeExit.code;
   };
-  const exportLines =
+  const counted =
     compiled?.exportCounts === undefined
       ? undefined
-      : (await import("../typescript/spec/frame")).getExportLines(
-          compiled.exportCounts,
-          basename(compiled.path),
-        );
-  const uncalledLine = exportLines?.uncalled;
-  const skippedLine = exportLines?.skipped;
+      : {
+          counts: compiled.exportCounts,
+          name: basename(compiled.path),
+          frame: await import("../typescript/spec/frame"),
+        };
+  let skippedExports = 0;
+  const getExportLinesOfRun = () =>
+    counted?.frame.getExportLines(
+      { ...counted.counts, called: counted.counts.called - skippedExports },
+      counted.name,
+    );
   const printFailure = (failure: TlaError) => {
     const error =
       compiled !== undefined && failure instanceof TlaStackOverflowError
@@ -618,8 +623,10 @@ const checkSpec = async (
                 mark: (index) => markCheckedExport(held, index),
               },
         onPrint:
-          compiled?.isScript === false
-            ? (text) => {
+          counted === undefined
+            ? printer.printOutput
+            : (text) => {
+                if (text.startsWith(`"${counted.frame.SKIPPED_EXPORT}`)) skippedExports += 1;
                 if (
                   text.startsWith("[") &&
                   text.includes("function |->") &&
@@ -628,8 +635,7 @@ const checkSpec = async (
                   hasReportedThrow = true;
                 }
                 printer.printOutput(text);
-              }
-            : printer.printOutput,
+              },
         source,
         config,
         onPause: () => fileSystem.readSync(0, Buffer.alloc(1)),
@@ -716,17 +722,17 @@ const checkSpec = async (
             if (output.kind === "message" && isLoweredStop?.(output.message) === true) {
               loweredStop = output.message;
             }
+            const exportLines = output.kind === "success" ? getExportLinesOfRun() : undefined;
             if (output.kind === "trace-spec") recordedTraceSpec = output.text;
-            else if (output.kind === "success" && uncalledLine !== undefined)
-              console.log(uncalledLine);
+            else if (exportLines?.uncalled !== undefined) console.log(exportLines.uncalled);
             else printDepthFirst(printer, output, timing.startTime);
-            if (output.kind === "success" && skippedLine !== undefined) console.log(skippedLine);
+            if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
           },
         });
         if (dropLoweredRun(loweredStop)) return "heap";
         printFinished();
         writeTraceExplorationSpec(recordedTraceSpec);
-        return status === EXIT_STATUS.success && uncalledLine !== undefined
+        return status === EXIT_STATUS.success && getExportLinesOfRun()?.uncalled !== undefined
           ? EXIT_STATUS.specEvaluationFailure
           : status;
       }
@@ -744,8 +750,9 @@ const checkSpec = async (
       if (dropLoweredRun(stopMessage)) return "heap";
       const nodeExit = result.failure && getScriptExit(result.failure.message);
       if (nodeExit !== undefined) return nodeExit;
-      if (result.status === "success" && uncalledLine !== undefined) {
-        console.log(uncalledLine);
+      const exportLines = result.status === "success" ? getExportLinesOfRun() : undefined;
+      if (exportLines?.uncalled !== undefined) {
+        console.log(exportLines.uncalled);
         printFinished();
         return EXIT_STATUS.specEvaluationFailure;
       }
@@ -765,7 +772,7 @@ const checkSpec = async (
         printer,
         timing,
       );
-      if (result.status === "success" && skippedLine !== undefined) console.log(skippedLine);
+      if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
       return !hasReportedThrow && stopMessage !== undefined && isLimitStop?.(stopMessage) === true

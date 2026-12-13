@@ -2026,8 +2026,119 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("tla-ts calls use with Limit := new Limit(most)");
     expect(result.status).toBe(75);
     expect(result.stdout).toContain(
-      `the second argument was:\n"tla-ts can't build a value with new Limit, as every call of it throws: most is below 3"`,
+      `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`,
     );
+    expect(result.stdout).toContain(
+      "tla-ts can't check any export of use.ts: it calls no function that it exports, for the reasons above\n",
+    );
+  });
+
+  it("skips only the export whose parameter takes no value, and checks the others", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "limit.ts"),
+      'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Limit } from "./limit.ts";\nexport const use = (limit: Limit) => limit.most.toFixed(-1);\nexport const pick = (count: 1 | 2) => [count][count].toFixed();\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { pick } from "./use.ts";\ntry {\n  pick(1);\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`,
+    );
+    expect(result.stdout).toContain(`"pick throws: ${fault}"\n`);
+    expect(result.stdout).not.toContain("use throws");
+  });
+
+  it("counts a skipped export out of the functions that a passing check calls", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "limit.ts"),
+      'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Limit } from "./limit.ts";\nexport const use = (limit: Limit) => limit.most.toFixed(-1);\nexport const half = (count: 1 | 2) => count / 2;\n',
+    );
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`,
+    );
+    expect(result.stdout).toContain(
+      "tla-ts checks 1 of the 2 functions that use.ts exports: the lines above say why it calls none of the others\n",
+    );
+  });
+
+  it("takes no step of a skipped export, and checks the steps of the others", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "limit.ts"),
+      'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+    );
+    writeFileSync(
+      join(directory, "use.ts"),
+      'import { Limit } from "./limit.ts";\nclass Counter {\n  count = 0;\n  calls = 0;\n  bump(by: number) {\n    this.count = (this.count + by) % 7;\n    this.calls = Math.min(this.calls + 1, 2);\n    const items: number[][] = [[1]];\n    return this.calls === 2 && this.count === 4 ? items[1][0] : this.count;\n  }\n}\nconst total = new Counter();\nexport const use = (limit: Limit) => total.bump(limit.most);\nexport const add = (by: 1 | 2) => total.bump(by);\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { add } from "./use.ts";\nadd(2);\ntry {\n  add(2);\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading '0')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["use.ts"]);
+    expect(result.stdout).not.toContain("tla-ts can't build a value with new Limit");
+    expect(result.status).toBe(14);
+    expect(result.stdout).toContain(
+      `"tla-ts calls no use: its parameter limit takes no value, as every call of new Limit throws: most is below 3"\n`,
+    );
+    expect(result.stdout).toContain(`the second argument was:\n"${fault}"\n`);
+    expect(result.stdout).toContain("State 2: <add(2) line ");
+  });
+
+  describe("stops rather than skips an export whose parameter takes other values than the constructor's", () => {
+    it.each([
+      ["an empty array", "(limits: readonly Limit[]) => limits.length"],
+      ["undefined", "(box: { readonly limit: Limit } | undefined) => box === undefined"],
+    ])("such as %s", (_name, use) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "limit.ts"),
+        'export class Limit {\n  most: number;\n  constructor(most: 1 | 2) {\n    if (most < 3) throw new RangeError("most is below 3");\n    this.most = most;\n  }\n}\n',
+      );
+      writeFileSync(
+        join(directory, "use.ts"),
+        `import { Limit } from "./limit.ts";\nexport const use = ${use};\nexport const half = (count: 1 | 2) => count / 2;\n`,
+      );
+      const result = runCli(directory, ["use.ts"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't build a value with new Limit, as every call of it throws: most is below 3",
+      );
+      expect(result.stdout).not.toContain("tla-ts calls no use");
+    });
+  });
+
+  it("notes rather than skips an export whose constructor takes values it can't list", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "tree.ts"),
+      'export class Tree {\n  kids: Tree[];\n  constructor(kids: Tree[]) {\n    if (kids.length < 3) throw new RangeError("too few kids");\n    this.kids = kids;\n  }\n}\nexport const count = (tree: Tree) => tree.kids.length;\n',
+    );
+    const result = runCli(directory, ["tree.ts"]);
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      "tla-ts calls no count: its parameter tree is an instance of a class, whose values tla-ts can't list\n",
+    );
+    expect(result.stdout).not.toContain("takes no value");
   });
 
   it("calls an export with its union's other values where every value that a factory builds throws", () => {

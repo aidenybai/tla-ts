@@ -1343,6 +1343,55 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each([
+    "A == UNCHANGED <<a, f[2], g[2]>> /\\ f' = f /\\ g' = g",
+    "A == [FALSE]_<<a, f[2], g[2]>> /\\ f' = f /\\ g' = g",
+    "U == <<a, f[2], g[2]>>\nA == UNCHANGED U /\\ f' = f /\\ g' = g",
+    "A == LET U == <<a, f[2], g[2]>> IN UNCHANGED U /\\ f' = f /\\ g' = g",
+    "A == UNCHANGED <<a, <<a, f[2], g[2]>>>> /\\ f' = f /\\ g' = g",
+  ])(
+    "fails at the last element of an UNCHANGED tuple under ENABLED, which TLC's Tool#enabledUnchanged checks right after the first: %s",
+    async (action) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES a, f, g\nvars == <<a, f, g>>\nInit == a = 0 /\\ f = [i \\in {1} |-> 0] /\\ g = [i \\in {1} |-> 1]\n${action}\nNext == UNCHANGED vars\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(A)\nProp == <>(a = 1)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to apply function:\n<<1>>\nto argument 2, which is not in the domain of the function.`,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "A == b' = 1 /\\ c' = 1 /\\ UNCHANGED <<a, b, c>>",
+      [
+        "The variable c was changed while it is specified as UNCHANGED at\nline 6, col 44 to line 6, col 44 of module M",
+      ],
+    ],
+    [
+      "U == <<c, a, b>>\nA == a' = 1 /\\ b' = 1 /\\ UNCHANGED U",
+      [
+        "The variable b was changed while it is specified as UNCHANGED at\nline 6, col 14 to line 6, col 14 of module M",
+      ],
+    ],
+    ["U == <<c, a, b + 0>>\nA == a' = 1 /\\ b' = 1 /\\ UNCHANGED U", []],
+    ["A == a' = 1 /\\ b' = 1 /\\ UNCHANGED <<c, a, b + 0>>", []],
+  ])(
+    "warns about the variable TLC's Tool#enabledUnchanged reaches first in an UNCHANGED tuple, checking the elements after the first last to first: %s",
+    async (action, expectedWarnings) => {
+      const warnings: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES a, b, c\nvars == <<a, b, c>>\nInit == a = 0 /\\ b = 0 /\\ c = 0\n${action}\nNext == UNCHANGED vars\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(A)\nProp == []<>(a = 0)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+        onProgress: (progress) => {
+          if (progress.kind === "warning") warnings.push(progress.text);
+        },
+      });
+      expect([result.status, warnings]).toEqual(["success", expectedWarnings]);
+    },
+  );
+
   it("warns about a changed variable that a LET definition names under UNCHANGED with -coverage, which evaluates the definition at each reference as TLC does", async () => {
     const warnings: string[] = [];
     await check({
@@ -1392,6 +1441,47 @@ describe("evaluation errors match TLC", () => {
       expect(await getOutcome(undefined)).toEqual(expected);
       expect(await getOutcome(1_000_000)).toEqual(expected);
       expect(await getOutcome(undefined, 1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "c' = 1 - c /\\ b' = b /\\ UNCHANGED <<a, (LET m == c IN m)>> /\\ a' = a",
+      "line 5, col 49 to line 5, col 63",
+    ],
+    [
+      "c' = 1 - c /\\ b' = b /\\ (LET t == <<a, <<c>>>> IN UNCHANGED t) /\\ a' = a",
+      "line 5, col 50 to line 5, col 50",
+    ],
+    [
+      "c' = 1 - c /\\ UNCHANGED <<a, <<b, (LET m == c IN m)>>>> /\\ a' = a",
+      "line 5, col 44 to line 5, col 58",
+    ],
+  ])(
+    "warns about a changed variable in an UNCHANGED tuple's element after the step assigns every variable, as TLC's Tool#getNextStatesAllAssigned does: %s",
+    async (next, location) => {
+      const getOutcome = async (maxSetSize: number | undefined) => {
+        const warnings: string[] = [];
+        const result = await check({
+          source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES a, b, c\nInit == a = 0 /\\ b = 0 /\\ c = 0\nNext == ${next}\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+          maxSetSize,
+          onProgress: (progress) => {
+            if (progress.kind === "warning") warnings.push(progress.text);
+          },
+        });
+        return [result.failure, result.generatedStates, result.distinctStates, warnings];
+      };
+      const expected = [
+        undefined,
+        1,
+        1,
+        [
+          `The variable c was changed while it is specified as UNCHANGED at\n${location} of module M`,
+        ],
+      ];
+      expect(await getOutcome(undefined)).toEqual(expected);
+      expect(await getOutcome(1_000_000)).toEqual(expected);
     },
   );
 
