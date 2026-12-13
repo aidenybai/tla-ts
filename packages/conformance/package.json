@@ -11,7 +11,9 @@
     "check:npm-studies": "bun scripts/run.ts check-npm-studies",
     "record": "bun scripts/run.ts record",
     "test": "vp test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "security": "bun security/audit.ts",
+    "security:proofs": "bun security/prepare.ts && node security/check.ts"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",

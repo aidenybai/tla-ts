@@ -9157,4 +9157,179 @@ index 657d8224..1b50b629 100644
    }
 `,
   },
+  {
+    name: "nanoid",
+    version: "6.0.2",
+    file: "index.js",
+    line: 30,
+    project: "Nano ID",
+    title: "An empty alphabet made Nano ID spin forever",
+    summary:
+      "`customAlphabet('', 5)()` never returned because the rejection loop had no character to append.",
+    example:
+      "An alphabet that comes from configuration can be empty. `customRandom` divides by the alphabet length, so the cutoff became `NaN`. Every fill produced no accepted byte, and the `while (true)` loop never ended. A request that generated an ID hung the process.",
+    cause:
+      "The fix rejects an empty alphabet when the generator is created, before any call can loop.",
+    action: "makeGenerator(true)",
+    observation: "threw",
+    actual: false,
+    expected: true,
+    invariant: "rejectsEmptyAlphabet",
+    property:
+      "`makeGenerator` creates a generator with an empty alphabet and with `ab`. `rejectsEmptyAlphabet` requires the empty case to throw, because calling the returned function never fills an ID.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isEmpty = FALSE
+/\ threw = FALSE
+
+State 2: <makeGenerator(TRUE)>
+/\ isEmpty = TRUE
+/\ threw = FALSE`,
+    states: 2,
+    bundle: "node",
+    model: `import { customRandom } from "./module.js";
+
+let isEmpty = false;
+let threw = false;
+
+export const makeGenerator = (emptyAlphabet: boolean) => {
+  isEmpty = emptyAlphabet;
+  threw = false;
+  try {
+    customRandom(emptyAlphabet ? "" : "ab", 5, (size: number) => new Uint8Array(size));
+  } catch {
+    threw = true;
+  }
+};
+
+export const rejectsEmptyAlphabet = () => !isEmpty || threw;`,
+    patch: `diff --git a/index.js b/index.js
+index 7b1ace7..13a4eba 100644
+--- a/index.js
++++ b/index.js
+@@ -27,6 +27,10 @@ export function random(bytes) {
+ }
+ 
+ export function customRandom(alphabet, defaultSize, getRandom) {
++  if (!alphabet.length) {
++    throw new RangeError('Alphabet must contain at least one character')
++  }
++
+   // Random bytes are 0-255. \`random % alphabet.length\` can waste
+   // that entropy by making some symbols more likely.
+   //
+@@ -44,6 +48,7 @@ export function customRandom(alphabet, defaultSize, getRandom) {
+     let mask = alphabet.length - 1
+ 
+     return (size = defaultSize) => {
++      if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
+       if (!size) return ''
+       let id = ''
+       while (true) {
+@@ -61,6 +66,7 @@ export function customRandom(alphabet, defaultSize, getRandom) {
+   }
+ 
+   return (size = defaultSize) => {
++    if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
+     if (!size) return ''
+     let id = ''
+     // Secure random calls are expensive because system calls
+@@ -131,6 +137,7 @@ export function customAlphabet(alphabet, defaultSize = 21) {
+   let poolNext = 0
+ 
+   return (size = defaultSize) => {
++    if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
+     // \`|=\` convert \`size\` to number to prevent \`valueOf\` abusing
+     // and pool offset pollution
+     size |= 0
+`,
+  },
+  {
+    name: "nanoid",
+    version: "6.0.2",
+    file: "index.js",
+    line: 51,
+    project: "Nano ID",
+    title: "A NaN size produced an empty ID",
+    summary: "`customAlphabet('ab', NaN)()` returned `''`, so every request shared one ID.",
+    example:
+      "A size that comes from `parseInt` or a broken calculation can be `NaN`. `size |= 0` turned it into `0`, and the generator returned the empty string. Two empty IDs collide, so a dedupe or session key stops being unique.",
+    cause: "The fix rejects a `NaN` size instead of coercing it to zero.",
+    action: "generate(true)",
+    observation: "threw",
+    actual: false,
+    expected: true,
+    invariant: "rejectsInvalidSize",
+    property:
+      "`generate` asks for four characters and for a `NaN` count. `rejectsInvalidSize` requires the `NaN` call to throw rather than return an empty ID.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isInvalid = FALSE
+/\ threw = FALSE
+
+State 2: <generate(TRUE)>
+/\ isInvalid = TRUE
+/\ threw = FALSE`,
+    states: 2,
+    bundle: "node",
+    model: `import { customRandom } from "./module.js";
+
+let isInvalid = false;
+let threw = false;
+
+export const generate = (invalidSize: boolean) => {
+  isInvalid = invalidSize;
+  threw = false;
+  const generator = customRandom("ab", invalidSize ? NaN : 4, (size: number) => {
+    const bytes = new Uint8Array(size);
+    for (let index = 0; index < size; index++) bytes[index] = index;
+    return bytes;
+  });
+  try {
+    generator();
+  } catch {
+    threw = true;
+  }
+};
+
+export const rejectsInvalidSize = () => !isInvalid || threw;`,
+    patch: `diff --git a/index.js b/index.js
+index 7b1ace7..13a4eba 100644
+--- a/index.js
++++ b/index.js
+@@ -27,6 +27,10 @@ export function random(bytes) {
+ }
+ 
+ export function customRandom(alphabet, defaultSize, getRandom) {
++  if (!alphabet.length) {
++    throw new RangeError('Alphabet must contain at least one character')
++  }
++
+   // Random bytes are 0-255. \`random % alphabet.length\` can waste
+   // that entropy by making some symbols more likely.
+   //
+@@ -44,6 +48,7 @@ export function customRandom(alphabet, defaultSize, getRandom) {
+     let mask = alphabet.length - 1
+ 
+     return (size = defaultSize) => {
++      if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
+       if (!size) return ''
+       let id = ''
+       while (true) {
+@@ -61,6 +66,7 @@ export function customRandom(alphabet, defaultSize, getRandom) {
+   }
+ 
+   return (size = defaultSize) => {
++    if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
+     if (!size) return ''
+     let id = ''
+     // Secure random calls are expensive because system calls
+@@ -131,6 +137,7 @@ export function customAlphabet(alphabet, defaultSize = 21) {
+   let poolNext = 0
+ 
+   return (size = defaultSize) => {
++    if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
+     // \`|=\` convert \`size\` to number to prevent \`valueOf\` abusing
+     // and pool offset pollution
+     size |= 0
+`,
+  },
 ];
