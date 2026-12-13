@@ -324,7 +324,7 @@ const Page = () => (
             {renderProse(
               "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time, which is exactly the kind of thing I’d never think to test. ",
             )}
-            <Link href={getBugPatchRoute("solid")}>See the proposed patch</Link>.
+            See the <Link href={getBugPatchRoute("solid")}>proposed&nbsp;patch</Link>.
           </Article.Paragraph>
           <Article.Paragraph>
             {renderProse(
