@@ -454,13 +454,14 @@ export const isEnabledUnlikeSteps = (expression: Expression, environment: Enviro
   };
   const visited = new Set<Definition>();
   const isUnlike = (inner: Expression, locals: Map<string, Definition>): boolean => {
+    const unchanged =
+      inner.kind === "Unchanged"
+        ? inner.expression
+        : inner.kind === "BoxAction"
+          ? inner.subscript
+          : undefined;
     // TLC's Tool#enabledUnchanged checks a tuple's elements in its own order, so ENABLED can fail on one the step never reaches.
-    if (
-      inner.kind === "Unchanged" &&
-      getUnchangedVariables(inner.expression, environment) === undefined
-    ) {
-      return true;
-    }
+    if (unchanged && getUnchangedVariables(unchanged, environment) === undefined) return true;
     if (
       inner.kind === "And" &&
       inner.operands
