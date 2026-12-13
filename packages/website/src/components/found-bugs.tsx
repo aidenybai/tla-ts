@@ -112,6 +112,40 @@ const ProjectLogo = (props: LogoProps) => (
   </svg>
 );
 
+interface FixLinkProps {
+  bug: (typeof BUGS)[number];
+}
+
+const FixLink = (props: FixLinkProps) => (
+  <a
+    href={props.bug.url}
+    aria-label={`${props.bug.project} pull request, ${props.bug.additions} lines added, ${props.bug.deletions} removed`}
+    className="rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
+  >
+    <span className="text-success">+{props.bug.additions}</span>{" "}
+    <span className="text-destructive">−{props.bug.deletions}</span>
+  </a>
+);
+
+interface BugSourceProps {
+  slug: string;
+}
+
+export const BugSource = (props: BugSourceProps) => {
+  const bug = BUGS.find((innerBug) => innerBug.slug === props.slug);
+  if (!bug) return null;
+  return (
+    <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      <span className="flex items-center gap-2 text-foreground">
+        <ProjectLogo logo={bug.logo} className="h-4 w-6" />
+        {bug.project}
+      </span>
+      <Link href={bug.url}>Pull request</Link>
+      <FixLink bug={bug} />
+    </p>
+  );
+};
+
 export const FoundBugs = () => (
   <Table.Root>
     <Table.Head>
@@ -129,15 +163,8 @@ export const FoundBugs = () => (
             </span>
           </Table.Cell>
           <Table.Cell className="text-pretty">{bug.summary}</Table.Cell>
-          <Table.Cell className="text-right font-mono text-xs/5 whitespace-nowrap tabular-nums max-sm:text-left">
-            <a
-              href={bug.url}
-              aria-label={`${bug.project} pull request, ${bug.additions} lines added, ${bug.deletions} removed`}
-              className="rounded-xs underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
-            >
-              <span className="text-success">+{bug.additions}</span>{" "}
-              <span className="text-destructive">−{bug.deletions}</span>
-            </a>
+          <Table.Cell className="text-right max-sm:text-left">
+            <FixLink bug={bug} />
           </Table.Cell>
         </Table.Row>
       ))}

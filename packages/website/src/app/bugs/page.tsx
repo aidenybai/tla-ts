@@ -4,7 +4,7 @@ import { Article } from "@/components/article";
 import { Content, ContentBlocks } from "@/components/content";
 import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
-import { FoundBugs } from "@/components/found-bugs";
+import { BugSource, FoundBugs } from "@/components/found-bugs";
 import { BUGS_ROUTE, type PageProps } from "@/router";
 
 const Page = (props: PageProps) => {
@@ -28,6 +28,7 @@ const Page = (props: PageProps) => {
           </>
         ) : (
           <>
+            <BugSource slug={slug} />
             <Docs.Title>{bugs[slug].title}</Docs.Title>
             <Docs.Summary>
               <ContentBlocks blocks={[{ kind: "paragraph", text: bugs[slug].summary }]} />
