@@ -1692,6 +1692,32 @@ describe("multiplies 32-bit integers natively", () => {
   });
 });
 
+describe("parses JSON in the step engine", () => {
+  it("creates a writable array of primitives without calling JSONBuiltin", async () => {
+    const source = `const values = JSON.parse('[null,true,-0,"hi"]');
+if (!Array.isArray(values) || values.length !== 4 || values[0] !== null ||
+    !values[1] || !Object.is(values[2], -0) || values[3] !== "hi") throw new Error("values");
+values[1] = JSON.parse("3.5");
+if (values[1] !== 3.5) throw new Error("write");`;
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCrossed(native, ["JSONBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("leaves reviver source text and nested objects to JS.tla", async () => {
+    const source = `const text = JSON.parse("1.00", (key, value, context) => context.source);
+const list = JSON.parse('[{"value":1,"value":2}]');
+if (text !== "1.00" || list[0].value !== 2) throw new Error("JSON");`;
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["JSONBuiltin"])).toEqual([["JSONBuiltin@ESRuntime", 2]]);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+});
+
 describe("runs Object's property builtins natively", () => {
   const getSource = (expected: number) =>
     `const base = { kind: "base" };

@@ -5,6 +5,7 @@ import {
   createRecord,
   createSet,
   createTuple,
+  MAXIMUM_ARRAY_LENGTH,
   setFunctionValue,
   updateFunction,
   valuesEqual,
@@ -117,7 +118,7 @@ const NONE: unique symbol = Symbol("none");
 const SCANNED_INDICES = 100;
 const CREATE_LIST_FROM_ARRAY_LIKE_LIMIT = 10_000_000;
 
-const isPrimitive = (value: NativeValue) =>
+const isPrimitive = (value: unknown) =>
   typeof value === "string" ||
   typeof value === "number" ||
   typeof value === "boolean" ||
@@ -2846,17 +2847,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     return target;
   };
   const createArrayFromList = (values: NativeValue[]) => {
-    const realm = heap().getField(FIELDS.realm);
     const id = heap().allocObject(
-      heap().getRef(getNumber(lookup(realm, "ArrayPrototype"))),
+      intrinsic("ArrayPrototype"),
       "array",
       registers.constants.makeNone([true]),
     );
-    heap().putOwn(id, "length", dataDesc(0, true, false, false));
+    heap().putOwn(id, "length", dataDesc(values.length, true, false, false));
     for (let index = 0; index < values.length; index++) {
       heap().putOwn(id, String(index), dataDesc(values[index], true, true, true));
     }
-    heap().putOwn(id, "length", dataDesc(values.length, true, false, false));
     return heap().getRef(id);
   };
   const getEnumerableKeys = (target: NativeValue): Result | typeof NONE => {
@@ -2931,6 +2930,20 @@ export const createNativePorts = (program: Program): NativePorts => {
     heap().dropOwn(target.id, key);
     return setLength(target, length.value - 1, last.value);
   };
+  const parseJson = (text: NativeValue, reviver: NativeValue): Result | typeof NONE => {
+    if (typeof text !== "string" || text.length > MAXIMUM_ARRAY_LENGTH || isCallable(reviver)) {
+      return NONE;
+    }
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch (error) {
+      if (error instanceof SyntaxError) return NONE;
+      throw error;
+    }
+    if (isPrimitive(value)) return value;
+    return Array.isArray(value) && value.every(isPrimitive) ? createArrayFromList(value) : NONE;
+  };
   const runBuiltin = (
     builtin: string,
     method: string,
@@ -2945,6 +2958,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         ? constructArray(args, newTarget)
         : construct(builtin, args, newTarget);
     }
+    if (builtin === "JSON" && method === "parse") return parseJson(first, second);
     if (builtin === "Symbol" && method === "for" && typeof first === "string") {
       return symbolFor(first);
     }
@@ -4234,23 +4248,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     const id = getNumber(environment);
     return new NCtx(id, id, registers.constants.noPrivateEnvironment, null, null);
   });
-  define(
-    "CreateArrayFromList",
-    ["state", "n"],
-    "result",
-    (_state: unknown, values: NativeValue) => {
-      const list = toList(values);
-      const id = heap().allocObject(
-        intrinsic("ArrayPrototype"),
-        "array",
-        registers.constants.makeNone([true]),
-      );
-      heap().putOwn(id, "length", dataDesc(list.length, true, false, false));
-      for (let index = 0; index < list.length; index++) {
-        heap().putOwn(id, String(index), dataDesc(list[index], true, true, true));
-      }
-      return heap().getRef(id);
-    },
+  define("CreateArrayFromList", ["state", "n"], "result", (_state: unknown, values: NativeValue) =>
+    createArrayFromList(toList(values)),
   );
   const getModelPort = (name: string) => {
     const port = ports.get(name);
