@@ -42,8 +42,60 @@ export interface EncodedGraph {
     deferredShapes?: number[],
   ];
   stream: string;
-  bytes?: string;
+  bytes?: string | Uint8Array;
 }
+
+export interface WrittenGraph {
+  tables: EncodedGraph["tables"];
+  streamLength: number;
+  bytesLength: number;
+}
+
+const getByteArray = (bytes: string | Uint8Array | undefined) => {
+  if (bytes instanceof Uint8Array) return bytes;
+  const text = bytes ?? "";
+  const fromBase64: ((text: string) => Uint8Array) | undefined = Reflect.get(
+    Uint8Array,
+    "fromBase64",
+  );
+  return (
+    fromBase64?.call(Uint8Array, text) ??
+    Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
+  );
+};
+
+export const writeGraphs = (graphs: readonly EncodedGraph[]) => {
+  const parts = graphs.flatMap((graph) => [
+    new TextEncoder().encode(graph.stream),
+    getByteArray(graph.bytes),
+  ]);
+  const data = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    data.set(part, offset);
+    offset += part.length;
+  }
+  return {
+    graphs: graphs.map((graph, index): WrittenGraph => ({
+      tables: graph.tables,
+      streamLength: parts[2 * index].length,
+      bytesLength: parts[2 * index + 1].length,
+    })),
+    data,
+  };
+};
+
+export const readGraphs = (graphs: readonly WrittenGraph[], data: Uint8Array) => {
+  let offset = data.byteOffset;
+  return graphs.map((graph): EncodedGraph => {
+    const stream = new TextDecoder().decode(
+      new Uint8Array(data.buffer, offset, graph.streamLength),
+    );
+    const bytes = new Uint8Array(data.buffer, offset + graph.streamLength, graph.bytesLength);
+    offset += graph.streamLength + graph.bytesLength;
+    return { tables: graph.tables, stream, bytes };
+  });
+};
 
 type IsDeferred = (holder: object, key: string) => boolean;
 
@@ -335,16 +387,11 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
       ),
   );
   let bytes: ArrayBufferLike | undefined;
-  const fromBase64: ((text: string) => Uint8Array) | undefined = Reflect.get(
-    Uint8Array,
-    "fromBase64",
-  );
   const getBytes = () => {
-    const text = encoded.bytes ?? "";
-    bytes ??= (
-      fromBase64?.call(Uint8Array, text) ??
-      Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
-    ).buffer;
+    bytes ??=
+      encoded.bytes instanceof Uint8Array
+        ? encoded.bytes.slice().buffer
+        : getByteArray(encoded.bytes).buffer;
     return bytes;
   };
   const shared: unknown[] = [];

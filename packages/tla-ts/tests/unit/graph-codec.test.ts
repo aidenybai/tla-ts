@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { parseModule } from "../../src";
 import { TlaGraphError } from "../../src/errors";
-import { decodeGraph, encodeGraph } from "../../src/graph-codec";
+import { decodeGraph, encodeGraph, readGraphs, writeGraphs } from "../../src/graph-codec";
 import { TokenLocation } from "../../src/source-location";
 import {
   createSortedFunction,
@@ -65,6 +65,34 @@ describe("graphs", () => {
     expect(decoded).toStrictEqual(graph);
     expect(decoded[1]).toBe(decoded[2]);
     expect(decoded[1].buffer).toBe(decoded[0].buffer);
+  });
+
+  it("read back graphs written as bytes, each read with its own copy of their long arrays", () => {
+    const shared = { name: "shared" };
+    const long = Int32Array.from({ length: 5000 }, (_value, index) => index * 7919 - 2 ** 30);
+    const first = { shared, long, list: [shared, "text", 2 ** 40, 10n] };
+    const second = new Map<unknown, unknown>([["key", new Set([1, long.length])]]);
+    const written = writeGraphs([encodeGraph(first), encodeGraph(second)]);
+    const graphs = readGraphs(written.graphs, written.data);
+    const decoded = decodeGraph(graphs[0]);
+    expect(decoded).toStrictEqual(first);
+    expect(decodeGraph(graphs[1])).toStrictEqual(second);
+    deepStrictEqual(decoded, first);
+    expect(decoded.list[0]).toBe(decoded.shared);
+    const again = decodeGraph(readGraphs(written.graphs, written.data)[0]);
+    deepStrictEqual(again, first);
+    expect(again.long.buffer).not.toBe(decoded.long.buffer);
+    expect(again.long.buffer).not.toBe(written.data.buffer);
+  });
+
+  it("read back what a changed byte of a written graph says", () => {
+    const written = writeGraphs([encodeGraph({ values: [1, 2, 3], name: "text" })]);
+    const changed = written.data.slice();
+    changed[changed.indexOf("9".charCodeAt(0))] = ":".charCodeAt(0);
+    expect(decodeGraph(readGraphs(written.graphs, changed)[0])).toStrictEqual({
+      values: [2, 2, 3],
+      name: "text",
+    });
   });
 
   it("read back a deferred value as its property is first read, sharing what the rest holds", () => {

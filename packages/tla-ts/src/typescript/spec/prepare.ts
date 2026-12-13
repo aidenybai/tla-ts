@@ -11,7 +11,14 @@ import { createCheckEnvironment } from "../../search";
 import { getParsedTexts, type PreparedModule } from "../../tlc/order";
 import { getPlainValues, getRankedStrings, PLAIN_VALUE_REVIVER, type Value } from "../../values";
 import { getPreparedFacts, noteLetOwners, type LetOwners } from "../../dependencies";
-import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
+import {
+  decodeGraph,
+  encodeGraph,
+  type EncodedGraph,
+  readGraphs,
+  type WrittenGraph,
+  writeGraphs,
+} from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";
 import {
@@ -816,50 +823,43 @@ export const prepareHostRuntime = (host: JsTlaHost) => {
 const PREPARED_FILE = "js-tla-runtime.json";
 const STREAMS_FILE = "js-tla-runtime.streams";
 
+interface WrittenHost extends Omit<PreparedHost, "graph" | "extensions"> {
+  graph: WrittenGraph;
+  extensions: WrittenGraph;
+}
+
+const getWrittenHost = (prepared: PreparedHost) => {
+  const written = writeGraphs([prepared.graph, prepared.extensions]);
+  const host: WrittenHost = {
+    ...prepared,
+    graph: written.graphs[0],
+    extensions: written.graphs[1],
+  };
+  return { host, data: written.data };
+};
+
+const readWrittenHost = (host: WrittenHost, data: Uint8Array): PreparedHost => {
+  const graphs = readGraphs([host.graph, host.extensions], data);
+  return { ...host, graph: graphs[0], extensions: graphs[1] };
+};
+
 export const writePreparedHost = (directory: string, prepared: PreparedHost) => {
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
-  const texts = [prepared.graph, prepared.extensions].flatMap((graph) => [
-    graph.stream,
-    graph.bytes ?? "",
-  ]);
-  fileSystem.writeFileSync(
-    path.join(directory, PREPARED_FILE),
-    JSON.stringify({
-      ...prepared,
-      graph: { tables: prepared.graph.tables },
-      extensions: { tables: prepared.extensions.tables },
-      lengths: texts.map((text) => text.length),
-    }),
-  );
-  fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), texts.join(""), "latin1");
+  const written = getWrittenHost(prepared);
+  fileSystem.writeFileSync(path.join(directory, PREPARED_FILE), JSON.stringify(written.host));
+  fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), written.data);
 };
 
-const readPreparedHost = (): PreparedHost | undefined => {
+const readPreparedHost = () => {
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
   const getPath = (name: string) => path.join(import.meta.dirname, name);
   if (!fileSystem.existsSync(getPath(PREPARED_FILE))) return undefined;
-  const written: PreparedHost & { lengths: number[] } = JSON.parse(
-    fileSystem.readFileSync(getPath(PREPARED_FILE), "utf8"),
+  return readWrittenHost(
+    JSON.parse(fileSystem.readFileSync(getPath(PREPARED_FILE), "utf8")),
+    fileSystem.readFileSync(getPath(STREAMS_FILE)),
   );
-  const streams = fileSystem.readFileSync(getPath(STREAMS_FILE), "latin1");
-  const starts = written.lengths.map((_length, index) =>
-    written.lengths.slice(0, index).reduce((sum, length) => sum + length, 0),
-  );
-  const getText = (index: number) =>
-    written.lengths[index] === 0
-      ? undefined
-      : streams.slice(starts[index], starts[index] + written.lengths[index]);
-  return {
-    ...written,
-    graph: { tables: written.graph.tables, stream: getText(0) ?? "", bytes: getText(1) },
-    extensions: {
-      tables: written.extensions.tables,
-      stream: getText(2) ?? "",
-      bytes: getText(3),
-    },
-  };
 };
 
 export const prepareRuntime = (directory: string) => {
@@ -881,8 +881,13 @@ export const prepareRuntime = (directory: string) => {
 export const prepareDifferentialRuntime = (directory: string) => {
   const live = prepareDirectory(directory);
   const built = readPreparedHost();
-  const difference = Object.entries(getPreparedHost(directory, live)).find(
-    (entry) => JSON.stringify(entry[1]) !== JSON.stringify(built && Reflect.get(built, entry[0])),
+  const written = getWrittenHost(getPreparedHost(directory, live));
+  const getText = (value: unknown) =>
+    JSON.stringify(value, (_key, inner) =>
+      inner instanceof Uint8Array ? inner.toBase64() : inner,
+    );
+  const difference = Object.entries(readWrittenHost(written.host, written.data)).find(
+    (entry) => getText(entry[1]) !== getText(built && Reflect.get(built, entry[0])),
   );
   if (difference !== undefined) {
     throw new TlaError(
