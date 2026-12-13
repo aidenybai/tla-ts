@@ -52,6 +52,14 @@
       "destination": "/docs/:slug.md"
     },
     {
+      "source": "/bugs",
+      "destination": "/bugs.html"
+    },
+    {
+      "source": "/bugs/:slug",
+      "destination": "/bugs/:slug.html"
+    },
+    {
       "source": "/docs",
       "destination": "/docs.html"
     },

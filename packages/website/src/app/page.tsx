@@ -8,7 +8,7 @@ import { BlogLink, DocsLink, ExamplesLink, ProjectLinks } from "@/components/pro
 import { Content } from "@/components/content";
 import { DocsIndex } from "@/components/docs-index";
 import { Footer } from "@/components/footer";
-import { CaseStudies } from "@/components/found-bugs";
+import { FoundBugs } from "@/components/found-bugs";
 import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
@@ -51,9 +51,9 @@ const Page = () => (
         </Section.Root>
         <Install />
         <Section.Root>
-          <Section.Title>Case studies</Section.Title>
+          <Section.Title>Bugs found</Section.Title>
           <p className="text-pretty">TLA-ts found these bugs in popular TypeScript projects:</p>
-          <CaseStudies />
+          <FoundBugs />
         </Section.Root>
         <Content sections={reference} />
         <Section.Root>

@@ -3,7 +3,7 @@ import { Article } from "@/components/article";
 import { Code } from "@/components/code";
 import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
-import { CaseStudies } from "@/components/found-bugs";
+import { FoundBugs } from "@/components/found-bugs";
 import { LiveCheck } from "@/components/live-check";
 import { Post } from "@/components/post";
 import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
@@ -301,7 +301,7 @@ const Page = () => (
           <Article.Paragraph>
             I tried TLA-ts to find bugs in popular JavaScript packages.
           </Article.Paragraph>
-          <CaseStudies />
+          <FoundBugs />
           <Article.Paragraph>
             {renderProse(
               "Most of these are edge cases that nobody thought to write a test for, like a tab being counted as one column or a multiplier overflowing.",

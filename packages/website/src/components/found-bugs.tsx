@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
 import { Table } from "@/components/ui/table";
+import { BUGS_ROUTE } from "@/router";
 
 interface Logo {
   viewBox: string;
@@ -16,6 +17,7 @@ interface LogoProps {
 const BUGS = [
   {
     project: "t3code",
+    slug: "t3code",
     url: "https://github.com/aidenybai/t3code/pull/1",
     logo: {
       viewBox: "15.5309 37 94.3941 56.96",
@@ -32,6 +34,7 @@ const BUGS = [
   },
   {
     project: "Effect",
+    slug: "effect",
     url: "https://github.com/aidenybai/effect/pull/1",
     logo: {
       viewBox: "0 0 24 24",
@@ -48,6 +51,7 @@ const BUGS = [
   },
   {
     project: "SolidJS",
+    slug: "solid",
     url: "https://github.com/aidenybai/solid/pull/1",
     logo: {
       viewBox: "0 0 24 24",
@@ -64,6 +68,7 @@ const BUGS = [
   },
   {
     project: "Ink",
+    slug: "ink",
     url: "https://github.com/aidenybai/ink/pull/1",
     logo: {
       viewBox: "0 0 66 35",
@@ -80,6 +85,7 @@ const BUGS = [
   },
   {
     project: "TypeScript",
+    slug: "typescript",
     url: "https://github.com/aidenybai/TypeScript/pull/1",
     logo: {
       viewBox: "0 0 24 24",
@@ -106,7 +112,7 @@ const ProjectLogo = (props: LogoProps) => (
   </svg>
 );
 
-export const CaseStudies = () => (
+export const FoundBugs = () => (
   <Table.Root>
     <Table.Head>
       <Table.HeadCell>Project</Table.HeadCell>
@@ -119,18 +125,19 @@ export const CaseStudies = () => (
           <Table.Cell className="whitespace-nowrap max-sm:pointer-coarse:[&_a]:py-3.5">
             <span className="flex items-center gap-2">
               <ProjectLogo logo={bug.logo} className="h-3.5 w-5 text-foreground" />
-              <Link href={bug.url}>{bug.project}</Link>
+              <Link href={`${BUGS_ROUTE}/${bug.slug}`}>{bug.project}</Link>
             </span>
           </Table.Cell>
           <Table.Cell className="text-pretty">{bug.summary}</Table.Cell>
           <Table.Cell className="text-right font-mono text-xs/5 whitespace-nowrap tabular-nums max-sm:text-left">
-            <span aria-hidden>
+            <a
+              href={bug.url}
+              aria-label={`${bug.project} pull request, ${bug.additions} lines added, ${bug.deletions} removed`}
+              className="rounded-xs underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
+            >
               <span className="text-success">+{bug.additions}</span>{" "}
               <span className="text-destructive">−{bug.deletions}</span>
-            </span>
-            <span className="sr-only">
-              {bug.additions} lines added, {bug.deletions} removed
-            </span>
+            </a>
           </Table.Cell>
         </Table.Row>
       ))}

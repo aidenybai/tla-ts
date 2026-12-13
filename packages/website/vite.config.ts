@@ -16,7 +16,7 @@ import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
-import { getPageFile, NOT_FOUND_ROUTE } from "./src/router";
+import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
   Chapter,
@@ -151,9 +151,60 @@ const getCells = (row: string) =>
     .slice(1, -1)
     .map((cell) => cell.trim());
 
+const getDiff = (
+  code: string,
+  highlight: Awaited<ReturnType<typeof createHighlighter>>,
+): ContentBlock => {
+  const indents = code.slice(code.indexOf("\n@@ ")).match(/^[ +-][ \t]*(?=\S)/gm) ?? [];
+  const indent = Math.min(...indents.map((innerIndent) => innerIndent.length - 1));
+  return {
+    kind: "diff",
+    path: code.slice(code.indexOf("+++ b/") + 6, code.indexOf("\n@@ ")),
+    hunks: code
+      .split(/^@@ /m)
+      .slice(1)
+      .map((part) => {
+        const starts = /^-(\d+)\S* \+(\d+)/.exec(part) ?? [];
+        const rows = part.trimEnd().split("\n").slice(1);
+        const [oldLines, newLines] = ["+", "-"].map(
+          (skipped) =>
+            highlight(
+              rows
+                .filter((row) => !row.startsWith(skipped))
+                .map((row) => row.slice(1 + indent))
+                .join("\n"),
+              "typescript",
+            ).lines,
+        );
+        let oldIndex = 0;
+        let newIndex = 0;
+        return {
+          lines: rows.map((row) => {
+            if (row.startsWith("-")) {
+              oldIndex += 1;
+              return {
+                kind: "deletion",
+                number: Number(starts[1]) + oldIndex - 1,
+                tokens: oldLines[oldIndex - 1],
+              };
+            }
+            newIndex += 1;
+            if (!row.startsWith("+")) oldIndex += 1;
+            return {
+              kind: row.startsWith("+") ? "addition" : "context",
+              number: Number(starts[2]) + newIndex - 1,
+              tokens: newLines[newIndex - 1],
+            };
+          }),
+        };
+      }),
+  };
+};
+
 const getBlocks = (body: string, highlight: Awaited<ReturnType<typeof createHighlighter>>) =>
   [...body.matchAll(CONTENT_BLOCK)].map((match): ContentBlock => {
     const groups = match.groups ?? {};
+    if (groups.language === "diff") return getDiff(groups.code, highlight);
     if (groups.code !== undefined) {
       return {
         kind: "code",
@@ -206,17 +257,22 @@ const DOCS = "virtual:docs";
 const DOCS_URL = new URL("./docs/", import.meta.url);
 const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 
-const readChapter = (slug: string) => {
-  const groups = CHAPTER.exec(readFileSync(new URL(`${slug}.md`, DOCS_URL), "utf8"))?.groups;
-  if (!groups) throw new Error(`docs/${slug}.md needs a title and a summary`);
+const BUGS_MODULE = "virtual:bugs";
+const BUGS_URL = new URL("./bugs/", import.meta.url);
+const BUG_SLUGS = readdirSync(BUGS_URL).map((fileName) => fileName.slice(0, -3));
+
+const readChapter = (slug: string, directory: URL) => {
+  const groups = CHAPTER.exec(readFileSync(new URL(`${slug}.md`, directory), "utf8"))?.groups;
+  if (!groups) throw new Error(`${slug}.md needs a title and a summary`);
   return groups;
 };
 
 const getChapter = (
   slug: string,
+  directory: URL,
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
 ): Chapter => {
-  const chapter = readChapter(slug);
+  const chapter = readChapter(slug, directory);
   const parts = `\n${chapter.body}`.split(/\n## /);
   return {
     title: chapter.title,
@@ -240,7 +296,7 @@ const getLlms = () =>
       (group) =>
         `### ${group.title}\n\n${group.slugs
           .map((slug) => {
-            const chapter = readChapter(slug);
+            const chapter = readChapter(slug, DOCS_URL);
             return `- [${chapter.title}](${ORIGIN}/${getChapterFile(slug)}): ${chapter.summary}`;
           })
           .join("\n")}`,
@@ -256,7 +312,20 @@ const docs = (): Plugin => ({
       this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, DOCS_URL)));
     const highlight = await createHighlighter();
     return `export const chapters = ${JSON.stringify(
-      Object.fromEntries(DOCS_SLUGS.map((slug) => [slug, getChapter(slug, highlight)])),
+      Object.fromEntries(DOCS_SLUGS.map((slug) => [slug, getChapter(slug, DOCS_URL, highlight)])),
+    )};`;
+  },
+});
+
+const bugs = (): Plugin => ({
+  name: "bugs",
+  resolveId: (id) => (id === BUGS_MODULE ? `\0${BUGS_MODULE}` : undefined),
+  async load(id) {
+    if (id !== `\0${BUGS_MODULE}`) return undefined;
+    for (const slug of BUG_SLUGS) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
+    const highlight = await createHighlighter();
+    return `export const bugs = ${JSON.stringify(
+      Object.fromEntries(BUG_SLUGS.map((slug) => [slug, getChapter(slug, BUGS_URL, highlight)])),
     )};`;
   },
 });
@@ -504,21 +573,34 @@ const logoFiles = (): Plugin => ({
   },
 });
 
-const ROUTES = ["/playground", "/blog", DOCS_ROUTE];
-const CHAPTER_ROUTES = DOCS_SLUGS.slice(1).map(getDocsRoute);
-const DOCS_TITLE = "%DOCS_TITLE%";
-const DOCS_SUMMARY = "%DOCS_SUMMARY%";
-const DOCS_PATH = "%DOCS_PATH%";
+const SHELL_ROUTES = [DOCS_ROUTE, BUGS_ROUTE];
+const ROUTES = ["/playground", "/blog", ...SHELL_ROUTES];
+const CHAPTER_ROUTES = [
+  ...DOCS_SLUGS.slice(1).map(getDocsRoute),
+  ...BUG_SLUGS.map((slug) => `${BUGS_ROUTE}/${slug}`),
+];
+const PAGE_TITLE = "%PAGE_TITLE%";
+const PAGE_SUMMARY = "%PAGE_SUMMARY%";
+const PAGE_PATH = "%PAGE_PATH%";
+const BUGS_HEAD = {
+  title: "Bugs found",
+  summary: "TLA-ts found these bugs in popular TypeScript projects.",
+};
 
 const escapeHtml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 
-const fillDocsHead = (html: string, route: string) => {
-  const chapter = readChapter(getDocsSlug(route));
+const fillHead = (html: string, route: string) => {
+  const chapter =
+    route === BUGS_ROUTE
+      ? BUGS_HEAD
+      : getShellRoute(route) === BUGS_ROUTE
+        ? readChapter(route.slice(BUGS_ROUTE.length + 1), BUGS_URL)
+        : readChapter(getDocsSlug(route), DOCS_URL);
   return html
-    .replaceAll(DOCS_TITLE, escapeHtml(chapter.title))
-    .replaceAll(DOCS_SUMMARY, escapeHtml(chapter.summary.replaceAll("`", "")))
-    .replaceAll(DOCS_PATH, route);
+    .replaceAll(PAGE_TITLE, escapeHtml(chapter.title))
+    .replaceAll(PAGE_SUMMARY, escapeHtml(chapter.summary.replaceAll("`", "")))
+    .replaceAll(PAGE_PATH, route);
 };
 
 const loadPrerender = async () => {
@@ -541,7 +623,7 @@ const VERSION_FILE = "version.txt";
 const getVersion = () =>
   `${JSON.parse(readFileSync(new URL("../tla-ts/package.json", import.meta.url), "utf8")).version}\n`;
 
-let docsShell = "";
+const shells = new Map<string, string>();
 
 const pages = (): Plugin => ({
   name: "pages",
@@ -572,7 +654,8 @@ const pages = (): Plugin => ({
     server.middlewares.use((request, _response, next) => {
       const route = request.url?.replace(/\/$/, "");
       if (route !== undefined && ROUTES.includes(route)) request.url = `${route}.html`;
-      if (route !== undefined && CHAPTER_ROUTES.includes(route)) request.url = `${DOCS_ROUTE}.html`;
+      if (route !== undefined && CHAPTER_ROUTES.includes(route))
+        request.url = `${getShellRoute(route)}.html`;
       next();
     });
   },
@@ -581,8 +664,9 @@ const pages = (): Plugin => ({
     async handler(html, context) {
       if (context.server) {
         const requested = context.originalUrl?.replace(/[?#].*$/, "").replace(/\/$/, "");
-        return context.path === `${DOCS_ROUTE}.html`
-          ? fillDocsHead(html, CHAPTER_ROUTES.find((route) => route === requested) ?? DOCS_ROUTE)
+        const shellRoute = context.path.slice(0, -".html".length);
+        return SHELL_ROUTES.includes(shellRoute)
+          ? fillHead(html, CHAPTER_ROUTES.find((route) => route === requested) ?? shellRoute)
           : html;
       }
       const prerender = await loadPrerender();
@@ -613,11 +697,11 @@ const pages = (): Plugin => ({
           const styles = context.bundle?.[fileName];
           return styles?.type === "asset" ? `<style>${styles.source}</style>` : link;
         });
-      if (route !== DOCS_ROUTE) {
+      if (!SHELL_ROUTES.includes(route)) {
         return shell.replace(EMPTY_ROOT, `<div id="root">${prerender.getHtml(route)}</div>`);
       }
-      docsShell = shell;
-      return fillDocsHead(shell, route).replace(
+      shells.set(route, shell);
+      return fillHead(shell, route).replace(
         EMPTY_ROOT,
         `<div id="root">${prerender.getHtml(route)}</div>`,
       );
@@ -625,11 +709,12 @@ const pages = (): Plugin => ({
   },
   async writeBundle(options) {
     const prerender = await loadPrerender();
-    mkdirSync(join(options.dir ?? "dist", DOCS_ROUTE), { recursive: true });
+    for (const route of SHELL_ROUTES)
+      mkdirSync(join(options.dir ?? "dist", route), { recursive: true });
     for (const route of CHAPTER_ROUTES) {
       writeFileSync(
         join(options.dir ?? "dist", `${route}.html`),
-        fillDocsHead(docsShell, route).replace(
+        fillHead(shells.get(getShellRoute(route)) ?? "", route).replace(
           EMPTY_ROOT,
           `<div id="root">${prerender.getHtml(route)}</div>`,
         ),
@@ -644,6 +729,7 @@ export default defineConfig({
     tailwindcss(),
     siteData(),
     docs(),
+    bugs(),
     outlines(),
     compilations(),
     typescriptLibraries(),

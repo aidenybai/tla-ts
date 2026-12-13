@@ -11,6 +11,10 @@ declare module "virtual:docs" {
   export const chapters: Record<string, import("@/lib/site-data").Chapter>;
 }
 
+declare module "virtual:bugs" {
+  export const bugs: Record<string, import("@/lib/site-data").Chapter>;
+}
+
 declare module "virtual:initial-compilation" {
   const compilation: import("@/lib/compilation").Precompiled;
   export default compilation;
