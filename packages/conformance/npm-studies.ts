@@ -1,6 +1,7 @@
 export const NPM_STUDIES = [
   {
     name: "eventemitter3",
+    version: "5.0.4",
     file: "index.js",
     line: 198,
     project: "EventEmitter3",
@@ -73,6 +74,7 @@ index 6ea485c..766c3a3 100644
   },
   {
     name: "nanoevents",
+    version: "10.0.0",
     file: "index.js",
     line: 15,
     project: "Nano Events",
@@ -136,6 +138,7 @@ index 7f891d8..a1705a5 100644
   },
   {
     name: "dequal",
+    version: "2.0.3",
     file: "src/index.js",
     line: 49,
     project: "dequal",
@@ -186,6 +189,7 @@ index d0b1e2d..80233e2 100644
   },
   {
     name: "ramda",
+    version: "0.32.0",
     file: "source/internal/_equals.js",
     line: 29,
     project: "Ramda",
@@ -257,6 +261,7 @@ index 5c29f75..cb3726d 100644
   },
   {
     name: "rfdc",
+    version: "1.4.1",
     file: "index.js",
     line: 32,
     project: "rfdc",
@@ -314,6 +319,7 @@ index a964561..0541f86 100644
   },
   {
     name: "fast-json-stable-stringify",
+    version: "2.1.0",
     file: "index.js",
     line: 21,
     project: "fast-json-stable-stringify",
@@ -390,6 +396,7 @@ index c44e6a4..937ebdd 100644
   },
   {
     name: "flatted",
+    version: "3.6.1",
     file: "esm/index.js",
     line: 44,
     project: "flatted",
@@ -460,6 +467,7 @@ index f9ab174..816f8b4 100644
   },
   {
     name: "json-schema-traverse",
+    version: "1.0.0",
     file: "index.js",
     line: 83,
     project: "json-schema-traverse",
@@ -513,6 +521,7 @@ index e521bfa..554546c 100644
   },
   {
     name: "semver",
+    version: "7.8.6",
     file: "internal/identifiers.js",
     line: 13,
     project: "semver",
@@ -564,6 +573,7 @@ index d053472..3f18d84 100644
   },
   {
     name: "date-fns",
+    version: "4.4.0",
     file: "pkgs/core/src/isExists/index.ts",
     line: 26,
     project: "date-fns",
@@ -612,6 +622,7 @@ index 03dc517..cf5a22a 100644
   },
   {
     name: "ms",
+    version: "2.1.3",
     file: "index.js",
     line: 160,
     project: "ms",
@@ -683,6 +694,7 @@ index ea734fb..c7486e8 100644
   },
   {
     name: "bytes",
+    version: "3.1.2",
     file: "index.js",
     line: 26,
     project: "bytes",
@@ -729,6 +741,7 @@ index 6f2d0f8..6d0cdad 100644
   },
   {
     name: "async-mutex",
+    version: "0.5.0",
     file: "src/Semaphore.ts",
     line: 84,
     project: "async-mutex",
@@ -758,7 +771,7 @@ State 2: <cancel(0)>
 /\ didWake = FALSE
 /\ didAcquire = TRUE`,
     states: 3,
-    isBundled: true,
+    bundle: "browser",
     model: `import Semaphore from "./module.js";
 
 let didStart = false;
@@ -791,6 +804,7 @@ index b912f2d..8e4d3bd 100644
   },
   {
     name: "eventemitter2",
+    version: "6.4.9",
     file: "lib/eventemitter2.js",
     line: 928,
     project: "EventEmitter2",
@@ -816,7 +830,7 @@ State 2: <emit(TRUE)>
 /\ calls = 2
 /\ didEmit = TRUE`,
     states: 2,
-    isBundled: true,
+    bundle: "browser",
     model: `import EventEmitter from "./module.js";
 
 let calls = 0;
@@ -846,6 +860,7 @@ index 7c2e550..50a9b60 100644
   },
   {
     name: "dayjs",
+    version: "1.11.23",
     file: "src/index.js",
     line: 151,
     project: "Day.js",
@@ -870,7 +885,7 @@ State 2: <start(1,"year")>
 /\ before = 1
 /\ after = 1901`,
     states: 4,
-    isBundled: true,
+    bundle: "browser",
     model: `import dayjs from "./module.js";
 
 let before = 0;
@@ -911,6 +926,7 @@ index 061ade1..95f4896 100644
   },
   {
     name: "lodash",
+    version: "4.18.1",
     file: "_createRound.js",
     line: 26,
     project: "Lodash",
@@ -962,6 +978,7 @@ index 88be5df..60caa7f 100644
   },
   {
     name: "split2",
+    version: "4.2.0",
     file: "index.js",
     line: 63,
     project: "split2",
@@ -978,7 +995,7 @@ index 88be5df..60caa7f 100644
     expected: [],
     invariant: "skipsOverflow",
     property:
-      "Node writes `ab` or `abc`, then ends the stream with or without a newline. It records the four results in `outputs.ts`. TLA-ts checks those results because it can't run Node streams directly. `skipsOverflow` requires the reader to receive `ab` and discard `abc` in either case.",
+      "Node writes `ab` or `abc`, then ends the stream with or without a newline. TLA-ts checks the recorded results because it can't run Node streams directly. `skipsOverflow` requires the reader to receive `ab` and discard `abc` in either case.",
     trace: String.raw`State 1: <Initial predicate>
 /\ last = ""
 /\ lines = <<>>
@@ -1031,6 +1048,7 @@ index 9b59f6c..1835855 100644
   },
   {
     name: "zustand",
+    version: "5.1.0",
     file: "src/vanilla/shallow.ts",
     line: 16,
     project: "Zustand",
@@ -1047,7 +1065,7 @@ index 9b59f6c..1835855 100644
     expected: false,
     invariant: "comparesAllTags",
     property:
-      "Node runs `shallow()` on four pairs of `URLSearchParams` and records the results in `outputs.ts`. The second query can change the first tag or move `page=1` to the front. `comparesAllTags` requires the result to change only when the tag changes.",
+      "Node runs `shallow()` on four pairs of `URLSearchParams`. The second query can change the first tag or move `page=1` to the front. `comparesAllTags` requires the result to change only when the tag changes.",
     trace: String.raw`State 1: <Initial predicate>
 /\ isEqual = FALSE
 /\ hasSameTags = FALSE
@@ -1056,7 +1074,7 @@ State 2: <compare("two",FALSE)>
 /\ isEqual = TRUE
 /\ hasSameTags = FALSE`,
     states: 2,
-    isBundled: true,
+    bundle: "browser",
     record: `import { shallow } from "./module.js";
 
 const compare = (first: string) => {
@@ -1105,6 +1123,7 @@ index 2621ef8..548fc6b 100644
   },
   {
     name: "validator",
+    version: "13.15.35",
     file: "src/lib/isFloat.js",
     line: 12,
     project: "validator.js",
@@ -1129,7 +1148,7 @@ State 2: <read("ar-JO")>
 /\ localeUsed = "ar-JO"
 /\ isAccepted = FALSE`,
     states: 4,
-    isBundled: true,
+    bundle: "browser",
     model: `import isFloat from "./module.js";
 
 let localeUsed = "";
@@ -1164,6 +1183,7 @@ index 84bdc78..7894d6a 100644
   },
   {
     name: "luxon",
+    version: "3.7.2",
     file: "src/impl/conversions.js",
     line: 25,
     project: "Luxon",
@@ -1188,7 +1208,7 @@ State 2: <compare(0)>
 /\ leapDay = 3
 /\ tomorrow = 3`,
     states: 3,
-    isBundled: true,
+    bundle: "browser",
     model: `import { dayOfWeek } from "./module.js";
 
 let leapDay = 0;
@@ -1216,6 +1236,1765 @@ index 4c7d117..cb88174 100644
 +  d.setUTCFullYear(year, month - 1, day);
 \x20
    const js = d.getUTCDay();
+`,
+  },
+  {
+    name: "zod",
+    version: "4.6.7",
+    file: "packages/zod/src/v4/core/util.ts",
+    line: 331,
+    project: "Zod",
+    title: "Zod accepted an odd integer as a multiple of two",
+    summary:
+      "`z.number().multipleOf(2)` accepted `1125899906842625`, an odd integer that JavaScript represents exactly.",
+    example:
+      "The schema `z.number().multipleOf(2)` should reject odd integers. Zod accepted `2 ** 50 + 1`. Dividing this integer by two gives `562949953421312.5`, exactly halfway between two integers.",
+    cause:
+      "Zod allows a rounding error when it checks decimal multiples like `2.03 / 0.07`. The tolerance grows with the quotient. Here it exceeds one half, so Zod treats the quotient as an integer. The patch uses `%` when both numbers are safe integers and keeps the tolerance for decimals.",
+    action: "validate(1)",
+    observation: "isAccepted",
+    actual: true,
+    expected: false,
+    invariant: "acceptsOnlyEven",
+    property:
+      "The model checks four consecutive integers starting at `2 ** 50`. The starting number is even, so Zod should accept exactly the even offsets.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isEven = TRUE
+/\ isAccepted = TRUE
+
+State 2: <validate(1)>
+/\ isEven = FALSE
+/\ isAccepted = TRUE`,
+    states: 3,
+    bundle: "browser",
+    entry: "packages/zod/src/v4/classic/schemas.ts",
+    model: `import { number } from "./module.js";
+
+let isEven = true;
+let isAccepted = true;
+
+export const validate = (offset: 0 | 1 | 2 | 3) => {
+  const value = 2 ** 50 + offset;
+  isAccepted = number().multipleOf(2).safeParse(value).success;
+  isEven = offset % 2 === 0;
+};
+
+export const acceptsOnlyEven = () => isAccepted === isEven;`,
+    patch: `diff --git a/packages/zod/src/v4/core/util.ts b/packages/zod/src/v4/core/util.ts
+index 8835801..7e2efff 100644
+--- a/packages/zod/src/v4/core/util.ts
++++ b/packages/zod/src/v4/core/util.ts
+@@ -326,4 +326,5 @@ export function cleanRegex(source: string): string {
+\x20
+ export function floatSafeRemainder(val: number, step: number): number {
++  if (Number.isSafeInteger(val) && Number.isSafeInteger(step)) return val % step;
+   const ratio = val / step;
+   const roundedRatio = Math.round(ratio);
+`,
+  },
+  {
+    name: "effect",
+    version: "4.2.1",
+    slug: "effect-duration",
+    file: "packages/effect/src/Duration.ts",
+    line: 1497,
+    project: "Effect",
+    title: "Dividing equal durations gave different answers in Effect",
+    summary:
+      "One third of two milliseconds was either 666,667 or 666,666 nanoseconds, depending on how the caller supplied the duration.",
+    example:
+      "A timer splits two milliseconds into three intervals. Effect agrees that `Duration.millis(2)` and `Duration.nanos(2000000n)` represent the same duration. Dividing by three gave 666,667 nanoseconds for the first value and 666,666 for the second. Both `divide` and `divideUnsafe` gave different answers for the two representations.",
+    cause:
+      "The millisecond path rounded to the nearest nanosecond. The nanosecond path used integer division, which dropped the fraction. The patch applies Effect's existing rounding rule to both division functions. It handles the sign before rounding so negative durations and divisors work too.",
+    action: "split(2, 3)",
+    observation: "share",
+    actual: 666666,
+    expected: 666667,
+    invariant: "sameShare",
+    property:
+      "The model divides one or two milliseconds by two or three. It supplies each duration in milliseconds and nanoseconds. The two representations should give the same answer.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ share = 0
+/\ reference = 0
+
+State 2: <split(2,3)>
+/\ share = 666666
+/\ reference = 666667`,
+    states: 5,
+    bundle: "browser",
+    model: `import { divideUnsafe, millis, nanos, toNanosUnsafe } from "./module.js";
+
+let share = 0;
+let reference = 0;
+
+export const split = (length: 1 | 2, parts: 2 | 3) => {
+  const duration = nanos(BigInt(length) * 1000000n);
+  share = Number(toNanosUnsafe(divideUnsafe(duration, parts)));
+  reference = Number(toNanosUnsafe(divideUnsafe(millis(length), parts)));
+};
+
+export const sameShare = () => share === reference;`,
+    patch: `diff --git a/packages/effect/src/Duration.ts b/packages/effect/src/Duration.ts
+index 4b2a4f5..623d4d3 100644
+--- a/packages/effect/src/Duration.ts
++++ b/packages/effect/src/Duration.ts
+@@ -75,4 +75,7 @@ const divideTiesAwayFromZero = (numerator: bigint, denominator: bigint): bigint
+ }
+\x20
++const divideNanos = (nanos: bigint, by: number): bigint =>
++  divideTiesAwayFromZero(by < 0 ? -nanos : nanos, BigInt(Math.abs(by)))
++
+ const fromMillisString = (input: string, scale: number): Duration => {
+   const millis = Number(input) * scale
+@@ -1436,5 +1439,5 @@ export const divide: {
+       onNanos: (nanos) => {
+         try {
+-          return Option.some(make(nanos / BigInt(by)))
++          return Option.some(make(divideNanos(nanos, by)))
+         } catch {
+           return Option.none()
+@@ -1495,5 +1498,5 @@ export const divideUnsafe: {
+         }
+         try {
+-          return make(nanos / BigInt(by))
++          return make(divideNanos(nanos, by))
+         } catch {
+           return zero
+`,
+  },
+  {
+    name: "yup",
+    version: "1.7.1",
+    file: "src/util/parseIsoDate.ts",
+    line: 62,
+    project: "Yup",
+    title: "Yup read a tenth of a second as one millisecond",
+    summary: "Adding trailing zeros to a timestamp changed the time that `date().cast()` returned.",
+    example:
+      "The timestamps `1970-01-01T00:00:00.1Z` and `1970-01-01T00:00:00.100Z` name the same instant. Yup returned dates 99 milliseconds apart. The parser read the digits after the decimal point as a whole number of milliseconds.",
+    cause:
+      "The patch pads short fractions on the right. It reads `.1`, `.10` and `.100` as 100 milliseconds and still truncates digits beyond the third.",
+    action: 'parse("1")',
+    observation: "millis",
+    actual: 1,
+    expected: 100,
+    invariant: "sameInstant",
+    property:
+      "The model calls the ISO parser that `date().cast()` uses. It writes a tenth of a second with one to four digits. Each spelling should give 100 milliseconds since the Unix epoch.",
+    trace: String.raw`State 1: <Initial predicate>
+millis = 100
+
+State 2: <parse("1")>
+millis = 1`,
+    states: 5,
+    bundle: "browser",
+    model: `import { parseIsoDate } from "./module.js";
+
+let millis = 100;
+
+export const parse = (fraction: "1" | "10" | "100" | "1000") => {
+  millis = parseIsoDate("1970-01-01T00:00:00." + fraction + "Z");
+};
+
+export const sameInstant = () => millis === 100;`,
+    patch: `diff --git a/src/util/parseIsoDate.ts b/src/util/parseIsoDate.ts
+index d5f7975..b669349 100644
+--- a/src/util/parseIsoDate.ts
++++ b/src/util/parseIsoDate.ts
+@@ -60,5 +60,5 @@ export function parseDateStruct(date: string) {
+     millisecond: regexResult[7]
+       ? // allow arbitrary sub-second precision beyond milliseconds
+-        toNumber(regexResult[7].substring(0, 3))
++        toNumber(regexResult[7].substring(0, 3).padEnd(3, '0'))
+       : 0,
+     precision: regexResult[7]?.length ?? undefined,
+`,
+  },
+  {
+    name: "ajv-formats",
+    version: "3.0.1",
+    file: "src/formats.ts",
+    line: 215,
+    project: "ajv-formats",
+    title: "A date before the Unix epoch passed an Ajv minimum",
+    summary: "A `formatMinimum` of midnight on January 1, 1970 let a timestamp from 1969 through.",
+    example:
+      "A schema requires a date at or after `1970-01-01T00:00:00Z`. Ajv accepted `1969-12-31T23:59:59Z`, one second too early. The comparator returned `undefined`, so Ajv's check for a negative result failed to flag the earlier date.",
+    cause:
+      "The comparator treated a timestamp of zero as a missing date. The patch tests for `NaN`, the value JavaScript returns for an invalid date. Zero now participates in the subtraction.",
+    action: "compare(1)",
+    observation: "isEarlier",
+    actual: false,
+    expected: true,
+    invariant: "ordersSeconds",
+    property:
+      "The model compares consecutive seconds on either side of midnight with the comparator behind `formatMinimum`. Each timestamp must sort before the next one.",
+    trace: String.raw`State 1: <Initial predicate>
+isEarlier = TRUE
+
+State 2: <compare(1)>
+isEarlier = FALSE`,
+    states: 1,
+    bundle: "browser",
+    model: `import { fullFormats } from "./module.js";
+
+let isEarlier = true;
+
+export const compare = (index: 0 | 1 | 2 | 3) => {
+  const times = [
+    "1969-12-31T23:59:58Z",
+    "1969-12-31T23:59:59Z",
+    "1970-01-01T00:00:00Z",
+    "1970-01-01T00:00:01Z",
+    "1970-01-01T00:00:02Z",
+  ];
+  isEarlier = fullFormats["date-time"].compare(times[index], times[index + 1]) < 0;
+};
+
+export const ordersSeconds = () => isEarlier;`,
+    patch: `diff --git a/src/formats.ts b/src/formats.ts
+index d3cde9b..6483edc 100644
+--- a/src/formats.ts
++++ b/src/formats.ts
+@@ -213,5 +213,5 @@ function compareDateTime(dt1: string, dt2: string): number | undefined {
+   const d1 = new Date(dt1).valueOf()
+   const d2 = new Date(dt2).valueOf()
+-  if (!(d1 && d2)) return undefined
++  if (Number.isNaN(d1) || Number.isNaN(d2)) return undefined
+   return d1 - d2
+ }
+`,
+  },
+  {
+    name: "joi",
+    version: "18.3.2",
+    file: "lib/types/number.js",
+    line: 207,
+    project: "Joi",
+    title: "Joi changed its answer when the step came from another field",
+    summary:
+      "With a step of `1.5`, a form accepted `2` and rejected `3`. Passing the step directly to `multiple()` gave the right answers.",
+    example:
+      'A form takes a length and the size of each piece. With `step: 1.5`, a length of 3 makes two pieces and a length of 2 leaves a remainder. The rule `Joi.number().multiple(Joi.ref("step"))` got both cases backwards. JavaScript represents all three numbers exactly.',
+    cause:
+      "Joi counted decimal places while building the schema. It couldn't read the step yet, so it used a scale of one and rounded 1.5 to 2. The patch computes the scale once the reference resolves. It keeps the precomputed scale for literal steps.",
+    action: "measure(2)",
+    observation: "isAccepted",
+    actual: true,
+    expected: false,
+    invariant: "sameStep",
+    property:
+      "Node tries four lengths with a literal step of 1.5 and a reference to the same step. The model requires the two schemas to agree.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isAccepted = FALSE
+/\ isMultiple = FALSE
+
+State 2: <measure(2)>
+/\ isAccepted = TRUE
+/\ isMultiple = FALSE`,
+    states: 2,
+    dependencies: [
+      "@hapi/address@5.1.1",
+      "@hapi/formula@3.0.2",
+      "@hapi/hoek@11.0.7",
+      "@hapi/pinpoint@2.0.1",
+      "@hapi/tlds@1.1.7",
+      "@hapi/topo@6.0.2",
+      "@standard-schema/spec@1.1.0",
+    ],
+    record: `import Joi from "./package/lib/index.js";
+
+const direct = Joi.number().multiple(1.5);
+const form = Joi.object({
+  step: Joi.number(),
+  length: Joi.number().multiple(Joi.ref("step")),
+});
+const results = [1, 2, 3, 4].map((length) => ({
+  literal: !direct.validate(length).error,
+  reference: !form.validate({ step: 1.5, length }).error,
+}));
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let isAccepted = false;
+let isMultiple = false;
+
+export const measure = (length: 1 | 2 | 3 | 4) => {
+  const result = outputs[length - 1];
+  isAccepted = result.reference;
+  isMultiple = result.literal;
+};
+
+export const sameStep = () => isAccepted === isMultiple;`,
+    patch: `diff --git a/lib/types/number.js b/lib/types/number.js
+index ae07eae..e7d03b1 100755
+--- a/lib/types/number.js
++++ b/lib/types/number.js
+@@ -219,4 +219,9 @@ module.exports = Any.extend({
+             validate(value, helpers, { base, baseDecimalPlace, pfactor }, options) {
+\x20
++                if (baseDecimalPlace === null) {
++                    baseDecimalPlace = internals.decimalPlaces(base);
++                    pfactor = Math.pow(10, baseDecimalPlace);
++                }
++
+                 const valueDecimalPlace = internals.decimalPlaces(value);
+\x20
+`,
+  },
+  {
+    name: "superstruct",
+    version: "2.0.2",
+    file: "src/utils.ts",
+    line: 177,
+    project: "Superstruct",
+    title: "Superstruct kept both a string and its numeric value in a set",
+    summary: 'Converting a set that held `"1"` to numbers produced a set with two entries.',
+    example:
+      'A form sends the same choice twice, once as `"1"` and once as `1`. Converting both to numbers should leave a single choice. Superstruct kept the string in the result, so the set failed its own schema. Even a set with just the string grew to two elements.',
+    cause:
+      "The conversion loop added each new value to the set it was reading. The patch collects the converted elements in a fresh set and passes that set to the refinements. Each set entry has the same key and value. Checking that pair also works when a lazy or dynamic schema supplies the entries.",
+    action: "convert(true, false)",
+    observation: "size",
+    actual: 2,
+    expected: 1,
+    invariant: "keepsOneChoice",
+    property:
+      "The model tries a number, its string form and both together. It checks that the result contains one numeric choice.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ size = 1
+/\ hasNumber = TRUE
+
+State 2: <convert(TRUE,FALSE)>
+/\ size = 2
+/\ hasNumber = TRUE`,
+    states: 1,
+    bundle: "browser",
+    entry: "src/index.ts",
+    model: `import { coerce, create, number, set, string } from "./module.js";
+
+let size = 1;
+let hasNumber = true;
+
+export const convert = (hasString: boolean, hasBoth: boolean) => {
+  const input = new Set([hasString ? "1" : 1]);
+  if (hasBoth) input.add(hasString ? 1 : "1");
+  const choice = coerce(number(), string(), Number);
+  const result = create(input, set(choice));
+  size = result.size;
+  hasNumber = result.has(1);
+};
+
+export const keepsOneChoice = () => size === 1 && hasNumber;`,
+    patch: `diff --git a/src/utils.ts b/src/utils.ts
+index 5c05d1e..5a298e2 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -154,4 +154,5 @@ export function* run<T, S>(
+   }
+\x20
++  let elements: Set<unknown> | undefined
+   for (let [k, v, s] of struct.entries(value, ctx)) {
+     const ts = run(v, s as Struct, {
+@@ -168,4 +169,9 @@ export function* run<T, S>(
+         yield [t[0], undefined]
+       } else if (coerce) {
++        if (value instanceof Set && Object.is(k, v)) {
++          elements ??= new Set()
++          elements.add(t[1])
++          continue
++        }
+         v = t[1]
+\x20
+@@ -183,4 +189,6 @@ export function* run<T, S>(
+   }
+\x20
++  if (elements) value = elements
++
+   if (status !== 'not_valid') {
+     for (const failure of struct.refiner(value as T, ctx)) {
+`,
+  },
+  {
+    name: "immutable",
+    version: "5.2.1",
+    file: "src/Repeat.js",
+    line: 96,
+    project: "Immutable.js",
+    title: "Immutable.js treated one copy and two copies as equal",
+    summary:
+      '`Repeat("red", 1).equals(Repeat("red", 2))` returned `true`. An empty sequence also reported that it contained `"red"`.',
+    example:
+      "A list grows from one red row to two. A caller that uses `equals()` to decide when to redraw would miss the new row. Both sequences stored the same value, and the comparison skipped the repetition count. The membership check also skipped the count when it was zero.",
+    cause:
+      "The patch checks the sizes before comparing the repeated values. It also makes `includes()` return false for an empty sequence, just as `indexOf()` already returns −1.",
+    action: "repeat(0)",
+    observation: "isEqual",
+    actual: true,
+    expected: false,
+    invariant: "respectsCount",
+    property:
+      "The model compares zero, one or two red rows with a single red row. Only one row should compare equal. The empty sequence should contain no red rows. The check compiles the class to a function so callers can use `Repeat()` without `new`, as they do in the published package.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ count = 1
+/\ isEqual = TRUE
+/\ hasRed = TRUE
+
+State 2: <repeat(0)>
+/\ count = 0
+/\ isEqual = TRUE
+/\ hasRed = TRUE`,
+    states: 5,
+    bundle: "browser",
+    model: `import { Repeat } from "./module.js";
+
+let count = 1;
+let isEqual = true;
+let hasRed = true;
+
+export const repeat = (copies: 1 | 2 | 0) => {
+  count = copies;
+  const rows = Repeat("red", copies);
+  isEqual = rows.equals(Repeat("red", 1));
+  hasRed = rows.includes("red");
+};
+
+export const respectsCount = () =>
+  isEqual === (count === 1) && hasRed === (count > 0);`,
+    patch: `diff --git a/src/Repeat.js b/src/Repeat.js
+index 32d3fe4..135447c 100644
+--- a/src/Repeat.js
++++ b/src/Repeat.js
+@@ -40,5 +40,5 @@ export class Repeat extends IndexedSeq {
+\x20
+   includes(searchValue) {
+-    return is(this._value, searchValue);
++    return this.size !== 0 && is(this._value, searchValue);
+   }
+\x20
+@@ -94,5 +94,5 @@ export class Repeat extends IndexedSeq {
+   equals(other) {
+     return other instanceof Repeat
+-      ? is(this._value, other._value)
++      ? this.size === other.size && is(this._value, other._value)
+       : deepEqual(this, other);
+   }
+`,
+  },
+  {
+    name: "yaml",
+    version: "2.9.1",
+    file: "src/stringify/stringifyString.ts",
+    line: 291,
+    project: "yaml",
+    title: "A YAML round trip lost the first character of a string",
+    summary:
+      "When a string began with `U+FEFF`, the serializer put that character at the start of the document. The parser consumed it as a byte order mark.",
+    example:
+      "A program saves the text of a file as a YAML string. The text begins with a byte order mark followed by `name`. After saving and reading the document, only `name` remains. The same thing happens to the first key in a mapping.",
+    cause:
+      "The patch quotes a string that starts with `U+FEFF`. The opening quote separates the character from the start of the document, so the parser keeps it as part of the string.",
+    action: "save(true, false)",
+    observation: "length",
+    actual: 4,
+    expected: 5,
+    invariant: "keepsText",
+    property:
+      "Node serializes and parses a string on its own and as a mapping key, with and without a leading byte order mark. The model checks that every character survives.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ length = 0
+/\ isSame = TRUE
+
+State 2: <save(TRUE,FALSE)>
+/\ length = 4
+/\ isSame = FALSE`,
+    states: 3,
+    bundle: "node",
+    entry: "src/public-api.ts",
+    record: `import { parse, stringify } from "./module.js";
+
+const save = (text: string) => ({
+  value: parse(stringify(text)),
+  key: Object.keys(parse(stringify({ [text]: 1 })))[0],
+});
+
+console.log(JSON.stringify([save("name"), save("\\uFEFFname")]));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let length = 0;
+let isSame = true;
+
+export const save = (hasMark: boolean, isKey: boolean) => {
+  const result = outputs[hasMark ? 1 : 0];
+  const restored = isKey ? result.key : result.value;
+  length = restored.length;
+  isSame = restored === (hasMark ? "\\uFEFFname" : "name");
+};
+
+export const keepsText = () => isSame;`,
+    patch: `diff --git a/src/stringify/stringifyString.ts b/src/stringify/stringifyString.ts
+index dbbc023..0c90c42 100644
+--- a/src/stringify/stringifyString.ts
++++ b/src/stringify/stringifyString.ts
+@@ -289,4 +289,5 @@ function plainString(
+   const { actualString, implicitKey, indent, indentStep, inFlow } = ctx
+   if (
++    value.startsWith('\\uFEFF') ||
+     (implicitKey && value.includes('\\n')) ||
+     (inFlow && /[[\\]{},]/.test(value))
+`,
+  },
+  {
+    name: "node-cache",
+    version: "5.1.2",
+    file: "_src/lib/node_cache.coffee",
+    line: 224,
+    project: "node-cache",
+    title: "A batch that filled the last slot in node-cache failed",
+    summary:
+      "An empty cache with room for two keys rejected a batch of two. Writing the same keys one at a time worked.",
+    example:
+      "A caller sets `maxKeys` to two and writes `a` and `b` in one call to `mset()`. The cache throws `ECACHEFULL` before storing either key. Two calls to `set()` succeed. Once the cache fills up, even replacing `a` fails.",
+    cause:
+      "The batch check counted every write as a new key and rejected a total equal to the limit. The patch counts each new key once and rejects the batch only when the total exceeds the limit. A single write can also replace an existing value at capacity.",
+    action: "store(2)",
+    observation: "saved",
+    actual: 0,
+    expected: 2,
+    invariant: "fits",
+    property:
+      "Node tries batches of one, two and three distinct keys in a cache with two slots. It counts the keys left after each call. The first two batches should fit. The third should fail before the cache saves any keys.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ saved = 0
+/\ expected = 0
+
+State 2: <store(2)>
+/\ saved = 0
+/\ expected = 2`,
+    states: 3,
+    dependencies: ["coffee-script@1.12.7", "clone@2.1.2"],
+    record: `import "coffee-script/register.js";
+import { createRequire } from "node:module";
+
+const Cache = createRequire(import.meta.url)("./package/_src/lib/node_cache.coffee");
+
+const results = [1, 2, 3].map((count) => {
+  const cache = new Cache({ maxKeys: 2, checkperiod: 0 });
+  const keys = ["a", "b", "c"].slice(0, count);
+  try {
+    cache.mset(keys.map((key) => ({ key, val: 1 })));
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== "ECACHEFULL") throw error;
+  }
+  return cache.keys().length;
+});
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let saved = 0;
+let expected = 0;
+
+export const store = (count: 1 | 2 | 3) => {
+  saved = outputs[count - 1];
+  expected = count <= 2 ? count : 0;
+};
+
+export const fits = () => saved === expected;`,
+    patch: `diff --git a/_src/lib/node_cache.coffee b/_src/lib/node_cache.coffee
+index f536667..c384a97 100644
+--- a/_src/lib/node_cache.coffee
++++ b/_src/lib/node_cache.coffee
+@@ -160,5 +160,5 @@ module.exports = class NodeCache extends EventEmitter
+ \tset: ( key, value, ttl )=>
+ \t\t# check if cache is overflowing
+-\t\tif (@options.maxKeys > -1 && @stats.keys >= @options.maxKeys)
++\t\tif @options.maxKeys > -1 and @stats.keys >= @options.maxKeys and not @data[key]?
+ \t\t\t_err = @_error( "ECACHEFULL" )
+ \t\t\tthrow _err
+@@ -221,8 +221,5 @@ module.exports = class NodeCache extends EventEmitter
+\x20\t
+ \tmset: ( keyValueSet ) =>
+-\t\t# check if cache is overflowing
+-\t\tif (@options.maxKeys > -1 && @stats.keys + keyValueSet.length >= @options.maxKeys)
+-\t\t\t_err = @_error( "ECACHEFULL" )
+-\t\t\tthrow _err
++\t\tnewKeys = new Set() if @options.maxKeys > -1
+\x20\t\t
+ \t\t# loop over keyValueSet to validate key and ttl
+@@ -241,4 +238,9 @@ module.exports = class NodeCache extends EventEmitter
+ \t\t\t\tthrow err
+\x20
++\t\t\tnewKeys.add(String(key)) if newKeys? and not @data[key]?
++
++\t\tif newKeys? and @stats.keys + newKeys.size > @options.maxKeys
++\t\t\tthrow @_error( "ECACHEFULL" )
++
+ \t\tfor keyValuePair in keyValueSet
+ \t\t\t{ key, val, ttl } = keyValuePair
+`,
+  },
+  {
+    name: "fast-deep-equal",
+    version: "3.1.3",
+    file: "src/index.jst",
+    line: 45,
+    project: "fast-deep-equal",
+    title: "Two copies of a typed array compared unequal",
+    summary:
+      "The ES6 comparator handled two matching `NaN` values in arrays differently after conversion to `Float64Array`.",
+    example:
+      "A chart uses `NaN` for a missing reading. Comparing two copies of `[1, NaN]` returned `true`. Storing those same readings in two typed arrays made the comparison return `false`, even though neither reading changed.",
+    cause:
+      "The typed array loop used strict inequality for each pair of readings. In JavaScript, `NaN !== NaN` is true. The patch uses the comparator's own element check, which already handles two missing readings in ordinary arrays.",
+    action: "compare(true, false)",
+    observation: "isEqual",
+    actual: false,
+    expected: true,
+    invariant: "sameReadings",
+    property:
+      "The model compares pairs of readings. The last reading can be a number or `NaN`, and the first can change. Moving the readings into typed arrays should preserve the result.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isEqual = TRUE
+/\ isSameArray = TRUE
+
+State 2: <compare(TRUE,FALSE)>
+/\ isEqual = FALSE
+/\ isSameArray = TRUE`,
+    states: 2,
+    dependencies: ["dot@1.1.3"],
+    model: `import equal from "./package/es6/index.js";
+
+let isEqual = true;
+let isSameArray = true;
+
+export const compare = (isMissing: boolean, didChange: boolean) => {
+  const last = isMissing ? NaN : 2;
+  const left = [1, last];
+  const right = [didChange ? 3 : 1, last];
+  isSameArray = equal(left, right);
+  isEqual = equal(new Float64Array(left), new Float64Array(right));
+};
+
+export const sameReadings = () => isEqual === isSameArray;`,
+    patch: `diff --git a/src/index.jst b/src/index.jst
+index 5d4ee2f..1e8c1b8 100644
+--- a/src/index.jst
++++ b/src/index.jst
+@@ -43,5 +43,5 @@ module.exports = function equal(a, b) {
+       if (length != b.length) return false;
+       for (i = length; i-- !== 0;)
+-        if (a[i] !== b[i]) return false;
++        if (!equal(a[i], b[i])) return false;
+       return true;
+     }
+`,
+  },
+  {
+    name: "node-fetch",
+    version: "3.3.2",
+    file: "src/response.js",
+    line: 90,
+    project: "node-fetch",
+    title: "Cloning an error response in node-fetch lost its type",
+    summary:
+      '`Response.error().clone().type` returned `"default"`. Cloning a response that had followed a redirect also lost the redirect flag.',
+    example:
+      'A caller creates an error response and clones it for a second reader. Both readers see status zero, but only the original sees `type === "error"`. A copy of a response that followed a redirect also reports `redirected === false`.',
+    cause:
+      'The constructor always starts with type `"default"`. It derives `redirected` from a counter. Passing the two public properties as constructor options had no effect. The patch passes the original counter and copies the type onto the new response.',
+    action: "copy(1)",
+    observation: "kind",
+    actual: "default",
+    expected: "error",
+    invariant: "keepsMetadata",
+    property:
+      "Node clones an ordinary response, an error response and a response with one redirect. The model checks that the clone keeps the original type and redirect flag.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ kind = "default"
+/\ isRedirected = FALSE
+/\ isError = FALSE
+/\ didRedirect = FALSE
+
+State 2: <copy(1)>
+/\ kind = "default"
+/\ isRedirected = FALSE
+/\ isError = TRUE
+/\ didRedirect = FALSE`,
+    states: 3,
+    dependencies: ["data-uri-to-buffer@4.0.1", "fetch-blob@3.2.0", "formdata-polyfill@4.0.10"],
+    record: `import Response from "./package/src/response.js";
+
+const inputs = [new Response(), Response.error(), new Response(null, { counter: 1 })];
+const results = inputs.map((response) => {
+  const copy = response.clone();
+  return { kind: copy.type, redirected: copy.redirected };
+});
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let kind = "default";
+let isRedirected = false;
+let isError = false;
+let didRedirect = false;
+
+export const copy = (index: 0 | 1 | 2) => {
+  kind = outputs[index].kind;
+  isRedirected = outputs[index].redirected;
+  isError = index === 1;
+  didRedirect = index === 2;
+};
+
+export const keepsMetadata = () =>
+  kind === (isError ? "error" : "default") && isRedirected === didRedirect;`,
+    patch: `diff --git a/src/response.js b/src/response.js
+index 9806c0c..08665df 100644
+--- a/src/response.js
++++ b/src/response.js
+@@ -88,15 +88,15 @@ export default class Response extends Body {
+ \t */
+ \tclone() {
+-\t\treturn new Response(clone(this, this.highWaterMark), {
+-\t\t\ttype: this.type,
++\t\tconst copy = new Response(clone(this, this.highWaterMark), {
+ \t\t\turl: this.url,
+ \t\t\tstatus: this.status,
+ \t\t\tstatusText: this.statusText,
+ \t\t\theaders: this.headers,
+-\t\t\tok: this.ok,
+-\t\t\tredirected: this.redirected,
++\t\t\tcounter: this[INTERNALS].counter,
+ \t\t\tsize: this.size,
+ \t\t\thighWaterMark: this.highWaterMark
+ \t\t});
++\t\tcopy[INTERNALS].type = this.type;
++\t\treturn copy;
+ \t}
+\x20
+`,
+  },
+  {
+    name: "ajv",
+    version: "8.20.0",
+    file: "lib/vocabularies/validation/multipleOf.ts",
+    line: 29,
+    project: "Ajv",
+    title: "Ajv rejected an integer as a multiple of one",
+    summary: "An integer schema accepted `10 ** 21` until the caller added `multipleOf: 1`.",
+    example:
+      "Every integer is a multiple of one. Ajv accepted `10 ** 20` with both rules, but it rejected `10 ** 21`. The quotient is exact in each case. The difference is how JavaScript prints it.",
+    cause:
+      "Ajv passed the quotient to `parseInt()`. JavaScript writes `10 ** 21` as `1e+21`, so `parseInt()` stopped at the exponent and returned 1. The patch checks for a fractional remainder without converting the quotient to text.",
+    action: "validate(21)",
+    observation: "isAccepted",
+    actual: false,
+    expected: true,
+    invariant: "acceptsIntegers",
+    property:
+      "Node compiles an integer schema with and without `multipleOf: 1`. The model checks that the extra rule leaves the result unchanged for four powers of ten.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isAccepted = TRUE
+/\ isInteger = TRUE
+
+State 2: <validate(21)>
+/\ isAccepted = FALSE
+/\ isInteger = TRUE`,
+    states: 1,
+    dependencies: [
+      "fast-deep-equal@3.1.3",
+      "fast-uri@3.1.9",
+      "json-schema-traverse@1.0.0",
+      "require-from-string@2.0.2",
+    ],
+    record: `import Ajv from "./package/dist/ajv.js";
+
+const ajv = new Ajv();
+const integer = ajv.compile({ type: "integer" });
+const multiple = ajv.compile({ type: "integer", multipleOf: 1 });
+const results = [19, 20, 21, 22].map((power) => ({
+  integer: integer(10 ** power),
+  multiple: multiple(10 ** power),
+}));
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let isAccepted = true;
+let isInteger = true;
+
+export const validate = (power: 19 | 20 | 21 | 22) => {
+  const result = outputs[power - 19];
+  isAccepted = result.multiple;
+  isInteger = result.integer;
+};
+
+export const acceptsIntegers = () => isAccepted === isInteger;`,
+    patch: `diff --git a/lib/vocabularies/validation/multipleOf.ts b/lib/vocabularies/validation/multipleOf.ts
+index 1fd79ab..f0e0b1f 100644
+--- a/lib/vocabularies/validation/multipleOf.ts
++++ b/lib/vocabularies/validation/multipleOf.ts
+@@ -27,5 +27,5 @@ const def: CodeKeywordDefinition = {
+     const invalid = prec
+       ? _\`Math.abs(Math.round(\${res}) - \${res}) > 1e-\${prec}\`
+-      : _\`\${res} !== parseInt(\${res})\`
++      : _\`\${res} % 1 !== 0\`
+     cxt.fail$data(_\`(\${schemaCode} === 0 || (\${res} = \${data}/\${schemaCode}, \${invalid}))\`)
+   },
+`,
+  },
+  {
+    name: "valibot",
+    version: "1.6.0",
+    file: "library/src/methods/cache/cache.ts",
+    line: 87,
+    project: "Valibot",
+    title: "Valibot returned the first symbol twice",
+    summary:
+      "A cached symbol schema returned the previous input for a different symbol, even when the two had different descriptions.",
+    example:
+      'Two plugins each create a key with `Symbol("item")`. They use the same description, but each key is unique. After Valibot parsed the first key, parsing the second through the same cached schema returned the first key again.',
+    cause:
+      "The cache used the string `symbol` for every symbol. A description can't identify a symbol either, because two keys can share a name. The patch skips the cache for symbols in both parsers. Other inputs keep their usual cache behavior.",
+    action: "parseKeys(false, false)",
+    observation: "isSecondKey",
+    actual: false,
+    expected: true,
+    invariant: "preservesKeys",
+    property:
+      "The model parses two keys through one cached schema. It tries reusing the first key and creating a fresh key with the same or a different description. Each parse should return the key it received.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ didParse = FALSE
+/\ isFirstKey = FALSE
+/\ isSecondKey = FALSE
+
+State 2: <parseKeys(FALSE,FALSE)>
+/\ didParse = TRUE
+/\ isFirstKey = TRUE
+/\ isSecondKey = FALSE`,
+    states: 4,
+    bundle: "browser",
+    entry: "library/src/index.ts",
+    model: `import { cache, parse, symbol } from "./module.js";
+
+let didParse = false;
+let isFirstKey = false;
+let isSecondKey = false;
+
+export const parseKeys = (isReused: boolean, hasOtherName: boolean) => {
+  if (didParse) return;
+  didParse = true;
+  const schema = cache(symbol());
+  const first = Symbol("item");
+  const second = isReused ? first : Symbol(hasOtherName ? "other" : "item");
+  isFirstKey = parse(schema, first) === first;
+  isSecondKey = parse(schema, second) === second;
+};
+
+export const preservesKeys = () => !didParse || (isFirstKey && isSecondKey);`,
+    patch: `diff --git a/library/src/methods/cache/cache.ts b/library/src/methods/cache/cache.ts
+index 5f652f5..417a245 100644
+--- a/library/src/methods/cache/cache.ts
++++ b/library/src/methods/cache/cache.ts
+@@ -85,4 +85,7 @@ export function cache(
+     cache: new _LruCache(config),
+     '~run'(dataset, runConfig) {
++      if (typeof dataset.value === 'symbol') {
++        return schema['~run'](dataset, runConfig);
++      }
+       const key = this.cache.key(dataset.value, runConfig);
+       let outputDataset = this.cache.get(key);
+diff --git a/library/src/methods/cache/cacheAsync.ts b/library/src/methods/cache/cacheAsync.ts
+index dd9b4f6..fcf6261 100644
+--- a/library/src/methods/cache/cacheAsync.ts
++++ b/library/src/methods/cache/cacheAsync.ts
+@@ -136,4 +136,7 @@ export function cacheAsync(
+     async '~run'(dataset, runConfig) {
+       // Create cache key based on input and config
++      if (typeof dataset.value === 'symbol') {
++        return schema['~run'](dataset, runConfig);
++      }
+       const key = this.cache.key(dataset.value, runConfig);
+\x20
+`,
+  },
+  {
+    name: "valtio",
+    version: "2.3.2",
+    file: "src/vanilla.ts",
+    line: 154,
+    project: "Valtio",
+    title: "Valtio still listened to a removed item",
+    summary: "After an array shrank, editing a removed item notified the array's subscribers.",
+    example:
+      "An editor keeps a reference to the first item in a list. Setting `list.length = 0` clears the list and notifies subscribers. Editing the old item then triggers another notification, even though the list is still empty.",
+    cause:
+      "JavaScript drops the extra elements when it sets an array's length. This skips the proxy's delete handler, which usually detaches each child listener. The patch detaches the listeners for the indices that disappeared.",
+    action: "edit(0, 0)",
+    observation: "calls",
+    actual: 1,
+    expected: 0,
+    invariant: "onlyCurrentItems",
+    property:
+      "Node subscribes to a list of two items and records the notifications from editing either item after a resize. The model tries lengths zero, one and two. Only an item that remains in the list should trigger a notification.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ calls = 0
+/\ isPresent = FALSE
+
+State 2: <edit(0,0)>
+/\ calls = 1
+/\ isPresent = FALSE`,
+    states: 2,
+    bundle: "browser",
+    dependencies: ["proxy-compare@3.0.1"],
+    record: `import { proxy, subscribe } from "./module.js";
+
+const results = [0, 1, 2].map((length) =>
+  [0, 1].map((index) => {
+    const list = proxy([{ value: 0 }, { value: 0 }]);
+    const item = list[index];
+    let calls = 0;
+    const unsubscribe = subscribe(list, () => { calls++; }, true);
+    list.length = length;
+    const initial = calls;
+    item.value++;
+    unsubscribe();
+    return calls - initial;
+  }),
+);
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let calls = 0;
+let isPresent = false;
+
+export const edit = (length: 0 | 1 | 2, index: 0 | 1) => {
+  calls = outputs[length][index];
+  isPresent = index < length;
+};
+
+export const onlyCurrentItems = () => calls === (isPresent ? 1 : 0);`,
+    patch: `diff --git a/src/vanilla.ts b/src/vanilla.ts
+index b6698b0..9713445 100644
+--- a/src/vanilla.ts
++++ b/src/vanilla.ts
+@@ -153,4 +153,9 @@ const createHandlerDefault = <T extends object>(
+     addPropListener(prop, nextValue)
+     Reflect.set(target, prop, nextValue, receiver)
++    if (prop === 'length' && Array.isArray(target)) {
++      for (let index = target.length; index < prevValue; index++) {
++        removePropListener(String(index))
++      }
++    }
+     notifyUpdate(createOp?.('set', prop, value, prevValue))
+     return true
+`,
+  },
+  {
+    name: "file-entry-cache",
+    version: "11.1.5",
+    file: "packages/file-entry-cache/src/index.ts",
+    line: 819,
+    project: "file-entry-cache",
+    title: "A renamed directory lost a dollar sign in file-entry-cache",
+    summary: "Renaming a cache key from `package` to `archive-$$` left the file under `archive-$`.",
+    example:
+      "A build tool keeps a cache of file metadata. It asks the cache to move its entries from `package` to `archive-$$`. Looking up `archive-$$/package.json` then misses, because the cache saved the entry under `archive-$/package.json`.",
+    cause:
+      "The directory name became a replacement pattern in `String.replace()`. In a replacement pattern, `$$` means one dollar sign and `$&` means the matched text. The patch joins the new directory name to the part of the key after the old prefix.",
+    action: "rename(1)",
+    observation: "key",
+    actual: "archive-$/package.json",
+    expected: "archive-$$/package.json",
+    invariant: "keepsPrefix",
+    property:
+      "Node caches a file descriptor and renames its directory to each of three names. The model checks that the new key uses the requested name and keeps the file name.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ key = ""
+/\ expected = ""
+
+State 2: <rename(1)>
+/\ key = "archive-$/package.json"
+/\ expected = "archive-$$/package.json"`,
+    states: 4,
+    bundle: "node",
+    dependencies: ["flat-cache@6.1.23"],
+    record: `import { FileEntryCache } from "./module.js";
+
+const results = ["archive", "archive-$$", "archive-$&"].map((prefix) => {
+  const cache = new FileEntryCache();
+  cache.getFileDescriptor("package/package.json");
+  cache.renameCacheKeys("package", prefix);
+  return { prefix, key: cache.cache.keys()[0] };
+});
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let key = "";
+let expected = "";
+
+export const rename = (index: 0 | 1 | 2) => {
+  key = outputs[index].key;
+  expected = outputs[index].prefix + "/package.json";
+};
+
+export const keepsPrefix = () => key === expected;`,
+    patch: `diff --git a/packages/file-entry-cache/src/index.ts b/packages/file-entry-cache/src/index.ts
+index 0715de0..b58b421 100644
+--- a/packages/file-entry-cache/src/index.ts
++++ b/packages/file-entry-cache/src/index.ts
+@@ -817,5 +817,5 @@ export class FileEntryCache {
+ \t\t\t/* v8 ignore next -- @preserve */
+ \t\t\tif (key.startsWith(oldPath)) {
+-\t\t\t\tconst newKey = key.replace(oldPath, newPath);
++\t\t\t\tconst newKey = newPath + key.slice(oldPath.length);
+ \t\t\t\tconst meta = this._cache.getKey(key);
+ \t\t\t\tthis._cache.removeKey(key);
+`,
+  },
+  {
+    name: "reselect",
+    version: "5.3.0",
+    file: "src/weakMapMemoize.ts",
+    line: 405,
+    project: "Reselect",
+    title: "Reselect reused a result after clearing its cache",
+    summary:
+      "With `resultEqualityCheck` set, the first call after `clearCache()` returned the old array and left `resultsCount()` at zero.",
+    example:
+      "A selector returns a new array of IDs and compares its contents to the previous result. Usually this lets the caller reuse the old array. After `clearCache()`, the selector computed a new array but returned the old one. Its result counter still read zero.",
+    cause:
+      "The cache kept a separate reference to the last result for equality checks. Clearing the cache dropped the lookup tables and reset the counter, but left that reference in place. The patch clears it too.",
+    action: "reset(true, true)",
+    observation: "count",
+    actual: 0,
+    expected: 1,
+    invariant: "startsFresh",
+    property:
+      "The model calls a memoized function, clears its cache and calls it again. It varies the input and whether the function compares results. After a reset, the first call should return a fresh array and count one result.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ count = 1
+/\ isFresh = TRUE
+
+State 2: <reset(TRUE,TRUE)>
+/\ count = 0
+/\ isFresh = FALSE`,
+    states: 1,
+    bundle: "node",
+    model: `import { weakMapMemoize } from "./module.js";
+
+let count = 1;
+let isFresh = true;
+
+export const reset = (shouldCompare: boolean, isSame: boolean) => {
+  const compare = (left: number[], right: number[]) => left[0] === right[0];
+  const select = weakMapMemoize((id: number) => [id], {
+    resultEqualityCheck: shouldCompare ? compare : undefined,
+  });
+  const first = select(1);
+  select.clearCache();
+  isFresh = select(isSame ? 1 : 2) !== first;
+  count = select.resultsCount();
+};
+
+export const startsFresh = () => count === 1 && isFresh;`,
+    patch: `diff --git a/src/weakMapMemoize.ts b/src/weakMapMemoize.ts
+index 20ca8bc..b42aba6 100644
+--- a/src/weakMapMemoize.ts
++++ b/src/weakMapMemoize.ts
+@@ -406,4 +406,5 @@ export function weakMapMemoize<Func extends AnyFunction>(
+     fnNode = createCacheNode()
+     prevNode = null
++    lastResult = undefined
+     insertionCount = 0
+     memoized.resetResultsCount()
+`,
+  },
+  {
+    name: "rxjs",
+    version: "7.8.2",
+    file: "src/internal/operators/isEmpty.ts",
+    line: 72,
+    project: "RxJS",
+    title: "RxJS said a stream was both empty and nonempty",
+    summary:
+      "If a subscriber completed the source while handling `isEmpty()`, it received `false` and then `true`.",
+    example:
+      "A stream emits one item. The subscriber gets `false` from `isEmpty()` and closes the source. Before that callback returns, RxJS sends `true` to the same subscriber. An empty stream should be the only way to get `true`.",
+    cause:
+      "The operator still listened to the source while delivering its answer. Closing the source ran the handler for an empty stream. The patch detaches the source before sending a final answer. It makes the same change in `every`, `sequenceEqual`, `find`, `findIndex` and inclusive `takeWhile`. The two search operators share one implementation.",
+    action: "read(0, true)",
+    observation: "answers",
+    actual: "false,true",
+    expected: "false",
+    invariant: "oneAnswer",
+    property:
+      "Node sends one item to three operators that should each answer `false`. The subscriber either completes the source during the callback or waits for the callback to return. The model checks that each operator answers once.",
+    trace: String.raw`State 1: <Initial predicate>
+answers = "false"
+
+State 2: <read(0,TRUE)>
+answers = "false,true"`,
+    states: 1,
+    bundle: "node",
+    entry: "src/index.ts",
+    record: `import { Subject, every, isEmpty, of, sequenceEqual } from "./module.js";
+
+const operators = [isEmpty(), every(() => false), sequenceEqual(of(2))];
+const results = operators.map((operator) =>
+  [false, true].map((isNested) => {
+    const source = new Subject<number>();
+    const answers: boolean[] = [];
+    source.pipe(operator).subscribe((answer) => {
+      answers.push(answer);
+      if (isNested) source.complete();
+    });
+    source.next(1);
+    source.complete();
+    return answers.join(",");
+  }),
+);
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let answers = "false";
+
+export const read = (operator: 0 | 1 | 2, isNested: boolean) => {
+  answers = outputs[operator][isNested ? 1 : 0];
+};
+
+export const oneAnswer = () => answers === "false";`,
+    patch: `diff --git a/src/internal/operators/every.ts b/src/internal/operators/every.ts
+index a6a86bf..b35fd0d 100644
+--- a/src/internal/operators/every.ts
++++ b/src/internal/operators/every.ts
+@@ -48,19 +48,19 @@ export function every<T>(
+   return operate((source, subscriber) => {
+     let index = 0;
+-    source.subscribe(
+-      createOperatorSubscriber(
+-        subscriber,
+-        (value) => {
+-          if (!predicate.call(thisArg, value, index++, source)) {
+-            subscriber.next(false);
+-            subscriber.complete();
+-          }
+-        },
+-        () => {
+-          subscriber.next(true);
++    const operator = createOperatorSubscriber<T>(
++      subscriber,
++      (value) => {
++        if (!predicate.call(thisArg, value, index++, source)) {
++          operator.unsubscribe();
++          subscriber.next(false);
+           subscriber.complete();
+         }
+-      )
++      },
++      () => {
++        subscriber.next(true);
++        subscriber.complete();
++      }
+     );
++    source.subscribe(operator);
+   });
+ }
+diff --git a/src/internal/operators/find.ts b/src/internal/operators/find.ts
+index 0697abf..db4844d 100644
+--- a/src/internal/operators/find.ts
++++ b/src/internal/operators/find.ts
+@@ -77,20 +77,20 @@ export function createFind<T>(
+   return (source: Observable<T>, subscriber: Subscriber<any>) => {
+     let index = 0;
+-    source.subscribe(
+-      createOperatorSubscriber(
+-        subscriber,
+-        (value) => {
+-          const i = index++;
+-          if (predicate.call(thisArg, value, i, source)) {
+-            subscriber.next(findIndex ? i : value);
+-            subscriber.complete();
+-          }
+-        },
+-        () => {
+-          subscriber.next(findIndex ? -1 : undefined);
++    const operator = createOperatorSubscriber<T>(
++      subscriber,
++      (value) => {
++        const i = index++;
++        if (predicate.call(thisArg, value, i, source)) {
++          operator.unsubscribe();
++          subscriber.next(findIndex ? i : value);
+           subscriber.complete();
+         }
+-      )
++      },
++      () => {
++        subscriber.next(findIndex ? -1 : undefined);
++        subscriber.complete();
++      }
+     );
++    source.subscribe(operator);
+   };
+ }
+diff --git a/src/internal/operators/isEmpty.ts b/src/internal/operators/isEmpty.ts
+index 5de8deb..b8bd817 100644
+--- a/src/internal/operators/isEmpty.ts
++++ b/src/internal/operators/isEmpty.ts
+@@ -66,17 +66,17 @@ import { createOperatorSubscriber } from './OperatorSubscriber';
+ export function isEmpty<T>(): OperatorFunction<T, boolean> {
+   return operate((source, subscriber) => {
+-    source.subscribe(
+-      createOperatorSubscriber(
+-        subscriber,
+-        () => {
+-          subscriber.next(false);
+-          subscriber.complete();
+-        },
+-        () => {
+-          subscriber.next(true);
+-          subscriber.complete();
+-        }
+-      )
++    const operator = createOperatorSubscriber<T>(
++      subscriber,
++      () => {
++        operator.unsubscribe();
++        subscriber.next(false);
++        subscriber.complete();
++      },
++      () => {
++        subscriber.next(true);
++        subscriber.complete();
++      }
+     );
++    source.subscribe(operator);
+   });
+ }
+diff --git a/src/internal/operators/sequenceEqual.ts b/src/internal/operators/sequenceEqual.ts
+index a6f9bec..7f37b91 100644
+--- a/src/internal/operators/sequenceEqual.ts
++++ b/src/internal/operators/sequenceEqual.ts
+@@ -73,4 +73,6 @@ export function sequenceEqual<T>(
+     /** A utility to emit and complete */
+     const emit = (isEqual: boolean) => {
++      left.unsubscribe();
++      right.unsubscribe();
+       subscriber.next(isEqual);
+       subscriber.complete();
+@@ -120,6 +122,8 @@ export function sequenceEqual<T>(
+\x20
+     // Subscribe to each source.
+-    source.subscribe(createSubscriber(aState, bState));
+-    innerFrom(compareTo).subscribe(createSubscriber(bState, aState));
++    const left = createSubscriber(aState, bState);
++    const right = createSubscriber(bState, aState);
++    source.subscribe(left);
++    innerFrom(compareTo).subscribe(right);
+   });
+ }
+diff --git a/src/internal/operators/takeWhile.ts b/src/internal/operators/takeWhile.ts
+index b48e34c..82aa582 100644
+--- a/src/internal/operators/takeWhile.ts
++++ b/src/internal/operators/takeWhile.ts
+@@ -56,11 +56,11 @@ export function takeWhile<T>(predicate: (value: T, index: number) => boolean, in
+   return operate((source, subscriber) => {
+     let index = 0;
+-    source.subscribe(
+-      createOperatorSubscriber(subscriber, (value) => {
+-        const result = predicate(value, index++);
+-        (result || inclusive) && subscriber.next(value);
+-        !result && subscriber.complete();
+-      })
+-    );
++    const operator = createOperatorSubscriber<T>(subscriber, (value) => {
++      const result = predicate(value, index++);
++      if (!result) operator.unsubscribe();
++      (result || inclusive) && subscriber.next(value);
++      !result && subscriber.complete();
++    });
++    source.subscribe(operator);
+   });
+ }
+`,
+  },
+  {
+    name: "json5",
+    version: "2.2.3",
+    file: "lib/stringify.js",
+    line: 238,
+    project: "JSON5",
+    title: "JSON5 visited items that a callback had just added",
+    summary:
+      "A replacer that appended `3` while serializing `[1, 2]` produced `[1,2,3]`. The same callback with `JSON.stringify()` produced `[1,2]`.",
+    example:
+      "A callback adds a total to the end of an array while processing the first item. JSON5 calls the callback again on the total. When parsing, a reviver that doubles the original values also doubles the new total. The result is `[2,4,6]` instead of `[2,4,3]`.",
+    cause:
+      "The two loops checked the current array length after each callback. The patch saves the original length before visiting the first item. A callback can still edit an existing item before JSON5 reaches it.",
+    action: "visit(false, true)",
+    observation: "values",
+    actual: "[1,2,3]",
+    expected: "[1,2]",
+    invariant: "sameVisits",
+    property:
+      "JSON5 documents compatibility with the JSON API. Node runs both libraries on the same arrays with and without an append. The model compares what each replacer serializes and what each reviver returns.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ values = ""
+/\ reference = ""
+
+State 2: <visit(FALSE,TRUE)>
+/\ values = "[1,2,3]"
+/\ reference = "[1,2]"`,
+    states: 4,
+    record: `import JSON5 from "./package/lib/index.js";
+
+const results = [false, true].map((shouldParse) =>
+  [false, true].map((shouldAppend) => {
+    function visit(this: number[], key: string, value: number | number[]) {
+      if (shouldAppend && key === "0") this.push(3);
+      return shouldParse && typeof value === "number" ? value * 2 : value;
+    }
+    return [JSON, JSON5].map((library) =>
+      shouldParse
+        ? JSON.stringify(library.parse("[1,2]", visit))
+        : library.stringify([1, 2], visit),
+    );
+  }),
+);
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let values = "";
+let reference = "";
+
+export const visit = (shouldParse: boolean, shouldAppend: boolean) => {
+  const result = outputs[shouldParse ? 1 : 0][shouldAppend ? 1 : 0];
+  reference = result[0];
+  values = result[1];
+};
+
+export const sameVisits = () => values === reference;`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index da2078a..522d3fe 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -44,5 +44,6 @@ function internalize (holder, name, reviver) {
+     if (value != null && typeof value === 'object') {
+         if (Array.isArray(value)) {
+-            for (let i = 0; i < value.length; i++) {
++            const length = value.length
++            for (let i = 0; i < length; i++) {
+                 const key = String(i)
+                 const replacement = internalize(value, key, reviver)
+diff --git a/lib/stringify.js b/lib/stringify.js
+index 7cb3b0e..64c5a06 100644
+--- a/lib/stringify.js
++++ b/lib/stringify.js
+@@ -236,5 +236,6 @@ module.exports = function stringify (value, replacer, space) {
+\x20
+         let partial = []
+-        for (let i = 0; i < value.length; i++) {
++        const length = value.length
++        for (let i = 0; i < length; i++) {
+             const propertyString = serializeProperty(String(i), value)
+             partial.push((propertyString !== undefined) ? propertyString : 'null')
+`,
+  },
+  {
+    name: "mobx",
+    version: "7.1.8",
+    file: "packages/mobx/src/types/observablearray.ts",
+    line: 179,
+    project: "MobX",
+    title: "Splitting an array in half left an extra item in MobX",
+    summary:
+      "For a list of three items, `splice(list.length / 2)` removed one item from an observable array. A plain array removed two.",
+    example:
+      "A caller splits `[1, 2, 3]` at its midpoint, 1.5. JavaScript starts at index 1 and removes everything from there. MobX removed only `2`, so the first half still contained `3`.",
+    cause:
+      "MobX subtracted 1.5 from the length before JavaScript rounded the start index toward zero. That gave a removal count of 1.5, which JavaScript also rounded down to 1. The patch converts both arguments to integers before computing the bounds.",
+    action: "split(3)",
+    observation: "removed",
+    actual: "2",
+    expected: "2,3",
+    invariant: "sameHalves",
+    property:
+      "Node splits plain and observable arrays of lengths two through five. The model checks both the items that come out of each array and the items left behind.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ removed = ""
+/\ expected = ""
+/\ isSameList = TRUE
+
+State 2: <split(3)>
+/\ removed = "2"
+/\ expected = "2,3"
+/\ isSameList = FALSE`,
+    states: 5,
+    bundle: "node",
+    entry: "packages/mobx/src/mobx.ts",
+    record: `import { observable } from "./module.js";
+
+const results = [2, 3, 4, 5].map((length) => {
+  const items = Array.from({ length }, (_item, index) => index + 1);
+  return [observable.array(items), items].map((list) => {
+    const removed = list.splice(list.length / 2);
+    return { removed: removed.join(","), left: list.join(",") };
+  });
+});
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let removed = "";
+let expected = "";
+let isSameList = true;
+
+export const split = (length: 2 | 3 | 4 | 5) => {
+  const result = outputs[length - 2];
+  removed = result[0].removed;
+  expected = result[1].removed;
+  isSameList = result[0].left === result[1].left;
+};
+
+export const sameHalves = () => removed === expected && isSameList;`,
+    patch: `diff --git a/packages/mobx/src/types/observablearray.ts b/packages/mobx/src/types/observablearray.ts
+index 31b1630..0862d4b 100644
+--- a/packages/mobx/src/types/observablearray.ts
++++ b/packages/mobx/src/types/observablearray.ts
+@@ -177,7 +177,6 @@ export class ObservableArrayAdministration
+         const length = this.values_.length
+\x20
+-        if (index === undefined) {
+-            index = 0
+-        } else if (index > length) {
++        index = Math.trunc(index) || 0
++        if (index > length) {
+             index = length
+         } else if (index < 0) {
+@@ -190,5 +189,5 @@ export class ObservableArrayAdministration
+             deleteCount = 0
+         } else {
+-            deleteCount = Math.max(0, Math.min(deleteCount, length - index))
++            deleteCount = Math.max(0, Math.min(Math.trunc(deleteCount) || 0, length - index))
+         }
+\x20
+`,
+  },
+  {
+    name: "micromatch",
+    version: "4.0.8",
+    file: "index.js",
+    line: 267,
+    project: "Micromatch",
+    title: "Micromatch counted a file that the next pattern excluded",
+    summary:
+      'With `*.js` and `!foo.js`, `some(["foo.js"], patterns)` returned `true` even though the filter excluded the only file.',
+    example:
+      "A build step runs if any changed file matches `*.js` except `foo.js`. When only `foo.js` changed, `some()` said to run the build. The [example in the package documentation](https://github.com/micromatch/micromatch/blob/8bd704ec0d9894693d35da425d827819916be920/README.md#L297) expects `false` for the same call.",
+    cause:
+      "The loop returned as soon as one pattern matched. It never checked whether a later pattern removed the file. The patch tests each file against the full list of patterns and stops at the first file that remains. It disables options that would return a pattern or throw on an empty match.",
+    action: "select(0)",
+    observation: "hasMatch",
+    actual: true,
+    expected: false,
+    invariant: "agreesWithList",
+    property:
+      "Node runs both `some()` and the file filter on four change lists. The model checks whether the boolean result agrees with the filtered list.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ hasMatch = FALSE
+/\ count = 0
+
+State 2: <select(0)>
+/\ hasMatch = TRUE
+/\ count = 0`,
+    states: 2,
+    dependencies: ["picomatch@2.3.2", "braces@3.0.3"],
+    record: `import match from "./package/index.js";
+
+const rules = ["*.js", "!foo.js"];
+const changes = [["foo.js"], ["bar.js"], ["foo.js", "bar.js"], ["notes.md"]];
+const results = changes.map((files) => ({
+  hasMatch: match.some(files, rules),
+  count: match(files, rules).length,
+}));
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let hasMatch = false;
+let count = 0;
+
+export const select = (index: 0 | 1 | 2 | 3) => {
+  hasMatch = outputs[index].hasMatch;
+  count = outputs[index].count;
+};
+
+export const agreesWithList = () => hasMatch === (count > 0);`,
+    patch: `diff --git a/index.js b/index.js
+index cb9d9ef..fcd9611 100644
+--- a/index.js
++++ b/index.js
+@@ -263,13 +263,6 @@ micromatch.matchKeys = (obj, patterns, options) => {
+\x20
+ micromatch.some = (list, patterns, options) => {
+-  let items = [].concat(list);
+-
+-  for (let pattern of [].concat(patterns)) {
+-    let isMatch = picomatch(String(pattern), options);
+-    if (items.some(item => isMatch(item))) {
+-      return true;
+-    }
+-  }
+-  return false;
++  const opts = { ...options, failglob: false, nonull: false, nullglob: false };
++  return [].concat(list).some(item => micromatch(item, patterns, opts).length > 0);
+ };
+\x20
+`,
+  },
+  {
+    name: "immer",
+    version: "11.2.14",
+    file: "src/plugins/patches.ts",
+    line: 260,
+    project: "Immer",
+    title: "An Immer patch wrote to a different map key",
+    summary:
+      'Updating a map entry under `["todos"]` changed its value to 2. Replaying the patch left it at 1 and added a new entry under `"todos"`.',
+    example:
+      "A caller keeps an array as the key for a list of tasks. Updating the task count changes the map from one task to two. Applying Immer's patch to the original map gives two entries instead. One still has the old count.",
+    cause:
+      'The patch builder called `path.concat(key)`. JavaScript spreads the elements of an array passed to `concat()`, so the path held the string `"todos"`. Wrapping the key in an array keeps the original key as a single step in the path.',
+    action: "replay(true, 2)",
+    observation: "value",
+    actual: 1,
+    expected: 2,
+    invariant: "sameMap",
+    property:
+      "Node updates maps with a string key or an array key, then applies the generated patches. The model checks that the replay has one entry and the same count as the direct update.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ value = 1
+/\ expected = 1
+/\ size = 1
+
+State 2: <replay(TRUE,2)>
+/\ value = 1
+/\ expected = 2
+/\ size = 2`,
+    states: 2,
+    bundle: "node",
+    entry: "src/immer.ts",
+    record: `import { applyPatches, enableMapSet, enablePatches, produceWithPatches } from "./module.js";
+
+enableMapSet();
+enablePatches();
+const results = ["todos", ["todos"]].map((key) =>
+  [1, 2].map((count) => {
+    const original = new Map([[key, 1]]);
+    const [updated, changes] = produceWithPatches(original, (draft) => {
+      draft.set(key, count);
+    });
+    const copy = applyPatches(original, changes);
+    return { value: copy.get(key), size: copy.size, expected: updated.get(key) };
+  }),
+);
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let value = 1;
+let expected = 1;
+let size = 1;
+
+export const replay = (isArray: boolean, count: 1 | 2) => {
+  const result = outputs[isArray ? 1 : 0][count - 1];
+  value = result.value;
+  expected = result.expected;
+  size = result.size;
+};
+
+export const sameMap = () => size === 1 && value === expected;`,
+    patch: `diff --git a/src/plugins/patches.ts b/src/plugins/patches.ts
+index c7c254b..fc4d592 100644
+--- a/src/plugins/patches.ts
++++ b/src/plugins/patches.ts
+@@ -258,5 +258,5 @@ export function enablePatches() {
+ \t\t\tconst op = !assignedValue ? REMOVE : has(base_, key) ? REPLACE : ADD
+ \t\t\tif (origValue === value && op === REPLACE) return
+-\t\t\tconst path = basePath.concat(key as any)
++\t\t\tconst path = basePath.concat([key])
+ \t\t\tpatches.push(
+ \t\t\t\top === REMOVE
+`,
+  },
+  {
+    name: "memoizee",
+    version: "0.4.17",
+    file: "ext/promise.js",
+    line: 58,
+    project: "Memoizee",
+    title: "An old rejection evicted a new promise in Memoizee",
+    summary:
+      "After a caller cleared the cache and started a second request, the first request failed. The next lookup started a third request while the second was still pending.",
+    example:
+      "A caller caches a promise that loads settings. It clears the cache and starts a fresh load. The first load fails. A second caller should share the pending load, but Memoizee has already dropped it from the cache.",
+    cause:
+      "The callbacks looked up the pending call by its cache key. Both loads used the same key. The patch checks which promise owns the key before recording a result or deleting an entry. A late callback from the first load leaves the new one alone.",
+    action: "settle(false, true)",
+    observation: "calls",
+    actual: 3,
+    expected: 2,
+    invariant: "sharesSecondCall",
+    property:
+      "Node removes the first promise with `delete()` or `clear()`. After starting a replacement, it resolves or rejects the first promise. The model checks that another lookup still leaves the call count at two.",
+    trace: String.raw`State 1: <Initial predicate>
+calls = 0
+
+State 2: <settle(FALSE,TRUE)>
+calls = 3`,
+    states: 2,
+    dependencies: [
+      "d@1.0.2",
+      "es5-ext@0.10.64",
+      "es6-weak-map@2.0.3",
+      "event-emitter@0.3.7",
+      "is-promise@2.2.2",
+      "lru-queue@0.1.0",
+      "next-tick@1.1.0",
+      "timers-ext@0.1.8",
+    ],
+    record: `import memoize from "./package/index.js";
+import { setImmediate } from "node:timers/promises";
+
+const counts: number[][] = [];
+for (const clearAll of [false, true]) {
+  const row: number[] = [];
+  for (const rejectFirst of [false, true]) {
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    let calls = 0;
+    const load = memoize(() => {
+      calls++;
+      return calls === 1 ? first.promise : second.promise;
+    }, { promise: true });
+    load();
+    if (clearAll) load.clear();
+    else load.delete();
+    load();
+    if (rejectFirst) first.reject(new Error("first load failed"));
+    else first.resolve();
+    await setImmediate();
+    load();
+    row.push(calls);
+    second.resolve();
+  }
+  counts.push(row);
+}
+console.log(JSON.stringify(counts));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let calls = 0;
+
+export const settle = (clearAll: boolean, rejectFirst: boolean) => {
+  calls = outputs[clearAll ? 1 : 0][rejectFirst ? 1 : 0];
+};
+
+export const sharesSecondCall = () => calls === 0 || calls === 2;`,
+    patch: `diff --git a/ext/promise.js b/ext/promise.js
+index 4b7163c..868bbe5 100644
+--- a/ext/promise.js
++++ b/ext/promise.js
+@@ -29,5 +29,5 @@ require("../lib/registered-extensions").promise = function (mode, conf) {
+ \t// After not from cache call
+ \tconf.on("set", function (id, ignore, promise) {
+-\t\tvar isFailed = false;
++\t\tvar isFailed = false, original = promise;
+\x20
+ \t\tif (!isPromise(promise)) {
+@@ -49,5 +49,5 @@ require("../lib/registered-extensions").promise = function (mode, conf) {
+ \t\t\t\t);
+ \t\t\t}
+-\t\t\tif (!count) return; // Deleted from cache before resolved
++\t\t\tif (!count || promises[id] !== original) return;
+ \t\t\tdelete waiting[id];
+ \t\t\tcache[id] = result;
+@@ -56,5 +56,5 @@ require("../lib/registered-extensions").promise = function (mode, conf) {
+ \t\tvar onFailure = function () {
+ \t\t\tisFailed = true;
+-\t\t\tif (!waiting[id]) return; // Deleted from cache (or succeed in case of finally)
++\t\t\tif (!waiting[id] || promises[id] !== original) return;
+ \t\t\tdelete waiting[id];
+ \t\t\tdelete promises[id];
+`,
+  },
+  {
+    name: "braces",
+    version: "3.0.3",
+    file: "lib/compile.js",
+    line: 32,
+    project: "braces",
+    title: "Compiling a pattern dropped a file in braces",
+    summary:
+      "Expanding `photo{1,,2}` produced `photo1`, `photo` and `photo2`. The compiled pattern matched only the numbered names.",
+    example:
+      "A photo collection has an original called `photo` and two copies called `photo1` and `photo2`. The empty choice between two commas stands for the original. The compiler returned `photo(1|2)`, leaving no way to match the original.",
+    cause:
+      "The compiler skipped every comma after the first in a row. At the end of a group, a single separator already allows an empty choice. Between two names, the compiler needs a second separator. The patch keeps it and produces `photo(1||2)`.",
+    action: "compare(2)",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "keepsOriginal",
+    property:
+      "The model puts the empty choice at the start, middle or end of the list, or leaves it out. It checks that the compiled pattern matches `photo` exactly when the expanded list contains it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ matches = FALSE
+/\ included = FALSE
+
+State 2: <compare(2)>
+/\ matches = FALSE
+/\ included = TRUE`,
+    states: 3,
+    bundle: "browser",
+    entry: "index.js",
+    dependencies: ["fill-range@7.1.1"],
+    model: `import braces from "./module.js";
+
+let matches = false;
+let included = false;
+
+export const compare = (position: 0 | 1 | 2 | 3) => {
+  const choices = ["1,2", ",1,2", "1,,2", "1,2,"];
+  const pattern = "photo{" + choices[position] + "}";
+  included = braces.expand(pattern).includes("photo");
+  matches = new RegExp("^" + braces.compile(pattern) + "$").test("photo");
+};
+
+export const keepsOriginal = () => matches === included;`,
+    patch: `diff --git a/lib/compile.js b/lib/compile.js
+index dce69be..37c973c 100644
+--- a/lib/compile.js
++++ b/lib/compile.js
+@@ -5,5 +5,5 @@ const utils = require('./utils');
+\x20
+ const compile = (ast, options = {}) => {
+-  const walk = (node, parent = {}) => {
++  const walk = (node, parent = {}, next) => {
+     const invalidBlock = utils.isInvalidBrace(parent);
+     const invalidNode = node.invalid === true && options.escapeInvalid === true;
+@@ -30,5 +30,7 @@ const compile = (ast, options = {}) => {
+\x20
+     if (node.type === 'comma') {
+-      return node.prev.type === 'comma' ? '' : invalid ? node.value : '|';
++      if (invalid) return node.value;
++      if (node.prev.type !== 'comma') return '|';
++      return next && next.type !== 'close' && next.type !== 'comma' ? '|' : '';
+     }
+\x20
+@@ -47,6 +49,6 @@ const compile = (ast, options = {}) => {
+\x20
+     if (node.nodes) {
+-      for (const child of node.nodes) {
+-        output += walk(child, node);
++      for (let index = 0; index < node.nodes.length; index++) {
++        output += walk(node.nodes[index], node, node.nodes[index + 1]);
+       }
+     }
 `,
   },
 ];

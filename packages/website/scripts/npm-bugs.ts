@@ -1,14 +1,20 @@
-import repositories from "../../conformance/npm-repositories.json";
+import extraRepositories from "../../conformance/npm-extra-repositories.json";
+import corpus from "../../conformance/npm-repositories.json";
 import { NPM_STUDIES } from "../../conformance/npm-studies";
 import { TlaConfigError } from "../../tla-ts/src/errors";
+
+const repositories = [...corpus, ...extraRepositories];
 
 export const NPM_BUGS = new Map(
   NPM_STUDIES.map((study) => {
     const pin = repositories.find((entry) => entry.name === study.name);
     if (!pin) throw new TlaConfigError(`Unknown npm package: ${study.name}`);
-    const source = `${pin.repository.slice(0, -4)}/blob/${pin.commit}/${study.file}#L${study.line}`;
+    const revision = `${pin.repository.slice(0, -4)}/blob/${pin.commit}`;
+    const source = `${revision}/${study.file}#L${study.line}`;
+    const entry = study.entry ?? study.file;
+    const release = `https://www.npmjs.com/package/${study.name}/v/${study.version}`;
     return [
-      study.name,
+      study.slug ?? study.name,
       {
         project: study.project,
         title: study.title,
@@ -16,11 +22,22 @@ export const NPM_BUGS = new Map(
         body: `
 ## The bug
 
-${study.example}
+${study.example} Running [${study.name}@${study.version}](${release}) in Node gave the same result.
 
 ## The model
 
-${study.property}${study.isBundled ? ` The check uses a browser bundle of [${study.file}](${source}).` : ""}
+${study.property}${study.bundle ? ` The check uses a ${study.bundle === "node" ? "Node" : "browser"} bundle of [${entry}](${revision}/${entry}).` : ""}
+${
+  study.record
+    ? `
+\`\`\`ts
+${study.record}
+\`\`\`
+
+The runner saves the JSON as \`outputs\` in \`outputs.ts\`. TLA-ts checks \`${study.invariant}\` against those values.
+`
+    : ""
+}
 
 \`\`\`ts
 ${study.model}
