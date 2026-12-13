@@ -50,7 +50,7 @@ After the fix, the same model checks all 5 distinct states and finds no violatio
 
 ## The fix
 
-The fix removes the cancelled first segment even when it's one character long. It also rechecks after each `..` whether a normal directory remains. The [pull request](https://github.com/aidenybai/TypeScript/pull/1) also adds tests.
+The fix removes the cancelled first segment even when it's one character long. It also rechecks after each `..` whether a normal directory remains.
 
 ```diff
 --- a/packages/typescript/src/api/path.ts

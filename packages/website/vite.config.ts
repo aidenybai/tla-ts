@@ -2,10 +2,12 @@ import { spawnSync } from "node:child_process";
 import { globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parsePatchFiles } from "@pierre/diffs";
 import tailwindcss from "@tailwindcss/vite";
 import typescript from "@typescript/typescript6";
 import react from "@vitejs/plugin-react";
 import { createServer, defineConfig, type Plugin } from "vite-plus";
+import { TlaConfigError } from "../tla-ts/src/errors";
 import { type JsTlaRuntime, prepareHostRuntime } from "../tla-ts/src/typescript/spec/prepare";
 import { BUILT_OUTPUT_LINES, getSourceLanguage, type Precompiled } from "./src/lib/compilation";
 import { getLineMarks } from "./src/lib/line-marks";
@@ -261,9 +263,9 @@ const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 
 const BUGS_MODULE = "virtual:bugs";
 const BUGS_URL = new URL("./bugs/", import.meta.url);
-const BUG_FILES = readdirSync(BUGS_URL).map((fileName) => fileName.slice(0, -3));
-
-const BUG_SLUGS = [...BUG_FILES, ...NPM_BUGS.keys()];
+const BUG_FILES = readdirSync(BUGS_URL);
+const BUG_PATHS = BUG_FILES.map((file) => fileURLToPath(new URL(file, BUGS_URL)));
+const BUG_SLUGS = [...BUG_FILES.map((file) => file.slice(0, -3)), ...NPM_BUGS.keys()];
 
 const readChapter = (slug: string, directory: URL) => {
   const study = directory === BUGS_URL ? NPM_BUGS.get(slug) : undefined;
@@ -272,6 +274,29 @@ const readChapter = (slug: string, directory: URL) => {
   if (!groups) throw new Error(`${slug}.md needs a title and a summary`);
   return groups;
 };
+
+const getBugListings = () =>
+  [
+    { slug: "t3code", project: "t3code" },
+    { slug: "effect", project: "Effect" },
+    { slug: "solid", project: "SolidJS" },
+    { slug: "ink", project: "Ink" },
+    { slug: "typescript", project: "TypeScript" },
+    ...Array.from(NPM_BUGS, (entry) => ({ slug: entry[0], project: entry[1].project })),
+  ].map((bug) => {
+    const chapter = readChapter(bug.slug, BUGS_URL);
+    const patch = [...chapter.body.matchAll(CONTENT_BLOCK)].find(
+      (block) => block.groups?.language === "diff",
+    )?.groups?.code;
+    if (!patch) throw new TlaConfigError(`${bug.slug} needs a proposed patch`);
+    const file = parsePatchFiles(patch.replaceAll(/^$/gm, " "), undefined, true)[0].files[0];
+    return {
+      ...bug,
+      summary: chapter.summary,
+      additions: file.hunks.reduce((count, hunk) => count + hunk.additionLines, 0),
+      deletions: file.hunks.reduce((count, hunk) => count + hunk.deletionLines, 0),
+    };
+  });
 
 const getChapter = (
   slug: string,
@@ -328,7 +353,7 @@ const bugs = (): Plugin => ({
   resolveId: (id) => (id === BUGS_MODULE ? `\0${BUGS_MODULE}` : undefined),
   async load(id) {
     if (id !== `\0${BUGS_MODULE}`) return undefined;
-    for (const slug of BUG_FILES) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
+    for (const path of BUG_PATHS) this.addWatchFile(path);
     const highlight = await createHighlighter();
     return `export const bugs = ${JSON.stringify(
       Object.fromEntries(BUG_SLUGS.map((slug) => [slug, getChapter(slug, BUGS_URL, highlight)])),
@@ -342,12 +367,12 @@ const siteData = (): Plugin => ({
   async load(id) {
     if (id !== `\0${SITE_DATA}`) return undefined;
     const paths = EXAMPLE_PATHS.map((path) => fileURLToPath(new URL(path, import.meta.url)));
-    for (const path of [...paths, fileURLToPath(README_URL)]) this.addWatchFile(path);
+    for (const path of [...paths, fileURLToPath(README_URL), ...BUG_PATHS]) this.addWatchFile(path);
     const highlight = await createHighlighter();
     return [
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const bugsHead = ${JSON.stringify(BUGS_HEAD)};`,
-      `export const npmBugs = ${JSON.stringify(Array.from(NPM_BUGS.values(), (study) => study.listing))};`,
+      `export const bugListings = ${JSON.stringify(getBugListings())};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
       `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,

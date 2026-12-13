@@ -70,7 +70,7 @@ The clip is one column wide, so only `c` should show. The appended `extra` ran p
 
 ## The fix
 
-Horizontal clipping now runs after the transform. The [pull request](https://github.com/aidenybai/ink/pull/1) also adds tests.
+Horizontal clipping now runs after the transform.
 
 ```diff
 --- a/src/output.ts

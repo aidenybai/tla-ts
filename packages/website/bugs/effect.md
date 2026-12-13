@@ -49,7 +49,7 @@ After the fix, the same model checks all 4 distinct states and finds no violatio
 
 ## The fix
 
-When the multiplied value overflows, the fix shifts the decimal exponent instead of multiplying. The [pull request](https://github.com/aidenybai/effect/pull/1) also adds tests.
+When the multiplied value overflows, the fix shifts the decimal exponent instead of multiplying.
 
 ```diff
 --- a/packages/effect/src/Number.ts

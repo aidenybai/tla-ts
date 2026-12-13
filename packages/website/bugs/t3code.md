@@ -66,7 +66,7 @@ The tab took one column, so `b` stayed at column 1. The cursor move to column 8 
 
 ## The fix
 
-A tab now moves the cursor to the next eight-column stop. The [pull request](https://github.com/aidenybai/t3code/pull/1) also adds tests.
+A tab now moves the cursor to the next eight-column stop.
 
 ```diff
 --- a/packages/shared/src/terminalOutput.ts

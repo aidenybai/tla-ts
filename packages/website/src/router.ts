@@ -2,6 +2,8 @@ export const NOT_FOUND_ROUTE = "/404";
 
 export const BUGS_ROUTE = "/bugs";
 
+export const getBugPatchRoute = (slug: string) => `${BUGS_ROUTE}/${slug}#the-fix`;
+
 const SHELL_ROUTES = ["/docs", BUGS_ROUTE];
 
 export interface PageProps {

@@ -80,7 +80,7 @@ Two calls were waiting when the source errored, and one settled. After the fix, 
 
 ## The fix
 
-The iterator now keeps every waiting call, in the order they arrived. Each value goes to the oldest call, and every remaining call settles when the source ends. The [pull request](https://github.com/aidenybai/solid/pull/1) also adds tests.
+The iterator now keeps every waiting call, in the order they arrived. Each value goes to the oldest call, and every remaining call settles when the source ends.
 
 ```diff
 --- a/packages/signals/src/from.ts

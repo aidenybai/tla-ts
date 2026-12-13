@@ -10,6 +10,7 @@ import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
+import { getBugPatchRoute } from "@/router";
 
 const BACKGROUND_TITLE = "Background";
 const REASON_TITLE = "Verification is the bottleneck";
@@ -323,7 +324,7 @@ const Page = () => (
             {renderProse(
               "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time, which is exactly the kind of thing I’d never think to test. ",
             )}
-            <Link href="https://github.com/aidenybai/solid/pull/1">TLA-ts found this one</Link>.
+            <Link href={getBugPatchRoute("solid")}>See the proposed patch</Link>.
           </Article.Paragraph>
           <Article.Paragraph>
             {renderProse(
