@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { usePlaygroundView } from "@/lib/playground-view";
 import { getStateNames, type SearchState } from "@/lib/search";
 import { useSearchPath } from "@/hooks/use-search-path";
@@ -19,7 +19,6 @@ export const PlaygroundResult = () => {
     usePlaygroundView((view) => view.hoveredStateId),
   );
   const [selectedId, setSelectedId] = useState<string>();
-  const shownState = path.at(0) ?? search?.checkedStates.find((state) => state.id === selectedId);
   const reveal = (state: SearchState) => {
     setSelectedId(state.id);
     if (!playground.isWide && state.id !== selectedId) return;
@@ -102,28 +101,6 @@ export const PlaygroundResult = () => {
                     onHover={hoverState}
                     onSelect={reveal}
                   />
-                </Result.Section>
-              )}
-              {search && search.listedStates.length > 0 && (
-                <Result.Section title="State" className="h-36 grid-rows-[auto_minmax(0,1fr)]">
-                  {shownState ? (
-                    <dl className="grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-3 gap-y-1 overflow-y-auto font-mono text-xs">
-                      {shownState.variables.map((variable) => (
-                        <Fragment key={variable.name}>
-                          <dt className="text-muted-foreground">{variable.name}</dt>
-                          <dd className="wrap-anywhere text-foreground select-text">
-                            {variable.value}
-                          </dd>
-                        </Fragment>
-                      ))}
-                    </dl>
-                  ) : (
-                    <p className="text-muted-foreground">
-                      {playground.isWide
-                        ? "Point at a step, or focus it, to read its whole state."
-                        : "Tap a step to read its whole state. Tap it again to see it in the code."}
-                    </p>
-                  )}
                 </Result.Section>
               )}
             </>
