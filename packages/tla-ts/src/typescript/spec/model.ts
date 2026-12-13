@@ -1964,21 +1964,75 @@ const planModel = (
   const laterInvariants: string[] = [];
   const checkSteps: Expression[] = [];
   const argumentDomains = new Map<string, string>();
-  const getArgumentDomain = (set: Expression) => {
+  const guardedDomains = new Map<string, string>();
+  const getEmptyingGroups = (set: Expression): UnbuiltGroup[] => {
+    if (set.kind === "SetFilter") {
+      const group =
+        set.predicate.kind === "Apply" ? unbuiltGroups.get(set.predicate.operator) : undefined;
+      return group === undefined ? getEmptyingGroups(set.bound.set) : [group];
+    }
+    if (set.kind === "RecordSet")
+      return set.fields.flatMap((field) => getEmptyingGroups(field.value));
+    if (set.kind === "SetMap") return set.bounds.flatMap((bound) => getEmptyingGroups(bound.set));
+    if (set.kind !== "Apply" || set.operator !== "\\cup") return [];
+    const arms = set.args.map(getEmptyingGroups);
+    return arms[0].filter((group) => arms.every((arm) => arm.includes(group)));
+  };
+  const getBoundGroups = (bound: Bound) => [
+    ...new Set(getEmptyingGroups(rewriteGuards(bound.set))),
+  ];
+  const guardEmptying = (set: Expression, emptied: UnbuiltGroup[]): Expression => {
+    if (set.kind === "SetFilter") {
+      const group =
+        set.predicate.kind === "Apply" ? unbuiltGroups.get(set.predicate.operator) : undefined;
+      if (group === undefined)
+        return { ...set, bound: { ...set.bound, set: guardEmptying(set.bound.set, emptied) } };
+      if (!emptied.includes(group)) return set;
+      const location = set.location;
+      const isAnyBuilt: Expression = { kind: "Identifier", name: group.isAnyBuilt, location };
+      return {
+        ...set,
+        predicate: { kind: "And", operands: [isAnyBuilt, set.predicate], location },
+      };
+    }
+    if (set.kind === "RecordSet")
+      return {
+        ...set,
+        fields: set.fields.map((field) => ({
+          ...field,
+          value: guardEmptying(field.value, emptied),
+        })),
+      };
+    if (set.kind === "SetMap")
+      return {
+        ...set,
+        bounds: set.bounds.map((bound) => ({ ...bound, set: guardEmptying(bound.set, emptied) })),
+      };
+    if (set.kind !== "Apply" || set.operator !== "\\cup") return set;
+    return { ...set, args: set.args.map((argument) => guardEmptying(argument, emptied)) };
+  };
+  const getArgumentDomain = (set: Expression, isSkippable: boolean) => {
     const key = getDomainKey(set);
-    const known = argumentDomains.get(key);
-    if (known !== undefined) return known;
-    const domain = define(
-      "ArgumentDomain",
-      (operatorName) => `${operatorName} == ${printExpression(rewriteGuards(set))}`,
-    );
-    argumentDomains.set(key, domain);
+    const getEmptied = (rewritten: Expression) => (isSkippable ? getEmptyingGroups(rewritten) : []);
+    const isFiltered = argumentDomains.has(key) || guardedDomains.has(key);
+    const emptied = isFiltered ? getEmptied(rewriteGuards(set)) : undefined;
+    const known = ((emptied?.length ?? 0) > 0 ? guardedDomains : argumentDomains).get(key);
+    if (emptied !== undefined && known !== undefined) return known;
+    let isGuarded = false;
+    const domain = define("ArgumentDomain", (operatorName) => {
+      const rewritten = rewriteGuards(set);
+      const guarded = emptied ?? getEmptied(rewritten);
+      isGuarded = guarded.length > 0;
+      return `${operatorName} == ${printExpression(guardEmptying(rewritten, guarded))}`;
+    });
+    (isGuarded ? guardedDomains : argumentDomains).set(key, domain);
     return domain;
   };
   const defineCheckStep = (
     name: string,
     kind: "CheckStepOf" | "FaultStepOf" | "SettledStepOf",
     bounds: Bound[],
+    isSkippable: boolean,
   ): Expression => {
     const names = boundNames(bounds);
     const step = defineCheck(name, kind, bounds);
@@ -2001,7 +2055,7 @@ const planModel = (
           kind: "Exists",
           bounds: bounds.map((bound) => ({
             ...bound,
-            set: { kind: "Identifier", name: getArgumentDomain(bound.set), location },
+            set: { kind: "Identifier", name: getArgumentDomain(bound.set, isSkippable), location },
           })),
           body: applied,
           location,
@@ -2042,6 +2096,7 @@ const planModel = (
           name,
           isSettled ? "SettledStepOf" : isStrict ? "CheckStepOf" : "FaultStepOf",
           bounds,
+          false,
         ),
       );
       return;
@@ -2064,11 +2119,10 @@ const planModel = (
   const thrown: string[] = [];
   const changes: string[] = [];
   const convertedTables = new Map<string, string>();
-  const getConvertedTable = (set: Expression, converter: string) => {
-    const key = getDomainKey(set);
-    const known = convertedTables.get(key);
+  const getConvertedTable = (set: Expression, converter: string, isSkippable: boolean) => {
+    const domain = getArgumentDomain(set, isSkippable);
+    const known = convertedTables.get(domain);
     if (known !== undefined) return known;
-    const domain = getArgumentDomain(set);
     const convert = define(
       "ConvertedAtStart",
       (operatorName) => `${operatorName}(x) == ${converter}(${getStepStart()}, x)`,
@@ -2078,7 +2132,7 @@ const planModel = (
       "ConvertedTable",
       (operatorName) => `${operatorName} == TLCEval([x \\in ${domain} |-> ApplyTo(${convert}, x)])`,
     );
-    convertedTables.set(key, table);
+    convertedTables.set(domain, table);
     return table;
   };
   const getDomainsKey = (bounds: Bound[]) =>
@@ -2096,7 +2150,7 @@ const planModel = (
   const convertingCalls = new Map<string, string>();
   const callTables = new Map<string, string>();
   const exportTables = new Map<string, number>();
-  const defineCalls = (name: string, bounds: Bound[]) => {
+  const defineCalls = (name: string, bounds: Bound[], isSkippable: boolean) => {
     const defineTable = (domain: string, call: string) =>
       define(
         "Calls",
@@ -2110,8 +2164,10 @@ const planModel = (
       !hasRest(name)
     ) {
       const innerConverters = addCheckedFunction(name, bounds);
-      const domains = bounds.map((bound) => getArgumentDomain(bound.set)).join(" \\X ");
-      const table = getConvertedTable(bounds[0].set, innerConverters[0]);
+      const domains = bounds
+        .map((bound) => getArgumentDomain(bound.set, isSkippable))
+        .join(" \\X ");
+      const table = getConvertedTable(bounds[0].set, innerConverters[0], isSkippable);
       const key = getDomainsKey(bounds);
       const converting = convertingCalls.get(key);
       if (converting !== undefined) {
@@ -2148,22 +2204,6 @@ const planModel = (
       check(started, sets.length === 1 ? ["v"] : sets.map((_value, index) => `v[${index + 1}]`)),
     );
   };
-  const getEmptyingGroups = (set: Expression): UnbuiltGroup[] => {
-    if (set.kind === "SetFilter") {
-      const group =
-        set.predicate.kind === "Apply" ? unbuiltGroups.get(set.predicate.operator) : undefined;
-      return group === undefined ? getEmptyingGroups(set.bound.set) : [group];
-    }
-    if (set.kind === "RecordSet")
-      return set.fields.flatMap((field) => getEmptyingGroups(field.value));
-    if (set.kind === "SetMap") return set.bounds.flatMap((bound) => getEmptyingGroups(bound.set));
-    if (set.kind !== "Apply" || set.operator !== "\\cup") return [];
-    const arms = set.args.map(getEmptyingGroups);
-    return arms[0].filter((group) => arms.every((arm) => arm.includes(group)));
-  };
-  const getBoundGroups = (bound: Bound) => [
-    ...new Set(getEmptyingGroups(rewriteGuards(bound.set))),
-  ];
   const getSkipped = (name: string, bounds: Bound[]) => {
     if (unbuiltGroups.size === 0) return undefined;
     const parameters = exported.get(name)?.parameters ?? [];
@@ -2206,8 +2246,9 @@ const planModel = (
         }
         continue;
       }
-      const calls = defineCalls(name, bounds);
-      const skipped = today.components.has(name) ? undefined : getSkipped(name, bounds);
+      const isSkippable = !today.components.has(name);
+      const calls = defineCalls(name, bounds, isSkippable);
+      const skipped = isSkippable ? getSkipped(name, bounds) : undefined;
       callTables.set(name, calls);
       const exportIndex = today.exportIndexes.get(name);
       if (exportIndex !== undefined) exportTables.set(calls, exportIndex);
@@ -2225,36 +2266,8 @@ const planModel = (
       const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]]) ELSE PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
-        const step = defineCheckStep(name, isStrict ? "CheckStepOf" : "FaultStepOf", bounds);
-        const location = step.location;
         checkSteps.push(
-          skipped === undefined || step.kind !== "Exists"
-            ? step
-            : {
-                ...step,
-                bounds: step.bounds.map((bound, index) => {
-                  const built = getBoundGroups(bounds[index]).map((group): Expression => ({
-                    kind: "Identifier",
-                    name: group.isAnyBuilt,
-                    location,
-                  }));
-                  return built.length === 0
-                    ? bound
-                    : {
-                        ...bound,
-                        set: {
-                          kind: "If",
-                          condition:
-                            built.length === 1
-                              ? built[0]
-                              : { kind: "And", operands: built, location },
-                          consequent: bound.set,
-                          alternative: { kind: "SetEnumeration", elements: [], location },
-                          location,
-                        },
-                      };
-                }),
-              },
+          defineCheckStep(name, isStrict ? "CheckStepOf" : "FaultStepOf", bounds, isSkippable),
         );
       }
       defineAssumed(
