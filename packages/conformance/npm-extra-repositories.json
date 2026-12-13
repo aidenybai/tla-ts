@@ -193,5 +193,20 @@
     "name": "polished",
     "repository": "https://github.com/styled-components/polished.git",
     "commit": "a7e3deebf0e849a266f332cf9823c59b66a63fe0"
+  },
+  {
+    "name": "jstat",
+    "repository": "https://github.com/jstat/jstat.git",
+    "commit": "7c4d63ffdd9961f151aebc2ff78b3dc68c17143e"
+  },
+  {
+    "name": "humanize-plus",
+    "repository": "https://github.com/HubSpot/humanize.git",
+    "commit": "1ac6e723d4af1677b19b7b293959466db1c63220"
+  },
+  {
+    "name": "underscore",
+    "repository": "https://github.com/jashkenas/underscore.git",
+    "commit": "4a4019e00beb2c42eda20c05f375a35983b748f0"
   }
 ]

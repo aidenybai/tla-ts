@@ -7941,4 +7941,851 @@ index a7c91fa..15f4b2d 100644
    }
 `,
   },
+  {
+    name: "jstat",
+    version: "1.9.6",
+    file: "src/vector.js",
+    line: 335,
+    project: "jStat",
+    title: "jStat gave two answers for the middle of two scores",
+    summary:
+      "For scores of 2 and 4, `median` returned 3. Asking for the 50th percentile returned 2.",
+    example:
+      "Two scores sit on either side of 3. With linear interpolation, the 50th percentile falls halfway between them. jStat returned the lower score. Even the 75th percentile gave 2.",
+    cause:
+      "The code interpolated only if the next score was strictly before the end of the array. That skipped the final pair, which is the only pair for two scores. The patch checks the first and last ranks directly. For a rank between them it uses the scores on either side, including the last pair.",
+    action: "score(50, false)",
+    observation: "percentile",
+    actual: 2,
+    expected: 3,
+    invariant: "interpolatesLastPair",
+    property:
+      "The model asks for the 50th and 75th percentiles of two scores in either order. Each answer must be the same fraction of the way from 2 to 4. Run `make jstat.js` in the jStat checkout to rebuild the module after applying the patch.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ percentile = 0
+/\ expected = 0
+
+State 2: <score(50,FALSE)>
+/\ percentile = 2
+/\ expected = 3`,
+    states: 3,
+    model: `import jStat from "./package/dist/jstat.js";
+
+let percentile = 0;
+let expected = 0;
+
+export const score = (rank: 50 | 75, reverse: boolean) => {
+  percentile = jStat.percentile(reverse ? [4, 2] : [2, 4], rank / 100);
+  expected = 2 + 2 * rank / 100;
+};
+
+export const interpolatesLastPair = () => percentile === expected;`,
+    patch: `diff --git a/src/vector.js b/src/vector.js
+index 9a1e812..89e1aa4 100644
+--- a/src/vector.js
++++ b/src/vector.js
+@@ -330,12 +330,17 @@ jStat.quantiles = function quantiles(arr, quantilesArray, alphap, betap) {
+ jStat.percentile = function percentile(arr, k, exclusive) {
+   var _arr = arr.slice().sort(ascNum);
+-  var realIndex = k * (_arr.length + (exclusive ? 1 : -1)) + (exclusive ? 0 : 1);
+-  var index = parseInt(realIndex);
+-  var frac = realIndex - index;
+-  if (index + 1 < _arr.length) {
+-    return _arr[index - 1] + frac * (_arr[index] - _arr[index - 1]);
+-  } else {
+-    return _arr[index - 1];
+-  }
++  var count = _arr.length;
++  var intervals = exclusive ? count + 1 : count - 1;
++  var first = exclusive ? 1 / intervals : 0;
++  var last = exclusive ? count / intervals : 1;
++  if (k < first || k > last) return NaN;
++  if (k === first) return _arr[0];
++  if (k === last) return _arr[count - 1];
++
++  var position = k * intervals - (exclusive ? 1 : 0);
++  var index = Math.floor(position);
++  var frac = position - index;
++  if (!frac) return _arr[index];
++  return _arr[index] + frac * (_arr[index + 1] - _arr[index]);
+ }
+\x20
+`,
+  },
+  {
+    name: "jstat",
+    version: "1.9.6",
+    slug: "jstat-histogram",
+    file: "src/vector.js",
+    line: 378,
+    project: "jStat",
+    title: "The histogram lost a whole day of steady readings",
+    summary: "Three readings of 4 gave two empty bins. The counts in the chart added up to zero.",
+    example:
+      "A sensor reports 4 three times. Calling `histogram([4, 4, 4], 2)` gives `[0, 0]` for the two bars. Changing the last reading to 5 brings all three readings back.",
+    cause:
+      "The highest and lowest readings were equal, so each bin had width zero. Dividing zero by zero gave `NaN`. The counter went to a property named `NaN` outside the numbered bins. The patch puts the full count in the first bin when the range is zero.",
+    action: "plot(false, 2)",
+    observation: "count",
+    actual: 0,
+    expected: 3,
+    invariant: "countsAllReadings",
+    property:
+      "The model builds two or four bins for a series of equal values and a series with one change. The bin counts must add up to three in every case. Run `make jstat.js` in the jStat checkout to rebuild the module after applying the patch.",
+    trace: String.raw`State 1: <Initial predicate>
+count = 3
+
+State 2: <plot(FALSE,2)>
+count = 0`,
+    states: 1,
+    model: `import jStat from "./package/dist/jstat.js";
+
+let count = 3;
+
+export const plot = (changes: boolean, bins: 2 | 4) => {
+  const values = [4, 4, changes ? 5 : 4];
+  count = jStat.histogram(values, bins).reduce((sum, value) => sum + value, 0);
+};
+
+export const countsAllReadings = () => count === 3;`,
+    patch: `diff --git a/src/vector.js b/src/vector.js
+index 9a1e812..f9b204d 100644
+--- a/src/vector.js
++++ b/src/vector.js
+@@ -375,4 +375,8 @@ jStat.histogram = function histogram(arr, binCnt) {
+   for (i = 0; i < binCnt; i++)
+     bins[i] = 0;
++  if (binWidth === 0) {
++    bins[0] = len;
++    return bins;
++  }
+   for (i = 0; i < len; i++)
+     bins[Math.min(Math.floor(((arr[i] - first) / binWidth)), binCnt - 1)] += 1;
+`,
+  },
+  {
+    name: "jstat",
+    version: "1.9.6",
+    slug: "jstat-quantiles",
+    file: "src/vector.js",
+    line: 322,
+    project: "jStat",
+    title: "One score left every quantile undefined",
+    summary:
+      "For a class with just one score of 80, jStat returned `NaN` for the 25th, 50th and 75th percentiles.",
+    example:
+      "The first student scores 80. Asking `quantiles([80], [0.25, 0.5, 0.75])` for a summary gives three missing numbers. Adding a second score of 80 makes all three values 80.",
+    cause:
+      "The calculation always used a pair of neighboring scores. A single score had no neighbor, so the calculation multiplied a weight by `undefined`. The patch returns the one score for each requested quantile.",
+    action: "summarize(80, false)",
+    observation: "quartiles",
+    actual: "NaN,NaN,NaN",
+    expected: "80,80,80",
+    invariant: "keepsScore",
+    property:
+      "The model asks for the three quartiles of one or two identical scores. Each quartile must equal the only score present. Run `make jstat.js` in the jStat checkout to rebuild the module after applying the patch.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ quartiles = ""
+/\ expected = ""
+
+State 2: <summarize(80,FALSE)>
+/\ quartiles = "NaN,NaN,NaN"
+/\ expected = "80,80,80"`,
+    states: 3,
+    model: `import jStat from "./package/dist/jstat.js";
+
+let quartiles = "";
+let expected = "";
+
+export const summarize = (score: 80 | 90, duplicate: boolean) => {
+  const scores = duplicate ? [score, score] : [score];
+  quartiles = jStat.quantiles(scores, [0.25, 0.5, 0.75]).join(",");
+  expected = [score, score, score].join(",");
+};
+
+export const keepsScore = () => quartiles === expected;`,
+    patch: `diff --git a/src/vector.js b/src/vector.js
+index 9a1e812..ff5abee 100644
+--- a/src/vector.js
++++ b/src/vector.js
+@@ -305,4 +305,6 @@ jStat.quartiles = function quartiles(arr) {
+ jStat.quantiles = function quantiles(arr, quantilesArray, alphap, betap) {
+   var sortedArray = arr.slice().sort(ascNum);
++  if (sortedArray.length === 1)
++    return quantilesArray.map(function() { return sortedArray[0]; });
+   var quantileVals = [quantilesArray.length];
+   var n = arr.length;
+`,
+  },
+  {
+    name: "humanize-plus",
+    version: "1.8.2",
+    file: "src/humanize.js",
+    line: 86,
+    project: "humanize-plus",
+    title: "Multiplying a large count by ten shrank it to one",
+    summary: "`compactInteger` printed `10 ** 20` as `1x10^20`. For `10 ** 21` it printed `1`.",
+    example:
+      "A counter passes successive powers of ten to the formatter. The label for the next power should increase the exponent by one. At 21 digits after the leading one, the exponent disappears. A negative input loses the exponent too.",
+    cause:
+      "JavaScript writes the larger number as `1e+21`. The formatter passed the number through `parseInt`, which stopped at the letter e. It also chose scientific notation by counting characters. The patch keeps numeric inputs as numbers and checks the magnitude directly.",
+    action: "format(21, false)",
+    observation: "label",
+    actual: "1",
+    expected: "1x10^21",
+    invariant: "keepsExponent",
+    property:
+      "Node formats positive and negative powers of ten with exponents 20 and 21. The model checks the sign and exponent in each label.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ label = ""
+/\ expected = ""
+
+State 2: <format(21,FALSE)>
+/\ label = "1"
+/\ expected = "1x10^21"`,
+    states: 5,
+    record: `import Humanize from "./package/src/humanize.js";
+
+const results = [];
+for (const exponent of [21, 20]) {
+  for (const sign of [1, -1]) {
+    results.push(Humanize.compactInteger(sign * 10 ** exponent));
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let label = "";
+let expected = "";
+
+export const format = (exponent: 21 | 20, negative: boolean) => {
+  label = outputs[(exponent === 21 ? 0 : 2) + (negative ? 1 : 0)];
+  expected = (negative ? "-1" : "1") + "x10^" + exponent;
+};
+
+export const keepsExponent = () => label === expected;`,
+    patch: `diff --git a/src/humanize.js b/src/humanize.js
+index afe4354..5a0e0dd 100644
+--- a/src/humanize.js
++++ b/src/humanize.js
+@@ -84,5 +84,5 @@
+     compactInteger(input, decimals = 0) {
+       decimals = Math.max(decimals, 0);
+-      const number = parseInt(input, 10);
++      const number = typeof input === 'number' ? Math.trunc(input) : parseInt(input, 10);
+       const signString = number < 0 ? '-' : '';
+       const unsignedNumber = Math.abs(number);
+@@ -98,5 +98,5 @@
+\x20
+       // really big numbers
+-      if (numberLength > numberLengths[0] + 3) {
++      if (unsignedNumber >= 1e16) {
+         return number.toExponential(decimals).replace('e+', 'x10^');
+       }
+`,
+  },
+  {
+    name: "redux",
+    version: "5.0.1",
+    file: "src/combineReducers.ts",
+    line: 195,
+    project: "Redux",
+    title: "Redux lost the minus sign until another value changed",
+    summary:
+      "A reducer returned `-0` for a reading just below freezing. The store kept `0` unless a second reducer also changed its value.",
+    example:
+      "A thermometer rounds −0.4°C to `-0`. JavaScript can display the sign with `Intl.NumberFormat`. When the old reading was zero, the store dropped the sign. Turning on an unrelated update counter made the same action keep it.",
+    cause:
+      "Redux used `!==` to decide whether to return the new state. That comparison treats both zeros as equal. If the counter stayed the same, Redux returned the old state and lost the new reading. The patch uses `Object.is` to distinguish the two zeros.",
+    action: "measure(false, false)",
+    observation: "reading",
+    actual: "0",
+    expected: "-0",
+    invariant: "keepsReading",
+    property:
+      "Node dispatches the same reading with the counter on and off. The model checks that the store keeps the sign the temperature reducer returned in both cases.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ reading = ""
+/\ expected = ""
+
+State 2: <measure(FALSE,FALSE)>
+/\ reading = "0"
+/\ expected = "-0"`,
+    states: 3,
+    bundle: "node",
+    entry: "src/index.ts",
+    record: `import { combineReducers, createStore } from "./module.js";
+
+const results = [];
+for (const value of [-0.4, 0.4]) {
+  for (const counting of [false, true]) {
+    const store = createStore(combineReducers({
+      temperature: (old = 0, action) =>
+        action.type === "read" ? Math.round(value) : old,
+      count: (old = 0, action) =>
+        counting && action.type === "read" ? old + 1 : old,
+    }));
+    store.dispatch({ type: "read" });
+    results.push(Object.is(store.getState().temperature, -0) ? "-0" : "0");
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let reading = "";
+let expected = "";
+
+export const measure = (above: boolean, counting: boolean) => {
+  reading = outputs[(above ? 2 : 0) + (counting ? 1 : 0)];
+  expected = above ? "0" : "-0";
+};
+
+export const keepsReading = () => reading === expected;`,
+    patch: `diff --git a/src/combineReducers.ts b/src/combineReducers.ts
+index 5d99a8b..00bf439 100644
+--- a/src/combineReducers.ts
++++ b/src/combineReducers.ts
+@@ -193,5 +193,5 @@ export default function combineReducers(reducers: {
+       }
+       nextState[key] = nextStateForKey
+-      hasChanged = hasChanged || nextStateForKey !== previousStateForKey
++      hasChanged = hasChanged || !Object.is(nextStateForKey, previousStateForKey)
+     }
+     hasChanged =
+`,
+  },
+  {
+    name: "fast-equals",
+    version: "6.4.4",
+    file: "src/utils.ts",
+    line: 89,
+    project: "fast-equals",
+    title: "A read-only score compared equal to an editable one",
+    summary:
+      "`strictDeepEqual` missed a setter. Both scores read as 18, but only one object let the caller change the score.",
+    example:
+      "Two scorecards have the same getter. One also has a setter. Reading either score gives 18. Assigning a new score works on only one card. The strict comparison promises to check property descriptors, so the cards should differ.",
+    cause:
+      "The comparator checked the property value and the configurable, enumerable and writable flags. The writable flag is absent on both accessor properties. The patch checks whether each property has a getter and a setter.",
+    action: "compare(false, false)",
+    observation: "equal",
+    actual: true,
+    expected: false,
+    invariant: "matchesAccessors",
+    property:
+      "Node compares scorecards in both orders. The model checks that the strict comparison detects a missing setter and still accepts two matching descriptors.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ equal = FALSE
+/\ bothEditable = FALSE
+
+State 2: <compare(FALSE,FALSE)>
+/\ equal = TRUE
+/\ bothEditable = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "src/index.ts",
+    record: `import { strictDeepEqual } from "./module.js";
+
+let score = 18;
+const get = () => score;
+const set = (value: number) => { score = value; };
+const editable = Object.defineProperty({}, "score", { get, set });
+const results = [];
+for (const writable of [false, true]) {
+  const other = Object.defineProperty({}, "score", writable ? { get, set } : { get });
+  results.push(strictDeepEqual(editable, other), strictDeepEqual(other, editable));
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let equal = false;
+let bothEditable = false;
+
+export const compare = (editable: boolean, reverse: boolean) => {
+  equal = outputs[(editable ? 2 : 0) + (reverse ? 1 : 0)];
+  bothEditable = editable;
+};
+
+export const matchesAccessors = () => equal === bothEditable;`,
+    patch: `diff --git a/src/utils.ts b/src/utils.ts
+index f9fa369..fa160d9 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -87,5 +87,7 @@ export function areStrictPropertiesEqual(
+         || descriptorA.configurable !== descriptorB.configurable
+         || descriptorA.enumerable !== descriptorB.enumerable
+-        || descriptorA.writable !== descriptorB.writable)
++        || descriptorA.writable !== descriptorB.writable
++        || (descriptorA.get === undefined) !== (descriptorB.get === undefined)
++        || (descriptorA.set === undefined) !== (descriptorB.set === undefined))
+     ) {
+       return false;
+`,
+  },
+  {
+    name: "lodash",
+    version: "4.18.1",
+    slug: "lodash-buffer",
+    file: "_cloneBuffer.js",
+    line: 26,
+    project: "Lodash",
+    title: "Editing a deep copy also changed the original in Lodash",
+    summary:
+      "`cloneDeep` copied an audio clip. Setting a sample in the copy to zero also silenced that sample in the original.",
+    example:
+      "An editor keeps an original clip with samples 10, 20 and 30. It makes a deep copy and changes the middle sample to zero. Reading the original now gives 10, 0 and 30. Both objects still point to the same audio data.",
+    cause:
+      "On a Node Buffer, `slice()` creates another view of the same bytes. The patch uses `Buffer.from(buffer)` to copy the samples in both the standalone module and the full Lodash build.",
+    action: "edit(false, false)",
+    observation: "original",
+    actual: 0,
+    expected: 20,
+    invariant: "keepsOriginal",
+    property:
+      "Node edits the first or second sample in a copied Buffer, either on its own or inside an object. The model checks the original against the starting samples.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ original = 0
+/\ expected = 0
+
+State 2: <edit(FALSE,FALSE)>
+/\ original = 0
+/\ expected = 20`,
+    states: 3,
+    record: `import cloneDeep from "./package/cloneDeep.js";
+
+const results = [];
+for (const nested of [false, true]) {
+  for (const index of [1, 0]) {
+    const samples = Buffer.from([10, 20, 30]);
+    const copy = nested ? cloneDeep({ samples }).samples : cloneDeep(samples);
+    copy[index] = 0;
+    results.push(samples[index]);
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let original = 0;
+let expected = 0;
+
+export const edit = (nested: boolean, first: boolean) => {
+  original = outputs[(nested ? 2 : 0) + (first ? 1 : 0)];
+  expected = first ? 10 : 20;
+};
+
+export const keepsOriginal = () => original === expected;`,
+    patch: `diff --git a/_cloneBuffer.js b/_cloneBuffer.js
+index 27c4810..cdb515b 100644
+--- a/_cloneBuffer.js
++++ b/_cloneBuffer.js
+@@ -25,3 +25,3 @@ function cloneBuffer(buffer, isDeep) {
+   if (isDeep) {
+-    return buffer.slice();
++    return Buffer.from(buffer);
+   }
+diff --git a/lodash.js b/lodash.js
+index 8634cab..7b43d77 100644
+--- a/lodash.js
++++ b/lodash.js
+@@ -4600,3 +4600,3 @@
+       if (isDeep) {
+-        return buffer.slice();
++        return Buffer.from(buffer);
+       }
+`,
+  },
+  {
+    name: "zod",
+    version: "4.6.7",
+    slug: "zod-date",
+    file: "packages/zod/src/v4/core/util.ts",
+    line: 558,
+    project: "Zod",
+    title: "One form changed the default date on the next form",
+    summary:
+      "A Zod schema supplied January 1 when a date was missing. Editing the first result to January 2 moved the next default to January 2 as well.",
+    example:
+      "Two bookings use the same date schema. The first booking starts on January 1. Move it to January 2 with `setUTCDate(2)`. The next booking omits its date and starts on January 2, even though no one edited the schema.",
+    cause:
+      "Zod copies mutable defaults such as maps and sets on each parse. Its copy helper returned the original Date, so every result shared the date stored in the schema. The patch copies a plain Date by timestamp.",
+    action: "book(false, true)",
+    observation: "day",
+    actual: 2,
+    expected: 1,
+    invariant: "keepsDefault",
+    property:
+      "Node parses two missing dates with `default` and `prefault`. The model checks that editing the first result leaves the second on January 1.",
+    trace: String.raw`State 1: <Initial predicate>
+day = 1
+
+State 2: <book(FALSE,TRUE)>
+day = 2`,
+    states: 1,
+    bundle: "browser",
+    entry: "packages/zod/src/v4/classic/schemas.ts",
+    record: `import { date } from "./module.js";
+
+const results = [];
+for (const prefault of [false, true]) {
+  for (const edit of [false, true]) {
+    const start = new Date("2025-01-01T00:00:00Z");
+    const schema = prefault ? date().prefault(start) : date().default(start);
+    const first = schema.parse(undefined);
+    if (edit) first.setUTCDate(2);
+    results.push(schema.parse(undefined).getUTCDate());
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let day = 1;
+
+export const book = (prefault: boolean, edit: boolean) => {
+  day = outputs[(prefault ? 2 : 0) + (edit ? 1 : 0)];
+};
+
+export const keepsDefault = () => day === 1;`,
+    patch: `diff --git a/packages/zod/src/v4/core/util.ts b/packages/zod/src/v4/core/util.ts
+index 8835801..d999fc0 100644
+--- a/packages/zod/src/v4/core/util.ts
++++ b/packages/zod/src/v4/core/util.ts
+@@ -559,4 +559,5 @@ export function shallowClone(o: any): any {
+   if (isPlainObject(o)) return { ...o };
+   if (Array.isArray(o)) return [...o];
++  if (o instanceof Date && o.constructor === Date) return new Date(o.getTime());
+   if (o instanceof Map) return new Map(o);
+   if (o instanceof Set) return new Set(o);
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    slug: "date-fns-json",
+    file: "pkgs/core/src/parseJSON/index.ts",
+    line: 54,
+    project: "date-fns",
+    title: "Reading a JSON timestamp moved it forward 1,900 years",
+    summary:
+      "`parseJSON` read January 1 of year `0001` as January 1, 1901. The same timestamp kept its year in `parseISO`.",
+    example:
+      "A catalog saves `0001-01-01T00:00:00.000Z` with JavaScript's date serializer. Reading it back with date-fns changes the year. With a two-hour offset, the timestamp should move back to the last day of year zero. The parser lands in December 1900.",
+    cause:
+      "The parser passed the year to `Date.UTC`, which adds 1,900 to years 0 through 99. It also read only four digits from longer years. The patch reads the full year and sets it with `setUTCFullYear` before applying the time and offset.",
+    action: "restore(false, false)",
+    observation: "year",
+    actual: 1901,
+    expected: 1,
+    invariant: "keepsYear",
+    property:
+      "The model round-trips timestamps for years 1, 99, 2001 and 10000 through the date-fns JSON parser. Each UTC timestamp must survive unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ year = 0
+/\ expected = 0
+
+State 2: <restore(FALSE,FALSE)>
+/\ year = 1901
+/\ expected = 1`,
+    states: 5,
+    bundle: "browser",
+    model: `import { parseJSON } from "./module.js";
+
+let year = 0;
+let expected = 0;
+
+export const restore = (modern: boolean, later: boolean) => {
+  const text = modern ? (later ? "+010000" : "2001") : (later ? "0099" : "0001");
+  year = parseJSON(text + "-01-01T00:00:00.000Z").getUTCFullYear();
+  expected = Number(text);
+};
+
+export const keepsYear = () => year === expected;`,
+    patch: `diff --git a/pkgs/core/src/parseJSON/index.ts b/pkgs/core/src/parseJSON/index.ts
+index de7f04a..ab96531 100644
+--- a/pkgs/core/src/parseJSON/index.ts
++++ b/pkgs/core/src/parseJSON/index.ts
+@@ -46,20 +46,18 @@ export function parseJSON<ResultDate extends Date = Date>(
+ ): ResultDate {
+   const parts = dateStr.match(
+-    /(\\d{4})-(\\d{2})-(\\d{2})[T ](\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{0,7}))?(?:Z|(.)(\\d{2}):?(\\d{2})?)?/,
++    /([+-]\\d{6}|\\d{4})-(\\d{2})-(\\d{2})[T ](\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{0,7}))?(?:Z|(.)(\\d{2}):?(\\d{2})?)?/,
+   );
+\x20
+   if (!parts) return toDate(NaN, options?.in);
+\x20
+-  return toDate(
+-    Date.UTC(
+-      +parts[1],
+-      +parts[2] - 1,
+-      +parts[3],
+-      +parts[4] - (+parts[9] || 0) * (parts[8] == "-" ? -1 : 1),
+-      +parts[5] - (+parts[10] || 0) * (parts[8] == "-" ? -1 : 1),
+-      +parts[6],
+-      +((parts[7] || "0") + "00").substring(0, 3),
+-    ),
+-    options?.in,
++  const date = new Date(0);
++  date.setUTCFullYear(+parts[1], +parts[2] - 1, +parts[3]);
++  const sign = parts[8] === "-" ? -1 : 1;
++  const time = date.setUTCHours(
++    +parts[4] - (+parts[9] || 0) * sign,
++    +parts[5] - (+parts[10] || 0) * sign,
++    +parts[6],
++    +((parts[7] || "0") + "00").substring(0, 3),
+   );
++  return toDate(time, options?.in);
+ }
+`,
+  },
+  {
+    name: "effect",
+    version: "4.2.1",
+    slug: "effect-round",
+    file: "packages/effect/src/Number.ts",
+    line: 787,
+    project: "Effect",
+    title: "Rounding 100,000 to the nearest 100,000 changed it",
+    summary:
+      "Effect returned `99999.99999999999` for `Number.round(100000, -5)`. A whole number of people became a fraction.",
+    example:
+      "A chart rounds city populations to the nearest hundred thousand. For a city of exactly 100,000 people, the label should stay at 100,000. Even a city with 130,000 people got a label just short of that mark.",
+    cause:
+      "Effect multiplied the population by 0.00001, rounded it and divided by 0.00001. JavaScript stores that fraction as an approximation. The patch divides by the whole number 100,000 and multiplies by it after rounding.",
+    action: "label(100000, 5)",
+    observation: "rounded",
+    actual: 99999.99999999999,
+    expected: 100000,
+    invariant: "keepsExactCounts",
+    property:
+      "The model rounds populations of 100,000 and 200,000 to the nearest ten thousand and hundred thousand. Both populations are exact multiples of either step.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ rounded = 0
+/\ expected = 0
+
+State 2: <label(100000,5)>
+/\ rounded = "99999.99999999999"
+/\ expected = 100000`,
+    states: 3,
+    bundle: "browser",
+    model: `import { round } from "./module.js";
+
+let rounded = 0;
+let expected = 0;
+
+export const label = (people: 100000 | 200000, places: 5 | 4) => {
+  rounded = round(people, -places);
+  expected = people;
+};
+
+export const keepsExactCounts = () => rounded === expected;`,
+    patch: `diff --git a/packages/effect/src/Number.ts b/packages/effect/src/Number.ts
+index 20eaee2..bf9a25f 100644
+--- a/packages/effect/src/Number.ts
++++ b/packages/effect/src/Number.ts
+@@ -784,4 +784,8 @@ export const round: {
+     return self
+   }
++  if (precision < 0 && Number.isInteger(precision)) {
++    const step = 10 ** -precision
++    return Math.round(self / step) * step
++  }
+   const factor = Math.pow(10, precision)
+   return Math.round(self * factor) / factor
+`,
+  },
+  {
+    name: "quick-lru",
+    version: "8.0.0",
+    file: "index.js",
+    line: 183,
+    project: "QuickLRU",
+    title: "QuickLRU gave a callback a different key from the one it stored",
+    summary:
+      "For a key of `-0`, `getOrInsertComputed` gave the callback negative zero. Reading the keys back gave positive zero. A native Map used positive zero both times.",
+    example:
+      "A chart rounds −0.2 to the nearest tick. JavaScript returns `-0`. A label formatter that distinguishes the two zeros sees a negative tick. The chart then asks for tick zero and gets that same negative label. With a native Map the label reads zero.",
+    cause:
+      "A Map treats both zeros as the same key. It converts negative zero to positive zero before it computes the value. QuickLRU passed the original key to the callback and converted the key only when storing it. The patch normalizes zero before the call.",
+    action: "label(false, false)",
+    observation: "tick",
+    actual: "-0",
+    expected: "0",
+    invariant: "matchesMap",
+    property:
+      "Node asks QuickLRU and a native Map for the label of a rounded tick. The model checks that computing the label and reading it by the stored key give the native result.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tick = ""
+/\ expected = ""
+
+State 2: <label(FALSE,FALSE)>
+/\ tick = "-0"
+/\ expected = "0"`,
+    states: 2,
+    record: `import QuickLRU from "./package/index.js";
+
+const results = [];
+for (const position of [-0.2, 0.2]) {
+  for (const readBack of [false, true]) {
+    const labels = [];
+    for (const map of [new QuickLRU({ maxSize: 4 }), new Map()]) {
+      const value = map.getOrInsertComputed(Math.round(position),
+        (key) => Object.is(key, -0) ? "-0" : String(key));
+      labels.push(readBack ? map.get(0) : value);
+    }
+    results.push(labels);
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tick = "";
+let expected = "";
+
+export const label = (positive: boolean, readBack: boolean) => {
+  const result = outputs[(positive ? 2 : 0) + (readBack ? 1 : 0)];
+  tick = result[0];
+  expected = result[1];
+};
+
+export const matchesMap = () => tick === expected;`,
+    patch: `diff --git a/index.js b/index.js
+index 255f7c3..719fdc2 100644
+--- a/index.js
++++ b/index.js
+@@ -181,5 +181,5 @@ export default class QuickLRU extends Map {
+ \t\tif (item === undefined) {
+ \t\t\t// Only called for a missing key, matching \`Map\`.
+-\t\t\tconst value = callback(key);
++\t\t\tconst value = callback(key === 0 ? 0 : key);
+ \t\t\tthis.set(key, value);
+ \t\t\treturn value;
+`,
+  },
+  {
+    name: "memoize-one",
+    version: "7.0.0",
+    file: "src/memoize-one.ts",
+    line: 85,
+    project: "memoize-one",
+    title: "Comparing two tags stripped the hash from the second one",
+    summary:
+      "A formatter returned `#tea` the first time and `tea` the second time. The comparison called the same formatter on the tag names.",
+    example:
+      "A formatter lowercases text and prefixes tags with a hash. The cache compares two tags by formatting their names as text. Both names give `tea`, so the tags match. The cache returns the text from the inner call and loses the hash.",
+    cause:
+      "The cache held one result. The comparison started with a tag in that slot. By the time the comparison finished, the slot held a name. The patch keeps the entry whose arguments it compared and reads the result from that entry.",
+    action: "compare(true, false)",
+    observation: "tag",
+    actual: "tea",
+    expected: "#tea",
+    invariant: "keepsPrefix",
+    property:
+      "The model formats a tag twice. The comparator either lowercases its name directly or calls the same formatter on the name. The second tag must keep its hash in both cases.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tag = ""
+/\ expected = ""
+
+State 2: <compare(TRUE,FALSE)>
+/\ tag = "tea"
+/\ expected = "#tea"`,
+    states: 2,
+    bundle: "browser",
+    model: `import { memoizeOne } from "./module.js";
+
+let tag = "";
+let expected = "";
+
+export const compare = (nested: boolean, changeCase: boolean) => {
+  const format = memoizeOne(
+    (item) => typeof item === "string" ? item.toLowerCase() : "#" + item.name.toLowerCase(),
+    (next, last) => {
+      const left = next[0];
+      const right = last[0];
+      if (typeof left === "string" || typeof right === "string") return left === right;
+      return nested
+        ? format(left.name) === format(right.name)
+        : left.name.toLowerCase() === right.name.toLowerCase();
+    },
+  );
+  expected = format({ name: "tea" });
+  tag = format({ name: changeCase ? "TEA" : "tea" });
+};
+
+export const keepsPrefix = () => tag === expected;`,
+    patch: `diff --git a/src/memoize-one.ts b/src/memoize-one.ts
+index 2ea7f1a..ec38837 100644
+--- a/src/memoize-one.ts
++++ b/src/memoize-one.ts
+@@ -82,6 +82,7 @@ export function memoizeOne<TFunc extends (this: any, ...newArgs: any[]) => any>(
+     ...newArgs: Parameters<TFunc>
+   ): ReturnType<TFunc> {
+-    if (cache && Object.is(cache.lastThis, this) && isEqual(newArgs, cache.lastArgs)) {
+-      return cache.lastResult;
++    const previous = cache;
++    if (previous && Object.is(previous.lastThis, this) && isEqual(newArgs, previous.lastArgs)) {
++      return previous.lastResult;
+     }
+\x20
+`,
+  },
+  {
+    name: "underscore",
+    version: "1.13.8",
+    file: "modules/isEqual.js",
+    line: 117,
+    project: "Underscore",
+    title: "Swapping two playlists changed whether they were equal",
+    summary:
+      "One playlist repeats from the start. Another plays an intro, then repeats the second track. Underscore said they were equal in only one order.",
+    example:
+      "Each track has a link to the next track. In one playlist the first track links to itself. In the other it links to a second track that repeats. Comparing the second playlist with the first gave `true`. Swapping the arguments gave `false`.",
+    cause:
+      "Underscore checked whether it had visited a track on the left. It missed the first repeated track on the right. The patch checks both paths and accepts a repeat only when the same pair of tracks appeared together earlier.",
+    action: "compare(true, false)",
+    observation: "forward",
+    actual: true,
+    expected: false,
+    invariant: "agreesInReverse",
+    property:
+      "The model builds two playlists with or without an intro. Swapping the arguments to `isEqual` must preserve the answer.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ forward = FALSE
+/\ reverse = FALSE
+
+State 2: <compare(TRUE,FALSE)>
+/\ forward = TRUE
+/\ reverse = FALSE`,
+    states: 2,
+    bundle: "browser",
+    model: `import isEqual from "./module.js";
+
+let forward = false;
+let reverse = false;
+
+export const compare = (intro: boolean, otherIntro: boolean) => {
+  const left = {};
+  const right = {};
+  left.next = left;
+  right.next = right;
+  const first = intro ? { next: left } : left;
+  const second = otherIntro ? { next: right } : right;
+  forward = isEqual(first, second);
+  reverse = isEqual(second, first);
+};
+
+export const agreesInReverse = () => forward === reverse;`,
+    patch: `diff --git a/modules/isEqual.js b/modules/isEqual.js
+index e329923..c67b7cd 100644
+--- a/modules/isEqual.js
++++ b/modules/isEqual.js
+@@ -115,6 +115,6 @@ export default function isEqual(a, b) {
+       // Linear search. Performance is inversely proportional to the number of
+       // unique nested structures.
+-      if (aStack[length] === a) {
+-        if (bStack[length] === b) break;
++      if (aStack[length] === a || bStack[length] === b) {
++        if (aStack[length] === a && bStack[length] === b) break;
+         return false;
+       }
+`,
+  },
 ];

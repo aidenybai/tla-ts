@@ -38,6 +38,7 @@ for (const study of NPM_STUDIES) {
       if (isPatched) execFileSync("git", ["apply", "-"], { cwd: source, input: study.patch });
       if (study.name === "fast-deep-equal")
         execFileSync(process.execPath, ["build.js"], { cwd: source });
+      if (study.name === "jstat") execFileSync("make", ["jstat.js"], { cwd: source });
       if (study.name === "polished")
         execFileSync(
           process.execPath,
