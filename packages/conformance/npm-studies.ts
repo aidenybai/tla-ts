@@ -2997,4 +2997,1173 @@ index dce69be..37c973c 100644
      }
 `,
   },
+  {
+    name: "@reduxjs/toolkit",
+    version: "2.16.0",
+    slug: "redux-toolkit",
+    file: "packages/toolkit/src/entities/sorted_state_adapter.ts",
+    line: 77,
+    project: "Redux Toolkit",
+    title: "A sorted list showed the same row twice in Redux Toolkit",
+    summary:
+      'Adding IDs `1` and `"1"` left one entry in the lookup table. The sorted adapter returned that entry twice.',
+    example:
+      'A list receives the same book from two sources. One writes its ID as the number `1`, the other as the string `"1"`. The first book has the title `Draft`, the second `Final`. After `addMany()`, the sorted selector returned two copies of `Final`. The unsorted adapter kept one copy of `Draft`.',
+    cause:
+      'The adapter stored books in an object and checked for duplicate IDs in a set. Object keys turn both IDs into `"1"`, while a set treats them as distinct. The patch compares the string form of each ID before adding a book or deciding whether to update it. The books keep their original ID types.',
+    action: "add(true, false)",
+    observation: "rows",
+    actual: 2,
+    expected: 1,
+    invariant: "oneRowPerBook",
+    property:
+      "Node adds two books to a sorted list. The first ID is a number. The second can be the same number or its string form. `addMany()` should keep the first title and `upsertMany()` should take the second. Both should return one row.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ rows = 1
+/\ title = ""
+/\ expected = ""
+
+State 2: <add(TRUE,FALSE)>
+/\ rows = 2
+/\ title = "Final"
+/\ expected = "Draft"`,
+    states: 3,
+    bundle: "node",
+    entry: "packages/toolkit/src/entities/create_adapter.ts",
+    dependencies: ["immer@11.2.14", "redux@5.0.1", "reselect@5.3.0"],
+    record: `import { createEntityAdapter } from "./module.js";
+
+const lists = [false, true].map((isText) =>
+  [false, true].map((shouldUpsert) => {
+    const adapter = createEntityAdapter({ sortComparer: () => 0 });
+    const books = [
+      { id: 1, title: "Draft" },
+      { id: isText ? "1" : 1, title: "Final" },
+    ];
+    const initial = adapter.getInitialState();
+    const state = shouldUpsert
+      ? adapter.upsertMany(initial, books)
+      : adapter.addMany(initial, books);
+    return adapter.getSelectors().selectAll(state).map((book) => book.title);
+  }),
+);
+console.log(JSON.stringify(lists));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let rows = 1;
+let title = "";
+let expected = "";
+
+export const add = (isText: boolean, shouldUpsert: boolean) => {
+  const titles = outputs[isText ? 1 : 0][shouldUpsert ? 1 : 0];
+  rows = titles.length;
+  title = titles[0];
+  expected = shouldUpsert ? "Final" : "Draft";
+};
+
+export const oneRowPerBook = () => rows === 1 && title === expected;`,
+    patch: `diff --git a/packages/toolkit/src/entities/sorted_state_adapter.ts b/packages/toolkit/src/entities/sorted_state_adapter.ts
+index fa4ccad..a3654cd 100644
+--- a/packages/toolkit/src/entities/sorted_state_adapter.ts
++++ b/packages/toolkit/src/entities/sorted_state_adapter.ts
+@@ -70,13 +70,10 @@ export function createSortedStateAdapter<T, Id extends EntityId>(
+     newEntities = ensureEntitiesArray(newEntities)
+\x20
+-    const existingKeys = new Set<Id>(
+-      existingIds ?? getCurrent(state.ids as Id[]),
+-    )
+-    const addedKeys = new Set<Id>()
++    const keys = new Set((existingIds ?? getCurrent(state.ids as Id[])).map(String))
+     const models = newEntities.filter((model) => {
+-      const modelId = selectIdValue(model, selectId)
+-      const notAdded = !addedKeys.has(modelId)
+-      if (notAdded) addedKeys.add(modelId)
+-      return !existingKeys.has(modelId) && notAdded
++      const key = String(selectIdValue(model, selectId))
++      if (keys.has(key)) return false
++      keys.add(key)
++      return true
+     })
+\x20
+diff --git a/packages/toolkit/src/entities/utils.ts b/packages/toolkit/src/entities/utils.ts
+index 0ee8d3e..2360285 100644
+--- a/packages/toolkit/src/entities/utils.ts
++++ b/packages/toolkit/src/entities/utils.ts
+@@ -57,16 +57,16 @@ export function splitAddedUpdatedEntities<T, Id extends EntityId>(
+\x20
+   const existingIdsArray = getCurrent(state.ids as Id[])
+-  const existingIds = new Set<Id>(existingIdsArray)
++  const keys = new Set(existingIdsArray.map(String))
+\x20
+   const added: T[] = []
+-  const addedIds = new Set<Id>([])
+   const updated: Update<T, Id>[] = []
+\x20
+   for (const entity of newEntities) {
+     const id = selectIdValue(entity, selectId)
+-    if (existingIds.has(id) || addedIds.has(id)) {
++    const key = String(id)
++    if (keys.has(key)) {
+       updated.push({ id, changes: entity })
+     } else {
+-      addedIds.add(id)
++      keys.add(key)
+       added.push(entity)
+     }
+`,
+  },
+  {
+    name: "minipass",
+    version: "7.1.3",
+    file: "src/index.ts",
+    line: 1231,
+    project: "Minipass",
+    title: "An async loop lost the last chunk in Minipass",
+    summary:
+      "A reader was waiting when the writer called `end(1)`. With `async: true`, the loop ended without reading the item.",
+    example:
+      "A caller starts a `for await` loop and then writes the only item with `end(1)`. In the default mode the loop sees `1`. In async mode it sees nothing. Asking for two items before writing also let both reads receive the first item.",
+    cause:
+      "The writer set its end flag before the queued data callback ran. The callback marked the item as done, so the loop skipped it. The patch reports each item with `done: false` and keeps any other chunks already waiting for delivery. It also serves pending reads in order so two readers on one iterator can't take the same chunk.",
+    action: "read(true, false)",
+    observation: "values",
+    actual: "",
+    expected: "1",
+    invariant: "readsEachItem",
+    property:
+      "Node opens an object stream with immediate or deferred delivery. It either waits for one item or requests two items at once. The model checks that the reader gets each item exactly once, in order.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ values = ""
+/\ expected = ""
+
+State 2: <read(TRUE,FALSE)>
+/\ values = ""
+/\ expected = "1"`,
+    states: 3,
+    bundle: "node",
+    record: `import { Minipass } from "./module.js";
+
+const results: string[][] = [];
+for (const isAsync of [false, true]) {
+  const row: string[] = [];
+  for (const twoReads of [false, true]) {
+    const stream = new Minipass({ objectMode: true, async: isAsync });
+    const reader = stream[Symbol.asyncIterator]();
+    const reads = [reader.next()];
+    if (twoReads) {
+      reads.push(reader.next());
+      stream.write(1);
+    }
+    stream.end(twoReads ? 2 : 1);
+    const chunks = await Promise.all(reads);
+    row.push(chunks.filter((chunk) => !chunk.done).map((chunk) => chunk.value).join(","));
+  }
+  results.push(row);
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let values = "";
+let expected = "";
+
+export const read = (isAsync: boolean, twoReads: boolean) => {
+  values = outputs[isAsync ? 1 : 0][twoReads ? 1 : 0];
+  expected = twoReads ? "1,2" : "1";
+};
+
+export const readsEachItem = () => values === expected;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index d33cb16..d823a44 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -1208,6 +1208,11 @@ export class Minipass<
+       return { value: undefined, done: true }
+     }
+-    const next = (): Promise<IteratorResult<RType, void>> => {
++    const queued: RType[] = []
++    let pending: Promise<IteratorResult<RType, void>> | undefined
++    const read = (): Promise<IteratorResult<RType, void>> => {
+       if (stopped) return stop()
++      if (queued.length) {
++        return Promise.resolve({ done: false, value: queued.shift() as RType })
++      }
+       const res = this.read()
+       if (res !== null) return Promise.resolve({ done: false, value: res })
+@@ -1225,9 +1230,16 @@ export class Minipass<
+       }
+       const ondata = (value: RType) => {
++        queued.push(value)
++        if (queued.length > 1) return
+         this.off('error', onerr)
+         this.off('end', onend)
+         this.off(DESTROYED, ondestroy)
+         this.pause()
+-        resolve({ value, done: !!this[EOF] })
++        const deliver = () => {
++          this.off('data', ondata)
++          resolve({ value: queued.shift() as RType, done: false })
++        }
++        if (this[ASYNC]) defer(deliver)
++        else deliver()
+       }
+       const onend = () => {
+@@ -1245,10 +1257,13 @@ export class Minipass<
+         this.once('error', onerr)
+         this.once('end', onend)
+-        this.once('data', ondata)
++        this.on('data', ondata)
+       })
+     }
+\x20
+     return {
+-      next,
++      next: () => {
++        pending = pending ? pending.then(read, stop) : read()
++        return pending
++      },
+       throw: stop,
+       return: stop,
+`,
+  },
+  {
+    name: "through2",
+    version: "5.0.14",
+    file: "through2.js",
+    line: 182,
+    project: "through2",
+    title: "A through2 stream stayed open after its generator returned",
+    summary:
+      "A generator read one item, sent it downstream and returned. When the writer called `end()` later, the stream never emitted `finish`.",
+    example:
+      "A transform only needs the first row of a file. Its generator yields that row and returns. If the writer calls `end()` immediately, the transform finishes. If the generator returns first, the reader gets the same row but keeps waiting for the end of the stream.",
+    cause:
+      "The generator tried to call the flush callback as it exited. When the writer was still open, there was no callback yet. The patch releases waiting writes, discards unused input and waits for the writer to finish before flushing.",
+    action: "send(true, true)",
+    observation: "finishes",
+    actual: 0,
+    expected: 1,
+    invariant: "finishesOnce",
+    property:
+      "Node writes one row. The generator either returns after that row or reads until the source ends. The writer calls `end()` immediately or on the next turn of the event loop. The model checks that each stream finishes exactly once.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ finishes = 0
+/\ didSend = FALSE
+
+State 2: <send(TRUE,TRUE)>
+/\ finishes = 0
+/\ didSend = TRUE`,
+    states: 2,
+    dependencies: ["readable-stream@4.8.0"],
+    record: `import { objectTransform } from "./package/through2.js";
+import { setImmediate } from "node:timers/promises";
+
+const counts: number[][] = [];
+for (const stopEarly of [false, true]) {
+  const row: number[] = [];
+  for (const endLater of [false, true]) {
+    let finishes = 0;
+    const stream = objectTransform(async function* (source) {
+      for await (const value of source) {
+        yield value;
+        if (stopEarly) return;
+      }
+    });
+    stream.on("finish", () => { finishes++; });
+    stream.resume();
+    stream.write(1);
+    if (endLater) await setImmediate();
+    stream.end();
+    await setImmediate();
+    row.push(finishes);
+    stream.destroy();
+  }
+  counts.push(row);
+}
+console.log(JSON.stringify(counts));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let finishes = 0;
+let didSend = false;
+
+export const send = (stopEarly: boolean, endLater: boolean) => {
+  finishes = outputs[stopEarly ? 1 : 0][endLater ? 1 : 0];
+  didSend = true;
+};
+
+export const finishesOnce = () => !didSend || finishes === 1;`,
+    patch: `diff --git a/through2.js b/through2.js
+index 22ae464..06c5b34 100644
+--- a/through2.js
++++ b/through2.js
+@@ -111,4 +111,5 @@ function setupAsyncGen (t, gen, flushFn) {
+   const readWaiters = []
+   let writableEnded = false
++  let generatorDone = false
+   /** @type {{ cb: Function | null }} */
+   const flushState = { cb: null }
+@@ -136,4 +137,5 @@ function setupAsyncGen (t, gen, flushFn) {
+\x20
+   t._transform = function (chunk, _enc, cb) {
++    if (generatorDone) return cb()
+     queue.push(chunk)
+     wakeOne(sourceWakeups)
+@@ -145,5 +147,5 @@ function setupAsyncGen (t, gen, flushFn) {
+     flushState.cb = cb
+     writableEnded = true
+-    wakeOne(sourceWakeups)
++    wakeAll(sourceWakeups)
+   }
+\x20
+@@ -167,4 +169,10 @@ function setupAsyncGen (t, gen, flushFn) {
+         }
+       }
++      generatorDone = true
++      queue.length = 0
++      wakeAll(writeWaiters)
++      if (!writableEnded) {
++        await new Promise((resolve) => { sourceWakeups.push(resolve) })
++      }
+       if (t.destroyed) return
+       if (flushFn) {
+`,
+  },
+  {
+    name: "picomatch",
+    version: "4.0.7",
+    file: "lib/parse.js",
+    line: 1272,
+    project: "Picomatch",
+    title: "Picomatch included a hidden file when two patterns were combined",
+    summary:
+      "Neither `*.txt` nor `*.md` matched `.notes.txt`. Putting the two patterns in braces made the same file match.",
+    example:
+      "An editor lists notes with `*.txt`. Adding Markdown support changes the pattern to `{*.txt,*.md}`. The editor now lists `.notes.txt` too, even though [Picomatch skips dotfiles by default](https://github.com/micromatch/picomatch/blob/6bb40679c218cefba5d4e9662408c5fdf699a8bb/README.md#L332).",
+    cause:
+      "Picomatch checked for a leading dot when a wildcard started a pattern or followed a slash. In the list, the wildcard followed a brace or a comma. The patch remembers whether the list starts a filename and applies the same check to each choice. If the braces turn out to be literal characters, it removes that check.",
+    action: "list(0, false)",
+    observation: "matches",
+    actual: true,
+    expected: false,
+    invariant: "agreesWithChoices",
+    property:
+      "The model tries a hidden text file, a hidden Markdown file and a visible text file with both settings of `dot`. The combined pattern should match if either individual pattern matches.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ matches = FALSE
+/\ separate = FALSE
+
+State 2: <list(0,FALSE)>
+/\ matches = TRUE
+/\ separate = FALSE`,
+    states: 5,
+    bundle: "browser",
+    entry: "index.js",
+    model: `import picomatch from "./module.js";
+
+let matches = false;
+let separate = false;
+
+export const list = (index: 0 | 1 | 2, dot: boolean) => {
+  const name = [".notes.txt", ".draft.md", "notes.txt"][index];
+  matches = picomatch.isMatch(name, "{*.txt,*.md}", { dot });
+  separate = picomatch.isMatch(name, "*.txt", { dot }) ||
+    picomatch.isMatch(name, "*.md", { dot });
+};
+
+export const agreesWithChoices = () => matches === separate;`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index 2920751..3eb66ee 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -509,4 +509,9 @@ const parse = (input, options) => {
+     }
+\x20
++    if (prev.segmentStart && tok.output && (tok.type === 'star' || tok.type === 'qmark')) {
++      prev.output += nodot;
++      state.output += nodot;
++    }
++
+     if (tok.value || tok.output) append(tok);
+     if (prev && prev.type === 'text' && tok.type === 'text') {
+@@ -884,4 +889,5 @@ const parse = (input, options) => {
+       const open = {
+         type: 'brace',
++        segmentStart: prev.type === 'bos' || prev.type === 'slash' ? tokens.length : prev.segmentStart,
+         value,
+         output: '(',
+@@ -930,4 +936,7 @@ const parse = (input, options) => {
+         state.output = out;
+         for (const t of toks) {
++          if (nodot && t.segmentStart && t.segmentStart <= brace.tokensIndex && t.output.endsWith(nodot)) {
++            t.output = t.output.slice(0, -nodot.length);
++          }
+           state.output += (t.output || t.value);
+         }
+@@ -965,5 +974,5 @@ const parse = (input, options) => {
+       }
+\x20
+-      push({ type: 'comma', value, output });
++      push({ type: 'comma', value, output, segmentStart: output === '|' && brace.segmentStart });
+       continue;
+     }
+`,
+  },
+  {
+    name: "lru-cache",
+    version: "11.6.0",
+    file: "src/index.ts",
+    line: 1722,
+    project: "lru-cache",
+    title: "An entry in lru-cache never expired when its clock started at zero",
+    summary:
+      "The cache gave two entries a lifetime of 10 ms. After 11 ms, the one that started at zero was still available.",
+    example:
+      "A test clock starts at zero. The cache stores a value for 10 ms. After the clock advances to 11 ms, `has()` still returns `true` and `getRemainingTTL()` returns `Infinity`. The [upstream test](https://github.com/isaacs/node-lru-cache/blob/2056b03da35a12d3a234ce1984202de6e3cadbf3/test/ttl.test.ts#L27-L32) describes this known bug and starts the clock at one.",
+    cause:
+      "The cache used a truthiness check to decide whether an entry had a start time. Zero failed that check, so the cache skipped expiration. The patch accepts zero as a timestamp and lets the lifetime determine whether the entry expires.",
+    action: "read(0, 11)",
+    observation: "present",
+    actual: true,
+    expected: false,
+    invariant: "expiresOnTime",
+    property:
+      "Node starts a clock at zero or one and checks the cache after 9, 10 and 11 ms. The model expects an entry to remain available through the tenth millisecond and expire on the eleventh.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ present = FALSE
+/\ expected = FALSE
+
+State 2: <read(0,11)>
+/\ present = TRUE
+/\ expected = FALSE`,
+    states: 2,
+    bundle: "node",
+    record: `import { LRUCache } from "./module.js";
+
+const readings: boolean[][] = [];
+for (const start of [0, 1]) {
+  const row: boolean[] = [];
+  for (const elapsed of [9, 10, 11]) {
+    let now = start;
+    const cache = new LRUCache({
+      max: 1,
+      ttl: 10,
+      ttlResolution: 0,
+      perf: { now: () => now },
+    });
+    cache.set("note", "draft");
+    now += elapsed;
+    row.push(cache.has("note"));
+  }
+  readings.push(row);
+}
+console.log(JSON.stringify(readings));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let present = false;
+let expected = false;
+
+export const read = (start: 0 | 1, elapsed: 9 | 10 | 11) => {
+  present = outputs[start][elapsed - 9];
+  expected = elapsed <= 10;
+};
+
+export const expiresOnTime = () => present === expected;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index ecf2cf6..8748267 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -1673,5 +1673,5 @@ export class LRUCache<K extends {}, V extends {}, FC = unknown> {
+         const start = starts[index]
+         // ubq: not measured: an entry with a ttl always has a start
+-        if (!ttl || !start) {
++        if (!ttl || start === undefined) {
+           return
+         }
+@@ -1710,5 +1710,5 @@ export class LRUCache<K extends {}, V extends {}, FC = unknown> {
+       const ttl = ttls[index]
+       const start = starts[index]
+-      if (!ttl || !start) {
++      if (!ttl || start === undefined) {
+         return Infinity
+       }
+@@ -1720,5 +1720,5 @@ export class LRUCache<K extends {}, V extends {}, FC = unknown> {
+       const s = starts[index]
+       const t = ttls[index]
+-      return !!t && !!s && (cachedNow || getNow()) - s > t
++      return !!t && s !== undefined && (cachedNow || getNow()) - s > t
+     }
+   }
+@@ -2100,5 +2100,5 @@ export class LRUCache<K extends {}, V extends {}, FC = unknown> {
+       const ttl = this.#ttls[i]
+       const start = this.#starts[i]
+-      if (ttl && start) {
++      if (ttl && start !== undefined) {
+         const remain = ttl - (this.#perf.now() - start)
+         entry.ttl = remain
+@@ -2162,5 +2162,5 @@ export class LRUCache<K extends {}, V extends {}, FC = unknown> {
+     for (const [key, entry] of arr) {
+       const options = { ...entry }
+-      if (options.start) {
++      if (options.start !== undefined) {
+         // entry.start is a portable timestamp, but we may be using
+         // node's performance.now(), so calculate the offset, so that
+`,
+  },
+  {
+    name: "async",
+    version: "3.2.6",
+    file: "lib/internal/filter.js",
+    line: 34,
+    project: "Async",
+    title: "Async returned filtered values in the order their callbacks finished",
+    summary:
+      "Two checks ran on an object with values `red` and `blue`. Both passed. When the second check finished first, `filter()` returned `blue` before `red`.",
+    example:
+      "A paint picker checks which colors are in stock. It checks red first, then blue. Blue comes back first. [Async promises to preserve the original order](https://github.com/caolan/async/blob/85fb18f3d319d14d893ec24648929ff0eb908768/lib/filter.js#L6-L8), but the picker swapped the two colors. The same checks on an array kept their order.",
+    cause:
+      "Async sorted the results by subtracting their keys. Subtracting `warm` from `cool` gives `NaN`, so the sort left the results in completion order. The patch numbers the checks as they start and sorts by those numbers.",
+    action: "select(false, true)",
+    observation: "selected",
+    actual: "blue,red",
+    expected: "red,blue",
+    invariant: "keepsOrder",
+    property:
+      "The model checks the same two values in an object and an array. Both checks pass. It finishes the callbacks in each possible order and compares the result with the order in which the checks began.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ selected = ""
+/\ visited = ""
+
+State 2: <select(FALSE,TRUE)>
+/\ selected = "blue,red"
+/\ visited = "red,blue"`,
+    states: 2,
+    bundle: "browser",
+    entry: "lib/filter.js",
+    model: `import filter from "./module.js";
+
+let selected = "";
+let visited = "";
+
+export const select = (asList: boolean, reverse: boolean) => {
+  const values = asList ? ["red", "blue"] : { warm: "red", cool: "blue" };
+  const colors: string[] = [];
+  const checks: ((error: null, keep: boolean) => void)[] = [];
+  filter(values, (color, done) => {
+    colors.push(color);
+    checks.push(done);
+  }, (_error, result) => {
+    selected = result.join(",");
+  });
+  visited = colors.join(",");
+  checks[reverse ? 1 : 0](null, true);
+  checks[reverse ? 0 : 1](null, true);
+};
+
+export const keepsOrder = () => selected === visited;`,
+    patch: `diff --git a/lib/internal/filter.js b/lib/internal/filter.js
+index a047805..3efce9a 100644
+--- a/lib/internal/filter.js
++++ b/lib/internal/filter.js
+@@ -21,5 +21,7 @@ function filterArray(eachfn, arr, iteratee, callback) {
+ function filterGeneric(eachfn, coll, iteratee, callback) {
+     var results = [];
+-    eachfn(coll, (x, index, iterCb) => {
++    var counter = 0;
++    eachfn(coll, (x, _, iterCb) => {
++        var index = counter++;
+         iteratee(x, (err, v) => {
+             if (err) return iterCb(err);
+`,
+  },
+  {
+    name: "big.js",
+    version: "7.0.1",
+    file: "big.mjs",
+    line: 831,
+    project: "big.js",
+    title: "big.js rounded a square root up to the wrong integer",
+    summary:
+      "With zero decimal places, `sqrt(2.2499999999999999)` returned `2`. The root lies just below `1.5`, so the nearest integer is `1`.",
+    example:
+      "The square of `1.5` is exactly `2.25`. Pass the smaller number `2.2499999999999999` to big.js as a string to preserve every digit. Its square root should round to `1`, but big.js returned the same result as it did for `2.25`.",
+    cause:
+      "The initial estimate used a JavaScript number, which rounded the input to `2.25`. The next calculation kept four extra decimal places and still gave `1.5`. The patch squares the candidate at a rounding boundary and compares it with the exact input. Only an exact tie uses the tie rule. Roots below a tenth of the rounding unit can round directly.",
+    action: "roundRoot(0)",
+    observation: "nearest",
+    actual: 2,
+    expected: 1,
+    invariant: "roundsToNearest",
+    property:
+      "The model checks three decimal strings just below, at and just above `2.25`. It rounds square roots to the nearest integer, with ties rounding up. A root should round to two exactly when the input reaches `2.25`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ nearest = 0
+/\ expected = 0
+
+State 2: <roundRoot(0)>
+/\ nearest = 2
+/\ expected = 1`,
+    states: 3,
+    model: `import Big from "./package/big.mjs";
+
+let nearest = 0;
+let expected = 0;
+
+export const roundRoot = (index: 0 | 1 | 2) => {
+  const Decimal = Big();
+  Decimal.DP = 0;
+  Decimal.RM = 1;
+  const inputs = ["2.2499999999999999", "2.25", "2.2500000000000001"];
+  const value = new Decimal(inputs[index]);
+  nearest = value.sqrt().toNumber();
+  expected = value.lt("2.25") ? 1 : 2;
+};
+
+export const roundsToNearest = () => nearest === expected;`,
+    patch: `diff --git a/big.js b/big.js
+index ebe4cce..af44788 100644
+--- a/big.js
++++ b/big.js
+@@ -823,4 +823,7 @@
+     }
+\x20
++    var dp = Big.DP, rm = Big.RM;
++    if (r.e + dp < -1) return round(r, dp + r.e + 1, rm);
++
+     e = r.e + (Big.DP += 4);
+\x20
+@@ -831,5 +834,18 @@
+     } while (t.c.slice(0, e).join('') !== r.c.slice(0, e).join(''));
+\x20
+-    return round(r, (Big.DP -= 4) + r.e + 1, Big.RM);
++    Big.DP = dp;
++    round(r, dp + r.e + 2, 1);
++    var sd = dp + r.e + 1;
++
++    if ((rm === 1 || rm === 2) && r.c[sd] === 5) {
++      var side = r.times(r).cmp(x);
++      if (side) rm = side < 0 ? 3 : 0;
++    } else if ((rm === 0 || rm === 3) && r.c.length <= sd) {
++      var direction = r.times(r).cmp(x);
++      if (rm === 0 && direction > 0) return r.minus('1e-' + dp);
++      if (rm === 3 && direction < 0) return r.plus('1e-' + dp);
++    }
++
++    return round(r, sd, rm);
+   };
+\x20
+diff --git a/big.mjs b/big.mjs
+index 3cb74cf..554b6cf 100644
+--- a/big.mjs
++++ b/big.mjs
+@@ -821,4 +821,7 @@ P.sqrt = function () {
+   }
+\x20
++  var dp = Big.DP, rm = Big.RM;
++  if (r.e + dp < -1) return round(r, dp + r.e + 1, rm);
++
+   e = r.e + (Big.DP += 4);
+\x20
+@@ -829,5 +832,18 @@ P.sqrt = function () {
+   } while (t.c.slice(0, e).join('') !== r.c.slice(0, e).join(''));
+\x20
+-  return round(r, (Big.DP -= 4) + r.e + 1, Big.RM);
++  Big.DP = dp;
++  round(r, dp + r.e + 2, 1);
++  var sd = dp + r.e + 1;
++
++  if ((rm === 1 || rm === 2) && r.c[sd] === 5) {
++    var side = r.times(r).cmp(x);
++    if (side) rm = side < 0 ? 3 : 0;
++  } else if ((rm === 0 || rm === 3) && r.c.length <= sd) {
++    var direction = r.times(r).cmp(x);
++    if (rm === 0 && direction > 0) return r.minus('1e-' + dp);
++    if (rm === 3 && direction < 0) return r.plus('1e-' + dp);
++  }
++
++  return round(r, sd, rm);
+ };
+\x20
+`,
+  },
+  {
+    name: "decimal.js",
+    version: "10.6.0",
+    file: "decimal.mjs",
+    line: 4861,
+    project: "decimal.js",
+    title: "A failed sum changed how decimal.js rounded the next product",
+    summary:
+      "At three significant digits, `11.11 × 2` gave `22.2`. After `sum()` threw on an empty string, the same multiplication gave `22.22`.",
+    example:
+      "A spreadsheet adds two cells. One contains an empty string, so the formula reports an error. The next cell multiplies two valid numbers. It now shows four significant digits even though the sheet still requests three.",
+    cause:
+      "Both `sum()` and `hypot()` turn off rounding while they compute intermediate values. An exception skipped the line that turned rounding back on. The patch restores the previous setting in a `finally` block, including when a cell fails to parse.",
+    action: "calculate(false, true)",
+    observation: "product",
+    actual: "22.22",
+    expected: "22.2",
+    invariant: "stillRounds",
+    property:
+      "The model calls either `sum()` or `hypot()` with a number or an empty cell. It checks that multiplying `11.11` by two still rounds to three significant digits after each call.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ product = ""
+/\ expected = ""
+
+State 2: <calculate(FALSE,TRUE)>
+/\ product = "22.22"
+/\ expected = "22.2"`,
+    states: 2,
+    model: `import Decimal from "./package/decimal.mjs";
+
+let product = "";
+let expected = "";
+
+export const calculate = (useHypot: boolean, empty: boolean) => {
+  const Cells = Decimal.clone({ precision: 3 });
+  expected = Cells.sum("11.11", "11.11").toString();
+  const cell = empty ? "" : "4";
+  try {
+    if (useHypot) Cells.hypot(3, cell);
+    else Cells.sum(3, cell);
+  } catch (error) {
+    if (!empty) throw error;
+  }
+  product = new Cells("11.11").times(2).toString();
+};
+
+export const stillRounds = () => product === expected;`,
+    patch: `diff --git a/decimal.js b/decimal.js
+index f7ecafb..8ae13b0 100644
+--- a/decimal.js
++++ b/decimal.js
+@@ -4523,21 +4523,20 @@
+       t = new this(0);
+\x20
++    var wasExternal = external;
+     external = false;
+-
+-    for (i = 0; i < arguments.length;) {
+-      n = new this(arguments[i++]);
+-      if (!n.d) {
+-        if (n.s) {
+-          external = true;
+-          return new this(1 / 0);
++    try {
++      for (i = 0; i < arguments.length;) {
++        n = new this(arguments[i++]);
++        if (!n.d) {
++          if (n.s) return new this(1 / 0);
++          t = n;
++        } else if (t.d) {
++          t = t.plus(n.times(n));
+         }
+-        t = n;
+-      } else if (t.d) {
+-        t = t.plus(n.times(n));
+       }
++    } finally {
++      external = wasExternal;
+     }
+\x20
+-    external = true;
+-
+     return t.sqrt();
+   }
+@@ -4864,7 +4863,11 @@
+       x = new this(args[i]);
+\x20
++    var wasExternal = external;
+     external = false;
+-    for (; x.s && ++i < args.length;) x = x.plus(args[i]);
+-    external = true;
++    try {
++      for (; x.s && ++i < args.length;) x = x.plus(args[i]);
++    } finally {
++      external = wasExternal;
++    }
+\x20
+     return finalise(x, this.precision, this.rounding);
+diff --git a/decimal.mjs b/decimal.mjs
+index 18dc640..f345ce2 100644
+--- a/decimal.mjs
++++ b/decimal.mjs
+@@ -4518,21 +4518,20 @@ function hypot() {
+     t = new this(0);
+\x20
++  var wasExternal = external;
+   external = false;
+-
+-  for (i = 0; i < arguments.length;) {
+-    n = new this(arguments[i++]);
+-    if (!n.d) {
+-      if (n.s) {
+-        external = true;
+-        return new this(1 / 0);
++  try {
++    for (i = 0; i < arguments.length;) {
++      n = new this(arguments[i++]);
++      if (!n.d) {
++        if (n.s) return new this(1 / 0);
++        t = n;
++      } else if (t.d) {
++        t = t.plus(n.times(n));
+       }
+-      t = n;
+-    } else if (t.d) {
+-      t = t.plus(n.times(n));
+     }
++  } finally {
++    external = wasExternal;
+   }
+\x20
+-  external = true;
+-
+   return t.sqrt();
+ }
+@@ -4859,7 +4858,11 @@ function sum() {
+     x = new this(args[i]);
+\x20
++  var wasExternal = external;
+   external = false;
+-  for (; x.s && ++i < args.length;) x = x.plus(args[i]);
+-  external = true;
++  try {
++    for (; x.s && ++i < args.length;) x = x.plus(args[i]);
++  } finally {
++    external = wasExternal;
++  }
+\x20
+   return finalise(x, this.precision, this.rounding);
+`,
+  },
+  {
+    name: "bottleneck",
+    version: "2.19.5",
+    file: "lib/Batcher.js",
+    line: 32,
+    project: "Bottleneck",
+    title: "Bottleneck lost the next batch when a listener added an item",
+    summary:
+      "A listener received items 1 and 2 and queued item 3. Adding item 4 should have produced another pair. The second batch never arrived.",
+    example:
+      "A batcher sends two items at a time. The listener queues the first item of the next pair as soon as it receives the first pair. This changed the first array from `[1, 2]` to `[1, 2, 3]`, even though [the maximum batch size was two](https://github.com/SGrondin/bottleneck/blob/8a8bde9cde151c278397703c48f2bba4ded2bae7/README.md#L754-L759). The fourth item waited alone.",
+    cause:
+      "Bottleneck called the listener while it still held the full array and its resolved promise. An `add()` inside that listener wrote to the old array. The patch starts a fresh batch and creates its promise before it hands the completed array to the listener.",
+    action: "submit(1)",
+    observation: "delivered",
+    actual: "1,2",
+    expected: "1,2 / 3,4",
+    invariant: "sendsBothPairs",
+    property:
+      "Node submits four items. The listener adds zero, one or two of the last pair. The model checks that the listener receives two pairs in order, regardless of where the calls to `add()` happen.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ delivered = ""
+/\ submitted = FALSE
+
+State 2: <submit(1)>
+/\ delivered = "1,2"
+/\ submitted = TRUE`,
+    states: 2,
+    record: `import Bottleneck from "./package/lib/index.js";
+
+const results = [0, 1, 2].map((inside) => {
+  const batcher = new Bottleneck.Batcher({ maxSize: 2 });
+  const batches: string[] = [];
+  batcher.on("batch", (items) => {
+    batches.push(items.join(","));
+    if (batches.length === 1) {
+      if (inside > 0) batcher.add(3);
+      if (inside > 1) batcher.add(4);
+    }
+  });
+  batcher.add(1);
+  batcher.add(2);
+  if (inside === 0) batcher.add(3);
+  if (inside < 2) batcher.add(4);
+  return batches.join(" / ");
+});
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let delivered = "";
+let submitted = false;
+
+export const submit = (inside: 0 | 1 | 2) => {
+  delivered = outputs[inside];
+  submitted = true;
+};
+
+export const sendsBothPairs = () => !submitted || delivered === "1,2 / 3,4";`,
+    patch: `diff --git a/lib/Batcher.js b/lib/Batcher.js
+index f52892a..fffb9f2 100644
+--- a/lib/Batcher.js
++++ b/lib/Batcher.js
+@@ -28,9 +28,10 @@ Batcher = function () {
+       this._lastFlush = Date.now();
+\x20
+-      this._resolve();
+-
+-      this.Events.trigger("batch", this._arr);
++      const batch = this._arr;
++      const resolve = this._resolve;
+       this._arr = [];
+-      return this._resetPromise();
++      this._resetPromise();
++      resolve();
++      return this.Events.trigger("batch", batch);
+     }
+\x20
+diff --git a/src/Batcher.coffee b/src/Batcher.coffee
+index 5ddd66d..f169b88 100644
+--- a/src/Batcher.coffee
++++ b/src/Batcher.coffee
+@@ -21,8 +21,10 @@ class Batcher
+     clearTimeout @_timeout
+     @_lastFlush = Date.now()
+-    @_resolve()
+-    @Events.trigger "batch", @_arr
++    batch = @_arr
++    resolve = @_resolve
+     @_arr = []
+     @_resetPromise()
++    resolve()
++    @Events.trigger "batch", batch
+\x20
+   add: (data) ->
+`,
+  },
+  {
+    name: "flat-cache",
+    version: "6.1.23",
+    file: "packages/flat-cache/src/index.ts",
+    line: 239,
+    project: "flat-cache",
+    title: "A progress bar stopped short of 100% in flat-cache",
+    summary:
+      "Loading a cache with the word `café` finished successfully. The last progress update still reported one byte left to read.",
+    example:
+      "A program saves a name and loads it again with `loadFileStream()`. With `tea`, the last update reports 44 of 44 bytes. With `café`, it reports 45 of 46 bytes. In both cases, the program can read the full name.",
+    cause:
+      "The file size counts bytes. The progress callback counted UTF-16 code units in each decoded chunk. An `é` takes two bytes in UTF-8 and one UTF-16 code unit. The patch reads the byte count from the stream so both numbers use the same unit.",
+    action: "load(1)",
+    observation: "total - loaded",
+    actual: 1,
+    expected: 0,
+    invariant: "reportsCompletion",
+    property:
+      "Node saves and loads four names and checks that each value survives. When the stream ends, the model checks that the final byte count equals the file size.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ loaded = 0
+/\ total = 0
+
+State 2: <load(1)>
+/\ loaded = 45
+/\ total = 46`,
+    states: 4,
+    bundle: "node",
+    dependencies: ["cacheable@2.5.0", "flatted@3.6.1", "hookified@3.3.0"],
+    record: `import { FlatCache } from "./module.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const cacheDir = await mkdtemp(join(tmpdir(), "cache-progress-"));
+const progress: number[][] = [];
+try {
+  for (const name of ["tea", "café", "雪", "🎨"]) {
+    const source = new FlatCache({ cacheDir });
+    source.setKey("name", name);
+    source.save();
+    const target = new FlatCache();
+    let last: number[] = [];
+    await new Promise<void>((resolve, reject) => {
+      target.loadFileStream(source.cacheFilePath, (loaded, total) => {
+        last = [loaded, total];
+      }, resolve, reject);
+    });
+    if (target.getKey("name") !== name) throw new Error("Value changed");
+    progress.push(last);
+  }
+} finally {
+  await rm(cacheDir, { recursive: true });
+}
+console.log(JSON.stringify(progress));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let loaded = 0;
+let total = 0;
+
+export const load = (index: 0 | 1 | 2 | 3) => {
+  loaded = outputs[index][0];
+  total = outputs[index][1];
+};
+
+export const reportsCompletion = () => loaded === total;`,
+    patch: `diff --git a/packages/flat-cache/src/index.ts b/packages/flat-cache/src/index.ts
+index ec2e3cb..80c0243 100644
+--- a/packages/flat-cache/src/index.ts
++++ b/packages/flat-cache/src/index.ts
+@@ -233,11 +233,9 @@ export class FlatCache extends Hookified {
+ \t\t\tconst stats = fs.statSync(pathToFile);
+ \t\t\tconst total = stats.size;
+-\t\t\tlet loaded = 0;
+ \t\t\tlet streamData = "";
+ \t\t\tconst readStream = fs.createReadStream(pathToFile, { encoding: "utf8" });
+ \t\t\treadStream.on("data", (chunk) => {
+-\t\t\t\tloaded += chunk.length;
+ \t\t\t\tstreamData += chunk as string;
+-\t\t\t\tonProgress(loaded, total);
++\t\t\t\tonProgress(readStream.bytesRead, total);
+ \t\t\t});
+\x20
+`,
+  },
+  {
+    name: "readable-stream",
+    version: "4.8.0",
+    file: "lib/internal/streams/operators.js",
+    line: 419,
+    project: "readable-stream",
+    title: "Taking zero items still started the generator in readable-stream",
+    summary:
+      "`take(0)` returned an empty array, but it asked the source for a row first. A caller had to wait for a row it would never use.",
+    example:
+      "A report previews the first few rows of a stream. Setting the preview size to zero should skip the work of reading the first row. The generator still started. When the first row was unavailable, the empty preview had to wait for it.",
+    cause:
+      "The loop requested an item before it tested the limit. The patch checks for zero after handling cancellation and closes the source without reading it. Positive limits still follow the original loop.",
+    action: "preview(0)",
+    observation: "started",
+    actual: true,
+    expected: false,
+    invariant: "onlyReadsWhenNeeded",
+    property:
+      "Node records whether a generator starts and how many rows reach the caller. The model checks limits of zero, one and two. The generator should start exactly when at least one row is requested.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ started = FALSE
+/\ count = 0
+/\ limit = 0
+
+State 2: <preview(0)>
+/\ started = TRUE
+/\ count = 0
+/\ limit = 0`,
+    states: 3,
+    dependencies: [
+      "abort-controller@3.0.0",
+      "buffer@6.0.3",
+      "events@3.3.0",
+      "process@0.11.10",
+      "string_decoder@1.4.0",
+    ],
+    record: `import { Readable } from "./package/lib/ours/index.js";
+
+const results = [];
+for (const limit of [0, 1, 2]) {
+  let started = false;
+  const rows = async function* () {
+    started = true;
+    yield 1;
+    yield 2;
+  };
+  const items = await Readable.from(rows()).take(limit).toArray();
+  results.push({ started, count: items.length });
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let started = false;
+let count = 0;
+let limit = 0;
+
+export const preview = (size: 0 | 1 | 2) => {
+  started = outputs[size].started;
+  count = outputs[size].count;
+  limit = size;
+};
+
+export const onlyReadsWhenNeeded = () =>
+  started === (limit > 0) && count === limit;`,
+    patch: `diff --git a/lib/internal/streams/operators.js b/lib/internal/streams/operators.js
+index 7eff110..af95a4c 100644
+--- a/lib/internal/streams/operators.js
++++ b/lib/internal/streams/operators.js
+@@ -417,4 +417,8 @@ function take(number, options = undefined) {
+       throw new AbortError()
+     }
++    if (number === 0) {
++      this.destroy()
++      return
++    }
+     for await (const val of this) {
+       var _options$signal8
+`,
+  },
+  {
+    name: "jotai",
+    version: "3.1.0",
+    file: "src/vanilla/utils/splitAtom.ts",
+    line: 92,
+    project: "Jotai",
+    title: "Jotai threw when a removed row held zero",
+    summary:
+      "After removing a row, `splitAtom()` still let a view read the value `1`. Reading a removed row with the value `0` threw an error.",
+    example:
+      "A view keeps a counter on screen until its exit animation ends. Jotai [keeps the old value for this case](https://github.com/pmndrs/jotai/blob/cee57633e01e301cf5a60226f073f9de37544d39/src/vanilla/utils/splitAtom.ts#L89-L95). If the counter was zero, the next render failed with `splitAtom: index out of bounds for read`.",
+    cause:
+      "The fallback found the previous value and tested whether it was truthy. Zero, `false` and the empty string failed that test. The patch returns the item that the row captured when Jotai created it. Writes to removed rows still throw.",
+    action: "read(0, true)",
+    observation: "readable",
+    actual: false,
+    expected: true,
+    invariant: "canStillRead",
+    property:
+      "The model starts with a counter of zero or one. It reads the row with and without removing it first. Each read should return the original value.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ readable = TRUE
+/\ didRead = FALSE
+
+State 2: <read(0,TRUE)>
+/\ readable = FALSE
+/\ didRead = TRUE`,
+    states: 2,
+    bundle: "node",
+    dependencies: ["jotai@3.1.0"],
+    model: `import { splitAtom } from "./module.js";
+import { atom, createStore } from "jotai/vanilla";
+
+let readable = true;
+let didRead = false;
+
+export const read = (value: 0 | 1, remove: boolean) => {
+  if (didRead) return;
+  didRead = true;
+  const store = createStore();
+  const list = splitAtom(atom([value]));
+  const row = store.get(list)[0];
+  if (remove) store.set(list, { type: "remove", atom: row });
+  try {
+    readable = store.get(row) === value;
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== "splitAtom: index out of bounds for read") throw error;
+    readable = false;
+  }
+};
+
+export const canStillRead = () => readable;`,
+    patch: `diff --git a/src/vanilla/utils/splitAtom.ts b/src/vanilla/utils/splitAtom.ts
+index 2d93f76..b3f5f0e 100644
+--- a/src/vanilla/utils/splitAtom.ts
++++ b/src/vanilla/utils/splitAtom.ts
+@@ -89,9 +89,5 @@ export function splitAtom<Item, Key>(
+             if (index < 0 || index >= currArr.length) {
+               // returning a stale value to avoid errors for use cases such as react-spring
+-              const prevItem = arr[getMapping(arr).keyList.indexOf(key)]
+-              if (prevItem) {
+-                return prevItem
+-              }
+-              throw new Error('splitAtom: index out of bounds for read')
++              return item
+             }
+             return currArr[index]!
+`,
+  },
 ];
