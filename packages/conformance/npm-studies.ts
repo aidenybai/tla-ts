@@ -4429,4 +4429,271 @@ index d470cdd..46453b9 100644
        fs.writeSync(fd, String(data), 0, String(options.encoding || 'utf8'))
 `,
   },
+  {
+    name: "currency.js",
+    version: "2.0.4",
+    file: "src/currency.js",
+    line: 179,
+    project: "currency.js",
+    title: "currency.js turned a positive amount negative",
+    summary:
+      "`currency(2147483648).dollars()` returned `-2147483648`. The amount in cents was still correct.",
+    example:
+      "The [documented range](https://github.com/scurker/currency.js/blob/da80200de4680474316d6765c879fdd5e5ececd8/readme.md#L26) goes up to 9,007,199,254,740,991 cents. This amount is 214,748,364,800 cents. Reading the whole dollars changed the sign. Subtracting one dollar before reading gave the correct answer.",
+    cause:
+      "The double bitwise NOT operator `~~` converts a number to a signed 32-bit integer. The first value above 2,147,483,647 wraps to a negative number. The patch takes the remainder in cents and subtracts it before dividing by the scale. Neither method needs a 32-bit conversion.",
+    action: "read(1)",
+    observation: "dollars",
+    actual: -2147483648,
+    expected: 2147483648,
+    invariant: "keepsWholeAmount",
+    property:
+      "The model calls `dollars()` on four whole numbers around the signed 32-bit limits. Each result should equal the amount passed to the constructor.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ dollars = 0
+/\ amount = 0
+
+State 2: <read(1)>
+/\ dollars = -2147483648
+/\ amount = "2147483648"`,
+    states: 5,
+    bundle: "browser",
+    model: `import currency from "./module.js";
+
+let dollars = 0;
+let amount = 0;
+
+export const read = (index: 0 | 1 | 2 | 3) => {
+  amount = [2147483647, 2147483648, -2147483648, -2147483649][index];
+  dollars = currency(amount).dollars();
+};
+
+export const keepsWholeAmount = () => dollars === amount;`,
+    patch: `diff --git a/src/currency.js b/src/currency.js
+index 1edc89f..fced681 100644
+--- a/src/currency.js
++++ b/src/currency.js
+@@ -177,5 +177,5 @@ currency.prototype = {
+    */
+   dollars() {
+-    return ~~this.value;
++    return (this.intValue - this.cents()) / this._precision || 0;
+   },
+\x20
+@@ -186,5 +186,5 @@ currency.prototype = {
+   cents() {
+     let { intValue, _precision } = this;
+-    return ~~(intValue % _precision);
++    return intValue % _precision || 0;
+   },
+\x20
+`,
+  },
+  {
+    name: "number-precision",
+    version: "1.6.0",
+    file: "src/index.ts",
+    line: 40,
+    project: "number-precision",
+    title: "An uppercase E changed a product in number-precision",
+    summary: 'Multiplying `"1e-2"` by 100 gave 1. Changing the exponent marker to `E` gave 0.01.',
+    example:
+      "A spreadsheet writes one hundredth as `1E-2`. A chart multiplies the number by 100 to display a percentage. The chart displayed 0.01% instead of 1%. The package's [decimal place tests](https://github.com/nefe/number-precision/blob/6e721680ca116b5b2c3c03db2b36ac57358cd595/test/index.test.ts#L24-L25) accept both spellings.",
+    cause:
+      "`digitLength()` recognized both letters, but `float2Fixed()` only looked for a lowercase `e`. It left `1E-2` at 0.01 instead of scaling it to 1. The multiplication then divided by 100 a second time. The patch uses the same check in both functions.",
+    action: "scale(true, false)",
+    observation: "product",
+    actual: 0.01,
+    expected: 1,
+    invariant: "cancelsExponent",
+    property:
+      "The model writes one tenth and one hundredth with each exponent marker. Multiplying by ten or 100, respectively, should give one.",
+    trace: String.raw`State 1: <Initial predicate>
+product = 1
+
+State 2: <scale(TRUE,FALSE)>
+product = "0.01"`,
+    states: 5,
+    bundle: "browser",
+    model: `import { times } from "./module.js";
+
+let product = 1;
+
+export const scale = (uppercase: boolean, tenths: boolean) => {
+  const text = (uppercase ? "1E-" : "1e-") + (tenths ? 1 : 2);
+  product = times(text, tenths ? 10 : 100);
+};
+
+export const cancelsExponent = () => product === 1;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 9393b02..296cec4 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -38,5 +38,5 @@ function digitLength(num: NumberType): number {
+  */
+ function float2Fixed(num: NumberType): number {
+-  if (num.toString().indexOf('e') === -1) {
++  if (!/[eE]/.test(num.toString())) {
+     return Number(num.toString().replace('.', ''));
+   }
+`,
+  },
+  {
+    name: "round-to",
+    version: "8.0.0",
+    file: "index.js",
+    line: 8,
+    project: "round-to",
+    title: "round-to threw when rounding 1 to 100 decimal places",
+    summary:
+      "`roundTo(1, 100)` threw a `RangeError` even though the number has no fractional digits.",
+    example:
+      "`roundTo(1, 97)` returned 1. At 100 places, the same call threw an error. The [precision argument](https://github.com/sindresorhus/round-to/blob/be72d413ba5057552f9ac052e97c2739331638da/readme.md#L88-L92) accepts integer values. Rounding `1e100` to zero places failed for the same reason.",
+    cause:
+      "The library multiplied 1 by 10 to the power of 100. To remove floating point noise, it asked `toPrecision()` for 103 significant digits. The method accepts at most 100. The patch reads the decimal places from the number's scientific notation. If the number already fits, it returns the input before scaling.",
+    action: "round(100)",
+    observation: "result",
+    actual: "RangeError",
+    expected: "1",
+    invariant: "keepsOne",
+    property: "The model rounds 1 to 0, 97 and 100 places. Each call should return 1.",
+    trace: String.raw`State 1: <Initial predicate>
+result = "1"
+
+State 2: <round(100)>
+result = "RangeError"`,
+    states: 1,
+    model: `import { roundTo } from "./package/index.js";
+
+let result = "1";
+
+export const round = (places: 0 | 97 | 100) => {
+  try {
+    result = String(roundTo(1, places));
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    result = "RangeError";
+  }
+};
+
+export const keepsOne = () => result === "1";`,
+    patch: `diff --git a/index.js b/index.js
+index 9381c8d..ad8298e 100644
+--- a/index.js
++++ b/index.js
+@@ -78,4 +78,10 @@ function round(method, number, precision, {roundingRule = 'toNearestOrAwayFromZe
+ \t}
+\x20
++\tconst [coefficient, exponent] = number.toExponential().split('e');
++\tconst places = (coefficient.split('.')[1]?.length ?? 0) - Number(exponent);
++\tif (precision >= places) {
++\t\treturn number;
++\t}
++
+ \tconst power = 10 ** precision;
+\x20
+`,
+  },
+  {
+    name: "compare-versions",
+    version: "6.1.1",
+    file: "src/utils.ts",
+    line: 46,
+    project: "compare-versions",
+    title: "compare-versions ranked alpha and alpha.0 as the same release",
+    summary:
+      '`compareVersions("1.0.0-alpha", "1.0.0-alpha.0")` returned 0. The extra zero should put the second version later.',
+    example:
+      "A release list already contains `1.0.0-alpha`. The next release is `1.0.0-alpha.0`. Under [Semantic Versioning](https://semver.org/spec/v2.0.0.html#spec-item-11), adding an identifier after a shared prerelease prefix increases precedence. The comparator treated both versions as equal.",
+    cause:
+      "The comparator filled in missing numbers with zero so `1` could equal `1.0`. It did the same for prerelease identifiers. The patch compares prerelease identifiers separately in both version comparisons and range checks. It compares the shared prefix before using the length of the list.",
+    action: "compare(0, false)",
+    observation: "order",
+    actual: 0,
+    expected: -1,
+    invariant: "shorterFirst",
+    property:
+      "The model adds `.0` or `.1` to `alpha`. The shorter prerelease must sort first in either argument order.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ order = -1
+/\ expected = -1
+
+State 2: <compare(0,FALSE)>
+/\ order = 0
+/\ expected = -1`,
+    states: 4,
+    bundle: "browser",
+    entry: "src/index.ts",
+    model: `import { compareVersions } from "./module.js";
+
+let order = -1;
+let expected = -1;
+
+export const compare = (suffix: 0 | 1, reverse: boolean) => {
+  const first = "1.0.0-alpha";
+  const second = first + "." + suffix;
+  order = reverse ? compareVersions(second, first) : compareVersions(first, second);
+  expected = reverse ? 1 : -1;
+};
+
+export const shorterFirst = () => order === expected;`,
+    patch: `diff --git a/src/compareVersions.ts b/src/compareVersions.ts
+index 589cbfd..5ce444b 100644
+--- a/src/compareVersions.ts
++++ b/src/compareVersions.ts
+@@ -1,3 +1,3 @@
+-import { compareSegments, validateAndParse } from './utils.js';
++import { comparePrerelease, compareSegments, validateAndParse } from './utils.js';
+\x20
+ /**
+@@ -23,5 +23,5 @@ export const compareVersions = (v1: string, v2: string) => {
+   // validate pre-release
+   if (p1 && p2) {
+-    return compareSegments(p1.split('.'), p2.split('.'));
++    return comparePrerelease(p1, p2);
+   } else if (p1 || p2) {
+     return p1 ? -1 : 1;
+diff --git a/src/satisfies.ts b/src/satisfies.ts
+index 66cb171..c95708c 100644
+--- a/src/satisfies.ts
++++ b/src/satisfies.ts
+@@ -1,4 +1,4 @@
+ import { compare } from './compare.js';
+-import { CompareOperator, compareSegments, validateAndParse } from './utils.js';
++import { CompareOperator, comparePrerelease, compareSegments, validateAndParse } from './utils.js';
+\x20
+ /**
+@@ -51,5 +51,5 @@ export const satisfies = (version: string, range: string): boolean => {
+     if (!vp) return false;
+     if (compareSegments(v, r) !== 0) return false;
+-    if (compareSegments(vp.split('.'), rp.split('.')) === -1) return false;
++    if (comparePrerelease(vp, rp) === -1) return false;
+   }
+\x20
+diff --git a/src/utils.ts b/src/utils.ts
+index c7ae849..f10726b 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -39,4 +39,19 @@ const compareStrings = (a: string, b: string) => {
+ };
+\x20
++export const comparePrerelease = (left: string, right: string) => {
++  const a = left.split('.');
++  const b = right.split('.');
++  for (let i = 0; i < Math.min(a.length, b.length); i++) {
++    if (a[i] === b[i]) continue;
++    const numericA = /^\\d+$/.test(a[i]);
++    const numericB = /^\\d+$/.test(b[i]);
++    if (numericA !== numericB) return numericA ? -1 : 1;
++    if (numericA && a[i].length !== b[i].length)
++      return a[i].length < b[i].length ? -1 : 1;
++    return a[i] < b[i] ? -1 : 1;
++  }
++  return Math.sign(a.length - b.length);
++};
++
+ export const compareSegments = (
+   a: string | string[] | RegExpMatchArray,
+`,
+  },
 ];

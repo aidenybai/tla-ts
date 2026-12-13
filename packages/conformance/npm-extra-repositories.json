@@ -3,5 +3,25 @@
     "name": "effect",
     "repository": "https://github.com/Effect-TS/effect.git",
     "commit": "bbe54717a270391f7a84cb82866cfa1275e11820"
+  },
+  {
+    "name": "currency.js",
+    "repository": "https://github.com/scurker/currency.js.git",
+    "commit": "da80200de4680474316d6765c879fdd5e5ececd8"
+  },
+  {
+    "name": "number-precision",
+    "repository": "https://github.com/nefe/number-precision.git",
+    "commit": "6e721680ca116b5b2c3c03db2b36ac57358cd595"
+  },
+  {
+    "name": "round-to",
+    "repository": "https://github.com/sindresorhus/round-to.git",
+    "commit": "be72d413ba5057552f9ac052e97c2739331638da"
+  },
+  {
+    "name": "compare-versions",
+    "repository": "https://github.com/omichelsen/compare-versions.git",
+    "commit": "497a7e0c5fc00c6bb16f3aa81ce32fe2acdd43cd"
   }
 ]
