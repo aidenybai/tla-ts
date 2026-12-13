@@ -148,5 +148,50 @@
     "name": "chroma-js",
     "repository": "https://github.com/gka/chroma.js.git",
     "commit": "c6f893a6e3bb83b3b03d397ceffd326cf818cd02"
+  },
+  {
+    "name": "@date-fns/tz",
+    "repository": "https://github.com/date-fns/date-fns.git",
+    "commit": "a9739fb3e5384a810e90d7376446f6d84ecc5029"
+  },
+  {
+    "name": "date-fns-tz",
+    "repository": "https://github.com/marnusw/date-fns-tz.git",
+    "commit": "b882090f6571d8cad53e1b707d9a62af4345b27a"
+  },
+  {
+    "name": "moment",
+    "repository": "https://github.com/moment/moment.git",
+    "commit": "c2a703a4d84aa57ee2722ff8fb4a8016279fb3c4"
+  },
+  {
+    "name": "@tanstack/query-core",
+    "repository": "https://github.com/TanStack/query.git",
+    "commit": "750e7b3168be8a943eac41f1ebe44e19b860567f"
+  },
+  {
+    "name": "papaparse",
+    "repository": "https://github.com/mholt/PapaParse.git",
+    "commit": "ce8723fa19e5f80f0169d83d68c5e134deb9d9fa"
+  },
+  {
+    "name": "@internationalized/date",
+    "repository": "https://github.com/adobe/react-spectrum.git",
+    "commit": "0a2a7e68e4d896b3ac46c3647fe48fac9ea3ae2e"
+  },
+  {
+    "name": "d3-dsv",
+    "repository": "https://github.com/d3/d3-dsv.git",
+    "commit": "485751b00344f95f0fd9aee75e262ee09eef7f88"
+  },
+  {
+    "name": "@tanstack/table-core",
+    "repository": "https://github.com/TanStack/table.git",
+    "commit": "9fd5282b5d7d62401a7b60bcef21e7d0675f49c8"
+  },
+  {
+    "name": "polished",
+    "repository": "https://github.com/styled-components/polished.git",
+    "commit": "a7e3deebf0e849a266f332cf9823c59b66a63fe0"
   }
 ]

@@ -7022,4 +7022,923 @@ index 09a65aa..95c30b2 100644
  module.exports = minVersion
 `,
   },
+  {
+    name: "@date-fns/tz",
+    version: "1.5.0",
+    slug: "date-fns-tz-scan",
+    file: "pkgs/tz/src/tzScan/index.ts",
+    line: 49,
+    project: "@date-fns/tz",
+    title: "A one-day scan found a clock change nine days after it started",
+    summary:
+      "A search from March 1 to March 2 in New York returned the March 10 daylight saving change.",
+    example:
+      "A calendar asks `tzScan` for clock changes between March 1 and March 2, 2024. New York stayed on the same offset throughout that interval. The result included a change at 07:00 UTC on March 10.",
+    cause:
+      "The scan jumped a month and searched that whole month, even when the interval ended sooner. Each hourly step also kept the starting minute. The patch limits every step to the requested end and narrows each change to the first millisecond with the new offset.",
+    action: "scan(2)",
+    observation: "count",
+    actual: 1,
+    expected: 0,
+    invariant: "staysInside",
+    property:
+      "Node scans four intervals starting on March 1. The model checks that the scan reports the March 10 change exactly once when the end date includes it and never when the interval ends earlier.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ count = 0
+/\ expected = 0
+
+State 2: <scan(2)>
+/\ count = 1
+/\ expected = 0`,
+    states: 2,
+    bundle: "browser",
+    record: `import { tzScan } from "./module.js";
+
+const start = new Date("2024-03-01T00:00:00Z");
+const results = [2, 9, 11, 20].map((day) => {
+  const end = new Date(Date.UTC(2024, 2, day));
+  return tzScan("America/New_York", { start, end }).length;
+});
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let count = 0;
+let expected = 0;
+
+export const scan = (day: 2 | 9 | 11 | 20) => {
+  count = outputs[[2, 9, 11, 20].indexOf(day)];
+  expected = day > 10 ? 1 : 0;
+};
+
+export const staysInside = () => count === expected;`,
+    patch: `diff --git a/pkgs/tz/src/tzScan/index.ts b/pkgs/tz/src/tzScan/index.ts
+index 9407dd8..e7ae411 100644
+--- a/pkgs/tz/src/tzScan/index.ts
++++ b/pkgs/tz/src/tzScan/index.ts
+@@ -37,61 +37,27 @@ export function tzScan(
+   const changes: TZChange[] = [];
+\x20
+-  const monthDate = new Date(interval.start);
+-  monthDate.setUTCSeconds(0, 0);
+-
+-  const endDate = new Date(interval.end);
+-  endDate.setUTCSeconds(0, 0);
+-
+-  const endMonthTime = +endDate;
+-  let lastOffset = tzOffset(timeZone, monthDate);
+-  while (+monthDate < endMonthTime) {
+-    // Month forward
+-    monthDate.setUTCMonth(monthDate.getUTCMonth() + 1);
+-
+-    // Find the month where the offset changes
+-    const offset = tzOffset(timeZone, monthDate);
+-    if (offset != lastOffset) {
+-      // Rewind a month back to find the day where the offset changes
+-      const dayDate = new Date(monthDate);
+-      dayDate.setUTCMonth(dayDate.getUTCMonth() - 1);
+-
+-      const endDayTime = +monthDate;
+-      lastOffset = tzOffset(timeZone, dayDate);
+-      while (+dayDate < endDayTime) {
+-        // Day forward
+-        dayDate.setUTCDate(dayDate.getUTCDate() + 1);
+-
+-        // Find the day where the offset changes
+-        const offset = tzOffset(timeZone, dayDate);
+-        if (offset != lastOffset) {
+-          // Rewind a day back to find the time where the offset changes
+-          const hourDate = new Date(dayDate);
+-          hourDate.setUTCDate(hourDate.getUTCDate() - 1);
+-
+-          const endHourTime = +dayDate;
+-          lastOffset = tzOffset(timeZone, hourDate);
+-          while (+hourDate < endHourTime) {
+-            // Hour forward
+-            hourDate.setUTCHours(hourDate.getUTCHours() + 1);
+-
+-            // Find the hour where the offset changes
+-            const hourOffset = tzOffset(timeZone, hourDate);
+-            if (hourOffset !== lastOffset) {
+-              changes.push({
+-                date: new Date(hourDate),
+-                change: hourOffset - lastOffset,
+-                offset: hourOffset,
+-              });
+-            }
+-
+-            lastOffset = hourOffset;
+-          }
++  const end = interval.end.getTime();
++  let cursor = interval.start.getTime();
++  let lastOffset = tzOffset(timeZone, interval.start);
++  while (cursor < end) {
++    let next = Math.min(cursor + 7 * 86400000, end);
++    const offset = tzOffset(timeZone, new Date(next));
++    if (!Object.is(offset, lastOffset)) {
++      while (next - cursor > 1) {
++        const middle = cursor + Math.floor((next - cursor) / 2);
++        if (tzOffset(timeZone, new Date(middle)) === lastOffset) {
++          cursor = middle;
++        } else {
++          next = middle;
+         }
+-
+-        lastOffset = offset;
+       }
++      changes.push({
++        date: new Date(next),
++        change: offset - lastOffset,
++        offset,
++      });
++      lastOffset = offset;
+     }
+-
+-    lastOffset = offset;
++    cursor = next;
+   }
+\x20
+`,
+  },
+  {
+    name: "date-fns-tz",
+    version: "3.2.0",
+    file: "src/_lib/tzParseTimezone/index.ts",
+    line: 62,
+    project: "date-fns-tz",
+    title: "A timestamp of zero picked today's time zone offset",
+    summary:
+      "For Kathmandu, `getTimezoneOffset` returned 345 minutes for `0` and 330 minutes for `new Date(0)`.",
+    example:
+      "Both inputs refer to the start of 1970. Kathmandu used an offset of five hours and 30 minutes then. Passing the timestamp as a number added 15 minutes to the result. The two forms agreed one millisecond later.",
+    cause:
+      "The offset calculation used `date || Date.now()`. JavaScript treats the number zero as false, so the library used the current time. The patch uses `??` to preserve zero and still supplies the current time when the caller omits the date.",
+    action: "offset(false, 0)",
+    observation: "minutes",
+    actual: 345,
+    expected: 330,
+    invariant: "agreesWithDate",
+    property:
+      "Node reads the offsets in Kathmandu and Singapore at timestamps zero and one. The model checks that each number gives the same offset as its Date object.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ minutes = 0
+/\ expected = 0
+
+State 2: <offset(FALSE,0)>
+/\ minutes = 345
+/\ expected = 330`,
+    states: 3,
+    bundle: "browser",
+    entry: "src/getTimezoneOffset/index.ts",
+    record: `import { getTimezoneOffset } from "./module.js";
+
+const results = ["Asia/Kathmandu", "Asia/Singapore"].map((zone) =>
+  [0, 1].map((time) => [
+    getTimezoneOffset(zone, time) / 60000,
+    getTimezoneOffset(zone, new Date(time)) / 60000,
+  ]),
+);
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let minutes = 0;
+let expected = 0;
+
+export const offset = (singapore: boolean, time: 0 | 1) => {
+  const readings = outputs[singapore ? 1 : 0][time];
+  minutes = readings[0];
+  expected = readings[1];
+};
+
+export const agreesWithDate = () => minutes === expected;`,
+    patch: `diff --git a/src/_lib/tzParseTimezone/index.ts b/src/_lib/tzParseTimezone/index.ts
+index 82dde68..adb0711 100644
+--- a/src/_lib/tzParseTimezone/index.ts
++++ b/src/_lib/tzParseTimezone/index.ts
+@@ -60,5 +60,5 @@ export function tzParseTimezone(
+   // IANA time zone
+   if (isValidTimezoneIANAString(timezoneString)) {
+-    date = new Date(date || Date.now())
++    date = new Date(date ?? Date.now())
+     const utcDate = isUtcDate ? date : toUtcDate(date)
+\x20
+`,
+  },
+  {
+    name: "moment",
+    version: "2.31.0",
+    file: "src/lib/duration/iso-string.js",
+    line: 33,
+    project: "Moment.js",
+    title: "Moment.js saved a calendar adjustment as zero days",
+    summary:
+      "Adding one month and subtracting 30 days moved January 1 to January 2. Saving and loading that duration erased the change.",
+    example:
+      "Start on January 1, 2024. One month later is February 1. Subtract 30 days and you land on January 2. Moment serialized `{ months: 1, days: -30 }` as `P0D`, so applying the saved duration left the date at January 1.",
+    cause:
+      "Moment estimates a month as 30 days when it converts this duration to seconds. It took a total of zero to mean every component was zero. The patch uses the first nonzero component to pick a sign when the estimate cancels out. Moment can then write both parts as `P1M-30D`.",
+    action: "apply(false, false)",
+    observation: "restored",
+    actual: "2024-01-01",
+    expected: "2024-01-02",
+    invariant: "keepsDate",
+    property:
+      "Node adds the original and saved durations to the first day of January and February. The model checks that saving and loading a duration preserves the resulting date.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ original = ""
+/\ restored = ""
+
+State 2: <apply(FALSE,FALSE)>
+/\ original = "2024-01-02"
+/\ restored = "2024-01-01"`,
+    states: 4,
+    bundle: "browser",
+    entry: "src/moment.js",
+    record: `import moment from "./module.js";
+
+const results = [0, 1].map((month) =>
+  [1, -1].map((sign) => {
+    const delta = moment.duration({ months: sign, days: -30 * sign });
+    const saved = moment.duration(delta.toISOString());
+    const start = moment.utc([2024, month, 1]);
+    return [start.clone().add(delta), start.clone().add(saved)].map((date) =>
+      date.format("YYYY-MM-DD"),
+    );
+  }),
+);
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let original = "";
+let restored = "";
+
+export const apply = (february: boolean, reverse: boolean) => {
+  const dates = outputs[february ? 1 : 0][reverse ? 1 : 0];
+  original = dates[0];
+  restored = dates[1];
+};
+
+export const keepsDate = () => original === restored;`,
+    patch: `diff --git a/src/lib/duration/iso-string.js b/src/lib/duration/iso-string.js
+index 5fd2166..2e2cf05 100644
+--- a/src/lib/duration/iso-string.js
++++ b/src/lib/duration/iso-string.js
+@@ -25,5 +25,5 @@ export function toISOString() {
+         years,
+         s,
+-        total = this.asSeconds(),
++        total = this.asSeconds() || this._months || this._days || this._milliseconds,
+         totalSign,
+         ymSign,
+`,
+  },
+  {
+    name: "@tanstack/query-core",
+    version: "5.108.7",
+    slug: "tanstack-query-dates",
+    file: "packages/query-core/src/utils.ts",
+    line: 368,
+    project: "TanStack Query",
+    title: "A January filter also matched February in TanStack Query",
+    summary:
+      "Two calendar entries used different dates in their query keys. Filtering by one date returned both entries.",
+    example:
+      'A calendar stores January 1 and February 1 under separate keys of the form `["calendar", date]`. Passing the January key to `getQueriesData` returns both records. Exact matching returns only January.',
+    cause:
+      "The partial matcher compared objects by their enumerable keys. Dates store their timestamps internally, so it had no keys to check. The patch compares timestamps when either part of a query key is a Date.",
+    action: "filter(false, false)",
+    observation: "matches",
+    actual: true,
+    expected: false,
+    invariant: "matchesDay",
+    property:
+      "The model compares calendar keys with dates at the top level or under a day field. Two Date objects for the same day at midnight must match. Dates a month apart must differ.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ matches = FALSE
+/\ sameDate = FALSE
+
+State 2: <filter(FALSE,FALSE)>
+/\ matches = TRUE
+/\ sameDate = FALSE`,
+    states: 2,
+    bundle: "browser",
+    model: `import { partialMatchKey } from "./module.js";
+
+let matches = false;
+let sameDate = false;
+
+export const filter = (same: boolean, nested: boolean) => {
+  const january = new Date("2025-01-01");
+  const other = new Date(same ? "2025-01-01" : "2025-02-01");
+  const key = ["calendar", nested ? { day: other } : other];
+  const query = ["calendar", nested ? { day: january } : january];
+  matches = partialMatchKey(key, query);
+  sameDate = same;
+};
+
+export const matchesDay = () => matches === sameDate;`,
+    patch: `diff --git a/packages/query-core/src/utils.ts b/packages/query-core/src/utils.ts
+index 08da5a1..cf16d99 100644
+--- a/packages/query-core/src/utils.ts
++++ b/packages/query-core/src/utils.ts
+@@ -352,4 +352,8 @@ export function partialMatchKey(a: any, b: any): boolean {
+\x20
+   if (a && b && typeof a === 'object' && typeof b === 'object') {
++    if (a instanceof Date || b instanceof Date) {
++      return a instanceof Date && b instanceof Date && a.getTime() === b.getTime()
++    }
++
+     if (Array.isArray(a) !== Array.isArray(b)) {
+       return false
+`,
+  },
+  {
+    name: "luxon",
+    version: "3.7.2",
+    slug: "luxon-overlap",
+    file: "src/interval.js",
+    line: 393,
+    project: "Luxon",
+    title: "Luxon reported a conflict with a zero-minute meeting",
+    summary:
+      "A meeting that starts and ends at 09:30 overlapped a 09:00 to 10:00 booking, even though the two intervals shared no time.",
+    example:
+      "Schedule a one-hour meeting at 09:00. Add a calendar marker at 09:30 with the same start and end time. Luxon says the marker is empty and the intersection is `null`. Yet `overlaps` returns `true` in both directions.",
+    cause:
+      "Luxon checked whether each interval started before the other ended. A marker inside the meeting passes both checks. The patch requires both intervals to have length. When merging sorted intervals, it still absorbs markers inside a longer interval.",
+    action: "check(0, false)",
+    observation: "overlaps",
+    actual: true,
+    expected: false,
+    invariant: "sharesTime",
+    property:
+      "Node compares the meeting with a marker and a one-minute booking, in both orders. The model checks that only the one-minute booking overlaps.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ overlaps = FALSE
+/\ hasLength = FALSE
+
+State 2: <check(0,FALSE)>
+/\ overlaps = TRUE
+/\ hasLength = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "src/luxon.js",
+    record: `import { DateTime, Interval } from "./module.js";
+
+const start = DateTime.utc(2024, 1, 1, 9);
+const meeting = Interval.after(start, { hours: 1 });
+const results = [0, 1].map((minutes) => {
+  const entry = Interval.after(start.plus({ minutes: 30 }), { minutes });
+  return [meeting.overlaps(entry), entry.overlaps(meeting)];
+});
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let overlaps = false;
+let hasLength = false;
+
+export const check = (minutes: 0 | 1, reverse: boolean) => {
+  overlaps = outputs[minutes][reverse ? 1 : 0];
+  hasLength = minutes > 0;
+};
+
+export const sharesTime = () => overlaps === hasLength;`,
+    patch: `diff --git a/src/interval.js b/src/interval.js
+index 48f9ba4..fb1e2d1 100644
+--- a/src/interval.js
++++ b/src/interval.js
+@@ -391,5 +391,5 @@ export default class Interval {
+    */
+   overlaps(other) {
+-    return this.e > other.s && this.s < other.e;
++    return this.s < this.e && other.s < other.e && this.e > other.s && this.s < other.e;
+   }
+\x20
+@@ -485,5 +485,5 @@ export default class Interval {
+           if (!current) {
+             return [sofar, item];
+-          } else if (current.overlaps(item) || current.abutsStart(item)) {
++          } else if (current.e >= item.s) {
+             return [sofar, current.union(item)];
+           } else {
+`,
+  },
+  {
+    name: "papaparse",
+    version: "5.7.1",
+    file: "papaparse.js",
+    line: 377,
+    project: "Papa Parse",
+    title: "Papa Parse split one appointment into four fields",
+    summary:
+      "A row had two fields, a date and a label. With a colon between fields, reading the exported row back produced four.",
+    example:
+      "A calendar exports a noon appointment and the label `lunch`. The timestamp contains two colons. With `delimiter` set to a colon, Papa Parse read each of them as a field separator. Even `quotes: true` left the timestamp unquoted.",
+    cause:
+      "The exporter returned a Date's ISO text before it reached the quoting rules. The patch converts the date to text, then applies the same rules as for any other field.",
+    action: "write(false, false)",
+    observation: "columns",
+    actual: 4,
+    expected: 2,
+    invariant: "keepsColumns",
+    property:
+      "Node writes and reads a two-field row using commas and colons, with and without forced quotes. The model checks that each row still contains two fields.",
+    trace: String.raw`State 1: <Initial predicate>
+columns = 2
+
+State 2: <write(FALSE,FALSE)>
+columns = 4`,
+    states: 1,
+    record: `import Papa from "./package/papaparse.js";
+
+const row = [new Date("2025-01-02T12:00:00Z"), "lunch"];
+const results = [":", ","].map((delimiter) =>
+  [false, true].map((quotes) => {
+    const text = Papa.unparse([row], { delimiter, quotes });
+    return Papa.parse(text, { delimiter }).data[0].length;
+  }),
+);
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let columns = 2;
+
+export const write = (comma: boolean, quotes: boolean) => {
+  columns = outputs[comma ? 1 : 0][quotes ? 1 : 0];
+};
+
+export const keepsColumns = () => columns === 2;`,
+    patch: `diff --git a/papaparse.js b/papaparse.js
+index b7c3523..d813337 100755
+--- a/papaparse.js
++++ b/papaparse.js
+@@ -375,5 +375,5 @@ License: MIT
+ \t\t\t\tif (isNaN(str.getTime()))
+ \t\t\t\t\treturn '';
+-\t\t\t\treturn str.toISOString();
++\t\t\t\tstr = str.toISOString();
+ \t\t\t}
+\x20
+`,
+  },
+  {
+    name: "@internationalized/date",
+    version: "3.12.4",
+    slug: "internationalized-date",
+    file: "packages/@internationalized/date/src/string.ts",
+    line: 191,
+    project: "@internationalized/date",
+    title: "A Newfoundland timestamp arrived an hour early",
+    summary:
+      "`parseAbsolute` converted noon at UTC−03:30 to 14:30 UTC. The correct time was 15:30 UTC.",
+    example:
+      "A calendar receives `2024-01-01T12:00:00-03:30` from St. John's. The clock is three and a half hours behind UTC. The parser added only two and a half hours.",
+    cause:
+      "The parser applied the minus sign to the hours and added positive minutes. A second parser took the sign from the numeric hour, which lost the sign at zero hours. The patch reads the sign from the text and applies it to the whole offset in both parsers.",
+    action: "convert(false, false)",
+    observation: "minutes",
+    actual: 870,
+    expected: 930,
+    invariant: "appliesWholeOffset",
+    property:
+      "Node converts noon to UTC using four positive and negative offsets. The model checks the result against the number of minutes east or west of UTC.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ minutes = 0
+/\ expected = 0
+
+State 2: <convert(FALSE,FALSE)>
+/\ minutes = 870
+/\ expected = 930`,
+    states: 5,
+    bundle: "browser",
+    record: `import { parseAbsolute } from "./module.js";
+
+const results = ["-03:30", "-00:30", "+03:30", "+00:30"].map((offset) => {
+  const utc = parseAbsolute("2024-01-01T12:00:00" + offset, "UTC");
+  return utc.hour * 60 + utc.minute;
+});
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let minutes = 0;
+let expected = 0;
+
+export const convert = (east: boolean, zeroHour: boolean) => {
+  minutes = outputs[(east ? 2 : 0) + (zeroHour ? 1 : 0)];
+  const offset = zeroHour ? 30 : 210;
+  expected = 12 * 60 + (east ? -offset : offset);
+};
+
+export const appliesWholeOffset = () => minutes === expected;`,
+    patch: `diff --git a/packages/@internationalized/date/src/string.ts b/packages/@internationalized/date/src/string.ts
+index c742445..9607f55 100644
+--- a/packages/@internationalized/date/src/string.ts
++++ b/packages/@internationalized/date/src/string.ts
+@@ -136,10 +136,5 @@ export function parseZonedDateTime(value: string, disambiguation?: Disambiguatio
+   let ms: number;
+   if (m[8]) {
+-    let hourOffset = parseNumber(m[8], -23, 23);
+-    date.offset =
+-      Math.sign(hourOffset) *
+-      (Math.abs(hourOffset) * 60 * 60 * 1000 +
+-        parseNumber(m[9] ?? '0', 0, 59) * 60 * 1000 +
+-        parseNumber(m[10] ?? '0', 0, 59) * 1000);
++    date.offset = parseOffset(m[8], m[9], m[10]);
+     ms = epochFromDate(date as ZonedDateTime) - date.offset;
+\x20
+@@ -188,6 +183,5 @@ export function parseAbsolute(value: string, timeZone: string): ZonedDateTime {
+\x20
+   if (m[8]) {
+-    date.offset =
+-      parseNumber(m[8], -23, 23) * 60 * 60 * 1000 + parseNumber(m[9] ?? '0', 0, 59) * 60 * 1000;
++    date.offset = parseOffset(m[8], m[9]);
+   }
+\x20
+@@ -203,4 +197,13 @@ export function parseAbsoluteToLocal(value: string): ZonedDateTime {
+ }
+\x20
++function parseOffset(hours: string, minutes = '0', seconds = '0'): number {
++  const sign = hours[0] === '-' ? -1 : 1;
++  return sign * (
++    parseNumber(hours.slice(1), 0, 23) * 3600000 +
++    parseNumber(minutes, 0, 59) * 60000 +
++    parseNumber(seconds, 0, 59) * 1000
++  );
++}
++
+ function parseNumber(value: string, min: number, max: number) {
+   let val = Number(value);
+`,
+  },
+  {
+    name: "@internationalized/date",
+    version: "3.12.4",
+    slug: "adobe-era",
+    file: "packages/@internationalized/date/src/string.ts",
+    line: 67,
+    project: "@internationalized/date",
+    title: "Saving a date moved it from 1 BC to AD 1",
+    summary: "A calendar wrote 1 BC as year `0000`. Reading the same date back changed its era.",
+    example:
+      "A museum catalog stores December 31, 1 BC as `0000-12-31`. The catalog reads it with `parseDate` and gets `0001-12-31`, a year later.",
+    cause:
+      "The parser passed the ISO year straight to the calendar. The calendar assumed AD and raised zero to one. The patch uses the calendar's existing conversion from ISO years to an era and a year within that era.",
+    action: "roundTrip(false, false)",
+    observation: "restored",
+    actual: "0001-01-01",
+    expected: "0000-01-01",
+    invariant: "keepsEra",
+    property:
+      "Node writes and reads January 1 and December 31 in both 1 BC and AD 1. The model checks that the text survives the round trip.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ original = ""
+/\ restored = ""
+
+State 2: <roundTrip(FALSE,FALSE)>
+/\ original = "0000-01-01"
+/\ restored = "0001-01-01"`,
+    states: 5,
+    bundle: "browser",
+    entry: "packages/@internationalized/date/src/index.ts",
+    record: `import { CalendarDate, parseDate } from "./module.js";
+
+const results = [];
+for (const era of ["BC", "AD"]) {
+  for (const [month, day] of [[1, 1], [12, 31]]) {
+    const original = new CalendarDate(era, 1, month, day).toString();
+    results.push(parseDate(original).toString());
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let original = "";
+let restored = "";
+
+export const roundTrip = (after: boolean, december: boolean) => {
+  original = (after ? "0001" : "0000") + (december ? "-12-31" : "-01-01");
+  restored = outputs[(after ? 2 : 0) + (december ? 1 : 0)];
+};
+
+export const keepsEra = () => restored === original;`,
+    patch: `diff --git a/packages/@internationalized/date/src/string.ts b/packages/@internationalized/date/src/string.ts
+index c742445..24eb662 100644
+--- a/packages/@internationalized/date/src/string.ts
++++ b/packages/@internationalized/date/src/string.ts
+@@ -23,5 +23,5 @@ import {
+ } from './conversion';
+ import {getLocalTimeZone} from './queries';
+-import {GregorianCalendar} from './calendars/GregorianCalendar';
++import {fromExtendedYear, GregorianCalendar} from './calendars/GregorianCalendar';
+ import {Mutable} from './utils';
+\x20
+@@ -64,6 +64,8 @@ export function parseDate(value: string): CalendarDate {
+   }
+\x20
++  let [era, year] = fromExtendedYear(parseNumber(m[1], -9998, 9999));
+   let date: Mutable<CalendarDate> = new CalendarDate(
+-    parseNumber(m[1], 0, 9999),
++    era,
++    year,
+     parseNumber(m[2], 1, 12),
+     1
+`,
+  },
+  {
+    name: "d3-dsv",
+    version: "3.0.2",
+    file: "src/dsv.js",
+    line: 150,
+    project: "d3-dsv",
+    title: "D3 turned a two-column schedule into three columns",
+    summary:
+      "A schedule used colons between fields. D3 left the colon in `15:30` unquoted, so the time occupied two columns.",
+    example:
+      "The schedule has a date and an event name. D3 writes `2024-01-01T15:30Z:Tea`. Reading the row back puts `30Z` in the event column and moves Tea to a third column.",
+    cause:
+      "D3 returned the formatted date before checking for a separator. It also treated some separators, such as a closing bracket, as part of a regular expression. The patch formats each cell first and looks for the literal separator in the result.",
+    action: "readRow(false, false)",
+    observation: "columns",
+    actual: 3,
+    expected: 2,
+    invariant: "keepsTwoColumns",
+    property:
+      "Node writes a date or text followed by an event name. The model checks the number of columns after D3 reads each row back with the same separator.",
+    trace: String.raw`State 1: <Initial predicate>
+columns = 2
+
+State 2: <readRow(FALSE,FALSE)>
+columns = 3`,
+    states: 1,
+    bundle: "browser",
+    entry: "src/index.js",
+    record: `import { dsvFormat } from "./module.js";
+
+const results = [];
+for (const separator of [":", "]"]) {
+  const format = dsvFormat(separator);
+  for (const value of [new Date("2024-01-01T15:30Z"), "[pm]"]) {
+    const text = format.formatRow([value, "Tea"]);
+    results.push(format.parseRows(text)[0].length);
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let columns = 2;
+
+export const readRow = (bracket: boolean, text: boolean) => {
+  columns = outputs[(bracket ? 2 : 0) + (text ? 1 : 0)];
+};
+
+export const keepsTwoColumns = () => columns === 2;`,
+    patch: `diff --git a/src/dsv.js b/src/dsv.js
+index 17838fb..dbafb9d 100644
+--- a/src/dsv.js
++++ b/src/dsv.js
+@@ -59,5 +59,5 @@ function formatDate(date) {
+\x20
+ export default function(delimiter) {
+-  var reFormat = new RegExp("[\\"" + delimiter + "\\n\\r]"),
++  var reFormat = /["\\n\\r]/,
+       DELIMITER = delimiter.charCodeAt(0);
+\x20
+@@ -147,7 +147,7 @@ export default function(delimiter) {
+\x20
+   function formatValue(value) {
+-    return value == null ? ""
+-        : value instanceof Date ? formatDate(value)
+-        : reFormat.test(value += "") ? "\\"" + value.replace(/"/g, "\\"\\"") + "\\""
++    if (value == null) return "";
++    value = value instanceof Date ? formatDate(value) : value + "";
++    return reFormat.test(value) || value.indexOf(delimiter) >= 0 ? "\\"" + value.replace(/"/g, "\\"\\"") + "\\""
+         : value;
+   }
+`,
+  },
+  {
+    name: "effect",
+    version: "4.2.1",
+    slug: "effect-split",
+    file: "packages/effect/src/Array.ts",
+    line: 2852,
+    project: "Effect",
+    title: "Effect left one of three workers idle",
+    summary: "`Array.split([1, 2, 3, 4], 3)` returned two pairs. A third worker got no work.",
+    example:
+      "A queue has jobs 1 through 4 and three workers. Effect documents `Array.split` for distributing work across a fixed number of groups. It gave two jobs each to the first two workers. A split of two, one and one would use all three.",
+    cause:
+      "Effect rounded four divided by three up to two. It used that size for every group and ran out of jobs after two groups. The patch recalculates each group's size from the jobs and groups left.",
+    action: "assign(4, 3)",
+    observation: "groups",
+    actual: 2,
+    expected: 3,
+    invariant: "usesEachWorker",
+    property:
+      "The model splits four or five jobs among three or four workers. There are enough jobs to give every worker a group.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ groups = 0
+/\ workers = 0
+
+State 2: <assign(4,3)>
+/\ groups = 2
+/\ workers = 3`,
+    states: 3,
+    bundle: "browser",
+    model: `import { split } from "./module.js";
+
+let groups = 0;
+let workers = 0;
+
+export const assign = (jobs: 4 | 5, count: 3 | 4) => {
+  const queue = [1, 2, 3, 4, 5].slice(0, jobs);
+  groups = split(queue, count).length;
+  workers = count;
+};
+
+export const usesEachWorker = () => groups === workers;`,
+    patch: `diff --git a/packages/effect/src/Array.ts b/packages/effect/src/Array.ts
+index c9427f9..d7fbbdc 100644
+--- a/packages/effect/src/Array.ts
++++ b/packages/effect/src/Array.ts
+@@ -2850,5 +2850,12 @@ export const split: {
+ } = dual(2, <A>(self: Iterable<A>, n: number) => {
+   const input = fromIterable(self)
+-  return chunksOf(input, Math.ceil(input.length / Count.normalizeNonEmpty(n)))
++  const groups: Array<Array<A>> = []
++  let start = 0
++  for (let left = Math.min(input.length, Count.normalizeNonEmpty(n)); left > 0; left--) {
++    const end = start + Math.ceil((input.length - start) / left)
++    groups.push(input.slice(start, end))
++    start = end
++  }
++  return groups
+ })
+\x20
+`,
+  },
+  {
+    name: "@tanstack/table-core",
+    version: "9.3.1",
+    slug: "tanstack-table-median",
+    file: "packages/table-core/src/features/row-aggregation/aggregationFns.ts",
+    line: 299,
+    project: "TanStack Table",
+    title: "A table showed a median above every row",
+    summary:
+      "The two middle values were `9e307` and `1.1e308`. TanStack Table showed `Infinity` in the summary row.",
+    example:
+      "Sort four readings, `8e307`, `9e307`, `1.1e308` and `1.2e308`. The middle two sit on either side of `1e308`. The median should be that midpoint. Instead, it exceeds the largest reading.",
+    cause:
+      "The two middle values fit into JavaScript numbers. Their sum does not. The patch keeps the original calculation when the sum fits and halves each value first when the sum overflows.",
+    action: "summarize(false, false)",
+    observation: "median",
+    actual: "Infinity",
+    expected: "1e+308",
+    invariant: "keepsMidpoint",
+    property:
+      "Node asks for the median of the middle pair alone and then with the outer readings. The model checks the midpoint for both sets and their negatives.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ median = ""
+/\ expected = ""
+
+State 2: <summarize(FALSE,FALSE)>
+/\ median = "Infinity"
+/\ expected = "1e+308"`,
+    states: 3,
+    bundle: "browser",
+    record: `import { aggregationFn_median } from "./module.js";
+
+const results = [];
+for (const sign of [1, -1]) {
+  for (const readings of [[8e307, 9e307, 1.1e308, 1.2e308], [9e307, 1.1e308]]) {
+    const median = aggregationFn_median.aggregate({
+      rows: readings.map((value) => ({ value: sign * value })),
+      getValue: (row) => row.value,
+    });
+    results.push(String(median));
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let median = "";
+let expected = "";
+
+export const summarize = (negative: boolean, pair: boolean) => {
+  median = outputs[(negative ? 2 : 0) + (pair ? 1 : 0)];
+  expected = negative ? "-1e+308" : "1e+308";
+};
+
+export const keepsMidpoint = () => median === expected;`,
+    patch: `diff --git a/packages/table-core/src/features/row-aggregation/aggregationFns.ts b/packages/table-core/src/features/row-aggregation/aggregationFns.ts
+index 2e0d682..904cba9 100755
+--- a/packages/table-core/src/features/row-aggregation/aggregationFns.ts
++++ b/packages/table-core/src/features/row-aggregation/aggregationFns.ts
+@@ -295,7 +295,9 @@ export const aggregationFn_median = /* @__PURE__ */ constructAggregationFn<
+     values.sort((a, b) => a - b)
+     const mid = Math.floor(values.length / 2)
+-    return values.length % 2
+-      ? values[mid]
+-      : (values[mid - 1]! + values[mid]!) / 2
++    if (values.length % 2) return values[mid]
++    const lower = values[mid - 1]!
++    const upper = values[mid]!
++    const sum = lower + upper
++    return Number.isFinite(sum) ? sum / 2 : lower / 2 + upper / 2
+   },
+ })
+`,
+  },
+  {
+    name: "polished",
+    version: "4.3.1",
+    file: "src/color/parseToRgb.js",
+    line: 84,
+    project: "polished",
+    title: "A faint shadow turned solid black",
+    summary:
+      "`parseToRgb` read the alpha in `rgb(0 0 0 / 1%)` as `1`. The shadow should have had an alpha of `0.01`.",
+    example:
+      "A designer writes a faint shadow with one percent opacity. A browser renders it almost transparent. Passing the color through `parseToRgb` and back to CSS makes it fully opaque. Writing `0.01` in place of `1%` keeps the shadow faint.",
+    cause:
+      "The parser discarded the percent sign and assumed only numbers above one meant a percentage. The patch checks for the percent sign in both RGB and HSL colors. It keeps the existing treatment of bare values above one.",
+    action: "read(false, false)",
+    observation: "opacity",
+    actual: 1,
+    expected: 0.01,
+    invariant: "respectsPercent",
+    property:
+      "Node parses RGB and HSL with one percent and half a percent opacity. The model checks that both forms give the specified fraction of full opacity.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ opacity = 0
+/\ expected = 0
+
+State 2: <read(FALSE,FALSE)>
+/\ opacity = 1
+/\ expected = "0.01"`,
+    states: 3,
+    dependencies: [
+      "@babel/cli@7.29.17",
+      "@babel/core@7.29.19",
+      "@babel/preset-env@7.29.17",
+      "@babel/preset-flow@7.29.17",
+      "babel-plugin-add-module-exports@1.0.4",
+      "babel-plugin-preval@5.1.0",
+    ],
+    record: `import parseToRgb from "./package/lib/color/parseToRgb.js";
+
+const results = [];
+for (const color of ["rgb(0 0 0", "hsl(0 0% 0%"]) {
+  for (const percent of [1, 0.5]) {
+    results.push(parseToRgb(color + " / " + percent + "%)").alpha);
+  }
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let opacity = 0;
+let expected = 0;
+
+export const read = (hsl: boolean, half: boolean) => {
+  opacity = outputs[(hsl ? 2 : 0) + (half ? 1 : 0)];
+  expected = half ? 0.005 : 0.01;
+};
+
+export const respectsPercent = () => opacity === expected;`,
+    patch: `diff --git a/src/color/parseToRgb.js b/src/color/parseToRgb.js
+index a7c91fa..15f4b2d 100644
+--- a/src/color/parseToRgb.js
++++ b/src/color/parseToRgb.js
+@@ -15,4 +15,9 @@ const hslRegex = /^hsl\\(\\s*(\\d{0,3}[.]?[0-9]+(?:deg)?)\\s*(?:,)?\\s*(\\d{1,3}[.]?[0
+ const hslaRegex = /^hsl(?:a)?\\(\\s*(\\d{0,3}[.]?[0-9]+(?:deg)?)\\s*(?:,)?\\s*(\\d{1,3}[.]?[0-9]?)%\\s*(?:,)?\\s*(\\d{1,3}[.]?[0-9]?)%\\s*(?:,|\\/)\\s*([-+]?\\d*[.]?\\d+[%]?)\\s*\\)$/i
+\x20
++function parseAlpha(value: string): number {
++  const alpha = parseFloat(value)
++  return value.endsWith('%') || alpha > 1 ? alpha / 100 : alpha
++}
++
+ /**
+  * Returns an RgbColor or RgbaColor object. This utility function is only useful
+@@ -81,8 +86,5 @@ export default function parseToRgb(color: string): RgbColor | RgbaColor {
+       green: parseInt(\`\${rgbaMatched[2]}\`, 10),
+       blue: parseInt(\`\${rgbaMatched[3]}\`, 10),
+-      alpha:
+-        parseFloat(\`\${rgbaMatched[4]}\`) > 1
+-          ? parseFloat(\`\${rgbaMatched[4]}\`) / 100
+-          : parseFloat(\`\${rgbaMatched[4]}\`),
++      alpha: parseAlpha(rgbaMatched[4]),
+     }
+   }
+@@ -117,8 +119,5 @@ export default function parseToRgb(color: string): RgbColor | RgbaColor {
+       green: parseInt(\`\${hslRgbMatched[2]}\`, 10),
+       blue: parseInt(\`\${hslRgbMatched[3]}\`, 10),
+-      alpha:
+-        parseFloat(\`\${hslaMatched[4]}\`) > 1
+-          ? parseFloat(\`\${hslaMatched[4]}\`) / 100
+-          : parseFloat(\`\${hslaMatched[4]}\`),
++      alpha: parseAlpha(hslaMatched[4]),
+     }
+   }
+`,
+  },
 ];

@@ -38,6 +38,22 @@ for (const study of NPM_STUDIES) {
       if (isPatched) execFileSync("git", ["apply", "-"], { cwd: source, input: study.patch });
       if (study.name === "fast-deep-equal")
         execFileSync(process.execPath, ["build.js"], { cwd: source });
+      if (study.name === "polished")
+        execFileSync(
+          process.execPath,
+          [
+            join(directory, "node_modules/@babel/cli/bin/babel.js"),
+            "src",
+            "--out-dir",
+            "lib",
+            "--ignore",
+            "**/test/**",
+          ],
+          {
+            cwd: source,
+            env: { ...process.env, BABEL_ENV: "cjs", BROWSERSLIST_CONFIG: ".browserlistrc" },
+          },
+        );
       if (study.compile) {
         const entry = join(source, study.compile.entry);
         const program = ts.createProgram([entry], {
