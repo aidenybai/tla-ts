@@ -336,16 +336,16 @@ const applyBigInt = (left: bigint, operator: Value, right: bigint): Value | type
   }
 };
 
-const isIndexArgument = (value: NativeValue) => value === undefined || typeof value === "number";
-
 const getRelativeIndex = (value: NativeValue, length: number, fallback: number) => {
   if (value === undefined) return fallback;
   const integer = Math.trunc(getNumber(value)) || 0;
   return integer < 0 ? Math.max(length + integer, 0) : Math.min(integer, length);
 };
 
-const isSimple = (value: NativeValue) =>
-  value === undefined || typeof value === "number" || typeof value === "string";
+const isOptionalNumber = (value: NativeValue) => value === undefined || typeof value === "number";
+
+const isOptionalStringOrNumber = (value: NativeValue) =>
+  typeof value === "string" || isOptionalNumber(value);
 
 const isHostValue = (value: NativeValue) =>
   typeof value === "object" &&
@@ -1597,9 +1597,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       new NRecord({ v: heap().getRef(heap().allocRecord(record)) }),
   );
   define("ToStr", ["state", "n"], "result", (_state: unknown, value: NativeValue) =>
-    isSimple(value) || value === null || typeof value === "boolean"
-      ? String(value)
-      : crossing("ToStr", ["state", "n"], [STATE, value]),
+    isPrimitive(value) ? String(value) : crossing("ToStr", ["state", "n"], [STATE, value]),
   );
   define("CopyDataThen", ["n", "result"], "result", (target: NativeValue, result: Result) =>
     result === ABRUPT ? ABRUPT : copyDataProperties(target, result),
@@ -2465,30 +2463,31 @@ export const createNativePorts = (program: Program): NativePorts => {
     thisValue: NativeValue,
     args: NativeValue[],
   ): Result | typeof NONE => {
-    if (!args.every(isSimple)) return NONE;
+    if (!args.every(isOptionalStringOrNumber)) return NONE;
     const first = args.length > 0 ? args[0] : undefined;
     const second = args.length > 1 ? args[1] : undefined;
-    const isIndex = (value: NativeValue) => value === undefined || typeof value === "number";
     if (builtin === "String" && typeof thisValue === "string") {
       switch (method) {
         case "at":
         case "charAt":
         case "charCodeAt":
         case "codePointAt":
-          return isIndex(first) ? thisValue[method](first ?? 0) : NONE;
+          return isOptionalNumber(first) ? thisValue[method](first ?? 0) : NONE;
         case "includes":
         case "startsWith":
         case "endsWith":
         case "indexOf":
-          return typeof first === "string" && isIndex(second)
+          return typeof first === "string" && isOptionalNumber(second)
             ? thisValue[method](first, second)
             : NONE;
         case "slice":
         case "substring":
-          return isIndex(first) && isIndex(second) ? thisValue[method](first ?? 0, second) : NONE;
+          return isOptionalNumber(first) && isOptionalNumber(second)
+            ? thisValue[method](first ?? 0, second)
+            : NONE;
         case "padStart":
         case "padEnd":
-          return isIndex(first) &&
+          return isOptionalNumber(first) &&
             (second === undefined || typeof second === "string") &&
             (first === undefined || first <= PAD_MOST)
             ? thisValue[method](first ?? 0, second)
@@ -2508,7 +2507,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     }
     if (builtin === "Number" && method === "toString" && typeof thisValue === "number") {
-      if (!isIndex(first)) return NONE;
+      if (!isOptionalNumber(first)) return NONE;
       const radix = first === undefined ? 10 : Math.trunc(first) || 0;
       if (radix < 2 || radix > 36) return NONE;
       return radix === 10 || Number.isSafeInteger(thisValue)
@@ -2522,8 +2521,16 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const numberTest = builtin === "Number" ? NUMBER_TESTS.get(method) : undefined;
     if (numberTest !== undefined) return typeof first === "number" && numberTest(first);
-    if (builtin === "NumberGlobal" && (method === "isNaN" || method === "isFinite")) {
-      return typeof first === "number" ? globalThis[method](first) : NONE;
+    if (builtin === "NumberGlobal") {
+      if (method === "isNaN" || method === "isFinite") {
+        return typeof first === "number" ? globalThis[method](first) : NONE;
+      }
+      if (method === "parseInt" && typeof first === "string" && isOptionalNumber(second)) {
+        const integer = Number.parseInt(first, second);
+        // V8 can round a large integer in a nondecimal radix differently from ESNumber.tla.
+        return Number.isSafeInteger(integer) || Number.isNaN(integer) ? integer : NONE;
+      }
+      return NONE;
     }
     const mathExact = builtin === "Math" ? MATH_EXACT.get(method) : undefined;
     if (mathExact !== undefined) return typeof first === "number" ? mathExact(first) : NONE;
@@ -3719,7 +3726,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     end: NativeValue,
   ): Result | typeof NONE => {
     const length = getOrdinaryLength(target);
-    if (length === undefined || !isIndexArgument(start) || !isIndexArgument(end)) return NONE;
+    if (length === undefined || !isOptionalNumber(start) || !isOptionalNumber(end)) return NONE;
     const first = getRelativeIndex(start, length, 0);
     const final = getRelativeIndex(end, length, length);
     const count = Math.max(final - first, 0);
@@ -3762,7 +3769,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const length = getOrdinaryLength(target);
     const start = args.length > 0 ? args[0] : undefined;
     const count = args.length > 1 ? args[1] : undefined;
-    if (length === undefined || !isIndexArgument(start) || !isIndexArgument(count)) return NONE;
+    if (length === undefined || !isOptionalNumber(start) || !isOptionalNumber(count)) return NONE;
     const first = getRelativeIndex(start, length, 0);
     const itemCount = Math.max(args.length - 2, 0);
     const deleteCount =
