@@ -448,10 +448,10 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   };
 
   const replace = (start: number, end: number) => {
-    const paren = text.indexOf("(", start);
-    if (paren !== -1 && paren < end && PARAMETER_MODIFIER_WORD.test(text.slice(start, end))) {
+    const erased = text.slice(start, end);
+    if (erased.includes("(") && PARAMETER_MODIFIER_WORD.test(erased)) {
       const modifierStarts = Array.from(
-        text.slice(start, end).matchAll(PARAMETER_MODIFIER_WORDS),
+        erased.matchAll(PARAMETER_MODIFIER_WORDS),
         (match) => start + match.index,
       );
       const statements = sourceFile.statements;
