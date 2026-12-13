@@ -2068,6 +2068,78 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("enumerates own properties in the step engine", () => {
+  const checkProperties = async (source: string) => {
+    expect(() => runInNewContext(`"use strict";\n${source}`)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+    return native;
+  };
+
+  it("lists indices before names and symbols, even across property buckets", async () => {
+    const native = await checkProperties(`
+      const first = Symbol();
+      const last = Symbol();
+      const table = { z: 1, [first]: 9, 103: 3, "02": 4, 2: 2, [last]: 8, a: 5 };
+      delete table.z;
+      table.z = 6;
+      const all = Reflect.ownKeys(table);
+      if (all[5] !== first || all[6] !== last || all.length !== 7) throw Error("symbols");
+      if (Object.getOwnPropertySymbols(table)[0] !== first) throw Error("first");
+      if (Object.keys(table).join() !== "2,103,02,a,z") throw Error("keys");
+      if (Object.values(table).join() !== "2,3,4,5,6") throw Error("values");
+      const rows = Object.entries(table);
+      if (rows.length !== 5 || rows[1][0] !== "103" || rows[1][1] !== 3) throw Error("entries");
+    `);
+    expect(getCrossed(native, ["ObjectBuiltin", "ReflectBuiltin"])).toEqual([]);
+  });
+
+  it("captures the keys once and reads each descriptor when its turn comes", async () => {
+    await checkProperties(`
+      const values = {
+        get start() {
+          delete this.a;
+          this.added = 4;
+          Object.defineProperty(this, "b", { enumerable: true });
+          return 1;
+        },
+        a: 2
+      };
+      Object.defineProperty(values, "b", { configurable: true, value: 3 });
+      if (Object.keys(values).join() !== "start,a") throw Error("keys read a getter");
+      if (Object.values(values).join() !== "1,3") throw Error("values");
+    `);
+  });
+
+  it("skips holes and inherited indices but includes length in an array's names", async () => {
+    const native = await checkProperties(`
+      const list = [];
+      list[10001] = 1;
+      list[3] = 2;
+      list.label = 3;
+      Array.prototype[8] = 4;
+      if (Object.getOwnPropertyNames(list).join() !== "3,10001,length,label") throw Error("names");
+      if (Object.keys(list).join() !== "3,10001,label") throw Error("keys");
+      if (Object.values(list).join() !== "2,1,3") throw Error("values");
+    `);
+    expect(getCrossed(native, ["ObjectBuiltin"])).toEqual([]);
+  });
+
+  it("calls a setter on assignment and creates a data property on spread", async () => {
+    await checkProperties(`
+      let total = 0;
+      const key = Symbol();
+      const source = { 5: 4, [key]: 7 };
+      const target = { set 5(n) { total += n; } };
+      Object.assign(target, source);
+      const copy = { set 5(n) { total += n; }, ...source };
+      if (total !== 4 || target[5] !== undefined || copy[5] !== 4) throw Error("write");
+      if (copy[key] !== 7 || target[key] !== 7) throw Error("symbol");
+    `);
+  });
+});
+
 describe("spreads objects and makes arguments objects natively", () => {
   const getSource = (expected: number) =>
     `const tag = Symbol("tag");

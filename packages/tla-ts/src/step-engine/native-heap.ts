@@ -156,6 +156,8 @@ class NRandomKey {
 
 type HeapKey = NKey | NRandomKey;
 
+const compareIndexKeys = (left: string, right: string) => Number(left) - Number(right);
+
 const isNativeKey = (key: HeapKey): key is NKey => !(key instanceof NRandomKey);
 
 const getHeapKey = (value: Value): HeapKey =>
@@ -1133,10 +1135,25 @@ export class NativeHeap {
     return keys;
   }
 
-  getKeys(id: number): NKey[] {
-    const keys = this.readKeys(id);
-    if (!this.isRandomKeyed[id] && keys.every(isNativeKey)) return keys;
-    throw new TlaStepEngineFallback("the keys of an object with a key made from Math.random");
+  getOwnKeys(id: number, kind: "all" | "strings" | "symbols" = "all"): NKey[] {
+    const named = this.readKeys(id);
+    if (this.isRandomKeyed[id] || !named.every(isNativeKey)) {
+      throw new TlaStepEngineFallback("the keys of an object with a key made from Math.random");
+    }
+    const keys: NKey[] = kind === "symbols" ? [] : this.getIndexKeys(id).sort(compareIndexKeys);
+    if (kind !== "symbols") {
+      for (let index = 0; index < named.length; index++) {
+        const key = named[index];
+        if (typeof key === "string") keys.push(key);
+      }
+    }
+    if (kind !== "strings") {
+      for (let index = 0; index < named.length; index++) {
+        const key = named[index];
+        if (key instanceof NSym) keys.push(key);
+      }
+    }
+    return keys;
   }
 
   private readKeys(id: number): HeapKey[] {
